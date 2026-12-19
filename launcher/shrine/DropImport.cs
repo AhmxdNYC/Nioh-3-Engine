@@ -54,6 +54,10 @@ namespace Shrine {
         public DropResult ImportDrop(string[] paths, bool autoFixLoader) {
             var r = new DropResult();
             if (paths == null || paths.Length == 0) return r;
+            ActivityLog.Record(Root, "DROP", paths.Length + " item(s): " + string.Join(", ", paths.Select(p => {
+                string n = Path.GetFileName((p ?? "").TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                try { return Directory.Exists(p) ? n + "\\" : File.Exists(p) ? n + " (" + new FileInfo(p).Length / 1024 + " KB)" : n + " (missing)"; } catch { return n; }
+            }).Take(20).ToArray()) + (paths.Length > 20 ? ", ..." : "") + "; auto-fix " + (autoFixLoader ? "on" : "off"));
             string staged = null;
             try {
                 string[] items = GroupSelection(paths, out staged);
@@ -153,8 +157,21 @@ namespace Shrine {
                 }
             } finally {
                 if (staged != null) DeleteCreated(staged);
+                LogDropResult(r);
             }
             return r;
+        }
+
+        // One line per refusal and per skipped/soft-noted file (capped), then the totals.
+        void LogDropResult(DropResult r) {
+            try {
+                foreach (string e in r.Errors.Take(30)) ActivityLog.Record(Root, "IMPORT_REJECT", e);
+                foreach (string n in r.Soft.Take(30)) ActivityLog.Record(Root, "IMPORT_SKIP", n);
+                foreach (string n in r.Notes.Take(10)) ActivityLog.Record(Root, "IMPORT_NOTE", n);
+                ActivityLog.Record(Root, "IMPORT_RESULT", "ok=" + r.Ok + " errors=" + r.Errors.Count + " skipped/notes=" + r.Soft.Count
+                    + (r.AddedAsi.Count > 0 ? " asi=" + string.Join(",", r.AddedAsi.Take(10).ToArray()) : "")
+                    + (r.Errors.Count > 30 || r.Soft.Count > 30 ? " (more lines left out)" : ""));
+            } catch { }
         }
 
         static bool IsSingleAsiDrop(string path) {

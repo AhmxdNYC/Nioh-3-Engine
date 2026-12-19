@@ -38,6 +38,21 @@ namespace Shrine {
             public string Status = ""; // the line shown to the player
             public string LocalCopy;   // game-folder-relative path of the saved copy, or null
             public string Body;
+            public string BundleCopy;  // game-folder-relative path of the local zip, or null
+            public bool BundleSent;
+            public string AttachUrl, AttachToken;
+            public int AttachPartBytes = 3000000;
+            public long AttachMaxBytes = 10L * 1024 * 1024;
+            public long BundleBytes;
+            public string BundleError = "";
+        }
+
+        // How the report was filed (Source line + REPORT_OPEN / REPORT_SEND detail).
+        public sealed class Origin {
+            public string Window = "Report a problem window";
+            public string Button = "";
+            public string Settings;    // settings path (Mod Forge state dir); null = default
+            public override string ToString() { return Window + (string.IsNullOrEmpty(Button) ? "" : " (" + Button + ")"); }
         }
 
         public static string EngineFixIni(string root) {
@@ -95,18 +110,7 @@ namespace Shrine {
         }
 
         // In-game Scrub(): any path part after \Users\ or /home/, the profile path, user and PC names, 17-digit Steam ids.
-        public static string Scrub(string s) {
-            if (string.IsNullOrEmpty(s)) return "";
-            s = Regex.Replace(s, @"(?i)([\\/](?:users|home)[\\/])[^\\/""'<>|\r\n\t]+", "$1<user>");
-            string profile = Environment.GetEnvironmentVariable("USERPROFILE") ?? "";
-            if (profile.Length >= 3) s = Regex.Replace(s, Regex.Escape(profile), "<user>", RegexOptions.IgnoreCase);
-            string user = Environment.UserName ?? "";
-            if (user.Length >= 3) s = Regex.Replace(s, Regex.Escape(user), "<user>", RegexOptions.IgnoreCase);
-            string pc = Environment.MachineName ?? "";
-            if (pc.Length >= 3) s = Regex.Replace(s, Regex.Escape(pc), "<pc>", RegexOptions.IgnoreCase);
-            s = Regex.Replace(s, @"(?<!\d)7656119\d{10}(?!\d)", "<steamid>");
-            return s;
-        }
+        public static string Scrub(string s) { return ForgeScrub.Text(s); }
 
         static string Tail(string path, int maxChars) {
             try {
@@ -128,20 +132,43 @@ namespace Shrine {
         }
 
         public static string BuildSnapshot(string root, Library library, KeybindStore keybinds, CrashRecord crash, string category) {
+            return BuildSnapshot(root, library, keybinds, crash, category, null, null);
+        }
+
+        public static string BuildSnapshot(string root, Library library, KeybindStore keybinds, CrashRecord crash, string category, Origin origin, string preview) {
+            origin = origin ?? new Origin();
             var sb = new StringBuilder();
             sb.AppendLine("Nioh 3 Mod Forge report");
             sb.AppendLine("Mod Forge: " + UpdateChecker.ForgeAppVersion + "   category: " + (category ?? Categories[0]));
-            sb.AppendLine("OS: " + Environment.OSVersion + " (" + Environment.ProcessorCount + " logical CPUs)");
+            sb.AppendLine("Source: Mod Forge Windows - " + origin);
+            sb.AppendLine("OS: " + Environment.OSVersion + " (" + (Environment.Is64BitOperatingSystem ? "64-bit" : "32-bit") + ", " + Environment.ProcessorCount + " logical CPUs, .NET " + Environment.Version + ")"
+                + (Environment.GetEnvironmentVariable("WINEPREFIX") != null ? " under Wine" : ""));
+            sb.AppendLine("Local time: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " (UTC " + DateTime.UtcNow.ToString("HH:mm", CultureInfo.InvariantCulture) + ")");
+            List<Mod> mods = null;
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) {
                 sb.AppendLine("Game folder: not chosen yet");
             } else {
-                try {
-                    string exe = Path.Combine(root, "Nioh3.exe");
-                    if (File.Exists(exe)) sb.AppendLine("Nioh3.exe: " + (System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileVersion ?? "?")
-                        + ", " + new FileInfo(exe).LastWriteTimeUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-                } catch { }
+                sb.AppendLine("Game folder: " + root);
+                sb.AppendLine("Game build: Nioh3.exe " + GameFacts.Build(root));
+                sb.AppendLine("Folder layout: " + GameFacts.Layout(root));
                 sb.AppendLine("Vanilla mode: " + (VanillaLaunch.IsVanillaMode(root) ? "ON" : "off"));
             }
+            if (!string.IsNullOrEmpty(preview)) {
+                sb.AppendLine();
+                sb.AppendLine("-- included (what the player saw before sending) --");
+                sb.AppendLine(preview);
+            }
+            try {
+                var ls = LaunchTracker.Load(origin.Settings);
+                sb.AppendLine();
+                sb.AppendLine("-- last launch --");
+                if (ls == null) sb.AppendLine("(no launch from Mod Forge recorded yet)");
+                else {
+                    if (!string.IsNullOrEmpty(root)) LaunchTracker.Evaluate(root, ls, DateTime.UtcNow);
+                    sb.AppendLine(ls.Summary);
+                    foreach (string d in ls.Details) sb.AppendLine(d);
+                }
+            } catch (Exception ex) { sb.AppendLine("(last launch failed: " + ex.Message + ")"); }
             if (crash != null) {
                 sb.AppendLine();
                 sb.AppendLine("-- Mod Forge crash (" + crash.TimestampUtc + " UTC, tab " + (crash.ActiveTab ?? "?") + ") --");
@@ -153,7 +180,29 @@ namespace Shrine {
                 sb.AppendLine("-- health + mods --");
                 try { sb.AppendLine(DiagnosticsBundle.BuildIssueMarkdown(root, library, keybinds, null)); } catch (Exception ex) { sb.AppendLine("(health check failed: " + ex.Message + ")"); }
                 sb.AppendLine("-- installed mods --");
-                try { foreach (var m in library.Read()) sb.AppendLine("  [" + (m.Enabled ? "ON " : "OFF") + "] " + m.Name + (m.Conflict ? " (CONFLICT)" : "")); } catch { }
+                try {
+                    mods = library.Read();
+                    foreach (var m in mods) {
+                        string v = m.IsSkin || m.IsFeature ? "" : GameFacts.ModVersion(root, m);
+                        sb.AppendLine("  [" + (m.Enabled ? "ON " : "OFF") + "] " + m.Name + (v.Length > 0 ? "  " + v : "") + (m.Conflict ? " (CONFLICT" + (string.IsNullOrEmpty(m.ClashWith) ? "" : " with " + m.ClashWith) + ")" : ""));
+                    }
+                } catch (Exception ex) { sb.AppendLine("(mod list failed: " + ex.Message + ")"); }
+                try {
+                    sb.AppendLine("-- clash / loader state --");
+                    var comp = ModCompat.InspectAll(root, mods ?? new List<Mod>());
+                    sb.AppendLine("  ASI loaders: " + (comp.AllUalLoaders.Count > 0 ? string.Join(", ", comp.AllUalLoaders.ToArray()) : "none")
+                        + (string.IsNullOrEmpty(comp.PrimaryLoader) ? "" : "; primary " + comp.PrimaryLoader)
+                        + (comp.DuplicateLoaders.Count > 0 ? "; DUPLICATES " + string.Join(", ", comp.DuplicateLoaders.ToArray()) : ""));
+                    var clashes = ClashReport.Read(root);
+                    sb.AppendLine("  clashes: " + (clashes.Count == 0 ? "none" : ""));
+                    foreach (var c in clashes) sb.AppendLine("    " + c.Left + " <-> " + c.Right + ": " + c.Why);
+                    foreach (var o in comp.EnabledOutdated) sb.AppendLine("  outdated: " + o.ModName + " - " + o.ShortReason);
+                    foreach (var o in comp.EnabledPrePatch) sb.AppendLine("  built before the game patch: " + o.ModName + " - " + o.ShortReason);
+                    foreach (string n in new[] { "dinput8.dll", "winmm.dll", "version.dll", "dxgi.dll", "d3d12.dll" }) {
+                        string off = Path.Combine(root, n + ".shrine-off");
+                        if (File.Exists(off)) sb.AppendLine("  parked loader: " + n + ".shrine-off");
+                    }
+                } catch (Exception ex) { sb.AppendLine("(clash check failed: " + ex.Message + ")"); }
                 try {
                     var skins = RdbSkins.ReadAll(root);
                     if (skins.Count > 0) {
@@ -169,10 +218,27 @@ namespace Shrine {
                     }
                 } catch { }
             }
+            try {
+                var imports = ActivityLog.ReadMatching(root, l => Regex.IsMatch(l, @"\[(DROP|IMPORT_[A-Z]+|MOD_IMPORT|SKIN_IMPORT|OVERLAY_IMPORT)\]"), 40);
+                sb.AppendLine();
+                sb.AppendLine("-- last import attempts (UTC) --");
+                if (imports.Count == 0) sb.AppendLine("(none recorded)");
+                foreach (string l in imports) sb.AppendLine(l);
+            } catch { }
+            try {
+                string cd = Path.Combine(CrashGuard.StateDir(origin.Settings), "crashes");
+                var cl = Directory.Exists(cd) && !AtomicIo.IsLink(cd) ? Directory.GetFiles(cd, "shrine-crash-*.log").OrderByDescending(x => x, StringComparer.OrdinalIgnoreCase).ToList() : new List<string>();
+                sb.AppendLine();
+                sb.AppendLine("-- Mod Forge crash logs (" + cl.Count + " in %LOCALAPPDATA%\\Nioh3Shrine\\crashes, newest 3) --");
+                foreach (string f in cl.Take(3)) {
+                    sb.AppendLine("[" + Path.GetFileName(f) + "]");
+                    sb.AppendLine(Tail(f, 4000));
+                }
+            } catch { }
             if (!string.IsNullOrEmpty(root) && Directory.Exists(root)) {
                 string ini = EngineFixIni(root);
                 var files = new List<Tuple<string, int>> {
-                    Tuple.Create(Path.Combine(root, ActivityLog.LogFileName), 12000),
+                    Tuple.Create(Path.Combine(root, ActivityLog.LogFileName), 16000),
                     Tuple.Create(Path.Combine(root, "Nioh3Engine.log"), 24000),
                     Tuple.Create(Path.Combine(root, "Nioh3EngineFix.log"), 40000),
                     Tuple.Create(Path.Combine(root, "Nioh3EngineFix-report-latest.txt"), 30000),
@@ -190,7 +256,7 @@ namespace Shrine {
                     string t = Tail(f.Item1, f.Item2);
                     if (t == null) continue;
                     sb.AppendLine();
-                    sb.AppendLine("-- " + RelTo(root, f.Item1) + " (last part) --");
+                    sb.AppendLine("-- " + RelTo(root, f.Item1) + (f.Item1.EndsWith(ActivityLog.LogFileName, StringComparison.OrdinalIgnoreCase) ? " (Mod Forge activity, UTC," : " (") + " last part) --");
                     sb.AppendLine(t);
                 }
                 if (ini != null) {
@@ -251,67 +317,174 @@ namespace Shrine {
             } catch { return null; }
         }
 
+        // One HTTP POST. Returns the status (-1 = no connection) and the reply text.
+        static int Http(Uri u, string contentType, Dictionary<string, string> headers, byte[] bytes, out string reply) {
+            reply = "";
+            try {
+                ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2
+                var req = (HttpWebRequest)WebRequest.Create(u);
+                req.Method = "POST";
+                req.ContentType = contentType;
+                req.UserAgent = "Nioh3ModForge/report";
+                req.ServicePoint.Expect100Continue = false;
+                req.KeepAlive = false;
+                foreach (var kv in headers) req.Headers[kv.Key] = kv.Value;
+                req.Timeout = 60000;
+                req.ReadWriteTimeout = 60000;
+                req.ContentLength = bytes.Length;
+                using (var s = req.GetRequestStream()) s.Write(bytes, 0, bytes.Length);
+                using (var resp = (HttpWebResponse)req.GetResponse()) {
+                    int code = (int)resp.StatusCode;
+                    using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) reply = sr.ReadToEnd();
+                    return code;
+                }
+            } catch (WebException wex) {
+                var resp = wex.Response as HttpWebResponse;
+                if (resp == null) return -1;
+                try { using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) reply = sr.ReadToEnd(); } catch { }
+                return (int)resp.StatusCode;
+            } catch { return -1; }
+        }
+
         public static Result Post(string url, string bypass, string installId, string body) {
             var r = new Result { Body = body };
             Uri u;
             if (!Uri.TryCreate(url, UriKind.Absolute, out u) || (u.Scheme != "https" && u.Scheme != "http")) { r.Code = -2; return r; }
             if (Encoding.UTF8.GetByteCount(body) > BodyCap) { r.Code = -3; return r; }
-            string reply = "";
-            try {
-                ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2
-                var req = (HttpWebRequest)WebRequest.Create(u);
-                req.Method = "POST";
-                req.ContentType = "application/json";
-                req.UserAgent = "Nioh3ModForge/report";
-                req.ServicePoint.Expect100Continue = false;
-                req.KeepAlive = false;
-                req.Headers["X-Nioh3-Install"] = installId ?? "";
-                if (!string.IsNullOrEmpty(bypass)) req.Headers["x-vercel-protection-bypass"] = bypass;
-                req.Timeout = 20000;
-                req.ReadWriteTimeout = 20000;
-                byte[] bytes = new UTF8Encoding(false).GetBytes(body);
-                req.ContentLength = bytes.Length;
-                using (var s = req.GetRequestStream()) s.Write(bytes, 0, bytes.Length);
-                using (var resp = (HttpWebResponse)req.GetResponse()) {
-                    r.Code = (int)resp.StatusCode;
-                    using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) reply = sr.ReadToEnd();
-                }
-            } catch (WebException wex) {
-                var resp = wex.Response as HttpWebResponse;
-                if (resp == null) { r.Code = -1; return r; }
-                r.Code = (int)resp.StatusCode;
-                try { using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) reply = sr.ReadToEnd(); } catch { }
-            } catch { r.Code = -1; return r; }
+            var h = new Dictionary<string, string> { { "X-Nioh3-Install", installId ?? "" } };
+            if (!string.IsNullOrEmpty(bypass)) h["x-vercel-protection-bypass"] = bypass;
+            string reply;
+            r.Code = Http(u, "application/json", h, new UTF8Encoding(false).GetBytes(body), out reply);
+            if (r.Code == -1) return r;
             try {
                 var obj = new JavaScriptSerializer().DeserializeObject(reply) as Dictionary<string, object>;
                 if (obj != null) {
                     if (obj.ContainsKey("ref")) r.Ref = Convert.ToString(obj["ref"], CultureInfo.InvariantCulture) ?? "";
                     if (obj.ContainsKey("error")) r.Error = Convert.ToString(obj["error"], CultureInfo.InvariantCulture) ?? "";
+                    var at = obj.ContainsKey("attach") ? obj["attach"] as Dictionary<string, object> : null;
+                    if (at != null) {
+                        Func<string, string> g = k => at.ContainsKey(k) && at[k] != null ? Convert.ToString(at[k], CultureInfo.InvariantCulture) : "";
+                        Uri au;
+                        if (g("url").Length > 0 && Uri.TryCreate(u, g("url"), out au) && (au.Scheme == "https" || au.Scheme == "http") && au.Host == u.Host) r.AttachUrl = au.ToString();
+                        r.AttachToken = g("token");
+                        long pb, mb;
+                        if (long.TryParse(g("part_bytes"), NumberStyles.Integer, CultureInfo.InvariantCulture, out pb) && pb >= 64 * 1024) r.AttachPartBytes = (int)Math.Min(pb, 4L * 1024 * 1024);
+                        if (long.TryParse(g("max_bytes"), NumberStyles.Integer, CultureInfo.InvariantCulture, out mb) && mb > 0) r.AttachMaxBytes = mb;
+                    }
                 }
             } catch { }
             r.Ok = r.Code >= 200 && r.Code < 300;
             return r;
         }
 
+        // Upload the zip in parts to the site's /api/report-attach (spec: D:\uo-scratch\forgerep\SPEC.txt E). Returns "" or why not.
+        public static string UploadBundle(Result r, string bypass, string installId, byte[] zip) {
+            if (string.IsNullOrEmpty(r.AttachUrl) || string.IsNullOrEmpty(r.AttachToken)) return "the report site does not take attachments yet";
+            if (zip.LongLength > r.AttachMaxBytes) return "bundle is larger than the site allows";
+            string sha;
+            using (var h = System.Security.Cryptography.SHA256.Create()) sha = BitConverter.ToString(h.ComputeHash(zip)).Replace("-", "").ToLowerInvariant();
+            int part = Math.Max(64 * 1024, r.AttachPartBytes);
+            int n = (int)Math.Max(1, (zip.LongLength + part - 1) / part);
+            for (int i = 0; i < n; i++) {
+                int off = i * part, len = (int)Math.Min(part, zip.LongLength - off);
+                var chunk = new byte[len];
+                Buffer.BlockCopy(zip, off, chunk, 0, len);
+                var hd = new Dictionary<string, string> {
+                    { "X-Nioh3-Install", installId ?? "" }, { "X-Attach-Token", r.AttachToken }, { "X-Attach-Part", (i + 1) + "/" + n }, { "X-Attach-Sha256", sha }
+                };
+                if (!string.IsNullOrEmpty(bypass)) hd["x-vercel-protection-bypass"] = bypass;
+                string reply = "";
+                int code = -1;
+                for (int tries = 0; tries < 2 && (code < 200 || code >= 300); tries++) code = Http(new Uri(r.AttachUrl), "application/zip", hd, chunk, out reply);
+                if (code < 200 || code >= 300) {
+                    string err = "";
+                    try { var o = new JavaScriptSerializer().DeserializeObject(reply) as Dictionary<string, object>; if (o != null && o.ContainsKey("error")) err = ": " + o["error"]; } catch { }
+                    return code == -1 ? "no connection while uploading part " + (i + 1) + "/" + n : "site answered " + code + err + " on part " + (i + 1) + "/" + n;
+                }
+            }
+            return "";
+        }
+
+        // Nioh3Reports\report-<stamp>-modforge.zip beside the json copy.
+        public static string SaveBundleCopy(string root, string jsonCopy, byte[] zip) {
+            try {
+                if (string.IsNullOrEmpty(root) || !Directory.Exists(root) || zip == null) return null;
+                string ini = EngineFixIni(root);
+                string dir = Path.Combine(ini != null ? Path.GetDirectoryName(ini) : root, "Nioh3Reports");
+                if (Directory.Exists(dir) && AtomicIo.IsLink(dir)) return null;
+                Directory.CreateDirectory(dir);
+                string name = jsonCopy != null ? Path.GetFileNameWithoutExtension(jsonCopy) + ".zip" : "report-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-modforge.zip";
+                string path = Path.Combine(dir, name);
+                AtomicIo.WriteBytesAtomic(root, path, zip, "Report bundle path is a link.");
+                // keep the newest 5 bundles only (they can be MBs each)
+                foreach (string old in Directory.GetFiles(dir, "report-*-modforge.zip").OrderByDescending(x => x, StringComparer.OrdinalIgnoreCase).Skip(5)) {
+                    try { if (!AtomicIo.IsLink(old)) File.Delete(old); } catch { }
+                }
+                return RelTo(root, path);
+            } catch { return null; }
+        }
+
+        static string SizeText(long bytes) {
+            return bytes >= 1024 * 1024 ? (bytes / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture) + " MB" : Math.Max(1, bytes / 1024) + " KB";
+        }
+
+        // What the Report window shows before Send (also built again at send time).
+        public static ReportBundle Prepare(string root, Library library, KeybindStore keybinds, CrashRecord crash, string category, Origin origin) {
+            origin = origin ?? new Origin();
+            int modCount = 0;
+            try { if (library != null) modCount = library.Read().Count; } catch { }
+            string snap = BuildSnapshot(root, library, keybinds, crash, category, origin, null);
+            return ReportBundleBuilder.Build(root, origin.Settings, snap, modCount);
+        }
+
         // The whole flow (call off the UI thread). share = the player ticked "attach logs" (in-game: Share data).
         public static Result Send(string root, Library library, KeybindStore keybinds, string category, string text, string contact, CrashRecord crash, bool share) {
+            return Send(root, library, keybinds, category, text, contact, crash, share, null, null);
+        }
+
+        public static Result Send(string root, Library library, KeybindStore keybinds, string category, string text, string contact, CrashRecord crash, bool share, Origin origin, string preview) {
             if (string.IsNullOrWhiteSpace(text)) return new Result { Status = "Type what went wrong first." };
             if (!share) return new Result { Status = "Not sent: tick 'Attach logs and diagnostics' first (needed to send, like 'Share data' in the game menu)." };
+            origin = origin ?? new Origin();
             var cfg = ReadConfig(root);
             string id = EnsureInstallId(root, cfg);
-            string body = BuildBody(id, Scrub(ComposeText(category, text, contact)), BuildSnapshot(root, library, keybinds, crash, category));
+            // logged before the snapshot is built, so the report itself shows how it was filed
+            try { ActivityLog.Record(root, "REPORT_SEND_START", origin + "; category " + (category ?? Categories[0]) + "; text " + (text ?? "").Trim().Length + " chars"); } catch { }
+            string snap = BuildSnapshot(root, library, keybinds, crash, category, origin, preview);
+            string body = BuildBody(id, Scrub(ComposeText(category, text, contact)), snap);
             string copy = SaveLocalCopy(root, body);
             var r = Post(cfg.Url, cfg.Bypass, id, body);
             r.LocalCopy = copy;
+            ReportBundle bundle = null;
+            try {
+                int modCount = 0;
+                try { if (library != null) modCount = library.Read().Count; } catch { }
+                bundle = ReportBundleBuilder.Build(root, origin.Settings, snap, modCount);
+                r.BundleBytes = bundle.Zip.LongLength;
+            } catch (Exception ex) { r.BundleError = "bundle failed: " + ex.Message; }
             if (r.Ok) {
-                r.Status = "Sent. Thank you!" + (r.Ref.Length > 0 ? " Reference " + r.Ref : "") + (copy != null || string.IsNullOrEmpty(root) ? "" : " (local copy failed)");
+                if (bundle != null) {
+                    r.BundleError = UploadBundle(r, cfg.Bypass, id, bundle.Zip);
+                    r.BundleSent = r.BundleError.Length == 0;
+                }
+                if (bundle != null && !r.BundleSent) r.BundleCopy = SaveBundleCopy(root, copy, bundle.Zip);
+                r.Status = "Sent. Thank you!" + (r.Ref.Length > 0 ? " Reference " + r.Ref : "")
+                    + (r.BundleSent ? " (+ logs bundle " + SizeText(r.BundleBytes) + ")"
+                        : r.BundleCopy != null ? " (logs bundle saved locally: " + r.BundleCopy + "; " + r.BundleError + ")"
+                        : r.BundleError.Length > 0 ? " (logs bundle not sent: " + r.BundleError + ")" : "")
+                    + (copy != null || string.IsNullOrEmpty(root) ? "" : " (local copy failed)");
             } else {
+                if (bundle != null) r.BundleCopy = SaveBundleCopy(root, copy, bundle.Zip);
                 string why = r.Code == -1 ? "no connection to the report site" : r.Code == -2 ? "bad [Report] ReportUrl" : r.Code == -3 ? "report too large"
                     : r.Code == 429 ? "too many reports, try again in a few minutes"
                     : "site answered " + r.Code + (r.Error.Length > 0 ? ": " + r.Error : "");
-                r.Status = "Not sent: " + why + ". " + (copy != null ? "Saved a copy: " + copy : "Copy not saved");
+                r.Status = "Not sent: " + why + ". " + (copy != null ? "Saved a copy: " + copy : "Copy not saved") + (r.BundleCopy != null ? " (+ logs bundle " + r.BundleCopy + ")" : "");
             }
-            try { ActivityLog.Record(root, "REPORT_SEND", "http=" + r.Code + " ref=" + r.Ref + " bytes=" + Encoding.UTF8.GetByteCount(body) + (copy != null ? " copy=" + copy : "")); } catch { }
+            try {
+                ActivityLog.Record(root, "REPORT_SEND", "http=" + r.Code + " ref=" + r.Ref + " bytes=" + Encoding.UTF8.GetByteCount(body) + (copy != null ? " copy=" + copy : "")
+                    + " bundle=" + SizeText(r.BundleBytes) + (r.BundleSent ? " uploaded" : r.BundleCopy != null ? " kept " + r.BundleCopy : "") + (r.BundleError.Length > 0 ? " (" + r.BundleError + ")" : "")
+                    + " from " + origin);
+            } catch { }
             return r;
         }
     }
