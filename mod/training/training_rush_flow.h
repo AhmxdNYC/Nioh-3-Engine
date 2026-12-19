@@ -24,18 +24,43 @@ static void RushTrace(int phase, const char* fmt, ...) {
 static void RushSessionTake(void) {
     g_rf.session = g_rf.sessionNext; g_rf.sessionNext = 0;
     if (g_rf.session) {
-        g_tr.practice = 0; InterlockedIncrement(&g_rf.sessions); Log("RUSH session %s: Boss Rush fight (no Practice, no retry, no round-1 warp, no Return gate)", g_tr.tok);
+        g_tr.practice = 0; g_rf.defeat.phase = RD_NONE; InterlockedIncrement(&g_rf.sessions); Log("RUSH session %s: Boss Rush fight (no Practice, no retry, no round-1 warp, no Return gate)", g_tr.tok);
         uint64_t c = 0, m = 0; PlayerHp(&c, &m); g_rf.traceHp = c; g_rf.traceHitAt = 0; g_rf.traceNextPoll = 0;
         RushTrace(RT_FIGHT, "rush session %s started (session #%ld), player HP %llu / %llu, covers shown for this trip / fight: %d", g_tr.tok, (long)g_rf.sessions, c, m, g_rf.traceCovers.covers);
     }
 }
 // the player was beaten in a rush fight: Boss Rematch ends the run (Nioh3Training_RushLosses); the fight stops where it is
+// The defeat is shown (rush_flow_calc.h RushDefeatStep): the boss stops and stays, fade to black, at black the boss is removed and the
+// player healed (TrainStop), fade in. TrainBeatenTick calls this every tick while beaten: the loss counts once.
 static void RushLost(void) {
+    if (g_rf.defeat.phase != RD_NONE) return;
     const LONG n = InterlockedIncrement(&g_rf.losses);
+    const DWORD now = GetTickCount();
     Log("RUSH: player beaten in %s (round %d): the Boss Rush fight ends here, no retry and no warp (loss #%ld)", g_tr.tok, g_tr.round, n);
     RushTrace(RT_ENDED, "run end input: loss #%ld reported to Boss Rematch (Nioh3Training_RushLosses)", n);
-    PlayerRecoverFull();
-    TrainStop("Boss Rush: player beaten");
+    g_rf.defeatBoss = g_nsp > 0 ? g_sp_actor[g_nsp - 1] : 0; g_rf.defeatAiAt = 0;
+    RushDefeatBegin(&g_rf.defeat, now);
+    { uint64_t c = 0, m = 0, bc = 0, bm = 0; PlayerHp(&c, &m); if (g_rf.defeatBoss) ActorHp(g_rf.defeatBoss, &bc, &bm);
+      RushTrace(RT_LOST, "defeat shown: boss %p stops and stays (HP %llu / %llu), player stays at HP %llu / %llu for %d ms, then fade to black; the boss is removed and the player healed only at black",
+                (void*)g_rf.defeatBoss, bc, bm, c, m, RUSH_DEFEAT_SHOW_MS); }
+}
+// game thread (RushFlowTick): the defeat's steps
+static void RushDefeatTick(DWORD now) {
+    if (g_rf.defeat.phase == RD_NONE) return;
+    if (!g_tr.active) { g_rf.defeat.phase = RD_NONE; return; }  // the session already ended elsewhere
+    const uint64_t a = g_rf.defeatBoss;
+    if (a && g_nsp > 0 && g_sp_actor[g_nsp - 1] == a && now - g_rf.defeatAiAt >= 100) {  // AI off, re-applied: the game can switch it back on
+        g_rf.defeatAiAt = now;
+        __try { ((void (*)(uint64_t))(B + Grva(0x668D74)))(a); } __except (EXCEPTION_EXECUTE_HANDLER) { g_rf.defeatBoss = 0; }
+    }
+    const int act = RushDefeatStep(&g_rf.defeat, now, g_cfg_fade && g_fd_ok, FdAlpha());
+    if (act == RDA_FADE_OUT) { FadeWant(1, "Boss Rush: defeated"); RushTrace(RT_LOST, "defeat: fade to black"); }
+    else if (act == RDA_CLEANUP) {
+        RushTrace(RT_ENDED, "defeat at black (alpha %ld): boss removed, player healed", FdAlpha());
+        PlayerRecoverFull();
+        TrainStop("Boss Rush: player beaten");
+        FadeWant(0, "Boss Rush: defeat cleaned up");
+    }
 }
 static void RushSuppressSet(const ArenaRow* ra) {
     if (!ra || (g_rf.suppressPl == ra->placement && g_rf.suppressWorld == ra->world)) return;
@@ -73,6 +98,7 @@ static void RushTraceFightTick(DWORD now) {
 static void RushFlowTick(void) {
     if (g_rf.suppressPl) ArenaNativeDuplicateOf(g_rf.suppressPl, g_rf.suppressChr, g_rf.suppressWorld, "RUSH arena boss");
     RushTraceFightTick(GetTickCount());
+    RushDefeatTick(GetTickCount());
 }
 // Boss Rush: the player to the run's arena with no boss: Fight now's entry (loading screen, fade, same-world warp or cross-world switch),
 // then the arena warp + hold + settle with no boss (FightNowImpl -> RushTravelPlace). 1 = started / pending.

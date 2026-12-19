@@ -481,6 +481,17 @@ int main(int argc, char** argv) {
                 CHECK(arena.find("RushTrace(RT_HOLD,") != std::string::npos && ec.find("RushTrace(on ? RT_COVER_ON : RT_COVER_OFF, \"loading screen") != std::string::npos);
                 CHECK(ses.find("RushTrace(RT_LOST, \"death input:") != std::string::npos && ses.find("RushTrace(RT_WON, \"win input:") != std::string::npos);
                 CHECK(rf.find("RushTrace(RT_FIGHT, \"player HP %llu -> %llu") != std::string::npos && rf.find("RushTrace(RT_ENDED, \"run end input:") != std::string::npos);
+                // live 2.0.16-test3 23:34:24.589: RushLost healed the player and deleted the boss 1 ms after the floored lethal hit ("the boss
+                // died by itself"). RushLost only starts the defeat; the boss is removed and the player healed at black (RushDefeatTick)
+                {
+                    const size_t l0 = rf.find("static void RushLost(void) {"), l1 = rf.find("\n}", l0);
+                    const std::string lost = rf.substr(l0, l1 - l0);
+                    CHECK(l0 != std::string::npos && lost.find("TrainStop(") == std::string::npos && lost.find("PlayerRecoverFull(") == std::string::npos && lost.find("RushDefeatBegin(&g_rf.defeat, now);") != std::string::npos);
+                    CHECK(lost.find("if (g_rf.defeat.phase != RD_NONE) return;") < lost.find("InterlockedIncrement(&g_rf.losses);"));
+                    const size_t t0 = rf.find("static void RushDefeatTick(DWORD now) {");
+                    CHECK(t0 != std::string::npos && rf.find("else if (act == RDA_CLEANUP) {", t0) < rf.find("TrainStop(\"Boss Rush: player beaten\");", t0));
+                    CHECK(rf.find("RushDefeatTick(GetTickCount());") != std::string::npos);
+                }
             }
             CHECK(arena.find("if (!g_ar.spawned && !g_ar.noBoss) {") != std::string::npos && arena.find("int res = g_ar.noBoss ||") != std::string::npos);
             CHECK(fnow.find("g_rf.sessionNext = 1;\n    const int ok = FightNowPlace(&c);") != std::string::npos || fnow.find("g_rf.sessionNext = 1;\r\n    const int ok = FightNowPlace(&c);") != std::string::npos);
