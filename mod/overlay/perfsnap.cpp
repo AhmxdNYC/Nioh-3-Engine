@@ -437,7 +437,7 @@ bool TableLooksRight(uintptr_t base, uintptr_t end) {
         return false;
     }
 }
-bool g_layoutOk = false;  // unknown build: table verified at the v2.02 place (a miss is re-checked; the table may fill late)
+bool g_layoutOk = false;  // build without the table's addresses: table verified at the v2.02 place (a miss is re-checked; the table may fill late)
 
 void RefreshGame() {
     if (!g_si.base) return;
@@ -1146,6 +1146,15 @@ void SetHitchThresholdMs(int ms) { InterlockedExchange(&g_hThreshMs, ms > 0 ? ms
 
 void Start(const StartInfo& info) {
     KeepInfo(info);
+    // #anybuild: the settings table is decoded directly on the known build and on any other DLC2 build whose perfsnap.cpp
+    // addresses are all found by pattern; otherwise the #98560 check of the table at its v2.02 place stays in charge
+    uint32_t miss = 0;
+    int nMiss = 0;
+    g_si.knownBuild = gamerva::SitesOk(info.knownBuild, "perfsnap.cpp", &miss, &nMiss);
+    if (!info.knownBuild && g_si.log) {
+        if (g_si.knownBuild) g_si.log("PERFSNAP: other game build - settings table found by pattern");
+        else g_si.log("PERFSNAP: settings table not read directly on this game build - %s", gamerva::SitesWhy(info.knownBuild, miss, nMiss));
+    }
     LARGE_INTEGER f;
     QueryPerformanceFrequency(&f);
     g_freq = f.QuadPart > 0 ? f.QuadPart : 1;

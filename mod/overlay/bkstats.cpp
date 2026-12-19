@@ -377,7 +377,7 @@ bool SetTuning(const char* key, const char* val, char* reply, size_t n) {
         return true;
     }
     if (!g_known) {
-        snprintf(reply, n, "KL_Div: unknown game build, not applied");
+        snprintf(reply, n, "KL_Div: not available on this game build (its game addresses were not found), not applied");
         return true;
     }
     InterlockedExchange(&g_klDiv, v <= 1 ? 0 : v);
@@ -433,8 +433,13 @@ bool LastFrameDraws(uint32_t& draws) {
 void Start(const StartInfo& info) {
     g_log = info.log;
     g_base = info.base;
-    g_known = info.knownBuild;
-    InitializeCriticalSection(&g_klCs);
+    // #anybuild: the known build, or any DLC2-layout exe whose addresses (this file's, rvas.json) are all found by pattern; the
+    // layout self-check below still compares the v2.02 bytes. Decided before the early return: HitchLog reads through it too.
+    uint32_t miss = 0;
+    int nMiss = 0;
+    g_known = gamerva::SitesOk(info.knownBuild, "bkstats.cpp", &miss, &nMiss);
+    static bool csInit = false;
+    if (!csInit) InitializeCriticalSection(&g_klCs), csInit = true;
     auto I = [&](const wchar_t* sec, const wchar_t* key, int def) { return (int)patchdef::SecIniInt(sec, key, def, info.iniPath); };
     g_cfg.enabled = I(L"Profiler", L"Backend", 0);
     g_cfg.sampleUs = I(L"Profiler", L"BackendSampleUs", 1000);
@@ -445,10 +450,11 @@ void Start(const StartInfo& info) {
     const bool live = I(L"Debug", L"LiveCtl", 0) != 0;
     if (!g_cfg.enabled && !g_klDiv && !live) return;
     if (!g_known) {
-        g_log("BKS: unknown game build - Backend census and KL off");
+        g_log("BKS: not started on this game build - %s - Backend census and KL off", gamerva::SitesWhy(info.knownBuild, miss, nMiss));
         PSkip_UnknownBuild("EngineFix", "Backend census / KL", g_cfg.enabled ? "Backend" : g_klDiv ? "KL_Div" : "LiveCtl");  // #169438
         return;
     }
+    if (!info.knownBuild) g_log("BKS: other game build - game addresses found by pattern");
     // layout self-check (v2.02 bytes): EclRingPush passes CmdListRing+B0h as its stall stat; WaitDispatcherDrainSpin's stat
     // is stream-stats+28h; DispatcherRingBusy reads read +28h / write +24h / in-flight +30h of the ring
     static const uint8_t kEcl[] = {0x4C, 0x8D, 0x81, 0xB0, 0x00, 0x00, 0x00};

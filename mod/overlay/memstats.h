@@ -25,7 +25,7 @@ struct StartInfo {
     void (*log)(const char* fmt, ...) = nullptr;
     const wchar_t* iniPath = nullptr;  // [Profiler] MemStats (0 off / 1 on, default 0)
     uintptr_t base = 0;                // Nioh3.exe image base
-    bool knownBuild = false;           // v2.02: the D3D12 device may be read from the engine (g_RenderGlobals+4268h)
+    bool knownBuild = false;           // 3.00.02, or another DLC2 build when memstats.cpp's addresses are found by pattern: the D3D12 device may be read from the engine (g_RenderGlobals+4268h)
     // Optional: returns the game's ID3D12Device* (AddRef not required, may return null until the device exists).
     // When set it wins over the engine read (the OSD already captures the device from the game's queue).
     void* (*getD3D12Device)() = nullptr;

@@ -166,9 +166,65 @@ bool Apply(uint8_t* ctx, LogFn log) {
     return true;
 }
 
+int FindCtx(const uint8_t* lo, size_t n, uint8_t** at) {
+    constexpr size_t kAnchor = 13;  // 0x77 of `mov rcx,[rcx+7720h]`: rarer than the entry's 0x40
+    int hits = 0;
+    if (!lo || n < sizeof(kCtx)) return 0;
+    const uint8_t* const end = lo + n - (sizeof(kCtx) - kAnchor - 1);  // exclusive: the last anchor that still fits
+    for (const uint8_t* p = lo + kAnchor; p < end;) {
+        const uint8_t* f = (const uint8_t*)memchr(p, kCtx[kAnchor], (size_t)(end - p));
+        if (!f) break;
+        if (CtxMatches(f - kAnchor)) {
+            if (hits++ == 0 && at) *at = const_cast<uint8_t*>(f - kAnchor);
+            if (hits >= 2) break;
+        }
+        p = f + 1;
+    }
+    return hits;
+}
+
+namespace {
+// #anybuild: the thread proc on another DLC2 build - the 39-byte context in the executable sections (the only wildcards are
+// the rip-relative slot displacement). Scanned directly, never through the gamerva cache: the code may still be encrypted.
+int ScanExec(uintptr_t base, uint8_t** at) {
+    int hits = 0;
+    __try {
+        const auto* dos = (const IMAGE_DOS_HEADER*)base;
+        const auto* nt = (const IMAGE_NT_HEADERS64*)(base + dos->e_lfanew);
+        const IMAGE_SECTION_HEADER* sh = IMAGE_FIRST_SECTION(nt);
+        for (WORD i = 0; i < nt->FileHeader.NumberOfSections && hits < 2; ++i) {
+            if (!(sh[i].Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+            uint8_t* f = nullptr;
+            const int h = FindCtx((const uint8_t*)(base + sh[i].VirtualAddress), sh[i].Misc.VirtualSize, &f);
+            if (h && !hits) *at = f;
+            hits += h;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+    return hits;
+}
+bool g_scanGaveUp = false;
+}  // namespace
+
 bool BootTry(uintptr_t base, LogFn log) {
-    uint8_t* ctx = (uint8_t*)base + Grva(kCtxRva);  // known build only (dllmain): Grva is the identity there
-    if (memcmp(ctx + kCtxOffset, kOrig, sizeof(kOrig)) != 0) return true;  // still encrypted: try again
+    if (gamerva::g_known) {  // known build: the thread proc at its fixed place (Grva is the identity)
+        uint8_t* ctx = (uint8_t*)base + Grva(kCtxRva);
+        if (memcmp(ctx + kCtxOffset, kOrig, sizeof(kOrig)) != 0) return true;  // still encrypted: try again
+        Apply(ctx, log);
+        return false;
+    }
+    if (g_scanGaveUp) return false;
+    uint8_t* ctx = nullptr;
+    const int hits = ScanExec(base, &ctx);
+    if (hits == 0) return true;  // not decrypted yet (or not on this build: the caller gives up after the decrypt wait)
+    if (hits != 1) {
+        g_scanGaveUp = true;
+        if (log) log("PTS: present thread entry %s on this game build - skipped", hits < 0 ? "unreadable" : "not unique");
+        PSkip_Off("EngineFix", "PTS", "PTS");
+        return false;
+    }
+    if (log) log("PTS: other game build - present thread entry found by pattern at RVA %X", (unsigned)((uintptr_t)ctx - base));
     Apply(ctx, log);
     return false;
 }

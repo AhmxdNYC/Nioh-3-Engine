@@ -7,7 +7,6 @@ const char* const kConfigGroupLabels[] = {"General", "On-screen overlay", "Mod m
 const setting_ui::Def kConfigSettings[] = {
     {"General", "Enabled", "Enable at next launch", "1", setting_ui::Kind::Choice, 0, 0, 0, "0|1", setting_ui::Apply::NextLaunch, "", -1, 0, false, "Save and restart the game to apply."},
     {"General", "Log", "Log", "1", setting_ui::Kind::Choice, 0, 0, 0, "0|1", setting_ui::Apply::NextLaunch, "", -1, 0, false, "Save and restart the game to apply."},
-    {"General", "AllowUnknownBuild", "Allow unknown build", "0", setting_ui::Kind::Choice, 0, 0, 0, "0|1", setting_ui::Apply::NextLaunch, "", -1, 0, false, "Save and restart the game to apply."},
     {"General", "DecryptWaitSeconds", "Decrypt wait seconds", "60", setting_ui::Kind::Number, 1, 600, 1, "", setting_ui::Apply::NextLaunch, "", -1, 0, false, "Save and restart the game to apply."},
     {"General", "StartupPopup", "Show startup status", "1", setting_ui::Kind::Choice, 0, 0, 0, "0|1", setting_ui::Apply::OverlayLive, "General.StartupPopup", -1, 0, false, "Applies now; saved when the menu closes."},
     {"General", "AutoContinueLoad", "Skip load screen prompt", "0", setting_ui::Kind::Choice, 0, 0, 0, "0|1", setting_ui::Apply::NextLaunch, "", kAutoCont, 0, false, "Save and restart the game to apply."},

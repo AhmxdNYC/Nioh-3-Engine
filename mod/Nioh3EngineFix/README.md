@@ -449,8 +449,8 @@ how the online sync code reacts. **For online co-op set `VRR = 0`** in the ini. 
   lists, offsets) from UPLOAD memory into VRAM once per frame on its own COPY queue and points the game's views of them there;
   `SceneBufMirrorQueue` (1 own COPY queue / 0 the game's DIRECT queue); `[Profiler] SceneBufProbe` (0/1, census of those buffers
   + late-write check). Log `SBM`. notes\rebar-fix-v3.md. Turning ReBAR on in the BIOS is the real fix.
-* `[General] AllowUnknownBuild = 1` makes the mod try pattern matching on other builds. Each site is still
-  verified, and anything unexpected is skipped. Not recommended.
+* Other game builds with the DLC2 layout (3.00.01 and later) need no switch: each feature finds its game addresses by byte
+  pattern, verifies the original bytes, and is skipped with a log line when anything is unexpected.
 
 ## Load-memory sweeper (`[Memory] LM`, 1.7.6, v2.02 only, default 0)
 

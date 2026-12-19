@@ -189,7 +189,13 @@ bool InitInputBlockProbe() {
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
-    return g_inputMgrGlobal != nullptr;
+    // #anybuild: the rel32 changes with the game build; it must point into the image's .data (the input manager global)
+    uintptr_t lo = 0, hi = 0;
+    if (!DataSection(lo, hi) || (uintptr_t)g_inputMgrGlobal < lo || (uintptr_t)g_inputMgrGlobal + sizeof(void*) > hi) {
+        g_inputMgrGlobal = nullptr;
+        return false;
+    }
+    return true;
 }
 
 void ReadInputBlocks() {
@@ -338,8 +344,9 @@ static void PauseGateSnapshot(bool ctlShown, uint32_t ctlAgg) {
 }
 // Outfits tab (menu/outfits.h): publish the safety signals while a pick is pending; the game thread (outfits::GameTick via
 // the gametick hook) applies it on the first safe frame once the previous look change has finished loading. Needs the
-// game's menu and control-off signals (PauseDetect), so it only runs on a build those were verified on.
-static bool OutfitsSignals() { return g_host.knownBuild && g_host.base && g_ctlSigOk; }
+// game's menu and control-off signals (PauseDetect), so it only runs where those were verified (#anybuild: any build whose
+// pause-detection addresses were found by pattern, g_anyb.pause, and whose control-off code passed its byte check, g_ctlSigOk).
+static bool OutfitsSignals() { return g_anyb.pause && g_host.base && g_ctlSigOk; }
 static void OutfitsEnsure() {
     outfits::g_log = g_host.log;
     outfits::Resolve(g_host.base, OutfitsSignals() ? g_host.findSig : nullptr);
@@ -374,7 +381,7 @@ static void OutfitsTick(ULONGLONG t) {
     outfits::PublishGate(g, g_host.playerNow ? g_host.playerNow() : -1, t);
 }
 void PauseDetect(ULONGLONG t) {
-    if (!g_host.knownBuild || !g_host.base) return;
+    if (!g_anyb.pause || !g_host.base) return;
     uint64_t gp = 0;
     uint8_t flags = 0;
     bool haveFlags = false;
