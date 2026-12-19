@@ -35,6 +35,7 @@
 #include "staged_start.h"
 #include "rematch_core.h"
 #include "bossrush/bossrush_calc.h"  // Boss Rush: lists / presets, difficulty / arena, settings, run state (pure)
+#include "../shared/tsv_file.h"     // Boss Rush records file (bossrush/bossrush_records.h): read / atomic save
 #include "transition_cover.h"
 #include "transition_native_read.h"
 #include "../menu_navigation.h"
@@ -5517,6 +5518,7 @@ static void ItemsPageGate(ItemAdd& add) {
 }
 #include "bossrush/bossrush_state.h"     // Boss Rush: settings, run, readiness checks
 #include "bossrush/bossrush_training.h"  // Boss Rush -> Nioh3Training (Rush modifiers, summon here)
+#include "bossrush/bossrush_records.h"   // Boss Rush best records (Nioh3BossRematch_rush_records.tsv)
 #include "bossrush/bossrush_hud.h"       // Boss Rush HUD -> Nioh3EngineFix_RushHud (EngineFix draws it)
 #include "bossrush/bossrush_driver.h"    // Boss Rush driver (UI worker)
 #include "menu/boss_rush_menu.h"         // Boss Rush tab (pages uRush / uRushEdit / uRushAdd / uRushMods)

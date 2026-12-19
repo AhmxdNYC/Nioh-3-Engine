@@ -3,12 +3,13 @@
 // Pages: uRush (start / preset / arena / HUD on + position / Rush modifiers: difficulty + the Boss Matches pre-pick rows / the run's bosses / running
 // splits / last result), uRushEdit (the custom list: Left / Right moves a boss, A removes it, add / copy a preset / clear), uRushAdd (every
 // Fight now boss of the catalogue, A adds or removes), uRushMods (the difficulty values; changing one makes it Custom), uRushPresets (every
-// preset, grouped: A picks it), uRushArenas (every arena of Training's arena list, grouped by era: A picks the run's arena).
-constexpr int uRush = 980, uRushEdit = 981, uRushAdd = 982, uRushMods = 983, uRushPresets = 984, uRushArenas = 985;
+// preset, grouped: A picks it), uRushArenas (every arena of Training's arena list, grouped by era: A picks the run's arena), uRushRecords
+// (every saved record, bossrush/bossrush_records.h: normal ones, then the assisted ones apart).
+constexpr int uRush = 980, uRushEdit = 981, uRushAdd = 982, uRushMods = 983, uRushPresets = 984, uRushArenas = 985, uRushRecords = 986;
 constexpr int kItRushStart = 0xF5000, kItRushPreset = 0xF5001, kItRushHudPos = 0xF5002, kItRushHud = 0xF5003, kItRushEnd = 0xF5004,
               kItRushEdit = 0xF5005, kItRushNow = 0xF5006, kItRushSummary = 0xF5007, kItRushClear = 0xF5008, kItRushAddOpen = 0xF5009,
               kItRushCopy = 0xF500A, kItRushClearList = 0xF500B, kItRushRoot = 0xF500C,
-              kItRushDiff = 0xF500D, kItRushModsOpen = 0xF500E, kItRushArenaBoss = 0xF5010;  // 0xF500F: the removed Arena mode row  // kItRushRoot: the standalone (F7) menu's first page
+              kItRushDiff = 0xF500D, kItRushModsOpen = 0xF500E, kItRushArenaBoss = 0xF5010, kItRushRecord = 0xF5011;  // 0xF500F: the removed Arena mode row  // kItRushRoot: the standalone (F7) menu's first page
 constexpr int kItRushEntry = 0xF5100;   // + list index (the run's bosses before a start)
 constexpr int kItRushEdEntry = 0xF5200; // + custom list index (editor)
 constexpr int kItRushSplit = 0xF5300;   // + run entry index (running / last result)
@@ -16,13 +17,15 @@ constexpr int kItRushPick = 0xF5400;    // + catalogue row (add page)
 constexpr int kItRushMod = 0xF5800;     // + brush::ModField (difficulty sliders page)
 constexpr int kItRushPresetPick = 0xF5900;  // + brush::Preset (preset picker page)
 constexpr int kItRushArenaFirst = 0xF5A00;  // the arena picker's "First boss's arena" row
+constexpr int kItRushRecRow = 0xF5B00;      // + record index (records page)
 constexpr int kItRushArenaPick = 0xF6000;   // + catalogue row (arena picker page)
 constexpr int kItRushLast = kItRushArenaPick + kMaxRows;
 static_assert(kItRushPick + kMaxRows <= 0xF5800, "Boss Rush add rows stay inside their range");
 static_assert(kItRushMod + brush::kModCount <= kItRushPresetPick && kItRushPresetPick + brush::kPresetCount <= kItRushArenaFirst, "Boss Rush rows overlap");
 static_assert(kItRushArenaPick + kMaxRows <= 0x100000, "Boss Rush arena rows stay below the next item block");
 static_assert(brush::kMaxEntries <= 0x100, "Boss Rush list rows stay inside their range");
-bool IsRushPage(int p) { return p == uRush || p == uRushEdit || p == uRushAdd || p == uRushMods || p == uRushPresets || p == uRushArenas; }
+static_assert(kItRushRecRow + brush::kRecMax <= kItRushArenaPick, "Boss Rush record rows stay inside their range");
+bool IsRushPage(int p) { return p == uRush || p == uRushEdit || p == uRushAdd || p == uRushMods || p == uRushPresets || p == uRushArenas || p == uRushRecords; }
 bool IsRushItem(int item) { return item >= kItRushStart && item < kItRushLast; }
 bool RushChange(int item, int dir);
 // Rush modifiers = the Boss Matches page's own pre-pick rows (AddBossFightItems), the same item ids: the same row text, the same
@@ -45,6 +48,7 @@ bool RushItems(ItemAdd& add) {
         if (g_rush.Active()) {
             add(kItRushNow);
             add(kItRushEnd);
+            add(kItRushRecord);
             add(kItRushArenaBoss);
             add(kItRushHud);
             if (TrainingExport("Nioh3Training_SetPlayerCantDie")) add(kItCantDie);  // 2.0.16-test6: the player's Infinite health, here too
@@ -54,6 +58,7 @@ bool RushItems(ItemAdd& add) {
             for (int i = 0; i < g_rush.Total(); ++i) add(kItRushSplit + i);
         } else {
             add(kItRushStart);
+            add(kItRushRecord);
             add(kItRushPreset);
             add(kItRushArenaBoss);
             add(kItRushHud);
@@ -70,6 +75,10 @@ bool RushItems(ItemAdd& add) {
                 add(kItRushClear);
             }
         }
+    } else if (p == uRushRecords) {
+        const int n = RushRecCount();
+        for (int pass = 0; pass < 2; ++pass)  // the normal records, then the assisted ones
+            for (int i = 0; i < n && i < brush::kRecMax; ++i) { brush::RushRec r; if (RushRecAt(i, &r) && r.assisted == (pass == 1)) add(kItRushRecRow + i); }
     } else if (p == uRushPresets) {
         for (int q = 0; q < brush::kPresetCount; ++q) add(kItRushPresetPick + q);  // enum order = group order
     } else if (p == uRushArenas) {
@@ -95,7 +104,7 @@ bool RushItems(ItemAdd& add) {
 }
 const char* RushTitle(int p) {
     return p == uRush ? "Boss Rush" : p == uRushEdit ? "Boss Rush - Custom run" : p == uRushAdd ? "Boss Rush - Add a boss" : p == uRushMods ? "Boss Rush - Difficulty"
-         : p == uRushPresets ? "Boss Rush - Choose a run" : p == uRushArenas ? "Boss Rush - Choose the run's arena" : nullptr;
+         : p == uRushPresets ? "Boss Rush - Choose a run" : p == uRushArenas ? "Boss Rush - Choose the run's arena" : p == uRushRecords ? "Boss Rush - Records" : nullptr;
 }
 const char* RushGroup(int item) {
     const int p = g_uiPages.page;
@@ -108,8 +117,12 @@ const char* RushGroup(int item) {
              : f == brush::kMHpPct || f == brush::kMDmgPct ? "Boss health and damage"
              : f == brush::kMMomDmg || f == brush::kMMomSpd ? "Momentum (each later boss of the run)" : "Move cancelling";
     }
+    if (p == uRushRecords) {
+        brush::RushRec r;
+        return RushRecAt(item - kItRushRecRow, &r) && r.assisted ? "Assisted runs (infinite health or other assists: kept apart, never a record)" : "Records";
+    }
     if (p == uRush) {
-        if (item == kItRushNow || item == kItRushEnd || item == kItRushStart) return g_rush.Active() ? "Run in progress" : "Run";
+        if (item == kItRushNow || item == kItRushEnd || item == kItRushStart || item == kItRushRecord) return g_rush.Active() ? "Run in progress" : "Run";
         if (item == kItRushPreset || item == kItRushArenaBoss || item == kItRushHud || item == kItRushHudPos || item == kItRushEdit || item == kItCantDie) return "Settings";
         if (item >= kItRushEntry && item < kItRushEntry + brush::kMaxEntries) return "Bosses in this run";
         if (item == kItRushSummary || item == kItRushClear || (item >= kItRushSplit && item < kItRushSplit + brush::kMaxEntries))
@@ -176,6 +189,18 @@ bool RushRowText(int item, bool sel, const char* mk, char* out, size_t n, uint32
         const brush::ModSpec& m = brush::ModInfo(f);
         snprintf(out, n, "%s %s: < %d%s >", mk, m.label, g_rushCfg.mods.v[f], m.unit);
     }
+    else if (item == kItRushRecord) {
+        brush::RushRec rec;
+        if (RushRecFind(RushRecSelKey(), false, &rec)) { snprintf(out, n, "%s Record: %s   A: all records", mk, brush::RecSummary(rec).c_str()); c = sel ? cWhite : rec.clears ? cYellow : cGray; }
+        else snprintf(out, n, "%s Record: none yet for this run, difficulty and arena   A: all records", mk);
+    } else if (item >= kItRushRecRow && item < kItRushRecRow + brush::kRecMax) {
+        brush::RushRec rec;
+        if (!RushRecAt(item - kItRushRecRow, &rec)) snprintf(out, n, "%s ?", mk);
+        else {
+            snprintf(out, n, "%s %-56.56s %s", mk, rec.name.c_str(), brush::RecSummary(rec).c_str());
+            c = sel ? cWhite : rec.assisted ? cDim : rec.clears ? cYellow : cGray;
+        }
+    }
     else if (item == kItRushRoot) snprintf(out, n, "%s Boss Rush%s   A: open", mk, g_rush.Active() ? " (running)" : "");
     else if (item == kItRushHud) snprintf(out, n, "%s Boss Rush HUD: %s", mk, g_rushCfg.hud ? "ON" : "OFF");
     else if (item == kItRushHudPos) snprintf(out, n, "%s HUD position: < %s >", mk, brush::HudPosName(g_rushCfg.hudPos));
@@ -191,6 +216,7 @@ bool RushRowText(int item, bool sel, const char* mk, char* out, size_t n, uint32
         else
             snprintf(out, n, "%s %s (%s): %s  %d/%d bosses  %s", mk, r.label.c_str(), r.diff.c_str(), brush::OutcomeText(r.outcome), r.Cleared(), r.Total(),
                      brush::TimeText(r.Elapsed(now), a, sizeof a));
+        if (const char* nb = RushRecNote(); nb[0]) { const size_t k = strlen(out); snprintf(out + k, k < n ? n - k : 0, "  %s", nb); }
         c = sel ? cWhite : r.outcome == brush::kCleared ? cGreen : cOrange;
     } else if (item == kItRushClear) snprintf(out, n, "%s Clear the result   A: clear", mk);
     else if (item >= kItRushEntry && item < kItRushEntry + brush::kMaxEntries) {
@@ -290,6 +316,18 @@ const char* RushFooter(int item) {
         return h[item - kItRushMod];
     }
     if (item == kItRushRoot) return "Boss Rush: fight a run of beaten bosses back to back (presets or your own list).";
+    if (item == kItRushRecord) return "Your best for this run, difficulty and arena: the best clear time, else the furthest boss beaten. Runs with infinite health or other assists on are kept apart and never replace it. A: every record. Kept on this PC (Nioh3BossRematch_rush_records.tsv).";
+    if (item >= kItRushRecRow && item < kItRushRecRow + brush::kRecMax) {
+        brush::RushRec rec;
+        if (!RushRecAt(item - kItRushRecRow, &rec)) return "";
+        char a[24];
+        if (rec.clears) snprintf(f, sizeof f, "Best clear %s on %s%s. %d clear%s of %d run%s, last run %s.%s", brush::TimeText(rec.bestMs, a, sizeof a), rec.bestDate.c_str(),
+                                 rec.bestDeaths ? (", " + std::to_string(rec.bestDeaths) + " deaths").c_str() : "", rec.clears, rec.clears == 1 ? "" : "s", rec.attempts,
+                                 rec.attempts == 1 ? "" : "s", rec.lastDate.c_str(), rec.assisted ? " Assisted: kept apart." : "");
+        else snprintf(f, sizeof f, "Not cleared yet: furthest %d of %d bosses. %d run%s, last run %s.%s", rec.reach, rec.total, rec.attempts, rec.attempts == 1 ? "" : "s",
+                      rec.lastDate.c_str(), rec.assisted ? " Assisted: kept apart." : "");
+        return f;
+    }
     if (item == kItRushSummary || (item >= kItRushSplit && item < kItRushSplit + brush::kMaxEntries)) {
         if (g_rush.Active()) return "Each boss: its time from the previous kill (loading included). A death ends the run.";
         snprintf(f, sizeof f, "Last run: %s.", g_rush.why[0] ? g_rush.why : brush::OutcomeText(g_rush.outcome));
@@ -433,6 +471,11 @@ int RushAct(int item) {
     if (item == kItRushModsOpen) { g_uiPages.Enter(uRushMods, g_sel); g_sel = 0; g_confirm = -9; g_msg[0] = 0; return 1; }
     if (item == kItRushDiff || (item >= kItRushMod && item < kItRushMod + brush::kModCount)) { g_confirm = -9; RushChange(item, item == kItRushDiff ? 1 : 0); return 1; }
     if (item == kItRushRoot) { g_uiPages.Enter(uRush, g_sel); g_sel = 0; g_confirm = -9; g_msg[0] = 0; return 1; }
+    if (item == kItRushRecord) {
+        g_uiPages.Enter(uRushRecords, g_sel); g_sel = 0; g_confirm = -9; g_msg[0] = 0;
+        if (!RushRecCount()) snprintf(g_msg, sizeof g_msg, "No records yet: finish a Boss Rush (cleared, or as far as you get).");
+        return 1;
+    }
     if (item == kItRushEdit) { g_uiPages.Enter(uRushEdit, g_sel); g_sel = 0; g_confirm = -9; g_msg[0] = 0; return 1; }
     if (item == kItRushAddOpen) {
         if ((int)g_rushCfg.custom.size() >= brush::kMaxEntries) { snprintf(g_msg, sizeof g_msg, "The custom run is full (%d bosses).", brush::kMaxEntries); return 1; }
