@@ -290,15 +290,68 @@ class UpdaterTests(unittest.TestCase):
             u.rollback(self.root, result["backup"])
         self.assertEqual((self.root / "Nioh3EngineFix.asi").read_bytes(), self.payload)
 
-    def test_interrupted_update_requires_rollback(self):
+    def test_interrupted_update_is_rolled_back_then_installed(self):
+        # #287: a "prepared" journal used to make every later run refuse ("roll back ... first") for good.
+        (self.root / "Nioh3EngineFix.asi").write_bytes(b"old")
         result = self.install()
         j = self.root / "nioh3-update-backups" / result["backup"] / "journal.json"
         journal = json.loads(j.read_text())
         journal["state"] = "prepared"
         u.write_json(j, journal)
-        with self.assertRaisesRegex(RuntimeError, "Interrupted"):
+        messages = []
+        again = u.update(self.root, self.url, messages.append)
+        self.assertEqual(json.loads(j.read_text())["state"], "rolled-back")
+        self.assertTrue(any("interrupted update" in m for m in messages))
+        self.assertEqual(again["changed"], 1)
+        self.assertEqual((self.root / "Nioh3EngineFix.asi").read_bytes(), self.payload)
+
+    def test_interrupted_update_that_cannot_roll_back_says_so(self):
+        (self.root / "Nioh3EngineFix.asi").write_bytes(b"old")
+        result = self.install()
+        backup = self.root / "nioh3-update-backups" / result["backup"]
+        journal = json.loads((backup / "journal.json").read_text())
+        journal["state"] = "prepared"
+        u.write_json(backup / "journal.json", journal)
+        (backup / "Nioh3EngineFix.asi").write_bytes(b"tampered")
+        with self.assertRaisesRegex(RuntimeError, "could not be rolled back"):
             self.install()
-        u.rollback(self.root, result["backup"])
+
+    def test_rollback_skips_locked_file_that_was_never_replaced(self):
+        # #287 repro: the install stopped at a locked Nioh3ModForge.exe, and the rollback then failed on the same
+        # still-original file, leaving the journal "prepared". A file already holding the backup bytes is skipped.
+        for name in ("Nioh3EngineFix.asi", "Nioh3Training.asi"):
+            (self.root / name).write_bytes(b"old")
+        self.manifest["files"].append({"name": "Nioh3Training.asi",
+                                       "sha256": u.digest(self.payload), "url": "https://example/training"})
+        self.fixture.write_text(json.dumps(self.manifest))
+        replace = u.os.replace
+        def locked(src, dst):
+            if Path(dst).name == "Nioh3Training.asi":
+                raise PermissionError(5, "Access is denied")
+            return replace(src, dst)
+        with patch.object(u.os, "replace", side_effect=locked):
+            with self.assertRaises(PermissionError):
+                self.install()
+        for name in ("Nioh3EngineFix.asi", "Nioh3Training.asi"):
+            self.assertEqual((self.root / name).read_bytes(), b"old")
+        states = [json.loads(j.read_text())["state"] for j in (self.root / "nioh3-update-backups").glob("*/journal.json")]
+        self.assertEqual(states, ["rolled-back"])
+        self.assertEqual(self.install()["changed"], 2)
+
+    def test_main_writes_result_file_for_mod_forge(self):
+        (self.root / "Nioh3.exe").write_bytes(b"MZ")
+        (self.root / "Nioh3EngineFix.asi").write_bytes(b"MZ\0Nioh3EngineFix 1.2.2 (built Oct 27 2026)\0")
+        with patch.object(u, "MANIFEST_URL", self.url), patch("sys.stdout"):
+            self.assertEqual(u.main(["--game-dir", str(self.root), "--no-pause", "--no-count"]), 0)
+        r = json.loads((self.root / u.RESULT_FILE).read_text())
+        self.assertTrue(r["ok"])
+        self.assertEqual((r["version"], r["changed"], r["from"]), ("1.2.3", 1, "1.2.2"))
+        self.fixture.write_text("{not json")
+        with patch.object(u, "MANIFEST_URL", self.url), patch("sys.stdout"), patch("sys.stderr"):
+            self.assertEqual(u.main(["--game-dir", str(self.root), "--no-pause", "--no-count"]), 1)
+        r = json.loads((self.root / u.RESULT_FILE).read_text())
+        self.assertFalse(r["ok"])
+        self.assertTrue(r["error"])
 
     def test_concurrent_updater_refused(self):
         with u.locked(self.root):
@@ -428,6 +481,39 @@ class Layout2UpdateTests(unittest.TestCase):
                 u.validate(m)
         with self.assertRaisesRegex(ValueError, "schema"):
             u.validate(dict(self.manifest, schema=3))
+
+    def test_running_mod_forge_exe_is_renamed_aside_not_fatal(self):
+        # #287: the updater runs while Mod Forge (Nioh3ModForge.exe in the game folder) is open. Windows refuses to
+        # overwrite a running image but allows renaming it, so the old exe moves aside and the update completes.
+        self.FILES = dict(self.FILES, **{"Nioh3ModForge.exe": b"MZ forge new"})
+        self.manifest["files"] = [{"name": n, "sha256": u.digest(d), "url": "https://updates.example/" + n}
+                                  for n, d in self.FILES.items()]
+        forge = self.root / "Nioh3ModForge.exe"
+        forge.write_bytes(b"MZ forge old")
+        replace = u.os.replace
+        def running(src, dst):  # the running image can be renamed (src) but not overwritten (dst)
+            if Path(dst).name == forge.name and forge.is_file() and forge.read_bytes() == b"MZ forge old":
+                raise PermissionError(5, "Access is denied")
+            return replace(src, dst)
+        with patch.object(u.os, "replace", side_effect=running):
+            result = u.update(self.root, self.url, progress=lambda *_: None)
+        self.assertEqual(forge.read_bytes(), b"MZ forge new")
+        self.assertEqual(u.installed_version(self.root), "2.0.0")
+        aside = list(self.root.glob(u.ASIDE_GLOB))
+        self.assertEqual([a.read_bytes() for a in aside], [b"MZ forge old"])
+        u.rollback(self.root, result["backup"])
+        self.assertEqual(forge.read_bytes(), b"MZ forge old")
+        u.update(self.root, self.url, progress=lambda *_: None)
+        self.assertEqual(list(self.root.glob(u.ASIDE_GLOB)), [])  # cleaned once nothing runs from it
+
+    def test_non_exe_permission_error_still_fails_and_restores(self):
+        original = u.os.replace
+        def denied(src, dst):
+            if Path(dst).as_posix().endswith("Common/Core.dll"): raise PermissionError(5, "Access is denied")
+            return original(src, dst)
+        with patch.object(u.os, "replace", denied), self.assertRaises(PermissionError):
+            u.update(self.root, self.url, progress=lambda *_: None)
+        self.assertEqual(self.tree(), self.layout1)
 
     def test_schema1_still_refuses_folder_paths(self):
         m = dict(self.manifest, schema=1)

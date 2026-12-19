@@ -57,8 +57,49 @@ namespace Shrine {
         public static Func<string> FetchJsonOverride;
         public static Func<string> FetchReleasesListOverride;
 
+        // #287: the installed Engine Fix binary carries "Nioh3EngineFix X.Y.Z (built ...)". The updater (and every other
+        // installer) replaces that binary, but writes no version text file, and the Engine Fix log only changes when the game
+        // next runs, so reading the log kept Mod Forge offering the update it had just installed. The binary wins.
+        static readonly Regex BinaryBanner = new Regex(@"Nioh3EngineFix (\d+\.\d+\.\d+)(?:-[^\x00 ]+)? \(built ", RegexOptions.CultureInvariant);
+        static readonly Dictionary<string, KeyValuePair<string, string>> BannerCache = new Dictionary<string, KeyValuePair<string, string>>(StringComparer.OrdinalIgnoreCase);
+
+        public static string DetectInstalledBinaryVersion(string root) {
+            if (string.IsNullOrEmpty(root)) return null;
+            string best = null;
+            foreach (string rel in new[] { @"Performance\EngineFix\Nioh3EngineFix.dll", "Nioh3EngineFix.asi" }) {
+                string p = Path.Combine(root, rel);
+                try {
+                    if (!File.Exists(p) || AtomicIo.IsLink(p)) continue;
+                    var fi = new FileInfo(p);
+                    if (fi.Length > 64L * 1024 * 1024) continue;
+                    string key = fi.LastWriteTimeUtc.Ticks + ":" + fi.Length;
+                    string ver;
+                    KeyValuePair<string, string> hit;
+                    lock (BannerCache) {
+                        ver = BannerCache.TryGetValue(p, out hit) && hit.Key == key ? hit.Value : null;
+                    }
+                    if (ver == null) {
+                        byte[] data;
+                        using (var fs = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+                            data = new byte[fs.Length];
+                            int off = 0, n;
+                            while (off < data.Length && (n = fs.Read(data, off, data.Length - off)) > 0) off += n;
+                        }
+                        ver = "";
+                        foreach (Match m in BinaryBanner.Matches(Encoding.GetEncoding(28591).GetString(data)))
+                            if (ver.Length == 0 || CompareSemver(m.Groups[1].Value, ver) > 0) ver = m.Groups[1].Value;
+                        lock (BannerCache) BannerCache[p] = new KeyValuePair<string, string>(key, ver);
+                    }
+                    if (ver.Length > 0 && (best == null || CompareSemver(ver, best) > 0)) best = ver;
+                } catch { }
+            }
+            return best;
+        }
+
         public static string DetectInstalledVersion(string root) {
             if (!string.IsNullOrEmpty(root)) {
+                string fromBinary = DetectInstalledBinaryVersion(root);
+                if (fromBinary != null) return fromBinary;
                 string bestVer = null;
                 DateTime bestTime = DateTime.MinValue;
                 foreach (string rel in new[] { "shrine-mod-version.txt", "shrine-version.txt", "Performance\\EngineFix\\Nioh3EngineFix.log", "Nioh3EngineFix.log" }) {
@@ -820,10 +861,17 @@ namespace Shrine {
                         if (!string.IsNullOrEmpty(dual.ModUpdate.ModZipAssetUrl))
                             UpdateChecker.DownloadAndInstallModZip(gameRoot, dual.ModUpdate.ModZipAssetUrl, dual.ModUpdate.LatestVersion);
                         else {
-                            string updater = Path.Combine(gameRoot, "Nioh3Updater.exe");
-                            if (File.Exists(updater)) {
+                            string updater = UpdaterRun.UpdaterPath(gameRoot);
+                            if (updater != null) {
+                                long since = DateTime.UtcNow.Ticks;
+                                int code = int.MinValue;
+                                ActivityLog.Record(gameRoot, "MOD_UPDATE_LAUNCH", "Nioh3Updater.exe (launch prompt)");
+                                foreach (string id in UpdaterRun.PreparedBackups(gameRoot))
+                                    using (var rb = Process.Start(new ProcessStartInfo(updater, "--no-pause --rollback " + id) { WorkingDirectory = gameRoot, UseShellExecute = false, CreateNoWindow = true }))
+                                        if (rb != null) rb.WaitForExit();
                                 using (var up = Process.Start(new ProcessStartInfo(updater) { WorkingDirectory = gameRoot, UseShellExecute = true }))
-                                    if (up != null) up.WaitForExit();
+                                    if (up != null) { up.WaitForExit(); code = up.ExitCode; }
+                                ActivityLog.Record(gameRoot, "MOD_UPDATE_RESULT", UpdaterRun.Describe(UpdaterRun.Read(gameRoot, since, code), dual.ModUpdate.LatestVersion));
                             }
                         }
                     }
@@ -990,6 +1038,186 @@ namespace Shrine {
                 }
             } catch { }
             return moved;
+        }
+    }
+}
+
+namespace Shrine {
+    // #287: Mod Forge started Nioh3Updater.exe and forgot it. The updater replaces Nioh3ModForge.exe in the game folder,
+    // which Windows refuses while that Mod Forge runs, so every run failed (rolled back) and left its journal "prepared";
+    // every later run then refused at once ("Interrupted update: roll back ... first"), the mod files never changed, and
+    // Mod Forge kept offering the update with no result in its activity log. Shipped updaters cannot replace themselves,
+    // so the fix is here: Mod Forge closes itself when it runs from the game folder, rolls back a stuck journal with the
+    // updater's own --rollback (any updater version has it), runs the updater, reopens, and logs the outcome.
+    public sealed class UpdaterOutcome {
+        public bool Known;            // a result file or an exit code was found
+        public bool Ok;
+        public string Version;        // version the updater installed or found
+        public int Changed = -1;
+        public string Error;
+        public int ExitCode = int.MinValue;
+        public string InstalledVersion;
+        public List<string> StuckBackups = new List<string>();
+    }
+
+    public static class UpdaterRun {
+        public const string ResultFile = "nioh3-update-result.json";
+        public const string ExitFile = ".nioh3-updater-exit.txt";
+        public const string ScriptName = ".forge-run-updater.cmd";
+
+        public static string UpdaterPath(string root) {
+            if (string.IsNullOrEmpty(root)) return null;
+            string p = Path.Combine(root, "Nioh3Updater.exe");
+            return File.Exists(p) && !AtomicIo.IsLink(p) ? p : null;
+        }
+
+        // Backups whose journal still says "prepared": a shipped updater refuses to run until each is rolled back.
+        public static List<string> PreparedBackups(string root) {
+            var res = new List<string>();
+            try {
+                string dir = Path.Combine(root ?? "", "nioh3-update-backups");
+                if (!Directory.Exists(dir) || AtomicIo.IsLink(dir)) return res;
+                foreach (string sub in Directory.GetDirectories(dir)) {
+                    string id = Path.GetFileName(sub);
+                    if (!Regex.IsMatch(id, "^[a-f0-9]{32}$")) continue;
+                    string j = Path.Combine(sub, "journal.json");
+                    if (!File.Exists(j) || AtomicIo.IsLink(j)) continue;
+                    var d = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(j, Encoding.UTF8)) as Dictionary<string, object>;
+                    object st;
+                    if (d != null && d.TryGetValue("state", out st) && string.Equals(st as string, "prepared", StringComparison.Ordinal))
+                        res.Add(id);
+                }
+            } catch { }
+            res.Sort(StringComparer.Ordinal);
+            return res;
+        }
+
+        public static bool RunsFromGameFolder(string forgeExe, string root) {
+            try {
+                if (string.IsNullOrEmpty(forgeExe) || string.IsNullOrEmpty(root)) return false;
+                string a = Path.GetFullPath(Path.GetDirectoryName(forgeExe)).TrimEnd('\\');
+                string b = Path.GetFullPath(root).TrimEnd('\\');
+                return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            } catch { return false; }
+        }
+
+        static string Q(string s) { return "\"" + (s ?? "").Replace("\"", "") + "\""; }
+
+        // Hidden cmd script: wait for this Mod Forge to exit, roll back stuck journals, run the updater in its own window,
+        // keep its exit code for the result, then start Mod Forge again with --after-update.
+        public static string BuildScript(string root, string updater, string forgeExe, int forgePid, IList<string> stuck, long sinceTicks) {
+            var sb = new StringBuilder();
+            sb.Append("@echo off\r\n");
+            sb.Append("cd /d ").Append(Q(root)).Append("\r\n");
+            sb.Append("set n=0\r\n");
+            sb.Append(":wait\r\n");
+            sb.Append("set /a n+=1\r\n");
+            sb.Append("if %n% GTR 60 goto run\r\n");
+            sb.Append("tasklist /FI \"PID eq ").Append(forgePid).Append("\" /NH 2>nul | find \" ").Append(forgePid).Append(" \" >nul && (ping 127.0.0.1 -n 2 >nul & goto wait)\r\n");
+            sb.Append(":run\r\n");
+            sb.Append("del /f /q ").Append(Q(Path.Combine(root, ExitFile))).Append(" >nul 2>&1\r\n");
+            foreach (string id in stuck ?? new string[0]) {
+                if (!Regex.IsMatch(id ?? "", "^[a-f0-9]{32}$")) continue;
+                sb.Append(Q(updater)).Append(" --no-pause --rollback ").Append(id).Append(" >nul 2>&1\r\n");
+            }
+            sb.Append("start \"Nioh 3 Mod Updater\" /wait ").Append(Q(updater)).Append("\r\n");
+            sb.Append(">").Append(Q(Path.Combine(root, ExitFile))).Append(" echo %ERRORLEVEL%\r\n");  // redirect first: "echo 1>f" means handle 1
+            sb.Append("start \"\" ").Append(Q(forgeExe)).Append(" --root ").Append(Q(root))
+              .Append(" --after-update ").Append(sinceTicks.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
+            sb.Append("del \"%~f0\" >nul 2>&1\r\n");
+            return sb.ToString();
+        }
+
+        // Returns true when Mod Forge must close now (the script takes over and reopens it).
+        public static bool StartForRelaunch(string root, string forgeExe) {
+            string updater = UpdaterPath(root);
+            if (updater == null) throw new IOException("Nioh3Updater.exe was not found in the game folder.");
+            string script = Path.Combine(root, ScriptName);
+            File.WriteAllText(script, BuildScript(root, updater, forgeExe, Process.GetCurrentProcess().Id, PreparedBackups(root),
+                DateTime.UtcNow.Ticks), Encoding.ASCII);
+            Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + script + "\"") {
+                CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, UseShellExecute = false, WorkingDirectory = root
+            });
+            return true;
+        }
+
+        // Mod Forge outside the game folder: nothing it holds is replaced, so run the updater and wait on a worker thread.
+        public static void RunAndWait(string root, Action<UpdaterOutcome> done) {
+            string updater = UpdaterPath(root);
+            if (updater == null) throw new IOException("Nioh3Updater.exe was not found in the game folder.");
+            long since = DateTime.UtcNow.Ticks;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+                int code = int.MinValue;
+                try {
+                    foreach (string id in PreparedBackups(root)) {
+                        using (var rb = Process.Start(new ProcessStartInfo(updater, "--no-pause --rollback " + id) {
+                            WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true }))
+                            if (rb != null) rb.WaitForExit();
+                    }
+                    using (var up = Process.Start(new ProcessStartInfo(updater) { WorkingDirectory = root, UseShellExecute = true })) {
+                        if (up != null) { up.WaitForExit(); code = up.ExitCode; }
+                    }
+                } catch { }
+                if (done != null) done(Read(root, since, code));
+            });
+        }
+
+        public static UpdaterOutcome Read(string root, long sinceTicks, int exitCode) {
+            var o = new UpdaterOutcome { ExitCode = exitCode };
+            DateTime since = new DateTime(Math.Max(0, sinceTicks - TimeSpan.TicksPerSecond * 2), DateTimeKind.Utc);
+            try {
+                string ef = Path.Combine(root, ExitFile);
+                if (o.ExitCode == int.MinValue && File.Exists(ef) && !AtomicIo.IsLink(ef) && File.GetLastWriteTimeUtc(ef) >= since) {
+                    int c;
+                    if (int.TryParse(File.ReadAllText(ef).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out c)) o.ExitCode = c;
+                }
+                if (File.Exists(ef) && !AtomicIo.IsLink(ef)) File.Delete(ef);
+            } catch { }
+            try {
+                string rf = Path.Combine(root, ResultFile);
+                if (File.Exists(rf) && !AtomicIo.IsLink(rf) && File.GetLastWriteTimeUtc(rf) >= since) {
+                    var d = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(rf, Encoding.UTF8)) as Dictionary<string, object>;
+                    if (d != null) {
+                        object v;
+                        o.Known = true;
+                        o.Ok = d.TryGetValue("ok", out v) && v is bool && (bool)v;
+                        if (d.TryGetValue("version", out v) && v != null) o.Version = Convert.ToString(v, CultureInfo.InvariantCulture);
+                        if (d.TryGetValue("changed", out v) && v is int) o.Changed = (int)v;
+                        if (d.TryGetValue("error", out v) && v != null) o.Error = Convert.ToString(v, CultureInfo.InvariantCulture);
+                    }
+                }
+            } catch { }
+            if (!o.Known && o.ExitCode != int.MinValue) {
+                o.Known = true;
+                o.Ok = o.ExitCode == 0;
+            }
+            o.InstalledVersion = UpdateChecker.DetectInstalledVersion(root);
+            o.StuckBackups = PreparedBackups(root);
+            return o;
+        }
+
+        public static string Describe(UpdaterOutcome o, string latestVersion) {
+            if (o == null) return "Nioh3Updater.exe: no result.";
+            string inst = string.IsNullOrEmpty(o.InstalledVersion) ? "unknown" : o.InstalledVersion;
+            string msg;
+            if (!o.Known) {
+                msg = "Nioh3Updater.exe gave no result; installed Mod Suite v" + inst + ".";
+            } else if (!o.Ok) {
+                msg = "Nioh3Updater.exe stopped" + (!string.IsNullOrEmpty(o.Error) ? (": " + o.Error) : (o.ExitCode != int.MinValue ? (" (exit " + o.ExitCode + ")") : ""))
+                    + "; installed Mod Suite v" + inst + ".";
+            } else if (o.Changed > 0) {
+                msg = "Nioh3Updater.exe updated " + o.Changed + " file" + (o.Changed == 1 ? "" : "s") + " to v" + (o.Version ?? inst) + "; installed Mod Suite v" + inst + ".";
+            } else if (o.Changed == 0) {
+                msg = "Nioh3Updater.exe changed no files (update server: v" + (o.Version ?? "?") + "); installed Mod Suite v" + inst + ".";
+            } else {
+                msg = "Nioh3Updater.exe finished; installed Mod Suite v" + inst + ".";
+            }
+            if (!string.IsNullOrEmpty(latestVersion) && UpdateChecker.CompareSemver(latestVersion, inst) > 0
+                && !string.IsNullOrEmpty(o.Version) && UpdateChecker.CompareSemver(latestVersion, o.Version) > 0)
+                msg += " The update server does not list v" + latestVersion + " yet; try again in a few minutes.";
+            if (o.StuckBackups.Count > 0)
+                msg += " An interrupted update is still waiting to be undone (backup " + o.StuckBackups[0] + ").";
+            return msg;
         }
     }
 }

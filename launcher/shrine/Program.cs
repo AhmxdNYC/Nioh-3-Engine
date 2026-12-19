@@ -99,6 +99,12 @@ namespace Shrine {
             LaunchGuard.EnsureStartMenuShortcut(typeof(Program).Assembly.Location);
             using (var interactiveLock = new System.Threading.Mutex(false, "Local\\Nioh3ModForgeInteractive")) {
                 liveDesktop = new Desktop(settings, root, root == null);
+                long afterUpdate;
+                if (long.TryParse(Value(args, "--after-update"), System.Globalization.NumberStyles.Integer,
+                        System.Globalization.CultureInfo.InvariantCulture, out afterUpdate)) {
+                    var shown = liveDesktop;  // #287: reopened by the updater script; log how the updater run went
+                    shown.Window.Loaded += delegate { shown.ReportUpdaterAfterRelaunch(root, afterUpdate); };
+                }
                 interactive.Run(liveDesktop.Window);
                 GC.KeepAlive(interactiveLock);
             }
