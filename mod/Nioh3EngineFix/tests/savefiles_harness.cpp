@@ -71,7 +71,7 @@ int main(){
  mode[6]=mode[7]=mode[8]=0;arm();CHECK(ActionAllowed("press-any-zero"));
  // ...but loading, other states, queued modes and system messages there still deny.
  mode[6]=mode[7]=mode[8]=(uintptr_t)mode+0x30;
- gm[0x58A]=1;CHECK(deny());gm[0x58A]=0;
+ gm[0x592]=1;CHECK(deny());gm[0x592]=0;  // DLC2 loading byte G+592h (titlegate_core.h)
  for(uint32_t state:{0u,2u,9u,10u}){mode[2]=state;CHECK(deny());}mode[2]=3;
  messages[24]=1;CHECK(deny());messages[24]=0;
  manager[3]=0x100;manager[4]=0x108;CHECK(deny());manager[3]=manager[4]=0;
@@ -82,7 +82,7 @@ int main(){
  mode[2]=3;messages[24]=1;CHECK(deny());messages[24]=0;
  *(uintptr_t*)(base+0x45BBF80)=1;CHECK(deny());*(uintptr_t*)(base+0x45BBF80)=(uintptr_t)messages;
  manager[3]=0x100;manager[4]=0x108;CHECK(deny());manager[4]=0x100;arm();CHECK(Allowed());
- gm[0x58A]=1;CHECK(deny());gm[0x58A]=0;
+ gm[0x592]=1;CHECK(deny());gm[0x592]=0;  // DLC2 loading byte G+592h (titlegate_core.h)
  known=false;CHECK(deny());known=true;
  mode[1]=(uintptr_t)base+0x44C91E0;CHECK(deny());mode[1]=(uintptr_t)base+0x44C91D0;
  arm();polled-=600;CHECK(!ActionAllowed("stale"));

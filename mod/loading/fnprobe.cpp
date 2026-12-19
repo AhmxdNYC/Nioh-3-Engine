@@ -560,7 +560,7 @@ bool Start(const StartInfo& info) {
     if (GetPrivateProfileIntW(L"Debug", L"FnProbe", 0, info.iniPath) == 0) return false;
     // #anybuild: any DLC2-layout exe. FnProbe uses no rvas.json address: FnProbeList names RVAs of the running exe (prologue
     // decoded, executable section), and the default 10.1 list is v2.02 entries each compared with its original bytes before
-    // it is hooked (on 3.00.01 / 3.00.02 they differ, so the default list hooks nothing there - set FnProbeList).
+    // it is hooked (a mismatch skips that entry with a "bytes" line - set FnProbeList for the running build).
     uint32_t miss = 0;
     int nMiss = 0;
     if (!gamerva::SitesOk(info.knownBuild, "fnprobe.cpp", &miss, &nMiss)) {
