@@ -276,6 +276,9 @@ inline void Refresh() {
             Add("Nioh 3 Engine Fix", "Show / hide top-right shortcuts", disp.empty() ? g_cfg.ovKeyName : disp, can,
                 "Nioh3EngineFix.ini  [Menu] OverlayKey", "Shows or hides the top-right 'Mod menu: ...' reminder and saves it (Menu tab row 'Mod menu reminder (top-right)').");
         }
+        if (g_cfg.ovPad)
+            Add("Nioh 3 Engine Fix", "Show / hide top-right shortcuts (controller)", "Back + D-Down", "",
+                "Nioh3EngineFix.ini  [Menu] OverlayPad", "Hold View/Back and press D-pad Down: shows or hides the top-right reminder and saves it (like the key).");
         if (g_cfg.escDik) {
             Add("Nioh 3 Engine Fix", "Triple-tap Mod Menu", "Esc x3", "",
                 "Nioh3EngineFix.ini  [Menu] KeyTripleTap", "Press Escape 3 times quickly to open or close the mod menu.");

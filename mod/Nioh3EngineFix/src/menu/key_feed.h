@@ -51,7 +51,7 @@ void KeyFeed(uint8_t* keys, bool own) {
     if ((pressed & K_TOGGLE) && Alive(t, 1000)) Request(t, 1);
     if (g_cfg.ovDik) {  // [Menu] OverlayKey: press edge -> the Present thread shows / hides the top-right reminder
         const bool down = (keys[g_cfg.ovDik] & 0x80) != 0;
-        if (down && !g_ovKeyPrev && !g_rbOn) InterlockedExchange(&g_ovKeyReq, 1);
+        if (down && !g_ovKeyPrev && !g_rbOn) { InterlockedExchange(&g_ovKeySrc, 1); InterlockedExchange(&g_ovKeyReq, 1); }
         g_ovKeyPrev = down;
     }
     if (g_promptOn && !g_open) InterlockedOr(&g_promptPressed, (LONG)KeyNav(pressed));  // first-launch popup (menu/overlayprompt.h)

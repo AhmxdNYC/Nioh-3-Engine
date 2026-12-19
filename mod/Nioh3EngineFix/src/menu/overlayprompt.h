@@ -3,21 +3,35 @@
 // signals, turns the answer into the setting and writes the ini. Input: PadFeed / KeyFeed collect N_* edges into g_promptPressed
 // while g_promptOn is 1 (and hide those buttons from the game, like an open menu). Drawing: menu/draw.h DrawOverlayPrompt.
 overlayprompt::State g_op;
-titlegate::Gate g_opTitleGate;
-ULONGLONG g_opTitlePolled = 0;
-bool g_opTitleIdle = false;
+titlegate::Gate g_opTitleGate;     // only for the live-reset title object (the boot title is another object: see overlayprompt_calc.h)
+ULONGLONG g_opPolled = 0;
+titlegate::Sample g_opSample;      // the game's mode stack, polled every 100 ms (read-only, guarded reads)
+int g_opPlayer = -1;               // g_host.playerNow(): 1 local player loaded, 0 none, -1 can't tell
+bool g_opWasLoading = false;
+ULONGLONG g_opLoadEndAt = 0, g_opPlayerSince = 0, g_opWaitLogAt = 0;
+int g_opWaitLogs = 0;
+bool g_opArmedLogged = false;
 volatile LONG g_opSaveState = 0;  // 0 idle, 1 running, 2 written, 3 failed (tests wait on it)
 
-// Idle title screen (the same read-only title gate as TITLEGATE / Save files; known build only), polled every 100 ms.
-bool PromptTitleIdle(ULONGLONG t) {
-    if (!g_host.knownBuild || !g_host.base) return false;
-    if (g_opTitlePolled && t - g_opTitlePolled < 100) return g_opTitleIdle;
-    g_opTitlePolled = t;
-    g_opTitleGate.admitPressAny = true;  // the title's own PRESS ANY BUTTON counts as the title
+// The game's mode stack (the same read-only sample as TITLEGATE / Save files) and the local player, every 100 ms. Known build only.
+void PromptPoll(ULONGLONG t) {
+    if (g_opPolled && t - g_opPolled < 100) return;
+    g_opPolled = t;
+    g_opPlayer = g_host.playerNow ? g_host.playerNow() : -1;
+    if (!g_host.knownBuild || !g_host.base) { g_opSample = {}; return; }
     titlegate::GuardedRead rd;
-    const titlegate::Sample s = titlegate::Read((uintptr_t)g_host.base, rd);
-    g_opTitleIdle = g_opTitleGate.Update(s, t) == titlegate::Candidate;
-    return g_opTitleIdle;
+    g_opSample = titlegate::Read((uintptr_t)g_host.base, rd);
+}
+// ms since the player last touched the pad, keyboard or mouse (system-wide last input for keyboard / mouse)
+ULONGLONG PromptIdleMs(ULONGLONG t) {
+    const ULONGLONG pad = (ULONGLONG)g_opPadInputAt;
+    ULONGLONG idle = pad && t > pad ? t - pad : (pad ? 0 : ~0ull);
+    LASTINPUTINFO li{sizeof li};
+    if (GetLastInputInfo(&li)) {
+        const DWORD d = GetTickCount() - li.dwTime;
+        if ((ULONGLONG)d < idle) idle = d;
+    }
+    return idle;
 }
 
 // [Menu] keys written by the popup / overlay key. Only these keys: never the player's other unsaved menu edits.
@@ -67,43 +81,80 @@ void PromptTick(ULONGLONG t) {
         PromptRelease();
         return;
     }
-    overlayprompt::Inputs in;
+    namespace op = overlayprompt;
+    op::Inputs in;
     in.shown = g_cfg.promptShown != 0;
     in.pauseHint = g_cfg.pauseHint;
-    in.hintPaused = g_paused;
-    in.timeStopped = g_stopPaused;
-    in.loading = g_pauseReason == 3 || g_lsOn != 0;
-    in.busy = g_open || g_disabled || g_rbOn || g_coverToken.load() || t < g_coverNoticeUntil || g_holdSince;
-    // the title read only when it can matter (the cheap signals already allow it)
-    if (!in.shown && overlayprompt::HintVisible(in.pauseHint, in.hintPaused) && !in.busy && !in.loading && !in.timeStopped)
-        in.titleIdle = PromptTitleIdle(t);
+    if (!in.shown && in.pauseHint > 0) {
+        PromptPoll(t);
+        const titlegate::Sample& smp = g_opSample;
+        in.loading = g_pauseReason == 3 || g_lsOn != 0 || (smp.readable && smp.loading);
+        if (g_opWasLoading && !in.loading) g_opLoadEndAt = t;
+        g_opWasLoading = in.loading;
+        if (g_opPlayer != 1) g_opPlayerSince = 0;
+        else if (!g_opPlayerSince) g_opPlayerSince = t;
+        // title screen: no local player, the mode stack is up with no mode change queued, not loading (boot title and return
+        // to title alike; the title gate's own title object only covers the return, see overlayprompt_calc.h)
+        in.titleScreen = g_opPlayer == 0 && smp.readable && smp.queueEmpty && !smp.loading;
+        in.timeStopped = g_stopPaused;
+        in.field = g_opPlayer == 1 && !g_gameMenuOpen && !g_ctlOff;
+        in.idleMs = PromptIdleMs(t);
+        const ULONGLONG since = g_opLoadEndAt ? t - g_opLoadEndAt : ~0ull;
+        in.sinceLoadMs = g_opPlayerSince ? std::min<ULONGLONG>(since, t - g_opPlayerSince) : since;
+        in.busy = g_open || g_disabled || g_rbOn || g_coverToken.load() || t < g_coverNoticeUntil || g_holdSince;
+        if (!g_opArmedLogged) {
+            g_opArmedLogged = true;
+            MLOG("overlay prompt: armed (OverlayPromptShown 0, PauseHint %d) - shows at the title screen, else at the first quiet moment in the field",
+                 in.pauseHint);
+        }
+    }
     const uint32_t pr = (uint32_t)InterlockedExchange(&g_promptPressed, 0);
-    overlayprompt::Press p;
+    op::Press p;
     p.left = (pr & N_LEFT) != 0; p.right = (pr & N_RIGHT) != 0; p.up = (pr & N_UP) != 0; p.down = (pr & N_DOWN) != 0;
     p.ok = (pr & N_OK) != 0; p.back = (pr & N_BACK) != 0;
-    const overlayprompt::Phase before = g_op.phase;
-    const overlayprompt::Answer a = overlayprompt::Step(g_op, in, p, t);
-    if (g_op.phase == overlayprompt::Phase::Showing) {
-        if (before != overlayprompt::Phase::Showing) {
-            MLOG("overlay prompt: shown (%s, PauseHint %d, showing #%d)", in.titleIdle ? "title screen" : "game paused", in.pauseHint, g_op.shows);
+    const op::Phase before = g_op.phase;
+    const op::Answer a = op::Step(g_op, in, p, t);
+    if (g_op.phase == op::Phase::Showing) {
+        if (before != op::Phase::Showing) {
+            MLOG("overlay prompt: shown (%s, PauseHint %d, showing #%d; player %d, mode stack %s top %p state %u, loading %d)",
+                 op::CtxName(g_op.ctx), in.pauseHint, g_op.shows, g_opPlayer, g_opSample.readable ? "up" : "not readable",
+                 (void*)g_opSample.top, g_opSample.state, in.loading ? 1 : 0);
             InterlockedExchange(&g_promptPressed, 0);
             InterlockedExchange(&g_promptOn, 1);
         }
         return;
     }
-    if (before == overlayprompt::Phase::Showing && a == overlayprompt::Answer::None && g_op.phase == overlayprompt::Phase::Pending)
+    if (g_op.phase == op::Phase::Pending && t - g_opWaitLogAt >= 10000 && g_opWaitLogs < 60) {  // why it waits, every 10 s
+        g_opWaitLogAt = t;
+        ++g_opWaitLogs;
+        char why[200];
+        op::WaitReason(in, why, sizeof why);
+        MLOG("overlay prompt: waiting - %s [player %d, mode stack %s queue %s, loading %d, menu signal %d, control-off %d, time stop %d, idle %.1f s]%s",
+             why, g_opPlayer, g_opSample.readable ? "up" : "not readable", g_opSample.queueEmpty ? "empty" : "busy", in.loading ? 1 : 0,
+             g_menuShown ? 1 : 0, g_ctlOff ? 1 : 0, g_stopPaused ? 1 : 0, in.idleMs > 3600000 ? 3600.0 : in.idleMs / 1000.0,
+             g_opWaitLogs == 60 ? " (no further waiting lines)" : "");
+    }
+    if (before == op::Phase::Showing && a == op::Answer::None && g_op.phase == op::Phase::Pending)
         MLOG("overlay prompt: hidden without an answer (%s) - asks again at the next safe moment",
-             in.busy ? "mod menu / cover" : in.loading ? "loading" : "game running again");
+             in.busy ? "mod menu / cover" : in.loading ? "loading" : "the game took control");
     PromptRelease();
-    if (a == overlayprompt::Answer::Keep) {
+    if (a == op::Answer::Keep) {
         MLOG("overlay prompt: Keep - the top-right reminder stays (PauseHint %d)", g_cfg.pauseHint);
         PromptSave(-1);
-    } else if (a == overlayprompt::Answer::Hide) {
+    } else if (a == op::Answer::Hide) {
         if (g_cfg.pauseHint > 0) g_cfg.pauseHintOn = g_cfg.pauseHint;
         g_cfg.pauseHint = 0;  // = the menu row's OFF
         MLOG("overlay prompt: Hide - PauseHint 0 (menu row 'Mod menu reminder (top-right)' OFF)");
         PromptSave(0);
     }
+}
+
+// the toggle's name for notes / the popup: "F11 or View+Down", "F11", "View+Down" (empty = no toggle)
+void OverlayToggleName(char* out, size_t n) {
+    if (g_cfg.ovVk && g_cfg.ovPad) snprintf(out, n, "%s or %s", g_cfg.ovKeyName, overlayprompt::kPadChord);
+    else if (g_cfg.ovVk) snprintf(out, n, "%s", g_cfg.ovKeyName);
+    else if (g_cfg.ovPad) snprintf(out, n, "%s", overlayprompt::kPadChord);
+    else if (n) out[0] = 0;
 }
 
 // [Menu] OverlayKey: flips the reminder between off and its last on value (Always by default) and saves it. A short corner note
@@ -116,10 +167,13 @@ void OverlayKeyTick(ULONGLONG t) {
     } else {
         g_cfg.pauseHint = std::clamp(g_cfg.pauseHintOn, 1, 2);
     }
-    MLOG("overlay key %s: top-right reminder %s (PauseHint %d)", g_cfg.ovKeyName, g_cfg.pauseHint ? "shown" : "hidden", g_cfg.pauseHint);
+    const LONG src = InterlockedExchange(&g_ovKeySrc, 0);
+    MLOG("overlay %s %s: top-right reminder %s (PauseHint %d)", src == 2 ? "pad chord" : "key", src == 2 ? overlayprompt::kPadChord : g_cfg.ovKeyName,
+         g_cfg.pauseHint ? "shown" : "hidden", g_cfg.pauseHint);
     if (!g_open) {
-        snprintf(g_coverNotice, sizeof g_coverNotice, g_cfg.pauseHint ? "Shortcuts shown (%s hides them)" : "Shortcuts hidden (%s shows them)",
-                 g_cfg.ovKeyName);
+        char nm[48];
+        OverlayToggleName(nm, sizeof nm);
+        snprintf(g_coverNotice, sizeof g_coverNotice, g_cfg.pauseHint ? "Shortcuts shown (%s hides them)" : "Shortcuts hidden (%s shows them)", nm);
         g_coverNoticeUntil = t + 2500;
     }
     PromptSave(g_cfg.pauseHint);  // the player found the switch: the first-launch popup is not needed any more
@@ -130,8 +184,9 @@ void OverlayKeyTick(ULONGLONG t) {
 void DrawOverlayPrompt(unsigned W, unsigned H, ULONGLONG t) {
     namespace ms = menu_style;
     namespace op = overlayprompt;
-    char keyLine[96] = "";
-    if (g_cfg.ovVk) snprintf(keyLine, sizeof keyLine, "%s shows / hides them anytime.", g_cfg.ovKeyName);
+    char keyLine[96] = "", nm[48];
+    OverlayToggleName(nm, sizeof nm);
+    if (nm[0]) snprintf(keyLine, sizeof keyLine, "%s toggles them anytime.", nm);
     const char* lines[] = {op::kLine1, op::kLine2, keyLine, op::kWhere};
     size_t cols = 0;
     for (const char* l : lines) cols = std::max(cols, strlen(l));

@@ -108,7 +108,8 @@
       "Tuning.PoolConsolidate_BgWorkers",
       "Perf.HidPollOnChange",
       "Menu.OverlayPromptShown",
-      "Menu.OverlayKey"
+      "Menu.OverlayKey",
+      "Menu.OverlayPad"
     ],
     "groups": [
       "General",
