@@ -357,101 +357,21 @@ namespace Shrine {
 
         void Import(string[] paths) {
             if (library == null) { Say("Choose the game folder before importing mods."); return; }
-            int ok = 0;
-            bool anyAutoFix = false;
-            var errors = new List<string>();
-            var files = new List<string>();
-            var noticeLines = new List<string>();
-            var addedNames = new List<string>();
-            string skillNote = null;
-            var handledDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (string path in paths) {
-                string dropName = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-                try {
-                    if (File.Exists(path) && path.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)
-                        && handledDirs.Contains(Path.GetDirectoryName(Path.GetFullPath(path)) ?? ""))
-                        continue;
-                    if (RdbSkins.IsYumiaInjectorTool(path)) {
-                        noticeLines.Add(dropName + " — You don't need yumia_mod_insert_into_rdb.exe! Mod Forge patches Nioh 3's RDB natively & reversibly. Just drop the outfit .zip/.rar/.7z or folder here.");
-                        anyAutoFix = true;
-                        continue;
-                    }
-                    if (library.LooksLikeSkinPack(path)) {
-                        var skinRes = library.ImportSkinPack(path);
-                        skillNote = skinRes.Message;
-                        anyAutoFix = true;
-                        if (File.Exists(path)) handledDirs.Add(Path.GetDirectoryName(Path.GetFullPath(path)) ?? "");
-                        noticeLines.Add(skinRes.DisplayName + " (Outfit / Skin — added to Skins, starts Off): " + skinRes.Message);
-                        ActivityLog.Record(library.Root, "SKIN_IMPORT", skinRes.Slug + " kind=" + skinRes.Kind + " assets=" + skinRes.AssetCount);
-                        ok++;
-                        continue;
-                    }
-                    if (library.LooksLikeSkillPack(path)) {
-                        if (!prefs.AutoFixLoader) {
-                            errors.Add(dropName + " — Auto-fix ASI / dinput8 is Off (turn it On to auto-configure Skill Mod loader DLLs).");
-                            continue;
-                        }
-                        skillNote = library.ImportSkillPack(path);
-                        anyAutoFix = true;
-                        noticeLines.Add(dropName + " (Skill Mod pack — auto-configured): " + skillNote);
-                        ActivityLog.Record(library.Root, "MOD_IMPORT", "SkillPack: " + dropName + " -> " + skillNote);
-                        ok++;
-                        continue;
-                    }
-                    if (library.LooksLikeProxyModPack(path)) {
-                        if (!prefs.AutoFixLoader) {
-                            errors.Add(dropName + " — Auto-fix ASI / dinput8 is Off (standalone dinput8.dll left untouched; turn Auto-fix On to convert to .asi).");
-                            continue;
-                        }
-                        skillNote = library.ImportProxyModPack(path);
-                        anyAutoFix = true;
-                        if (File.Exists(path)) handledDirs.Add(Path.GetDirectoryName(Path.GetFullPath(path)) ?? "");
-                        noticeLines.Add(dropName + " (standalone dinput8.dll proxy — auto-fixed to avoid overwriting your ASI loader): " + skillNote);
-                        ActivityLog.Record(library.Root, "MOD_IMPORT", "ProxyPack: " + dropName + " -> " + skillNote);
-                        ok++;
-                        continue;
-                    }
-                    if (library.LooksLikeGraphicsOverlayPack(path)) {
-                        skillNote = library.ImportGraphicsOverlayPack(path, prefs.AutoFixLoader);
-                        anyAutoFix = true;
-                        if (File.Exists(path)) handledDirs.Add(Path.GetDirectoryName(Path.GetFullPath(path)) ?? "");
-                        noticeLines.Add(dropName + " (Graphics overlay — configured for coexistence): " + skillNote);
-                        ActivityLog.Record(library.Root, "OVERLAY_IMPORT", dropName + " -> " + skillNote);
-                        ok++;
-                        continue;
-                    }
-                    if (library.LooksLikePluginPack(path)) {
-                        skillNote = library.ImportPluginPack(path);
-                        anyAutoFix = true;
-                        noticeLines.Add(dropName + " (Plugin pack — auto-routed to plugins\\): " + skillNote);
-                        ActivityLog.Record(library.Root, "MOD_IMPORT", "PluginPack: " + dropName + " -> " + skillNote);
-                        ok++;
-                        continue;
-                    }
-                    if (library.LooksLikeMultiModPack(path)) {
-                        skillNote = library.ImportModPack(path);
-                        anyAutoFix = true;
-                        noticeLines.Add(dropName + " (Mod Pack — grouped as a collapsible pack): " + skillNote);
-                        ActivityLog.Record(library.Root, "MOD_IMPORT", "ModPack: " + dropName + " -> " + skillNote);
-                        ok++;
-                        continue;
-                    }
-                    files.AddRange(Library.Expand(path));
-                }
-                catch (Exception error) { errors.Add(dropName + " — " + error.Message); }
-            }
-            foreach (string path in files) {
-                try {
-                    string added = library.Import(path);
-                    addedNames.Add(added);
-                    ActivityLog.Record(library.Root, "MOD_IMPORT", added);
-                    ok++;
-                }
-                catch (Exception error) { errors.Add(Path.GetFileName(path) + " — " + error.Message); }
-            }
+            // Library.ImportDrop holds the routing (same rules as linux/shrine_lib.py import_paths): every file type is
+            // accepted, unknown layouts are mirrored into the game folder, and only safety refusals end up in Errors.
+            var drop = library.ImportDrop(paths, prefs.AutoFixLoader);
+            int ok = drop.Ok;
+            bool anyAutoFix = drop.AnyAutoFix;
+            var errors = drop.Errors;
+            var noticeLines = new List<string>(drop.Notes);
+            var addedNames = drop.AddedAsi;
+            string skillNote = drop.LastNote;
             if (addedNames.Count > 0) {
                 noticeLines.Add("Added " + addedNames.Count + " ASI mod" + (addedNames.Count == 1 ? "" : "s")
                     + " (starts Off — click Off → On below to enable): " + string.Join(", ", addedNames.ToArray()));
+            }
+            foreach (string soft in drop.Soft) {
+                noticeLines.Add("Note: " + soft);
             }
             foreach (string err in errors) {
                 noticeLines.Add("Skipped: " + err);
@@ -459,7 +379,7 @@ namespace Shrine {
             Run(Refresh);
 
             string summary = ok + (ok == 1 ? " mod brought in, off until you turn it on." : " mods brought in, off until you turn them on.");
-            if (skillNote != null && files.Count == 0 && errors.Count == 0) summary = skillNote;
+            if (skillNote != null && addedNames.Count == 0 && errors.Count == 0) summary = skillNote;
             Say(errors.Count == 0 ? summary : summary + " " + errors.Count + " skipped. " + errors[0]);
             if (errors.Count > 0) status.ToolTip = string.Join(Environment.NewLine, errors);
 

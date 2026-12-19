@@ -748,7 +748,8 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                             paths.append(p)
                         ok, errs = state.library.import_paths(paths, auto_fix_loader=state.auto_fix_loader)
                         notes = getattr(state.library, "pack_notes", None) or []
-                        msg = notes[0] if (notes and not errs) else (f"Imported {len(ok)} mod(s)." + (f" Skipped: {errs[0]}" if errs else ""))
+                        msg = (notes[0] if (notes and not errs) else (f"Imported {len(ok)} mod(s)." + (f" Skipped: {errs[0]}" if errs else ""))) \
+                            + lib.soft_note_suffix(state.library)
                 elif path == "/api/folders":
                     with state.lock:
                         locs = lib.forge_locations(state.library.root if state.library else None, state.settings_file)

@@ -39,7 +39,7 @@ namespace Shrine {
     }
 
     // The filename is the switch. A same-folder rename is one NTFS update, so a crash cannot leave two copies.
-    public sealed class Library {
+    public sealed partial class Library {
         public const string Parked = ".shrine-off";
         public const long MaxBytes = 256L * 1024 * 1024;
         public readonly string Root;
@@ -1421,49 +1421,39 @@ namespace Shrine {
             finally { if (owned != null) DeleteCreated(owned); }
         }
 
-        public string ImportSkillPack(string path) {
+        public string ImportSkillPack(string path) { return ImportSkillPack(path, new List<string>()); }
+
+        // Fresh install or update. Every file of the drop is mirrored next to Nioh3.exe (README, Nioh3SkillMod\scripts\ng3 ...,
+        // any new type): an existing Nioh3SkillMod.asi is updated in place keeping its on/off state, replaced files go to
+        // shrine-import-backup-<time>\, your own SkillMod*.yaml/.ini edits are kept, and only one ASI loader is ever kept.
+        public string ImportSkillPack(string path, List<string> soft) {
+            if (soft == null) soft = new List<string>();
             string owned = null;
             string pack = SkillRoot(path, out owned);
             try {
             if (pack == null) throw new IOException("That folder is not the Skill Mod loader drop.");
             string asi = Path.Combine(pack, "Nioh3SkillMod.asi");
             string loader = Path.Combine(pack, "dinput8.dll");
-            string data = Path.Combine(pack, "Nioh3SkillMod");
             if (!File.Exists(asi) || !File.Exists(loader))
-                throw new IOException("That folder is not the Skill Mod loader drop.");
-            byte[] loaderBytes = File.ReadAllBytes(loader);
-            if (!IsUltimateLoader(loaderBytes))
                 throw new IOException("That folder is not the Skill Mod loader drop.");
             if (new FileInfo(loader).Length > MaxBytes || new FileInfo(asi).Length > MaxBytes)
                 throw new IOException("Choose a mod between 1 byte and 256 MB.");
+            byte[] loaderBytes = File.ReadAllBytes(loader);
+            if (!IsUltimateLoader(loaderBytes))
+                throw new IOException("That folder is not the Skill Mod loader drop.");
             string outside = Path.GetFullPath(pack);
             string rootPrefix = Root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             if (outside.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase)
                 || rootPrefix.StartsWith(outside.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Drop the mod from outside the game folder.");
-            string loaderName = LoaderDestination();
-            if (File.Exists(Path.Combine(Root, "Nioh3SkillMod.asi")) || File.Exists(Path.Combine(Root, "Nioh3SkillMod.asi" + Parked)))
-                throw new IOException("Nioh3SkillMod.asi already exists. The existing mod was kept.");
-            var created = new List<string>();
-            try {
-                string dataDest = Path.Combine(Root, "Nioh3SkillMod");
-                if (Directory.Exists(data) && !Directory.Exists(dataDest) && !File.Exists(dataDest)) {
-                    CopyTree(data, dataDest);
-                    created.Add(dataDest);
-                }
-                using (var input = File.OpenRead(asi))
-                    Store(Path.GetFileName(asi), input, input.Length, MaxBytes);
-                created.Add(Path.Combine(Root, "Nioh3SkillMod.asi" + Parked));
-                if (loaderName != null) {
-                    string dest = Path.Combine(Root, loaderName);
-                    if (File.Exists(dest) || Directory.Exists(dest))
-                        throw new IOException(loaderName + " already exists. The existing file was kept.");
-                    WriteNew(dest, loaderBytes);
-                    created.Add(dest);
-                }
-            } catch {
-                for (int i = created.Count - 1; i >= 0; i--) DeleteCreated(created[i]);
-                throw;
+            bool hadSkill = File.Exists(Path.Combine(Root, "Nioh3SkillMod.asi")) || File.Exists(Path.Combine(Root, "Nioh3SkillMod.asi" + Parked));
+            bool wasOn = File.Exists(Path.Combine(Root, "Nioh3SkillMod.asi"));
+            string loaderName = LoaderDestination();   // null = an ASI loader is already there and is kept
+            var addedSwitchable = new List<string>();
+            string mirrored = Mirror(pack, ListFiles(pack), "", "Nioh3SkillMod", soft, addedSwitchable);
+            if (hadSkill) {
+                return "Nioh3SkillMod updated in place (still " + (wasOn ? "on" : "off") + "). " + mirrored
+                    + (loaderName == null ? " Kept your ASI loader." : " The loader is " + loaderName + ".");
             }
             if (loaderName == null) {
                 var keptLoaders = ModCompat.ScanUalLoaders(Root);
@@ -1631,13 +1621,21 @@ namespace Shrine {
                 dir
             };
             foreach (string c in candidates)
-                if (FolderHasPluginDlls(c)) return c;
+                if (FolderHasPluginDlls(c) && !OwnerHasAsi(c, dir)) return c;
             foreach (string sub in Directory.GetDirectories(dir)) {
                 if (IsLink(sub)) continue;
                 foreach (string c in new[] { Path.Combine(sub, "payload", "plugins"), Path.Combine(sub, "plugins") })
-                    if (FolderHasPluginDlls(c)) return c;
+                    if (FolderHasPluginDlls(c) && !OwnerHasAsi(c, dir)) return c;
             }
             return null;
+        }
+
+        // A plugins\ folder sitting next to .asi mods is part of a mixed pack: the generic mirror keeps all of it.
+        static bool OwnerHasAsi(string pluginDir, string dropRoot) {
+            if (string.Equals(Path.GetFullPath(pluginDir).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(dropRoot).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+                return false;
+            string owner = Path.GetDirectoryName(pluginDir);
+            return !string.IsNullOrEmpty(owner) && Directory.Exists(owner) && Directory.GetFiles(owner, "*.asi").Any(f => !IsLink(f));
         }
 
         static bool FolderHasPluginDlls(string dir) {
