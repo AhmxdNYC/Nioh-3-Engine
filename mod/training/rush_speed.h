@@ -45,11 +45,18 @@ static inline int N3RushPick(const N3RushCfg* c, uint32_t r, int odReady) {
 // then a normal window, ... Each normal window is the tier's beat (the mean wait the old per-check roll had: the mean check gap x
 // 100 / chance, enrage included) with +-N3RUSH_BEAT_JITTER %, so events never come back to back (>= 70 % of the beat at normal speed)
 // and never go missing for long (<= 130 %). The kind is picked by weight but never the same as the previous event.
+// 2.0.16-test11 (user 02:04 'it doesn't feel like rhythm'): test10 Nightmare Yoritomo (491 s, log 01:55-02:03): 67 events, 8.2 a minute,
+// 22 colour changes a minute; tempo shifts 1.25 s (23 of 67), faster 1.6-3.0 s (median 2.25), normal windows 2.4-5.9 s (median 4.1,
+// inside the beat; the beat never restarts on attacks: no attack input here). Now held events of 3-5 s (Boss Rematch BuildRushCfg) and a
+// longer beat (3500 ms x 100 / chance) so the time above / below the base speed stays the same (sim: Nightmare 36.6 % / 7.6 % -> 36.6 % / 9.0 %).
 #define N3RUSH_BEAT_JITTER 30
+#ifndef N3RUSH_BEAT_BASE_MS
+#define N3RUSH_BEAT_BASE_MS 3500  /* beat at chance 100 % (test10: 2500 = the old mean check gap; test11: 3500, see below) */
+#endif
 static inline int N3RushBeatMs(const N3RushCfg* c, int hpPct) {
     const int ch = N3RushChance(c, hpPct);
     if (ch <= 0) return 0;
-    const int b = (N3RUSH_CHECK_MIN_MS + N3RUSH_CHECK_MAX_MS) / 2 * 100 / ch;
+    const int b = N3RUSH_BEAT_BASE_MS * 100 / ch;
     return b < N3RUSH_CHECK_MIN_MS ? N3RUSH_CHECK_MIN_MS : b;
 }
 static inline uint64_t N3RushNormalMs(const N3RushCfg* c, N3RushState* s, int hpPct) {

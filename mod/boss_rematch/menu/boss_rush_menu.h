@@ -290,7 +290,7 @@ const char* RushFooter(int item) {
     if (item == kItRushNow) return "Run timer: from the start of the run. Each boss's time runs from the previous kill (loading included).";
     if (item == kItRushEnd) return "Stops the run here and shows the summary. You stay where you are (a boss already requested still loads).";
     if (item == kItRushArenaBoss) return "Every boss of the run is fought here. A: every arena of Training's list, by era (Left / Right steps through them). You are sent there, then each boss is summoned once you are in it. A failed trip or summon is tried once more, then the run ends. Saved.";
-    if (item == kItRushDiff) return "Default = stock. Veteran / Demon / Nightmare: speed events, more health and damage, move cancelling (see Difficulty values). Saved.";
+    if (item == kItRushDiff) return "Boss health is a share of stock: Default 60 %, Veteran 65 %, Demon 70 %, Nightmare 75 % (Custom 30 - 150 %). Veteran / Demon / Nightmare add speed events, more damage and move cancelling (see Difficulty values). Saved.";
     if (item == kItRushModsOpen) return "Every Rush modifier value. Changing one makes the difficulty Custom. Only while a Boss Rush runs; stock again when it ends.";
     if (item >= kItRushMod && item < kItRushMod + brush::kModCount) {
         static const char* const h[brush::kModCount] = {

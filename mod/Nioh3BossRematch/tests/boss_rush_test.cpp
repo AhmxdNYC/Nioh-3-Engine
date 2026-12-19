@@ -4,6 +4,7 @@
 #include <fstream>
 #include <sstream>
 #include "boss_rematch/bossrush/bossrush_calc.h"
+#include "training/rush_speed.h"  // test11 pulse checks run the real stepper
 static int checks = 0, fails = 0;
 #define CHECK(c) do { ++checks; if (!(c)) { ++fails; std::printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
 using namespace brush;
@@ -311,14 +312,15 @@ int main(int argc, char** argv) {
     // ---- difficulty presets / custom values / the per-boss config ----
     {
         const Mods d = DiffMods(kDiffDefault), v = DiffMods(kDiffVeteran), m = DiffMods(kDiffDemon), n = DiffMods(kDiffNightmare);
-        CHECK(ModsStock(d) && !ModsStock(v) && !ModsStock(m) && !ModsStock(n));
-        CHECK(!BuildRushCfg(d, 0, 1).on && !BuildRushCfg(d, 7, 1).on);  // Default = stock: nothing is sent
+        CHECK(!ModsStock(d) && !ModsStock(v) && !ModsStock(m) && !ModsStock(n));  // test11: Default has 60 % health
+        { const N3RushCfg dc = BuildRushCfg(d, 0, 1); CHECK(dc.on && BuildRushCfg(d, 7, 1).on && N3RushSpeedStock(&dc)); }  // test11: Default sends its health only (stock speed)
+        { Mods st = d; st.v[kMHpPct] = 100; CHECK(ModsStock(st) && !BuildRushCfg(st, 0, 1).on); }  // all stock at 100 %: nothing is sent
         CHECK(v.v[kMChance] == 30 && m.v[kMChance] == 45 && n.v[kMChance] == 55);
         CHECK(v.v[kMEnrage] == 10 && m.v[kMEnrage] == 20 && n.v[kMEnrage] == 25);
-        CHECK(v.v[kMHpPct] == 103 && v.v[kMDmgPct] == 150 && m.v[kMHpPct] == 106 && m.v[kMDmgPct] == 200 && n.v[kMHpPct] == 110 && n.v[kMDmgPct] == 260);
+        CHECK(v.v[kMHpPct] == 65 && v.v[kMDmgPct] == 150 && m.v[kMHpPct] == 70 && m.v[kMDmgPct] == 200 && n.v[kMHpPct] == 75 && n.v[kMDmgPct] == 260);  // test11
         // 2.0.16-test8 health rule (user: only modest HP increases): Default stock, each tier a small step (<= 5 points), none above +25 %,
         // and the bosses' health never grows along the run (momentum is damage / speed only): no stacking
-        CHECK(d.v[kMHpPct] == 100 && n.v[kMHpPct] <= 125);
+        CHECK(d.v[kMHpPct] == 60 && n.v[kMHpPct] == 75 && ModInfo(kMHpPct).lo == 30 && ModInfo(kMHpPct).hi == 150);  // test11: a share of stock, Custom 30 .. 150
         // 2.0.16-test8 light tempo retune (user 01:11): every changed value within 20 % of test7's table; slower weighs more, the rest less
         {   static const int old[3][kModCount] = {
                 {35, 10, 50, 130, 20, 80, 10, 130, 6, 20, 103, 150, 3, 1, 70, 100, 20, 6000},  // test7 table (the tempo retune's base)
@@ -326,7 +328,7 @@ int main(int argc, char** argv) {
                 {65, 25, 40, 160, 10, 70, 25, 170, 10, 30, 110, 260, 6, 2, 35, 115, 40, 3500}};
             for (int t = 0; t < 3; ++t) {
                 const Mods x = DiffMods(kDiffVeteran + t);
-                for (int f = 0; f < kMCancelChance; ++f) CHECK(std::abs(x.v[f] - old[t][f]) * 100 <= 20 * old[t][f]);
+                for (int f = 0; f < kMCancelChance; ++f) if (f != kMHpPct) CHECK(std::abs(x.v[f] - old[t][f]) * 100 <= 20 * old[t][f]);
                 const int sumNew = x.v[kMFastW] + x.v[kMSlowW] + x.v[kMOdW] + x.v[kMTempoW], sumOld = old[t][kMFastW] + old[t][kMSlowW] + old[t][kMOdW] + old[t][kMTempoW];
                 CHECK(x.v[kMSlowW] * sumOld > old[t][kMSlowW] * sumNew);  // slower: a bigger share of the events
                 CHECK(x.v[kMChance] < old[t][kMChance] && x.v[kMBaseSpd] <= old[t][kMBaseSpd]);  // more time at the base, base not higher
@@ -334,10 +336,12 @@ int main(int argc, char** argv) {
         }
         for (int dd = 0; dd < kDiffCustom; ++dd) {
             const Mods x = DiffMods(dd);
-            CHECK(x.v[kMHpPct] >= 100 && x.v[kMHpPct] <= 125 && (dd == 0 || x.v[kMHpPct] - DiffMods(dd - 1).v[kMHpPct] <= 5));
+            CHECK(x.v[kMHpPct] >= 60 && x.v[kMHpPct] <= 75 && (dd == 0 || x.v[kMHpPct] - DiffMods(dd - 1).v[kMHpPct] == 5));
             for (int k = 0; k < 40; ++k) CHECK(BuildRushCfg(x, k, 1).hpPct == x.v[kMHpPct]);
         }
-        CHECK(10000 / BuildRushCfg(n, 7, 1).hpPct == 90);  // Nightmare: the player's hits x0.90 (was x0.83)
+        CHECK(10000 / BuildRushCfg(n, 7, 1).hpPct == 133 && 10000 / BuildRushCfg(d, 0, 1).hpPct == 166);  // test11: Nightmare hits x1.33, Default x1.66
+        CHECK(BuildRushCfg(d, 0, 1).on == 1 && !ModsStock(d));  // Default's 60 % health needs the rush modifiers live
+        { Mods lo = d; lo.v[kMHpPct] = 30; CHECK(BuildRushCfg(lo, 0, 1).hpPct == 30); lo.v[kMHpPct] = 10; CHECK(ClampMods(lo).v[kMHpPct] == 30); }
         CHECK(v.v[kMOdW] > 0 && m.v[kMOdW] > v.v[kMOdW] && n.v[kMOdSec] == 9 && n.v[kMOdPct] == 170 && n.v[kMFastPct] == 160);
         CHECK(m.v[kMMomDmg] == 5 && n.v[kMMomDmg] == 6 && n.v[kMMomSpd] == 2 && v.v[kMRecovery] == 70 && m.v[kMRecovery] == 50 && n.v[kMRecovery] == 35);
         CHECK(d.v[kMBaseSpd] == 100 && v.v[kMBaseSpd] == 100 && m.v[kMBaseSpd] == 105 && n.v[kMBaseSpd] == 108);
@@ -358,8 +362,28 @@ int main(int argc, char** argv) {
         // momentum: boss k gets k steps
         const N3RushCfg c0 = BuildRushCfg(n, 0, 9), c4 = BuildRushCfg(n, 4, 9);
         CHECK(c0.on && c0.size == (int)sizeof(N3RushCfg) && c0.version == N3RUSH_VERSION && c0.dmgPct == 260 && c4.dmgPct == 284 && c0.basePct == 108 && c4.basePct == 116);
-        CHECK(c0.chancePct == 55 && c0.enrageHpPct == 40 && c0.enrageAddPct == 25 && c0.hpPct == 110 && c0.recoveryPct == 35 && c0.odMaxMs == 9000 && c0.tempoSlowPct == 70 && c0.tempoFastPct == 140);
-        CHECK(c0.fastPct == 160 && c0.odPct == 170 && N3RushClampSpeed(c0.basePct * c0.fastPct / 100) == 170 && N3RushClampSpeed(c0.basePct * c0.slowPct / 100) == 75 && c0.slowMinMs == 1800 && c0.slowMaxMs == 3600);
+        CHECK(c0.chancePct == 55 && c0.enrageHpPct == 40 && c0.enrageAddPct == 25 && c0.hpPct == 75 && c0.recoveryPct == 35 && c0.odMaxMs == 9000 && c0.tempoSlowPct == 70 && c0.tempoFastPct == 140);
+        CHECK(c0.fastPct == 160 && c0.odPct == 170 && N3RushClampSpeed(c0.basePct * c0.fastPct / 100) == 170 && N3RushClampSpeed(c0.basePct * c0.slowPct / 100) == 75 && c0.slowMinMs == 3000 && c0.slowMaxMs == 4500);
+        CHECK(c0.fastMinMs == 3000 && c0.fastMaxMs == 5000 && c0.tempoSlowMs + c0.tempoFastMs >= 3000);  // test11: every event held >= 3 s
+        {   // test11 pulse (user 02:04 'doesn't feel like rhythm'): per tier, 200 x 400 s on the real stepper. Every event lasts >= 3 s, events
+            // are fewer than test10 (Nightmare 8.4 a minute) and the time above the base speed stays within 3 points of test10's
+            // (Veteran 16.9 %, Demon 27.8 %, Nightmare 36.6 %).
+            static const double wasAbove[3] = {16.9, 27.8, 36.6}; static const double maxPerMin[3] = {5.0, 6.5, 7.0};
+            for (int t = 0; t < 3; ++t) {
+                const N3RushCfg rc = BuildRushCfg(DiffMods(kDiffVeteran + t), 0, 1);
+                double above = 0, tot = 0, minEv = 1e9; long ev = 0;
+                for (uint32_t seed = 1; seed <= 200; ++seed) {
+                    N3RushState st; N3RushReset(&st, seed * 7919u); int pk = 0; uint64_t es = 0;
+                    for (uint64_t ms = 0; ms < 400000; ms += 50) {
+                        const int p = N3RushStep(&rc, &st, ms, 100 - (int)(ms / 4000 % 100)); tot += 50; if (p > rc.basePct) above += 50;
+                        if (st.kind != pk) { if (st.kind) { ++ev; es = ms; } else if ((double)(ms - es) < minEv) minEv = (double)(ms - es); pk = st.kind; }
+                    }
+                }
+                const double ab = 100 * above / tot, perMin = ev * 60000.0 / tot;
+                std::printf("pulse tier %d: above base %.1f %% (test10 %.1f), %.1f events a minute, shortest event %.0f ms\n", t, ab, wasAbove[t], perMin, minEv);
+                CHECK(minEv >= 3000 && perMin <= maxPerMin[t] && ab > wasAbove[t] - 3 && ab < wasAbove[t] + 3);
+            }
+        }
         CHECK(BuildRushCfg(n, 200, 9).basePct == 170 && BuildRushCfg(n, 200, 9).dmgPct == 300);  // clamps hold for a long run
         { Mods b = d; b.v[kMBaseSpd] = 110; CHECK(!ModsStock(b) && BuildRushCfg(b, 0, 1).on && BuildRushCfg(b, 0, 1).basePct == 110); }
         { const Mods old = ModsParse("10,0,0,100,0,100,0,100,6,0,100,100,0,0,100", d); CHECK(old.v[kMChance] == 10 && old.v[kMBaseSpd] == 100); }  // a pre-base-speed mods= line
@@ -375,7 +399,7 @@ int main(int argc, char** argv) {
         CHECK(p.v[kMChance] == 40 && p.v[kMEnrage] == d.v[kMEnrage] && p.v[kMFastPct] == 170);
         // state file: a preset always loads its own values; Custom keeps the saved ones; stock default
         Settings s0;
-        CHECK(s0.difficulty == kDiffDefault && ModsStock(s0.mods));
+        CHECK(s0.difficulty == kDiffDefault && s0.mods.v[kMHpPct] == 60 && s0.mods.v[kMChance] == 0);
         Settings sv;
         CHECK(LoadText("difficulty=demon\nmods=1,2,3\n", sv) && sv.difficulty == kDiffDemon && ModsText(sv.mods) == ModsText(m));
         Settings sc; Mods cm = m; cm.v[kMChance] = 55;
