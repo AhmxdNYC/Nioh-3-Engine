@@ -46,6 +46,9 @@ inline int HudSplitState(const Run& r, int i) {
 }
 inline int HudOutcome(Outcome o) { return o == kCleared ? N3HUD_OUT_CLEARED : o == kDiedEnd ? N3HUD_OUT_DIED : N3HUD_OUT_ENDED; }
 inline int HudPhase(Phase p) { return p == kQueued ? N3HUD_QUEUED : p == kStarting ? N3HUD_STARTING : N3HUD_FIGHTING; }
+// 2.0.16-test8: Style Meter keeps its per-fight result cards while this is true: the run is live, or it is over and its end card is still
+// up (SummaryHold keeps that through the return home). The HUD's on / off setting does not matter.
+inline bool RushCardHold(const Run& r, uint64_t now, uint64_t summaryUntil) { return r.Active() || (r.phase == kDone && now < summaryUntil); }
 // fills h; false = nothing to show (HUD off, no run, or the card's time is over): send mode HIDE
 inline bool FillHud(const Run& r, uint64_t now, const HudInputs& in, N3RushHud& h) {
     memset(&h, 0, sizeof h);

@@ -8431,6 +8431,8 @@ extern "C" __declspec(dllexport) int Nioh3BossRematch_InMatch() {
     return r::g_replayIn.load() || r::g_fight.load() || r::g_practiceOwned.load() ? 1 : 0;
 }
 
+// 2.0.16-test8: Style Meter keeps its result cards while a Boss Rush runs or its end card is up (bossrush_hud.h g_rushCardHold)
+extern "C" __declspec(dllexport) int Nioh3BossRematch_RushResultHold(void) { return addon::rematch::g_rushCardHold.load(); }
 // Style Meter reads match start/end, the Boss X page, and the soul-form tick through this one entry (TASK #196044).
 extern "C" unsigned Nioh3BossRematch_FormUseTick(void);
 extern "C" __declspec(dllexport) int Nioh3BossRematch_BossMatch(N3BossMatch* out) {

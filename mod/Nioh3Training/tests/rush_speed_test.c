@@ -101,6 +101,8 @@ int main(void) {
         CHECK(st.kind == N3R_NONE && st.pct == 100 && !st.inited && N3RushStep(&c, &st, 500000, -1) == 100);
         CHECK(N3RushDmgToBossPct(&k) == 100);
         N3RushCfg h = c; h.hpPct = 110; CHECK(N3RushSanitize(&h) && N3RushDmgToBossPct(&h) == 90);
+        // 2.0.16-test8 no stacking: a rush hit takes the rush % alone, not x the Practice 'Damage I deal' / 'Damage boss deals' %
+        CHECK(N3RushHitPct(150, 1, 90) == 90 && N3RushHitPct(150, 1, 100) == 100 && N3RushHitPct(150, 0, 90) == 150 && N3RushHitPct(100, 1, 260) == 260);
     }
     printf("rush_speed_test: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

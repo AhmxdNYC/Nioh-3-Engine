@@ -80,5 +80,8 @@ static inline uint64_t N3RushClockStep(N3RushClock* k, uint64_t now, int paused)
     return k->virt;
 }
 // Damage scales (Training's HP damage hook). Player -> rush boss: x 100 / hpPct (health), rush boss -> player: x dmgPct / 100.
+// 2.0.16-test8 no stacking: a hit the rush covers (player -> rush boss, rush boss -> player) takes the rush's % alone; the Practice
+// 'Damage I deal' / 'Damage boss deals' % (incoming pct, live whenever a Training boss is alive: g_pst_live) is not multiplied on top.
+static inline int N3RushHitPct(int pct, int rushPair, int rushPct) { return rushPair ? rushPct : pct; }
 static inline int N3RushDmgToBossPct(const N3RushCfg* c) { return (int)(10000 / (c->hpPct > 0 ? c->hpPct : 100)); }
 #endif

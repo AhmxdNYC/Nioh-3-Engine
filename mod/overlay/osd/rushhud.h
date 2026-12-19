@@ -283,6 +283,18 @@ int RushHudSet(const N3RushHud* h) {
     ReleaseSRWLockExclusive(&drawLock);
     return 1;
 }
+// 2.0.16-test8 dev-test text (Boss Rematch [BossRush] RushDebugHud = 1 fills N3RushHud.dbg): the overlay's own text block (DrawBlock, the
+// counter's font and scale) on the left at 42 % of the height, clear of the V2 HUD (top right) and the end card (centre band). Present
+// thread, inside the main quad group; hidden with the HUD (game menu / mod menu) and when the snapshot goes stale.
+void RushDebugBlock(UINT H, float sc, float x) {
+    Line l[N3RUSHHUD_DBG_LINES];
+    int n = 0;
+    AcquireSRWLockShared(&g_rushHudLock);
+    const bool fresh = g_rushHud.mode != N3HUD_HIDE && g_rushHudStamp && GetTickCount64() - g_rushHudStamp < (uint64_t)N3RUSHHUD_STALE_MS;
+    if (fresh) for (int i = 0; i < g_rushHud.nDbg && i < N3RUSHHUD_DBG_LINES; ++i) l[n++].add(i == 0 ? kYellow : kWhite, "%.111s", g_rushHud.dbg[i]);
+    ReleaseSRWLockShared(&g_rushHudLock);
+    if (n) DrawBlock(l, n, x, std::floor((float)H * 0.42f), false, sc, 1.0f);
+}
 // Present thread (BuildOverlay): the back buffer size for the drawer, and whether the HUD hides this frame
 void RushHudFrame(UINT W, UINT H, bool hide) {
     InterlockedExchange(&g_rushW, (LONG)W);

@@ -25,8 +25,8 @@ void RushModsSend(bool on, uint64_t now) {
     if (g_rushModsSent && g_rushModsBoss == g_rush.cur && now - g_rushModsAt < 1000) return;
     const int ok = f(&c);
     if (!g_rushModsSent || g_rushModsBoss != g_rush.cur)
-        Log("BossRush: modifiers %s for boss %d/%d (%s: chance %d %%, health %d %%, damage %d %%, speed base %d %%, decide frame %d %%)", ok ? "set" : "REFUSED",
-            g_rush.cur + 1, g_rush.Total(), g_rush.diff.c_str(), c.chancePct, c.hpPct, c.dmgPct, c.basePct, c.recoveryPct);
+        Log("BossRush: modifiers %s for boss %d/%d (%s: chance %d %%, health %d %%, damage %d %%, speed base %d %%, decide frame %d %%; game Level Sync flag %d, menu %d)", ok ? "set" : "REFUSED",
+            g_rush.cur + 1, g_rush.Total(), g_rush.diff.c_str(), c.chancePct, c.hpPct, c.dmgPct, c.basePct, c.recoveryPct, LvSyncRead(), LvSyncWant());
     g_rushModsSent = ok != 0;
     g_rushModsBoss = g_rush.cur;
     g_rushModsAt = now;

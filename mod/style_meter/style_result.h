@@ -306,6 +306,17 @@ static inline SrResult SrFinish(const SrFight* f, const SmState* s, int holdPct)
 // Per tick boss check. For each engaged boss: gone = no longer in the actor table, dead = death applied, hp0 = HP is 0 now (for a gone boss:
 // the last hit seen on it was lethal). loading = a load started / no player character (the mission ended or was left).
 // Returns: 0 nothing, 1 the fight just entered the end wait, 2 finish now (call SrFinish, then SrReset), -1 drop the fight (f->drop says why).
+// 2.0.16-test8 (user 01:03: the results showed after the first boss of a Boss Rush): while Boss Rematch says a Boss Rush is running
+// (or its Cleared / Defeated card is still up, through the return home: Nioh3BossRematch_RushResultHold), a fight's card is kept, not
+// shown; once the hold drops, the last held card shows (the run's last fight; the cards are per fight, not combined). hold = the rush
+// hold now, newCard = a card was made this tick. Returns 1 = show a card now (this tick's new one, or the held one when newCard = 0).
+typedef struct { int pending; } SrRushHold;
+static inline int SrRushHoldStep(SrRushHold* h, int hold, int newCard) {
+    if (hold) { if (newCard) h->pending = 1; return 0; }
+    if (newCard) { h->pending = 0; return 1; }
+    if (h->pending) { h->pending = 0; return 1; }
+    return 0;
+}
 enum { SR_DROP_NONE, SR_DROP_PLAYER, SR_DROP_LEFT, SR_DROP_LOAD };
 static const char* const sr_drop_name[] = {"-", "the player died", "a boss left with HP left (reset / quit)", "a load started with a boss still up"};
 typedef struct { int gone, dead, hp0; } SrBossNow;

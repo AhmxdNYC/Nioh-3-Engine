@@ -8,6 +8,7 @@
 #define N3RUSHHUD_VERSION 1
 #define N3RUSHHUD_MAX_SPLITS 96
 #define N3RUSHHUD_STALE_MS 1000
+#define N3RUSHHUD_DBG_LINES 8
 
 enum { N3HUD_HIDE = 0, N3HUD_RUN = 1, N3HUD_SUMMARY = 2 };                // mode
 enum { N3HUD_POS_LEFT = 0, N3HUD_POS_RIGHT = 1, N3HUD_POS_TOP = 2, N3HUD_POS_COUNT = 3 };  // pos (Boss Rush settings: hud_pos)
@@ -39,6 +40,8 @@ typedef struct N3RushHud {
     int32_t nSplits;
     N3RushHudSplit split[N3RUSHHUD_MAX_SPLITS];
     int32_t infHp;                // N3HUD_INFHP_* bits: the player's Infinite health mode(s) seen while the run was live (2.0.16-test6)
+    int32_t nDbg;                 // 2.0.16-test8 dev-test text ([BossRush] RushDebugHud = 1): lines drawn left, mid-height; 0 = none
+    char dbg[N3RUSHHUD_DBG_LINES][112];
 } N3RushHud;
 
 // EngineFix export: copies the snapshot (null or mode HIDE = hide now). Returns 1 when EngineFix will draw it (overlay live).
