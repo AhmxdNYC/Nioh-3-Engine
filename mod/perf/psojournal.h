@@ -23,14 +23,21 @@
 //
 // Same look: the engine's calls are passed through with its own arguments and its own result; the journal only reads.
 // Prewarm objects are separate PSOs that are released at once and never bound. Game memory is read inside __try only.
-// Bounded: journal file <= PJ_MaxMB (default 64), <= 16384 PSO records, writer queue <= 32 MB (beyond: dropped, counted);
+// Bounded: journal file <= PJ_MaxMB (default 64), <= 32768 PSO records, writer queue <= 32 MB (beyond: dropped, counted);
 // prewarm reads blobs on demand from the file and frees everything when done. Register-safe: COM vtable hooks (plain
 // Win64 ABI, notes\hook-register-audit.md).
 //
 // 2026-10-09 (journal v2, notes\stutter-pso.md): only RUNTIME creates are journaled. The boot PSO list (PreloadPSOMode,
 // ~17,000 creates in the first ~15 s, made again in every launch) filled the v1 journal (64 MB / 14,399 PSOs) before the
-// title, so the runtime first-use PSOs that hitch were never journaled ("dropped"). Boot = until the engine has created
-// no PSO for PJ_QuietMs and no level load runs (the prewarm gate); creates before it are only marked, not written.
+// title, so the runtime first-use PSOs that hitch were never journaled ("dropped"). Boot = until the boot gate; creates
+// before it are only marked, not written.
+//
+// Boot gate (2026-12-18, psojournal_gate_calc.h / psojournal_bootlist.cpp): the game's own boot-list request
+// (PreloadPSOLoadRequest::Execute, found by byte pattern, hooked through its vtable slot) returning = every boot-list PSO
+// exists. The old gate (no create for PJ_QuietMs) opened after ~52 of ~17,300 boot creates: the game pauses to load the
+// list's shader groups first. Without the signal: quiet PJ_QuietMs after >= 4000 creates, or 60 s quiet. When the gate
+// came from the game's list, journal records the engine made before it (boot-list descs from old journals) are removed
+// from the file together with the shaders only they used (the writer, before any runtime record); the prewarm skips them.
 //
 // PJH (hand-over, [Patches] PJH = 0 off | 1 on | 2 installed + off; live menu row "PSO hand-over (PJH)"): the prewarm
 // KEEPS the PSOs it creates (<= PJ_KeepMax, built on the engine's own root-signature objects) instead of releasing them,
@@ -62,6 +69,8 @@ struct StartInfo : lever::Base {  // log, iniPath (lever.h)
     // tests only (tests\pj_harness.cpp): override the folder / quiet time, start the prewarm without the quiet gate
     const wchar_t* folder = nullptr;
     int quietMs = -1;
+    int bootMin = -1;         // boot gate fallback: minimum engine creates before a quiet gate (default 4000)
+    int bootLongQuietMs = -1;  // boot gate fallback: quiet time that opens it whatever the count (default 60000)
 };
 
 // [Patches] PJ != 0 (dllmain passes this to psoswap so its D3D12CreateDevice hook is armed and reports the device).
@@ -108,6 +117,15 @@ struct Stats {
     bool plDone = false;         // closed at the boot gate (and written when it grew)
     uint64_t bootN = 0;          // engine creates before the boot gate
     uint32_t bootThreads = 0;    // distinct threads that created them
+    // boot gate (psojournal_gate_calc.h)
+    int gateReason = 0;          // gate::Reason (0 = not open yet)
+    double gateSec = 0;          // seconds after process start
+    bool listHooked = false;     // the game's boot-list request (PreloadPSOLoadRequest::Execute) is hooked
+    int listPhase = 0;           // 0 not seen, 1 running, 2 returned
+    uint64_t listCreates = 0;    // engine creates while it ran
+    uint32_t migRecs = 0;        // boot-list records removed from the journal at this gate
+    uint32_t migShaders = 0;     // shader blobs removed with them (used by no kept record)
+    uint32_t pwBoot = 0;         // prewarm: journal records the engine made before the gate (skipped)
 };
 void GetStats(Stats& out);
 const char* StatusLine(char* buf, size_t n);  // "journal 1834 PSOs (+12) 41.2 MB | prewarm done 220 ok ..." ("" when off)

@@ -16,6 +16,15 @@
 //                           no keys = PJ 1 + PJH 1.
 // Journal v2: every launch first creates a "boot list" PSO (made in every launch, never journaled) and a boot-only PSO
 // before the boot gate (quiet 200 ms); only creates after the gate are journaled.
+// Boot gate from the game's own boot list (2026-12-18, psojournal_gate_calc.h): a fake PreloadPSOLoadRequest::Execute is
+// hooked through pj::BootListHookForTest; it creates PSOs, goes quiet longer than PJ_QuietMs (the game's serial
+// shader-group load), creates more and returns:
+//   pj_harness blrec <dir>  fresh journal: the gate opens only when Execute returns (reason "game boot list done"); every
+//                           create before it is boot, nothing of it journaled; a runtime create after it is.
+//   pj_harness blmig <dir>  copy of the rec journal (3 records): the list makes 2 of them -> the gate's migration removes
+//                           those 2 and the shader only they used; the prewarm builds the 3rd; a runtime PSO that uses the
+//                           removed shader journals it again.
+//   pj_harness plbl  <dir>  PL = 1: every create of the list is stored (the quiet gate closed the library after the first).
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -264,6 +273,22 @@ struct Engine {
         if (FAILED(hr)) { printf("CreateRootSignature failed %08lx\n", (unsigned long)hr); exit(2); }
         b->Release();
     }
+    ID3D12RootSignature* rs2 = nullptr;  // another blob (UAV table first): a new compute desc with the same shader
+    void CreateRs2() {
+        D3D12_DESCRIPTOR_RANGE r[2] = {{D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 1, 0, 0, 0}, {D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0, 0, 1}};
+        D3D12_ROOT_PARAMETER p[2] = {};
+        p[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+        p[0].DescriptorTable = {2, r};
+        p[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+        p[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+        p[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+        D3D12_ROOT_SIGNATURE_DESC d = {2, p, 0, nullptr, D3D12_ROOT_SIGNATURE_FLAG_NONE};
+        ID3DBlob *b = nullptr, *e = nullptr;
+        D3D12SerializeRootSignature(&d, D3D_ROOT_SIGNATURE_VERSION_1, &b, &e);
+        HRESULT hr = dev->CreateRootSignature(0, b->GetBufferPointer(), b->GetBufferSize(), __uuidof(ID3D12RootSignature), (void**)&rs2);
+        if (FAILED(hr)) { printf("CreateRootSignature 2 failed %08lx\n", (unsigned long)hr); exit(2); }
+        b->Release();
+    }
     int used = 0, useFail = 0;  // handed objects exercised by Use()
     // the returned PSO must be a working object of this device: SetPipelineState on a fresh list + Close
     void Use(ID3D12PipelineState* p, bool compute) {
@@ -332,10 +357,10 @@ struct Engine {
         if (p) p->Release();
         return hr;
     }
-    HRESULT Cs() {
+    HRESULT Cs(ID3D12RootSignature* on = nullptr) {
         D3D12_COMPUTE_PIPELINE_STATE_DESC d;
         memset(&d, 0xEE, sizeof d);
-        d.pRootSignature = rs;
+        d.pRootSignature = on ? on : rs;
         d.CS = {cs->GetBufferPointer(), cs->GetBufferSize()};
         d.NodeMask = 0;
         d.CachedPSO = {nullptr, 0};
@@ -408,6 +433,7 @@ static int PlMain(const std::string& mode, const std::wstring& dir) {
     si.iniPath = ini.c_str();
     si.folder = dir.c_str();
     si.quietMs = 300;
+    si.bootMin = 0;  // no game boot list in these launches: the fallback quiet gate after any create
     pj::Start(si);
     psoswap::StartInfo pi;
     pi.log = &Log;
@@ -441,7 +467,9 @@ static int PlMain(const std::string& mode, const std::wstring& dir) {
     LONG after = 0;
     if (mode == "plpj") {
         const LONG b2 = s_spyCreates;
+        e.rt1 = DXGI_FORMAT_R16G16B16A16_FLOAT;  // a desc the boot did not make (a boot desc made again is never journaled)
         CHECK(SUCCEEDED(e.Gfx(0x44)), "runtime gfx after the gate");
+        e.rt1 = DXGI_FORMAT_R8G8B8A8_UNORM;
         after = s_spyCreates - b2;
         CHECK(pj::WaitIdleForTest(10000), "writer idle");
     }
@@ -500,6 +528,134 @@ static int PlMain(const std::string& mode, const std::wstring& dir) {
     ExitProcess(g_fail ? 1 : 0);
 }
 
+// ---- the game's boot-list request: a fake PreloadPSOLoadRequest::Execute behind a hooked vtable slot ------------------------
+static Engine* g_eng = nullptr;
+static std::string g_blMode;
+static int g_blInsideFail = 0;  // the gate opened inside the list / the arguments did not arrive unchanged
+static uint64_t __cdecl FakeExec(void* req, void* a2, void* a3, void* a4) {
+    if (a2 != (void*)0x2222 || a3 != (void*)0x3333 || a4 != (void*)0x4444) ++g_blInsideFail;
+    pj::Stats st;
+    if (g_blMode == "blmig") {
+        g_eng->rt1 = DXGI_FORMAT_R8G8B8A8_UNORM;
+        CHECK(SUCCEEDED(g_eng->Gfx(0xCD)), "list gfx (journaled by rec)");
+        CHECK(SUCCEEDED(g_eng->Cs()), "list cs (journaled by rec)");
+    } else {
+        CHECK(SUCCEEDED(g_eng->Cs()), "list cs");
+    }
+    Sleep(900);  // the serial shader-group load: quiet far longer than PJ_QuietMs (200 here)
+    pj::GetStats(st);
+    if (st.bootDone) ++g_blInsideFail;
+    if (g_blMode != "blmig") CHECK(SUCCEEDED(g_eng->Stream()), "list stream");
+    uint8_t* r = static_cast<uint8_t*>(req);
+    const uint32_t gfx = g_blMode == "blmig" ? 1 : 0, cs = 1;
+    memcpy(r + 0x58 + 0x28, &gfx, 4);
+    memcpy(r + 0x58 + 0x2C, &cs, 4);
+    memcpy(r + 0x58 + 0x38, &gfx, 4);
+    memcpy(r + 0x58 + 0x3C, &cs, 4);
+    Sleep(300);  // after the last create, before the return: still not the gate
+    pj::GetStats(st);
+    if (st.bootDone) ++g_blInsideFail;
+    r[0x98] = 1;
+    return 0x1234;
+}
+using FakeExecFn = uint64_t(__cdecl*)(void*, void*, void*, void*);
+static void* g_fakeVt[3] = {nullptr, (void*)&FakeExec, nullptr};
+
+static int BlMain(const std::string& mode, const std::wstring& dir) {
+    const std::wstring ini = dir + L"\\test.ini";
+    const bool pl = mode == "plbl";
+    WritePrivateProfileStringW(L"Patches", L"PJ", pl ? L"0" : L"1", ini.c_str());
+    WritePrivateProfileStringW(L"Patches", L"PJ_MaxMB", L"8", ini.c_str());
+    WritePrivateProfileStringW(L"Patches", L"PJH", L"0", ini.c_str());
+    WritePrivateProfileStringW(L"Patches", L"PL", pl ? L"1" : L"0", ini.c_str());
+    g_blMode = mode;
+    Engine e;
+    e.Init();
+    g_eng = &e;
+    void** vt = *reinterpret_cast<void***>(e.dev);
+    PatchSlot(vt, 10, (void*)&SpyGfx, (void**)&s_gfx);
+    PatchSlot(vt, 11, (void*)&SpyCs, (void**)&s_cs);
+    PatchSlot(vt, 16, (void*)&SpyRs, (void**)&s_rs);
+    PatchSlot(vt, 47, (void*)&SpyStream, (void**)&s_stream);
+    CHECK(pj::BootListHookForTest(&g_fakeVt[1]), "boot-list slot hooked");
+    CHECK(g_fakeVt[1] != (void*)&FakeExec, "the slot now holds the PJ wrapper");
+    pj::StartInfo si;
+    si.log = &Log;
+    si.iniPath = ini.c_str();
+    si.folder = dir.c_str();
+    si.quietMs = 200;  // fallback minimum stays 4000 creates: only the list's return can open the gate here
+    pj::Start(si);
+    psoswap::StartInfo pi;
+    pi.log = &Log;
+    pi.iniPath = ini.c_str();
+    pi.onDevice = &pj::OnDevice;
+    pi.observeOnly = pj::Wanted(ini.c_str());
+    psoswap::Start(pi);
+    ID3D12Device* again = e.CreateAgain();
+    if (again) again->Release();
+    if (pl) CHECK(pj::WaitPlReadyForTest(10000), "PL ready");
+    e.CreateRs();
+    if (mode == "blmig") e.CreateRs2();
+    const LONG before = s_spyCreates;
+    // a built-in PSO before the list, then the pause before the list starts: the old quiet gate opened here
+    e.rt1 = DXGI_FORMAT_R16G16B16A16_FLOAT;
+    CHECK(SUCCEEDED(e.Gfx(0x77)), "built-in gfx before the list");
+    e.rt1 = DXGI_FORMAT_R8G8B8A8_UNORM;
+    Sleep(500);
+    CHECK(!pj::WaitBootForTest(0), "the gate stayed closed before the list (quiet %d ms after 1 create)", 500);
+    alignas(16) uint8_t req[0x100] = {};
+    const uint64_t ret = reinterpret_cast<FakeExecFn>(g_fakeVt[1])(req, (void*)0x2222, (void*)0x3333, (void*)0x4444);
+    CHECK(ret == 0x1234, "Execute's result passed through (%llx)", (unsigned long long)ret);
+    CHECK(g_blInsideFail == 0, "the gate opened inside the list or the arguments changed (%d)", g_blInsideFail);
+    CHECK(pj::WaitBootForTest(5000), "boot gate opened after the list returned");
+    pj::Stats st;
+    pj::GetStats(st);
+    const LONG reached = s_spyCreates - before;
+    CHECK(st.gateReason == 1 && st.listHooked && st.listPhase == 2, "gate reason %d hooked %d phase %d (want 1/1/2)", st.gateReason,
+          st.listHooked, st.listPhase);
+    CHECK(st.listCreates == 2 && st.bootN == 3, "creates in the list %llu, before the gate %llu (want 2/3)",
+          (unsigned long long)st.listCreates, (unsigned long long)st.bootN);
+    CHECK(g_logText.find("reason: game boot list done") != std::string::npos, "gate line names the game list");
+    if (mode == "blrec") {
+        CHECK(g_logText.find("graphics 0/0, compute 1/1") != std::string::npos, "gate line carries the list's own counters");
+        CHECK(SUCCEEDED(e.Gfx(0xCD)), "runtime gfx after the gate");
+        CHECK(pj::WaitIdleForTest(10000), "writer idle");
+        CHECK(pj::WaitPrewarmForTest(10000), "prewarm finished");
+        pj::GetStats(st);
+        CHECK(st.bootCreates == 3 && st.newRecs == 1 && st.fileRecs == 0, "boot %llu new %u file %u (want 3/1/0)",
+              (unsigned long long)st.bootCreates, st.newRecs, st.fileRecs);
+        CHECK(g_logText.find("nothing to migrate") != std::string::npos, "fresh journal: nothing to migrate");
+    } else if (mode == "blmig") {
+        CHECK(pj::WaitPrewarmForTest(20000), "prewarm finished");
+        CHECK(pj::WaitIdleForTest(10000), "writer idle");
+        pj::GetStats(st);
+        CHECK(st.migRecs == 2 && st.migShaders == 1, "migrated out %u records %u shaders (want 2/1)", st.migRecs, st.migShaders);
+        CHECK(st.fileRecs == 1 && st.shaders == 2, "journal now %u records %u shaders (want 1/2)", st.fileRecs, st.shaders);
+        CHECK(st.pwCandidates == 1 && st.pwOk == 1 && st.pwMissing == 0 && st.pwFailed == 0,
+              "prewarm cand %u ok %u missing %u failed %u (want 1/1/0/0: only the runtime record)", st.pwCandidates, st.pwOk,
+              st.pwMissing, st.pwFailed);
+        CHECK(SUCCEEDED(e.Cs(e.rs2)), "runtime cs on another root signature (uses the removed shader)");
+        CHECK(pj::WaitIdleForTest(40000), "writer idle");
+        pj::GetStats(st);
+        CHECK(st.newRecs == 1 && st.shaders == 3, "new records %u shaders %u (want 1/3: the removed shader journaled again)",
+              st.newRecs, st.shaders);
+        CHECK(st.dropped == 0, "dropped %llu", (unsigned long long)st.dropped);
+    } else if (pl) {
+        CHECK(pj::WaitPlDoneForTest(20000), "PL closed");
+        pj::GetStats(st);
+        CHECK(st.plStored == 3 && st.plErrors == 0, "stored %llu errors %llu (want 3/0: the whole list, not only its first create)",
+              (unsigned long long)st.plStored, (unsigned long long)st.plErrors);
+        CHECK(reached == 3, "%ld creates reached the driver (want 3)", reached);
+    } else {
+        return 2;
+    }
+    char line[900];
+    printf("  status: %s\n", pj::StatusLine(line, sizeof line));
+    printf(g_fail ? "%s: %d FAILED\n" : "%s: OK\n", mode.c_str(), g_fail);
+    fflush(stdout);
+    ExitProcess(g_fail ? 1 : 0);
+}
+
 // #159687 the PJ / PJH ini combinations, no device: PJ decides, PJH applies only on top of PJ = 1.
 //   pjoff  PJ = 0 + PJH = 1  -> nothing runs (no prewarm, no hand-over, psoswap not armed for PJ)
 //   pj2h   PJ = 2 + PJH = 1  -> journal only: no prewarm, so no hand-over
@@ -516,6 +672,7 @@ static int IniMain(const std::string& mode, const std::wstring& dir) {
     si.iniPath = ini.c_str();
     si.folder = dir.c_str();
     si.quietMs = 200;
+    si.bootMin = 0;  // no game boot list in these launches: the fallback quiet gate after any create
     pj::Start(si);
     Sleep(300);
     pj::Stats st;
@@ -545,6 +702,7 @@ int main(int argc, char** argv) {
     if (argc < 3) return 2;
     const std::string mode = argv[1];
     const std::wstring dir = W(argv[2]);
+    if (mode == "blrec" || mode == "blmig" || mode == "plbl") return BlMain(mode, dir);
     if (mode.compare(0, 2, "pl") == 0) return PlMain(mode, dir);
     if (mode == "pjoff" || mode == "pj2h" || mode == "pjdef") return IniMain(mode, dir);
     const std::wstring ini = dir + L"\\test.ini";
@@ -566,6 +724,7 @@ int main(int argc, char** argv) {
     si.iniPath = ini.c_str();
     si.folder = dir.c_str();
     si.quietMs = 200;
+    si.bootMin = 0;  // no game boot list in these launches: the fallback quiet gate after any create
     pj::Start(si);
     // as dllmain: psoswap armed observe-only ([ShaderSwap] Enabled = 0, no GPUProf) reports the device to PJ
     psoswap::StartInfo pi;

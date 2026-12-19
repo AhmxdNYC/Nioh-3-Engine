@@ -16,7 +16,8 @@
 //           [input layout: u32 offset, u32 n, n x {6 x u32 element fields, u8 name length, name}]
 //
 // PL (1.7.46, notes\boot-shader-compile.md): a persistent ID3D12PipelineLibrary for the BOOT PSO list (the ~17,000 PSOs
-// the game creates before the title in every launch). Every engine create before the boot gate is first looked up in the
+// the game creates before the title in every launch; the gate is the game's own list returning: psojournal_gate_calc.h).
+// Every engine create before the boot gate is first looked up in the
 // library (LoadGraphics/Compute/Pipeline with the engine's own desc; the D3D12 runtime refuses a desc that differs from the
 // stored one); a miss runs the engine's own call and stores the result. At the gate the library is serialized (only when
 // something new was stored) and released. File: <ini folder>\Nioh3EngineFix_pj\pl_<os>_<gpu>_sm<NN>.bin = 128-byte header
@@ -187,13 +188,14 @@ void RecordPso(const Ser& s, std::vector<uint8_t>&& rec, const Key& id) {
         fresh = false;  // bookkeeping full: neither journaled nor marked
     } else {
         uint8_t& f = g_rec[id];
-        fresh = !boot && !(f & kKnown);
-        f |= kCreated | kEngine | (boot ? 0 : kKnown);
+        fresh = !boot && !(f & (kKnown | kBoot));  // a boot-list desc is never journaled, even when created again later
+        f |= kCreated | kEngine | (boot ? kBoot : kKnown);
     }
     ReleaseSRWLockExclusive(&g_lock);
     if (boot) g_bootCreates.fetch_add(1, std::memory_order_relaxed);
     if (!fresh) return;
-    if (g_full.load(std::memory_order_relaxed)) {
+    // full: dropped, unless the gate's migration (old journal full of boot-list records) is about to make room
+    if (g_full.load(std::memory_order_relaxed) && g_migState.load(std::memory_order_relaxed) != 1) {
         g_dropped.fetch_add(1);
         return;
     }
@@ -316,6 +318,7 @@ void BootNote(int64_t t0, int64_t t1) {
         t_bootSeen = true;
         g_bThreads.fetch_add(1, std::memory_order_relaxed);
     }
+    if (g_blPhase.load(std::memory_order_relaxed) == 1) g_blCreates.fetch_add(1, std::memory_order_relaxed);
 }
 
 // EngineCreate: before the boot gate with PL = 1: load the PSO from the pipeline library once it is open (else count it early)
@@ -506,6 +509,9 @@ void Start(const StartInfo& info) {
     int q = (int)patchdef::PatchIniInt(L"PJ_QuietMs", 3000, ini);
     if (info.quietMs >= 0) q = info.quietMs;
     g_cfg.quietMs = q < 0 ? 0 : q > 60000 ? 60000 : q;
+    g_cfg.gate.quietMs = g_cfg.quietMs;
+    if (info.bootMin >= 0) g_cfg.gate.minCreates = (uint64_t)info.bootMin;
+    if (info.bootLongQuietMs >= 0) g_cfg.gate.longQuietMs = info.bootLongQuietMs;
     g_cfg.base = info.base;
     g_cfg.known = info.knownBuild;
     g_cfg.wine = info.wine;
@@ -533,12 +539,13 @@ void Start(const StartInfo& info) {
     if (mode) {
         g_qEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
         g_loadedEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        g_migDoneEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         HANDLE w = CreateThread(nullptr, 0, WriterMain, nullptr, 0, nullptr);
         HANDLE p = CreateThread(nullptr, 0, PrewarmMain, nullptr, 0, nullptr);
         if (w) CloseHandle(w);
         if (p) CloseHandle(p);
-        LOG("PJ = %d (%s), journal folder %ls, max %d MB, quiet %d ms, title gate %s; PJH = %d (%s, keep <= %u)", mode,
-            mode == 1 ? "journal + title-screen prewarm" : "journal only", g_cfg.folder.c_str(), mb, g_cfg.quietMs,
+        LOG("PJ = %d (%s), journal folder %ls, max %d MB / %u PSOs, quiet %d ms, title gate %s; PJH = %d (%s, keep <= %u)", mode,
+            mode == 1 ? "journal + title-screen prewarm" : "journal only", g_cfg.folder.c_str(), mb, kMaxRecords, g_cfg.quietMs,
             g_cfg.known && g_cfg.base ? "G+58Ah" : "off (quiet time only)", pjh,
             pjh == 1 ? "hand-over ON" : pjh == 2 ? "installed, switch OFF" : "off", g_cfg.keepMax);
     } else {
@@ -546,9 +553,10 @@ void Start(const StartInfo& info) {
         if (g) CloseHandle(g);
     }
     if (pl)
-        LOG("PL = %d (%s), folder %ls, max %d MB, boot gate = quiet %d ms + %s", pl,
+        LOG("PL = %d (%s), folder %ls, max %d MB, boot gate = the game's boot list returned (fallback quiet %d ms after >= %llu "
+            "creates) + %s", pl,
             pl == 1 ? "boot pipeline library" : plWhy ? plWhy : "installed + off: boot-list timing only", g_cfg.folder.c_str(), plMb,
-            g_cfg.quietMs, g_cfg.known && g_cfg.base ? "G+58Ah clear" : "quiet time only");
+            g_cfg.quietMs, (unsigned long long)g_cfg.gate.minCreates, g_cfg.known && g_cfg.base ? "G+58Ah clear" : "no title check");
 }
 
 void OnDevice(void* device) {
@@ -561,6 +569,7 @@ void OnDevice(void* device) {
         LOG("exception 0x%08lX while hooking a device - this device is not journaled", GetExceptionCode());
         return;
     }
+    BootListInstall();  // first device: the game queues its boot list later (synchronously here: the hook must be first)
     // PL: the first device reported gets the library (opened on its own thread: the engine's thread is not held)
     if (g_cfg.pl && !g_plInit.exchange(true)) {
         void* dev = nullptr;
@@ -611,6 +620,14 @@ void GetStats(Stats& o) {
     o.plDone = g_plDone != 0;
     o.bootN = g_bN;
     o.bootThreads = g_bThreads;
+    o.gateReason = g_gateReason;
+    o.gateSec = g_gateQpc ? (double)(g_gateQpc - g_qpcStart) * g_qpcMs / 1000.0 : 0.0;
+    o.listHooked = g_blHooked;
+    o.listPhase = g_blPhase;
+    o.listCreates = g_blCreates;
+    o.migRecs = g_migRecs;
+    o.migShaders = g_migShaders;
+    o.pwBoot = g_pwBoot;
 }
 
 bool WaitPlDoneForTest(unsigned long ms) {
@@ -629,6 +646,8 @@ bool WaitPlReadyForTest(unsigned long ms) {
     }
     return false;
 }
+
+bool BootListHookForTest(void** slot) { return BootListInstallAt(slot); }
 
 volatile uint32_t* HandoverSwitch() { return g_cfg.mode && g_cfg.handover ? &g_pjhSwitch : nullptr; }
 
@@ -657,13 +676,14 @@ const char* StatusLine(char* buf, size_t n) {
     }
     const char* st = s.mode == 2 ? "off (PJ = 2)" : s.prewarmState == 0 ? "waiting for the title" : s.prewarmState == 1 ? "running" : "done";
     snprintf(buf, n,
-             "journal %u PSOs (+%u new), %u shaders, %u root sigs, %.1f MB; engine creates %llu (boot list %llu%s), not journaled "
-             "%llu (rs %u, unsupported %u, fault %u) + dropped %llu | prewarm %s: %u/%u created, %u already, %u refused, %u missing, "
-             "%.0f ms (max %.1f)",
+             "journal %u PSOs (+%u new), %u shaders, %u root sigs, %.1f MB; engine creates %llu (boot %llu%s, game list %llu), gate %s "
+             "+%.1f s, migrated out %u PSOs / %u shaders; not journaled %llu (rs %u, unsupported %u, fault %u) + dropped %llu | "
+             "prewarm %s: %u/%u created, %u already (%u boot), %u refused, %u missing, %.0f ms (max %.1f)",
              s.fileRecs, s.newRecs, s.shaders, s.rootSigs, (double)s.fileBytes / 1048576.0, (unsigned long long)s.seen,
-             (unsigned long long)s.bootCreates, s.bootDone ? "" : ", still running", (unsigned long long)s.skipped, g_skipWhy[1],
-             g_skipWhy[2], g_skipWhy[0] + g_skipWhy[3], (unsigned long long)s.dropped, st, s.pwOk, s.pwCandidates, s.pwAlready,
-             s.pwFailed, s.pwMissing, s.pwMs, s.pwMaxMs);
+             (unsigned long long)s.bootCreates, s.bootDone ? "" : ", still running", (unsigned long long)s.listCreates,
+             s.gateReason == gate::kListDone || s.gateReason == gate::kListDoneTitleTimeout ? "game list" : s.gateReason ? "fallback" : "-",
+             s.gateSec, s.migRecs, s.migShaders, (unsigned long long)s.skipped, g_skipWhy[1], g_skipWhy[2], g_skipWhy[0] + g_skipWhy[3],
+             (unsigned long long)s.dropped, st, s.pwOk, s.pwCandidates, s.pwAlready, s.pwBoot, s.pwFailed, s.pwMissing, s.pwMs, s.pwMaxMs);
     if (s.handover) {
         const size_t u = strlen(buf);
         if (u + 1 < n)
