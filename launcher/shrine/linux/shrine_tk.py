@@ -169,6 +169,8 @@ class ShrineApp:
         self.root = root
         self.settings = settings
         self.launcher = launcher or self._configured_launch
+        # Yes/no prompt before End Nioh 3 kills the PIDs the detector returned; tests swap it out (#292).
+        self.confirm_end_game: Callable[[str], bool] = self._ask_end_game
         self.library: Optional[lib.Library] = None
         self.settings_store: Optional[settings_mod.SettingsStore] = None
         self.keybind_store: Optional[keybinds_mod.KeybindStore] = None
@@ -1361,7 +1363,12 @@ class ShrineApp:
         def go():
             clashes = self.library.clashes() if self.library else []
             try:
-                said = self.launcher()
+                try:
+                    said = self.launcher()
+                except launch_mod.GameRunningError as e:
+                    if not e.pids or not self.offer_end_game(e.pids, "launching it again"):
+                        raise
+                    said = self.launcher()
             except Exception as e:  # noqa: BLE001
                 self._log("LAUNCH_FAILED", str(e))
                 raise
@@ -1538,7 +1545,29 @@ class ShrineApp:
     # ---- launch with -------------------------------------------------------
     def _configured_launch(self) -> str:
         return launch_mod.launch(launch_mod.load(self.settings), steam_launch,
-                                 is_running=settings_mod.is_game_running)
+                                 is_running=settings_mod.is_game_running, game_pids=settings_mod.game_pids)
+
+    def _ask_end_game(self, text: str) -> bool:
+        from tkinter import messagebox
+        return bool(messagebox.askyesno("End Nioh 3", text, icon="warning", default="no", parent=self.root))
+
+    def offer_end_game(self, pids: List[int], action: str) -> bool:
+        """Mod Forge still sees Nioh 3 (these PIDs). Ask, then end exactly them. True once the game is gone."""
+        pids = [p for p in pids if p in set(settings_mod.game_pids())]
+        if not pids:
+            return not settings_mod.is_game_running()
+        who = settings_mod.describe_pids(pids)
+        if not self.confirm_end_game(f"Mod Forge still sees Nioh 3 running ({who}).\n\n"
+                                     f"End Nioh 3 before {action}? Unsaved progress in the game is lost."):
+            return False
+        self._log("END_GAME", who)
+        left = settings_mod.end_game(pids)
+        if left or settings_mod.is_game_running():
+            raise lib.ShrineError(f"Nioh 3 ({settings_mod.describe_pids(left) or who}) did not end. Close it from your "
+                                  "system monitor, then try again.")
+        self._say(f"Ended Nioh 3 ({who}).")
+        self.update_live_badge()
+        return True
 
     def apply_launch_with(self, method: str, program: str = "", args: str = "", cwd: str = "") -> dict:
         """Save the Launch with fields; returns what the dialog shows. Raises ShrineError on bad quoting."""

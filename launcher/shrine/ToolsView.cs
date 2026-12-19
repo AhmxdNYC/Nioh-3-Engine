@@ -40,6 +40,7 @@ namespace Shrine {
             };
             Find<Button>("CheckModUpdatesBtn").Click += delegate { StartAsyncUpdateCheck(true, "mods"); };
             Find<Button>("InstallModUpdateBtn").Click += delegate { Run(RunModUpdateAction); };
+            Find<Button>("EndGameBtn").Click += delegate { Run(EndGameAndResume); };
             Find<Button>("CheckForgeUpdatesBtn").Click += delegate { StartAsyncUpdateCheck(true, "forge"); };
             Find<Button>("InstallForgeUpdateBtn").Click += delegate { Run(RunForgeUpdateAction); };
             Find<Button>("ForgeUpdateActionBtn").Click += delegate { Run(RunForgeUpdateAction); };
@@ -337,9 +338,10 @@ namespace Shrine {
             ForgeAudio.Play(ForgeSound.ForgeImport);
             if (LiveBridge.IsGameRunning()) {
                 ForgeAudio.Play(ForgeSound.Warn);
-                Say("Close Nioh 3 before updating mod files.");
+                OfferEndGame("updating mod files", RunModUpdateAction);
                 return;
             }
+            HideEndGame();
             if (library != null) {
                 if (UpdaterRun.UpdaterPath(library.Root) != null) {
                     LaunchModUpdater("MOD_UPDATE_LAUNCH", "Nioh3Updater.exe");
@@ -433,6 +435,67 @@ namespace Shrine {
             if (string.IsNullOrEmpty(root)) root = library != null ? library.Root : null;
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return;
             ReportUpdaterOutcome(root, UpdaterRun.Read(root, sinceTicks, int.MinValue), null);
+        }
+
+        // #292: when Mod Forge sees Nioh 3 running and that blocks an action, show the PIDs and an End Nioh 3 button
+        // (with a confirm) instead of only refusing. After the game ends the blocked action runs again.
+        public static Func<string, bool> ConfirmEndGameOverride;
+        int[] endGamePids = new int[0];
+        Action endGameResume;
+
+        internal void OfferEndGame(string action, Action resume) {
+            endGamePids = LiveBridge.GetGamePids();
+            endGameResume = resume;
+            var btn = Find<Button>("EndGameBtn");
+            if (btn != null) {
+                btn.Visibility = endGamePids.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                btn.ToolTip = endGamePids.Length > 0 ? "End Nioh 3 (" + LiveBridge.DescribePids(endGamePids) + ") so the update can continue" : null;
+            }
+            string msg = LiveBridge.RunningBlockMessage(action);
+            if (endGamePids.Length > 0) msg += " If the game is closed or stuck, use End Nioh 3.";
+            var st = Find<TextBlock>("ModUpdateStatusText");
+            if (st != null) st.Text = msg;
+            Say(msg);
+        }
+
+        void HideEndGame() {
+            endGamePids = new int[0];
+            endGameResume = null;
+            var btn = Find<Button>("EndGameBtn");
+            if (btn != null) btn.Visibility = Visibility.Collapsed;
+        }
+
+        bool ConfirmEndGame(string text) {
+            if (ConfirmEndGameOverride != null) return ConfirmEndGameOverride(text);
+            if (ForgeAudio.HeadlessSilent) return false;
+            return MessageBox.Show(Window, text, "End Nioh 3", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
+                == MessageBoxResult.Yes;
+        }
+
+        public void EndGameAndResume() {
+            int[] pids = LiveBridge.GetGamePids().Where(p => endGamePids.Contains(p)).ToArray();
+            Action resume = endGameResume;
+            if (pids.Length == 0) {
+                HideEndGame();
+                if (!LiveBridge.IsGameRunning()) { if (resume != null) resume(); }
+                else Say("Nioh 3 changed while you were deciding. Try again.");
+                return;
+            }
+            string who = LiveBridge.DescribePids(pids);
+            if (!ConfirmEndGame("Mod Forge still sees Nioh 3 running (" + who + ").\n\nEnd Nioh 3 now? Unsaved progress in the game is lost."))
+                return;
+            ActivityLog.Record(library != null ? library.Root : null, "END_GAME", who);
+            int[] left = LiveBridge.EndGame(pids, 5000);
+            if (left.Length > 0 || LiveBridge.IsGameRunning()) {
+                ForgeAudio.Play(ForgeSound.Warn);
+                OfferEndGame("updating mod files", resume);
+                if (left.Length > 0) Say("Nioh 3 (" + LiveBridge.DescribePids(left) + ") did not end. Close it from Task Manager, then try again.");
+                return;
+            }
+            HideEndGame();
+            Say("Ended Nioh 3 (" + who + ").");
+            UpdateLiveBadge(false);
+            if (resume != null) resume();
         }
 
         void RunForgeUpdateAction() {

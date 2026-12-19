@@ -225,9 +225,21 @@ def plan(cfg: LaunchConfig) -> Tuple[List[str], Optional[str]]:
     return argv, cwd
 
 
+class GameRunningError(lib.ShrineError):
+    """Nioh 3 (these PIDs) is running; the UI offers End Nioh 3 for exactly these PIDs (#292)."""
+
+    def __init__(self, pids: List[int]):
+        self.pids = list(pids)
+        where = ""
+        if self.pids:
+            where = " (" + ("PID " if len(self.pids) == 1 else "PIDs ") + ", ".join(str(p) for p in self.pids) + ")"
+        super().__init__("Nioh 3 is already running" + where + ".")
+
+
 def launch(cfg: LaunchConfig, steam_launch: Callable[[], None], *,
            is_running: Optional[Callable[[], bool]] = None,
-           popen: Optional[Callable] = None) -> str:
+           popen: Optional[Callable] = None,
+           game_pids: Optional[Callable[[], List[int]]] = None) -> str:
     """Start the game the chosen way. Returns the status line; raises ShrineError when nothing was started."""
     if cfg.method != "custom":
         steam_launch()
@@ -235,7 +247,8 @@ def launch(cfg: LaunchConfig, steam_launch: Callable[[], None], *,
     argv, cwd = plan(cfg)
     # Steam focuses a running copy itself; another launcher would start a second one.
     if is_running is not None and is_running():
-        raise lib.ShrineError("Nioh 3 is already running.")
+        pids = list(game_pids()) if game_pids is not None else []
+        raise GameRunningError(pids)
     env = dict(os.environ)
     env.update(env_changes(cfg, env))
     if popen is None:

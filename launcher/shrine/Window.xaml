@@ -658,6 +658,7 @@
                 <DockPanel Margin="0,0,0,10">
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Name="CheckModUpdatesBtn" Content="Check mod updates" Padding="12,5" FontSize="12.5" Margin="0,0,8,0"/>
+                    <Button Name="EndGameBtn" Content="End Nioh 3" Padding="12,5" FontSize="12.5" Margin="0,0,8,0" Visibility="Collapsed"/>
                     <Button Name="InstallModUpdateBtn" Content="Update mods" Padding="12,5" FontSize="12.5" Visibility="Collapsed" Style="{StaticResource ForgePrimaryButton}"/>
                   </StackPanel>
                   <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">

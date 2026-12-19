@@ -328,7 +328,7 @@ namespace Shrine {
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
                 throw new IOException("Choose the Nioh 3 folder first.");
             if (LiveBridge.IsGameRunning())
-                throw new IOException("Close Nioh 3 before updating mod files.");
+                throw new IOException(LiveBridge.RunningBlockMessage("updating mod files"));
 
             string tempZip = Path.Combine(Path.GetTempPath(), "nioh3-mod-update-" + Guid.NewGuid().ToString("N") + ".zip");
             try {
@@ -843,18 +843,14 @@ namespace Shrine {
             if (choice == "update") {
                 try {
                     if (postLaunchPrompt && LiveBridge.IsGameRunning()) {
-                        foreach (var p in Process.GetProcessesByName("Nioh3")) {
-                            try { p.CloseMainWindow(); } catch { }
+                        // Only the PIDs that are really Nioh3.exe (#292), never anything else named alike.
+                        foreach (int pid in LiveBridge.GetGamePids()) {
+                            try { using (var p = Process.GetProcessById(pid)) p.CloseMainWindow(); } catch { }
                         }
                         for (int i = 0; i < 20 && LiveBridge.IsGameRunning(); i++)
                             System.Threading.Thread.Sleep(250);
-                        if (LiveBridge.IsGameRunning()) {
-                            foreach (var p in Process.GetProcessesByName("Nioh3")) {
-                                try { p.Kill(); } catch { }
-                            }
-                            for (int i = 0; i < 20 && LiveBridge.IsGameRunning(); i++)
-                                System.Threading.Thread.Sleep(250);
-                        }
+                        if (LiveBridge.IsGameRunning())
+                            LiveBridge.EndGame(LiveBridge.GetGamePids(), 5000);
                         System.Threading.Thread.Sleep(1500);
                     }
                     if (modUp && !LiveBridge.IsGameRunning()) {

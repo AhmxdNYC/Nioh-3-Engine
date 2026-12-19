@@ -611,7 +611,16 @@ function ungroupPack(){
   if (!EDIT_PACK_NAME) return;
   api('/api/pack/ungroup', {name: EDIT_PACK_NAME}).then(()=>closePackModal());
 }
-function launchGame(){api('/api/launch',{});}
+async function launchGame(){
+  const d=await api('/api/launch',{});
+  // #292: Mod Forge still sees Nioh 3 running; offer to end exactly those PIDs, then launch again.
+  if(d && d.game_pids && d.game_pids.length){
+    const who=(d.game_pids.length===1?'PID ':'PIDs ')+d.game_pids.join(', ');
+    if(!confirm('Mod Forge still sees Nioh 3 running ('+who+').\\n\\nEnd Nioh 3 and launch again? Unsaved progress in the game is lost.')) return;
+    const e=await api('/api/end_game',{pids:d.game_pids});
+    if(e && e.ok && !e.game_running) api('/api/launch',{});
+  }
+}
 function showLaunchWith(lw){
   if(!lw) return;
   document.querySelectorAll('input[name=lwMethod]').forEach(r=>{r.checked=(r.value===lw.method);});
@@ -874,7 +883,13 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                 elif path == "/api/launch":
                     cfg = launch_mod.load(state.settings_file)
                     try:
-                        msg = launch_mod.launch(cfg, steam_launch, is_running=settings_mod.is_game_running)
+                        msg = launch_mod.launch(cfg, steam_launch, is_running=settings_mod.is_game_running,
+                                                game_pids=settings_mod.game_pids)
+                    except launch_mod.GameRunningError as e:
+                        # The page offers End Nioh 3 for exactly these PIDs (#292).
+                        state.log("LAUNCH_FAILED", str(e))
+                        self._send_json(409, {"error": str(e), "game_pids": e.pids, "state": state.snapshot()})
+                        return
                     except Exception as e:  # noqa: BLE001
                         state.log("LAUNCH_FAILED", str(e))
                         raise
@@ -902,6 +917,26 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                     extra["report_ok"] = bool(res.get("ok"))
                     extra["report_status"] = res.get("status", "")
                     msg = res.get("status", "")
+                elif path == "/api/end_game":
+                    # Only PIDs the detector reports as Nioh3.exe right now are ever signalled.
+                    asked = body.get("pids") or []
+                    if not isinstance(asked, list):
+                        asked = []
+                    live = set(settings_mod.game_pids())
+                    pids = [p for p in asked if isinstance(p, int) and not isinstance(p, bool) and p in live]
+                    if not pids:
+                        if live:
+                            raise lib.ShrineError("Nioh 3 changed while you were deciding. Try again.")
+                        msg = "Nioh 3 is not running."
+                    else:
+                        who = settings_mod.describe_pids(pids)
+                        state.log("END_GAME", who)
+                        left = settings_mod.end_game(pids)
+                        if left or settings_mod.is_game_running():
+                            raise lib.ShrineError(f"Nioh 3 ({settings_mod.describe_pids(left) or who}) did not end. "
+                                                  "Close it from your system monitor, then try again.")
+                        msg = f"Ended Nioh 3 ({who})."
+                    extra["game_running"] = settings_mod.is_game_running()
                 elif path == "/api/launch_with":
                     # {"preview": true, ...fields} only works out the status/hint lines; nothing is saved.
                     preview = bool(body.get("preview"))

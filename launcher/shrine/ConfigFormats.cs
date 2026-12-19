@@ -361,17 +361,160 @@ namespace Shrine {
             return IsGameRunning(false);
         }
 
-        // fastEventOnly=true uses a single kernel handle check (nanoseconds, 0 process enumeration, 0 heap allocs).
+        // #292: the reload event alone never means "running". Under Proton/Wine (and after a crash) the named event
+        // can outlive the game, so a Nioh3.exe process must exist. fastEventOnly=true (timer ticks) stays cheap: no
+        // event -> not running; event -> re-verify the last seen game PID with two kernel calls before enumerating.
         public static bool IsGameRunning(bool fastEventOnly) {
             if (GameRunningOverride != null) return GameRunningOverride();
-            if (IsLiveEventListening()) return true;
-            if (fastEventOnly) return false;
+            if (GamePidsOverride != null) return GetGamePids().Length > 0;
+            if (fastEventOnly) {
+                if (!IsLiveEventListening()) return false;
+                int last = lastGamePid;
+                if (last > 0 && IsLiveGamePid(last)) return true;
+            }
+            int[] pids = ScanGamePids();
+            if (pids == null) return IsLiveEventListening();  // enumeration failed: the event is all there is
+            lastGamePid = pids.Length > 0 ? pids[0] : 0;
+            return pids.Length > 0;
+        }
+
+        // Tests: GamePidsOverride replaces the process scan, KillOverride replaces Process.Kill.
+        public static Func<int[]> GamePidsOverride;
+        public static Action<int> KillOverride;
+        static int lastGamePid;
+
+        public sealed class GameProcInfo {
+            public int Pid;
+            public string Name;      // Process.ProcessName ("Nioh3")
+            public string ExePath;   // full image path when readable, else null
+            public bool Exited;
+        }
+
+        // PIDs of the game Nioh3.exe; empty when not running (or when only GameRunningOverride is set).
+        public static int[] GetGamePids() {
+            if (GamePidsOverride != null) {
+                int[] o = GamePidsOverride() ?? new int[0];
+                return o.Distinct().OrderBy(p => p).ToArray();
+            }
+            if (GameRunningOverride != null) return new int[0];
+            return ScanGamePids() ?? new int[0];
+        }
+
+        public static string DescribePids(int[] pids) {
+            if (pids == null || pids.Length == 0) return "";
+            return (pids.Length == 1 ? "PID " : "PIDs ") + string.Join(", ", pids.Select(p => p.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        public static string RunningBlockMessage(string action) {
+            string who = DescribePids(GetGamePids());
+            return "Close Nioh 3 before " + action + "." + (who.Length > 0 ? " Mod Forge still sees Nioh 3 running (" + who + ")." : "");
+        }
+
+        static string BaseNameAny(string path) {
+            if (string.IsNullOrEmpty(path)) return "";
+            string p = path.TrimEnd('/', '\\');
+            int i = Math.Max(p.LastIndexOf('/'), p.LastIndexOf('\\'));
+            return i >= 0 ? p.Substring(i + 1) : p;
+        }
+
+        // Pure filter: process name Nioh3, image (when known) named Nioh3.exe, still alive, not Mod Forge itself.
+        public static int[] FilterGamePids(IEnumerable<GameProcInfo> procs, int selfPid) {
+            var found = new List<int>();
+            if (procs == null) return found.ToArray();
+            foreach (var p in procs) {
+                if (p == null || p.Exited || p.Pid <= 0 || p.Pid == selfPid) continue;
+                string name = p.Name ?? "";
+                if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name.Substring(0, name.Length - 4);
+                if (!string.Equals(name, "Nioh3", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!string.IsNullOrEmpty(p.ExePath) && !string.Equals(BaseNameAny(p.ExePath), "Nioh3.exe", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!found.Contains(p.Pid)) found.Add(p.Pid);
+            }
+            found.Sort();
+            return found.ToArray();
+        }
+
+        const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+        const uint STILL_ACTIVE = 259;
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool GetExitCodeProcess(IntPtr process, out uint exitCode);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern bool QueryFullProcessImageNameW(IntPtr process, int flags, StringBuilder name, ref int size);
+
+        // Alive / image path via a limited-access handle (works for elevated games where MainModule throws).
+        // Returns false when the PID is gone or has exited; exePath is null when the image name is not readable.
+        static bool ProbePid(int pid, out string exePath) {
+            exePath = null;
+            IntPtr h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+            if (h == IntPtr.Zero) return true;  // cannot look inside (access): trust the process list
             try {
-                var procs = Process.GetProcessesByName("Nioh3");
-                bool any = procs != null && procs.Length > 0;
-                if (procs != null) foreach (var p in procs) p.Dispose();
-                return any;
+                uint code;
+                if (GetExitCodeProcess(h, out code) && code != STILL_ACTIVE) return false;
+                var sb = new StringBuilder(1024);
+                int size = sb.Capacity;
+                if (QueryFullProcessImageNameW(h, 0, sb, ref size)) exePath = sb.ToString(0, size);
+                return true;
+            } finally { CloseHandle(h); }
+        }
+
+        static bool IsLiveGamePid(int pid) {
+            try {
+                string exe;
+                if (!ProbePid(pid, out exe)) return false;
+                if (exe != null) return string.Equals(BaseNameAny(exe), "Nioh3.exe", StringComparison.OrdinalIgnoreCase);
+                using (var p = Process.GetProcessById(pid))
+                    return string.Equals(p.ProcessName, "Nioh3", StringComparison.OrdinalIgnoreCase);
             } catch { return false; }
+        }
+
+        // null when the process list cannot be read at all.
+        static int[] ScanGamePids() {
+            Process[] procs;
+            try { procs = Process.GetProcessesByName("Nioh3"); } catch { return null; }
+            var infos = new List<GameProcInfo>();
+            int self;
+            using (var me = Process.GetCurrentProcess()) self = me.Id;
+            foreach (var p in procs ?? new Process[0]) {
+                try {
+                    var info = new GameProcInfo { Pid = p.Id, Name = p.ProcessName };
+                    string exe;
+                    info.Exited = !ProbePid(p.Id, out exe);
+                    info.ExePath = exe;
+                    infos.Add(info);
+                } catch { }
+                finally { p.Dispose(); }
+            }
+            return FilterGamePids(infos, self);
+        }
+
+        // End Nioh 3: kill only those of `pids` that are the game right now, wait for them, re-check.
+        // Returns the game PIDs still alive afterwards (empty = ended).
+        public static int[] EndGame(int[] pids, int waitMs) {
+            if (pids == null || pids.Length == 0) return GetGamePids();
+            var now = new HashSet<int>(GetGamePids());
+            var targets = pids.Where(now.Contains).Distinct().ToArray();
+            foreach (int pid in targets) {
+                try {
+                    if (KillOverride != null) { KillOverride(pid); continue; }
+                    using (var p = Process.GetProcessById(pid)) {
+                        p.Kill();
+                        p.WaitForExit(Math.Max(0, waitMs));
+                    }
+                } catch { }
+            }
+            var sw = Stopwatch.StartNew();
+            while (true) {
+                var left = GetGamePids().Where(targets.Contains).ToArray();
+                if (left.Length == 0 || sw.ElapsedMilliseconds >= waitMs) {
+                    lastGamePid = 0;
+                    return left;
+                }
+                System.Threading.Thread.Sleep(100);
+            }
         }
 
         public static bool WriteTriggerFile(string root, string engineIniPath, string section, string key) {

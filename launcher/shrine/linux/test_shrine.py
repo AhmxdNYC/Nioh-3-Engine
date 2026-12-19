@@ -323,6 +323,37 @@ class Window(Base):
     def row(self, name):
         return next(r for r in self.app.rows if r["mod"].name == name)
 
+    def test_launch_offers_end_nioh3_for_detected_pids(self):
+        import shrine_launch as lm
+        alive = [3141]
+        calls = []
+
+        def launcher():
+            calls.append(1)
+            if alive:
+                raise lm.GameRunningError(list(alive))
+            return "Launch requested."
+        self.app.launcher = launcher
+        asked = []
+        smod.set_game_pids_override(lambda: list(alive))
+        try:
+            # Declined: nothing is signalled and the refusal (with the PID) reaches the status line.
+            self.app.confirm_end_game = lambda text: asked.append(text) or False
+            with mock.patch.object(smod.os, "kill") as k:
+                self.app.launch()
+            k.assert_not_called()
+            self.assertIn("PID 3141", asked[0])
+            self.assertIn("already running (PID 3141)", self.app.status.cget("text"))
+            # Accepted: End Nioh 3 ends exactly that PID, then the launch goes ahead.
+            self.app.confirm_end_game = lambda text: True
+            with mock.patch.object(smod, "end_game", side_effect=lambda pids, **kw: alive.clear() or []) as eg:
+                self.app.launch()
+            eg.assert_called_once_with([3141])
+            self.assertEqual(len(calls), 3)
+            self.assertIn("Launch requested", self.app.status.cget("text"))
+        finally:
+            smod.set_game_pids_override(None)
+
     def test_window_drop_import_and_crest_toggle(self):
         p = self.src("My Mod.asi", b"PAYLOAD")
         self.app.on_drop("{" + p + "}")
@@ -2387,6 +2418,147 @@ class LaunchWithTests(Base):
             app.launch_with_dialog.destroy()
         finally:
             root.destroy()
+
+
+class GameDetectionTests(unittest.TestCase):
+    """#292: only Nioh3.exe itself counts as the running game; wrappers, zombies and editors do not."""
+
+    def setUp(self):
+        self.proc = tempfile.mkdtemp(prefix="shrine-proc-")
+        smod.set_game_running_override(None)
+        smod.set_game_pids_override(None)
+
+    def tearDown(self):
+        shutil.rmtree(self.proc, ignore_errors=True)
+        smod.set_game_running_override(None)
+        smod.set_game_pids_override(None)
+
+    def fake(self, pid, argv, state="S", comm=None):
+        d = os.path.join(self.proc, str(pid))
+        os.makedirs(d)
+        write(os.path.join(d, "cmdline"), b"".join(a.encode() + b"\0" for a in argv))
+        name = comm if comm is not None else (os.path.basename(argv[0].replace("\\", "/")) if argv else "x")[:15]
+        write(os.path.join(d, "stat"), f"{pid} ({name}) {state} 1 1 1 0 -1".encode())
+        write(os.path.join(d, "comm"), (name + "\n").encode())
+
+    def test_only_the_game_process_counts(self):
+        exe_unix = "/home/u/.steam/steam/steamapps/common/Nioh3/Nioh3.exe"
+        self.fake(100, ["/home/u/.steam/ubuntu12_32/reaper", "SteamLaunch", "AppId=1", "--", "proton",
+                        "waitforexitandrun", exe_unix])
+        self.fake(101, ["/usr/bin/python3", "/home/u/.steam/Proton/proton", "waitforexitandrun", exe_unix])
+        self.fake(102, ["/home/u/.steam/pressure-vessel/bin/pressure-vessel-wrap", "--", exe_unix])
+        self.fake(103, ["/usr/bin/wineserver"], comm="wineserver")
+        self.fake(104, ["/usr/bin/code", exe_unix])                       # editor with the path open
+        self.fake(105, ["/usr/bin/nautilus", "/home/u/Nioh3.exe.bak"])
+        self.fake(106, ["Z:\\home\\u\\Nioh3\\Nioh3.exe"], state="Z")  # zombie keeps a stale cmdline
+        self.fake(107, [], state="Z")                                      # zombie, empty cmdline
+        self.fake(108, ["C:\\windows\\system32\\steam.exe", exe_unix])
+        self.fake(200, ["Z:\\home\\u\\Nioh3\\NIOH3.EXE", "-dx12"])
+        self.fake(201, [exe_unix])
+        self.fake(202, ["/opt/wine/bin/wine64-preloader", "Z:\\x\\launcher.exe"], comm="Nioh3.exe")
+        self.fake(203, ["/opt/wine/bin/wine64-preloader", "Z:\\x\\Nioh3.exe"], comm="wine64-preloader")
+        self.fake(999, [exe_unix])                                         # pretend this is Mod Forge itself
+        os.makedirs(os.path.join(self.proc, "self"))
+        self.assertEqual(smod.scan_game_pids(self.proc, self_pid=999), [200, 201, 202])
+        self.assertEqual(smod.scan_game_pids(os.path.join(self.proc, "missing"), self_pid=1), [])
+
+    def test_wrappers_only_means_not_running(self):
+        exe = "/g/Nioh3.exe"
+        self.fake(10, ["/s/reaper", "SteamLaunch", "--", exe])
+        self.fake(11, ["python3", "/p/proton", "waitforexitandrun", exe])
+        self.fake(12, [exe], state="Z")
+        self.assertEqual(smod.scan_game_pids(self.proc, self_pid=1), [])
+
+    def test_is_game_process_rules(self):
+        f = smod.is_game_process
+        self.assertTrue(f(5, b"Z:\\a b\\Nioh3.exe\0", "5 (Nioh3.exe) R 1", "Nioh3.exe"))
+        self.assertFalse(f(5, b"Z:\\a b\\Nioh3.exe\0", "5 (Nioh3 (x) y) Z 1", "Nioh3.exe"))
+        self.assertTrue(f(5, b"/g/nioh3.exe\0", "5 (my) proc) S 1"))
+        self.assertFalse(f(5, b"/g/Nioh3.exe\0", "", "", self_pid=5))
+        self.assertFalse(f(5, b"/g/Nioh3.exe.old\0"))
+        self.assertFalse(f(5, b"/usr/bin/wineserver\0", "", "Nioh3.exe"))
+        self.assertEqual(smod.proc_state("9 (a) b) c) D 1 2"), "D")
+
+    def test_running_follows_pids_and_overrides(self):
+        smod.set_game_pids_override(lambda: [7, 3])
+        self.assertEqual(smod.game_pids(), [3, 7])
+        self.assertTrue(smod.is_game_running())
+        smod.set_game_pids_override(lambda: [])
+        self.assertFalse(smod.is_game_running())
+        smod.set_game_pids_override(None)
+        smod.set_game_running_override(lambda: True)
+        self.assertTrue(smod.is_game_running())
+        self.assertEqual(smod.game_pids(), [])
+        self.assertEqual(smod.describe_pids([4]), "PID 4")
+        self.assertEqual(smod.describe_pids([4, 9]), "PIDs 4, 9")
+
+    def test_end_game_terms_then_kills_only_detected_pids(self):
+        import signal
+        alive = {40, 41}
+        sent = []
+
+        def kill(pid, sig):
+            sent.append((pid, sig))
+            if pid == 40 or [p for p, _ in sent].count(pid) > 1:  # 40 obeys SIGTERM; 41 only dies to the 2nd signal
+                alive.discard(pid)
+
+        left = smod.end_game([40, 41, 77], wait=0.3, kill=kill, sleep=lambda s: None, current=lambda: sorted(alive))
+        self.assertEqual(left, [])
+        self.assertNotIn(77, [p for p, _ in sent])          # never signal a PID the detector did not return
+        self.assertIn((41, getattr(signal, "SIGKILL", signal.SIGTERM)), sent)
+        self.assertEqual(sent[0][1], signal.SIGTERM)
+        stuck = smod.end_game([5], wait=0.2, kill=lambda p, s: None, sleep=lambda s: None, current=lambda: [5])
+        self.assertEqual(stuck, [5])
+
+    def test_web_launch_offers_and_ends_only_detected_pids(self):
+        import threading
+        import urllib.error
+        import urllib.request
+        import shrine_launch as lm
+        import shrine_web
+        tmp = tempfile.mkdtemp(prefix="shrine-web292-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        state = shrine_web.ForgeState(os.path.join(tmp, "web.txt"), initial_root=None, discover=False)
+        srv, tok = shrine_web.create_server(state, port=0)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+        def post(path, payload):
+            req = urllib.request.Request(base + path, data=json.dumps(payload).encode("utf-8"), method="POST",
+                                         headers={"X-Forge-Token": tok, "Content-Type": "application/json"})
+            try:
+                return json.loads(urllib.request.urlopen(req, timeout=5).read().decode("utf-8"))
+            except urllib.error.HTTPError as e:
+                return json.loads(e.read().decode("utf-8"))
+        alive = [31, 32]
+        smod.set_game_pids_override(lambda: list(alive))
+        try:
+            html = urllib.request.urlopen(base + "/", timeout=5).read().decode("utf-8")
+            self.assertIn("/api/end_game", html)
+            with mock.patch.object(lm, "launch", side_effect=lm.GameRunningError([31, 32])):
+                d = post("/api/launch", {})
+            self.assertEqual(d["game_pids"], [31, 32])
+            self.assertIn("PIDs 31, 32", d["error"])
+            ended = []
+            with mock.patch.object(smod, "end_game", side_effect=lambda pids, **kw: ended.append(pids) or alive.clear() or []):
+                d = post("/api/end_game", {"pids": [31, 99, "x", True]})
+            self.assertEqual(ended, [[31]])                        # 99 / junk never reach the kill
+            self.assertTrue(d["ok"])
+            self.assertFalse(d["game_running"])
+            self.assertIn("Ended Nioh 3 (PID 31)", d["message"])
+        finally:
+            smod.set_game_pids_override(None)
+            srv.shutdown()
+            srv.server_close()
+
+    def test_launch_refusal_carries_pids(self):
+        import shrine_launch as lm
+        cfg = lm.LaunchConfig(method="custom", argv=[sys.executable])
+        with self.assertRaises(lm.GameRunningError) as ctx:
+            lm.launch(cfg, lambda: None, is_running=lambda: True, game_pids=lambda: [4242], popen=lambda *a, **k: None)
+        self.assertEqual(ctx.exception.pids, [4242])
+        self.assertIn("already running (PID 4242)", str(ctx.exception))
+        self.assertIsInstance(ctx.exception, lib.ShrineError)
 
 
 class ForgeReportTests(Base):

@@ -74,6 +74,17 @@ MANIFEST_KEYS = [
 ]
 
 _game_running_override: Optional[Callable[[], bool]] = None
+_game_pids_override: Optional[Callable[[], List[int]]] = None
+
+GAME_EXE_NAME = "nioh3.exe"
+# Processes whose command line names Nioh3.exe without being the game: Steam's reaper / SteamLaunch, Proton's python
+# script, pressure-vessel / bwrap, the wine loaders and wineserver (#292).
+WRAPPER_NAMES = frozenset((
+    "reaper", "steam", "steam.sh", "steamlaunch", "steamwebhelper", "python", "python3", "proton",
+    "pressure-vessel-wrap", "pressure-vessel-adverb", "pressure-vessel-launcher", "srt-bwrap", "bwrap",
+    "wine", "wine64", "wine-preloader", "wine64-preloader", "wineserver", "sh", "bash", "env",
+))
+WINE_LOADERS = frozenset(("wine", "wine64", "wine-preloader", "wine64-preloader"))
 
 
 def set_game_running_override(fn: Optional[Callable[[], bool]]) -> None:
@@ -81,24 +92,132 @@ def set_game_running_override(fn: Optional[Callable[[], bool]]) -> None:
     _game_running_override = fn
 
 
+def set_game_pids_override(fn: Optional[Callable[[], List[int]]]) -> None:
+    global _game_pids_override
+    _game_pids_override = fn
+
+
+def _basename_any(path: str) -> str:
+    """Last path component for both / and \\ separators (Wine shows Z:\\...\\Nioh3.exe)."""
+    return path.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+
+
+def proc_state(stat_text: str) -> str:
+    """Process state letter from /proc/<pid>/stat ("pid (comm) S ..."); comm may hold spaces or parens."""
+    tail = stat_text.rsplit(")", 1)[-1].split()
+    return tail[0] if tail else ""
+
+
+def is_game_process(pid: int, cmdline: bytes, stat_text: str = "", comm: str = "", self_pid: int = -1) -> bool:
+    """True only for the game itself: argv[0] (or Wine's comm) is Nioh3.exe, not a zombie, not a wrapper, not us."""
+    if pid == self_pid or pid <= 0:
+        return False
+    if proc_state(stat_text) in ("Z", "X", "x"):
+        return False
+    argv = [a for a in (cmdline or b"").split(b"\0") if a]
+    if not argv:
+        return False  # zombies and kernel threads have no command line
+    arg0 = argv[0].decode("utf-8", errors="ignore").strip()
+    base = _basename_any(arg0).lower()
+    if base in WRAPPER_NAMES and base not in WINE_LOADERS:
+        return False
+    if base == GAME_EXE_NAME:
+        return True
+    # A Wine process whose argv was not rewritten yet still names itself through comm.
+    comm_l = (comm or "").strip().lower()
+    return base in WINE_LOADERS and comm_l == GAME_EXE_NAME
+
+
+def _read(path: str, binary: bool = False, limit: int = 8192):
+    with open(path, "rb") as f:
+        data = f.read(limit)
+    return data if binary else data.decode("utf-8", errors="ignore")
+
+
+def scan_game_pids(proc_root: str = "/proc", self_pid: Optional[int] = None) -> List[int]:
+    """PIDs under proc_root that are the running game (see is_game_process)."""
+    if self_pid is None:
+        self_pid = os.getpid()
+    found: List[int] = []
+    try:
+        names = os.listdir(proc_root)
+    except OSError:
+        return found
+    for name in names:
+        if not name.isdigit():
+            continue
+        base = os.path.join(proc_root, name)
+        try:
+            cmd = _read(os.path.join(base, "cmdline"), binary=True)
+        except OSError:
+            continue
+        try:
+            stat = _read(os.path.join(base, "stat"))
+        except OSError:
+            stat = ""
+        try:
+            comm = _read(os.path.join(base, "comm"), limit=256)
+        except OSError:
+            comm = ""
+        if is_game_process(int(name), cmd, stat, comm, self_pid):
+            found.append(int(name))
+    return sorted(found)
+
+
+def game_pids() -> List[int]:
+    """PIDs of the running Nioh3.exe. Empty when the game is not running (or a running-override is set)."""
+    if _game_pids_override is not None:
+        return sorted(int(p) for p in (_game_pids_override() or []))
+    if _game_running_override is not None:
+        return []
+    if os.path.isdir("/proc"):
+        return scan_game_pids("/proc")
+    return []
+
+
 def is_game_running() -> bool:
     if _game_running_override is not None:
         return bool(_game_running_override())
-    if os.path.isdir("/proc"):
-        try:
-            for pid in os.listdir("/proc"):
-                if not pid.isdigit():
-                    continue
-                try:
-                    with open(f"/proc/{pid}/cmdline", "rb") as f:
-                        cmd = f.read(4096).decode("utf-8", errors="ignore").lower()
-                    if "nioh3.exe" in cmd:
-                        return True
-                except OSError:
-                    continue
-        except OSError:
-            pass
-    return False
+    return bool(game_pids())
+
+
+def describe_pids(pids: List[int]) -> str:
+    pids = list(pids)
+    if not pids:
+        return ""
+    return ("PID " if len(pids) == 1 else "PIDs ") + ", ".join(str(p) for p in pids)
+
+
+def end_game(pids: List[int], wait: float = 3.0, *, kill: Optional[Callable[[int, int], None]] = None,
+             sleep: Optional[Callable[[float], None]] = None,
+             current: Optional[Callable[[], List[int]]] = None) -> List[int]:
+    """SIGTERM, then SIGKILL after `wait` seconds, the given PIDs that the detector still reports as the game.
+    PIDs the detector does not return are never signalled. Returns the game PIDs still alive afterwards."""
+    import signal
+    kill = kill or os.kill
+    sleep = sleep or time.sleep
+    current = current or game_pids
+    targets = [p for p in pids if p in set(current())]
+
+    def alive() -> List[int]:
+        now = set(current())
+        return [p for p in targets if p in now]
+
+    for sig, budget in ((signal.SIGTERM, wait), (getattr(signal, "SIGKILL", signal.SIGTERM), 2.0)):
+        left = alive()
+        if not left:
+            return []
+        for p in left:
+            try:
+                kill(p, sig)
+            except (ProcessLookupError, PermissionError, OSError):
+                pass
+        steps = max(1, int(budget / 0.1))
+        for _ in range(steps):
+            if not alive():
+                return []
+            sleep(0.1)
+    return alive()
 
 
 @dataclass

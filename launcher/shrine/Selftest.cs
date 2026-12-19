@@ -2316,6 +2316,82 @@ namespace Shrine {
                 && desktop.Find<Button>("InstallForgeUpdateBtn").Visibility == Visibility.Visible,
                 "dual update UI displays both Mod Suite and Mod Forge update actions independently");
 
+            // #292: only a live Nioh3.exe counts as running; a stale reload event alone must not block updates.
+            {
+                var G = new Func<int, string, string, bool, LiveBridge.GameProcInfo>((pid, name, exe, exited) =>
+                    new LiveBridge.GameProcInfo { Pid = pid, Name = name, ExePath = exe, Exited = exited });
+                int[] found = LiveBridge.FilterGamePids(new[] {
+                    G(10, "Nioh3", @"C:\Games\Nioh3\Nioh3.exe", false),
+                    G(11, "nioh3", @"Z:\home\u\Nioh3\NIOH3.EXE", false),
+                    G(12, "Nioh3", "/home/u/Nioh3/Nioh3.exe", false),
+                    G(13, "Nioh3", null, false),                              // image not readable: trust the name
+                    G(20, "Nioh3", @"C:\Games\Nioh3\Nioh3.exe", true),     // exited
+                    G(21, "Nioh3", @"C:\Tools\Nioh3Launcher.exe", false),   // different image
+                    G(22, "Nioh3ModForge", @"C:\Games\Nioh3\Nioh3ModForge.exe", false),
+                    G(23, "Nioh3", @"C:\Games\Nioh3\Nioh3.exe", false),    // ourselves
+                    G(0, "Nioh3", null, false), null }, 23);
+                Check(string.Join(",", found) == "10,11,12,13", "game PID filter keeps live Nioh3.exe only (#292): " + string.Join(",", found));
+                Check(LiveBridge.DescribePids(new[] { 7 }) == "PID 7" && LiveBridge.DescribePids(new[] { 7, 9 }) == "PIDs 7, 9",
+                    "game PID description reads PID n / PIDs a, b");
+
+                var prevRun = LiveBridge.GameRunningOverride;
+                var prevPids = LiveBridge.GamePidsOverride;
+                var prevKill = LiveBridge.KillOverride;
+                var prevEvt = LiveBridge.EventNameOverride;
+                var prevConfirm = Desktop.ConfirmEndGameOverride;
+                var alive = new List<int>();
+                var killed = new List<int>();
+                string staleName = "Local\\Nioh3Selftest_Stale_" + Guid.NewGuid().ToString("N");
+                using (var stale = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, staleName)) {
+                    try {
+                        LiveBridge.GameRunningOverride = null;
+                        LiveBridge.EventNameOverride = staleName;
+                        LiveBridge.GamePidsOverride = () => alive.ToArray();
+                        LiveBridge.KillOverride = pid => { killed.Add(pid); alive.Remove(pid); };
+                        Check(LiveBridge.IsLiveEventListening() && !LiveBridge.IsGameRunning() && !LiveBridge.IsGameRunning(true)
+                            && LiveBridge.GetGamePids().Length == 0,
+                            "stale reload event with no Nioh3.exe process is not 'running' (#292)");
+                        alive.AddRange(new[] { 4242, 4243 });
+                        Check(LiveBridge.IsGameRunning() && string.Join(",", LiveBridge.GetGamePids()) == "4242,4243",
+                            "GetGamePids returns the Nioh3 PIDs and IsGameRunning follows them");
+                        Check(LiveBridge.RunningBlockMessage("updating mod files").Contains("PIDs 4242, 4243"),
+                            "blocked update message names the Nioh 3 PIDs");
+
+                        int resumed = 0;
+                        desktop.OfferEndGame("updating mod files", () => resumed++);
+                        var endBtn = desktop.Find<Button>("EndGameBtn");
+                        Check(endBtn.Visibility == Visibility.Visible
+                            && desktop.Find<TextBlock>("ModUpdateStatusText").Text.Contains("PIDs 4242, 4243"),
+                            "blocked mod update shows the PIDs and an End Nioh 3 button");
+                        Desktop.ConfirmEndGameOverride = text => false;
+                        desktop.EndGameAndResume();
+                        Check(killed.Count == 0 && resumed == 0 && endBtn.Visibility == Visibility.Visible,
+                            "End Nioh 3 declined in the confirm kills nothing");
+                        alive.Add(5555);  // started after the offer: never ended by this button
+                        Desktop.ConfirmEndGameOverride = text => text.Contains("PIDs 4242, 4243");
+                        desktop.EndGameAndResume();
+                        Check(string.Join(",", killed) == "4242,4243" && resumed == 0 && endBtn.Visibility == Visibility.Visible,
+                            "End Nioh 3 kills only the offered PIDs; a still-running game keeps the update blocked");
+                        alive.Clear(); killed.Clear(); alive.Add(77);
+                        desktop.OfferEndGame("updating mod files", () => resumed++);
+                        Desktop.ConfirmEndGameOverride = text => true;
+                        desktop.EndGameAndResume();
+                        Check(string.Join(",", killed) == "77" && resumed == 1 && endBtn.Visibility == Visibility.Collapsed
+                            && !LiveBridge.IsGameRunning(),
+                            "End Nioh 3 ends the game, re-checks and resumes the blocked update");
+                        alive.Add(88);
+                        Check(LiveBridge.EndGame(new[] { 99 }, 0).Length == 0 && !killed.Contains(99) && !killed.Contains(88),
+                            "EndGame never touches PIDs the detector did not return");
+                    } finally {
+                        LiveBridge.GameRunningOverride = prevRun;
+                        LiveBridge.GamePidsOverride = prevPids;
+                        LiveBridge.KillOverride = prevKill;
+                        LiveBridge.EventNameOverride = prevEvt;
+                        Desktop.ConfirmEndGameOverride = prevConfirm;
+                    }
+                }
+            }
+
             // Native Mod ZIP install preserves user INI and backs up overwritten binary
             string modUpdDir = Path.Combine(temp, "mod-zip-update-test");
             Directory.CreateDirectory(modUpdDir);
