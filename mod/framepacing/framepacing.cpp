@@ -3,6 +3,7 @@
 // A missing export is not this file's problem: EngineFix logs once and leaves pacing stock.
 #include "../shared/fp_abi.h"
 #include "../shared/gamerva.h"
+#include "../shared/gamerva_sites.h"
 #include "fp_state.h"
 #include "../Nioh3EngineFix/src/ktgl_tokens.h"
 #include "../perf/frameoverlap.h"
@@ -38,6 +39,7 @@ static void BindHost(const FpHost* h) {
     g_fpHost = *h;
     gamerva::g_known = h->grvaKnown != 0;
     gamerva::g_resolve = h->grvaResolve;
+    gamerva::g_sitesMissing = &gamerva::SitesMissingHosted;  // #anybuild: SitesOk checks the feature's own addresses here too
     gamerva::g_isDlc2 = false;
     gamerva::g_playerSlot0Off = 0xCDu * 0x18u;
     if (!gamerva::g_known) {

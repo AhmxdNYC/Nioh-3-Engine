@@ -3,6 +3,7 @@
 // EngineFix logs once and leaves shaders stock.
 #include "../shared/fs_abi.h"
 #include "../shared/gamerva.h"
+#include "../shared/gamerva_sites.h"
 #include "../perf/shaderfile.h"
 #include "../perf/psoswap.h"
 #define WIN32_LEAN_AND_MEAN
@@ -31,6 +32,7 @@ static void BindHost(const FsHost* h) {
     g_hostStore = *h;
     gamerva::g_known = h->grvaKnown != 0;
     gamerva::g_resolve = h->grvaResolve;
+    gamerva::g_sitesMissing = &gamerva::SitesMissingHosted;  // #anybuild: SitesOk checks the feature's own addresses here too
     gamerva::g_isDlc2 = false;
     gamerva::g_playerSlot0Off = 0xCDu * 0x18u;
     if (!gamerva::g_known) {

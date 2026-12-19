@@ -3,6 +3,7 @@
 // file's problem: EngineFix logs once and leaves loads stock.
 #include "../shared/st_abi.h"
 #include "../shared/gamerva.h"
+#include "../shared/gamerva_sites.h"
 #include "st_state.h"
 #include "../loading/bootio.h"
 #include "../loading/ptstart.h"
@@ -34,6 +35,7 @@ static void BindHost(const StHost* h) {
     g_stHost = g_hostStore;
     gamerva::g_known = h->grvaKnown != 0;
     gamerva::g_resolve = h->grvaResolve;
+    gamerva::g_sitesMissing = &gamerva::SitesMissingHosted;  // #anybuild: SitesOk checks the feature's own addresses here too
     gamerva::g_isDlc2 = false;
     gamerva::g_playerSlot0Off = 0xCDu * 0x18u;
     if (!gamerva::g_known) {
