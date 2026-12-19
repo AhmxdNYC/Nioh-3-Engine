@@ -158,6 +158,20 @@ int main(void) {
             CHECK(events > 400 && repeats == 0 && gMin + 50 >= minGap && gMax <= maxGap);
         }
     }
+    {   /* test12: health % changed mid-fight keeps the boss's HP fraction (N3RushHpRescale) */
+        CHECK(N3RushHpRescale(29060, 48433, 45692) == 27415);   /* 60 % of 48433 -> 60 % of 45692 */
+        CHECK(N3RushHpRescale(6000, 10000, 12000) == 7200 && N3RushHpRescale(6000, 10000, 8000) == 4800);
+        CHECK(N3RushHpRescale(10000, 10000, 10600) == 10600 && N3RushHpRescale(1, 100000, 10) == 1 && N3RushHpRescale(0, 10000, 12000) == 0);
+        CHECK(N3RushHpRescale(500, 0, 900) == 900 && N3RushHpRescale(700, 500, 900) == 900 && N3RushHpRescale(50, 100, 0) == 50);
+        for (uint64_t mx = 1000; mx <= 100000; mx += 7919)
+            for (uint64_t cu = 1; cu <= mx; cu += mx / 13 + 1)
+                for (int p = 100; p <= 150; p += 7) {
+                    const uint64_t nm = N3RushHpTarget(mx, 0, p), nc = N3RushHpRescale(cu, mx, nm);
+                    CHECK(nc >= 1 && nc <= nm);
+                    const double f0 = (double)cu / (double)mx, f1 = (double)nc / (double)nm;
+                    CHECK(f1 - f0 < 1.0 / (double)nm + 1e-9 && f0 - f1 < 1.0 / (double)nm + 1e-9);  /* the same fraction, within one HP */
+                }
+    }
     printf("rush_speed_test: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

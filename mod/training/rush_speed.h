@@ -128,6 +128,15 @@ static inline uint64_t N3RushHpTarget(uint64_t spawnMax, uint64_t homeMax, int h
     const uint64_t t = base * (uint64_t)(hpPct > 0 ? hpPct : 100) / 100;
     return t ? t : 1;
 }
+// test12 (user 02:43 'let them change mid fight'): health % changed during a fight rescales the live boss's max HP and keeps its HP
+// fraction (60 % of the old max -> 60 % of the new max). A living boss stays at >= 1 HP; never above the new max.
+static inline uint64_t N3RushHpRescale(uint64_t cur, uint64_t oldMax, uint64_t newMax) {
+    if (!newMax) return cur;
+    if (!oldMax || cur >= oldMax) return newMax;
+    if (!cur) return 0;
+    const uint64_t v = (cur * newMax + oldMax / 2) / oldMax;
+    return v < 1 ? 1 : v > newMax ? newMax : v;
+}
 // home max HP seen in the boss's own mission: learn only a fresh boss (full HP) outside a rush, in its own world
 static inline int N3RushHomeLearnOk(int rushSession, int bossWorld, int curWorld, uint64_t cur, uint64_t max) {
     return !rushSession && bossWorld && bossWorld == curWorld && max && cur == max;
