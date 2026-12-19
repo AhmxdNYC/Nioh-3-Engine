@@ -49,6 +49,12 @@ void KeyFeed(uint8_t* keys, bool own) {
     if (g_disabled) return;
     ForceCloseIfDead(t);
     if ((pressed & K_TOGGLE) && Alive(t, 1000)) Request(t, 1);
+    if (g_cfg.ovDik) {  // [Menu] OverlayKey: press edge -> the Present thread shows / hides the top-right reminder
+        const bool down = (keys[g_cfg.ovDik] & 0x80) != 0;
+        if (down && !g_ovKeyPrev && !g_rbOn) InterlockedExchange(&g_ovKeyReq, 1);
+        g_ovKeyPrev = down;
+    }
+    if (g_promptOn && !g_open) InterlockedOr(&g_promptPressed, (LONG)KeyNav(pressed));  // first-launch popup (menu/overlayprompt.h)
     if (g_open) {
         // Report box: typed keys come as window messages (SwallowMessage). The DirectInput edges only drive the box when this
         // session never delivered a key message (fallback), and Backspace there is never "back".
@@ -64,7 +70,7 @@ void KeyFeed(uint8_t* keys, bool own) {
         const bool down = (keys[g_cfg.escDik] & 0x80) != 0, wasDown = g_escPrevDown;
         g_escPrevDown = down;
         if (g_open && down && !wasDown) g_escMuteUntil = t + (ULONGLONG)g_cfg.tapWindowMs;  // Esc x3 toggles: 1st closes
-        if (g_open || (g_keyLatch & K_ESC) || t < g_escMuteUntil) {  // the open menu (or the press that just opened/closed it) owns Escape
+        if (g_open || g_promptOn || (g_keyLatch & K_ESC) || t < g_escMuteUntil) {  // the open menu / popup (or the press that just opened/closed it) owns Escape
             if (!g_open && down) escHide = true;
             g_escTaps = 0;
             g_escPass = false;
@@ -101,8 +107,9 @@ void KeyFeed(uint8_t* keys, bool own) {
     if (escHide) keys[g_cfg.escDik] = 0;
     else if (escSynth) keys[g_cfg.escDik] = 0x80;
     if (g_cfg.dik) keys[g_cfg.dik] = 0;  // the menu key belongs to the mod
+    if (g_cfg.ovDik) keys[g_cfg.ovDik] = 0;  // so does the overlay key
     if (g_open && g_rbOn) { memset(keys, 0, 256); return; }  // the Report box owns the whole keyboard while it is open
-    const uint32_t hide = (g_open ? K_NAV : 0u) | (uint32_t)g_keyLatch;
+    const uint32_t hide = (g_open || g_promptOn ? K_NAV : 0u) | (uint32_t)g_keyLatch;
     if (hide)
         for (const NavKey& k : kNavKeys)
             if (hide & k.bit) keys[k.dik] = 0;

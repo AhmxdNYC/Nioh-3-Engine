@@ -270,6 +270,12 @@ inline void Refresh() {
             Add("Nioh 3 Engine Fix", "Open in-game Mod Menu", disp.empty() ? g_cfg.keyName : disp, can,
                 "Nioh3EngineFix.ini  [Menu] Key", "Opens and closes the in-game mod menu.");
         }
+        if (g_cfg.ovVk && g_cfg.ovKeyName[0]) {
+            std::string can;
+            const std::string disp = ParseKeyCombo(g_cfg.ovKeyName, false, can);
+            Add("Nioh 3 Engine Fix", "Show / hide top-right shortcuts", disp.empty() ? g_cfg.ovKeyName : disp, can,
+                "Nioh3EngineFix.ini  [Menu] OverlayKey", "Shows or hides the top-right 'Mod menu: ...' reminder and saves it (Menu tab row 'Mod menu reminder (top-right)').");
+        }
         if (g_cfg.escDik) {
             Add("Nioh 3 Engine Fix", "Triple-tap Mod Menu", "Esc x3", "",
                 "Nioh3EngineFix.ini  [Menu] KeyTripleTap", "Press Escape 3 times quickly to open or close the mod menu.");

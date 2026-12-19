@@ -133,6 +133,15 @@ volatile LONG g_keyLatch = 0;         // nav keys kept hidden from the game unti
 volatile LONG g_pauseReason = 0;      // 0 none, 1 game menu open, 2 game paused (stop flags), 3 loading (58A)
 volatile LONG64 g_holdSince = 0;      // the open gesture is being held since (0 = not)
 volatile LONG64 g_holdSeen = 0;
+// First-launch "keep the top-right shortcuts?" popup (menu/overlayprompt.h, overlayprompt_calc.h). While g_promptOn is 1 the pad /
+// keyboard feeds hand the menu buttons to the popup (g_promptPressed, N_* edges) and hide them from the game, like an open menu.
+// It is only raised at a safe moment (idle title screen, or game time stopped) and dropped the moment that ends.
+volatile LONG g_promptOn = 0;
+volatile LONG g_promptPressed = 0;
+// [Menu] OverlayKey (default F11): one press shows / hides the top-right reminder ([Menu] PauseHint, menu row 'Mod menu reminder
+// (top-right)') and saves it. KeyFeed sets g_ovKeyReq on the press; the Present thread flips the setting.
+volatile LONG g_ovKeyReq = 0;
+bool g_ovKeyPrev = false;
 
 struct PadSlot {
     uint32_t prev = 0;
@@ -266,5 +275,7 @@ void Request(ULONGLONG t, LONG src) {
 void ForceCloseIfDead(ULONGLONG t) {
     if (g_open && !Alive(t, 1500) && InterlockedExchange(&g_open, 0))
         MLOG("closed: the overlay stopped presenting for 1.5 s - game input passes through again");
+    if (g_promptOn && !Alive(t, 1500) && InterlockedExchange(&g_promptOn, 0))
+        MLOG("overlay prompt: the overlay stopped presenting for 1.5 s - game input passes through again");
     SyncFreeze();
 }

@@ -124,7 +124,8 @@ void OwnPolling(ULONGLONG t) {
         uint8_t keys[256] = {};
         bool any = false;
         if (g_cfg.vk && (GetAsyncKeyState((int)g_cfg.vk) & 0x8000)) keys[g_cfg.dik] = 0x80, any = true;
-        if (g_open)
+        if (g_cfg.ovVk && (GetAsyncKeyState((int)g_cfg.ovVk) & 0x8000)) keys[g_cfg.ovDik] = 0x80, any = true;
+        if (g_open || g_promptOn)
             for (const NavKey& k : kNavKeys)
                 if (k.dik != 0x9C && (GetAsyncKeyState((int)k.vk) & 0x8000)) keys[k.dik] = 0x80, any = true;
         if (any && !ForegroundIsGame()) memset(keys, 0, sizeof(keys));
@@ -558,6 +559,9 @@ static bool DrainMouseHostSteps();
 static bool HandleMouse(float mx, float my, bool lClick, bool rClick, int wheelSteps, bool moved, ULONGLONG t, bool allowActions = true);
 static void PollMouse(ULONGLONG t, bool allowActions);
 
+void PromptTick(ULONGLONG t);      // menu/overlayprompt.h
+void OverlayKeyTick(ULONGLONG t);
+
 void OnPresentImpl() {
     if (!g_btnStyleChecked) RefreshButtonStyle();  // UO #10: first frame, pad glyphs for the overlays too
     hudhide::Sync();
@@ -615,6 +619,8 @@ void OnPresentImpl() {
         if (g_open) Close(SrcName(src));
         else Open(SrcName(src));  // test8: where the player left it, not the Training / Boss Matches page (#13529 dropped)
     }
+    OverlayKeyTick(t);  // [Menu] OverlayKey: show / hide the top-right reminder
+    PromptTick(t);      // first-launch popup: shown only at a safe moment, hidden the moment that ends (also while the menu is open)
     if (!g_open) {
         NoteSelection();
         InterlockedExchange(&g_pressed, 0);

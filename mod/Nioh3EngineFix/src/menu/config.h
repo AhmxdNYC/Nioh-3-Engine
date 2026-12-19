@@ -27,6 +27,11 @@ struct Cfg {
     int swallowTaps = 1;
     float scale = 0;    // 0 = auto
     int pauseHint = 2;  // [Menu] PauseHint: 2 always, 1 while a game menu is open, 0 off
+    int promptShown = 1;  // [Menu] OverlayPromptShown: 0 = the first-launch 'keep the shortcuts?' popup has not been answered (1 = never ask)
+    int pauseHintOn = 2;  // the PauseHint value OverlayKey turns the reminder back on to (the last non-zero one)
+    UINT ovVk = 0;        // [Menu] OverlayKey: toggles the top-right reminder (0 = none)
+    uint8_t ovDik = 0;
+    char ovKeyName[16] = "None";
     uint8_t pauseMask = 0x18;  // bit i = G+0x588+i; default 58B + 58C (the two flags that stop game time)
     int pauseSrc = 2;          // [Menu] PauseHintSource: 0 Menu (the game's own "menu open" signal), 1 StopFlags (G+58B/58C), 2 Both
     int freezeGame = 1;        // [Menu] FreezeGame: request the 58B stop flag (game time stops) while the mod menu is open

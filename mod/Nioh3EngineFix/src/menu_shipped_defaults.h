@@ -52,6 +52,8 @@ inline constexpr Entry kEntries[] = {
     {"Menu", "PadDebug", "0"},
     {"Menu", "Scale", "0"},
     {"Menu", "PauseHint", "2"},
+    {"Menu", "OverlayPromptShown", "0"},
+    {"Menu", "OverlayKey", "F11"},
     {"Menu", "PauseHintSource", "Both"},
     {"Menu", "KeyTripleTap", "Escape"},
     {"Menu", "GameMenuRepeat", "1"},

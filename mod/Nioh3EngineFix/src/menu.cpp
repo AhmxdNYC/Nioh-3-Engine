@@ -45,6 +45,8 @@
 #include "menu_mode.h"
 #include "updatecheck.h"
 #include "../../loading/savefiles.h"
+#include "../../crash_guards/titlegate.h"  // overlay prompt: idle title screen (read-only gate)
+#include "overlayprompt_calc.h"
 #include "../../settings/store.h"
 #include "../../menu_navigation.h"
 #include "../../overlay/osd.h"
@@ -114,6 +116,8 @@ LogFn g_log = nullptr;
 #include "menu/present.h"
 
 #include "menu/draw.h"
+
+#include "menu/overlayprompt.h"  // first-launch "keep the top-right shortcuts?" popup + [Menu] OverlayKey
 
 }  // namespace
 
@@ -271,6 +275,25 @@ void Configure(const Host& h) {
         g_cfg.tabHidden = taborder::Toggle(taborder::Toggle(nb, taborder::kLocked), taborder::kLocked);  // drops a hand-written "Menu"
     }
     g_cfg.pauseHint = (int)GetPrivateProfileIntW(L"Menu", L"PauseHint", 2, f);
+    if (g_cfg.pauseHint > 0) g_cfg.pauseHintOn = std::clamp(g_cfg.pauseHint, 1, 2);
+    g_cfg.promptShown = GetPrivateProfileIntW(L"Menu", L"OverlayPromptShown", 0, f) != 0;  // missing key = not asked yet
+    {   // [Menu] OverlayKey: same key names as [Menu] Key; None = off; never the menu key itself
+        GetPrivateProfileStringW(L"Menu", L"OverlayKey", L"F11", b, 96, f);
+        g_cfg.ovVk = 0; g_cfg.ovDik = 0;
+        snprintf(g_cfg.ovKeyName, sizeof(g_cfg.ovKeyName), "None");
+        bool ok = !_wcsicmp(b, L"None");
+        for (const KeyDef& k : kKeys) {
+            wchar_t wn[16];
+            swprintf(wn, 16, L"%hs", k.name);
+            if (!_wcsicmp(b, wn)) {
+                ok = true;
+                if (k.vk == g_cfg.vk) { MLOG("[Menu] OverlayKey=%ls is the menu key - overlay key off", b); break; }
+                g_cfg.ovVk = k.vk; g_cfg.ovDik = k.dik;
+                snprintf(g_cfg.ovKeyName, sizeof(g_cfg.ovKeyName), "%s", k.name);
+            }
+        }
+        if (!ok) MLOG("[Menu] OverlayKey=%ls is not one of F1..F12, Insert, Home, End, PageUp, PageDown, Pause, ScrollLock, None - overlay key off", b);
+    }
     g_cfg.freezeGame = GetPrivateProfileIntW(L"Menu", L"FreezeGame", 1, f) != 0;
     g_cfg.gmRepeat = GetPrivateProfileIntW(L"Menu", L"GameMenuRepeat", 1, f) ? 1 : 0;  // #137071
     g_cfg.ovMenuHide = GetPrivateProfileIntW(L"Menu", L"HideOverlaysInGameMenus", 1, f) ? 1 : 0;  // human #156704
@@ -536,9 +559,10 @@ bool SwallowMessage(const tagMSG* m) {
     }
 
     if (g_cfg.vk && vk == g_cfg.vk) return true;
-    if (g_open || g_keyLatch)
+    if (g_cfg.ovVk && vk == g_cfg.ovVk) return true;  // [Menu] OverlayKey belongs to the mod too
+    if (g_open || g_promptOn || g_keyLatch)
         for (const NavKey& k : kNavKeys)
-            if (k.vk == vk && (g_open || ((uint32_t)g_keyLatch & k.bit))) return true;
+            if (k.vk == vk && (g_open || g_promptOn || ((uint32_t)g_keyLatch & k.bit))) return true;
     return false;
 }
 

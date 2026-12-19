@@ -105,6 +105,7 @@ void PadFeed(DWORD idx, XINPUT_STATE* st, bool own) {
     }
     if(!own && t<g_coverCancelUntil.load())g.wButtons&=~XINPUT_GAMEPAD_B;
     if (g_open) { InterlockedOr(&g_pressed, (LONG)PadNav(pressed)); InterlockedOr(&g_padPressed, (LONG)PadNav(pressed)); }
+    else if (g_promptOn) InterlockedOr(&g_promptPressed, (LONG)PadNav(pressed));  // first-launch popup (menu/overlayprompt.h)
     if (own) return;
     uint32_t dbgBlock = tapModified ? (uint32_t)paddebug::kTapSwallow : 0u;  // #97485
     if (tapModified) st->dwPacketNumber += 0x40000000u;
@@ -152,7 +153,7 @@ void PadFeed(DWORD idx, XINPUT_STATE* st, bool own) {
             dbgBlock |= paddebug::kGameMenuStick;
         }
     }
-    bool blank = g_open != 0;
+    bool blank = g_open != 0 || (g_promptOn != 0 && alive);  // the popup holds the pad like the menu (only while the overlay presents)
     if (blank) dbgBlock |= paddebug::kMenuOpen;
     if (s.latch) {
         if ((raw & ~B_STICKS) == 0) s.latch = false;
@@ -163,7 +164,7 @@ void PadFeed(DWORD idx, XINPUT_STATE* st, bool own) {
         st->dwPacketNumber += 0x40000000u;  // the neutral state gets its own packet numbers (games may cache by packet)
         const SHORT rx = g.sThumbRX, ry = g.sThumbRY;
         memset(&g, 0, sizeof(g));
-        if (g_open && !s.latch) { g.sThumbRX = rx; g.sThumbRY = ry; }  // #38155: the right stick (camera) stays live in the menu; the menu only navigates with the left stick/D-pad
+        if ((g_open || g_promptOn) && !s.latch) { g.sThumbRX = rx; g.sThumbRY = ry; }  // #38155: the right stick (camera) stays live in the menu; the menu only navigates with the left stick/D-pad
     }
 }
 

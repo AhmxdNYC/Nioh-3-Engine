@@ -106,7 +106,9 @@
       "Tuning.NS_YieldEvery",
       "Tuning.PoolConsolidate_Workers",
       "Tuning.PoolConsolidate_BgWorkers",
-      "Perf.HidPollOnChange"
+      "Perf.HidPollOnChange",
+      "Menu.OverlayPromptShown",
+      "Menu.OverlayKey"
     ],
     "groups": [
       "General",
