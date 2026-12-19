@@ -103,31 +103,49 @@ static void RushHomeLearnTick(void) {  // outside a rush: a Training / Boss Matc
         return;
     }
 }
-// ---- test13/14 (user 2:57 / 3:14 AM 'turn off this arena level'): arena level compensation from the boss's own mission level ----
-// RE 2026-12-19 on the DLC2 30002 dump (D:\uo-scratch\re-level; patterns unique on 30002 and day1): an enemy's level is one field,
-// u32 [status+0x34] (status = [actor+0x3A0]); CreateDynamic leaves the spawn request's level unset, so the spawn queue (0x8A2EB0 / 0x8A3183)
-// takes the CURRENT mission's level (Yamagata 13515 HP at home, world 0x4B, 19:52:10.177; 39165 in REA75, world 0xB1, 22:08:44.235).
-// test13 wrote the own level and re-ran the game's stat recompute: Yoritomo level 77 -> 91, max HP 45692 -> 517120 (03:21:58.864), so
-// test14 never writes the level or any stat. It reads the own mission's level (MissionLevel 0x72CB08(missionId, rec+0x15C, pos)) and the
-// game's level curve (LevelCurve 0x31428C(level, scale), the HP formula's only level-dependent term, HpFromLevel 0x684298) and predicts
-// the base-game HP = spawned max x curve(own) / curve(arena) (rush_speed.h N3RushBaseFromCurve: only 0.1x .. 1.0x). The boss then takes
-// proportionally more damage (N3RushArenaCompPct, never below x1.00 for the player). The prediction is checked against every learned
-// base-game HP ([BossHomeHp], Yamagata seeded): a match within 10 % sets [BossHomeHp] CurveVerified=1, a miss sets 0; bosses with no
-// learned HP use the prediction only while CurveVerified=1.
-static struct { int tried, ok; uintptr_t lvl, curve; } g_rl;
-static uintptr_t RlFind(const char* name, const char* pat) {
+// ---- Boss Rush real level (user 2026-12-19 'find a real hp fix ... not recalculation'): the boss fights at its OWN mission's level ----
+// RE 2026-12-19 on the DLC2 30002 dump (D:\uo-scratch\re-level, D:\uo-scratch\re-reallevel; every pattern unique on 30002 and day1,
+// tests/rush_reallevel_patterns_test.py): an enemy's level is one field, u32 [status+0x34] (status = [actor+0x3A0]); HP (HpFromLevel 0x684298
+// = LevelCurve 0x31428C(level, rec+0x18) + rec+0x14, x a level-free factor), Ki, attack and defence all derive from it. CreateDynamic leaves
+// the spawn request's level (req+0x124) at 0, so the spawn queue (0x8A2EB0 / 0x8A3183) takes the CURRENT mission's level by position
+// (Yamagata 13515 HP at home, 39165 in REA75). Now, on a fresh rush boss, the game's own re-level sequence (0xA9FFC3: [st+0x34] = level,
+// StatusCtx ctor 0x6F8930, StatusRecompute 0x258568, ctx dtor 0x6F887C, HP fill 0x6F85E0, Ki fill 0x6F81D0, Ki regen 0x2575EC) runs with
+// the boss's own mission level (MissionLevel 0x72CB08(missionId, rec+0x15C, pos), the call Character::CreateDirect makes).
+// test13 already did this (without the Ki regen step) and it WORKED: Yoritomo 45692 -> 51712 at level 77 -> 91, held through every hit for
+// 5 minutes (HB 03:21:58.888 .. 03:26:54.904). Its log said 517120 only because of a format bug ('%llu%s%llu%s' printed the unknown
+// learned HP '0' right after 51712), which test14 took for an 11x blow-up. rush_reallevel_calc.h decides: only a level whose curve value
+// LOWERS max HP is written (never above the arena's HP), and the result must equal the curve prediction (test14's, verified on Yamagata)
+// within 10 %. Anything missing, faulting, not reading back or off the curve: the arena level is put back and test14's compensation runs.
+#include "rush_reallevel_calc.h"
+static struct { int tried, ok, wtried, wok; uintptr_t lvl, curve, ctor, recomp, dtor, hp, ki, kiRegen; } g_rl;
+static uintptr_t RlFind(const char* name, const char* pat, const char* without) {
     GrPat p; const uint8_t* hit = 0; const int n = GrParse(pat, &p) ? GrScan(&p, &hit) : -1;
-    if (n != 1) { Log("BOSS RUSH own level: pattern %s %s: learned base-game HP only", name, n == 0 ? "missing" : n < 0 ? "unreadable" : "not unique"); return 0; }
+    if (n != 1) { Log("BOSS RUSH own level: pattern %s %s: %s", name, n == 0 ? "missing" : n < 0 ? "unreadable" : "not unique", without); return 0; }
     return (uintptr_t)hit;
 }
-static int RlInit(void) {
+static int RlInit(void) {  // read only: the own mission's level and the level curve
     if (g_rl.tried) return g_rl.ok;
     g_rl.tried = 1;
-    g_rl.lvl = RlFind("MissionLevel", "48 83 EC 48 48 8B 05 ?? ?? ?? ?? 4C 8B 48 08 41 8A 41 10");
-    g_rl.curve = RlFind("LevelCurve", "40 53 48 83 EC 20 44 0F B7 C1 48 8B 0D ?? ?? ?? ?? 8B DA BA 02 00 00 00");
+    g_rl.lvl = RlFind("MissionLevel", "48 83 EC 48 48 8B 05 ?? ?? ?? ?? 4C 8B 48 08 41 8A 41 10", "learned base-game HP only");
+    g_rl.curve = RlFind("LevelCurve", "40 53 48 83 EC 20 44 0F B7 C1 48 8B 0D ?? ?? ?? ?? 8B DA BA 02 00 00 00", "learned base-game HP only");
     g_rl.ok = g_rl.lvl && g_rl.curve;
-    if (g_rl.ok) Log("BOSS RUSH own level: MissionLevel +%llX, LevelCurve +%llX (by pattern; read only)", (unsigned long long)(g_rl.lvl - B), (unsigned long long)(g_rl.curve - B));
+    if (g_rl.ok) Log("BOSS RUSH own level: MissionLevel +%llX, LevelCurve +%llX (by pattern)", (unsigned long long)(g_rl.lvl - B), (unsigned long long)(g_rl.curve - B));
     return g_rl.ok;
+}
+static int RlInitWrite(void) {  // the game's re-level sequence (0xA9FFD4 .. 0xAA0018)
+    if (g_rl.wtried) return g_rl.wok;
+    g_rl.wtried = 1;
+    const char* w = "real level off, compensation only";
+    g_rl.ctor = RlFind("StatusCtxCtor", "40 53 48 83 EC 20 33 C0 48 8B D9 89 01 48 89 41 08", w);
+    g_rl.recomp = RlFind("StatusRecompute", "48 89 5C 24 08 57 48 83 EC 50 8B 41 24 48 8B FA", w);
+    g_rl.dtor = RlFind("StatusCtxDtor", "40 53 48 83 EC 20 48 8B D9 48 83 C1 48 E8 ?? ?? ?? ?? 48 8B 53 40", w);
+    g_rl.hp = RlFind("HpFillToMax", "48 83 EC 28 48 8B 51 18 48 85 D2 74 05 E8 ?? ?? ?? ??", w);
+    g_rl.ki = RlFind("KiFillToMax", "F3 0F 10 49 18 F3 0F 10 41 14 0F 2F C1 72 03 32 C0", w);
+    g_rl.kiRegen = RlFind("KiRegenRate", "48 89 5C 24 08 57 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B F9 BA AF 22 00 00", w);
+    g_rl.wok = g_rl.ctor && g_rl.recomp && g_rl.dtor && g_rl.hp && g_rl.ki && g_rl.kiRegen;
+    if (g_rl.wok) Log("BOSS RUSH real level: StatusRecompute +%llX, HP fill +%llX, Ki fill +%llX, Ki regen +%llX (by pattern)", (unsigned long long)(g_rl.recomp - B),
+                      (unsigned long long)(g_rl.hp - B), (unsigned long long)(g_rl.ki - B), (unsigned long long)(g_rl.kiRegen - B));
+    return g_rl.wok;
 }
 static __attribute__((noinline)) uint16_t RlMissionLevel(uint32_t mission, uint8_t key, const float* pos) {
     uint16_t v = 0;
@@ -139,6 +157,28 @@ static __attribute__((noinline)) uint64_t RlCurve(uint32_t lvl) {  // T(level) x
     __try { v = ((int64_t (*)(uint32_t, uint32_t))g_rl.curve)(lvl & 0xFFFF, 1000); } __except (EXCEPTION_EXECUTE_HANDLER) { v = 0; }
     return v > 0 ? (uint64_t)v : 0;
 }
+// the game's re-level, step for step as at 0xA9FFD4: the level, a zeroed 0x88 status context, StatusRecompute, HP / Ki fill, Ki regen
+// (that last call takes the Ki block, rcx = st+0x98, still in rcx after the Ki fill in the game). 1 = ran, 0 = faulted.
+static __attribute__((noinline)) int RlApply(uint64_t st, uint32_t lvl) {
+    __attribute__((aligned(16))) uint8_t buf[0x90];
+    __try {
+        memset(buf, 0, sizeof buf);
+        *(volatile uint32_t*)(st + 0x34) = lvl;
+        const uint64_t ctx = ((uint64_t (*)(void*))g_rl.ctor)(buf);
+        ((void (*)(uint64_t, uint64_t))g_rl.recomp)(st, ctx);
+        ((void (*)(void*))g_rl.dtor)(buf);
+        ((void (*)(uint64_t))g_rl.hp)(st + 0x38);
+        ((void (*)(uint64_t))g_rl.ki)(st + 0x98);
+        ((void (*)(uint64_t))g_rl.kiRegen)(st + 0x98);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    return 1;
+}
+typedef struct { uint64_t st, mx, cur; uint32_t lvl; float ki; } RlStat;
+static int RlRead(uint64_t a, RlStat* o) {  // [st+0x34] level, [st+0x50] max HP, [st+0x58] HP, [st+0xB0] max Ki (Ki block st+0x98, +0x18)
+    memset(o, 0, sizeof *o);
+    return Rd64(a + 0x3A0, &o->st) && o->st && TrRdBytes(&o->lvl, o->st + 0x34, 4) && Rd64(o->st + 0x50, &o->mx) && Rd64(o->st + 0x58, &o->cur) &&
+           TrRdBytes(&o->ki, o->st + 0xB0, 4);
+}
 static int RushCurveVerified(void) {  // -1 never checked, 0 missed, 1 matched
     char fp[MAX_PATH]; TrFilePath(fp, "Nioh3Training_learned.ini");
     return (int)GetPrivateProfileIntA("BossHomeHp", "CurveVerified", -1, fp);
@@ -147,7 +187,7 @@ static void RushCurveVerifiedSet(int v) {
     char fp[MAX_PATH]; TrFilePath(fp, "Nioh3Training_learned.ini");
     WritePrivateProfileStringA("BossHomeHp", "CurveVerified", v ? "1" : "0", fp);
 }
-// the predicted base-game max HP (0 = none); levels and curve values out for the log
+// the predicted base-game max HP for the compensation (0 = none); levels and curve values out for the plan and the log
 static uint64_t RushCurveBase(uint64_t a, uint32_t chr, uint64_t spawn, int* arenaL, int* ownL, uint64_t* cA, uint64_t* cO, char* why, int nwhy) {
     uint64_t st = 0; uint32_t cur = 0;
     *arenaL = *ownL = 0; *cA = *cO = 0; why[0] = 0;
@@ -170,16 +210,39 @@ static uint64_t RushCurveBase(uint64_t a, uint32_t chr, uint64_t spawn, int* are
     if (!b) snprintf(why, nwhy, "own level %u vs arena %u: no lower base-game HP", (unsigned)lvl, cur);
     return b;
 }
-static struct { uint64_t act, spawn, home, base; uint32_t chr; int pct, comp, lvlFrom, lvlTo; const char* src; } g_rhp;
-static void RushHpTick(const N3RushCfg* c, DWORD now) {  // rush live: each new boss -> its base-game HP -> the compensation
-    (void)now;
+// Real level on a fresh boss. N3RL_GO = kept (*realMax, *realKi); else why (N3RL_*, or RL_PATTERNS / RL_FAULT) with the arena level back.
+enum { RL_PATTERNS = 100, RL_FAULT = 101 };
+static int RushRealLevel(char slot, uint32_t chr, uint64_t a, uint32_t arenaL, uint32_t ownL, uint64_t pred, uint64_t arenaMax, uint64_t* realMax, float* realKi, uint64_t* backMax) {
+    RlStat s0, s1, s2;
+    *realMax = 0; *realKi = 0; *backMax = arenaMax;
+    if (!RlInitWrite()) return RL_PATTERNS;
+    if (!RlRead(a, &s0) || s0.lvl != arenaL || s0.mx != arenaMax) return N3RL_READBACK;  // changed since the plan: leave it alone
+    const int ran = RlApply(s0.st, ownL);
+    const int rd = RlRead(a, &s1);
+    const int why = !ran ? RL_FAULT : !rd ? N3RL_READBACK : N3RlCheck(ownL, s1.lvl, pred, arenaMax, s1.mx, s1.cur, 0);
+    if (why == N3RL_GO) {
+        *realMax = s1.mx; *realKi = s1.ki;
+        Log("BOSS RUSH real level: slot %c chr %u level %u -> %u (its own mission), max HP %llu -> %llu (curve prediction %llu), max Ki %.0f -> %.0f; base-game stats, the player's hits x1.00",
+            slot, chr, arenaL, ownL, (unsigned long long)arenaMax, (unsigned long long)s1.mx, (unsigned long long)pred, (double)s0.ki, (double)s1.ki);
+        return N3RL_GO;
+    }
+    const int back = RlApply(s0.st, arenaL) && RlRead(a, &s2);
+    if (back) *backMax = s2.mx;
+    Log("BOSS RUSH real level NOT kept: slot %c chr %u level %u -> %u gave level %u, HP %llu / %llu (curve prediction %llu): %s; arena level put back: %s (level %u, max HP %llu, was %llu)",
+        slot, chr, arenaL, ownL, s1.lvl, (unsigned long long)s1.cur, (unsigned long long)s1.mx, (unsigned long long)pred,
+        why == RL_FAULT ? "the re-level faulted" : N3RlWhyName(why), back ? "ok" : "FAILED", back ? s2.lvl : 0u, (unsigned long long)(back ? s2.mx : 0), (unsigned long long)arenaMax);
+    return why;
+}
+static struct { uint64_t act, spawn, home, base, realMax; uint32_t chr; int pct, comp, lvlFrom, lvlTo, real, checks, hitLogged, watchDone; DWORD at; const char* src; } g_rhp;
+static void RushHpTick(const N3RushCfg* c, DWORD now) {  // rush live: each new boss -> its own level (else its base-game HP -> the compensation)
     for (int s = 0; s < N3T_SLOTS; ++s) {
         if (!g_bv_live[s].live || !g_bv_live[s].hm) continue;
         const uint64_t a = BvActor(s); if (!a) continue;
         if (a != g_rhp.act || g_bv_live[s].chr != g_rhp.chr) {  // a new boss (test8: the next boss can reuse the actor address)
             if (g_bv_live[s].hc != g_bv_live[s].hm) continue;  // only a fresh boss
             uint32_t mis = 0, mode = 0; uint8_t jr = 0; const int msOk = MsRead(&mis, &jr, &mode);
-            const uint64_t home = msOk ? RushHomeHp(g_bv_live[s].chr, jr) : 0, spawn = g_bv_live[s].hm;
+            const uint64_t home = msOk ? RushHomeHp(g_bv_live[s].chr, jr) : 0;
+            uint64_t spawn = g_bv_live[s].hm;
             int aL = 0, oL = 0; uint64_t cA = 0, cO = 0; char why[160];
             const uint64_t pred = RushCurveBase(a, g_bv_live[s].chr, spawn, &aL, &oL, &cA, &cO, why, (int)sizeof why);
             int ver = RushCurveVerified();
@@ -190,19 +253,57 @@ static void RushHpTick(const N3RushCfg* c, DWORD now) {  // rush live: each new 
                 if (ok != ver) RushCurveVerifiedSet(ok);
                 ver = ok;
             }
+            uint64_t rlPred = 0, realMax = 0, backMax = spawn; float realKi = 0;
+            int rl = N3RlPlan((uint32_t)aL, (uint32_t)oL, cA, cO, spawn, 0, &rlPred);
+            if (rl == N3RL_GO) rl = RushRealLevel((char)('A' + s), g_bv_live[s].chr, a, (uint32_t)aL, (uint32_t)oL, rlPred, spawn, &realMax, &realKi, &backMax);
+            else if (oL) Log("BOSS RUSH real level skipped: slot %c chr %u own level %d, this arena %d (curve %llu / %llu, prediction %llu vs %llu here): %s",
+                             'A' + s, g_bv_live[s].chr, oL, aL, (unsigned long long)cO, (unsigned long long)cA, (unsigned long long)rlPred, (unsigned long long)spawn, N3RlWhyName(rl));
+            memset(&g_rhp, 0, sizeof g_rhp);
+            g_rhp.act = a; g_rhp.chr = g_bv_live[s].chr; g_rhp.home = home; g_rhp.pct = c->hpPct; g_rhp.lvlFrom = aL; g_rhp.lvlTo = oL; g_rhp.at = now;
+            if (rl == N3RL_GO) {  // real stats: nothing to compensate (the tier never cuts the player)
+                g_rhp.real = 1; g_rhp.realMax = realMax; g_rhp.spawn = realMax; g_rhp.base = realMax; g_rhp.src = "real level";
+                g_rhp.comp = N3RushArenaCompPct(realMax, realMax, c->hpPct);
+                if (home) Log("BOSS RUSH real level vs learned: chr %u max HP %llu at level %d, learned %llu in its own mission: %s", g_bv_live[s].chr,
+                              (unsigned long long)realMax, oL, (unsigned long long)home, N3RlMatchesHome(realMax, home) ? "MATCH (within 10 %)" : "MISMATCH");
+                Log("BOSS RUSH boss spawned: slot %c chr %u at its own level %d: max HP %llu, max Ki %.0f (journey %u), health %d %%, player damage x1.00",
+                    'A' + s, g_bv_live[s].chr, oL, (unsigned long long)realMax, (double)realKi, (unsigned)jr, c->hpPct);
+                return;
+            }
+            spawn = backMax;  // the arena level (put back when a re-level was tried)
             const uint64_t base = home ? home : ver == 1 ? pred : 0;
-            g_rhp.act = a; g_rhp.chr = g_bv_live[s].chr; g_rhp.spawn = spawn; g_rhp.home = home; g_rhp.base = base; g_rhp.pct = c->hpPct;
-            g_rhp.lvlFrom = aL; g_rhp.lvlTo = oL;
+            g_rhp.spawn = spawn; g_rhp.base = base; g_rhp.watchDone = 1;
             g_rhp.src = home ? "learned in its own mission" : base ? "level curve (verified)" : pred ? "level curve NOT verified yet: unused" : "not known";
             g_rhp.comp = N3RushArenaCompPct(spawn, base, c->hpPct);
             Log("BOSS RUSH boss spawned: slot %c chr %u max HP %llu here (level %d), base-game %llu (%s%s%s, journey %u), health %d %% -> arena level compensation x%d.%02d%s",
                 'A' + s, g_bv_live[s].chr, (unsigned long long)spawn, aL, (unsigned long long)base, g_rhp.src, why[0] ? "; " : "", why, (unsigned)jr, c->hpPct,
                 g_rhp.comp / 100, g_rhp.comp % 100, g_rhp.comp > 100 ? "" : " (none: the player's hits x1.00)");
-            if (g_rhp.comp > 100) Log("BOSS RUSH arena level compensation: the boss takes x%d.%02d damage (effective HP %llu = base-game %llu x %d %%); the player is never cut; no stat is written",
+            if (g_rhp.comp > 100) Log("BOSS RUSH arena level compensation: the boss takes x%d.%02d damage (effective HP %llu = base-game %llu x %d %%); the player is never cut",
                                       g_rhp.comp / 100, g_rhp.comp % 100, (unsigned long long)(spawn * 100 / (uint64_t)g_rhp.comp), (unsigned long long)base, c->hpPct);
             return;
         }
-        if (a == g_rhp.act && c->hpPct != g_rhp.pct) {  // health % changed mid-fight: the compensation follows
+        if (a == g_rhp.act && g_rhp.real && !g_rhp.watchDone) {  // the hold watch: +1 s, +5 s and the first hit, read from the status itself
+            RlStat k;
+            if (RlRead(a, &k) && k.mx) {
+                if (!N3RlHolds(g_rhp.realMax, k.mx)) {  // the game rebuilt another max: back to the compensation against the real HP
+                    g_rhp.real = 0; g_rhp.watchDone = 1; g_rhp.spawn = k.mx; g_rhp.base = g_rhp.realMax; g_rhp.src = "real level reverted";
+                    g_rhp.comp = N3RushArenaCompPct(k.mx, g_rhp.realMax, g_rhp.pct);
+                    Log("BOSS RUSH real level REVERTED +%lu ms: chr %u level %u, HP %llu / %llu (real %llu): arena level compensation x%d.%02d from now on",
+                        now - g_rhp.at, g_rhp.chr, k.lvl, (unsigned long long)k.cur, (unsigned long long)k.mx, (unsigned long long)g_rhp.realMax, g_rhp.comp / 100, g_rhp.comp % 100);
+                } else {
+                    if (!g_rhp.hitLogged && k.cur < k.mx) {
+                        g_rhp.hitLogged = 1;
+                        Log("BOSS RUSH real level holds after the first hit +%lu ms: chr %u level %u, HP %llu / %llu", now - g_rhp.at, g_rhp.chr, k.lvl,
+                            (unsigned long long)k.cur, (unsigned long long)k.mx);
+                    }
+                    if (g_rhp.checks < 2 && now - g_rhp.at >= (g_rhp.checks ? 5000u : 1000u)) {
+                        ++g_rhp.checks;
+                        Log("BOSS RUSH real level holds +%lu ms: chr %u level %u, HP %llu / %llu", now - g_rhp.at, g_rhp.chr, k.lvl, (unsigned long long)k.cur, (unsigned long long)k.mx);
+                    }
+                    if (g_rhp.hitLogged && g_rhp.checks >= 2) g_rhp.watchDone = 1;
+                }
+            }
+        }
+        if (a == g_rhp.act && c->hpPct != g_rhp.pct) {  // health % changed mid-fight: the compensation follows (real level: stays x1.00)
             const int was = g_rhp.comp;
             g_rhp.pct = c->hpPct;
             g_rhp.comp = N3RushArenaCompPct(g_rhp.spawn, g_rhp.base, c->hpPct);

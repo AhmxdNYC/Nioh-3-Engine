@@ -25,6 +25,14 @@ py -m ziglang cc -target x86_64-windows-gnu tests/trip_label_test.c -o build/tri
 if errorlevel 1 (echo ERROR: trip_label_test did not build & exit /b 1)
 build\trip_label_test.exe
 if errorlevel 1 (echo ERROR: trip_label_test failed & exit /b 1)
+rem Boss Rush real boss level: its 8 game functions unique on 3.00.02 + 3.00.01 (displacement-only wildcards) and the game's own
+rem re-level sequence calls exactly them; then the pure plan / check (rush_reallevel_calc.h)
+py -I tests\rush_reallevel_patterns_test.py
+if errorlevel 1 (echo ERROR: rush_reallevel_patterns_test failed & exit /b 1)
+py -m ziglang cc -target x86_64-windows-gnu tests/rush_reallevel_test.c -o build/rush_reallevel_test.exe
+if errorlevel 1 (echo ERROR: rush_reallevel_test did not build & exit /b 1)
+build\rush_reallevel_test.exe
+if errorlevel 1 (echo ERROR: rush_reallevel_test failed & exit /b 1)
 py -m ziglang cc -target x86_64-windows-gnu -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall src/training.c -o Nioh3Training.asi -lgdi32 -lmsimg32
 if errorlevel 1 exit /b 1
 rem #anybuild: every rvas.json pattern unique on game 3.00.02 + 3.00.01 with displacement-only wildcards, no call through B + Grva

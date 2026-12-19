@@ -147,7 +147,8 @@ static inline int N3RushArenaCompPct(uint64_t spawnMax, uint64_t homeMax, int hp
     const uint64_t c = (spawnMax * 100 + want / 2) / want;
     return c < 100 ? 100 : c > 1000 ? 1000 : (int)c;
 }
-// test14 (test13 re-level gave Yoritomo 45692 -> 517120 HP at level 77 -> 91, 03:21:58.864: never write the level again). The base-game HP
+// test14 (test13's log said Yoritomo 45692 -> 517120 HP at level 77 -> 91, 03:21:58.864; that was a log format bug, the game had 51712:
+// rush_reallevel_calc.h, which is now the real fix; this prediction is its sanity check and the fallback compensation). The base-game HP
 // is predicted from the game's level curve (LevelCurve 0x31428C, the HP formula's only level-dependent term): base = spawned max x
 // curve(own mission level) / curve(this arena's level). 0 = no prediction: a curve value missing, or the base outside 0.1x .. 1.0x of the
 // spawned max (it may only lower the effective HP, at most 10x).

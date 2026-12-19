@@ -1,0 +1,63 @@
+// Boss Rush real boss level, pure decisions (src: training/rush_reallevel_calc.h). Offline:
+//   py -m ziglang cc -target x86_64-windows-gnu tests/rush_reallevel_test.c -o build/rush_reallevel_test.exe && build/rush_reallevel_test.exe
+// Values from the logs: Yamagata (chr 307259) 39165 HP at level 77 in REA75, 13515 at home (level 1), curve 901 / 2611 (03:32:53.752);
+// Yoritomo (chr 16102) 45692 at level 77, 51712 after test13's re-level to 91 (HB 03:21:58.888; the log's 517120 was a format bug).
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "../../training/rush_reallevel_calc.h"
+static int checks, fails;
+#define CHECK(c) do { ++checks; if (!(c)) { ++fails; printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
+int main(void) {
+    uint64_t p = 0;
+    {   /* the prediction: Yamagata exact, Yoritomo's real level-91 HP gives curve(91) ~ 2955 */
+        CHECK(N3RlPredict(39165, 901, 2611) == 13515);
+        CHECK(N3RlPredict(45692, 2955, 2611) == 51712);
+        CHECK(N3RlPredict(0, 1, 2) == 0 && N3RlPredict(5, 0, 2) == 0 && N3RlPredict(5, 1, 0) == 0);
+    }
+    {   /* the plan */
+        CHECK(N3RlPlan(77, 1, 2611, 901, 39165, 0, &p) == N3RL_GO && p == 13515);              /* Yamagata: lowered, re-level */
+        CHECK(N3RlPlan(77, 91, 2611, 2955, 45692, 0, &p) == N3RL_RAISE && p == 51712);        /* Yoritomo: its own level has more HP: never raised */
+        CHECK(N3RlPlan(77, 91, 2611, 2955, 45692, 1, &p) == N3RL_GO && p == 51712);           /* (raising allowed: re-level) */
+        CHECK(N3RlPlan(77, 77, 2611, 2611, 45692, 0, &p) == N3RL_SAME && p == 0);
+        CHECK(N3RlPlan(77, 0, 2611, 901, 39165, 0, &p) == N3RL_OWN_BAD && N3RlPlan(77, 1000, 2611, 901, 39165, 0, &p) == N3RL_OWN_BAD);
+        CHECK(N3RlPlan(77, 1, 0, 901, 39165, 0, &p) == N3RL_NO_CURVE && N3RlPlan(77, 1, 2611, 0, 39165, 0, &p) == N3RL_NO_CURVE);
+        CHECK(N3RlPlan(77, 1, 2611, 901, 0, 0, &p) == N3RL_NO_CURVE);
+        CHECK(N3RlPlan(300, 1, 10000, 901, 100000, 0, &p) == N3RL_RANGE && p == 9010);        /* under 0.1x: implausible */
+        CHECK(N3RlPlan(300, 1, 9010, 901, 100000, 0, &p) == N3RL_GO && p == 10000);           /* exactly 0.1x: allowed */
+        CHECK(N3RlPlan(80, 79, 2611, 2611, 45692, 0, &p) == N3RL_GO && p == 45692);           /* a flat curve step: same HP, not above */
+    }
+    {   /* the check after the recompute */
+        CHECK(N3RlCheck(1, 1, 13515, 39165, 13515, 13515, 0) == N3RL_GO);
+        CHECK(N3RlCheck(1, 1, 13515, 39165, 14800, 14800, 0) == N3RL_GO);                     /* within 10 % */
+        CHECK(N3RlCheck(1, 1, 13515, 39165, 15000, 15000, 0) == N3RL_OFF_CURVE);
+        CHECK(N3RlCheck(1, 1, 13515, 39165, 12164, 12164, 0) == N3RL_GO && N3RlCheck(1, 1, 13515, 39165, 12163, 12163, 0) == N3RL_OFF_CURVE);
+        CHECK(N3RlCheck(1, 77, 13515, 39165, 13515, 13515, 0) == N3RL_READBACK);
+        CHECK(N3RlCheck(1, 1, 13515, 39165, 13515, 10000, 0) == N3RL_NOT_FULL && N3RlCheck(1, 1, 13515, 39165, 0, 0, 0) == N3RL_NOT_FULL);
+        CHECK(N3RlCheck(1, 1, 13515, 39165, 39166, 39166, 0) == N3RL_ABOVE_ARENA);
+        CHECK(N3RlCheck(91, 91, 51712, 45692, 51712, 51712, 0) == N3RL_ABOVE_ARENA);          /* test13's real result: above the arena */
+        CHECK(N3RlCheck(91, 91, 51712, 45692, 51712, 51712, 1) == N3RL_GO);
+        CHECK(N3RlCheck(91, 91, 51712, 45692, 517120, 517120, 1) == N3RL_OFF_CURVE);          /* a real 10x would be caught */
+        CHECK(N3RlCheck(1, 1, 0, 39165, 13515, 13515, 0) == N3RL_OFF_CURVE);
+    }
+    {   /* every plan that says GO with allowRaise 0 never predicts above the arena or under 0.1x, and a result equal to the prediction passes */
+        int bad = 0;
+        for (uint64_t ca = 1; ca <= 4000; ca += 37)
+            for (uint64_t co = 1; co <= 4000; co += 41)
+                for (uint64_t m = 1000; m <= 600000; m = m * 3 + 7) {
+                    uint64_t q = 0;
+                    if (N3RlPlan(50, 10, ca, co, m, 0, &q) != N3RL_GO) continue;
+                    if (q > m || q * 10 < m || N3RlCheck(10, 10, q, m, q, q, 0) != N3RL_GO) ++bad;
+                }
+        CHECK(bad == 0);
+    }
+    {   /* hold watch, home match, names */
+        CHECK(N3RlHolds(13515, 13515) && !N3RlHolds(13515, 39165) && !N3RlHolds(0, 0));
+        CHECK(N3RlMatchesHome(13515, 13515) && N3RlMatchesHome(14866, 13515) && !N3RlMatchesHome(14867, 13515) && !N3RlMatchesHome(13515, 0));
+        int named = 1;
+        for (int w = 0; w < N3RL_N; ++w) named &= N3RlWhyName(w)[0] != '?';
+        CHECK(named && !strcmp(N3RlWhyName(-1), "?") && !strcmp(N3RlWhyName(N3RL_N), "?"));
+    }
+    printf("rush_reallevel_test: %d checks, %d failed\n", checks, fails);
+    return fails ? 1 : 0;
+}
