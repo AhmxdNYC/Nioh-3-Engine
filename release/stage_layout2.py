@@ -56,6 +56,8 @@ SOURCES = {
     "Mods/Training/Nioh3Training.dll": M / "Nioh3Training/Nioh3Training.asi",
     "Mods/CamKi/Nioh3CamKiProbe.dll": M / "Nioh3CamKiProbe/bin/Mods/CamKi/Nioh3CamKiProbe.dll",
     "Mods/CamKi/manifest.ini": M / "Nioh3CamKiProbe/manifest.ini",
+    "Mods/Jumpscare/Nioh3Jumpscare.dll": M / "jumpscare/build/Nioh3Jumpscare.dll",
+    "Mods/Jumpscare/manifest.ini": M / "jumpscare/manifest.ini",
     "Performance/EngineFix/Nioh3EngineFix.ini": M / "Nioh3EngineFix/Nioh3EngineFix.ini",
     "Mods/BossRematch/Nioh3BossRematch.ini": M / "Nioh3BossRematch/Nioh3BossRematch.ini",
     "Mods/BossRematch/Nioh3BossRematch_bosses.tsv": M / "Nioh3BossRematch/Nioh3BossRematch_bosses.tsv",

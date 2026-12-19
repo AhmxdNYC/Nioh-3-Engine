@@ -1,53 +1,25 @@
-static uint64_t ResEntry(uint32_t id) {
-    uint64_t key = ((uint64_t (*)(uint64_t, uint32_t))GrFn(0x134314))(0, id);
-    uint64_t rm = 0; if (!GrRd64(Grva(0x45B9E60), &rm) || !rm) return 0;
-    return ((uint64_t (*)(uint64_t, uint64_t))GrFn(0x133440))(rm, key);
-}
+// ResEntry, ActorDeadNow, TeamPtr / ActorTeam / CreateBossTeam and PickOwnerWith live in common/boss_spawn.h (shared with Nioh3Jumpscare).
 static uint32_t g_arena_placement; // never use the arena native duplicate as a dynamic-spawn owner
 static uint32_t g_force_owner;  // debug (bridge 4878): ForceOwner / 'forceowner N' makes PickOwner return N (1 = reproduce the no-live-owner case on any save)
 static uint64_t ActorByHandle(uint32_t h);
 static uint32_t g_owner_resv;  // #153920: owner of the inserted boss; skipped while its dynamic actor lives
 // needFree (#153920, boss insert): also skip any owner that already has a live dynamic actor (one CreateDynamic actor per owner, see BiOwnerBusy)
+struct TrOwnerSkip { int needFree; };
+static int TrOwnerSkipFn(uint32_t id, void* ctx) {
+    const int needFree = ((const struct TrOwnerSkip*)ctx)->needFree;
+    if (id == g_arena_placement) return 1;
+    return (needFree || (g_owner_resv && id == g_owner_resv)) && BiOwnerBusy(id, g_owner_resv, needFree, ActorByHandle(BI_DYN_HANDLE(id)) != 0);
+}
 static uint32_t PickOwnerEx(int needFree) {  // a registered placement with a live actor (not the player): enemy records first, then any live registered actor; 1 = the player (team fix below keeps the boss hostile)
     if (g_force_owner) return g_force_owner;
-    uint64_t cm = 0, c0 = 0; GrRd64(Grva(0x45B9E40), &cm); if (!cm) return 1; Rd64(cm, &c0); if (!c0) return 1;
-    uint64_t* reg = *(uint64_t**)(c0 + 0x48); uint64_t arr = reg[0], cnt = reg[1], me = PlayerChar(), any = 0;
-    for (uint64_t i = 0; i < cnt; ++i) {
-        uint32_t id = *(uint32_t*)(arr + i * 16); uint64_t w = *(uint64_t*)(arr + i * 16 + 8), live = 0, rec = 0;
-        if (id <= 1 || id >= 0x10000000 || !w || id == g_arena_placement) continue;
-        Rd64(w, &live); Rd64(w + 0x18, &rec);
-        if (!live || live == me) continue;
-        if ((needFree || (g_owner_resv && id == g_owner_resv)) && BiOwnerBusy(id, g_owner_resv, needFree, ActorByHandle(BI_DYN_HANDLE(id)) != 0)) continue;
-        if (rec) return id;
-        if (!any) any = id;  // bridge 4506: a live non-enemy registered actor (id 9528 in Rajomon) also gives the boss hostile AI; a dead/unspawned placement is refused (CreateDynamic -> 0)
-    }
-    return any ? (uint32_t)any : 1;
+    struct TrOwnerSkip k = {needFree};
+    return PickOwnerWith(TrOwnerSkipFn, &k);
 }
 static uint32_t PickOwner(void) { return PickOwnerEx(0); }
-// ---- bridge 4878: team of a CreateDynamic boss. CreateDynamic 1C0C5E0 builds the spawn request (683FE4 init, 683F74 enqueue) and copies the OWNER actor's
-// team id [[owner+0xB0]+0x10] into request+0x60 (the team every AI target check compares: same team = never a target, e.g. A23192.., 20CA86, 3273C2).
-// Owner = player (no live registered actor in the area, handle 0x50000001) puts the boss on the PLAYER's team: it idles and never attacks.
-// Fix: while our CreateDynamic runs with owner = player, the player's team field holds the enemy team (read back from a live enemy, else ini EnemyTeam / default);
-// the request is filled synchronously inside the call, then the player's team is restored.
+// ---- bridge 4878: team of a CreateDynamic boss (common/boss_spawn.h CreateBossTeam). [Summon] TeamFix / EnemyTeam.
 static int g_cfg_teamfix = 1, g_cfg_enemyteam = -1;
-#define DEFAULT_ENEMY_TEAM 1
-static int32_t* TeamPtr(uint64_t actor) { uint64_t c = 0; if (!actor || !Rd64(actor + 0xB0, &c) || !c) return 0; return (int32_t*)(c + 0x10); }
-static __attribute__((noinline)) int ActorTeam(uint64_t actor) { int32_t* p = TeamPtr(actor); int v = -999; if (p) { __try { v = *p; } __except (EXCEPTION_EXECUTE_HANDLER) { v = -999; } } return v; }
-static int EnemyTeam(const char** src) {
-    if (g_cfg_enemyteam >= 0) { *src = "ini EnemyTeam"; return g_cfg_enemyteam; }
-    uint64_t me = PlayerChar(), cur[1024]; int n = Actors(cur, 1024), pt = ActorTeam(me), cnt[16] = {0}, best = -1;
-    for (int i = 0; i < n; ++i) { if (cur[i] == me) continue; int t = ActorTeam(cur[i]); if (t >= 0 && t < 16 && t != pt) cnt[t]++; }
-    for (int t = 0; t < 16; ++t) if (cnt[t] && (best < 0 || cnt[t] > cnt[best])) best = t;
-    if (best >= 0) { *src = "live actors"; return best; }
-    *src = "default"; return DEFAULT_ENEMY_TEAM;
-}
 static uint32_t CreateBoss(uint32_t chr, const float* p, float yaw, uint32_t owner, const char* tag) {
-    uint64_t me = PlayerChar(); int32_t* tp = (owner == 1 && g_cfg_teamfix) ? TeamPtr(me) : 0; int old = 0, et = -1; const char* src = "";
-    if (tp) { old = *tp; et = EnemyTeam(&src); if (et == old) { Log("%s TEAM: enemy team %d (%s) equals the player's, no override", tag, et, src); tp = 0; } }
-    if (tp) *tp = et;
-    uint32_t r = ((DynFn)GrFn(0x1C0C5E0))(chr, p, yaw, 0, owner, 0);
-    if (tp) { *tp = old; Log("%s TEAM: owner = player, boss created on enemy team %d (%s) instead of the player's team %d (player team restored)", tag, et, src, old); }
-    return r;
+    return CreateBossTeam(chr, p, yaw, owner, tag, g_cfg_teamfix, g_cfg_enemyteam);
 }
 // ---- boss HP bar for a CreateDynamic boss (bridge 4768). The gauge natives look the boss up by PLACEMENT id: AddBossGaugeRow 1CE7C6C -> FindWrapper 135B78 (sorted registry [c0+0x48], row = {id, wrapper*}) -> wrapper[0] = live actor.
 // A dynamic boss has no registry row (its handle 0x1000xxxx is not an id there), so the gauge finds nothing or the owner placement's own actor. We hook FindWrapper: a private id FAKE_GAUGE_ID returns a copy of the owner's wrapper whose live-actor field points at the spawned boss.
@@ -172,11 +144,6 @@ static void FakeGaugeRequest(uint32_t handle, uint32_t owner) {  // the actor en
 // #6711: hide the boss bar the instant its boss is killed (h_cond skip or ForceKillActor), not at boss-mode end (4.5 s later). Only the actor the shown
 // bar points at (g_fwbuf[0]) and only if it is really dead (hp+0x48 == 1 or HP 0). FakeGaugeHide sets shown = 0, so the later "boss mode end" hide is a no-op;
 // the next FakeGaugeRequest shows the HUD again through the g_hudHidden path. No game-state change, only the HUD.
-static __attribute__((noinline)) int ActorDeadNow(uint64_t a, int* dead, uint64_t* cur, uint64_t* mx) {  // dead = hp+0x48 == 1 (death applied) or HP 0
-    uint64_t h = 0; *dead = 0; *cur = 1; *mx = 0;
-    __try { if (Rd64(a + 0x3A0, &h) && h) { *dead = *(int*)(h + 0x48) == 1; Rd64(h + 0x58, cur); Rd64(h + 0x50, mx); } } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
-    return *dead || (*mx && *cur == 0);
-}
 static void GaugeHideOnKill(uint64_t a, const char* why) {
     if (!a) return;
     uint64_t cur = 1, mx = 0; int dead = 0;

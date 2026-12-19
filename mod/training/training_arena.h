@@ -81,7 +81,7 @@ static int ArenaNativeDuplicateOf(uint32_t placement, uint32_t chr, int world, c
     DWORD now = GetTickCount();
     if (actor != last || now - at >= 500) {
         last = actor; at = now;
-        ((void (*)(uint64_t))GrFn(0x2BF7E8))(actor);
+        ActorDelete(actor);
         Log("%s: native placement %u chr %u actor %p removed (delete, not force-kill)", tag, placement, chr, (void*)actor);
     }
     return 1; // deletion is deferred; do not create the dynamic boss until gone
@@ -180,7 +180,7 @@ static int StartArenaEx(uint32_t chr, const float* p, const float* b, float byaw
     g_ar.t0 = GetTickCount(); g_ar.lastState = -9; g_ar.lastCell = -9; g_ar.cross = g_xw_busy;
     StageLog("ARENA before");
     uint64_t e = noBoss ? 0 : ResEntry(chr);
-    if (!noBoss && (!e || !*(uint8_t*)(e + 0x2c8))) { ((void (*)(uint32_t, uint32_t, uint32_t))GrFn(0x3F9E58))(chr, 2, 0); PoolAdd(chr); }
+    if (!noBoss && (!e || !*(uint8_t*)(e + 0x2c8))) { ResRequest(chr); PoolAdd(chr); }
     int r = Warp(g_ar.p[0], g_ar.p[1], g_ar.p[2], g_ar.yaw, 1);
     Log("ARENA start chr %u player -> %.0f %.0f %.0f yaw %.1f boss -> %.0f %.0f %.0f: warp %d (+%lu ms), resources %s", chr, g_ar.p[0], g_ar.p[1], g_ar.p[2], g_ar.yaw, g_ar.b[0], g_ar.b[1], g_ar.b[2], r, GetTickCount() - g_ar.t0,
         noBoss ? "none (no boss)" : e && *(uint8_t*)(e + 0x2c8) ? "preloaded" : "loading");
@@ -261,6 +261,7 @@ static struct { uint32_t mission, chr; char id[16], name[64]; } g_sum[MAXROWS]; 
 static int g_cfg_autoarena = 1;
 #define AS_LOG(...) Log(__VA_ARGS__)
 #include "arena/arena_scan.h"
+#include "../common/arena_tsv.h"
 static void AddSummonRow(uint32_t mission, uint32_t chr, const char* id, const char* name) {
     // Cache + automatic scan may describe the same roster entry. Deliberate A/B
     // summons remain independent; this deduplicates menu data only.
@@ -307,20 +308,16 @@ static void LoadTable(void) {
     FILE* f = fopen(path, "r"); char line[512];
     if (!f) Log("arena table %s not found", path);
     while (f && fgets(line, sizeof line, f) && g_nrows < MAXROWS) {
-        if (line[0] == '#' || line[0] == '\n') continue;
-        char* col[17]; int n = 0; char* c = line;
-        while (n < 17) { col[n++] = c; char* t = strchr(c, '\t'); if (!t) break; *t = 0; c = t + 1; }
-        if (n < 15) continue;
-        char* nl = strpbrk(col[n - 1], "\r\n"); if (nl) *nl = 0;
+        N3ArenaTsvRow t;  // common/arena_tsv.h (shared with Nioh3Jumpscare's roster)
+        if (!N3ArenaTsvParse(line, &t)) continue;
         ArenaRow* r = &g_rows[g_nrows];
-        r->mission = (uint32_t)strtoul(col[0], 0, 0); r->start = (uint32_t)strtoul(col[1], 0, 0); r->world = (uint8_t)strtoul(col[2], 0, 0);
-        r->chr = (uint32_t)strtoul(col[3], 0, 0); r->placement = (uint32_t)strtoul(col[4], 0, 0);
-        for (int i = 0; i < 4; ++i) r->p[i] = (float)atof(col[5 + i]);
-        for (int i = 0; i < 3; ++i) r->b[i] = (float)atof(col[9 + i]);
-        snprintf(r->kind, sizeof r->kind, "%s", col[12]); snprintf(r->id, sizeof r->id, "%s", col[13]); snprintf(r->name, sizeof r->name, "%s", col[14]);
+        r->mission = t.mission; r->start = t.start; r->world = t.world; r->chr = t.chr; r->placement = t.placement;
+        for (int i = 0; i < 4; ++i) r->p[i] = t.p[i];
+        for (int i = 0; i < 3; ++i) r->b[i] = t.b[i];
+        snprintf(r->kind, sizeof r->kind, "%s", t.kind); snprintf(r->id, sizeof r->id, "%s", t.id); snprintf(r->name, sizeof r->name, "%s", t.name);
         r->ncells = 0; r->nwcells = 0; r->wlOwn = 0;  // optional col 17 = wl_cells: whitelist for CrossWorldCellSkip / PlaceableSkip when it differs from col 16 (empty = col 16). Col 16, optional: comma list of arena cell ids (CrossWorldCellSkip whitelist)
-        if (n > 15) for (const char* q = col[15]; *q && r->ncells < 32; ) { char* e; unsigned long v = strtoul(q, &e, 0); if (e == q) { ++q; continue; } r->cells[r->ncells++] = (uint32_t)v; q = e; }
-        if (n > 16) for (const char* q = col[16]; *q && r->nwcells < 32; ) { char* e; unsigned long v = strtoul(q, &e, 0); if (e == q) { ++q; continue; } r->wcells[r->nwcells++] = (uint32_t)v; q = e; }
+        if (t.cells) for (const char* q = t.cells; *q && r->ncells < 32; ) { char* e; unsigned long v = strtoul(q, &e, 0); if (e == q) { ++q; continue; } r->cells[r->ncells++] = (uint32_t)v; q = e; }
+        if (t.wcells) for (const char* q = t.wcells; *q && r->nwcells < 32; ) { char* e; unsigned long v = strtoul(q, &e, 0); if (e == q) { ++q; continue; } r->wcells[r->nwcells++] = (uint32_t)v; q = e; }
         r->wlOwn = r->nwcells > 0;  // the row names a whitelist itself: scan-added rows of the same world copy it (AddScanRow)
         if (!r->nwcells) { memcpy(r->wcells, r->cells, sizeof r->wcells); r->nwcells = r->ncells; }
         if (!strcmp(r->kind, "summon")) {
@@ -436,7 +433,7 @@ static void DeadDelTick(void) {
         if (GameState() && GameState()[2]) { g_dd[k].due = now + 1000; continue; }  // never delete during a load
         uint64_t a = g_dd[k].a; g_dd[k].a = 0;
         if (!ActorInTable(a) || *(uint32_t*)a != g_dd[k].h0 || *(uint32_t*)(a + 4) != g_dd[k].h1) { Log("DESPAWN deferred %p: already gone, nothing to delete", (void*)a); continue; }
-        ((void (*)(uint64_t))GrFn(0x2BF7E8))(a);
+        ActorDelete(a);
         Log("DESPAWN deferred %p: native delete 2BF7E8 called (dead boss, GH #108)", (void*)a);
     }
 }
@@ -472,21 +469,11 @@ static int TrNoDeath(void) { return g_cfg_tr_nodeath || g_cfg_session_nodeath; }
 // (mov rax,[rip+x]; test rax,rax; jz; cmp dword [rax+34h],1; sete al; ret), same as extra_weapons_game.h EwOnline (1 or 2 = online).
 static int g_cfg_cd_all = 1;  // [Practice] CantDieEverywhere
 static volatile LONG g_cd_online;  // game thread (InfHpTick) -> damage hooks / key thread; 1 online, 0 offline, -1 unknown
-static uint64_t g_cd_pm; static int g_cd_pm_state;  // 0 not resolved, 1 ok, -1 bytes differ
+// 1 online / co-op, 0 offline, -1 unknown: common/scene_read.h N3OnlineRead (shared with Nioh3Jumpscare); logs the check once.
 static int CdOnlineRead(void) {
-    if (!g_cd_pm_state) {
-        static const uint8_t k1[3] = {0x48, 0x8B, 0x05}, k2[13] = {0x48, 0x85, 0xC0, 0x74, 0x08, 0x83, 0x78, 0x34, 0x01, 0x0F, 0x94, 0xC0, 0xC3};
-        const uintptr_t r = Grva(0x85930); int ok = 0;
-        __try { const uint8_t* q = r ? (const uint8_t*)(B + r) : 0; ok = q && !memcmp(q, k1, 3) && !memcmp(q + 7, k2, sizeof k2);
-            if (ok) g_cd_pm = (uint64_t)(uintptr_t)(q + 7 + *(const int32_t*)(q + 3)); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
-        g_cd_pm_state = ok ? 1 : -1;
-        Log("CANT DIE EVERYWHERE: online check 85930 %s", ok ? "found" : "bytes differ: treated as online, the key works only in a Training / Boss Match session");
-    }
-    if (g_cd_pm_state != 1) return -1;
-    uint64_t pm = 0; int32_t m = 0;
-    if (!Rd64(g_cd_pm, &pm) || !pm) return 0;
-    __try { m = *(volatile int32_t*)(pm + 0x34); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
-    return m == 1 || m == 2;
+    static int logged;
+    if (!logged) { logged = 1; Log("CANT DIE EVERYWHERE: online check 85930 %s", N3OnlineCheck() == 1 ? "found" : "bytes differ: treated as online, the key works only in a Training / Boss Match session"); }
+    return N3OnlineRead();
 }
 static int PhSession(void);  // defined after g_bm / g_ar
 static int PhMode(void) { return PhEffMode(g_cfg_cantdie, (int)g_cd_online, PhSession()); }  // the mode the damage hooks use

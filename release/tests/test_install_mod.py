@@ -191,7 +191,7 @@ class InstallTests(unittest.TestCase):
         import re
         src = (Path(__file__).resolve().parents[2] / "mod/shared/n3modlist.h").read_text(encoding="utf-8")
         kmods = [(n, r.replace("\\\\", "/")) for n, r in re.findall(r'\{L"(\w+)", L"([^"]+)"\}', src)]
-        self.assertEqual(len(kmods), 21)
+        self.assertEqual(len(kmods), 22)
         self.assertEqual(kmods, list(m.MODULES))
 
     def test_manifest_ini_is_replaced_on_update_unlike_player_ini(self):

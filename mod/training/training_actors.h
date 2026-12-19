@@ -244,7 +244,7 @@ static int Despawn2(int idx, int deferDead) {
     for (int i = 0; i < n; ++i) if (cur[i] == a) found = 1;
     if (!found) { Log("DESPAWN #%d %p: not in actor table any more (already gone)", idx, (void*)a); SlotForget(g_sp_actor[idx]); g_sp_actor[idx] = 0; g_sp_handle[idx] = 0; return 0; }
     if (deferDead && DespawnDeadDefer(idx)) return 1;
-    ((void (*)(uint64_t))GrFn(0x2BF7E8))(a);
+    ActorDelete(a);
     Log("DESPAWN #%d %p: native delete 2BF7E8 called", idx, (void*)a);
     SlotForget(g_sp_actor[idx]); g_sp_actor[idx] = 0; g_sp_handle[idx] = 0;
     return 1;
@@ -257,8 +257,9 @@ static __attribute__((noinline)) int FadeOutActor(int idx, float frames) {
     uint64_t a = g_sp_actor[idx], cur[1024], c = 0; int n = Actors(cur, 1024), found = 0;
     for (int i = 0; i < n; ++i) if (cur[i] == a) found = 1;
     if (!found) { Log("FADEOUT #%d %p: not in actor table any more", idx, (void*)a); return 0; }
-    if (!Rd64(a + 0x20, &c) || !c) { Log("FADEOUT #%d %p: no fade component at +0x20", idx, (void*)a); return 0; }
-    __try { ((void (*)(uint64_t, float, float))GrFn(0x2BC5DC))(c + 0x240, 0.0f, frames); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("FADEOUT #%d: exception %08lX", idx, GetExceptionCode()); return 0; }
+    const int fr = ActorFadeStart(a, frames, &c);  // common/boss_spawn.h
+    if (fr == 0) { Log("FADEOUT #%d %p: no fade component at +0x20", idx, (void*)a); return 0; }
+    if (fr < 0) { Log("FADEOUT #%d: exception in 2BC5DC", idx); return 0; }
     Log("FADEOUT #%d %p: native fade 2BC5DC(%p+0x240, 0, %.0f) started", idx, (void*)a, (void*)c, frames);
     return 1;
 }
@@ -462,8 +463,7 @@ static __attribute__((noinline)) int ForceKillActorEx(uint64_t live, int drop, c
 static int ForceKillActor(uint64_t live, int drop, const char* why) { return ForceKillActorEx(live, drop, why, 0); }
 
 // ---- trace hooks
-typedef uint32_t (*DynFn)(uint32_t, const float*, float, uint32_t, uint32_t, uint32_t);
-static DynFn o_dyn;
+static DynFn o_dyn;  // DynFn: common/boss_spawn.h
 static uint32_t h_dyn(uint32_t a0, const float* p, float yaw, uint32_t a4, uint32_t a5, uint32_t a6) {
     float pp[4] = {0}; if (p) memcpy(pp, p, 16);
     uint32_t r = o_dyn(a0, p, yaw, a4, a5, a6);

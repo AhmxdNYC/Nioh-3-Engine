@@ -43,6 +43,8 @@ static const ModSpec kMods[] = {
     {L"TokoyamiWatch", L"Mods\\TokoyamiWatch\\Nioh3TokoyamiWatch.dll"},
     {L"Training", L"Mods\\Training\\Nioh3Training.dll"},
     {L"CamKi", L"Mods\\CamKi\\Nioh3CamKiProbe.dll"},
+    // Standalone side mod: does nothing in game until [Jumpscare] Enabled=1 in its own ini (off by default).
+    {L"Jumpscare", L"Mods\\Jumpscare\\Nioh3Jumpscare.dll"},
 };
 
 // [Mods] Name=0 turns a module off; anything else (or absent) = on. Order stays kMods order.

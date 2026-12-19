@@ -24,7 +24,7 @@ cl %CF% /DNDEBUG /LD /Febin\Nioh3Engine.asi src\loader.cpp /link /PDB:build\Nioh
 rem offline smoke: fake game root with stub modules (BossRematch missing, CamKi on)
 set SR=build\smoke
 if exist %SR% rmdir /s /q %SR%
-mkdir %SR%\Common %SR%\Performance\EngineFix %SR%\Performance\Diagnostics %SR%\Performance\FramePacing %SR%\Performance\Streaming %SR%\Performance\FpsShaders %SR%\Mods\ColorFilters %SR%\Mods\Weather %SR%\Mods\DarkRealm %SR%\Mods\BossInsert %SR%\Mods\SoulCores %SR%\Mods\EnemyAI %SR%\Mods\StyleMeter %SR%\Mods\FrameMeter %SR%\Mods\DpsMeter %SR%\Mods\ExtraWeapons %SR%\Mods\ArtsProficiency %SR%\Mods\PlayerLog %SR%\Mods\TokoyamiWatch %SR%\Mods\Training %SR%\Mods\CamKi
+mkdir %SR%\Common %SR%\Performance\EngineFix %SR%\Performance\Diagnostics %SR%\Performance\FramePacing %SR%\Performance\Streaming %SR%\Performance\FpsShaders %SR%\Mods\ColorFilters %SR%\Mods\Weather %SR%\Mods\DarkRealm %SR%\Mods\BossInsert %SR%\Mods\SoulCores %SR%\Mods\EnemyAI %SR%\Mods\StyleMeter %SR%\Mods\FrameMeter %SR%\Mods\DpsMeter %SR%\Mods\ExtraWeapons %SR%\Mods\ArtsProficiency %SR%\Mods\PlayerLog %SR%\Mods\TokoyamiWatch %SR%\Mods\Training %SR%\Mods\CamKi %SR%\Mods\Jumpscare
 cl %CF% /LD /Febuild\stub_mod.dll tests\stub_mod.cpp /link kernel32.lib || exit /b 1
 cl %CF% /Fe%SR%\loader_smoke.exe tests\loader_smoke.cpp kernel32.lib || exit /b 1
 copy /y bin\Nioh3Engine.asi %SR%\ >nul & copy /y bin\Common\Core.dll %SR%\Common\ >nul
@@ -48,6 +48,7 @@ copy /y build\stub_mod.dll %SR%\Mods\PlayerLog\Nioh3PlayerLog.dll >nul
 copy /y build\stub_mod.dll %SR%\Mods\TokoyamiWatch\Nioh3TokoyamiWatch.dll >nul
 copy /y build\stub_mod.dll %SR%\Mods\Training\Nioh3Training.dll >nul
 copy /y build\stub_mod.dll %SR%\Mods\CamKi\Nioh3CamKiProbe.dll >nul
+copy /y build\stub_mod.dll %SR%\Mods\Jumpscare\Nioh3Jumpscare.dll >nul
 (echo [Mods])> %SR%\Nioh3Engine.ini
 %SR%\loader_smoke.exe || exit /b 1
 rem v2.0.4 (report #274): old copies in update\ / scripts\ are moved to a backup, then the next launch is clean

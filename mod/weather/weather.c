@@ -28,6 +28,7 @@
 #include "../common/mod_base.h"
 #include "../common/game_read.h"
 #include "../common/game_readers.h"
+#include "../common/scene_read.h"
 #include "../shared/pattern_skip.h"
 #include "../practice/practice_stats.h"
 
@@ -81,13 +82,9 @@ static __attribute__((noinline)) uint64_t WxEnvObj(void) {
     return S;
 }
 
-static __attribute__((noinline)) int WxEnvEvent(void) {
-    __try {
-        if (g_wx_evOk != 1) return 1;  // checked in WxHookInstall; unknown event state never allows an override
-        return ((uint8_t (*)(void))GrFn(0xDA7C0))() != 0;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return 1;
-    }
+static int WxEnvEvent(void) {
+    if (g_wx_evOk != 1) return 1;  // checked in WxHookInstall; unknown event state never allows an override
+    return N3EventScene();  // common/scene_read.h (fails closed)
 }
 
 static __attribute__((noinline)) void WxField1(uint64_t S, uint32_t off, PstEnvField* e, int on, float want, const char* name) {
@@ -158,11 +155,7 @@ static void WxHookInstall(void) {
         return;
     }
     {   // the event-scene check (cutscenes keep their sky) must work, or nothing is ever applied: fail the hook up front
-        const uint32_t er = Grva(0xDA7C0);
-        const uint8_t* ep = er ? (const uint8_t*)(B + er) : 0;
-        int ok = 0;
-        __try { ok = ep && !memcmp(ep, "\x48\x8B\x0D", 3) && !memcmp(ep + 7, "\x48\x85\xC9\x0F\x85", 5); }
-        __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
+        const int ok = N3EventSceneCheck() == 1;  // common/scene_read.h: DA7C0 head bytes
         g_wx_evOk = ok;
         if (!ok) {
             Log("WEATHER: event-scene signature DA7C0 differs; sky overrides off");

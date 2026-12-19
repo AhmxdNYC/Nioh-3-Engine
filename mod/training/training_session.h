@@ -31,7 +31,7 @@ static void PoolTick(uint32_t cur) {  // game thread; keep at most g_cfg_pool lo
     int n = 0, old = -1; for (int i = 0; i < POOLMAX; ++i) if (g_pool[i].chr) { n++; if (g_pool[i].chr != cur && !PoolInUse(g_pool[i].chr) && (old < 0 || g_pool[i].t < g_pool[old].t)) old = i; }
     if (n <= g_cfg_pool || old < 0 || GetTickCount() - g_pool[old].t < 1500) return;
     uint32_t c = g_pool[old].chr; int r = g_pool[old].refs; g_pool[old].chr = 0; g_pool[old].refs = 0;
-    for (int k = 0; k < r; ++k) ((void (*)(uint32_t, uint32_t))GrFn(0x1C1DF80))(c, 0);
+    for (int k = 0; k < r; ++k) ResRelease(c);
     Log("POOL: released char %u (%d ref(s)) via 1C1DF80, pool was %d (max %d)", c, r, n, g_cfg_pool);
 }
 // boss token (arena row id like R7B35, or a character number) -> character id, 0 = unknown
@@ -51,7 +51,7 @@ static int SummonStart(const char* tok, float d) {
     BgmStop("new summon"); g_vf.attempt = 0; g_vf.active = 0; g_vf.respawnAt = 0;
     g_sp.slot = g_sp_slot_next; g_sp_slot_next = -1; g_sp.id = chr; g_sp.dist = d; g_sp.owner = 0; g_sp.boss = 1; g_sp.bgm = bgm; g_sp.tOwn = 0; g_sp.t0 = GetTickCount();
     uint64_t e = ResEntry(chr);
-    if (!e || !*(uint8_t*)(e + 0x2c8)) { ((void (*)(uint32_t, uint32_t, uint32_t))GrFn(0x3F9E58))(chr, 2, 0); PoolAdd(chr); }
+    if (!e || !*(uint8_t*)(e + 0x2c8)) { ResRequest(chr); PoolAdd(chr); }
     Log("SUMMON %s -> char %u dist %.0f world 0x%02X: %s", tok, chr, d, CurWorld(), e && *(uint8_t*)(e + 0x2c8) ? "resources already loaded" : "Load::Character requested");
     g_sp.active = 1; SpawnTick();
     return 1;
@@ -531,7 +531,7 @@ static void PreloadNearby(const char* tag) {
         ArenaRow* r = &g_rows[idx[j]];
         uint64_t e = ResEntry(r->chr);
         if (e && *(uint8_t*)(e + 0x2c8)) { Log("%s: %s char %u already loaded", tag, r->id, r->chr); continue; }
-        ((void (*)(uint32_t, uint32_t, uint32_t))GrFn(0x3F9E58))(r->chr, 2, 0); PoolAdd(r->chr);
+        ResRequest(r->chr); PoolAdd(r->chr);
         Log("%s: requested resources of %s %s (char %u)", tag, r->id, r->name, r->chr);
     }
 }

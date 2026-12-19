@@ -163,6 +163,16 @@ int main() {
         if (!cok) printf("  CamKi manifest: %s\n", ce.c_str());
         CHECK(cok && ck.name == "CamKi" && ck.display == "Camera Customization" && ck.pack == "Engine Fix Side Mods" && ck.subpack == "QoL & Visuals");
     }
+    // Jumpscare: own ini next to the dll, off until "Turn on" (Enabled Default=0), test hotkey off by default
+    {   std::string t; FILE* fp = nullptr;
+        if (!fopen_s(&fp, "..\\jumpscare\\manifest.ini", "rb") && fp) { char b[8000]; size_t k = fread(b, 1, sizeof b, fp); fclose(fp); t.assign(b, k); }
+        n3m::Manifest js; std::string je;
+        const bool jok = n3m::Parse(t, js, je);
+        if (!jok) printf("  Jumpscare manifest: %s\n", je.c_str());
+        CHECK(jok && js.name == "Jumpscare" && js.dll == "Nioh3Jumpscare.dll" && js.ini == "Nioh3Jumpscare.ini" && !js.iniRoot);
+        CHECK(jok && js.pack == "Engine Fix Side Mods" && js.subpack == "Combat & Practice" && js.rows.size() == 9);
+        CHECK(jok && js.rows.size() == 9 && js.rows[0].key == "Enabled" && js.rows[0].def == 0 && js.rows[8].key == "DebugKey" && js.rows[8].def == 0);
+    }
 
     printf("manifest_test: %d checks, %d failed\n", g_n, g_bad);
     return g_bad ? 1 : 0;

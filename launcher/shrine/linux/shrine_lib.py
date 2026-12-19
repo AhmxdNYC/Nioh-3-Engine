@@ -77,7 +77,7 @@ INTERNAL_HELPER_MODULES = {"darkrealm", "bossinsert", "enemyai", "tokoyamiwatch"
 FIRST_PARTY_SIDE_MODS = {
     "weather", "colorfilters", "camki",
     "stylemeter", "dpsmeter", "framemeter",
-    "bossrematch", "training", "soulcores", "extraweapons",
+    "bossrematch", "training", "soulcores", "extraweapons", "jumpscare",
 }
 FIRST_PARTY_SUB_PACKS = {
     "weather": ("subpack:qol", "QoL & Visuals"),
@@ -90,6 +90,7 @@ FIRST_PARTY_SUB_PACKS = {
     "training": ("subpack:combat", "Combat & Practice"),
     "soulcores": ("subpack:combat", "Combat & Practice"),
     "extraweapons": ("subpack:combat", "Combat & Practice"),
+    "jumpscare": ("subpack:combat", "Combat & Practice"),
 }
 BUILTIN_MODULE_NAMES = {
     "enginefix": "Nioh 3 Engine Fix",
@@ -107,6 +108,7 @@ BUILTIN_MODULE_NAMES = {
     "dpsmeter": "DPS Meter",
     "extraweapons": "Extra Weapons",
     "camki": "Camera Customization",
+    "jumpscare": "Jumpscare",
 }
 BUILTIN_MODULE_DESCS = {
     "enginefix": "Core CPU/GPU fixes, crash guards & shared hook host for built-in QoL/HUD features",
@@ -124,6 +126,7 @@ BUILTIN_MODULE_DESCS = {
     "dpsmeter": "Real-time damage per second & fight breakdown overlay",
     "extraweapons": "Additional weapon equip slots & quick-swap support",
     "camki": "Camera distance, FOV/lens, angle, floor margin & lock-on speed",
+    "jumpscare": "Off by default. Rare surprise: a pack of random bosses appears around you during normal play",
 }
 
 
@@ -2848,7 +2851,7 @@ _LOADER_CANDIDATES = ("dinput8.dll", "winmm.dll", "version.dll")
 _FIRST_PARTY_STEMS = {
     "nioh3engine", "nioh3enginefix", "nioh3bossrematch", "nioh3training", "nioh3camkiprobe",
     "nioh3stylemeter", "nioh3framemeter", "nioh3dpsmeter", "nioh3colorfilters", "nioh3soulcores",
-    "nioh3extraweapons", "nioh3artsproficiency", "nioh3playerlog",
+    "nioh3extraweapons", "nioh3artsproficiency", "nioh3playerlog", "nioh3jumpscare",
 }
 _VERIFIED_PATCH_PROOF_STEMS = {"cancel", "cancelmod", "cancel_mod", "nioh3-cancel-mod"}
 _OVERLAY_STEMS = {
