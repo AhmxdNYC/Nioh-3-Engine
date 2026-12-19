@@ -449,7 +449,7 @@ void VrsValuesChanged() {
 #include "../menu_defaults_impl.h"
 
 bool IsHostedRow(int id) {
-    return id == kRematchRow || id == kPracticeRow || id == kPlayerRow || id == kStyleRow || id == kSoulCoresRow || id == kWeaponsRow;
+    return id == kRematchRow || id == kPracticeRow || id == kPlayerRow || id == kStyleRow || id == kSoulCoresRow || id == kWeaponsRow || id == kBossRushRow;
 }
 void HostedActions(int id, rmb::Action& openAct, rmb::Action& resumeAct) {
     if (id == kRematchRow) { openAct = rmb::OpenRematch; resumeAct = rmb::ResumeRematch; }
@@ -457,6 +457,7 @@ void HostedActions(int id, rmb::Action& openAct, rmb::Action& resumeAct) {
     else if (id == kPlayerRow) { openAct = rmb::OpenPlayer; resumeAct = rmb::ResumePlayer; }
     else if (id == kStyleRow) { openAct = rmb::OpenStyle; resumeAct = rmb::ResumeStyle; }
     else if (id == kSoulCoresRow) { openAct = rmb::OpenSoulCores; resumeAct = rmb::ResumeSoulCores; }
+    else if (id == kBossRushRow) { openAct = rmb::OpenBossRush; resumeAct = rmb::ResumeBossRush; }
     else { openAct = rmb::OpenWeapons; resumeAct = rmb::ResumeWeapons; }
 }
 // dir: -1 left, +1 right, 0 = A / Enter
@@ -906,6 +907,7 @@ const char* TabName(int id) {
     if (id == kStyleRow) return "Style Meter";
     if (id == kSoulCoresRow) return "Soul Cores";
     if (id == kWeaponsRow) return "Extra Weapons";
+    if (id == kBossRushRow) return "Boss Rush";
     if (id >= kModTabFirst && id < kModTabFirst + kModTabMax) return ModTabTitle(id - kModTabFirst);
     return id == kPatchNotesRow ? "Patch notes" : id == kRematchRow ? "Boss Matches" : id == kPracticeRow ? "Training" : id == kPlayerRow ? "Player" : id == kSaveFilesRow ? "Save files" : PageName(id - kPageRow);
 }
@@ -918,6 +920,7 @@ const char* TabShort(int id) {
     if (id == kStyleRow) return "Style Meter";
     if (id == kSoulCoresRow) return "Soul Cores";
     if (id == kWeaponsRow) return "Extra Weapons";
+    if (id == kBossRushRow) return "Boss Rush";
     if (id == kQolTabRow) return "QoL";
     if (id == kPtclTabRow) return "Particles";
     if (id == kSaveFilesRow) return "Saves";
@@ -1030,6 +1033,10 @@ static int BuildDefaultPackTabs(PackTab* out, int cap) {
         if (HostedModLoaded(kWeaponsRow)) addSub(&tmp, kWeaponsRow);
         addRankModTabs(&tmp, 3);
         if (tmp.subCount > 0 && n < cap) out[n++] = tmp;
+    }
+    // Boss Rush: fight a run of bosses back to back (Nioh3BossRematch hosts the page, like Boss Matches)
+    if (g_rematchSession.load()) {
+        if (PackTab* p = pushPack("Boss Rush")) addSub(p, kBossRushRow);
     }
 
     // 3. Custom Mod Packs & Standalone Installed Mods (rank >= 4)

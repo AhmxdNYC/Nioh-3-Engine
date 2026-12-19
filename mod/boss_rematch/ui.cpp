@@ -251,6 +251,7 @@ void Toggle(bool open) {
 
 void GateReqTick() {  // UI worker only. user #6789: Return gate used in the arena -> 2-option page
     rematch::TitleWatchdog();
+    rematch::RushTick();  // Boss Rush: posts the next boss / follows the running one (menu actions run on this thread too)
     if (!g_gateReq.exchange(false)) return;
     if (!g_open.load()) { g_owner.store(-1); Toggle(true); }
     rematch::UiGatePage();
@@ -421,7 +422,11 @@ DWORD WINAPI OvThread(void*) {
         static int (*efOvHide)() = nullptr; static bool efTried = false;
         if (!efTried) { efTried = true; if (HMODULE ef = N3ModA("Nioh3EngineFix")) efOvHide = reinterpret_cast<int (*)()>(GetProcAddress(ef, "Nioh3EngineFix_OverlayHide")); }
         const bool gameMenu = efOvHide && efOvHide();
-        const int n = fg && !gameMenu && !addon::ui::g_open.load() ? addon::rematch::ScOverlayLines(lines, colors, 2) : 0;
+        int n = 0;
+        if (fg && !gameMenu && !addon::ui::g_open.load()) {
+            n = addon::rematch::RushOverlayLines(lines, colors, 2);  // a running Boss Rush shows its progress in this window first
+            if (n <= 0) n = addon::rematch::ScOverlayLines(lines, colors, 2);
+        }
         if (n <= 0) { if (shown) { ShowWindow(g_wnd, SW_HIDE); shown = false; } continue; }
         RECT cr; GetClientRect(g_gameWnd, &cr); POINT o = {0, 0}; ClientToScreen(g_gameWnd, &o);
         if (cr.right <= 0 || cr.bottom <= 0) continue;

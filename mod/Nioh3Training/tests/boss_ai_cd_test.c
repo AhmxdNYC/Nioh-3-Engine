@@ -217,6 +217,7 @@ int main(void) {
         AcdBoss eb; memset(&eb, 0, sizeof eb); eb.ai = 0x1111; eb.actor = (uint64_t)actor; eb.chr = 0xB35; strcpy(eb.name, "Yoritomo");
         AcdPublish(&eb, 1); InterlockedExchange(&g_acd_scope, ACD_SCOPE_BOSS);
         assert(EaInstall(100) == 0 && g_ea_state == 0);                       // 100 = not installed
+        assert(EaSetLive(70) == 0 && g_ea_pct == 100);                       // Boss Rush: no live pct before the hook is in (never patched mid-fight)
         assert(EaInstall(50) == 1 && g_ea_state == 1 && img[0x48008D] == 0xE8 && img[0x48008D + 5] == 0x90 && img[0x4801CC] == 0xE8);
         for (int k = 0; k < 3; ++k) {
             const int r = ((SiteFn)fn[k])((uint64_t)state, (uint64_t)row);
@@ -355,6 +356,48 @@ int main(void) {
         // TASK #153902: a bit-19 test that does not match (here: 480105 still patched from the first install) fails closed too
         memcpy(img + 0x4801CC, kEaLoad[2], 7); g_ea_state = 0;
         assert(EaInstall(50) == 0 && g_ea_state == -1 && img[0x48008D] == 0x0F && strstr(g_last, "bit-19 test 480105 mismatch"));
+        // Boss Rush move cancelling: armed at stock (pct 100 = the game's own values), then set live and back; an armed hook is kept
+        memcpy(img + 0x480105, kEaBit[0], 8); memcpy(img + 0x4801C2, kEaBit[1], 8); g_ea_state = 0;
+        assert(EaArmStock() == 1 && g_ea_state == 1 && g_ea_pct == 100 && img[0x48008D] == 0xE8 && strstr(g_last, "AGGREA: installed pct=100"));
+        assert(EaSetLive(60) == 1 && g_ea_pct == 60 && EaSetLive(5) == 1 && g_ea_pct == 10 && EaSetLive(100) == 1 && g_ea_pct == 100);
+        InterlockedExchange(&g_ea_pct, 80); assert(EaArmStock() == 1 && g_ea_pct == 80);  // an ini pct already installed is not reset
+        InterlockedExchange(&g_ea_pct, 100);
+        printf("decide frame live (Boss Rush): ok\n");
+        {   // [BossAI] RushMoveCancel = 1 (default): the hook armed at AttackRecoveryPct 100 is the stock game. All five patched sites return
+            // exactly what the native instructions give (movsx of row+0xEA; the bit-19 test of row+0x18), for bosses and everyone else,
+            // both scopes, every sign / bit pattern; the live rcx survives; nothing is logged.
+            AcdPublish(&eb, 1);
+            static const int16_t eas[] = {-32768, -101, -3, -1, 0, 1, 80, 200, 32767};
+            static const uint32_t f18s[] = {0, EA_BIT19, 0xFFFFFFFFu, EA_BIT19 | 0x123u, ~EA_BIT19};
+            const uint64_t who[2] = {(uint64_t)actor, (uint64_t)other};
+            const int logs0 = g_nlog;
+            int n = 0;
+            for (int sc = 0; sc < 2; ++sc) {
+                InterlockedExchange(&g_acd_scope, sc ? ACD_SCOPE_ALL : ACD_SCOPE_BOSS);
+                for (int w = 0; w < 2; ++w)
+                    for (size_t i = 0; i < sizeof eas / sizeof eas[0]; ++i)
+                        for (size_t j = 0; j < sizeof f18s / sizeof f18s[0]; ++j) {
+                            memcpy(row + 0xEA, &eas[i], 2); memcpy(row + 0x18, &f18s[j], 4); memcpy(state + 0xE0, &who[w], 8);
+                            const int native = (int)eas[i] + 77, bit = (f18s[j] & EA_BIT19) != 0;
+                            assert(((SiteFn)fn[0])((uint64_t)state, (uint64_t)row) == native);                 // 48008D
+                            assert(((SiteFn)fn[1])((uint64_t)state, (uint64_t)row) == native);                 // 4800D4
+                            assert(((SiteFn)fn[2])((uint64_t)state, (uint64_t)row) == (bit ? native : -1));   // 4801C2 + 4801CC
+                            assert(((SiteFn)fbit)((uint64_t)state, (uint64_t)row) == (bit ? 1000 : 0) + 77);   // 480105
+                            n += 4;
+                        }
+            }
+            assert(g_nlog == logs0);
+            InterlockedExchange(&g_acd_scope, ACD_SCOPE_BOSS); AcdPublish(0, 0);
+            ea = 200; memcpy(row + 0xEA, &ea, 2); f18 = EA_BIT19; memcpy(row + 0x18, &f18, 4); ap = (uint64_t)actor; memcpy(state + 0xE0, &ap, 8);
+            printf("decide frame stock at 100 (RushMoveCancel arm): %d site checks ok\n", n);
+        }
+        {   // the arm at 100 on a build whose sites do not match: nothing patched, one AGGREA log line, no pattern-skip report
+            g_ea_state = 0; memcpy(img + 0x48008D, kEaLoad[0], 7);                // 4800D4 is still our call: not the game's bytes
+            const int ps0 = g_pskip.count[0] + g_pskip.count[1] + g_pskip.dropped[0] + g_pskip.dropped[1];
+            assert(EaArmStock() == 0 && g_ea_state == -1 && img[0x48008D] == 0x0F && strstr(g_last, "4800D4 mismatch"));
+            assert(g_pskip.count[0] + g_pskip.count[1] + g_pskip.dropped[0] + g_pskip.dropped[1] == ps0);
+            printf("decide frame arm skipped on a mismatching build: ok\n");
+        }
         printf("decide frame hook: ok\n");
     }
     {   // (9) AI timers (TASK #153194)

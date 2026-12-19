@@ -185,6 +185,11 @@ __declspec(dllexport) void Nioh3EnemyAI_Attach(const EaHost* h) {
     if (!g_ea_api_ready) { FillApi(); g_ea_api_ready = 1; }
 }
 
+// Boss Rush move cancelling (resolved by name, so an older Training or EnemyAI simply has none): arm the decide-frame hook at stock at
+// game start, then set its pct live while a rush runs and back after it.
+__declspec(dllexport) int Nioh3EnemyAI_RecoveryArm(void) { return EaArmStock(); }
+__declspec(dllexport) int Nioh3EnemyAI_RecoverySetLive(int pct) { return EaSetLive(pct); }
+
 __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
     (void)api;
     return 7;

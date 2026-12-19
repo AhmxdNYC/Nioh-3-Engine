@@ -1,0 +1,323 @@
+// Boss Rush pure rules (boss_rematch/bossrush/bossrush_*_calc.h), offline: custom list parse / edit, state file, presets from the catalogue,
+// run state transitions, win / death observers. Build: cl /EHsc /std:c++17 /I.. tests\boss_rush_test.cpp; run with the catalogue path.
+#include <cstdio>
+#include <fstream>
+#include <sstream>
+#include "boss_rematch/bossrush/bossrush_calc.h"
+static int checks = 0, fails = 0;
+#define CHECK(c) do { ++checks; if (!(c)) { ++fails; std::printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
+using namespace brush;
+using V = std::vector<std::string>;
+
+static std::string Tsv(const std::vector<std::vector<std::string>>& rows) {
+    std::string t = "# test\nid\tname\tregion\troute\treplay_mission_id\tmission_class\tstage_mission\tfight_conf\twarning\n";
+    for (const auto& r : rows) { for (size_t i = 0; i < r.size(); ++i) { if (i) t += '\t'; t += r[i]; } t += '\n'; }
+    return t;
+}
+int main(int argc, char** argv) {
+    // ---- ids / custom list ----
+    CHECK(ValidId("R15FF") && ValidId("XYoki") && ValidId("a_1") && !ValidId("") && !ValidId("R1 5") && !ValidId("R|1") && !ValidId(std::string(24, 'A')));
+    CHECK(ParseList("") == V{});
+    CHECK(ParseList("R1CBC|R15FF") == (V{"R1CBC", "R15FF"}));
+    CHECK(ParseList(" R1CBC , R15FF;; R7B35 \r\n") == (V{"R1CBC", "R15FF", "R7B35"}));
+    CHECK(ParseList("R1CBC|bad-id|R1CBC|R15FF") == (V{"R1CBC", "R15FF"}));  // invalid and repeated ids dropped
+    {
+        std::string many;
+        for (int i = 0; i < 40; ++i) many += "B" + std::to_string(i) + "|";
+        CHECK((int)ParseList(many).size() == kMaxEntries);
+    }
+    CHECK(JoinList({"R1CBC", "bad id", "R15FF"}) == "R1CBC|R15FF" && JoinList({}).empty());
+    CHECK(ParseList(JoinList({"A1", "B2", "C3"})) == (V{"A1", "B2", "C3"}));
+    {
+        V l;
+        CHECK(AddEntry(l, "A1") == kAdded && AddEntry(l, "B2") == kAdded && AddEntry(l, "A1") == kAddDup && AddEntry(l, "x y") == kAddBad);
+        CHECK(l == (V{"A1", "B2"}));
+        CHECK(MoveAt(l, 1, -1) == 0 && l == (V{"B2", "A1"}));
+        CHECK(MoveAt(l, 0, -1) == 0 && l == (V{"B2", "A1"}));  // already first
+        CHECK(MoveAt(l, 1, 1) == 1 && MoveAt(l, 5, 1) == -1);
+        CHECK(RemoveAt(l, 0) && l == V{"A1"} && !RemoveAt(l, 3) && !RemoveAt(l, -1));
+        V full;
+        for (int i = 0; i < kMaxEntries; ++i) CHECK(AddEntry(full, "E" + std::to_string(i)) == kAdded);
+        CHECK(AddEntry(full, "Z") == kAddFull && (int)full.size() == kMaxEntries);
+    }
+    // ---- state file ----
+    {
+        Settings s; s.custom = {"R15FF", "R7B35"}; s.preset = kGauntlet; s.overlay = false;
+        Settings t;
+        CHECK(LoadText(SaveText(s), t) && t.custom == s.custom && t.preset == kGauntlet && !t.overlay);
+        CHECK(SaveText(s).find("on_death") == std::string::npos);  // the death setting is gone
+        Settings o;  // a v1 file with on_death: the line is ignored, the rest still loads
+        CHECK(LoadText("preset=dlc\non_death=retry\noverlay=0\n", o) && o.preset == kDlc && !o.overlay);
+        Settings o2;
+        CHECK(!LoadText("on_death=end\n", o2) && o2.preset == kStory && o2.overlay);
+        Settings d;
+        CHECK(!LoadText("junk\nfoo=bar\npreset=nope\non_death=maybe\n", d) && d.preset == kStory && d.overlay && d.custom.empty());
+        CHECK(LoadText("preset = custom\ncustom = A1 | B2 | A1\n", d) && d.preset == kCustom && d.custom == (V{"A1", "B2"}));
+    }
+    // ---- presets from a synthetic catalogue ----
+    {
+        const std::string text = Tsv({
+            {"R0001", "Alpha", "Sengoku", "R", "0x0001", "main", "100", "high", "-"},
+            {"R0002", "Beta & Gamma", "Sengoku", "R", "0x0002", "main", "100", "high", "-"},
+            {"R0003", "Delta", "Sengoku", "R", "0x0003", "main", "100", "high", "-"},
+            {"R0004", "Eps", "Heian", "R", "0x0004", "main", "100", "high", "Known bug"},          // warning: never in a preset
+            {"R0005", "Zeta", "Heian", "R", "0x0005", "main", "100", "high", "-"},
+            {"R0006", "Eta", "Heian", "R", "0x0006", "named-linked-battle", "100", "high", "-"},  // not 'main'
+            {"R0007", "Theta", "Keian DLC", "R", "0x0007", "main", "100", "high", "-"},
+            {"R0008", "Iota", "Keian DLC", "R", "0x0008", "optional-crucible-story", "100", "high", "-"},
+            {"R0009", "Kappa", "Rift", "R", "0x0009", "prologue", "100", "high", "-"},
+            {"R000A", "Lambda", "Heian", "R", "0x000A", "main", "-", "-", "-"},                  // no Fight now start point
+            {"D000B", "Mu", "Heian", "D", "0x000B", "main", "100", "high", "-"},                 // not route R
+            {"XNu", "Nu", "Heian", "X", "-", "-", "-", "-", "-"},
+        });
+        std::vector<rcore::Row> rows;
+        CHECK(rcore::ParseCatalogue(text, rows) == 12);
+        CHECK(!strcmp(rows[0].missionClass, "main") && !strcmp(rows[8].missionClass, "prologue") && !rows[11].missionClass[0]);
+        CHECK(PresetIds(kStory, rows) == (V{"R0009", "R0001", "R0002", "R0003", "R0005"}));
+        CHECK(PresetIds(kDlc, rows) == V{"R0007"});
+        CHECK(PresetIds(kGauntlet, rows) == (V{"R0003", "R0005"}));  // last single-boss main fight of Sengoku, then Heian
+        CHECK(PresetIds(kCustom, rows).empty());
+        CHECK(!strcmp(PresetName(kStory), "Main story") && !strcmp(PresetName(9), "?") && !strcmp(PresetKey(kDlc), "dlc"));
+        CHECK(PresetIds(kStory, {}).empty());
+    }
+    // ---- presets from the shipped catalogue (argv[1]) ----
+    if (argc > 1) {
+        std::ifstream f(argv[1], std::ios::binary);
+        std::stringstream ss; ss << f.rdbuf();
+        std::vector<rcore::Row> rows;
+        const int n = rcore::ParseCatalogue(ss.str(), rows);
+        CHECK(n > 50);
+        for (int p = 0; p < kCustom; ++p) {
+            const V ids = PresetIds(p, rows);
+            std::printf("preset %s (%d):", PresetName(p), (int)ids.size());
+            for (const auto& id : ids) for (const auto& r : rows) if (id == r.id) std::printf(" %s=%s;", r.id, r.name);
+            std::printf("\n");
+            CHECK(!ids.empty() && (int)ids.size() <= kMaxEntries);
+            for (const auto& id : ids) {  // every preset id is a catalogue row with a Fight now route and no warning
+                const rcore::Row* row = nullptr;
+                for (const auto& r : rows) if (id == r.id) row = &r;
+                CHECK(row && row->route == rcore::kR && row->fightStart && !row->warning[0]);
+            }
+        }
+        const V story = PresetIds(kStory, rows), dlc = PresetIds(kDlc, rows), g = PresetIds(kGauntlet, rows);
+        CHECK(story.front() == "RC1D9" && IndexOf(story, "R1CBC") == 1 && IndexOf(story, "RB24D") < 0);  // prologue first; the warned row is left out
+        for (const auto& id : dlc) CHECK(IndexOf(story, id) < 0);
+        CHECK(IndexOf(dlc, "RF8CE") >= 0 && IndexOf(dlc, "R1359") >= 0);
+        CHECK(g.size() >= 3 && g.size() <= 6);
+    }
+    // ---- run state ----
+    {
+        Run r;
+        CHECK(!Begin(r, {}, "x", 10) && r.phase == kIdle);
+        std::vector<Entry> es(3);
+        es[0].id = "A"; es[0].name = "Alpha"; es[1].id = "B"; es[1].name = "Beta"; es[2].id = "C"; es[2].name = "Gamma";
+        CHECK(Begin(r, es, "Main story", 1000) && r.Active() && r.phase == kQueued && r.cur == 0 && r.Total() == 3);
+        CHECK(!Begin(r, es, "again", 1001));  // one run at a time
+        CHECK(WantPost(r, 1000));
+        Posted(r, 1100);
+        CHECK(r.phase == kStarting && !WantPost(r, 2000) && !StartTimedOut(r, 1100 + kStartTimeoutMs) && StartTimedOut(r, 1101 + kStartTimeoutMs));
+        Started(r);
+        CHECK(r.phase == kFighting);
+        CHECK(Won(r, 61000) && r.phase == kQueued && r.cur == 1 && r.e[0].cleared && r.e[0].splitMs == 60000);
+        CHECK(NextInSecs(r, 61000) == 4 && NextInSecs(r, 61001) == 4 && NextInSecs(r, 62000) == 3 && NextInSecs(r, 64001) == 1 && NextInSecs(r, 65000) == 0);  // Next: in 4..1
+        CHECK(!WantPost(r, 61000) && WantPost(r, 61000 + kBetweenMs) && r.Segment(62000) == 1000 && r.Elapsed(62000) == 61000);
+        CHECK(!Won(r, 62000) && !Died(r, 62000));  // queued: no fight to win or die in
+        Posted(r, 66000); Started(r);
+        CHECK(Won(r, 91000) && r.e[1].splitMs == 30000 && r.cur == 2);
+        Posted(r, 96000); Started(r);
+        CHECK(Won(r, 101000) && r.phase == kDone && r.outcome == kCleared && !r.Active() && r.Cleared() == 3 && r.Elapsed(999999) == 100000);
+        CHECK(r.Current() && r.Current()->id == "C" && r.Segment(200000) == 0);
+        Finish(r, kAborted, 300000, "late");  // a finished run stays finished
+        CHECK(r.outcome == kCleared && r.tEnd == 101000);
+        // a death always ends the run, and nothing afterwards (the game's retry, Training's auto-retry, a later kill) continues it
+        CHECK(Begin(r, es, "Gauntlet", 5) && r.phase == kQueued && r.deaths == 0 && r.Cleared() == 0);
+        Posted(r, 10); Started(r);
+        CHECK(Won(r, 20) && r.cur == 1);
+        Posted(r, 30); Started(r);
+        CHECK(Died(r, 40) && r.phase == kDone && !r.Active() && r.outcome == kDiedEnd && r.e[1].deaths == 1 && r.Cleared() == 1);
+        CHECK(!strcmp(r.why, "Died to Beta (2/3)") && !strcmp(OutcomeText(r.outcome), "Died") && r.Elapsed(99999) == 35);
+        CHECK(!Died(r, 50) && !Won(r, 60) && !WantPost(r, 99999) && NextInSecs(r, 41) == 0);
+        Posted(r, 70); Started(r);
+        CHECK(r.phase == kDone && r.cur == 1 && r.Cleared() == 1 && r.deaths == 1);
+        // a death on the first boss, still starting
+        CHECK(Begin(r, es, "Custom", 100) && WantPost(r, 100));
+        Posted(r, 110);
+        CHECK(Died(r, 120) && r.outcome == kDiedEnd && !strcmp(r.why, "Died to Alpha (1/3)"));
+        // abort while queued, then a fresh run
+        CHECK(Begin(r, es, "Custom", 50) && !Died(r, 55) && r.Active());  // queued: no fight to die in
+        Finish(r, kAborted, 60, "ended from the menu");
+        CHECK(r.phase == kDone && r.outcome == kAborted && !strcmp(OutcomeText(r.outcome), "Ended") && !strcmp(r.why, "ended from the menu"));
+        CHECK(Begin(r, es, "Custom", 70) && r.Active());
+    }
+    // ---- win observer ----
+    {
+        WinWatch w;
+        CHECK(!w.Step(1, 1, false, 100));          // not armed
+        w.Arm(5);
+        CHECK(!w.Step(5, 3, true, 100));           // boss mode on, no end yet
+        CHECK(!w.Step(6, 3, false, 200));          // end seen: settling
+        CHECK(!w.Step(6, 3, false, 200 + kWinSettleMs - 1));
+        CHECK(w.Step(6, 3, false, 200 + kWinSettleMs) && !w.armed);
+        CHECK(!w.Step(7, 3, false, 99999));        // fires once
+        // a multi-phase fight: the next BossBattleMode starts inside the settle window, so the first end is not the win
+        w.Arm(10);
+        CHECK(!w.Step(11, 4, false, 1000) && !w.Step(11, 5, true, 2000) && !w.Step(11, 5, true, 9000));
+        CHECK(!w.Step(12, 5, false, 10000) && w.Step(12, 5, false, 10000 + kWinSettleMs));
+        // Training's roster still pending: held, the settle starts again when it lets go
+        w.Arm(0);
+        CHECK(!w.Step(1, 1, false, 100) && !w.Step(1, 1, false, 100 + kWinSettleMs, kWinSettleMs, true));
+        CHECK(!w.Step(1, 1, false, 200 + kWinSettleMs) && w.Step(1, 1, false, 100 + 2 * kWinSettleMs));
+        w.Arm(3); w.Disarm();
+        CHECK(!w.Step(9, 9, false, 1 << 30));
+    }
+    // ---- death observer ----
+    {
+        DeathEdge d;
+        CHECK(!d.Step(true, false));               // first sample dead (a load into a dead state): no edge
+        CHECK(!d.Step(true, true) && d.Step(true, false) && !d.Step(true, false));
+        CHECK(!d.Step(false, true) && !d.Step(true, true) && !d.Step(false, false) && d.Step(true, false));  // unknown never counts
+        d.Reset();
+        CHECK(!d.Step(true, false));
+    }
+    // ---- time text ----
+    {
+        char b[24];
+        CHECK(!strcmp(TimeText(0, b, sizeof b), "0:00.0") && !strcmp(TimeText(61234, b, sizeof b), "1:01.2") && !strcmp(TimeText(3725000, b, sizeof b), "1:02:05"));
+    }
+    // ---- Rush modifiers: source contract (run from mod/Nioh3BossRematch, as build.bat does) ----
+    // The rush page shows the Boss Matches page's own pre-pick rows (AddBossFightItems, the same item ids), so the same row text,
+    // handlers and saved values apply to every rush fight. No copy of their logic, no death setting left.
+    {
+        auto slurp = [](const char* path) { std::ifstream f(path, std::ios::binary); std::stringstream ss; ss << f.rdbuf(); return ss.str(); };
+        auto count = [](const std::string& s, const std::string& w) { int k = 0; for (size_t at = s.find(w); at != std::string::npos; at = s.find(w, at + 1)) ++k; return k; };
+        const std::string menu = slurp("../boss_rematch/menu/boss_rush_menu.h"), rem = slurp("../boss_rematch/rematch.cpp");
+        CHECK(!menu.empty() && !rem.empty());
+        CHECK(count(menu, "AddBossFightItems(add);") == 2);  // idle page and running page
+        const size_t pg = rem.find("static void ItemsPageRematch(ItemAdd& add) {");
+        CHECK(pg != std::string::npos && rem.find("AddBossFightItems(add);", pg) < rem.find("add.BossList()", pg));  // Boss Matches: the same rows, before the boss list
+        CHECK(menu.find("bool IsRushItem(int item) { return item >= kItRushStart && item < kItRushMod + brush::kModCount; }") != std::string::npos);  // rush handlers never take a modifier row
+        for (const char* w : {"DeathCfgToggle", "LvSyncToggle", "NoFinToggle", "TuneStep", "Nioh3Training_SetDeathCfg", "Nioh3Training_SetNoFinisher", "Nioh3Training_SetTuning"})
+            CHECK(menu.find(w) == std::string::npos);  // no second copy of their logic
+        CHECK(menu.find("kItRushDeath") == std::string::npos && menu.find("onDeath") == std::string::npos);
+        // the modifier ids are outside the rush item range (fight rules are negative, Practice stats 0xD0000+)
+        CHECK(rem.find("constexpr int kItDeathCut = -20") != std::string::npos);
+    }
+    // ---- difficulty presets / custom values / the per-boss config ----
+    {
+        const Mods d = DiffMods(kDiffDefault), v = DiffMods(kDiffVeteran), m = DiffMods(kDiffDemon), n = DiffMods(kDiffNightmare);
+        CHECK(ModsStock(d) && !ModsStock(v) && !ModsStock(m) && !ModsStock(n));
+        CHECK(!BuildRushCfg(d, 0, 1).on && !BuildRushCfg(d, 7, 1).on);  // Default = stock: nothing is sent
+        CHECK(v.v[kMChance] == 15 && m.v[kMChance] == 30 && n.v[kMChance] == 45);
+        CHECK(v.v[kMEnrage] == 0 && m.v[kMEnrage] == 15 && n.v[kMEnrage] == 15);
+        CHECK(v.v[kMHpPct] == 105 && v.v[kMDmgPct] == 120 && m.v[kMHpPct] == 110 && m.v[kMDmgPct] == 140 && n.v[kMHpPct] == 120 && n.v[kMDmgPct] == 160);
+        CHECK(v.v[kMOdW] == 0 && m.v[kMOdW] > 0 && n.v[kMOdSec] == 8 && n.v[kMOdPct] == 135);
+        CHECK(m.v[kMMomDmg] == 2 && n.v[kMMomDmg] == 3 && n.v[kMMomSpd] == 1 && v.v[kMRecovery] == 85 && m.v[kMRecovery] == 70 && n.v[kMRecovery] == 50);
+        for (int dd = 0; dd < kDiffCount; ++dd) { const Mods x = DiffMods(dd); for (int f = 0; f < kModCount; ++f) CHECK(x.v[f] == ClampMod(f, x.v[f])); }
+        // momentum: boss k gets k steps
+        const N3RushCfg c0 = BuildRushCfg(n, 0, 9), c4 = BuildRushCfg(n, 4, 9);
+        CHECK(c0.on && c0.size == (int)sizeof(N3RushCfg) && c0.version == N3RUSH_VERSION && c0.dmgPct == 160 && c4.dmgPct == 172 && c0.basePct == 100 && c4.basePct == 104);
+        CHECK(c0.chancePct == 45 && c0.enrageHpPct == 40 && c0.enrageAddPct == 15 && c0.hpPct == 120 && c0.recoveryPct == 50 && c0.odMaxMs == 8000 && c0.tempoSlowPct == 70 && c0.tempoFastPct == 140);
+        CHECK(BuildRushCfg(n, 200, 9).basePct == 150 && BuildRushCfg(n, 200, 9).dmgPct == 300);  // clamps hold for a long run
+        Mods only = d; only.v[kMMomSpd] = 2;
+        CHECK(!BuildRushCfg(only, 0, 1).on || BuildRushCfg(only, 0, 1).basePct == 100);
+        CHECK(BuildRushCfg(only, 3, 1).on && BuildRushCfg(only, 3, 1).basePct == 106);
+        // clamp / parse
+        Mods wild = d; wild.v[kMFastPct] = 400; wild.v[kMSlowPct] = 10; wild.v[kMHpPct] = 900; wild.v[kMChance] = -5;
+        wild = ClampMods(wild);
+        CHECK(wild.v[kMFastPct] == 150 && wild.v[kMSlowPct] == 50 && wild.v[kMHpPct] == 150 && wild.v[kMChance] == 0);
+        CHECK(ModsText(ModsParse(ModsText(n), d)) == ModsText(n));
+        const Mods p = ModsParse("40,x,,999", d);
+        CHECK(p.v[kMChance] == 40 && p.v[kMEnrage] == d.v[kMEnrage] && p.v[kMFastPct] == 150);
+        // state file: a preset always loads its own values; Custom keeps the saved ones; stock default
+        Settings s0;
+        CHECK(s0.difficulty == kDiffDefault && ModsStock(s0.mods));
+        Settings sv;
+        CHECK(LoadText("difficulty=demon\nmods=1,2,3\n", sv) && sv.difficulty == kDiffDemon && ModsText(sv.mods) == ModsText(m));
+        Settings sc; Mods cm = m; cm.v[kMChance] = 55;
+        sc.difficulty = kDiffCustom; sc.mods = cm;
+        Settings back;
+        CHECK(LoadText(SaveText(sc), back) && back.difficulty == kDiffCustom && back.mods.v[kMChance] == 55 && ModsText(back.mods) == ModsText(cm));
+        Settings junk;
+        CHECK(LoadText("difficulty=impossible\n", junk) == false && junk.difficulty == kDiffDefault);
+        CHECK(!strcmp(DiffName(kDiffNightmare), "Nightmare") && !strcmp(DiffKey(kDiffCustom), "custom"));
+        Run rr; CHECK(rr.diff == "Default");
+        // arena: every boss in the one picked arena (no per-boss arena mode); old arena= values map to the picker
+        Settings sa; CHECK(sa.arenaBoss.empty());                                   // default: the first boss's arena
+        sa.arenaBoss = "R1CBC"; Settings sb;
+        CHECK(LoadText(SaveText(sa), sb) && sb.arenaBoss == "R1CBC" && SaveText(sa).find("\narena=") == std::string::npos);
+        for (const char* old : {"arena=own\n", "arena=here\n", "arena=first\n", "arena=one\n", "arena=moon\n"}) {
+            Settings so; CHECK(LoadText(old, so) && so.arenaBoss.empty());           // v2 modes: the picker's default (first boss's arena)
+        }
+        Settings sk; CHECK(LoadText("arena=own\narena_boss=R7B35\n", sk) && sk.arenaBoss == "R7B35");  // a v2 pick is kept
+        Settings sx; CHECK(LoadText("arena_boss=bad id\n", sx) == false && sx.arenaBoss.empty());
+        // the step per boss: NextArenaStep(fails, summonOk, bossIsArena, inArena, canTravel); never another arena
+        CHECK(kArenaTries == 2);
+        CHECK(NextArenaStep(0, true, false, false, true) == kStepTravel);    // not there yet: the trip first
+        CHECK(NextArenaStep(0, true, false, true, true) == kStepSummon);     // verified in the arena: summon
+        CHECK(NextArenaStep(1, true, false, false, true) == kStepTravel);    // one failed trip / mismatch: the retry
+        CHECK(NextArenaStep(2, true, false, false, true) == kStepFail);      // still failing: the run ends
+        CHECK(NextArenaStep(2, true, false, true, true) == kStepFail);
+        CHECK(NextArenaStep(0, true, false, false, false) == kStepFail);     // no way to reach the arena: ends (no own-arena fallback)
+        CHECK(NextArenaStep(0, true, true, false, false) == kStepFight);     // the arena's own boss: its Fight now lands there
+        CHECK(NextArenaStep(0, true, true, true, true) == kStepSummon);      // ... or summoned when already there
+        CHECK(NextArenaStep(0, false, false, true, true) == kStepBlocked);   // Training cannot summon it now: one failed attempt
+        CHECK(NextArenaStep(1, false, false, true, true) == kStepBlocked && NextArenaStep(2, false, false, true, true) == kStepFail);
+        CHECK(SummonFailText("Yamahime", "Takeda Shingen", "the trip was refused") == "Couldn't summon Yamahime in Takeda Shingen's arena (the trip was refused)");
+        CHECK(SummonFailText("A", "B", nullptr) == "Couldn't summon A in B's arena");
+        // the location check: mission first, then trigger box / arena point / boss placement
+        {
+            rcore::Row ar; ar.missionId = 0x1234; ar.arenaOk = true; ar.arena[0] = 1000; ar.arena[1] = 0; ar.arena[2] = 1000;
+            const float in[3] = {3000, 100, 1000}, far[3] = {9000, 0, 1000}, high[3] = {1000, 2000, 1000};
+            CHECK(InRunArena(ar, true, 0x1234, true, in) && !InRunArena(ar, true, 0x1235, true, in) && !InRunArena(ar, false, 0x1234, true, in));
+            CHECK(!InRunArena(ar, true, 0x1234, false, in) && !InRunArena(ar, true, 0x1234, true, far) && !InRunArena(ar, true, 0x1234, true, high));
+            ar.bossOk = true; ar.boss[0] = 9000; ar.boss[1] = 0; ar.boss[2] = 1000;
+            CHECK(InRunArena(ar, true, 0x1234, true, far));  // near the boss placement
+            rcore::Row none; const float z[3] = {0, 0, 0};
+            CHECK(!InRunArena(none, true, 0, true, z));  // no mission id: never
+        }
+        // the trip: arrival needs kArrivedMs in the arena; a refusal / ending elsewhere / the timeout ends it without a summon
+        {
+            Trip t; CHECK(t.Step(false, true, false, 10) == kTripWait);  // not started
+            t.Start(1000);
+            CHECK(t.Step(false, true, false, 1100) == kTripWait && t.Step(false, true, false, 1100 + kArrivedMs) == kTripArrived && !t.on);
+            t.Start(1000);
+            CHECK(t.Step(false, true, false, 1100) == kTripWait && t.Step(false, false, false, 1200) == kTripWait && t.Step(false, true, false, 1300) == kTripWait
+                  && t.Step(false, true, false, 1300 + kArrivedMs - 1) == kTripWait);  // left the arena: the count restarts
+            t.Start(1000); CHECK(t.Step(true, true, false, 1001) == kTripRefused);
+            t.Start(1000); CHECK(t.Step(false, false, true, 2000) == kTripWait && t.Step(false, false, true, 2000 + kMismatchMs) == kTripMismatch);
+            t.Start(1000); CHECK(t.Step(false, false, false, 1000 + kTripTimeoutMs) == kTripTimeout);
+            CHECK(!strcmp(TripText(kTripMismatch), "the trip ended outside that arena"));
+        }
+    }
+    // ---- Rush modifiers: driver contract (the run's end always turns them off) ----
+    {
+        auto slurp = [](const char* path) { std::ifstream f(path, std::ios::binary); std::stringstream ss; ss << f.rdbuf(); return ss.str(); };
+        const std::string drv = slurp("../boss_rematch/bossrush/bossrush_driver.h");
+        const size_t end = drv.find("void RushEnd(brush::Outcome o, const char* why) {");
+        CHECK(end != std::string::npos && drv.find("RushModsSend(false, now);", end) < drv.find("\n}", end));
+        CHECK(drv.find("if (!r.Active()) { g_rushWatch.store(false); g_rushArenaRow.store(-1); RushModsSend(false, now);") != std::string::npos);
+        const std::string tr = slurp("../training/rush_speed_game.h"), pst = slurp("../practice/practice_stats_game.h");
+        CHECK(tr.find("const int on = lease && c.on && now - (ULONGLONG)lease < N3RUSH_LEASE_MS;") != std::string::npos);  // a lapsed lease = stock
+        CHECK(pst.find("RushTick(0); return; }  // loading") != std::string::npos);  // loading = stock
+        CHECK(tr.find("static int RushBossSpeedPct(void) { return g_rush_live ? N3RushClampSpeed((int)g_rush_pct) : 0; }") != std::string::npos);  // the hook clamps again
+        CHECK(pst.find("const int rush = RushBossSpeedPct();") != std::string::npos);
+        // the run's arena: Training's own summon as a Boss Match, only with the player verified there (also on the game thread right
+        // before the summon); the trip is the menu's 'Train in this arena' (g_arenaOnlyRow + Fight now); a failure is retried once, then
+        // the run ends with "Couldn't summon <boss> in <arena>" - never another arena
+        const std::string game = slurp("../boss_rematch/bossrush/bossrush_game.h"), rem = slurp("../boss_rematch/rematch.cpp");
+        const std::string menu = slurp("../boss_rematch/menu/boss_rush_menu.h");
+        CHECK(game.find("TrainingExport(\"Nioh3Training_Summon\")") != std::string::npos && game.find("SetPracticeNext(0);") < game.find("const int rc = sum(m);"));
+        CHECK(game.find("if (!RushInArenaNow(ar, s)) { Refuse(") != std::string::npos && game.find("if (!RushInArenaNow(ar, s))") < game.find("const int rc = sum(m);"));
+        CHECK(rem.find("else if (kind == kReqHere) ExecHere(row, s);") != std::string::npos);
+        CHECK(rem.find("kind == kReqField || kind == kReqHere;") != std::string::npos);  // DLC lock applies to it too
+        CHECK(drv.find("g_arenaOnlyRow.store(ar);  // the menu's 'Train in this arena' trip") < drv.find("Post(kReqFight, ar,"));
+        CHECK(drv.find("brush::NextArenaStep(g_rushArenaFails, !sumWhy, row == ar, g_rushInArena.load() == 1, !tripWhy)") != std::string::npos);
+        CHECK(drv.find("RushEnd(brush::kFailed, msg.c_str());") != std::string::npos && drv.find("brush::SummonFailText(boss, RushArenaName(), g_rushArenaWhy)") != std::string::npos);
+        CHECK(drv.find("if (RushArenaFail(r, now, why, 2000))") != std::string::npos);    // a refused summon: the retry path
+        CHECK(drv.find("RushArenaFail(r, now, brush::TripText(t), 0);") != std::string::npos);  // a failed trip / mismatch: the retry path
+        CHECK(drv.find("own arena") == std::string::npos && drv.find("g_rushOwnOnly") == std::string::npos && game.find("where you stand") == std::string::npos);
+        CHECK(menu.find("kItRushArena)") == std::string::npos && menu.find("add(kItRushArenaBoss);") != std::string::npos);  // only the picker
+    }
+    std::printf("boss rush: %d checks, %d failed\n", checks, fails);
+    return fails ? 1 : 0;
+}
