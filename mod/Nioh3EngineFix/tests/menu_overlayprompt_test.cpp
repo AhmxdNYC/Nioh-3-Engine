@@ -88,7 +88,7 @@ int main() {
         CHECK(sc > 0);
         CHECK(HasPrefix("Mod menu: "));  // the reminder it points at
         CHECK(Has(overlayprompt::kLine1) && Has(overlayprompt::kLine2) && Has("Keep") && Has("Hide"));
-        CHECK(Has(overlayprompt::kWhere) && Has("F11 or View+Down toggles them anytime."));
+        CHECK(Has(overlayprompt::kWhere) && Has("Show/hide this note: F11 (keyboard) | hold View + D-pad Down (controller)") && HasPrefix("Open the mod menu: "));
         CHECK(Has("Choose") && Has("Select") && Has("A") && Has("B"));  // pad prompts
         CHECK(!osd::drawnRects.empty() && osd::drawnRects[0].w == 1920 && osd::drawnRects[0].h == 1080);  // dim backdrop first
         CHECK(g_cornerW > 0 && g_cornerX + g_cornerW <= 1920 && g_cornerY < 100);  // top-right note rect recorded
@@ -96,6 +96,21 @@ int main() {
         g_modality = MOD_KEY;
         DrawP(1280, 720);
         CHECK(Has("Enter") && Has("Esc") && Has("Arrows") && !Has("A") && Has(overlayprompt::kWhere));
+        {   // both devices listed whatever the device in use, from the configured keys; everything fits a 1280x720 screen
+            const Cfg keep = g_cfg;
+            g_cfg.vk = VK_F10; snprintf(g_cfg.keyName, sizeof g_cfg.keyName, "F10"); g_cfg.escDik = 0x01;
+            g_cfg.holdMask = XINPUT_GAMEPAD_START; snprintf(g_cfg.holdName, sizeof g_cfg.holdName, "Start"); g_cfg.gesture = 1;
+            DrawP(1280, 720);
+            CHECK(Has("Open the mod menu: F10 or Esc x3 (keyboard) | Start x3 (controller)"));
+            CHECK(Has("Show/hide this note: F11 (keyboard) | hold View + D-pad Down (controller)"));
+            for (size_t i = 0; i < osd::drawnTexts.size(); ++i)
+                CHECK(osd::drawnTextX[i] >= 0 && osd::drawnTextX[i] + osd::drawnTexts[i].size() * osd::kGlyphW * osd::drawnTextScale[i] <= 1280.f &&
+                      osd::drawnTextY[i] >= 0 && osd::drawnTextY[i] < 720.f);
+            g_cfg.gesture = 0; g_cfg.holdMs = 1500; g_cfg.escDik = 0;  // hold gesture, no Esc x3
+            DrawP(1280, 720);
+            CHECK(Has("Open the mod menu: F10 (keyboard) | hold Start 1.5s (controller)"));
+            g_cfg = keep;
+        }
         Dump("key720", 1);
         g_modality = MOD_PAD;
     }
@@ -232,7 +247,7 @@ int main() {
         // with only the pad chord (OverlayKey None) the popup names it alone
         Session(ini); g_cfg.ovVk = 0; g_cfg.ovDik = 0;
         CHECK(Show(900000) != 0);
-        DrawP(); CHECK(Has("View+Down toggles them anytime."));
+        DrawP(); CHECK(Has("Show/hide this note: hold View + D-pad Down (controller)"));
         PromptRelease(); g_op.phase = overlayprompt::Phase::Done;
     }
     // ---- in the field (player loaded, in control, not paused): never while the player is pressing buttons; never with no player info
