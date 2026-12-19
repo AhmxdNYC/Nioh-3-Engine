@@ -252,9 +252,16 @@ void Start(const StartupInfo& si) {
     g_info.skippedNames = si.skippedNames ? si.skippedNames : "";
     while (!g_info.skippedNames.empty() && g_info.skippedNames.back() == ' ') g_info.skippedNames.pop_back();
     g_info.base = si.base;
-    // #330: engine readouts on any build whose game addresses all resolve by pattern (always so on the known build)
-    g_info.known = si.knownBuild || (si.base && Grva(kRvaFrameMgrPtr) && Grva(kRvaGfxDevice) && Grva(kRvaRenFps) &&
-                                     Grva(kRvaDynamicFps) && Grva(kRvaFrameGen) && Grva(kRvaUpscaler));
+    // #330 / #anybuild: engine readouts on the known build and on any other DLC2 build whose overlay addresses (osd.cpp and its
+    // osd/*.h parts, rvas.json) are all found by pattern; every read is guarded (Rd)
+    static const char* const kAnyBuildOsd[] = {"osd.cpp", "addresses.h", "helpers.h", "stats.h", nullptr};
+    uint32_t miss = 0;
+    int nMiss = 0;
+    g_info.known = si.base && gamerva::SitesOk(si.knownBuild, kAnyBuildOsd, &miss, &nMiss);
+    if (!si.knownBuild && si.base) {
+        if (g_info.known) OLOG("other game build - engine readouts on (addresses found by pattern)");
+        else OLOG("engine readouts off on this game build - %s", gamerva::SitesWhy(si.knownBuild, miss, nMiss));
+    }
     g_info.vrr = si.vrr;
     g_info.applied = si.applied;
     g_info.skipped = si.skipped;

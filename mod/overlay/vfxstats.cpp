@@ -73,14 +73,21 @@ uint32_t SumEffectVecs(uintptr_t tm, uintptr_t vecBaseOff, uint32_t count) {
 
 void Start(uintptr_t base, bool knownBuild, void (*log)(const char*, ...)) {
     g_base = base;
-    g_known = knownBuild && base != 0;
+    // #anybuild: the known build, or another DLC2 build whose vfxstats.cpp addresses are all found by pattern (reads only,
+    // every one guarded)
+    uint32_t miss = 0;
+    int nMiss = 0;
+    g_known = base != 0 && gamerva::SitesOk(knownBuild, "vfxstats.cpp", &miss, &nMiss);
     g_log = log;
+    if (!g_known && base && !knownBuild && g_log)
+        g_log("VFX: telemetry off on this game build - %s", gamerva::SitesWhy(knownBuild, miss, nMiss));
     if (g_known) {
         const uintptr_t gpuBase = base + Grva(kRvaGpuEff10);
         ep_vfxGpuBase = gpuBase;
         if (g_log) {
-            g_log("VFX: telemetry active (EffectMgr +0x%llX, EffectThrMgr +0x%llX, GpuEff +0x%llX)",
-                  (unsigned long long)Grva(kRvaEffectMgr), (unsigned long long)Grva(kRvaEffectThrMgr),
+            g_log("VFX: telemetry active%s (EffectMgr +0x%llX, EffectThrMgr +0x%llX, GpuEff +0x%llX)",
+                  knownBuild ? "" : " - other game build, addresses found by pattern", (unsigned long long)Grva(kRvaEffectMgr),
+                  (unsigned long long)Grva(kRvaEffectThrMgr),
                   (unsigned long long)Grva(kRvaGpuEff10));
         }
     } else {

@@ -1213,6 +1213,22 @@ static std::string SkippedFeatureList() {
 }
 static bool g_knownBuild = false;  // #330: DepsOk checks fixed RVAs on the known build, patterns elsewhere
 bool DepsOk(const char* group) { return patcher::DepsOk(g_base, group, g_knownBuild, Log); }
+// #anybuild: set once gamerva::Verify ran (the code is decrypted): a game-address lookup on another build is only made after
+// it - a lookup on still-encrypted code would be cached as "not found"
+static volatile LONG s_rvaReady = 0;
+static const char* const kAnyBuildTitlegate[] = {"titlegate.h", "titlegate_core.h", nullptr};  // TITLEGATE's address files
+// #anybuild: a boot-time patches.json site (P12 / WC / AS0) on another DLC2 build, found by its pattern in the executable
+// sections, scanned directly (never through the gamerva cache: the code may still be encrypted). 0 = not there yet (still
+// encrypted: try again), 1 = found (*at = the site), 2 = not unique, -1 = no pattern. The caller still compares the original
+// bytes before writing.
+static int BootSiteFind(const gen::Site* s, uint8_t** at) {
+    Pattern p;
+    if (!s || !s->pattern || !ParsePattern(s->pattern, p)) return -1;
+    uint8_t* f = nullptr;
+    const int n = FindPattern(p, ExecRanges(), &f);
+    if (n == 1) *at = f + s->offset;
+    return n;
+}
 
 // #194914: an address an experimental prep stores for its cave (jump / call / data slot). On a build other than v2.02 Grva() is 0
 // when the rvas.json pattern is missing or not unique, and g_base + 0 is the PE header: the cave would jump into or read it.
@@ -2071,12 +2087,25 @@ DWORD WINAPI Worker(LPVOID) {
         Log("exe variant: TimeDateStamp %08lX / SizeOfImage %zu (%s); known is %08X / %u", nt->FileHeader.TimeDateStamp, g_imageSize,
             nt->OptionalHeader.SizeOfImage == gen::kBuildSizeOfImage ? "same image size, other build stamp (repack/patch)" : "other image size (new game build)",
             (unsigned)gen::kBuildTimestamp, (unsigned)gen::kBuildSizeOfImage);
-        Log("unknown build: each patch is installed only when its own bytes match (fixed addresses found by byte pattern)");
+        Log("other game build: each patch / feature is installed only when its addresses are found by byte pattern and its own "
+            "bytes match%s", gamerva::IsDlc2() ? " (DLC2 layout: 3.00.01 or later)"
+                                               : " - this exe is older than 3.00.01 (not the DLC2 layout): most features stay off");
     }
 
-    // Diagnostic only: never feeds save-file admission; unknown builds never read RVAs.
-    if (known) {
+    // Diagnostic only: never feeds save-file admission. #anybuild: on another DLC2 build its addresses are read only after the
+    // code is decrypted (s_rvaReady) and when all of them were found by pattern.
+    if (known || gamerva::IsDlc2()) {
         if (HANDLE h = CreateThread(nullptr, 0, [](LPVOID) -> DWORD {
+            if (!g_knownBuild) {
+                while (!s_rvaReady) Sleep(100);
+                uint32_t miss = 0;
+                int nMiss = 0;
+                if (!gamerva::SitesOk(false, kAnyBuildTitlegate, &miss, &nMiss)) {
+                    Log("TITLEGATE: off on this game build - %s", gamerva::SitesWhy(false, miss, nMiss));
+                    return 0;
+                }
+                Log("TITLEGATE: other game build - game addresses found by pattern");
+            }
             Log("TITLEGATE v1: 100ms polling, stable >=1000ms; Enabled=0 logOnly=1");
             for (;;) { titlegate::Tick((uintptr_t)g_base, &Log); Sleep(100); }
         }, nullptr, 0, nullptr)) CloseHandle(h);
@@ -2119,18 +2148,33 @@ DWORD WINAPI Worker(LPVOID) {
     // #161490 (M3 behaviour change 3): the parse result was ignored and sentinels[0] dereferenced unchecked
     const patcher::Sentinels sent = patcher::DecryptSentinels(gen::kSites, gen::kNumSites, &Log);
     // P12 (worker-pool penalty lift) must land before the engine sizes its pools, which happens once, soon after
-    // the code is decrypted - so it is written from inside this wait loop the moment its bytes appear (known build
-    // only; an unknown build can't be pattern-scanned in time).
+    // the code is decrypted - so it is written from inside this wait loop the moment its bytes appear. #anybuild: on another
+    // DLC2 build its patches.json pattern is scanned every round until the decrypted site appears (BootSiteFind), then the
+    // same original-byte check runs.
+    const bool bootAny = known || gamerva::IsDlc2();
     const gen::Site* p12 = nullptr;
     for (int i = 0; i < gen::kNumSites; ++i)
         if (!strcmp(gen::kSites[i].id, "P12")) p12 = &gen::kSites[i];
-    bool p12Pending = cfg.p12 && known && p12;
-    if (cfg.p12 && !known) {
-        Log("P12: skipped on an unknown build (it has to be written before the pools are sized)");
+    bool p12Pending = cfg.p12 && bootAny && p12;
+    uint8_t* p12At = known && p12 ? g_base + p12->rva : nullptr;
+    if (cfg.p12 && !bootAny) {
+        Log("P12: skipped on this game build (exe older than 3.00.01: not the DLC2 layout)");
         PSkip_UnknownBuild("EngineFix", "P12", "P12");  // #169438
     }
     auto tryP12 = [&]() {
-        uint8_t* a = g_base + p12->rva;
+        if (!p12At) {
+            const int n = BootSiteFind(p12, &p12At);
+            if (n == 0) return;  // still encrypted
+            if (n != 1) {
+                p12At = nullptr;
+                p12Pending = false;
+                Log("P12: site pattern %s on this game build - skipped", n < 0 ? "unreadable" : "not unique");
+                PSkip_Off("EngineFix", "P12", "P12");
+                return;
+            }
+            Log("P12: other game build - site found by pattern at RVA %X", (unsigned)(p12At - g_base));
+        }
+        uint8_t* a = p12At;
         if (memcmp(a, p12->orig, p12->len) != 0) return;
         DWORD old, t;
         if (!VirtualProtect(a, p12->len, PAGE_EXECUTE_READWRITE, &old)) { Log("P12: VirtualProtect failed (%lu)", GetLastError()); p12Pending = false; return; }
@@ -2149,15 +2193,36 @@ DWORD WINAPI Worker(LPVOID) {
         if (!strcmp(gen::kSites[i].id, "WCb")) wcb = &gen::kSites[i];
     }
     const DWORD logical = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
-    bool wcPending = cfg.workerCap > 0 && known && wca && wcb;
+    bool wcPending = cfg.workerCap > 0 && bootAny && wca && wcb;
     bool wcApplied = false;
+    uint8_t* wcAt[2] = {known && wca ? g_base + wca->rva : nullptr, known && wcb ? g_base + wcb->rva : nullptr};
+    if (cfg.workerCap > 0 && !bootAny) {
+        Log("WC: skipped on this game build (exe older than 3.00.01: not the DLC2 layout)");
+        PSkip_UnknownBuild("EngineFix", "WC", "WorkerCap");
+    }
     if (wcPending && (cfg.workerCap < 6 || cfg.workerCap > 31)) { Log("WC: WorkerCap must be 6..31 - skipped"); wcPending = false; }
     if (cfg.kidstsCapCpus < 0) Log("KC: KidstsCap - process affinity unreadable, skipped (no WorkerCap)");
     else if (cfg.kidstsCapCpus) Log("KC: KidstsCap sees %d CPUs (of %lu logical) -> WorkerCap %d", cfg.kidstsCapCpus, logical, cfg.workerCap);
     if (wcPending && logical <= (DWORD)cfg.workerCap) { Log("WC: %lu logical CPUs <= WorkerCap %d - nothing to cap", logical, cfg.workerCap); wcPending = false; }
     auto tryWC = [&]() {
-        uint8_t* a = g_base + wca->rva;
-        uint8_t* b = g_base + wcb->rva;
+        if (!wcAt[0] || !wcAt[1]) {  // #anybuild: another DLC2 build - both found by pattern, the same distance apart as on v2.02
+            uint8_t *fa = nullptr, *fb = nullptr;
+            const int na = BootSiteFind(wca, &fa);
+            if (na == 0) return;  // still encrypted
+            const int nb = BootSiteFind(wcb, &fb);
+            if (nb == 0) return;
+            if (na != 1 || nb != 1 || fb - fa != (ptrdiff_t)wcb->rva - (ptrdiff_t)wca->rva) {
+                wcPending = false;
+                Log("WC: sites %s on this game build - skipped", na != 1 || nb != 1 ? "not unique" : "not the v2.02 distance apart");
+                PSkip_Off("EngineFix", "WC", "WorkerCap");
+                return;
+            }
+            wcAt[0] = fa;
+            wcAt[1] = fb;
+            Log("WC: other game build - sites found by pattern at RVA %X / %X", (unsigned)(fa - g_base), (unsigned)(fb - g_base));
+        }
+        uint8_t* a = wcAt[0];
+        uint8_t* b = wcAt[1];
         if (memcmp(a, wca->orig, wca->len) != 0 || memcmp(b, wcb->orig, wcb->len) != 0) return;
         DWORD old, t;
         if (!VirtualProtect(a, 0x10, PAGE_EXECUTE_READWRITE, &old)) { Log("WC: VirtualProtect failed (%lu)", GetLastError()); wcPending = false; return; }
@@ -2177,10 +2242,14 @@ DWORD WINAPI Worker(LPVOID) {
     const gen::Site* as0s = nullptr;
     for (int i = 0; i < gen::kNumSites; ++i)
         if (!strcmp(gen::kSites[i].id, "AS0")) as0s = &gen::kSites[i];
-    s_asyncKnown = known;
-    bool as0Pending = cfg.as0 && known && as0s;
-    if (cfg.as0 && !known) {
-        Log("AS0: skipped on an unknown build (it has to be written before the renderer initialises)");
+    s_asyncKnown = known;  // #anybuild: another build after gamerva::Verify (when the slot table is found)
+    bool as0Pending = cfg.as0 && bootAny && as0s;
+    // #anybuild: on another DLC2 build AS0 is found by pattern and written right after gamerva::Verify (its renderer-init check
+    // reads the slot table, a found-by-pattern address that must not be looked up while the code is still encrypted); if the
+    // renderer initialised first, the check below refuses it
+    uint8_t* as0At = known && as0s ? g_base + as0s->rva : nullptr;
+    if (cfg.as0 && !bootAny) {
+        Log("AS0: skipped on this game build (exe older than 3.00.01: not the DLC2 layout)");
         PSkip_UnknownBuild("EngineFix", "AS0", "AS0");  // #169438
     }
     // 1.7.44 AS (asyncslots.cpp): engine async slots added before the renderer init (slot 0 = the AS0 byte + 11 / 12 table bytes)
@@ -2192,9 +2261,15 @@ DWORD WINAPI Worker(LPVOID) {
         Log("AS0: superseded by AS (AS_Slots has slot 0)");
     }
     auto tryAS0 = [&]() {
-        uint8_t* a = g_base + as0s->rva;
-        if (memcmp(a, as0s->orig, as0s->len) != 0) return;  // still encrypted / not unpacked yet
-        if (*reinterpret_cast<volatile uint32_t*>(g_base + Grva(0x45C0460) + 12 * 1 + 8) != 0) {
+        uint8_t* a = as0At;
+        if (!a || memcmp(a, as0s->orig, as0s->len) != 0) return;  // still encrypted / not unpacked yet
+        const uint32_t live = Grva(0x45C0460);
+        if (!live) {
+            Log("AS0: async slot table not found on this game build - skipped");
+            PSkip_Off("EngineFix", "AS0", "AS0");
+            as0Pending = false; return;
+        }
+        if (*reinterpret_cast<volatile uint32_t*>(g_base + live + 12 * 1 + 8) != 0) {
             Log("AS0: renderer already initialised (async slot table is live) - NOT applied");
             as0Pending = false; return;
         }
@@ -2218,9 +2293,16 @@ DWORD WINAPI Worker(LPVOID) {
     const int rfCap = wcPending ? cfg.workerCap : 0;  // the cap WC is expected to apply; bootio::WcSettled corrects it
     auto tryRF = [&]() { rfPending = bootio::BootTry(io, rfBoot, rfCap, logical); };
     // PTS (crash #86): the Present thread must not start before its wake event exists (ptstart.h); boot-time, before the renderer
-    bool ptsPending = known && ptstart::BootWanted(SelfPathWithExt(L".ini").c_str());
+    // #anybuild: another DLC2 build - ptstart finds the thread entry by its 39-byte context (scanned until decrypted)
+    bool ptsPending = bootAny && ptstart::BootWanted(SelfPathWithExt(L".ini").c_str());
+    if (!bootAny && ptstart::BootWanted(SelfPathWithExt(L".ini").c_str())) {
+        Log("PTS: skipped on this game build (exe older than 3.00.01: not the DLC2 layout)");
+        PSkip_UnknownBuild("EngineFix", "PTS", "PTS");
+    }
     auto tryPTS = [&]() { ptsPending = ptstart::BootTry(reinterpret_cast<uintptr_t>(g_base), &Log); };
-    bool vsPending = known;  // 1.7.48 VS: D3D12CreateDevice IAT hook before the device exists ([Profiler] MemStats = 2)
+    // 1.7.48 VS: D3D12CreateDevice IAT hook before the device exists ([Profiler] MemStats = 2). #anybuild: any DLC2 build - the
+    // IAT slot is found by import name (no code bytes); the engine reads wait for memstats::Start (after decryption)
+    bool vsPending = bootAny;
     const std::wstring vsIni = SelfPathWithExt(L".ini");
     bool poPending = poolopt::BootInit(reinterpret_cast<uintptr_t>(g_base), vsIni.c_str(), known, &Log);
     if (GetPrivateProfileIntW(L"Tuning", L"GpuUpAutoCapV", 0, vsIni.c_str()) < 1) {
@@ -2241,7 +2323,7 @@ DWORD WINAPI Worker(LPVOID) {
         if (vsPending) vsPending = !memstats::BootIat(reinterpret_cast<uintptr_t>(g_base), vsIni.c_str(), &Log);
         if (p12Pending) tryP12();
         if (wcPending) tryWC();
-        if (as0Pending) tryAS0();
+        if (as0Pending && known) tryAS0();
         if (asPending) asPending = asyncslots::BootTry(reinterpret_cast<uintptr_t>(g_base), asBoot, &Log);
         if (rfPending) tryRF();
         if (ptsPending) tryPTS();
@@ -2256,7 +2338,9 @@ DWORD WINAPI Worker(LPVOID) {
         }
         if (ready || GetTickCount() - t0 > (DWORD)cfg.decryptWaitSec * 1000) break;
         const bool earlyBoot = (GetTickCount() - t0) < 2000;
-        Sleep((earlyBoot && (p12Pending || wcPending || as0Pending || asPending || rfPending || ptsPending || poPending)) ? 0 : known ? 20 : 250);
+        // #anybuild: another build polls P12 / WC / PTS every 20 ms too (they must land before the pools / renderer start)
+        Sleep((earlyBoot && (p12Pending || wcPending || (as0Pending && known) || asPending || rfPending || ptsPending || poPending)) ? 0
+              : (known || p12Pending || wcPending || ptsPending) ? 20 : 250);
     }
     if (vsPending) vsPending = !memstats::BootIat(reinterpret_cast<uintptr_t>(g_base), vsIni.c_str(), &Log);
     if (wcPending) tryWC();  // before TSY's last attempt: WC's outcome is final after this
@@ -2266,22 +2350,36 @@ DWORD WINAPI Worker(LPVOID) {
     if (rfPending) bootio::BootGiveUp(io, rfBoot);
     bootio::WcSettled(io, wcApplied ? cfg.workerCap : 0);  // #161490: TSY's weight for the cap really in force
     if (p12Pending) tryP12();
-    if (as0Pending) tryAS0();
-    if (as0Pending) { Log("AS0: site not in its original state after decryption - skipped"); PSkip_Off("EngineFix", "AS0", "AS0"); }  // #163749
+    if (as0Pending && known) tryAS0();
+    if (as0Pending && known) { Log("AS0: site not in its original state after decryption - skipped"); PSkip_Off("EngineFix", "AS0", "AS0"); }  // #163749
     if (asPending) asPending = asyncslots::BootTry(reinterpret_cast<uintptr_t>(g_base), asBoot, &Log);
     if (asPending) {
         Log("AS: gate / AsyncSlotGetCtx / slot table not in the v2.02 state after decryption - boot slots skipped");
         PSkip_Off("EngineFix", "AS boot slots", "AS");  // #163749
     }
     if (asBoot.gateWritten) s_as0Applied = true;
-    if (wcPending) { Log("WC: sites not in their original state after decryption - skipped"); PSkip_Off("EngineFix", "WC", "WorkerCap"); }  // #163749
-    if (p12Pending) { Log("P12: site not in its original state after decryption - skipped"); PSkip_Off("EngineFix", "P12", "P12"); }  // #163749
+    if (wcPending) { Log("WC: sites not found / not in their original state after decryption - skipped"); PSkip_Off("EngineFix", "WC", "WorkerCap"); }  // #163749
+    if (p12Pending) { Log("P12: site not found / not in its original state after decryption - skipped"); PSkip_Off("EngineFix", "P12", "P12"); }  // #163749
     if (ptsPending) tryPTS();
-    if (ptsPending) { Log("PTS: present thread entry not in its original state after decryption - skipped"); PSkip_Off("EngineFix", "PTS", "PTS"); }  // #163749
+    if (ptsPending) { Log("PTS: present thread entry not found / not in its original state after decryption - skipped"); PSkip_Off("EngineFix", "PTS", "PTS"); }  // #163749
     if (ready) Sleep(200);  // let the unpacker finish whatever it does after the last byte
     Log(ready ? "code is decrypted (%lu ms after start)" : "code did not reach the expected state within %lu ms - scanning anyway, each site is still verified",
         GetTickCount() - t0);
     gamerva::Verify();  // log: every rvas.json entry at its v2.02 place (known build) / resolved by pattern (other build)
+    InterlockedExchange(&s_rvaReady, 1);  // #anybuild: game-address lookups are safe from here on (TITLEGATE waits for it)
+    if (!known) s_asyncKnown = Grva(0x45C0460) != 0;  // the stats thread's async slot-table line
+    if (as0Pending && !known) {  // #anybuild: AS0 on another DLC2 build (see tryAS0)
+        const int n = BootSiteFind(as0s, &as0At);
+        if (n == 1) {
+            Log("AS0: other game build - site found by pattern at RVA %X", (unsigned)(as0At - g_base));
+            tryAS0();
+        }
+        if (as0Pending) {
+            Log("AS0: site %s on this game build - skipped", n == 1 ? "not in its original state" : n == 0 ? "not found" : "not unique");
+            PSkip_Off("EngineFix", "AS0", "AS0");
+            as0Pending = false;
+        }
+    }
 
     // ---- resolve every site of the enabled groups
     std::vector<Range> ranges = ExecRanges();
@@ -2702,7 +2800,7 @@ DWORD WINAPI Worker(LPVOID) {
     LARGE_INTEGER qf;
     QueryPerformanceFrequency(&qf);
     // W6 first (the main thread's present wait - the biggest Ally lever)
-    if (cfg.w6 && known) {
+    if (cfg.w6) {  // #anybuild: any build - W6 / W6W sites by pattern + original bytes, deps by their own patterns (DepsOk)
         HMODULE kb = GetModuleHandleW(L"kernelbase.dll");
         if (!kb) kb = LoadLibraryW(L"api-ms-win-core-synch-l1-2-0.dll");
         auto wait = kb ? reinterpret_cast<WaitOnAddress_t>(GetProcAddress(kb, "WaitOnAddress")) : nullptr;
@@ -2772,7 +2870,7 @@ DWORD WINAPI Worker(LPVOID) {
     if (cfg.m2s && cfg.m2) Log("M2S: skipped because full M2 is requested; no extra seed site installed");
     if (cfg.m2s && !cfg.m2) {
         std::vector<Item*> seed{findItem("M2e"), findItem("M2S0")};
-        bool ok = known && seed[0] && seed[1] && allFound(seed) && DepsOk("M2S");
+        bool ok = seed[0] && seed[1] && allFound(seed) && DepsOk("M2S");  // #anybuild: sites + deps by pattern on another build
         if (run("M2S", seed, ok))
             Log("M2S: ON (2 completion seed loads; retained locked CAS barriers; startup-only)");
     }
@@ -3024,7 +3122,17 @@ DWORD WINAPI Worker(LPVOID) {
         });
         Log("OPF: %s (6 KIDS object-loop software prefetch caves: 204584/2040A0/1A7B38/1A7BF0->3AF00/13233B0/1A7408)", ok ? "ON" : "NOT installed");
     }
-    if (known) dxb::Apply(reinterpret_cast<uint8_t*>(g_base), 0);
+    {  // #anybuild: DXB on the known build and on another DLC2 build whose dxb_pack.cpp addresses are all found by pattern (every
+       // hook site is still signature-checked by dxb_pack before it is written)
+        uint32_t miss = 0;
+        int nMiss = 0;
+        if (gamerva::SitesOk(known, "dxb_pack.cpp", &miss, &nMiss)) {
+            if (!known) Log("DXB: other game build - game addresses found by pattern");
+            dxb::Apply(reinterpret_cast<uint8_t*>(g_base), 0);
+        } else {
+            Log("DXB: not installed on this game build - %s", gamerva::SitesWhy(known, miss, nMiss));
+        }
+    }
     // SPR (notes\stutter.md): count/time runtime graphics-PSO creates and upload-heap fallbacks. Measurement only.
     static bool s_sprDone = false;
     s_sprDone = expOn("SPR", [&]() {
@@ -3079,7 +3187,7 @@ DWORD WINAPI Worker(LPVOID) {
         lat_ik = cfg.ik ? 1u : 0u;
         return true;
     });
-    if (cfg.ts && known && !s_ikDone) Log("TS: needs the IK sites (the K/C stamps) - skipped");
+    if (cfg.ts && !s_ikDone) Log("TS: needs the IK sites (the K/C stamps) - skipped");
     if (s_ikDone)
         s_tsDone = expOn("TS", [&]() {
             Item* b = findItem("TSb");
@@ -3156,7 +3264,7 @@ DWORD WINAPI Worker(LPVOID) {
     if (s_wsDone && wg_installed)
         Log("WG: wake gate on the wake-one sites 48C6B / 48D06 installed (switch %s, MaxPending %ld, window %d us); worker "
             "sleep 1A6BC35 wrapped", g_wgEnable ? "ON" : "off", g_wgMax, cfg.wgWindowUs);
-    if (cfg.wg && known && !s_wsDone) Log("WG: needs the WS sites - not installed");
+    if (cfg.wg && !s_wsDone) Log("WG: needs the WS sites - not installed");
     exDone[menu::kExpWS] = s_wsDone;
     exDone[menu::kExpWG] = s_wsDone && wg_installed;
     exDone[menu::kExpED] = expOn("ED", [&]() {
@@ -3202,7 +3310,7 @@ DWORD WINAPI Worker(LPVOID) {
     // DS: the main loop's 1 ms retry spin sleeps on its own high-resolution timer (needs L1: the timer is proven usable
     // on this system only when L1 is installed - under Proton that means L1OnWine = 1)
     static bool s_dsDone = false;
-    if (cfg.ds && known && l1State != osd::State::On)
+    if (cfg.ds && l1State != osd::State::On)
         Log("DS: needs L1 installed (high-resolution timer; under Proton set L1OnWine = 1) - skipped");
     s_dsDone = expGroup("DS", cfg.ds != 0 && l1State == osd::State::On, [&]() {
         if (!GameAddr(kRvaEngineTimer, g_dsTimerSlot, "DS")) return false;  // DsQpc reads [slot]+18h
@@ -3439,19 +3547,23 @@ DWORD WINAPI Worker(LPVOID) {
     }
     // ---- 1.7.0 GP: verify the engine's marker code (check sites, deps, token table) before gpuprof writes the two flags
     static bool s_gpCodeOk = false;
-    if ((cfg.gpuProf || cfg.gpuMarkers) && known) {
+    if (cfg.gpuProf || cfg.gpuMarkers) {  // #anybuild: any build - check sites + deps by pattern, token table + handlers by Grva
         auto v = collect("GP");
         bool ok = allFound(v) && DepsOk("GP");
-        const uint64_t* tok = reinterpret_cast<const uint64_t*>(g_base + Grva(0x3C02220));  // KtglTokenHandlerTable
-        if (ok && (tok[0xA5] != (uint64_t)(uintptr_t)(g_base + Grva(0x114024)) || tok[0xA6] != (uint64_t)(uintptr_t)(g_base + Grva(0x113FC8)))) {
+        const uint32_t rTok = Grva(0x3C02220), rA5 = Grva(0x114024), rA6 = Grva(0x113FC8);
+        if (ok && (!rTok || !rA5 || !rA6)) {
+            Log("GP: the marker token table / handlers were not found on this game build - GP off");
+            PSkip_Off("EngineFix", "GP", cfg.gpuProf ? "GPUProf" : "GPUProf_Markers");
+            ok = false;
+        }
+        const uint64_t* tok = reinterpret_cast<const uint64_t*>(g_base + rTok);  // KtglTokenHandlerTable
+        if (ok && (tok[0xA5] != (uint64_t)(uintptr_t)(g_base + rA5) || tok[0xA6] != (uint64_t)(uintptr_t)(g_base + rA6))) {
             Log("GP: the marker token handlers (A5/A6) are not the engine's - GP off");
             PSkip_Off("EngineFix", "GP", cfg.gpuProf ? "GPUProf" : "GPUProf_Markers");  // #163749
             ok = false;
         }
         s_gpCodeOk = ok;
         Log("GP: engine marker code %s (%zu check sites, deps, token table)", ok ? "verified" : "NOT as expected - GP off", v.size());
-    } else if (cfg.gpuProf || cfg.gpuMarkers) {
-        Log("GP: not in this update - off");
     }
     // ---- 1.7.40 JT: job-timing / logic-join probe (jt.cpp, jt.asm; notes\gq-jt-probes.md). Measurement only.
     if (expOn("JT", [&]() {

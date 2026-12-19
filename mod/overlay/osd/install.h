@@ -155,7 +155,7 @@ DWORD WINAPI InstallThread(LPVOID) {
     } else {
         while (GetTickCount() - t0 < 120000 && !(GetModuleHandleW(L"d3d12.dll") && GetModuleHandleW(L"dxgi.dll"))) Sleep(250);
         Sleep(10000);
-        OLOG("unknown build: installing the Present hook %lu ms after start (no engine readouts)", GetTickCount() - t0);
+        OLOG("engine readouts off on this game build: installing the Present hook %lu ms after start", GetTickCount() - t0);
         PSkip_UnknownBuild("EngineFix", "overlay engine readouts (frame / CPU-thread numbers)", nullptr);  // #169438
     }
     if (!InstallHooks()) {

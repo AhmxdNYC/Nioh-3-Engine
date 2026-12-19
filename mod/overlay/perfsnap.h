@@ -24,7 +24,7 @@ namespace perfsnap {
 
 struct StartInfo : lever::Base {  // log, iniPath (lever.h)
     uintptr_t base = 0;              // Nioh3.exe image base
-    bool knownBuild = false;         // v2.02: the settings table may be decoded
+    bool knownBuild = false;         // 3.00.02 (another DLC2 build: when perfsnap.cpp's addresses are found by pattern): the settings table may be decoded
     // the mod's existing counters (dllmain); nullptr = not shown
     volatile long* l1 = nullptr;
     volatile long long *w6Ticks = nullptr, *gfTicks = nullptr, *dsTicks = nullptr;  // QPC ticks

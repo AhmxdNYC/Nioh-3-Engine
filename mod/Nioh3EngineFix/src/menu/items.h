@@ -1034,7 +1034,7 @@ const char* NaText(int id) {
     if ((id == kL1 && g_host.l1 == FixState::WineSkipped) || (id == kF1 && g_host.f1 == FixState::WineSkipped))
         return "off on Linux/Proton";
     if (id == kW3Mode && !g_host.wine) return "Windows uses the normal wait";
-    if (id == kFg) return g_host.knownBuild ? "frame generation is changed in the game's Options" : "this game version is not supported";
+    if (id == kFg) return g_host.knownBuild ? "frame generation is changed in the game's Options" : "not read on this game version (3.00.02 only)";
     if (id == kGpu || id == kGR2a || id == kGR2b || id == kGR1) {
         if (!g_host.wine && id != kGpu) return "off on Windows";
         const gpuopt::State s = gpuopt::GetState();
@@ -1047,7 +1047,7 @@ const char* NaText(int id) {
     if (id == kEpPre || IsEp(id) || id == kSharp || id == kPvis) return "extra-performance hook was not found - see the log";
     if (id == kAutoCont) return "tip-page hook was not found - see the log";
     if (id == kHitStop) return "hit-stop patch (P11) not installed: needs VRR - see the log";
-    if (!g_host.knownBuild) return "this game version is not supported";
+    if (!g_host.knownBuild) return "not found on this game version - see the log";
     return "hook was not found - see the log";
 }
 
@@ -1095,7 +1095,7 @@ void ExpValue(int id, char* buf, size_t n, uint32_t& color, uint32_t cGreenC, ui
     }
     const bool changed = g_expIni[e] != x.ini;
     if (x.ini && !x.applied && !changed) {
-        snprintf(buf, n, "%s", g_host.knownBuild ? "failed - see the log" : "not in this update");
+        snprintf(buf, n, "%s", g_host.knownBuild ? "failed - see the log" : "not found on this game version - see the log");
         color = cDimC;
         return;
     }

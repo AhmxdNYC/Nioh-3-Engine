@@ -307,10 +307,13 @@ bool CopyNotice(char* dst,size_t capacity) {
 }
 const char* GameBuildNotice(unsigned long stamp,unsigned long known,bool isKnownBuild) {
     if(isKnownBuild||!stamp||!known||stamp==known) return "";
+    // #anybuild: on a DLC2-layout exe (3.00.01 and later) every fix whose code is found by pattern runs; the note then names
+    // only what still can't (GameBuildNoticeMissing). Older exes: most fixes stay off.
     if(stamp<known) return stamp==0x6B1FC343ul
-        ? "Nioh 3 is out of date (3.00.01): update it in Steam to turn on all fixes"
+        ? "Nioh 3 is out of date (3.00.01): fixes run where this version supports them"
+        : stamp>0x6B1FC343ul ? "Nioh 3 is out of date: fixes run where this version supports them"
         : "Nioh 3 is out of date: update it in Steam to turn on all fixes";
-    return "Nioh 3 is newer than this mod: some fixes wait for a mod update";
+    return "Nioh 3 is newer than this mod: fixes run where this version supports them";
 }
 // #330: once the features started on an other build, only what still can't run is named ("" = all of them run)
 std::string GameBuildNoticeMissing(unsigned long stamp,unsigned long known,bool isKnownBuild,const char* missing) {

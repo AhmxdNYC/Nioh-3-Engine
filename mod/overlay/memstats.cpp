@@ -36,7 +36,10 @@ bool g_on = false;
 int g_level = 0;  // [Profiler] MemStats: 1 = 30 s line, 2 = + 1 s 'stats vs:' line (VS probe, 1.7.48)
 uintptr_t g_base = 0;
 uintptr_t g_imgSize = 0x5000000;
-bool g_known = false;
+// engine readouts (device pointer, VS page pool): the known build, or another DLC2 build whose memstats.cpp addresses were
+// all found by pattern (#anybuild, Start). False until Start on another build: BootIat runs while the code is still encrypted.
+volatile bool g_known = false;
+volatile bool g_iat = false;  // BootIat ran: the D3D12CreateDevice IAT slot may be hooked (found by import name on any build)
 
 void InitImageSize(uintptr_t base) {
     if (!base) return;
@@ -614,7 +617,7 @@ char g_iatMod[64] = "?";
 // Whatever module that is (sl.interposer, a proxy) is what the game calls: it is wrapped as is.
 bool HookCreateDeviceIat() {
     if (g_iatDone) return true;
-    if (!g_known || !g_base) return false;
+    if (!g_iat || !g_base) return false;
     void** slot = reinterpret_cast<void**>(g_base + Grva(kRvaIatCreateDevice));
     void* cur = nullptr;
     __try {
@@ -638,14 +641,14 @@ DWORD WINAPI IatThread(void*) {
     for (int i = 0; i < 60000; ++i) {
         if (HookCreateDeviceIat()) {
             void* dev = nullptr;
-            const bool late = ReadEnginePtr(g_base, &dev);
+            const bool late = g_known && ReadEnginePtr(g_base, &dev);
             MLOG("VS: D3D12CreateDevice IAT hook set (import from %s)%s%s", g_iatMod,
                  late ? " - the engine device already existed, boot heaps may be missed" : "",
                  g_forceSys ? "; VSForceSysUpload = 1" : "");
             return 0;
         }
         void* dev = nullptr;
-        if (ReadEnginePtr(g_base, &dev)) break;
+        if (g_known && ReadEnginePtr(g_base, &dev)) break;  // other build: only once Start found the addresses
         Sleep(1);
     }
     MLOG("VS: D3D12CreateDevice IAT hook not set (import not resolved before the device appeared)");
@@ -758,7 +761,9 @@ bool Start(const StartInfo& info) {
     g_log = info.log;
     g_base = info.base;
     InitImageSize(g_base);
-    g_known = info.knownBuild;
+    uint32_t miss = 0;
+    int nMiss = 0;
+    g_known = gamerva::SitesOk(info.knownBuild, "memstats.cpp", &miss, &nMiss);  // #anybuild
     g_getDev = info.getD3D12Device;
     g_level = info.iniPath ? (int)GetPrivateProfileIntW(L"Profiler", L"MemStats", 0, info.iniPath) : 0;
     g_on = g_level != 0;
@@ -770,6 +775,10 @@ bool Start(const StartInfo& info) {
         (void)devAlready;  // the boot thread (BootIat) owns the IAT hook and logs its outcome
         if (HANDLE t = CreateThread(nullptr, 0, vs::EarlyThread, nullptr, 0, nullptr)) CloseHandle(t);
     }
+    if (g_on && !g_known)
+        MLOG("MEM: engine readouts off on this game build - %s", gamerva::SitesWhy(info.knownBuild, miss, nMiss));
+    else if (g_on && !info.knownBuild)
+        MLOG("MEM: other game build - engine addresses found by pattern");
     if (g_on)
         MLOG("MEM: MemStats on - one 'stats mem:' line per stats period (process memory, handles, threads, VRAM)%s%s",
              g_getDev || g_known ? "" : "; no D3D12 device source, VRAM from the first hardware adapter",
@@ -912,7 +921,7 @@ void OnBind(int slot, uintptr_t a1, uintptr_t a2, uintptr_t a3, uint16_t marker,
     }
 }
 
-// 1.7.48 VS: boot-time half, called from the Worker's decrypt-wait loop (known build only) before the engine creates its
+// 1.7.48 VS: boot-time half, called from the Worker's decrypt-wait loop (any DLC2 build, #anybuild) before the engine creates its
 // D3D12 device: hooks D3D12CreateDevice in the game's IAT so every heap (incl. the boot-time UPLOAD heaps) is counted and
 // VSForceSysUpload can apply. Returns true when done or not wanted (MemStats < 2).
 bool BootIat(uintptr_t base, const wchar_t* iniPath, void (*log)(const char*, ...)) {
@@ -930,7 +939,10 @@ bool BootIat(uintptr_t base, const wchar_t* iniPath, void (*log)(const char*, ..
     g_log = log;
     g_base = base;
     InitImageSize(g_base);
-    g_known = true;
+    g_iat = true;
+    // #anybuild: the IAT slot is found by import name (no code bytes) on any build; the engine device read (G pointer, found
+    // in the code) waits for Start on another build - the code may still be encrypted here and a failed lookup is cached
+    if (gamerva::g_known) g_known = true;
     if (HANDLE t = CreateThread(nullptr, 0, vs::IatThread, nullptr, 0, nullptr)) {
         SetThreadPriority(t, THREAD_PRIORITY_ABOVE_NORMAL);
         CloseHandle(t);

@@ -18,7 +18,7 @@ struct StartupInfo {
     void (*log)(const char* fmt, ...) = nullptr;  // dllmain's Log (thread-safe enough: one fputs + fflush per line)
     const wchar_t* iniPath = nullptr;             // Nioh3EngineFix.ini ([Overlay], [General] StartupPopup)
     uint8_t* base = nullptr;                      // Nioh3.exe image base
-    bool knownBuild = false;                      // v2.02: engine readouts (G, config slots) are only read then
+    bool knownBuild = false;                      // 3.00.02; engine readouts (G, config slots) also on another DLC2 build whose addresses are found by pattern
     int applied = 0, skipped = 0;                 // patch groups
     const char* skippedNames = nullptr;           // optional, e.g. "W2c L1"
     const char* wine = nullptr;                   // wine_get_version() or nullptr

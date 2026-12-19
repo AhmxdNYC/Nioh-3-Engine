@@ -253,6 +253,29 @@ int main() {
         }
     }
 
+    // 7. #anybuild: another DLC2 build finds the entry by its 39-byte context (any rip slot displacement), refuses a second
+    //    copy, and finds nothing in still-encrypted bytes
+    {
+        static const uint8_t ctx[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0x48, 0x8B, 0x89, 0x20, 0x77, 0x00, 0x00,
+                                      0xEB, 0x52, 0x48, 0x8B, 0x05, 0x11, 0x22, 0x33, 0x44, 0x48, 0x85, 0xC0, 0x74, 0x02, 0xFF, 0xD0,
+                                      0x48, 0x8B, 0x8B, 0x30, 0x77, 0x00, 0x00};
+        std::vector<uint8_t> sec(0x10000, 0xCC);
+        uint8_t* at = nullptr;
+        CHECK(ptstart::FindCtx(sec.data(), sec.size(), &at) == 0, "FindCtx: nothing in encrypted bytes");
+        memcpy(sec.data() + 0x1234, ctx, sizeof ctx);
+        CHECK(ptstart::FindCtx(sec.data(), sec.size(), &at) == 1 && at == sec.data() + 0x1234, "FindCtx: one entry, any rip displacement");
+        uint8_t bad[sizeof ctx];
+        memcpy(bad, ctx, sizeof ctx);
+        bad[17] = 0x53;  // other jmp distance: not the v2.02 / DLC2 entry
+        memcpy(sec.data() + 0x8000, bad, sizeof bad);
+        CHECK(ptstart::FindCtx(sec.data(), sec.size(), &at) == 1, "FindCtx: a near miss is not counted");
+        memcpy(sec.data() + 0x9000, ctx, sizeof ctx);
+        CHECK(ptstart::FindCtx(sec.data(), sec.size(), &at) == 2, "FindCtx: two copies = not unique");
+        memcpy(sec.data() + sec.size() - sizeof ctx, ctx, sizeof ctx);
+        CHECK(ptstart::FindCtx(sec.data() + 0xA000, sec.size() - 0xA000, &at) == 1 && at == sec.data() + sec.size() - sizeof ctx,
+              "FindCtx: an entry flush with the section end");
+    }
+
     std::printf(g_fail ? "PTS harness: %d FAILED\n" : "PTS harness: all passed\n", g_fail);
     return g_fail ? 1 : 0;
 }
