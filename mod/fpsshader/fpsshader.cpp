@@ -30,24 +30,7 @@ static void BindHost(const FsHost* h) {
     if (!h || h->version != N3_FS_HOST_VERSION || !h->protect || !h->pskipOff || !h->setLookBind) return;
     // Copy. The caller's FsHost can be a local. Hooks run after BindHost returns.
     g_hostStore = *h;
-    gamerva::g_known = h->grvaKnown != 0;
-    gamerva::g_resolve = h->grvaResolve;
-    gamerva::g_sitesMissing = &gamerva::SitesMissingHosted;  // #anybuild: SitesOk checks the feature's own addresses here too
-    gamerva::g_isDlc2 = false;
-    gamerva::g_playerSlot0Off = 0xCDu * 0x18u;
-    if (!gamerva::g_known) {
-        const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-        if (base) {
-            const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
-            if (dos->e_magic == IMAGE_DOS_SIGNATURE) {
-                const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
-                if (nt->Signature == IMAGE_NT_SIGNATURE && nt->FileHeader.TimeDateStamp >= 0x6B1FC343u) {
-                    gamerva::g_isDlc2 = true;
-                    gamerva::g_playerSlot0Off = 0x1360u;
-                }
-            }
-        }
-    }
+    gamerva::BindHosted(h->grvaKnown != 0, h->grvaResolve, reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)));
 }
 
 static void SfRun(void* asiModule) { shaderfile::RunAtStartup(asiModule); }
