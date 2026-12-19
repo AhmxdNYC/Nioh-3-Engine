@@ -145,15 +145,18 @@ class Drop(Base):
         again = lib.Library(self.game).read()
         self.assertFalse(next(m for m in again if m.name == "StyleMeter.asi").enabled)
 
-    def test_drop_folder_takes_only_asi(self):
+    def test_drop_folder_mirrors_every_file(self):
+        # Every file type is accepted: the .asi lands off, the other files are copied as laid out.
         box = os.path.join(self.tmp, "drop")
         os.makedirs(box)
         write(os.path.join(box, "FromFolder.asi"), b"\x04\x05")
         write(os.path.join(box, "skip.txt"), b"x")
         self.assertEqual([os.path.basename(x) for x in lib.expand(box)], ["FromFolder.asi"])
         ok, err = self.lib.import_paths([box])
-        self.assertEqual(ok, ["FromFolder.asi"])
-        self.assertFalse(os.path.exists(self.g("skip.txt")))
+        self.assertEqual((ok, err), (["FromFolder.asi"], []))
+        self.assertTrue(os.path.exists(self.g("FromFolder.asi.shrine-off")))
+        self.assertEqual(open(self.g("skip.txt"), "rb").read(), b"x")
+        self.assertTrue(self.protected_intact())
 
     def test_drop_zip_one_asi(self):
         z = os.path.join(self.tmp, "one.zip")
@@ -164,16 +167,16 @@ class Drop(Base):
         self.assertFalse(os.path.exists(self.g("CoolMod.asi")))
         self.assertEqual(sha(self.g("CoolMod.asi.shrine-off")), hashlib.sha256(b"COOL-ONE").hexdigest())
 
-    def test_drop_zip_many_refused_adds_nothing(self):
+    def test_drop_zip_many_asi_land_off(self):
+        # Was "needs manual setup"; now every .asi of the zip lands off (Windows also groups them as a Mod Pack).
         z = os.path.join(self.tmp, "two.zip")
         with zipfile.ZipFile(z, "w") as zf:
             zf.writestr("A.asi", b"\x01")
             zf.writestr("B.asi", b"\x02")
-        before = sorted(os.listdir(self.game))
         ok, err = self.lib.import_paths([z])
-        self.assertEqual(ok, [])
-        self.assertEqual(len(err), 1)
-        self.assertEqual(sorted(os.listdir(self.game)), before)
+        self.assertEqual((sorted(ok), err), (["A.asi", "B.asi"], []))
+        self.assertTrue(os.path.exists(self.g("A.asi.shrine-off")) and os.path.exists(self.g("B.asi.shrine-off")))
+        self.assertFalse(os.path.exists(self.g("A.asi")))
 
     def test_reimport_keeps_existing(self):
         p = self.src("StyleMeter.asi", b"ONE")
@@ -619,6 +622,235 @@ class Search(Base):
         self.assertEqual([c.name for c in all_cats], ["One", "Empty", "Two"])
         filtered = lib.filter_categories(cats, by_name, "alpha")
         self.assertEqual([(c.name, c.mods) for c in filtered], [("One", ["A.asi"])])
+
+
+
+# Nioh 3 Skill Mod v2.2 (P3.00.02) layout: file names and folders of the real release, synthetic bytes.
+SKILL_V22_FILES = (
+    "dinput8.dll", "Nioh3SkillMod.asi", "README.txt",
+    "Nioh3SkillMod/SkillConfig_v2.2.yaml", "Nioh3SkillMod/SkillMod.default.yaml",
+    "Nioh3SkillMod/v2.2_NG_Ninja_A.png", "Nioh3SkillMod/v2.2_Samurai_DIR.png",
+    "Nioh3SkillMod/scripts/manifest.json", "Nioh3SkillMod/scripts/manifest.lua", "Nioh3SkillMod/scripts/monitor.lua",
+    "Nioh3SkillMod/scripts/movelabels.lua", "Nioh3SkillMod/scripts/prelude.lua", "Nioh3SkillMod/scripts/runtime.lua",
+    "Nioh3SkillMod/scripts/SkillConfig.DIR.default.yaml", "Nioh3SkillMod/scripts/SkillConfig.L2.default.yaml",
+    "Nioh3SkillMod/scripts/defaults/SkillMod.default_v1.8.yaml", "Nioh3SkillMod/scripts/defaults/SkillMod.default_v2.1.yaml",
+    "Nioh3SkillMod/scripts/items/1.enable.lua", "Nioh3SkillMod/scripts/items/318.enable.lua",
+    "Nioh3SkillMod/scripts/items/318.disable.lua", "Nioh3SkillMod/scripts/items/357.enable.lua",
+    "Nioh3SkillMod/scripts/ng3/clip_manifest_ng3.json", "Nioh3SkillMod/scripts/ng3/n3_ryu_template.json",
+    "Nioh3SkillMod/scripts/ngs2/clip_manifest.json", "Nioh3SkillMod/scripts/ngs2/g2a_jointlimits.json",
+    "Nioh3SkillMod/scripts/ngs2/n3_sword_template.json",
+)
+
+
+def skill_v22_bytes(name):
+    return b"MZ Ultimate-ASI-Loader v22" if name == "dinput8.dll" else ("v2.2 " + name).encode()
+
+
+class SkillModV22Drop(Base):
+    def zip22(self):
+        z = os.path.join(self.tmp, "Nioh3SkillMod V2.2 P3.00.02.zip")
+        with zipfile.ZipFile(z, "w") as zf:
+            for f in SKILL_V22_FILES:
+                zf.writestr(f, skill_v22_bytes(f))
+        return z
+
+    def folder22(self):
+        d = os.path.join(self.tmp, "extracted")
+        for f in SKILL_V22_FILES:
+            p = os.path.join(d, *f.split("/"))
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            write(p, skill_v22_bytes(f))
+        return d
+
+    def install_v19(self, on=True):
+        write(self.g("Nioh3SkillMod.asi" if on else "Nioh3SkillMod.asi" + lib.PARKED), b"v1.9 asi")
+        write(self.g("dinput8.dll"), b"MZ Ultimate-ASI-Loader v19")
+        os.makedirs(os.path.join(self.game, "Nioh3SkillMod", "scripts", "items"))
+        write(os.path.join(self.game, "Nioh3SkillMod", "SkillMod.yaml"), b"general:\n  menu_key: F6\n")
+        write(os.path.join(self.game, "Nioh3SkillMod", "SkillConfig_v1.9.yaml"), b"slots: mine\n")
+        write(os.path.join(self.game, "Nioh3SkillMod", "scripts", "runtime.lua"), b"-- v1.9 runtime\n")
+
+    def all_data(self, game=None):
+        game = game or self.game
+        for f in SKILL_V22_FILES:
+            if f.startswith("Nioh3SkillMod/"):
+                p = os.path.join(game, *f.split("/"))
+                if not os.path.isfile(p) or open(p, "rb").read() != skill_v22_bytes(f):
+                    return False
+        return True
+
+    def backup_dir(self):
+        found = [n for n in os.listdir(self.game) if n.startswith(lib.IMPORT_BACKUP_PREFIX)]
+        return os.path.join(self.game, found[0]) if found else None
+
+    def test_fresh_zip_mirrors_whole_layout(self):
+        ok, err = self.lib.import_paths([self.zip22()])
+        self.assertEqual((ok, err), (["Nioh3SkillMod.asi"], []))
+        self.assertTrue(os.path.exists(self.g("Nioh3SkillMod.asi.shrine-off")))
+        self.assertFalse(os.path.exists(self.g("Nioh3SkillMod.asi")))
+        self.assertEqual(lib.scan_ual_loaders(self.game), ["dinput8.dll"])
+        self.assertTrue(self.all_data())
+        self.assertTrue(self.protected_intact())  # the pack's README.txt never replaces the existing readme.txt
+
+    def test_update_over_v19_on_keeps_state_yaml_and_loader(self):
+        self.install_v19(on=True)
+        ok, err = self.lib.import_paths([self.zip22()])
+        self.assertEqual(err, [])
+        self.assertEqual(open(self.g("Nioh3SkillMod.asi"), "rb").read(), skill_v22_bytes("Nioh3SkillMod.asi"))
+        self.assertFalse(os.path.exists(self.g("Nioh3SkillMod.asi" + lib.PARKED)))
+        bak = self.backup_dir()
+        self.assertIsNotNone(bak)
+        self.assertEqual(open(os.path.join(bak, "Nioh3SkillMod.asi"), "rb").read(), b"v1.9 asi")
+        self.assertEqual(open(os.path.join(bak, "Nioh3SkillMod", "scripts", "runtime.lua"), "rb").read(), b"-- v1.9 runtime\n")
+        self.assertTrue(self.all_data())
+        self.assertEqual(open(os.path.join(self.game, "Nioh3SkillMod", "SkillMod.yaml"), "rb").read(), b"general:\n  menu_key: F6\n")
+        self.assertEqual(open(os.path.join(self.game, "Nioh3SkillMod", "SkillConfig_v1.9.yaml"), "rb").read(), b"slots: mine\n")
+        self.assertEqual(open(self.g("dinput8.dll"), "rb").read(), b"MZ Ultimate-ASI-Loader v19")
+        self.assertFalse(os.path.exists(self.g("winmm.dll")))
+
+    def test_update_over_v19_off_stays_off(self):
+        self.install_v19(on=False)
+        ok, err = self.lib.import_paths([self.zip22()])
+        self.assertEqual(err, [])
+        self.assertFalse(os.path.exists(self.g("Nioh3SkillMod.asi")))
+        self.assertEqual(open(self.g("Nioh3SkillMod.asi" + lib.PARKED), "rb").read(), skill_v22_bytes("Nioh3SkillMod.asi"))
+
+    def test_same_zip_twice_is_a_noop(self):
+        z = self.zip22()
+        self.lib.import_paths([z])
+        ok, err = self.lib.import_paths([z])
+        self.assertEqual(err, [])
+        self.assertIsNone(self.backup_dir())
+        self.assertTrue(self.all_data())
+
+    def test_picked_items_import_as_one_skill_mod(self):
+        self.install_v19(on=True)
+        d = self.folder22()
+        picked = [os.path.join(d, n) for n in ("dinput8.dll", "Nioh3SkillMod.asi", "README.txt", "Nioh3SkillMod")]
+        ok, err = self.lib.import_paths(picked)
+        self.assertEqual((ok, err), (["Nioh3SkillMod.asi"], []))
+        self.assertTrue(self.all_data())
+        self.assertEqual(open(self.g("Nioh3SkillMod.asi"), "rb").read(), skill_v22_bytes("Nioh3SkillMod.asi"))
+        self.assertTrue(all(os.path.exists(p) for p in picked))
+
+    def test_data_folder_only_lands_as_itself(self):
+        d = self.folder22()
+        ok, err = self.lib.import_paths([os.path.join(d, "Nioh3SkillMod")])
+        self.assertEqual(err, [])
+        self.assertTrue(self.all_data())
+        self.assertFalse(os.path.exists(self.g("scripts")))
+
+    def test_player_edited_slot_yaml_is_kept_with_soft_note(self):
+        z = self.zip22()
+        self.lib.import_paths([z])
+        p = os.path.join(self.game, "Nioh3SkillMod", "SkillConfig_v2.2.yaml")
+        write(p, b"slots: edited\n")
+        ok, err = self.lib.import_paths([z])
+        self.assertEqual(err, [])
+        self.assertEqual(open(p, "rb").read(), b"slots: edited\n")
+        self.assertTrue(any("kept your existing" in n for n in self.lib.soft_notes))
+
+
+class AnyFileDrop(Base):
+    def test_unknown_types_mirrored_with_soft_notes(self):
+        write(self.g("shared.dat"), b"old shared")
+        write(self.g("CoolMod.ini"), b"mine=1\n")
+        exe = open(self.g("Nioh3.exe"), "rb").read()
+        z = os.path.join(self.tmp, "CoolMod-1.2.zip")
+        names = ["CoolMod-1.2/CoolMod.asi", "CoolMod-1.2/CoolMod.ini", "CoolMod-1.2/data/thing.xyz", "CoolMod-1.2/data/blob",
+                 "CoolMod-1.2/tools/helper.exe", "CoolMod-1.2/plugins/Extra.dll", "CoolMod-1.2/shared.dat",
+                 "CoolMod-1.2/Nioh3.exe", "CoolMod-1.2/__MACOSX/._CoolMod.asi"]
+        with zipfile.ZipFile(z, "w") as zf:
+            for n in names:
+                zf.writestr(n, ("new " + n).encode())
+        ok, err = self.lib.import_paths([z])
+        self.assertEqual(err, [])
+        self.assertIn("CoolMod.asi", ok)
+        self.assertIn("plugins/Extra.dll", ok)
+        self.assertTrue(os.path.exists(self.g("CoolMod.asi.shrine-off")))
+        self.assertTrue(os.path.exists(os.path.join(self.game, "plugins", "Extra.dll.shrine-off")))
+        self.assertTrue(os.path.exists(os.path.join(self.game, "data", "thing.xyz")))
+        self.assertTrue(os.path.exists(os.path.join(self.game, "data", "blob")))
+        self.assertTrue(os.path.exists(os.path.join(self.game, "tools", "helper.exe")))
+        self.assertFalse(os.path.exists(os.path.join(self.game, "__MACOSX")))
+        soft = " | ".join(self.lib.soft_notes)
+        self.assertIn(".xyz", soft)
+        self.assertIn("(no extension)", soft)
+        self.assertIn("never runs", soft)
+        self.assertIn("never replaced", soft)
+        self.assertEqual(open(self.g("Nioh3.exe"), "rb").read(), exe)
+        self.assertEqual(open(self.g("shared.dat"), "rb").read(), b"new CoolMod-1.2/shared.dat")
+        bak = [n for n in os.listdir(self.game) if n.startswith(lib.IMPORT_BACKUP_PREFIX)]
+        self.assertEqual(len(bak), 1)
+        self.assertEqual(open(os.path.join(self.game, bak[0], "shared.dat"), "rb").read(), b"old shared")
+        self.assertEqual(open(self.g("CoolMod.ini"), "rb").read(), b"mine=1\n")
+        self.assertTrue(self.protected_intact())
+
+    def test_single_unknown_file_and_plain_folder(self):
+        p = self.src("preset.weird", b"x")
+        ok, err = self.lib.import_paths([p])
+        self.assertEqual(err, [])
+        self.assertTrue(os.path.exists(self.g("preset.weird")))
+        self.assertTrue(any(".weird" in n for n in self.lib.soft_notes))
+        presets = os.path.join(self.tmp, "MyPresets")
+        os.makedirs(os.path.join(presets, "sub"))
+        write(os.path.join(presets, "a.fx"), b"fx")
+        write(os.path.join(presets, "sub", "b.cube"), b"lut")
+        ok, err = self.lib.import_paths([presets])
+        self.assertEqual(err, [])
+        self.assertTrue(os.path.exists(os.path.join(self.game, "MyPresets", "a.fx")))
+        self.assertTrue(os.path.exists(os.path.join(self.game, "MyPresets", "sub", "b.cube")))
+
+    def test_existing_non_loader_dinput8_is_kept(self):
+        write(self.g("dinput8.dll"), b"OTHER PROXY")
+        z = os.path.join(self.tmp, "with-proxy.zip")
+        with zipfile.ZipFile(z, "w") as zf:
+            zf.writestr("Thing.asi", b"T")
+            zf.writestr("dinput8.dll", b"SOME PROXY")
+            zf.writestr("Thing.cfgx", b"c")
+        ok, err = self.lib.import_paths([z])
+        self.assertEqual(err, [])
+        self.assertEqual(open(self.g("dinput8.dll"), "rb").read(), b"OTHER PROXY")
+        self.assertTrue(os.path.exists(self.g("Thing.asi.shrine-off")))
+
+    def test_path_escape_refused_and_nothing_written(self):
+        z = os.path.join(self.tmp, "evil.zip")
+        with zipfile.ZipFile(z, "w") as zf:
+            zf.writestr("ok.txt", b"1")
+            zf.writestr("../escape.txt", b"2")
+            zf.writestr("a/../../escape2.txt", b"3")
+        before = sorted(os.listdir(self.game))
+        ok, err = self.lib.import_paths([z])
+        self.assertEqual(len(err), 1)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "escape.txt")))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "escape2.txt")))
+        self.assertEqual(sorted(os.listdir(self.game)), before)
+
+    def test_drop_from_inside_game_folder_refused(self):
+        write(self.g("inside.weird"), b"i")
+        ok, err = self.lib.import_paths([self.g("inside.weird")])
+        self.assertEqual((ok, len(err)), ([], 1))
+
+    def test_symlinked_file_in_pack_is_skipped(self):
+        box = os.path.join(self.tmp, "linky")
+        os.makedirs(box)
+        write(os.path.join(box, "Real.asi"), b"R")
+        target = os.path.join(self.tmp, "secret.bin")
+        write(target, b"SECRET")
+        try:
+            os.symlink(target, os.path.join(box, "leak.bin"))
+        except (OSError, NotImplementedError):
+            self.skipTest("this platform/user cannot create symlinks")
+        ok, err = self.lib.import_paths([box])
+        self.assertEqual(err, [])
+        self.assertFalse(os.path.exists(self.g("leak.bin")))
+        self.assertTrue(any("link" in n for n in self.lib.soft_notes))
+
+    def test_several_asi_picked_import_one_by_one(self):
+        a = self.src("PickA.asi", b"A")
+        b = self.src("PickB.asi", b"B")
+        ok, err = self.lib.import_paths([a, b])
+        self.assertEqual((sorted(ok), err), (["PickA.asi", "PickB.asi"], []))
 
 
 class SkillPack(Base):

@@ -208,6 +208,8 @@ namespace Shrine {
             ProxyPairs(temp);
             SkillModFix(temp);
             SkillDrop(temp);
+            SkillV22Drop(temp);
+            AnyFileDrop(temp);
             Check(Hash(Path.Combine(root, "Nioh3EngineFix.asi")) == keepHash && Hash(Path.Combine(root, "readme.txt")) == notesHash, "protected files still match after every file test");
         }
 
@@ -443,6 +445,195 @@ namespace Shrine {
             Check(incoming.SequenceEqual(File.ReadAllBytes(Path.Combine(zipped, "winmm.dll"))), "a skill zip moves the loader to winmm.dll");
             Check(File.ReadAllText(Path.Combine(zipped, "Nioh3SkillMod", "SkillConfig", "keep.txt")) == "options", "a skill zip lands the skill folder");
             Check(other.SequenceEqual(File.ReadAllBytes(Path.Combine(zipped, "dinput8.dll"))), "a skill zip keeps a dinput8.dll that is not an ASI loader");
+        }
+
+        // Nioh 3 Skill Mod v2.2 (P3.00.02) layout: file names and folders of the real release, synthetic bytes.
+        // v2.2 added Nioh3SkillMod\scripts\defaults\, scripts\ng3\, scripts\ngs2\ and versioned SkillConfig/PNG names.
+        static readonly string[] SkillV22Files = {
+            "dinput8.dll", "Nioh3SkillMod.asi", "README.txt",
+            "Nioh3SkillMod/SkillConfig_v2.2.yaml", "Nioh3SkillMod/SkillMod.default.yaml",
+            "Nioh3SkillMod/v2.2_NG_Ninja_A.png", "Nioh3SkillMod/v2.2_Samurai_DIR.png",
+            "Nioh3SkillMod/scripts/manifest.json", "Nioh3SkillMod/scripts/manifest.lua", "Nioh3SkillMod/scripts/monitor.lua",
+            "Nioh3SkillMod/scripts/movelabels.lua", "Nioh3SkillMod/scripts/prelude.lua", "Nioh3SkillMod/scripts/runtime.lua",
+            "Nioh3SkillMod/scripts/SkillConfig.DIR.default.yaml", "Nioh3SkillMod/scripts/SkillConfig.L2.default.yaml",
+            "Nioh3SkillMod/scripts/defaults/SkillMod.default_v1.8.yaml", "Nioh3SkillMod/scripts/defaults/SkillMod.default_v2.1.yaml",
+            "Nioh3SkillMod/scripts/items/1.enable.lua", "Nioh3SkillMod/scripts/items/318.enable.lua", "Nioh3SkillMod/scripts/items/318.disable.lua",
+            "Nioh3SkillMod/scripts/items/357.enable.lua",
+            "Nioh3SkillMod/scripts/ng3/clip_manifest_ng3.json", "Nioh3SkillMod/scripts/ng3/n3_ryu_template.json",
+            "Nioh3SkillMod/scripts/ngs2/clip_manifest.json", "Nioh3SkillMod/scripts/ngs2/g2a_jointlimits.json",
+            "Nioh3SkillMod/scripts/ngs2/n3_sword_template.json"
+        };
+
+        static byte[] SkillV22Bytes(string name) {
+            if (name == "dinput8.dll") return Encoding.ASCII.GetBytes("MZ Ultimate-ASI-Loader v22");
+            return Encoding.ASCII.GetBytes("v2.2 " + name);
+        }
+
+        static string SkillV22Folder(string temp, string name) {
+            string dir = Path.Combine(temp, name);
+            foreach (string f in SkillV22Files) {
+                string p = Path.Combine(dir, f.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(p));
+                File.WriteAllBytes(p, SkillV22Bytes(f));
+            }
+            return dir;
+        }
+
+        static string SkillV19Game(string temp, string name, bool on) {
+            string g = SkillGame(temp, name);
+            File.WriteAllBytes(Path.Combine(g, on ? "Nioh3SkillMod.asi" : "Nioh3SkillMod.asi" + Library.Parked), Encoding.ASCII.GetBytes("v1.9 asi"));
+            File.WriteAllBytes(Path.Combine(g, "dinput8.dll"), Encoding.ASCII.GetBytes("MZ Ultimate-ASI-Loader v19"));
+            Directory.CreateDirectory(Path.Combine(g, "Nioh3SkillMod", "scripts", "items"));
+            File.WriteAllText(Path.Combine(g, "Nioh3SkillMod", "SkillMod.yaml"), "general:\n  menu_key: F6\n");
+            File.WriteAllText(Path.Combine(g, "Nioh3SkillMod", "SkillConfig_v1.9.yaml"), "slots: mine\n");
+            File.WriteAllText(Path.Combine(g, "Nioh3SkillMod", "scripts", "runtime.lua"), "-- v1.9 runtime\n");
+            File.WriteAllText(Path.Combine(g, "Nioh3SkillMod", "scripts", "items", "318.enable.lua"), "-- v1.9 0xB440\n");
+            return g;
+        }
+
+        static bool AllV22Data(string g) {
+            return SkillV22Files.Where(f => f.StartsWith("Nioh3SkillMod/", StringComparison.Ordinal))
+                .All(f => File.Exists(Path.Combine(g, f.Replace('/', Path.DirectorySeparatorChar)))
+                    && File.ReadAllBytes(Path.Combine(g, f.Replace('/', Path.DirectorySeparatorChar))).SequenceEqual(SkillV22Bytes(f)));
+        }
+
+        static string BackupDirOf(string g) {
+            return Directory.GetDirectories(g, Library.ImportBackupPrefix + "*").FirstOrDefault();
+        }
+
+        static void SkillV22Drop(string temp) {
+            string zip = Path.Combine(temp, "Nioh3SkillMod V2.2 P3.00.02.zip");
+            WriteZip(zip, SkillV22Files, SkillV22Files.Select(SkillV22Bytes).ToArray());
+
+            // fresh install from the zip
+            string fresh = SkillGame(temp, "v22-fresh");
+            var r1 = new Library(fresh).ImportDrop(new[] { zip }, true);
+            Check(r1.Ok == 1 && r1.Errors.Count == 0, "Skill Mod v2.2 zip imports with no skipped files");
+            Check(File.Exists(Path.Combine(fresh, "Nioh3SkillMod.asi.shrine-off")) && !File.Exists(Path.Combine(fresh, "Nioh3SkillMod.asi"))
+                && ModCompat.ScanUalLoaders(fresh).SequenceEqual(new[] { "dinput8.dll" }), "Skill Mod v2.2 lands off with its loader as dinput8.dll");
+            Check(AllV22Data(fresh) && File.Exists(Path.Combine(fresh, "README.txt")), "Skill Mod v2.2 scripts/ng3, ngs2, defaults, PNGs and README are mirrored next to Nioh3.exe");
+
+            // update over v1.9 (on): asi updated in place, still on, old copies backed up, player's yaml kept, old loader kept
+            string upd = SkillV19Game(temp, "v22-update-on", true);
+            byte[] oldLoader = File.ReadAllBytes(Path.Combine(upd, "dinput8.dll"));
+            var r2 = new Library(upd).ImportDrop(new[] { zip }, true);
+            Check(r2.Ok == 1 && r2.Errors.Count == 0, "Skill Mod v2.2 imports over an installed v1.9 (no 'already exists' refusal)");
+            Check(File.ReadAllBytes(Path.Combine(upd, "Nioh3SkillMod.asi")).SequenceEqual(SkillV22Bytes("Nioh3SkillMod.asi"))
+                && !File.Exists(Path.Combine(upd, "Nioh3SkillMod.asi" + Library.Parked)), "an enabled Skill Mod is updated in place and stays on");
+            string bak = BackupDirOf(upd);
+            Check(bak != null && File.ReadAllText(Path.Combine(bak, "Nioh3SkillMod.asi")) == "v1.9 asi"
+                && File.ReadAllText(Path.Combine(bak, "Nioh3SkillMod", "scripts", "runtime.lua")) == "-- v1.9 runtime\n",
+                "replaced Skill Mod files are kept in shrine-import-backup-<time>");
+            Check(AllV22Data(upd) && File.ReadAllText(Path.Combine(upd, "Nioh3SkillMod", "SkillMod.yaml")) == "general:\n  menu_key: F6\n"
+                && File.ReadAllText(Path.Combine(upd, "Nioh3SkillMod", "SkillConfig_v1.9.yaml")) == "slots: mine\n",
+                "the v2.2 data merges in and the player's own SkillMod.yaml / v1.9 slots stay");
+            Check(File.ReadAllBytes(Path.Combine(upd, "dinput8.dll")).SequenceEqual(oldLoader) && !File.Exists(Path.Combine(upd, "winmm.dll"))
+                && ModCompat.ScanUalLoaders(upd).Count == 1, "updating keeps the one ASI loader already there");
+
+            string updOff = SkillV19Game(temp, "v22-update-off", false);
+            var r3 = new Library(updOff).ImportDrop(new[] { zip }, true);
+            Check(r3.Errors.Count == 0 && !File.Exists(Path.Combine(updOff, "Nioh3SkillMod.asi"))
+                && File.ReadAllBytes(Path.Combine(updOff, "Nioh3SkillMod.asi" + Library.Parked)).SequenceEqual(SkillV22Bytes("Nioh3SkillMod.asi")),
+                "a disabled Skill Mod is updated in place and stays off");
+
+            // the same zip again changes nothing and makes no backup
+            var r4 = new Library(fresh).ImportDrop(new[] { zip }, true);
+            Check(r4.Errors.Count == 0 && BackupDirOf(fresh) == null && AllV22Data(fresh), "dropping the same Skill Mod again is a clean no-op");
+
+            // the extracted items picked together (what players drag from the unzipped folder)
+            string extracted = SkillV22Folder(temp, "v22-extracted");
+            string[] picked = new[] { "dinput8.dll", "Nioh3SkillMod.asi", "README.txt", "Nioh3SkillMod" }.Select(n => Path.Combine(extracted, n)).ToArray();
+            string multi = SkillV19Game(temp, "v22-multi", true);
+            var r5 = new Library(multi).ImportDrop(picked, true);
+            Check(r5.Ok == 1 && r5.Errors.Count == 0 && AllV22Data(multi)
+                && File.ReadAllBytes(Path.Combine(multi, "Nioh3SkillMod.asi")).SequenceEqual(SkillV22Bytes("Nioh3SkillMod.asi")),
+                "picking dinput8.dll + Nioh3SkillMod.asi + README.txt + Nioh3SkillMod\\ together imports as one Skill Mod");
+            Check(Directory.Exists(extracted) && File.Exists(picked[0]), "a multi-pick drop leaves the source files alone");
+
+            // only the data folder
+            string dataOnly = SkillGame(temp, "v22-data");
+            var r6 = new Library(dataOnly).ImportDrop(new[] { Path.Combine(extracted, "Nioh3SkillMod") }, true);
+            Check(r6.Errors.Count == 0 && AllV22Data(dataOnly) && !Directory.Exists(Path.Combine(dataOnly, "scripts")),
+                "dropping just the Nioh3SkillMod folder lands as <game>\\Nioh3SkillMod (not spilled into the game root)");
+
+            // a player-edited v2.2 slot file is kept on re-import
+            File.WriteAllText(Path.Combine(fresh, "Nioh3SkillMod", "SkillConfig_v2.2.yaml"), "slots: edited\n");
+            var r7 = new Library(fresh).ImportDrop(new[] { zip }, true);
+            Check(r7.Errors.Count == 0 && File.ReadAllText(Path.Combine(fresh, "Nioh3SkillMod", "SkillConfig_v2.2.yaml")) == "slots: edited\n"
+                && r7.Soft.Any(s => s.Contains("kept your existing")), "a player-edited SkillConfig yaml is kept with a soft note");
+        }
+
+        // Generic drops of layouts Mod Forge has no importer for: every type is copied as laid out, safely.
+        static void AnyFileDrop(string temp) {
+            string g = SkillGame(temp, "anyfile");
+            byte[] exe = File.ReadAllBytes(Path.Combine(g, "Nioh3.exe"));
+            File.WriteAllText(Path.Combine(g, "shared.dat"), "old shared");
+            File.WriteAllText(Path.Combine(g, "CoolMod.ini"), "mine=1\n");
+
+            string zip = Path.Combine(temp, "CoolMod-1.2.zip");
+            var names = new[] { "CoolMod-1.2/CoolMod.asi", "CoolMod-1.2/CoolMod.ini", "CoolMod-1.2/data/thing.xyz", "CoolMod-1.2/data/blob",
+                "CoolMod-1.2/tools/helper.exe", "CoolMod-1.2/plugins/Extra.dll", "CoolMod-1.2/shared.dat", "CoolMod-1.2/Nioh3.exe",
+                "CoolMod-1.2/__MACOSX/._CoolMod.asi" };
+            WriteZip(zip, names, names.Select(n => Encoding.ASCII.GetBytes("new " + n)).ToArray());
+            var r = new Library(g).ImportDrop(new[] { zip }, true);
+            Check(r.Ok == 1 && r.Errors.Count == 0, "a pack of unknown file types imports with no errors");
+            Check(File.Exists(Path.Combine(g, "CoolMod.asi.shrine-off")) && File.Exists(Path.Combine(g, "plugins", "Extra.dll.shrine-off"))
+                && !File.Exists(Path.Combine(g, "CoolMod.asi")), "the wrapper folder is stripped and .asi / plugins dll land off");
+            Check(File.Exists(Path.Combine(g, "data", "thing.xyz")) && File.Exists(Path.Combine(g, "data", "blob")) && File.Exists(Path.Combine(g, "tools", "helper.exe"))
+                && !Directory.Exists(Path.Combine(g, "__MACOSX")), "unknown files are mirrored as laid out (zip junk is not)");
+            Check(r.Soft.Any(s => s.Contains(".xyz") && s.Contains("(no extension)")) && r.Soft.Any(s => s.Contains(".exe") && s.Contains("never runs")),
+                "unknown and program types get a soft note, not an error");
+            Check(File.ReadAllBytes(Path.Combine(g, "Nioh3.exe")).SequenceEqual(exe) && r.Soft.Any(s => s.Contains("never replaced")),
+                "a pack can never replace Nioh3.exe");
+            string bak = BackupDirOf(g);
+            Check(File.ReadAllText(Path.Combine(g, "shared.dat")) == "new CoolMod-1.2/shared.dat" && bak != null
+                && File.ReadAllText(Path.Combine(bak, "shared.dat")) == "old shared", "an existing different file is backed up before it is replaced");
+            Check(File.ReadAllText(Path.Combine(g, "CoolMod.ini")) == "mine=1\n", "an existing config .ini is kept");
+
+            // a lone unknown file goes next to Nioh3.exe
+            string loose = Path.Combine(temp, "preset.weird");
+            File.WriteAllText(loose, "x");
+            var r2 = new Library(g).ImportDrop(new[] { loose }, true);
+            Check(r2.Errors.Count == 0 && File.Exists(Path.Combine(g, "preset.weird")) && r2.Soft.Any(s => s.Contains(".weird")),
+                "a single file of any type is accepted with a soft note");
+
+            // a folder with no game-root files lands as itself
+            string presets = Path.Combine(temp, "MyPresets");
+            Directory.CreateDirectory(Path.Combine(presets, "sub"));
+            File.WriteAllText(Path.Combine(presets, "a.fx"), "fx");
+            File.WriteAllText(Path.Combine(presets, "sub", "b.cube"), "lut");
+            var r3 = new Library(g).ImportDrop(new[] { presets }, true);
+            Check(r3.Errors.Count == 0 && File.Exists(Path.Combine(g, "MyPresets", "a.fx")) && File.Exists(Path.Combine(g, "MyPresets", "sub", "b.cube")),
+                "a plain folder is mirrored as <game>\\<folder>");
+
+            // a non-ASI-loader dinput8.dll in the game folder is never replaced by a pack
+            string keep = SkillGame(temp, "anyfile-dinput");
+            File.WriteAllText(Path.Combine(keep, "dinput8.dll"), "OTHER PROXY");
+            string zip2 = Path.Combine(temp, "with-proxy.zip");
+            WriteZip(zip2, new[] { "Thing.asi", "dinput8.dll", "Thing.cfgx" }, new[] { Encoding.ASCII.GetBytes("T"), Encoding.ASCII.GetBytes("SOME PROXY"), Encoding.ASCII.GetBytes("c") });
+            var r4 = new Library(keep).ImportDrop(new[] { zip2 }, true);
+            Check(r4.Errors.Count == 0 && File.ReadAllText(Path.Combine(keep, "dinput8.dll")) == "OTHER PROXY" && File.Exists(Path.Combine(keep, "Thing.asi.shrine-off")),
+                "an existing dinput8.dll is kept when a pack carries another one");
+
+            // path escape: entries leaving the folder are refused and nothing lands outside the game folder
+            string evil = Path.Combine(temp, "evil.zip");
+            WriteZip(evil, new[] { "ok.txt", "../escape.txt", "a/../../escape2.txt" }, new[] { new byte[] { 1 }, new byte[] { 2 }, new byte[] { 3 } });
+            string esc = SkillGame(temp, "anyfile-escape");
+            var r5 = new Library(esc).ImportDrop(new[] { evil }, true);
+            Check(!File.Exists(Path.Combine(temp, "escape.txt")) && !File.Exists(Path.Combine(temp, "escape2.txt"))
+                && !File.Exists(Path.Combine(Path.GetDirectoryName(esc), "escape.txt")) && !File.Exists(Path.Combine(esc, "ok.txt")) && r5.Errors.Count == 1,
+                "an archive with paths leaving the folder is refused and writes nothing");
+
+            // dropping something from inside the game folder is refused
+            File.WriteAllText(Path.Combine(g, "inside.weird"), "i");
+            var r6 = new Library(g).ImportDrop(new[] { Path.Combine(g, "inside.weird") }, true);
+            Check(r6.Errors.Count == 1 && r6.Ok == 0, "a file already inside the game folder is not re-imported onto itself");
+
+            // several .asi files picked together still import one by one (no grouping)
+            string a1 = Path.Combine(temp, "PickA.asi"), a2 = Path.Combine(temp, "PickB.asi");
+            File.WriteAllText(a1, "A"); File.WriteAllText(a2, "B");
+            var r7 = new Library(g).ImportDrop(new[] { a1, a2 }, true);
+            Check(r7.AddedAsi.Count == 2 && r7.Errors.Count == 0 && File.Exists(Path.Combine(g, "PickA.asi.shrine-off")), "several picked .asi files import one by one");
         }
 
         static void ProxyPairs(string temp) {

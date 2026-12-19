@@ -1033,15 +1033,16 @@ class ShrineApp:
         self._run(self.refresh)
         self._reload_keybinds_safe()
         notes = getattr(self.library, "pack_notes", None) or []
+        soft = lib.soft_note_suffix(self.library)
         if notes and not errors:
-            self._say(notes[0])
+            self._say(notes[0] + soft)
             return
         n = len(ok)
         msg = f"{n} mod imported, off until you light its crest." if n == 1 else \
             f"{n} mods imported, off until you light their crests."
         if errors:
             msg += f" {len(errors)} skipped. {errors[0]}"
-        self._say(msg)
+        self._say(msg + soft)
 
     def clear_search(self):
         if self.search_var.get():
