@@ -147,7 +147,9 @@ inline bool BuildEndText(const N3RushHud& h, EndText& t) {
     Time(h.runMs, tm, sizeof tm);
     if (!deaths) snprintf(d, sizeof d, "no deaths");
     else snprintf(d, sizeof d, "%d death%s", deaths, deaths == 1 ? "" : "s");
-    snprintf(t.stats, sizeof t.stats, "%d/%d bosses   \xC2\xB7   %s   \xC2\xB7   %s", h.cleared, h.total, tm, d);
+    // 2.0.16-test6: a run played with the player's Infinite health / Can't die on says so (h.infHp, N3HUD_INFHP_* bits)
+    const char* inf = (h.infHp & N3HUD_INFHP_ON) ? "   \xC2\xB7   infinite health" : (h.infHp & N3HUD_INFHP_CANTDIE) ? "   \xC2\xB7   can't die" : "";
+    snprintf(t.stats, sizeof t.stats, "%d/%d bosses   \xC2\xB7   %s   \xC2\xB7   %s%s", h.cleared, h.total, tm, d, inf);
     t.segs = h.total < 0 ? 0 : h.total > kMaxSegs ? kMaxSegs : h.total;
     for (int i = 0; i < t.segs; ++i)
         t.seg[i] = i < n && h.split[i].state == N3HUD_SPLIT_CLEARED ? kSegCleared : i < n && h.split[i].state == N3HUD_SPLIT_DIED ? kSegDied : kSegPending;

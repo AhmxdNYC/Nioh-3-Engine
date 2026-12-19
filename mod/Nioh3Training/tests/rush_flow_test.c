@@ -90,6 +90,10 @@ int main(void) {
         RushDefeat z = {0, 0, 0};
         CHECK(RushDefeatStep(&z, 99999, 1, 255) == RDA_NONE);  // no defeat: nothing
     }
+    // ---- 2.0.16-test6: after the defeat's black, back where the run started (test5 00:36:55.963 faded back in inside the arena) ----
+    CHECK(RushDefeatAfterBlack(1, 0) == RDB_RETURN);   // the run's first trip stored the spot ('RETURN home stored' 00:36:36.265)
+    CHECK(RushDefeatAfterBlack(0, 0) == RDB_STAY);     // no spot: heal + fade back in here, as before
+    CHECK(RushDefeatAfterBlack(1, 1) == RDB_STAY);     // a return already running: not a second one
     // ---- trace phase names ----
     CHECK(RushTracePhaseName(RT_HOLD)[0] == 'h' && RushTracePhaseName(RT_RELEASED)[0] == 'c' && RushTracePhaseName(RT_COUNT)[0] == '?' && RushTracePhaseName(-1)[0] == '?');
     printf("rush flow: %d checks, %d failed\n", checks, fails);

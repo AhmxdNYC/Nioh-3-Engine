@@ -764,6 +764,16 @@ void BuildLayers(UINT W, UINT H) {
     if (g_layerFail) return;
     const uint64_t nowMs = GetTickCount64();
     AcquireSRWLockShared(&g_layerLock);
+    {   // 2.0.16-test6: the Boss Rush HUD's on-screen state is logged on every change (test5: whether the end card was on screen was not in the log)
+        const ExtLayer& R = g_layer[kRushLayer];
+        const int st = !R.on || !R.px ? 0 : nowMs - R.stampMs > (uint64_t)kLayerStaleMs ? 1 : g_rushLayerHide ? 2 : g_rushAboveFade ? 4 : 3;
+        static int last = 0;
+        if (st != last) {
+            static const char* const kSt[] = {"off", "stale (not refreshed for 1 s): hidden", "hidden (game menu / mod menu open)", "drawn (run HUD, under the fade)", "drawn (end card, over the fade)"};
+            OLOG("Boss Rush HUD layer: %s -> %s (%dx%d at %d,%d)", kSt[last], kSt[st], R.w, R.h, R.x, R.y);
+            last = st;
+        }
+    }
     for (int i = 0; i < kLayers; ++i) {
         const ExtLayer& L = g_layer[i];
         if (!L.on || !L.px || L.w <= 0 || L.h <= 0 || L.alpha <= 0.0f || nowMs - L.stampMs > (uint64_t)kLayerStaleMs) continue;
@@ -912,8 +922,9 @@ bool DrawFrame(Ctx& c, int64_t now) {
         c.cl->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
         D3D12_VERTEX_BUFFER_VIEW vbv{va + off, (UINT)g_n * kInstBytes, kInstBytes};
         c.cl->IASetVertexBuffers(0, 1, &vbv);
+        const bool rushAbove = g_rushAboveFade;  // 2.0.16-test6: the Boss Rush end card goes over the fade (drawn after the main group)
         for (int i = 0; i < kLayers; ++i) {  // external layers first: under the fade, the FPS counter and the mod menu
-            if (g_layerInst[i] < 0) continue;
+            if (g_layerInst[i] < 0 || (i == kRushLayer && rushAbove)) continue;
             D3D12_GPU_DESCRIPTOR_HANDLE lh = c.srv->GetGPUDescriptorHandleForHeapStart();
             lh.ptr += (UINT64)(3 + i) * c.srvInc;
             c.cl->SetGraphicsRootDescriptorTable(2, lh);
@@ -924,6 +935,14 @@ bool DrawFrame(Ctx& c, int64_t now) {
         if (g_nMain > 0) {
             c.cl->SetGraphicsRoot32BitConstants(1, 4, consts, 0);
             c.cl->DrawInstanced(4, (UINT)g_nMain, 0, 0);
+        }
+        if (rushAbove && g_layerInst[kRushLayer] >= 0) {  // over the fade quad (the first main quad) and the FPS counter, under the mod menu
+            D3D12_GPU_DESCRIPTOR_HANDLE lh = c.srv->GetGPUDescriptorHandleForHeapStart();
+            lh.ptr += (UINT64)(3 + kRushLayer) * c.srvInc;
+            c.cl->SetGraphicsRootDescriptorTable(2, lh);
+            c.cl->SetGraphicsRoot32BitConstants(1, 4, consts, 0);
+            c.cl->DrawInstanced(4, 1, 0, (UINT)g_layerInst[kRushLayer]);
+            c.cl->SetGraphicsRootDescriptorTable(2, th);
         }
         if (g_nPad > g_nMain) {
             consts[2] = g_padScale;

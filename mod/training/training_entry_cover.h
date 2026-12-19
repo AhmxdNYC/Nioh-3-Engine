@@ -19,7 +19,9 @@ static int (*p_osdFade)(int, int), (*p_osdAlpha)(void);
 static int (*p_osdMask)(int, int); static int (*p_entryTip)(int); static int g_cfg_gate_mask_r = 400, g_cfg_gate_mask_btn = 0xF000;  // #9324 [Return] ReturnGateMaskRadius / ReturnGateMaskButtons
 static int (*p_lessonNote)(void); static int g_lessonNoteTried;
 static int (*p_osdLoad)(int, const char*, const char*); static int (*p_osdNote)(const char*); static int g_cfg_rh_ls = 1, g_rh_ls_on;
-static void RhLoadScreen(int on) { if (!p_osdLoad || !g_cfg_rh_ls || on == g_rh_ls_on) return; g_rh_ls_on = on; int r = p_osdLoad(on, "Return", "Returning to where you were..."); Log("RETURN loading screen %s (EngineFix overlay %s)", on ? "on" : "off", r ? "drawing" : "menu off: black only"); }
+static int g_rh_quiet;  // 2.0.16-test6: this return shows no 'Return' loading screen (Boss Rush defeat: its 'Defeated' card shows on black); RhDone clears it
+static void RhLoadScreen(int on) { if (on && g_rh_quiet) { Log("RETURN loading screen skipped (Boss Rush defeat: the 'Defeated' card shows on black)"); return; }
+    if (!p_osdLoad || !g_cfg_rh_ls || on == g_rh_ls_on) return; g_rh_ls_on = on; int r = p_osdLoad(on, "Return", "Returning to where you were..."); Log("RETURN loading screen %s (EngineFix overlay %s)", on ? "on" : "off", r ? "drawing" : "menu off: black only"); }
 // #64994: Fight now / Boss Match used to show the hosted transition cover. ac0f933f (2026-10-15) stopped that whenever
 // Nioh3Training_FightNow is present, because the cover waits for a native mission load the in-place swap never does.
 // [ArenaSwap] EntryLoadScreen = 1 (default) shows the same EngineFix screen as Return (title + moving bar + stage) until

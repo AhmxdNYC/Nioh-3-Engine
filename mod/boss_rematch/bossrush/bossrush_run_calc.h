@@ -46,6 +46,7 @@ struct Run {
     std::string diff = "Default";  // difficulty name (Rush modifiers), shown in the overlay and the summary
     uint64_t t0 = 0, tEnd = 0, segT0 = 0, readyAt = 0, postAt = 0;
     char why[128] = "";
+    int infHp = 0;  // N3HUD_INFHP_* bits: the player's Infinite health modes seen while the run was live (the end card says so)
     bool Active() const { return phase == kQueued || phase == kStarting || phase == kFighting; }
     int Total() const { return (int)e.size(); }
     int Cleared() const { int k = 0; for (const auto& x : e) k += x.cleared; return k; }
@@ -67,6 +68,15 @@ inline bool Begin(Run& r, std::vector<Entry> entries, const std::string& label, 
     r.label = label;
     r.phase = kQueued;
     r.t0 = r.segT0 = r.readyAt = now ? now : 1;
+    return true;
+}
+// the player's Infinite health mode (Nioh3Training PlayerCantDie: 0 off, 1 ON = no HP lost, 2 Can't die) while the run is live:
+// remembered as bits for the end card. Returns true when this mode is new for the run (the driver logs it).
+inline bool NoteInfHp(Run& r, int mode) {
+    if (!r.Active() || mode < 1 || mode > 2) return false;
+    const int bit = mode == 1 ? 1 : 2;
+    if (r.infHp & bit) return false;
+    r.infHp |= bit;
     return true;
 }
 // the driver may post the current boss now (it still checks the game's own gates)

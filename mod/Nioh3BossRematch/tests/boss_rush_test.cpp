@@ -91,6 +91,22 @@ int main(int argc, char** argv) {
         CHECK(FillHud(r, 21000, in, s) && s.mode == N3HUD_SUMMARY && s.outcome == N3HUD_OUT_DIED && !strcmp(s.outcomeText, "Died"));
         CHECK(s.runMs == 19000 && s.cleared == 1 && s.split[1].state == N3HUD_SPLIT_DIED && s.split[2].state == N3HUD_SPLIT_PENDING && strstr(s.status, "Died to Beta"));
         CHECK(!FillHud(r, 20000 + kSummaryShowMs, in, s));  // the card's time is over
+        CHECK(s.infHp == 0 && !NoteInfHp(r, 1));  // a finished run notes nothing
+        // 2.0.16-test6: the card stays through Training's return home and kSummaryAfterReturnMs after it
+        const uint64_t until = 20000 + kSummaryShowMs;
+        CHECK(SummaryHold(until, 21000, false) == until);                              // no return: unchanged
+        CHECK(SummaryHold(until, 21000, true) == until);                               // returning, plenty left: unchanged
+        CHECK(SummaryHold(until, until - 1000, true) == until - 1000 + kSummaryAfterReturnMs);  // returning near the end: extended
+        CHECK(SummaryHold(until, until, true) == until && SummaryHold(0, 5000, true) == 0);    // over / none: stays over
+        uint64_t u = until;  // a 25 s return (cross-world): the card lasts until 6 s after it ends
+        for (uint64_t t = 21000; t <= 46000; t += 100) u = SummaryHold(u, t, true);
+        CHECK(u == 46000 + kSummaryAfterReturnMs);
+        // 2.0.16-test6: the player's Infinite health while the run is live goes on the card
+        Run q;
+        CHECK(Begin(q, es, "Test", 1000) && !NoteInfHp(q, 0) && NoteInfHp(q, 1) && !NoteInfHp(q, 1) && NoteInfHp(q, 2) && !NoteInfHp(q, 3) && !NoteInfHp(q, -1));
+        CHECK(q.infHp == (N3HUD_INFHP_ON | N3HUD_INFHP_CANTDIE));
+        CHECK(FillHud(q, 2000, in, s) && s.infHp == (N3HUD_INFHP_ON | N3HUD_INFHP_CANTDIE));
+        Run q2; CHECK(Begin(q2, es, "Test", 1000) && FillHud(q2, 2000, in, s) && s.infHp == 0);  // a new run starts clean
     }
     // ---- presets from a synthetic catalogue ----
     {
@@ -427,7 +443,7 @@ int main(int argc, char** argv) {
         const std::string drv = slurp("../boss_rematch/bossrush/bossrush_driver.h");
         const size_t end = drv.find("void RushEnd(brush::Outcome o, const char* why) {");
         CHECK(end != std::string::npos && drv.find("RushModsSend(false, now);", end) < drv.find("\n}", end));
-        CHECK(drv.find("if (!r.Active()) { g_rushWatch.store(false); g_rushArenaRow.store(-1); RushModsSend(false, now);") != std::string::npos);
+        CHECK(drv.find("if (!r.Active()) {\n        g_rushWatch.store(false); g_rushArenaRow.store(-1); RushModsSend(false, now);") != std::string::npos);
         const std::string tr = slurp("../training/rush_speed_game.h"), pst = slurp("../practice/practice_stats_game.h");
         CHECK(tr.find("const int on = lease && c.on && real - (ULONGLONG)lease < N3RUSH_LEASE_MS;") != std::string::npos);  // a lapsed lease = stock
         // paused (mod menu pause, F9 freeze, the game's pause, time scale 0): the event clock holds and no event starts or ends
