@@ -102,20 +102,27 @@ static void RushTraceFightTick(DWORD now) {
     } else
         RushTrace(RT_FIGHT, "+%lu ms: player %.0f %.0f %.0f HP %llu / %llu, boss %.0f %.0f %.0f action 0x%X, %.1f m", now - g_tr.tCmd, p[0], p[1], p[2], c, m, b[0], b[1], b[2], act, d);
 }
-// game thread: a cleared run's return home (rush_flow_calc.h RushClearStep), the same quiet Return as a defeat (no loading screen: the
-// Boss Rush 'Cleared!' card is drawn over the fade)
+// game thread: a cleared run (rush_flow_calc.h RushClearStep). 2.0.16-test10: the player stays in the arena; after the kill and the
+// card, the Boss Match / Training Return object (training_gate.h GateSpawn: the game's clear gadget) is placed, exactly as a Boss Match
+// session does. The rush session becomes a finished Boss Match session (g_rf.session = 0), so GateTick's zone, the gate page (Mod menu /
+// Return to where I was / Fight again) and the MissionRequestReturn diversion all run as after a Boss Match win. No practice state, no
+// boss, no teleport. Leaving (Return to where I was / a new run's travel) stops the session: GateTick clears the gate then.
+static int GateRushCleared(DWORD now);  // training_gate.h: the Return object for the arena the run was cleared in
 static void RushClearTick(DWORD now) {
     const int st = RushClearStep(g_rf.clearAt, now, g_home.valid, g_rh.active || g_rh.want);
     if (st == RCR_WAIT) return;
     g_rf.clearAt = 0;
-    if (st == RCR_DROP) { Log("RUSH cleared: no return home (%s): the player stays here", !g_home.valid ? "no stored spot" : "a return is already running"); return; }
+    if (st == RCR_DROP) { Log("RUSH cleared: no Return object (%s): the player stays here", !g_home.valid ? "no stored spot" : "a return is already running"); return; }
     { uint64_t c = 0, m = 0; if (PlayerHp(&c, &m) && c < m) PlayerRecoverFull(); }
-    Log("RUSH cleared: sent back to where the run started (world 0x%02X %.0f %.0f %.0f), no Return loading screen (the Cleared card shows over the fade)",
-        g_home.world, g_home.pos[0], g_home.pos[1], g_home.pos[2]);
-    g_rh_quiet = 1;
-    InterlockedExchange(&g_rh.want, 1);
+    if (!g_tr.active) { Log("RUSH cleared: no session any more, no Return object"); return; }
+    g_rf.session = 0;  // the run is over: from here a finished Boss Match session (GateTick no longer skips it)
+    g_tr.tWin = 0;     // and no 'respawn on win' (TrainTick): no boss comes back unless the player picks Fight again
+    const int ok = GateRushCleared(now);
+    Log("RUSH cleared: the player stays in the arena (world 0x%02X); Return object %s (tap A at it: the gate page, its Mod menu row opens the menus)",
+        CurWorld(), ok ? "placed" : "NOT placed (GateSpawn failed)");
 }
 static void RushFlowTick(void) {
+    if (g_rf.gateWorld && GameState() && GameState()[2]) { Log("RUSH: post-clear Return object gone (load)"); g_rf.gateWorld = 0; }
     if (g_rf.suppressPl) ArenaNativeDuplicateOf(g_rf.suppressPl, g_rf.suppressChr, g_rf.suppressWorld, "RUSH arena boss");
     RushTraceFightTick(GetTickCount());
     RushDefeatTick(GetTickCount());
@@ -162,8 +169,8 @@ N3T_API int Nioh3Training_RushLosses(void) { return (int)g_rf.losses; }
 N3T_API void Nioh3Training_RushFlowEnd(const char* why) {
     char b[80]; snprintf(b, sizeof b, "%s", why ? why : "run ended");
     RushFlowClear(b);
-    if (!strcmp(b, "Cleared")) {  // 2.0.16-test7: a cleared run goes home like a defeat (RushClearTick), after the kill and the card have shown
+    if (!strcmp(b, "Cleared")) {  // 2.0.16-test10: the player stays; the Return object is placed after the kill and the card (RushClearTick)
         g_rf.clearAt = GetTickCount() | 1;
-        Log("RUSH cleared: back to where the run started in %d ms (stored spot %d)", RUSH_CLEAR_SHOW_MS, g_home.valid);
+        Log("RUSH cleared: Return object in %d ms (stored spot %d), the player stays in the arena", RUSH_CLEAR_SHOW_MS, g_home.valid);
     }
 }

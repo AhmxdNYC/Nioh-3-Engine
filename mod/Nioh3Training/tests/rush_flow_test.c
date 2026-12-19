@@ -5,6 +5,8 @@
 // and the first boss came with a second cover at 23:06:58.085. The new rules hold until the arena is in and place the boss on arrival.
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "../../training/rush_flow_calc.h"
 static int checks, fails;
 #define CHECK(c) do { ++checks; if (!(c)) { ++fails; printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
@@ -18,6 +20,17 @@ static int OldRelease(int noBoss, int duplicate, int holding, int spawned, uint3
 // One ArenaTick sample of the trip: ms after 23:06:39.663 (ARENA start), the arena cells / load cover clear (XArenaClear), spawned.
 typedef struct { uint32_t ms; int clear; } Sample;
 
+static char* Slurp(const char* path) {  // source-contract checks (run from mod/Nioh3Training)
+    FILE* f = fopen(path, "rb"); if (!f) return 0;
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    char* b = (char*)malloc((size_t)n + 1); if (!b) { fclose(f); return 0; }
+    b[fread(b, 1, (size_t)n, f)] = 0; fclose(f); return b;
+}
+static const char* Body(const char* src, const char* head) {  // the function body that starts at head (up to the next "\n}\n")
+    static char out[8192]; const char* a = src ? strstr(src, head) : 0; if (!a) return "";
+    const char* e = strstr(a, "\n}\n"); size_t n = e ? (size_t)(e - a) : strlen(a); if (n >= sizeof out) n = sizeof out - 1;
+    memcpy(out, a, n); out[n] = 0; return out;
+}
 int main(void) {
     // ---- the release rule ----
     CHECK(!RushArenaRelease(1, 0, 1, 0, 0));           // no boss, hold running: held (the 23:06:39.972 bug)
@@ -97,12 +110,34 @@ int main(void) {
     // ---- 2.0.16-test7: a cleared run goes home the same way, after the kill + card show ----
     CHECK(RushClearStep(0, 99999, 1, 0) == RCR_WAIT);                              // not cleared
     CHECK(RushClearStep(1000, 1000 + RUSH_CLEAR_SHOW_MS - 1, 1, 0) == RCR_WAIT);    // still showing the kill / card
-    CHECK(RushClearStep(1000, 1000 + RUSH_CLEAR_SHOW_MS, 1, 0) == RCR_RETURN);      // then the quiet Return
+    CHECK(RushClearStep(1000, 1000 + RUSH_CLEAR_SHOW_MS, 1, 0) == RCR_GATE);        // test10: then the Return object (no return home)
     CHECK(RushClearStep(1000, 1000 + RUSH_CLEAR_SHOW_MS, 0, 0) == RCR_DROP);        // no stored spot: stays
     CHECK(RushClearStep(1000, 1000 + RUSH_CLEAR_SHOW_MS, 1, 1) == RCR_DROP);        // a return already running: no second one
-    CHECK(RushClearStep(0xFFFFF000u, 0xFFFFF000u + RUSH_CLEAR_SHOW_MS, 1, 0) == RCR_RETURN);  // tick wrap
+    CHECK(RushClearStep(0xFFFFF000u, 0xFFFFF000u + RUSH_CLEAR_SHOW_MS, 1, 0) == RCR_GATE);  // tick wrap
     // ---- trace phase names ----
     CHECK(RushTracePhaseName(RT_HOLD)[0] == 'h' && RushTracePhaseName(RT_RELEASED)[0] == 'c' && RushTracePhaseName(RT_COUNT)[0] == '?' && RushTracePhaseName(-1)[0] == '?');
+    // 2.0.16-test10 (user 01:41): a cleared run stays in the arena with the Boss Match / Training Return object
+    CHECK(RCR_GATE != RCR_WAIT && RCR_GATE != RCR_DROP);
+    CHECK(RushGateSwallow(1, 0xB1, 0xB1, 100.0f) && RushGateSwallow(1, 0xB1, 0xB1, 599.0f));  // a rush fight at a left-over object: no mission end
+    CHECK(!RushGateSwallow(0, 0xB1, 0xB1, 100.0f));                                          // after the clear (session over): the gate page handles it
+    CHECK(!RushGateSwallow(1, 0, 0xB1, 100.0f) && !RushGateSwallow(1, 0xB1, 0xE0, 100.0f));   // no object / another world (a load removed it)
+    CHECK(!RushGateSwallow(1, 0xB1, 0xB1, 600.0f) && !RushGateSwallow(1, 0xB1, 0xB1, -1.0f)); // far away / position unreadable: as before
+    {
+        char* fl = Slurp("../training/training_rush_flow.h"); char* gt = Slurp("../training/training_gate.h"); char* dl = Slurp("../training/training_dialogs.h");
+        CHECK(fl && gt && dl);
+        const char* tick = Body(fl, "static void RushClearTick(DWORD now) {");
+        CHECK(strstr(tick, "GateRushCleared(now)") != 0);          // the Return object ...
+        CHECK(strstr(tick, "&g_rh.want") == 0 && strstr(tick, "g_rh_quiet") == 0);  // ... and no return home (test7's is gone)
+        CHECK(strstr(tick, "g_rf.session = 0") != 0 && strstr(tick, "g_tr.tWin = 0") != 0);  // run over, no respawn on win
+        CHECK(strstr(tick, "Summon") == 0 && strstr(tick, "TrainRetry") == 0 && strstr(tick, "Warp") == 0 && strstr(tick, "g_practice") == 0);  // no boss / teleport / practice
+        const char* gate = Body(gt, "static int GateRushCleared(DWORD now) {");
+        CHECK(strstr(gate, "GateSpawn(\"Boss Rush cleared\")") != 0 && strstr(gate, "g_gate.session = 1") != 0);  // Boss Match's own spawn, this session's gate
+        CHECK(strstr(gt, "if (g_tr.active && g_rf.session) return;") != 0);  // GateTick: rush fights still have none
+        CHECK(strstr(dl, "RushGateSwallow(g_tr.active && g_rf.session") != 0);
+        const char* end = Body(fl, "N3T_API void Nioh3Training_RushFlowEnd(const char* why) {");
+        CHECK(strstr(end, "g_rf.clearAt = GetTickCount() | 1") != 0);
+        free(fl); free(gt); free(dl);
+    }
     printf("rush flow: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }
