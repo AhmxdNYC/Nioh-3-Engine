@@ -1,6 +1,7 @@
 // assetlog_test.cpp - LOADTIME / ASSETS core (src/assetlog_core.h): event ring, rate limiter, slowest list, load book, the two
 // report sections, the game error-line printf / classifier and the Mod Forge state parsing. No game.
 #include "../src/assetlog_core.h"
+#include "../src/assetlog_world_calc.h"
 
 #include <cstdio>
 #include <cstring>
@@ -224,6 +225,113 @@ static void TestModForge() {
     CHECK(empty.Find(1) == -1);
 }
 
+// GH #297: the stage-ready latch. Report #297 had "set->ready 0.0" on loads #2..#9: the state was still 3 from the last stage.
+static void TestReadyLatch() {
+    ReadyLatch a;  // boot load: not ready, then ready
+    CHECK(!ReadyStep(a, true, 0) && !ReadyStep(a, false, 3) && !ReadyStep(a, true, 1));
+    CHECK(ReadyStep(a, true, 3) && a.done);
+    CHECK(!ReadyStep(a, true, 0) && !ReadyStep(a, true, 3));  // latches once
+    ReadyLatch b;  // a later load that starts while the old stage still says 3: no split until it leaves 3
+    for (int i = 0; i < 50; ++i) CHECK(!ReadyStep(b, true, 3));
+    CHECK(!b.done && !b.sawNotReady);
+    CHECK(!ReadyStep(b, true, 2) && ReadyStep(b, true, 3));
+    ReadyLatch c;  // unreadable polls never count as "not ready"
+    CHECK(!ReadyStep(c, false, 0) && !ReadyStep(c, true, 3) && !c.done);
+    // the footnote under the table when a closed load has no split
+    LoadBook book;
+    LoadRec& r = book.Open(1000);
+    r.totalS = 9.5f;
+    r.readyS = -1.0f;
+    r.open = false;
+    LoadRec recs[LoadBook::N];
+    const int n = book.Read(recs, LoadBook::N);
+    char buf[4096];
+    LoadTimesText(buf, sizeof buf, recs, n, book.total, "D: SSD", nullptr, 0, true, 2000, 2);
+    CHECK(std::strstr(buf, "stage stayed in its ready state") != nullptr);
+    CHECK(std::strstr(buf, "   -  ") != nullptr || std::strstr(buf, " - ") != nullptr);
+    r.readyS = 0.4f;
+    LoadRec recs2[LoadBook::N];
+    book.Read(recs2, LoadBook::N);
+    LoadTimesText(buf, sizeof buf, recs2, 1, book.total, "D: SSD", nullptr, 0, true, 2000, 2);
+    CHECK(std::strstr(buf, "stage stayed in its ready state") == nullptr);
+}
+
+// GH #297: create wall vs on-CPU split, the world bucket, the window and the text.
+static void TestWorldSplit() {
+    CHECK(CyclesToUs(3600, 3600.0) == 1 && CyclesToUs(5, 0.0) == 0 && CyclesToUs(5, -1.0) == 0);
+    // 3.6 GHz TSC over 250 ms of a 10 MHz QPC
+    const double c = CalibrateCyclesPerUs(1000, 1000 + 900000000ull, 0, 2500000, 10000000);
+    CHECK(c > 3599.0 && c < 3601.0);
+    CHECK(CalibrateCyclesPerUs(0, 100, 0, 1000, 10000000) == 0.0);           // 0.1 ms: too short
+    CHECK(CalibrateCyclesPerUs(5, 4, 0, 2500000, 10000000) == 0.0);          // TSC went back
+    CHECK(CalibrateCyclesPerUs(0, 1000, 0, 2500000, 10000000) == 0.0);       // 0.004 cycles/us: nonsense
+    CHECK(CalibrateCyclesPerUs(0, 900000000ull, 0, 2500000, 0) == 0.0);       // no QPC frequency
+    CHECK(ClampRun(100, 150) == 100 && ClampRun(100, 40) == 40);
+    CHECK(IsWaited(30000, 10000) && !IsWaited(30000, 20000) && !IsWaited(19000, 0) && IsWaited(20000, 10000));
+    CreateAcc w;
+    CHECK(OffPct(w) == -1);
+    AddCreate(w, 2000, 1900);    // 2 ms, on the CPU
+    AddCreate(w, 40000, 8000);   // 40 ms, 80 % waiting
+    AddCreate(w, 25000, 30000);  // on-CPU above wall: clamped, 0 % waiting
+    CHECK(w.n == 3 && w.wallUs == 67000 && w.runUs == 1900 + 8000 + 25000 && w.ge20 == 2 && w.waited == 1 && w.maxWallMs == 40);
+    CHECK(OffPct(w) == 48);  // 32100 / 67000
+    CreateAcc w2 = w;
+    AddCreate(w2, 60000, 0);
+    const CreateAcc d = Minus(w2, w);
+    CHECK(d.n == 1 && d.wallUs == 60000 && d.runUs == 0 && d.ge20 == 1 && d.waited == 1 && d.maxWallMs == 60);
+    // verdicts
+    CreateAcc few;
+    AddCreate(few, 50000, 0);
+    CHECK(std::strstr(WorldVerdict(few), "too few") != nullptr);
+    CreateAcc waiting, working, mixed;
+    for (int i = 0; i < 300; ++i) {
+        AddCreate(waiting, 3000, 1000);
+        AddCreate(working, 3000, 2900);
+        AddCreate(mixed, 3000, 2000);
+    }
+    CHECK(std::strstr(WorldVerdict(waiting), "OFF the CPU") != nullptr);
+    CHECK(std::strstr(WorldVerdict(working), "ON the CPU") != nullptr);
+    CHECK(std::strstr(WorldVerdict(mixed), "partly") != nullptr);
+    // the rolling window: 6 pushes back
+    SnapRing<int, 6> ring;
+    CHECK(!ring.Ready());
+    ring.Push(10);
+    CHECK(!ring.Ready());
+    ring.Push(20);
+    CHECK(ring.Ready() && ring.Newest() == 20 && ring.Base() == 10 && ring.Span() == 1);
+    for (int v = 30; v <= 100; v += 10) ring.Push(v);  // pushes 10..100 (10 of them)
+    CHECK(ring.Newest() == 100 && ring.Base() == 40 && ring.Span() == 6);
+    // the text
+    WorldInput in;
+    char buf[2048];
+    WorldSectionText(buf, sizeof buf, in);
+    CHECK(std::strstr(buf, "TSC calibration failed") != nullptr);
+    in.cyclesPerUs = 3600.0;
+    in.load = working;
+    in.world = waiting;
+    in.haveProc = true;
+    in.procWorld = ProcAcc{100.0, 6250.0, 865.0};
+    in.procLoad = ProcAcc{30.0, 6000.0, 240.0};
+    in.haveWin = true;
+    in.winC = waiting;
+    in.winP = ProcAcc{60.0, 3750.0, 519.0};
+    const size_t k = WorldSectionText(buf, sizeof buf, in);
+    CHECK(k == std::strlen(buf));
+    CHECK(std::strstr(buf, "in the world      : 300 creates, wall 0.9 s, on-CPU 0.3 s (67% off-CPU)") != nullptr);
+    CHECK(std::strstr(buf, "in loading screens: 300 creates") != nullptr);
+    CHECK(std::strstr(buf, "world time        : 100 s, read 62.5 MB/s, process CPU 8.65 cores") != nullptr);
+    CHECK(std::strstr(buf, "world, last 60 s  : 60 s, read 62.5 MB/s") != nullptr);
+    CHECK(std::strstr(buf, "-> world creates spent most of their time OFF the CPU") != nullptr);
+    // a short buffer stays terminated and in bounds
+    char small[40];
+    const size_t ks = WorldSectionText(small, sizeof small, in);
+    CHECK(ks < sizeof small && small[ks] == 0);
+    in.haveProc = false;
+    in.haveWin = false;
+    WorldSectionText(buf, sizeof buf, in);
+    CHECK(std::strstr(buf, "world time") == nullptr && std::strstr(buf, "last 60 s") == nullptr);
+}
+
 int main() {
     TestRing();
     TestRate();
@@ -232,6 +340,8 @@ int main() {
     TestAssetText2();
     TestGameFmt();
     TestModForge();
+    TestReadyLatch();
+    TestWorldSplit();
     if (g_fail) {
         std::printf("assetlog_test: %d FAILED\n", g_fail);
         return 1;

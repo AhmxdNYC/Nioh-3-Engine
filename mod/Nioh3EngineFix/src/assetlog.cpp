@@ -2,6 +2,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <winioctl.h>
+#include <intrin.h>
 
 #include "assetlog.h"
 
@@ -11,6 +12,7 @@
 #include <vector>
 
 #include "assetlog_core.h"
+#include "assetlog_world_calc.h"
 #include "../../shared/gamerva.h"
 #include "hookpatch.h"
 #include "patcher.h"
@@ -43,6 +45,23 @@ std::atomic<uint32_t> g_curLoad{0};
 struct LiveLoad {
     std::atomic<uint32_t> creates{0}, fails{0}, errs{0}, inflErrs{0}, misses{0}, slow{0}, modded{0}, maxMs{0}, maxHash{0};
 } g_live;
+
+// GH #297: create wall time vs on-CPU time, per bucket (0 = inside a loading screen, 1 = in the world). Filled by every hooked
+// create once the TSC is calibrated (the poller, first 250 ms); before that creates are not split.
+struct AtomicAcc {
+    std::atomic<uint64_t> n{0}, wallUs{0}, runUs{0}, ge20{0}, waited{0};
+    std::atomic<uint32_t> maxWallMs{0};
+};
+AtomicAcc g_cw[2];
+std::atomic<double> g_cyclesPerUs{0.0};
+// process time / reads / CPU per bucket (poller thread writes, report reads under g_procLock) + the world's 10 s snapshots (60 s window)
+struct WorldSnap {
+    CreateAcc c;
+    ProcAcc p;
+};
+ProcAcc g_proc[2];
+SnapRing<WorldSnap, 6> g_wring;
+Spin g_procLock;
 
 // resource tables Create has seen (mgr + 218h): a Lookup miss counts only on these
 constexpr int kTables = 4;
@@ -141,13 +160,38 @@ void AtomicMax(std::atomic<uint32_t>& a, uint32_t v) {
     }
 }
 
-void OnCreate(uintptr_t mgr, uintptr_t req, bool ok, uint64_t ticks) {
+void AddSplit(AtomicAcc& a, uint64_t wallUs, uint64_t runUs) {
+    runUs = ClampRun(wallUs, runUs);
+    a.n.fetch_add(1, std::memory_order_relaxed);
+    a.wallUs.fetch_add(wallUs, std::memory_order_relaxed);
+    a.runUs.fetch_add(runUs, std::memory_order_relaxed);
+    if (wallUs >= (uint64_t)kWaitMinMs * 1000) {
+        a.ge20.fetch_add(1, std::memory_order_relaxed);
+        if (IsWaited(wallUs, runUs)) a.waited.fetch_add(1, std::memory_order_relaxed);
+    }
+    AtomicMax(a.maxWallMs, (uint32_t)(wallUs / 1000 > 0xFFFFFFFFull ? 0xFFFFFFFFu : wallUs / 1000));
+}
+CreateAcc GetSplit(const AtomicAcc& a) {
+    CreateAcc c;
+    c.n = a.n.load(std::memory_order_relaxed);
+    c.wallUs = a.wallUs.load(std::memory_order_relaxed);
+    c.runUs = a.runUs.load(std::memory_order_relaxed);
+    c.ge20 = a.ge20.load(std::memory_order_relaxed);
+    c.waited = a.waited.load(std::memory_order_relaxed);
+    c.maxWallMs = a.maxWallMs.load(std::memory_order_relaxed);
+    return c;
+}
+
+// cycles = this thread's cycle count across the game's call (0 = not measured: TSC not calibrated yet / call failed)
+void OnCreate(uintptr_t mgr, uintptr_t req, bool ok, uint64_t ticks, uint64_t cycles) {
     if (g_mode.load(std::memory_order_relaxed) <= 0) return;  // turned off in the menu: the hooks only pass through
     const uint64_t us = (uint64_t)((double)ticks * g_qpcUs);
     const uint32_t ms = (uint32_t)(us / 1000);
     g_c.creates.fetch_add(1, std::memory_order_relaxed);
     g_c.createUs.fetch_add(us, std::memory_order_relaxed);
     const bool inLoad = g_curLoad.load(std::memory_order_relaxed) != 0;
+    const double cpu = g_cyclesPerUs.load(std::memory_order_relaxed);
+    if (cycles && cpu > 0.0) AddSplit(g_cw[inLoad ? 0 : 1], us, CyclesToUs(cycles, cpu));
     if (inLoad) g_live.creates.fetch_add(1, std::memory_order_relaxed);
     if (mgr) NoteTable(mgr + kTableOff);
     const bool slow = ms >= kSlowMs;
@@ -202,11 +246,16 @@ void OnCreate(uintptr_t mgr, uintptr_t req, bool ok, uint64_t ticks) {
 // Create pass-through (14 arguments: the game's function reads [rbp+180h..1C8h] = arguments 5..14).
 uint64_t HkCreate(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6, uint64_t a7, uint64_t a8, uint64_t a9,
                   uint64_t a10, uint64_t a11, uint64_t a12, uint64_t a13, uint64_t a14) {
+    // GH #297: the thread's cycle count around the call (only while AssetLog is on and the TSC is calibrated): wall - on-CPU = waiting
+    const bool split = g_mode.load(std::memory_order_relaxed) > 0 && g_cyclesPerUs.load(std::memory_order_relaxed) > 0.0;
+    ULONG64 c0 = 0, c1 = 0;
+    if (split && !QueryThreadCycleTime(GetCurrentThread(), &c0)) c0 = 0;
     const uint64_t t0 = Qpc();
     const uint64_t r = g_create(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14);
     const uint64_t dt = Qpc() - t0;
+    if (c0 && !QueryThreadCycleTime(GetCurrentThread(), &c1)) c1 = 0;
     __try {
-        OnCreate((uintptr_t)a3, (uintptr_t)a7, (r & 0xFF) != 0, dt);
+        OnCreate((uintptr_t)a3, (uintptr_t)a7, (r & 0xFF) != 0, dt, c0 && c1 > c0 ? (uint64_t)(c1 - c0) : 0);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
     return r;
@@ -494,6 +543,7 @@ uint64_t ProcCpu() {
 
 struct Open {
     uint64_t q0 = 0, qReady = 0, io0 = 0, cpu0 = 0;
+    ReadyLatch ready;  // GH #297: the stage state must leave 3 during this load before a 3 counts as ready
 } g_open;
 
 void OpenLoad(uint32_t now) {
@@ -573,7 +623,45 @@ void ApplyMode(int m) {
     }
 }
 
+// GH #297: TSC cycles per us for the create on-CPU split (QueryThreadCycleTime counts TSC cycles). 250 ms at poller start.
+void Calibrate() {
+    LARGE_INTEGER f, q0, q1;
+    QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&q0);
+    const uint64_t t0 = __rdtsc();
+    Sleep(250);
+    QueryPerformanceCounter(&q1);
+    const uint64_t t1 = __rdtsc();
+    const double c = CalibrateCyclesPerUs(t0, t1, (uint64_t)q0.QuadPart, (uint64_t)q1.QuadPart, (uint64_t)f.QuadPart);
+    g_cyclesPerUs.store(c);
+    if (g_log) g_log("ASSETS: create on-CPU split %s (%.0f TSC cycles/us; GH #297: loading screens vs world, waiting vs working)",
+                     c > 0.0 ? "on" : "off - TSC calibration failed", c);
+}
+// Every poller tick: the time, process reads and CPU since the last tick go to the bucket the game is in now; every 10 s a world
+// snapshot for the 60 s window.
+void ProcTick(bool inLoad) {
+    static uint64_t q = 0, io = 0, cpu = 0, lastSnap = 0;
+    const uint64_t qn = Qpc(), ion = IoRead(), cpun = ProcCpu();
+    if (q) {
+        g_procLock.Lock();
+        ProcAcc& p = g_proc[inLoad ? 0 : 1];
+        p.s += (double)(qn - q) * g_qpcUs / 1e6;
+        if (ion >= io) p.readMb += (double)(ion - io) / (1024.0 * 1024.0);
+        if (cpun >= cpu) p.cpuS += (double)(cpun - cpu) / 1e7;
+        const uint64_t t = GetTickCount64();
+        if (!lastSnap || t - lastSnap >= 10000) {
+            lastSnap = t;
+            g_wring.Push(WorldSnap{GetSplit(g_cw[1]), g_proc[1]});
+        }
+        g_procLock.Unlock();
+    }
+    q = qn;
+    io = ion;
+    cpu = cpun;
+}
+
 DWORD WINAPI Poller(LPVOID) {
+    Calibrate();
     const uint32_t gmOff = gamerva::IsDlc2() ? 0x592u : 0x58Au;
     const uint32_t gmPtr = Grva(0x4759910), stPtr = Grva(0x45B9E58);
     bool in = false;
@@ -604,10 +692,12 @@ DWORD WINAPI Poller(LPVOID) {
                       g_hs.errlog, g_hs.why[0] ? " - " : "", g_hs.why);
             }
         }
-        if (in && !g_open.qReady && stPtr && Rd(g_base + stPtr, st) && st) {
+        if (in && !g_open.qReady && stPtr) {
             int ss = 0;
-            if (Rd(st + 0x760, ss) && ss == 3) g_open.qReady = Qpc();
+            const bool rd = Rd(g_base + stPtr, st) && st && Rd(st + 0x760, ss);
+            if (ReadyStep(g_open.ready, rd, ss)) g_open.qReady = Qpc();
         }
+        ProcTick(in);
         const uint64_t t = GetTickCount64();
         if (g_mode >= 1 && t - lastSum >= 30000) {
             lastSum = t;
@@ -663,6 +753,32 @@ bool SetMode(int mode, char* reply, size_t n) {
 
 int Mode() { return g_mode.load(); }
 
+// GH #297: "where create time went" - loading screens vs world, on-CPU vs waiting, the world's read rate and CPU, the last 60 s.
+size_t WorldText(char* out, size_t cap, bool crash) {
+    if (cap < 2) return 0;
+    out[0] = 0;
+    if (g_mode.load() <= 0 || !g_hs.create) return 0;  // no create hooks: nothing measured
+    WorldInput in;
+    in.cyclesPerUs = g_cyclesPerUs.load();
+    in.load = GetSplit(g_cw[0]);
+    in.world = GetSplit(g_cw[1]);
+    const bool locked = g_procLock.TryLock(crash ? 1024 : 1 << 20);
+    if (locked) {
+        in.procLoad = g_proc[0];
+        in.procWorld = g_proc[1];
+        if (g_wring.Ready()) {
+            const WorldSnap& a = g_wring.Base();
+            const WorldSnap& b = g_wring.Newest();
+            in.haveWin = true;
+            in.winC = Minus(b.c, a.c);
+            in.winP = ProcAcc{b.p.s - a.p.s, b.p.readMb - a.p.readMb, b.p.cpuS - a.p.cpuS};
+        }
+        g_procLock.Unlock();
+    }
+    in.haveProc = locked;
+    return WorldSectionText(out, cap, in);
+}
+
 size_t LoadTimesText(char* out, size_t cap, bool crash) {
     LoadRec r[LoadBook::N];
     int n = 0, total = 0;
@@ -680,10 +796,11 @@ size_t LoadTimesText(char* out, size_t cap, bool crash) {
     return assetlog::LoadTimesText(out, cap, r, n, total, g_drive, s, ns, hooks, DayMs(), g_mode.load(std::memory_order_relaxed));
 }
 
-size_t AssetText(char* out, size_t cap, bool) {
+size_t AssetText(char* out, size_t cap, bool crash) {
     static Event ev[kRing];
     const int n = g_ring.Read(ev, kRing);
-    return assetlog::AssetText(out, cap, g_hs, g_c, ev, n, g_ring.Total());
+    size_t k = WorldText(out, cap, crash);  // GH #297: first, so a long event list cannot push it out of the section budget
+    return k + assetlog::AssetText(out + k, cap - k, g_hs, g_c, ev, n, g_ring.Total());
 }
 
 }  // namespace assetlog

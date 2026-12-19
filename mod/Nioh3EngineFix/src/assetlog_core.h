@@ -244,6 +244,9 @@ inline size_t LoadTimesText(char* buf, size_t cap, const LoadRec* rec, int n, in
             mb, cpu, r.creates, r.fails, r.errs, r.inflErrs, r.misses, r.slow, sl);
     }
     if (n && rec[n - 1].open) o.F("  (+ = load still running)\r\n");
+    bool noSplit = false;  // GH #297: the stage state never left 'ready' during that load (no set->ready split)
+    for (int i = 0; i < n; ++i) noSplit |= !rec[i].open && rec[i].readyS < 0;
+    if (noSplit) o.F("  (set->ready \"-\": the stage stayed in its ready state for the whole load, so there is no split)\r\n");
     if (nSlow) {
         o.F("  slowest assets this session (create time on the loader thread; size not known at this point):\r\n");
         for (int i = 0; i < nSlow; ++i) {
