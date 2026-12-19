@@ -248,12 +248,12 @@ bool IsKeyLine(const std::string& ln) {
 // the boot-list timing line, prewarm) come once per launch at boot, in the middle of the POOLOPT / GPUUP / TSQ install lines, so
 // the head/tail split below dropped them (a real 92-key-line log kept the first 15 + last 30; "boot PSO list" and every PL line
 // fell between). They get their own budget, outside maxLines: the first kPjHead + newest kPjTail of them, in log order.
-// GH #290 (v2.0.19): the same for the 120-cap AI lines (AITIMER120: / AISTEPREAL: / AICLOCK120: / AILOG:). Their install lines
+// GH #290 (v2.0.20): the same for the 120-cap AI lines (AITIMER120: / AISTEPREAL: / AICLOCK120: / AILOG:). Their install lines
 // sit between the POOLOPT boot lines and the DXB / VFX stats, and report #290 lost all of them except the newest AICLOCK120
 // minute lines: the first kAiInstHead (installs, step-time / class-site lines, first AILOG observation) + newest kAiInstTail.
 constexpr size_t kPjHead = 14, kPjTail = 4;
 constexpr size_t kAiInstHead = 12, kAiInstTail = 4;
-// GH #291 (v2.0.19): STALL: lines (heartbeat.cpp, no game frame for 30 s+: thread states + load state) - a long boot stall is
+// GH #291 (v2.0.20): STALL: lines (heartbeat.cpp, no game frame for 30 s+: thread states + load state) - a long boot stall is
 // at the log head among the install lines, a later one among the stats: first kStallHead + newest kStallTail.
 constexpr size_t kStallHead = 6, kStallTail = 6;
 bool IsPjLine(const std::string& ln) {
@@ -363,7 +363,7 @@ std::string WithKeyLines(const std::string& snapshot) {
 // over the older part of the window (pc #192157: 220 newest lines covered only the last 21 s of a 3 min fight; AILOG writes up to
 // 600 lines/min). Lines after the menu opened are counted, not copied. No menu window (crash report, or no frozen perf window) = the newest lines up to now.
 // kAiLineChars: GH #244 (regression #193358) appends a ' | tmr ...' tail (~62 chars) to lines of 226-238, so 260 cut it off in
-// every report; 340 kept it whole. #193496 adds ' c1a .. prev a/b' (~36 chars): 380. GH #290 (v2.0.19) adds the ' | rate v ..
+// every report; 340 kept it whole. #193496 adds ' c1a .. prev a/b' (~36 chars): 380. GH #290 (v2.0.20) adds the ' | rate v ..
 // thr .. len .. raw .. est ..' segment (~100 chars) right after the step, before fps: 460 keeps it and the tmr head. Lines are cut, not padded: real lines (~300) make the section ~67 KB (was ~52 KB). A
 // worst-case snapshot (full 64 KB player log) can pass kSnapshotCap; the cut trims the END (loaded modules), not these lines.
 constexpr size_t kAiLines = 220, kAiRecent = 120, kAiLineChars = 460;

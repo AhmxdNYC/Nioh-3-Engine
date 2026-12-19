@@ -260,7 +260,7 @@ int main() {
             for (size_t at = 0; (at = ekt.find("\r\n", at)) != std::string::npos; at += 2) ++n;
             CHECK(n == 45 + kPjHead + kPjTail);
         }
-        // GH #290 (v2.0.19): the 120-cap AI install lines sit between the POOLOPT boot lines and the DXB / VFX stats; report #290
+        // GH #290 (v2.0.20): the 120-cap AI install lines sit between the POOLOPT boot lines and the DXB / VFX stats; report #290
         // kept only the newest AICLOCK120 minute lines. They (and STALL lines) have their own budget now.
         {
             CHECK(IsKeyLine("[0] AILOG: on - x") && IsAiInstallLine("[0] AISTEPREAL: step time on") && IsAiInstallLine("[0] AILOG: on") &&
