@@ -59,17 +59,28 @@ static int g_fail = 0;
 
 // psoswap::Start asks skipfx::IniWants (SkipFx / XHALF); the runner links the real src/skipfx_ini.cpp (#159687).
 
-static std::string g_logText;
+// the mod logs from its own threads (gate, PL open / close, writer, prewarm) while main() reads the text: one lock (v2.0.16)
+static std::string g_logBuf;
+static SRWLOCK g_logLock = SRWLOCK_INIT;
 static void Log(const char* fmt, ...) {
     char b[1024];
     va_list a;
     va_start(a, fmt);
     vsnprintf(b, sizeof b, fmt, a);
     va_end(a);
+    AcquireSRWLockExclusive(&g_logLock);
     printf("  [mod] %s\n", b);
-    g_logText += b;
-    g_logText += "\n";
+    g_logBuf += b;
+    g_logBuf += "\n";
+    ReleaseSRWLockExclusive(&g_logLock);
 }
+static std::string LogText() {  // a copy taken under the lock
+    AcquireSRWLockShared(&g_logLock);
+    std::string t = g_logBuf;
+    ReleaseSRWLockShared(&g_logLock);
+    return t;
+}
+#define g_logText LogText()
 
 // ---- spy (installed below PJ): independent deep description of each successful create ------------------------------------
 using GfxFn = HRESULT(STDMETHODCALLTYPE*)(ID3D12Device*, const D3D12_GRAPHICS_PIPELINE_STATE_DESC*, REFIID, void**);
@@ -617,6 +628,8 @@ static int BlMain(const std::string& mode, const std::wstring& dir) {
           st.listHooked, st.listPhase);
     CHECK(st.listCreates == 2 && st.bootN == 3, "creates in the list %llu, before the gate %llu (want 2/3)",
           (unsigned long long)st.listCreates, (unsigned long long)st.bootN);
+    // the gate line is logged by the gate / PL close thread (low priority) right after the gate opens: wait for it
+    for (int i = 0; i < 400 && g_logText.find("reason: game boot list done") == std::string::npos; ++i) Sleep(5);
     CHECK(g_logText.find("reason: game boot list done") != std::string::npos, "gate line names the game list");
     if (mode == "blrec") {
         CHECK(g_logText.find("graphics 0/0, compute 1/1") != std::string::npos, "gate line carries the list's own counters");
@@ -739,6 +752,9 @@ int main(int argc, char** argv) {
     WritePrivateProfileStringW(L"Patches", L"PJ", L"1", ini.c_str());
     WritePrivateProfileStringW(L"Patches", L"PJ_MaxMB", L"8", ini.c_str());
     WritePrivateProfileStringW(L"Patches", L"PJH", mode == "hand" ? L"1" : mode == "handoff" ? L"2" : L"0", ini.c_str());
+    // v2.0.16: PL ships 1; these launches test PJ alone (with PL on, a boot create could be loaded from the library or come
+    // 'before the library was ready' depending on timing, and the spy would see different creates)
+    WritePrivateProfileStringW(L"Patches", L"PL", L"0", ini.c_str());
 
     Engine e;
     e.Init();
