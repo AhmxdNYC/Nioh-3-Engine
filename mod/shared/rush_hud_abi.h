@@ -42,8 +42,8 @@ typedef struct N3RushHud {
     int32_t nSplits;
     N3RushHudSplit split[N3RUSHHUD_MAX_SPLITS];
     int32_t infHp;                // N3HUD_INFHP_* bits: the player's Infinite health mode(s) seen while the run was live (2.0.16-test6)
-    int32_t nDbg;                 // 2.0.16-test8 dev-test text ([BossRush] RushDebugHud = 1): lines drawn left, mid-height; 0 = none
-    char dbg[N3RUSHHUD_DBG_LINES][112];
+    int32_t nDbg;                 // unused since 2.0.18 (the dev-test text was removed); kept so the layout and the version sizes stay the same
+    char dbg[N3RUSHHUD_DBG_LINES][112];  // unused (see nDbg)
     // version 2
     char note[32];                // SUMMARY: a small line under the bar ("New best!", Boss Rush records); "" = none
     // version 3 (2.0.16-test11: the end card pops up and is dismissed like Style Meter's result card, shared/result_card.h)

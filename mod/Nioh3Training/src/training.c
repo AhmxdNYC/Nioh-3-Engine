@@ -80,4 +80,3 @@
 #include "../../training/training_debug.h"  // debug shots + freeze thread, menu pause thread
 #include "../../training/training_field.h"  // catalog merge, field arrive, slots, AI cooldown boss list
 #include "../../training/training_pump.h"  // game-thread pump hook, Worker thread (ini + hook install), DllMain
-#include "../../training/rush_debug.h"  // Boss Rush dev-test text (RushDebugHud): Nioh3Training_RushDebug, read only

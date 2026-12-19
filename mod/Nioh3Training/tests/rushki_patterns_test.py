@@ -6,7 +6,9 @@ found on every DLC2 build by its rvas.json byte pattern. For each of them this c
   2. the pattern is UNIQUE in the executable sections and resolves inside the image;
   3. every ?? is a displacement (memory disp / rel branch target / the global's disp32), checked by disassembly (capstone);
   4. the resolved addresses agree with the byte checks the hooks make before patching: the Ki row call site is 'call KiBarStyle', and the
-     UiQuadBuild site is 'mov rax, [rip + g_UiSettings]' (the same global the hook stub reloads).
+     UiQuadBuild site is 'mov rax, [rip + g_UiSettings]' (the same global the hook stub reloads);
+  5. the inline RlFind("name", "pattern") scans in rush_speed_game.h (Boss Rush own-level HP: MissionLevel, LevelCurve) are UNIQUE in
+     the executable sections of both builds, with displacement-only wildcards (read from the source, so a new one is covered).
 
     py -I tests/rushki_patterns_test.py [DUMP_30002] [DUMP_30001]
 
@@ -28,6 +30,7 @@ a = sys.argv[1:]
 DUMPS = {"3.00.02": pathlib.Path(a[0] if len(a) > 0 else r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe"),
          "3.00.01": pathlib.Path(a[1] if len(a) > 1 else r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe")}
 bad = 0
+INLINE = []
 
 
 def check(ok, msg):
@@ -120,6 +123,9 @@ def main():
     check(used and used <= set(SITES), "training_gold_ki.h / rush_speed_game.h use Grva addresses not covered here: %s" % sorted(hex(x) for x in used - set(SITES)))
     for r in SITES:
         check(r in RVAS, "%s %X not in rvas.json" % (SITES[r], r))
+    global INLINE
+    INLINE = re.findall(r'RlFind\s*\(\s*"(\w+)"\s*,\s*"([0-9A-Fa-f? ]+)"\s*\)', src)
+    check(len(INLINE) >= 2, "rush_speed_game.h: expected the RlFind MissionLevel / LevelCurve patterns, found %d" % len(INLINE))
     if bad:
         return
     try:
@@ -155,7 +161,14 @@ def main():
                 s = got[0x1CD7CD]
                 check(img[s:s + 3] == b"\x48\x8B\x05" and s + 7 + struct.unpack_from("<i", img, s + 3)[0] == got[0x4BD0AC0],
                       "%s: UiQuadBuild site %X does not read g_UiSettings %X" % (name, s, got[0x4BD0AC0]))
-            print("rushki_patterns_test: %s %s" % (name, ", ".join("%X->%X" % (r, got[r]) for r in sorted(got))))
+            for fn, pat in INLINE:
+                hits = scan(img, secs, pat)
+                if not check(len(hits) == 1, "%s: RlFind %s pattern matches %d times (want 1)" % (name, fn, len(hits))):
+                    continue
+                if cs:
+                    check(wild_ok(img, hits[0], pat, cs), "%s: RlFind %s has a wildcard that is not a displacement" % (name, fn))
+                got[fn] = hits[0]
+            print("rushki_patterns_test: %s %s" % (name, ", ".join(("%X->%X" % (r, got[r])) if isinstance(r, int) else ("%s->%X" % (r, got[r])) for r in sorted(got, key=str))))
         finally:
             img.close()
 

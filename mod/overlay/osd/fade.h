@@ -231,7 +231,6 @@ void BuildOverlay(UINT W, UINT H, int64_t now) {
     if (counter.n) place(&counter, 1, 1.0f);
     if (np && popAlpha > 0) place(pop, np, popAlpha);
     if (nn && noteAlpha > 0) place(note, nn, noteAlpha);
-    if (!ovHide && !menu::IsOpen()) RushDebugBlock(H, sc, margin + offX);  // Boss Rush dev-test text (osd/rushhud.h), only with RushDebugHud = 1
     g_nMain = g_n;
     // controller display (padviz.h): top-left below the game's HUD bars (DefaultOffsetY) and below the counter when that sits there;
     // its own quad group: textured sprites from the skin's atlas (bound for this group only)

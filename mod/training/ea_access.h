@@ -67,12 +67,8 @@ static int EaRecoveryLive(int pct) {
     return g_ea_rec_live(pct);
 }
 // Boss Rush: the cancel lockout (chance %, cooldown ms; 100 / 0 = off). 0 = not available (older EnemyAI).
-// last move-cancel gate sent (RushDebugHud reads it; the per-boss counts live in Nioh3EnemyAI.dll and are logged by its gate report)
-static volatile LONG g_ea_gate_chance_sent, g_ea_gate_cd_sent, g_ea_gate_ok_sent;
 static int EaRecoveryGate(int chance, int cdMs) {
-    const int ok = g_ea_ready && g_ea_rec_gate ? g_ea_rec_gate(chance, cdMs) : 0;
-    InterlockedExchange(&g_ea_gate_chance_sent, chance); InterlockedExchange(&g_ea_gate_cd_sent, cdMs); InterlockedExchange(&g_ea_gate_ok_sent, ok);
-    return ok;
+    return g_ea_ready && g_ea_rec_gate ? g_ea_rec_gate(chance, cdMs) : 0;
 }
 // Boss Rush: one fight is over: log the cancel counts per boss and clear them.
 static void EaRecoveryGateReport(const char* why) { if (g_ea_ready && g_ea_rec_report) g_ea_rec_report(why); }
