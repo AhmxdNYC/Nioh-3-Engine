@@ -881,6 +881,7 @@ bool DrawFrame(Ctx& c, int64_t now) {
                     (size_t)(g_n - g_nPad) * kInstBytes);
             g_n -= drop;
             g_nPad = g_nMain;
+            g_nRush -= drop;
             g_padSkin = -1;
             nOverlay -= drop;
             for (int i = 0; i < kLayers; ++i)
@@ -928,10 +929,15 @@ bool DrawFrame(Ctx& c, int64_t now) {
             c.cl->SetGraphicsRoot32BitConstants(1, 4, consts, 0);
             c.cl->DrawInstanced(4, (UINT)(g_nPad - g_nMain), 0, (UINT)g_nMain);
         }
-        if (nOverlay > g_nPad) {
+        if (g_nRush > g_nPad) {  // Boss Rush HUD (osd/rushhud.h)
+            consts[2] = g_rushScale;
+            c.cl->SetGraphicsRoot32BitConstants(1, 4, consts, 0);
+            c.cl->DrawInstanced(4, (UINT)(g_nRush - g_nPad), 0, (UINT)g_nPad);
+        }
+        if (nOverlay > g_nRush) {
             consts[2] = g_menuScale;
             c.cl->SetGraphicsRoot32BitConstants(1, 4, consts, 0);
-            c.cl->DrawInstanced(4, (UINT)(nOverlay - g_nPad), 0, (UINT)g_nPad);
+            c.cl->DrawInstanced(4, (UINT)(nOverlay - g_nRush), 0, (UINT)g_nRush);
         }
         std::swap(br.Transition.StateBefore, br.Transition.StateAfter);
         c.cl->ResourceBarrier(1, &br);

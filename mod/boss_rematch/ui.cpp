@@ -424,8 +424,7 @@ DWORD WINAPI OvThread(void*) {
         const bool gameMenu = efOvHide && efOvHide();
         int n = 0;
         if (fg && !gameMenu && !addon::ui::g_open.load()) {
-            n = addon::rematch::RushOverlayLines(lines, colors, 2);  // a running Boss Rush shows its progress in this window first
-            if (n <= 0) n = addon::rematch::ScOverlayLines(lines, colors, 2);
+            n = addon::rematch::ScOverlayLines(lines, colors, 2);  // Boss Rush has its own HUD (EngineFix), not this window
         }
         if (n <= 0) { if (shown) { ShowWindow(g_wnd, SW_HIDE); shown = false; } continue; }
         RECT cr; GetClientRect(g_gameWnd, &cr); POINT o = {0, 0}; ClientToScreen(g_gameWnd, &o);

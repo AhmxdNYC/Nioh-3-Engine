@@ -363,6 +363,49 @@ int main(void) {
         InterlockedExchange(&g_ea_pct, 80); assert(EaArmStock() == 1 && g_ea_pct == 80);  // an ini pct already installed is not reset
         InterlockedExchange(&g_ea_pct, 100);
         printf("decide frame live (Boss Rush): ok\n");
+        {   // Boss Rush move-cancel lockout (ea_gate_calc.h): per boss each new attack row rolls the chance; after an early one, stock for
+            // the early frame's time + the cooldown. Off (100 / 0) = AttackRecoveryPct alone; at pct 100 the gate is never reached.
+            EaGate g; memset(&g, 0, sizeof g); g.chance = 100; g.cdMs = 0; g.rnd = 7;
+            assert(EaGateOff(100, 0) && !EaGateOff(99, 0) && !EaGateOff(100, 1));
+            assert(EaGateStep(&g, 1, 0x10, 30, 0, 0) == 1 && !g.s[0].actor);        // off: always, no table
+            g.chance = 0; g.cdMs = 0;
+            assert(EaGateStep(&g, 1, 0x10, 30, 0, 0) == 0 && g.s[0].attacks == 1 && g.s[0].rolledNo == 1);
+            g.chance = 100; g.cdMs = 1000;
+            assert(EaGateStep(&g, 1, 0x10, 30, 0, 0) == 0 && g.s[0].attacks == 1);   // a known row keeps its decision
+            assert(EaGateStep(&g, 1, 0x20, 60, 100, 0) == 1 && g.s[0].cdUntil == 100 + 1000 + 1000);  // early at 60 frames = 1 s, then 1 s
+            assert(EaGateStep(&g, 1, 0x10, 30, 200, 0) == 0);                        // main / sub rows alternate: no new roll
+            assert(EaGateStep(&g, 1, 0x20, 60, 200, 0) == 1);
+            assert(EaGateStep(&g, 1, 0x30, 60, 2099, 0) == 0 && g.s[0].held == 1);  // inside the cooldown: stock
+            assert(EaGateStep(&g, 1, 0x40, 60, 2100, 0) == 1 && g.s[0].early == 2); // over: early again
+            assert(EaGateStep(&g, 2, 0x30, 60, 2100, 0) == 1 && g.s[1].actor == 2); // another boss has its own cooldown
+            for (int i = 3; i < 3 + EA_GATE_MAX; ++i) EaGateStep(&g, (uint64_t)i, 0x50, 1, 0, 0);
+            assert(EaGateStep(&g, 99, 0x60, 1, 99999, 0) == 0);                     // a full table = stock
+            EaGateClear(&g); assert(!g.s[0].actor);
+            g.chance = 40; g.cdMs = 0; int yes = 0;
+            for (int i = 0; i < 4000; ++i) { yes += EaGateStep(&g, 5, (uint64_t)(0x1000 + i), 0, (uint64_t)i * 10, 0); }
+            assert(yes > 1400 && yes < 1800);                                        // ~40 % of the attacks
+            // through the hook: boss row 200, pct 50 -> 100 early / 200 stock (+ live ecx 77); the bit-19 site too
+            AcdPublish(&eb, 1); InterlockedExchange(&g_ea_pct, 50);
+            static uint8_t rowB[sizeof row];
+            ea = 200; memcpy(row + 0xEA, &ea, 2); f18 = EA_BIT19; memcpy(row + 0x18, &f18, 4); ap = (uint64_t)actor; memcpy(state + 0xE0, &ap, 8);
+            memcpy(rowB, row, sizeof row);
+            assert(((SiteFn)fn[0])((uint64_t)state, (uint64_t)row) == 177);                       // lockout off: as before
+            assert(EaSetGate(0, 0) == 1 && strstr(g_last, "cancel lockout 100 % / 0 ms -> 0 % / 0 ms"));
+            assert(((SiteFn)fn[0])((uint64_t)state, (uint64_t)row) == 277 && ((SiteFn)fn[1])((uint64_t)state, (uint64_t)row) == 277);  // chance 0: stock
+            assert(EaSetGate(100, 15000) == 1);
+            assert(((SiteFn)fn[0])((uint64_t)state, (uint64_t)row) == 177);                       // rolled early
+            assert(((SiteFn)fn[1])((uint64_t)state, (uint64_t)rowB) == 277);                      // next attack inside the cooldown: stock
+            assert(((SiteFn)fn[0])((uint64_t)state, (uint64_t)row) == 177);                       // the early row stays early
+            ap = (uint64_t)other; memcpy(state + 0xE0, &ap, 8);
+            assert(((SiteFn)fn[0])((uint64_t)state, (uint64_t)row) == 277);                       // not a boss: stock, no slot
+            ap = (uint64_t)actor; memcpy(state + 0xE0, &ap, 8);
+            assert(EaGateReport("test fight") == 1 && strstr(g_last, "AGGREA cancels: Yoritomo (chr 2869): 2 attacks, 1 early (50 %)") && strstr(g_last, "1 held by the 15000 ms cooldown"));
+            assert(!g_ea_gate.s[0].actor);                                                       // cleared after the report
+            assert(EaSetGate(100, 0) == 1 && strstr(g_last, "off: every attack may cancel"));
+            assert(((SiteFn)fn[0])((uint64_t)state, (uint64_t)rowB) == 177 && !g_ea_gate.s[0].actor);  // off again: no table
+            InterlockedExchange(&g_ea_pct, 100); AcdPublish(0, 0);
+            printf("move-cancel lockout: ok\n");
+        }
         {   // [BossAI] RushMoveCancel = 1 (default): the hook armed at AttackRecoveryPct 100 is the stock game. All five patched sites return
             // exactly what the native instructions give (movsx of row+0xEA; the bit-19 test of row+0x18), for bosses and everyone else,
             // both scopes, every sign / bit pattern; the live rcx survives; nothing is logged.

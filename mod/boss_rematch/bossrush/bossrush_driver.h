@@ -1,8 +1,9 @@
 // bossrush_driver.h - Boss Rush driver (UI worker, GateReqTick ~33 ms): every boss in the run's one arena: the trip there (Boss Matches'
-// 'Train in this arena', Post kReqFight + g_arenaOnlyRow; else Training's arena trip, Post kReqFight in Practice), then Training's
+// 'Train in this arena', Post kReqFight + g_arenaOnlyRow; else Training's rush travel, Post kReqRushTravel: no boss, no session), then Training's
 // summon (Post kReqHere) once the player is verified in that arena (the arena's own boss, player not there yet: its Fight now). A failure
 // is retried once, then the run ends; no other arena. Only when the gates are clear (the summon: RushHereGate); never writes game memory.
-// Wins: BossBattleModeEnd (fight::g_ends) or Training's "boss defeated" bit; deaths: bossrush_game.h (game thread); a death ends the run.
+// Wins: BossBattleModeEnd (fight::g_ends) or Training's "boss defeated" bit; deaths: bossrush_game.h (game thread) or Training's rush-fight
+// losses (Nioh3Training_RushLosses: beaten in a rush session, no retry); a death ends the run.
 // Included by rematch.cpp inside its UI namespace (with the other bossrush_*.h, before menu/boss_rush_menu.h).
 // ---- the driver (UI worker) ----
 brush::GateWait g_rushGate;  // the gate the queued boss waits on (logged once per reason; held too long = the run ends)
@@ -13,42 +14,7 @@ char g_rushArenaWhy[120] = "";                      // the last failure
 uint32_t g_rushTripRefusals0 = 0;
 bool g_rushTripLeft = false;  // Fight now left its "in the arena" state after the trip was posted (so a stale pass is not the arrival)
 brush::TripKind g_rushTripKind = brush::kTripNone;  // the trip in flight
-uint32_t g_rushTripStarts0 = 0;                    // g_fightStarts when Training's trip was posted
-void RushPublish(uint64_t now) {
-    char l[2][64] = {};
-    uint32_t c[2] = {};
-    int n = 0;
-    char a[24], b[24];
-    const brush::Run& r = g_rush;
-    if (g_rushCfg.overlay && r.Active()) {
-        const brush::Entry* e = r.Current();
-        if (r.diff != "Default") snprintf(l[0], 64, "Boss Rush %d/%d | %.12s | %s", r.cur + 1, r.Total(), r.diff.c_str(), brush::TimeText(r.Elapsed(now), a, sizeof a));
-        else snprintf(l[0], 64, "Boss Rush %d/%d | %s", r.cur + 1, r.Total(), brush::TimeText(r.Elapsed(now), a, sizeof a));
-        c[0] = cCyan;
-        const int secs = brush::NextInSecs(r, now);
-        if (r.phase == brush::kQueued && secs > 0) snprintf(l[1], 64, "Next: %.40s in %d", e ? e->name.c_str() : "?", secs);
-        else if (r.phase == brush::kQueued) snprintf(l[1], 64, "Next: %.36s | %s", e ? e->name.c_str() : "?", g_rushWait[0] ? "waiting" : "now");
-        else if (r.phase == brush::kStarting) snprintf(l[1], 64, "%.36s | starting", e ? e->name.c_str() : "?");
-        else {
-            int kind = 0;
-            const int sp = RushSpeedNow(&kind);
-            if (kind) snprintf(l[1], 64, "%.24s | %s | %d%% %s", e ? e->name.c_str() : "?", brush::TimeText(r.Segment(now), b, sizeof b), sp, N3RushKindName(kind));
-            else snprintf(l[1], 64, "%.36s | %s", e ? e->name.c_str() : "?", brush::TimeText(r.Segment(now), b, sizeof b));
-        }
-        c[1] = r.phase == brush::kFighting ? cWhite : cGray;
-        n = 2;
-    } else if (g_rushCfg.overlay && r.phase == brush::kDone && now < g_rushDoneShowUntil) {
-        snprintf(l[0], 64, "Boss Rush %s | %.12s | %s", brush::OutcomeText(r.outcome), r.diff.c_str(), brush::TimeText(r.Elapsed(now), a, sizeof a));
-        if (r.outcome == brush::kDiedEnd) snprintf(l[1], 64, "%.63s", r.why);
-        else snprintf(l[1], 64, "%d/%d bosses", r.Cleared(), r.Total());
-        c[0] = r.outcome == brush::kCleared ? cGreen : cOrange;
-        c[1] = cWhite;
-        n = 2;
-    }
-    AcquireSRWLockExclusive(&g_rushOvLock);
-    memcpy(g_rushOv, l, sizeof l); memcpy(g_rushOvC, c, sizeof c); g_rushOvN = n;
-    ReleaseSRWLockExclusive(&g_rushOvLock);
-}
+uint32_t g_rushTripStarts0 = 0;                    // g_rushTravelPosted when Training's rush travel was posted
 void RushEnd(brush::Outcome o, const char* why) {
     const uint64_t now = Ms();
     brush::Finish(g_rush, o, now, why);
@@ -60,8 +26,9 @@ void RushEnd(brush::Outcome o, const char* why) {
     g_rushArenaRow.store(-1);
     g_rushArenaAnyMission.store(false);
     g_rushRunArena = -1;
+    RushTrainingFlowEnd(brush::OutcomeText(o));  // Training: no pending travel, the arena's native boss is not held any more
     g_rushWait[0] = 0;
-    g_rushDoneShowUntil = now + 15000;
+    g_rushSummaryUntil = now + brush::kSummaryShowMs;  // the HUD's end-of-run card (bossrush_hud.h)
     char a[24];
     Log("BossRush: %s - %s after %s, %d/%d bosses, difficulty %s", brush::OutcomeText(o), why ? why : "", brush::TimeText(g_rush.Elapsed(now), a, sizeof a),
         g_rush.Cleared(), g_rush.Total(), g_rush.diff.c_str());
@@ -131,17 +98,20 @@ int RushPostCurrent(char* why, size_t n) {
             g_arenaOnlyRow.store(ar);  // the menu's 'Train in this arena' trip: Fight now with no boss
             g_rushArenaAnyMission.store(false);
         } else {
-            SetPracticeNext(1);  // Training's arena trip, exactly the 'Training - Choose an arena' pick: the arena's boss waits in Idle
-            g_rushArenaAnyMission.store(true);  // an in-place swap keeps the running mission: the position decides
+            g_rushArenaAnyMission.store(true);  // Training's rush travel keeps the running mission: the position decides
         }
-        if (!Post(kReqFight, ar, trip == brush::kTripNoBoss ? "Boss Rush (to the run's arena, no boss)" : "Boss Rush (to the run's arena, Training's trip)")) {
-            g_arenaOnlyRow.store(-1); SetPracticeNext(0);
+        // no boss either way: Boss Matches' 'Train in this arena' mission trip, or Training's rush travel (its loading screen, fade, warp or
+        // world switch, arena hold and settle; no Training session, no arena boss, the arena's own boss held deleted)
+        const bool posted = trip == brush::kTripNoBoss ? Post(kReqFight, ar, "Boss Rush (to the run's arena, no boss)")
+                                                        : Post(kReqRushTravel, ar, "Boss Rush (to the run's arena, Training's rush travel)");
+        if (!posted) {
+            g_arenaOnlyRow.store(-1);
             snprintf(why, n, "%s: trip request refused", g_rows[(size_t)ar].name);
             return 0;
         }
         g_rushTrip.Start(Ms(), trip == brush::kTripNoBoss ? brush::kMismatchMs : brush::kTrainTripMismatchMs);
         g_rushTripRefusals0 = g_refusals.load();
-        g_rushTripStarts0 = g_fightStarts.load();
+        g_rushTripStarts0 = g_rushTravelPosted.load();
         g_rushTripLeft = false;
         return 2;
     }
@@ -155,10 +125,12 @@ int RushPostCurrent(char* why, size_t n) {
 void RushTripTick(brush::Run& r, uint64_t now) {
     const int fn = g_fn.load();
     if (fn != kFnPass) g_rushTripLeft = true;
-    // done = the trip finished (in the arena or not): Fight now's arena-only pass, or Training's Practice session started (not loading)
+    // done = the trip finished (in the arena or not): Fight now's arena-only pass, or Training's rush travel accepted and no swap / fade
+    // running any more (ReturnInfo bit 8), the player loaded
     const Snap s = ReadSnap();
+    const int ri = ReturnInfo();
     const bool done = g_rushTripKind == brush::kTripTraining
-                          ? g_fightStarts.load() != g_rushTripStarts0 && RushTrainingSessionMode() == 2 && s.player && !s.st[2]
+                          ? g_rushTravelPosted.load() != g_rushTripStarts0 && ri >= 0 && !(ri & 8) && s.player && !s.st[2]
                           : g_rushTripLeft && fn == kFnPass && g_fightArenaOnly;
     const brush::TripResult t = g_rushTrip.Step(g_refusals.load() != g_rushTripRefusals0, g_rushInArena.load() == 1, done, now);
     if (t == brush::kTripWait) { snprintf(g_rushWait, sizeof g_rushWait, "travelling to %.60s's arena", RushArenaName()); return; }
@@ -182,7 +154,12 @@ void RushTickImpl() {
     if (g_rushTitle.StepSnap(true, s.player, s.gm != 0, s.st[2] != 0, now)) { RushEnd(brush::kAborted, "returned to the title"); RushPublish(now); return; }
     // a death always ends the run, before anything else this tick (a win settling at the same time does not count). The run is
     // finished from here on, so the game's retry / Training's auto-retry that follows is just a fight outside the run.
-    if (const uint32_t d = g_rushDeathCount.load(); g_rushDeathSeen != d) {
+    // Training's rush session: a beaten player (its lethal-hit floor keeps the native DEAD status off) ends the fight with no retry
+    const int losses = RushTrainingLosses();
+    const bool lost = losses != g_rushLossSeen;
+    g_rushLossSeen = losses;
+    if (lost) Log("BossRush: Training reports the player beaten in the rush fight (loss #%d)", losses);
+    if (const uint32_t d = g_rushDeathCount.load(); g_rushDeathSeen != d || lost) {
         g_rushDeathSeen = d;
         if (brush::Died(r, now)) { g_rushWatch.store(false); RushEnd(brush::kDiedEnd, r.why); RushPublish(now); return; }
     }

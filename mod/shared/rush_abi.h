@@ -36,6 +36,9 @@ typedef struct N3RushCfg {
     int dmgPct;                                     // the rush boss's HP damage to the player x dmgPct / 100
     int recoveryPct;                                // move cancelling: EnemyAI decide frame (AttackRecoveryPct) while the rush runs, 100 = stock
     uint32_t seed;
+    // appended (still version 1: Training takes size >= its own): the move-cancel lockout on top of recoveryPct
+    int cancelChancePct;                            // chance per boss attack that the early decide frame applies (100 = every attack)
+    int cancelCdMs;                                 // after an early one, that boss keeps the stock decide frame this long (0 = none)
 } N3RushCfg;
 
 static inline int N3RushClampI(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -59,6 +62,8 @@ static inline int N3RushSanitize(N3RushCfg* c) {
     c->hpPct = N3RushClampI(c->hpPct, 100, 200);    // never less health than stock, never tanky
     c->dmgPct = N3RushClampI(c->dmgPct, 50, 300);
     c->recoveryPct = N3RushClampI(c->recoveryPct, 10, 100);
+    c->cancelChancePct = N3RushClampI(c->cancelChancePct, 0, 100);
+    c->cancelCdMs = N3RushClampI(c->cancelCdMs, 0, 30000);
     return 1;
 }
 static inline const char* N3RushKindName(int k) {

@@ -63,6 +63,7 @@
 #include "padviz.h"
 #include "../perf/fwarp.h"
 #include "inputhist_draw.h"
+#include "rushhud_calc.h"  // Boss Rush HUD rows + layout (osd/rushhud.h draws it)
 #include "osd_shaders.h"
 #include "padviz_atlas_data.h"
 #include "padviz_png.h"
@@ -94,6 +95,8 @@ namespace {
 #include "osd/stats.h"
 
 #include "osd/layers.h"
+
+#include "osd/rushhud.h"
 
 #include "osd/fade.h"
 
@@ -347,6 +350,10 @@ extern "C" __declspec(dllexport) int Nioh3EngineFix_Fade(int on, int ms) {
     InterlockedExchange(&g_fadeActive, 1);
     return 1;
 }
+// Boss Rush HUD (Nioh3BossRematch, shared/rush_hud_abi.h): the run panel / end-of-run card, drawn into the game's frame by osd/rushhud.h.
+//   Nioh3EngineFix_RushHud(hud)  copies the snapshot (null / mode HIDE hides it now); refresh it at least every N3RUSHHUD_STALE_MS.
+//                                Returns 1 when accepted (the overlay may still be off: Nioh3EngineFix_LayerLive tells).
+extern "C" __declspec(dllexport) int Nioh3EngineFix_RushHud(const N3RushHud* hud) { return osd::RushHudSet(hud); }
 extern "C" __declspec(dllexport) int Nioh3EngineFix_FadeAlpha(void) {
     using namespace osd;
     if (!g_ctx.ok || !g_ctx.sc) return -1;

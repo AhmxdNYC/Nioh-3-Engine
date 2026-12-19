@@ -381,6 +381,7 @@ static void GateTick(void) {
     if (InterlockedExchange(&g_gate_again, 0) && g_tr.active && !g_rh.active) { Log("GATE: Fight again (Boss Rematch gate page)"); TrainRetry("gate: fight again"); }
     if (!g_cfg_gate) return;
     static DWORD tBossSeen;  // #13255: when the boss was first seen alive this session (0 = not alive)
+    if (g_tr.active && g_rf.session) return;  // Boss Rush fights have no Return gate (the run moves on or ends)
     if (!g_tr.active) { if (g_gate.session) { g_gate.session = 0; g_gate.up = 0; g_gate.tried = 0; } tBossSeen = 0; return; }
     if (!g_gate.session) { g_gate.session = 1; g_gate.up = 0; g_gate.tried = 0; g_gate.tTry = 0; tBossSeen = 0; }
     if (g_rh.active || g_xw.active || g_fd.pend) return;

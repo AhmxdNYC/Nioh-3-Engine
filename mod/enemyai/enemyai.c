@@ -189,6 +189,10 @@ __declspec(dllexport) void Nioh3EnemyAI_Attach(const EaHost* h) {
 // game start, then set its pct live while a rush runs and back after it.
 __declspec(dllexport) int Nioh3EnemyAI_RecoveryArm(void) { return EaArmStock(); }
 __declspec(dllexport) int Nioh3EnemyAI_RecoverySetLive(int pct) { return EaSetLive(pct); }
+// Boss Rush move-cancel lockout: chance % per attack + cooldown ms after a cancel (100 / 0 = off); Report logs the counts per boss
+// (one fight) and clears them.
+__declspec(dllexport) int Nioh3EnemyAI_RecoverySetGate(int chancePct, int cooldownMs) { return EaSetGate(chancePct, cooldownMs); }
+__declspec(dllexport) int Nioh3EnemyAI_RecoveryGateReport(const char* why) { return EaGateReport(why); }
 
 __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
     (void)api;
