@@ -44,10 +44,11 @@ int64_t LastPresentQpc();
 int64_t GameFrames();
 // 1.7.57: thread id that presents the game's real frames (not the FSR presenter); 0 = none seen yet. Any thread.
 unsigned long GamePresentTid();
-// 1.7.56 one-time notice toast (rebar.cpp): up to 4 lines (first orange, second white, rest grey), shown once the startup
-// popup is gone, for `seconds`. Any thread; a second call is ignored. NoticeDone(): it was on screen for its full time, or
-// the mod menu was opened while it showed (= dismissed).
-void ShowNotice(const char* const* lines, int n, float seconds);
+// 1.7.56 one-time notice toast (rebar.cpp, GH #298 install check in dllmain.cpp): up to 4 lines (first orange, second white,
+// rest grey), shown once the startup popup is gone, for `seconds`. Any thread. false = refused: another notice is pending or on
+// screen (wait for NoticeDone(), then call again). A finished notice does not block the next one. NoticeDone(): the newest
+// notice was on screen for its full time, or the mod menu was opened while it showed (= dismissed).
+bool ShowNotice(const char* const* lines, int n, float seconds);
 bool NoticeDone();
 
 // ---- shared with the mod menu (menu.cpp); valid only on the Present-hook thread (under the overlay lock) ----------

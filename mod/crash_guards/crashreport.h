@@ -53,6 +53,9 @@ void SetPerfText(size_t (*fn)(char* out, size_t cap, bool crashPath));
 void SetHeartbeatText(size_t (*fn)(char* out, size_t cap, bool previous));
 // "-- loading times --" and "-- asset loading --" sections (assetlog::LoadTimesText / AssetText). crash = true on a crash.
 void SetLoadingText(size_t (*loads)(char* out, size_t cap, bool crash), size_t (*assets)(char* out, size_t cap, bool crash));
+// GH #298: the "install:" header line (dllmain install check: layout 2, or INCOMPLETE = an old-updater root .asi install).
+// Copied (at most 159 chars); empty = no line.
+void SetInstallText(const char* text);
 
 // #171640: one or two report lines for a C++ throw (0xE06D7363): thrown type + bases, owning module, std::exception what().
 // er = EXCEPTION_RECORD*. False when er is not a C++ throw. Exposed for crashreport_report_test.

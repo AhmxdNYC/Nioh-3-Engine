@@ -54,6 +54,7 @@
 #include "updatecheck.h"
 #include "../../crash_guards/titlegate.h"
 #include "../../overlay/osd.h"
+#include "install_check_calc.h"  // GH #298 incomplete-install check
 #include "../../loading/fnprobe.h"
 #include "../../perf/ossprobe.h"
 #include "../../perf/uimirror.h"
@@ -4695,6 +4696,45 @@ DWORD WINAPI Worker(LPVOID) {
             ri.knownBuild = known;
             ri.wine = wine;
             rebar::Start(ri);  // copies the strings; returns at once
+        }
+        {  // GH #298: a 2.0 EngineFix that runs as a root .asi with no Nioh3Engine.asi loader and no Mods\ folder (old 1.x updater
+           // install): log line, report "install:" line, and one in-game notice per launch (install_check_calc.h)
+            wchar_t sp[MAX_PATH * 2] = {}, ep[MAX_PATH * 2] = {};
+            const DWORD sn = GetModuleFileNameW(g_self, sp, MAX_PATH * 2), en = GetModuleFileNameW(nullptr, ep, MAX_PATH * 2);
+            if (sn && sn < MAX_PATH * 2 && en && en < MAX_PATH * 2) {
+                const installcheck::Facts f = installcheck::Gather(
+                    sp, ep, GetModuleHandleW(L"Nioh3Engine.asi") != nullptr,
+                    [](const std::wstring& p) {
+                        const DWORD a = GetFileAttributesW(p.c_str());
+                        return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+                    },
+                    [](const std::wstring& p) {
+                        const DWORD a = GetFileAttributesW(p.c_str());
+                        return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY) != 0;
+                    });
+                crashreport::SetInstallText(installcheck::ReportValue(f));
+                if (installcheck::Incomplete(f)) {
+                    Log("%s", installcheck::kLogLine);
+                    if (HANDLE h = CreateThread(nullptr, 0, [](LPVOID) -> DWORD {
+                            // the toast needs the overlay's Present hook; wait for it (20 min max), then take the notice slot (the
+                            // ReBAR notice may hold it: wait for that one to finish)
+                            for (int i = 0; i < 1200 && osd::LastPresentQpc() == 0; ++i) Sleep(1000);
+                            if (osd::LastPresentQpc() == 0) {
+                                Log("INSTALL: overlay not hooked - the incomplete-install notice stays a log line");
+                                return 0;
+                            }
+                            static const char* const kLines[2] = {installcheck::kNotice1, installcheck::kNotice2};
+                            for (int i = 0; i < 2400; ++i) {
+                                if (osd::ShowNotice(kLines, 2, 30.0f)) {
+                                    Log("INSTALL: incomplete-install notice queued (shows once the startup popup is gone, 30 s)");
+                                    return 0;
+                                }
+                                Sleep(500);
+                            }
+                            return 0;
+                        }, nullptr, 0, nullptr)) CloseHandle(h);
+                }
+            }
         }
     }
     Log("done: %d group(s) applied, %d skipped. Patches live until the game exits (nothing is written to disk).", applied, skipped);

@@ -137,13 +137,16 @@ int64_t LastPresentQpc() {
     return last;
 }
 
-void ShowNotice(const char* const* lines, int n, float seconds) {
-    if (g_noticeState != 0 || !lines || n <= 0) return;
+bool ShowNotice(const char* const* lines, int n, float seconds) {
+    if (!lines || n <= 0) return false;
+    // claim the slot (none or a finished notice -> 4) before writing: the draw code reads the text only in states 1 and 2
+    if (InterlockedCompareExchange(&g_noticeState, 4, 0) != 0 && InterlockedCompareExchange(&g_noticeState, 4, 3) != 3) return false;
     n = std::min(n, 4);
     for (int i = 0; i < n; ++i) g_noticeText[i] = lines[i] ? lines[i] : "";
     g_noticeLines = n;
     g_noticeSecs = std::clamp(seconds, 3.0f, 120.0f);
-    InterlockedCompareExchange(&g_noticeState, 1, 0);
+    InterlockedExchange(&g_noticeState, 1);
+    return true;
 }
 
 bool NoticeDone() { return g_noticeState == 3; }

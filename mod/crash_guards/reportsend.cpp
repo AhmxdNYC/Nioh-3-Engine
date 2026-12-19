@@ -246,7 +246,9 @@ const char* const kKeyTags[] = {"TOKOYAMI", "KIBREAK", "KIBRK", "KISTART", "KIFI
                                 "MLM:", "TSQ:", "TSM:", "UTM:", "SFA:", "SFB:", "LRL:", "OPF:", "OBJN:", "VFX:", "STALL:",
                                 // GH #293: Boss Rematch soul core forms - each use, the player hide / restore, the menu switch
                                 "SoulCoreUse", "SoulCoreForms:", "SoulCoreForms=0", "SoulCoreForms=1", "FormHide", "FormHide=3",
-                                "FormHide=4", "FormHideUntilEnd"};
+                                "FormHide=4", "FormHideUntilEnd",
+                                // GH #298: the incomplete-install check (old-updater root .asi install)
+                                "INSTALL:"};
 // "[time] " stamp skipped: where the tag starts, npos = no stamp end
 size_t TagAt(const std::string& ln) {
     if (ln.empty() || ln[0] != '[') return 0;

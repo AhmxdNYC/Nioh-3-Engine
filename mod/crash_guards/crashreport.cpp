@@ -328,6 +328,7 @@ size_t (*g_perfText)(char*, size_t, bool) = nullptr;  // #97638 perfsnap::Text
 size_t (*g_hbText)(char*, size_t, bool) = nullptr;    // #192866 heartbeat::Text
 size_t (*g_loadText)(char*, size_t, bool) = nullptr;  // assetlog::LoadTimesText
 size_t (*g_assetText)(char*, size_t, bool) = nullptr; // assetlog::AssetText
+char g_installText[160] = "";  // GH #298 SetInstallText
 crashredact::Table g_redact;       // Report profile: USERNAME / COMPUTERNAME / USERPROFILE -> <redacted> in copied settings
 char g_specs[4096];
 volatile LONG g_specsReady = 0;
@@ -605,6 +606,7 @@ void WriteReport(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT* 
         build_name::Format(nh != nullptr, nh ? nh->FileHeader.TimeDateStamp : 0, nh ? nh->OptionalHeader.SizeOfImage : 0, bn, sizeof bn);
         o.P("exe base:  0x%llx, game build %s, supported: %s\r\n", (unsigned long long)g_base, bn, g_known ? "yes" : "NO");
     }
+    if (g_installText[0]) o.P("install:   %s\r\n", g_installText);  // GH #298
     o.P("\r\n-- mod build --\r\n%s", g_shaText[0] ? g_shaText : "  (no sha available)\r\n");
     {
         // #96825: why the GPU was removed (the game's own 0xE0000001 box only repeats 0x887A0005); #192866 DRED page fault /
@@ -1168,6 +1170,11 @@ void Start(const StartInfo& info) {
 }
 
 void SetPerfText(size_t (*fn)(char* out, size_t cap, bool crashPath)) { g_perfText = fn; }
+void SetInstallText(const char* text) {
+    if (!text) text = "";
+    strncpy_s(g_installText, text, _TRUNCATE);
+}
+
 void SetLoadingText(size_t (*loads)(char*, size_t, bool), size_t (*assets)(char*, size_t, bool)) {
     g_loadText = loads;
     g_assetText = assets;

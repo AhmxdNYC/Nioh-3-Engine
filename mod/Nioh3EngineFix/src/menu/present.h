@@ -407,7 +407,7 @@ void PauseDetect(ULONGLONG t) {
         g_menuSince = 0;
     }
     g_menuShown = (g_menuSince && t - g_menuSince >= 120) || (g_menuShown && t - g_menuLastOpen < 150);
-    g_pauseReason = g_menuShown ? 1 : g_stopPaused ? 2 : (haveFlags && (flags & 0x04)) ? 3 : 0;
+    g_pauseReason = PauseReasonOf(g_menuShown, g_stopPaused, haveFlags && (flags & 0x04));  // GH #297: a level load wins (pause_reason_calc.h)
     // #137478: menus that keep game time running (shrine, blacksmith) raise neither signal above, but they take control from the
     // player. #183: only the control-off bit the game's own getter reads (bit 0) counts; gameplay keeps other reasons on (menurepeat.h).
     bool ctlNow = false;

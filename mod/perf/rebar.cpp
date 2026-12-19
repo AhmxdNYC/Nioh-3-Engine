@@ -204,7 +204,13 @@ void NoticeSystemMemory() {
         "Resizable BAR / Smart Access Memory is OFF",
         "Enabling it in the BIOS can give up to ~30% more fps in this game (see README).",
         "Shown once. Set [General] ReBarNotice = 0 to hide it for good."};
-    osd::ShowNotice(kLines, 3, 25.0f);
+    // GH #298: another notice (the install check) may hold the toast: wait for it, then show this one
+    bool shown = osd::ShowNotice(kLines, 3, 25.0f);
+    for (int i = 0; i < 1200 && !shown; ++i) {
+        Sleep(1000);
+        if (osd::NoticeDone()) shown = osd::ShowNotice(kLines, 3, 25.0f);
+    }
+    if (!shown) return;
     for (int i = 0; i < 1200 && !osd::NoticeDone(); ++i) Sleep(1000);   // 20 min max (title screen idle, menus, ...)
     if (!osd::NoticeDone()) return;
     WriteNoticeMarker();

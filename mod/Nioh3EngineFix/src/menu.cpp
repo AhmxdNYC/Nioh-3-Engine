@@ -86,6 +86,7 @@ LogFn g_log = nullptr;
     } while (0)
 
 #include "menu/engine_stopflags.h"
+#include "menu/pause_reason_calc.h"  // GH #297: GamePauseReason order
 #include "menu/ripsig.h"  // GH #331
 
 #include "menu/config.h"

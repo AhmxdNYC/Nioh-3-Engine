@@ -186,7 +186,7 @@ int64_t g_firstDraw = 0;
 std::string g_noticeText[4];
 int g_noticeLines = 0;
 float g_noticeSecs = 25.0f;
-volatile LONG g_noticeState = 0;   // 0 none, 1 pending (waits for the startup popup), 2 on screen, 3 done
+volatile LONG g_noticeState = 0;   // 0 none, 1 pending (waits for the startup popup), 2 on screen, 3 done, 4 text being written
 int64_t g_noticeStart = 0;
 
 float CounterScaleImpl(UINT /*W*/, UINT H) {

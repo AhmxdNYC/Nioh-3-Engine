@@ -157,6 +157,12 @@ rem #296: PL library device under a wrapper (DLSS / frame gen / overlay proxy) +
 build\pldev_test.exe || exit /b 1
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\stall_test.exe /Fobuild\ptsh\ tests\stall_test.cpp || exit /b 1
 build\stall_test.exe || exit /b 1
+rem GH #298: incomplete-install check (root .asi, no Nioh3Engine.asi, no Mods\): fires on the old-updater layout, never on the full-install layout
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\install_check_test.exe /Fobuild\ptsh\ tests\install_check_test.cpp || exit /b 1
+build\install_check_test.exe || exit /b 1
+rem GH #297: GamePauseReason order (a level load wins over the stop flags / menu signal) and the freeze cause it feeds
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\pause_reason_test.exe /Fobuild\ptsh\ tests\pause_reason_test.cpp || exit /b 1
+build\pause_reason_test.exe || exit /b 1
 rem #292 STALL spin line: sampled thread choice, return-address check, module+offset labels (stallip_calc.h)
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\stallip_test.exe /Fobuild\ptsh\ tests\stallip_test.cpp || exit /b 1
 build\stallip_test.exe || exit /b 1
