@@ -86,18 +86,42 @@ void ExecHere(int row, const Snap& s, ULONGLONG t) {
 // warp or cross-world switch, the arena hold and settle, with no boss and no Training session (no Practice / arena boss / retry). The
 // driver sees it end through ReturnInfo (no swap running) and the arena check.
 std::atomic<uint32_t> g_rushTravelPosted{0};
+std::atomic<int> g_rushTravelBossRow{-1};  // the run's boss the next trip places on arrival (Nioh3Training_RushTravelFight); -1 = arena only
 bool RushTravelSupported() { return TrainingExport("Nioh3Training_RushTravel") != nullptr; }
-void ExecRushTravel(int row) {
+bool RushTravelFightSupported() { return TrainingExport("Nioh3Training_RushTravelFight") != nullptr && TrainingExport("Nioh3Training_RushSessions") != nullptr; }
+void ExecRushTravel(int row, const Snap& s, ULONGLONG t) {
+    const int boss = g_rushTravelBossRow.exchange(-1);
     if (row < 0 || (size_t)row >= g_rows.size() || !g_rows[(size_t)row].missionId) { Refuse("no arena row"); return; }
     using Fn = int (*)(uint32_t);
+    using Fn2 = int (*)(uint32_t, uint32_t);
     const auto f = (Fn)TrainingExport("Nioh3Training_RushTravel");
-    if (!f) { Refuse("Training's rush travel is missing"); return; }
+    const auto f2 = (Fn2)TrainingExport("Nioh3Training_RushTravelFight");
+    const bool withBoss = boss >= 0 && (size_t)boss < g_rows.size() && f2;
+    if (!f && !withBoss) { Refuse("Training's rush travel is missing"); return; }
     SetPracticeNext(0);
-    const int rc = f(g_rows[(size_t)row].missionId);
-    Log("Rematch: Boss Rush travel to %s (0x%X) -> %d", g_rows[(size_t)row].id, g_rows[(size_t)row].missionId, rc);
+    const uint32_t bm = withBoss ? g_rows[(size_t)boss].missionId : 0;
+    const int rc = withBoss ? f2(g_rows[(size_t)row].missionId, bm) : f(g_rows[(size_t)row].missionId);
+    Log("Rematch: Boss Rush travel to %s (0x%X)%s%s -> %d", g_rows[(size_t)row].id, g_rows[(size_t)row].missionId, withBoss ? " with its first boss " : " (arena only)",
+        withBoss ? g_rows[(size_t)boss].name : "", rc);
     if (!rc) { Refuse("Training refused the trip"); return; }
+    if (withBoss) {  // as ExecDirect after Nioh3Training_FightNow (Boss Matches' Fight now): level sync live, resume hold, in-place session
+        if (LvSyncNeedsLoad()) LvSyncWriteLive(LvSyncWant(), "Boss Rush travel with its boss, applied live");
+        ResumeArm(s.ms28, s.ms28, t, true);
+        g_swappedInPlace.store(true);
+    }
     g_rushTravelPosted.fetch_add(1);
-    Result("travelling to the run's arena");
+    Result(withBoss ? "travelling to the run's arena with its boss" : "travelling to the run's arena");
+}
+// Training's rush sessions started / first bosses refused on arrival (the driver follows a trip-with-boss with them)
+int RushTrainingSessions() {
+    using Fn = int (*)();
+    const auto f = (Fn)TrainingExport("Nioh3Training_RushSessions");
+    return f ? f() : 0;
+}
+int RushTrainingTravelRefused() {
+    using Fn = int (*)();
+    const auto f = (Fn)TrainingExport("Nioh3Training_RushTravelRefused");
+    return f ? f() : 0;
 }
 // Training's rush-fight losses (a beaten player in a rush session: no retry, the fight ends): one more = one death of the run
 int RushTrainingLosses() {

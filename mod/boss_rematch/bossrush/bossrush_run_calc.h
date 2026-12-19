@@ -27,6 +27,7 @@ inline const char* TimeText(uint64_t ms, char* buf, size_t n) {
 
 // ---- the run ----
 enum Phase : int { kIdle = 0, kQueued = 1, kStarting = 2, kFighting = 3, kDone = 4 };
+inline const char* PhaseName(int p) { return p == kIdle ? "idle" : p == kQueued ? "queued" : p == kStarting ? "starting" : p == kFighting ? "fighting" : p == kDone ? "done" : "?"; }
 enum Outcome : int { kNone = 0, kCleared = 1, kDiedEnd = 2, kAborted = 3, kFailed = 4 };
 struct Entry {
     std::string id, name;

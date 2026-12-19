@@ -352,6 +352,15 @@ int main(int argc, char** argv) {
             Settings so; CHECK(LoadText(old, so) && so.arenaBoss.empty());           // v2 modes: the default arena
         }
         CHECK(PickTrip(true, true) == kTripNoBoss && PickTrip(false, true) == kTripTraining && PickTrip(false, false) == kTripNone && PickTrip(true, false) == kTripNoBoss);
+        // live 2.0.16-test2 (23:06:34 Ibaraki Doji's arena, Training's trip): trip and first boss were two loads. With the trip carrying the
+        // boss it is one post; Training's trip is preferred whenever it carries the boss; without that export the old order stays.
+        CHECK(PickTripEx(false, true, true) == kTripTraining && TripWithBoss(PickTripEx(false, true, true), true));
+        CHECK(PickTripEx(true, true, true) == kTripTraining && PickTripEx(true, true, false) == kTripNoBoss && PickTripEx(false, true, false) == kTripTraining);
+        CHECK(PickTripEx(true, false, true) == kTripNoBoss && PickTripEx(false, false, true) == kTripNone && !TripWithBoss(kTripNoBoss, true) && !TripWithBoss(kTripTraining, false));
+        // its start: the session counter (23:06:58.335 'RUSH session R1CBC'), a fight begin, or a refusal on arrival
+        CHECK(TravelFightStep(3, 3, 0, 0, false) == kTfWait && TravelFightStep(3, 4, 0, 0, false) == kTfStarted && TravelFightStep(3, 3, 0, 0, true) == kTfStarted);
+        CHECK(TravelFightStep(3, 3, 0, 1, false) == kTfRefused && TravelFightStep(3, 4, 0, 1, true) == kTfRefused);
+        CHECK(std::string(PhaseName(kStarting)) == "starting" && std::string(PhaseName(kFighting)) == "fighting" && std::string(PhaseName(-1)) == "?");
         Settings sk; CHECK(LoadText("arena=own\narena_boss=R7B35\n", sk) && sk.arenaBoss == "R7B35");  // a v2 pick is kept
         Settings sx; CHECK(LoadText("arena_boss=bad id\n", sx) == false && sx.arenaBoss.empty());
         // the step per boss: NextArenaStep(fails, summonOk, bossIsArena, inArena, canTravel); never another arena
@@ -451,7 +460,28 @@ int main(int argc, char** argv) {
             const std::string arena = slurp("../training/training_arena.h"), ne = slurp("../training/training_native_entry.h");
             CHECK(fnow.find("return StartArenaEx(ra->chr, ra->p, ra->b, ra->p[3] + 180.0f, ra->placement, 1);") != std::string::npos);
             CHECK(fnow.find("static int RushTravelPlace(ArenaRow* ra) {") != std::string::npos && fnow.find("TrainAttachArena", fnow.find("static int RushTravelPlace(")) > fnow.find("static int FightNowImpl(uint32_t mission) {"));
-            CHECK(fnow.find("g_rf.travel = 0; return RushTravelPlace(tr);") != std::string::npos && ne.find("!(r && g_rf.travel && r->mission == g_rf.travel)") != std::string::npos);
+            CHECK(fnow.find("return RushTravelPlace(tr);") != std::string::npos && ne.find("!(r && g_rf.travel && r->mission == g_rf.travel)") != std::string::npos);
+            // live 2.0.16-test2 (23:06): one load per trip + first fight. The trip carries the first boss and places it on arrival under the
+            // same cover (RushTravelArrive -> RushSwapImpl), a refusal there falls back to the arena only and is counted for Boss Rematch
+            {
+                const size_t a0 = fnow.find("RushTravelArrive(g_rf.travel, g_rf.travelBoss, tr->mission, CurWorld(), tr->world)");
+                CHECK(a0 != std::string::npos && fnow.find("if (RushSwapImpl(boss, tr->mission)) return 1;", a0) != std::string::npos);
+                CHECK(fnow.find("InterlockedIncrement(&g_rf.travelRefused);", a0) < fnow.find("return RushTravelPlace(tr);", a0));
+                CHECK(fnow.find("static int RushSwapImpl(uint32_t bossMission, uint32_t arenaMission);") < fnow.find("static int FightNowImpl(uint32_t mission) {"));
+                CHECK(rf.find("N3T_API int Nioh3Training_RushTravelFight(uint32_t arenaMission, uint32_t bossMission)") != std::string::npos);
+                CHECK(rf.find("g_rf.travelBoss = bossMission;") < rf.find("const int ok = FightNowEntry(ra->mission);"));
+                CHECK(rf.find("InterlockedIncrement(&g_rf.sessions);") != std::string::npos && rf.find("N3T_API int Nioh3Training_RushSessions(void)") != std::string::npos);
+                // the cross-world hold also holds the no-boss release (23:06:39.972: released in the same tick the hold began)
+                const size_t h0 = arena.find("cross-world: holding boss spawn + control until the arena cells are in");
+                CHECK(h0 != std::string::npos && arena.find("holding = 1;", h0) < arena.find("goto owner_wait;", h0));
+                CHECK(arena.find("if (RushArenaRelease(g_ar.noBoss, duplicate, holding, g_ar.spawned, now - g_ar.tSpawn)) {") != std::string::npos);
+                CHECK(arena.find("if (g_ar.noBoss && !duplicate) { g_ar.released = 1;") == std::string::npos);
+                // the trace: placement (both poses), spawn (both positions), release, covers, hold, every hit, death / win inputs, the end
+                CHECK(arena.find("RushTrace(RT_PLACED,") != std::string::npos && arena.find("RushTrace(RT_SPAWNED,") != std::string::npos && arena.find("RushTrace(RT_RELEASED,") != std::string::npos);
+                CHECK(arena.find("RushTrace(RT_HOLD,") != std::string::npos && ec.find("RushTrace(on ? RT_COVER_ON : RT_COVER_OFF, \"loading screen") != std::string::npos);
+                CHECK(ses.find("RushTrace(RT_LOST, \"death input:") != std::string::npos && ses.find("RushTrace(RT_WON, \"win input:") != std::string::npos);
+                CHECK(rf.find("RushTrace(RT_FIGHT, \"player HP %llu -> %llu") != std::string::npos && rf.find("RushTrace(RT_ENDED, \"run end input:") != std::string::npos);
+            }
             CHECK(arena.find("if (!g_ar.spawned && !g_ar.noBoss) {") != std::string::npos && arena.find("int res = g_ar.noBoss ||") != std::string::npos);
             CHECK(fnow.find("g_rf.sessionNext = 1;\n    const int ok = FightNowPlace(&c);") != std::string::npos || fnow.find("g_rf.sessionNext = 1;\r\n    const int ok = FightNowPlace(&c);") != std::string::npos);
             CHECK(ses.find("if (g_tr.beaten && g_rf.session) { RushLost(); return; }") < ses.find("TrainRetry(\"player beaten (Practice: retry in place)\")"));
@@ -467,7 +497,15 @@ int main(int argc, char** argv) {
         // any arena: where Boss Matches has no no-boss trip, Training's rush travel (no boss, no Practice session); the summon has its own
         // gate (no native request), so does the travel. A Training rush loss ends the run like a death.
         CHECK(drv.find("SetPracticeNext(1)") == std::string::npos && drv.find("Post(kReqRushTravel, ar,") != std::string::npos && drv.find("g_rushArenaAnyMission.store(true);") != std::string::npos);
-        CHECK(rem.find("kind == kReqHere || kind == kReqRushTravel ? RushHereGate(s) : Gates(s, false)") != std::string::npos && rem.find("else if (kind == kReqRushTravel) ExecRushTravel(row);") != std::string::npos);
+        CHECK(rem.find("kind == kReqHere || kind == kReqRushTravel ? RushHereGate(s) : Gates(s, false)") != std::string::npos && rem.find("else if (kind == kReqRushTravel) ExecRushTravel(row, s, t);") != std::string::npos);
+        // 2.0.16-test2: the trip carries the first boss (one load); its start = Training's rush session, its refusal = one failed attempt
+        CHECK(drv.find("brush::PickTripEx(!RushArenaWhy(ar), !RushTrainTripWhy(ar), carries)") != std::string::npos && drv.find("g_rushTravelBossRow.store(row);") < drv.find("Post(kReqRushTravel, ar, \"Boss Rush (to the run's arena with its boss"));
+        CHECK(drv.find("brush::TravelFightStep(g_rushSessions0, RushTrainingSessions(), g_rushTravelRefused0, RushTrainingTravelRefused(), began)") != std::string::npos);
+        CHECK(game.find("const int rc = withBoss ? f2(g_rows[(size_t)row].missionId, bm) : f(g_rows[(size_t)row].missionId);") != std::string::npos);
+        CHECK(game.find("ResumeArm(s.ms28, s.ms28, t, true);", game.find("void ExecRushTravel(")) != std::string::npos);
+        // trace: queue changes (the 10 s 'mission queue busy'), run phases, death / win inputs
+        CHECK(rem.find("BossRush TRACE: mission queue changed") != std::string::npos && drv.find("BossRush TRACE: phase %s -> %s") != std::string::npos);
+        CHECK(drv.find("BossRush TRACE: death inputs:") < drv.find("if (brush::Died(r, now))") && drv.find("BossRush TRACE: win inputs:") < drv.find("brush::Won(r, now);"));
         CHECK(drv.find("g_rushDeathSeen != d || lost") != std::string::npos && drv.find("RushTrainingFlowEnd(") != std::string::npos);
         CHECK(drv.find("RushNextStep() == brush::kStepSummon ? RushHereGate(s) : Gates(s, false)") != std::string::npos);
         {

@@ -34,6 +34,9 @@ N3T_API int Nioh3Training_RushFight(uint32_t bossMission, uint32_t arenaMission)
     if (ra && SwapGate(ra)) { Log("RUSH boss 0x%X in %s's arena: refused (%s)", bossMission, ra->id, SwapGate(ra)); return 0; }
     g_en.active = 0;  // as Fight now: a new pick supersedes any pending warp / fallback
     RushSuppressSet(ra);  // training_rush_flow.h: the arena's native boss stays deleted while the run uses it
+    {   float p[4] = {0}; PlayerPos(p); char w[200];
+        snprintf(w, sizeof w, "fight: boss 0x%X (%s) in arena 0x%X (%s), same-world swap, player at %.0f %.0f %.0f", bossMission, rb ? rb->name : "?", arenaMission, ra ? ra->id : "?", p[0], p[1], p[2]);
+        RushTraceBegin(w); }
     if (!g_cfg_fade || !g_fd_ok || g_xw_busy || g_fd.inside || !g_cfg_enable) {
         EntryLsBegin(rb ? rb : ra); int ok = RushSwapImpl(bossMission, arenaMission); if (!ok) EntryLs(0, "refused"); else g_el.tSwap = GetTickCount(); return ok;
     }

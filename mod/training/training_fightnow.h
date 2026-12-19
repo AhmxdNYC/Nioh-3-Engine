@@ -48,6 +48,7 @@ static int FightNowImpl(uint32_t mission);
 #endif
 #if defined(N3_FN_BODY)
 static int FightNowPlace(ArenaRow* r);
+static int RushSwapImpl(uint32_t bossMission, uint32_t arenaMission);
 // Boss Rush arena travel: Fight now's arena warp + hold + settle (StartArenaEx), with no boss: no boss resources, no CreateDynamic, no
 // arena session (no Practice, NoDeath, retry or Return gate). The arena's own native placement is deleted if its trigger makes it.
 static int RushTravelPlace(ArenaRow* ra) {
@@ -86,7 +87,22 @@ static int FightNowImpl(uint32_t mission) {
     }
     {   // Boss Rush arena travel, in the arena's world now (directly, at black, or on the cross-world arrival): the player only, no boss
         ArenaRow* tr = FindRow(mission);
-        if (tr && g_rf.travel && tr->mission == g_rf.travel && CurWorld() == tr->world) { g_rf.travel = 0; return RushTravelPlace(tr); }
+        const int arrive = tr ? RushTravelArrive(g_rf.travel, g_rf.travelBoss, tr->mission, CurWorld(), tr->world) : RUSH_ARRIVE_NONE;
+        if (arrive != RUSH_ARRIVE_NONE) {
+            const uint32_t boss = g_rf.travelBoss;
+            float pp[4] = {0}; PlayerPos(pp);
+            g_rf.travel = 0; g_rf.travelBoss = 0;
+            RushTrace(RT_ARRIVED, "in %s's world 0x%02X, player at %.0f %.0f %.0f: %s", tr->id, tr->world, pp[0], pp[1], pp[2],
+                      arrive == RUSH_ARRIVE_WITH_BOSS ? "placing the arena + first boss under this cover (one load)" : "placing the arena only");
+            // 2.0.16-test2: the travel placed no boss, the first boss came 18 s later with its own loading screen + fade (a second load).
+            // Now the first boss is placed here, under the travel's cover, exactly as Boss Matches' cross-world Fight now.
+            if (arrive == RUSH_ARRIVE_WITH_BOSS) {
+                if (RushSwapImpl(boss, tr->mission)) return 1;
+                InterlockedIncrement(&g_rf.travelRefused);  // Boss Rematch: the boss did not start, one failed attempt (it summons in place next)
+                RushTrace(RT_ARRIVED, "the first boss 0x%X was refused in %s's arena: arena only, Boss Rematch retries the boss in place", boss, tr->id);
+            }
+            return RushTravelPlace(tr);
+        }
     }
     ArenaRow* r = g_cfg_enable ? FindRow(mission) : 0;
     int arenaFirst = g_cfg_fn_summon && g_cfg_fn_arena && r && !SwapGate(r);  // bridge 5338: the boss's own arena when we stand in its world
