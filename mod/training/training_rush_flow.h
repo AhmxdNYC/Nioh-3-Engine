@@ -102,10 +102,24 @@ static void RushTraceFightTick(DWORD now) {
     } else
         RushTrace(RT_FIGHT, "+%lu ms: player %.0f %.0f %.0f HP %llu / %llu, boss %.0f %.0f %.0f action 0x%X, %.1f m", now - g_tr.tCmd, p[0], p[1], p[2], c, m, b[0], b[1], b[2], act, d);
 }
+// game thread: a cleared run's return home (rush_flow_calc.h RushClearStep), the same quiet Return as a defeat (no loading screen: the
+// Boss Rush 'Cleared!' card is drawn over the fade)
+static void RushClearTick(DWORD now) {
+    const int st = RushClearStep(g_rf.clearAt, now, g_home.valid, g_rh.active || g_rh.want);
+    if (st == RCR_WAIT) return;
+    g_rf.clearAt = 0;
+    if (st == RCR_DROP) { Log("RUSH cleared: no return home (%s): the player stays here", !g_home.valid ? "no stored spot" : "a return is already running"); return; }
+    { uint64_t c = 0, m = 0; if (PlayerHp(&c, &m) && c < m) PlayerRecoverFull(); }
+    Log("RUSH cleared: sent back to where the run started (world 0x%02X %.0f %.0f %.0f), no Return loading screen (the Cleared card shows over the fade)",
+        g_home.world, g_home.pos[0], g_home.pos[1], g_home.pos[2]);
+    g_rh_quiet = 1;
+    InterlockedExchange(&g_rh.want, 1);
+}
 static void RushFlowTick(void) {
     if (g_rf.suppressPl) ArenaNativeDuplicateOf(g_rf.suppressPl, g_rf.suppressChr, g_rf.suppressWorld, "RUSH arena boss");
     RushTraceFightTick(GetTickCount());
     RushDefeatTick(GetTickCount());
+    RushClearTick(GetTickCount());
 }
 // Boss Rush: the player to the run's arena with no boss: Fight now's entry (loading screen, fade, same-world warp or cross-world switch),
 // then the arena warp + hold + settle with no boss (FightNowImpl -> RushTravelPlace). 1 = started / pending.
@@ -148,4 +162,8 @@ N3T_API int Nioh3Training_RushLosses(void) { return (int)g_rf.losses; }
 N3T_API void Nioh3Training_RushFlowEnd(const char* why) {
     char b[80]; snprintf(b, sizeof b, "%s", why ? why : "run ended");
     RushFlowClear(b);
+    if (!strcmp(b, "Cleared")) {  // 2.0.16-test7: a cleared run goes home like a defeat (RushClearTick), after the kill and the card have shown
+        g_rf.clearAt = GetTickCount() | 1;
+        Log("RUSH cleared: back to where the run started in %d ms (stored spot %d)", RUSH_CLEAR_SHOW_MS, g_home.valid);
+    }
 }

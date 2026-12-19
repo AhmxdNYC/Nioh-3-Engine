@@ -94,6 +94,13 @@ int main(void) {
     CHECK(RushDefeatAfterBlack(1, 0) == RDB_RETURN);   // the run's first trip stored the spot ('RETURN home stored' 00:36:36.265)
     CHECK(RushDefeatAfterBlack(0, 0) == RDB_STAY);     // no spot: heal + fade back in here, as before
     CHECK(RushDefeatAfterBlack(1, 1) == RDB_STAY);     // a return already running: not a second one
+    // ---- 2.0.16-test7: a cleared run goes home the same way, after the kill + card show ----
+    CHECK(RushClearStep(0, 99999, 1, 0) == RCR_WAIT);                              // not cleared
+    CHECK(RushClearStep(1000, 1000 + RUSH_CLEAR_SHOW_MS - 1, 1, 0) == RCR_WAIT);    // still showing the kill / card
+    CHECK(RushClearStep(1000, 1000 + RUSH_CLEAR_SHOW_MS, 1, 0) == RCR_RETURN);      // then the quiet Return
+    CHECK(RushClearStep(1000, 1000 + RUSH_CLEAR_SHOW_MS, 0, 0) == RCR_DROP);        // no stored spot: stays
+    CHECK(RushClearStep(1000, 1000 + RUSH_CLEAR_SHOW_MS, 1, 1) == RCR_DROP);        // a return already running: no second one
+    CHECK(RushClearStep(0xFFFFF000u, 0xFFFFF000u + RUSH_CLEAR_SHOW_MS, 1, 0) == RCR_RETURN);  // tick wrap
     // ---- trace phase names ----
     CHECK(RushTracePhaseName(RT_HOLD)[0] == 'h' && RushTracePhaseName(RT_RELEASED)[0] == 'c' && RushTracePhaseName(RT_COUNT)[0] == '?' && RushTracePhaseName(-1)[0] == '?');
     printf("rush flow: %d checks, %d failed\n", checks, fails);
