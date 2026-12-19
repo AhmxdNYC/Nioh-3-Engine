@@ -78,6 +78,8 @@ inline int MoveAt(std::vector<std::string>& ids, int i, int dir) {
 // Every preset entry is a Fight now boss (route R with a start point) with no catalogue warning. Custom stays last (the copy row skips it).
 enum Preset : int {
     kStory = 0, kGauntlet, kFinales, kHardest5,          // story picks
+    kOpeners, kSengokuStory, kHeianStory, kEdoStory, kBakumatsuStory,   // short runs (3 - 5 bosses, kShortMax): by chapter
+    kKeianSolos, kShimabaraSolos, kCrucibleYokai, kWarlords, kDuellists, kTagTeams, kDojoVeteran,  // short runs: by DLC / kind
     kQuick3, kRandom5, kRandom10,                        // random (a new draw after every start)
     kEverything, kBase, kDlc, kKeian, kShimabara,        // by game part
     kSengoku, kHeian, kYamataiEdo, kBakumatsu,           // by era
@@ -85,19 +87,22 @@ enum Preset : int {
     kCustom, kPresetCount
 };
 inline const char* PresetName(int p) {
-    static const char* const n[kPresetCount] = {"Main story", "Gauntlet", "Era finales", "Hardest 5", "Quick 3 (random)", "Random 5", "Random 10",
+    static const char* const n[kPresetCount] = {"Main story", "Gauntlet", "Era finales", "Hardest 5",
+        "Era openers", "Sengoku story", "Heian story", "Yamatai & Edo story", "Bakumatsu story", "Keian solos", "Shimabara solos",
+        "Crucible yokai", "Story warlords", "Side duellists", "Tag teams", "Veteran Dojo", "Quick 3 (random)", "Random 5", "Random 10",
         "Everything", "Base game", "DLC bosses (story)", "DLC 1: Keian", "DLC 2: Shimabara", "Era: Sengoku", "Era: Heian", "Era: Yamatai & Edo",
         "Era: Bakumatsu", "Yokai only", "Humans only", "Duos & groups", "Dojo masters", "Custom"};
     return p >= 0 && p < kPresetCount ? n[p] : "?";
 }
 inline const char* PresetKey(int p) {
-    static const char* const n[kPresetCount] = {"story", "gauntlet", "finales", "hardest5", "quick3", "random5", "random10", "everything", "base", "dlc",
+    static const char* const n[kPresetCount] = {"story", "gauntlet", "finales", "hardest5", "openers", "sengoku_story", "heian_story",
+        "edo_story", "bakumatsu_story", "keian_solos", "shimabara_solos", "crucible_yokai", "warlords", "duellists", "tag_teams", "dojo_veteran", "quick3", "random5", "random10", "everything", "base", "dlc",
         "keian", "shimabara", "sengoku", "heian", "yamatai_edo", "bakumatsu", "yokai", "humans", "duos", "dojo", "custom"};
     return p >= 0 && p < kPresetCount ? n[p] : "story";
 }
 // the picker page's groups (in this order)
 inline const char* PresetGroup(int p) {
-    return p <= kHardest5 ? "Story" : p <= kRandom10 ? "Random (a new draw after every start)" : p <= kShimabara ? "By game part"
+    return p <= kHardest5 ? "Story" : p <= kDojoVeteran ? "Short runs (3 - 5 bosses)" : p <= kRandom10 ? "Random (a new draw after every start)" : p <= kShimabara ? "By game part"
          : p <= kBakumatsu ? "By era" : p <= kDojo ? "By kind" : "Your own list";
 }
 inline bool PresetRandom(int p) { return p == kQuick3 || p == kRandom5 || p == kRandom10; }
@@ -107,6 +112,18 @@ inline const char* PresetHelp(int p) {
     case kGauntlet: return "A short run: the last single-boss story fight of each base-game era.";
     case kFinales: return "The last story fight of every era, DLC included, in order.";
     case kHardest5: return "The last five era finales (the late game and both DLC).";
+    case kOpeners: return "The first lone boss of every base-game era: four gatekeepers, back to back.";
+    case kSengokuStory: return "Takeda's war in five fights, from Hitokoto Slope to the Tiger of Kai himself.";
+    case kHeianStory: return "Tengu, oni and the Minamoto: the five story fights of the Heian era.";
+    case kEdoStory: return "Kusanagi, Hiruko, then Gozuki and Kunimatsu: the road back to Edo.";
+    case kBakumatsuStory: return "Takasugi's strings, the Accursed Temple and the Scion of the Gods.";
+    case kKeianSolos: return "DLC 1's one-on-one fights: no partners, no excuses.";
+    case kShimabaraSolos: return "DLC 2's one-on-one fights, from Amakusa Shiro to the Fabricated Warrior.";
+    case kCrucibleYokai: return "Lone yokai from the Crucible side stories, with nowhere to hide.";
+    case kWarlords: return "The main story's lone human generals: one blade each, no yokai tricks.";
+    case kDuellists: return "Hanzo, Okita and the DLC rivals: side-story duels that punish every opening.";
+    case kTagTeams: return "Two bosses at once, five times over: watch both or eat both.";
+    case kDojoVeteran: return "Warrior, Ninja and Onmyo at Veteran: steel, shadow and spells.";
     case kQuick3: return "Three random single bosses (no Dojo). A new draw after every start.";
     case kRandom5: return "Five random bosses (no Dojo). A new draw after every start.";
     case kRandom10: return "Ten random bosses (no Dojo). A new draw after every start.";
@@ -166,6 +183,16 @@ inline int RowKind(const rcore::Row& r) {
     }
     return k;
 }
+// the number of bosses of a fight row (" & " joins them); 0 = a truncated name ("A & B & C...": more than shown)
+inline int BossCount(const rcore::Row& r) {
+    if (strstr(r.name, "...")) return 0;
+    int n = 1;
+    for (const char* p = r.name; (p = strstr(p, " & ")) != nullptr; p += 3) ++n;
+    return n;
+}
+// the short runs (kOpeners..kDojoVeteran): at most this many bosses, the first ones in catalogue order
+constexpr int kShortMax = 5;
+inline bool PresetShort(int p) { return p >= kOpeners && p <= kDojoVeteran; }
 // the random presets' draw (xorshift32; the same seed = the same draw)
 inline uint32_t PresetRand(uint32_t& x) { if (!x) x = 0x9E3779B9u; x ^= x << 13; x ^= x >> 17; x ^= x << 5; return x; }
 // The ids of a preset (Custom: empty; the caller has the custom list). seed: the random presets' draw.
@@ -177,7 +204,8 @@ inline uint32_t PresetRand(uint32_t& x) { if (!x) x = 0x9E3779B9u; x ^= x << 13;
 inline std::vector<std::string> PresetIds(int preset, const std::vector<rcore::Row>& rows, uint32_t seed = 0, const std::vector<char>* locked = nullptr) {
     std::vector<std::string> out;
     auto open = [&](size_t i) { return !locked || i >= locked->size() || !(*locked)[i]; };
-    auto push = [&](const rcore::Row& r) { if ((int)out.size() < kMaxEntries && IndexOf(out, r.id) < 0) out.push_back(r.id); };
+    const int cap = PresetShort(preset) ? kShortMax : kMaxEntries;
+    auto push = [&](const rcore::Row& r) { if ((int)out.size() < cap && IndexOf(out, r.id) < 0) out.push_back(r.id); };
     auto all = [&](auto pred) { for (size_t i = 0; i < rows.size(); ++i) if (open(i) && PresetCandidate(rows[i]) && pred(rows[i])) push(rows[i]); };
     auto lastPerRegion = [&](auto pred) {
         std::vector<std::string> regions;
@@ -190,6 +218,15 @@ inline std::vector<std::string> PresetIds(int preset, const std::vector<rcore::R
             else last[(size_t)k] = (int)i;
         }
         return last;
+    };
+    auto firstPerRegion = [&](auto pred) {
+        std::vector<std::string> regions;
+        for (size_t i = 0; i < rows.size(); ++i) {
+            const auto& r = rows[i];
+            if (!open(i) || !PresetCandidate(r) || !pred(r) || IndexOf(regions, r.region) >= 0) continue;
+            regions.push_back(r.region);
+            push(r);
+        }
     };
     switch (preset) {
     case kStory:
@@ -206,6 +243,23 @@ inline std::vector<std::string> PresetIds(int preset, const std::vector<rcore::R
         for (size_t i = from; i < f.size(); ++i) push(rows[(size_t)f[i]]);
         break;
     }
+    // ---- short runs (3 - 5 bosses): each a rule over the catalogue columns (region, mission_class, mission name, boss names) ----
+    case kOpeners:  // the first single-boss story fight of each base-game era
+        firstPerRegion([](const rcore::Row& r) { return !IsDlcRegion(r.region) && ClassIs(r, "main") && SingleBoss(r); });
+        break;
+    case kSengokuStory: all([](const rcore::Row& r) { return RegionIs(r, "Sengoku") && ClassIs(r, "main"); }); break;
+    case kHeianStory: all([](const rcore::Row& r) { return RegionIs(r, "Heian") && ClassIs(r, "main"); }); break;
+    case kEdoStory: all([](const rcore::Row& r) { return RegionIs(r, "Yamatai", "Edo finale", "Edo post") && ClassIs(r, "main"); }); break;
+    case kBakumatsuStory: all([](const rcore::Row& r) { return RegionIs(r, "Bakumatsu") && ClassIs(r, "main"); }); break;
+    case kKeianSolos: all([](const rcore::Row& r) { return IsDlcRegion(r.region) && strstr(r.region, "Keian") && SingleBoss(r); }); break;
+    case kShimabaraSolos: all([](const rcore::Row& r) { return IsDlcRegion(r.region) && strstr(r.region, "Shimabara") && SingleBoss(r); }); break;
+    case kCrucibleYokai: all([](const rcore::Row& r) { return ClassIs(r, "optional-crucible-story") && SingleBoss(r) && RowKind(r) == kKindYokai; }); break;
+    case kWarlords: all([](const rcore::Row& r) { return !IsDlcRegion(r.region) && ClassIs(r, "main") && SingleBoss(r) && RowKind(r) == kKindHuman; }); break;
+    case kDuellists:  // lone humans outside the story, the prologue and the Dojo (side stories, crucible duels, linked battles)
+        all([](const rcore::Row& r) { return SingleBoss(r) && RowKind(r) == kKindHuman && !ClassIs(r, "main") && !ClassIs(r, "prologue") && !ClassIs(r, "dojo-way"); });
+        break;
+    case kTagTeams: all([](const rcore::Row& r) { return BossCount(r) == 2; }); break;
+    case kDojoVeteran: all([](const rcore::Row& r) { return ClassIs(r, "dojo-way") && strstr(r.mission, "Veteran") != nullptr; }); break;
     case kQuick3:
     case kRandom5:
     case kRandom10: {
