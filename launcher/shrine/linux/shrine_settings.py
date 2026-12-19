@@ -545,7 +545,9 @@ class SettingsStore:
                     return i
             return -1
 
-        def parse_yaml_cat(full: str, mod_name: str, tab_name: str, is_secondary: bool) -> Optional[SettingCategory]:
+        def parse_yaml_cat(full: str, mod_name: str, tab_name: str, is_secondary: bool, target: Optional[str] = None) -> Optional[SettingCategory]:
+            # full = the file read; target = the file written (the Skill Mod's settings file not made yet: read its defaults)
+            tgt = target or full
             try:
                 if os.lstat(full).st_size <= 0 or os.lstat(full).st_size > 524288:
                     return None
@@ -553,8 +555,8 @@ class SettingsStore:
                     text, _ = lib._decode_ini_bytes(fh.read())
             except OSError:
                 return None
-            rel = self._rel(full)
-            cat = SettingCategory(f"Yaml:{rel}", tab_name, "Installed Mods", full, rel, False)
+            rel = self._rel(tgt)
+            cat = SettingCategory(f"Yaml:{rel}", tab_name, "Installed Mods", tgt, rel + ("" if tgt == full else " (from default)"), False)
             stack: List[Tuple[int, str]] = []
             group_cat: List[Tuple[str, str]] = []
             seen_secs = set()
@@ -595,7 +597,7 @@ class SettingsStore:
                 ypath = ".".join([s[1] for s in stack] + [key])
                 sec_lbl = " › ".join(humanize(s[1]) for s in stack) if stack else "General"
                 item = SettingItem(
-                    id=f"Yaml:{rel}:{ypath}", source=mod_name, ini_path=full, ini_display=rel,
+                    id=f"Yaml:{rel}:{ypath}", source=mod_name, ini_path=tgt, ini_display=rel,
                     section=sec_lbl, key=key, label=humanize(key), help=cmt,
                     default=val, value=val, kind="manual", live=False,
                     apply_note=f"Saved to {rel}", is_yaml=True, yaml_path_key=ypath, yaml_fallback_path=full,
@@ -686,8 +688,21 @@ class SettingsStore:
             except OSError:
                 continue
             yamls = [fn for fn in entries if fn.lower().endswith((".yaml", ".yml")) and "default" not in fn.lower()]
+            skill_target = skill_src = None
+            if mod_name == "Nioh 3 Skill Mod":
+                # only the settings file the mod reads now (SkillMod_<ver>.yaml / SkillMod.yaml); older ones are left alone
+                skill_target = lib.skill_mod_settings_yaml(dpath)
+                yamls = [fn for fn in yamls if not lib.is_stale_skill_mod_settings(os.path.join(dpath, fn), skill_target)]
+                if not os.path.isfile(skill_target):
+                    skill_src = lib._named(dpath, "SkillMod.default.yaml")
+                    if skill_src and (lib._is_link(skill_src) or not os.path.isfile(skill_src)):
+                        skill_src = None
             # Primary config matching folder name first
             yamls.sort(key=lambda fn: (0 if os.path.splitext(fn)[0].lower() in os.path.basename(dpath).lower() else 1, fn.lower()))
+            if skill_src:
+                c = parse_yaml_cat(skill_src, mod_name, "Options", False, target=skill_target)
+                if c:
+                    mod_cats.append(c)
             for fn in yamls:
                 full = os.path.join(dpath, fn)
                 if not os.path.isfile(full) or lib._is_link(full):

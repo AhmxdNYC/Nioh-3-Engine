@@ -8,7 +8,7 @@
 // Speed model (no action reads): a "check" runs a random 1.5 .. 3.5 s after the previous check or the previous event ended. Each check
 // starts an event with chancePct (+ enrageAddPct while the lowest live rush boss is under enrageHpPct HP); the event kind is picked by
 // weight (faster / slower / overdrive / tempo shift) and lasts a random time inside its range; no check runs during an event. With no
-// event the boss plays at basePct (100, or the run's momentum). Every speed is clamped to 50 .. 150 %. Applied by Training's existing
+// event the boss plays at basePct (the difficulty's base speed + the run's momentum). Every speed is clamped to 50 .. 170 %. Applied by Training's existing
 // ComputeMotionSpeed hook to the rush bosses only (Training's boss slots), so it takes effect at each motion start / layer refresh.
 #ifndef N3_RUSH_ABI_H
 #define N3_RUSH_ABI_H
@@ -17,7 +17,7 @@
 #define N3RUSH_VERSION 1
 #define N3RUSH_LEASE_MS 3000
 #define N3RUSH_SPEED_MIN 50
-#define N3RUSH_SPEED_MAX 150
+#define N3RUSH_SPEED_MAX 170
 #define N3RUSH_CHECK_MIN_MS 1500
 #define N3RUSH_CHECK_MAX_MS 3500
 

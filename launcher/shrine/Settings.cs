@@ -10,6 +10,69 @@ using System.Text;
 using System.Web.Script.Serialization;
 
 namespace Shrine {
+    // Which file Nioh3SkillMod reads its options from. v2.2+ runtime.lua (read statically, never run):
+    //   YAML = dir .. "SkillMod_" .. fileVer(packVersion()) .. ".yaml"
+    //   packVersion = manifest entry id 1 description "Nioh 3 Skill Mod <ver>"; fileVer strips a dev patch (dv1.9.10 -> dv1.9).
+    // Same rule as linux shrine_lib.skill_mod_settings_yaml. Without a readable manifest: the newest SkillMod_v*.yaml
+    // by version number, else SkillMod.yaml (never a versioned name the mod would not read).
+    public static class SkillModFiles {
+        static readonly System.Text.RegularExpressions.Regex ManifestVer = new System.Text.RegularExpressions.Regex(
+            @"\{\s*id\s*=\s*1\s*,\s*description\s*=\s*""Nioh 3 Skill Mod (\S+?)""");
+        static readonly System.Text.RegularExpressions.Regex FileVerRx = new System.Text.RegularExpressions.Regex(@"^(dv\d+\.\d+)\.\d+$");
+        static readonly System.Text.RegularExpressions.Regex VersionedName = new System.Text.RegularExpressions.Regex(
+            @"^SkillMod_v(\d+(?:\.\d+)*)\.yaml$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        static readonly System.Text.RegularExpressions.Regex SafeVer = new System.Text.RegularExpressions.Regex(@"^d?v\d+(?:\.\d+)*$");
+
+        public static string PackVersion(string skillDir) {
+            try {
+                string man = Path.Combine(skillDir, "scripts", "manifest.lua");
+                var fi = new FileInfo(man);
+                if (!fi.Exists || fi.Length > 4 * 1024 * 1024 || AtomicIo.IsLink(man)) return null;
+                var m = ManifestVer.Match(File.ReadAllText(man));
+                if (!m.Success) return null;
+                string fv = FileVerRx.Replace(m.Groups[1].Value, "$1");
+                return SafeVer.IsMatch(fv) ? fv : null;
+            } catch { return null; }
+        }
+
+        static int[] VerParts(string v) {
+            return v.Split('.').Select(s => { int n; return int.TryParse(s, out n) ? n : 0; }).ToArray();
+        }
+
+        static int CompareVer(int[] a, int[] b) {
+            for (int i = 0; i < Math.Max(a.Length, b.Length); i++) {
+                int x = i < a.Length ? a[i] : 0, y = i < b.Length ? b[i] : 0;
+                if (x != y) return x.CompareTo(y);
+            }
+            return 0;
+        }
+
+        public static string ActiveSettingsYaml(string skillDir) {
+            string pv = PackVersion(skillDir);
+            if (pv != null) return Path.Combine(skillDir, "SkillMod_" + pv + ".yaml");
+            string best = null; int[] bestVer = null;
+            try {
+                if (Directory.Exists(skillDir)) {
+                    foreach (string f in Directory.EnumerateFiles(skillDir, "SkillMod_*.yaml")) {
+                        var m = VersionedName.Match(Path.GetFileName(f));
+                        if (!m.Success) continue;
+                        int[] v = VerParts(m.Groups[1].Value);
+                        if (best == null || CompareVer(v, bestVer) > 0) { best = f; bestVer = v; }
+                    }
+                }
+            } catch { }
+            return best ?? Path.Combine(skillDir, "SkillMod.yaml");
+        }
+
+        // An inactive Skill Mod settings file (SkillMod.yaml / SkillMod_*.yaml that the mod won't read now).
+        public static bool IsStaleSettingsFile(string path, string activePath) {
+            string fn = Path.GetFileName(path);
+            bool settingsName = fn.Equals("SkillMod.yaml", StringComparison.OrdinalIgnoreCase)
+                || (fn.StartsWith("SkillMod_", StringComparison.OrdinalIgnoreCase) && fn.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase));
+            return settingsName && !Path.GetFullPath(path).Equals(Path.GetFullPath(activePath), StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     public enum SettingKind { Toggle, Choice, Number, Text, Manual }
     public enum ApplyMode { Live, NextLaunch }
 
@@ -912,6 +975,7 @@ namespace Shrine {
                         if (coveredYamls.Contains(full) || AtomicIo.IsLink(full)) continue;
                         string fn = Path.GetFileName(full);
                         if (fn.IndexOf("default", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                        if (modName == "Nioh 3 Skill Mod" && SkillModFiles.IsStaleSettingsFile(full, SkillModFiles.ActiveSettingsYaml(dir))) continue;
                         var cat = ParseGenericYamlCategory(full, modName, HumanizeYamlTabName(fn), modCats.Count > 0);
                         if (cat != null && cat.Items.Count > 0) {
                             coveredYamls.Add(full);
@@ -1446,7 +1510,7 @@ namespace Shrine {
         SettingCategory ParseSkillModYamlCategory() {
             string dir = Path.Combine(Root, "Nioh3SkillMod");
             if (!Directory.Exists(dir) || AtomicIo.IsLink(dir)) return null;
-            string userYaml = Path.Combine(dir, "SkillMod.yaml");
+            string userYaml = SkillModFiles.ActiveSettingsYaml(dir);
             string defYaml = Path.Combine(dir, "SkillMod.default.yaml");
             string activeYaml = File.Exists(userYaml) ? userYaml : (File.Exists(defYaml) ? defYaml : null);
             if (string.IsNullOrEmpty(activeYaml) || AtomicIo.IsLink(activeYaml)) return null;
@@ -1545,7 +1609,7 @@ namespace Shrine {
                     DefaultValue = defVal,
                     Value = val,
                     Apply = ApplyMode.NextLaunch,
-                    ApplyNote = "Saved to Nioh3SkillMod/SkillMod.yaml (or press F5 Apply in-game)",
+                    ApplyNote = "Saved to " + targetDisplay + " (or press F5 Apply in-game)",
                     NeedsEngineSignal = false,
                     IsSkillModYaml = true,
                     YamlPathKey = fullPath,

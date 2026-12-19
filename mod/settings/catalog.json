@@ -2632,7 +2632,7 @@
         "section": "Patches",
         "key": "PL",
         "label": "PL",
-        "default": "0",
+        "default": "1",
         "kind": "choice",
         "lo": 0,
         "hi": 0,

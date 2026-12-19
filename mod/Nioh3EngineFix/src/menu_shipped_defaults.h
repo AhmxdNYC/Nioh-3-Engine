@@ -166,7 +166,7 @@ inline constexpr Entry kEntries[] = {
     {"Patches", "PJ_QuietMs", "3000"},
     {"Patches", "PJH", "1"},
     {"Patches", "PJ_KeepMax", "4096"},
-    {"Patches", "PL", "0"},
+    {"Patches", "PL", "1"},
     {"Patches", "PL_MaxMB", "1024"},
     {"Patches", "GL1", "1"},
     {"Patches", "LC", "0"},

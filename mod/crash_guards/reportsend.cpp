@@ -226,7 +226,7 @@ void TailLines(const wchar_t* name, const char* mod, int maxLines, std::vector<s
 // (install lines, max 16) and its newest 4 MB (newest maxLines). They go in the snapshot text as one "-- key log lines --"
 // section (before the settings sections, like the player log), not as events: events are capped at 200 by the site (#174910).
 const char* const kKeyTags[] = {"TOKOYAMI", "KIBREAK", "KIBRK", "KISTART", "KIFINISHER", "FIGHT", "FULLRATE120:", "AISTEPREAL:",
-                                "AITIMER120:", "GROUPTHINK120:", "GROUPTIMER120:", "TokoyamiLog",
+                                "AITIMER120:", "AICLOCK120:", "PJ:", "GROUPTHINK120:", "GROUPTIMER120:", "TokoyamiLog",
                                 "POOLOPT:", "DXB:", "DXB", "GPUUP:", "RB:", "WF:", "J2:", "NS:", "PFG:",
                                 "MLM:", "TSQ:", "TSM:", "UTM:", "SFA:", "SFB:", "LRL:", "OPF:", "OBJN:", "VFX:"};
 bool IsKeyLine(const std::string& ln) {
@@ -242,8 +242,24 @@ bool IsKeyLine(const std::string& ln) {
     }
     return false;
 }
+// v2.0.16: PJ: lines (pipeline journal, and its PL boot pipeline library: library built / loaded / rejected and why, size,
+// the boot-list timing line, prewarm) come once per launch at boot, in the middle of the POOLOPT / GPUUP / TSQ install lines, so
+// the head/tail split below dropped them (a real 92-key-line log kept the first 15 + last 30; "boot PSO list" and every PL line
+// fell between). They get their own budget, outside maxLines: the first kPjHead + newest kPjTail of them, in log order.
+constexpr size_t kPjHead = 14, kPjTail = 4;
+bool IsPjLine(const std::string& ln) {
+    size_t a = 0;
+    if (!ln.empty() && ln[0] == '[') {
+        a = ln.find("] ");
+        if (a == std::string::npos) return false;
+        a += 2;
+    }
+    return ln.compare(a, 3, "PJ:") == 0;
+}
 void KeyLinesOf(const std::string& data, bool dropFirst, size_t maxLines, std::vector<std::string>& lines) {
     std::vector<std::string> got;
+    std::vector<std::string> pj;  // PJ: / PL lines, own budget (v2.0.16)
+    std::vector<size_t> pjAt;     // where each PJ line sits among the other key lines (keeps log order)
     size_t start = 0;
     if (dropFirst) {  // a tail read starts mid-line
         const size_t e = data.find('\n');
@@ -254,8 +270,52 @@ void KeyLinesOf(const std::string& data, bool dropFirst, size_t maxLines, std::v
         if (e == std::string::npos) e = data.size();
         std::string ln = data.substr(start, e - start);
         while (!ln.empty() && (ln.back() == '\r' || ln.back() == ' ')) ln.pop_back();
-        if (IsKeyLine(ln)) got.push_back(ln.size() > 300 ? ln.substr(0, 300) : ln);
+        if (IsKeyLine(ln)) {
+            std::string kept = ln.size() > 300 ? ln.substr(0, 300) : ln;
+            if (IsPjLine(ln)) {
+                pj.push_back(std::move(kept));
+                pjAt.push_back(got.size());
+            } else {
+                got.push_back(std::move(kept));
+            }
+        }
         start = e + 1;
+    }
+    if (!pj.empty()) {  // keep the first kPjHead + newest kPjTail PJ lines, then merge them back by position
+        std::vector<char> keepPj(pj.size(), 1);
+        if (pj.size() > kPjHead + kPjTail)
+            for (size_t i = kPjHead; i < pj.size() - kPjTail; ++i) keepPj[i] = 0;
+        std::vector<std::string> merged;
+        std::vector<char> isPj;
+        size_t j = 0;
+        for (size_t i = 0; i <= got.size(); ++i) {
+            for (; j < pj.size() && pjAt[j] == i; ++j)
+                if (keepPj[j]) {
+                    merged.push_back(std::move(pj[j]));
+                    isPj.push_back(1);
+                }
+            if (i < got.size()) {
+                merged.push_back(std::move(got[i]));
+                isPj.push_back(0);
+            }
+        }
+        // the other lines get the usual head/tail cut; PJ lines stay wherever they sit
+        const size_t others = got.size();
+        std::vector<char> keepOther(others, 1);
+        if (others > maxLines) {
+            if (!dropFirst && maxLines >= 12) {
+                const size_t headKeep = maxLines / 3, tailKeep = maxLines - headKeep;
+                for (size_t i = headKeep; i < others - tailKeep; ++i) keepOther[i] = 0;
+            } else {
+                for (size_t i = 0; i < others - maxLines; ++i) keepOther[i] = 0;
+            }
+        }
+        size_t o = 0;
+        for (size_t i = 0; i < merged.size(); ++i) {
+            if (isPj[i] || keepOther[o]) lines.push_back(std::move(merged[i]));
+            if (!isPj[i]) ++o;
+        }
+        return;
     }
     if (got.size() > maxLines && !dropFirst && maxLines >= 12) {
         // Keep boot install/probe lines at the head so periodic stats (DXB stats / GPUUP) never evict them.

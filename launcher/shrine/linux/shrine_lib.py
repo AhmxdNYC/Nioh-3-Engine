@@ -12,6 +12,7 @@ which treats Foo.asi and foo.asi as the same file.
 from __future__ import annotations
 
 import datetime
+import filecmp
 import json
 import os
 import re
@@ -658,15 +659,25 @@ def plugin_pack_dir(path: str) -> Optional[str]:
     """Return folder holding plugins/*.dll (e.g. ModSuite payload/plugins), or None."""
     if not path or not os.path.isdir(path) or _is_link(path):
         return None
+    def owner_has_asi(cand: str) -> bool:
+        # A plugins/ folder next to .asi mods is part of a mixed pack: the generic mirror keeps all of it.
+        if os.path.abspath(cand) == os.path.abspath(path):
+            return False
+        owner = os.path.dirname(os.path.abspath(cand))
+        try:
+            return any(_ends(n, MOD_EXT) and not _is_link(os.path.join(owner, n)) for n in os.listdir(owner))
+        except OSError:
+            return False
+
     for cand in (os.path.join(path, "payload", "plugins"), os.path.join(path, "plugins"), path):
-        if _folder_has_plugin_dlls(cand):
+        if _folder_has_plugin_dlls(cand) and not owner_has_asi(cand):
             return cand
     try:
         for n in os.listdir(path):
             sub = os.path.join(path, n)
             if os.path.isdir(sub) and not _is_link(sub):
                 for cand in (os.path.join(sub, "payload", "plugins"), os.path.join(sub, "plugins")):
-                    if _folder_has_plugin_dlls(cand):
+                    if _folder_has_plugin_dlls(cand) and not owner_has_asi(cand):
                         return cand
     except OSError:
         pass
@@ -774,6 +785,94 @@ def scan_loader_clashes(root: str) -> List[tuple]:
                 f"Re-run setup or install an ASI loader — {hint} will be preserved as an .asi."
             ))
     return clashes
+
+
+def _ensure_inside_root(root: str, path: str, message: str) -> None:
+    """Raise ShrineError(message) when path (links resolved) is not inside the game folder."""
+    full_root = os.path.realpath(root)
+    full = os.path.realpath(os.path.abspath(path))
+    if not (full == full_root or full.startswith(full_root.rstrip(os.sep) + os.sep)):
+        raise ShrineError(message)
+
+
+def _write_bytes_atomic(root: str, path: str, payload: bytes, link_message: str) -> None:
+    """Write payload to path inside the game folder: temp file in the same folder, fsync, one rename."""
+    _ensure_inside_root(root, path, "The path leaves the game folder.")
+    if _is_link(path) or os.path.isdir(path):
+        raise ShrineError(link_message)
+    parent = os.path.dirname(os.path.abspath(path))
+    if _is_link(parent):
+        raise ShrineError(link_message)
+    tmp = os.path.join(parent, TEMP_PREFIX + uuid.uuid4().hex + ".tmp")
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o644)
+        with os.fdopen(fd, "wb") as fout:
+            fout.write(payload)
+            fout.flush()
+            os.fsync(fout.fileno())
+        if _is_link(path):
+            raise ShrineError(link_message)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+_SKILL_MANIFEST_VER = re.compile(r'\{\s*id\s*=\s*1\s*,\s*description\s*=\s*"Nioh 3 Skill Mod (\S+?)"')
+_SKILL_VERSIONED = re.compile(r"^SkillMod_v(\d+(?:\.\d+)*)\.yaml$", re.IGNORECASE)
+
+
+def skill_mod_pack_version(skill_dir: str) -> Optional[str]:
+    """The file version Nioh3SkillMod's runtime.lua uses for its settings file, read statically (never run):
+    YAML = dir .. "SkillMod_" .. fileVer(packVersion()) .. ".yaml"; packVersion = manifest entry id 1
+    "Nioh 3 Skill Mod <ver>"; fileVer strips a dev patch (dv1.9.10 -> dv1.9). Same rule as Settings.cs SkillModFiles."""
+    man = _named(os.path.join(skill_dir, "scripts"), "manifest.lua") if os.path.isdir(os.path.join(skill_dir, "scripts")) else None
+    try:
+        if not man or _is_link(man) or not os.path.isfile(man) or os.path.getsize(man) > 4 * 1024 * 1024:
+            return None
+        with open(man, "r", encoding="utf-8", errors="replace") as fh:
+            m = _SKILL_MANIFEST_VER.search(fh.read())
+    except OSError:
+        return None
+    if not m:
+        return None
+    fv = re.sub(r"^(dv\d+\.\d+)\.\d+$", r"\1", m.group(1))
+    return fv if re.match(r"^d?v\d+(?:\.\d+)*$", fv) else None
+
+
+def skill_mod_settings_yaml(skill_dir: str) -> str:
+    """Path of the Skill Mod settings file the mod reads: SkillMod_<pack version>.yaml when the manifest names one,
+    else the newest existing SkillMod_v*.yaml by version number, else SkillMod.yaml. Never a versioned name the mod won't read."""
+    pv = skill_mod_pack_version(skill_dir)
+    if pv:
+        return _named(skill_dir, "SkillMod_" + pv + ".yaml") or os.path.join(skill_dir, "SkillMod_" + pv + ".yaml")
+    best, best_ver = None, None
+    try:
+        names = os.listdir(skill_dir)
+    except OSError:
+        names = []
+    for fn in names:
+        m = _SKILL_VERSIONED.match(fn)
+        if not m:
+            continue
+        ver = tuple(int(x) for x in m.group(1).split("."))
+        if best_ver is None or _ver_key(ver) > _ver_key(best_ver):
+            best, best_ver = os.path.join(skill_dir, fn), ver
+    return best or _named(skill_dir, "SkillMod.yaml") or os.path.join(skill_dir, "SkillMod.yaml")
+
+
+def _ver_key(v: tuple) -> tuple:
+    v = list(v)
+    while v and v[-1] == 0:
+        v.pop()
+    return tuple(v)
+
+
+def is_stale_skill_mod_settings(path: str, active: str) -> bool:
+    """SkillMod.yaml / SkillMod_*.yaml that is not the file the mod reads now."""
+    fn = os.path.basename(path).lower()
+    named = fn == "skillmod.yaml" or (fn.startswith("skillmod_") and fn.endswith(".yaml"))
+    return named and os.path.normcase(os.path.abspath(path)) != os.path.normcase(os.path.abspath(active))
 
 
 def _named(directory: str, name: str) -> Optional[str]:
@@ -1757,8 +1856,14 @@ class Library:
         raise ShrineError("This ZIP needs manual setup. Install its files using the mod "
                           "author's instructions, then refresh the library.")
 
-    def import_skill_pack(self, source: str, limit: int = MAX_BYTES) -> str:
-        """Copy a Skill Mod v1.9 drop. Never overwrites a file. Returns the status sentence."""
+    def import_skill_pack(self, source: str, limit: int = MAX_BYTES, soft: Optional[List[str]] = None) -> str:
+        """Fresh install or update of the Skill Mod drop (same rules as Library.cs ImportSkillPack).
+
+        Every file of the drop is mirrored next to Nioh3.exe: an existing Nioh3SkillMod.asi is updated in place
+        keeping its on/off state, replaced files go to shrine-import-backup-<time>/, the player's own
+        SkillMod*.yaml / .ini edits are kept, and only one ASI loader is ever kept. Returns the status sentence."""
+        if soft is None:
+            soft = []
         owned = None
         try:
             root = source
@@ -1785,29 +1890,13 @@ class Library:
                 raise ShrineError("Choose a mod between 1 byte and 256 MB.")
             if not _is_ual(_read_limited(loader)):
                 raise ShrineError("That folder is not the Skill Mod loader drop.")
-            dest_name = self._loader_dest()
-            if self._occupied("Nioh3SkillMod.asi") or self._occupied("Nioh3SkillMod.asi" + PARKED):
-                raise ShrineError("Nioh3SkillMod.asi already exists. The existing mod was kept.")
-            created: List[str] = []
-            try:
-                if data and os.path.isdir(data) and not _is_link(data) and not self._occupied("Nioh3SkillMod") and not os.path.isdir(os.path.join(self.root, "Nioh3SkillMod")):
-                    copied = _copy_tree(data, os.path.join(self.root, "Nioh3SkillMod"), limit)
-                    created.extend(copied)
-                with open(asi, "rb") as handle:
-                    self._store("Nioh3SkillMod.asi", handle, os.path.getsize(asi), limit)
-                created.append(os.path.join(self.root, "Nioh3SkillMod.asi" + PARKED))
-                if dest_name:
-                    target = os.path.join(self.root, dest_name)
-                    if os.path.lexists(target):
-                        raise ShrineError(dest_name + " already exists. The existing file was kept.")
-                    with open(loader, "rb") as handle:
-                        blob = handle.read()
-                    _write_new(target, blob)
-                    created.append(target)
-            except Exception:
-                for path in reversed(created):
-                    _delete_created(path)
-                raise
+            had_skill = bool(self._occupied("Nioh3SkillMod.asi") or self._occupied("Nioh3SkillMod.asi" + PARKED))
+            was_on = bool(self._occupied("Nioh3SkillMod.asi"))
+            dest_name = self._loader_dest()  # None = an ASI loader is already there and is kept
+            mirrored = self._mirror(pack, _list_files(pack), "", "Nioh3SkillMod", soft, [])
+            if had_skill:
+                return (f"Nioh3SkillMod updated in place (still {'on' if was_on else 'off'}). {mirrored}"
+                        + (" Kept your ASI loader." if dest_name is None else f" The loader is {dest_name}."))
             if dest_name is None:
                 kept = scan_ual_loaders(self.root)
                 return ("Nioh3SkillMod brought in, off until you turn it on. Kept the ASI loader already named "
@@ -2097,62 +2186,537 @@ class Library:
         finally:
             _delete_created(probe)
 
+    # ---- drop of any layout (same rules as DropImport.cs) -------------------
     def import_paths(self, paths: List[str], auto_fix_loader: bool = True):
-        """Drop handler core: returns (imported names, error strings)."""
+        """Drop handler core: returns (imported names, error strings).
+
+        Same routing as Library.ImportDrop (DropImport.cs): skins, Skill Mod, proxy, overlay and plugin packs keep
+        their importers; a lone .asi (or a zip holding just one) is parked; ANY other file type or layout is
+        mirrored into the game folder. Errors are only safety refusals; soft notes go to self.soft_notes."""
         self.pack_notes = []
-        ok, errors, files = [], [], []
+        self.soft_notes = []
+        ok, errors = [], []
         handled_dirs = set()
-        for p in paths:
-            try:
-                if os.path.isfile(p) and _ends(p, ".ini") and os.path.dirname(os.path.abspath(p)) in handled_dirs:
-                    continue
-                if rdb_skins.is_yumia_injector_tool(p):
-                    self.pack_notes.append("You don't need yumia_mod_insert_into_rdb.exe — Mod Forge patches Nioh 3's RDB natively! Drop the outfit .zip/.rar/.7z or folder instead.")
-                    continue
-                if rdb_skins.looks_like_skin_pack(p):
-                    rec, note = rdb_skins.import_skin(self.root, p)
-                    ok.append(rdb_skins.SKIN_PREFIX + rec.slug)
-                    self.pack_notes.append(note)
-                    if os.path.isfile(p):
-                        handled_dirs.add(os.path.dirname(os.path.abspath(p)))
-                    continue
-                if proxy_mod_pack_dir(p) is not None or (os.path.isfile(p) and _ends(p, ".zip") and self._zip_is_proxy_mod_pack(p, MAX_BYTES)):
-                    if not auto_fix_loader:
-                        errors.append(os.path.basename(p) + " - Auto-fix ASI / dinput8 is Off (turn it On to convert standalone dinput8.dll to .asi).")
+        items, staged = self._group_selection(list(paths))
+        try:
+            for p in items:
+                try:
+                    if os.path.isfile(p) and _ends(p, ".ini") and os.path.dirname(os.path.abspath(p)) in handled_dirs:
                         continue
-                    asi_name, note = self.import_proxy_mod_pack(p)
-                    ok.append(asi_name)
-                    self.pack_notes.append(note)
-                    if os.path.isfile(p):
-                        handled_dirs.add(os.path.dirname(os.path.abspath(p)))
-                    continue
-                if graphics_overlay_pack_dir(p) is not None or (os.path.isfile(p) and _ends(p, ".zip") and self._zip_is_graphics_overlay_pack(p, MAX_BYTES)):
-                    installed, note = self.import_graphics_overlay_pack(p, auto_fix_loader=auto_fix_loader)
-                    ok.extend(installed)
-                    self.pack_notes.append(note)
-                    if os.path.isfile(p):
-                        handled_dirs.add(os.path.dirname(os.path.abspath(p)))
-                    continue
-                if plugin_pack_dir(p) is not None or (os.path.isfile(p) and _ends(p, ".zip") and self._zip_is_plugin_pack(p, MAX_BYTES)):
-                    installed, note = self.import_plugin_pack(p)
-                    ok.extend(installed)
-                    self.pack_notes.append(note)
-                    continue
-                if skill_pack_dir(p) or (os.path.isfile(p) and _ends(p, ".zip") and self._zip_is_skill_pack(p, MAX_BYTES)):
-                    if not auto_fix_loader:
-                        errors.append(os.path.basename(p) + " - Auto-fix ASI / dinput8 is Off (turn it On to auto-configure Skill Mod loader DLLs).")
+                    if rdb_skins.is_yumia_injector_tool(p):
+                        self.pack_notes.append("You don't need yumia_mod_insert_into_rdb.exe — Mod Forge patches Nioh 3's RDB natively! Drop the outfit .zip/.rar/.7z or folder instead.")
                         continue
-                files.extend(expand(p))
-            except (ShrineError, OSError) as e:
-                errors.append(os.path.basename(p) + " - " + str(e))
-        for f in files:
-            try:
-                ok.append(self.import_mod(f))
-                if getattr(self, "last_note", ""):
-                    self.pack_notes.append(self.last_note)
-            except (ShrineError, OSError) as e:
-                errors.append(os.path.basename(f) + " - " + str(e))
+                    if rdb_skins.looks_like_skin_pack(p):
+                        rec, note = rdb_skins.import_skin(self.root, p)
+                        ok.append(rdb_skins.SKIN_PREFIX + rec.slug)
+                        self.pack_notes.append(note)
+                        if os.path.isfile(p):
+                            handled_dirs.add(os.path.dirname(os.path.abspath(p)))
+                        continue
+                    if skill_pack_dir(p) or (os.path.isfile(p) and _ends(p, ".zip") and self._zip_is_skill_pack(p, MAX_BYTES)):
+                        if not auto_fix_loader:
+                            errors.append(os.path.basename(p) + " - Auto-fix ASI / dinput8 is Off (turn it On to auto-configure Skill Mod loader DLLs).")
+                            continue
+                        self.pack_notes.append(self.import_skill_pack(p, MAX_BYTES, self.soft_notes))
+                        ok.append("Nioh3SkillMod.asi")
+                        continue
+                    if self._import_known_pack(p, auto_fix_loader, ok, errors, handled_dirs):
+                        continue
+                    if _is_single_asi_drop(p):
+                        ok.append(self.import_mod(p))
+                        continue
+                    added: List[str] = []
+                    self.pack_notes.append(self.import_loose(p, self.soft_notes, added))
+                    ok.extend(added or [os.path.basename(p.rstrip("\\/"))])
+                except (ShrineError, OSError) as e:
+                    errors.append(os.path.basename(p.rstrip("\\/")) + " - " + str(e))
+        finally:
+            if staged:
+                _delete_created(staged)
         return ok, errors
+
+    def _group_selection(self, paths: List[str]):
+        """Several items picked from one extracted folder are one mod: stage them together (DropImport.cs GroupSelection)."""
+        if len(paths) < 2:
+            return paths, None
+        try:
+            full = [os.path.abspath(p.rstrip("\\/")) for p in paths]
+        except (TypeError, ValueError):
+            return paths, None
+        parent = os.path.dirname(full[0])
+        if not parent or any(os.path.normcase(os.path.dirname(p)) != os.path.normcase(parent) for p in full):
+            return paths, None
+        if _at_or_under(parent, self.root) or _at_or_under(self.root, parent):
+            return paths, None
+        if any(_is_link(p) or not os.path.exists(p) for p in full):
+            return paths, None
+        loose = any(os.path.isfile(p) and not _ends(p, MOD_EXT) and not rdb_skins.is_supported_archive(p)
+                    and not rdb_skins.is_yumia_injector_tool(p) for p in full)
+        if not loose:
+            return paths, None
+        staged = os.path.join(os.path.dirname(self.root), ".shrine-sel-" + uuid.uuid4().hex)
+        folder = os.path.basename(parent) or "Selection"
+        if any(c in BAD_CHARS for c in folder):
+            folder = "Selection"
+        inner = os.path.join(staged, folder)
+        try:
+            os.makedirs(inner)
+            for p in full:
+                dest = os.path.join(inner, os.path.basename(p))
+                if os.path.isdir(p):
+                    _copy_tree(p, dest, MAX_BYTES)
+                    continue
+                if os.path.getsize(p) > MAX_BYTES:
+                    raise ShrineError("Choose a mod between 1 byte and 256 MB.")
+                with open(p, "rb") as fh:
+                    _write_new(dest, fh.read())
+        except (OSError, ShrineError):
+            _delete_created(staged)
+            return paths, None
+        return [inner], staged
+
+    def import_loose(self, source: str, soft: Optional[List[str]] = None, added: Optional[List[str]] = None) -> str:
+        """Mirror any drop into the game folder (DropImport.cs ImportLoose). Returns the summary sentence.
+
+        An archive's top level is the game folder (lone wrapper folders around game-root files are stripped).
+        A dropped folder holding game-root files is the game folder too; any other folder lands as itself.
+        A lone file goes to the game folder."""
+        if soft is None:
+            soft = []
+        if not source or not str(source).strip():
+            raise ShrineError("Drop a mod file.")
+        path = os.path.abspath(str(source).rstrip("\\/"))
+        if _is_link(path):
+            raise ShrineError("Links are not imported.")
+        if _at_or_under(path, self.root) or _at_or_under(self.root, path):
+            raise ShrineError("Drop the mod from outside the game folder.")
+        label = os.path.basename(path)
+        owned = None
+        try:
+            prefix = ""
+            if os.path.isfile(path):
+                if rdb_skins.is_supported_archive(path):
+                    owned = os.path.join(os.path.dirname(self.root), ".shrine-loose-" + uuid.uuid4().hex)
+                    try:
+                        rdb_skins.extract_archive_safe(path, owned)
+                    except (OSError, zipfile.BadZipFile) as error:
+                        raise ShrineError(str(error)) from error
+                    base = _unwrap_to_game_root(owned)
+                    files = _list_files(base)
+                else:
+                    base = os.path.dirname(path)
+                    files = [path]
+            elif os.path.isdir(path):
+                unwrapped = _unwrap_to_game_root(path)
+                if _has_game_root_marker(unwrapped):
+                    base = unwrapped
+                else:
+                    base, prefix = path, os.path.basename(path)
+                files = _list_files(base)
+            else:
+                raise ShrineError("Drop a mod file.")
+            return self._mirror(base, files, prefix, label, soft, added if added is not None else [])
+        finally:
+            if owned:
+                _delete_created(owned)
+
+    def _ci_dest(self, dest_rel: str) -> Optional[str]:
+        """Pack-relative path -> real path under the game folder (case-insensitive like Proton), or None if unsafe."""
+        parts = dest_rel.split("/")
+        for part in parts:
+            if (not part or part in (".", "..") or any(c in BAD_CHARS for c in part)
+                    or part.endswith(".") or part.endswith(" ") or _RESERVED_PART.match(part)):
+                return None
+        cur = self.root
+        for i, part in enumerate(parts):
+            found = _named(cur, part) if os.path.isdir(cur) else None
+            nxt = found or os.path.join(cur, part)
+            if i < len(parts) - 1 and _is_link(nxt):
+                return None
+            cur = nxt
+        full = os.path.abspath(cur)
+        if not full.startswith(os.path.abspath(self.root).rstrip("\\/") + os.sep):
+            return None
+        return full
+
+    def _mirror(self, base: str, files: List[str], prefix: str, label: str, soft: List[str], added_switchable: List[str]) -> str:
+        j = _MirrorJournal(os.path.join(self.root, IMPORT_BACKUP_PREFIX + time.strftime("%Y%m%d-%H%M%S")))
+        if os.path.exists(j.backup_dir):
+            j.backup_dir += "-" + uuid.uuid4().hex[:6]
+        counts = {"added": 0, "updated": 0, "same": 0, "kept": 0}
+        skipped: List[str] = []
+        kept_names: List[str] = []
+        unknown: Dict[str, int] = {}
+        programs = set()
+        moved_up: List[str] = []
+        total = 0
+        try:
+            for f in files:
+                rel = os.path.relpath(f, base).replace("\\", "/")
+                if rel.startswith("../") or rel == ".." or _is_junk_rel(rel):
+                    continue
+                if _is_link(f):
+                    skipped.append(rel + " (link)")
+                    continue
+                size = os.path.getsize(f)
+                if size > MAX_BYTES:
+                    skipped.append(rel + " (over 256 MB)")
+                    continue
+                total += size
+                if total > MAX_DROP_BYTES:
+                    raise ShrineError("That drop is larger than 4 GB. It does not look like one mod.")
+                dest_rel = rel if not prefix else prefix + "/" + rel
+                res, why = self._place_file(f, dest_rel, j, soft, added_switchable, moved_up)
+                if res in counts:
+                    counts[res] += 1
+                    if res == "kept":
+                        kept_names.append(dest_rel)
+                else:
+                    skipped.append(f"{dest_rel} ({why})")
+                if res in ("added", "updated"):
+                    ext = os.path.splitext(f)[1].lower()
+                    if ext in PROGRAM_TYPES:
+                        programs.add(ext)
+                    elif ext not in KNOWN_TYPES:
+                        key = ext or "(no extension)"
+                        unknown[key] = unknown.get(key, 0) + 1
+            if not any(counts.values()):
+                raise ShrineError(("Nothing in it could be placed safely: " + skipped[0] + ".") if skipped else "It has no files.")
+        except BaseException:
+            j.rollback()
+            raise
+        if unknown:
+            soft.append(f"{label}: copied file types Mod Forge has no special handling for, laid out as in the pack ("
+                        + ", ".join(k + (f" ×{v}" if v > 1 else "") for k, v in sorted(unknown.items())) + ").")
+        if programs:
+            soft.append(f"{label}: includes program/script files ({', '.join(sorted(programs))}). They were copied only; Mod Forge never runs them.")
+        if moved_up:
+            soft.append(f"{label}: {', '.join(moved_up)} placed next to Nioh3.exe so it can be switched on here.")
+        if kept_names:
+            soft.append(f"{label}: kept your existing {_shorten(kept_names)} (the pack's copy was not applied).")
+        if skipped:
+            soft.append(f"{label}: left out {_shorten(skipped)}.")
+        parts = []
+        if counts["added"]:
+            parts.append(f"{counts['added']} new file{'s' if counts['added'] != 1 else ''}")
+        if counts["updated"]:
+            parts.append(f"{counts['updated']} updated (old copies in {os.path.basename(j.backup_dir)})")
+        if counts["same"]:
+            parts.append(f"{counts['same']} already up to date")
+        if counts["kept"]:
+            parts.append(f"{counts['kept']} of your own kept")
+        sentence = "Placed in the game folder: " + ", ".join(parts) + "."
+        if added_switchable:
+            sentence += " New mods start off until you turn them on."
+        return sentence
+
+    def _place_file(self, src: str, dest_rel: str, j: "_MirrorJournal", soft: List[str],
+                    added_switchable: List[str], moved_up: List[str]):
+        name = dest_rel.rsplit("/", 1)[-1]
+        dir_rel = dest_rel[: -len(name) - 1] if len(dest_rel) > len(name) else ""
+        ext = os.path.splitext(name)[1].lower()
+        if ext == MOD_EXT.lower():
+            try:
+                validate_name(name)
+            except ShrineError:
+                return "skipped", "not a valid .asi name"
+            res, why = self._place_switchable(src, self.root, name, name, j)
+            if res == "added":
+                added_switchable.append(name)
+            if res in ("added", "updated") and dir_rel:
+                moved_up.append(dest_rel)
+            return res, why
+        dest = self._ci_dest(dest_rel)
+        if dest is None:
+            return "skipped", "path leaves the game folder"
+        if not dir_rel and ext == ".dll" and name.lower() in UAL_NAMES:
+            blob = _read_limited(src, MAX_BYTES)
+            if _is_ual(blob):
+                return self._place_loader(blob, j, soft)
+        if dir_rel.lower() == "plugins" and ext == ".dll":
+            if not _is_safe_dll_name(name):
+                return "skipped", "not a valid plugin name"
+            if _is_ual(_read_limited(src, MAX_BYTES)):
+                return "skipped", "a second ASI loader is not needed"
+            pdir = os.path.dirname(dest)
+            res, why = self._place_switchable(src, pdir, name, dest_rel, j)
+            if res == "added":
+                added_switchable.append(PLUGIN_PREFIX + name)
+            return res, why
+        return self._place_generic(src, dest, dest_rel, j)
+
+    def _place_loader(self, blob: bytes, j: "_MirrorJournal", soft: List[str]):
+        if j.loader_placed:
+            return "same", None
+        if scan_ual_loaders(self.root):
+            j.loader_placed = "kept"
+            return "same", None  # any UAL version loads the new .asi; a second copy would load every .asi twice
+        try:
+            dest_name = self._loader_dest()
+        except ShrineError as e:
+            return "skipped", str(e)
+        if dest_name is None:
+            return "same", None
+        target = os.path.join(self.root, dest_name)
+        _write_new(target, blob)
+        j.created.append(target)
+        j.loader_placed = dest_name
+        if dest_name.lower() != "dinput8.dll":
+            soft.append(f"The pack's ASI loader was placed as {dest_name} because dinput8.dll belongs to another mod (kept as is).")
+        return "added", None
+
+    def _place_switchable(self, src: str, directory: str, name: str, dest_rel: str, j: "_MirrorJournal"):
+        """.asi / plugins/*.dll: new ones land off; an existing one is updated in place and keeps its on/off state."""
+        on = _named(directory, name) if os.path.isdir(directory) else None
+        off = _named(directory, name + PARKED) if os.path.isdir(directory) else None
+        if (on and os.path.isdir(on)) or (off and os.path.isdir(off)):
+            return "skipped", "a folder has that name"
+        if on and off:
+            return "skipped", "both the on and off copies exist; resolve that conflict first"
+        if not on and not off:
+            parked = os.path.join(directory, name + PARKED)
+            j.ensure_dir(directory)
+            with open(src, "rb") as fh:
+                _write_new(parked, fh.read())
+            j.created.append(parked)
+            return "added", None
+        target = on or off
+        if _is_link(target):
+            return "skipped", "link left alone"
+        if filecmp.cmp(src, target, shallow=False):
+            return "same", None
+        j.backup(target, dest_rel + ("" if on else PARKED))
+        with open(src, "rb") as fh:
+            _write_new(target, fh.read())
+        j.created.append(target)
+        return "updated", None
+
+    def _place_generic(self, src: str, dest: str, dest_rel: str, j: "_MirrorJournal"):
+        name = os.path.basename(dest)
+        ext = os.path.splitext(name)[1].lower()
+        if os.path.isdir(dest):
+            return "skipped", "a folder has that name"
+        if not os.path.lexists(dest):
+            if name.lower() == GAME_EXE.lower():
+                return "skipped", f"the game's {GAME_EXE} is never replaced"
+            j.ensure_dir(os.path.dirname(dest))
+            with open(src, "rb") as fh:
+                _write_new(dest, fh.read())
+            j.created.append(dest)
+            return "added", None
+        if _is_link(dest):
+            return "skipped", "link left alone"
+        if filecmp.cmp(src, dest, shallow=False):
+            return "same", None
+        root_level = os.path.normcase(os.path.dirname(dest)) == os.path.normcase(os.path.abspath(self.root))
+        if name.lower() == GAME_EXE.lower() or (root_level and ext == ".exe"):
+            return "skipped", f"the game's {name} is never replaced"
+        if root_level and name.lower() in ROOT_LOADER_NAMES:
+            return "kept", None  # another mod's loader/proxy stays
+        if ext in KEEP_EXISTING_TYPES and "default" not in name.lower():
+            return "kept", None
+        j.backup(dest, dest_rel)
+        with open(src, "rb") as fh:
+            _write_new(dest, fh.read())
+        j.created.append(dest)
+        return "updated", None
+
+    def _import_known_pack(self, p: str, auto_fix_loader: bool, ok: List[str], errors: List[str], handled_dirs: set) -> bool:
+        """Proxy / overlay / plugin packs. True when p was one of them (handled or refused)."""
+        if proxy_mod_pack_dir(p) is not None or (os.path.isfile(p) and _ends(p, ".zip") and self._zip_is_proxy_mod_pack(p, MAX_BYTES)):
+            if not auto_fix_loader:
+                errors.append(os.path.basename(p) + " - Auto-fix ASI / dinput8 is Off (turn it On to convert standalone dinput8.dll to .asi).")
+                return True
+            asi_name, note = self.import_proxy_mod_pack(p)
+            ok.append(asi_name)
+            self.pack_notes.append(note)
+            if os.path.isfile(p):
+                handled_dirs.add(os.path.dirname(os.path.abspath(p)))
+            return True
+        if graphics_overlay_pack_dir(p) is not None or (os.path.isfile(p) and _ends(p, ".zip") and self._zip_is_graphics_overlay_pack(p, MAX_BYTES)):
+            installed, note = self.import_graphics_overlay_pack(p, auto_fix_loader=auto_fix_loader)
+            ok.extend(installed)
+            self.pack_notes.append(note)
+            if os.path.isfile(p):
+                handled_dirs.add(os.path.dirname(os.path.abspath(p)))
+            return True
+        if plugin_pack_dir(p) is not None or (os.path.isfile(p) and _ends(p, ".zip") and self._zip_is_plugin_pack(p, MAX_BYTES)):
+            installed, note = self.import_plugin_pack(p)
+            ok.extend(installed)
+            self.pack_notes.append(note)
+            return True
+        return False
+
+
+# ---- drop of any layout: helpers (DropImport.cs) ------------------------------
+IMPORT_BACKUP_PREFIX = "shrine-import-backup-"
+MAX_DROP_FILES = 20000
+MAX_DROP_BYTES = 4 * 1024 ** 3
+KNOWN_TYPES = {
+    ".asi", ".dll", ".ini", ".txt", ".md", ".json", ".yaml", ".yml", ".toml", ".cfg", ".conf", ".xml", ".csv", ".log",
+    ".lua", ".py", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".dds", ".tga", ".pdf", ".html", ".htm", ".url",
+    ".fx", ".fxh", ".addon", ".addon64", ".g1m", ".g1t", ".g1ts", ".g1a", ".g2a", ".fdata", ".rdb", ".ktid", ".kidsobjdb",
+    ".wav", ".ogg", ".mp3",
+}
+PROGRAM_TYPES = {".exe", ".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".msi", ".scr", ".com", ".reg", ".lnk", ".sh", ".jar"}
+KEEP_EXISTING_TYPES = {".ini", ".yaml", ".yml", ".toml", ".cfg", ".conf", ".txt", ".md"}
+JUNK_NAMES = {".ds_store", "thumbs.db", "desktop.ini"}
+ROOT_LOADER_NAMES = ("dinput8.dll", "winmm.dll", "version.dll", "dxgi.dll", "d3d12.dll")
+UAL_NAMES = ("dinput8.dll", "winmm.dll", "version.dll")
+_RESERVED_PART = re.compile(r"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$", re.IGNORECASE)
+
+
+class _MirrorJournal:
+    def __init__(self, backup_dir: str):
+        self.backup_dir = backup_dir
+        self.created: List[str] = []
+        self.created_dirs: List[str] = []
+        self.moved: List[tuple] = []  # (original, backup)
+        self.loader_placed: Optional[str] = None
+
+    def ensure_dir(self, directory: str) -> None:
+        chain = []
+        d = directory
+        while d and not os.path.isdir(d):
+            chain.append(d)
+            parent = os.path.dirname(d)
+            if parent == d:
+                break
+            d = parent
+        os.makedirs(directory, exist_ok=True)
+        self.created_dirs.extend(reversed(chain))
+
+    def backup(self, path: str, backup_rel: str) -> None:
+        target = os.path.join(self.backup_dir, *backup_rel.split("/"))
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        os.replace(path, target)
+        self.moved.append((path, target))
+
+    def rollback(self) -> None:
+        for path in reversed(self.created):
+            _delete_created(path)
+        for original, saved in reversed(self.moved):
+            try:
+                if not os.path.lexists(original):
+                    os.replace(saved, original)
+            except OSError:
+                pass
+        for d in reversed(self.created_dirs):
+            try:
+                if os.path.isdir(d) and not os.listdir(d):
+                    os.rmdir(d)
+            except OSError:
+                pass
+
+
+def soft_note_suffix(library) -> str:
+    """Status-line tail for the soft notes of the last drop (unknown types, kept files); never an error."""
+    soft = list(getattr(library, "soft_notes", None) or [])
+    if not soft:
+        return ""
+    more = f" (+{len(soft) - 1} more note{'s' if len(soft) > 2 else ''})" if len(soft) > 1 else ""
+    return " Note: " + soft[0] + more
+
+
+def _at_or_under(path: str, base: str) -> bool:
+    p = os.path.normcase(os.path.abspath(path)).rstrip("\\/")
+    b = os.path.normcase(os.path.abspath(base)).rstrip("\\/")
+    return p == b or p.startswith(b + os.sep)
+
+
+def _is_junk_rel(rel: str) -> bool:
+    parts = rel.split("/")
+    return any(p.lower() == "__macosx" for p in parts) or parts[-1].lower() in JUNK_NAMES
+
+
+def _shorten(items: List[str]) -> str:
+    if len(items) <= 3:
+        return ", ".join(items)
+    return ", ".join(items[:3]) + f" and {len(items) - 3} more"
+
+
+def _is_single_asi_drop(path: str) -> bool:
+    if not os.path.isfile(path):
+        return False
+    if _ends(path, MOD_EXT):
+        return True
+    if not _ends(path, ".zip"):
+        return False
+    try:
+        with zipfile.ZipFile(path) as zf:
+            files = [i for i in zf.infolist() if not i.is_dir() and os.path.basename(i.filename)
+                     and not _is_junk_rel(i.filename.replace("\\", "/"))]
+    except (OSError, zipfile.BadZipFile):
+        return False
+    return len(files) == 1 and _ends(files[0].filename, MOD_EXT)
+
+
+def _list_files(directory: str) -> List[str]:
+    out: List[str] = []
+    for dirpath, dirnames, filenames in os.walk(directory):
+        for d in list(dirnames):
+            full = os.path.join(dirpath, d)
+            if _is_link(full):
+                out.append(full)  # reported as a skipped link
+                dirnames.remove(d)
+        for f in filenames:
+            out.append(os.path.join(dirpath, f))
+            if len(out) > MAX_DROP_FILES:
+                raise ShrineError(f"That drop has more than {MAX_DROP_FILES} files. It does not look like one mod.")
+    return sorted(out, key=str.lower)
+
+
+def _has_game_root_marker(directory: str) -> bool:
+    """Game-root content: an .asi, an ASI/proxy loader dll, Nioh3.exe, plugins/ scripts/ update/ holding .asi/.dll,
+    Mods/ Performance/ UI/ holding module dlls, or reshade-shaders/ (DropImport.cs HasGameRootMarker)."""
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return False
+    for n in names:
+        full = os.path.join(directory, n)
+        low = n.lower()
+        if os.path.isfile(full) and not _is_link(full):
+            if low.endswith(MOD_EXT.lower()) or low == GAME_EXE.lower() or low in ROOT_LOADER_NAMES:
+                return True
+    for n in names:
+        full = os.path.join(directory, n)
+        low = n.lower()
+        if not os.path.isdir(full) or _is_link(full):
+            continue
+        if low == "reshade-shaders":
+            return True
+        try:
+            if low in ("plugins", "scripts", "update"):
+                if any(_ends(x, MOD_EXT) or _ends(x, ".dll") for x in os.listdir(full)):
+                    return True
+            if low in (m.lower() for m in MODULE_DIRS):
+                for mod in os.listdir(full):
+                    md = os.path.join(full, mod)
+                    if os.path.isdir(md) and not _is_link(md) and any(_ends(x, ".dll") for x in os.listdir(md)):
+                        return True
+        except OSError:
+            continue
+    return False
+
+
+def _unwrap_to_game_root(directory: str) -> str:
+    """Strip lone wrapper folders (up to 4 deep) when they lead to game-root content; else keep the layout as is."""
+    cur = directory
+    for _ in range(5):
+        if _has_game_root_marker(cur):
+            return cur
+        try:
+            names = os.listdir(cur)
+        except OSError:
+            break
+        files = [n for n in names if os.path.isfile(os.path.join(cur, n)) and n.lower() not in JUNK_NAMES]
+        subs = [n for n in names if os.path.isdir(os.path.join(cur, n)) and not _is_link(os.path.join(cur, n))
+                and n.lower() != "__macosx"]
+        if files or len(subs) != 1:
+            break
+        cur = os.path.join(cur, subs[0])
+    return cur if _has_game_root_marker(cur) else directory
 
 
 def _skill_root(path: str) -> Optional[str]:

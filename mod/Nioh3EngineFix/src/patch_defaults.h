@@ -139,6 +139,18 @@ inline std::string MigrateDiagDefaults(const wchar_t* ini) {
     return note;
 }
 
+// v2.0.16: [Patches] PL (boot pipeline library) shipped 0 and now ships 1. MigrateCpuFixDefaults never re-runs on an ini
+// already stamped CpuFixDefaultV = 1, so an upgraded ini kept its explicit stale PL = 0 (the dllmain AS / C419 pitfall). Flip an
+// explicit 0 to 1 once and stamp PLDefaultV = 1, so a later manual 0 sticks. On Proton / Wine PL stays off (psojournal refuses
+// it there anyway): no flip, the stamp is still written so nothing changes later. A missing key reads as the shipped 1.
+inline std::string MigratePLDefault(const wchar_t* ini, bool wine) {
+    std::string note;
+    if (!ini || (int)GetPrivateProfileIntW(L"Patches", L"PLDefaultV", 0, ini) >= 1) return note;
+    if (!wine && (int)GetPrivateProfileIntW(L"Patches", L"PL", -99999, ini) == 0) note += MigrateWrite(L"Patches", L"PL", L"1", ini);
+    WritePrivateProfileStringW(L"Patches", L"PLDefaultV", L"1", ini);
+    return note;
+}
+
 // Rewrite v2 one-time red-flag cleanup: resets risky/experimental settings that users commonly flipped ON while
 // troubleshooting older builds (4-core deadlocks, timing bugs, GPU flicker, extra input lag) back to safe defaults ONCE.
 // Stamped by [Patches] RedFlagCleanV = 1 so any explicit manual opt-in AFTER upgrading sticks. Missing keys stay missing.

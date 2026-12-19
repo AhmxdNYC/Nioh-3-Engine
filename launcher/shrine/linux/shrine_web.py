@@ -299,15 +299,16 @@ footer{position:fixed;bottom:0;left:0;right:0;background:var(--header);border-to
 </footer>
 <div id="launchWithPanel" class="hidden" style="position:fixed;left:50%;bottom:70px;transform:translateX(-50%);width:min(620px,94vw);background:var(--panel);border:1px solid var(--edge-hi);border-radius:8px;padding:14px;z-index:20">
   <div style="margin-bottom:8px"><strong style="color:var(--fg)">Launch with</strong> <span class="muted">— how Launch Nioh 3 starts the game</span></div>
-  <label><input type="radio" name="lwMethod" value="steam"> Steam (default)</label>
-  <label style="margin-left:14px"><input type="radio" name="lwMethod" value="custom"> Custom command</label>
+  <label><input type="radio" name="lwMethod" value="steam" onchange="previewLaunchWith()"> Steam (default)</label>
+  <label style="margin-left:14px"><input type="radio" name="lwMethod" value="custom" onchange="previewLaunchWith()"> Custom command</label>
   <div class="muted" style="margin-top:8px">Program (full path, or a command on PATH such as lutris)</div>
-  <input id="lwProgram" style="width:100%">
-  <div class="muted" style="margin-top:6px">Arguments (optional, never run through a shell)</div>
-  <input id="lwArgs" style="width:100%">
+  <input id="lwProgram" style="width:100%" oninput="previewLaunchWith()">
+  <div class="muted" style="margin-top:6px">Arguments (optional, never run through a shell; NAME=value words are set as environment variables)</div>
+  <input id="lwArgs" style="width:100%" oninput="previewLaunchWith()">
   <div class="muted" style="margin-top:6px">Working folder (optional)</div>
-  <input id="lwCwd" style="width:100%">
-  <div id="lwStatus" class="muted" style="margin-top:8px"></div>
+  <input id="lwCwd" style="width:100%" oninput="previewLaunchWith()">
+  <div id="lwHint" class="muted" style="margin-top:6px"></div>
+  <div id="lwStatus" class="muted" style="margin-top:8px;white-space:pre-line"></div>
   <div class="muted" style="margin-top:4px">Nioh3.exe can't start by itself on Linux (it needs Proton), so use Steam or your launcher's command.</div>
   <div id="lwNote" class="muted" style="margin-top:2px;font-style:italic"></div>
   <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
@@ -539,17 +540,34 @@ function showLaunchWith(lw){
   if(!lw) return;
   document.querySelectorAll('input[name=lwMethod]').forEach(r=>{r.checked=(r.value===lw.method);});
   document.getElementById('lwProgram').value=lw.program; document.getElementById('lwArgs').value=lw.args;
-  document.getElementById('lwCwd').value=lw.cwd; document.getElementById('lwNote').textContent=lw.note;
+  document.getElementById('lwCwd').value=lw.cwd; showLaunchWithStatus(lw);
+}
+function showLaunchWithStatus(lw){
+  document.getElementById('lwNote').textContent=lw.note; document.getElementById('lwHint').textContent=lw.hint||'';
   const st=document.getElementById('lwStatus'); st.textContent=lw.status; st.style.color=lw.ok?'':'#F5C26B';
+}
+function lwFields(){
+  const m=document.querySelector('input[name=lwMethod]:checked');
+  return {method:m?m.value:'steam',program:document.getElementById('lwProgram').value,
+    args:document.getElementById('lwArgs').value,cwd:document.getElementById('lwCwd').value};
+}
+let lwTimer=null;
+function previewLaunchWith(){
+  clearTimeout(lwTimer);
+  lwTimer=setTimeout(async()=>{
+    const r=await fetch('/api/launch_with',{method:'POST',headers:{'Content-Type':'application/json','X-Forge-Token':TOKEN},
+      body:JSON.stringify(Object.assign({preview:true},lwFields()))});
+    const d=await r.json().catch(()=>({}));
+    if(d.launch_with) showLaunchWithStatus(d.launch_with);
+    else if(d.error){const st=document.getElementById('lwStatus'); st.textContent=d.error; st.style.color='#F5C26B';}
+  },250);
 }
 async function openLaunchWith(){
   const d=await api('/api/launch_with',{}); showLaunchWith(d.launch_with);
   document.getElementById('launchWithPanel').classList.remove('hidden');
 }
 async function saveLaunchWith(){
-  const m=document.querySelector('input[name=lwMethod]:checked');
-  const d=await api('/api/launch_with',{method:m?m.value:'steam',program:document.getElementById('lwProgram').value,
-    args:document.getElementById('lwArgs').value,cwd:document.getElementById('lwCwd').value});
+  const d=await api('/api/launch_with',lwFields());
   showLaunchWith(d.launch_with);
   if(d.launch_with&&d.launch_with.ok) document.getElementById('launchWithPanel').classList.add('hidden');
 }
@@ -748,7 +766,8 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                             paths.append(p)
                         ok, errs = state.library.import_paths(paths, auto_fix_loader=state.auto_fix_loader)
                         notes = getattr(state.library, "pack_notes", None) or []
-                        msg = notes[0] if (notes and not errs) else (f"Imported {len(ok)} mod(s)." + (f" Skipped: {errs[0]}" if errs else ""))
+                        msg = (notes[0] if (notes and not errs) else (f"Imported {len(ok)} mod(s)." + (f" Skipped: {errs[0]}" if errs else ""))) \
+                            + lib.soft_note_suffix(state.library)
                 elif path == "/api/folders":
                     with state.lock:
                         locs = lib.forge_locations(state.library.root if state.library else None, state.settings_file)
@@ -769,14 +788,17 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                     msg = launch_mod.launch(launch_mod.load(state.settings_file), steam_launch,
                                             is_running=settings_mod.is_game_running)
                 elif path == "/api/launch_with":
+                    # {"preview": true, ...fields} only works out the status/hint lines; nothing is saved.
+                    preview = bool(body.get("preview"))
                     if "method" in body:
                         cfg = launch_mod.from_fields(str(body.get("method", "")), str(body.get("program", "")),
                                                      str(body.get("args", "")), str(body.get("cwd", "")))
-                        launch_mod.save(state.settings_file, cfg)
+                        if not preview:
+                            launch_mod.save(state.settings_file, cfg)
                     else:
                         cfg = launch_mod.load(state.settings_file)
                     extra["launch_with"] = launch_mod.to_fields(cfg)
-                    msg = "Launch with: " + extra["launch_with"]["status"] if "method" in body else ""
+                    msg = "Launch with: " + extra["launch_with"]["status"].replace("\n", " ") if "method" in body and not preview else ""
                 else:
                     self._send_json(404, {"error": "Not found"})
                     return

@@ -364,7 +364,7 @@ bool Retarget(uintptr_t site, uintptr_t to) {
     // interlocked write: the every-path call +27EC0F starts on the last byte of a 16-byte line, where neither the 5-byte
     // write nor the 2-byte `jmp $` park fits one compare-exchange (pc2: 'step call write failed', fix never installed).
     if (*(const uint8_t*)site == 0xE8 && codepatch::PatchAtomic((uint8_t*)site + 1, nb + 1, 4)) return true;
-    return codepatch::PatchAtomic((uint8_t*)site, nb, 5) || codepatch::PatchSpin((uint8_t*)site, nb, 5);
+    return codepatch::PatchOrFreeze((uint8_t*)site, nb, 5);
 }
 
 // "armed" once at the first halved read, then one count line per 10 min while it keeps counting.
@@ -552,7 +552,7 @@ void InstallReal(uintptr_t b, const aitimer120_thunk::Layout& L, int real, int r
                 const int32_t rel = (int32_t)d;
                 memcpy(nb + 1, &rel, 4);
                 ok2 = d >= INT32_MIN && d <= INT32_MAX &&
-                      (codepatch::PatchAtomic((uint8_t*)site, nb, 6) || codepatch::PatchSpin((uint8_t*)site, nb, 6));
+                      codepatch::PatchOrFreeze((uint8_t*)site, nb, 6);
             }
             if (ok2)
                 ++sites;
@@ -572,7 +572,7 @@ void InstallReal(uintptr_t b, const aitimer120_thunk::Layout& L, int real, int r
             const int32_t rel = (int32_t)d;
             memcpy(nb + 1, &rel, 4);
             uint8_t* site = (uint8_t*)(rateAt + 5);
-            rateOk = d >= INT32_MIN && d <= INT32_MAX && (codepatch::PatchAtomic(site, nb, 8) || codepatch::PatchSpin(site, nb, 8));
+            rateOk = d >= INT32_MIN && d <= INT32_MAX && codepatch::PatchOrFreeze(site, nb, 8);
         }
         g_rateOn = rateOk;
         if (rateOk) {
@@ -581,6 +581,10 @@ void InstallReal(uintptr_t b, const aitimer120_thunk::Layout& L, int real, int r
         } else if (gate == 1) {
             g_log("AISTEPREAL: approach rate +%X skipped - [General] AiApproachReal = 0: its divide stays stock (A/B, GH #248); "
                   "the 3 timer sites are unchanged", kRateCheck + 5);
+        } else if (gate == 2) {
+            g_log("AISTEPREAL: approach-rate site +%X not patched (it needs all 3 truncation sites, %d/3 in) - its divide "
+                  "stays stock", kRateCheck + 5, sites);
+            PSkip_Off("EngineFix", "AISTEPREAL rate", "AiStepReal");
         } else {
             g_log("AISTEPREAL: approach-rate site +%X not patched (bytes differ or write failed) - its divide stays stock",
                   kRateCheck + 5);
@@ -653,7 +657,7 @@ bool InstallClock(uintptr_t b, const aitimer120_thunk::Slots& slots, uint32_t di
     const int32_t rel = (int32_t)d;
     memcpy(nb + 1, &rel, 4);
     const bool ok = d >= INT32_MIN && d <= INT32_MAX &&
-                    (codepatch::PatchAtomic((uint8_t*)site, nb, 6) || codepatch::PatchSpin((uint8_t*)site, nb, 6));
+                    codepatch::PatchOrFreeze((uint8_t*)site, nb, 6);
     if (!ok) {
         g_clockOn = false;
         g_log("AICLOCK120: not installed (site +%X write failed)", kClockSite);

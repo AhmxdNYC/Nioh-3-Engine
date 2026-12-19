@@ -1,8 +1,22 @@
 """Launch with, for the Linux Mod Forge: how the Launch Nioh 3 button starts the game.
 
 - "steam"  (default): steam://rungameid/3681010, the same as before.
-- "custom": a command the player gives (Lutris, Heroic, a script, flatpak run ...). It is kept and run as an
-  argv list with no shell in between, from an optional working folder.
+- "custom": a command the player gives (Faugus, Lutris, Heroic, a script, flatpak run ...). It is kept and run
+  as an argv list with no shell in between, from an optional working folder.
+
+Steam-style words in a custom command (the rule, applied when the command runs, so commands saved by 2.0.15
+work unchanged):
+- "%command%" (any case) is Steam launch-option syntax. It is dropped and the player is told so. Words after it
+  are kept as plain arguments, as Steam passes them to the game.
+- Every other word before "%command%" (or anywhere, when there is none) that looks like NAME=value, with NAME
+  matching [A-Za-z_][A-Za-z0-9_]*, is set as an environment variable for the launched program on top of Mod
+  Forge's own environment, and is removed from the arguments. This covers "VAR=x launcher ...",
+  "launcher ... VAR=x %command%" and a NAME=value typed into the Program box. Options such as --opt=x or
+  URLs such as heroic://launch?x=y never match. The first word left over is the program.
+- WINEDLLOVERRIDES always gets dinput8=n,b so the mod loader loads through Wine/Proton launchers (Faugus, Lutris,
+  Heroic and Bottles pass their environment on to wine). A value the player set (in the command, else the
+  environment Mod Forge runs in) is kept and dinput8=n,b is added to it, unless it already names dinput8, in
+  which case it is left exactly as the player wrote it.
 
 Starting Nioh3.exe directly is not offered here: on Linux it only runs inside Proton, which Steam (or the
 player's own launcher) sets up, so a custom command covers that case.
@@ -13,11 +27,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
 from dataclasses import dataclass, field
-from typing import Callable, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 import shrine_lib as lib
 
@@ -26,6 +41,11 @@ LABELS = {"steam": "Steam (default)", "custom": "Custom command"}
 MAX_FIELD = 2048
 MAX_ARGS = 64
 NOTE = "Mods load from the game folder however you start the game, so Mod Forge doesn't need to be open."
+STEAM_TOKEN = "%command%"
+STEAM_TOKEN_NOTE = "%command% is only for Steam launch options; removed."
+DLL_VAR = "WINEDLLOVERRIDES"
+DLL_OVERRIDE = "dinput8=n,b"
+_ENV_WORD = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.S)
 _SELF_NAMES = {"shrine.sh", "shrine_tk.py", "shrine_web.py", "nioh3modforge", "nioh3-mod-forge"}
 
 
@@ -97,18 +117,76 @@ def split_command(program: str, args: str) -> List[str]:
     return ([program] if program else []) + rest
 
 
+@dataclass
+class Command:
+    """A custom command split per the module rule: what runs, the NAME=value words, and notes for the player."""
+    argv: List[str]
+    env: Dict[str, str]
+    notes: List[str]
+
+
+def split_env(words: List[str]) -> Command:
+    """Pull NAME=value words and %command% out of the saved words (program first). See the module docstring."""
+    argv: List[str] = []
+    env: Dict[str, str] = {}
+    notes: List[str] = []
+    after_steam = False
+    for w in words:
+        if w.strip().lower() == STEAM_TOKEN:
+            after_steam = True
+            if STEAM_TOKEN_NOTE not in notes:
+                notes.append(STEAM_TOKEN_NOTE)
+            continue
+        m = None if after_steam else _ENV_WORD.match(w)
+        if m:
+            env[m.group(1)] = m.group(2)
+            continue
+        argv.append(w)
+    return Command(argv, env, notes)
+
+
+def merge_dll_override(value: Optional[str]) -> str:
+    """value with dinput8=n,b added; a value that already names dinput8 (any mode) is returned unchanged."""
+    value = value or ""
+    for entry in value.split(";"):
+        names = entry.split("=", 1)[0]
+        for name in names.split(","):
+            n = name.strip().lower()
+            if n.endswith(".dll"):
+                n = n[:-4]
+            if n == "dinput8":
+                return value
+    value = value.strip().rstrip(";")
+    return value + ";" + DLL_OVERRIDE if value else DLL_OVERRIDE
+
+
+def env_changes(cfg: LaunchConfig, base: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+    """The variables a custom command sets on top of base (Mod Forge's environment): the player's NAME=value
+    words plus WINEDLLOVERRIDES with dinput8=n,b merged in. Empty for Steam."""
+    if cfg.method != "custom":
+        return {}
+    base = os.environ if base is None else base
+    changes = dict(split_env(cfg.argv).env)
+    have = changes.get(DLL_VAR, base.get(DLL_VAR))
+    merged = merge_dll_override(have)
+    if DLL_VAR in changes or merged != have:
+        changes[DLL_VAR] = merged
+    return changes
+
+
 def validate(cfg: LaunchConfig) -> Optional[str]:
     """None when Launch can go ahead, else a message for the player."""
     if cfg.method == "steam":
         return None
-    if not cfg.argv or not cfg.argv[0].strip():
-        return "Pick the program to launch with first (Launch with > Custom command)."
     if len(cfg.argv) > MAX_ARGS:
         return "Too many arguments."
     for a in cfg.argv:
         if len(a) > MAX_FIELD or "\x00" in a or "\n" in a or "\r" in a:
             return "The command can't contain line breaks or control characters."
-    prog = cfg.argv[0]
+    words = split_env(cfg.argv).argv
+    if not words or not words[0].strip():
+        return "Pick the program to launch with first (Launch with > Custom command)."
+    prog = words[0]
     if os.path.basename(prog).lower() in _SELF_NAMES:
         return "That is Mod Forge itself. Pick the launcher that starts Nioh 3 instead."
     if _is_path(prog):
@@ -133,11 +211,12 @@ def validate(cfg: LaunchConfig) -> Optional[str]:
 
 
 def plan(cfg: LaunchConfig) -> Tuple[List[str], Optional[str]]:
-    """(argv, cwd) that Launch would run. Raises ShrineError with the reason when it can't."""
+    """(argv, cwd) that Launch would run, with NAME=value words and %command% taken out (env_changes() has the
+    variables). Raises ShrineError with the reason when it can't."""
     err = validate(cfg)
     if err:
         raise lib.ShrineError(err)
-    argv = list(cfg.argv)
+    argv = split_env(cfg.argv).argv
     if _is_path(argv[0]):
         argv[0] = os.path.expanduser(argv[0])
     cwd = os.path.expanduser(cfg.cwd) if cfg.cwd else None
@@ -157,10 +236,12 @@ def launch(cfg: LaunchConfig, steam_launch: Callable[[], None], *,
     # Steam focuses a running copy itself; another launcher would start a second one.
     if is_running is not None and is_running():
         raise lib.ShrineError("Nioh 3 is already running.")
+    env = dict(os.environ)
+    env.update(env_changes(cfg, env))
     if popen is None:
         popen = subprocess.Popen
     try:
-        popen(argv, cwd=cwd, shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        popen(argv, cwd=cwd, env=env, shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
               stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError as exc:
         raise lib.ShrineError("Could not start " + os.path.basename(argv[0]) + ": " + str(exc))
@@ -173,7 +254,35 @@ def describe(cfg: LaunchConfig) -> str:
     err = validate(cfg)
     if err:
         return err
-    return "Launch Nioh 3 runs: " + " ".join(shlex.quote(a) for a in cfg.argv)
+    cmd = split_env(cfg.argv)
+    env = " ".join(k + "=" + shlex.quote(v) for k, v in env_changes(cfg).items()) or "(unchanged)"
+    line = "env: " + env + " / runs: " + " ".join(shlex.quote(a) for a in cmd.argv)
+    return "\n".join([line] + cmd.notes)
+
+
+_HINT_GENERIC = ("Any launcher that starts Nioh 3 through Wine or Proton works. Words like NAME=value are set as "
+                 "environment variables, %command% isn't needed, and WINEDLLOVERRIDES gets dinput8=n,b for the mods.")
+_HINTS = (
+    ("faugus", "Faugus: program faugus-launcher, arguments --game <id> (the id is the game's title in lower case "
+               "with dashes, for example nioh-3; it is the gameid in ~/.local/share/faugus-launcher/games.json). Faugus passes this environment on to the game. If the mods still "
+               "don't load (for example the game's runner in Faugus is Steam), also add WINEDLLOVERRIDES=dinput8=n,b "
+               "to Launch Arguments in the game's settings in Faugus."),
+    ("lutris", "Lutris: program lutris, arguments lutris:rungame/<slug>. If Lutris is already open it may start the "
+               "game with its own environment, so also add dinput8 = n,b under the game's Configure > Runner options "
+               "> DLL overrides."),
+    ("heroic", "Heroic: program heroic, arguments --no-gui --no-sandbox \"heroic://launch/...\". If Heroic is already "
+               "open it may start the game with its own environment, so also add WINEDLLOVERRIDES=dinput8=n,b to the "
+               "game's environment variables in Heroic."),
+)
+
+
+def hint(cfg: LaunchConfig) -> str:
+    """A tip for the launcher named in the command (Faugus, Lutris, Heroic), else a generic one."""
+    words = " ".join(os.path.basename(w) for w in split_env(cfg.argv).argv[:3]).lower()
+    for key, text in _HINTS:
+        if key in words:
+            return text
+    return _HINT_GENERIC
 
 
 def from_fields(method: str, program: str, args: str, cwd: str) -> LaunchConfig:
@@ -194,5 +303,6 @@ def to_fields(cfg: LaunchConfig) -> dict:
         "cwd": cfg.cwd,
         "ok": validate(cfg) is None,
         "status": describe(cfg),
+        "hint": hint(cfg),
         "note": NOTE,
     }

@@ -171,6 +171,15 @@ int main(int argc, char** argv) {
         m = h; m.gfMs = 60; CHECK(ClassifyHitch(m, 16) == kHGpu);
         m = h; m.w6Ms = 55; CHECK(ClassifyHitch(m, 16) == kHPresent);
         m = h; m.pso = 2; CHECK(ClassifyHitch(m, 16) == kHShader);
+        {  // GH #333 report #284 (6-core 5600, 12 threads): #15 28804 ms, 2 PSOs, 4039 MB read after a level load = not shader;
+           // #5 15748 ms, 31 PSOs at the title (driver compile threads busy) stays shader_compile
+            HitchIn l; l.gapMs = 28804, l.gtCpuMs = 9000, l.procCores = 9.24, l.rdMb = 4039.5, l.pf = 116519, l.gfMs = 1429.5, l.w6Ms = 0, l.pso = 2;
+            CHECK(ClassifyHitch(l, 12) == kHLoading);
+            l.gtCpuMs = 26000; CHECK(ClassifyHitch(l, 12) == kHGameCpu);
+            HitchIn t; t.gapMs = 15748, t.gtCpuMs = 300, t.procCores = 5.62, t.rdMb = 644.8, t.pf = 323975, t.gfMs = 4704.1, t.w6Ms = 0, t.pso = 31;
+            CHECK(ClassifyHitch(t, 12) == kHShader);
+            l.gtCpuMs = 900, l.gfMs = 0; l.gapMs = 1500; CHECK(ClassifyHitch(l, 12) == kHShader);  // 750 ms per PSO: still a compile
+        }
         m = h; m.gtCpuMs = 80; CHECK(ClassifyHitch(m, 16) == kHGameCpu);
         m = h; m.rdMb = 0; m.ldPend = 4; CHECK(ClassifyHitch(m, 16) == kHLoading);
         m = h; m.rdMb = 0; m.pf = 30000; CHECK(ClassifyHitch(m, 16) == kHMemory);

@@ -1,7 +1,7 @@
 // Boss Rush speed events (src: training/rush_speed.h, ABI limits: shared/rush_abi.h). Pure, offline:
 //   py -m ziglang cc -target x86_64-windows-gnu tests/rush_speed_test.c -o build/rush_speed_test.exe && build/rush_speed_test.exe
 // No events at 0 %, check gaps (1.5 - 3.5 s), durations, no check during an event, tempo curve, overdrive cooldown, enrage, weights,
-// clamps (50 - 150 % speed, health 100 - 200 %), refused configs, reset.
+// clamps (50 - 170 % speed, health 100 - 200 %), refused configs, reset, the pause-aware event clock.
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -62,21 +62,40 @@ int main(void) {
         CHECK(N3RushPick(&wc, 2, 0) == N3R_FAST && N3RushPick(&wc, 3, 0) == N3R_SLOW);
         N3RushCfg zc = c; zc.fastW = zc.slowW = zc.odW = zc.tempoW = 0;
         CHECK(N3RushPick(&zc, 5, 1) == N3R_NONE);
-        // clamps: speeds 50 .. 150, health 100 .. 200 (never less, never tanky), bad size / version / off refused
+        // clamps: speeds 50 .. 170, health 100 .. 200 (never less, never tanky), bad size / version / off refused
         N3RushCfg k = c; k.fastPct = 400; k.slowPct = 5; k.basePct = 180; k.hpPct = 60; k.dmgPct = 900; k.chancePct = 300; k.recoveryPct = 1;
-        CHECK(N3RushSanitize(&k) && k.fastPct == 150 && k.slowPct == 50 && k.basePct == 150 && k.hpPct == 100 && k.dmgPct == 300 && k.chancePct == 100 && k.recoveryPct == 10);
-        CHECK(N3RushScaled(&k, 140) == 150 && N3RushClampSpeed(10) == 50);
+        CHECK(N3RushSanitize(&k) && k.fastPct == 170 && k.slowPct == 50 && k.basePct == 170 && k.hpPct == 100 && k.dmgPct == 300 && k.chancePct == 100 && k.recoveryPct == 10);
+        CHECK(N3RushScaled(&k, 140) == 170 && N3RushClampSpeed(10) == 50 && N3RushClampSpeed(165) == 165);
+        { N3RushCfg b = c; b.basePct = 115; CHECK(N3RushSanitize(&b) && N3RushScaled(&b, 160) == 170 && N3RushScaled(&b, 70) == 80 && N3RushScaled(&b, 100) == 115); }
         N3RushCfg bad = c; bad.size = 8; CHECK(!N3RushSanitize(&bad));
         bad = c; bad.version = 99; CHECK(!N3RushSanitize(&bad));
         bad = c; bad.on = 0; CHECK(!N3RushSanitize(&bad));
         CHECK(!N3RushSanitize(NULL));
-        // a random run of every kind never leaves 50 .. 150 %
-        N3RushCfg rc = c; rc.fastW = 3; rc.slowW = 3; rc.odW = 2; rc.tempoW = 2; rc.basePct = 140; rc.odPct = 150; rc.slowPct = 50; rc.tempoFastPct = 150; rc.tempoSlowPct = 50;
+        // a random run of every kind never leaves 50 .. 170 %
+        N3RushCfg rc = c; rc.fastW = 3; rc.slowW = 3; rc.odW = 2; rc.tempoW = 2; rc.basePct = 140; rc.odPct = 170; rc.slowPct = 50; rc.tempoFastPct = 170; rc.tempoSlowPct = 50;
         CHECK(N3RushSanitize(&rc));
         N3RushReset(&st, 1234);
         int lo = 1000, hi = 0;
         for (t = 0; t < 1200000; t += 50) { const int p = N3RushStep(&rc, &st, t, (int)(t / 12000 % 100)); lo = p < lo ? p : lo; hi = p > hi ? p : hi; }
-        CHECK(lo >= 50 && hi <= 150);
+        CHECK(lo >= 50 && hi <= 170 && hi > 150);
+        // the event clock holds while paused: an event neither runs out nor a new one starts during a pause
+        {
+            N3RushClock clk = {0, 0};
+            CHECK(N3RushClockStep(&clk, 1000, 0) == 0 && N3RushClockStep(&clk, 1050, 0) == 50);
+            CHECK(N3RushClockStep(&clk, 61050, 1) == 50 && N3RushClockStep(&clk, 61100, 1) == 50);  // a minute paused: no time passes
+            CHECK(N3RushClockStep(&clk, 61150, 0) == 100);
+            CHECK(N3RushClockStep(&clk, 71150, 0) == 1100);  // a 10 s hitch counts as 1 s
+            N3RushCfg pc = c; pc.chancePct = 100; pc.fastW = 1; pc.slowW = pc.odW = pc.tempoW = 0; pc.fastPct = 150; pc.fastMinMs = pc.fastMaxMs = 2000;
+            CHECK(N3RushSanitize(&pc));
+            N3RushState ps; N3RushReset(&ps, 77);
+            N3RushClock pk = {0, 0};
+            uint64_t real = 5000, evAt = 0;
+            for (; real < 20000 && !evAt; real += 50) if (N3RushStep(&pc, &ps, N3RushClockStep(&pk, real, 0), -1) == 150) evAt = real;
+            CHECK(evAt != 0);
+            int held = 1;
+            for (uint64_t r2 = real; r2 < real + 600000; r2 += 50) held &= N3RushStep(&pc, &ps, N3RushClockStep(&pk, r2, 1), -1) == 150;  // 10 min paused
+            CHECK(held && ps.kind == N3R_FAST);
+        }
         // reset (run end): normal speed, no event, a fresh first gap
         N3RushReset(&st, 3);
         CHECK(st.kind == N3R_NONE && st.pct == 100 && !st.inited && N3RushStep(&c, &st, 500000, -1) == 100);

@@ -70,6 +70,15 @@ static inline int N3RushStep(const N3RushCfg* c, N3RushState* s, uint64_t now, i
     else if (s->kind == N3R_TEMPO) ev = now < s->tempoAt ? c->tempoSlowPct : c->tempoFastPct;
     return s->pct = N3RushScaled(c, ev);
 }
+// The event clock: real time that stands still while the game is paused (the mod menu's pause, the F9 freeze, the game's own pause),
+// so no event starts, ends or runs down while nothing moves. A long gap (a hitch) counts as at most 1 s.
+typedef struct N3RushClock { uint64_t real, virt; } N3RushClock;
+static inline uint64_t N3RushClockStep(N3RushClock* k, uint64_t now, int paused) {
+    const uint64_t dt = k->real && now > k->real ? now - k->real : 0;
+    k->real = now;
+    if (!paused) k->virt += dt > 1000 ? 1000 : dt;
+    return k->virt;
+}
 // Damage scales (Training's HP damage hook). Player -> rush boss: x 100 / hpPct (health), rush boss -> player: x dmgPct / 100.
 static inline int N3RushDmgToBossPct(const N3RushCfg* c) { return (int)(10000 / (c->hpPct > 0 ? c->hpPct : 100)); }
 #endif

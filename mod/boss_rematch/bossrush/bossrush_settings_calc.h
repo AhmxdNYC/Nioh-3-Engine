@@ -15,7 +15,7 @@ struct Settings {
     std::vector<std::string> custom;
     int preset = kStory;
     int difficulty = kDiffDefault;
-    std::string arenaBoss;  // the run's arena: this boss's arena; empty = the run's first boss's (default)
+    std::string arenaBoss;  // the run's arena: this boss's arena; "" = the default arena; kArenaFirstBoss = the run's first boss's
     Mods mods = DiffMods(kDiffDefault);  // the slider values (a preset's own values unless Custom)
     bool overlay = true;
 };
@@ -47,7 +47,7 @@ inline bool LoadText(const std::string& text, Settings& s) {
         } else if (k == "difficulty") {
             for (int d = 0; d < kDiffCount; ++d) if (v == DiffKey(d)) { s.difficulty = d; any = true; }
         } else if (k == "arena") {
-            any = true;  // v2 arena=own|here|first|one: there is only the picked arena now (arena_boss, empty = the first boss's)
+            any = true;  // v2 arena=own|here|first|one: there is only the picked arena now (arena_boss)
         } else if (k == "arena_boss") {
             if (v.empty() || ValidId(v)) { s.arenaBoss = v; any = true; }
         } else if (k == "mods") {

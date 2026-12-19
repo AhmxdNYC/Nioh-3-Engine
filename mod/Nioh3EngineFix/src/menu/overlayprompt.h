@@ -22,57 +22,75 @@ void PromptPoll(ULONGLONG t) {
     titlegate::GuardedRead rd;
     g_opSample = titlegate::Read((uintptr_t)g_host.base, rd);
 }
-// ms since the player last touched the pad, keyboard or mouse (system-wide last input for keyboard / mouse)
-ULONGLONG PromptIdleMs(ULONGLONG t) {
-    const ULONGLONG pad = (ULONGLONG)g_opPadInputAt;
-    ULONGLONG idle = pad && t > pad ? t - pad : (pad ? 0 : ~0ull);
-    LASTINPUTINFO li{sizeof li};
-    if (GetLastInputInfo(&li)) {
-        const DWORD d = GetTickCount() - li.dwTime;
-        if ((ULONGLONG)d < idle) idle = d;
-    }
-    return idle;
-}
 
 // [Menu] keys written by the popup / overlay key. Only these keys: never the player's other unsaved menu edits.
-struct PromptSaveJob {
-    std::wstring ini;
-    int pauseHint;  // < 0 = leave PauseHint alone
-};
-DWORD WINAPI PromptSaveThread(LPVOID p) {
-    PromptSaveJob* job = static_cast<PromptSaveJob*>(p);
-    bool ok = WritePrivateProfileStringW(L"Menu", L"OverlayPromptShown", L"1", job->ini.c_str()) != 0;
-    if (job->pauseHint >= 0)
-        ok = WritePrivateProfileStringW(L"Menu", L"PauseHint", std::to_wstring(job->pauseHint).c_str(), job->ini.c_str()) != 0 && ok;
-    WritePrivateProfileStringW(nullptr, nullptr, nullptr, job->ini.c_str());  // flush the profile cache
-    MLOG("overlay prompt: ini %s (OverlayPromptShown = 1%s%d)", ok ? "written" : "write FAILED", job->pauseHint >= 0 ? ", PauseHint = " : "",
-         job->pauseHint >= 0 ? job->pauseHint : 1);
-    InterlockedExchange(&g_opSaveState, ok ? 2 : 3);
-    delete job;
-    return 0;
+// v2.0.16 review: one writer. Rapid F11 / View+Down toggles used to start one thread each, and the threads could land in any
+// order (the ini could end on an older value than the session). Now each request only replaces the pending value; a single
+// writer thread runs while there is one and always writes the newest (PauseHint < 0 = leave it alone).
+SRWLOCK g_opSaveLock = SRWLOCK_INIT;
+std::wstring g_opSaveIni;
+int g_opSaveWant = 0;
+bool g_opSavePending = false, g_opSaveRunning = false, g_opSaveOk = true;
+DWORD WINAPI PromptSaveThread(LPVOID) {
+    for (;;) {
+        AcquireSRWLockExclusive(&g_opSaveLock);
+        if (!g_opSavePending) {  // nothing newer: done (state 2 / 3 only now, so a waiter sees the final write)
+            g_opSaveRunning = false;
+            const bool ok = g_opSaveOk;
+            g_opSaveOk = true;
+            InterlockedExchange(&g_opSaveState, ok ? 2 : 3);
+            ReleaseSRWLockExclusive(&g_opSaveLock);
+            return 0;
+        }
+        g_opSavePending = false;
+        const std::wstring ini = g_opSaveIni;
+        const int pauseHint = g_opSaveWant;
+        ReleaseSRWLockExclusive(&g_opSaveLock);
+        bool ok = WritePrivateProfileStringW(L"Menu", L"OverlayPromptShown", L"1", ini.c_str()) != 0;
+        if (pauseHint >= 0)
+            ok = WritePrivateProfileStringW(L"Menu", L"PauseHint", std::to_wstring(pauseHint).c_str(), ini.c_str()) != 0 && ok;
+        WritePrivateProfileStringW(nullptr, nullptr, nullptr, ini.c_str());  // flush the profile cache
+        MLOG("overlay prompt: ini %s (OverlayPromptShown = 1%s%d)", ok ? "written" : "write FAILED", pauseHint >= 0 ? ", PauseHint = " : "",
+             pauseHint >= 0 ? pauseHint : 1);
+        AcquireSRWLockExclusive(&g_opSaveLock);
+        g_opSaveOk = g_opSaveOk && ok;
+        ReleaseSRWLockExclusive(&g_opSaveLock);
+    }
 }
 void PromptSave(int pauseHint) {
     g_cfg.promptShown = 1;
     if (g_ini.empty()) return;  // no ini path (offline harness without one): an empty name would mean WIN.INI
-    PromptSaveJob* job = new (std::nothrow) PromptSaveJob{g_ini, pauseHint};
-    if (!job) return;
+    AcquireSRWLockExclusive(&g_opSaveLock);
+    g_opSaveIni = g_ini;
+    g_opSaveWant = pauseHint;
+    g_opSavePending = true;
     InterlockedExchange(&g_opSaveState, 1);
-    if (HANDLE h = CreateThread(nullptr, 0, PromptSaveThread, job, 0, nullptr)) {
+    bool start = !g_opSaveRunning;
+    if (start) g_opSaveRunning = true;
+    ReleaseSRWLockExclusive(&g_opSaveLock);
+    InterlockedExchange(&g_shrineResyncBaseline, 1);  // our own write is not a Mod Forge edit to echo back
+    if (!start) return;  // the running writer picks the newest value up
+    if (HANDLE h = CreateThread(nullptr, 0, PromptSaveThread, nullptr, 0, nullptr)) {
         CloseHandle(h);
-        InterlockedExchange(&g_shrineResyncBaseline, 1);  // our own write is not a Mod Forge edit to echo back
     } else {
         MLOG("overlay prompt: CreateThread failed (%lu) - the answer applies to this session only", GetLastError());
+        AcquireSRWLockExclusive(&g_opSaveLock);
+        g_opSaveRunning = false;
+        g_opSavePending = false;
+        ReleaseSRWLockExclusive(&g_opSaveLock);
         InterlockedExchange(&g_opSaveState, 3);
-        delete job;
     }
 }
 
-// the popup goes away: the buttons held right now stay hidden from the game until released (an A / Enter that answered it
-// must not reach the game as a fresh press)
-void PromptRelease() {
+// the popup goes away. answered: the buttons held right now stay hidden from the game until released (an A / Enter that
+// answered it must not reach the game as a fresh press). Hidden without an answer (the game unpaused / left the title, a load,
+// the mod menu): no latch, so nothing the player holds in gameplay is eaten (v2.0.16 review).
+void PromptRelease(bool latch = true) {
     if (!InterlockedExchange(&g_promptOn, 0)) return;
-    for (PadSlot& s : g_pad) s.latch = true;
-    InterlockedOr(&g_keyLatch, (LONG)((uint32_t)g_keyHeld & K_NAV));
+    if (latch) {
+        for (PadSlot& s : g_pad) s.latch = true;
+        InterlockedOr(&g_keyLatch, (LONG)((uint32_t)g_keyHeld & K_NAV));
+    }
     InterlockedExchange(&g_promptPressed, 0);
 }
 
@@ -85,26 +103,20 @@ void PromptTick(ULONGLONG t) {
     op::Inputs in;
     in.shown = g_cfg.promptShown != 0;
     in.pauseHint = g_cfg.pauseHint;
-    if (!in.shown && in.pauseHint > 0) {
+    if (!in.shown) {
         PromptPoll(t);
         const titlegate::Sample& smp = g_opSample;
         in.loading = g_pauseReason == 3 || g_lsOn != 0 || (smp.readable && smp.loading);
         if (g_opWasLoading && !in.loading) g_opLoadEndAt = t;
         g_opWasLoading = in.loading;
-        if (g_opPlayer != 1) g_opPlayerSince = 0;
-        else if (!g_opPlayerSince) g_opPlayerSince = t;
         // title screen: no local player, the mode stack is up with no mode change queued, not loading (boot title and return
         // to title alike; the title gate's own title object only covers the return, see overlayprompt_calc.h)
         in.titleScreen = g_opPlayer == 0 && smp.readable && smp.queueEmpty && !smp.loading;
-        in.timeStopped = g_stopPaused;
-        in.field = g_opPlayer == 1 && !g_gameMenuOpen && !g_ctlOff;
-        in.idleMs = PromptIdleMs(t);
-        const ULONGLONG since = g_opLoadEndAt ? t - g_opLoadEndAt : ~0ull;
-        in.sinceLoadMs = g_opPlayerSince ? std::min<ULONGLONG>(since, t - g_opPlayerSince) : since;
+        in.timeStopped = g_stopPaused;  // the pause menu (58B / 58C); never live gameplay (v2.0.16 review: no Field moment)
         in.busy = g_open || g_disabled || g_rbOn || g_coverToken.load() || t < g_coverNoticeUntil || g_holdSince;
         if (!g_opArmedLogged) {
             g_opArmedLogged = true;
-            MLOG("overlay prompt: armed (OverlayPromptShown 0, PauseHint %d) - shows at the title screen, else at the first quiet moment in the field",
+            MLOG("overlay prompt: armed (OverlayPromptShown 0, PauseHint %d) - shows at the title screen, else at the first pause",
                  in.pauseHint);
         }
     }
@@ -112,6 +124,11 @@ void PromptTick(ULONGLONG t) {
     op::Press p;
     p.left = (pr & N_LEFT) != 0; p.right = (pr & N_RIGHT) != 0; p.up = (pr & N_UP) != 0; p.down = (pr & N_DOWN) != 0;
     p.ok = (pr & N_OK) != 0; p.back = (pr & N_BACK) != 0;
+    if (g_op.phase == op::Phase::Showing && !g_promptOn) {  // v2.0.16 review: ForceCloseIfDead dropped it (overlay stalled)
+        g_op.phase = op::Phase::Pending;                       // -> not up; asks again at the next safe moment
+        g_op.safeSince = 0;
+        MLOG("overlay prompt: input released while the overlay stalled - asks again at the next safe moment");
+    }
     const op::Phase before = g_op.phase;
     const op::Answer a = op::Step(g_op, in, p, t);
     if (g_op.phase == op::Phase::Showing) {
@@ -129,18 +146,18 @@ void PromptTick(ULONGLONG t) {
         ++g_opWaitLogs;
         char why[200];
         op::WaitReason(in, why, sizeof why);
-        MLOG("overlay prompt: waiting - %s [player %d, mode stack %s queue %s, loading %d, menu signal %d, control-off %d, time stop %d, idle %.1f s]%s",
+        MLOG("overlay prompt: waiting - %s [player %d, mode stack %s queue %s, loading %d, menu signal %d, control-off %d, time stop %d]%s",
              why, g_opPlayer, g_opSample.readable ? "up" : "not readable", g_opSample.queueEmpty ? "empty" : "busy", in.loading ? 1 : 0,
-             g_menuShown ? 1 : 0, g_ctlOff ? 1 : 0, g_stopPaused ? 1 : 0, in.idleMs > 3600000 ? 3600.0 : in.idleMs / 1000.0,
-             g_opWaitLogs == 60 ? " (no further waiting lines)" : "");
+             g_menuShown ? 1 : 0, g_ctlOff ? 1 : 0, g_stopPaused ? 1 : 0, g_opWaitLogs == 60 ? " (no further waiting lines)" : "");
     }
     if (before == op::Phase::Showing && a == op::Answer::None && g_op.phase == op::Phase::Pending)
         MLOG("overlay prompt: hidden without an answer (%s) - asks again at the next safe moment",
-             in.busy ? "mod menu / cover" : in.loading ? "loading" : "the game took control");
-    PromptRelease();
+             in.busy ? "mod menu / cover" : in.loading ? "loading" : "the game left the title / unpaused");
+    PromptRelease(a != op::Answer::None);  // latch only the answering press (v2.0.16 review)
     if (a == op::Answer::Keep) {
+        if (g_cfg.pauseHint <= 0) g_cfg.pauseHint = std::clamp(g_cfg.pauseHintOn, 1, 2);  // Keep = show them (it was off)
         MLOG("overlay prompt: Keep - the top-right reminder stays (PauseHint %d)", g_cfg.pauseHint);
-        PromptSave(-1);
+        PromptSave(g_cfg.pauseHint);  // also saves a migrated PauseHint (v2.0.16: the ini may still say 0)
     } else if (a == op::Answer::Hide) {
         if (g_cfg.pauseHint > 0) g_cfg.pauseHintOn = g_cfg.pauseHint;
         g_cfg.pauseHint = 0;  // = the menu row's OFF

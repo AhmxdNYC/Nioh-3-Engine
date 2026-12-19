@@ -39,14 +39,14 @@
 // cache is in. Same PSO: same device method, same desc bytes, same shaders, same root signature. Misses and the switch
 // off run the engine's own call unchanged. PJH applies only with PJ = 1: PJ = 0 or 2 turns it off (#159687).
 //
-// PL (1.7.46, [Patches] PL = 0 off | 1 on | 2 installed + off = boot-list timing line only; notes\boot-shader-compile.md):
+// PL (1.7.46, [Patches] PL = 0 off | 1 on (shipped default since 2.0.16) | 2 installed + off = boot-list timing line only; notes\boot-shader-compile.md):
 // a persistent ID3D12PipelineLibrary for the BOOT PSO list only (creates before the boot gate). Lookup by the PJ desc key
 // with the engine's own desc (the runtime refuses a differing desc), miss -> the engine's call + StorePipeline; at the
 // gate the library is serialized when it grew and released. Invalidation: exe build, device class, adapter ids, UMD
 // driver version, size, Hash128 of the blob, and D3D12's own check (DRIVER_VERSION_MISMATCH / ADAPTER_NOT_FOUND). Off on
 // Wine and when ShaderSwap / GPUProf 2 / GIProbe / GIMerge hook PSO creation. Works with or without PJ.
 // ini ([Patches]):  PJ = 0 off | 1 journal + prewarm | 2 journal only;  PJ_MaxMB = 64;  PJ_QuietMs = 3000;
-//                   PJH = 0 | 1 | 2;  PJ_KeepMax = 4096;  PL = 0 | 1 | 2;  PL_MaxMB = 1024
+//                   PJH = 0 | 1 | 2;  PJ_KeepMax = 4096;  PL = 0 | 1 (default) | 2;  PL_MaxMB = 1024
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -65,7 +65,7 @@ struct StartInfo {
 };
 
 // [Patches] PJ != 0 (dllmain passes this to psoswap so its D3D12CreateDevice hook is armed and reports the device).
-bool Wanted(const wchar_t* iniPath);
+bool Wanted(const wchar_t* iniPath, bool wine = false);  // wine: PL = 1 is off on Proton/Wine (v2.0.16)
 // Reads the ini; PJ = 0 -> nothing at all. Otherwise starts the writer / prewarm threads (they wait for the device).
 void Start(const StartInfo& info);
 // Every device the engine creates (called from psoswap's D3D12CreateDevice hook, any thread). Hooks its vtable once.

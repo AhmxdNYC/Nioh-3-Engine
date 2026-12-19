@@ -244,13 +244,14 @@ namespace Shrine {
 
         static bool IsMaskIni(string f) {
             return Path.GetFileName(f).IndexOf("BodyPartMask", StringComparison.OrdinalIgnoreCase) >= 0
-                && f.EndsWith(".ini", StringComparison.OrdinalIgnoreCase);
+                && f.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) && !Shrine.BodyPartMasks.IsPluginFile(f);
         }
 
         static void NoteUnknown(IEnumerable<string> files, string baseDir, List<string> skipped) {
             foreach (string f in files) {
                 string fn = Path.GetFileName(f);
                 if (HexAssetFileRx.IsMatch(fn) || IsMaskIni(f) || fn.Equals("nioh3modmanifest.json", StringComparison.OrdinalIgnoreCase)) continue;
+                if (Shrine.BodyPartMasks.IsPluginFile(f)) { skipped.Add(RelPath(baseDir, f) + " (BodyPartMask plugin file: not needed, Mod Forge applies the mask)"); continue; }
                 if (HexAnyExtRx.IsMatch(fn) || !HarmlessExt.Contains(Path.GetExtension(fn)))
                     skipped.Add(RelPath(baseDir, f) + " (unknown file type)");
             }
@@ -323,7 +324,7 @@ namespace Shrine {
             }
             if (!singleYumiaFileDrop) {
                 if (allFiles.Any(f => f.EndsWith(".asi", StringComparison.OrdinalIgnoreCase)
-                    || f.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)))
+                    || (f.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && !Shrine.BodyPartMasks.IsPluginFile(f))))
                     return null;
             }
 

@@ -1033,15 +1033,16 @@ class ShrineApp:
         self._run(self.refresh)
         self._reload_keybinds_safe()
         notes = getattr(self.library, "pack_notes", None) or []
+        soft = lib.soft_note_suffix(self.library)
         if notes and not errors:
-            self._say(notes[0])
+            self._say(notes[0] + soft)
             return
         n = len(ok)
         msg = f"{n} mod imported, off until you light its crest." if n == 1 else \
             f"{n} mods imported, off until you light their crests."
         if errors:
             msg += f" {len(errors)} skipped. {errors[0]}"
-        self._say(msg)
+        self._say(msg + soft)
 
     def clear_search(self):
         if self.search_var.get():
@@ -1316,7 +1317,7 @@ class ShrineApp:
         cfg = launch_mod.from_fields(method, program, args, cwd)
         launch_mod.save(self.settings, cfg)
         fields = launch_mod.to_fields(cfg)
-        self._say("Launch with: " + fields["status"])
+        self._say("Launch with: " + fields["status"].replace("\n", " "))
         return fields
 
     def open_launch_with(self):
@@ -1334,16 +1335,33 @@ class ShrineApp:
                            font=self.f_body, anchor="w").pack(fill="x", padx=14)
         boxes = {}
         for key, label in (("program", "Program (full path, or a command on PATH such as lutris)"),
-                           ("args", "Arguments (optional, split like a shell line but never run through a shell)"),
+                           ("args", "Arguments (optional; split like a shell line but never run through a shell; NAME=value words are set as environment variables)"),
                            ("cwd", "Working folder (optional)")):
             tk.Label(top, text=label, bg=INK, fg=ASH, font=self.f_small, anchor="w").pack(fill="x", padx=14, pady=(8, 2))
             var = tk.StringVar(value=fields[key])
             tk.Entry(top, textvariable=var, bg=PANEL, fg=PAPER, insertbackground=GOLD_HOT, relief="flat",
                      width=64).pack(fill="x", padx=14)
             boxes[key] = var
+        hint = tk.Label(top, text=fields["hint"], bg=INK, fg=DIM, font=self.f_small, anchor="w", justify="left",
+                        wraplength=520)
+        hint.pack(fill="x", padx=14, pady=(6, 0))
+        self.launch_with_hint = hint
         status = tk.Label(top, text=fields["status"], bg=INK, fg=AMBER_TEXT if not fields["ok"] else GOLD_DIM,
                           font=self.f_small, anchor="w", justify="left", wraplength=520)
         status.pack(fill="x", padx=14, pady=(10, 2))
+        self.launch_with_status = status
+
+        def preview(*_):
+            try:
+                res = launch_mod.to_fields(launch_mod.from_fields(method.get(), boxes["program"].get(),
+                                                                  boxes["args"].get(), boxes["cwd"].get()))
+            except lib.ShrineError as exc:
+                status.configure(text=str(exc), fg=AMBER_TEXT)
+                return
+            status.configure(text=res["status"], fg=GOLD_DIM if res["ok"] else AMBER_TEXT)
+            hint.configure(text=res["hint"])
+        for var in list(boxes.values()) + [method]:
+            var.trace_add("write", preview)
         tk.Label(top, text="Nioh3.exe can't start by itself on Linux (it needs Proton), so use Steam or your launcher's command.",
                  bg=INK, fg=DIM, font=self.f_small, anchor="w", justify="left", wraplength=520).pack(fill="x", padx=14)
         tk.Label(top, text=launch_mod.NOTE, bg=INK, fg=DIM, font=self.f_small, anchor="w", justify="left",
@@ -1356,6 +1374,7 @@ class ShrineApp:
                 status.configure(text=str(exc), fg=AMBER_TEXT)
                 return
             status.configure(text=res["status"], fg=GOLD_DIM if res["ok"] else AMBER_TEXT)
+            hint.configure(text=res["hint"])
             if res["ok"]:
                 top.destroy()
 

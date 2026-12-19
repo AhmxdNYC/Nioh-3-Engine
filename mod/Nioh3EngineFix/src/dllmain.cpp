@@ -148,7 +148,7 @@
 // 1.7.44: AS (engine async-compute slots 0 / 11 / 12 at boot + live producer switch, asyncslots.cpp); notes\gpu-async-wins.md
 // 1.7.45: PJ journal v2 (runtime PSOs only; the boot list filled v1) + PJH PSO hand-over (live row); notes\stutter-pso.md
 // 1.7.45: TR timer-resolution hold (timerres.cpp, live row) + [Debug] SkipDebugString; notes\game-logic-audit.md
-// 1.7.46: PL boot pipeline library ([Patches] PL = 0; psojournal.cpp) + boot-list timing line; notes\boot-shader-compile.md
+// 1.7.46: PL boot pipeline library ([Patches] PL = 1 shipped since 2.0.16, off on Proton; psojournal.cpp) + boot-list timing line; notes\boot-shader-compile.md
 // 1.7.47: MLP meshlet front-end probe ([Profiler] MeshletProbe = 0; mlprobe.cpp CPU half + gpuprof.cpp GPU half), MPCS MPC tail skip
 //         ([Patches] MPCS = 0; mpcskip.asm, needs the `mpc` shader build) + MpcCheck self-check (mpccheck.cpp); notes\meshlet-frontend.md
 // 1.7.49: same-look package (samelook.cpp / .asm, all default off, live rows): VSMA VSM waiting-tile amortisation + the engine
@@ -195,7 +195,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "2.0.15-test3"
+#define MOD_VERSION "2.0.16-test1"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -932,6 +932,8 @@ Config LoadConfig() {
     // #192866: [Debug] Dred shipped 0 and now ships 1 (DRED page-fault data, GH #237); an upgraded ini's explicit 0 flips once
     // (DredDefaultV stamp), a later manual 0 sticks. Runs before crashreport::Start -> devremoved::Start reads it.
     g_migrateNote += patchdef::MigrateDiagDefaults(f);
+    // v2.0.16: PL ships 1; an upgraded ini's explicit PL = 0 flips once (PLDefaultV stamp; not on Proton). Before pj::Start.
+    g_migrateNote += patchdef::MigratePLDefault(f, platform::IsWine());
     // 1.8.72 (#172164): AS, C419 and FgUiWait shipped 0 and now ship 1 (PC2 AS +2.4% #172002, C419 #172019, Ally FG
     // FgUiWait #172075). An ini already stamped CpuFixDefaultV = 1 never re-runs that list, so an upgraded install keeps the
     // stale shipped 0. Flip those explicit 0s once and stamp PerfDefaultV = 1, so a later manual 0 sticks.
@@ -2098,7 +2100,7 @@ DWORD WINAPI Worker(LPVOID) {
         ji.wine = g_wineEarly;
         pj::Start(ji);
         pi.onDevice = &pj::OnDevice;
-        pi.observeOnly = pj::Wanted(psoIni.c_str());
+        pi.observeOnly = pj::Wanted(psoIni.c_str(), g_wineEarly);
         pi.wine = nullptr;
         if (HMODULE nt = GetModuleHandleW(L"ntdll.dll"))
             if (auto wgv = reinterpret_cast<const char*(__cdecl*)()>(GetProcAddress(nt, "wine_get_version"))) pi.wine = wgv();

@@ -20,7 +20,25 @@ static int FightNowEntry(uint32_t mission) {
     }
     if (!FadeInPlaceOk(mission, r)) { EntryLsBegin(r); int ok = FightNowImpl(mission); if (!ok) EntryLs(0, "refused"); else g_el.tSwap = GetTickCount(); return ok; }
     EntryLsBegin(r);
-    g_fd.pend = 1; g_fd.cross = 0; g_fd.mission = mission; g_fd.tPend = GetTickCount(); g_fd.phase = 0; FadeWant(1, "same-world switch");
+    g_fd.pend = 1; g_fd.cross = 0; g_fd.mission = mission; g_fd.rushArena = 0; g_fd.tPend = GetTickCount(); g_fd.phase = 0; FadeWant(1, "same-world switch");
+    return 1;
+}
+// Boss Rush (Boss Rematch): the run's next boss in the run's arena with Fight now's own same-world transition: the entry loading screen
+// (EntryLsBegin), fade to black, the in-place arena swap at black (RushSwapImpl -> FightNowPlace), hold until the arena settled, fade in.
+// Without the fade overlay: the entry loading screen and the swap at once (FightNowEntry's own fallback). 1 = started / pending.
+N3T_API int Nioh3Training_RushFight(uint32_t bossMission, uint32_t arenaMission) {
+    if (!FightResolved()) return 0;
+    if (TrDlcBlockMission(bossMission)) { Log("RUSH boss 0x%X: refused (Buy DLC support Team Ninja!)", bossMission); return 0; }
+    ArenaRow* rb = FindRow(bossMission);
+    ArenaRow* ra = FindRow(arenaMission);
+    if (ra && SwapGate(ra)) { Log("RUSH boss 0x%X in %s's arena: refused (%s)", bossMission, ra->id, SwapGate(ra)); return 0; }
+    g_en.active = 0;  // as Fight now: a new pick supersedes any pending warp / fallback
+    if (!g_cfg_fade || !g_fd_ok || g_xw_busy || g_fd.inside || !g_cfg_enable) {
+        EntryLsBegin(rb ? rb : ra); int ok = RushSwapImpl(bossMission, arenaMission); if (!ok) EntryLs(0, "refused"); else g_el.tSwap = GetTickCount(); return ok;
+    }
+    if (g_fd.pend) return 0;  // a switch is already waiting for black
+    EntryLsBegin(rb ? rb : ra);
+    g_fd.pend = 1; g_fd.cross = 0; g_fd.mission = bossMission; g_fd.rushArena = arenaMission; g_fd.tPend = GetTickCount(); g_fd.phase = 0; FadeWant(1, "same-world switch (Boss Rush)");
     return 1;
 }
 // bridge 6473: 1 while a prewarm world request is running or landed and not claimed yet (GAMESTATE[2] is 1 then, Boss Rematch must not refuse 'loading')
