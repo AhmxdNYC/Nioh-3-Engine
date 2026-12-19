@@ -1065,8 +1065,10 @@ WORD PadButtons(BYTE* lt, BYTE* rt) {
     return 0;
 }
 int TenshinReqCall(uint64_t bits) {
+    const uint64_t fn = GameAt(Grva(0xFC1A20));
+    if (!fn) { PSkip_Off("BossRematch", "Tenshin request call FC1A20 (game address not found)", nullptr); return 1; }  // #anybuild
     __try {
-        ((void (*)(uint64_t, uint64_t, uint8_t))(g_base + Grva(0xFC1A20)))(bits, 0x4E, 1);
+        ((void (*)(uint64_t, uint64_t, uint8_t))fn)(bits, 0x4E, 1);
         return 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 1;
@@ -1077,8 +1079,10 @@ std::atomic<int> g_tenBody{0};  // `rm tenshin body <1|2|3>`: after go, log B440
 int g_tenBodyTick = 0;
 int g_tenSfRet = 0;  // al returned by the last TenshinSetFormCall
 int TenshinSetFormCall(uint64_t st, uint32_t id, int which) {
+    const uint64_t fn = which ? GameAt(Grva(0x74C128)) : GameAt(Grva(kSetFormFn));
+    if (!fn) { PSkip_Off("BossRematch", "Tenshin SetForm call (game address not found)", nullptr); return 1; }  // #anybuild
     __try {
-        g_tenSfRet = ((uint8_t(*)(uint64_t, uint32_t))(which ? g_base + Grva(0x74C128) : g_base + Grva(kSetFormFn)))(st, id);
+        g_tenSfRet = ((uint8_t(*)(uint64_t, uint32_t))fn)(st, id);
         return 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 1;
@@ -2219,7 +2223,7 @@ uint64_t SpLookup(uint32_t id, uint32_t* key0) {
     uint64_t g = 0, db = 0;
     *key0 = 0;
     const uintptr_t fn = GFn(Grva(0x406668), "spirit lookup 406668 (game address not found)");
-    if (!fn || !Grva(kDataDbGlobal) || !Rd(g_base + Grva(kDataDbGlobal), g) || !g || !Rd(g + 0x58, db) || !db) return 0;
+    if (!fn || !Grva(kDataDbGlobal) || !Rd(GameAt(Grva(kDataDbGlobal)), g) || !g || !Rd(g + 0x58, db) || !db) return 0;
     uint64_t r = 0;
     __try {
         r = ((uint64_t(*)(uint64_t, uint32_t))fn)(db, id);
@@ -2381,33 +2385,67 @@ uint64_t HkPp2C4450(uint64_t chr, uint32_t kind, uint32_t st, uint64_t r9) {
     }
     return ((uint64_t(*)(uint64_t, uint32_t, uint32_t, uint64_t))g_ppC4Orig)(chr, kind, st, r9);
 }
+// #anybuild: no fixed call-site list. Both callees by pattern (Grva F3D78 / 2C4450); every direct `call <callee>` in the executable
+// sections is a probe site (each one byte-checked: E8 + rel32 landing exactly on the callee). On v2.02 this finds exactly the former
+// lists (F3D78: 10 sites, +F38AE among them = the FormKey part-47 hook, skipped here; 2C4450: 8), on 3.00.01 / 3.00.02 11 and 8.
+static int PpCallSites(uint64_t target, uint8_t** out, int cap) {
+    const auto* dos = (const IMAGE_DOS_HEADER*)g_img.base;
+    const auto* nt = (const IMAGE_NT_HEADERS64*)(g_img.base + dos->e_lfanew);
+    const IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
+    int n = 0;
+    __try {
+        for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++sec) {
+            if (!(sec->Characteristics & IMAGE_SCN_MEM_EXECUTE) || sec->Misc.VirtualSize < 5) continue;
+            const uint8_t* lo = (const uint8_t*)(g_img.base + sec->VirtualAddress);
+            const uint8_t* hi = lo + sec->Misc.VirtualSize;
+            for (const uint8_t* p = lo; p + 5 <= hi;) {
+                const uint8_t* f = (const uint8_t*)memchr(p, 0xE8, (size_t)(hi - p) - 4);
+                if (!f) break;
+                int32_t rel = 0;
+                memcpy(&rel, f + 1, 4);
+                DWORD64 ib = 0;
+                if ((uint64_t)(f + 5) + (int64_t)rel == target && RtlLookupFunctionEntry((DWORD64)f, &ib, nullptr)) {  // inside a .pdata function
+                    if (n >= cap) return -1;  // more callers than any known build: not the function we know
+                    out[n++] = const_cast<uint8_t*>(f);
+                }
+                p = f + 1;
+            }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+    return n;
+}
 void PartProbeInstall() {
     static std::atomic<int> done{0};
     if (done.exchange(1)) return;
-    if (!gamerva::g_known) { Log("PartProbe: v2.02-only diagnostic skipped on this build"); return; }
     if (!g_base) g_base = g_img.base;
-    static const uint32_t kF3[] = {0xF35AD, 0xF38E9, 0xF396C, 0xF39A9, 0xF39D7, 0xF3BA0, 0xF3C8B, 0xF3CBE, 0xF3D62};  // +F38AE = HkPart47 (FormKey)
-    static const uint32_t kC4[] = {0xED7CC, 0xEDB56, 0xEDB71, 0x902DD0, 0x902E40, 0x206F805, 0x206F830, 0x206F85B};
-    int nf = 0, nc = 0;
-    auto one = [&](uint32_t rva, uint32_t tgt, void* fn, void** orig, const char* name) {
-        uint8_t* p = (uint8_t*)(g_base + rva);
-        uint8_t b[5] = {};
-        int32_t rel = 0;
-        if (Copy(b, (uint64_t)p, 5)) memcpy(&rel, b + 1, 4);
-        if (b[0] != 0xE8 || (uint64_t)(p + 5 + rel) != g_base + tgt) {
-            Log("PartProbe: +%X is not 'call %X' - skipped", rva, tgt);
-            char f[64]; snprintf(f, sizeof f, "PartProbe (call guard +%X)", rva); PSkip_Off("BossRematch", f, "PartProbe");  // #163749
-            return false;
-        }
+    const uint64_t f3 = GameAt(Grva(0xF3D78)), c4 = GameAt(Grva(0x2C4450)), part47 = GameAt(Grva(0xF38AE));
+    if (!f3 || !c4) {
+        Log("PartProbe: F3D78 / 2C4450 not found on this build - off");
+        PSkip_Off("BossRematch", "PartProbe (F3D78 / 2C4450 not found)", "PartProbe");
+        return;
+    }
+    uint8_t* sF3[24] = {};
+    uint8_t* sC4[24] = {};
+    const int kF3 = PpCallSites(f3, sF3, 24), kC4 = PpCallSites(c4, sC4, 24);
+    if (kF3 <= 0 || kC4 <= 0) {
+        Log("PartProbe: call sites of F3D78 / 2C4450 not found (%d / %d) - off", kF3, kC4);
+        PSkip_Off("BossRematch", "PartProbe (call sites)", "PartProbe");
+        return;
+    }
+    int nf = 0, nc = 0, tf = 0;
+    auto one = [&](uint8_t* p, void* fn, void** orig, const char* name) {
         const char* w = nullptr;
         void* o = nullptr;
-        if (!InstallCallRetargetAt(p, name, fn, &o, &w)) { Log("PartProbe: +%X failed: %s", rva, w ? w : "?"); return false; }
+        if (!InstallCallRetargetAt(p, name, fn, &o, &w)) { Log("PartProbe: +%llX failed: %s", (unsigned long long)((uint64_t)p - g_base), w ? w : "?"); return false; }
         *orig = o;
         return true;
     };
-    for (uint32_t r : kF3) nf += one(r, 0xF3D78, (void*)&HkPpF3D78, &g_ppF3Orig, "call:PartProbeF3D78");
-    for (uint32_t r : kC4) nc += one(r, 0x2C4450, (void*)&HkPp2C4450, &g_ppC4Orig, "call:PartProbe2C4450");
-    Log("PartProbe: F3D78 hooked on %d/9 sites (+F38AE via FormKey part-47 hook), 2C4450 on %d/8 callers", nf, nc);
+    for (int i = 0; i < kF3; ++i)
+        if ((uint64_t)sF3[i] != part47) { ++tf; nf += one(sF3[i], (void*)&HkPpF3D78, &g_ppF3Orig, "call:PartProbeF3D78"); }  // +F38AE = HkPart47 (FormKey)
+    for (int i = 0; i < kC4; ++i) nc += one(sC4[i], (void*)&HkPp2C4450, &g_ppC4Orig, "call:PartProbe2C4450");
+    Log("PartProbe: F3D78 hooked on %d/%d sites (+F38AE via FormKey part-47 hook), 2C4450 on %d/%d callers", nf, tf, nc, kC4);
 }
 uint64_t HkPart47(uint64_t part, uint32_t id, uint64_t chr, uint64_t r9) {
     if (g_ppOn.load()) PpLogF3(part, id, chr, r9, (uint64_t)_ReturnAddress());
@@ -2545,11 +2583,11 @@ void FormCommitInstall() {
     int o = 0;
     skipped[0] = 0;
     for (uint32_t rva : kS) {
-        uint8_t* p = (uint8_t*)(g_base + Grva(rva));
+        uint8_t* p = (uint8_t*)(GameAt(Grva(rva)));
         uint8_t b[5] = {};
         int32_t rel = 0;
         if (Copy(b, (uint64_t)p, 5)) memcpy(&rel, b + 1, 4);
-        if (b[0] != 0xE8 || (uint64_t)(p + 5 + rel) != g_base + Grva(kAppearanceTickFn)) { if (o < 230) o += sprintf_s(skipped + o, sizeof(skipped) - o, " +%X(%02X)", rva, b[0]); continue; }
+        if (b[0] != 0xE8 || (uint64_t)(p + 5 + rel) != GameAt(Grva(kAppearanceTickFn))) { if (o < 230) o += sprintf_s(skipped + o, sizeof(skipped) - o, " +%X(%02X)", rva, b[0]); continue; }
         const char* w = nullptr;
         void* orig = nullptr;
         if (!InstallCallRetargetAt(p, "call:FormCommit3FD37C", (void*)&HkFc3FD37C, &orig, &w)) { Log("FormCommit: +%X failed: %s", rva, w ? w : "?"); continue; }
@@ -2765,7 +2803,7 @@ FormHideEndWatch g_fhEnd;
 
 bool FormHideCodeMatches(uint64_t rva, const uint8_t* want, size_t n) {
     uint8_t bytes[128] = {}; // shellWriter guard is 75 bytes (#56115: 64 made mode 4 never install)
-    return n <= sizeof(bytes) && Copy(bytes, g_base + Grva((uint32_t)rva), n) && memcmp(bytes, want, n) == 0;
+    return n <= sizeof(bytes) && Copy(bytes, GameAt(Grva((uint32_t)rva)), n) && memcmp(bytes, want, n) == 0;
 }
 bool FormHideCodeMatchesMasked(uint64_t rva, const uint8_t* want, const uint8_t* mask, size_t n) {
     const uint32_t resolved = Grva((uint32_t)rva);
@@ -2828,7 +2866,8 @@ uint64_t ObjRegGlobal() {
         0x44,0x89,0x4C,0x24,0x20,0x41,0x83,0xE1,0xF0,0x48,0x8B,0x4C,0x24,0x20,0x41,0xC1,0xE1,0x0C,0x45,0x0B,0xC8,0x43,0x8D,0x04,0xC9,
         0x41,0xC1,0xE9,0x10,0x8B,0xD0,0xC1,0xEA,0x0B,0x33,0xD0,0x48,0x8B,0x05};
     int32_t rel = 0;
-    if (FormHideCodeMatches(0x1182160, lookupHead, sizeof(lookupHead)) && Rd(g_base + Grva(0x1182199), rel)) g = g_base + Grva(0x118219D) + rel;
+    if (FormHideCodeMatches(0x1182160, lookupHead, sizeof(lookupHead)) && GrvaRel(0x1182199, 0x1182160) && GrvaRel(0x118219D, 0x1182160) &&
+        Rd(GameAt(Grva(0x1182199)), rel))  // #anybuild: disp + next ip inside the byte-checked head (not a second, unrelated match) g = GameAt(Grva(0x118219D)) + rel;
     if (!g) PSkip_Off("BossRematch", "object registry lookup (1182160 guard)", nullptr);  // #163749
     return g;
 }
@@ -2938,14 +2977,14 @@ static bool FormPinWarpCall(uint64_t cap, const float* pos) {
     static int guard = -1;
     if (guard < 0) {
         uint8_t b[sizeof(want)] = {};
-        guard = Copy(b, g_base + Grva(kSetPositionYawFn), sizeof(b)) && memcmp(b, want, sizeof(b)) == 0;
+        guard = Copy(b, GameAt(Grva(kSetPositionYawFn)), sizeof(b)) && memcmp(b, want, sizeof(b)) == 0;
         Log("FormPinWarp: 669AB8 guard %s", guard ? "ok" : "differs - falling back to the +110 write");
         if (!guard) PSkip_Off("BossRematch", "FormPinWarp (669AB8 guard)", "FormPinWarp");  // #163749
     }
     if (!guard) return false;
     alignas(16) float p[4] = {pos[0], pos[1], pos[2], 1.0f};  // 3578E0 / 669C40 use movaps
     __try {
-        ((void (*)(uint64_t, float*, uint8_t))(g_base + Grva(kSetPositionYawFn)))(cap, p, 0);
+        ((void (*)(uint64_t, float*, uint8_t))(GameAt(Grva(kSetPositionYawFn))))(cap, p, 0);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         guard = 0;
         Log("FormPinWarp: 669AB8 faulted on chr %llX - disabled", (unsigned long long)cap);
@@ -2963,7 +3002,7 @@ bool FormPin(uint64_t pchr, uint64_t cap) {
     if (!ag) {  // FormHideUntilEnd off: same RIP-relative actor manager load as FormHideEndBegin, opcode-checked
         static const uint8_t mov[3] = {0x48, 0x8B, 0x0D};
         int32_t rel = 0;
-        if (FormHideCodeMatches(0x2BF7EF, mov, 3) && Rd(g_base + Grva(kActorTableDisp), rel)) ag = g_base + Grva(kActorTableNext) + rel;
+        if (FormHideCodeMatches(0x2BF7EF, mov, 3) && GrvaRel(kActorTableDisp, 0x2BF7EF) && GrvaRel(kActorTableNext, 0x2BF7EF) && Rd(GameAt(Grva(kActorTableDisp)), rel)) ag = GameAt(Grva(kActorTableNext)) + rel;
         static bool noted = false;  // #163749: per frame - one note per process
         if (!ag && !noted) { noted = true; PSkip_Off("BossRematch", "FormPinWarp (2BF7EF actor manager guard)", "FormPinWarp"); }
     }
@@ -3253,7 +3292,7 @@ bool FormFollow(uint64_t pchr, uint64_t cap) {
     if (!ag) {
         static const uint8_t mov[3] = {0x48, 0x8B, 0x0D};
         int32_t rel = 0;
-        if (FormHideCodeMatches(0x2BF7EF, mov, 3) && Rd(g_base + Grva(kActorTableDisp), rel)) ag = g_base + Grva(kActorTableNext) + rel;
+        if (FormHideCodeMatches(0x2BF7EF, mov, 3) && GrvaRel(kActorTableDisp, 0x2BF7EF) && GrvaRel(kActorTableNext, 0x2BF7EF) && Rd(GameAt(Grva(kActorTableDisp)), rel)) ag = GameAt(Grva(kActorTableNext)) + rel;
         static bool noted = false;  // #163749: per frame - one note per process
         if (!ag && !noted) { noted = true; PSkip_Off("BossRematch", "FormFollowSeal (2BF7EF actor manager guard)", "FormFollowSeal"); }
     }
@@ -4260,13 +4299,13 @@ static __forceinline bool Fh4ShellGuards() {
 }
 static __forceinline bool Fh4CallGuards(const uint32_t (&calls)[8]) {
     for (uint32_t rva : calls) {
-        // TASK #194914: the expected callee through Grva too (was the fixed v2.02 rva; the originals below are g_base + Grva(callee)), both found
+        // TASK #194914: the expected callee through Grva too (was the fixed v2.02 rva; the originals below are GameAt(Grva(callee))), both found
         const uint32_t target = rva == 0xF5CB0 ? Grva(0xEFC30) : rva == 0x162200 ? Grva(0x567568) : Grva(0x40169C);
         uint8_t b[5] = {}; int32_t rel = 0;
         if (!Grva(rva) || !target) { Log("FormHide=4 call guard +%X: game address not found on this build", rva); PSkip_Off("BossRematch", "FormHide=4 call guard (game address not found)", "FormHide"); return true; }
-        if (!Copy(b, g_base + Grva(rva), 5)) { PSkip_Off("BossRematch", "FormHide=4 call guard (unreadable)", "FormHide"); return true; }  // #163749
+        if (!Copy(b, GameAt(Grva(rva)), 5)) { PSkip_Off("BossRematch", "FormHide=4 call guard (unreadable)", "FormHide"); return true; }  // #163749
         memcpy(&rel, b + 1, 4);
-        if (b[0] != 0xE8 || g_base + Grva(rva) + 5 + rel != g_base + target) {
+        if (b[0] != 0xE8 || GameAt(Grva(rva)) + 5 + rel != g_base + target) {
             Log("FormHide=4 call guard +%X failed", rva);
             char f[64]; snprintf(f, sizeof f, "FormHide=4 call guard +%X", rva); PSkip_Off("BossRematch", f, "FormHide");  // #163749
             return true;
@@ -4288,15 +4327,15 @@ void FormHide4Install() {
     g_fh4HideOff.store(hideOff);
     g_fh4BlendOff.store(blendOff);
     // Set originals before installing any live retarget; partial installation never arms writes. Each is the callee the guard above just
-    // verified at every call site (g_base + Grva(callee), nonzero), so it is the same address InstallCallRetargetAt reports as the original.
-    g_fh4PartsOrig = (void*)(g_base + Grva(0x40169C));
-    g_fh4MultiplierOrig = (void*)(g_base + Grva(0x567568));
-    g_fh4AlphaOrig = (void*)(g_base + Grva(0xEFC30));
+    // verified at every call site (GameAt(Grva(callee)), nonzero), so it is the same address InstallCallRetargetAt reports as the original.
+    g_fh4PartsOrig = (void*)(GameAt(Grva(0x40169C)));
+    g_fh4MultiplierOrig = (void*)(GameAt(Grva(0x567568)));
+    g_fh4AlphaOrig = (void*)(GameAt(Grva(0xEFC30)));
     unsigned n = 0;
     for (uint32_t rva : calls) {
         const bool mult = rva == 0x162200, alpha = rva == 0xF5CB0;
         const char* why = nullptr; void* original = nullptr;
-        if (!InstallCallRetargetAt((uint8_t*)(g_base + Grva(rva)),
+        if (!InstallCallRetargetAt((uint8_t*)(g_base + Grva(rva)),  // Fh4CallGuards: every Grva(rva) nonzero and byte-checked
                 alpha ? "call:FormHide4ShellAlpha" : mult ? "call:FormHide4Multiplier" : "call:FormHide4Parts",
                 alpha ? (void*)&HkFh4Alpha : mult ? (void*)&HkFh4Multiplier : (void*)&HkFh4Parts, &original, &why)) {
             Log("FormHide=4 hook +%X failed (%s)", rva, why ? why : "unknown"); break;
@@ -4456,7 +4495,7 @@ static SRWLOCK g_formSizeLock = SRWLOCK_INIT;
 static uint64_t FormSizeObj(uint64_t chr) {
     uint64_t m = 0, n = 0, o = 0, vt = 0, f = 0;
     if (!Rd(chr + 0x20, m) || !m || !Rd(m + 0x1B0, n) || !n || !Rd(n + 0x28, o) || !o || !Rd(o, vt) || !vt) return 0;
-    if (!Rd(vt + 0xE8, f) || f != g_base + Grva(0x72730)) return 0;  // vtable family guard: the bounds getter must be the mapped one
+    if (!Rd(vt + 0xE8, f) || f != GameAt(Grva(0x72730))) return 0;  // vtable family guard: the bounds getter must be the mapped one
     return o;
 }
 typedef bool (*FormObjBounds)(uint64_t, uint64_t, float*, float*);
@@ -4497,7 +4536,7 @@ static volatile uint64_t g_fswArmedSeal = 0;  // run 05:32 (0 writers, value alr
 static PVOID g_fswVeh = nullptr;
 // FswVeh helpers (split #164678)
 static __forceinline void FswFlHit(CONTEXT* const& c, const uint32_t& v, const uint32_t& was, const uint64_t& rip) {
-    if (rip != g_base + Grva(0xCC87D) || ((v & 3) == 3)) {  // native rotation store skipped unless it produced slot 3
+    if (rip != GameAt(Grva(0xCC87D)) || ((v & 3) == 3)) {  // native rotation store skipped unless it produced slot 3
         const LONG n = g_fswFlN; bool seen = false;
         for (LONG i = 0; i < n && i < 16; ++i) if (g_fswFl[i].fr[0] == rip && g_fswFl[i].after == v) { InterlockedIncrement(&g_fswFl[i].cnt); seen = true; break; }
         if (!seen) { const LONG i = InterlockedIncrement(&g_fswFlN) - 1;
@@ -5563,7 +5602,7 @@ static int FormSteerWallRay(uint64_t chr, const float* from3, const float* to3, 
     }
     if (!guard || !chr) return -1;
     uint64_t ctx = 0;
-    if (!Rd(g_base + Grva(0x45B9E50), ctx) || !ctx) {
+    if (!Rd(GameAt(Grva(0x45B9E50)), ctx) || !ctx) {
         static bool noted = false;
         if (!noted) { noted = true; Log("FormSteerWall: no collision world (45B9E50 = 0) - no extra stick step"); }
         return -1;
@@ -5575,10 +5614,10 @@ static int FormSteerWallRay(uint64_t chr, const float* from3, const float* to3, 
     alignas(16) float hit[4] = {}, nrm[4] = {};
     uint64_t rec = 0;
     __try {
-        const int kd = ((int (*)(uint64_t))(g_base + Grva(0xB9E50)))(chr);
-        const bool noExtra = ((uint64_t (*)(uint64_t))(g_base + Grva(0xB9C74)))(chr) == 0;  // as 0xB1410's per-frame character cast
-        const uint64_t mask = ((uint64_t (*)(int, int, bool))(g_base + Grva(0x70EEA8)))(team, kd, noExtra);
-        rec = ((uint64_t (*)(uint64_t, const float*, const float*, float*, float*, uint64_t, bool, uint64_t))(g_base + Grva(0x19BB08)))(
+        const int kd = ((int (*)(uint64_t))(GameAt(Grva(0xB9E50))))(chr);
+        const bool noExtra = ((uint64_t (*)(uint64_t))(GameAt(Grva(0xB9C74))))(chr) == 0;  // as 0xB1410's per-frame character cast
+        const uint64_t mask = ((uint64_t (*)(int, int, bool))(GameAt(Grva(0x70EEA8))))(team, kd, noExtra);
+        rec = ((uint64_t (*)(uint64_t, const float*, const float*, float*, float*, uint64_t, bool, uint64_t))(GameAt(Grva(0x19BB08))))(
             ctx, from, to, hit, nrm, mask, true, 0);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         guard = 0;
@@ -6637,7 +6676,7 @@ void FormHideTick(uint64_t pchr) {
         Rd(pchr + ho, before);
         bool ok = true;
         __try {
-            ((void (*)(uint64_t, uint8_t))(g_base + Grva(kSetHideModelFn)))(pchr, h);
+            ((void (*)(uint64_t, uint8_t))(GameAt(Grva(kSetHideModelFn))))(pchr, h);
         } __except (EXCEPTION_EXECUTE_HANDLER) {
             ok = false;
         }
@@ -6766,7 +6805,7 @@ int SealQueueDespawn(uint64_t cap) {
     if (bytesOk < 0) {
         static const uint8_t want[] = {0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0xD1, 0x48, 0x8B, 0x0D};
         uint8_t b[sizeof(want)] = {};
-        bytesOk = Copy(b, g_base + Grva(kSealDespawnFn), sizeof(b)) && !memcmp(b, want, sizeof(want));
+        bytesOk = Copy(b, GameAt(Grva(kSealDespawnFn)), sizeof(b)) && !memcmp(b, want, sizeof(want));
         if (!bytesOk) { Log("SealEnd: 681E9C bytes not found in this update - off"); PSkip_Off("BossRematch", "SealEnd", "SealEndOnHit"); }  // #163749
     }
     if (!bytesOk) return -1;
@@ -6780,7 +6819,7 @@ int SealQueueDespawn(uint64_t cap) {
     }
     int ok = 1;
     g_seoForce = cap;
-    __try { ((void (*)(uint64_t))(g_base + Grva(kSealDespawnFn)))(cap); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
+    __try { ((void (*)(uint64_t))(GameAt(Grva(kSealDespawnFn))))(cap); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
     g_seoForce = 0;
     return ok;
 }
@@ -6899,7 +6938,7 @@ static bool SdqRec(uint64_t a, uint64_t row, SdhTrans& r) {
 }
 static uint64_t SdqCommonTable(uint32_t off) {  // [[g]+off], g = the game's action-system global (0x47452E0)
     uint64_t g = 0, t = 0;
-    if (!Rd(g_base + Grva(0x47452E0), g) || !g || !Rd(g + off, t)) return 0;
+    if (!Rd(GameAt(Grva(0x47452E0)), g) || !g || !Rd(g + off, t)) return 0;
     return t;
 }
 // TASK #146620 (human #146616/#146622; pc2 RESULT #146829, 6 Doji 5129B uses on BR 87a8500f): the hit rows' frames run on the ACTIVE motion
@@ -7384,20 +7423,20 @@ int SealExitFxSpawn(uint64_t owner) {  // game thread; returns effects created
         static const uint8_t w1[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57, 0x48, 0x83, 0xEC, 0x40};
         static const uint8_t w2[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x83, 0x21, 0x00, 0x48, 0x8B};
         uint8_t b1[sizeof(w1)] = {}, b2[sizeof(w2)] = {};
-        bytesOk = Copy(b1, g_base + Grva(kFxSpawnFn), sizeof(b1)) && !memcmp(b1, w1, sizeof(w1)) && Copy(b2, g_base + Grva(kFxParamInitFn), sizeof(b2)) && !memcmp(b2, w2, sizeof(w2));
+        bytesOk = Copy(b1, GameAt(Grva(kFxSpawnFn)), sizeof(b1)) && !memcmp(b1, w1, sizeof(w1)) && Copy(b2, GameAt(Grva(kFxParamInitFn)), sizeof(b2)) && !memcmp(b2, w2, sizeof(w2));
         if (!bytesOk) { Log("SealExitFx: 2C6CE0/48E97C bytes not found in this update - off"); PSkip_Off("BossRematch", "SealExitFx", "SealExitFx"); }  // #163749
     }
     if (!bytesOk || !owner) return 0;
     uint64_t mgr = 0;
-    if (!Rd(g_base + Grva(kFxMgrGlobal), mgr) || !mgr) return 0;
+    if (!Rd(GameAt(Grva(kFxMgrGlobal)), mgr) || !mgr) return 0;
     int made = 0;
     for (int i = 0; i < g_sxfN; ++i) {
         alignas(16) uint8_t P[0x60] = {};
         alignas(16) uint8_t out[0x20] = {};
         __try {
-            ((void (*)(void*))(g_base + Grva(kFxParamInitFn)))(P);
+            ((void (*)(void*))(GameAt(Grva(kFxParamInitFn))))(P);
             *(int32_t*)P = g_sxfBone;
-            ((void* (*)(uint64_t, void*, uint32_t, void*, uint64_t, uint64_t))(g_base + Grva(kFxSpawnFn)))(mgr, out, g_sxfIds[i], P, owner, 0);
+            ((void* (*)(uint64_t, void*, uint32_t, void*, uint64_t, uint64_t))(GameAt(Grva(kFxSpawnFn))))(mgr, out, g_sxfIds[i], P, owner, 0);
             ++made;
         } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SealExitFx: effect %X faulted", g_sxfIds[i]); }
     }
@@ -7873,9 +7912,9 @@ bool CoverNativeSmoke(uint64_t player) {
     bool called = false, fault = false;
     t_fxReplaying = true; t_coldCover = true;
     __try {
-        comp = ((uint64_t(*)(uint64_t))(g_base + Grva(0x2C7E90)))(player);
+        comp = ((uint64_t(*)(uint64_t))(GameAt(Grva(0x2C7E90))))(player);
         if (comp) {
-            ((void(*)(uint64_t,int*,uint32_t,int,uint8_t))(g_base + Grva(0x2A10B4)))(comp, &handle, 0x62557, 0, 0);
+            ((void(*)(uint64_t,int*,uint32_t,int,uint8_t))(GameAt(Grva(0x2A10B4))))(comp, &handle, 0x62557, 0, 0);
             called = true;
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) { fault = true; }
@@ -7942,11 +7981,11 @@ void SealExitReplayTick() {  // game thread
         // from +5: the first 5 bytes are our own EffectCreate hook's jump (the call below goes through it, HkFxRec skips it via t_fxReplaying)
         static const uint8_t w[] = {0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8D, 0xA8, 0x88, 0xFC, 0xFF, 0xFF};
         uint8_t b[sizeof(w)] = {};
-        bytesOk = Copy(b, g_base + Grva(kEffectCreateFn) + 5, sizeof(b)) && !memcmp(b, w, sizeof(w));
+        bytesOk = Copy(b, GameAt(Grva(kEffectCreateFn)) + 5, sizeof(b)) && !memcmp(b, w, sizeof(w));
         if (!bytesOk) { Log("SealExitReplay: 4CE90C bytes not found in this update - off"); PSkip_Off("BossRematch", "SealExitReplay", "SealExitReplay"); }  // #163749
     }
     uint64_t mgr = 0;
-    if (!bytesOk || !Rd(g_base + Grva(kFxMgrGlobal), mgr) || !mgr) { g_fxPlayN = 0; return; }
+    if (!bytesOk || !Rd(GameAt(Grva(kFxMgrGlobal)), mgr) || !mgr) { g_fxPlayN = 0; return; }
     const double now = Now();
     int k = 0;
     for (int i = 0; i < g_fxPlayN; ++i) {
@@ -7958,7 +7997,7 @@ void SealExitReplayTick() {  // game thread
         alignas(16) uint8_t out[0x20] = {};
         t_fxReplaying = true;
         __try {
-            ((void* (*)(uint64_t, void*, uint32_t, uint64_t, uint64_t, uint64_t, uint64_t))(g_base + Grva(kEffectCreateFn)))(
+            ((void* (*)(uint64_t, void*, uint32_t, uint64_t, uint64_t, uint64_t, uint64_t))(GameAt(Grva(kEffectCreateFn))))(
                 mgr, out, p.r.id, p.r.world ? (uint64_t)blk : p.r.d, p.r.world ? 0 : (uint64_t)blk, p.r.owner, p.r.a7);
             Log("SealExitReplay: fx %X %s replayed owner %llX t=%.3f", p.r.id, p.r.world ? "world" : "bone", (unsigned long long)p.r.owner, now);
         } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SealExitReplay: fx %X faulted", p.r.id); }
@@ -8035,7 +8074,7 @@ static int g_chainHitLines = 0;
 constexpr int kColliderPoolN = 0xFA0;
 bool ReadColliderPool(std::vector<uint64_t>& objects) {
     uint64_t pb = 0;
-    if (!(Rd(g_base + Grva(0x45C6F38), pb) && pb)) return false;
+    if (!(Rd(GameAt(Grva(0x45C6F38)), pb) && pb)) return false;
     objects.resize(kColliderPoolN);
     return Copy(objects.data(), pb + 0x20, kColliderPoolN * 8);
 }
@@ -9769,7 +9808,7 @@ void FastSpawnSpotTick() {
         if (!ag) {
             static const uint8_t mov[3] = {0x48, 0x8B, 0x0D};
             int32_t rel = 0;
-            if (FormHideCodeMatches(0x2BF7EF, mov, 3) && Rd(g_base + Grva(kActorTableDisp), rel)) ag = g_base + Grva(kActorTableNext) + rel;
+            if (FormHideCodeMatches(0x2BF7EF, mov, 3) && GrvaRel(kActorTableDisp, 0x2BF7EF) && GrvaRel(kActorTableNext, 0x2BF7EF) && Rd(GameAt(Grva(kActorTableDisp)), rel)) ag = GameAt(Grva(kActorTableNext)) + rel;
             static bool noted = false;  // #163749: once per process
             if (!ag && !noted) { noted = true; PSkip_Off("BossRematch", "FastSummon spawn spot warp (2BF7EF actor manager guard)", "FastSummonSpawnCm"); }
         }
@@ -9866,8 +9905,8 @@ float FormDrawnSize(uint64_t seal);
 // hides the player; summons never get here). Game thread.
 static int CamOriginCall(uint64_t chr) {
     __try {
-        if (chr) ((void (*)(uint64_t))(g_base + Grva(kCameraFollowFn)))(chr);
-        else ((void (*)())(g_base + Grva(kCameraReleaseFn)))();
+        if (chr) ((void (*)(uint64_t))(GameAt(Grva(kCameraFollowFn))))(chr);
+        else ((void (*)())(GameAt(Grva(kCameraReleaseFn))))();
         return 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 1; }
 }
@@ -10032,7 +10071,7 @@ void FkSlot0Tick(uint64_t pchr) {  // game thread
 uint64_t FkPack(uint64_t key) {
     uint64_t m = 0;
     const uintptr_t fn = GFn(Grva(kTableFindFn), "soul core key pack 133440 (game address not found)");
-    if (!fn || !Grva(kTableMgrGlobal) || !Rd(g_base + Grva(kTableMgrGlobal), m) || !m) return 0;
+    if (!fn || !Grva(kTableMgrGlobal) || !Rd(GameAt(Grva(kTableMgrGlobal)), m) || !m) return 0;
     __try {
         return ((uint64_t(*)(uint64_t, uint64_t))fn)(m, key);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -10158,7 +10197,7 @@ void CorePreloadTick() {  // game thread (PickPoll), 4 Hz
 uint64_t FkRec(uint32_t id) {
     uint64_t ctx = 0, db = 0;
     const uintptr_t fn = GFn(Grva(kSoulCoreRecFn), "soul core record lookup 3748E0 (game address not found)");
-    if (!fn || !Grva(kDataDbGlobal) || !Rd(g_base + Grva(kDataDbGlobal), ctx) || !ctx || !Rd(ctx + 0x3F0, db) || !db) return 0;
+    if (!fn || !Grva(kDataDbGlobal) || !Rd(GameAt(Grva(kDataDbGlobal)), ctx) || !ctx || !Rd(ctx + 0x3F0, db) || !db) return 0;
     __try {
         return ((uint64_t(*)(uint64_t, uint32_t))fn)(db, id);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -10920,13 +10959,15 @@ void TenshinPreload(uint32_t id, bool request, char* out, size_t n) {
     static const uint32_t kForms[] = {0x1909, 0x5FFF, 0x6E73, 0x5455, 0x5095, 0x1C17, 0x2D3F, 0x72B1, 0x5E1B, 0x27C, 0xD2F, 0x17D6, 0x4E6, 0x2552, 0x1302, 0x33C9};
     size_t o = 0;
     auto add = [&](const char* f, auto... a) { if (o < n) o += (size_t)snprintf(out + o, n - o, f, a...); };
+    const uint64_t keyFn = GameAt(Grva(0x11793F0)), reqFn = GameAt(Grva(0x1A8B990)), findFn = GameAt(Grva(kTableFindFn)), mgrAt = GameAt(Grva(kTableMgrGlobal));
+    if (!keyFn || !reqFn || !findFn || !mgrAt) { add(" (game address not found on this build)"); Log("TenshinPreload: %s", out); return; }  // #anybuild
     for (uint32_t f : kForms) {
         if (id && f != id) continue;
         __try {
-            const uint32_t key = ((uint32_t(*)(uint32_t))(g_base + Grva(0x11793F0)))(f);
-            if (request) ((void (*)(uint32_t, uint32_t))(g_base + Grva(0x1A8B990)))(key, 0);
-            void* tbl = *(void**)(g_base + Grva(kTableMgrGlobal));
-            uint8_t* e = ((uint8_t * (*)(void*, uint64_t)) (g_base + Grva(kTableFindFn)))(tbl, 0x600000000ull + key);
+            const uint32_t key = ((uint32_t(*)(uint32_t))keyFn)(f);
+            if (request) ((void (*)(uint32_t, uint32_t))reqFn)(key, 0);
+            void* tbl = *(void**)mgrAt;
+            uint8_t* e = ((uint8_t * (*)(void*, uint64_t))findFn)(tbl, 0x600000000ull + key);
             add(" %X:key=%X,E=%p,2C8=%d,m20=%llX,a18=%llX,m28=%llX", f, key, (void*)e, e ? (int)e[0x2C8] : -1, e ? *(unsigned long long*)(e + 0x20) : 0ull, e ? *(unsigned long long*)(e + 0x18) : 0ull, e ? *(unsigned long long*)(e + 0x28) : 0ull);
         } __except (EXCEPTION_EXECUTE_HANDLER) { add(" %X:(fault)", f); }
     }
@@ -10938,14 +10979,16 @@ void TenshinLoad(uint32_t form, char* out, size_t n) {
                                                       {0x2552, 0x139}, {0x2D3F, 0x1EA}, {0x33C9, 0xFD}, {0x4E6, 0x110}, {0x27C, 0x158}, {0xD2F, 0xC5}, {0x1302, 0xD}, {0x5095, 0x154}};
     size_t o = 0;
     auto add = [&](const char* f, auto... a) { if (o < n) o += (size_t)snprintf(out + o, n - o, f, a...); };
+    const uint64_t mgrAt = GameAt(Grva(kTableMgrGlobal)), ctxFn = GameAt(Grva(0x29667D8)), loadFn = GameAt(Grva(0x3F9C10)), findFn = GameAt(Grva(kTableFindFn));
+    if (!mgrAt || !ctxFn || !loadFn || !findFn) { add(" (game address not found on this build)"); Log("TenshinLoad: %s", out); return; }  // #anybuild
     for (auto& k : kIdx) {
         if (form && k.f != form) continue;
         __try {
-            void* mgr = *(void**)(g_base + Grva(kTableMgrGlobal));
+            void* mgr = *(void**)mgrAt;
             const uint64_t key = 0x600000000ull + k.idx;
-            void* ctx = ((void* (*)())(g_base + Grva(0x29667D8)))();
-            ((void (*)(void*, uint64_t, void*))(g_base + Grva(0x3F9C10)))(mgr, key, ctx);
-            uint8_t* e = ((uint8_t * (*)(void*, uint64_t)) (g_base + Grva(kTableFindFn)))(mgr, key);
+            void* ctx = ((void* (*)())ctxFn)();
+            ((void (*)(void*, uint64_t, void*))loadFn)(mgr, key, ctx);
+            uint8_t* e = ((uint8_t * (*)(void*, uint64_t))findFn)(mgr, key);
             add(" %X(idx %X):E=%s,2C8=%d", k.f, k.idx, e ? "y" : "n", e ? (int)e[0x2C8] : -1);
         } __except (EXCEPTION_EXECUTE_HANDLER) { add(" %X:(fault)", k.f); }
     }
@@ -10954,14 +10997,16 @@ void TenshinLoad(uint32_t form, char* out, size_t n) {
 void TenshinSlots(uint64_t ext, char* out, size_t n) {
     size_t o = 0;
     auto add = [&](const char* f, auto... a) { if (o < n) o += (size_t)snprintf(out + o, n - o, f, a...); };
+    const uint64_t slotFn = GameAt(Grva(0xF65D8)), recFn = GameAt(Grva(0xF4DBC));
+    if (!GameAt(Grva(kDataDbGlobal)) || !slotFn || !recFn) { add(" (game address not found on this build)"); Log("TenshinSlots: %s", out); return; }  // #anybuild
     __try {
-        uint8_t* tblp = (uint8_t*)(g_base + Grva(kDataDbGlobal));  // [rip+3E6DBB5] at 74C274
+        uint8_t* tblp = (uint8_t*)(GameAt(Grva(kDataDbGlobal)));  // [rip+3E6DBB5] at 74C274
         uint8_t* tbl = *(uint8_t**)(*(uint8_t**)tblp + 0x68);
         add("setidx=%d;", *(int32_t*)(ext + 0x590 + 0x1EE0));
         for (int s = 0; s < 0x11; ++s) {
-            uint16_t* w = ((uint16_t * (*)(uint64_t, int)) (g_base + Grva(0xF65D8)))(ext + 0x590, s);
+            uint16_t* w = ((uint16_t * (*)(uint64_t, int))slotFn)(ext + 0x590, s);
             const uint32_t id = w ? *w : 0;
-            uint8_t* d = id ? ((uint8_t * (*)(void*, uint64_t)) (g_base + Grva(0xF4DBC)))(tbl, id) : nullptr;
+            uint8_t* d = id ? ((uint8_t * (*)(void*, uint64_t))recFn)(tbl, id) : nullptr;
             add(" s%X=%X/%X", s, id, d ? *(uint32_t*)(d + 0x58) : 0xFFFFFFFFu);
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) { add(" (fault)"); }
@@ -11050,11 +11095,11 @@ static int FormKeyOverrideInstall() {
     int n = 0;
     static const uint32_t kCalls[] = {0x74C698, 0x74C438};  // the only two callers of 0x11793D0 (SetForm / its online sibling)
     for (uint32_t rva : kCalls) {
-        uint8_t* p = (uint8_t*)(g_base + Grva(rva));
+        uint8_t* p = (uint8_t*)(GameAt(Grva(rva)));
         uint8_t b[5] = {};
         int32_t rel = 0;
         if (Copy(b, (uint64_t)p, 5)) memcpy(&rel, b + 1, 4);
-        if (b[0] != 0xE8 || (uint64_t)(p + 5 + rel) != g_base + Grva(0x11793D0)) {
+        if (b[0] != 0xE8 || (uint64_t)(p + 5 + rel) != GameAt(Grva(0x11793D0))) {
             Log("FormKey: call +%X is not 'call 11793D0' - key override not installed there", rva);
             char f[64]; snprintf(f, sizeof f, "FormKey key override (call guard +%X)", rva); PSkip_Off("BossRematch", f, "FormKey");  // #163749
             continue;
@@ -11067,12 +11112,12 @@ static int FormKeyOverrideInstall() {
 }
 static void FormKeyModelInstall() {
     // model mode: SetForm's model getter call (74C79D call 1175400 -> 74C7B1 write)
-    uint8_t* p = (uint8_t*)(g_base + Grva(0x74C79D));
+    uint8_t* p = (uint8_t*)(GameAt(Grva(0x74C79D)));
     uint8_t b[5] = {};
     int32_t rel = 0;
     if (Copy(b, (uint64_t)p, 5)) memcpy(&rel, b + 1, 4);
     const char* w = nullptr;
-    if (b[0] != 0xE8 || (uint64_t)(p + 5 + rel) != g_base + Grva(kFormModelFn)) {
+    if (b[0] != 0xE8 || (uint64_t)(p + 5 + rel) != GameAt(Grva(kFormModelFn))) {
         Log("FormKey: +74C79D is not 'call 1175400' - model override not installed");
         PSkip_Off("BossRematch", "FormKey model override", "FormKey");  // #163749
     }
@@ -11081,12 +11126,12 @@ static void FormKeyModelInstall() {
 }
 static void FormKeyPart47Install() {
     // pc #54384: part-47 loader call in F3478 (+F38AE call F3D78)
-    uint8_t* p = (uint8_t*)(g_base + Grva(0xF38AE));
+    uint8_t* p = (uint8_t*)(GameAt(Grva(0xF38AE)));
     uint8_t b[5] = {};
     int32_t rel = 0;
     if (Copy(b, (uint64_t)p, 5)) memcpy(&rel, b + 1, 4);
     const char* w = nullptr;
-    if (b[0] != 0xE8 || (uint64_t)(p + 5 + rel) != g_base + Grva(0xF3D78)) {
+    if (b[0] != 0xE8 || (uint64_t)(p + 5 + rel) != GameAt(Grva(0xF3D78))) {
         Log("FormKey: +F38AE is not 'call F3D78' - part-47 hook not installed");
         PSkip_Off("BossRematch", "FormKey part-47 hook", "FormKey");  // #163749
     }
@@ -11434,7 +11479,16 @@ static void RegisterInvHooks() {
     // pc #56435: the log-only probes cost FPS (~100 log lines/s); [Spirit] Probes=1 installs them, 0 (default) leaves them out entirely
     if (g_scProbes.load()) OnEntry("ScProbe_TenshinInput", &HkTenshinInput);
     if (g_scProbes.load()) OnEntry("ScProbe_786C84", &HkTenshinReq);
-    if (g_scProbes.load()) { void* o = nullptr; const char* w = nullptr; if (InstallCallRetargetAt((uint8_t*)(g_base + Grva(0x74C27F)), "call:RefreshFormItemDef", (void*)&HkItemDefForm, &o, &w)) g_itemDefOrig = (void* (*)(void*, uint64_t))o; else Log("TenshinForm: itemdef hook failed: %s", w ? w : "?"); }
+    if (g_scProbes.load()) {  // #anybuild: the call at 74C27F must still be `call F4DBC` (item def lookup), both by pattern, before it is retargeted
+        void* o = nullptr; const char* w = nullptr;
+        const uint64_t at = GameAt(Grva(0x74C27F)), callee = GameAt(Grva(0xF4DBC));
+        uint8_t b[5] = {};
+        int32_t rel = 0;
+        if (at && callee && Copy(b, at, 5)) memcpy(&rel, b + 1, 4);
+        if (!at || !callee || b[0] != 0xE8 || at + 5 + rel != callee) { w = "call +74C27F -> F4DBC not found on this build"; PSkip_Off("BossRematch", "TenshinForm itemdef probe (call guard)", nullptr); }
+        else if (InstallCallRetargetAt((uint8_t*)at, "call:RefreshFormItemDef", (void*)&HkItemDefForm, &o, &w)) g_itemDefOrig = (void* (*)(void*, uint64_t))o;
+        if (!g_itemDefOrig) Log("TenshinForm: itemdef hook failed: %s", w ? w : "?");
+    }
     if (g_scProbes.load()) OnEntry("ScProbe_SpiritActive", &HkSpiritActive);
     OnEntry("SealProbe_65A8A8", &HkSeal<0>);  // functional: desc[0] for FormKey; its log part is Probes-gated
     if (g_scProbes.load()) {
