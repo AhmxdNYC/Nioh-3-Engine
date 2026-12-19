@@ -9,6 +9,7 @@ function; checked by disassembly when capstone is installed), the _C checksum ca
 Raw offset == RVA in the dumps. Skips (exit 0) without the dumps.
 """
 import json
+import mmap
 import pathlib
 import re
 import struct
@@ -24,6 +25,14 @@ DUMPS = {
 }
 
 bad = 0
+
+
+def map_dump(path):
+    """the dump mapped read-only (paged in on demand, not copied into memory); close it when done"""
+    f = open(path, "rb")
+    m = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+    f.close()
+    return m
 
 
 def check(ok, msg):
@@ -135,7 +144,7 @@ def main():
         check(toks[0] != "??" and all(t == "??" or re.fullmatch(r"[0-9A-F]{2}", t) for t in toks), "%s: bad token" % name)
         check(all(n == 4 for _, n in wild_runs(toks)), "%s: a wildcard run is not 4 bytes (disp32 / rel32)" % name)
     for build, path in DUMPS.items():
-        img = path.read_bytes()
+        img = map_dump(path)
         secs = exec_sections(img)
         at = {}
         for name, (rva, ln, toks) in sorted(bs.items()):
