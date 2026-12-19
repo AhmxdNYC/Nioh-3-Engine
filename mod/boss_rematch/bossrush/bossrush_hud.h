@@ -9,10 +9,10 @@ bool g_rushPlaceRead = false;
 const brush::HudPlace& RushPlace() {
     if (!g_rushPlaceRead) {
         g_rushPlaceRead = true;
-        g_rushPlace.x = brush::HudPlaceClamp(IniInt(L"BossRush", L"HudX", -1));
-        g_rushPlace.y = brush::HudPlaceClamp(IniInt(L"BossRush", L"HudY", -1));
-        g_rushPlace.scale = brush::HudScaleClamp(IniInt(L"BossRush", L"HudScale", 100));
-        Log("BossRush: HUD place x %d y %d (per mille, -1 = default top-right), size %d %% ([BossRush] HudX / HudY / HudScale)", g_rushPlace.x, g_rushPlace.y, g_rushPlace.scale);
+        g_rushPlace.x = brush::HudPlaceClamp(IniInt(L"BossRush", L"HudX", brush::kHudDefX), brush::kHudDefX);
+        g_rushPlace.y = brush::HudPlaceClamp(IniInt(L"BossRush", L"HudY", brush::kHudDefY), brush::kHudDefY);
+        g_rushPlace.scale = brush::HudScaleClamp(IniInt(L"BossRush", L"HudScale", brush::kHudDefScale));
+        Log("BossRush: HUD place x %d y %d (per mille; default %d / %d), size %d %% ([BossRush] HudX / HudY / HudScale)", g_rushPlace.x, g_rushPlace.y, brush::kHudDefX, brush::kHudDefY, g_rushPlace.scale);
     }
     return g_rushPlace;
 }

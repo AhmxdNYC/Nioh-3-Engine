@@ -103,13 +103,14 @@ static void RushHomeLearnTick(void) {  // outside a rush: a Training / Boss Matc
         return;
     }
 }
-static struct { uint64_t act, want, spawn; uint32_t chr; DWORD at; int checks; } g_rhp;
-static int RushHpWrite(uint64_t a, uint64_t v) {  // max and current HP = v; 1 = read back
+static struct { uint64_t act, want, spawn, home; uint32_t chr; DWORD at; int checks, pct, revertLogged; } g_rhp;
+static int RushHpWrite2(uint64_t a, uint64_t mx, uint64_t cu) {  // max HP = mx, current = cu; 1 = read back
     uint64_t st = 0, m = 0, c = 0; if (!Rd64(a + 0x3A0, &st) || !st) return 0;
-    __try { *(volatile uint64_t*)(st + 0x50) = v; *(volatile uint64_t*)(st + 0x58) = v; m = *(volatile uint64_t*)(st + 0x50); c = *(volatile uint64_t*)(st + 0x58); }
+    __try { *(volatile uint64_t*)(st + 0x50) = mx; *(volatile uint64_t*)(st + 0x58) = cu; m = *(volatile uint64_t*)(st + 0x50); c = *(volatile uint64_t*)(st + 0x58); }
     __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
-    return m == v && c == v;
+    return m == mx && c == cu;
 }
+static int RushHpWrite(uint64_t a, uint64_t v) { return RushHpWrite2(a, v, v); }  // a fresh boss: max and current = v
 static void RushHpTick(const N3RushCfg* c, DWORD now) {  // rush live: each new boss gets its base-game HP x the tier, checked at +1 s / +5 s
     for (int s = 0; s < N3T_SLOTS; ++s) {
         if (!g_bv_live[s].live || !g_bv_live[s].hm) continue;
@@ -119,12 +120,27 @@ static void RushHpTick(const N3RushCfg* c, DWORD now) {  // rush live: each new 
             uint32_t mis = 0, mode = 0; uint8_t jr = 0; const int msOk = MsRead(&mis, &jr, &mode);
             const uint64_t home = msOk ? RushHomeHp(g_bv_live[s].chr, jr) : 0, spawn = g_bv_live[s].hm;
             const uint64_t want = N3RushHpTarget(spawn, home, c->hpPct);
-            g_rhp.act = a; g_rhp.chr = g_bv_live[s].chr; g_rhp.spawn = spawn; g_rhp.want = want; g_rhp.at = now; g_rhp.checks = 0;
+            g_rhp.act = a; g_rhp.chr = g_bv_live[s].chr; g_rhp.spawn = spawn; g_rhp.home = home; g_rhp.want = want; g_rhp.at = now; g_rhp.checks = 0;
+            g_rhp.pct = c->hpPct; g_rhp.revertLogged = 0;
             const int ok = want == spawn ? 1 : RushHpWrite(a, want);
             Log("BOSS RUSH boss spawned: slot %c chr %u max HP %llu as spawned (this arena's level), base-game %llu (%s, journey %u), health %d %% -> max HP %llu %s",
                 'A' + s, g_bv_live[s].chr, (unsigned long long)spawn, (unsigned long long)(home ? home : spawn), home ? "learned in its own mission" : "NOT known yet: fight it once in its own mission",
                 (unsigned)jr, c->hpPct, (unsigned long long)want, want == spawn ? "(unchanged)" : ok ? "(written)" : "(write FAILED: it keeps the game's HP; the player's hits are never scaled)");
             return;
+        }
+        if (a == g_rhp.act && c->hpPct != g_rhp.pct && g_bv_live[s].hc > 0) {  // test12: health % changed mid-fight: rescale, keep the HP fraction
+            const uint64_t mx = g_bv_live[s].hm, cu = g_bv_live[s].hc;
+            const uint64_t want = N3RushHpTarget(g_rhp.spawn, g_rhp.home, c->hpPct), nc = N3RushHpRescale(cu, mx, want);
+            const int ok = RushHpWrite2(a, want, nc);
+            Log("BOSS RUSH health %d %% -> %d %% mid-fight: slot %c chr %u HP %llu/%llu -> %llu/%llu (fraction kept) %s", g_rhp.pct, c->hpPct, 'A' + s, g_rhp.chr,
+                (unsigned long long)cu, (unsigned long long)mx, (unsigned long long)nc, (unsigned long long)want, ok ? "(written)" : "(write FAILED)");
+            g_rhp.pct = c->hpPct; g_rhp.want = want; g_rhp.at = now; g_rhp.checks = 0; g_rhp.revertLogged = 0;
+            return;
+        }
+        if (a == g_rhp.act && g_rhp.want != g_rhp.spawn && !g_rhp.revertLogged && g_bv_live[s].hm != g_rhp.want) {  // test12: any later revert
+            g_rhp.revertLogged = 1;  // test11 02:38:41.590 48433/48433 -> 02:38:43.619 45638/45692: the game put the spawned max back after a hit
+            Log("BOSS RUSH max HP reverted by the game +%lu ms after the write: HP %llu/%llu, written max %llu (the spawned value is back)", now - g_rhp.at,
+                (unsigned long long)g_bv_live[s].hc, (unsigned long long)g_bv_live[s].hm, (unsigned long long)g_rhp.want);
         }
         if (a == g_rhp.act && g_rhp.want != g_rhp.spawn && g_rhp.checks < 2 && now - g_rhp.at >= (g_rhp.checks ? 5000u : 1000u)) {
             ++g_rhp.checks;

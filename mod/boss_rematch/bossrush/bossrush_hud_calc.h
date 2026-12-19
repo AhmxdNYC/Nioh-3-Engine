@@ -60,22 +60,26 @@ inline int EndCardAlphaPermille(const EndCard& e, uint64_t now) {
 }
 
 // ---- 2.0.16-test11 the mid-run HUD's place and size (user 02:28: movable like the Style Meter display, the same system) ----
-// Nioh3BossRematch.ini [BossRush] HudX / HudY (per mille of the game window: the HUD's right edge / top, -1 = the default top-right
-// place, as StyleMeterX / Y = -1) and HudScale (%, the 'Style meter size' steps). The menu rows step them exactly as the Style meter
-// left/right, up/down and size rows (N3PlaceStep / N3StepList); EngineFix places the HUD with N3PlaceAnchor (overlay/rushhud_calc.h).
-constexpr int kHudDefX = 984, kHudDefY = 172;  // the default place in per mille at 16:9 (right edge 1890 / 1920, top 186 / 1080): where a step from 'default' starts
-struct HudPlace { int x = -1, y = -1, scale = 100; };
-inline int HudPlaceClamp(int v) { return v < -1 ? -1 : v > 1000 ? 1000 : v; }
-inline int HudScaleClamp(int v) { static const int st[] = N3_SIZE_STEPS; return v < st[0] ? st[0] : v > 200 ? 200 : v; }
+// Nioh3BossRematch.ini [BossRush] HudX / HudY (per mille of the game window: the HUD's right edge / top) and HudScale (%, the 'Style
+// meter size' steps). The menu rows step them exactly as the Style meter left/right, up/down and size rows (N3PlaceStep / N3StepList);
+// EngineFix places the HUD with N3PlaceAnchor (overlay/rushhud_calc.h).
+// test12 (user 02:43 'I also put the hud in default spot I'm choosing for people'): the default place is the user's own, read from the
+// installed Nioh3BossRematch.ini [BossRush] HudX=990 HudY=200 HudScale=100 (02:44): a missing key, -1 (the old 'default') and A on a
+// row all mean this place.
+constexpr int kHudDefX = 990, kHudDefY = 200, kHudDefScale = 100;
+struct HudPlace { int x = kHudDefX, y = kHudDefY, scale = kHudDefScale; };
+inline int HudPlaceClamp(int v, int def) { return v < 0 ? def : v > 1000 ? 1000 : v; }
+inline int HudScaleClamp(int v) { static const int st[] = N3_SIZE_STEPS; return v <= 0 ? kHudDefScale : v < st[0] ? st[0] : v > 200 ? 200 : v; }
 // one Left / Right step of HudX (axis 0) / HudY (axis 1) / HudScale (axis 2); A (dir 0) on a place row = back to the default place
 inline HudPlace HudPlaceStep(HudPlace p, int axis, int dir) {
     static const int sizes[] = N3_SIZE_STEPS;
-    if (axis == 2) { p.scale = dir ? N3StepList(sizes, p.scale, dir) : 100; return p; }
+    if (axis == 2) { p.scale = dir ? N3StepList(sizes, p.scale, dir) : kHudDefScale; return p; }
     int& v = axis ? p.y : p.x;
-    v = !dir ? -1 : N3PlaceStep(v < 0 ? (axis ? kHudDefY : kHudDefX) : v, dir);
+    const int def = axis ? kHudDefY : kHudDefX;
+    v = !dir ? def : N3PlaceStep(v < 0 ? def : v, dir);
     return p;
 }
-inline void HudPlaceText(int v, char* b, size_t n) { if (v < 0) snprintf(b, n, "default"); else N3PlaceText(v, b, n); }
+inline void HudPlaceText(int v, int def, char* b, size_t n) { char t[24]; N3PlaceText(v < 0 ? def : v, t, sizeof t); snprintf(b, n, "%s%s", t, v < 0 || v == def ? " (default)" : ""); }
 
 // ---- position (settings hud_pos=left|right|top) ----
 inline const char* HudPosKey(int p) { return p == N3HUD_POS_RIGHT ? "right" : p == N3HUD_POS_TOP ? "top" : "left"; }
@@ -115,7 +119,7 @@ inline bool FillHud(const Run& r, uint64_t now, const HudInputs& in, N3RushHud& 
     memset(&h, 0, sizeof h);
     h.size = sizeof h; h.version = N3RUSHHUD_VERSION; h.mode = N3HUD_HIDE;
     h.pos = in.pos >= 0 && in.pos < N3HUD_POS_COUNT ? in.pos : N3HUD_POS_LEFT;
-    h.placeX = HudPlaceClamp(in.place.x); h.placeY = HudPlaceClamp(in.place.y); h.scalePct = HudScaleClamp(in.place.scale);
+    h.placeX = HudPlaceClamp(in.place.x, kHudDefX); h.placeY = HudPlaceClamp(in.place.y, kHudDefY); h.scalePct = HudScaleClamp(in.place.scale);
     const bool summary = r.phase == kDone && now < in.summaryUntil && r.Total() > 0;
     if (!in.on || (!r.Active() && !summary)) return false;
     h.mode = summary ? N3HUD_SUMMARY : N3HUD_RUN;
