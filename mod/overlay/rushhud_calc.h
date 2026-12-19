@@ -1,6 +1,13 @@
-// rushhud_calc.h - Boss Rush HUD: the rows (text + colours) built from an N3RushHud snapshot and the panel layout for a W x H back
-// buffer. Pure (no Windows, no D3D): Nioh3EngineFix/tests/rushhud_test.cpp checks the rows and that the panel fits 720p..4K inside
-// its zone, clear of the game HUD (top-left bars, the bottom band) and the top-right corner note. Drawn by osd/rushhud.h.
+// rushhud_calc.h - Boss Rush HUD, the user's pick (D:\uo-scratch\brhud-mock: mid-run V2 = mock_r4.py, end screen Design B = mock_sm.py):
+// the texts built from an N3RushHud snapshot and where each piece goes on a W x H back buffer. Pure (no Windows, no D3D): the drawing
+// (osd/rushhud.h) measures each text with GDI and passes the sizes in; Nioh3EngineFix/tests/rushhud_test.cpp checks texts and places.
+//   Mid-run (V2): top-right, no box / panel / backing. Right edge x = 1890, top y = 186 at 1920 x 1080, everything scaled by H / 1080
+//   (as the Style Meter scales), right edge kept 30 px (scaled) from the screen's right edge on any width. From the right: a 32 px count
+//   (bosses left, red -> gold Ethereal ramp; between bosses the countdown seconds, white) with a small "left" / "sec" under it; to its
+//   left the boss name ("Next: <boss>" between bosses) in the Style Meter's pop-up text (21 px Georgia heavy italic, warm gold, black
+//   +2,+2 shadow) and above the name a small tracked gold "BOSS RUSH".
+//   End screen (Design B): centred across the screen on a soft dark band, small tracked "BOSS RUSH", a large orange-red "Cleared!"
+//   ("Defeated" / the end reason otherwise), "x/y bosses · time · deaths" under it and a segmented bar (one segment per boss).
 #pragma once
 #include <cstdint>
 #include <cstdio>
@@ -9,166 +16,201 @@
 
 namespace rushhud {
 
-constexpr int kGlyphW = 8, kGlyphH = 16;  // osd font cell (osd/rushhud.h checks osd::kGlyphW / kGlyphH)
-constexpr int kMaxRows = 24, kMinCols = 30, kMaxCols = 46, kRunSplits = 3;
-// colours 0xAABBGGRR (the overlay palette, osd/layers.h)
-constexpr uint32_t cWhite = 0xFFDEE9EF, cGray = 0xFF98A3AA, cGreen = 0xFFB0D98A, cYellow = 0xFF67B5E5, cOrange = 0xFF9491F2,
-                   cCyan = 0xFFB8C4CE, cRed = 0xFF7070E8, cGold = 0xFF5FB9E0;
+// ---- the look (1080p px; scaled by U = H / 1080) ----
+constexpr float kRightGap = 30.0f, kTop = 186.0f;              // mid-run: right edge 1890 at 1920 wide, top 186
+constexpr float kBaseDy = 30.0f;                               // name / count baseline below the top
+constexpr float kNumGap = 10.0f, kLabelDy = 5.0f, kTagDy = 2.0f;
+constexpr int kNamePx = 21, kNumPx = 32, kLabelPx = 12, kTagPx = 11, kTagTrack = 3;
+constexpr float kEndCy = 380.0f;                               // end screen centre line
+constexpr int kEndTagPx = 14, kEndTagTrack = 6, kEndTitlePx = 84, kEndStatsPx = 18;
+constexpr float kEndTagDy = -104.0f, kEndTitleBaseDy = 1.0f, kEndStatsDy = 46.0f, kEndBarDy = 82.0f, kEndBarW = 280.0f, kEndBarH = 5.0f;
+// the title's baseline: the mock draws it 'mm' at cy - 18 with Palatino Linotype BI 84 px (FreeType ascent 62, descent 24) -> baseline
+// cy - 18 + (62 - 24) / 2 = cy + 1. Placed by baseline because GDI's cell metrics for Palatino differ (cell-centred sat 14 px low).
+constexpr float kBandUp = 120.0f, kBandDown = 110.0f;          // the soft band: centre line -120 .. +110
+constexpr int kTitleStroke = 3, kTitleBlur = 6, kShadowPx = 2;
+constexpr int kLayerMaxSide = 4096;                            // osd/layers.h kLayerMax
+constexpr int kMaxSegs = 40;
+// colours 0xRRGGBB (mock_r4.py / mock_sm.py)
+constexpr uint32_t kGoldPop = 0xFFD27Au, kSilver = 0xE6EAF0u, kGold = 0xC9B37Eu, kLabel = 0xB9BEC6u, kValue = 0xF2E6C8u, kRim = 0xA89A6Cu,
+                   kRimHi = 0xC4B482u, kDied = 0xE0303Au;
 
-struct Row {
-    char l[kMaxCols + 1] = "";
-    char r[20] = "";
-    uint32_t lc = cWhite, rc = cWhite;
-};
-
-// zone fractions of the back buffer: where the panel may sit for each position (kept clear of the game HUD and the corner note)
-struct Zone { float x0, y0, x1, y1; };
-inline Zone ZoneFor(int pos) {
-    switch (pos) {
-        case N3HUD_POS_RIGHT: return {0.70f, 0.22f, 0.988f, 0.74f};  // below the top-right note, above the weapon / skill HUD
-        case N3HUD_POS_TOP: return {0.32f, 0.015f, 0.68f, 0.21f};    // top centre, between the status bars and the corner note
-        default: return {0.012f, 0.22f, 0.30f, 0.74f};               // left: below the health / ki bars, above the item HUD
-    }
-}
-// areas the panel must never cover (fractions): the game's status bars, its bottom HUD band, the top-right corner note
-constexpr Zone kAvoid[] = {{0.0f, 0.0f, 0.31f, 0.20f}, {0.0f, 0.78f, 1.0f, 1.0f}, {0.69f, 0.0f, 1.0f, 0.16f}};
-
-struct Layout {
-    float x = 0, y = 0, w = 0, h = 0;  // panel (pixels)
-    float scale = 1, pad = 4, lineH = 18, gap = 0;
-    int cols = 0, rows = 0;
-};
-inline float ScaleFor(unsigned H) {
-    const float s = 1.25f * (float)H / 1080.0f;  // 20 px glyphs at 1080p, 40 at 4K
-    return s < 1.0f ? 1.0f : s;
-}
-inline float PadFor(float s) { return 5.0f * s; }
-inline float LineFor(float s) { return (kGlyphH + 3) * s; }
-// rows that fit the zone at this size
-inline int Capacity(unsigned W, unsigned H, int pos) {
-    (void)W;
-    const Zone z = ZoneFor(pos);
-    const float s = ScaleFor(H), zh = (z.y1 - z.y0) * (float)H - 2 * PadFor(s);
-    int n = (int)(zh / LineFor(s));
-    return n < 1 ? 1 : n > kMaxRows ? kMaxRows : n;
-}
-// panel for `rows` rows of `cols` columns; shrinks the text when the zone is narrower than the text (never below 1x = 8x16 px,
-// then fewer columns)
-inline Layout Place(unsigned W, unsigned H, int pos, int rows, int cols) {
-    Layout L;
-    const Zone z = ZoneFor(pos);
-    cols = cols < kMinCols ? kMinCols : cols > kMaxCols ? kMaxCols : cols;
-    float s = ScaleFor(H);
-    const float zw = (z.x1 - z.x0) * (float)W;
-    const float need = cols * kGlyphW * s + 2 * PadFor(s);
-    if (need > zw) { s = s * zw / need; if (s < 1.0f) s = 1.0f; }
-    const int fit = (int)((zw - 2 * PadFor(s)) / (kGlyphW * s));  // still too wide at 1x: fewer columns (left texts clip)
-    if (cols > fit) cols = fit;
-    const int cap = Capacity(W, H, pos);
-    L.rows = rows < 0 ? 0 : rows > cap ? cap : rows;
-    L.cols = cols; L.scale = s; L.pad = PadFor(s); L.lineH = LineFor(s); L.gap = 2.0f * kGlyphW * s;
-    L.w = (float)cols * kGlyphW * s + 2 * L.pad;
-    L.h = (float)L.rows * L.lineH + 2 * L.pad;
-    if (pos == N3HUD_POS_RIGHT) L.x = z.x1 * (float)W - L.w;
-    else if (pos == N3HUD_POS_TOP) L.x = ((float)W - L.w) * 0.5f;
-    else L.x = z.x0 * (float)W;
-    L.y = z.y0 * (float)H;
-    return L;
-}
-
-// "1:23.4", "12:03.0", "1:02:03"
+inline float Unit(unsigned H) { return (float)H / 1080.0f; }
+inline int Px(float v, float u) { const float p = v * u; return (int)(p + (p >= 0 ? 0.5f : -0.5f)); }
+inline int FontPx(int px, float u) { const int p = Px((float)px, u); return p < 8 ? 8 : p; }
+inline int ShadowPx(float u) { const int p = Px((float)kShadowPx, u); return p < 1 ? 1 : p; }
 inline const char* Time(uint32_t ms, char* b, size_t n) {
     const uint32_t t = ms / 100, s = t / 10, m = s / 60, h = m / 60;
     if (h) snprintf(b, n, "%u:%02u:%02u", h, m % 60, s % 60);
     else snprintf(b, n, "%u:%02u.%u", m, s % 60, t % 10);
     return b;
 }
-inline void Put(Row& r, uint32_t lc, const char* l, uint32_t rc = cWhite, const char* rt = "") {
-    snprintf(r.l, sizeof r.l, "%s", l ? l : "");
-    snprintf(r.r, sizeof r.r, "%s", rt ? rt : "");
-    r.lc = lc; r.rc = rc;
+
+// a measured text: advance width, cell height, ascent (cell top -> baseline), in pixels
+struct Meas { int w = 0, h = 0, asc = 0; };
+// a placed text cell (screen pixels, top-left)
+struct Elem { int x = 0, y = 0, w = 0, h = 0; bool on = false; };
+inline bool Overlap(const Elem& a, const Elem& b) {
+    return a.on && b.on && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
-inline uint32_t SpeedColor(int pct) { return pct > 100 ? cRed : pct < 100 ? cCyan : cGray; }
-inline void SplitRow(Row& r, const N3RushHudSplit& s, int index) {
-    char l[64], t[20];
-    snprintf(l, sizeof l, "%2d. %.38s", index + 1, s.name);
-    if (s.state == N3HUD_SPLIT_CLEARED) Put(r, cWhite, l, cGreen, Time(s.ms, t, sizeof t));
-    else if (s.state == N3HUD_SPLIT_DIED) Put(r, cGray, l, cRed, "died");
-    else if (s.state == N3HUD_SPLIT_CURRENT) Put(r, cYellow, l, cYellow, "now");
-    else Put(r, cGray, l, cGray, "-");
-}
-inline int RunRows(const N3RushHud& h, Row* out, int cap) {
-    int n = 0;
-    char l[96], t[20], t2[20];
-    auto add = [&]() -> Row* { return n < cap ? &out[n++] : nullptr; };
-    if (Row* r = add()) { snprintf(l, sizeof l, "BOSS RUSH  %d/%d", h.cur + 1, h.total); Put(*r, cGold, l, cWhite, Time(h.runMs, t, sizeof t)); }
-    if (Row* r = add()) {
-        if (h.speedPct > 0 && h.speedEvent[0]) snprintf(t2, sizeof t2, "%d%% %.10s", h.speedPct, h.speedEvent);
-        else if (h.speedPct > 0 && h.speedPct != 100) snprintf(t2, sizeof t2, "speed %d%%", h.speedPct);
-        else t2[0] = 0;
-        Put(*r, strcmp(h.diff, "Default") ? cOrange : cGray, h.diff, SpeedColor(h.speedPct), t2);
+
+// ---- mid-run (V2) ----
+enum { kTag = 0, kName, kNum, kLabelE, kRunElems };
+struct RunText {
+    char tag[16] = "BOSS RUSH";
+    char name[96] = "";
+    char num[12] = "";
+    char label[8] = "";
+    bool ramp = false;     // the count in the Ethereal ramp (fight); else flat white (countdown)
+};
+// false = nothing to draw (not a run snapshot)
+inline bool BuildRunText(const N3RushHud& h, RunText& t) {
+    t = RunText{};
+    if (h.mode != N3HUD_RUN) return false;
+    const char* boss = h.boss[0] ? h.boss : "?";
+    if (h.nextSecs > 0) {           // between bosses: "Next: <boss>", the seconds, "sec"
+        snprintf(t.name, sizeof t.name, "Next: %s", boss);
+        snprintf(t.num, sizeof t.num, "%d", h.nextSecs > 99 ? 99 : h.nextSecs);
+        snprintf(t.label, sizeof t.label, "sec");
+        return true;
     }
-    if (Row* r = add()) {
-        if (h.phase == N3HUD_QUEUED) {
-            snprintf(l, sizeof l, "Next: %.36s", h.boss);
-            if (h.nextSecs > 0) { snprintf(t2, sizeof t2, "in %d", h.nextSecs); Put(*r, cYellow, l, cYellow, t2); }
-            else Put(*r, cYellow, l, h.nextSecs < 0 ? cGray : cYellow, h.nextSecs < 0 ? "waiting" : "now");
-        } else if (h.phase == N3HUD_STARTING) {
-            Put(*r, cWhite, h.boss, cGray, "starting");
-        } else {
-            Put(*r, cWhite, h.boss, cWhite, Time(h.bossMs, t, sizeof t));
-        }
+    if (h.phase == N3HUD_QUEUED) {  // the next boss is waiting on a gate / being requested: its name, no count
+        snprintf(t.name, sizeof t.name, "Next: %s", boss);
+        return true;
     }
-    if (h.phase == N3HUD_QUEUED && h.nextSecs < 0 && h.status[0]) if (Row* r = add()) Put(*r, cGray, h.status);
-    // the last few cleared splits before the current boss
-    int first = h.cur - kRunSplits;
-    if (first < 0) first = 0;
-    for (int i = first; i < h.cur && i < h.nSplits && i < N3RUSHHUD_MAX_SPLITS; ++i)
-        if (Row* r = add()) SplitRow(*r, h.split[i], i);
-    return n;
+    const int left = h.total - h.cleared;  // the current boss counts as left until it is beaten
+    snprintf(t.name, sizeof t.name, "%s", boss);
+    if (left > 0) { snprintf(t.num, sizeof t.num, "%d", left); snprintf(t.label, sizeof t.label, "left"); t.ramp = true; }
+    return true;
 }
-inline int SummaryRows(const N3RushHud& h, Row* out, int cap) {
-    int n = 0;
-    char l[96], t[20];
-    auto add = [&]() -> Row* { return n < cap ? &out[n++] : nullptr; };
-    if (Row* r = add()) {
-        snprintf(l, sizeof l, "BOSS RUSH  %.20s", h.outcomeText);
-        Put(*r, h.outcome == N3HUD_OUT_CLEARED ? cGreen : cOrange, l, cWhite, Time(h.runMs, t, sizeof t));
+struct RunLayout {
+    Elem e[kRunElems];
+    int bx = 0, by = 0, bw = 0, bh = 0;  // the bitmap (screen pixels) holding every piece and its shadow
+    int shadow = 1;
+    float u = 1;
+};
+// how wide the name may be: from the count's left gap to the middle of the screen
+inline int NameMaxW(unsigned W, unsigned H, int numW) {
+    const float u = Unit(H);
+    const int right = (int)W - Px(kRightGap, u) - numW - (numW ? Px(kNumGap, u) : 0);
+    const int w = right - (int)W / 2;
+    return w < 40 ? 40 : w;
+}
+// m[kTag..kLabelE]: the measured texts (w = 0: that piece is not shown)
+inline RunLayout PlaceRun(unsigned W, unsigned H, const Meas* m) {
+    RunLayout L;
+    const float u = L.u = Unit(H);
+    L.shadow = ShadowPx(u);
+    const int rx = (int)W - Px(kRightGap, u), top = Px(kTop, u), base = top + Px(kBaseDy, u);
+    int x = rx;
+    if (m[kNum].w > 0) {
+        Elem& n = L.e[kNum];
+        n = {rx - m[kNum].w, base - m[kNum].asc, m[kNum].w, m[kNum].h, true};
+        if (m[kLabelE].w > 0) L.e[kLabelE] = {n.x + (n.w - m[kLabelE].w) / 2, base + Px(kLabelDy, u), m[kLabelE].w, m[kLabelE].h, true};
+        x = n.x - Px(kNumGap, u);
     }
-    if (Row* r = add()) { snprintf(t, sizeof t, "%d/%d bosses", h.cleared, h.total); Put(*r, strcmp(h.diff, "Default") ? cOrange : cGray, h.diff, cWhite, t); }
-    const int splits = h.nSplits < 0 ? 0 : h.nSplits > N3RUSHHUD_MAX_SPLITS ? N3RUSHHUD_MAX_SPLITS : h.nSplits;
-    const int tail = h.status[0] ? 1 : 0;
-    int room = cap - n - tail;
-    if (room < 0) room = 0;
-    const int shown = splits <= room ? splits : room > 0 ? room - 1 : 0;  // one row for "+N more"
-    for (int i = 0; i < shown; ++i) SplitRow(out[n++], h.split[i], i);
-    if (shown < splits && n < cap) { snprintf(l, sizeof l, "  +%d more", splits - shown); Put(out[n++], cGray, l); }
-    if (tail && n < cap) Put(out[n++], cGray, h.status);
-    return n;
-}
-inline int BuildRows(const N3RushHud& h, Row* out, int cap) {
-    if (cap > kMaxRows) cap = kMaxRows;
-    if (h.mode == N3HUD_RUN) return RunRows(h, out, cap);
-    if (h.mode == N3HUD_SUMMARY) return SummaryRows(h, out, cap);
-    return 0;
-}
-// columns the rows need: left text, a two-column gap, the right text; long left texts are clipped at draw time (ClipLeft)
-inline int Cols(const Row* rows, int n) {
-    int c = 0;
-    for (int i = 0; i < n; ++i) {
-        const int rl = (int)strlen(rows[i].r), w = (int)strlen(rows[i].l) + (rl ? rl + 2 : 0);
-        if (w > c) c = w;
+    if (m[kName].w > 0) L.e[kName] = {x - m[kName].w, base - m[kName].asc, m[kName].w, m[kName].h, true};
+    if (m[kTag].w > 0) L.e[kTag] = {x - m[kTag].w, top + Px(kTagDy, u), m[kTag].w, m[kTag].h, true};
+    int x0 = (int)W, y0 = (int)H, x1 = 0, y1 = 0;
+    for (const Elem& e : L.e) {
+        if (!e.on) continue;
+        if (e.x < x0) x0 = e.x; if (e.y < y0) y0 = e.y;
+        if (e.x + e.w + L.shadow > x1) x1 = e.x + e.w + L.shadow; if (e.y + e.h + L.shadow > y1) y1 = e.y + e.h + L.shadow;
     }
-    return c;
+    if (x1 <= x0 || y1 <= y0) return L;
+    x0 -= 2; y0 -= 2; x1 += 2; y1 += 2;
+    if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > (int)W) x1 = (int)W; if (y1 > (int)H) y1 = (int)H;
+    L.bx = x0; L.by = y0; L.bw = x1 - x0; L.bh = y1 - y0;
+    return L;
 }
-// characters of the left text that fit beside the right text in `cols` columns
-inline int ClipLeft(const Row& r, int cols) {
-    const int rl = (int)strlen(r.r), room = cols - (rl ? rl + 2 : 0), ll = (int)strlen(r.l);
-    return ll < room ? ll : room < 0 ? 0 : room;
+
+// ---- end screen (Design B) ----
+enum { kETag = 0, kETitle, kEStats, kEndElems };
+enum { kSegPending = 0, kSegCleared = 1, kSegDied = 2 };
+struct EndText {
+    char tag[16] = "BOSS RUSH";
+    char title[32] = "";
+    char stats[128] = "";
+    int segs = 0;
+    int seg[kMaxSegs] = {};
+};
+// the stats line uses U+00B7 (middle dot), UTF-8
+inline bool BuildEndText(const N3RushHud& h, EndText& t) {
+    t = EndText{};
+    if (h.mode != N3HUD_SUMMARY) return false;
+    if (h.outcome == N3HUD_OUT_CLEARED) snprintf(t.title, sizeof t.title, "Cleared!");
+    else if (h.outcome == N3HUD_OUT_DIED) snprintf(t.title, sizeof t.title, "Defeated");
+    else snprintf(t.title, sizeof t.title, "%s", h.outcomeText[0] ? h.outcomeText : "Run ended");
+    int deaths = 0;
+    const int n = h.nSplits < 0 ? 0 : h.nSplits > N3RUSHHUD_MAX_SPLITS ? N3RUSHHUD_MAX_SPLITS : h.nSplits;
+    for (int i = 0; i < n; ++i) deaths += h.split[i].state == N3HUD_SPLIT_DIED;
+    char tm[24], d[24];
+    Time(h.runMs, tm, sizeof tm);
+    if (!deaths) snprintf(d, sizeof d, "no deaths");
+    else snprintf(d, sizeof d, "%d death%s", deaths, deaths == 1 ? "" : "s");
+    snprintf(t.stats, sizeof t.stats, "%d/%d bosses   \xC2\xB7   %s   \xC2\xB7   %s", h.cleared, h.total, tm, d);
+    t.segs = h.total < 0 ? 0 : h.total > kMaxSegs ? kMaxSegs : h.total;
+    for (int i = 0; i < t.segs; ++i)
+        t.seg[i] = i < n && h.split[i].state == N3HUD_SPLIT_CLEARED ? kSegCleared : i < n && h.split[i].state == N3HUD_SPLIT_DIED ? kSegDied : kSegPending;
+    return true;
 }
-inline bool Overlaps(const Layout& L, unsigned W, unsigned H, const Zone& z) {
-    const float ax0 = z.x0 * W, ay0 = z.y0 * H, ax1 = z.x1 * W, ay1 = z.y1 * H;
-    return L.x < ax1 && L.x + L.w > ax0 && L.y < ay1 && L.y + L.h > ay0;
+// the title's font size: kEndTitlePx scaled, smaller when the measured title (at `px`) is wider than 90 % of the screen
+inline int FitPx(int px, int measuredW, unsigned W) {
+    const int maxW = (int)(W * 0.9f);
+    if (measuredW <= maxW || measuredW <= 0) return px;
+    const int p = (int)((long long)px * maxW / measuredW);
+    return p < 8 ? 8 : p;
+}
+struct EndLayout {
+    Elem e[kEndElems];
+    int bandY0 = 0, bandY1 = 0;                  // the dark band (screen rows)
+    int barX = 0, barY = 0, barW = 0, barH = 0;  // the segmented bar
+    int bx = 0, by = 0, bw = 0, bh = 0;          // the bitmap: the band's rows, the width capped at kLayerMaxSide around the centre
+    int cx = 0, stroke = 1, blur = 1, shadow = 1;
+    float u = 1;
+};
+inline EndLayout PlaceEnd(unsigned W, unsigned H, const Meas* m) {
+    EndLayout L;
+    const float u = L.u = Unit(H);
+    L.shadow = ShadowPx(u);
+    L.stroke = Px((float)kTitleStroke, u); if (L.stroke < 1) L.stroke = 1;
+    L.blur = Px((float)kTitleBlur, u); if (L.blur < 1) L.blur = 1;
+    const int cx = L.cx = (int)W / 2, cy = Px(kEndCy, u);
+    if (m[kETag].w > 0) L.e[kETag] = {cx - m[kETag].w / 2, cy + Px(kEndTagDy, u), m[kETag].w, m[kETag].h, true};
+    if (m[kETitle].w > 0) L.e[kETitle] = {cx - m[kETitle].w / 2, cy + Px(kEndTitleBaseDy, u) - m[kETitle].asc, m[kETitle].w, m[kETitle].h, true};
+    if (m[kEStats].w > 0) L.e[kEStats] = {cx - m[kEStats].w / 2, cy + Px(kEndStatsDy, u), m[kEStats].w, m[kEStats].h, true};
+    L.barW = Px(kEndBarW, u); L.barH = Px(kEndBarH, u); if (L.barH < 2) L.barH = 2;
+    L.barX = cx - L.barW / 2; L.barY = cy + Px(kEndBarDy, u);
+    L.bandY0 = cy - Px(kBandUp, u); L.bandY1 = cy + Px(kBandDown, u);
+    int y0 = L.bandY0, y1 = L.bandY1;
+    for (const Elem& e : L.e) if (e.on) { if (e.y - L.blur < y0) y0 = e.y - L.blur; if (e.y + e.h + L.blur > y1) y1 = e.y + e.h + L.blur; }
+    if (L.barY + L.barH + 2 > y1) y1 = L.barY + L.barH + 2;
+    if (y0 < 0) y0 = 0; if (y1 > (int)H) y1 = (int)H;
+    const int bw = (int)W < kLayerMaxSide ? (int)W : kLayerMaxSide;
+    L.bx = cx - bw / 2; if (L.bx < 0) L.bx = 0;
+    L.bw = bw; L.by = y0; L.bh = y1 - y0 > kLayerMaxSide ? kLayerMaxSide : y1 - y0;
+    return L;
+}
+// the band's opacity at screen column x: 0 at the edges, 150 / 255 at the centre (mock_sm.py B_end: two horizontal ramps)
+inline unsigned BandAlpha(int x, unsigned W) {
+    const float h = (float)W / 2.0f;
+    if (h <= 0) return 0;
+    const float t = x < (int)W / 2 ? (float)x / h : (float)((int)W - x) / h;
+    const float a = 150.0f * (t < 0 ? 0 : t > 1 ? 1 : t);
+    return (unsigned)(a + 0.5f);
+}
+// what changed since the last render (the drawing re-renders only then): mode, texts, sizes, the bar
+inline uint64_t Key(const N3RushHud& h, unsigned W, unsigned H) {
+    uint64_t k = 1469598103934665603ull;
+    auto mix = [&](const void* p, size_t n) { const uint8_t* b = (const uint8_t*)p; for (size_t i = 0; i < n; ++i) { k ^= b[i]; k *= 1099511628211ull; } };
+    if (h.mode == N3HUD_RUN) {
+        RunText t; BuildRunText(h, t);
+        mix(t.tag, sizeof t.tag); mix(t.name, sizeof t.name); mix(t.num, sizeof t.num); mix(t.label, sizeof t.label); const uint8_t r = t.ramp; mix(&r, 1);
+    } else if (h.mode == N3HUD_SUMMARY) {
+        EndText t; BuildEndText(h, t);
+        mix(t.tag, sizeof t.tag); mix(t.title, sizeof t.title); mix(t.stats, sizeof t.stats); mix(&t.segs, sizeof t.segs); mix(t.seg, sizeof t.seg);
+    }
+    mix(&h.mode, sizeof h.mode); mix(&W, sizeof W); mix(&H, sizeof H);
+    return k;
 }
 
 }  // namespace rushhud

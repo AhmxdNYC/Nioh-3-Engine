@@ -47,7 +47,6 @@ bool RushItems(ItemAdd& add) {
             add(kItRushEnd);
             add(kItRushArenaBoss);
             add(kItRushHud);
-            add(kItRushHudPos);
             add(kItRushDiff);
             add(kItRushModsOpen);
             AddBossFightItems(add);  // Rush modifiers (the Boss Matches rows): change between bosses, the next boss loads with them
@@ -57,7 +56,6 @@ bool RushItems(ItemAdd& add) {
             add(kItRushPreset);
             add(kItRushArenaBoss);
             add(kItRushHud);
-            add(kItRushHudPos);
             add(kItRushEdit);
             add(kItRushDiff);
             add(kItRushModsOpen);

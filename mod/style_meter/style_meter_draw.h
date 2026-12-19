@@ -1,4 +1,5 @@
 #include "../common/gdi_dib.h"
+#include "../shared/style_text.h"  // the meter's text look (pixel over, mask composite, pop-up font + shadow, rarity ramps), shared
 // #127085 style meter drawing, split out of style_meter_game.h so tests/style_meter_demo.c renders the real frames offline.
 // Needs before it: windows.h, style_meter.h, style_meter_fx.h, style_atlas_gen.h, wincodec.h (COBJMACROS), g_sm_png / g_sm_png_end,
 // int g_cfg_sm_scale, Log(fmt, ...).
@@ -51,12 +52,7 @@ static uint32_t SmHsv(float h, float sat, float v) {  // h 0..1 -> 0xRRGGBB
 static uint32_t SmRankRgbAt(int rank, float t) {
     if (t < 0.f) t = 0.f; if (t > 1.f) t = 1.f;
     if (!g_sm_rank_classic_on && (rank == 5 || rank == 6)) {  // SS Divine: pale mint -> green -> deep green; SSS Ethereal: deep red -> orange -> gold
-        static const uint32_t k[2][3] = {{0x9CF5A8u, 0x5FD86Au, 0x2E9E48u}, {0xE0303Au, 0xFF6A3Du, 0xFFB347u}};
-        const uint32_t* c = k[rank - 5]; const int i = t < 0.5f ? 0 : 1; const float u = t < 0.5f ? t * 2.f : (t - 0.5f) * 2.f;
-        const uint32_t a = c[i], b = c[i + 1];
-        const unsigned r = (unsigned)(((a >> 16) & 255) + (((float)((b >> 16) & 255)) - ((a >> 16) & 255)) * u), g = (unsigned)(((a >> 8) & 255) + (((float)((b >> 8) & 255)) - ((a >> 8) & 255)) * u),
-                       bl = (unsigned)((a & 255) + (((float)(b & 255)) - (a & 255)) * u);
-        return (r << 16) | (g << 8) | bl;
+        return SmRamp3(rank == 5 ? sm_ramp_divine : sm_ramp_ethereal, t);  // style_text.h
     }
     if (rank == 6) return SmHsv(0.95f - 0.80f * t, 0.62f, 1.f);  // SSS: magenta -> red -> gold -> green -> cyan -> blue
     if (rank == 5) {  // SS pearl: soft pink -> white -> soft cyan
@@ -236,27 +232,7 @@ static SmCanvas SmCanvasGeom(int H, int pops) {
     c.w = c.g.w + 2 * c.mx; c.h = c.g.h + c.my + c.popH + c.comboH + c.my / 2;
     return c;
 }
-// premultiplied 'over' of one pixel
-static inline void SmPxOver(uint32_t* d, unsigned r, unsigned g, unsigned b, unsigned a) {
-    if (!a) return; const uint32_t dv = *d; const unsigned inv = 255 - a;
-    const unsigned rr = r * a / 255 + ((dv >> 16) & 0xFF) * inv / 255, gg = g * a / 255 + ((dv >> 8) & 0xFF) * inv / 255,
-                   bb = b * a / 255 + (dv & 0xFF) * inv / 255, al = a + (dv >> 24) * inv / 255;
-    *d = (al > 255 ? 255u : al) << 24 | (rr > 255 ? 255u : rr) << 16 | (gg > 255 ? 255u : gg) << 8 | (bb > 255 ? 255u : bb);
-}
-// premultiplied 'over' of one text coverage mask (tpx R channel, white-on-black GDI text) at (ox, oy), colour col, opacity a
-static void SmMaskOver(uint32_t* px, int W, int H, const uint32_t* tpx, int TW, int TH, int ox, int oy, uint32_t col, float a) {
-    if (a <= 0.f) return;
-    const unsigned cr = (col >> 16) & 0xFF, cg = (col >> 8) & 0xFF, cb = col & 0xFF;
-    for (int y = 0; y < TH; ++y) {
-        const int yy = oy + y; if (yy < 0 || yy >= H) continue;
-        for (int x = 0; x < TW; ++x) {
-            const unsigned cov = tpx[y * TW + x] & 0xFF; if (!cov) continue;
-            const int xx = ox + x; if (xx < 0 || xx >= W) continue;
-            const unsigned sa = (unsigned)(cov * a + 0.5f); if (!sa) continue;
-            SmPxOver(&px[yy * W + xx], cr, cg, cb, sa);
-        }
-    }
-}
+// SmPxOver / SmMaskOver: style_text.h (shared with Nioh3EngineFix's Boss Rush HUD)
 static void SmBlitA(HDC dst, int x, int y, const int* r, int srcW, float k, int alpha) {
     const int dw = (int)(srcW * k + 0.5f), dh = (int)(r[3] * k + 0.5f);
     if (dw <= 0 || dh <= 0 || srcW <= 0 || alpha <= 0) return;
@@ -743,7 +719,7 @@ static inline __attribute__((always_inline)) void SmComposePops(HDC mem, uint32_
     const int TW = w, TH = (int)(c->pp * 1.25f);
     uint32_t* tpx = 0; HDC tdc = CreateCompatibleDC(mem);
     HBITMAP tb = tdc ? N3Dib32(tdc, TW, TH, (void**)&tpx) : 0;
-    HFONT fn = CreateFontW(-c->pp, 0, 0, 0, FW_HEAVY, TRUE, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Georgia");
+    HFONT fn = SmPopFont(c->pp);  // style_text.h
     if (tb && tpx && fn) {
         HGDIOBJ ob = SelectObject(tdc, tb), of = SelectObject(tdc, fn);
         SetBkMode(tdc, TRANSPARENT); SetTextColor(tdc, RGB(255, 255, 255));
@@ -762,8 +738,7 @@ static inline __attribute__((always_inline)) void SmComposePops(HDC mem, uint32_
                 const char* str = part ? tb2 : t; if (!str[0]) continue;
                 memset(tpx, 0, (size_t)TW * TH * 4);
                 RECT r = {x0 + (part ? (int)s1.cx : 0), 0, TW, TH}; DrawTextA(tdc, str, -1, &r, DT_LEFT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX); GdiFlush();
-                SmMaskOver(px, w, h, tpx, TW, TH, ox + 2, oy + 2, 0x000000, a * 0.75f);   // shadow
-                SmMaskOver(px, w, h, tpx, TW, TH, ox, oy, part ? 0xE6EAF0u : pp->pts < 0.f ? 0xFF5A4Au : 0xFFD27Au, a);  // value warm gold (a loss red), bonus white-silver (#127191)
+                SmPopOver(px, w, h, tpx, TW, TH, ox, oy, SM_POP_SHADOW_PX, part ? SM_POP_SILVER : pp->pts < 0.f ? SM_POP_LOSS : SM_POP_GOLD, 0, a);  // shadow + value warm gold (a loss red), bonus white-silver (#127191)
             }
             ++line;
         }

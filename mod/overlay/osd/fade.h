@@ -240,9 +240,9 @@ void BuildOverlay(UINT W, UINT H, int64_t now) {
     // top-left, below that; right: the top-right corner. Stays visible while the mod menu is open (#38920).
     if (inputhist::g_on && !ovHide) PlaceInputHist(W, H, k1080, margin, offX, offY, sc);
     g_nPad = g_n;
-    // Boss Rush HUD (osd/rushhud.h): its own group and text scale; hidden while a game menu or the mod menu is open
-    g_rushScale = !ovHide && !menu::IsOpen() ? RushHudDraw(W, H) : 0.0f;
-    if (g_rushScale <= 0) g_n = g_nPad;
+    // Boss Rush HUD (osd/rushhud.h): an external layer drawn by its publisher's thread; this frame gives it the back buffer size and
+    // hides it while a game menu or the mod menu is open. Its old text-panel quad group stays empty.
+    RushHudFrame(W, H, ovHide || menu::IsOpen());
     g_nRush = g_n;
     g_cap = kMaxInst;  // the menu may use the reserve
     g_menuScale = menu::Draw(W, H);  // mod menu / pause hint / hold indicator (menu.cpp), drawn at its own scale

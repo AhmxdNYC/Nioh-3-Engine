@@ -32,6 +32,8 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <vector>
+#include <cwchar>
 
 #include <intrin.h>
 #pragma intrinsic(_ReturnAddress)
@@ -63,7 +65,9 @@
 #include "padviz.h"
 #include "../perf/fwarp.h"
 #include "inputhist_draw.h"
-#include "rushhud_calc.h"  // Boss Rush HUD rows + layout (osd/rushhud.h draws it)
+#include "rushhud_calc.h"  // Boss Rush HUD texts + places (osd/rushhud.h draws them)
+#include "../shared/style_text.h"  // the Style Meter's text look, shared (Boss Rush HUD)
+#pragma comment(lib, "gdi32.lib")  // the Boss Rush HUD draws its text with GDI (osd/rushhud.h)
 #include "osd_shaders.h"
 #include "padviz_atlas_data.h"
 #include "padviz_png.h"
@@ -370,47 +374,9 @@ extern "C" __declspec(dllexport) int Nioh3EngineFix_FadeAlpha(void) {
 //                                 textures work); 0 = use your own window instead.
 extern "C" __declspec(dllexport) int Nioh3EngineFix_LayerSet(int id, int x, int y, int w, int h, int refW, int refH, const void* px,
                                                              int stride, float alpha) {
-    using namespace osd;
-    if (id < 0 || id >= kLayers || w <= 0 || h <= 0 || w > kLayerMax || h > kLayerMax || refW <= 0 || refH <= 0) return 0;
-    if (px && stride < w * 4) return 0;
-    AcquireSRWLockExclusive(&g_layerLock);
-    ExtLayer& L = g_layer[id];
-    int ok = 1;
-    if (px) {
-        const int need = w * h * 4;
-        if (need > L.cap) {
-            uint8_t* n = (uint8_t*)realloc(L.px, (size_t)need);
-            if (n) { L.px = n; L.cap = need; }
-            else ok = 0;
-        }
-        if (ok) {
-            for (int r = 0; r < h; ++r) memcpy(L.px + (size_t)r * w * 4, (const uint8_t*)px + (size_t)r * stride, (size_t)w * 4);
-            L.w = w;
-            L.h = h;
-            ++L.gen;
-        }
-    } else if (!L.px || L.w != w || L.h != h) {
-        ok = 0;  // no image of that size yet
-    }
-    if (ok) {
-        L.x = x;
-        L.y = y;
-        L.refW = refW;
-        L.refH = refH;
-        L.alpha = alpha < 0 ? 0.0f : alpha > 1 ? 1.0f : alpha;
-        L.stampMs = GetTickCount64();
-        L.on = true;
-    }
-    ReleaseSRWLockExclusive(&g_layerLock);
-    return ok;
+    return osd::LayerSetImpl(id, x, y, w, h, refW, refH, px, stride, alpha);
 }
-extern "C" __declspec(dllexport) void Nioh3EngineFix_LayerHide(int id) {
-    using namespace osd;
-    if (id < 0 || id >= kLayers) return;
-    AcquireSRWLockExclusive(&g_layerLock);
-    g_layer[id].on = false;
-    ReleaseSRWLockExclusive(&g_layerLock);
-}
+extern "C" __declspec(dllexport) void Nioh3EngineFix_LayerHide(int id) { osd::LayerHideImpl(id); }
 extern "C" __declspec(dllexport) int Nioh3EngineFix_LayerLive(void) {
     using namespace osd;
     if (g_layerFail || g_disabled || !g_ctx.ok || !g_ctx.sc) return 0;
