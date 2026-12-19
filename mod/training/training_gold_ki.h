@@ -101,6 +101,9 @@ static int KiFillTint(uint8_t* q, uint8_t r, uint8_t g, uint8_t b) {
 // Boss Rush speed-event colour (rush_kicolor_calc.h): RushKiTick (game thread, rush_speed_game.h) stores the decision + its time; the
 // render thread paints it only while it is fresh and the Ki-break gold is not on.
 static volatile LONG g_rk_vis, g_rk_at;
+// test11 paint log: per walk, how many boss Ki fill quads took the rush colour; every 5 s while a colour is wanted one RUSHKI paint line
+// (walks, painted walks, the longest gap between two painted walks): a gap of several frames is a frame left stock (visible flicker).
+static volatile LONG g_rk_walkQuads, g_rk_walksN, g_rk_paintedN, g_rk_gapMax; static volatile DWORD g_rk_lastPaint, g_rk_logAt;
 static inline int RushKiPaintVis(void) { return N3RkPaint((int)g_rk_vis, (uint32_t)g_rk_at, GetTickCount(), g_nf_gold || g_nf_goldw > 0.0f); }
 static inline __attribute__((always_inline)) void GqDump(uint8_t* q) {  // test aid 'nofindump [n]': log the next n boss-bar-sized quads (geometry, u range of the top edge, v strip, colour, matcher verdict)
     const float* f = (const float*)q; float w = f[11] - f[0], hh = f[1] - f[23]; if (hh < 0) hh = -hh;
@@ -126,7 +129,7 @@ static inline __attribute__((always_inline)) int GqGold(uint8_t* q) {
             return 1; }
     } else {  // Boss Rush speed event: the Ki fill in the event's colour (stock = nothing painted, the native bar this frame)
         const int vis = RushKiPaintVis();
-        if (vis) { const N3RkRgb c = N3RkColor(vis, GetTickCount()); if (KiFillTint(q, c.r, c.g, c.b)) return 1; }
+        if (vis) { const N3RkRgb c = N3RkColor(vis, GetTickCount()); if (KiFillTint(q, c.r, c.g, c.b)) { InterlockedIncrement(&g_rk_walkQuads); return 1; } }
     }
     return 0;
 }
@@ -204,6 +207,17 @@ static __attribute__((noinline)) void __cdecl GoldWalk(uint8_t* obj, uint8_t* ba
         }
         InterlockedIncrement(&g_gk_walks);
     } __except (EXCEPTION_EXECUTE_HANDLER) { static int once; if (!once++) Log("GOLDKI: quad walk faulted %08lX", GetExceptionCode()); }
+    if (rk) {  // test11 paint log (see g_rk_walkQuads)
+        const DWORD now = GetTickCount(); const LONG nq = InterlockedExchange(&g_rk_walkQuads, 0);
+        InterlockedIncrement(&g_rk_walksN);
+        if (nq) { InterlockedIncrement(&g_rk_paintedN); if (g_rk_lastPaint) { const LONG gap = (LONG)(now - g_rk_lastPaint); if (gap > g_rk_gapMax) g_rk_gapMax = gap; } g_rk_lastPaint = now; }
+        if (!g_rk_logAt) g_rk_logAt = now;
+        if (now - g_rk_logAt >= 5000) {
+            static LONG n; if (InterlockedIncrement(&n) <= 200)
+                Log("RUSHKI paint (%s): %ld walks, %ld painted the Ki fill, longest gap between painted walks %ld ms", N3RkName(rk), g_rk_walksN, g_rk_paintedN, g_rk_gapMax);
+            g_rk_logAt = now; g_rk_walksN = 0; g_rk_paintedN = 0; g_rk_gapMax = 0;
+        }
+    } else g_rk_lastPaint = 0;
 }
 static int HookGoldQuad(void) {  // 1 = the UiQuadBuild vertex tint is hooked
     uint8_t* site = (uint8_t*)(B + Grva(0x1CD7CD));  // mov rax, [rip+X] (g_UiSettings 4BD0AC0); cmp byte [rax+368h], r12b
