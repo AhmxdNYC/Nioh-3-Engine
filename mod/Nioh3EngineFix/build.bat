@@ -439,6 +439,8 @@ rem ASSETS signatures: unique on 3.00.02 and 3.00.01, decode to the hand-found f
 where py >nul 2>nul && py -I tests\test_assetlog_patterns.py || exit /b 1
 rem Inflate on 3.00.02 / 3.00.01 (#load-opt): masked wrapper bodies unique, displacement-only wildcards, call sites (skips without the dumps)
 where py >nul 2>nul && py -I tests\test_zinflate_patterns.py || exit /b 1
+rem #anybuild: every SitesOk-gated feature: its fixed addresses (rvas.json used_in) unique on 3.00.02 + 3.00.01, wildcards displacement-only (skips without the dumps)
+where py >nul 2>nul && py -I tests\test_anybuild_sites.py || exit /b 1
 rem #192866 freeze heartbeat (heartbeat.cpp; [Debug] Heartbeat = 1): ring/format test + [Debug] Dred 0 -> 1 migration (no game)
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\heartbeat.obj src\heartbeat.cpp || exit /b 1
 if not exist build\hbt mkdir build\hbt

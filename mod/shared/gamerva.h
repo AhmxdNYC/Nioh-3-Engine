@@ -5,6 +5,7 @@
 // Header-only state so the tests (which never call gamerva::Init) see the identity mapping.
 #pragma once
 #include <cstdint>
+#include <cstdio>
 
 namespace gamerva {
 inline bool g_known = true;                             // set by gamerva::Init (dllmain) from the PE header
@@ -17,6 +18,39 @@ inline uint32_t Grva(uint32_t rva) { return g_known || !g_resolve ? rva : g_reso
 // and the v2.02 distance apart - an address that depends on a byte-checked one is never trusted from a second, independent
 // lookup that was not compared with it. Always true on v2.02.
 inline bool GrvaRel(uint32_t a, uint32_t b) { return Grva(a) && Grva(b) && Grva(a) - Grva(b) == a - b; }
+// #anybuild: number of the fixed addresses that source file `file` uses (rvas.json used_in, by file name) that are NOT found on
+// this build; *first = the first missing v2.02 RVA. Set by Init (gamerva_impl.h); null in the tests and in mods without the
+// per-file table (then 0: nothing known to be missing).
+inline int (*g_sitesMissing)(const char* file, uint32_t* first) = nullptr;
+// #anybuild: the gate of a feature written against the DLC2 game layout (field offsets of 3.00.01 / 3.00.02). Replaces the
+// old "known build only" refusal: true on the known build and on ANY other exe with the DLC2 layout (TimeDateStamp at or
+// after 3.00.01) when every fixed address the feature's source files use was found by byte pattern. The feature's own
+// byte checks still run before it patches anything. files: null-terminated list of source file names.
+inline bool SitesOk(bool knownBuild, const char* const* files, uint32_t* missing = nullptr, int* nMissing = nullptr) {
+    uint32_t first = 0;
+    int n = 0;
+    for (const char* const* f = files; f && *f; ++f) {
+        uint32_t r = 0;
+        const int m = g_sitesMissing ? g_sitesMissing(*f, &r) : 0;
+        if (m && !first) first = r;
+        n += m;
+    }
+    if (missing) *missing = first;
+    if (nMissing) *nMissing = n;
+    return (knownBuild || IsDlc2()) && n == 0;
+}
+inline bool SitesOk(bool knownBuild, const char* file, uint32_t* missing = nullptr, int* nMissing = nullptr) {
+    const char* const files[] = {file, nullptr};
+    return SitesOk(knownBuild, files, missing, nMissing);
+}
+// One reason line for a SitesOk refusal (per-thread buffer): what the log and the report say.
+inline const char* SitesWhy(bool knownBuild, uint32_t missing, int nMissing) {
+    static thread_local char buf[160];
+    if (!knownBuild && !IsDlc2()) return "game exe older than 3.00.01 (DLC2): this feature reads the DLC2 game layout";
+    if (!nMissing) return "ok";
+    snprintf(buf, sizeof buf, "%d game address(es) not found by byte pattern on this build (first: v2.02 RVA %X)", nMissing, (unsigned)missing);
+    return buf;
+}
 #ifdef _WIN32
 // dllmain: Init right after reading the PE header; Verify once .text is decrypted (logs "game RVAs: ..." and, on an
 // unknown build, resolves every entry so later lookups are a table read).

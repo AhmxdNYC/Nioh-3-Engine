@@ -136,11 +136,15 @@ bool Start(const StartInfo& info) {
     g_log = info.log;
     g_base = info.base;
     if (!g_log || !g_base) return false;
-    if (!info.knownBuild) {
-        g_log("LO: refused (unknown build; addresses are v2.02)");
+    // #anybuild: any DLC2-layout exe whose LO addresses are all found by byte pattern (the RWb cave below byte-checks its site)
+    uint32_t miss = 0;
+    int nMiss = 0;
+    if (!gamerva::SitesOk(info.knownBuild, "loadonly.cpp", &miss, &nMiss)) {
+        g_log("LO: not started on this game build - %s", gamerva::SitesWhy(info.knownBuild, miss, nMiss));
         PSkip_UnknownBuild("EngineFix", "LoadOnlyCpuFixes", "LoadOnlyCpuFixes");  // #169438
         return false;
     }
+    if (!info.knownBuild) g_log("LO: other game build - game addresses found by pattern");
     g_words[0] = info.gf;
     g_words[1] = info.w6;
     const int r = InstallRwb(info.rwbUser);

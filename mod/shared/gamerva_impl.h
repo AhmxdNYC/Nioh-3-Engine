@@ -274,6 +274,25 @@ int ResolveAllBatch() {
 
 }  // namespace
 
+#ifdef GAMERVA_HAS_USES
+// #anybuild: gamerva::SitesOk - how many of `file`'s fixed addresses (rvas.json used_in) this build does not have. Resolves on
+// demand, so call it once the code is decrypted (the module Start functions run after Verify).
+int SitesMissing(const char* file, uint32_t* first) {
+    int n = 0;
+    for (int i = 0; i < rvas::kUseCount; ++i) {
+        if (strcmp(rvas::kUses[i].file, file) != 0) continue;
+        const uint32_t r = rvas::kUses[i].rva;
+        const int d = Index(r);
+        const bool none = d < 0 || rvas::kDefs[d].kind == rvas::kNone;
+        if (g_known ? none : Resolve(r) == 0) {
+            if (!n && first) *first = r;
+            ++n;
+        }
+    }
+    return n;
+}
+#endif
+
 void Init(uintptr_t base, bool known, void (*log)(const char*, ...)) {
     g_base = base;
     g_log = log;
@@ -286,6 +305,9 @@ void Init(uintptr_t base, bool known, void (*log)(const char*, ...)) {
     g_known = known && stamp == rvas::kBuildTimestamp;
     g_playerSlot0Off = g_isDlc2 ? 0x1360u : (0xCDu * 0x18u);
     g_resolve = &Resolve;
+#ifdef GAMERVA_HAS_USES
+    g_sitesMissing = &SitesMissing;
+#endif
     (void)g_lo;
 }
 
