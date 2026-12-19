@@ -186,6 +186,20 @@ int main(void) {
                     if (c > 100) CHECK(eff / want > 0.995 && eff / want < 1.005);  /* effective HP = base x tier within 0.5 % */
                 }
     }
+    {   /* test14 base-game HP from the level curve (N3RushBaseFromCurve, N3RushCurveMatches) */
+        CHECK(N3RushBaseFromCurve(39165, 345, 1000) == 13512 && N3RushCurveMatches(13512, 13515));
+        CHECK(N3RushBaseFromCurve(45692, 11318, 1000) == 0);   /* test13 Yoritomo: a higher own level never raises HP */
+        CHECK(N3RushBaseFromCurve(45692, 50, 1000) == 0);      /* below 0.1x: rejected */
+        CHECK(N3RushBaseFromCurve(45692, 101, 1000) == 4615 && N3RushBaseFromCurve(45692, 100, 1000) == 0 && N3RushBaseFromCurve(45692, 1000, 1000) == 45692);
+        CHECK(N3RushBaseFromCurve(0, 1, 2) == 0 && N3RushBaseFromCurve(5, 0, 2) == 0 && N3RushBaseFromCurve(5, 1, 0) == 0);
+        CHECK(!N3RushCurveMatches(15000, 13515) && N3RushCurveMatches(14800, 13515) && !N3RushCurveMatches(0, 13515) && !N3RushCurveMatches(13515, 0));
+        for (uint64_t sp = 1000; sp < 200000; sp += 7717)
+            for (uint64_t ch = 1; ch <= 2000; ch += 37) {
+                const uint64_t b = N3RushBaseFromCurve(sp, ch, 1000);
+                CHECK(b == 0 || (b <= sp && b * 10 >= sp));
+                if (b) CHECK(N3RushArenaCompPct(sp, b, 100) >= 100 && N3RushArenaCompPct(sp, b, 100) <= 1000);
+            }
+    }
     printf("rush_speed_test: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }
