@@ -124,11 +124,23 @@ int StHostPSkipOff(const char* mod, const char* feature, const char* iniName) {
     return g_hostStore.pskipOff(mod, feature, iniName);
 }
 
+static volatile long g_hostBound = 0;  // EngineFix bound its host (it runs the boot IO gate in 2.0.28)
+
+// One clear line when EngineFix never binds: in 2.0.28 the boot IO gate still lives in EngineFix (followups-229), so
+// without it Streaming's load patches stay off. Its settings rows and the "streaming" service still work.
+static DWORD WINAPI NoHostCheck(LPVOID) {
+    Sleep(60000);
+    if (!g_hostBound)
+        StLog("EngineFix is not loaded: Streaming's load patches need it in this version and stay off (settings kept)");
+    return 0;
+}
+
 static void BindHost(const StHost* h) {
     if (!h || h->version != N3_ST_HOST_VERSION || !h->protect || !h->pskipOff) return;
     // Copy. The caller's StHost can be a local. Hooks run after BindHost returns.
     g_hostStore = *h;
     g_stHost = g_hostStore;
+    InterlockedExchange(&g_hostBound, 1);
     gamerva::BindHosted(h->grvaKnown != 0, h->grvaResolve, reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)));
 }
 
@@ -250,6 +262,7 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     if (NIOH3_CORE_HAS_V4(api) && api->svc_publish &&
         !api->svc_publish(N3_STREAMING_SVC, N3_STREAMING_SVC_VERSION, &g_statsSvc, (uint32_t)sizeof g_statsSvc, "Streaming"))
         StLog("could not publish the streaming service");
+    if (HANDLE t = CreateThread(nullptr, 0, NoHostCheck, nullptr, 0, nullptr)) CloseHandle(t);
     return 7;
 }
 
