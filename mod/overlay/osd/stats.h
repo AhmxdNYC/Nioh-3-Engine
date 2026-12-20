@@ -75,7 +75,10 @@ void NotePresentThread(int64_t now) {
     const DWORD tid = GetCurrentThreadId();
     if (tid == g_fsrTid) g_lastFsrPresent = now;
     if (t_named) {
-        if (!t_isFsr) g_gamePresentTid = tid;
+        if (!t_isFsr) {
+            g_gamePresentTid = tid;
+            presite::NoteTid(tid);
+        }
         InterlockedIncrement64(t_isFsr ? &g_nFsr : &g_nGame);
         return;
     }
@@ -90,6 +93,7 @@ void NotePresentThread(int64_t now) {
     const presenter_role::Role role = PresentThreadRoleSafe();
     t_foreign = !t_isFsr && role == presenter_role::Foreign;
     if (!t_isFsr) g_gamePresentTid = tid;
+    if (!t_isFsr) presite::NoteTid(tid);  // 2.0.28: the Present tool hands it to FramePacing (RTP / TSTATE)
     InterlockedIncrement64(t_isFsr ? &g_nFsr : &g_nGame);
     OLOG("Present called from thread %lu \"%s\"%s", tid, name.c_str(),
          t_foreign ? " - no game code on its stack (frame-generation presenter): the overlay will not draw on the game queue from it"

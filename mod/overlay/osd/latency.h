@@ -488,11 +488,11 @@ HRESULT STDMETHODCALLTYPE HkProxyPresent(IDXGISwapChain* sc, UINT sync, UINT fla
     return hr;
 }
 
-// 1.7.44 pmode (present mode log + [Latency] VrrPresent): outermost call only, never DXGI_PRESENT_TEST. Thread role from
+// 1.7.44 present filters (2.0.28: FramePacing's present mode log + [Latency] VrrPresent, through the Present tool): outermost call only, never DXGI_PRESENT_TEST. Thread role from
 // NotePresentThread (1 = FidelityFX presenter, 0 = other, -1 = not looked at yet).
 bool PresentArgs(IDXGISwapChain* sc, UINT& sync, UINT& flags, const void* caller) {
     if (t_depth != 1 || (flags & DXGI_PRESENT_TEST)) return false;
-    return pmode::Filter(sc, sync, flags, caller, t_named ? t_isFsr : -1);
+    return presite::Filter(sc, sync, flags, caller, t_named ? t_isFsr : -1);
 }
 
 HRESULT STDMETHODCALLTYPE HkPresent(IDXGISwapChain* sc, UINT sync, UINT flags) {
@@ -526,7 +526,7 @@ HRESULT STDMETHODCALLTYPE HkPresent(IDXGISwapChain* sc, UINT sync, UINT flags) {
             if (stage == dxgidiag::Returned) dxgidiag::Result(diag, result, sc);
             else dxgidiag::Mark(diag, stage, si, pf);
         },
-        [&](int32_t result) { pmode::Refused(sc, result); });
+        [&](int32_t result) { presite::Refused(sc, result); });
     menu::CoverPresented(cover, g_coverContextGeneration.load(), hr);
     dxgidiag::End(diag);
     --t_depth;
@@ -564,7 +564,7 @@ HRESULT STDMETHODCALLTYPE HkPresent1(IDXGISwapChain1* sc, UINT sync, UINT flags,
             if (stage == dxgidiag::Returned) dxgidiag::Result(diag, result, sc);
             else dxgidiag::Mark(diag, stage, si, pf);
         },
-        [&](int32_t result) { pmode::Refused(sc, result); });
+        [&](int32_t result) { presite::Refused(sc, result); });
     menu::CoverPresented(cover, g_coverContextGeneration.load(), hr);
     dxgidiag::End(diag);
     --t_depth;

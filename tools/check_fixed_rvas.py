@@ -75,6 +75,7 @@ EF_FEATURES = ("perf", "fps120", "overlay", "crash_guards", "loading", "input", 
 OWNER = dict({d: "Nioh3EngineFix" for d in EF_FEATURES}, boss_rematch="Nioh3BossRematch", camki="Nioh3CamKiProbe",
              training="Nioh3Training", practice="Nioh3Training", common="Nioh3Training", frame_meter="Nioh3Training",
              weather="Nioh3Training", soulcores="soulcores")  # S25: Nioh3SoulCores.dll has its own rvas.json (mod/soulcores)
+OWNER["framepacing"] = "framepacing"  # 2.0.28: Nioh3FramePacing.dll has its own rvas.json (mod/framepacing), no EngineFix host
 
 
 def owner(rel):

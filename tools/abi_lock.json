@@ -1001,6 +1001,35 @@
    "N3_FRAMES_VERSION": 1
   }
  },
+ "mod/shared/abi/ktgl_abi.h": {
+  "structs": {
+   "N3KtglApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "token_count",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "start_wrapper",
+     "int32_t(*)(int32_t,const char*)"
+    ],
+    [
+     "started",
+     "int32_t(*)(void)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_KTGL_VERSION": 1
+  }
+ },
  "mod/shared/abi/menustate_abi.h": {
   "structs": {
    "N3MenuStateApi": [
@@ -1282,6 +1311,59 @@
   "versions": {
    "N3PAGES_SNAPSHOT_VERSION": 2,
    "N3PAGES_VERSION": 3
+  }
+ },
+ "mod/shared/abi/present_abi.h": {
+  "structs": {
+   "N3PresentApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "caps",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "filter_add",
+     "int32_t(*)(int32_t,N3PrFilterFn,N3PrRefusedFn,void*,volatile long*,const char*)"
+    ],
+    [
+     "wanted",
+     "int32_t(*)(void)"
+    ],
+    [
+     "present_tid",
+     "uint32_t(*)(void)"
+    ],
+    [
+     "site",
+     "const char*(*)(void)"
+    ],
+    [
+     "site_attach",
+     "int32_t(*)(const char*)"
+    ],
+    [
+     "filter",
+     "int32_t(*)(void*,uint32_t*,uint32_t*,const void*,int32_t)"
+    ],
+    [
+     "refused",
+     "void(*)(void*,int32_t)"
+    ],
+    [
+     "note_tid",
+     "void(*)(uint32_t)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_PRESENT_VERSION": 1
   }
  },
  "mod/shared/abi/sections_abi.h": {

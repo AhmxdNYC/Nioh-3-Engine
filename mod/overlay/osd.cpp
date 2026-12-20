@@ -47,7 +47,7 @@
 #include "../perf/fgstamp.h"
 #include "../Nioh3EngineFix/src/menu.h"
 #include "../input/padlat.h"
-#include "../perf/pmode.h"
+#include "osd/present_site.h"  // 2.0.28: hook site of the Present tool (FramePacing's present filters)
 #include "../perf/upmirror.h"
 #include "../perf/scenemirror.h"
 #include "../perf/cbvstage.h"
@@ -330,11 +330,15 @@ void Start(const StartupInfo& si) {
     if (g_cfg.maxLatency) OLOG("MaxFrameLatency=%d (applied to waitable swapchains as they present)", g_cfg.maxLatency);
     OLOG("FpsCounter=%d FrameTime=%d SpeedFactor=%d StartupPopup=%d Position=%d Scale=%.2f Offset=%d,%d (px at 1080p)", g_cfg.fpsCounter,
          g_cfg.frameTime, g_cfg.speed, g_cfg.popup, g_cfg.pos, g_cfg.scale, OffsetX(), OffsetY());
-    if (!g_cfg.fpsCounter && !g_cfg.popup && !menu::Enabled() && !padlat::WantsPresentHook() && !pmode::WantsPresentHook() &&
+    presite::Api();  // 2.0.28: attach as the Present tool's hook site before anything asks presite::Wanted()
+    OLOG("%s", presite::g_attach == 1 ? "Present tool: this overlay is the hook site (present filters run here)"
+               : presite::g_attach == 0 ? "Present tool: another module is the hook site - no present filter runs here"
+                                        : "Present tool not loaded (Mods\\Tools\\Present) - no present filter runs (Frame Pacing's VrrPresent / present-mode log)");
+    if (!g_cfg.fpsCounter && !g_cfg.popup && !menu::Enabled() && !padlat::WantsPresentHook() && !presite::Wanted() &&
         !upmirror::WantsPresentHook() && !scenemirror::Wanted() && !cbvstage::WantsEclHook() && !dxgidiag::Enabled() &&
         !hitchlog::Enabled() && !fwarp::On()) {
-        OLOG("overlay off in ini ([Overlay] FpsCounter=0, [General] StartupPopup=0, [Menu] Enabled=0, [Debug] PresentModeLog=0, "
-             "[Latency] VrrPresent=0) - no Present hook");
+        OLOG("overlay off in ini ([Overlay] FpsCounter=0, [General] StartupPopup=0, [Menu] Enabled=0) and no present filter added "
+             "(Frame Pacing: [Debug] PresentModeLog=0, [Latency] VrrPresent=0) - no Present hook");
         return;
     }
     if (HANDLE h = CreateThread(nullptr, 0, InstallThread, nullptr, 0, nullptr)) CloseHandle(h);

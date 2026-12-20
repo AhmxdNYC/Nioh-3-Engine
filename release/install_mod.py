@@ -48,6 +48,8 @@ MODULES = (
 TOOLS = (
     ("TokoyamiWatch", "Mods/Tools/TokoyamiWatch/Nioh3TokoyamiWatch.dll"),  # 2.0.28: was Mods/TokoyamiWatch (a module)
     ("PlayerLog", "Mods/Tools/PlayerLog/Nioh3PlayerLog.dll"),  # 2.0.28: was Mods/PlayerLog (a module); always-on logging
+    ("Ktgl", "Mods/Tools/Ktgl/Nioh3Ktgl.dll"),  # 2.0.28: the token-table wrap order (Frame Pacing before Diagnostics)
+    ("Present", "Mods/Tools/Present/Nioh3Present.dll"),  # 2.0.28: Present filters + present thread (EngineFix's overlay dispatches)
 )
 MODULE_DLL = dict(MODULES + TOOLS)
 # Files that moved folder: the old copy is retired (backed up) once the new one is installed. The loader also skips a
@@ -79,6 +81,8 @@ MODULE_DATA = {
     "EnemyAI": ("manifest.ini",),  # 2.0.28: its own mod (own row / card / tab); Nioh3EnemyAI.ini is the player's, made by the mod
     "BossInsert": ("manifest.ini",),  # 2.0.28: its own mod (own row / card); Nioh3BossInsert.ini is the player's, made by the mod
     "TokoyamiWatch": ("manifest.ini",),
+    "Ktgl": ("manifest.ini",),
+    "Present": ("manifest.ini",),
     "Training": ("Nioh3Training.ini", "Nioh3Training_action_records.tsv", "Nioh3Training_actionsets.tsv",
                  "Nioh3Training_arenas.tsv", "Nioh3Training_bgm.tsv", "manifest.ini"),  # audit #8: its [Hotkey] blocks
     "CamKi": ("Nioh3CamKiProbe.ini", "manifest.ini"),

@@ -83,10 +83,7 @@
    "rva": "0x46594",
    "kind": "code",
    "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8B 80 1C 06",
-   "offset": 0,
-   "used_in": [
-    "aitimer120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x48B9C",
@@ -137,10 +134,7 @@
    "rva": "0x5DAF3",
    "kind": "code",
    "pattern": "E9 ?? ?? ?? ?? 48 8B 51 28 48 85 D2 74 1A 8B 42",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x61B1C",
@@ -249,37 +243,25 @@
    "rva": "0x112F25",
    "kind": "code",
    "pattern": "48 89 44 24 38 45 33 DB 48 8B 36 BD 01 00 00 00 44 89 9C 24 B8 00 00 00",
-   "offset": 8,
-   "used_in": [
-    "rnt.cpp"
-   ]
+   "offset": 8
   },
   {
    "rva": "0x112F93",
    "kind": "code",
    "pattern": "8B CB FF 90 38 01 00 00 48 8B 76 38 48 85 F6 75 B1",
-   "offset": 8,
-   "used_in": [
-    "rnt.cpp"
-   ]
+   "offset": 8
   },
   {
    "rva": "0x113150",
    "kind": "code",
    "pattern": "48 89 5C 24 10 48 89 6C 24 18 56 57 41 56 48 83 EC 20 8B A9",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x113292",
    "kind": "code",
    "pattern": "FF 50 58 EB 03 45 8A ?? 48 8B 7F 40 48 85 FF 75",
-   "offset": 8,
-   "used_in": [
-    "rnt.cpp"
-   ]
+   "offset": 8
   },
   {
    "rva": "0x113A0C",
@@ -324,46 +306,31 @@
    "rva": "0x115E24",
    "kind": "code",
    "pattern": "48 89 5C 24 08 57 48 83 EC 40 48 8B 44 24 70 45 33 D2 41 8B",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x116D30",
    "kind": "code",
    "pattern": "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 54 41 55 41 56 41 57 48 83 EC 60 4C 8B 25 ?? ?? ?? ?? 4C",
-   "offset": 0,
-   "used_in": [
-    "thrsched_fpw.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x116F12",
    "kind": "code",
    "pattern": "FF 15 ?? ?? ?? ?? 8B 85 C4 06 00 00",
-   "offset": 0,
-   "used_in": [
-    "thrsched_fpw.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x116F80",
    "kind": "code",
    "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 54 41 56 41 57 48 83 EC 30 48 8B 05 ?? ?? ?? ?? 48 8D 99 D0 0C 00 00",
-   "offset": 0,
-   "used_in": [
-    "thrsched_fpw.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x11702C",
    "kind": "code",
    "pattern": "FF 15 ?? ?? ?? ?? 8B 46 1C 39 46 14",
-   "offset": 0,
-   "used_in": [
-    "thrsched_fpw.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x117F20",
@@ -531,55 +498,37 @@
    "rva": "0x1263F0",
    "kind": "code",
    "pattern": "44 8B 41 24 33 D2 41 8B C0 F7 71 08",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x12645C",
    "kind": "code",
    "pattern": "40 53 48 83 EC 20 48 8B D9 C6 41 10",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x126480",
    "kind": "code",
    "pattern": "40 53 48 83 EC 20 48 8B D9 FF 15 ?? ?? ?? ?? 84 C0 74 08 B0 01 48 83 C4 20 5B C3 C6 43 08 01 32 C0 EB F2 CC",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x1264F0",
    "kind": "code",
    "pattern": "40 53 48 83 EC 20 48 8B D9 FF 15 ?? ?? ?? ?? 84 C0 74 08 B0 01 48 83 C4 20 5B C3 C6 43 10 01 32 C0 EB F2 CC",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x126744",
    "kind": "code",
    "pattern": "4C 8B DC 48 83 EC 38 33 C0 4C 8B C9",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x126984",
    "kind": "code",
    "pattern": "40 53 48 83 EC 20 48 8B D9 48 83 C1 10 E8 ?? ?? ?? ?? 84 C0",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x1269D4",
@@ -590,28 +539,19 @@
    "disp_off": 1,
    "insn_len": 5,
    "addend": 0,
-   "what": "call signalPair from kick+0x26",
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "what": "call signalPair from kick+0x26"
   },
   {
    "rva": "0x126A40",
    "kind": "code",
    "pattern": "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 54 41 56 41 57 48 83 EC 70 8B 69 08 45 33 E4 4C",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x1280C8",
    "kind": "code",
    "pattern": "48 89 5C 24 18 4C 89 4C 24 20 48 89 54 24 10 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 70 8B 59 08 4C 8B E1",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x129658",
@@ -815,8 +755,7 @@
    "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 80 78 12 00 0F 84 ?? ?? ?? ?? 48 8D 4C 24 30 FF 15 ?? ?? ?? ?? 48 8B 44 24",
    "offset": 0,
    "used_in": [
-    "dllmain.cpp",
-    "frameoverlap.cpp"
+    "dllmain.cpp"
    ]
   },
   {
@@ -843,10 +782,7 @@
    "rva": "0x20E8F8",
    "kind": "code",
    "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 04 8A 40 1E C3 C3 CC CC CC",
-   "offset": 0,
-   "used_in": [
-    "groupthink120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x2477D4",
@@ -879,46 +815,31 @@
    "rva": "0x250650",
    "kind": "code",
    "pattern": "40 55 41 54 41 55 41 56 41 57 48 81 EC 80 00 00 00 48 8D 6C 24 20 48 89 9D 90 00 00 00 48 89 B5 98 00 00 00 48 89 BD A0 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C5 48 89 45 50 48 8D 81",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x252510",
    "kind": "code",
    "pattern": "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 57 48 81 EC 50 01 00 00",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x252758",
    "kind": "code",
    "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 30 41 8A F0 48 8B DA 41 B0 01 48 8B F9 E8",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x253F2C",
    "kind": "code",
    "pattern": "48 83 EC 28 E8 ?? ?? ?? ?? 48 85 C0 74 08 48 8B C8 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC 40 53 48 83 EC 20 48 8B DA E8 ?? ?? ?? ?? 48 85",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x25426C",
    "kind": "code",
    "pattern": "48 89 5C 24 08 57 48 83 EC 50 0F 10",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x258A5A",
@@ -938,199 +859,133 @@
    "rva": "0x273317",
    "kind": "code",
    "pattern": "F3 44 0F 2C FE 44 0F 29 A8 68 FF FF FF 44 89 7D",
-   "offset": 0,
-   "used_in": [
-    "aitimer120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x273EB9",
    "kind": "code",
    "pattern": "45 85 FF 7E 08 8B C1 99 41 F7 FF 8B C8 3B 8F 94",
-   "offset": 0,
-   "used_in": [
-    "aitimer120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x274636",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? F3 0F 10 3D ?? ?? ?? ?? 0F 57 F6 44 8B C0 F3",
-   "offset": 0,
-   "used_in": [
-    "aitimer120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x274878",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 44 8B C0 0F 57 D2 F3 49 0F 2A D0 41 0F 2E D5",
-   "offset": 0,
-   "used_in": [
-    "aitimer120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x2757C2",
    "kind": "code",
    "pattern": "F3 0F 2C F1 85 C0 7F 18 C6 81 3D 20 00 00 01 8B",
-   "offset": 0,
-   "used_in": [
-    "aitimer120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x27CCB7",
    "kind": "code",
    "pattern": "F3 45 0F 2C E4 C7 87 84 00 00 00 01 00 00 00 E8",
-   "offset": 0,
-   "used_in": [
-    "aitimer120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x27D052",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 44 8B C0 0F 57 C9 F3 49 0F 2A C8 41 0F 2E C8 7A 06 75 04 41 0F 28 CA F3 0F 10 97",
-   "offset": 0,
-   "used_in": [
-    "aitimer120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x27D0A2",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 44 8B C0 0F 57 D2 F3 49 0F 2A D0 41 0F 2E D0 7A 06 75 04 41 0F 28 D2 41 0F 28 C1 F3 0F 5E C2 F3 0F 5C C8 EB 0A 40 88 B7 9C 15 00",
-   "offset": 0,
-   "used_in": [
-    "aitimer120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x27D0E9",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 44 8B C0 0F 57 D2 F3 49 0F 2A D0 41 0F 2E D0 7A 06 75 04 41 0F 28 D2 41 0F 28 C1 F3 0F 5E C2 F3 0F 5C C8 EB 03 0F 57 C9 F3 0F 11",
-   "offset": 0,
-   "used_in": [
-    "aitimer120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x27D5E1",
    "kind": "code",
    "pattern": "8B 80 ?? ?? 00 00 03 87 84 00 00 00 EB 06 8B 87 84 00 00 00 01 87 ?? ?? 00 00 F3 0F 10 97 ?? ?? 00 00 45 8A CD",
-   "offset": 20,
-   "used_in": [
-    "aitimer120.cpp"
-   ]
+   "offset": 20
   },
   {
    "rva": "0x27D5F7",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 44 8B C0 0F 57 C9 F3 49 0F 2A C8 41 0F 2E C8 7A 06 75 04 41 0F 28 CA 41 0F 28 C1",
-   "offset": 0,
-   "used_in": [
-    "aitimer120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x27EB30",
    "kind": "code",
    "pattern": "48 8B D9 4C 8B C8 48 85 C0 74 32 39",
-   "offset": 0,
-   "used_in": [
-    "fullrate120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x27EB8D",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 84 C0 74 52 E8 ?? ?? ?? ?? 0F 28",
-   "offset": 0,
-   "used_in": [
-    "aitimer120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x27EB96",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 0F 28 F0 8B 83 B8 08 00 00 39 BB",
-   "offset": 0,
-   "used_in": [
-    "aitimer120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x27EBB9",
    "kind": "code",
    "pattern": "0F 28 C8 49 8B C9 E8 ?? ?? ?? ?? 0F 2F 35 ?? ?? ?? ?? 76 59",
-   "offset": 0,
-   "used_in": [
-    "fullrate120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x27EBD8",
    "kind": "code",
    "pattern": "0F 28 CE E8 ?? ?? ?? ?? EB 44 85 C0",
-   "offset": 0,
-   "used_in": [
-    "fullrate120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x27EBE8",
    "kind": "code",
    "pattern": "49 8B 49 50 48 85 C9 74 35 E8 ?? ??",
-   "offset": 0,
-   "used_in": [
-    "fullrate120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x27EC0F",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 0F 28 C8 49 8B C9 E8 ?? ?? ?? ?? 48 89 BB F0 08 00 00 48",
-   "offset": 0,
-   "used_in": [
-    "aitimer120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x27EC14",
    "kind": "code",
    "pattern": "0F 28 C8 49 8B C9 E8 ?? ?? ?? ?? 48 89 BB F0 08",
-   "offset": 0,
-   "used_in": [
-    "fullrate120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x27EC26",
    "kind": "code",
    "pattern": "48 8B 5C 24 40 0F 28 74 24 20 48 83 C4 30 5F C3 CC CC 48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 54 41 56 41 57 48 83 EC 70 45",
-   "offset": 0,
-   "used_in": [
-    "aitimer120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x27EC38",
    "kind": "code",
    "pattern": "48 83 EC 28 F3 0F 10 81 FC 08 00 00 E8 ?? ?? ??",
-   "offset": 0,
-   "used_in": [
-    "aitimer120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x27EC74",
    "kind": "code",
    "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 33 80 78 1D 00",
-   "offset": 0,
-   "used_in": [
-    "aitimer120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x283950",
@@ -1322,10 +1177,7 @@
    "rva": "0x31A048",
    "kind": "code",
    "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8B 80 C0 06 00 00 C3 83",
-   "offset": 0,
-   "used_in": [
-    "rnt.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x31F87E",
@@ -1561,19 +1413,13 @@
    "rva": "0x3D1F81",
    "kind": "code",
    "pattern": "48 8B CD E8 ?? ?? ?? ?? 48 8B 83 28 01 00 00 33 D2 48 85 C0 0F 84 ?? ?? ?? ?? 48 8B 40 28",
-   "offset": 8,
-   "used_in": [
-    "rnt.cpp"
-   ]
+   "offset": 8
   },
   {
    "rva": "0x3D1F93",
    "kind": "code",
    "pattern": "48 8B CD E8 ?? ?? ?? ?? 48 8B 83 28 01 00 00 33 D2 48 85 C0 0F 84 ?? ?? ?? ?? 48 8B 40 28",
-   "offset": 26,
-   "used_in": [
-    "rnt.cpp"
-   ]
+   "offset": 26
   },
   {
    "rva": "0x3D37DA",
@@ -1588,10 +1434,7 @@
    "rva": "0x3D62E4",
    "kind": "code",
    "pattern": "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 54 41 55 41 56 41 57 48 83 EC 40 4C 8B F2 48 8B F9 E8 ??",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x3D7CC8",
@@ -1616,10 +1459,7 @@
    "rva": "0x418B94",
    "kind": "code",
    "pattern": "48 89 5C 24 08 57 48 81 EC B0 00 00 00 48 8B D9 E8 ?? ?? ?? ?? 48 81 C3 78 3C 00 00",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x418F46",
@@ -2092,10 +1932,7 @@
    "rva": "0x486BE0",
    "kind": "code",
    "pattern": "48 8B 81 B0 03 00 00 48 85 C0 74 14 48 8B 40 50 48 85 C0 74 0B 83 B8 A4",
-   "offset": 0,
-   "used_in": [
-    "aitimer120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x48A150",
@@ -2240,10 +2077,7 @@
    "rva": "0x4A53D0",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 44 89 BB 68 E5 1E 00",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x4A5461",
@@ -2404,10 +2238,7 @@
    "rva": "0x58C434",
    "kind": "code",
    "pattern": "48 85 D2 74 32 8B 41 08 4C 8B C2 49",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x5A37D4",
@@ -2542,64 +2373,43 @@
    "rva": "0x7D9B91",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 48 8D BB A0 61 00 00",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x7D9BA3",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 48 8B 8B 18 47 00 00",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x7D9BC7",
    "kind": "code",
    "pattern": "FF 90 20 01 00 00 8B C0 48 8B 84 C3",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x7D9C07",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 48 8B 5C 24 68 40 8A C6 48 8B 74 24 70 0F 28",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x7D9C24",
    "kind": "code",
    "pattern": "48 89 5C 24 10 48 89 6C 24 18 56 57 41 54 41 56 41 57 48 83 EC 50 80 B9 20 0D 00 00",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x7D9E1C",
    "kind": "code",
    "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8D B1 D8 06",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x7D9E90",
    "kind": "code",
    "pattern": "40 53 48 83 EC 20 80 B9 28 77 00 00",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x7F64B4",
@@ -2607,7 +2417,6 @@
    "pattern": "48 83 02 04 E9 ?? ?? ?? ?? CC CC CC 48 8B D1 45 33 C0 48 8B",
    "offset": 0,
    "used_in": [
-    "frameoverlap.cpp",
     "replayprof.cpp"
    ]
   },
@@ -2635,7 +2444,6 @@
    "pattern": "48 8B 02 8B 08 48 83 C0 04 48 89 02 44 8B 08 44 8B 50 04 48",
    "offset": 0,
    "used_in": [
-    "frameoverlap.cpp",
     "replayprof.cpp"
    ]
   },
@@ -2671,10 +2479,7 @@
    "rva": "0x8CDA94",
    "kind": "code",
    "pattern": "48 89 5C 24 08 57 48 83 EC 30 8A 81",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x8F041C",
@@ -2728,7 +2533,6 @@
    "pattern": "40 53 48 83 EC 20 48 83 02 04 48 8B D9 E8 ?? ?? ?? ?? C6 83",
    "offset": 0,
    "used_in": [
-    "frameoverlap.cpp",
     "replayprof.cpp"
    ]
   },
@@ -2738,7 +2542,6 @@
    "pattern": "48 83 02 04 66 C7 81 43 05 00 00 01",
    "offset": 0,
    "used_in": [
-    "frameoverlap.cpp",
     "replayprof.cpp"
    ]
   },
@@ -2746,10 +2549,7 @@
    "rva": "0x9AFED0",
    "kind": "code",
    "pattern": "48 89 5C 24 10 48 89 6C 24 18 56 57 41 56 48 83 EC 40 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 38 45 33 F6",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x9EA884",
@@ -2952,15 +2752,7 @@
    "rva": "0x1334980",
    "kind": "code",
    "pattern": "83 FA 1E 74 18 83 FA 3C 74 0C 83 FA",
-   "offset": 0,
-   "used_in": [
-    "dllmain.cpp",
-    "fp_forward.cpp",
-    "framepacing.cpp",
-    "fullrate120.cpp",
-    "fullrate120.h",
-    "groupthink120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x134B174",
@@ -3019,19 +2811,13 @@
    "rva": "0x18956D0",
    "kind": "code",
    "pattern": "48 83 EC 28 48 8B 89 90 3F 00 00 48",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x1896810",
    "kind": "code",
    "pattern": "48 89 5C 24 08 57 48 83 EC 20 48 8B F9 8B DA 8B CA E8 ?? ??",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x18CBDAC",
@@ -3220,10 +3006,7 @@
    "rva": "0x1A7C3E0",
    "kind": "code",
    "pattern": "48 89 5C 24 08 48 89 7C 24 10 55 48 8B EC 48 83 EC 50 48 8B D9 48 8B 4B 10 83 CA FF",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x1A7C3F5",
@@ -3267,7 +3050,6 @@
    "pattern": "48 8B 4D D8 48 8B 45 D0 EB DB 80 7D",
    "offset": 0,
    "used_in": [
-    "frameoverlap.cpp",
     "replayprof.cpp"
    ]
   },
@@ -3275,10 +3057,7 @@
    "rva": "0x1A7C4C0",
    "kind": "code",
    "pattern": "24 68 48 83 C4 50 5D C3 8B 41 28 39",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x1A82298",
@@ -3287,6 +3066,7 @@
    "offset": 0,
    "used_in": [
     "dllmain.cpp",
+    "pts_seed.h",
     "ptstart.cpp",
     "ptstart.h",
     "st_forward.cpp",
@@ -3465,28 +3245,19 @@
    "rva": "0x23D8178",
    "kind": "code",
    "pattern": "48 81 EC 58 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 40 01 00 00 48 8B D1 48 8D 4C 24 30 E8 ?? ?? ?? ?? B9 01 00 00 00 E8 ?? ?? ?? ?? 8D 51 01 84",
-   "offset": 0,
-   "used_in": [
-    "groupthink120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x23D819E",
    "kind": "code",
    "pattern": "B9 01 00 00 00 E8 ?? ?? ?? ?? 8D 51",
-   "offset": 0,
-   "used_in": [
-    "groupthink120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x23D81A3",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 8D 51 01 84 C0 0F 45",
-   "offset": 0,
-   "used_in": [
-    "groupthink120.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x297536E",
@@ -3531,19 +3302,13 @@
    "rva": "0x2EE8B92",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 48 8D 4F 10 E8 ?? ?? ?? ?? 8B 97 30 47 00 00",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x2EEC4F9",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 48 8B CB E8 ?? ?? ?? ?? 40 84 FF 75 11 48 8D",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x2EECF9C",
@@ -3594,10 +3359,7 @@
    "rva": "0x2EFB73C",
    "kind": "code",
    "pattern": "48 8D 91 88 05 00 00 48 81 C1 A0 05 00 00 E9 ?? ?? ?? ?? CC 83 89 24 0B 00 00 40 B0",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x2EFBDA4",
@@ -3643,7 +3405,6 @@
    "pattern": "48 89 5C 24 18 55 56 57 48 83 EC 70 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 60 48 83 02 04 48 8B DA 48 8B",
    "offset": 0,
    "used_in": [
-    "frameoverlap.cpp",
     "replayprof.cpp"
    ]
   },
@@ -3653,7 +3414,6 @@
    "pattern": "48 83 02 04 4C 8B CA 48 8B 02 8B 10",
    "offset": 0,
    "used_in": [
-    "frameoverlap.cpp",
     "replayprof.cpp"
    ]
   },
@@ -3663,7 +3423,6 @@
    "pattern": "48 89 5C 24 08 57 48 83 EC 30 48 83 02 04 4C 8B C2 48 8B 02",
    "offset": 0,
    "used_in": [
-    "frameoverlap.cpp",
     "replayprof.cpp"
    ]
   },
@@ -3680,10 +3439,7 @@
    "rva": "0x30A6931",
    "kind": "code",
    "pattern": "E9 ?? ?? ?? ?? CC CC 48 89 5C 24 08 57 48 83 EC 20 4C 8B 49",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x32474BC",
@@ -3800,28 +3556,19 @@
    "rva": "0x32FAE39",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 48 83 EF 01 75 CA 48",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x32FBDBE",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 48 8B 55 E0 49 8B CC",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x32FE938",
    "kind": "code",
    "pattern": "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8B B9 C8 01",
-   "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x346D49C",
@@ -3998,10 +3745,7 @@
    "disp_off": 3,
    "insn_len": 7,
    "addend": 0,
-   "what": "lea rax, [rip + 0x18227e6]",
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "what": "lea rax, [rip + 0x18227e6]"
   },
   {
    "rva": "0x3C02220",
@@ -4017,9 +3761,6 @@
     "dg_forward.cpp",
     "dg_stubs.cpp",
     "dllmain.cpp",
-    "fp_forward.cpp",
-    "frameoverlap.cpp",
-    "framepacing.cpp",
     "ktgl_tokens.h",
     "replayprof.cpp"
    ]
@@ -4061,10 +3802,7 @@
    "disp_off": 3,
    "insn_len": 7,
    "addend": 0,
-   "what": "lea rax, [rip + 0xde6544]",
-   "used_in": [
-    "frameoverlap.cpp"
-   ]
+   "what": "lea rax, [rip + 0xde6544]"
   },
   {
    "rva": "0x40EC650",
@@ -4253,13 +3991,11 @@
    "used_in": [
     "bkstats.cpp",
     "dllmain.cpp",
-    "frameoverlap.cpp",
     "fwarp.cpp",
     "gpu_uploadheap.cpp",
     "gpuprof.cpp",
     "memstats.cpp",
     "osd.cpp",
-    "pmode.cpp",
     "rebar.cpp",
     "replayprof.cpp",
     "stats.h"
@@ -4306,8 +4042,7 @@
    "addend": 0,
    "what": "mov dword ptr [rip + 0x35a188c], edi",
    "used_in": [
-    "dllmain.cpp",
-    "pmode.cpp"
+    "dllmain.cpp"
    ]
   },
   {
@@ -4373,7 +4108,6 @@
     "dllmain.cpp",
     "fwarp.cpp",
     "osd.cpp",
-    "pmode.cpp",
     "stats.h"
    ]
   },
@@ -4624,7 +4358,6 @@
    "addend": 0,
    "what": "mov rcx, qword ptr [rip + 0x469aa7e]",
    "used_in": [
-    "aitimer120.cpp",
     "dllmain.cpp",
     "holdkeygap.cpp",
     "tour.cpp",
@@ -4715,14 +4448,11 @@
    "what": "mov rdx, qword ptr [rip + 0x4714761]",
    "used_in": [
     "addresses.h",
-    "aitimer120.cpp",
     "assetlog.cpp",
     "bootio.cpp",
     "engine_stopflags.h",
     "freeze.h",
-    "fullrate120.cpp",
     "fwarp.cpp",
-    "groupthink120.cpp",
     "helpers.h",
     "jt.cpp",
     "loadonly.cpp",
@@ -4744,9 +4474,7 @@
     "readfix.cpp",
     "readhook.cpp",
     "readprobe.cpp",
-    "rnt.cpp",
     "savefiles.h",
-    "thrsched_flp.cpp",
     "titlegate.h",
     "titlegate_core.h",
     "tour.cpp",
@@ -4762,12 +4490,7 @@
    "disp_off": 3,
    "insn_len": 7,
    "addend": 0,
-   "what": "mov rax, qword ptr [rip + 0x454cee1]",
-   "used_in": [
-    "aitimer120.cpp",
-    "fullrate120.cpp",
-    "groupthink120.cpp"
-   ]
+   "what": "mov rax, qword ptr [rip + 0x454cee1]"
   },
   {
    "rva": "0x4B50348",
@@ -4831,9 +4554,6 @@
    "kind": "global",
    "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 02 FF D0 48 8B 03 44 8B C5",
    "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ],
    "anchor": "0x3D655A",
    "disp_off": 3,
    "insn_len": 7,
@@ -4845,9 +4565,6 @@
    "kind": "global",
    "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 02 FF D0 48 8B 05 ?? ?? ??",
    "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ],
    "anchor": "0x3D6599",
    "disp_off": 3,
    "insn_len": 7,
@@ -4859,9 +4576,6 @@
    "kind": "global",
    "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 02 FF D0 45 84 E4 74 05 45",
    "offset": 0,
-   "used_in": [
-    "frameoverlap.cpp"
-   ],
    "anchor": "0x3D65A7",
    "disp_off": 3,
    "insn_len": 7,
