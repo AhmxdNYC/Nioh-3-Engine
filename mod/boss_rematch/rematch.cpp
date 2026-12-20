@@ -238,7 +238,7 @@ int ReturnInfo() {  // Nioh3Training_ReturnInfo bits: 1 spot stored, 2 boss defe
 std::atomic<bool> g_swappedInPlace{false};
 
 // ---- requests ----
-enum ReqKind : uint32_t { kReqNone = 0, kReqOpen = 1, kReqDirect = 2, kReqAbort = 3, kReqEmaki = 4, kReqScroll = 5, kReqFight = 6, kReqShrine = 7, kReqExit = 8, kReqPractice = 9, kReqPracticeExit = 10, kReqTeleport = 11, kReqNativeAgain = 12, kReqEmakiTrain = 13, kReqField = 14, kReqHere = 15, kReqRushTravel = 16, kReqCount };
+enum ReqKind : uint32_t { kReqNone = 0, kReqOpen = 1, kReqDirect = 2, kReqAbort = 3, kReqEmaki = 4, kReqScroll = 5, kReqFight = 6, kReqShrine = 7, kReqExit = 8, kReqPractice = 9, kReqPracticeExit = 10, kReqTeleport = 11, kReqNativeAgain = 12, kReqEmakiTrain = 13, kReqField = 14, kReqHere = 15, kReqRushTravel = 16, kReqCarnage = 17, kReqCount };  // 17: human 2026-12-18 Carnage start
 // Native gate retry returns through the owned transaction, then starts a fresh guarded request.
 int g_nativeAgainRow = -1;
 ULONGLONG g_nativeAgainAt = 0;
@@ -275,7 +275,7 @@ bool Post(uint32_t kind, int row, const char* via) {
     static const char* const kn[] = {"", "R-a open the replay menu", "R-b direct start", "abort", "Picture Scroll (E1 redirect)", "Picture Scroll (game's pick)",
                                      "Fight now (in the arena)", "Shrine before the boss", "leave the mission (return)", "Practice Yamagata (native shrine)", "return from practice", "Teleport to arena (fast load)", "return and fight the same native boss again",
                                      "Training at a Picture Scroll (no waves)", "Open world (teleport and summon)", "Boss Rush: the boss where you stand (Training session)",
-                                     "Boss Rush: to the run's arena (no boss)"};
+                                     "Boss Rush: to the run's arena (no boss)", "Battlefield of Carnage floor / Commander start"};
     static_assert(sizeof(kn) / sizeof(kn[0]) == kReqCount, "every ReqKind needs a name: #79507 crashed reading past this table");
     if (row >= 0 && DlcStartKind(kind)) {
         const char* why = DlcLockForRow(row);
@@ -4246,6 +4246,179 @@ static void TickExitRequest(uint32_t kind, int row, const Snap& s, ULONGLONG t) 
         }
     }
 }
+// ---- human 2026-12-18 Carnage floor / Commander start (Player Training Tools rows 'Carnage floor', 'Depths layout', 'Carnage start') ----
+// The whole Battlefield of Carnage (Depths too) is mission 0x7B58 (+ one field mission per battleground), started by the game's
+// CarnageRequest(block*, u8 slot, u32 startOverride, params*) with a 12-byte block {u32 seed, u8 floor 1-100, u8 mode 1 field /
+// 2 Commander / 3 Floor Boss, u8 Commander slot 1-5, u8 0, u8 reached}. The game's own callers: the Shrine floor menu (mode 1,
+// slot 0), the Commander gate RequestAreaBossMission (mode 2, slot from the run) and the Floor Boss gate RequestLevelBossMission
+// (mode 3). On load the game rebuilds the whole run from (seed, floor), so a Commander or the Floor Boss can be started directly.
+// Depths floors (21-100) take the 5 Commanders and the Floor Boss of one 'template' floor 1-20 picked from the seed by the game's
+// CarnageTemplate(seed, floor) (F61824 on 3.0.2); a wanted layout = retry seeds until it returns that floor. Nothing is written to
+// the save or to progress by this code; the game's own clear logic runs after a win as usual (a win can raise your reached floor).
+constexpr const char* kCwReqPat = "48 8B C4 48 89 58 08 4C 89 48 20 88 50 10 55 56 57 41 54 41 55 41 56 41 57 48 8D 68 A1 48 81 EC B0 00 00 00 8A 51 04 48 8B F1 8B 09 41 8B F8";
+constexpr const char* kCwTplPat = "48 89 5C 24 08 48 89 74 24 10 44 88 44 24 18 55 57 41 56 48 8B EC 48 83 EC 40 48 8B 05 ?? ?? ?? ?? 8B F1 40 8A FA 48 8B 98 00 0B 00 00 48 8B 4B 20 E8 ?? ?? ?? ?? 8B D0 48 8B CB E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 80 78 2A 02";
+std::atomic<int> g_cwArg{0};  // floor << 8 | layout << 3 | target (target 0 field, 1-5 Commander, 6 Floor Boss; layout 0 = random)
+uintptr_t g_cwReq = 0, g_cwTpl = 0;
+int g_cwResolved = 0;  // 0 not tried, 1 ok, -1 failed
+// Exactly one match in the exe's executable sections, else 0.
+static uintptr_t CwScan(const char* pat) {
+    uint8_t b[128], m[128];
+    size_t n = 0;
+    for (const char* c = pat; *c && n < sizeof b;) {
+        while (*c == ' ') ++c;
+        if (!*c) break;
+        if (*c == '?') { b[n] = 0; m[n++] = 0; c += 2; }
+        else { char h[3] = {c[0], c[1], 0}; b[n] = (uint8_t)strtoul(h, nullptr, 16); m[n++] = 1; c += 2; }
+    }
+    const uintptr_t base = (uintptr_t)GetModuleHandleW(nullptr);
+    uintptr_t hit = 0;
+    int hits = 0;
+    __try {
+        const auto* dos = (const IMAGE_DOS_HEADER*)base;
+        const auto* nt = (const IMAGE_NT_HEADERS64*)(base + dos->e_lfanew);
+        const IMAGE_SECTION_HEADER* sh = IMAGE_FIRST_SECTION(nt);
+        for (int s = 0; s < nt->FileHeader.NumberOfSections && hits < 2; ++s) {
+            if (!(sh[s].Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+            const uint8_t* p = (const uint8_t*)(base + sh[s].VirtualAddress);
+            const size_t len = sh[s].Misc.VirtualSize;
+            for (size_t i = 0; i + n <= len && hits < 2; ++i) {
+                if (p[i] != b[0]) continue;
+                size_t k = 1;
+                while (k < n && (!m[k] || p[i + k] == b[k])) ++k;
+                if (k == n) { hit = (uintptr_t)(p + i); ++hits; }
+            }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+    return hits == 1 ? hit : 0;
+}
+bool CwResolve() {
+    if (g_cwResolved) return g_cwResolved > 0;
+    g_cwReq = CwScan(kCwReqPat);
+    g_cwTpl = CwScan(kCwTplPat);
+    const uintptr_t base = (uintptr_t)GetModuleHandleW(nullptr);
+    g_cwResolved = g_cwReq && g_cwTpl ? 1 : -1;
+    Log("Rematch: Carnage start: CarnageRequest %s +%llX, CarnageTemplate %s +%llX", g_cwReq ? "found" : "NOT found", (unsigned long long)(g_cwReq ? g_cwReq - base : 0),
+        g_cwTpl ? "found" : "NOT found", (unsigned long long)(g_cwTpl ? g_cwTpl - base : 0));
+    if (g_cwResolved < 0) PSkip_Off("BossRematch", "Carnage start (CarnageRequest / CarnageTemplate)", "CarnageStart");
+    return g_cwResolved > 0;
+}
+static int CwTemplate(uint32_t seed, int floor) {  // game thread; -1 = fault
+    __try {
+        return ((uint8_t(*)(uint32_t, uint8_t, uint8_t))g_cwTpl)(seed, (uint8_t)floor, 0);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+}
+static int CwCall(uint8_t* blk, const uint32_t* params) {
+    __try {
+        ((void (*)(uint8_t*, uint8_t, uint32_t, const uint32_t*))g_cwReq)(blk, 0, 0, params);
+        return 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 1;
+    }
+}
+static uint32_t CwSeed() {  // like the Shrine floor menu: 28 bits, low 16 never 0
+    static uint64_t x = 0;
+    LARGE_INTEGER q;
+    QueryPerformanceCounter(&q);
+    x ^= (uint64_t)q.QuadPart + 0x9E3779B97F4A7C15ull + (x << 6) + (x >> 2);
+    x ^= x >> 33; x *= 0xFF51AFD7ED558CCDull; x ^= x >> 33;
+    const uint32_t hi = (uint32_t)(x >> 16) & 0xFFFF, lo = (uint32_t)(x % 0xFFFEu) + 1;
+    return ((hi << 16) | lo) & 0x0FFFFFFFu;
+}
+const char* CwTargetName(int t) {
+    static const char* const n[] = {"start of the floor", "Commander 1", "Commander 2", "Commander 3", "Commander 4", "Commander 5", "Floor Boss"};
+    return t >= 0 && t <= 6 ? n[t] : "?";
+}
+// floors 1-20: the 5 Commanders (slot order, Commander table /2B/AED6AE3E) and the Floor Boss (same on 3.00.01 and 3.0.2)
+const char* const kCwNames[20][6] = {
+    {"Mezuki", "Gozuki", "Enenra", "Onryoki", "Joro-gumo", "Deathblade Demon"},
+    {"Great Tengu", "Bloodedge Demon", "Tatarimokke", "Nuribotoke", "Kamaitachi", "Ibaraki Doji"},
+    {"Jakotsu-baba", "Kasha", "Onryoki", "Hino-enma", "Ryomen Sukuna", "Boarhead Demon"},
+    {"Great Tengu", "Nue", "Shuten Doji", "Otoroshi", "Minamoto no Yoshitsune", "Deathblade Demon"},
+    {"Baba Nobuharu", "Nuribotoke", "Hino-enma", "Yamagata Masakage", "Tsuchigumo", "Takeda Shingen"},
+    {"Shuten Doji", "Gozuki", "Giant Toad", "Otoroshi", "Yatsu-no-Kami", "Feathered Demon"},
+    {"Okita Soji", "Onmoraki", "Joro-gumo", "Gozuki", "Kasha", "Tokugawa Yoshinobu"},
+    {"Enenra", "Tatarimokke", "Yatsu-no-Kami", "Tsuchigumo", "Yamahime", "Yui Shosetsu"},
+    {"Yamagata Masakage", "Fabricated Warrior", "Kamaitachi", "Gozuki", "Baba Nobuharu", "Takeda Shingen"},
+    {"Minamoto no Yoshitsune", "Mezuki", "Kajiwara Kagetoki", "Yatsu-no-Kami", "Bloodedge Demon", "Minamoto no Yoritomo"},
+    {"Hiruko", "Tokugawa Kunimatsu", "Okita Soji", "Takasugi Shinsaku", "Amakusa Shiro", "Deathblade Demon"},
+    {"Joro-gumo", "Ibaraki Doji", "Enenra", "Hino-enma", "Tsuchigumo", "Shuten Doji"},
+    {"Kanai Hanbei", "Yamahime", "Onmoraki", "Onryoki", "Amakusa Shiro", "Rodrigo"},
+    {"Takasugi Shinsaku", "Feathered Demon", "Hiruko", "Kajiwara Kagetoki", "Takeda Shingen", "Demon of Obsession"},
+    {"Yamahime", "Nue", "Giant Toad", "Minamoto no Yoshitsune", "Boarhead Demon", "Demon of Pride"},
+    {"Baba Nobuharu", "Yamagata Masakage", "Great Tengu", "Takeda Shingen", "Tatarimokke", "Minamoto no Yoritomo"},
+    {"Tokugawa Yoshinobu", "Ryomen Sukuna", "Nue", "Jakotsu-baba", "Nuribotoke", "Demon of Envy"},
+    {"Yui Shosetsu", "Boarhead Demon", "Kanai Hanbei", "Yamagata Masakage", "Feathered Demon", "Rodrigo"},
+    {"Demon of Pride", "Demon of Obsession", "Demon of Envy", "Tokugawa Kunimatsu", "Shuten Doji", "Hiruko"},
+    {"Takeda Shingen", "Minamoto no Yoritomo", "Tokugawa Yoshinobu", "Yui Shosetsu", "Rodrigo", "Deathblade Demon"},
+};
+const char* CwWho(int layout, int target) {  // layout 1-20 (the floor whose Commanders / Floor Boss are used), target 1-6
+    return layout >= 1 && layout <= 20 && target >= 1 && target <= 6 ? kCwNames[layout - 1][target - 1] : "";
+}
+int CwReached() {  // highest floor you can pick in the game's own floor menu (mission state +0x58), -1 unreadable
+    uint64_t g = 0, ms = 0;
+    uint8_t v = 0;
+    return Rd(G_MS, g) && g && Rd(g + 8, ms) && ms && Rd(ms + 0x58, v) ? (int)v : -1;
+}
+// Game thread, after Gates() passed (solo/offline, not loading or paused, save loaded, queue free, no fight, nothing active).
+static void ExecCarnage(const Snap& s) {
+    (void)s;
+    const int arg = g_cwArg.load(), floor = arg >> 8, layout = (arg >> 3) & 31, target = arg & 7;
+    if (floor < 1 || floor > 100 || target > 6) return Refuse("Carnage start: bad pick");
+    // 2026-12-19: fail-closed DLC gate (an unreadable check refuses; it used to let the start through)
+    if (const char* no = rcore::CarnageDlcRefusal(floor, OwnsDlcBit(8), OwnsDlcBit(9))) return Refuse(no);
+    if (!CwResolve()) return Refuse("Carnage start: the game's Carnage functions were not found in this game version");
+    uint32_t seed = CwSeed();
+    int tpl = floor <= 20 ? floor : CwTemplate(seed, floor);
+    if (tpl < 0) return Refuse("Carnage start: the game's layout pick faulted; nothing started");
+    if (floor > 20 && layout >= 1 && layout <= 20) {
+        int tries = 1;
+        while (tpl != layout && tries < 4000) {
+            seed = CwSeed();
+            tpl = CwTemplate(seed, floor);
+            if (tpl < 0) return Refuse("Carnage start: the game's layout pick faulted; nothing started");
+            ++tries;
+        }
+        Log("Rematch: Carnage start: Depths floor %d layout of floor %d wanted -> seed %07X after %d tries (layout %d)", floor, layout, seed, tries, tpl);
+        if (tpl != layout) return Refuse("Carnage start: no seed found for that Depths layout");
+    }
+    const size_t qSz = QueueSlotSize(), qBytes = 3 * qSz;
+    uint8_t before[3 * kMaxQueueSlotSize] = {}, after[3 * kMaxQueueSlotSize] = {};
+    if (!Copy(before, G_QUEUE, qBytes)) return Refuse("mission queue not readable");
+    int freeSlot = -1;
+    ExecQueueFreeSlot(before, qSz, freeSlot);
+    if (freeSlot < 0) return Refuse("mission queue full");
+    const int reached = CwReached();
+    alignas(16) uint8_t blk[16] = {};
+    memcpy(blk, &seed, 4);
+    blk[4] = (uint8_t)floor;
+    blk[5] = target == 0 ? 1 : target == 6 ? 3 : 2;
+    blk[6] = target >= 1 && target <= 5 ? (uint8_t)target : 0;
+    blk[7] = 0;
+    blk[8] = reached >= 0 && floor <= reached ? 1 : 0;  // as the Shrine floor menu sets it
+    alignas(16) uint32_t p[8] = {0x101, 0x1000000, 0x10100, 0, 0, 0, 0, 0};
+    Log("Rematch: Carnage start: CarnageRequest({seed %07X, floor %d, mode %u, slot %u, 0, reached-flag %u}, 0, 0, {101 1000000 10100 0 0 0}) - %s%s%s, "
+        "layout of floor %d, your reached floor %d, queue slot %d free",
+        seed, floor, blk[5], blk[6], blk[8], CwTargetName(target), target ? ": " : "", target ? CwWho(tpl, target) : "", tpl, reached, freeSlot);
+    if (CwCall(blk, p)) return Refuse("Carnage start: the game's request faulted; restart the game before trying again");
+    uint32_t qid = 0;
+    if (Copy(after, G_QUEUE, qBytes)) memcpy(&qid, after + (size_t)freeSlot * qSz + 4, 4);
+    char hb[kMaxQueueSlotSize * 3 + 4];
+    Hex(hb, sizeof(hb), (uint64_t)(after + (size_t)freeSlot * qSz), qSz);
+    Log("Rematch: Carnage start: queued mission 0x%04X in slot %d: %s", qid & 0xFFFF, freeSlot, hb);
+    if (!qid) return Refuse("Carnage start: the game did not queue the mission (nothing started)");
+    if (target) {
+        Result("Carnage floor %d: %s (%s)", floor, CwTargetName(target), CwWho(tpl, target));
+        ToastF(cGreen, 8000, "Carnage floor %d: %s - %s%s", floor, CwTargetName(target), CwWho(tpl, target), floor > 20 && tpl > 0 ? " (Depths)" : "");
+    } else {
+        Result("Carnage floor %d: start of the floor", floor);
+        ToastF(cGreen, 8000, "Carnage floor %d: start of the floor%s", floor, floor > 20 ? " (Depths)" : "");
+    }
+}
+
 // TickRequests helpers (split #164808)
 static __forceinline void TrTake(const ULONGLONG& t) {
     if (const uint32_t r = g_req.exchange(0)) {
@@ -4296,6 +4469,7 @@ static void TickRequests(const Snap& s, ULONGLONG t) {
             else if (kind == kReqField) ExecField(row, s);
             else if (kind == kReqHere) ExecHere(row, s, t);
             else if (kind == kReqRushTravel) ExecRushTravel(row, s, t);
+            else if (kind == kReqCarnage) ExecCarnage(s);  // human 2026-12-18
             else if (kind == kReqPractice) ExecPractice(row, s, t);
             else if (kind == kReqEmaki) ExecEmaki(row, t);
             else if (kind == kReqEmakiTrain) ExecEmaki(row, t, true);
@@ -4740,6 +4914,33 @@ void SopChange(int dir) {
     if (v == -2) snprintf(g_msg, sizeof g_msg, "No Stone of Penance in use. Trade for a Stone at a shrine first; then this row keeps its +value at your pick.");
     else if (v < 0) snprintf(g_msg, sizeof g_msg, "Stone of Penance OFF for the %s Stone: the mod leaves the +value alone (pick it at a shrine as usual). Saved.", SopStoneName(o[1]));
     else snprintf(g_msg, sizeof g_msg, "%s Stone kept at +%d (now +%d). Penitence restarts at 0, as when you apply the Stone at a shrine. Enemies already on the map keep their HP until they respawn (rest at a shrine). Saved.", SopStoneName(o[1]), v, o[2]);
+}
+// human 2026-12-18 Player Training Tools rows 'Carnage floor' (1-100), 'Depths layout' (floors 21+: random or the
+// Commanders / Floor Boss of floor 1-20) and 'Carnage start' (start of the floor, Commander 1-5, Floor Boss; A starts it the game's
+// own way, ExecCarnage). Offline / solo only (Gates). Nothing runs until A on 'Carnage start'.
+constexpr int kItCwFloor = 0xF420C, kItCwLayout = 0xF420D, kItCwGo = 0xF420E;
+int g_cwFloor = 1, g_cwLayout = 0, g_cwTarget = 6;
+void CwFloorStep(int dir) {  // Left / Right 1, A +10
+    const int d = dir == 0 ? 10 : dir < 0 ? -1 : 1;
+    g_cwFloor = ((g_cwFloor - 1 + d) % 100 + 100) % 100 + 1;
+    g_msg[0] = 0;
+}
+void CwLayoutStep(int dir) { g_cwLayout = ((g_cwLayout + (dir < 0 ? -1 : 1)) % 21 + 21) % 21; g_msg[0] = 0; }
+void CwTargetStep(int dir) { g_cwTarget = ((g_cwTarget + (dir < 0 ? -1 : 1)) % 7 + 7) % 7; g_msg[0] = 0; }
+void CwGo() {
+    const int layout = g_cwFloor > 20 ? g_cwLayout : 0;
+    g_cwArg.store(g_cwFloor << 8 | layout << 3 | g_cwTarget);
+    Log("Rematch: menu Carnage start: floor %d, layout %d, %s", g_cwFloor, layout, CwTargetName(g_cwTarget));
+    if (const char* no = rcore::CarnageDlcRefusal(g_cwFloor, OwnsDlcBit(8), OwnsDlcBit(9))) {  // 2026-12-19: fail-closed, checked again in ExecCarnage
+        snprintf(g_msg, sizeof g_msg, "Not started: %s.", no);
+        return;
+    }
+    if (!CwResolve()) {  // the one-time code scan runs here (menu), not on the game thread
+        snprintf(g_msg, sizeof g_msg, "Not available: the game's Carnage functions were not found in this game version. Nothing started.");
+        return;
+    }
+    if (Post(kReqCarnage, -1, "the menu"))
+        snprintf(g_msg, sizeof g_msg, "Starting Carnage floor %d (%s)... If nothing happens, the toast says why (offline, outside a fight, not paused).", g_cwFloor, CwTargetName(g_cwTarget));
 }
 // user #14291: Boss moves = drill rows + one row per move group (move_cats.h); A opens that group's page uMoveCat (its move rows, same
 // per-row controls: A on / off, Right REPEAT, Left stop). B / Back returns to the group list.
@@ -5568,6 +5769,11 @@ int ItemsBase(int* out, int cap) {
         if (TrainingExport("Nioh3Training_BifSet")) add(kItBif);  // human 2026-12-15
         if (TrainingExport("Nioh3Training_KptSet")) add(kItKp);  // human 2026-12-15 Ki Pulse timing
         if (TrainingExport("Nioh3Training_SopStep")) add(kItSop);  // human 2026-12-17 Stone of Penance +value
+        if (rcore::CarnageRowsShown(OwnsDlcBit(9))) {  // 2026-12-19: DLC2 content: rows only with DLC2 confirmed owned
+            add(kItCwFloor);  // human 2026-12-18 Carnage floor / Commander start
+            if (g_cwFloor > 20) add(kItCwLayout);
+            add(kItCwGo);
+        }
         if (PstAvailable() && PstGet(PS_BOSS_NUMBERS) >= 0) add(kItPstBossNumbers);  // human 2026-12-18: Boss HP / Ki numbers, always reachable (same row as Boss damage and Ki)
         add(kItCtlFeat);  // human 2026-12-13
         SubAddOpenRow(add, kSubPlayerStats);  // user #22389
@@ -6093,6 +6299,9 @@ static __forceinline bool UiChangeToggles(int item, int dir) {
     if (item == kItBif) { BifToggle(dir); return true; }  // human 2026-12-15
     if (item == kItKp) { KptToggle(dir); return true; }  // human 2026-12-15
     if (item == kItSop) { SopChange(dir); return true; }  // human 2026-12-17
+    if (item == kItCwFloor) { CwFloorStep(dir); return true; }  // human 2026-12-18
+    if (item == kItCwLayout) { CwLayoutStep(dir); return true; }
+    if (item == kItCwGo) { CwTargetStep(dir); return true; }
     if (BvChange(item, dir)) return true;  // user #14320
     if (SubOpenChange(item, dir)) return true;  // TASK #137249
     if (EwChange(item, dir)) return true;  // extra-weapons branch
@@ -6599,6 +6808,9 @@ bool UiAct() {
     if (item == kItBif) { BifToggle(0); return false; }  // human 2026-12-15
     if (item == kItKp) { KptToggle(0); return false; }  // human 2026-12-15
     if (item == kItSop) { SopChange(0); return false; }  // human 2026-12-17
+    if (item == kItCwFloor) { CwFloorStep(0); return false; }  // human 2026-12-18 (A = +10)
+    if (item == kItCwLayout) { CwLayoutStep(1); return false; }
+    if (item == kItCwGo) { CwGo(); return false; }  // the only row that starts anything
     if (BvAct(item)) return false;  // user #14320
     if (SubOpenChange(item, 0)) return false;  // TASK #137249: opens the page
     if (EwChange(item, 0)) return false;  // extra-weapons branch: A = on / off, set the picked weapon
@@ -6735,7 +6947,7 @@ const char* ItemGroup(int item) {
     if (p == uRematch) return item == kItLevelSync ? "Boss Match rules" : IsFightRule(item) ? "Death and loot (Training / Boss Matches)" : item == kItReturnHome ? "Leave" : item >= 0 && item < kItFight ? "Bosses you can fight again" : "More";
     if (p == uGate) return item == kItFightAgain || item == kItFightAgainNow ? "This fight" : item == kItPlayerOpen ? "Player" : IsFightRule(item) || item == kItFightOpts ? "Boss Match rules" : item == kItReturnHome || item == kItLeaveArena ? "Leave" : "Active bosses";
     if (p == uBossVitals) return IsSubOpenItem(item) ? "Boss settings (see each setting for mode)" : BvGroup(item);  // user #14320 / #22389, TASK #137249
-    if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItApInfo ? "Info" : item == kItDps || item == kItDpsTimer ? "DPS" : item == kItCc || item == kItBif || item == kItKp || item == kItSop ? "Player Training Tools" : item == kItCtlFeat ? "Controller (restart the game after a change)" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;  // TASK #137249
+    if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItApInfo ? "Info" : item == kItDps || item == kItDpsTimer ? "DPS" : item == kItCc || item == kItBif || item == kItKp || item == kItSop || item == kItCwFloor || item == kItCwLayout || item == kItCwGo ? "Player Training Tools" : item == kItCtlFeat ? "Controller (restart the game after a change)" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;  // TASK #137249
     if (IsSubPage(p)) return item == kItScoresOpen ? "Your results" : SubPageGroup(p, item);  // TASK #137249
     if (p == uScores || p == uScoreBoss) return ScoresGroup(p, item);  // human 2026-11-26
     if (p == uTools) return IsBossOpenItem(item) ? "Active bosses (Training / Boss Matches)" : item == kItSumAnother ? "Add a boss" : item == kItStanceTimer || item == kItDespawnAll ? "All bosses" : item == kItReturnHome ? "Leave" : nullptr;
@@ -7044,6 +7256,22 @@ static bool UiFillRowNavTools(UiAdd& add, const int* it, int i, bool sel, const 
         const int v = KptGet();
         add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Ki Pulse timing: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
     }
+    else if (it[i] == kItCwFloor) {  // human 2026-12-18
+        const int r = CwReached();
+        char val[96];
+        if (g_cwFloor <= 20) snprintf(val, sizeof val, "%d (Floor Boss %s)", g_cwFloor, CwWho(g_cwFloor, 6));
+        else snprintf(val, sizeof val, "%d (Depths)", g_cwFloor);
+        add(sel ? cWhite : cGray, sel, "%s Carnage floor: %s%s   Left / Right, A = +10", mk, val, r >= 0 && g_cwFloor > r ? "  [above your reached floor]" : "");
+    }
+    else if (it[i] == kItCwLayout) {  // human 2026-12-18
+        if (g_cwLayout) add(sel ? cWhite : cGray, sel, "%s Depths layout: floor %d's (Floor Boss %s)   Left / Right", mk, g_cwLayout, CwWho(g_cwLayout, 6));
+        else add(sel ? cWhite : cGray, sel, "%s Depths layout: random (the game's pick)   Left / Right", mk);
+    }
+    else if (it[i] == kItCwGo) {  // human 2026-12-18
+        const int lay = g_cwFloor <= 20 ? g_cwFloor : g_cwLayout;
+        const char* who = g_cwTarget && lay ? CwWho(lay, g_cwTarget) : "";
+        add(sel ? cWhite : cGray, sel, "%s Carnage start: %s%s%s   Left / Right, A = go", mk, CwTargetName(g_cwTarget), who[0] ? " - " : "", who);
+    }
     else if (it[i] == kItSop) {  // human 2026-12-17
         int o[6] = {0, -1, 0, 0, -1, -1};
         const int ok = SopInfo(o) > 0;
@@ -7221,6 +7449,9 @@ static bool UiFillFooterTraining(char* footer, size_t nf, int item) {
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: after you cancel a Summoning Seal throw with a crouch, a panel shows how many frames passed from the crouch to your next attack (fewer is better), with your best, average and last 5. OFF by default. Saved.");
     } else if (item == kItBif) {  // human 2026-12-15
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: a panel for Beyond Infinity (fists): one bar per timed press. Your press is marked on it (green = good, red = bad, early / late), the dark green zone is the window you have found so far (it is remembered) and the grey tick is where the next part starts. Pad presses need Controller features ON. OFF by default. Saved.");
+    } else if (item == kItCwFloor || item == kItCwLayout || item == kItCwGo) {  // human 2026-12-18
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : item == kItCwLayout ? "Depths floors (21-100) use the 5 Commanders and the Floor Boss of one floor 1-20. Random = the game's pick; or pick the floor whose bosses you want."
+                 : "Starts Battlefield of Carnage at any floor (Depths 21-100 too), the game's own way: at the start of the floor, straight at Commander 1-5, or at the Floor Boss. Offline, outside fights. A win counts as normal.");
     } else if (item == kItSop) {  // human 2026-12-17; effect line first (HP / Ki / damage of the picked +value, the game's own table)
         char eff[400];
         SopEffectLine(eff, sizeof eff);

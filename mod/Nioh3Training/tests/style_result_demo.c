@@ -66,7 +66,8 @@ int main(int argc, char** argv) {
     snprintf(fights[0].r.name, sizeof fights[0].r.name, "Demon of Pride"); fights[0].r.place = 1;
     snprintf(fights[1].r.name, sizeof fights[1].r.name, "Anayama Nobutada & Baba Nobuharu"); fights[1].r.place = 3;
     snprintf(fights[2].r.name, sizeof fights[2].r.name, "Tokugawa Kunimatsu"); snprintf(fights[2].r.note, sizeof fights[2].r.note, "#1 best, build 1.8.48, 2026-11-26 21:05");  // a saved card viewed from the menu
-    fights[3].r.sopKind = 3; fights[3].r.sopVal = 7; fights[0].r.sopKind = 4; fights[0].r.sopVal = 9;  // human 2026-12-18: Stone of Penance label (good / nioh); the others show none
+    fights[3].r.sopKind = 3; fights[3].r.sopVal = 7; fights[0].r.sopKind = 4; fights[0].r.sopVal = 9;  // human 2026-12-18: Stone of Penance label (good / nioh)
+    fights[1].r.sopKind = 3; fights[1].r.sopVal = 7; fights[2].r.sopKind = 2; fights[2].r.sopVal = 3;  // human 2026-12-19: bursty Enlightened +7, sss Shogun +3 (widest letter); stime shows none
     const int H = 1080; const SrGeo g = SrGeom(H, SR_SCALE_PCT);
     const int VW = g.w + 80, VH = g.h + 80;
     BITMAPINFO bi; memset(&bi, 0, sizeof bi);

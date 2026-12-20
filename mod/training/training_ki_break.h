@@ -80,7 +80,10 @@ static uint32_t AlActorChr(uint64_t a, uint64_t ai) {
     __try { h = *(volatile uint32_t*)(a + 4); } __except (EXCEPTION_EXECUTE_HANDLER) { h = 0; }
     if (h) w = FindWrapper(h);
     __try { if (w && Rd64(w + 0x18, &rec) && rec && *(volatile uint32_t*)rec == h) rc = *(volatile uint32_t*)(rec + 4); } __except (EXCEPTION_EXECUTE_HANDLER) { rc = 0; }
-    return BtActorChr(brain, rc, g_ar.chr);
+    const uint32_t c = BtActorChr(brain, rc, g_ar.chr);
+    if (c) return c;
+    for (int s = 0; s < N3T_SLOTS; ++s) if (g_slot_native[s] && g_slot_act[s] == a && g_slot_chr[s]) return g_slot_chr[s];  // 2026-12-19: Carnage boss (no record)
+    return 0;
 }
 #include "ai_decision_log.h"  // #177453 / #177454: plan, AI request, chosen attack, timers
 #define AIDEC_SLOTS 16

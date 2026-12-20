@@ -104,8 +104,26 @@ int main(void){wrapper[3]=(uint64_t)record; uint32_t metaChr=99;
  actor=567;NativeSlotsTick();assert(!g_slot_act[0]); // unseen dormant/next-wave actor not admitted
  g_nsp=1;g_sp_actor[0]=789;g_slot_act[0]=789;g_slot_chr[0]=55;assert(SlotAlive(0));
  SlotDespawn(0,1);assert(despawns==1&&!g_slot_act[0]);
+ // 2026-12-19: Carnage / wave boss: the wrapper points at the actor but has no spawn record -> borrowed with chr 0 (unknown)
+ g_nsp=0;actor=600;wrapper[0]=600;wrapper[3]=0;visible=1;NativeSlotsTick();
+ assert(g_slot_act[0]==600&&g_slot_chr[0]==0&&g_slot_norec[0]&&SlotAlive(0)&&NativeSlotsActive());
+ NativeSlotsTick();assert(g_slot_act[0]==600&&!g_slot_act[1]); // kept, never slotted twice
+ dead=1;assert(!SlotAlive(0));NativeSlotsTick();assert(!g_slot_act[0]&&!g_slot_norec[0]);dead=0; // death releases it
+ NativeSlotsTick();assert(g_slot_act[0]==600);
+ wrapper[0]=601;assert(!SlotAlive(0));visible=0;NativeSlotsTick();assert(!g_slot_act[0]); // wrapper reused for another actor: released
+ visible=1;NativeSlotsTick();assert(!g_slot_act[0]); // wrapper does not point at this actor: not admitted
+ wrapper[0]=600;wrapper[3]=(uint64_t)record;NativeSlotsTick();assert(g_slot_act[0]==600&&g_slot_chr[0]==1234&&!g_slot_norec[0]); // with a record: the normal path, chr known
+ // 2026-12-19: record-less boss with a readable actor: chr = [actor+0] >> 4 (Nue 311642), a form change follows it
+ { static uint32_t fa[4]; fa[0]=(311642u<<4)|5u; fa[1]=44;
+   dead=1;NativeSlotsTick();assert(!g_slot_act[0]);dead=0;
+   actor=(uint64_t)fa;wrapper[0]=actor;wrapper[3]=0;NativeSlotsTick();
+   assert(g_slot_act[0]==actor&&g_slot_chr[0]==311642&&g_slot_norec[0]&&SlotAlive(0));
+   fa[0]=(311643u<<4);NativeSlotsTick();assert(g_slot_chr[0]==311643&&SlotAlive(0)); // form: chr follows
+   fa[0]=0;NativeSlotsTick();assert(g_slot_chr[0]==311643&&SlotAlive(0)); // unreadable / 0: keeps the last id
+   fa[0]=(311642u<<4);wrapper[3]=(uint64_t)record;dead=1;NativeSlotsTick();dead=0;NativeSlotsTick();
+   assert(g_slot_chr[0]==1234&&!g_slot_norec[0]); } // with a record the record's chr wins (actor chr only logged)
 
- puts("PASS native metadata subjects and observation: identity/load/death expiry, HUD admission-only with mixed owned/native slots, no implicit stats, native despawn refusal, owned despawn");
+ puts("PASS native metadata subjects and observation: identity/load/death expiry, HUD admission-only with mixed owned/native slots, no implicit stats, native despawn refusal, owned despawn, record-less HUD boss (Carnage) borrowed and released, its chr read from the actor");
 }
 '''
 with tempfile.TemporaryDirectory() as td:
