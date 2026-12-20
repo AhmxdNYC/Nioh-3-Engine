@@ -8,6 +8,7 @@
 #include "crashredact.h"
 #include "../Nioh3EngineFix/src/mod_roster.h"
 #include "build_name_calc.h"  // GH #293: the build the exe base line names
+#include "supported_calc.h"  // report #300: "supported:" follows the pattern checks, not the build table
 #include "roster_dirs.h"  // GH #293: layout-2 module folders for the sha list / settings sections
 #include "devremoved.h"
 
@@ -28,6 +29,7 @@
 #include <exception>
 #include <string>
 #include "../Nioh3EngineFix/src/shellopen.h"
+#include "../shared/pattern_skip.h"  // report #300: the skipped-line counts behind "supported:"
 
 namespace crashreport {
 namespace {
@@ -604,7 +606,14 @@ void WriteReport(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT* 
         if (g_base && ((const IMAGE_DOS_HEADER*)g_base)->e_magic == IMAGE_DOS_SIGNATURE)
             nh = (const IMAGE_NT_HEADERS*)(g_base + ((const IMAGE_DOS_HEADER*)g_base)->e_lfanew);
         build_name::Format(nh != nullptr, nh ? nh->FileHeader.TimeDateStamp : 0, nh ? nh->OptionalHeader.SizeOfImage : 0, bn, sizeof bn);
-        o.P("exe base:  0x%llx, game build %s, supported: %s\r\n", (unsigned long long)g_base, bn, g_known ? "yes" : "NO");
+        // report #300: g_known only says the exe is the patch table's exact build; every feature finds its code by pattern on any
+        // build, so "supported" follows the pattern checks (pattern_skip.h counts; plain reads, also on the crash path)
+        const volatile int* pc = g_pskip.count;
+        const volatile int* pd = g_pskip.dropped;
+        char sup[96];
+        supported::Format(nh != nullptr, g_known, pc[PSKIP_NAMED] + (pd[PSKIP_NAMED] ? 1 : 0), pc[PSKIP_ADDR] + (pd[PSKIP_ADDR] ? 1 : 0), sup,
+                          sizeof sup);
+        o.P("exe base:  0x%llx, game build %s, supported: %s\r\n", (unsigned long long)g_base, bn, sup);
     }
     if (g_installText[0]) o.P("install:   %s\r\n", g_installText);  // GH #298
     o.P("\r\n-- mod build --\r\n%s", g_shaText[0] ? g_shaText : "  (no sha available)\r\n");
@@ -647,7 +656,7 @@ void WriteReport(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT* 
         }
         if (nth)
             o.P("  TimeDateStamp %08lX, SizeOfImage %lu (0x%lX)%s\r\n", nth->FileHeader.TimeDateStamp, nth->OptionalHeader.SizeOfImage,
-                nth->OptionalHeader.SizeOfImage, g_known ? ", matches the known build" : ", NOT the known build (variant)");
+                nth->OptionalHeader.SizeOfImage, g_known ? ", the build the patch table was made for" : ", another build than the patch table's (game code found by pattern)");
         if (nth) {  // #98375: a Steam exe carries the DRM wrapper in a last '.bind' section; a stripped copy lacks it
             bool bind = false;
             const IMAGE_SECTION_HEADER* sh = IMAGE_FIRST_SECTION(nth);
