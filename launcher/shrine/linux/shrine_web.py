@@ -764,9 +764,12 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                     mod = next((m for m in state.library.read() if m.name.lower() == name.lower()), None)
                     if not mod:
                         raise lib.ShrineError("Mod not found.")
+                    state.library.last_dep_changes = []
                     now = state.library.toggle(mod)
-                    state.log("FEATURE_TOGGLE" if mod.is_feature else "MOD_TOGGLE", mod.name + " -> " + ("ON" if now else "OFF"))
-                    msg = f"{mod.shown_name} turned {'On' if now else 'Off'}."
+                    deps = state.library.last_dep_changes or []
+                    state.log("FEATURE_TOGGLE" if mod.is_feature else "MOD_TOGGLE", mod.name + " -> " + ("ON" if now else "OFF")
+                              + ("; " + "; ".join(deps) if deps else ""))
+                    msg = f"{mod.shown_name} turned {'On' if now else 'Off'}." + (" " + "; ".join(deps) + "." if deps else "")
                 elif path == "/api/enable_at_start":
                     assert state.library is not None
                     name = str(body.get("name", ""))
@@ -795,9 +798,8 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                     mods = [m for m in state.library.read() if not m.conflict]
                     any_on = any(m.enabled for m in mods)
                     changed = 0
-                    for m in mods:
-                        if (any_on and m.enabled) or (not any_on and not m.enabled):
-                            state.library.toggle(m)
+                    for m in mods:  # explicit states: a stale list must not flip a Requires-cascaded mod back
+                        if m.enabled == any_on and state.library.set_enabled(m, not any_on):
                             changed += 1
                     state.log("TOGGLE_ALL_MODS", ("ALL_OFF" if any_on else "ALL_ON") + " count=" + str(changed))
                     msg = f"{'Disabled' if any_on else 'Enabled'} {changed} mod(s)."
@@ -806,13 +808,11 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                     pid = str(body.get("pack_id", ""))
                     target = bool(body.get("enabled", True))
                     members = [m for m in state.library.read() if m.pack_id == pid and not m.conflict]
-                    changed = 0
-                    for m in members:
-                        if m.enabled != target:
-                            state.library.toggle(m)
-                            changed += 1
+                    changed = state.library.toggle_pack(members, target)  # report #304: same Requires rules as one switch
+                    deps = state.library.last_dep_changes or []
                     pname = members[0].pack_name if members else pid
-                    msg = f"{pname} turned {'On' if target else 'Off'} ({changed} module(s))."
+                    state.log("PACK_TOGGLE", f"{pname} -> {'ON' if target else 'OFF'} ({changed})" + ("; " + "; ".join(deps) if deps else ""))
+                    msg = f"{pname} turned {'On' if target else 'Off'} ({changed} module(s))." + (" " + "; ".join(deps) + "." if deps else "")
                 elif path == "/api/pack/save":
                     assert state.library is not None
                     old_name = body.get("old_name")

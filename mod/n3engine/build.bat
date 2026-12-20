@@ -19,6 +19,10 @@ cl %CF% /Febuild\liveflag_test.exe tests\liveflag_test.cpp || exit /b 1
 build\liveflag_test.exe || exit /b 1
 cl %CF% /Febuild\manifest_test.exe tests\manifest_test.cpp || exit /b 1
 build\manifest_test.exe || exit /b 1
+rem report #304: Requires= parsing, the dependency rules, and every shipped manifest's Requires= names a real module
+cl %CF% /Febuild\requires_test.exe tests\requires_test.cpp || exit /b 1
+build\requires_test.exe || exit /b 1
+where py >nul 2>nul && py -I tests\test_mod_requires.py ..\..\ || exit /b 1
 rem TASK #197722: automatic Mods-menu tabs from other mods' ini/yaml (parser + byte-exact writes)
 cl %CF% /UNDEBUG /Febuild\autocfg_test.exe ..\shared\tests\autocfg_test.cpp || exit /b 1
 build\autocfg_test.exe || exit /b 1
@@ -72,6 +76,11 @@ rem v3 live on/off: a meter with [Mods]=0 loads dormant, Weather=0 stays off; [M
 (echo [Mods])> %SR%\Nioh3Engine.ini
 %SR%\loader_smoke.exe mf || exit /b 1
 for %%d in (Zeta Alpha Beta Gamma Delta Eps FaultMod) do rmdir /s /q %SR%\Mods\%%d
+del /q %SR%\Mods\StyleMeter\manifest.ini
+(echo [Mods])> %SR%\Nioh3Engine.ini
+rem report #304: a mod loaded without what its manifest Requires= (or n3requires.h) names gets one WRN line
+%SR%\loader_smoke.exe req || exit /b 1
+rmdir /s /q %SR%\Mods\Needy
 del /q %SR%\Mods\StyleMeter\manifest.ini
 (echo [Mods])> %SR%\Nioh3Engine.ini
 rem #163962 + #195988: leftover layout-1 root .asi files (only their presence matters) skip that module with one WRN

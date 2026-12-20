@@ -2741,6 +2741,79 @@ namespace Shrine {
                 && plib.Read().First(m => m.Name == "Mods/BossRematch").PackName == "Engine Fix Side Mods",
                 "UngroupCustomPack removes custom pack grouping while preserving all mod files");
 
+            // 8b. Report #304: Requires= (manifest.ini, or ModDeps.BuiltInRequires without one) is enforced on every switch
+            string depGame = Path.Combine(temp, "deps-l2-game");
+            Directory.CreateDirectory(depGame);
+            File.WriteAllBytes(Path.Combine(depGame, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(depGame, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE-HOST"));
+            Action<string, string, string> depMod = (grp, key, manifest) => {
+                string d = Path.Combine(depGame, grp, key);
+                Directory.CreateDirectory(d);
+                File.WriteAllBytes(Path.Combine(d, "Nioh3" + key + ".dll"), Encoding.ASCII.GetBytes("DLL-" + key));
+                if (manifest != null) File.WriteAllText(Path.Combine(d, "manifest.ini"), manifest, new UTF8Encoding(false));
+            };
+            depMod("Performance", "EngineFix", null);
+            depMod("Mods", "Training", null);
+            depMod("Mods", "BossRematch", null);
+            depMod("Mods", "StyleMeter", "[Mod]\r\nName=StyleMeter\r\nDll=Nioh3StyleMeter.dll\r\nRequires=Training\r\nPack=Engine Fix Side Mods\r\nSubPack=HUD & Meters\r\n");
+            depMod("Mods", "DpsMeter", "[Mod]\r\nName=DpsMeter\r\nDll=Nioh3DpsMeter.dll\r\nRequires=Training\r\nPack=Engine Fix Side Mods\r\nSubPack=HUD & Meters\r\n");
+            depMod("Mods", "ExtraWeapons", "[Mod]\r\nName=ExtraWeapons\r\nDll=Nioh3ExtraWeapons.dll\r\nRequires=Training\r\nPack=Engine Fix Side Mods\r\nSubPack=Combat & Gameplay\r\n");
+            depMod("Mods", "Ghostly", "[Mod]\r\nName=Ghostly\r\nDll=Nioh3Ghostly.dll\r\nRequires=Ghost\r\n");
+            depMod("Mods", "EnemyAI", null);
+            File.WriteAllText(Path.Combine(depGame, "Nioh3Engine.ini"), "[Mods]\r\nGhostly=0\r\n");
+            var depLib = new Library(depGame);
+            Func<string, Mod> depM = k => depLib.Read().First(m => m.ModuleKey == k);
+            Func<string, bool> depOn = k => depM(k).Enabled;
+            Check(depM("StyleMeter").Requires.SequenceEqual(new[] { "Training" }) && depM("Training").Requires.Length == 0
+                && ModDeps.RequiresFor("EnemyAI", false, null).SequenceEqual(new[] { "Training" })
+                && ModDeps.RequiresFor("EnemyAI", true, new string[0]).Length == 0
+                && ModDeps.ParseRequires(" Training ,BossRematch, training,bad name").SequenceEqual(new[] { "Training", "BossRematch" }),
+                "Requires= is read from manifest.ini (a manifest wins over the built-in list, even when it lists nothing)");
+            var depWouldGo = depLib.DependentsTurnedOffBy(new[] { depM("Training") }).Select(m => m.ModuleKey).OrderBy(k => k).ToArray();
+            Check(depWouldGo.SequenceEqual(new[] { "DpsMeter", "ExtraWeapons", "StyleMeter" }),
+                "Turning Training off names the mods that need it before anything changes (" + string.Join(",", depWouldGo) + ")");
+            depLib.Toggle(depM("Training"));
+            Check(!depOn("Training") && !depOn("StyleMeter") && !depOn("DpsMeter") && !depOn("ExtraWeapons") && depOn("BossRematch") && depLib.LastDepChanges.Count == 3
+                && depLib.LastDepChanges.Any(n => n.Contains("Style Meter turned off (it needs Training & Practice Suite)")),
+                "Turning a required mod off turns off every mod that needs it (" + string.Join("; ", depLib.LastDepChanges) + ")");
+            depLib.Toggle(depM("StyleMeter"));
+            Check(depOn("StyleMeter") && depOn("Training") && !depOn("DpsMeter") && depLib.LastDepChanges.Count == 1
+                && depLib.LastDepChanges[0].Contains("Training & Practice Suite turned on (Style Meter needs it)"),
+                "Turning a mod on turns on what it Requires (and nothing else)");
+            // the report #304 click: the Combat & Gameplay pack Off must not leave Style Meter on without Training
+            var depCombat = depLib.Read().Where(m => m.SubPackId == "subpack:combat").ToList();
+            var depPackGo = depLib.DependentsTurnedOffBy(depCombat.Where(m => m.Enabled)).Select(m => m.ModuleKey).ToArray();
+            int depPc = depLib.TogglePack(depCombat, false);
+            Check(depPackGo.SequenceEqual(new[] { "StyleMeter" }) && !depOn("Training") && !depOn("StyleMeter") && !depOn("BossRematch")
+                && depLib.LastDepChanges.Count == 1 && depLib.LastDepChanges[0].StartsWith("Style Meter turned off"),
+                "Pack Off follows the same rule: a mod outside the pack that needs a pack member goes off too (" + depPc + " in pack)");
+            depLib.TogglePack(depLib.Read().Where(m => m.SubPackId == "subpack:hud"), true);
+            Check(depOn("StyleMeter") && depOn("DpsMeter") && depOn("Training") && depLib.LastDepChanges.Count == 1,
+                "Pack On turns on what its members Require, also outside the pack");
+            // stale list: two switches from one Read() must not flip a cascaded mod back on (Toggle All / bulk paths use SetEnabled)
+            var depSnap = depLib.Read();
+            depLib.SetEnabled(depSnap.First(m => m.ModuleKey == "Training"), false);
+            depLib.SetEnabled(depSnap.First(m => m.ModuleKey == "StyleMeter"), false);
+            Check(!depOn("Training") && !depOn("StyleMeter") && depOn("DpsMeter"), "SetEnabled sets the given state from a stale list (no Requires rules)");
+            // health check: an enabled mod whose requirement is off (the old state, a hand edit or the in-game menu)
+            var hcDeps = DiagnosticsBundle.RunHealthCheck(depGame, depLib, null);
+            File.WriteAllText(Path.Combine(depGame, "Nioh3Engine.ini"), "[Mods]\r\nGhostly=1\r\nTraining=0\r\nStyleMeter=1\r\n");
+            var hcDeps2 = DiagnosticsBundle.RunHealthCheck(depGame, depLib, null);
+            Check(hcDeps.Items.Any(i => i.Title == "DPS Meter needs Training & Practice Suite, which is off" && i.Severity == HealthSeverity.Warn)
+                && hcDeps2.Items.Any(i => i.Title == "Style Meter needs Training & Practice Suite, which is off")
+                && hcDeps2.Items.Any(i => i.Title == "Ghostly needs Ghost, which is not installed"),
+                "Health check warns for an enabled mod whose Requires= target is off or not installed");
+            // presets / profiles: set as saved, then on wins (a profile with Style Meter on and Training off gets Training on)
+            var depProf = new ModProfile { Name = "Meter only" };
+            depProf.Modules["StyleMeter"] = true;
+            depProf.Modules["Training"] = false;
+            depProf.Modules["DpsMeter"] = false;
+            var depRes = ProfileStore.Apply(depProf, depLib, new SettingsStore(depGame));
+            Check(depOn("StyleMeter") && depOn("Training") && !depOn("DpsMeter") && depRes.Message.Contains("Training & Practice Suite turned on ("),
+                "Applying a profile turns on what its enabled mods Require ('" + depRes.Message + "')");
+            Check(depLib.FixUnmetRequires().Count == 0 && ModDeps.UnmetIn(depLib.Read()).All(u => u.Need == null),
+                "FixUnmetRequires leaves only requirements that are not installed");
+
             // 9. Emergency Freeze / Slow-Load Capture payload builder + username scrubbing + local backup
             File.WriteAllText(Path.Combine(packGame, "Nioh3EngineFix.log"),
                 "[12:00:00] Nioh3EngineFix 1.9.29\r\nC:\\Users\\TestPlayer99\\Nioh3\\secret.txt\r\n");
@@ -3733,6 +3806,19 @@ namespace Shrine {
             Check(none.Status == "no-loader-log" && none.Summary.Contains("the mod loader did not write its log - mods did not load")
                 && none.Details.Any(d => d.Contains("Nioh3Engine.log got no new lines")),
                 "Last launch with no new loader lines after 4 minutes says the mod loader did not run");
+            // report #304: the loader's Requires warning shows in Last launch (summary + a NEEDS detail line)
+            var stReq = LaunchTracker.Begin(settings, lg, "Steam", false, new[] { "Mods/StyleMeter" }, DateTime.UtcNow.AddSeconds(-40));
+            File.AppendAllText(Path.Combine(lg, "Nioh3Engine.log"),
+                "12:00:00.000 [INF] Loader: Nioh3Engine loader, Core API v3\n"
+                + "12:00:00.010 [INF] Loader: Training off ([Mods] Training=0)\n"
+                + "12:00:00.020 [INF] Loader: StyleMeter loaded + init (7)\n"
+                + "12:00:00.030 [WRN] Loader: StyleMeter needs Training, which is off ([Mods] Training=0): StyleMeter does nothing this launch. Turn on Training in Mod Forge and restart\n"
+                + "12:00:00.040 [INF] Loader: done: 1 of 2 modules loaded (0 from manifests)\n");
+            LaunchTracker.Evaluate(lg, stReq, DateTime.UtcNow);
+            Check(stReq.Unmet.SequenceEqual(new[] { "StyleMeter needs Training" }) && stReq.Summary.Contains("· StyleMeter needs Training (off) ·")
+                && stReq.Details.Any(d => d.Contains("NEEDS   StyleMeter - needs Training, which is off ([Mods] Training=0) (it did nothing)"))
+                && LaunchState.FromDict(stReq.ToDict()).Unmet.Count == 1,
+                "Last launch shows a mod that loaded without what it Requires ('" + stReq.Summary + "')");
 
             // bundle: file tree with hashes (not for game package files), configs without secrets, dumps by name only, no user name
             Directory.CreateDirectory(Path.Combine(g, "Mods", "Weather"));

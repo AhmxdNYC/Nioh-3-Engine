@@ -12,6 +12,7 @@
 #include "liveflag_calc.h"
 #include "../../shared/n3modlist.h"
 #include "../../shared/n3manifest.h"
+#include "../../shared/n3requires.h"
 
 static wchar_t g_root_raw[MAX_PATH];  // populated in DllMain without heap allocation under loader lock
 static std::wstring g_root;
@@ -518,18 +519,26 @@ static DWORD WINAPI load_all(LPVOID) {
     const bool live = apiv >= 3 && NIOH3_CORE_HAS_V3(api) && api->mod_flag;
     auto regmod = live ? (Nioh3Core_RegisterModule_t)GetProcAddress(hc, "Nioh3Core_RegisterModule") : nullptr;
     int loaded = 0, total = 0;
+    // report #304: what loaded, and why the others did not, for the Requires= check after both lists
+    std::vector<std::string> loadedNames;
+    std::vector<std::pair<std::string, std::string>> notLoaded;
+    auto skip = [&](const std::string& n, const std::string& why) { notLoaded.push_back({n, why}); };
     for (auto& m : kMods) {
         ++total;
+        const std::string mn = narrow(m.name);
         bool en = false;
         for (auto* p : on) en = en || (p == &m);
         const int kind = LoaderLoadKind(en, m.name, live && regmod);
         if (!kind) {
             api->log("Loader", N3_LOG_INFO, "%ls off ([Mods] %ls=0)", m.name, m.name);
+            skip(mn, "is off ([Mods] " + mn + "=0)");
             continue;
         }
         std::wstring path = g_root + m.rel;
+        skip(mn, "did not load");  // replaced by a load below
         if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
             api->log("Loader", N3_LOG_WARN, "%ls missing (%ls), skipped", m.name, m.rel);
+            notLoaded.back().second = "is not installed";
             continue;
         }
         std::wstring old = legacy_asi_name(m.rel);
@@ -537,6 +546,7 @@ static DWORD WINAPI load_all(LPVOID) {
             // #163962: a leftover layout-1 root .asi is (or will be) loaded by the ASI loader; loading the module too
             // would install every hook twice. Delete the old .asi (installer/updater do it) to use the module.
             api->log("Loader", N3_LOG_WARN, "%ls skipped: old %ls in the game folder; delete it", m.name, old.c_str());
+            notLoaded.back().second = "was skipped (old " + narrow(old) + " in the game folder)";
             continue;
         }
         if (std::find(stale.begin(), stale.end(), old) != stale.end()) {
@@ -571,6 +581,8 @@ static DWORD WINAPI load_all(LPVOID) {
             api->log("Loader", N3_LOG_INFO, "%ls loaded (0)", m.name);
         }
         ++loaded;
+        notLoaded.pop_back();
+        loadedNames.push_back(mn);
     }
     // TASK #197309: mods that bring only a manifest load after the built-in list, folders in name order.
     std::vector<std::string> builtin;
@@ -583,9 +595,10 @@ static DWORD WINAPI load_all(LPVOID) {
         if (pf.second == n3m::kDuplicate) { api->log("Loader", N3_LOG_WARN, "manifest %s in Mods\\%s skipped: another folder already has that name", mf.name.c_str(), mf.folder.c_str()); continue; }
         ++total;
         const std::wstring name = widen(mf.name);
-        if (GetPrivateProfileIntW(L"Mods", name.c_str(), 1, ini.c_str()) == 0) { api->log("Loader", N3_LOG_INFO, "%s off ([Mods] %s=0)", mf.name.c_str(), mf.name.c_str()); continue; }
+        if (GetPrivateProfileIntW(L"Mods", name.c_str(), 1, ini.c_str()) == 0) { api->log("Loader", N3_LOG_INFO, "%s off ([Mods] %s=0)", mf.name.c_str(), mf.name.c_str()); skip(mf.name, "is off ([Mods] " + mf.name + "=0)"); continue; }
+        skip(mf.name, "did not load");  // removed again once it loads
         const std::wstring rel = L"Mods\\" + widen(mf.folder) + L"\\" + widen(mf.dll), path = g_root + rel;
-        if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) { api->log("Loader", N3_LOG_WARN, "%s missing (%ls), skipped", mf.name.c_str(), rel.c_str()); continue; }
+        if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) { api->log("Loader", N3_LOG_WARN, "%s missing (%ls), skipped", mf.name.c_str(), rel.c_str()); notLoaded.back().second = "is not installed"; continue; }
         std::wstring old = legacy_asi_name(rel.c_str());
         if (GetModuleHandleW(old.c_str()) || GetFileAttributesW((g_root + old).c_str()) != INVALID_FILE_ATTRIBUTES) {
             api->log("Loader", N3_LOG_WARN, "%s skipped: old %ls in the game folder; delete it", mf.name.c_str(), old.c_str());
@@ -605,6 +618,8 @@ static DWORD WINAPI load_all(LPVOID) {
             // started with the plugins\ batch after the game mutex, so it never holds up the mods after it
             g_wrapped.push_back({h, g_root + L"Mods\\" + widen(mf.folder), mf.name});
             ++loaded; ++extra;
+            notLoaded.pop_back();
+            loadedNames.push_back(mf.name);
             continue;
         }
         if (init) {
@@ -618,6 +633,16 @@ static DWORD WINAPI load_all(LPVOID) {
             api->log("Loader", N3_LOG_INFO, "%s loaded from manifest (0)", mf.name.c_str());
         }
         ++loaded; ++extra;
+        notLoaded.pop_back();
+        loadedNames.push_back(mf.name);
+    }
+    // report #304: a mod that loads without a mod it Requires= (manifest.ini, or n3requires.h for built-ins without one) does
+    // nothing (e.g. the meters are driven by Training). Say so once per pair; Mod Forge's Last launch shows these lines.
+    for (const auto& u : n3req::Unmet(n3req::Table(found), loadedNames)) {
+        std::string why = "is not installed";
+        for (const auto& nl2 : notLoaded) if (n3req::Same(nl2.first, u.second)) why = nl2.second;
+        api->log("Loader", N3_LOG_WARN, "%s needs %s, which %s: %s does nothing this launch. Turn on %s in Mod Forge and restart",
+                 u.first.c_str(), u.second.c_str(), why.c_str(), u.first.c_str(), u.second.c_str());
     }
     // manifest-wrapped plugins are only known after the manifest scan (plugins\ ones started before our modules, #197728)
     init_wrapped(api);

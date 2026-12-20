@@ -31,6 +31,8 @@ int main(int argc, char** argv) {
     bool dbl = argc > 1 && strcmp(argv[1], "dbl") == 0;
     // "mf" (TASK #197309): manifest mods next to the 20 built-ins. The stub dll is copied into each test folder first.
     bool mf = argc > 1 && strcmp(argv[1], "mf") == 0;
+    // "req" (report #304): Requires= from a manifest and from n3requires.h; a mod that loads without what it needs gets one WRN.
+    const bool req = argc > 1 && strcmp(argv[1], "req") == 0;
     wchar_t dir[MAX_PATH];
     GetModuleFileNameW(nullptr, dir, MAX_PATH);
     *wcsrchr(dir, L'\\') = 0;
@@ -63,6 +65,21 @@ int main(int argc, char** argv) {
             if (*x.dll && !CopyFileW(stub.c_str(), (d + L"\\" + x.dll).c_str(), FALSE)) { puts("FAIL copy stub"); return 1; }
         }
         WritePrivateProfileStringW(L"Mods", L"Eps", L"0", (root + L"\\Nioh3Engine.ini").c_str());
+    }
+    if (req) {
+        auto put = [&](const std::wstring& path, const char* text) {
+            FILE* f = nullptr;
+            if (_wfopen_s(&f, path.c_str(), L"wb") || !f) return false;
+            fputs(text, f);
+            fclose(f);
+            return true;
+        };
+        const std::wstring stub = root + L"\\Mods\\CamKi\\Nioh3CamKiProbe.dll";
+        CreateDirectoryW((root + L"\\Mods\\Needy").c_str(), nullptr);
+        if (!put(root + L"\\Mods\\StyleMeter\\manifest.ini", "[Mod]\nName=StyleMeter\nDll=Nioh3StyleMeter.dll\nRequires=Training\n") ||
+            !put(root + L"\\Mods\\Needy\\manifest.ini", "[Mod]\nName=Needy\nDll=Needy.dll\nRequires=Ghost, CamKi\n") ||
+            !CopyFileW(stub.c_str(), (root + L"\\Mods\\Needy\\Needy.dll").c_str(), FALSE)) { puts("FAIL req staging"); return 1; }
+        WritePrivateProfileStringW(L"Mods", L"Training", L"0", (root + L"\\Nioh3Engine.ini").c_str());
     }
     // "pl"/"plhost" (TASK #197602): NIOH3-Plugin-Loader plugins in plugins\ (build.bat stages them). The game's
     // "Nioh3_Mutex" is what the host waits for, so this exe creates it. plhost also loads a fake loader as dinput8.dll.
@@ -301,6 +318,21 @@ int main(int argc, char** argv) {
         if (s.find("Twin loaded") > s.find("Zeta loaded")) { puts("FAIL manifest folders must load in name order"); ++bad; }
         if (bad) { printf("--- log ---\n%s", s.c_str()); return 1; }
         puts("loader_smoke mf OK");
+        return 0;
+    }
+    if (req) {
+        const char* want_req[] = {
+            "StyleMeter needs Training, which is off ([Mods] Training=0): StyleMeter does nothing this launch. Turn on Training in Mod Forge and restart",
+            "EnemyAI needs Training, which is off ([Mods] Training=0)",
+            "Needy needs Ghost, which is not installed",
+            "Needy loaded from manifest + init (7)"};
+        for (auto w : want_req)
+            if (s.find(w) == std::string::npos) { printf("FAIL missing '%s'\n", w); ++bad; }
+        if (s.find("Needy needs CamKi") != std::string::npos) { puts("FAIL a loaded requirement was reported"); ++bad; }
+        if (s.find("FrameMeter needs") != std::string::npos && s.find("FrameMeter loaded") == std::string::npos) { puts("FAIL warned for a mod that is off"); ++bad; }
+        if (s.find("needs Training") > s.find("done: ")) { puts("FAIL the Requires lines must come before the done line"); ++bad; }
+        if (bad) { printf("--- log ---\n%s", s.c_str()); return 1; }
+        puts("loader_smoke req OK");
         return 0;
     }
     if (stampm) {

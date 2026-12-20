@@ -351,11 +351,11 @@ namespace Shrine {
                 Mod existing;
                 if (!byKey.TryGetValue(kv.Key, out existing)) continue;
                 if (existing.Conflict) continue;
-                if (existing.Enabled != kv.Value) {
-                    library.Toggle(existing);
-                    modsChanged++;
-                }
+                // set as saved without the Requires rules, then turn on what an enabled module still needs (report #304)
+                if (library.SetEnabled(existing, kv.Value)) modsChanged++;
             }
+            var depNotes = library.FixUnmetRequires();
+            modsChanged += depNotes.Count;
 
             var editsByIni = new Dictionary<string, List<IniEdit>>(StringComparer.OrdinalIgnoreCase);
             bool touchesEngineFix = false;
@@ -390,6 +390,7 @@ namespace Shrine {
                 SettingsWritten = settingsWritten,
                 Message = "Applied profile \"" + profile.Name + "\" (" + modsChanged + " module switch" + (modsChanged == 1 ? "" : "es")
                     + ", " + settingsWritten + " setting" + (settingsWritten == 1 ? "" : "s") + ")."
+                    + (depNotes.Count > 0 ? " " + string.Join("; ", depNotes.ToArray()) + "." : "")
             };
         }
 

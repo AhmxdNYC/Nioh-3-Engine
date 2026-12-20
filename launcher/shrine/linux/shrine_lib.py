@@ -25,7 +25,7 @@ import uuid
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 import rdb_skins
 
 def _resource_dir() -> Path:
@@ -74,6 +74,92 @@ class ShrineError(IOError):
 
 CUSTOM_PACKS_FILE = ".shrine-packs.json"
 INTERNAL_HELPER_MODULES = {"darkrealm", "bossinsert", "enemyai", "tokoyamiwatch", "artsproficiency", "playerlog"}
+# Report #304: mods that need another mod loaded declare it with Requires= in manifest.ini (the one source of truth, also read
+# by the loader and the in-game Mods page). Built-in modules without a manifest.ini are listed here (same list as
+# mod/shared/n3requires.h and ModDeps.cs BuiltInRequires; mod/n3engine/tests/test_mod_requires.py keeps them equal).
+BUILTIN_REQUIRES: Dict[str, List[str]] = {
+    "EnemyAI": ["Training"],
+    "DarkRealm": ["Training"],
+    "BossInsert": ["Training"],
+}
+
+
+def parse_requires(value: str) -> List[str]:
+    out: List[str] = []
+    for raw in (value or "").split(","):
+        k = raw.strip()
+        if re.match(r"^[A-Za-z0-9_]{1,32}$", k) and k.lower() not in [x.lower() for x in out]:
+            out.append(k)
+        if len(out) >= 8:
+            break
+    return out
+
+
+def requires_for(key: str, has_manifest: bool, manifest_requires: List[str]) -> List[str]:
+    if has_manifest:
+        lst = list(manifest_requires or [])
+    else:
+        lst = next((list(v) for k, v in BUILTIN_REQUIRES.items() if k.lower() == (key or "").lower()), [])
+    return [r for r in lst if r.lower() != (key or "").lower()]
+
+
+def _deps_table(mods) -> Dict[str, List[str]]:
+    t: Dict[str, List[str]] = {}
+    for m in mods:
+        if m.is_module and m.requires and m.module_key.lower() not in t:
+            t[m.module_key.lower()] = list(m.requires)
+    return t
+
+
+def deps_to_turn_on(table: Dict[str, List[str]], key: str, on: List[str]) -> List[str]:
+    """Turning `key` on: what it needs (transitively) that is not on yet, nearest first."""
+    onl = {x.lower() for x in on}
+    out: List[str] = []
+    todo, seen = [key], {key.lower()}
+    i = 0
+    while i < len(todo) and i < 64:
+        for r in table.get(todo[i].lower(), []):
+            if r.lower() in seen:
+                continue
+            seen.add(r.lower())
+            todo.append(r)
+            if r.lower() not in onl:
+                out.append(r)
+        i += 1
+    return out
+
+
+def deps_to_turn_off(table: Dict[str, List[str]], key: str, on: List[str]) -> List[str]:
+    """Turning `key` off: the mods in `on` that need it, directly or through another mod in `on`."""
+    out: List[str] = []
+    todo = [key]
+    i = 0
+    while i < len(todo) and i < 64:
+        for m in on:
+            if m.lower() == key.lower() or m.lower() in [x.lower() for x in out]:
+                continue
+            if todo[i].lower() in [r.lower() for r in table.get(m.lower(), [])]:
+                out.append(m)
+                todo.append(m)
+        i += 1
+    return out
+
+
+def unmet_requires(mods) -> List[Tuple["Mod", str, Optional["Mod"]]]:
+    """Enabled modules whose Requires= target is off (need = that Mod) or not installed (need = None)."""
+    modules = [m for m in mods if m.is_module]
+    by_key = {}
+    for m in modules:
+        by_key.setdefault(m.module_key.lower(), m)
+    on = {m.module_key.lower() for m in modules if m.enabled}
+    out = []
+    for m in modules:
+        if not m.enabled:
+            continue
+        for r in m.requires:
+            if r.lower() not in on:
+                out.append((m, r, by_key.get(r.lower())))
+    return out
 FIRST_PARTY_SIDE_MODS = {
     "weather", "colorfilters", "camki",
     "stylemeter", "dpsmeter", "framemeter",
@@ -196,6 +282,7 @@ class Mod:
     feature_off_value: str = "0"
     feature_default: bool = False
     feature_live: bool = False
+    requires: List[str] = field(default_factory=list)  # report #304: module keys this module needs loaded
 
     @property
     def is_module(self) -> bool:
@@ -1013,7 +1100,7 @@ class Library:
         info = {
             "name": "", "display": "", "desc": "", "dll": "", "ini": "",
             "ini_root": False, "pack": "", "subpack": "", "internal": False,
-            "features": [],
+            "features": [], "exists": False, "requires": [],
         }
         path = _named(mod_dir, MANIFEST_FILE)
         if not path or _is_link(path) or not os.path.isfile(path):
@@ -1025,6 +1112,7 @@ class Library:
                 text, _ = _decode_ini_bytes(f.read())
         except OSError:
             return info
+        info["exists"] = True
         sec_kind = 0  # 1 = Mod, 2 = Feature
         cur_feat = None
         for raw in text.splitlines():
@@ -1072,6 +1160,10 @@ class Library:
                     info["subpack"] = _clean_display_name(v)
                 elif kl == "internal":
                     info["internal"] = v.lower() in ("1", "true", "yes")
+                elif kl == "requires":
+                    for r in parse_requires(v):
+                        if r.lower() not in [x.lower() for x in info["requires"]]:
+                            info["requires"].append(r)
             elif sec_kind == 2 and cur_feat is not None:
                 if kl == "id" and is_valid_module_key(v):
                     cur_feat["id"] = v
@@ -1492,6 +1584,7 @@ class Library:
                         pack_name=pack_name,
                         sub_pack_id=sub_pack_id,
                         sub_pack_name=sub_pack_name,
+                        requires=requires_for(mod_key, mf["exists"], mf["requires"]),
                     )
                     seen_keys[klow] = mod
                     mods[mkey] = mod
@@ -1643,6 +1736,111 @@ class Library:
                 except OSError:
                     pass
 
+    # ---- Requires= (report #304) ------------------------------------------
+    last_dep_changes: List[str] = []
+
+    def _set_module_raw(self, key: str, on: bool) -> bool:
+        cur = self._read_engine_ini_mods().get(key.lower(), True)
+        self._write_engine_ini_mod(key, on)
+        if key.lower() == "training":
+            self._sync_training_helpers(on)
+        return cur != on
+
+    def _modules(self) -> List[Mod]:
+        return [m for m in self.read() if m.is_module and not m.conflict]
+
+    @staticmethod
+    def _shown_key(by_key: Dict[str, Mod], key: str) -> str:
+        m = by_key.get(key.lower())
+        if m is not None:
+            return m.display_name or m.shown_name
+        return BUILTIN_MODULE_NAMES.get(key.lower(), key)
+
+    def apply_requires(self, key: str, on: bool) -> List[str]:
+        """After `key` was set: turn on what it needs, or turn off what needs it. One line per extra change."""
+        mods = self._modules()
+        by_key: Dict[str, Mod] = {}
+        for m in mods:
+            by_key.setdefault(m.module_key.lower(), m)
+        table = _deps_table(mods)
+        enabled = [m.module_key for m in mods if m.enabled]
+        me = self._shown_key(by_key, key)
+        notes: List[str] = []
+        if on:
+            for r in deps_to_turn_on(table, key, enabled):
+                if r.lower() in by_key:
+                    self._set_module_raw(by_key[r.lower()].module_key, True)
+                    notes.append(f"{self._shown_key(by_key, r)} turned on ({me} needs it)")
+                else:
+                    notes.append(f"{me} needs {self._shown_key(by_key, r)}, which is not installed")
+        else:
+            for d in deps_to_turn_off(table, key, enabled):
+                self._set_module_raw(d, False)
+                notes.append(f"{self._shown_key(by_key, d)} turned off (it needs {me})")
+        return notes
+
+    def dependents_turned_off_by(self, turning_off: List[Mod]) -> List[Mod]:
+        mods = self._modules()
+        table = _deps_table(mods)
+        enabled = [m.module_key for m in mods if m.enabled]
+        leaving = [m.module_key for m in turning_off if m is not None and m.is_module]
+        out: List[str] = []
+        for k in leaving:
+            for d in deps_to_turn_off(table, k, enabled):
+                if d.lower() not in [x.lower() for x in leaving] and d.lower() not in [x.lower() for x in out]:
+                    out.append(d)
+        return [next(m for m in mods if m.module_key.lower() == k.lower()) for k in out]
+
+    def set_enabled(self, mod: Mod, on: bool) -> bool:
+        """Set a mod to a given state without the Requires rules (bulk paths; True = changed)."""
+        if mod is None or mod.conflict:
+            return False
+        if mod.is_module:
+            return self._set_module_raw(mod.module_key, on)
+        if mod.enabled == on:
+            return False
+        self.toggle(mod)
+        return True
+
+    def toggle_pack(self, members: List[Mod], target: bool) -> int:
+        """Pack switch with the same Requires rules as one switch; last_dep_changes lists the extras."""
+        changed = 0
+        keys: List[str] = []
+        for m in [x for x in members if x is not None and not x.conflict]:
+            if m.is_module:
+                keys.append(m.module_key)
+                if self._set_module_raw(m.module_key, target):
+                    changed += 1
+            elif m.enabled != target:
+                self.toggle(m)
+                changed += 1
+        deps: List[str] = []
+        for k in keys:
+            for d in self.apply_requires(k, target):
+                if d not in deps:
+                    deps.append(d)
+        self.last_dep_changes = deps
+        return changed
+
+    def fix_unmet_requires(self) -> List[str]:
+        """Turn on whatever an enabled module still needs ("on wins")."""
+        notes: List[str] = []
+        for _ in range(8):
+            any_change = False
+            mods = self._modules()
+            by_key: Dict[str, Mod] = {}
+            for m in mods:
+                by_key.setdefault(m.module_key.lower(), m)
+            for m, r, need in unmet_requires(mods):
+                if need is None or need.enabled:
+                    continue
+                if self._set_module_raw(need.module_key, True):
+                    any_change = True
+                    notes.append(f"{self._shown_key(by_key, r)} turned on ({self._shown_key(by_key, m.module_key)} needs it)")
+            if not any_change:
+                break
+        return notes
+
     # ---- toggle ------------------------------------------------------------
     def toggle(self, mod: Mod) -> bool:
         if mod.is_feature:
@@ -1681,9 +1879,9 @@ class Library:
             if mod.conflict:
                 raise ShrineError("Resolve the conflict in the game folder.")
             nxt = not mod.enabled
-            self._write_engine_ini_mod(key, nxt)
-            if key.lower() == "training":
-                self._sync_training_helpers(nxt)
+            self._set_module_raw(key, nxt)
+            # report #304: on = what it needs comes on too; off = what needs it goes off too
+            self.last_dep_changes = self.apply_requires(key, nxt)
             return nxt
         active = self._inside(mod.name)
         parked = active + PARKED

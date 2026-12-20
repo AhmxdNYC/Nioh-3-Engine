@@ -125,6 +125,7 @@ namespace Shrine {
         public List<string> SkippedFeatures = new List<string>();
         public List<string> ModLogs = new List<string>();
         public List<string> Crashes = new List<string>();
+        public List<string> Unmet = new List<string>();       // report #304: "StyleMeter needs Training" (loader WRN lines)
         public bool ResultLogged;
         public List<string> CrashesLogged = new List<string>();
 
@@ -140,7 +141,7 @@ namespace Shrine {
                 { "vanilla", Vanilla }, { "enabled", Enabled.ToArray() }, { "engine_log_size", EngineLogSize }, { "status", Status },
                 { "summary", Summary }, { "details", Details.ToArray() }, { "loaded", Loaded }, { "total", Total }, { "failed", Failed.ToArray() },
                 { "skipped_features", SkippedFeatures.ToArray() }, { "mod_logs", ModLogs.ToArray() }, { "crashes", Crashes.ToArray() },
-                { "result_logged", ResultLogged }, { "crashes_logged", CrashesLogged.ToArray() }
+                { "unmet", Unmet.ToArray() }, { "result_logged", ResultLogged }, { "crashes_logged", CrashesLogged.ToArray() }
             };
         }
 
@@ -160,7 +161,7 @@ namespace Shrine {
             s.Vanilla = str("vanilla").Equals("True", StringComparison.OrdinalIgnoreCase);
             s.Enabled = list("enabled"); s.EngineLogSize = Math.Max(0, num("engine_log_size")); s.Status = str("status"); s.Summary = str("summary");
             s.Details = list("details"); s.Loaded = (int)num("loaded"); s.Total = (int)num("total"); s.Failed = list("failed");
-            s.SkippedFeatures = list("skipped_features"); s.ModLogs = list("mod_logs"); s.Crashes = list("crashes");
+            s.SkippedFeatures = list("skipped_features"); s.ModLogs = list("mod_logs"); s.Crashes = list("crashes"); s.Unmet = list("unmet");
             s.ResultLogged = str("result_logged").Equals("True", StringComparison.OrdinalIgnoreCase); s.CrashesLogged = list("crashes_logged");
             return s;
         }
@@ -228,6 +229,7 @@ namespace Shrine {
             bool doneLine = false, loaderSeen = false;
             int loaded = 0, total = 0, offCount = 0;
             var failed = new List<string>();
+            var unmet = new List<string>();
             var modLines = new List<string>();
             string doneText = null, pluginsText = null;
             if (!s.Vanilla) {
@@ -248,6 +250,11 @@ namespace Shrine {
                         loaded = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture); total = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
                     } else if ((m = Regex.Match(msg, @"^plugins: (\d+) of (\d+) loaded")).Success) {
                         pluginsText = msg;
+                    } else if ((m = Regex.Match(msg, @"^(\S+) needs (\S+), which (.+?): ")).Success) {
+                        // report #304: loaded without a mod it Requires= (it does nothing this launch)
+                        string u = m.Groups[1].Value + " needs " + m.Groups[2].Value;
+                        if (!unmet.Contains(u)) unmet.Add(u);
+                        modLines.Add("  NEEDS   " + m.Groups[1].Value + " - needs " + m.Groups[2].Value + ", which " + m.Groups[3].Value + " (it did nothing)");
                     } else if ((m = Regex.Match(msg, @"^(.+?) (load failed, error .+|load faulted .+|Nioh3Mod_Init faulted.*)$")).Success) {
                         failed.Add(m.Groups[1].Value + ": " + m.Groups[2].Value); modLines.Add("  FAILED  " + m.Groups[1].Value + " - " + m.Groups[2].Value);
                     } else if ((m = Regex.Match(msg, @"^(.+?): (nioh3_plugin_initialize (?:false|faulted).*)$")).Success) {
@@ -322,6 +329,7 @@ namespace Shrine {
             s.Loaded = doneLine ? loaded : -1;
             s.Total = doneLine ? total : -1;
             s.Failed = failed;
+            s.Unmet = unmet;
             s.SkippedFeatures = skipped;
             s.ModLogs = modLogs;
             s.Crashes = crashes;
@@ -359,6 +367,7 @@ namespace Shrine {
                 var names = s.Failed.Select(f => { int c = f.IndexOf(": "); return c > 0 ? f.Substring(0, c) : f; }).Distinct().ToList();
                 sb.Append(" (" + s.Failed.Count + " failed: " + string.Join(", ", names.Take(3).ToArray()) + (names.Count > 3 ? ", ..." : "") + ")");
             }
+            if (s.Unmet.Count > 0) sb.Append(" · " + string.Join(", ", s.Unmet.Take(3).ToArray()) + (s.Unmet.Count > 3 ? ", ..." : "") + " (off)");
             sb.Append(" · " + s.SkippedFeatures.Count + (s.SkippedFeatures.Count == 1 ? " feature" : " features") + " skipped");
             if (s.SkippedFeatures.Count > 0) sb.Append(" (" + string.Join(", ", s.SkippedFeatures.Take(4).ToArray()) + (s.SkippedFeatures.Count > 4 ? ", ..." : "") + ")");
             sb.Append(" · " + crashes);

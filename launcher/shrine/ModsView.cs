@@ -21,6 +21,32 @@ namespace Shrine {
         CompatReport currentCompat = new CompatReport();
         Dictionary<string, List<SkinOverlapInfo>> currentSkinOverlaps = new Dictionary<string, List<SkinOverlapInfo>>(StringComparer.OrdinalIgnoreCase);
 
+        // Report #304: turning off a mod that others need asks first and names them (they go off with it, so nothing is left on
+        // that silently does nothing). Selftest answers through the override.
+        public static Func<string, bool> ConfirmDependentsOverride;
+        bool ConfirmDependentsOff(IEnumerable<Mod> turningOff, string what) {
+            if (library == null) return true;
+            List<Mod> deps;
+            try { deps = library.DependentsTurnedOffBy(turningOff); } catch { return true; }
+            if (deps.Count == 0) return true;
+            var going = turningOff.Where(m => m != null && m.IsModule).Select(m => m.ModuleKey).Concat(deps.Select(d => d.ModuleKey)).ToList();
+            var all = library.Read();
+            Func<string, string> shownKey = k => {
+                var m = all.FirstOrDefault(x => x.IsModule && x.ModuleKey.Equals(k, StringComparison.OrdinalIgnoreCase));
+                return m != null ? names.Shown(m.Name, m.DisplayName) : (Library.BuiltInModuleName(k) ?? k);
+            };
+            var why = deps.Select(d => names.Shown(d.Name, d.DisplayName) + " needs "
+                + string.Join(" and ", (d.Requires ?? new string[0]).Where(r => going.Contains(r, StringComparer.OrdinalIgnoreCase)).Select(shownKey).ToArray())).ToArray();
+            string list = string.Join(", ", deps.Select(d => names.Shown(d.Name, d.DisplayName)).ToArray());
+            string text = string.Join("\n", why.Select(w => w + " to work.").ToArray()) + "\n\n"
+                + "Turning off " + what + " also turns off " + list + ".\n\nTurn " + (deps.Count == 1 ? "it" : "them") + " off too?";
+            ActivityLog.Record(library.Root, "DEPS_CONFIRM", what + " -> " + list);
+            if (ConfirmDependentsOverride != null) return ConfirmDependentsOverride(text);
+            if (ForgeAudio.HeadlessSilent) return true;
+            return MessageBox.Show(Window, text, "Turn off " + what + "?", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
+                == MessageBoxResult.Yes;
+        }
+
         public int DisableOutdatedMods() {
             if (library == null) return 0;
             var mods = library.Read();
@@ -416,15 +442,9 @@ namespace Shrine {
             }
             bool anyEnabled = mods.Any(m => m.Enabled);
             int changed = 0;
-            foreach (var m in mods) {
-                if (anyEnabled && m.Enabled) {
-                    library.Toggle(m);
-                    changed++;
-                } else if (!anyEnabled && !m.Enabled) {
-                    library.Toggle(m);
-                    changed++;
-                }
-            }
+            // explicit states (a Toggle on a list read before an earlier switch's Requires cascade could flip a mod back)
+            foreach (var m in mods)
+                if (m.Enabled == anyEnabled && library.SetEnabled(m, !anyEnabled)) changed++;
             ForgeAudio.Play(anyEnabled ? ForgeSound.ToggleOff : ForgeSound.ToggleOn);
             ActivityLog.Record(library.Root, "TOGGLE_ALL_MODS", (anyEnabled ? "ALL_OFF" : "ALL_ON") + " count=" + changed);
             Refresh();
@@ -816,15 +836,19 @@ namespace Shrine {
             bool targetNext = !anyOn;
             masterBtn.Click += delegate(object sender, RoutedEventArgs e) {
                 e.Handled = true;
+                if (!targetNext && !ConfirmDependentsOff(capMembers.Where(m => m.Enabled), capPackName)) return;
                 Run(delegate {
                     int changed = library.TogglePack(capMembers, targetNext);
+                    var depNotes = library.LastDepChanges ?? new List<string>();
                     if (capMembers.Any(m => m.IsFeature) && settingsStore != null) {
                         try { settingsStore.Reload(); } catch { }
                     }
                     ForgeAudio.Play(targetNext ? ForgeSound.ToggleOn : ForgeSound.ToggleOff);
-                    ActivityLog.Record(library.Root, "PACK_TOGGLE", capPackName + " -> " + (targetNext ? "ON" : "OFF") + " (" + changed + ")");
+                    ActivityLog.Record(library.Root, "PACK_TOGGLE", capPackName + " -> " + (targetNext ? "ON" : "OFF") + " (" + changed + ")"
+                        + (depNotes.Count > 0 ? "; " + string.Join("; ", depNotes.ToArray()) : ""));
                     Refresh();
-                    Say(capPackName + " turned " + (targetNext ? "On" : "Off") + " (" + changed + " module" + (changed == 1 ? "" : "s") + ").");
+                    Say(capPackName + " turned " + (targetNext ? "On" : "Off") + " (" + changed + " module" + (changed == 1 ? "" : "s") + ")."
+                        + (depNotes.Count > 0 ? " " + string.Join("; ", depNotes.ToArray()) + "." : ""));
                 });
             };
             rightWrap.Children.Add(masterBtn);
@@ -1326,10 +1350,14 @@ namespace Shrine {
                 }
                 button.Click += delegate {
                     if (item.Conflict) return;
+                    if (item.IsModule && item.Enabled && !ConfirmDependentsOff(new[] { item }, names.Shown(item.Name, item.DisplayName))) return;
                     Run(delegate {
+                        library.LastDepChanges = new List<string>();
                         bool now = library.Toggle(item);
+                        var depNotes = library.LastDepChanges ?? new List<string>();
                         ForgeAudio.Play(now ? ForgeSound.ToggleOn : ForgeSound.ToggleOff);
-                        ActivityLog.Record(library.Root, item.IsFeature ? "FEATURE_TOGGLE" : "MOD_TOGGLE", item.Name + " -> " + (now ? "ON" : "OFF"));
+                        ActivityLog.Record(library.Root, item.IsFeature ? "FEATURE_TOGGLE" : "MOD_TOGGLE", item.Name + " -> " + (now ? "ON" : "OFF")
+                            + (depNotes.Count > 0 ? "; " + string.Join("; ", depNotes.ToArray()) : ""));
                         if (item.IsFeature && settingsStore != null) {
                             try { settingsStore.Reload(); } catch { }
                         }
@@ -1340,7 +1368,8 @@ namespace Shrine {
                             ? " Shares pieces with " + string.Join(", ", nowOvs.Select(o => o.OtherName).ToArray()) + "; this outfit's are used." : "";
                         Say(names.Shown(item.Name, item.DisplayName) + (now
                             ? (liveNow ? " enabled — applied live in-game." : " enabled — ready for launch.")
-                            : (liveNow ? " disabled — applied live in-game." : " disabled.")) + overlapNote);
+                            : (liveNow ? " disabled — applied live in-game." : " disabled.")) + overlapNote
+                            + (depNotes.Count > 0 ? " " + string.Join("; ", depNotes.ToArray()) + "." : ""));
                     });
                 };
                 actions.Children.Add(button);

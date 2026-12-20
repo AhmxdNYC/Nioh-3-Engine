@@ -1130,9 +1130,26 @@ class ShrineApp:
         self._run(self.refresh)
 
     def toggle(self, mod: lib.Mod):
+        # report #304: turning off a mod others need asks first and names them (they go off with it)
+        if mod.is_module and mod.enabled and self.library:
+            try:
+                deps = self.library.dependents_turned_off_by([mod])
+            except Exception:
+                deps = []
+            if deps:
+                from tkinter import messagebox
+                names = ", ".join(d.shown_name for d in deps)
+                if not messagebox.askyesno("Turn off " + mod.shown_name + "?",
+                                           f"{names} {'needs' if len(deps) == 1 else 'need'} {mod.shown_name} to work.\n\n"
+                                           f"Turning {mod.shown_name} off also turns off {names}.\n\nTurn {'it' if len(deps) == 1 else 'them'} off too?",
+                                           icon="warning", default="no", parent=self.root):
+                    return
         def go():
+            self.library.last_dep_changes = []
             now = self.library.toggle(mod)
-            self._log("FEATURE_TOGGLE" if mod.is_feature else "MOD_TOGGLE", mod.name + " -> " + ("ON" if now else "OFF"))
+            dep_notes = self.library.last_dep_changes or []
+            self._log("FEATURE_TOGGLE" if mod.is_feature else "MOD_TOGGLE", mod.name + " -> " + ("ON" if now else "OFF")
+                      + ("; " + "; ".join(dep_notes) if dep_notes else ""))
             self.refresh()
             self._reload_keybinds_safe()
             label = mod.shown_name
@@ -1142,6 +1159,8 @@ class ShrineApp:
             else:
                 self._say(label + (" is lit. It loads the next time the game starts." if now else
                                    " rests. The file stays in the folder under a parked name."))
+            if dep_notes:
+                self._say(label + (" is lit; " if now else " rests; ") + "; ".join(dep_notes) + ".")
         self._run(go)
 
     def delete_mod(self, mod: lib.Mod, confirmed: Optional[bool] = None, delete_config: bool = False):
@@ -1344,9 +1363,8 @@ class ShrineApp:
                 return
             any_on = any(m.enabled for m in mods)
             changed = 0
-            for m in mods:
-                if (any_on and m.enabled) or (not any_on and not m.enabled):
-                    self.library.toggle(m)
+            for m in mods:  # explicit states: a stale list must not flip a Requires-cascaded mod back
+                if m.enabled == any_on and self.library.set_enabled(m, not any_on):
                     changed += 1
             self.refresh()
             self._reload_keybinds_safe()

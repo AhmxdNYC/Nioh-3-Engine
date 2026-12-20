@@ -10,6 +10,9 @@
 //   Tab=Style Meter            optional menu tab title (default = Name). The user can rename it: [MenuNames] Name=Title
 //   Ini=Nioh3Training.ini      optional settings file the rows read and write (default = <Name>.ini)
 //   IniIn=root                 'root' = Ini is in the game folder, 'mod' (default) = in this mod's folder
+//   Requires=Training          optional, comma list of other mods' Names this mod needs loaded (it does nothing without them).
+//                              The one place a dependency is declared (report #304): the loader warns, Mod Forge and the
+//                              in-game Mods page turn the required mod on with it. Mods without a manifest: n3requires.h.
 //   [Row]
 //   Type=toggle|slider|list|key
 //   Label=Show meter           required, max 48 characters
@@ -49,6 +52,7 @@ struct Manifest {
     std::string name, display, desc, version, dll, tab, ini, pack, subpack;
     bool iniRoot = false;
     bool internal = false;  // Mod Forge internal helper flag (hidden from main Mods list)
+    std::vector<std::string> needs;  // Requires= names (report #304), validated, no duplicates
     std::vector<Row> rows;
     std::vector<Feature> features;  // Built-in toggleable features hosted inside this module
     std::string folder;  // set by the caller: the Mods/<Folder> it came from
@@ -295,6 +299,15 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
             else if (k == "internal") m.internal = (v == "1" || Lower(v) == "true");
             else if (k == "pack") m.pack = v.substr(0, 48);
             else if (k == "subpack") m.subpack = v.substr(0, 48);
+            else if (k == "requires") {
+                for (const auto& n : v.empty() ? std::vector<std::string>() : SplitItems(v)) {
+                    if (!ValidName(n)) return detail::Fail(err, line, "Requires must be a comma list of mod Names (letters/digits/_)");
+                    bool dup = false;
+                    for (const auto& h : m.needs) dup = dup || Lower(h) == Lower(n);
+                    if (!dup) m.needs.push_back(n);
+                }
+                if (m.needs.size() > 8) return detail::Fail(err, line, "Requires lists more than 8 mods");
+            }
             else return detail::Fail(err, line, "unknown [Mod] key " + k);
         } else if (sec == kRowSec) {
             auto& d = drafts.back();
@@ -331,6 +344,8 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
     if (!sawMod) return detail::Fail(err, 0, "no [Mod] block");
     if (!ValidName(m.name)) return detail::Fail(err, 0, "Name missing or not letters/digits/_ (max 32)");
     if (!ValidFile(m.dll, ".dll")) return detail::Fail(err, 0, "Dll must be a .dll file name in the mod's folder");
+    for (const auto& n : m.needs)
+        if (Lower(n) == Lower(m.name)) return detail::Fail(err, 0, "Requires names the mod itself");
     if (m.ini.empty()) m.ini = m.name + ".ini";
     if (!ValidFile(m.ini, ".ini")) return detail::Fail(err, 0, "Ini must be a .ini file name (no folders)");
     if (iniIn.empty() || iniIn == "mod") m.iniRoot = false;

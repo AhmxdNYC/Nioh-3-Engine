@@ -362,6 +362,7 @@ def evaluate(root: str, st: dict, now: Optional[float] = None) -> bool:
     done_line = loader_seen = False
     loaded = total = off_count = 0
     failed: List[str] = []
+    unmet: List[str] = []
     mod_lines: List[str] = []
     done_text = plugins_text = None
     if not st.get("vanilla"):
@@ -388,6 +389,13 @@ def evaluate(root: str, st: dict, now: Optional[float] = None) -> bool:
                 continue
             if re.match(r"^plugins: (\d+) of (\d+) loaded", msg):
                 plugins_text = msg
+                continue
+            m = re.match(r"^(\S+) needs (\S+), which (.+?): ", msg)
+            if m:  # report #304: loaded without a mod it Requires= (it does nothing this launch)
+                u = m.group(1) + " needs " + m.group(2)
+                if u not in unmet:
+                    unmet.append(u)
+                mod_lines.append("  NEEDS   " + m.group(1) + " - needs " + m.group(2) + ", which " + m.group(3) + " (it did nothing)")
                 continue
             m = re.match(r"^(.+?) (load failed, error .+|load faulted .+|Nioh3Mod_Init faulted.*)$", msg) or \
                 re.match(r"^(.+?): (nioh3_plugin_initialize (?:false|faulted).*)$", msg)
@@ -467,7 +475,7 @@ def evaluate(root: str, st: dict, now: Optional[float] = None) -> bool:
         status = "incomplete" if loader_seen else "no-loader-log"
     else:
         status = "waiting"
-    st.update({"loaded": loaded if done_line else -1, "total": total if done_line else -1, "failed": failed, "skipped_features": skipped,
+    st.update({"loaded": loaded if done_line else -1, "total": total if done_line else -1, "failed": failed, "unmet": unmet, "skipped_features": skipped,
                "mod_logs": mod_logs, "crashes": crashes, "status": status})
     st["summary"] = summarize(st)
     if st.get("vanilla"):
@@ -513,6 +521,9 @@ def summarize(st: dict) -> str:
             if nm not in names:
                 names.append(nm)
         out += " (" + str(len(failed)) + " failed: " + ", ".join(names[:3]) + (", ..." if len(names) > 3 else "") + ")"
+    um = st.get("unmet", [])
+    if um:
+        out += " · " + ", ".join(um[:3]) + (", ..." if len(um) > 3 else "") + " (off)"
     sk = st.get("skipped_features", [])
     out += " · " + str(len(sk)) + (" feature" if len(sk) == 1 else " features") + " skipped"
     if sk:

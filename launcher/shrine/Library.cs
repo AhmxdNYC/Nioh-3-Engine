@@ -34,6 +34,8 @@ namespace Shrine {
         public string FeatureOffValue;
         public bool FeatureDefault;
         public bool FeatureLive;
+        // report #304: module keys this module needs loaded (manifest.ini Requires=, or ModDeps.BuiltInRequires without one)
+        public string[] Requires = new string[0];
         public long Bytes;
         public bool IsModule { get { return !string.IsNullOrEmpty(ModuleKey); } }
     }
@@ -268,6 +270,8 @@ namespace Shrine {
             public string PackName;
             public string SubPackName;
             public bool IsInternal;
+            public bool Exists;  // a manifest.ini was read (its Requires= is the truth, even when empty)
+            public readonly List<string> Requires = new List<string>();
             public readonly List<ManifestFeatureDef> Features = new List<ManifestFeatureDef>();
         }
 
@@ -300,6 +304,7 @@ namespace Shrine {
             if (!File.Exists(path) || IsLink(path)) return info;
             try {
                 if (new FileInfo(path).Length > 65536) return info;
+                info.Exists = true;
                 Encoding enc;
                 string text = DecodeIniBytes(File.ReadAllBytes(path), out enc);
                 int secKind = 0; // 1 = Mod, 2 = Feature
@@ -348,6 +353,9 @@ namespace Shrine {
                             info.SubPackName = CleanDisplayName(v);
                         else if (k.Equals("Internal", StringComparison.OrdinalIgnoreCase))
                             info.IsInternal = v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase) || v.Equals("yes", StringComparison.OrdinalIgnoreCase);
+                        else if (k.Equals("Requires", StringComparison.OrdinalIgnoreCase))
+                            foreach (string r in ModDeps.ParseRequires(v))
+                                if (!info.Requires.Contains(r, StringComparer.OrdinalIgnoreCase)) info.Requires.Add(r);
                     } else if (secKind == 2 && curFeat != null) {
                         if (k.Equals("Id", StringComparison.OrdinalIgnoreCase) && IsValidModuleKey(v))
                             curFeat.Id = v;
@@ -873,6 +881,7 @@ namespace Shrine {
                             SubPackId = subPackId,
                             SubPackName = subPackName,
                             Enabled = enabled,
+                            Requires = ModDeps.RequiresFor(key, mf.Exists, mf.Requires),
                             Bytes = new FileInfo(dllPath).Length,
                             Conflict = IsLink(dllPath)
                         };
@@ -1020,9 +1029,9 @@ namespace Shrine {
                 if (mod.Conflict)
                     throw new IOException("Resolve the conflict in the game folder.");
                 bool next = !mod.Enabled;
-                WriteEngineIniMod(key, next);
-                if (key.Equals("Training", StringComparison.OrdinalIgnoreCase))
-                    SyncTrainingInternalHelpers(next);
+                SetModuleRaw(key, next);
+                // report #304: on = what it needs comes on too; off = what needs it goes off too (the UI asked first)
+                LastDepChanges = ApplyRequires(key, next);
                 return next;
             }
             string active = Inside(mod.Name), parked = active + Parked;
@@ -1034,16 +1043,27 @@ namespace Shrine {
             return !mod.Enabled;
         }
 
+        // The pack switch follows the same Requires rules as one switch (report #304): every member is set first, then each
+        // module's requirements (on) or dependents (off) follow, also outside the pack. LastDepChanges lists those extras.
         public int TogglePack(IEnumerable<Mod> packMods, bool targetEnabled) {
             int changed = 0;
-            if (packMods == null) return 0;
-            foreach (var mod in packMods) {
-                if (mod == null || mod.Conflict) continue;
-                if (mod.Enabled != targetEnabled) {
+            var deps = new List<string>();
+            if (packMods == null) { LastDepChanges = deps; return 0; }
+            var list = packMods.Where(m => m != null && !m.Conflict).ToList();
+            var keys = new List<string>();
+            foreach (var mod in list) {
+                if (mod.IsModule) {
+                    keys.Add(mod.ModuleKey);
+                    if (SetModuleRaw(mod.ModuleKey, targetEnabled)) changed++;
+                } else if (mod.Enabled != targetEnabled) {
                     Toggle(mod);
                     changed++;
                 }
             }
+            foreach (string k in keys)
+                foreach (string d in ApplyRequires(k, targetEnabled))
+                    if (!deps.Contains(d)) deps.Add(d);
+            LastDepChanges = deps;
             return changed;
         }
 

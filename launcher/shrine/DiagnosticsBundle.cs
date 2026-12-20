@@ -241,6 +241,19 @@ namespace Shrine {
                 }
             }
 
+            // 5b2. Report #304: an enabled mod whose Requires= target is off or missing loads but does nothing (Style Meter
+            // without Training). Mod Forge keeps them together now; this catches older states, hand edits and the in-game menu.
+            foreach (var u in ModDeps.UnmetIn(mods)) {
+                string who = ModDeps.Shown(u.Mod, u.Mod.ModuleKey), need = ModDeps.Shown(u.Need, u.NeedKey);
+                report.Items.Add(new HealthCheckItem {
+                    Severity = HealthSeverity.Warn,
+                    Title = who + " needs " + need + ", which is " + (u.Need == null ? "not installed" : "off"),
+                    Detail = who + " loads but does nothing without " + need + ". " + (u.Need == null
+                        ? "Reinstall the mod pack (Tools > Update mods) to get " + need + ", or turn " + who + " off."
+                        : "Turn " + need + " on (or turn " + who + " off) on the Mods tab.")
+                });
+            }
+
             // 5c. DLC2+ mod compatibility & duplicate Ultimate ASI Loader checks
             var compat = ModCompat.InspectAll(root, mods);
             foreach (var bad in compat.EnabledOutdated) {

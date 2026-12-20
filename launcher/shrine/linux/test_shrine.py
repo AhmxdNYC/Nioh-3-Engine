@@ -2655,6 +2655,22 @@ class ForgeReportTests(Base):
         self.assertEqual(none["status"], "no-loader-log")
         self.assertIn("the mod loader did not write its log - mods did not load", none["summary"])
 
+    def test_last_launch_shows_a_mod_loaded_without_its_requires(self):
+        import time as _t
+        write(self.g("Nioh3Engine.log"), b"")
+        st = self.rep.begin_launch(self.settings, self.game, "Steam", False, ["Mods/StyleMeter"], _t.time() - 40)
+        with open(self.g("Nioh3Engine.log"), "a", encoding="utf-8") as fh:
+            fh.write("12:00:00.000 [INF] Loader: Nioh3Engine loader, Core API v3\n"
+                     "12:00:00.010 [INF] Loader: Training off ([Mods] Training=0)\n"
+                     "12:00:00.020 [INF] Loader: StyleMeter loaded + init (7)\n"
+                     "12:00:00.030 [WRN] Loader: StyleMeter needs Training, which is off ([Mods] Training=0): StyleMeter does nothing "
+                     "this launch. Turn on Training in Mod Forge and restart\n"
+                     "12:00:00.040 [INF] Loader: done: 1 of 2 modules loaded (0 from manifests)\n")
+        self.rep.evaluate(self.game, st)
+        self.assertEqual(st["unmet"], ["StyleMeter needs Training"])
+        self.assertIn("· StyleMeter needs Training (off) ·", st["summary"])
+        self.assertIn("NEEDS   StyleMeter - needs Training, which is off ([Mods] Training=0) (it did nothing)", "\n".join(st["details"]))
+
     def _bundle_fixture(self):
         os.makedirs(self.g("Mods/Weather"))
         write(self.g("Mods/Weather/Weather.dll"), b"MZ-weather")
@@ -2802,6 +2818,72 @@ class ForgeReportTests(Base):
             srv.shutdown()
             srv.server_close()
 
+
+
+class ModRequiresTests(Base):
+    """Report #304: Requires= in manifest.ini (or lib.BUILTIN_REQUIRES) is enforced on every switch."""
+
+    def setUp(self):
+        super().setUp()
+        write(self.g("Nioh3Engine.asi"), b"ENGINE-HOST")
+
+        def mod(grp, key, manifest=None):
+            os.makedirs(self.g(f"{grp}/{key}"), exist_ok=True)
+            write(self.g(f"{grp}/{key}/Nioh3{key}.dll"), b"DLL-" + key.encode())
+            if manifest:
+                write(self.g(f"{grp}/{key}/manifest.ini"), manifest.encode())
+        mod("Performance", "EngineFix")
+        mod("Mods", "Training")
+        mod("Mods", "BossRematch")
+        mod("Mods", "StyleMeter", "[Mod]\r\nName=StyleMeter\r\nDll=Nioh3StyleMeter.dll\r\nRequires=Training\r\n"
+                                   "Pack=Engine Fix Side Mods\r\nSubPack=HUD & Meters\r\n")
+        mod("Mods", "DpsMeter", "[Mod]\r\nName=DpsMeter\r\nDll=Nioh3DpsMeter.dll\r\nRequires=Training\r\n"
+                                 "Pack=Engine Fix Side Mods\r\nSubPack=HUD & Meters\r\n")
+        mod("Mods", "Ghostly", "[Mod]\r\nName=Ghostly\r\nDll=Nioh3Ghostly.dll\r\nRequires=Ghost\r\n")
+        write(self.g("Nioh3Engine.ini"), b"[Mods]\r\nGhostly=0\r\n")
+
+    def m(self, key):
+        return next(x for x in self.lib.read() if x.module_key == key)
+
+    def test_requires_read_from_manifest_and_builtin_list(self):
+        self.assertEqual(self.m("StyleMeter").requires, ["Training"])
+        self.assertEqual(self.m("Training").requires, [])
+        self.assertEqual(lib.requires_for("EnemyAI", False, []), ["Training"])
+        self.assertEqual(lib.requires_for("EnemyAI", True, []), [])
+        self.assertEqual(lib.parse_requires(" Training ,BossRematch, training,bad name"), ["Training", "BossRematch"])
+
+    def test_off_cascades_on_pulls_requirements(self):
+        self.assertEqual(sorted(d.module_key for d in self.lib.dependents_turned_off_by([self.m("Training")])), ["DpsMeter", "StyleMeter"])
+        self.lib.toggle(self.m("Training"))
+        self.assertFalse(self.m("StyleMeter").enabled or self.m("DpsMeter").enabled or self.m("Training").enabled)
+        self.assertEqual(len(self.lib.last_dep_changes), 2)
+        self.assertTrue(self.m("BossRematch").enabled)
+        self.lib.toggle(self.m("StyleMeter"))
+        self.assertTrue(self.m("StyleMeter").enabled and self.m("Training").enabled)
+        self.assertFalse(self.m("DpsMeter").enabled)
+        self.assertIn("turned on (Style Meter needs it)", self.lib.last_dep_changes[0])
+
+    def test_pack_toggle_follows_the_same_rules(self):
+        combat = [x for x in self.lib.read() if x.sub_pack_id == "subpack:combat"]
+        self.assertEqual(sorted(x.module_key for x in combat), ["BossRematch", "Training"])
+        self.lib.toggle_pack(combat, False)
+        self.assertFalse(self.m("StyleMeter").enabled)  # outside the pack, needs Training
+        self.lib.toggle_pack([x for x in self.lib.read() if x.sub_pack_id == "subpack:hud"], True)
+        self.assertTrue(self.m("StyleMeter").enabled and self.m("DpsMeter").enabled and self.m("Training").enabled)
+
+    def test_set_enabled_and_fix_unmet(self):
+        snap = self.lib.read()
+        self.lib.set_enabled(next(x for x in snap if x.module_key == "Training"), False)
+        self.lib.set_enabled(next(x for x in snap if x.module_key == "StyleMeter"), False)
+        self.assertFalse(self.m("Training").enabled or self.m("StyleMeter").enabled)
+        self.assertTrue(self.m("DpsMeter").enabled)
+        unmet = lib.unmet_requires(self.lib.read())
+        self.assertEqual([(m.module_key, r) for m, r, _ in unmet], [("DpsMeter", "Training")])
+        notes = self.lib.fix_unmet_requires()
+        self.assertTrue(self.m("Training").enabled and len(notes) == 1)
+        write(self.g("Nioh3Engine.ini"), b"[Mods]\r\nGhostly=1\r\n")
+        unmet = lib.unmet_requires(self.lib.read())
+        self.assertEqual([(m.module_key, r, n) for m, r, n in unmet], [("Ghostly", "Ghost", None)])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

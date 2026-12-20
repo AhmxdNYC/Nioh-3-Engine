@@ -9,6 +9,7 @@
 #include <vector>
 #include "../../../shared/n3manifest.h"
 #include "../../../shared/n3modlist.h"
+#include "../../../shared/n3requires.h"  // report #304: Requires= between mods
 #include "../../../shared/n3autocfg.h"  // TASK #197722: tabs from other people's ini/yaml
 #include "modcharts.h"                  // Auto PNG reference chart viewer for community mods
 
@@ -48,6 +49,7 @@ inline std::vector<std::string> g_disp;   // parallel display list
 inline std::vector<std::string> g_vers;   // parallel version list
 inline std::vector<int> g_on;             // [Mods] value per g_mods, read when the Mods tab opens
 inline std::vector<int> g_vals;           // values of the open mod settings sub-page
+inline std::vector<n3req::Dep> g_deps;    // report #304: Requires= of every manifest + n3requires.h (read with the manifests)
 inline bool g_loaded = false;
 inline const char* Disp(int i) { return i >= 0 && i < (int)g_disp.size() ? g_disp[i].c_str() : i >= 0 && i < (int)g_names.size() ? g_names[i].c_str() : "?"; }
 inline const char* GroupOf(int i) { return i >= 0 && i < (int)g_mods.size() ? g_mods[i].group.c_str() : ""; }
@@ -588,6 +590,7 @@ inline void Load() {
         } while (FindNextFileW(h, &fd) && found.size() < 64);
         FindClose(h);
     }
+    g_deps = n3req::Table(found);
     std::vector<std::string> builtin;
     for (auto& m : kMods) {
         const std::string key = N(m.name);
@@ -679,21 +682,53 @@ inline void ReadOn() {
         else if (!t.chartTab) t.title = Title(t.m, t.module);
     }
 }
+inline void WriteOn(const std::string& name, int v) {
+    WritePrivateProfileStringW(L"Mods", W(name).c_str(), v ? L"1" : L"0", EngineIni().c_str());
+    if (n3m::Lower(name) == "training") {
+        // Keep internal Training helper modules automatically synced with Training (matches Mod Forge)
+        for (const wchar_t* hlp : {L"DarkRealm", L"BossInsert", L"EnemyAI", L"TokoyamiWatch", L"ArtsProficiency", L"PlayerLog"})
+            WritePrivateProfileStringW(L"Mods", hlp, v ? L"1" : L"0", EngineIni().c_str());
+    }
+    for (size_t j = 0; j < g_names.size() && j < g_on.size(); ++j)
+        if (n3m::Lower(g_names[j]) == n3m::Lower(name)) g_on[j] = v;
+}
+inline const char* DispOf(const std::string& name) {
+    for (size_t j = 0; j < g_names.size(); ++j)
+        if (n3m::Lower(g_names[j]) == n3m::Lower(name)) return Disp((int)j);
+    return name.c_str();
+}
 inline void ToggleOn(int i, int dir) {
     if (i < 0 || i >= (int)g_names.size()) return;
     if (g_on.size() != g_names.size()) ReadOn();
     const int v = dir > 0 ? 1 : dir < 0 ? 0 : !g_on[i];
     if (v == g_on[i]) return;
-    g_on[i] = v;
-    WritePrivateProfileStringW(L"Mods", W(g_names[i]).c_str(), v ? L"1" : L"0", EngineIni().c_str());
-    if (n3m::Lower(g_names[i]) == "training") {
-        // Keep internal Training helper modules automatically synced with Training (matches Mod Forge)
-        for (const wchar_t* hlp : {L"DarkRealm", L"BossInsert", L"EnemyAI", L"TokoyamiWatch", L"ArtsProficiency", L"PlayerLog"})
-            WritePrivateProfileStringW(L"Mods", hlp, v ? L"1" : L"0", EngineIni().c_str());
+    const std::string name = g_names[i];
+    WriteOn(name, v);
+    // report #304, same rules as Mod Forge: on = what it Requires comes on too; off = what Requires it goes off too
+    std::vector<std::string> known = g_names, on;
+    for (auto& m : kMods) if (!n3req::Has(known, N(m.name))) known.push_back(N(m.name));
+    for (auto& k : known)
+        if (GetPrivateProfileIntW(L"Mods", W(k).c_str(), 1, EngineIni().c_str()) != 0) on.push_back(k);
+    std::string extra;
+    if (v) {
+        for (auto& r : n3req::ToTurnOn(g_deps, name, on)) {
+            if (!n3req::Has(known, r)) { extra += (extra.empty() ? "" : ", ") + std::string("needs ") + r + " (not installed)"; continue; }
+            WriteOn(r, 1);
+            extra += (extra.empty() ? "" : ", ") + std::string(DispOf(r)) + " on too (needed)";
+        }
+    } else {
+        for (auto& d : n3req::ToTurnOff(g_deps, name, on)) {
+            WriteOn(d, 0);
+            extra += (extra.empty() ? "" : ", ") + std::string(DispOf(d)) + " off too (needs it)";
+        }
     }
-    snprintf(g_note, sizeof g_note, "%s %s at the next game start ([Mods] %s=%d). Restart the game to apply.", Disp(i),
-             v ? "loads" : "stays off", g_names[i].c_str(), v);
-    MLOG("mod tabs: [Mods] %s=%d", g_names[i].c_str(), v);
+    if (extra.empty())
+        snprintf(g_note, sizeof g_note, "%s %s at the next game start ([Mods] %s=%d). Restart the game to apply.", Disp(i),
+                 v ? "loads" : "stays off", name.c_str(), v);
+    else
+        snprintf(g_note, sizeof g_note, "%s %s at the next game start; %s. Restart the game to apply.", Disp(i),
+                 v ? "loads" : "stays off", extra.c_str());
+    MLOG("mod tabs: [Mods] %s=%d%s%s", name.c_str(), v, extra.empty() ? "" : "; ", extra.c_str());
 }
 inline void ReadVals(int tab) {
     g_vals.clear();
