@@ -170,6 +170,9 @@ rem #299 FileLinger: every way out of the ring closes the handle (refcount 0, ri
 rem RefRelease (vtable +8) byte template unique on the 3.00.01 / 3.00.02 dumps (skips without them) (perf/fhlinger_calc.h)
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\fhlinger_test.exe /Fobuild\ptsh\ tests\fhlinger_test.cpp || exit /b 1
 build\fhlinger_test.exe || exit /b 1
+rem #299 FileLinger off (the default): no lookup / byte / slot / log / Report line; Verify keeps its rvas.json entries quiet
+%INC% cl /nologo /EHsc /std:c++17 /W4 /DUNICODE /D_UNICODE /Febuild\fhlinger_off_test.exe /Fobuild\ptsh\ tests\fhlinger_off_test.cpp /link kernel32.lib user32.lib || exit /b 1
+build\fhlinger_off_test.exe || exit /b 1
 rem CharHelpWait (#170620): help loop on a fake job pool (phase-6 jobs once each, shallower jobs never taken) + site bytes vs the dump when present.
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\charhelp_test.exe /Fobuild\ptsh\ tests\charhelp_test.cpp || exit /b 1
 build\charhelp_test.exe || exit /b 1

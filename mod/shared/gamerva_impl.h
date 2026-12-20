@@ -36,6 +36,10 @@ struct Sec {
 std::vector<Sec> g_exec;
 std::atomic<uint32_t> g_cache[rvas::kCount];  // resolved rva + 1 (0 = not tried, 1 = failed)
 uint32_t g_lo = 0, g_hi = 0;                 // image range
+// Source files (rvas.json used_in) of features that are off this session (QuietFile): an entry only they use is still
+// resolved, but a miss is not a Report / skipped.txt line (a feature that never runs must not warn the player).
+const char* g_quiet[8] = {};
+int g_quietN = 0;
 
 struct Pat {
     uint8_t b[160];
@@ -275,6 +279,24 @@ int ResolveAllBatch() {
 }  // namespace
 
 #ifdef GAMERVA_HAS_USES
+// true when every rvas.json user of `rva` is a quiet file (and there is at least one user)
+bool QuietOnlyImpl(uint32_t rva) {
+    if (!g_quietN) return false;
+    bool any = false;
+    for (int i = 0; i < rvas::kUseCount; ++i) {
+        if (rvas::kUses[i].rva != rva) continue;
+        bool q = false;
+        for (int k = 0; k < g_quietN && !q; ++k) q = strcmp(rvas::kUses[i].file, g_quiet[k]) == 0;
+        if (!q) return false;
+        any = true;
+    }
+    return any;
+}
+#else
+bool QuietOnlyImpl(uint32_t) { return false; }
+#endif
+
+#ifdef GAMERVA_HAS_USES
 // #anybuild: gamerva::SitesOk - how many of `file`'s fixed addresses (rvas.json used_in) this build does not have. Resolves on
 // demand, so call it once the code is decrypted (the module Start functions run after Verify).
 int SitesMissing(const char* file, uint32_t* first) {
@@ -323,11 +345,16 @@ bool ResolveAs(uint32_t rva, const char* pattern) {
     return true;
 }
 
+void QuietFile(const char* file) {
+    if (file && g_quietN < (int)(sizeof g_quiet / sizeof g_quiet[0])) g_quiet[g_quietN++] = file;
+}
+bool QuietOnly(uint32_t rva) { return QuietOnlyImpl(rva); }
+
 int Verify() {
     if (!g_base) return -1;
     const DWORD t0 = GetTickCount();
     if (!g_known) ResolveAllBatch();
-    int ok = 0, hooked = 0, iat = 0, none = 0, bad = 0;
+    int ok = 0, hooked = 0, iat = 0, none = 0, bad = 0, quiet = 0;
     char miss[512] = "";
     for (int i = 0; i < rvas::kCount; ++i) {
         const rvas::Def& d = rvas::kDefs[i];
@@ -354,6 +381,8 @@ int Verify() {
         }
         if (good) {
             ++ok;
+        } else if (QuietOnlyImpl(d.rva)) {
+            ++quiet;  // only a feature that is off uses it: no Report line, not counted as missing
         } else {
             ++bad;
             size_t l = strlen(miss);
@@ -368,6 +397,8 @@ int Verify() {
               "pattern (known build only) [%lu ms]",
               rvas::kCount, ok, g_known ? "verified at their v2.02 place" : "resolved by pattern on this build", hooked, iat, bad,
               bad ? ":" : "", miss, none, GetTickCount() - t0);
+    if (g_log && quiet)
+        g_log("game RVAs: %d more not found, used only by features that are off this session (not reported)", quiet);
     return bad;
 }
 

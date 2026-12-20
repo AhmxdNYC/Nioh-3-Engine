@@ -60,6 +60,11 @@ int Verify();  // number of entries NOT found at their expected place (known) / 
 // 1A82298 pattern before Verify runs) is resolved once from the hooked form `pattern` (the rvas.json pattern with the
 // hook's bytes in place, wildcards only on its rel32). Unique match required; true when the entry is resolved afterwards.
 bool ResolveAs(uint32_t rva, const char* pattern);
+// #299: before Verify - `file` (rvas.json used_in name) belongs to a feature that is off this session. Entries only quiet
+// files use are still resolved (Grva works if the feature is turned on later), but a miss is no Report / skipped.txt line
+// and no "missing" count: an off feature never warns. QuietOnly: the test hook (true = every user of rva is quiet).
+void QuietFile(const char* file);
+bool QuietOnly(uint32_t rva);
 #endif
 }  // namespace gamerva
 using gamerva::Grva;

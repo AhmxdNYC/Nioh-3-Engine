@@ -2381,6 +2381,9 @@ DWORD WINAPI Worker(LPVOID) {
     // first, or Verify reports it missing ("game address +1A82298 not found") although PTS found and patched it.
     if (!known && ptstart::Applied() && !gamerva::ResolveAs(pts_seed::kEntryRva, pts_seed::kHookedEntryPattern))
         Log("PTS: present thread entry not found again in its patched form (1A82298 stays unresolved)");
+    // #299: FileLinger (fhlinger.cpp) is opt-in ([Patches] FileLinger = 1). Off: none of its 7 addresses (incl. the vt+8 RefRelease
+    // pattern) may turn into a Report / skipped.txt line on a build where a pattern misses - fhlinger::Start installs nothing then.
+    if (patchdef::PatchIniInt(L"FileLinger", 0, SelfPathWithExt(L".ini").c_str()) != 1) gamerva::QuietFile("fhlinger.cpp");
     gamerva::Verify();  // log: every rvas.json entry at its v2.02 place (known build) / resolved by pattern (other build)
     InterlockedExchange(&s_rvaReady, 1);  // #anybuild: game-address lookups are safe from here on (TITLEGATE waits for it)
     if (!known) s_asyncKnown = Grva(0x45C0460) != 0;  // the stats thread's async slot-table line
