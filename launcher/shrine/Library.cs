@@ -156,7 +156,7 @@ namespace Shrine {
         };
 
         // First-party Layout-2 side mods grouped into the "Engine Fix Side Mods" collapsible Mod Pack,
-        // organized into nested sub-packs (QoL & Visuals, HUD & Meters, Combat & Practice).
+        // organized into nested sub-packs (QoL & Visuals, HUD & Meters, Combat & Gameplay).
         static readonly HashSet<string> FirstPartySideMods = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "Weather", "ColorFilters", "CamKi",
             "StyleMeter", "DpsMeter", "FrameMeter",
@@ -170,11 +170,11 @@ namespace Shrine {
             { "StyleMeter",   new[] { "subpack:hud",    "HUD & Meters" } },
             { "DpsMeter",     new[] { "subpack:hud",    "HUD & Meters" } },
             { "FrameMeter",   new[] { "subpack:hud",    "HUD & Meters" } },
-            { "BossRematch",  new[] { "subpack:combat", "Combat & Practice" } },
-            { "Training",     new[] { "subpack:combat", "Combat & Practice" } },
-            { "SoulCores",    new[] { "subpack:combat", "Combat & Practice" } },
-            { "ExtraWeapons", new[] { "subpack:combat", "Combat & Practice" } },
-            { "Jumpscare",    new[] { "subpack:combat", "Combat & Practice" } }
+            { "BossRematch",  new[] { "subpack:combat", "Combat & Gameplay" } },
+            { "Training",     new[] { "subpack:combat", "Combat & Gameplay" } },
+            { "SoulCores",    new[] { "subpack:combat", "Combat & Gameplay" } },
+            { "ExtraWeapons", new[] { "subpack:combat", "Combat & Gameplay" } },
+            { "Jumpscare",    new[] { "subpack:combat", "Combat & Gameplay" } }
         };
 
         // Human-readable display names & descriptions for built-in Layout-2 modules that do not ship a manifest.ini.
@@ -236,7 +236,8 @@ namespace Shrine {
             string clean = name.Trim();
             if (clean.Equals("QoL & Visuals", StringComparison.OrdinalIgnoreCase)) return "subpack:qol";
             if (clean.Equals("HUD & Meters", StringComparison.OrdinalIgnoreCase)) return "subpack:hud";
-            if (clean.Equals("Combat & Practice", StringComparison.OrdinalIgnoreCase)) return "subpack:combat";
+            if (clean.Equals("Combat & Gameplay", StringComparison.OrdinalIgnoreCase)
+                || clean.Equals("Combat & Practice", StringComparison.OrdinalIgnoreCase)) return "subpack:combat";  // old name (pre-2.0.24 manifests)
             string s = Regex.Replace(clean.ToLowerInvariant(), @"[^a-z0-9]+", "-").Trim('-');
             return string.IsNullOrEmpty(s) ? "subpack" : ("subpack:" + s);
         }

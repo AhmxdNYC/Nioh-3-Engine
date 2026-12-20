@@ -170,7 +170,7 @@ int main() {
         const bool jok = n3m::Parse(t, js, je);
         if (!jok) printf("  Jumpscare manifest: %s\n", je.c_str());
         CHECK(jok && js.name == "Jumpscare" && js.dll == "Nioh3Jumpscare.dll" && js.ini == "Nioh3Jumpscare.ini" && !js.iniRoot);
-        CHECK(jok && js.pack == "Engine Fix Side Mods" && js.subpack == "Combat & Practice" && js.rows.size() == 9);
+        CHECK(jok && js.pack == "Engine Fix Side Mods" && js.subpack == "Combat & Gameplay" && js.rows.size() == 9);
         CHECK(jok && js.rows.size() == 9 && js.rows[0].key == "Enabled" && js.rows[0].def == 0 && js.rows[8].key == "DebugKey" && js.rows[8].def == 0);
     }
 

@@ -882,7 +882,7 @@ int PageRowsBody(int* out, bool selectable) {
         // 1. Nioh 3 Engine Fix (Optimizations, Display Overlays)
         // 2. QoL & Visuals (Camera Customization, Weather & Sky, ...)
         // 3. HUD & Meters (Style Meter, DPS Meter, ...)
-        // 4. Combat & Practice (Boss Matches, Training, Player, Soul Cores, Extra Weapons, ...)
+        // 4. Combat & Gameplay (Boss Matches, Training, Player, Soul Cores, Extra Weapons, ...)
         // 5. Installed Mods (community & custom mod tabs)
         // 6. Tools & Menu (Mods, Save files, Mod Menu, Update + Page, Patch notes, Reverse Mods, Close)
         auto addTabsInRank = [&](int rank) {

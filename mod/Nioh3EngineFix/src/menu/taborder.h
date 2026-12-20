@@ -102,4 +102,12 @@ inline std::string Toggle(const std::string& hidden, const std::string& label) {
     return Join(v);
 }
 
+// A top tab that was renamed: swaps the old label for the new one in a saved TabOrder / TabHidden string,
+// so the player's order and hidden tabs carry over (2.0.24: "Combat & Practice" -> "Combat & Gameplay").
+inline std::string Rename(const std::string& saved, const std::string& from, const std::string& to) {
+    std::vector<std::string> v = Split(saved);
+    for (auto& s : v) if (Same(s, from)) s = to;
+    return Join(Split(Join(v)));  // drops a duplicate if both names were saved
+}
+
 }  // namespace taborder

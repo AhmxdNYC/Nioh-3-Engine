@@ -28,7 +28,7 @@ struct Tab {
     std::vector<std::string> chartLabels;
     int chartIdx = 0;                // active PNG chart index when chartTab is true
     std::string subTitle;            // short sub-tab title when a mod has 2+ sub-tabs (e.g. "Options", "SkillConfig", "Charts")
-    int groupRank = 4;               // 0=EngineFix, 1=QoL & Visuals, 2=HUD & Meters, 3=Combat & Practice, 4=Installed Mods
+    int groupRank = 4;               // 0=EngineFix, 1=QoL & Visuals, 2=HUD & Meters, 3=Combat & Gameplay, 4=Installed Mods
     std::string group;               // group label matching Mod Forge pack/sub-pack
     std::string file;                // that file's name (ini or yaml), for the parser and the notes
     std::string module;              // launcher list name ("Nioh3SkillMod.asi", "plugins/X.dll") for its nickname
@@ -38,7 +38,7 @@ struct ModEntry {
     std::string name;      // [Mods] key in Nioh3Engine.ini
     std::string disp;      // human-friendly display name
     std::string ver;       // optional version
-    std::string group;     // section header in Mods page ("QoL & Visuals", "HUD & Meters", "Combat & Practice", "Nioh 3 Engine Fix", or custom SubPack/Pack)
+    std::string group;     // section header in Mods page ("QoL & Visuals", "HUD & Meters", "Combat & Gameplay", "Nioh 3 Engine Fix", or custom SubPack/Pack)
     int groupRank = 4;     // 0=QoL, 1=HUD, 2=Combat, 3=EngineFix, 4=Community/Custom
 };
 inline std::vector<Tab> g_tabs;           // user-facing mod settings sub-pages (community first, then manifest mods)
@@ -79,7 +79,7 @@ inline int GroupRankOf(const std::string& group) {
     if (l == "nioh 3 engine fix") return 0;
     if (l == "qol & visuals") return 1;
     if (l == "hud & meters") return 2;
-    if (l == "combat & practice") return 3;
+    if (l == "combat & gameplay" || l == "combat & practice") return 3;  // old name (pre-2.0.24 manifests)
     return 4;
 }
 inline std::string BuiltinGroup(const std::string& name) {
@@ -87,7 +87,7 @@ inline std::string BuiltinGroup(const std::string& name) {
     if (l == "enginefix" || l == "framepacing" || l == "streaming" || l == "fpsshaders" || l == "diagnostics") return "Nioh 3 Engine Fix";
     if (l == "weather" || l == "colorfilters" || l == "camki") return "QoL & Visuals";
     if (l == "stylemeter" || l == "dpsmeter" || l == "framemeter") return "HUD & Meters";
-    if (l == "bossrematch" || l == "training" || l == "soulcores" || l == "extraweapons") return "Combat & Practice";
+    if (l == "bossrematch" || l == "training" || l == "soulcores" || l == "extraweapons") return "Combat & Gameplay";
     return "Installed Mods";
 }
 inline int TabGroupRank(int i) { return i >= 0 && i < (int)g_tabs.size() ? g_tabs[i].groupRank : 4; }

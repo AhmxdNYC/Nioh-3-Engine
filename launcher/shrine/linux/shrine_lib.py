@@ -86,11 +86,11 @@ FIRST_PARTY_SUB_PACKS = {
     "stylemeter": ("subpack:hud", "HUD & Meters"),
     "dpsmeter": ("subpack:hud", "HUD & Meters"),
     "framemeter": ("subpack:hud", "HUD & Meters"),
-    "bossrematch": ("subpack:combat", "Combat & Practice"),
-    "training": ("subpack:combat", "Combat & Practice"),
-    "soulcores": ("subpack:combat", "Combat & Practice"),
-    "extraweapons": ("subpack:combat", "Combat & Practice"),
-    "jumpscare": ("subpack:combat", "Combat & Practice"),
+    "bossrematch": ("subpack:combat", "Combat & Gameplay"),
+    "training": ("subpack:combat", "Combat & Gameplay"),
+    "soulcores": ("subpack:combat", "Combat & Gameplay"),
+    "extraweapons": ("subpack:combat", "Combat & Gameplay"),
+    "jumpscare": ("subpack:combat", "Combat & Gameplay"),
 }
 BUILTIN_MODULE_NAMES = {
     "enginefix": "Nioh 3 Engine Fix",
@@ -162,7 +162,7 @@ def _subpack_slug(name: str) -> str:
         return "subpack:qol"
     if clean.lower() == "hud & meters":
         return "subpack:hud"
-    if clean.lower() == "combat & practice":
+    if clean.lower() in ("combat & gameplay", "combat & practice"):  # old name (pre-2.0.24 manifests)
         return "subpack:combat"
     s = re.sub(r"[^a-z0-9]+", "-", clean.lower()).strip("-")
     return f"subpack:{s}" if s else ""

@@ -303,10 +303,11 @@ void Configure(const Host& h) {
         char nb[1024];
         GetPrivateProfileStringW(L"Menu", L"TabOrder", L"", tb, 1024, f);
         WideCharToMultiByte(CP_UTF8, 0, tb, -1, nb, sizeof(nb), nullptr, nullptr);
-        g_cfg.tabOrder = taborder::Join(taborder::Split(nb));
+        g_cfg.tabOrder = taborder::Rename(taborder::Join(taborder::Split(nb)), "Combat & Practice", "Combat & Gameplay");
         GetPrivateProfileStringW(L"Menu", L"TabHidden", L"", tb, 1024, f);
         WideCharToMultiByte(CP_UTF8, 0, tb, -1, nb, sizeof(nb), nullptr, nullptr);
         g_cfg.tabHidden = taborder::Toggle(taborder::Toggle(nb, taborder::kLocked), taborder::kLocked);  // drops a hand-written "Menu"
+        g_cfg.tabHidden = taborder::Rename(g_cfg.tabHidden, "Combat & Practice", "Combat & Gameplay");  // renamed in 2.0.24
     }
     g_cfg.pauseHint = (int)GetPrivateProfileIntW(L"Menu", L"PauseHint", 2, f);
     g_cfg.promptShown = GetPrivateProfileIntW(L"Menu", L"OverlayPromptShown", 0, f) != 0;  // missing key = not asked yet

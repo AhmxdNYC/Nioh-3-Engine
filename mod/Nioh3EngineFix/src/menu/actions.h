@@ -31,7 +31,7 @@ void EnterFirstTab() {
 }
 
 // test8: reopening the menu returns to where the player left it (tab, sub-tab, page, row; the scroll follows the row).
-// The first open of a game session, RememberPosition=0, or a remembered tab that is gone now (Combat & Practice outside
+// The first open of a game session, RememberPosition=0, or a remembered tab that is gone now (Combat & Gameplay outside
 // Training, Saves away from the title screen, a hidden tab) -> the first tab of the strip. Before this the open shortcut
 // jumped to the Training / Boss Matches page whenever Nioh3Training reported a mode (user: "always lands on Combat practice").
 struct MenuSpot {
@@ -879,7 +879,7 @@ void MovePage(int dir) {
 }
 
 // Modpack-aware 2-level navigation:
-// - Row 1 (LB / RB): Main Modpack tabs mirroring Mod Forge (Engine Fix, QoL & Visuals, HUD & Meters, Combat & Practice,
+// - Row 1 (LB / RB): Main Modpack tabs mirroring Mod Forge (Engine Fix, QoL & Visuals, HUD & Meters, Combat & Gameplay,
 //   custom mod packs or standalone installed mods, Mods, Saves, Menu, Report, Notes).
 // - Row 2 (LT / RT or [ / ]): Sub-tabs inside any pack that has 2+ mods/sections (hidden on 1-sub packs).
 bool IsTabRow(int id) { return IsHostedRow(id) || id == kSaveFilesRow || id == kPatchNotesRow || (id >= kPageRow && id < kBackRow) ||
@@ -1001,7 +1001,7 @@ static int BuildDefaultPackTabs(PackTab* out, int cap) {
     }
     if (PackTab* p = pushPack("Hotkeys")) addSub(p, kHotkeysTabRow);
 
-    // 2. Modpack tabs in Mod Forge order: QoL & Visuals -> HUD & Meters -> Combat & Practice
+    // 2. Modpack tabs in Mod Forge order: QoL & Visuals -> HUD & Meters -> Combat & Gameplay
     if (PackTab* p = pushPack("QoL & Visuals")) {
         addSub(p, kPageRow + pCamera);
         addRankModTabs(p, 1);  // e.g. Weather & Sky
@@ -1023,7 +1023,7 @@ static int BuildDefaultPackTabs(PackTab* out, int cap) {
 
     {
         PackTab tmp{};
-        tmp.label = "Combat & Practice";
+        tmp.label = "Combat & Gameplay";
         if (g_rematchSession.load()) {
             addSub(&tmp, kRematchRow);
             addSub(&tmp, kPracticeRow);

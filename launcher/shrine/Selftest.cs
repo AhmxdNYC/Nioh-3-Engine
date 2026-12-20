@@ -2701,7 +2701,7 @@ namespace Shrine {
                 && sidePack.Count(m => m.SubPackId == "subpack:qol") == 2
                 && sidePack.Count(m => m.SubPackId == "subpack:hud") == 1
                 && sidePack.Count(m => m.SubPackId == "subpack:combat") == 3,
-                "User-facing Mods/* modules group into Engine Fix Side Mods with nested QoL & Visuals, HUD & Meters, and Combat & Practice sub-packs");
+                "User-facing Mods/* modules group into Engine Fix Side Mods with nested QoL & Visuals, HUD & Meters, and Combat & Gameplay sub-packs");
             // Toggling Training syncs internal helpers in Nioh3Engine.ini
             var trMod = sidePack.First(m => m.ModuleKey == "Training");
             plib.Toggle(trMod);

@@ -38,7 +38,9 @@ int main() {
   CHECK(Split(" a | b||A |")==std::vector<std::string>({"a","b"})&&Join({"a","x|y","b"})=="a|b");
   CHECK(Move({"a","b","c"},"c",1)=="a|b|c"&&Move({"a","b","c"},"b",-1)=="b|a|c"&&Move({"a","b","c"},"a",-1)=="a|b|c");
   CHECK(Toggle("","Menu")==""&&Toggle("x","Menu")=="x"&&Toggle("x","y")=="x|y"&&Toggle("x|y","X")=="y");
-  CHECK(Hidden("Hotkeys","hotkeys")&&!Hidden("Menu","Menu"));}
+  CHECK(Hidden("Hotkeys","hotkeys")&&!Hidden("Menu","Menu"));
+  CHECK(Rename("Mods|combat & practice|Saves","Combat & Practice","Combat & Gameplay")=="Mods|Combat & Gameplay|Saves");
+  CHECK(Rename("Combat & Practice|Combat & Gameplay","Combat & Practice","Combat & Gameplay")=="Combat & Gameplay"&&Rename("","a","b")=="");}
  savefiles::testAllowed=true;g_disabled=0;g_rematchSession=0;g_cfg.layout=0;g_rematchPage=false;
  Open("tabbar");CHECK(g_pages.page==pModsList&&CurrentTab()==kModsTabRow&&!HasSubTabs());
  osd::drawnTexts.clear();osd::drawnTextColor.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();CHECK(DrawImpl(1920,1080)>0);
@@ -169,7 +171,7 @@ int main() {
   OpenTabDest(kSaveFilesRow,"t");CHECK(CurrentTab()==kSaveFilesRow);Close("t");savefiles::testAllowed=false;Open("t");CHECK(CurrentTab()==kModsTabRow);savefiles::testAllowed=true;
   OpenTabDest(kHotkeysTabRow,"t");Close("t");g_cfg.tabHidden="Hotkeys";Open("t");CHECK(CurrentTab()==kModsTabRow);g_cfg.tabHidden.clear();
   g_spot.valid=true;g_spot.hosted=true;g_spot.dest=kPracticeRow;g_rematchSession=0;Close("t");g_spot.dest=kPracticeRow;g_spot.hosted=true;
-  Open("t");CHECK(CurrentTab()==kModsTabRow&&!g_rematchPage);  // Combat & Practice outside Training
+  Open("t");CHECK(CurrentTab()==kModsTabRow&&!g_rematchPage);  // Combat & Gameplay outside Training
   // custom order: the first open lands on the player's first tab
   Close("t");g_spot=MenuSpot{};g_cfg.tabOrder="Outfits|Mods";Open("t");CHECK(CurrentTab()==kOutfitsTabRow);
   {PackTab pk[kMaxPacks];BuildPackTabs(pk,kMaxPacks);g_pressed=N_TAB_NEXT;OnPresentImpl();const int second=CurrentTab();
@@ -178,7 +180,7 @@ int main() {
   // RememberPosition=0: always the first tab
   g_cfg.rememberPos=0;OpenTabDest(kHotkeysTabRow,"t");Close("t");Open("t");CHECK(CurrentTab()==kOutfitsTabRow);
   Close("t");g_cfg.tabOrder.clear();g_cfg.rememberPos=0;g_spot=MenuSpot{};}
- // Hosted Combat & Practice pack: Boss Matches (renamed from Boss), Training, Player + pixel-identical flat/Waiting/hosted layout
+ // Hosted Combat & Gameplay pack: Boss Matches (renamed from Boss), Training, Player + pixel-identical flat/Waiting/hosted layout
  namespace hf = host_fixture;
  hf::view={};hf::view.size=sizeof(hf::view);hf::view.version=rmb::kVersion;
  hf::view.session=7;hf::view.generation=1;hf::view.flags=rmb::HostedReady;hf::view.workerTickMs=Now();
@@ -199,19 +201,19 @@ int main() {
  osd::drawnTexts.clear();osd::drawnTextColor.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();osd::drawnRects.clear();
  CHECK(DrawRematchHost(1920,1080)>0);
  const int waitLead = FindLead();
- CHECK(CurrentIs("[Combat & Practice]")&&SubIs("[Training]")&&Find(" Boss Matches ")>=0&&Find(" Boss ")<0&&Find(" Player ")>=0);
+ CHECK(CurrentIs("[Combat & Gameplay]")&&SubIs("[Training]")&&Find(" Boss Matches ")>=0&&Find(" Boss ")<0&&Find(" Player ")>=0);
  CHECK(waitLead>=0&&osd::drawnTextX[waitLead]==flatTabX&&osd::drawnTextY[waitLead]==flatTabY&&osd::drawnTextY[FindTab("[Training]")]==flatSubY&&osd::drawnTextY[Find("Switch tab")]==flatFooterY);
  hf::Complete(true);CHECK(RefreshRematchHost(Now())&&g_rematchPage);
  osd::drawnTexts.clear();osd::drawnTextColor.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();osd::drawnRects.clear();
  CHECK(DrawRematchHost(1920,1080)>0);
- CHECK(CurrentIs("[Combat & Practice]")&&SubIs("[Training]")&&Find(" Boss Matches ")>=0&&Find(" Player ")>=0);
+ CHECK(CurrentIs("[Combat & Gameplay]")&&SubIs("[Training]")&&Find(" Boss Matches ")>=0&&Find(" Player ")>=0);
  const int hostLead = FindLead();
  CHECK(hostLead>=0&&osd::drawnTextX[hostLead]==flatTabX&&osd::drawnTextY[hostLead]==flatTabY&&osd::drawnTextY[FindTab("[Training]")]==flatSubY);
  CHECK(osd::drawnTextY[0]==flatTitleY&&osd::drawnTextY[Find("Switch tab")]==flatFooterY);
- // LT inside hosted Combat & Practice switches Training -> Boss Matches in place!
+ // LT inside hosted Combat & Gameplay switches Training -> Boss Matches in place!
  g_pressed=N_SUB_PREV;OnPresentImpl();CHECK(g_rematchPage&&g_hostTab==kRematchRow);
  hf::Complete(true);CHECK(RefreshRematchHost(Now()));
- osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1920,1080)>0&&CurrentIs("[Combat & Practice]")&&SubIs("[Boss Matches]"));
+ osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1920,1080)>0&&CurrentIs("[Combat & Gameplay]")&&SubIs("[Boss Matches]"));
  // Docking Left + widening + moving Y moves BOTH DrawImpl and DrawRematchHost identically
  Change(kMenuDockRow,1);CHECK(g_cfg.panelDock==1);
  Change(kMenuWidthRow,1);CHECK(g_cfg.panelCols==88);
@@ -227,22 +229,22 @@ int main() {
  CHECK(osd::drawnTextX[FindTab("[Mods]")]==leftHostX&&osd::drawnTextY[FindTab("[Mods]")]==leftHostY);
  Change(kMenuResetRow,0);CHECK(g_cfg.panelDock==0&&g_cfg.panelCols==84&&g_cfg.panelPosX==0&&g_cfg.panelPosY==0&&g_cfg.panelHeightPct==66);
  g_rematchPage=true;
- osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1280,720)>0&&CurrentIs("[Combat & Practice]")&&SubIs("[Boss Matches]"));
+ osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1280,720)>0&&CurrentIs("[Combat & Gameplay]")&&SubIs("[Boss Matches]"));
  Close("hosted tabbar");
- // Boss Rush: its own top tab right after Combat & Practice (hosted by Nioh3BossRematch), one sub-tab, works with TabOrder / TabHidden
+ // Boss Rush: its own top tab right after Combat & Gameplay (hosted by Nioh3BossRematch), one sub-tab, works with TabOrder / TabHidden
  {auto labels=[](bool all){PackTab p[kMaxPacks];const int n=all?BuildAllPackTabs(p,kMaxPacks):BuildPackTabs(p,kMaxPacks);std::vector<std::string> v;for(int i=0;i<n;++i)v.push_back(p[i].label);return v;};
   auto at=[](const std::vector<std::string>& v,const char* l){for(size_t i=0;i<v.size();++i)if(v[i]==l)return (int)i;return -1;};
-  {const auto v=labels(false);const int br=at(v,"Boss Rush"),cp=at(v,"Combat & Practice");CHECK(br>=0&&cp>=0&&br==cp+1);}
+  {const auto v=labels(false);const int br=at(v,"Boss Rush"),cp=at(v,"Combat & Gameplay");CHECK(br>=0&&cp>=0&&br==cp+1);}
   {PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);for(int i=0;i<n;++i)if(p[i].label=="Boss Rush")CHECK(p[i].subCount==1&&p[i].subs[0]==kBossRushRow);}
   CHECK(IsHostedRow(kBossRushRow)&&IsTabRow(kBossRushRow)&&std::string(TabName(kBossRushRow))=="Boss Rush"&&std::string(TabShort(kBossRushRow))=="Boss Rush");
   {char lab[32];RowLabel(kBossRushRow,lab,sizeof lab);CHECK(std::string(lab)=="Boss Rush");}
   {rmb::Action o=rmb::OpenMenu,r=rmb::OpenMenu;HostedActions(kBossRushRow,o,r);CHECK(o==rmb::OpenBossRush&&r==rmb::ResumeBossRush&&rmb::ValidAction(rmb::ResumeBossRush)&&!rmb::ValidAction(rmb::ResumeBossRush+1));}
-  // A on the tab opens the hosted page; LB from Boss Rush goes back to Combat & Practice in place, RB returns
+  // A on the tab opens the hosted page; LB from Boss Rush goes back to Combat & Gameplay in place, RB returns
   Open("boss rush");Change(kBossRushRow,0);CHECK(hf::posted==rmb::OpenBossRush&&g_rematchPage&&g_hostTab==kBossRushRow&&CurrentTab()==kBossRushRow&&!HasSubTabs());
   hf::Complete(true);CHECK(RefreshRematchHost(Now()));
   osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1920,1080)>0&&CurrentIs("[Boss Rush]"));
   g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_rematchPage&&g_hostTab!=kBossRushRow);
-  {PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);int pi=0,si=0;ActivePackSub(p,n,pi,si);CHECK(p[pi].label=="Combat & Practice");}
+  {PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);int pi=0,si=0;ActivePackSub(p,n,pi,si);CHECK(p[pi].label=="Combat & Gameplay");}
   hf::Complete(true);CHECK(RefreshRematchHost(Now()));
   g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_rematchPage&&g_hostTab==kBossRushRow&&(hf::posted==rmb::ResumeBossRush||hf::posted==rmb::OpenBossRush));
   Close("boss rush");

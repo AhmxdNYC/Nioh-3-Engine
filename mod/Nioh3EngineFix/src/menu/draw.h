@@ -1255,7 +1255,7 @@ static const char* RootGroupHeader(int id) {
     if (id == kPageRow + pSettings || id == kPageRow + pDisplay) return "Nioh 3 Engine Fix";
     if (id == kPageRow + pCamera) return "QoL & Visuals";
     if (id == kStyleRow) return "HUD & Meters";
-    if (id == kRematchRow || id == kPracticeRow || id == kPlayerRow || id == kSoulCoresRow || id == kWeaponsRow || id == kBossRushRow) return "Combat & Practice";
+    if (id == kRematchRow || id == kPracticeRow || id == kPlayerRow || id == kSoulCoresRow || id == kWeaponsRow || id == kBossRushRow) return "Combat & Gameplay";
     if (id >= kModTabFirst && id < kModTabFirst + kModTabMax) return modtabs::TabGroupName(id - kModTabFirst);
     if (id == kModsTabRow || id == kSaveFilesRow || id == kMenuLayoutTabRow || id == kReportTabRow || id == kHotkeysTabRow || id == kUpdatePageRow ||
         id == kPatchNotesRow || id == kReverseModsRow || id == kClose) return "Tools & Menu";
