@@ -73,15 +73,95 @@ class ShrineError(IOError):
 
 
 CUSTOM_PACKS_FILE = ".shrine-packs.json"
-INTERNAL_HELPER_MODULES = {"darkrealm", "bossinsert", "enemyai", "tokoyamiwatch", "artsproficiency", "playerlog"}
+# Hidden from the mod list: the Tokoyami Watch / Player Log tools (Mods/Tools since 2.0.28). Same as Library.cs. Enemy AI / Boss Insert: own cards.
+INTERNAL_HELPER_MODULES = {"tokoyamiwatch", "playerlog"}
+# Retired modules (2.0.28: DarkRealm; release/install_mod.py RETIRED): no longer shipped. A leftover old copy is never a card.
+RETIRED_MODULES = {"darkrealm"}
 # Report #304: mods that need another mod loaded declare it with Requires= in manifest.ini (the one source of truth, also read
 # by the loader and the in-game Mods page). Built-in modules without a manifest.ini are listed here (same list as
 # mod/shared/n3requires.h and ModDeps.cs BuiltInRequires; mod/n3engine/tests/test_mod_requires.py keeps them equal).
 BUILTIN_REQUIRES: Dict[str, List[str]] = {
-    "EnemyAI": ["Training"],
-    "DarkRealm": ["Training"],
-    "BossInsert": ["Training"],
+    # Empty since 2.0.28: Enemy AI and Boss Insert work with Training off and ship their own manifest.ini.
 }
+
+
+# Mod combos: optional bonuses two mods give when both are on (not a need: that is Requires=). A mod declares one with
+# Combo=Partner|text in its manifest.ini (mod/shared/n3manifest.h, the same parse as the loader and the in-game menu). Built-in
+# modules without a manifest.ini: this list (same list as mod/shared/n3combo_calc.h Builtin() and ModDeps.cs BuiltInCombos;
+# mod/n3engine/tests/test_mod_combos.py keeps them equal).
+# Boss Rematch + Training: Boss Rematch's Training trip rows and Return-gate jumps to Training's tab, only while both are on.
+BUILTIN_COMBOS: List[Tuple[str, str, str]] = [
+    # 2.0.28: Boss Rematch ships a manifest.ini (Combo=Training there); no built-in combo left
+]
+MAX_COMBOS = 4
+MAX_COMBO_TEXT = 64
+COMBO_HIDDEN, COMBO_DIM, COMBO_LIT = 0, 1, 2
+
+
+def parse_combo(mod: str, value: str) -> Optional[Tuple[str, str, str]]:
+    """'BossRematch|style rank ...' -> (mod, partner, text); None = not a valid combo (the line is dropped)."""
+    partner, sep, text = (value or "").partition("|")
+    partner, text = partner.strip(), text.strip()
+    if not sep or not re.match(r"^[A-Za-z0-9_]{1,32}$", partner) or not text or len(text) > MAX_COMBO_TEXT:
+        return None
+    if any(c < " " or c > "~" or c == "|" for c in text):  # plain ASCII: the in-game font draws nothing else
+        return None
+    if partner.lower() == (mod or "").lower():
+        return None
+    return (mod, partner, text)
+
+
+def combos_for(key: str, has_manifest: bool, manifest_combos) -> List[Tuple[str, str, str]]:
+    """A manifest.ini is the truth when there is one (even when it lists none); otherwise the built-in list."""
+    if has_manifest:
+        return [c for c in (manifest_combos or []) if c][:MAX_COMBOS]
+    return [c for c in BUILTIN_COMBOS if c[0].lower() == (key or "").lower()]
+
+
+def combo_state(other_installed: bool, other_on: bool) -> int:
+    return COMBO_HIDDEN if not other_installed else COMBO_LIT if other_on else COMBO_DIM
+
+
+def combo_text(other: str, text: str, state: int) -> str:
+    if state == COMBO_HIDDEN:
+        return ""
+    return f"With {other}: {text}" + (f" (turn on {other})" if state == COMBO_DIM else "")
+
+
+def combo_lines(mod, mods) -> List[dict]:
+    """The combo lines one mod's row shows: every combo it declares and every combo that names it, each with the other mod.
+    Lit when the other mod is installed and on, dim when installed but off, none when it is not installed (n3combo_calc.h)."""
+    if mod is None or not mod.is_module:
+        return []
+    by_key = {}
+    for m in mods:
+        if m.is_module and not m.is_feature:
+            by_key.setdefault(m.module_key.lower(), m)
+    me = mod.module_key.lower()
+    out = []
+    for owner in by_key.values():
+        for (cm, partner, text) in owner.combos:
+            other = partner if cm.lower() == me else cm if partner.lower() == me else None
+            if other is None:
+                continue
+            om = by_key.get(other.lower())
+            state = combo_state(om is not None and not om.conflict, om is not None and om.enabled)
+            if state == COMBO_HIDDEN:
+                continue
+            shown = om.shown_name if om is not None else other
+            out.append({"other": other, "other_name": shown, "text": text, "state": state,
+                        "lit": state == COMBO_LIT, "line": combo_text(shown, text, state)})
+    return out
+
+
+# The keys mod/shared/n3manifest.h knows (the loader / in-game menu parser), per block (1 = [Mod], 2 = [Feature], 3 = [Row]).
+# Anything else is from a newer release: skipped and logged (MANIFEST_KEY_IGNORED), never a reason to hide the mod.
+MANIFEST_KNOWN_KEYS = {
+    1: {"name", "version", "dll", "displayname", "description", "tab", "ini", "iniin", "internal", "pack", "subpack", "tool", "uses", "requires", "combo"},
+    2: {"id", "displayname", "description", "pack", "subpack", "section", "key", "default", "onvalue", "offvalue", "live", "ini", "iniin"},
+    3: {"type", "label", "section", "key", "default", "min", "max", "step", "items", "help"},
+}
+_LOGGED_IGNORED = set()  # (root, file + line) logged once per run
 
 
 def parse_requires(value: str) -> List[str]:
@@ -163,8 +243,12 @@ def unmet_requires(mods) -> List[Tuple["Mod", str, Optional["Mod"]]]:
 FIRST_PARTY_SIDE_MODS = {
     "weather", "colorfilters", "camki",
     "stylemeter", "dpsmeter", "framemeter",
-    "bossrematch", "training", "soulcores", "extraweapons", "jumpscare",
+    "bossrematch", "bossrush", "training", "soulcores", "extraweapons", "jumpscare",
+    "artsproficiency",  # 2.0.28: its own card (playerlog: a hidden tool)
+    "enemyai", "bossinsert",  # 2.0.28: their own cards, no Training needed
 }
+# B11: off-by-default surprises: a pack switch turned ON skips them (turned OFF it still turns them off). Same as Library.cs.
+PACK_NEVER_TURNS_ON = {"jumpscare"}
 FIRST_PARTY_SUB_PACKS = {
     "weather": ("subpack:qol", "QoL & Visuals"),
     "colorfilters": ("subpack:qol", "QoL & Visuals"),
@@ -173,10 +257,14 @@ FIRST_PARTY_SUB_PACKS = {
     "dpsmeter": ("subpack:hud", "HUD & Meters"),
     "framemeter": ("subpack:hud", "HUD & Meters"),
     "bossrematch": ("subpack:combat", "Combat & Gameplay"),
+    "bossrush": ("subpack:combat", "Combat & Gameplay"),
     "training": ("subpack:combat", "Combat & Gameplay"),
     "soulcores": ("subpack:combat", "Combat & Gameplay"),
     "extraweapons": ("subpack:combat", "Combat & Gameplay"),
     "jumpscare": ("subpack:combat", "Combat & Gameplay"),
+    "artsproficiency": ("subpack:hud", "HUD & Meters"),
+    "enemyai": ("subpack:combat", "Combat & Gameplay"),
+    "bossinsert": ("subpack:combat", "Combat & Gameplay"),
 }
 BUILTIN_MODULE_NAMES = {
     "enginefix": "Nioh 3 Engine Fix",
@@ -186,6 +274,7 @@ BUILTIN_MODULE_NAMES = {
     "diagnostics": "Performance & Freeze Diagnostics",
     "weather": "Weather & Time of Day",
     "bossrematch": "Boss Rematch",
+    "bossrush": "Boss Rush",
     "training": "Training & Practice Suite",
     "colorfilters": "Color Filters & Look",
     "soulcores": "Soul Core Forms & Crouch Cancel",
@@ -195,6 +284,9 @@ BUILTIN_MODULE_NAMES = {
     "extraweapons": "Extra Weapons",
     "camki": "Camera Customization",
     "jumpscare": "Jumpscare",
+    "artsproficiency": "Arts Proficiency HUD",
+    "enemyai": "Enemy AI",
+    "bossinsert": "Boss Insert",
 }
 BUILTIN_MODULE_DESCS = {
     "enginefix": "Core CPU/GPU fixes, crash guards & shared hook host for built-in QoL/HUD features",
@@ -203,10 +295,11 @@ BUILTIN_MODULE_DESCS = {
     "fpsshaders": "Variable Rate Shading (VRS) & shader performance swaps",
     "diagnostics": "Telemetry, crash diagnostics & 30s freeze capture",
     "weather": "Live time-of-day & weather control (Clear, Overcast, Rain, Storm, Snow) anywhere in-game",
-    "bossrematch": "Boss Rush (back-to-back boss runs with difficulty tiers, speed events & best times) + replay any boss, custom arenas & encounter presets",
+    "bossrematch": "Replay any boss, custom arenas & encounter presets",
+    "bossrush": "Back-to-back boss runs in one arena with difficulty tiers, speed events, splits & best times (its own tab)",
     "training": "Practice lab, boss tools, Beyond Infinity timing trainer & Arts Proficiency HUD",
     "colorfilters": "Custom color grading, tone, warmth & sharpening presets",
-    "soulcores": "Soul Core form transformations & crouch-cancel mechanics",
+    "soulcores": "Soul core form transformations, per-core switches, equip core, overlay & tuning (its own tab); crouch-cancel trainer",
     "framemeter": "Fighting-game startup, active & recovery frame bar",
     "stylemeter": "Live combat style rank & combo grade HUD",
     "dpsmeter": "Real-time damage per second & fight breakdown overlay",
@@ -283,6 +376,7 @@ class Mod:
     feature_default: bool = False
     feature_live: bool = False
     requires: List[str] = field(default_factory=list)  # report #304: module keys this module needs loaded
+    combos: List[Tuple[str, str, str]] = field(default_factory=list)  # (mod, partner, text): Combo= or BUILTIN_COMBOS
 
     @property
     def is_module(self) -> bool:
@@ -479,6 +573,87 @@ def _update_mods_ini_text(text: str, key: str, enabled: bool, nl: str) -> str:
         lines.append("[Mods]")
         lines.append(f"{key}={val}")
     return nl.join(lines) + nl
+
+# 2.0.28 one-time fix of the old Training sync (rule 13). Up to 2.0.27 Training off also wrote [Mods] EnemyAI=0 / BossInsert=0; both are
+# their own mods now. Once per install: Training=0 and the add-on =0 -> the add-on back to its shipped default (1), then
+# [Migrations] TrainingAddOnSync=1 (the file is made if missing) so it never runs again. Same rule as the game loader
+# (mod/shared/n3_sync_migrate.h) and Windows (Library.cs MigrateTrainingAddOnSyncText).
+SYNC_MIG_SECTION, SYNC_MIG_KEY = "Migrations", "TrainingAddOnSync"
+SYNC_MIG_ADD_ONS = ("EnemyAI", "BossInsert")
+
+
+def migrate_training_addon_sync_text(text: str, nl: str):
+    """(new text or None when already stamped, the add-ons turned back on)"""
+    from shrine_settings import update_ini_text  # shrine_settings imports this module: import here
+    text = text or ""
+    sec, stamp, mods = "", None, {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line[0] in ";#":
+            continue
+        if line[0] == "[" and "]" in line:
+            sec = line[1:line.index("]")].strip().lower()
+            continue
+        if "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k = k.strip()
+        if not k:
+            continue
+        if sec == "mods":
+            mods.setdefault(k.lower(), v)
+        elif sec == SYNC_MIG_SECTION.lower() and k.lower() == SYNC_MIG_KEY.lower() and stamp is None:
+            stamp = v.strip()
+    if stamp == "1":
+        return None, []
+    training_off = "training" in mods and not _parse_ini_enabled(mods["training"])
+    reset = []
+    for a in SYNC_MIG_ADD_ONS:
+        if training_off and a.lower() in mods and not _parse_ini_enabled(mods[a.lower()]):
+            text = _update_mods_ini_text(text, a, True, nl)
+            reset.append(a)
+    return update_ini_text(text, SYNC_MIG_SECTION, SYNC_MIG_KEY, "1", nl), reset
+
+
+# 2.0.28 Boss Rematch split: Soul Cores and Boss Rush were part of Boss Rematch up to 2.0.27, so [Mods] BossRematch=0 had them off.
+# Once ([Migrations] BossRematchSplit=1, its own stamp): BossRematch=0 -> SoulCores=0 / BossRush=0 where that key does not exist yet.
+# Same rule as the loader (n3_sync_migrate.h ApplyBossRematchSplit) and Windows (Library.cs MigrateBossRematchSplitText).
+SPLIT_MIG_KEY = "BossRematchSplit"
+SPLIT_MIG_MODS = ("SoulCores", "BossRush")
+
+
+def migrate_boss_rematch_split_text(text: str, nl: str):
+    """(new text or None when already stamped, the mods set off)"""
+    from shrine_settings import update_ini_text  # shrine_settings imports this module: import here
+    text = text or ""
+    sec, stamp, mods = "", None, {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line[0] in ";#":
+            continue
+        if line[0] == "[" and "]" in line:
+            sec = line[1:line.index("]")].strip().lower()
+            continue
+        if "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k = k.strip()
+        if not k:
+            continue
+        if sec == "mods":
+            mods.setdefault(k.lower(), v)
+        elif sec == SYNC_MIG_SECTION.lower() and k.lower() == SPLIT_MIG_KEY.lower() and stamp is None:
+            stamp = v.strip()
+    if stamp == "1":
+        return None, []
+    rematch_off = "bossrematch" in mods and not _parse_ini_enabled(mods["bossrematch"])
+    off = []
+    for m in SPLIT_MIG_MODS:
+        if rematch_off and m.lower() not in mods:
+            text = _update_mods_ini_text(text, m, False, nl)
+            off.append(m)
+    return update_ini_text(text, SYNC_MIG_SECTION, SPLIT_MIG_KEY, "1", nl), off
+
 
 
 def _is_link(path: str) -> bool:
@@ -966,6 +1141,52 @@ def is_stale_skill_mod_settings(path: str, active: str) -> bool:
     return named and os.path.normcase(os.path.abspath(path)) != os.path.normcase(os.path.abspath(active))
 
 
+# 2.0.28: Training's switch moves no other mod (rule 13). Arts Proficiency, Enemy AI and Boss Insert are their own mods; Tokoyami
+# Watch and Player Log are hidden tools. The Training add-on sync (TRAINING_HELPER_NAMES) is gone, as on Windows and in the game.
+
+# [ExtraPerf] XPRT levels 0..4 and the legacy ParticleAmount percent they match (extraperf.cpp kPamPctLv).
+PARTICLE_PCT_BY_LEVEL = ("100", "75", "50", "25", "10")
+
+
+def is_particle_level_key(section: str, key: str) -> bool:
+    return (section or "").lower() == "extraperf" and (key or "").lower() == "xprt"
+
+
+def particle_amount_for_level(level: str) -> str:
+    try:
+        lv = int((level or "").strip())
+    except ValueError:
+        lv = 0
+    return PARTICLE_PCT_BY_LEVEL[min(max(lv, 0), len(PARTICLE_PCT_BY_LEVEL) - 1)]
+
+
+def particle_amount_pct(ini_path: str) -> int:
+    if not ini_path or not os.path.isfile(ini_path) or _is_link(ini_path):
+        return 100
+    try:
+        with open(ini_path, "rb") as fh:
+            text, _ = _decode_ini_bytes(fh.read())
+    except OSError:
+        return 100
+    sec = ""
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line[0] in (";", "#"):
+            continue
+        if line[0] == "[" and "]" in line:
+            sec = line[1:line.index("]")].strip().lower()
+            continue
+        if sec == "extraperf" and "=" in line:
+            k, v = line.split("=", 1)
+            if k.strip().lower() == "particleamount":
+                try:
+                    pct = int(re.split(r"[;#]", v, maxsplit=1)[0].strip())
+                except ValueError:
+                    return 100
+                return pct if pct > 0 else 100
+    return 100
+
+
 def _named(directory: str, name: str) -> Optional[str]:
     low = name.lower()
     try:
@@ -1100,7 +1321,7 @@ class Library:
         info = {
             "name": "", "display": "", "desc": "", "dll": "", "ini": "",
             "ini_root": False, "pack": "", "subpack": "", "internal": False,
-            "features": [], "exists": False, "requires": [],
+            "features": [], "exists": False, "requires": [], "combos": [], "ignored": [],
         }
         path = _named(mod_dir, MANIFEST_FILE)
         if not path or _is_link(path) or not os.path.isfile(path):
@@ -1113,14 +1334,20 @@ class Library:
         except OSError:
             return info
         info["exists"] = True
-        sec_kind = 0  # 1 = Mod, 2 = Feature
+        sec_kind = 0  # 1 = Mod, 2 = Feature, 3 = Row (keys checked only)
         cur_feat = None
-        for raw in text.splitlines():
+        for line_no, raw in enumerate(text.splitlines(), 1):
             line = raw.strip()
             if not line or line[0] in (";", "#"):
                 continue
             if line[0] == "[" and "]" in line:
                 sec = line[1 : line.index("]")].strip().lower()
+                if sec not in ("mod", "feature", "row", "hotkey") and len(info["ignored"]) < 16:  # hotkey: the in-game Hotkeys page's
+                    info["ignored"].append(f"line {line_no}: unknown block [{line[1 : line.index(']')].strip()}]")
+                if sec == "row":
+                    sec_kind = 3
+                    cur_feat = None
+                    continue
                 if sec == "mod":
                     sec_kind = 1
                     cur_feat = None
@@ -1141,6 +1368,9 @@ class Library:
                 continue
             k, v = line.split("=", 1)
             kl, v = k.strip().lower(), v.strip()
+            known = MANIFEST_KNOWN_KEYS.get(sec_kind)
+            if known is not None and kl not in known and len(info["ignored"]) < 16:
+                info["ignored"].append(f"line {line_no}: unknown [{('Mod', 'Feature', 'Row')[sec_kind - 1]}] key {k.strip()}")
             if sec_kind == 1:
                 if kl == "name" and is_valid_module_key(v):
                     info["name"] = v
@@ -1164,6 +1394,8 @@ class Library:
                     for r in parse_requires(v):
                         if r.lower() not in [x.lower() for x in info["requires"]]:
                             info["requires"].append(r)
+                elif kl == "combo":
+                    info["combos"].append(v)  # parsed once Name is known (combos_for / parse_combo)
             elif sec_kind == 2 and cur_feat is not None:
                 if kl == "id" and is_valid_module_key(v):
                     cur_feat["id"] = v
@@ -1197,6 +1429,16 @@ class Library:
     @staticmethod
     def _read_ini_section_key(ini_path: str, section: str, key: str, default: bool,
                               on_value: str = "1", off_value: str = "0") -> bool:
+        on = Library._read_ini_section_key_raw(ini_path, section, key, default, on_value, off_value)
+        # audit M13: the legacy ParticleAmount sets the same Particles level as XPRT and the stronger wins, so a
+        # feature on XPRT is on while either one reduces particles.
+        if not on and is_particle_level_key(section, key) and particle_amount_pct(ini_path) < 100:
+            return True
+        return on
+
+    @staticmethod
+    def _read_ini_section_key_raw(ini_path: str, section: str, key: str, default: bool,
+                                  on_value: str = "1", off_value: str = "0") -> bool:
         if not ini_path or not os.path.isfile(ini_path) or _is_link(ini_path):
             return default
         try:
@@ -1223,6 +1465,18 @@ class Library:
                     return bool(clean) and clean.lower() != off_value.lower()
                 return _parse_ini_enabled(v)
         return default
+
+    def refresh_state(self, mod: Mod) -> None:
+        """Re-read a feature's or module's on/off state from disk (audit M14: the list may be stale)."""
+        if mod is None or mod.conflict:
+            return
+        if mod.is_feature:
+            if mod.feature_ini_path and mod.feature_section and mod.feature_key:
+                mod.enabled = self._read_ini_section_key(
+                    mod.feature_ini_path, mod.feature_section, mod.feature_key, mod.feature_default,
+                    mod.feature_on_value or "1", mod.feature_off_value or "0")
+        elif mod.is_module and is_valid_module_key(mod.module_key or ""):
+            mod.enabled = self._read_engine_ini_mods().get(mod.module_key.lower(), True)
 
     def _write_feature_ini_key(self, ini_path: str, section: str, key: str, enabled: bool,
                                on_value: str = "1", off_value: str = "0") -> None:
@@ -1459,7 +1713,39 @@ class Library:
                 os.unlink(tmp)
 
     # ---- read --------------------------------------------------------------
+    def _migrate_training_addon_sync(self) -> None:
+        if getattr(self, "_sync_mig_done", False):
+            return
+        self._sync_mig_done = True
+        try:
+            if not self._has_layout2():
+                return
+            path = self._engine_ini_path()
+            if os.path.isdir(path) or _is_link(path):
+                return
+            enc, nl, existing = "utf-8", ("\r\n" if os.name == "nt" else "\n"), ""
+            if os.path.isfile(path):
+                with open(path, "rb") as f:
+                    existing, enc = _decode_ini_bytes(f.read())
+                nl = "\r\n" if "\r\n" in existing else "\n" if "\n" in existing else nl
+            a, _reset = migrate_training_addon_sync_text(existing, nl)
+            b, _off = migrate_boss_rematch_split_text(a if a is not None else existing, nl)
+            updated = b if b is not None else a
+            if updated is None:
+                return
+            tmp = os.path.join(self.root, TEMP_PREFIX + uuid.uuid4().hex + ".tmp")
+            try:
+                with open(tmp, "wb") as fout:
+                    fout.write(_encode_ini_text(updated, enc))
+                os.replace(tmp, path)
+            finally:
+                if os.path.exists(tmp):
+                    os.unlink(tmp)
+        except OSError:
+            pass
+
     def read(self) -> List[Mod]:
+        self._migrate_training_addon_sync()
         mods: Dict[str, Mod] = {}
         titles = self.titles()
         layout2 = self._has_layout2()
@@ -1527,6 +1813,11 @@ class Library:
                     if not os.path.isdir(sdir) or _is_link(sdir):
                         continue
                     mf = self._read_manifest_info(sdir)
+                    for ig in mf["ignored"]:  # a key from a newer release: skipped, the mod and its settings stay
+                        what = f"{group}/{folder}/manifest.ini: {ig}"
+                        if (self.root, what) not in _LOGGED_IGNORED:
+                            _LOGGED_IGNORED.add((self.root, what))
+                            log_activity(self.root, "MANIFEST_KEY_IGNORED", what + " (not known to this Mod Forge version)")
                     dll_path = self._find_module_dll(sdir, folder, mf["dll"])
                     if not dll_path:
                         continue
@@ -1534,7 +1825,7 @@ class Library:
                     if not mod_key:
                         continue
                     klow = mod_key.lower()
-                    if mf["internal"] or klow in INTERNAL_HELPER_MODULES:
+                    if mf["internal"] or klow in INTERNAL_HELPER_MODULES or klow in RETIRED_MODULES:
                         continue
                     if group.lower() == "ui" and klow == "menu" and not mf["display"]:
                         continue
@@ -1585,6 +1876,7 @@ class Library:
                         sub_pack_id=sub_pack_id,
                         sub_pack_name=sub_pack_name,
                         requires=requires_for(mod_key, mf["exists"], mf["requires"]),
+                        combos=combos_for(mod_key, mf["exists"], [parse_combo(mod_key, v) for v in mf["combos"]]),
                     )
                     seen_keys[klow] = mod
                     mods[mkey] = mod
@@ -1724,26 +2016,12 @@ class Library:
     def clashes(self) -> List[Mod]:
         return [m for m in self.read() if m.conflict]
 
-    def _sync_training_helpers(self, enabled: bool) -> None:
-        mods_dir = _named(self.root, "Mods")
-        if not mods_dir or not os.path.isdir(mods_dir) or _is_link(mods_dir):
-            return
-        for name in ("DarkRealm", "BossInsert", "EnemyAI", "TokoyamiWatch"):
-            sub = _named(mods_dir, name)
-            if sub and os.path.isdir(sub) and not _is_link(sub):
-                try:
-                    self._write_engine_ini_mod(name, enabled)
-                except OSError:
-                    pass
-
     # ---- Requires= (report #304) ------------------------------------------
     last_dep_changes: List[str] = []
 
     def _set_module_raw(self, key: str, on: bool) -> bool:
         cur = self._read_engine_ini_mods().get(key.lower(), True)
-        self._write_engine_ini_mod(key, on)
-        if key.lower() == "training":
-            self._sync_training_helpers(on)
+        self._write_engine_ini_mod(key, on)  # 2.0.28: Training's switch no longer moves any other mod (rule 13)
         return cur != on
 
     def _modules(self) -> List[Mod]:
@@ -1808,6 +2086,8 @@ class Library:
         keys: List[str] = []
         for m in [x for x in members if x is not None and not x.conflict]:
             if m.is_module:
+                if target and (m.module_key or "").lower() in PACK_NEVER_TURNS_ON:
+                    continue  # B11: opt-in only (a pack switch turned off still turns it off)
                 keys.append(m.module_key)
                 if self._set_module_raw(m.module_key, target):
                     changed += 1
@@ -1843,6 +2123,12 @@ class Library:
 
     # ---- toggle ------------------------------------------------------------
     def toggle(self, mod: Mod) -> bool:
+        # Audit M14: a click asks for the opposite of what the player saw. Re-read the real state first; if the file already
+        # holds what was asked (changed in game since the list was read) there is nothing to write.
+        seen = mod.enabled
+        self.refresh_state(mod)
+        if mod.enabled != seen:
+            return mod.enabled
         if mod.is_feature:
             if mod.conflict:
                 raise ShrineError("Resolve the conflict in the game folder.")
@@ -1853,6 +2139,9 @@ class Library:
                 mod.feature_ini_path, mod.feature_section, mod.feature_key, nxt,
                 mod.feature_on_value, mod.feature_off_value,
             )
+            if is_particle_level_key(mod.feature_section, mod.feature_key):
+                pct = particle_amount_for_level(mod.feature_on_value if nxt else mod.feature_off_value)
+                self._write_feature_ini_key(mod.feature_ini_path, "ExtraPerf", "ParticleAmount", True, pct, pct)
             if mod.feature_live:
                 try:
                     trig = os.path.join(os.path.dirname(mod.feature_ini_path), ".shrine-reload")
@@ -3071,6 +3360,7 @@ _FIRST_PARTY_STEMS = {
     "nioh3engine", "nioh3enginefix", "nioh3bossrematch", "nioh3training", "nioh3camkiprobe",
     "nioh3stylemeter", "nioh3framemeter", "nioh3dpsmeter", "nioh3colorfilters", "nioh3soulcores",
     "nioh3extraweapons", "nioh3artsproficiency", "nioh3playerlog", "nioh3jumpscare",
+    "nioh3bossrush",
 }
 _VERIFIED_PATCH_PROOF_STEMS = {"cancel", "cancelmod", "cancel_mod", "nioh3-cancel-mod"}
 _OVERLAY_STEMS = {

@@ -1,4 +1,5 @@
-// Common/Core.dll (rewrite step 1, #162900): logging, ini, game image, cached sig scan, hook registry.
+// Common/Core.dll (rewrite step 1, #162900): logging, ini, game image, cached sig scan, hook registry; v4: tool services,
+// hook owners, the per-frame tick and fight context (tools/README-tools.md).
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <share.h>
@@ -13,19 +14,29 @@
 #include <vector>
 #include <mutex>
 #include "../../shared/n3modules.h"
+#include "../../common/n3logtag.h"
+#include "../../shared/hookchain.h"
+#include "svc_calc.h"
+#include <set>
 
 static HookRegistry g_hooks;
 static std::mutex g_logm, g_scanm;
 static std::map<std::string, uintptr_t> g_scan;
 static wchar_t g_logpath[MAX_PATH];
 
+// 2.0.28 log tags (../../common/n3logtag.h): "[HH:MM:SS.mmm] [mod][level][area] Tag: msg". mod = the caller's tag without
+// "Nioh3", lower case (loader, core, stylemeter ...); level = the caller's; area from the "Tag: msg" text, else the mod's default.
+// The "Tag: " text stays in the message (Mod Forge reads "] Loader: ").
 static void core_log(const char* tag, int level, const char* fmt, ...) {
-    static const char* L[] = {"ERR", "WRN", "INF", "DBG"};
-    char msg[1024];
+    char msg[1024], text[1100], mod[32], tags[64];
     va_list ap;
     va_start(ap, fmt);
     _vsnprintf_s(msg, sizeof msg, _TRUNCATE, fmt, ap);
     va_end(ap);
+    _snprintf_s(text, sizeof text, _TRUNCATE, "%s: %s", tag ? tag : "?", msg);
+    n3lt_mod_name(tag ? tag : "?", mod, (int)sizeof mod);
+    const char* body = text;
+    n3lt_prefix(tags, (int)sizeof tags, mod, n3lt_mod_area(mod), (level < 0 || level > 3) ? N3L_INFO : level, &body, nullptr);
     SYSTEMTIME t;
     GetLocalTime(&t);
     std::lock_guard<std::mutex> g(g_logm);
@@ -37,8 +48,7 @@ static void core_log(const char* tag, int level, const char* fmt, ...) {
         if (!f) Sleep(2);
     }
     if (f) {
-        fprintf(f, "%02d:%02d:%02d.%03d [%s] %s: %s\n", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds,
-                L[(level < 0 || level > 3) ? 2 : level], tag ? tag : "?", msg);
+        fprintf(f, "[%02d:%02d:%02d.%03d] %s%s\n", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, tags, body);
         fclose(f);
     }
 }
@@ -230,6 +240,250 @@ static void core_mods_changed(void) {
 }
 static uint32_t core_generation(void) { return (uint32_t)g_gen; }
 
+
+// ---- v4 tools (spec tools/README-tools.md): service registry + refs, hook ownership ledger, tick, fight context ----
+static std::mutex g_svcm, g_ledm, g_tickm, g_ctxm;
+static n3svc::Registry g_svc;      // guarded by g_svcm
+static n3svc::Ledger g_ledger;     // guarded by g_ledm
+static std::set<std::string> g_ownerNames;  // interned owner names (stable pointers for hook_owner), guarded by g_ledm
+static n3svc::CtxStore g_ctx;      // guarded by g_ctxm
+
+static uint32_t SvcHdrRead(const void* t, uint32_t* ver) {
+    __try { *ver = ((const uint32_t*)t)[1]; return ((const uint32_t*)t)[0]; } __except (EXCEPTION_EXECUTE_HANDLER) { *ver = 0; return 0; }
+}
+static int core_svc_publish(const char* name, uint32_t version, const void* table, uint32_t size, const char* owner) {
+    uint32_t hv = 0, hs = table ? SvcHdrRead(table, &hv) : 0;
+    int r;
+    std::string prev;
+    {
+        std::lock_guard<std::mutex> g(g_svcm);
+        r = g_svc.publish(name, version, table, size, owner, hs, hv);
+        if (r == n3svc::kPubTaken) { const char* o = g_svc.owner(name); prev = o ? o : "?"; }
+    }
+    if (r == n3svc::kPubOk)
+        core_log("Core", N3_LOG_INFO, "service '%s' v%u (%u bytes) published by %s", name, version, size, owner);
+    else if (r == n3svc::kPubTaken)
+        core_log("Core", N3_LOG_WARN, "service '%s' from %s refused: %s already publishes it", name ? name : "?", owner ? owner : "?",
+                 prev.c_str());
+    else if (r != n3svc::kPubSame)
+        core_log("Core", N3_LOG_WARN, "service '%s' from %s refused (%d: bad args / size %u / header %u v%u)", name ? name : "?",
+                 owner ? owner : "?", r, size, hs, hv);
+    return r > 0 ? 1 : 0;
+}
+static const void* core_svc_get(const char* name, uint32_t minv, uint32_t* size_out) {
+    std::lock_guard<std::mutex> g(g_svcm);
+    return g_svc.get(name, minv, size_out);
+}
+static void SvcNotify(const char* name, const n3svc::Watcher& w, int refs) {
+    if (!w.cb) return;
+    __try { w.cb(w.ctx, refs); } __except (EXCEPTION_EXECUTE_HANDLER) {
+        core_log("Core", N3_LOG_ERROR, "service '%s' refs watcher faulted (0x%08lX)", name, GetExceptionCode());
+    }
+}
+static int SvcRef(const char* name, const char* user, bool add) {
+    bool ch = false;
+    n3svc::Watcher w;
+    int r;
+    {
+        std::lock_guard<std::mutex> g(g_svcm);
+        r = add ? g_svc.acquire(name, user, &ch, &w) : g_svc.release(name, user, &ch, &w);
+    }
+    if (ch) {
+        core_log("Core", N3_LOG_DEBUG, "service '%s' %s by %s -> %d", name, add ? "acquired" : "released", user, r);
+        SvcNotify(name, w, r);
+    }
+    return r;
+}
+static int core_svc_acquire(const char* name, const char* user) { return SvcRef(name, user, true); }
+static int core_svc_release(const char* name, const char* user) { return SvcRef(name, user, false); }
+static int core_svc_refs(const char* name) {
+    std::lock_guard<std::mutex> g(g_svcm);
+    return g_svc.refs(name);
+}
+static int core_svc_watch(const char* name, void (*cb)(void*, int), void* ctx, const char* owner) {
+    int now = 0, r;
+    {
+        std::lock_guard<std::mutex> g(g_svcm);
+        r = g_svc.watch(name, cb, ctx, owner, &now);
+    }
+    if (!r) {
+        core_log("Core", N3_LOG_WARN, "service '%s' watcher from %s refused", name ? name : "?", owner ? owner : "?");
+        return 0;
+    }
+    n3svc::Watcher w; w.cb = cb; w.ctx = ctx;
+    SvcNotify(name, w, now);
+    return 1;
+}
+
+static int core_hook_claim(uintptr_t site, uint32_t len, const char* owner) {
+    std::string other;
+    int r;
+    {
+        std::lock_guard<std::mutex> g(g_ledm);
+        r = g_ledger.claim(site, len, owner, &other);
+        if (r == 1) g_ownerNames.insert(owner);
+    }
+    const uintptr_t base = core_game_base();
+    const unsigned long long rva = site >= base ? (unsigned long long)(site - base) : 0ull;
+    if (r == 1) core_log("Core", N3_LOG_DEBUG, "hook site +%llX (%u bytes) owned by %s", rva, len, owner);
+    else if (r == 0)
+        core_log("Core", N3_LOG_WARN, "hook site +%llX (%u bytes): %s refused, %s already owns it (use its service)", rva, len,
+                 owner, other.c_str());
+    else core_log("Core", N3_LOG_WARN, "hook_claim bad args (site %p, len %u, owner %s)", (void*)site, len, owner ? owner : "?");
+    return r == 1 ? 1 : 0;
+}
+static const char* core_hook_owner(uintptr_t addr) {
+    std::lock_guard<std::mutex> g(g_ledm);
+    const n3svc::Claim* c = g_ledger.at(addr);
+    if (!c) return nullptr;
+    auto it = g_ownerNames.find(c->owner);
+    return it == g_ownerNames.end() ? nullptr : it->c_str();
+}
+
+// Tick: the game-thread pump call (one E8) chained once through hookchain.h. Subscribers run before the original call, from an
+// immutable snapshot swapped in on every change (old snapshots are kept: at most kMaxTicks adds per session).
+struct TickRun { n3svc::TickFn fn; void* ctx; volatile long* gate; int handle; char owner[48]; };
+struct TickSnap { int n; TickRun r[n3svc::kMaxTicks]; };
+static n3svc::TickList g_ticks;                  // guarded by g_tickm
+static TickSnap* volatile g_tick_snap;
+static volatile long g_tick_fault[n3svc::kMaxTicks + 1];  // by handle: 1 = turned off after a fault
+static volatile long g_tick_state;               // 1 hooked, 0 not yet, -1 not on this game version
+static volatile long g_tick_install;             // installer thread started
+typedef uint64_t (*PumpFn)(uint64_t, uint64_t, uint64_t, uint64_t);
+static PumpFn volatile g_pump_orig;
+static volatile long g_tick_first;
+
+static void TickRebuild() {  // under g_tickm
+    TickSnap* s = new TickSnap();
+    for (auto& t : g_ticks.ordered()) {
+        if (s->n >= n3svc::kMaxTicks) break;
+        TickRun& r = s->r[s->n++];
+        r.fn = t.fn; r.ctx = t.ctx; r.gate = t.gate; r.handle = t.handle;
+        strncpy_s(r.owner, sizeof r.owner, t.owner.c_str(), _TRUNCATE);
+    }
+    InterlockedExchangePointer((PVOID volatile*)&g_tick_snap, s);
+}
+static int TickCall(const TickRun& r) {
+    __try { r.fn(r.ctx); return 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return (int)GetExceptionCode(); }
+}
+static uint64_t CorePump(uint64_t c, uint64_t d, uint64_t r8, uint64_t r9) {
+    const TickSnap* s = g_tick_snap;
+    if (s) {
+        if (!g_tick_first && !InterlockedExchange(&g_tick_first, 1))
+            core_log("Core", N3_LOG_INFO, "tick: first game-thread tick (thread %lu, %d subscribers)", GetCurrentThreadId(), s->n);
+        for (int i = 0; i < s->n; ++i) {
+            const TickRun& r = s->r[i];
+            if (!n3svc::TickShouldRun(r.gate, g_tick_fault[r.handle] != 0)) continue;
+            const int e = TickCall(r);
+            if (e && !InterlockedExchange(&g_tick_fault[r.handle], 1))
+                core_log("Core", N3_LOG_ERROR, "tick: %s (handle %d) faulted (0x%08X): turned off for this session", r.owner, r.handle,
+                         (unsigned)e);
+        }
+    }
+    return g_pump_orig(c, d, r8, r9);
+}
+static void PumpPublish(void*, uintptr_t prev) { g_pump_orig = (PumpFn)prev; }
+
+// Matches of pattern v in the executable sections (stops at 2). -1 = the image is not readable yet.
+static int ScanCount(const std::vector<int>& v, uintptr_t* hit) {
+    auto b = (const uint8_t*)GetModuleHandleW(nullptr);
+    const size_t img = core_game_size();
+    if (!b || !img) return -1;
+    auto nt = (const IMAGE_NT_HEADERS*)(b + ((const IMAGE_DOS_HEADER*)b)->e_lfanew);
+    auto sec = IMAGE_FIRST_SECTION(nt);
+    int n = 0;
+    for (unsigned i = 0; i < nt->FileHeader.NumberOfSections && n < 2; ++i, ++sec) {
+        if (!(sec->Characteristics & IMAGE_SCN_MEM_EXECUTE) || (sec->Characteristics & IMAGE_SCN_MEM_DISCARDABLE)) continue;
+        size_t lo = sec->VirtualAddress, len = sec->Misc.VirtualSize;
+        if (lo >= img) continue;
+        if (len > img - lo) len = img - lo;
+        const uint8_t* p = b + lo;
+        while (len >= v.size() && n < 2) {
+            DWORD exc = 0;
+            const uintptr_t h = sig_scan_range_seh(p, len, v.data(), v.size(), &exc);
+            if (exc) return -1;
+            if (!h) break;
+            if (n++ == 0) *hit = h;
+            const size_t adv = (size_t)(h - (uintptr_t)p) + 1;
+            p += adv; len -= adv;
+        }
+    }
+    return n;
+}
+static int TickInstallOnce(int* matchesOut) {
+    std::vector<int> v;
+    sig_parse(n3svc::kTickPattern, v);
+    uintptr_t site = 0;
+    const int m = ScanCount(v, &site);
+    *matchesOut = m;
+    if (m != 1) return 0;
+    uint8_t* s = (uint8_t*)site;
+    if (s[0] != 0xE8) return n3svc::TickStateFrom(m, s[0], 0, HC_OK);
+    if (!core_hook_claim(site, 5, "Core.Tick")) return -1;
+    uint8_t* stub = nullptr;
+    for (uintptr_t a = (site - 0x70000000) & ~(uintptr_t)0xFFFF; a < site + 0x70000000 && !stub; a += 0x10000)
+        stub = (uint8_t*)VirtualAlloc((void*)a, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!stub) return -1;
+    stub[0] = 0x48; stub[1] = 0xB8; *(uint64_t*)(stub + 2) = (uint64_t)(uintptr_t)&CorePump; stub[10] = 0xFF; stub[11] = 0xE0;
+    FlushInstructionCache(GetCurrentProcess(), stub, 12);
+    uintptr_t prev = 0;
+    const int r = HcChainCall(s, (uintptr_t)stub, PumpPublish, nullptr, &prev);
+    const int st = n3svc::TickStateFrom(m, 0xE8, r, HC_OK);
+    if (st == 1)
+        core_log("Core", N3_LOG_INFO, "tick: pump call +%llX chained (previous target %p)",
+                 (unsigned long long)(site - core_game_base()), (void*)prev);
+    else core_log("Core", N3_LOG_WARN, "tick: pump call +%llX not chained (%d)", (unsigned long long)(site - core_game_base()), r);
+    return st;
+}
+// Retries until the game code is readable (SteamStub decrypts .text after we load): every 250 ms for up to 120 s.
+static DWORD WINAPI TickInstaller(LPVOID) {
+    int st = 0, m = -1;
+    for (int i = 0; i < 480 && st == 0; ++i) {
+        __try { st = TickInstallOnce(&m); } __except (EXCEPTION_EXECUTE_HANDLER) { st = 0; }
+        if (st == 0) Sleep(250);
+    }
+    if (st == 0) st = -1;
+    InterlockedExchange(&g_tick_state, st);
+    if (st < 0)
+        core_log("Core", N3_LOG_WARN, "tick: pump call not found (%d pattern matches): ticks are off, not on this game version", m);
+    return 0;
+}
+static int core_tick_add(int order, void (*fn)(void*), void* ctx, volatile long* gate, const char* owner) {
+    int h;
+    {
+        std::lock_guard<std::mutex> g(g_tickm);
+        h = g_ticks.add(order, fn, ctx, gate, owner);
+        if (h) TickRebuild();
+    }
+    core_log("Core", h ? N3_LOG_INFO : N3_LOG_WARN, "tick: %s order %d -> handle %d", owner ? owner : "?", order, h);
+    if (h && !InterlockedExchange(&g_tick_install, 1)) {
+        HANDLE t = CreateThread(nullptr, 0, TickInstaller, nullptr, 0, nullptr);
+        if (t) CloseHandle(t);
+        else { InterlockedExchange(&g_tick_state, -1); core_log("Core", N3_LOG_ERROR, "tick: installer thread failed (%lu)", GetLastError()); }
+    }
+    return h;
+}
+static void core_tick_remove(int handle) {
+    bool r;
+    {
+        std::lock_guard<std::mutex> g(g_tickm);
+        r = g_ticks.remove(handle);
+        if (r) TickRebuild();
+    }
+    if (r) core_log("Core", N3_LOG_INFO, "tick: handle %d removed", handle);
+}
+static int core_tick_state(void) { return (int)g_tick_state; }
+
+static void core_ctx_set(const char* key, int64_t v) {
+    bool ok;
+    { std::lock_guard<std::mutex> g(g_ctxm); ok = g_ctx.set(key, v); }
+    if (!ok) core_log("Core", N3_LOG_WARN, "ctx_set: bad key '%s'", key ? key : "(null)");
+}
+static int64_t core_ctx_get(const char* key, int64_t def) {
+    std::lock_guard<std::mutex> g(g_ctxm);
+    return g_ctx.get(key, def);
+}
+
 extern "C" __declspec(dllexport) void Nioh3Core_RegisterModule(const wchar_t* name, void* module) {
     if (!name || !module) return;
     std::lock_guard<std::mutex> g(g_livem);
@@ -239,16 +493,35 @@ extern "C" __declspec(dllexport) void Nioh3Core_RegisterModule(const wchar_t* na
 static const Nioh3CoreApi g_api = {NIOH3_CORE_API_VERSION, sizeof(Nioh3CoreApi), core_log,           core_ini_int,
                                    core_game_base,         core_game_size,      core_sig_scan,       core_hook_register,
                                    core_hook_callbacks,    core_module,         core_mod_flag,       core_mods_changed,
-                                   core_generation};
+                                   core_generation,        core_svc_publish,    core_svc_get,        core_svc_acquire,
+                                   core_svc_release,       core_svc_refs,       core_svc_watch,      core_hook_claim,
+                                   core_hook_owner,        core_tick_add,       core_tick_remove,    core_tick_state,
+                                   core_ctx_set,           core_ctx_get};
+// What a v3 module sees: version 3, v3 size (fields past the size are absent for it).
+static const Nioh3CoreApi g_api3 = {NIOH3_CORE_API_V3,     (uint32_t)NIOH3_CORE_API_V3_SIZE, core_log, core_ini_int,
+                                    core_game_base,        core_game_size,      core_sig_scan,       core_hook_register,
+                                    core_hook_callbacks,   core_module,         core_mod_flag,       core_mods_changed,
+                                    core_generation,       nullptr,             nullptr,             nullptr,
+                                    nullptr,               nullptr,             nullptr,             nullptr,
+                                    nullptr,               nullptr,             nullptr,             nullptr,
+                                    nullptr,               nullptr};
 // What a v2 loader / module sees: same functions, version 2, v2 size (it checks version == 2).
 static const Nioh3CoreApi g_api2 = {NIOH3_CORE_API_V2,     (uint32_t)NIOH3_CORE_API_V2_SIZE, core_log, core_ini_int,
                                     core_game_base,        core_game_size,      core_sig_scan,       core_hook_register,
                                     core_hook_callbacks,   core_module,         nullptr,             nullptr,
-                                    nullptr};
+                                    nullptr,               nullptr,             nullptr,             nullptr,
+                                    nullptr,               nullptr,             nullptr,             nullptr,
+                                    nullptr,               nullptr,             nullptr,             nullptr,
+                                    nullptr,               nullptr};
 
 extern "C" __declspec(dllexport) const Nioh3CoreApi* Nioh3Core_GetApi(uint32_t want) {
     const uint32_t t = CoreTableFor(want, NIOH3_CORE_API_VERSION);
-    return t == 3 ? &g_api : t == 2 ? &g_api2 : nullptr;
+    if (t == 4) {
+        static volatile long said;
+        if (!InterlockedExchange(&said, 1)) core_log("Core", N3_LOG_INFO, "Core v4: services ready (registry, hook owners, tick, ctx)");
+        return &g_api;
+    }
+    return t == 3 ? &g_api3 : t == 2 ? &g_api2 : nullptr;
 }
 
 BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) {

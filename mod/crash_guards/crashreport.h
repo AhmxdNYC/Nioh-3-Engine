@@ -70,6 +70,11 @@ bool PopupLine(void* hwnd, char* out, size_t cap);
 constexpr unsigned long kPopupAvMaxAgeMs = 15000;
 bool PopupUsesGameAv(unsigned long nowTick, unsigned long avTick, long seq);
 
+// 2.0.28 layers audit: a mod's version for the upload's module list from its report ctx key (shared/report_ctx.h, e.g.
+// "report.tr.version"), from the copy ReportCtxThread keeps (no Core lock, no mod export). dotted: a * 10000 + b * 100 + c -> "a.b.c".
+// False (out "") when the key is not one of ours or its owner's beat is stale.
+bool ReportCtxVersion(const char* key, bool dotted, char* out, size_t cap);
+
 // Feeds the last-log-lines ring (called from the mod's Log()).
 void NoteLog(const char* line);
 

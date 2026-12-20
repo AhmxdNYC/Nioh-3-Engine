@@ -12,7 +12,7 @@
 #include "../shared/gamerva.h"
 #include "../Nioh3EngineFix/src/hookpatch.h"
 #include "zinflate.h"
-#include "../Nioh3EngineFix/third_party/libdeflate/libdeflate.h"
+#include "../common/third_party/libdeflate/libdeflate.h"
 #include "../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace zinfl {

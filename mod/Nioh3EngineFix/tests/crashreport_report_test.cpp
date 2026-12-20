@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include "../../crash_guards/crashreport.h"
 #include "../../crash_guards/crashupload.h"
+#include "../../shared/single_instance_calc.h"
 
 static int fails = 0;
 
@@ -79,6 +80,23 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(!crashreport::PopupUsesGameAv(100000, 100000 - crashreport::kPopupAvMaxAgeMs - 1, 3));
     CHECK(crashreport::PopupUsesGameAv(500, 0xFFFFFF00ul, 1));  // GetTickCount wrapped between the AV and the popup
     printf("popup game AV age (#234): checked\n");
+    // report #303: the loader's single-instance page as it looks with three copies (game folder active, two inert)
+    HANDLE dupMap = nullptr;
+    {
+        wchar_t nm[64];
+        n3single::TableName(GetCurrentProcessId(), nm, 64);
+        dupMap = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, (DWORD)sizeof(n3single::Table), nm);
+        auto* tb = dupMap ? (n3single::Table*)MapViewOfFile(dupMap, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(n3single::Table)) : nullptr;
+        CHECK(tb != nullptr);
+        if (tb) {
+            auto inc = [](volatile long* p) { return InterlockedIncrement(p); };
+            auto cas = [](volatile long* p, long v, long c) { return InterlockedCompareExchange(p, v, c); };
+            CHECK(n3single::Register(*tb, L"F:\\Games\\Nioh_3\\Nioh3Engine.asi", true, true, inc, cas).active);
+            CHECK(!n3single::Register(*tb, L"F:\\Games\\Nioh_3\\scripts\\Nioh3Engine.asi", false, true, inc, cas).active);
+            CHECK(!n3single::Register(*tb, L"F:\\Games\\Nioh_3\\update\\Nioh3Engine.asi", false, true, inc, cas).active);
+            UnmapViewOfFile(tb);
+        }
+    }
     crashreport::SetState("menu", "test");
     char path[600] = {};
     CHECK(crashreport::Snapshot(path, sizeof path));
@@ -107,6 +125,8 @@ int wmain(int argc, wchar_t** argv) {
                              "-- newest access violation in game code (first-chance, 1 seen", "access:    read of 0x38",
                              "stack (unwound at the fault):", "#01 0x"})
         if (t.find(need) == std::string::npos) { ++fails; fprintf(stderr, "missing: %s\n", need); }
+    CHECK(t.find("loader:    3 copies of Nioh3Engine.asi registered (0 mapped), active F:\\Games\\Nioh_3\\Nioh3Engine.asi; "
+                 "inert duplicate F:\\Games\\Nioh_3\\scripts\\Nioh3Engine.asi; inert duplicate F:\\Games\\Nioh_3\\update\\Nioh3Engine.asi\r\n") != std::string::npos);  // #303
     char user[260] = {};
     if (GetEnvironmentVariableA("USERNAME", user, sizeof user) && strlen(user) >= 3) {
         const size_t s = t.find("-- mod settings"), e = t.find("-- loaded modules --");

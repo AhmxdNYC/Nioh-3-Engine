@@ -19,16 +19,12 @@ inline uint32_t OffFreezeCounter() { return gamerva::IsDlc2() ? (0x598u + 4u * 3
 volatile LONG g_freezeBusy = 0;
 uintptr_t g_freezeCounter = 0;  // address of the counter we incremented; 0 = nothing held (guarded by g_freezeBusy)
 
-int (*g_menuPauseAllowed)() = nullptr;
+// Training's menu-pause thread stamps training.menu_pause (shared/session_ctx.h; 2.0.28 layers audit: no Training export).
+// Missing Training, no v4 Core or a stale sample must never freeze an empty scene.
+int (*g_menuPauseAllowed)() = nullptr;  // offline tests only (menu_anybuild_test): overrides the ctx read
 bool BossPauseAllowed() {
-    static ULONGLONG tried = 0;
-    if (!g_menuPauseAllowed && (!tried || Now() - tried > 5000)) {
-        tried = Now();
-        if (HMODULE m = CoreModule(L"Nioh3Training"))
-            g_menuPauseAllowed = reinterpret_cast<int (*)()>(GetProcAddress(m, "Nioh3Training_MenuPauseAllowed"));
-    }
-    // Missing/old Training or a stale sample must never freeze an empty scene.
-    return g_menuPauseAllowed && g_menuPauseAllowed() > 0;
+    if (g_menuPauseAllowed) return g_menuPauseAllowed() > 0;
+    return N3SessStampLive(CoreCtxGet(N3CTX_TR_MENU_PAUSE), GetTickCount64(), N3SESS_MENU_PAUSE_MS) != 0;
 }
 void SyncFreezeLocked() {
     const bool want = g_open && !g_disabled && g_cfg.freezeGame && g_anyb.freeze && g_host.base && BossPauseAllowed();

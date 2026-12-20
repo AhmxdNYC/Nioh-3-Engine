@@ -9,7 +9,7 @@
 #include "ki_pulse.h"
 #include "ki_pulse_draw.h"
 static KptTrain g_kpt; static SRWLOCK g_kpt_lock = SRWLOCK_INIT;
-static volatile LONG g_kpt_ver, g_kpt_thread;  // g_kpt_on: declared in training.c next to g_cc_on (the probe gates read it)
+static volatile LONG g_kpt_ver, g_kpt_thread;  // g_kpt_on: declared in training_entry_cover.h next to g_bif_on (the probe gates read it)
 static int g_cfg_kpt_x = 560, g_cfg_kpt_y = 420;
 static char g_kpt_ini[MAX_PATH];
 static HWND g_kpt_wnd, g_kpt_game;

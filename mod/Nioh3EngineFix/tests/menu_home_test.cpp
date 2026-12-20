@@ -8,10 +8,10 @@ int main() {
  auto feed=[](WORD buttons){XINPUT_STATE st{};st.Gamepad.wButtons=buttons;g_lastPresent=Now();PadFeed(0,&st,false);return st.Gamepad.wButtons;};
  for(int tap=0;tap<3;++tap){feed(XINPUT_GAMEPAD_START);feed(0);}
  CHECK(g_toggleReq==1); // closed-menu triple tap still requests opening
- g_toggleReq=0;Open("home test");EnterPage(pDisplay);EnterPage(pOvFrameMeter);
+ g_toggleReq=0;Open("home test");EnterPage(pDisplay);EnterPage(pOvInput);
  // #44181: Start no longer returns to the first page; View / Create does
  CHECK(feed(XINPUT_GAMEPAD_START)==0);CHECK(!(g_pressed & N_HOME));feed(0);
- CHECK(!TryPadHome((uint32_t)InterlockedExchange(&g_pressed,0)));CHECK(g_pages.page==pOvFrameMeter);
+ CHECK(!TryPadHome((uint32_t)InterlockedExchange(&g_pressed,0)));CHECK(g_pages.page==pOvInput);
  CHECK(feed(XINPUT_GAMEPAD_BACK)==0);CHECK(g_pressed & N_HOME);
  CHECK(TryPadHome((uint32_t)InterlockedExchange(&g_pressed,0)));
  CHECK(g_open && g_pages.page==pModsList);feed(0);
@@ -47,13 +47,13 @@ int main() {
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pReportTab);  // Optimize -RB-> Report
  g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_pages.page==pPatchNotes);  // Report -RT-> Patch Notes
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pHotkeys);  // Report -RB-> Hotkeys
- g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pCamera && g_pages.depth==1);  // Hotkeys -RB-> QoL & Visuals
- g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOvLook && g_pages.depth==1);  // Camera -RT-> Color Filter
+ g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOvHud && g_pages.depth==1);  // Hotkeys -RB-> QoL & Visuals (no CamKi / Color Filters here: their own pages, menu_tabbar_test)
+ g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_pages.page==pQolGeneral && g_pages.depth==1);  // Game HUD -RT-> QoL
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOutfits && g_pages.depth==1);  // QoL & Visuals -RB-> Outfits (test8)
- g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOvFrameMeter && g_pages.depth==1);  // Outfits -RB-> HUD & Meters
+ g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOvController && g_pages.depth==1);  // Outfits -RB-> HUD & Meters (no Frame Meter mod here)
  g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pOutfits);  // HUD & Meters -LB-> Outfits
- g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pOvLook && g_pages.depth==1);  // Outfits -LB-> remembers Color Filter in QoL & Visuals!
- g_pressed=N_TAB_PREV|N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOvLook); // both bumpers at once: nothing
+ g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pQolGeneral && g_pages.depth==1);  // Outfits -LB-> remembers QoL in QoL & Visuals!
+ g_pressed=N_TAB_PREV|N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pQolGeneral); // both bumpers at once: nothing
  g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pHotkeys);  // QoL & Visuals -LB-> Hotkeys!
  g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pPatchNotes);  // Hotkeys -LB-> remembers Patch Notes in Report!
  g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pSCpu);  // Report -LB-> remembers CPU in Optimize!

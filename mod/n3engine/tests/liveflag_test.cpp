@@ -11,6 +11,8 @@ int main() {
     assert(!LiveDormantName(L"StyleMeterX") && !LiveDormantName(L"Style"));
     // Core table choice: 0 refused, 1 and 2 get the v2 table, 3 the full one, above the Core's version refused
     assert(CoreTableFor(0, 3) == 0 && CoreTableFor(1, 3) == 2 && CoreTableFor(2, 3) == 2 && CoreTableFor(3, 3) == 3 && CoreTableFor(4, 3) == 0);
+    // v4 Core: 4 gets the full table, 3 still the v3 table (an older module sees version 3), 5 refused
+    assert(CoreTableFor(4, 4) == 4 && CoreTableFor(3, 4) == 3 && CoreTableFor(2, 4) == 2 && CoreTableFor(1, 4) == 2 && CoreTableFor(5, 4) == 0);
     // loader accepts v3 (full size), a v2 Core (mixed install), refuses short tables and v1
     assert(LoaderCoreVersion(3, 120, 80, 104) == 3 && LoaderCoreVersion(3, 104, 80, 104) == 3);
     assert(LoaderCoreVersion(3, 90, 80, 104) == 0);  // claims v3 but too short: refused

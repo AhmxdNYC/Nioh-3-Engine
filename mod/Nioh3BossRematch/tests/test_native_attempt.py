@@ -17,7 +17,7 @@ code=r"""
 #include <cstring>
 #include <cstdio>
 #include "boss_rematch/rematch_core.h"
-#include "boss_rematch/native_entry_gates_gen.h"
+#include "common/native_entry_gates_gen.h"
 using Row=rcore::Row;
 // Fixtures the production slices below call before the main fixture block: memory reads, the log, and the Picture Scroll controls
 // (DEV switches and wave guard, all off here: no scenario runs a scroll trip).
@@ -44,6 +44,12 @@ void ExecScrollGive() {}
 bool WavesGateNow() { return false; }
 void ScrollCoverOn(const char*,ULONGLONG) {}
 @GLOBALS@
+// #anybuild (common/addon.h): the v2.02 layout this fixture's offsets use (0x58 queue slots, no DLC2 shift); Grva = 0 skips the
+// code probe in PlayerTabSlot0Off (its fallback), as on a build where the pattern did not resolve.
+struct { uint64_t base=0,end=0; bool dlc2=false; } g_img;
+uint32_t Grva(uint32_t) { return 0; }
+bool Copy(void* out,uint64_t address,size_t n);
+constexpr size_t kMaxQueueSlotSize=0x68; size_t QueueSlotSize() { return 0x58u; } uint32_t ChEmakiOff(uint32_t v) { return v; }
 @SNAP@
 Snap fixtureSnap;
 int IniInt(const wchar_t*,const wchar_t*,int d) { return d; }
@@ -79,7 +85,7 @@ uint8_t g_gateKey[16]{};
 bool g_live=true,g_raOk=true,g_fnowOk=true,g_warpOk=true,g_gateOk=true,g_spawnOk=true,g_exitOk=true,g_emakiOk=true;
 const char* g_raWhy="ra",*g_fnowWhy="fight",*g_warpWhy="warp",*g_spawnWhy="spawn",*g_exitWhy="exit",*g_emakiWhy="emaki";
 std::atomic<bool> g_wantScan{false};
-constexpr int cOrange=0,cGreen=1,cRed=2;
+constexpr int cOrange=0,cGreen=1,cRed=2,cWhite=3;
 int requests=0,returns=0,opens=0,scrolls=0,warps=0,rights=0,writes=0,restores=0;
 int outcome=0,g_warpStep=0;
 bool canClear=true,restoreOk=true,mapWriteOk=true,mapReadOk=true,mapLie=false,mapReplaced=false;
@@ -116,6 +122,15 @@ void FillStartFromTraining(Row&) {}
 uint32_t nativeMission=0;
 uint32_t NativeMissionFixture(){return nativeMission;}
 void NativeEntryResult(uint32_t,int accepted) { admission=accepted; }
+// 7f1cdac1e: Boss Rematch trips through the Trips service (trips_client.h), not Training's exports. Same fixture behaviour: the
+// native result reaches NativeEntryResult; no native route, no preload, no in-place swap: every call answers as with no Trips tool (Training's exports were absent here too).
+void BrTripsNativeResult(uint32_t m,int ok) { NativeEntryResult(m,ok); }
+int BrTripsNativeRoute(uint32_t) { return 0; }
+void BrTripsPreload() {}
+void BrTripsPreloadCancel() {}
+bool BrTripsSwapAvailable() { return false; }
+int BrTripsSwap(uint32_t,bool,bool) { return 0; }
+void ReportCtxTick(ULONGLONG) {}  // Core ctx report publish, not under test
 bool ClearedNow(uint16_t,const char** why,bool=false) { if(!canClear) *why="uncleared"; return canClear; }
 void enqueue(uint32_t mission,uint32_t start) {
     if(outcome==6) return;
@@ -564,7 +579,7 @@ code=code.replace('@ATTEMPT@',segment('enum AttemptPhase','// Unknown session re
 gates='\n'.join(fn(sig) for sig in ('const char* SessionGate(', 'const char* NativeGate(', 'const char* ExitGate(', 'bool RosterStillPending(','void AttemptObserve(', 'bool AttemptEffectsAllowed(', 'const char* AttemptReturnGate(', 'void AttemptReturning(','void NoteNativeWin('))
 code=code.replace('@GATES@',gates)
 code=code.replace('@EXEC_GLOBALS@',segment('uint32_t g_pend =','void Refuse('))
-bodies=segment('std::atomic<int> g_retiredRow','int RetiredGateRow(')+'int g_waveResets=0; void StagedWaveReset() { ++g_waveResets; } void StagedWaveWatch(const Snap&, uint32_t) {} void StagedPlaceTick(const Snap&) {} void ExecField(int, const Snap&) {} /* Dojo staged waves (#89329) and field fights are not part of this transaction test */ \n'+'void LogEmakiWave() {} void WavePlaceTick(const Snap&, ULONGLONG) {} void ScrollCoverTick(const Snap&, ULONGLONG) {} const char* Gates(const Snap&, bool); void Post(uint32_t kind,int row,const char*) { g_requestEpoch.fetch_add(1); g_req.store(kind | ((uint32_t)(row+1)<<8)); }\n'+'int RosterPendingFixture(){return g_rosterPending;} void* TrainingExport(const char* name) { return !strcmp(name,"Nioh3Training_RosterPending") ? reinterpret_cast<void*>(&RosterPendingFixture) :  !strcmp(name,"Nioh3Training_NativeGateMission") ? reinterpret_cast<void*>(&NativeMissionFixture) : !strcmp(name,"Nioh3Training_NativeEntryResult") ? reinterpret_cast<void*>(&NativeEntryResult) : nullptr; }\n'+segment('struct TrainingEntryAdmission {','// ---- ExecDirect parts')+'\nbool XwPending() { return false; }\nint ReturnInfo() { return -1; }\nstd::atomic<bool> g_swappedInPlace{false};\nvoid CoverTick(const Snap&, ULONGLONG) {}\n'+fn('enum FadResult')+';\n'+'\n'.join(fn(sig) for sig in ('static uint32_t EntryGateChoice(', 'uint32_t NativeGateMission(', 'static __forceinline void NgrHomeUp(', 'void NativeGateRetryTick(', 'const char* Gates(', 'void ToIdle(', 'int RetiredGateRow(', 'void RetireWonAttempt(', 'bool NativeAgainOwned(', 'void ExecOpen(', 'static void ExecDirectTeleportArm(', 'static __forceinline void EdGateArm(', 'static __forceinline void EdSpawnArm(', 'static void ExecDirectArmFight(', 'static __forceinline void ExecQueueFreeSlot(', 'void ExecDirect(', 'static bool FadL1Check(', 'FadResult FightAgainDirect(', 'int PracticeRow(', 'const char* PracticeReturnGate(', 'void ExecPractice(', 'static __forceinline void EmakiNoItemKey(', 'void ExecEmaki(', 'void DoWarp(', 'void FnVerify(', 'void GateTick(', 'static bool TrackTitleExit(', 'static void TrackMenuOpen(', 'static void TrackReplayLanded(', 'static void TrackReplayLoad(', 'static bool TrackFightInMission(', 'void TrackReplay(', 'static __forceinline void TrackEmakiOnlineWarn(', 'void TrackEmaki(', 'void SpawnTick(', 'static void TickResume(', 'static bool TickLoadEdges(', 'static void TickMissionChange(', 'static __forceinline void TickExitHoldLog(', 'static void TickExitRequest(', 'static __forceinline void TrTake(', 'static __forceinline void TrAbort(', 'static __forceinline void TrGated(', 'static void TickRequests(', 'void Tick()'))
+bodies=segment('std::atomic<int> g_retiredRow','int RetiredGateRow(')+'int g_waveResets=0; void StagedWaveReset() { ++g_waveResets; } void StagedWaveWatch(const Snap&, uint32_t) {} void StagedPlaceTick(const Snap&) {} void ExecField(int, const Snap&) {} /* Dojo staged waves (#89329) and field fights are not part of this transaction test */ \n'+'void LogEmakiWave() {} void WavePlaceTick(const Snap&, ULONGLONG) {} void ScrollCoverTick(const Snap&, ULONGLONG) {} const char* Gates(const Snap&, bool); void Post(uint32_t kind,int row,const char*) { g_requestEpoch.fetch_add(1); g_req.store(kind | ((uint32_t)(row+1)<<8)); }\n'+'int RosterPendingFixture(){return g_rosterPending;} void* TrainingExport(const char* name) { return !strcmp(name,"Nioh3Training_RosterPending") ? reinterpret_cast<void*>(&RosterPendingFixture) :  !strcmp(name,"Nioh3Training_NativeGateMission") ? reinterpret_cast<void*>(&NativeMissionFixture) : !strcmp(name,"Nioh3Training_NativeEntryResult") ? reinterpret_cast<void*>(&NativeEntryResult) : nullptr; }\n'+segment('struct TrainingEntryAdmission {','// ---- ExecDirect parts')+'\nbool XwPending() { return false; }\nint ReturnInfo() { return -1; }\nstd::atomic<bool> g_swappedInPlace{false};\nvoid CoverTick(const Snap&, ULONGLONG) {}\n'+fn('enum FadResult')+';\n'+segment('enum AgainRoute','// The game forgets')+fn('void FreshMissionTick(')+'\n'+'\n'.join(fn(sig) for sig in ('static uint32_t EntryGateChoice(', 'uint32_t NativeGateMission(', 'static __forceinline void NgrHomeUp(', 'void NativeGateRetryTick(', 'const char* Gates(', 'void ToIdle(', 'int RetiredGateRow(', 'void RetireWonAttempt(', 'bool NativeAgainOwned(', 'void ExecOpen(', 'static void ExecDirectTeleportArm(', 'static __forceinline void EdGateArm(', 'static __forceinline void EdSpawnArm(', 'static void ExecDirectArmFight(', 'static __forceinline void ExecQueueFreeSlot(', 'void ExecDirect(', 'static bool FadL1Check(', 'FadResult FightAgainDirect(', 'int PracticeRow(', 'const char* PracticeReturnGate(', 'void ExecPractice(', 'static __forceinline void EmakiNoItemKey(', 'void ExecEmaki(', 'void DoWarp(', 'void FnVerify(', 'void GateTick(', 'static bool TrackTitleExit(', 'static void TrackMenuOpen(', 'static void TrackReplayLanded(', 'static void TrackReplayLoad(', 'static bool TrackFightInMission(', 'void TrackReplay(', 'static __forceinline void TrackEmakiOnlineWarn(', 'void TrackEmaki(', 'void SpawnTick(', 'static void TickResume(', 'static bool TickLoadEdges(', 'static void TickMissionChange(', 'static __forceinline void TickExitHoldLog(', 'static void TickExitRequest(', 'static __forceinline void TrTake(', 'static __forceinline void TrAbort(', 'static __forceinline void TrGated(', 'static void TickRequests(', 'void Tick()'))
 code=code.replace('@BODIES@',bodies).replace('@MAP_RESTORE@',fn('bool MapReadGuard(')+'\n'+fn('bool MapRestoreNow('))
 setup=Path(os.environ.get('N3_MSVC_SETUP',r'tools/msvc/setup_x64.bat'))
 with tempfile.TemporaryDirectory(prefix='nioh3-native-attempt-') as tmp:

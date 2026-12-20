@@ -1,49 +1,24 @@
-// rush_abi.h - Boss Rush modifiers, the Boss Rematch -> Nioh3Training ABI (C and C++). Exports (by name, an older module = stock):
-//   Nioh3Training_RushSet(const N3RushCfg*) -> 1 kept / 0 off (NULL, on = 0, wrong size or version)
-//   Nioh3Training_RushInfo(int* pct, int* kind) -> 1 while live (the boss speed % now, N3R_* event)
-// The timer itself: training/rush_speed.h (pure) / training/rush_speed_game.h (hooks).
-// Boss Rematch fills an N3RushCfg per boss of a rush run and hands it to Nioh3Training_RushSet; Training keeps it for
+// rush_abi.h - Boss Rush modifiers: the pure helpers over N3RushCfg (C and C++). The config itself and the service that takes it:
+// abi/combat_abi.h (Combat tool, N3CombatApi.mods_set / mods_info; Training's old Nioh3Training_RushSet / RushInfo forward there
+// for one release). The timer: tools/combat/rush_speed.h (pure) / tools/combat/combat_rush.h (game glue).
+// Boss Rush fills an N3RushCfg per boss of a rush run and hands it to the Combat tool, which keeps it for
 // N3RUSH_LEASE_MS (Boss Rematch re-sends it every second while the run is on, so a stuck or unloaded Boss Rematch, a crash of the
 // run, the title screen or a load all end the override on their own). NULL / on = 0 ends it at once.
 // Speed model (no action reads): a "check" runs a random 1.5 .. 3.5 s after the previous check or the previous event ended. Each check
 // starts an event with chancePct (+ enrageAddPct while the lowest live rush boss is under enrageHpPct HP); the event kind is picked by
 // weight (faster / slower / overdrive / tempo shift) and lasts a random time inside its range; no check runs during an event. With no
-// event the boss plays at basePct (the difficulty's base speed + the run's momentum). Every speed is clamped to 50 .. 170 %. Applied by Training's existing
-// ComputeMotionSpeed hook to the rush bosses only (Training's boss slots), so it takes effect at each motion start / layer refresh.
+// event the boss plays at basePct (the difficulty's base speed + the run's momentum). Every speed is clamped to 50 .. 170 %. Applied by the Combat tool's
+// ComputeMotionSpeed hook to the rush bosses only (the bosses on the boss HUD plus the users' target lists), so it takes effect at each motion start / layer refresh.
 #ifndef N3_RUSH_ABI_H
 #define N3_RUSH_ABI_H
 #include <stdint.h>
+#include "abi/combat_abi.h"
 
-#define N3RUSH_VERSION 1
-#define N3RUSH_LEASE_MS 3000
-#define N3RUSH_SPEED_MIN 50
-#define N3RUSH_SPEED_MAX 170
-#define N3RUSH_CHECK_MIN_MS 1500
-#define N3RUSH_CHECK_MAX_MS 3500
-
-enum { N3R_NONE = 0, N3R_FAST = 1, N3R_SLOW = 2, N3R_OD = 3, N3R_TEMPO = 4 };
-
-typedef struct N3RushCfg {
-    int size, version, on;
-    int basePct;                                    // speed between events (momentum), 100 = stock
-    int chancePct;                                  // chance per check that an event starts, 0..100
-    int enrageHpPct, enrageAddPct;                  // below this boss HP % the chance gets + enrageAddPct (0 = off)
-    int fastW, fastPct, fastMinMs, fastMaxMs;       // weight, speed, duration range
-    int slowW, slowPct, slowMinMs, slowMaxMs;
-    int odW, odPct, odMinMs, odMaxMs, odCoolMs;     // overdrive: a long fast stretch, then no overdrive for odCoolMs
-    int tempoW, tempoSlowPct, tempoSlowMs, tempoFastPct, tempoFastMs;  // tempo shift: a slow dip, then a fast burst
-    int hpPct;                                      // boss "health": the player's HP damage to a rush boss x 100 / hpPct
-    int dmgPct;                                     // the rush boss's HP damage to the player x dmgPct / 100
-    int recoveryPct;                                // move cancelling: EnemyAI decide frame (AttackRecoveryPct) while the rush runs, 100 = stock
-    uint32_t seed;
-    // appended (still version 1: Training takes size >= its own): the move-cancel lockout on top of recoveryPct
-    int cancelChancePct;                            // chance per boss attack that the early decide frame applies (100 = every attack)
-    int cancelCdMs;                                 // after an early one, that boss keeps the stock decide frame this long (0 = none)
-} N3RushCfg;
+// N3RushCfg, the N3RUSH_* limits and the N3R_* event kinds: abi/combat_abi.h (the Combat tool service)
 
 static inline int N3RushClampI(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 static inline int N3RushClampSpeed(int v) { return N3RushClampI(v, N3RUSH_SPEED_MIN, N3RUSH_SPEED_MAX); }
-// Every field into its safe range (what Training keeps). 0 = not a usable config (wrong size / version / off).
+// Every field into its safe range (what the Combat tool keeps). 0 = not a usable config (wrong size / version / off).
 static inline int N3RushSanitize(N3RushCfg* c) {
     if (!c || c->size < (int)sizeof(N3RushCfg) || c->version != N3RUSH_VERSION || !c->on) return 0;
     c->basePct = N3RushClampSpeed(c->basePct);

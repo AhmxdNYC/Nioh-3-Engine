@@ -53,7 +53,7 @@ namespace Shrine {
         public const string LatestReleaseApi = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine/releases/latest";
         public const string ReleasesListApi = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine/releases?per_page=10";
         public const string FallbackInstalledVersion = "1.9.33";
-        public const string ForgeAppVersion = "2.0.27";
+        public const string ForgeAppVersion = "2.0.28";
         public static Func<string> FetchJsonOverride;
         public static Func<string> FetchReleasesListOverride;
 
@@ -332,7 +332,7 @@ namespace Shrine {
 
             string tempZip = Path.Combine(Path.GetTempPath(), "nioh3-mod-update-" + Guid.NewGuid().ToString("N") + ".zip");
             try {
-                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls12;
+                ForgeNet.EnsureTls();
                 var req = (HttpWebRequest)WebRequest.Create(downloadUrl);
                 req.Method = "GET";
                 req.UserAgent = "Nioh3-Mod-Forge";
@@ -526,7 +526,7 @@ namespace Shrine {
                 throw new IOException("Cannot locate current executable for self-update.");
             string dir = Path.GetDirectoryName(currentExePath);
             string staged = Path.Combine(dir, "Nioh3ModForge.exe.new");
-            ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls12;
+            ForgeNet.EnsureTls();
             var req = (HttpWebRequest)WebRequest.Create(downloadUrl);
             req.Method = "GET";
             req.UserAgent = "Nioh3-Mod-Forge";
@@ -574,7 +574,7 @@ namespace Shrine {
 
         static string FetchUrl(string url) {
             try {
-                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls12;
+                ForgeNet.EnsureTls();
                 var req = (HttpWebRequest)WebRequest.Create(url);
                 req.Method = "GET";
                 req.UserAgent = "Nioh3-Mod-Forge";
@@ -1032,7 +1032,63 @@ namespace Shrine {
                         } catch { }
                     }
                 }
+                moved += RetireDuplicateLoaders(root, stamp);
+                moved += RetireModules(root, stamp);
             } catch { }
+            return moved;
+        }
+
+        // Retired modules (release/install_mod.py RETIRED, the same list): no new location, so every old copy is moved to
+        // Nioh3-old-asi-backup\<time>\<its folder>\ whenever present. 2.0.28: Nioh3DarkRealm.dll (the Trips tool has its cross-world
+        // path since C2). An emptied Mods\DarkRealm folder goes too.
+        internal static readonly string[] Retired = {
+            @"Mods\DarkRealm\Nioh3DarkRealm.dll", @"Mods\DarkRealm\manifest.ini", @"Mods\DarkRealm\Nioh3DarkRealm.ini",
+            "Nioh3DarkRealm.asi", @"scripts\Nioh3DarkRealm.asi", @"plugins\Nioh3DarkRealm.asi", @"update\Nioh3DarkRealm.asi",
+        };
+        static int RetireModules(string root, string stamp) {
+            int moved = 0;
+            foreach (string rel in Retired) {
+                string src = Path.Combine(root, rel);
+                if (!File.Exists(src) || AtomicIo.IsLink(src)) continue;
+                string sub = Path.GetDirectoryName(rel);
+                string dstDir = string.IsNullOrEmpty(sub) ? Path.Combine(root, "Nioh3-old-asi-backup", stamp)
+                                                          : Path.Combine(root, "Nioh3-old-asi-backup", stamp, sub);
+                try {
+                    Directory.CreateDirectory(dstDir);
+                    File.Move(src, Path.Combine(dstDir, Path.GetFileName(rel)));
+                    moved++;
+                    ActivityLog.Record(root, "RETIRED_MODULE_MOVED", rel + " -> Nioh3-old-asi-backup\\" + stamp
+                        + (string.IsNullOrEmpty(sub) ? "" : "\\" + sub) + " (a module this release no longer has)");
+                } catch { }
+            }
+            string drDir = Path.Combine(root, "Mods", "DarkRealm");
+            try {
+                if (Directory.Exists(drDir) && !AtomicIo.IsLink(drDir) && !Directory.EnumerateFileSystemEntries(drDir).Any())
+                    Directory.Delete(drDir);
+            } catch { }
+            return moved;
+        }
+
+        // Report #303: Nioh3Engine.asi in update\ / scripts\ / plugins\ next to the game-folder one is a second loader the ASI loader
+        // maps too. The loader keeps such a copy inert (single_instance_calc.h) and moves it aside itself; do it here as well, before
+        // the game starts, so the launch never has more than one. Only while the game-folder copy exists (nobody is left without it).
+        static int RetireDuplicateLoaders(string root, string stamp) {
+            const string engine = "Nioh3Engine.asi";
+            string rootCopy = Path.Combine(root, engine);
+            if (!File.Exists(rootCopy) || AtomicIo.IsLink(rootCopy)) return 0;
+            int moved = 0;
+            foreach (string sub in Subs) {
+                string src = Path.Combine(root, sub, engine);
+                if (!File.Exists(src) || AtomicIo.IsLink(src)) continue;
+                string dstDir = Path.Combine(root, "Nioh3-old-asi-backup", stamp, sub);
+                try {
+                    Directory.CreateDirectory(dstDir);
+                    File.Move(src, Path.Combine(dstDir, engine));
+                    moved++;
+                    ActivityLog.Record(root, "DUPLICATE_LOADER_MOVED", sub + "\\" + engine + " -> Nioh3-old-asi-backup\\" + stamp + "\\" + sub
+                        + " (a second Nioh3Engine.asi; the game-folder one is kept)");
+                } catch { }
+            }
             return moved;
         }
     }

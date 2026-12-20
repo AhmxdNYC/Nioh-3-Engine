@@ -41,7 +41,7 @@ static StreamingApi* FindApi(bool* version) {
         !api->BiBootGiveUp || !api->BiWcSettled || !api->PtsBootWanted || !api->PtsBootTry || !api->PtsApplied ||
         !api->PtsWaitRounds || !api->LmStart || !api->LmLogLine || !api->ZiStart || !api->LsWants ||
         !api->LsInflateTimer || !api->LsStart || !api->LsLoaderQueues || !api->LsInflatesNow || !api->RhWantsReads ||
-        !api->RhStartLoadStats || !api->RhStart || !api->RpStart || !api->LoStart) {
+        !api->RhStartLoadStats || !api->RhStart || !api->RpStart || !api->LoStart || !api->LoWanted) {
         *version = api != nullptr;
         return nullptr;
     }
@@ -82,6 +82,13 @@ bool Loaded() {
         return false;
     }
     return true;
+}
+// audit #1: [Patches] LoadOnlyCpuFixes lives in Nioh3Streaming.ini now (Streaming owns it). No DLL = off (its gate thread is
+// in the DLL). Does not bind either.
+int LoadOnlyCpuFixes() {
+    bool version = false;
+    StreamingApi* api = g_state == 1 ? g_api : g_state == 2 ? nullptr : FindApi(&version);
+    return api ? api->LoWanted() : 0;
 }
 }  // namespace st
 

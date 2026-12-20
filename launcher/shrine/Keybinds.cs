@@ -471,7 +471,8 @@ namespace Shrine {
                     Label = "Open in-game Mod Menu", Help = "Opens and closes the main in-game overlay menu.",
                     IniPath = efIni, IniDisplay = RelPath(efIni), Section = "Menu", Key = "Key",
                     DefaultValue = "F10", RawValue = readIni(efIni, "Menu", "Key", "F10"),
-                    Format = KeybindFormat.KeyName, RestrictToEngineKeys = true, NeedsEngineSignal = true
+                    // audit LS #16: the menu reads [Menu] Key once at startup (menu.cpp), so it is not "applied live"
+                    Format = KeybindFormat.KeyName, RestrictToEngineKeys = true, NeedsEngineSignal = false
                 });
                 AddEntry(new KeybindEntry {
                     Id = "EngineFix:Menu.KeyTripleTap", ModKey = "EngineFix", ModDisplayName = "Engine Fix",
@@ -505,7 +506,7 @@ namespace Shrine {
             if (brExists) {
                 coveredInis.Add(Path.GetFullPath(brIni));
                 bool brOn = isModOn("BossRematch", "Nioh3BossRematch.asi");
-                bool overlayOn = readIni(brIni, "Menu", "Overlay", "1") != "0";
+                bool overlayOn = true;  // B8: [Menu] Overlay is gone (the Mods page entry is the only on/off)
                 AddEntry(new KeybindEntry {
                     Id = "BossRematch:Menu.Hotkey", ModKey = "BossRematch", ModDisplayName = "Boss Rematch",
                     IsModEnabled = brOn, IsFeatureEnabled = overlayOn, Priority = 2,

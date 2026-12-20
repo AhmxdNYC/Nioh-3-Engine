@@ -463,6 +463,7 @@ namespace Shrine {
             warningCount = 0;
             fixNote = null;
             var mods = ready ? library.Read() : new List<Mod>();
+            currentMods = mods;
             string dupNote = null;
             if (ready && prefs.AutoFixLoader && !LiveBridge.IsGameRunning()) {
                 // Two Ultimate ASI Loaders (e.g. dinput8.dll + winmm.dll) load every .asi twice: keep dinput8.dll, park the rest.
@@ -1219,6 +1220,8 @@ namespace Shrine {
             return list;
         }
 
+        List<Mod> currentMods = new List<Mod>();  // the list the rows were built from (mod combos read the other mods' state)
+
         FrameworkElement ModRow(Mod item, string category) {
                 var row = new DockPanel { LastChildFill = true };
                 var card = new Border {
@@ -1550,6 +1553,21 @@ namespace Shrine {
                         });
                     }
                     if (subRow.Children.Count > 0) text.Children.Add(subRow);
+                    // Mod combos (ModCombos / n3combo_calc.h): a small line per bonus with another mod. Lit when that mod is
+                    // installed and on, dim with "(turn on X)" when it is off, no line when it is not installed.
+                    foreach (var combo in ModCombos.LinesFor(item, currentMods)) {
+                        bool lit = combo.State == ModCombos.State.Lit;
+                        text.Children.Add(new TextBlock {
+                            Text = "\u2726 " + combo.Shown,
+                            Foreground = Brush(lit ? "#E8C77A" : "#6F6A62"),
+                            FontSize = 11.5,
+                            TextWrapping = TextWrapping.Wrap,
+                            Margin = new Thickness(0, 2, 0, 0),
+                            Tag = lit ? "combo:lit" : "combo:dim",
+                            ToolTip = lit ? "Both mods are on: this bonus is active."
+                                          : "Optional bonus: turn on " + combo.OtherName + " to get it. Both mods also work alone."
+                        });
+                    }
                     if (item.IsSkin) {
                         var skinRec = RdbSkins.LoadSkin(library.Root, RdbSkins.TryParseSlug(item.Name));
                         string replaces = skinRec != null ? ArmorIndex.Summary(skinRec.AssetHashes) : "";

@@ -13,6 +13,7 @@ std::atomic<unsigned> g_latchEpoch{0};
 HWND g_wnd = nullptr;
 int calls = 0, model = 0;
 void Toggle(bool open) { g_open = open; }
+void GotoTaken(const char*) {}  // pages_provider_impl.h (page.BossRematch cross-tab jump): not in this harness
 namespace rematch {
 struct UiRow { char text[112]; uint32_t color; bool sel; };
 void UiMove(int n) { model += n; }
@@ -31,6 +32,7 @@ bool UiTestFight(const char*,uint64_t& token,char* reason,size_t n){
 }
 bool UiBack() { return true; }
 bool UiTakeHostMenu() { return false; }
+const char* UiTakeGoto() { return nullptr; }  // F-tr: no cross-tab jump in the harness
 void UiClearHostMenu() {}
 int openedTab=0; bool resumed=false;
 void UiOpenAt(int which, bool resume = false) { openedTab=which; resumed=resume; }  // user #13223 first-page direct opens (OpenRematch / OpenPractice); the fixture model has no pages
@@ -41,6 +43,7 @@ int UiFill(UiRow* rows, int, char* footer, size_t size) {
 bool Toast(char* out, size_t, uint32_t&) { out[0] = 0; return false; }
 }
 void GateReqTick() {} // no native gate requests in this provider fixture
+void SoulPairKeys() {} // ui.cpp: soul core pair keys, none in this fixture
 #include "../../boss_rematch/menu/menu_bridge_impl.h"
 }
 #define CHECK(c) do { ++checks; if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); return 1; } } while (0)
@@ -52,7 +55,9 @@ int main() {
     CHECK(BridgeAttach(1, &session) == mb::Accepted && session && g_hostRequested);
     CHECK(BridgeAttach(1, &other) == mb::Accepted && other == session);
     CHECK(BridgeAttach(2, &other) == mb::Busy);
-    CHECK(BridgePost(session, 1, mb::OpenMenu) == mb::Busy); // attach's initial close barrier
+    CHECK(BridgePost(session, 1, mb::Down) == mb::Busy); // attach's initial close barrier refuses input
+    // an open supersedes a pending close (rapid tab switch, menu_bridge_impl.h BridgePost) but is refused until HostedReady
+    CHECK(BridgePost(session, 1, mb::OpenMenu) == mb::Unavailable);
     HostedTick();
     mb::Snapshot s{}; s.size = sizeof(s); s.version = mb::kVersion;
     CHECK(BridgeSnapshot(session, &s, sizeof(s)) == mb::Accepted && mb::ValidSnapshot(s, session) && (s.flags & mb::HostedReady));
@@ -63,11 +68,25 @@ int main() {
     CHECK(BridgePost(session, s.generation, mb::OpenMenu) == mb::Accepted);
     HostedTick(); CHECK(g_open);
     CHECK(BridgeSnapshot(session, &s, sizeof(s)) == mb::Accepted && (s.flags & mb::Open));
-    CHECK(BridgePost(session, s.generation, mb::OpenPlayer) == mb::Accepted);
-    HostedTick(); CHECK(rematch::openedTab == 3 && !rematch::resumed);
+    // F-tr: the Training / Player tabs are Training's own (page.Training[.Player]); Boss Rematch refuses those opens (enum kept: ABI)
+    CHECK(BridgePost(session, s.generation, mb::OpenPlayer) == mb::Unavailable && BridgePost(session, s.generation, mb::ResumePractice) == mb::Unavailable);
+    CHECK(BridgePost(session, s.generation, mb::OpenPractice) == mb::Unavailable && BridgePost(session, s.generation, mb::ResumePlayer) == mb::Unavailable);
+    CHECK(BridgePost(session, s.generation, mb::OpenRematch) == mb::Accepted);  // user #13223: the Boss tab opens directly
+    HostedTick(); CHECK(g_open && rematch::openedTab == 1 && !rematch::resumed);
     CHECK(BridgeSnapshot(session, &s, sizeof(s)) == mb::Accepted);
-    CHECK(BridgePost(session, s.generation, mb::ResumePlayer) == mb::Accepted);
-    HostedTick(); CHECK(rematch::openedTab == 3 && rematch::resumed);
+    CHECK(BridgePost(session, s.generation, mb::ResumeRematch) == mb::Accepted);  // #79226: back on the row the tab was left on
+    HostedTick(); CHECK(rematch::openedTab == 1 && rematch::resumed);
+    CHECK(BridgeSnapshot(session, &s, sizeof(s)) == mb::Accepted);
+    // 2.0.28: Boss Rush is Nioh3BossRush's own tab (page.BossRush); Boss Rematch opens no page of its own for it (enum kept: ABI)
+    rematch::openedTab = 0;
+    CHECK(BridgePost(session, s.generation, mb::OpenBossRush) == mb::Accepted);
+    HostedTick(); CHECK(rematch::openedTab == 0 && calls == 0);
+    CHECK(BridgeSnapshot(session, &s, sizeof(s)) == mb::Accepted);
+    CHECK(BridgePost(session, s.generation, mb::OpenSoulCores) == mb::Accepted);
+    HostedTick(); CHECK(rematch::openedTab == 5 && !rematch::resumed);
+    CHECK(BridgeSnapshot(session, &s, sizeof(s)) == mb::Accepted);
+    CHECK(BridgePost(session, s.generation, mb::ResumeSoulCores) == mb::Accepted);
+    HostedTick(); CHECK(rematch::openedTab == 5 && rematch::resumed);
     CHECK(BridgeSnapshot(session, &s, sizeof(s)) == mb::Accepted);
     CHECK(BridgePost(session, s.generation, mb::Accept) == mb::Accepted);
     ++model; // async model change after display/queue but before worker dispatch

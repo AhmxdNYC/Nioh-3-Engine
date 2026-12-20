@@ -11,6 +11,7 @@
 #include <string.h>
 #include <stdarg.h>
 #include "../../common/gamerva.h"
+#include "../js_menu_sig.h"
 
 static void TLog(const char* f, ...) { va_list a; va_start(a, f); vprintf(f, a); va_end(a); putchar('\n'); }
 
@@ -84,6 +85,17 @@ static int OneDump(const char* path) {
     const int wOk = rw && rw > rp && rw < cap;
     printf("  checks: pump E8 %d, world ray head %d, event-scene head %d, online check %d, world global %X %d\n", pump, rayOk, ev, on, rw, wOk);
     if (!pump || !rayOk || !ev || !on || !wOk) ++fails;
+    // own menu signal (js_menu_sig.h, no EngineFix): both getters unique, and each one's rip-relative global lands inside the image
+    const uintptr_t ma = JsMenuSigFind(kJsMenuAPat), mb = JsMenuSigFind(kJsMenuBPat);
+    int32_t da = 0, db = 0;
+    if (ma) memcpy(&da, (const void*)(ma + 9), 4);
+    if (mb) memcpy(&db, (const void*)(mb + 3), 4);
+    const int64_t ga = ma ? (int64_t)(ma - B) + 13 + da : 0, gb = mb ? (int64_t)(mb - B) + 7 + db : 0;
+    // getter A loads the screen global the arena code knows as 45C84A8 (rvas.json): the same slot on this build
+    const int menuOk = ma && mb && ga > 0 && ga < (int64_t)cap && gb > 0 && gb < (int64_t)cap && ga == (int64_t)Grva(0x45C84A8);
+    printf("  own menu signal: getter A %X (global %llX), getter B %X (global %llX): %s\n", ma ? (unsigned)(ma - B) : 0, (long long)ga,
+           mb ? (unsigned)(mb - B) : 0, (long long)gb, menuOk ? "ok" : "FAIL");
+    if (!menuOk) ++fails;
     VirtualFree(img, 0, MEM_RELEASE);
     return fails;
 }

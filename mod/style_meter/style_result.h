@@ -135,7 +135,9 @@ static inline int SrSopLabel(const SrResult* r, char* o, int n) {
     return 1;
 }
 static inline double SrSTimeMs(const SrResult* r) { return r->ms * (double)(r->pctAt[4] + r->pctAt[5] + r->pctAt[6]) / 100.0; }
-static inline int SrSTimeShort(const SrResult* r) { return g_sr_s_min_sec > 0 && SrSTimeMs(r) + 0.5 < (double)g_sr_s_min_sec * 1000.0; }
+// the S-time rule on a time at S or higher (ms): one fight (SrSTimeShort) or a whole Boss Rush run (SrGradeTime)
+static inline int SrSTimeShortMs(double sMs) { return g_sr_s_min_sec > 0 && sMs + 0.5 < (double)g_sr_s_min_sec * 1000.0; }
+static inline int SrSTimeShort(const SrResult* r) { return SrSTimeShortMs(SrSTimeMs(r)); }
 
 typedef struct {
     int on;                      // a fight is running (first boss hit seen)
@@ -267,6 +269,28 @@ static inline float SrGradeScoreMid(const double* atRank, double ms, int holdPct
 }
 static inline float SrGradeScoreEx(const double* atRank, double ms, int holdPct, int topPct, int* held, float* nextPct) { return SrGradeScoreMid(atRank, ms, holdPct, 0, topPct, held, nextPct); }
 static inline float SrGradeScore(const double* atRank, double ms, int holdPct, int* held, float* nextPct) { return SrGradeScoreEx(atRank, ms, holdPct, holdPct, held, nextPct); }
+// 2.0.28: the grade from the time at each rank, split out of SrFinishMid so a Boss Rush run is graded by the very same rules
+// (Nioh3StyleMeter_GradeRun, style_fight_log.h): the grade score (ResultHoldPct > 0) or the average (0), minus the hit penalty, then the
+// hit cap on capHits. Not the S-time rule (SrSTimeShortMs: SrFinishMid keeps its own step on the card's pctAt; SrGradeTime adds it).
+typedef struct { int grade, byAvg, byHold; float score, rawScore, avg, nextPct; } SrGraded;
+static inline SrGraded SrGradeTimeOnly(const double* atRank, double ms, double area, int holdPct, int midPct, int topPct, float penalty, uint32_t capHits) {
+    SrGraded g; g.grade = g.byAvg = g.byHold = 0; g.score = g.rawScore = g.avg = g.nextPct = 0.f;
+    g.grade = SrGrade(atRank, ms, area, holdPct, penalty, &g.avg, &g.byAvg);
+    if (holdPct > 0) {
+        g.rawScore = SrGradeScoreMid(atRank, ms, holdPct, midPct > 0 ? midPct : 0, topPct > 0 ? topPct : holdPct, &g.byHold, &g.nextPct);
+        g.score = g.rawScore - penalty; if (g.score < 0.f) g.score = 0.f;
+        g.grade = (int)g.score; if (g.grade > SM_RANKS - 1) g.grade = SM_RANKS - 1;
+    } else { g.rawScore = ms > 0 ? (float)(area / ms) : 0.f; g.score = g.avg; g.byHold = g.grade; }  // ResultHoldPct 0: the average alone
+    {   const int cap = SrHitCap(capHits);  // human 2026-11-29
+        if (g.grade > cap) { g.grade = cap; if (g.score > (float)cap + 0.99f) g.score = (float)cap + 0.99f; } }
+    return g;
+}
+// ... plus the S-time rule on the time at S or higher (a Boss Rush run: Nioh3StyleMeter_GradeRun)
+static inline SrGraded SrGradeTime(const double* atRank, double ms, double area, int holdPct, int midPct, int topPct, float penalty, uint32_t capHits) {
+    SrGraded g = SrGradeTimeOnly(atRank, ms, area, holdPct, midPct, topPct, penalty, capHits);
+    if (g.grade > 3 && SrSTimeShortMs(atRank[4] + atRank[5] + atRank[6])) { g.grade = 3; if (g.score > 3.99f) g.score = 3.99f; }  // human 2026-12-01
+    return g;
+}
 // hitPenaltyCenti: average lost per hit taken, in hundredths (0 = none).
 // midPct (human 2026-11-29): the share the B..SS grades need (ResultHoldPctMid), 0 = holdPct.
 static inline SrResult SrFinishMid(const SrFight* f, const SmState* s, int holdPct, int midPct, int topPct, float hitPenaltyCenti) {
@@ -274,14 +298,9 @@ static inline SrResult SrFinishMid(const SrFight* f, const SmState* s, int holdP
     r.n = SrCountSub(SrCountOf(s), f->c0);
     r.rawAvg = f->ms > 0 ? (float)(f->area / f->ms) : 0.f;
     r.penalty = hitPenaltyCenti > 0 ? (float)r.n.damaged * hitPenaltyCenti / 100.f : 0.f;
-    r.grade = SrGrade(f->atRank, f->ms, f->area, holdPct, r.penalty, &r.avg, &r.byAvg); r.hold = holdPct; r.holdTop = topPct > 0 ? topPct : holdPct; r.holdMid = midPct > 0 ? midPct : 0;
-    if (holdPct > 0) {
-        r.rawScore = SrGradeScoreMid(f->atRank, f->ms, holdPct, r.holdMid, r.holdTop, &r.byHold, &r.nextPct);
-        r.score = r.rawScore - r.penalty; if (r.score < 0.f) r.score = 0.f;
-        r.grade = (int)r.score; if (r.grade > SM_RANKS - 1) r.grade = SM_RANKS - 1;
-    } else { r.rawScore = r.rawAvg; r.score = r.avg; r.byHold = r.grade; }  // ResultHoldPct 0: the average alone
-    {   const int cap = SrHitCap(r.n.damaged);  // human 2026-11-29
-        if (r.grade > cap) { r.grade = cap; if (r.score > (float)cap + 0.99f) r.score = (float)cap + 0.99f; } }
+    r.hold = holdPct; r.holdTop = topPct > 0 ? topPct : holdPct; r.holdMid = midPct > 0 ? midPct : 0;
+    {   const SrGraded g = SrGradeTimeOnly(f->atRank, f->ms, f->area, holdPct, r.holdMid, r.holdTop, r.penalty, r.n.damaged);
+        r.grade = g.grade; r.byAvg = g.byAvg; r.byHold = g.byHold; r.score = g.score; r.rawScore = g.rawScore; r.avg = g.avg; r.nextPct = g.nextPct; }
     for (int i = 0; i < SM_RANKS; ++i) r.pctAt[i] = f->ms > 0 ? (float)(f->atRank[i] * 100.0 / f->ms) : (i == 0 ? 100.f : 0.f);
     r.ms = f->ms;  // SrSTimeShort reads it
     if (r.grade > 3 && SrSTimeShort(&r)) { r.grade = 3; if (r.score > 3.99f) r.score = 3.99f; }  // human 2026-12-01: S and up need ResultSMinSec at S+

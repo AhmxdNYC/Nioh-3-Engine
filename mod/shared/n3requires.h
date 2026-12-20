@@ -15,14 +15,13 @@
 namespace n3req {
 
 struct BuiltinReq { const char* name; const char* needs; };
-// Modules without a manifest.ini. Training drives each one (they export a table + Attach; Training calls it every frame).
+// Modules without a manifest.ini that need another mod. Empty since 2.0.28: Enemy AI and Boss Insert work with Training off
+// (the Combat, Bosses and Summon tools) and ship their own manifest.ini. Add {"Name", "Needs"} rows here; n stays the row count.
 inline const BuiltinReq* Builtin(int* n) {
     static const BuiltinReq k[] = {
-        {"EnemyAI", "Training"},
-        {"DarkRealm", "Training"},
-        {"BossInsert", "Training"},
+        {nullptr, nullptr},
     };
-    *n = (int)(sizeof k / sizeof k[0]);
+    *n = 0;
     return k;
 }
 

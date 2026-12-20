@@ -23,6 +23,8 @@ def sha(data: bytes) -> str:
 
 class ModForgeShippingTests(unittest.TestCase):
     def test_install_mod_preserves_preinstalled_cancel_mod_as_cancel_asi_and_installs_mod_forge(self):
+        # Layout-2 package (2.0.x): UAL dinput8.dll + the loader (Nioh3Engine.asi + Common/Core.dll) + EngineFix in its module folder,
+        # plus Mod Forge (Windows exe + Linux tarball). The v1.9 fixture (a bare Nioh3EngineFix.asi) is refused by install_mod.py now.
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             pkg, game, saves, backups = root / "pkg", root / "game", root / "saves", root / "backups"
@@ -38,24 +40,29 @@ class ModForgeShippingTests(unittest.TestCase):
             (game / "cancel.ini").write_bytes(cancel_ini)
 
             ual_dll = b"Ultimate-ASI-Loader-v4.68"
-            ef_asi = b"Nioh3EngineFix 1.9.25 (built test)"
             forge_exe = b"MZ-MOD-FORGE-EXE"
             linux_tgz = full_install_zip.build_linux_mod_forge_tarball()
             self.assertTrue(len(linux_tgz) > 1000)
 
             payloads = {
                 "dinput8.dll": ual_dll,
-                "Nioh3EngineFix.asi": ef_asi,
+                "Nioh3Engine.asi": b"Nioh3Engine loader (built test)",
+                "Common/Core.dll": b"Nioh3 Core (built test)",
+                "Performance/EngineFix/Nioh3EngineFix.dll": b"Nioh3EngineFix 2.0.28 (built test)",
+                "Performance/EngineFix/Nioh3EngineFix.ini": b"[General]\n",
                 "Nioh3ModForge.exe": forge_exe,
                 "Nioh3-Mod-Forge-Linux.tar.gz": linux_tgz,
             }
             for name, data in payloads.items():
+                (pkg / name).parent.mkdir(parents=True, exist_ok=True)
                 (pkg / name).write_bytes(data)
             sums = "".join(f"{sha(d)}  {n}\n" for n, d in sorted(payloads.items()))
             (pkg / "SHA256SUMS.txt").write_text(sums, encoding="utf-8")
 
             backup = install_mod.install(pkg, game, saves, backups, running=lambda: False)
             self.assertEqual((game / "dinput8.dll").read_bytes(), ual_dll)
+            self.assertEqual((game / "Nioh3Engine.asi").read_bytes(), payloads["Nioh3Engine.asi"])
+            self.assertEqual((game / "Common/Core.dll").read_bytes(), payloads["Common/Core.dll"])
             self.assertTrue((game / "cancel.asi").is_file())
             self.assertEqual((game / "cancel.asi").read_bytes(), cancel_dll)
             self.assertEqual((game / "cancel.ini").read_bytes(), cancel_ini)
@@ -63,46 +70,8 @@ class ModForgeShippingTests(unittest.TestCase):
             receipt = json.loads((backup / "receipt.json").read_text(encoding="utf-8"))
             self.assertEqual(receipt["preserved_proxy"]["name"], "cancel.asi")
 
-    def test_updater_extras_installs_mod_forge_and_rolls_back_cleanly(self):
-        with tempfile.TemporaryDirectory() as td:
-            game = Path(td) / "game"
-            game.mkdir()
-            (game / "Nioh3.exe").write_bytes(b"MZ")
-            (game / "Nioh3EngineFix.asi").write_bytes(b"Nioh3EngineFix 1.9.24 (built old)")
-
-            new_ef = b"Nioh3EngineFix 1.9.25 (built new)"
-            new_forge = b"MZ-MOD-FORGE-NEW"
-            linux_tgz = full_install_zip.build_linux_mod_forge_tarball()
-            manifest = {
-                "schema": 1,
-                "version": "1.9.25",
-                "news": "1.9.25: Bundled Nioh 3 Mod Forge.",
-                "files": [
-                    {"name": "Nioh3EngineFix.asi", "sha256": sha(new_ef), "url": "https://example.invalid/Nioh3EngineFix.asi"}
-                ],
-                "extras": [
-                    {"name": "Nioh3ModForge.exe", "sha256": sha(new_forge), "url": "https://example.invalid/Nioh3ModForge.exe"},
-                    {"name": "Nioh3-Mod-Forge-Linux.tar.gz", "sha256": sha(linux_tgz), "url": "https://example.invalid/Nioh3-Mod-Forge-Linux.tar.gz"},
-                ],
-            }
-            blobs = {
-                "https://example.invalid/stable.json": json.dumps(manifest).encode("utf-8"),
-                "https://example.invalid/Nioh3EngineFix.asi": new_ef,
-                "https://example.invalid/Nioh3ModForge.exe": new_forge,
-                "https://example.invalid/Nioh3-Mod-Forge-Linux.tar.gz": linux_tgz,
-            }
-
-            with mock.patch.object(updater, "game_running", return_value=False), \
-                 mock.patch.object(updater, "fetch", side_effect=lambda url, limit=updater.MAX_FILE: blobs[url]):
-                res = updater.update(game, manifest_url="https://example.invalid/stable.json", progress=lambda _m: None)
-                self.assertEqual(res["version"], "1.9.25")
-                self.assertEqual(res["changed"], 2)
-                self.assertEqual((game / "Nioh3EngineFix.asi").read_bytes(), new_ef)
-                self.assertEqual((game / "Nioh3ModForge.exe").read_bytes(), new_forge)
-
-                updater.rollback(game, res["backup"])
-                self.assertEqual((game / "Nioh3EngineFix.asi").read_bytes(), b"Nioh3EngineFix 1.9.24 (built old)")
-                self.assertFalse((game / "Nioh3ModForge.exe").exists())
+    # (the v1.9 updater "extras" test is gone: tools/updater/updater.py has no manifest "extras" handling any more, so it only
+    # changed the EngineFix file and asserted changed == 2 against behaviour that no longer exists)
 
     def test_extract_linux_mod_forge_safely_unpacks_web_ui_and_scripts(self):
         with tempfile.TemporaryDirectory() as td:

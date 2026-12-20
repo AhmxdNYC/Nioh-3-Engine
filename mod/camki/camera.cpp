@@ -255,27 +255,27 @@ static void FovTouch(uint8_t* cam, uint64_t*) {
             (long)n, (unsigned long long)(uintptr_t)cam, TouchWord(st), cur, TouchWord(cst), copy);
 }
 
-// ---- soul-core follow: Nioh3BossRematch exports the transformed form's camera height target and size scale ----
+// ---- soul-core follow: Nioh3SoulCores exports the transformed form's camera height target and size scale (S25/S33; Boss Rematch before) ----
 struct BossRematchCamera {
-    float (*target)() = nullptr;      // Nioh3BossRematch_CameraVerticalTarget
-    uint64_t (*session)() = nullptr;  // Nioh3BossRematch_CameraVerticalSession (0 = no transformation)
-    float (*scale)() = nullptr;       // Nioh3BossRematch_CameraSizeScale
+    float (*target)() = nullptr;      // Nioh3SoulCores_CameraVerticalTarget
+    uint64_t (*session)() = nullptr;  // Nioh3SoulCores_CameraVerticalSession (0 = no transformation)
+    float (*scale)() = nullptr;       // Nioh3SoulCores_CameraSizeScale
     ULONGLONG retryAt = 0;
 };
 static BossRematchCamera g_br;
-// BossRematch may load after us or be a build without one of the exports: look again once a second until found.
+// Soul Cores may load after us (absent = no soul-core follow, the camera works as before) or be a build without one of the exports: look again once a second until found.
 static void FindBossRematchCamera() {
     if (g_br.target && g_br.scale) return;
     const ULONGLONG now = GetTickCount64();
     if (now < g_br.retryAt) return;
     g_br.retryAt = now + 1000;
-    HMODULE m = N3ModW(L"Nioh3BossRematch");
+    HMODULE m = N3ModW(L"Nioh3SoulCores");
     if (!m) return;
     if (!g_br.target) {
-        g_br.target = (float (*)())GetProcAddress(m, "Nioh3BossRematch_CameraVerticalTarget");
-        g_br.session = (uint64_t (*)())GetProcAddress(m, "Nioh3BossRematch_CameraVerticalSession");
+        g_br.target = (float (*)())GetProcAddress(m, "Nioh3SoulCores_CameraVerticalTarget");
+        g_br.session = (uint64_t (*)())GetProcAddress(m, "Nioh3SoulCores_CameraVerticalSession");
     }
-    if (!g_br.scale) g_br.scale = (float (*)())GetProcAddress(m, "Nioh3BossRematch_CameraSizeScale");
+    if (!g_br.scale) g_br.scale = (float (*)())GetProcAddress(m, "Nioh3SoulCores_CameraSizeScale");
 }
 
 static uint64_t g_soulSession=0;
@@ -718,7 +718,6 @@ static void LogChain(uint64_t base) {
         c344, b340, b341, b324, b610, f238, f23c, f364, i36c, b231);
 }
 
-static void LogCamNow(void);  // #123844, below
 void CameraHeartbeat(uint64_t base) {
     static LONG prevOrbit, prevFov;
     const LONG oc = g_orbitCalls, fc = g_fovCalls, ow = g_orbitWrites;
@@ -735,17 +734,13 @@ void CameraHeartbeat(uint64_t base) {
         g_offEyeSeen[0], g_offEyeSeen[1], g_offEyeSeen[2]);
     LogBoom(base);
     LogChain(base);
-    LogCamNow();  // #123844: the newest camera-history line
     prevOrbit = oc;
     prevFov = fc;
 }
 
-/* #123844: the camera history ring. The worker fills one CamRec a second; EF's report thread copies it out through
-   Nioh3CamKiProbeCamLog (main.cpp) under the same lock. Reads only, through Rd (no write, no scan). */
-static const int kCamRecCap = 30;
-static CamRec g_camRec[kCamRecCap];
-static int g_camRecHead, g_camRecN;
-static SRWLOCK g_camRecLock = SRWLOCK_INIT;
+/* #123844: the camera history. The worker takes one CamRec a second and writes it to CamKi's own log
+   (Nioh3CamKiProbe.log, "CAM -0s ..."); report bundles tail that side log, so no other mod reads CamKi's memory.
+   Reads only, through Rd (no write, no scan). */
 static DWORD g_camRecLast;
 
 void CamRecSample(uint64_t base) {
@@ -792,42 +787,9 @@ void CamRecSample(uint64_t base) {
     if (!Fin(r.fovDeg)) r.fovDeg = 0.f;
     if (!Fin(r.wallLen)) r.wallLen = 0.f;
     if (!Fin(r.lockBlend)) r.lockBlend = 0.f;
-    AcquireSRWLockExclusive(&g_camRecLock);
-    g_camRec[g_camRecHead] = r;
-    g_camRecHead = (g_camRecHead + 1) % kCamRecCap;
-    if (g_camRecN < kCamRecCap) ++g_camRecN;
-    ReleaseSRWLockExclusive(&g_camRecLock);
-}
-
-static void LogCamNow(void) {
-    CamRec r;
-    char line[512];
-    int have;
-    AcquireSRWLockShared(&g_camRecLock);
-    have = g_camRecN > 0;
-    if (have) r = g_camRec[(g_camRecHead + kCamRecCap - 1) % kCamRecCap];
-    ReleaseSRWLockShared(&g_camRecLock);
-    if (have && CamRecLine(&r, GetTickCount(), line, sizeof line) > 0) Log("%s", line);
-}
-
-int CamRecCopy(char* buf, int cap) {
-    CamRec copy[kCamRecCap];
-    int n, i, used = 0;
-    const DWORD now = GetTickCount();
-    if (!buf || cap < 2) return 0;
-    buf[0] = 0;
-    AcquireSRWLockShared(&g_camRecLock);
-    n = g_camRecN;
-    for (i = 0; i < n; ++i) copy[i] = g_camRec[(g_camRecHead + kCamRecCap - n + i) % kCamRecCap];
-    ReleaseSRWLockShared(&g_camRecLock);
-    for (i = 0; i < n; ++i) {
-        int w;
-        if (cap - used < 64) break;
-        w = CamRecLine(&copy[i], now, buf + used, cap - used - 1);
-        if (w <= 0) continue;
-        used += w;
-        buf[used++] = '\n';
-        buf[used] = 0;
+    {
+        char line[512];
+        if (CamRecLine(&r, now, line, sizeof line) > 0) Log("%s", line);
     }
-    return used;
 }
+

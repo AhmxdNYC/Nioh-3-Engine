@@ -50,7 +50,7 @@ static int DbgShot(const char* tag, char* out, int cap) {
     return ok;
 }
 static volatile LONG* DbgStopCounter(void) { uint64_t g = 0; if (!GrRd64(Grva(0x4759910), &g) || !g) return 0; return (volatile LONG*)(g + (TrIsDlc2() ? 0x598u : 0x590u) + 4 * 3); }
-static __attribute__((noinline)) float DbgTimeScale(void) { uint64_t g = 0; float v = -1.0f; if (GrRd64(Grva(0x4759910), &g) && g) { __try { v = *(volatile float*)(g + (TrIsDlc2() ? 0x62Cu : 0x624u)); } __except (EXCEPTION_EXECUTE_HANDLER) { } } return v; }
+#include "../common/game_time.h"  // DbgTimeScale (shared with the Combat tool)
 static __attribute__((noinline)) void DbgFreeze(int on) {
     volatile LONG* c = DbgStopCounter(); if (!c) { Log("DBG FREEZE: no frame manager"); return; }
     __try {
@@ -128,6 +128,12 @@ static DWORD WINAPI MenuPauseThread(LPVOID p) {
         const int live = open && !busy && MenuPauseBossPresent();
         InterlockedExchange(&g_menu_pause_allowed, live);
         g_menu_pause_checked = GetTickCount();
+        {   // 2.0.28 layers audit: EngineFix's menu freeze reads this ctx key, not Nioh3Training_MenuPauseAllowed (shared/session_ctx.h)
+            static int was = -1;
+            const Nioh3CoreApi* c = N3ToolCore();
+            if (c && (live || was != 0)) c->ctx_set(N3CTX_TR_MENU_PAUSE, live ? (int64_t)GetTickCount64() : 0);
+            was = live;
+        }
         const int want = g_cfg_menupause && open && live && !busy;
         if (want && !g_menu_frozen) MenuFreeze(1, "mod menu opened");
         else if (!want && g_menu_frozen) MenuFreeze(0, !open ? "mod menu closed" : !live ? "session ended" : "a load / swap / summon started");
@@ -137,13 +143,9 @@ static DWORD WINAPI MenuPauseThread(LPVOID p) {
 
 #include "../boss_vitals/boss_vitals_game.h"  // user #14320/#14323/#14324: per-boss HP / Ki controls (Boss A / B pages)
 #include "repeat_probe_game.h"  // human 2026-12-10 [Debug] RepeatProbe: boss repeat timeline (log only)
-#include "ap_info_game.h"  // human 2026-12-07 Arts Proficiency tracking (always, read-only) + info panel ([ArtsProficiency] Info, default 0)
+// tools batch B: no AP tracker here (the Style Meter and the Info panel each run their own, common/ap_tracker.h)
 #include "../practice/practice_stats_game.h"  // user #22389: player infinite Ki, damage multipliers, boss Ki drain
-#include "rush_speed_game.h"  // Boss Rush modifiers: speed events, health / damage, move cancelling (after practice_stats_game.h: its hooks)
-#include "dps_access.h"  // human 2026-12-08 DPS meter lives in Nioh3DpsMeter.dll (TASK #197455); after practice_stats_game.h (Ki hook)
-#include "fm_access.h"  // frame probe, frame meter and negative Ki meter live in Nioh3FrameMeter.dll (TASK #196146)
-#include "sm_access.h"  // #126502 style meter lives in Nioh3StyleMeter.dll. Training calls the table (TASK #196044).
-#include "cc_access.h"  // human 2026-12-10 crouch cancel trainer ([CrouchCancel] On, default 0): Nioh3SoulCores.dll (TASK #197465); after the style meter table (g_tmc ids)
+#include "meter_link.h"  // tools batch B: the meters are their own mods (Frames / Combat tools); the trainers feed from the Frames tool
 #include "beyond_inf_game.h"  // human 2026-12-15 Beyond Infinity timing overlay ([BeyondInfinity] On, default 0)
 #include "ki_pulse_game.h"  // human 2026-12-15 Ki Pulse timing trainer ([KiPulseTrainer] On, default 0)
 #include "stone_penance_game.h"  // human 2026-12-17 Stone of Penance +value pick ([StoneOfPenance], default -1 = off)

@@ -10,7 +10,7 @@
 
 namespace mod_roster {
 
-enum class VerExport { None, Self, CStr, Int };  // Self = EngineFix's own g_ver; CStr: const char* fn(); Int: int fn()
+enum class VerExport { None, Self, CtxInt, CtxDotted };  // Self = EngineFix's own g_ver; Ctx*: the owner's report ctx key (verKey), no export
 
 struct Mod {
     const char* key;            // record / report name: "EngineFix", "BossRematch", ...
@@ -19,7 +19,7 @@ struct Mod {
     const wchar_t* ini;         // settings file (nullptr: none)
     const char* settingsTitle;  // crashreport section title (nullptr: not copied)
     const wchar_t* log;         // log file whose tail goes into the upload record (nullptr: none / own ring)
-    const char* verFn;          // version export
+    const char* verKey;         // report ctx key of the version (shared/report_ctx.h; 2.0.28 layers audit: no version export)
     VerExport ver;
     int iniOrder;               // crashreport sha list + settings sections, crashupload settings capture (-1: not listed)
     int tailSlot;               // crashupload g_other[] slot = record "log" order after EngineFix (-1: not tailed)
@@ -30,9 +30,9 @@ inline constexpr Mod kMods[] = {
     {"EngineFix", L"Nioh3EngineFix.asi", "Nioh3EngineFix.asi", L"Nioh3EngineFix.ini", "mod settings (Nioh3EngineFix.ini)", nullptr,
      nullptr, VerExport::Self, 0, -1},
     {"BossRematch", L"Nioh3BossRematch.asi", "Nioh3BossRematch.asi", L"Nioh3BossRematch.ini", "Boss Rematch settings (Nioh3BossRematch.ini)",
-     L"Nioh3BossRematch.log", "Nioh3BossRematch_Version", VerExport::CStr, 2, 0},
+     L"Nioh3BossRematch.log", "report.br.version", VerExport::CtxDotted, 2, 0},
     {"Training", L"Nioh3Training.asi", "Nioh3Training.asi", L"Nioh3Training.ini", "Training settings (Nioh3Training.ini)",
-     L"Nioh3Training.log", "Nioh3Training_Version", VerExport::Int, 1, 1},
+     L"Nioh3Training.log", "report.tr.version", VerExport::CtxInt, 1, 1},
     {"CamKiProbe", L"Nioh3CamKiProbe.asi", "Nioh3CamKiProbe.asi", nullptr, nullptr, L"Nioh3CamKiProbe.log", nullptr, VerExport::None, -1, 2},
 };
 constexpr int kModN = sizeof kMods / sizeof kMods[0];

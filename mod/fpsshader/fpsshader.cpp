@@ -107,7 +107,7 @@ extern "C" __declspec(dllexport) int Nioh3FpsShaders_PtclArmed(void) { return ps
 extern "C" __declspec(dllexport) const char* Nioh3FpsShaders_PtclStatus(char* buf, size_t n) { return psoswap::PtclStatus(buf, n); }
 
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
-    (void)api;
+    psoswap::BindCore(api);  // live particle levels come from Core ctx keys (audit #2)
     return 7;
 }
 

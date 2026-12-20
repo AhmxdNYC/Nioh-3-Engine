@@ -11,6 +11,7 @@
 #include "supported_calc.h"  // report #300: "supported:" follows the pattern checks, not the build table
 #include "roster_dirs.h"  // GH #293: layout-2 module folders for the sha list / settings sections
 #include "devremoved.h"
+#include "../shared/single_instance_calc.h"  // report #303: the loader's per-process page (which Nioh3Engine.asi runs)
 
 #include <windows.h>
 #include <bcrypt.h>
@@ -30,11 +31,13 @@
 #include <string>
 #include "../Nioh3EngineFix/src/shellopen.h"
 #include "../shared/pattern_skip.h"  // report #300: the skipped-line counts behind "supported:"
+#include "../n3engine/src/core_api.h"  // ctx_get of the report keys (ReportCtxThread)
+#include "report_state_calc.h"  // the Training / Boss Rematch section from shared/report_ctx.h keys
 
 namespace crashreport {
 namespace {
 
-constexpr int kStateSlots = 32, kKeyLen = 24, kValLen = 96, kLogLines = 48, kLogLen = 200;
+constexpr int kStateSlots = 32, kKeyLen = 24, kValLen = 96, kLogLines = 48, kLogLen = 240;  // +40: 2.0.28 "[mod][level][area] " log tags
 
 struct StateSlot { char key[kKeyLen]; char val[kValLen]; };
 StateSlot g_state[kStateSlots];
@@ -428,90 +431,41 @@ DWORD WINAPI SpecsThread(LPVOID) {  // cache for crash reports (never enumerate 
     return 0;
 }
 
-// 0 = Training not loaded, 1 = no FightLog export (skip the section), 2 = written, -1 = the read faulted.
-// SEH stays in this function: plain C only, same rule as TrainingState.
-int ReadFightLog(char* buf, int cap) {
-    if (!buf || cap <= 0) return 0;
-    buf[0] = 0;
-    HMODULE trm = mod_roster::Handle(mod_roster::Training());
-    if (!trm) return 0;
-    auto flog = (int (*)(char*, int))GetProcAddress(trm, "Nioh3Training_FightLog");
-    if (!flog) return 1;
-    __try {
-        flog(buf, cap);
-        return 2;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        buf[0] = 0;
-        return -1;
-    }
-}
-
-// TrainingState parts: each module's exports read under its own SEH guard (add = TrainingState's appender;
-// plain C types only here too)
-template <class Add>
-void TsTraining(HMODULE tr, Add& add) {
-    auto ver = (int (*)())GetProcAddress(tr, "Nioh3Training_Version");
-    auto mode = (int (*)())GetProcAddress(tr, "Nioh3Training_SessionMode");
-    auto act = (int (*)())GetProcAddress(tr, "Nioh3Training_SessionActive");
-    auto cnt = (int (*)())GetProcAddress(tr, "Nioh3Training_SlotCount");
-    auto chr = (uint32_t (*)(int))GetProcAddress(tr, "Nioh3Training_SlotChr");
-    auto name = (int (*)(uint32_t, char*, int))GetProcAddress(tr, "Nioh3Training_BossName");
-    auto vit = (int (*)(int, uint64_t*, uint64_t*, float*, float*, int*))GetProcAddress(tr, "Nioh3Training_BossVitalsGet");
-    __try {
-        const int m = mode ? mode() : -1, a = act ? act() : -1;
-        add("  Training version %d, session %s, active bits %d (1 session, 2 summoned boss alive)\r\n", ver ? ver() : -1,
-            m == 1 ? "Boss Match" : m == 2 ? "Practice" : m == 0 ? "none" : "?", a);
-        const int n = cnt ? cnt() : 0;
-        int alive = 0;
-        for (int s = 0; s < n && s < 8; ++s) {
-            const uint32_t c = chr ? chr(s) : 0;
-            if (!c) continue;
-            ++alive;
-            char nm[96] = "?";
-            if (name) name(c, nm, (int)sizeof(nm));
-            uint64_t hc = 0, hm = 0;
-            float kc = 0, km = 0;
-            int cfg[4] = {0, 0, 100, 100};
-            const int live = vit ? vit(s, &hc, &hm, &kc, &km, cfg) : -2;
-            add("  summoned boss %c: %s (chr 0x%08X) HP %llu/%llu Ki %.0f/%.0f live %d, infHP %d infKi %d HP%% %d Ki%% %d\r\n", 'A' + s, nm, c,
-                (unsigned long long)hc, (unsigned long long)hm, kc, km, live, cfg[0], cfg[1], cfg[2], cfg[3]);
+// 2.0.28 layers audit: the Training / Boss Rematch section comes from the Core ctx keys those mods publish (shared/report_ctx.h,
+// report_state_calc.h), never their exports. ReportCtxThread copies the keys once a second, so neither the crash path nor a
+// snapshot takes Core's ctx lock (a crash inside ctx_set must not hang the report). The fight list is Training's own log.
+volatile LONG64 g_rctx[report_state::kCount];
+volatile LONG g_rctxCore = 0;  // 1 = a Core v4 was found
+DWORD WINAPI ReportCtxThread(LPVOID) {
+    const Nioh3CoreApi* api = nullptr;
+    char keys[report_state::kCount][48];
+    for (int i = 0; i < report_state::kCount; ++i) report_state::KeyOf(i, keys[i], sizeof keys[i]);
+    for (;;) {
+        if (!api) {
+            const HMODULE core = GetModuleHandleW(L"Core.dll");
+            const auto get = core ? reinterpret_cast<Nioh3Core_GetApi_t>(GetProcAddress(core, "Nioh3Core_GetApi")) : nullptr;
+            const Nioh3CoreApi* a = get ? get(NIOH3_CORE_API_VERSION) : nullptr;
+            if (NIOH3_CORE_HAS_V4(a)) { api = a; InterlockedExchange(&g_rctxCore, 1); }
         }
-        if (!alive) add("  summoned bosses: none (%d slots)\r\n", n);
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        add("  (Training state read faulted)\r\n");
+        if (api)
+            for (int i = 0; i < report_state::kCount; ++i) InterlockedExchange64(&g_rctx[i], api->ctx_get(keys[i], 0));
+        Sleep(N3_REPORT_REFRESH_MS);
     }
 }
-template <class Add>
-void TsRematch(HMODULE br, Add& add) {
-    auto ver = (const char* (*)())GetProcAddress(br, "Nioh3BossRematch_Version");
-    auto inm = (int (*)())GetProcAddress(br, "Nioh3BossRematch_InMatch");
-    __try {
-        const char* v = ver ? ver() : nullptr;
-        add("  Boss Rematch version %s, in match %d\r\n", v ? v : "?", inm ? inm() : -1);
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        add("  (Boss Rematch state read faulted)\r\n");
-    }
-}
-
-// Training / Boss Rematch state through their exports. SEH-guarded: plain C types only in this function.
-void TrainingState(char* out, size_t cap) {
+}  // namespace (reopened below)
+bool ReportCtxVersion(const char* key, bool dotted, char* out, size_t cap) {
+    if (!out || !cap) return false;
     out[0] = 0;
-    size_t used = 0;
-    auto add = [&](const char* fmt, auto... args) {
-        if (used + 1 >= cap) return;
-        int n = snprintf(out + used, cap - used, fmt, args...);
-        if (n > 0) used += (size_t)n < cap - used ? (size_t)n : cap - used - 1;
-    };
-    HMODULE tr = mod_roster::Handle(mod_roster::Training());
-    HMODULE br = mod_roster::Handle(mod_roster::BossRematch());
-    if (!tr) add("  Nioh3Training: not loaded\r\n");
-    if (tr) {
-        TsTraining(tr, add);
-    }
-    if (!br) add("  Nioh3BossRematch.asi: not loaded\r\n");
-    if (br) {
-        TsRematch(br, add);
-    }
+    const int i = report_state::IndexOf(key);
+    if (i < 0 || !report_state::Fresh(g_rctx[report_state::BeatOf(i)], GetTickCount64())) return false;
+    report_state::VersionText(g_rctx[i], dotted, out, cap);
+    return out[0] != 0;
+}
+namespace {
+void TrainingState(char* out, size_t cap) {
+    int64_t v[report_state::kCount];
+    for (int i = 0; i < report_state::kCount; ++i) v[i] = g_rctx[i];
+    report_state::Format(v, g_rctxCore != 0, GetTickCount64(), out, cap);
 }
 
 // Settings file without comments / blank lines; user / computer names and the profile path are redacted.
@@ -616,6 +570,32 @@ void WriteReport(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT* 
         o.P("exe base:  0x%llx, game build %s, supported: %s\r\n", (unsigned long long)g_base, bn, sup);
     }
     if (g_installText[0]) o.P("install:   %s\r\n", g_installText);  // GH #298
+    {  // report #303: every Nioh3Engine.asi the ASI loader mapped, and which one runs (single_instance_calc.h). Read-only, no heap.
+        int copies = 0;
+        crashcap::ForEachModule([&](HMODULE m) {
+            wchar_t w[MAX_PATH];
+            if (!GetModuleFileNameW(m, w, MAX_PATH)) return;
+            const wchar_t* b = wcsrchr(w, L'\\');
+            if (!_wcsicmp(b ? b + 1 : w, L"Nioh3Engine.asi")) ++copies;
+        });
+        wchar_t nm[64];
+        n3single::TableName(GetCurrentProcessId(), nm, 64);
+        HANDLE hm = OpenFileMappingW(FILE_MAP_READ, FALSE, nm);
+        const n3single::Table* t = hm ? (const n3single::Table*)MapViewOfFile(hm, FILE_MAP_READ, 0, 0, sizeof(n3single::Table)) : nullptr;
+        if (t && t->magic == n3single::kMagic) {
+            const long cnt = t->count < n3single::kMaxCopies ? t->count : n3single::kMaxCopies, own = t->owner;
+            o.P("loader:    %ld cop%s of Nioh3Engine.asi registered (%d mapped)", t->count, t->count == 1 ? "y" : "ies", copies);
+            if (own >= 1 && own <= cnt) o.P(", active %ls", t->path[own - 1]);
+            for (long i = 0; i < cnt; ++i)
+                if (i + 1 != own) o.P("; inert duplicate %ls", t->path[i]);
+            if (copies > t->count) o.P("; %ld older cop%s without the guard", copies - t->count, copies - t->count == 1 ? "y" : "ies");
+            o.P("\r\n");
+        } else if (copies > 1) {
+            o.P("loader:    %d copies of Nioh3Engine.asi mapped, no single-instance guard (loader before report #303)\r\n", copies);
+        }
+        if (t) UnmapViewOfFile(t);
+        if (hm) CloseHandle(hm);
+    }
     o.P("\r\n-- mod build --\r\n%s", g_shaText[0] ? g_shaText : "  (no sha available)\r\n");
     {
         // #96825: why the GPU was removed (the game's own 0xE0000001 box only repeats 0x887A0005); #192866 DRED page fault /
@@ -683,14 +663,6 @@ void WriteReport(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT* 
         TrainingState(tr, sizeof(tr));
         o.P("\r\n-- Training session / summoned bosses --\r\n");
         o.W(tr, strlen(tr));
-        char fights[8192];
-        const int fr = ReadFightLog(fights, (int)sizeof fights);
-        if (fr == 2 || fr == -1) {  // missing export (fr == 1) or no Training: skip the section
-            o.P("\r\n-- Fights (last 20 this session; local clock time) --\r\n");
-            if (fr < 0) o.P("  (fight list read faulted)\r\n");
-            else if (fights[0]) o.W(fights, strlen(fights));
-            else o.P("  (no fights this session)\r\n");
-        }
     }
 
     if (er) {
@@ -1160,6 +1132,7 @@ void Start(const StartInfo& info) {
     if (HANDLE h = CreateThread(nullptr, 256 * 1024, Writer, nullptr, 0, nullptr)) CloseHandle(h);
     if (HANDLE h = CreateThread(nullptr, 64 * 1024, PopupWatcher, nullptr, 0, nullptr)) CloseHandle(h);
     if (HANDLE h = CreateThread(nullptr, 256 * 1024, SpecsThread, nullptr, 0, nullptr)) CloseHandle(h);
+    if (HANDLE h = CreateThread(nullptr, 64 * 1024, ReportCtxThread, nullptr, 0, nullptr)) CloseHandle(h);
     g_prevFilter = SetUnhandledExceptionFilter(Filter);
     g_imgEnd = g_base ? ImageEnd(g_base) : 0;
     if (g_imgEnd) AddVectoredExceptionHandler(0, GameAvVeh);  // last in the chain: guards that fix an AV and continue run first

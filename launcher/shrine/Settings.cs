@@ -167,7 +167,7 @@ namespace Shrine {
             "kFps", "kFrameTime", "kSpeed", "kPos", "kScale", "kOffX", "kOffY",
             "kAutoCont", "kHint", "kFreeze",
             "kGpu", "kGR2a", "kGR2b", "kGR1",
-            "kEpPre", "kEp0", "kEp1", "kEp2", "kEp3", "kEp4", "kEp5", "kEp6", "kEp7", "kEp8", "kEp9", "kEp10", "kEp11",
+            "kEpPre", "kEp0", "kEp1", "kEp2", "kEp3", "kEp4", "kEp5", "kEp6", "kEp7", "kEp8", "kEp10", "kEp11",
             "kRd", "kPam", "kSharp", "kVrs",
             "kXW6", "kXB", "kXPP", "kXFPC", "kXAABB", "kXM1", "kXX1", "kXE1", "kXIK", "kXTS", "kXWS",
             "kXED", "kXGF", "kXWL", "kXWG", "kXTG", "kXDS", "kXCP", "kXSPF", "kXMQ", "kXPT1", "kXDL",
@@ -187,7 +187,6 @@ namespace Shrine {
             { "Nioh3Streaming", "Performance\\Streaming" },
             { "Nioh3FpsShaders", "Performance\\FpsShaders" },
             { "Nioh3SoulCores", "Mods\\SoulCores" },
-            { "Nioh3DarkRealm", "Mods\\DarkRealm" },
             { "Nioh3BossInsert", "Mods\\BossInsert" },
             { "Nioh3EnemyAI", "Mods\\EnemyAI" },
             { "Nioh3StyleMeter", "Mods\\StyleMeter" },
@@ -195,10 +194,11 @@ namespace Shrine {
             { "Nioh3DpsMeter", "Mods\\DpsMeter" },
             { "Nioh3ExtraWeapons", "Mods\\ExtraWeapons" },
             { "Nioh3ArtsProficiency", "Mods\\ArtsProficiency" },
-            { "Nioh3PlayerLog", "Mods\\PlayerLog" },
-            { "Nioh3TokoyamiWatch", "Mods\\TokoyamiWatch" },
+            { "Nioh3PlayerLog", "Mods\\Tools\\PlayerLog" },  // 2.0.28: a hidden tool
+            { "Nioh3TokoyamiWatch", "Mods\\Tools\\TokoyamiWatch" },  // 2.0.28: a hidden tool
             { "Nioh3Weather", "Mods\\Weather" },
-            { "Nioh3Jumpscare", "Mods\\Jumpscare" }
+            { "Nioh3Jumpscare", "Mods\\Jumpscare" },
+            { "Nioh3BossRush", "Mods\\BossRush" }
         };
 
         // n3manifest.h Keys() table for manifest key rows.
@@ -310,8 +310,10 @@ namespace Shrine {
                 var rootObj = ser.DeserializeObject(json) as Dictionary<string, object>;
                 if (rootObj != null) {
                     LoadCatalogMod(rootObj, "Nioh3EngineFix", "Engine Fix", efIni, efDisplay, true, readVal);
-                    // Add Color Filter ([Look]) category right after Engine Fix categories
-                    AddLookCategory(efIni, efDisplay, readVal);
+                    // Add Color Filter ([Look]) category right after Engine Fix categories. 2.0.28 (audit #7): [Look] lives in Color
+                    // Filters' own Nioh3ColorFilters.ini; until the game has moved it once, the values still show from EngineFix's ini.
+                    string cfIni = ResolveModuleIni("Nioh3ColorFilters");
+                    AddLookCategory(cfIni, RelPath(cfIni), efIni, readVal);
                     // Add Camera ([CamKiProbe]) category
                     string camIni = ResolveModuleIni("Nioh3CamKiProbe");
                     AddCamCategory(camIni, RelPath(camIni), readVal);
@@ -348,6 +350,16 @@ namespace Shrine {
                 }
             }
             return s.Trim(' ', '-', '—', ';');
+        }
+
+        // A live row's help must not tell the player to restart (RenderDistance: "Save and restart if you edit it here.").
+        static string StripRestartHint(string s) {
+            if (string.IsNullOrEmpty(s)) return s ?? "";
+            foreach (string phrase in new[] { "Save and restart if you edit it here.", "Save and restart if you edit it here" }) {
+                int idx = s.IndexOf(phrase, StringComparison.OrdinalIgnoreCase);
+                if (idx >= 0) s = (s.Substring(0, idx) + s.Substring(idx + phrase.Length)).Trim();
+            }
+            return s.Trim();
         }
 
         static string Str(Dictionary<string, object> d, string key) {
@@ -472,8 +484,19 @@ namespace Shrine {
                     string modeStr = Str(row, "mode");
                     string legacy = Str(row, "legacy");
                     string help = Str(row, "help");
+                    // audit M2: Reset writes the shipped ini value ("shipped") where it differs from the code default
+                    string shipped = Str(row, "shipped");
+                    // audit M27: applied live by the reload signal (shrine_reload.h Pass 5) although the in-game row is NextLaunch
+                    bool forgeLive = BoolVal(row, "forgeLive");
                     int grp = (int)Num(row, "group");
                     bool exp = BoolVal(row, "experimental");
+                    // audit #1: a row another mod owns now ("owner": "Streaming") lives in that mod's own ini (Nioh3Streaming.ini).
+                    // Until the game has moved it there once ([Migrated] FromEngineFix), its value is still the one in this ini.
+                    string owner = Str(row, "owner");
+                    bool owned = !string.IsNullOrEmpty(owner);
+                    string rowIni = owned ? ResolveModuleIni("Nioh3" + owner) : iniPath;
+                    string rowDisplay = owned ? RelPath(rowIni) : iniDisplay;
+                    bool ownerMigrated = owned && readVal(rowIni, "Migrated", "FromEngineFix", "0") == "1";
                     if (section.Equals("ExtraPerf", StringComparison.OrdinalIgnoreCase) && key.Equals("Preset", StringComparison.OrdinalIgnoreCase))
                         exp = false;
 
@@ -483,36 +506,40 @@ namespace Shrine {
                     else if (choicesStr == "0|1") kind = SettingKind.Toggle;
                     else kind = SettingKind.Choice;
 
-                    bool isLive = isEngineFix && (
+                    // B8: Boss Rematch's plain flags (forgeLive there) are applied by Boss Rematch itself when it re-reads its ini
+                    // (menu open / while open); no engine signal.
+                    bool isLive = (isEngineFix && (
                         !modeStr.Equals("NextLaunch", StringComparison.OrdinalIgnoreCase)
                         || (!string.IsNullOrEmpty(legacy) && LiveLegacyIds.Contains(legacy))
-                    );
+                        || forgeLive
+                    )) || (!isEngineFix && forgeLive);
 
                     string cleanLabel = string.IsNullOrEmpty(label) ? key : label;
                     if (cleanLabel.Equals("Enable at next launch", StringComparison.OrdinalIgnoreCase))
                         cleanLabel = "Enable Engine Fix";
                     string cleanHelp = CleanCatalogHelp(help);
+                    if (isLive) cleanHelp = StripRestartHint(cleanHelp);
 
                     var item = new SettingItem {
                         Id = modKey + ":" + section + "." + key,
                         Source = modKey,
-                        IniPath = iniPath,
-                        IniDisplay = iniDisplay,
+                        IniPath = rowIni,
+                        IniDisplay = rowDisplay,
                         Section = section,
                         Key = key,
                         Label = cleanLabel,
                         Help = cleanHelp,
-                        DefaultValue = def,
-                        Value = readVal(iniPath, section, key, def),
+                        DefaultValue = string.IsNullOrEmpty(shipped) ? def : shipped,
+                        Value = readVal(owned && ownerMigrated ? rowIni : iniPath, section, key, def),
                         Kind = kind,
                         Lo = Num(row, "lo"),
                         Hi = Num(row, "hi"),
                         Step = Num(row, "step") > 0 ? Num(row, "step") : 1,
                         Choices = kind == SettingKind.Choice ? BuildChoices(section, key, choicesStr) : new List<SettingChoice>(),
                         Apply = isLive ? ApplyMode.Live : ApplyMode.NextLaunch,
-                        ApplyNote = isLive ? "Applies live" : "Applies on next launch",
+                        ApplyNote = isLive ? (isEngineFix ? "Applies live" : BossRematchLiveNote) : "Applies on next launch",
                         Experimental = exp,
-                        NeedsEngineSignal = isEngineFix && isLive
+                        NeedsEngineSignal = isEngineFix && isLive && !owned
                     };
 
                     SettingCategory cat;
@@ -536,45 +563,72 @@ namespace Shrine {
             }
         }
 
-        void AddLookCategory(string efIni, string efDisplay, Func<string, string, string, string, string> readVal) {
+        void AddLookCategory(string cfIni, string cfDisplay, string efIni, Func<string, string, string, string, string> readVal0) {
+            // Color Filters moves [Look] out of EngineFix's ini at its first start ([Migrated] FromEngineFix = 1); before that the
+            // old values are shown. Writes always go to Color Filters' own ini (its value wins over the old one at the move).
+            Func<string, string, string, string, string> readVal = (ini, sec, key, def) => {
+                string v = readVal0(cfIni, sec, key, null);
+                if (v != null) return v;
+                if (readVal0(cfIni, "Migrated", "FromEngineFix", null) == null) return readVal0(efIni, sec, key, def);
+                return def;
+            };
             var cat = new SettingCategory {
                 Id = "Look:ColorFilter",
                 Name = "Color filter (Look)",
                 Group = "Camera & Look",
-                IniPath = efIni,
-                IniDisplay = efDisplay,
-                NeedsEngineSignal = true
+                IniPath = cfIni,
+                IniDisplay = cfDisplay,
+                NeedsEngineSignal = false
             };
             cat.Items.Add(new SettingItem {
-                Id = "Look:Look.Filter", Source = "Look", IniPath = efIni, IniDisplay = efDisplay,
+                Id = "Look:Look.Filter", Source = "Look", IniPath = cfIni, IniDisplay = cfDisplay,
                 Section = "Look", Key = "Filter", Label = "Color filter preset",
                 Help = "LUT color grade applied to the game's composite pass. Live when [Look] Live=1 or a filter was active at launch.",
-                DefaultValue = "0", Value = readVal(efIni, "Look", "Filter", "0"),
+                DefaultValue = "0", Value = readVal(cfIni, "Look", "Filter", "0"),
                 Kind = SettingKind.Choice,
                 Choices = new List<SettingChoice> {
                     Choice("0", "0 — Off"), Choice("1", "1 — Vivid"), Choice("2", "2 — Cinematic"),
                     Choice("3", "3 — Warm"), Choice("4", "4 — Cold"), Choice("5", "5 — Custom")
                 },
-                Apply = ApplyMode.Live, ApplyNote = "Applies live", NeedsEngineSignal = true
+                Apply = ApplyMode.Live, ApplyNote = "Applies live (~2 s)", NeedsEngineSignal = false
             });
-            cat.Items.Add(NumItem("Look", efIni, efDisplay, "Look", "Saturation", "Filter saturation (%)",
-                "Saturation adjustment on top of the selected preset (-50..50).", "0", -50, 50, 5, true, true, readVal));
-            cat.Items.Add(NumItem("Look", efIni, efDisplay, "Look", "Contrast", "Filter contrast (%)",
-                "Contrast adjustment (-30..30).", "0", -30, 30, 3, true, true, readVal));
-            cat.Items.Add(NumItem("Look", efIni, efDisplay, "Look", "Brightness", "Filter brightness",
-                "Brightness offset in hundredths (-10..10).", "0", -10, 10, 1, true, true, readVal));
-            cat.Items.Add(NumItem("Look", efIni, efDisplay, "Look", "Warmth", "Filter warmth",
-                "Warmth shift in tenths (-10..10).", "0", -10, 10, 1, true, true, readVal));
-            cat.Items.Add(NumItem("Look", efIni, efDisplay, "Look", "Sharpen", "Sharpening (%)",
-                "CAS-style sharpening strength (0..100).", "0", 0, 100, 10, true, true, readVal));
+            cat.Items.Add(NumItem("Look", cfIni, cfDisplay, "Look", "Saturation", "Filter saturation (%)",
+                "Saturation adjustment on top of the selected preset (-50..50).", "0", -50, 50, 5, true, false, readVal));
+            cat.Items.Add(NumItem("Look", cfIni, cfDisplay, "Look", "Contrast", "Filter contrast (%)",
+                "Contrast adjustment (-30..30).", "0", -30, 30, 3, true, false, readVal));
+            cat.Items.Add(NumItem("Look", cfIni, cfDisplay, "Look", "Brightness", "Filter brightness",
+                "Brightness offset in hundredths (-10..10).", "0", -10, 10, 1, true, false, readVal));
+            cat.Items.Add(NumItem("Look", cfIni, cfDisplay, "Look", "Warmth", "Filter warmth",
+                "Warmth shift in tenths (-10..10).", "0", -10, 10, 1, true, false, readVal));
+            cat.Items.Add(NumItem("Look", cfIni, cfDisplay, "Look", "Sharpen", "Sharpening (%)",
+                "CAS-style sharpening strength (0..100).", "0", 0, 100, 10, true, false, readVal));
             cat.Items.Add(new SettingItem {
-                Id = "Look:Look.Live", Source = "Look", IniPath = efIni, IniDisplay = efDisplay,
+                Id = "Look:Look.Live", Source = "Look", IniPath = cfIni, IniDisplay = cfDisplay,
                 Section = "Look", Key = "Live", Label = "Arm live color filter at boot",
                 Help = "Watches the color pass from startup so filter changes apply immediately even if Filter starts at 0.",
-                DefaultValue = "0", Value = readVal(efIni, "Look", "Live", "0"),
+                DefaultValue = "0", Value = readVal(cfIni, "Look", "Live", "0"),
                 Kind = SettingKind.Toggle, Apply = ApplyMode.NextLaunch, ApplyNote = "Applies on next launch", NeedsEngineSignal = false
             });
+            // The filter rows are live only when the color pass is watched: [Look] Live=1, or a filter was on at launch
+            // (psoswap_look.inc). Forge cannot see the second case, so without Live=1 it says so instead of "Applies live".
+            // The reload signal is still sent (it applies in the second case and costs nothing otherwise).
+            if (!LookArmed(readVal(cfIni, "Look", "Live", "0"))) {
+                foreach (var it in cat.Items) {
+                    if (it.Key.Equals("Live", StringComparison.OrdinalIgnoreCase)) continue;
+                    it.Apply = ApplyMode.NextLaunch;
+                    it.ApplyNote = LookNotArmedNote;
+                }
+            }
             Categories.Add(cat);
+        }
+
+        // B8: Boss Rematch applies its live flags when it re-reads its ini: at every menu open, and once a second while the menu is open
+        public const string BossRematchLiveNote = "Applies live (when the Boss Rematch menu opens)";
+        public const string LookNotArmedNote = "Applies live only if a filter was on at launch; turn on \"Arm live color filter at boot\" to make it always live. Otherwise next launch";
+
+        public static bool LookArmed(string raw) {
+            int v;
+            return int.TryParse((raw ?? "").Split(';', '#')[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) && v != 0;
         }
 
         void AddCamCategory(string camIni, string camDisplay, Func<string, string, string, string, string> readVal) {
@@ -619,6 +673,14 @@ namespace Shrine {
                 NeedsEngineSignal = engineSignal
             };
         }
+
+        // Mods whose own code re-reads their manifest rows' ini keys while the game runs (audit LS #12, checked at v2.0.26:
+        // artsproficiency.c, dps_meter_game.h, extraweapons.c, jumpscare.c, playerlog.c, style_meter_game.h, tokoyamiwatch.c,
+        // weather.c). Any other manifest (a third-party mod) is not known to poll, so its rows say "Applies on next launch".
+        public static readonly Dictionary<string, string> ManifestIniPolls = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
+            { "ArtsProficiency", "~1 s" }, { "DpsMeter", "~0.5 s" }, { "ExtraWeapons", "~1 s" }, { "Jumpscare", "~1 s" },
+            { "PlayerLog", "~1 s" }, { "StyleMeter", "~0.5 s" }, { "TokoyamiWatch", "~1 s" }, { "Weather", "~0.5 s" }
+        };
 
         void LoadManifestCategories(Func<string, string, string, string, string> readVal) {
             string modsDir = Path.Combine(Root, "Mods");
@@ -682,6 +744,8 @@ namespace Shrine {
                 string iniDisplay = RelPath(iniPath);
                 string title = !string.IsNullOrEmpty(displayName) ? displayName : (!string.IsNullOrEmpty(tabName) ? tabName : modName);
 
+                string livePoll;
+                if (!ManifestIniPolls.TryGetValue(modName, out livePoll)) livePoll = null;
                 var cat = new SettingCategory {
                     Id = "Manifest:" + modName,
                     Name = title,
@@ -716,8 +780,8 @@ namespace Shrine {
                         Help = help ?? "",
                         DefaultValue = defStr,
                         Value = readVal(iniPath, section, key, defStr),
-                        Apply = ApplyMode.Live,
-                        ApplyNote = "Applies live (~1 s)",
+                        Apply = livePoll != null ? ApplyMode.Live : ApplyMode.NextLaunch,
+                        ApplyNote = livePoll != null ? "Applies live (" + livePoll + ")" : "Applies on next launch",
                         NeedsEngineSignal = false
                     };
                     if (type.Equals("toggle", StringComparison.OrdinalIgnoreCase)) {
@@ -753,19 +817,68 @@ namespace Shrine {
             "DefaultPreset.ini", "global.ini", "manifest.ini"
         };
 
+        // section + "\n" + key of every row an earlier category (a manifest) already shows for this ini
+        HashSet<string> KeysShownFor(string fullIni) {
+            var shown = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var c in Categories)
+                foreach (var it in c.Items) {
+                    if (string.IsNullOrEmpty(it.IniPath)) continue;
+                    try {
+                        if (Path.GetFullPath(it.IniPath).Equals(fullIni, StringComparison.OrdinalIgnoreCase))
+                            shown.Add((it.Section ?? "") + "\n" + it.Key);
+                    } catch { }
+                }
+            return shown;
+        }
+
+        // Training reads its ini once at startup, except these [Practice] keys (mod/practice/practice_stats_game.h kPstKey,
+        // re-read by PstIniPoll about every second; TimeOfDayMin / Weather moved to Nioh3Weather.ini). The polled helper keys
+        // (DPS, Style, Extra Weapons, AP, PlayerLog, Tokoyami) are shown by their manifests with their own live labels.
+        // 2.0.28 (tools batch B): the Frame Meter's keys (FrameMeter*, PlayerFrameMeter, NegKiMeter*, KiWindow*) live in its own
+        // Mods\FrameMeter\Nioh3FrameMeter.ini [FrameMeter] (ApplyFrameMeterNote); the Style / DPS meters' in Nioh3StyleMeter.ini /
+        // Nioh3DpsMeter.ini (their manifests' Ini=).
+        public static readonly HashSet<string> TrainingPracticePolled = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "PlayerInfiniteKi", "DamageDealtPct", "DamageTakenPct", "BossKiDrainPerSec", "BossSpeedPct", "PlayerInfiniteNinjutsu",
+            "PlayerSpeedPct", "KiDamageDealtPct", "OneHitKiBreak", "HoldKiBreak", "KiLog",
+            "HoldKiBreakV2", "KiFloorDepth", "PlayerInfiniteSoulCore", "SoulCoreDamagePct",
+            "SoulCoreTransformDamagePct", "DarkRealm", "BossNumbers"
+        };
+        // The Frame Meter re-reads its own ini when it changes (framemeter.c FmLoadOwn, about every second).
+        public const string FrameMeterOwnIni = "Nioh3FrameMeter";
+        public static void ApplyFrameMeterNote(SettingItem it) {
+            if (it == null) return;
+            if (string.Equals(it.Section, "FrameMeter", StringComparison.OrdinalIgnoreCase)) { it.Apply = ApplyMode.Live; it.ApplyNote = "Applies live (~1 s)"; }
+        }
+
+        public static void ApplyTrainingNote(SettingItem it) {
+            if (it == null) return;
+            if (string.Equals(it.Section, "Practice", StringComparison.OrdinalIgnoreCase) && TrainingPracticePolled.Contains(it.Key ?? "")) {
+                it.Apply = ApplyMode.Live;
+                it.ApplyNote = "Applies live (~1 s)";
+            } else {
+                it.Apply = ApplyMode.NextLaunch;
+                it.ApplyNote = "Applies on next launch";
+            }
+        }
+
         void LoadThirdPartyCategories(HashSet<string> coveredInis) {
             var discovered = new List<SettingCategory>();
 
-            // 1. Nioh3Training.ini (dedicated Training mod with per-section categories if present and not already covered)
+            // 1. Nioh3Training.ini (dedicated Training mod with per-section categories). Audit M5: the Training-hosted
+            // manifests (Style, DPS, Extra Weapons, AP, PlayerLog, Tokoyami) also point at this ini, so it is always
+            // "covered"; show Training's own sections anyway and leave out only the keys a manifest row already shows.
             string trainIni = ResolveModuleIni("Nioh3Training");
             try {
                 string trainFull = Path.GetFullPath(trainIni);
-                if (!coveredInis.Contains(trainFull) && File.Exists(trainFull) && !AtomicIo.IsLink(trainFull)) {
+                if (File.Exists(trainFull) && !AtomicIo.IsLink(trainFull)) {
                     var trainCat = ParseGenericIniCategory(trainFull, "Training", "Training", "Nioh3Training", false);
                     if (trainCat != null && trainCat.Items.Count > 0) {
+                        var shown = KeysShownFor(trainFull);
                         var bySec = new Dictionary<string, SettingCategory>(StringComparer.OrdinalIgnoreCase);
                         var secOrder = new List<string>();
                         foreach (var it in trainCat.Items) {
+                            if (shown.Contains((it.Section ?? "") + "\n" + it.Key)) continue;
+                            ApplyTrainingNote(it);
                             string sec = string.IsNullOrEmpty(it.Section) ? "General" : it.Section;
                             SettingCategory sc;
                             if (!bySec.TryGetValue(sec, out sc)) {
@@ -832,6 +945,10 @@ namespace Shrine {
                     bool isGfx = stem.Equals("ReShade", StringComparison.OrdinalIgnoreCase)
                         || stem.Equals("OptiScaler", StringComparison.OrdinalIgnoreCase);
                     var cat = ParseGenericIniCategory(full, isGfx ? "Graphics & Overlays" : "Installed Mods", displayName, stem, true);
+                    if (cat != null && stem.Equals(FrameMeterOwnIni, StringComparison.OrdinalIgnoreCase)) {
+                        cat.Name = "Frame Meter";
+                        foreach (var it in cat.Items) ApplyFrameMeterNote(it);
+                    }
                     if (cat != null && cat.Items.Count > 0) {
                         discovered.Add(cat);
                         coveredInis.Add(full);
@@ -1723,7 +1840,7 @@ namespace Shrine {
             bool running = LiveBridge.IsGameRunning();
             bool signaled = false;
             bool trigger = false;
-            if (running && item.Apply == ApplyMode.Live && item.NeedsEngineSignal) {
+            if (running && item.NeedsEngineSignal) {
                 signaled = LiveBridge.TrySignalEvent();
                 trigger = LiveBridge.WriteTriggerFile(Root, item.IniPath, item.Section, item.Key);
             }
@@ -1793,7 +1910,7 @@ namespace Shrine {
             }
             bool running = LiveBridge.IsGameRunning();
             bool signaled = false, trigger = false;
-            if (running && anyLive && needsSignal) {
+            if (running && needsSignal) {
                 signaled = LiveBridge.TrySignalEvent();
                 trigger = LiveBridge.WriteTriggerFile(Root, category.IniPath, category.Name, "*");
             }

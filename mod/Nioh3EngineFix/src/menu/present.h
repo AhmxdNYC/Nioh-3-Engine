@@ -365,19 +365,13 @@ static void OutfitsTick(ULONGLONG t) {
         outfits::Drop("Outfits are not available on this game version (no game-thread hook)");
         return;
     }
-    static int (*form)() = nullptr;
-    static ULONGLONG nextLook = 0;
-    if (!form && t >= nextLook) {
-        nextLook = t + 2000;
-        if (HMODULE m = N3ModW(L"Nioh3BossRematch"))
-            form = reinterpret_cast<int (*)()>(GetProcAddress(m, "Nioh3BossRematch_PadBlockActive"));
-    }
     outfits::Gate g;
     g.sitesOk = signals;
     g.gameMenu = g_gameMenuOpen != 0;
     g.controlOff = g_ctlOff != 0;
     g.online = !g_host.onlineNow || g_host.onlineNow();  // no detector: treat as online (never change the look)
-    g.soulCoreForm = form && form() != 0;
+    // Soul Cores stamps soulcores.pad_block while a form hides the pad (shared/session_ctx.h; 2.0.28: no Soul Cores export)
+    g.soulCoreForm = N3SessStampLive(CoreCtxGet(N3CTX_SC_PAD_BLOCK), GetTickCount64(), N3SESS_PADBLOCK_MS) != 0;
     outfits::PublishGate(g, g_host.playerNow ? g_host.playerNow() : -1, t);
 }
 void PauseDetect(ULONGLONG t) {
@@ -448,12 +442,16 @@ bool TryPadClose(uint32_t pressed, ULONGLONG now) {
 void RowLabel(int id, char* out, int cap) {
     if (!out || cap < 1) return;
     if (id >= 0 && id < kCount) snprintf(out, (size_t)cap, "%s", kItems[id].plain);
+    else if (secs::IsRow(id)) { const N3SectionRow* r = secs::RowOf(id); snprintf(out, (size_t)cap, "%s", r ? r->label : "row"); }
     else if (id == kBackRow) snprintf(out, (size_t)cap, "Back");
     else if (id == kModMenuRow) snprintf(out, (size_t)cap, "Mod menu");
     else if (id == kCloseTopRow) snprintf(out, (size_t)cap, "Close");
     else if (id == kReportRow) snprintf(out, (size_t)cap, "Report");
     else if (id == kRematchRow) snprintf(out, (size_t)cap, "Boss Matches");
     else if (id == kBossRushRow) snprintf(out, (size_t)cap, "Boss Rush");
+    else if (id == kFrameMeterTabRow) snprintf(out, (size_t)cap, "Frame Meter");
+    else if (id == kColorFiltersTabRow) snprintf(out, (size_t)cap, "Color Filter");
+    else if (id == kCamKiTabRow) snprintf(out, (size_t)cap, "Camera Customization");
     else if (id == kPracticeRow) snprintf(out, (size_t)cap, "Training");
     else if (id == kPlayerRow) snprintf(out, (size_t)cap, "Player");
     else if (id == kQolTabRow) snprintf(out, (size_t)cap, "QoL Settings");
@@ -476,17 +474,6 @@ void RowLabel(int id, char* out, int cap) {
         snprintf(out, (size_t)cap, "%s", idx < hotkeys::Count() ? hotkeys::g_entries[idx].action.c_str() : "hotkey");
     }
     else if (id == kResetPageRow) snprintf(out, (size_t)cap, "Reset to defaults");
-    else if (id == kPlayerLogRow) snprintf(out, (size_t)cap, "Player log");
-    else if (id == kBossKiDrainRow) snprintf(out, (size_t)cap, "Boss Ki drain");
-    else if (id == kHoldKiBreakRow) snprintf(out, (size_t)cap, "Hold Ki break");
-    else if (id == kLockOnCamRow) snprintf(out, (size_t)cap, "Lock-on camera");
-    else if (id == kCamYawRow) snprintf(out, (size_t)cap, "Rotate camera");
-    else if (id == kCamPitchRow) snprintf(out, (size_t)cap, "Tilt camera");
-    else if (id == kCamMarginRow) snprintf(out, (size_t)cap, "Camera floor gap");
-    else if (id >= kLookRowFirst && id < kLookRowFirst + kLookRowN) {
-        static const char* const kLookLabels[kLookRowN] = {"Color filter", "Filter saturation", "Filter contrast", "Filter brightness", "Filter warmth", "Sharpening"};
-        snprintf(out, (size_t)cap, "%s", kLookLabels[id - kLookRowFirst]);
-    }
     else if (id == kShareDataRow) snprintf(out, (size_t)cap, "Share data");
     else if (id == kModsTabRow || (id >= kModTabFirst && id < kModTabFirst + kModTabMax)) snprintf(out, (size_t)cap, "%s", TabName(id));  // TASK #197309
     else if (id >= kModsOnFirst && id < kModsOnFirst + kModsOnMax)
@@ -496,6 +483,7 @@ void RowLabel(int id, char* out, int cap) {
         const bool ok = g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size() && r < (int)modtabs::g_tabs[g_modTab].m.rows.size();
         snprintf(out, (size_t)cap, "%s", ok ? modtabs::g_tabs[g_modTab].m.rows[r].label.c_str() : "row");
     }
+    else if (id == kModPageRow) { const N3PageProvider* p = ModTabProvider(g_modTab); snprintf(out, (size_t)cap, "%s", p && p->title ? p->title : "page"); }
     else if (id == kPatchNotesRow) snprintf(out, (size_t)cap, "Patch notes");
     else if (id >= kPatchRelFirst && id < kPatchRelFirst + patchnotes::kReleaseN) snprintf(out, (size_t)cap, "%s", patchnotes::kReleases[id - kPatchRelFirst].tag);
     else if (id >= kPatchLineFirst && id < kPatchLineFirst + kPatchLineMax) snprintf(out, (size_t)cap, "line %d", id - kPatchLineFirst + 1);
@@ -586,7 +574,14 @@ void OnPresentImpl() {
     if((g_pages.page==pSaveFiles||g_pages.page==pSaveActions)&&!savefiles::Pending()&&!savefiles::Allowed()){EnterFirstTab();g_saveConfirm=0;}
     const ULONGLONG t = Now();
     g_rematchRendererTick.store(t); // resolver may attach only after an actual usable Present
+    // No hosted page on screen: Boss Rematch's bridge is the home host again (it may open its own page from the Return object).
+    if (!g_rematchPage && !g_rematchAwait && g_activeHost >= 0) ActivateHost(-1);
+    else if (!g_rematchPage && g_activeHost < 0 && !g_rematchSession.load() && g_legacySession.load()) ActivateHost(-1);
     const bool rematchReady = RefreshRematchHost(t);
+    if (g_rematchPage && g_hostPendingAct) {  // a provider attached a moment ago: post its open once it has a snapshot
+        if (rematchReady && PostRematchAction(g_hostPendingAct)) g_hostPendingAct = 0;
+        else if (t >= g_hostPendingUntil) { MLOG("page provider: no first snapshot in 1.5 s, tab closed"); g_hostPendingAct = 0; CloseRematchHostPage(); }
+    }
     if((g_rematchView.flags & rmb::CoverActive) &&
        !(g_rematchView.coverToken==g_coverTombstone.load() && g_rematchView.session==g_coverTombstoneSession.load())) {
         const bool captureHooks=(g_padHooked || !ControllerFeaturesOn()) && g_keyHooked && !g_disabled;
@@ -666,6 +661,7 @@ void OnPresentImpl() {
     }
     if (TryPadHome(pressed)) return;
     if (TryPadClose(pressed,t)) return;
+    if (g_rematchPage && g_hostPendingAct) return;  // waiting for that provider's first snapshot (draw shows "Waiting")
     if (g_rematchPage) {
         if (!rematchReady) {
             Close("rematch worker stale/unavailable");
@@ -678,7 +674,29 @@ void OnPresentImpl() {
             // falls back to the mod menu's first page (that second screen is where the player got stuck).
             const bool toHost = (g_rematchView.flags & rmb::HostMenu) != 0;  // #38077: hosted 'Mod menu' row
             const bool back = g_rematchLastAction == rmb::Back || toHost, fromAddon = g_rematchFromAddon && !toHost;
+            // pages_abi.h cross-tab jump: the provider closed its page asking for another provider's tab (Training > Boss Matches)
+            const char* gotoSvc = nullptr;
+            if (g_activeHost >= 0 && (g_provGotoFlags & pageroute::kFlagGoto) && g_prov[g_activeHost].p && N3PAGES_HAS(g_prov[g_activeHost].p, goto_tab) &&
+                g_prov[g_activeHost].p->goto_tab)
+                gotoSvc = g_prov[g_activeHost].p->goto_tab(g_rematchSession.load());
+            // the Boss Matches page drawn through the bridge (BR's own auto-open, e.g. the Return gate): page.BossRematch shares that
+            // session and answers its jump (the Return gate's Training rows)
+            if (!gotoSvc && g_activeHost < 0 && (g_rematchView.flags & rmb::CloseRequested))
+                if (const N3PageProvider* rp = ProviderTable(pageroute::kSlotRematch))
+                    if (N3PAGES_HAS(rp, goto_tab) && rp->goto_tab) gotoSvc = rp->goto_tab(g_rematchSession.load());
+            const int gotoTab = HostedRowOfSlot(pageroute::SlotOfSvc(gotoSvc));
+            const bool modTabPage = g_hostTab >= kModTabFirst && g_hostTab < kModTabFirst + kModTabMax;
+            const bool closeReq = (g_rematchView.flags & rmb::CloseRequested) != 0;
             CloseRematchHostPage();
+            if (modTabPage && !closeReq) {  // B on the mod's own page: back to its tab (pModPage)
+                for (auto& repeat : g_rep) repeat = 0;
+                return;
+            }
+            if (gotoSvc) {
+                const bool ok = gotoTab >= 0 && HostedModLoaded(gotoTab) && OpenTabDest(gotoTab, "page provider jump");
+                MLOG("page provider jump to %s: %s", gotoSvc, ok ? "opened" : "target absent, ignored");
+                if (ok) return;
+            }
             if (toHost) EnterFirstTab();
             else if (!back) CloseRematchAction();
             else if (fromAddon || !g_cfg.layout) Close(fromAddon ? "B on the Return object page" : "B / Esc");
@@ -769,12 +787,11 @@ static void CopyMenuLabel(char* dst, size_t n, const char* s) {
     while (k && dst[k - 1] == ' ') dst[--k] = 0;
 }
 
-static void TellTrainingMenuAction() {
-    using Fn = void (*)(const char*, const char*);
-    HMODULE m = CoreModule(L"Nioh3Training");
-    Fn fn = m ? (Fn)GetProcAddress(m, "Nioh3Training_SetMenuAction") : nullptr;
-    if (fn) fn(g_actPage, g_actRow[0] ? g_actRow : "(no row)");
-}
+// 2.0.28 layers audit: kept here for the menustate service's take_action (tool_services.h); Training takes it on Fight now.
+// No call into Training (was Nioh3Training_SetMenuAction).
+menu_action::Slot g_menuAction;
+static void PublishMenuAction() { g_menuAction.Put(g_actPage, g_actRow[0] ? g_actRow : "(no row)", GetTickCount64()); }
+int TakeMenuAction(char* page, int pageCap, char* row, int rowCap) { return g_menuAction.Take(page, pageCap, row, rowCap, GetTickCount64()); }
 
 static void CaptureRematchAction() {
     g_actPage[0] = 0;
@@ -794,13 +811,13 @@ static void CaptureRematchAction() {
         const char* tab = TabName(g_hostTab);
         CopyMenuLabel(g_actPage, sizeof g_actPage, tab && tab[0] ? tab : "Boss Matches");
     }
-    for (uint32_t i = 0; i < g_rematchView.rowCount; ++i) {
-        if (!g_rematchView.rows[i].selected) continue;
-        CopyMenuLabel(g_actRow, sizeof g_actRow, g_rematchView.rows[i].text);
+    for (uint32_t i = 0; i < HostRowCount(); ++i) {
+        if (!HostRow(i).selected) continue;
+        CopyMenuLabel(g_actRow, sizeof g_actRow, HostRow(i).text);
         break;
     }
     if (!g_actRow[0]) snprintf(g_actRow, sizeof g_actRow, "(no row)");
-    TellTrainingMenuAction();
+    PublishMenuAction();
 }
 
 static void CloseRematchAction() {

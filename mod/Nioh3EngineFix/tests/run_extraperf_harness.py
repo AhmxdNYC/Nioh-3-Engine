@@ -141,7 +141,7 @@ check(bool(_last) and bool(_ft) and _ft.group(1).split()[-1:] == ["X(%s)" % _las
 check("extraperf::ApplyS(S)" in (src / "samelook.cpp").read_text(encoding="utf-8"), "samelook RcoApplyC does not call ApplyS")
 # M4 split the menu into menu.cpp + src/menu/*.h (rows in items.h, actions in actions.h): check the whole menu unit
 mc = "\n".join(p.read_text(encoding="utf-8") for p in [src / "menu.cpp", *sorted((src / "menu").glob("*.h"))])
-for s in ('"(XPRE)"', '"(XCLD)"', '"(XFOG)"', '"(XGI)"', '"(XSHD)"', '"(XSHF)"', '"(XLOD)"', '"(XTER)"', '"(XPRT)"', '"(XAO)"', '"(XPOST)"',
+for s in ('"(XPRE)"', '"(XCLD)"', '"(XFOG)"', '"(XGI)"', '"(XSHD)"', '"(XSHF)"', '"(XLOD)"', '"(XTER)"', '"(XPRT)"', '"(XAO)"',
           "kEp11 - kEp0 + 1 == extraperf::kNumOpts", '"(XFOGS)"', '"(XSSR)"', '"(XSHARP)"', 'L"XSHARP"', 'add(L"ExtraPerf", k,', "extraperf::SetLevel(id - kEp0, q.value)",
           '"Extra performance (changes the look)"', '"(RenderDistance)"'):
     check(s in mc, "menu (menu.cpp + src/menu/*.h) lacks: " + s)
@@ -150,8 +150,9 @@ check("..\\perf\\extraperf.cpp" in bb and "..\\perf\\extraperf.asm" in bb and "b
 check("..\\perf\\extraperf_install.cpp" in bb and "build\\extraperf_install.obj" in bb, "build.bat: extraperf_install")
 check("../perf/extraperf.cpp ../perf/extraperf.asm" in (ROOT / "CMakeLists.txt").read_text(encoding="utf-8"), "CMakeLists.txt")
 ini = (ROOT / "Nioh3EngineFix.ini").read_text(encoding="utf-8", errors="replace")
+check("XPOST" not in ini, "ini still lists XPOST (camera effects off is CamKi's own since 2.0.28)")
 for k in ("[ExtraPerf]", "Enabled = 1", "Preset = 0", "XCLD = 0", "XFOG = 0", "XGI = 0", "XSHD = 0", "XSHF = 0", "XLOD = 0",
-          "XTER = 0", "XPRT = 0", "XAO = 0", "XPOST = 0", "RenderDistance = 1.00", "XFOGS = 0", "XSSR = 0", "XSHARP = 0", "5 = Extreme HQ"):
+          "XTER = 0", "XPRT = 0", "XAO = 0", "RenderDistance = 1.00", "XFOGS = 0", "XSSR = 0", "XSHARP = 0", "5 = Extreme HQ"):
     check(k in ini, "ini lacks " + k)
 lk = (REPO / "tools" / "testmatrix" / "live_keys.py").read_text(encoding="utf-8")
 check('"XCLD": "ExtraPerf.XCLD"' in lk and '"XPRE": "ExtraPerf.Preset"' in lk, "live_keys.py does not list the Extra performance rows as live")

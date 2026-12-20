@@ -77,8 +77,7 @@ It compiles `src\*.cpp` with `cl /O2 /MT` and links `bin\Nioh3BossRematch.asi`. 
 
 Tests:
 
-- `tests\run_rematch_harness.py` (offline harness) still depends on helper scripts that are not in this repo yet, so it does not run here.
-- `py -I tests\test_sites.py <path\to\Nioh3.dump.exe>` checks every site against the game executable. You supply the executable.
+- `tests\run_py_tests.py` runs the offline Python tests (fastrel suite `BossRematch:run_py_tests`), including `tests\run_rematch_harness.py`.
 - `tools\derive_sites.py` rebuilds both `sites.json` and `src\sites_gen.h` from your game executable.
 
 Notes on how the game replays bosses (Battle Scrolls, the shrine replay menu, the mission-start queue) are in the project notes. This README does not repeat them.

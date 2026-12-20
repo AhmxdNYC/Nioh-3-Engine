@@ -67,7 +67,7 @@
 #include "../perf/fwarp.h"
 #include "inputhist_draw.h"
 #include "rushhud_calc.h"  // Boss Rush HUD texts + places (osd/rushhud.h draws them)
-#include "../shared/style_text.h"  // the Style Meter's text look, shared (Boss Rush HUD)
+#include "../common/style_text.h"  // the Style Meter's text look, shared (Boss Rush HUD)
 #pragma comment(lib, "gdi32.lib")  // the Boss Rush HUD draws its text with GDI (osd/rushhud.h)
 #include "osd_shaders.h"
 #include "padviz_atlas_data.h"

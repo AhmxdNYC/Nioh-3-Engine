@@ -4,8 +4,8 @@
 // At PSO creation every compute PSO whose shader is one of the game's GPU particle vertex builders
 // (particlepatch::IsParticleBuilder: cs_5_0, RDEF VertexBuffer + ParticleBuffer + nAlphaTest + matLookAt; 4 per build) is
 // captured: a copy of its desc + CS bytecode, the root signature AddRef'd and one reference on the game's PSO (its address
-// is never reused while mapped). A worker thread reads the two levels (ASI export Nioh3EngineFix_ParticleLook, polled
-// every 250 ms; the boot ini when the export is missing), patches the game's own kernel on this machine (nothing
+// is never reused while mapped). A worker thread reads the two levels (EngineFix's Core ctx keys perf.ptcl_vis / perf.ptcl_size,
+// polled every 250 ms; the boot ini when they are absent), patches the game's own kernel on this machine (nothing
 // game-derived ships) and creates a twin through the runtime's original method, one per (alpha, size) pair, reused when
 // the slider comes back. gpuopt's SetPipelineState / Reset / ClearState hook binds the twin (HotMap) while a level is
 // below 100. Both at 100 = the game's own PSO, untouched. Twins stay alive (a command list may still reference them).
@@ -39,7 +39,7 @@ struct PtclRec {
 PtclRec* g_ptclRec[kPtclMax] = {};
 volatile LONG g_ptclN = 0;
 volatile LONG g_ptclOn = 0;          // 1 = bind twins
-volatile LONG g_ptclVis = 100, g_ptclSize = 100;  // boot ini values (used when the ASI export is missing)
+volatile LONG g_ptclVis = 100, g_ptclSize = 100;  // boot ini values (used when the ctx keys are absent)
 SRWLOCK g_ptclLock = SRWLOCK_INIT;
 HANDLE g_ptclEvent = nullptr;
 volatile LONG64 g_ptclBinds = 0;
@@ -208,24 +208,14 @@ bool PtclBuild(PtclRec* r, int vis, int size) {
     return true;
 }
 
-// the live levels: the ASI's export (menu / remote / Shrine changes), else the boot ini
+// the live levels: EngineFix's Core ctx keys (menu / remote / Shrine changes; shared/particle_ctx_keys.h), else the boot ini.
+// Audit crossmod #2: data through Core, no EngineFix export; without EngineFix or Core v4 the boot values stay.
 void PtclLevels(int& vis, int& size) {
-    using Fn = int (*)(int*, int*);
-    static Fn fn = nullptr;
-    static int tries = 0;
-    if (!fn && tries < 40) {  // the ASI is loaded before the shader DLL; a few retries cover an odd load order
-        ++tries;
-        HMODULE h = N3ModA("Nioh3EngineFix");
-        fn = h ? reinterpret_cast<Fn>(GetProcAddress(h, "Nioh3EngineFix_ParticleLook")) : nullptr;
-    }
-    vis = (int)g_ptclVis;
-    size = (int)g_ptclSize;
-    if (fn) {
-        int v = 100, s = 100;
-        if (fn(&v, &s)) { vis = v; size = s; }
-    }
-    vis = vis < 1 ? 1 : vis > 100 ? 100 : vis;
-    size = size < 10 ? 10 : size > 100 ? 100 : size;
+    const Nioh3CoreApi* core = g_core;
+    const bool v4 = NIOH3_CORE_HAS_V4(core) && core->ctx_get;
+    const int64_t cv = v4 ? core->ctx_get(N3CTX_PTCL_VIS, N3CTX_PTCL_ABSENT) : N3CTX_PTCL_ABSENT;
+    const int64_t cs = v4 ? core->ctx_get(N3CTX_PTCL_SIZE, N3CTX_PTCL_ABSENT) : N3CTX_PTCL_ABSENT;
+    N3PtclPick(cv, cs, (int)g_ptclVis, (int)g_ptclSize, &vis, &size);
 }
 
 void PtclSetBind(bool on);

@@ -7,7 +7,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define N3RUSHHUD_VERSION 3  // 2: note (the end card's "New best!"); 3: alphaPermille (the end card's pop-up / dismiss fade), placeX / placeY / scalePct
+#define N3RUSHHUD_VERSION 4  // 2: note (the end card's "New best!"); 3: alphaPermille (the end card's pop-up / dismiss fade), placeX / placeY / scalePct;
+                             // 4: style (the end card's Style Meter line)
 #define N3RUSHHUD_MAX_SPLITS 96
 #define N3RUSHHUD_STALE_MS 1000
 #define N3RUSHHUD_DBG_LINES 8
@@ -51,6 +52,8 @@ typedef struct N3RushHud {
     int32_t placeX, placeY;       // RUN: the HUD's right edge / top, per mille of the width / height (-1 = the default top-right place;
                                   // Style Meter's rule, shared/hud_place.h); a version < 3 sender: the default
     int32_t scalePct;             // RUN: the HUD's size % (Style Meter's size steps); 0 / a version < 3 sender = 100
+    // version 4 (2.0.28: the whole run's final style score and rank from the Style Meter, boss_rematch/bossrush/bossrush_style_calc.h)
+    char style[96];               // SUMMARY: the Style line under the bar ("Final style score 12,340   ·   Rank A"); "" = none
 } N3RushHud;
 #define N3RUSHHUD_V1_SIZE ((uint32_t)offsetof(N3RushHud, note))  // version 1 ended with dbg
 

@@ -71,6 +71,7 @@ static int TrNoDeath(void) { return 0; }
 static int TrDlcBlockChr(uint32_t chr) { (void)chr; return 0; }
 static int PlayerSetNoDeath(int on) { (void)on; return 1; }
 static void IhDefaultSession(void) {} static void BossMatchDefaults(void) {} static void FightBeginSession(void) {}
+static void RushSessionTake(void) {}  // training_rush_flow.h: no Boss Rush armed here (sessionNext 0) = no-op
 '''
 
 main = r'''

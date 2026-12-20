@@ -23,7 +23,6 @@ extern "C" float pamScaled;
 extern "C" int pamTick(float count, float dt, float* acc);  // PAM1 + game truncation + PAM2
 extern "C" int charLodProbe(float limit, float cam);  // xmm0 limit, xmm1 camera; returns 1 visible, 2 culled
 extern "C" float charLodScaled;
-extern "C" int Nioh3EngineFix_ParticleLook(int* visPct, int* sizePct);  // extraperf.cpp export for the shader DLL
 extern "C" void* propProbe(void* dst, const void* src, size_t n, uint32_t key);
 
 static int g_fail = 0;
@@ -147,7 +146,7 @@ int main() {
     Configure(si);
     CHECK(MatchPreset() == kPresetExtremeHQ && ResLevel() == 0, "ini Preset = 5: match %d XRES %d", MatchPreset(), ResLevel());
     CHECK(Level(kGi) == 3 && Level(kClouds) == 2 && Level(kShadowFilter) == 1 && Level(kFogScale) == 1 && Level(kSsr) == 1 &&
-              Level(kFog) == 0 && Level(kAO) == 0 && Level(kPost) == 0 && Level(kGeometry) == 0 && Level(kParticles) == 0,
+              Level(kFog) == 0 && Level(kAO) == 0 && Level(kRetiredPost) == 0 && Level(kGeometry) == 0 && Level(kParticles) == 0,
           "Extreme HQ levels");
     CHECK(SharpLevel() == 4, "XSHARP = 4 with Preset = 5 -> %d", SharpLevel());
     WritePrivateProfileStringW(L"ExtraPerf", L"Preset", L"4", ini);
@@ -160,7 +159,7 @@ int main() {
     WritePrivateProfileStringW(nullptr, nullptr, nullptr, ini);
     Configure(si);
     CHECK(MatchPreset() == kPresetHandheld && ResLevel() == 3, "ini Preset = 6: match %d XRES %d", MatchPreset(), ResLevel());
-    CHECK(Level(kSsr) == 1 && Level(kGi) == 4 && Level(kFog) == 2 && Level(kAO) == 1 && Level(kPost) == 2, "Handheld Performance levels");
+    CHECK(Level(kSsr) == 1 && Level(kGi) == 4 && Level(kFog) == 2 && Level(kAO) == 1 && Level(kRetiredPost) == 0, "Handheld Performance levels");
     CHECK(SkipRenewFilterLevel() == 1, "Preset 6 SkipRenewFilter should be 1, got %d", SkipRenewFilterLevel());
     CHECK(PresetWantsWorldShading(kPresetHandheld) && !PresetWantsWorldShading(kPresetExtreme), "Handheld World shading flag");
     CHECK(kHandheldVrsWide == 70, "#151155 Handheld VRS must keep glitter guard + chars sharp (70), got %d", kHandheldVrsWide);
@@ -170,7 +169,7 @@ int main() {
     WritePrivateProfileStringW(nullptr, nullptr, nullptr, ini);
     Configure(si);
     CHECK(MatchPreset() == kPresetHandheldBalanced && ResLevel() == 0, "ini Preset = 7: match %d XRES %d", MatchPreset(), ResLevel());
-    CHECK(Level(kSsr) == 1 && Level(kGi) == 3 && Level(kPost) == 1 && SkipRenewFilterLevel() == 1, "Handheld Balanced levels");
+    CHECK(Level(kSsr) == 1 && Level(kGi) == 3 && Level(kRetiredPost) == 0 && SkipRenewFilterLevel() == 1, "Handheld Balanced levels");
     CHECK(PresetWantsWorldShading(kPresetHandheldBalanced), "Handheld Balanced World shading flag");
     CHECK(strcmp(PresetName(kPresetHandheldBalanced), "Handheld Balanced") == 0, "preset 7 name");
     // #897: Preset = 8 Handheld 60 = Handheld Performance + XRES 4 (0.6x) + RenderDistance 0.70 + VRS 70 + SkipRenewFilter
@@ -197,7 +196,7 @@ int main() {
     CHECK(strcmp(PresetName(kPresetExtremeHQ), "Extreme HQ (native res)") == 0, "preset 5 name");
     DeleteFileW(ini);
     for (int o = 0; o < Count(); ++o) {
-        CHECK(Key(o)[0] == 'X', "key %d", o);
+        CHECK(Key(o)[0] == 'X' || (o == kRetiredPost && !Key(o)[0]), "key %d", o);  // kRetiredPost: CamKi's own since 2.0.28
         for (int l = 0; l < Levels(o); ++l) CHECK(LevelName(o, l)[0] != '?', "%s level %d has no name", Key(o), l);
     }
     ApplyPreset(kPresetGame);
@@ -278,8 +277,7 @@ int main() {
         CHECK(PsizePct() == 25, "PSIZE floor 25: %d", PsizePct());
         StepPsize(+1);
         CHECK(PsizePct() == 40, "PSIZE step up: %d", PsizePct());
-        int v = 0, s = 0;
-        CHECK(Nioh3EngineFix_ParticleLook(&v, &s) == 1 && s == 40 && v == (PvisAvailable() ? PvisPct() : 100), "ParticleLook export %d %d", v, s);
+        PublishParticleLook();  // no Core.dll in the harness: writes nothing, never crashes (audit #2: ctx keys, no export)
         StepPsize(0);
         ApplyPreset(kPresetExtreme);
         CHECK(PsizePct() == 100, "a preset moved ParticleSize to %d", PsizePct());
@@ -305,17 +303,14 @@ int main() {
     SetLevel(kShadowFilter, 2);
     SetLevel(kTerrain, 3);
     SetLevel(kAO, 1);
-    SetLevel(kPost, 2);
+    SetLevel(kRetiredPost, 2);  // camera effects off is CamKi's own since 2.0.28: the retired slot never writes
     refill();
     ApplyS(S.data());
     CHECK(getI(0xB44) == 1, "XSHF 2");
     CHECK(approx(getF(0x1970), 400) && approx(getF(0x1978), 0.1f), "XTER 3: %f %f", getF(0x1970), getF(0x1978));
     CHECK(getI(0x12F4) == 0 && getI(0x12F8) == 0 && getF(0x12D8) == 0.0f, "XAO");
-    CHECK(getI(0x188C) == 0 && getI(0x1700) == 0 && getF(0x30) == 0.0f, "XPOST 2");
-    SetLevel(kPost, 1);
-    refill();
-    ApplyS(S.data());
-    CHECK(getI(0x188C) == 0 && getI(0x1700) == 0 && getF(0x30) == 1.0f, "XPOST 1 keeps bloom");
+    CHECK(Level(kRetiredPost) == 0 && !Available(kRetiredPost) && Key(kRetiredPost)[0] == 0, "retired XPOST slot");
+    CHECK(getI(0x188C) == 1 && getI(0x1700) == 1 && getF(0x30) == 1.0f, "EngineFix no longer writes motion blur / DOF / bloom");
     // #67772 XFOGS: proportional grid, XFOG wins, never raised, 0 stays 0, restore
     SetLevel(kFogScale, 1);
     refill();

@@ -11,24 +11,24 @@
 // The rule is the same for every core id; nothing is per boss or per core in the code (#87625).
 // Room for more calls: append a value before SC_CALL_N and a name in sc_call_name(); old ini values keep their meaning.
 //
-// Exports (Nioh3BossRematch.asi, GetProcAddress, all safe from any thread):
-//   int Nioh3BossRematch_SoulCoreApiVersion(void)                    = SC_API_VERSION
-//   int Nioh3BossRematch_SoulCoreCallCount(void)                     = SC_CALL_N
-//   const char* Nioh3BossRematch_SoulCoreCallName(int call)          "Game's own" / "Transform" / "Transform" (2, retired) / "Fast summon", 0 if out of range
-//   int Nioh3BossRematch_SoulCoreDetected(uint32_t* ids, int max)    cores the menu shows (equipped + seen), returns count
-//   int Nioh3BossRematch_SoulCoreCallGet(uint32_t id)                the call that core uses on its next use
-//   int Nioh3BossRematch_SoulCoreCallSet(uint32_t id, int call)      sets it, saved to [Spirit] FormCoreCalls; returns the call now in effect
-//   int Nioh3BossRematch_SoulCoreMoveSensGet(void)                   move sensitivity for every Transform moveable core (x1..x8, [Spirit] FormSteerMove)
-//   int Nioh3BossRematch_SoulCoreMoveSensSet(int x)                  sets it (clamped x1..x8), live + saved; returns the value now in effect
+// Exports (Nioh3SoulCores.dll since S25 / S29; Boss Rematch exported them as Nioh3BossRematch_* before. GetProcAddress, any thread):
+//   int Nioh3SoulCores_SoulCoreApiVersion(void)                    = SC_API_VERSION
+//   int Nioh3SoulCores_SoulCoreCallCount(void)                     = SC_CALL_N
+//   const char* Nioh3SoulCores_SoulCoreCallName(int call)          "Game's own" / "Transform" / "Transform" (2, retired) / "Fast summon", 0 if out of range
+//   int Nioh3SoulCores_SoulCoreDetected(uint32_t* ids, int max)    cores the menu shows (equipped + seen), returns count
+//   int Nioh3SoulCores_SoulCoreCallGet(uint32_t id)                the call that core uses on its next use
+//   int Nioh3SoulCores_SoulCoreCallSet(uint32_t id, int call)      sets it, saved to [Spirit] FormCoreCalls; returns the call now in effect
+//   int Nioh3SoulCores_SoulCoreMoveSensGet(void)                   move sensitivity for every Transform moveable core (x1..x8, [Spirit] FormSteerMove)
+//   int Nioh3SoulCores_SoulCoreMoveSensSet(int x)                  sets it (clamped x1..x8), live + saved; returns the value now in effect
 //     (API version 2, TASK #136492 / human #136487: one value for all cores; x1 = the game's own step, default x5)
-//   int Nioh3BossRematch_SoulCoreFastSpeedGet(void)                  Fast summon yokai speed x10 (0 = same as Transform speed, 10..30 = x1.0..x3.0, [Spirit] FastSummonSpeed)
-//   int Nioh3BossRematch_SoulCoreFastSpeedSet(int x10)               sets it (clamped), live + saved; returns the value now in effect
+//   int Nioh3SoulCores_SoulCoreFastSpeedGet(void)                  Fast summon yokai speed x10 (0 = same as Transform speed, 10..30 = x1.0..x3.0, [Spirit] FastSummonSpeed)
+//   int Nioh3SoulCores_SoulCoreFastSpeedSet(int x10)               sets it (clamped), live + saved; returns the value now in effect
 //     (API version 3, TASK #136502: call 3 Fast summon + its one speed factor)
 //     (API version 4, TASK #136987: call 2 retired; Set(id, 2) stores Transform, Get never returns 2)
-//   int Nioh3BossRematch_SoulCoreDamageGet(void)                     'Soul core damage' % for every core's yokai hits (10..1000, 100 = normal), -1 = no Training
-//   int Nioh3BossRematch_SoulCoreDamageSet(int pct)                  sets it (Nioh3Training [Practice] SoulCoreDamagePct, everywhere), returns the value now in effect
-//   int Nioh3BossRematch_SoulCoreActorIs(uint64_t chr)               1 = chr is a soul-core yokai seen in the last 60 s (what Training's damage hook asks), 2 = the same while/after it hit in a Soul Transformation form (TASK #148044)
-// Pure logic, no game reads: tested offline by mod/Nioh3BossRematch/tests/soul_core_api_test.cpp.
+//   int Nioh3SoulCores_SoulCoreDamageGet(void)                     'Soul core damage' % for every core's yokai hits (10..1000, 100 = normal), read from Core ctx assist.ps.soulcore_dmg; -1 = no publisher
+//   int Nioh3SoulCores_SoulCoreDamageSet(int pct)                  S25: read only, always -1 (the value is Training's; set it on Training's Practice page)
+//   int Nioh3SoulCores_SoulCoreActorIs(uint64_t chr)               1 = chr is a soul-core yokai seen in the last 60 s (what Training's damage hook asks), 2 = the same while/after it hit in a Soul Transformation form (TASK #148044)
+// Pure logic, no game reads: tested offline by mod/soulcores/tests/soul_core_api_test.cpp (soulcores\build.bat).
 #pragma once
 #include <stdint.h>
 #include <stdio.h>

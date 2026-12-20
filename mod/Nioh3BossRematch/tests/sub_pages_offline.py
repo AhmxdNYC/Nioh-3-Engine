@@ -1,17 +1,25 @@
 """Menu rule audit (TASK #137249, human #137196): a feature with 3+ settings gets its own 'Feature   A: open' page.
 Hub pages (Mod menu, Training, Player, Boss health and Ki) may list single rows and open rows only: a helper that adds several
 rows of one feature, or a row loop, on a hub page fails this test. Also: every menu page id is unique, every sub page has a
-title, open row, footer and Back, and the rows that moved keep their ids (no ini key / default / behaviour change). No game."""
+title, open row, footer and Back, and the rows that moved keep their ids (no ini key / default / behaviour change). No game.
+F-tr: the Training and Player tabs (and their Player stats / Boss damage and Ki sub pages) are Training's own tabs now
+(mod/training/menu/: tr_pages.h ItemsBase, tr_sub_pages.h, practice_stats_menu.h); Boss Rematch keeps uRoot. S25: Soul cores is Soul Cores' own tab (Nioh3SoulCores.dll), not a Boss Rematch page."""
 from pathlib import Path
 import re
 import sys
 
 root = Path(__file__).resolve().parents[1]
 src = root.parent  # mod/: Boss Rematch sources live in boss_rematch/ + the feature folders (TASK #186944)
-rm = (src / "boss_rematch" / "rematch.cpp").read_text(encoding="utf-8", errors="replace")
-sp = (src / "boss_rematch" / "menu" / "sub_pages_menu.h").read_text(encoding="utf-8", errors="replace")
-ps = (src / "practice" / "practice_stats_menu.h").read_text(encoding="utf-8", errors="replace")
-pd = (src / "boss_rematch" / "menu" / "page_defaults_menu.h").read_text(encoding="utf-8", errors="replace")
+rd = lambda *p: src.joinpath(*p).read_text(encoding="utf-8", errors="replace")
+rm = rd("boss_rematch", "rematch.cpp")
+sp = rd("boss_rematch", "menu", "sub_pages_menu.h")
+pd = rd("boss_rematch", "menu", "page_defaults_menu.h")
+# Training's tab (F-tr)
+tp = rd("training", "menu", "tr_pages.h")
+tpd = rd("training", "menu", "tr_page_defaults.h")  # Training's Reset to defaults (Nioh3Training/tests/tr_page_defaults_test.cpp)
+tsp = rd("training", "menu", "tr_sub_pages.h")
+ps = rd("training", "menu", "practice_stats_menu.h")
+trows = rd("training", "menu", "tr_rows_moved.h") + rd("training", "menu", "tr_pages_moved.h")
 fails, checks = [], 0
 
 
@@ -22,29 +30,34 @@ def check(ok, msg):
         fails.append(msg)
 
 
-def block(page):
-    """Source of the ItemsBase block for one page: 'if (g_uiPages.page == uX) {' up to its matching brace."""
-    i = rm.find("if (g_uiPages.page == %s) {" % page, rm.find("int ItemsBase("))
+def block(page, text=None, opener="if (g_uiPages.page == %s) {"):
+    """Source of the ItemsBase block for one page: the page's 'if' up to its matching brace."""
+    text = rm if text is None else text
+    i = text.find(opener % page, text.find("int ItemsBase("))
     if i < 0:
         return None
-    j, depth = rm.index("{", i), 0
-    for k in range(j, len(rm)):
-        depth += rm[k] == "{"
-        depth -= rm[k] == "}"
+    j, depth = text.index("{", i), 0
+    for k in range(j, len(text)):
+        depth += text[k] == "{"
+        depth -= text[k] == "}"
         if depth == 0:
-            return rm[j:k + 1]
+            return text[j:k + 1]
     return None
 
 
+def tblock(page):  # Training's ItemsBase (tr_pages.h): 'if (p == uX) {'
+    return block(page, tp, "if (p == %s) {")
+
+
 # 1. Hub pages: no multi-row feature helper, no row loop. Allowed helpers carry their reason.
-HUBS = ["uRoot", "uPracticeHub", "uPlayer", "uBossVitals"]
+HUBS = ["uRoot", "uPracticeHub", "uPlayer", "uBossVitals"]  # uRoot: Boss Rematch; the other three: Training's tab
 ALLOWED = {
     ("uPracticeHub", "PstAddHubRows"): "Time of day / Weather / Freeze / Step / Reset fight: session controls of different features",
     ("uBossVitals", "BvAddPage"): "the page's own feature (this boss's health and Ki)",
 }
 helper = re.compile(r"\b([A-Z][A-Za-z0-9]*Add[A-Za-z0-9]*(?:Rows|Page))\s*\(")
 for hub in HUBS:
-    b = block(hub)
+    b = block(hub) if hub == "uRoot" else tblock(hub)
     check(b is not None, "%s: page block not found in ItemsBase" % hub)
     if b is None:
         continue
@@ -54,15 +67,18 @@ for hub in HUBS:
     check(not re.search(r"add\(kIt(Sty|Pst|Sct|ScEq|ScOv|ScCore)\w*Base", b), "%s adds feature rows by id range" % hub)
 
 # 2. Player and Boss health and Ki open the moved features.
-pl = block("uPlayer") or ""
+pl = tblock("uPlayer") or ""
 for which in ("kSubPlayerStats",):  # v2.0.0: Soul Cores, Style Meter and Extra Weapons are their own menu tabs, not Player page rows
     check("SubAddOpenRow(add, %s)" % which in pl, "Player lacks the %s open row" % which)
-check("SubAddOpenRow(add, kSubBossKi)" in (block("uBossVitals") or ""), "Boss health and Ki lacks the Boss damage and Ki open row")
+check("SubAddOpenRow(add, kSubBossKi)" in (tblock("uBossVitals") or ""), "Boss health and Ki lacks the Boss damage and Ki open row")
 check("if (SubAddPage(add)) { add(kItBack); return n; }" in rm, "sub pages must end with Back")
+check("if (SubAddPage(add)) { add(kItBack); return add.n; }" in tp, "Training's sub pages must end with Back")
+for gone in ("uPracticeHub", "uPlayer", "uBossVitals", "uPlayerStats", "uBossKi"):  # F-tr: one owner per tab
+    check(not re.search(r"\b%s\b" % gone, rm + sp + pd), "%s is back in Boss Rematch: it is Training's tab" % gone)
 
 # 3. Page ids unique across the add-on (a reused id would open the wrong page).
 ids = {}
-for f in [g for d in ("boss_rematch", "soul_cores", "practice", "style_meter", "boss_vitals") for g in (src / d).rglob("*.*")]:  # BR feature folders (TASK #186060, #186944)
+for f in [g for d in ("boss_rematch", "soul_cores", "practice", "style_meter", "boss_vitals", "training/menu") for g in (src / d).rglob("*.*")]:  # BR feature folders (TASK #186060, #186944)
     for name, val in re.findall(r"\b(u[A-Z]\w*)\s*=\s*(\d{3})\b", f.read_text(encoding="utf-8", errors="replace")):
         if name in ids and ids[name] != val:
             fails.append("page %s declared twice (%s, %s)" % (name, ids[name], val))
@@ -73,31 +89,33 @@ for name, val in ids.items():
     vals[val] = name
 
 # 4. Every sub page: table row (label, title, footer), a rows case and a page-defaults case.
-pages = re.findall(r"\{(u\w+), \"([^\"]+)\", \"([^\"]+)\",\s*\"([^\"]+)\"\}", sp)
-check(len(pages) == 5, "expected 5 sub pages, found %d" % len(pages))  # + Extra weapon slots (extra-weapons branch)
-for page, label, title, foot in pages:
+pat = r"\{(u\w+), \"([^\"]+)\", \"([^\"]+)\",\s*\"([^\"]+)\"\}"
+pages = [(sp, pd) + t for t in re.findall(pat, sp)] + [(tsp, tpd) + t for t in re.findall(pat, tsp)]
+check(len(pages) == 2, "expected 2 sub pages (Player stats / Boss damage and Ki in Training; S25: Soul cores is its own tab), found %d" % len(pages))  # 2.0.28: no Style meter / Extra weapon slots (their own tabs)
+for gone in ("uStyle", "uWeapons", "kSubStyle", "kSubWeapons", "PstAddStyleRows", "EwAddRows"):
+    check(gone not in sp, "%s is back on a Boss Rematch page: Style Meter / Extra Weapons settings live only in their own tabs" % gone)
+for owner, defaults, page, label, title, foot in pages:
     check(page in ids, "%s has no page id" % page)
-    check(("if (p == %s)" % page) in sp, "%s lists no rows in SubAddPage" % page)
-    check(page in pd, "%s has no Reset to defaults case" % page)
+    check(("if (p == %s)" % page) in owner, "%s lists no rows in SubAddPage" % page)
+    check(page in defaults, "%s has no Reset to defaults case" % page)
     check(len(foot) > 20 and title, "%s needs a title and a footer" % page)
 
 # 5. Moved rows keep their ids and helpers (behaviour, ini keys and defaults unchanged).
-check("for (int i = 0; i < n; ++i) { if (i == show) continue; if (i == 0) { if (show < n) add(kItStyBase + show); continue; } add(kItStyBase + i); }" in ps, "style rows: same ids kItStyBase + i, no on/off row 0 (the Mods page is the switch, human 2026-12-19); Show style meter row 25 first (Zack7214 1.8.43)")
+check("kItStyBase" not in ps and "Nioh3Training_StyleSet" not in ps, "2.0.28: no Style Meter rows in Boss Rematch (Style Meter tab)")
 check("add(kItPstBase + PS_PLAYER_INF_KI)" in ps and "PS_PLAYER_SPEED" in ps, "player stat rows: same PS_* ids")
-for row in ("add(kItScForms);", "SctAddCoreRows(add);", "ScEqAddRows(add);", "SctAddHubRow(add);"):
-    check(row in sp, "Soul cores page lost %s" % row)
-check("PstAddBossRows(add)" in sp, "Boss damage and Ki page lists PstAddBossRows")
-check("EwAddRows(add)" in sp, "Extra weapon slots page lists EwAddRows")
+for gone in ("uSoulCores", "kSubSoulCores", "kItScForms", "SctAddCoreRows", "ScEqAddRows", "SctAddHubRow", "BR_SOULCORE"):
+    check(gone not in sp, "%s is back on a Boss Rematch page: Soul Cores draws its own tab (S25, Nioh3SoulCores.dll)" % gone)
+check("PstAddBossRows(add)" in tsp, "Boss damage and Ki page lists PstAddBossRows")
 # human 2026-12-17: the Stone of Penance row's footer shows what the picked +value does (HP / Ki / damage, the game's own table),
 # from the Training export Nioh3Training_SopEffect; display only, it fits the 240-char footer.
 tr = (root.parent / "training" / "stone_penance_game.h").read_text(encoding="utf-8", errors="replace")
-check("SopEffectLine(eff, sizeof eff);" in rm and 'TrainingExport("Nioh3Training_SopEffect")' in rm, "Stone of Penance footer lacks the effect line")
+check("SopEffectLine(eff, sizeof eff);" in trows and 'TrainingExport("Nioh3Training_SopEffect")' in trows, "Stone of Penance footer lacks the effect line")
 check("N3T_API int Nioh3Training_SopEffect(int v, char* buf, int n)" in tr, "Training lacks the Nioh3Training_SopEffect export")
 check("SopWrite" not in tr.split("Nioh3Training_SopEffect", 1)[1], "the effect line must not write the game")
 # human 2026-12-17: "higher level cannot be selected" -> the row goes up to the Stone's own max (5 / 7 / 9), not the offered record.
-sh = (root.parent / "training" / "stone_penance.h").read_text(encoding="utf-8", errors="replace")
+sh = (root.parent / "common" / "stone_penance.h").read_text(encoding="utf-8", errors="replace")
 check("return SopKindMax(kind);" in sh, "Stone row must allow up to the Stone's own max, not the record")
-check("limited to your record" not in rm, "Stone row still says it is limited to your record")
+check("limited to your record" not in trows, "Stone row still says it is limited to your record")
 
 # human 2026-12-18: 'Boss HP / Ki numbers' also on the Player page (always reachable; the Active boss list is empty in a mission),
 # the same item id as the Boss damage and Ki row, so both rows show and change one setting ([Practice] BossNumbers).

@@ -29,7 +29,7 @@ CALL = re.compile(r"\bPSkip_(Off|Note|NoteGroup|NoteAddr|NoteKind|UnknownBuild)\
 WRAPPERS = ["SiteOff", "LootOff", "HeadMatches", "NfPatchCall", "TmrPatchLeaf", "BtHook", "OutCallSiteKnown"]
 # (file suffix, text in the line) -> reason. Each entry is a reviewed non-site.
 NOT_A_SITE = [  # keep only live entries: the audit fails on an entry that matches nothing or has empty text
-    ("frame_meter/frame_meter_game.h", "IFRAMEPR", "result never used; log only"),
+    ("common/player_read.h", "IFRAMEPR", "result never used; log only"),
     ("training/training_nofinisher.h", "nofintrace", "debug command refused, no feature turns off"),
     ("style_meter/style_meter_game.h", "STYLE PURIFY", "consequence of the KIFLAG hook miss, which writes the line"),
     ("perf/frameoverlap.cpp", "bytes differ", "FO verify loop; its 'not installed (byte / table check failed)' exit writes the one FO line"),

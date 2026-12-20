@@ -212,6 +212,9 @@ class ShrineApp:
         self._build()
         self._enable_dnd()
         self.refresh()
+        self._away_sig: Optional[tuple] = None
+        root.bind("<FocusOut>", self._on_focus_out, add="+")
+        root.bind("<FocusIn>", self._on_focus_in, add="+")
         self._show_launch_line()
         if initial_root:
             self._run(lambda: self.select(initial_root, persist=False))
@@ -219,6 +222,45 @@ class ShrineApp:
             self._run(self._discover)
         if self.last_launch and (not report_mod.is_final(self.last_launch) or not self.last_launch.get("result_logged")):
             self._launch_poll()
+
+    # ---- game -> Forge sync (audit M14) ---------------------------------------
+    def disk_signature(self) -> tuple:
+        """mtime/size of Nioh3Engine.ini and every ini the Settings tab shows (the game writes the same files)."""
+        if self.library is None:
+            return ()
+        paths = {os.path.join(self.library.root, "Nioh3Engine.ini")}
+        if self.settings_store is not None:
+            paths.update(c.ini_path for c in self.settings_store.categories if c.ini_path)
+        sig = []
+        for p in sorted(paths, key=str.lower):
+            try:
+                st = os.stat(p)
+                sig.append((p, st.st_mtime_ns, st.st_size))
+            except OSError:
+                sig.append((p, 0, 0))
+        return tuple(sig)
+
+    def _on_focus_out(self, _event=None):
+        self._away_sig = self.disk_signature()
+
+    def _on_focus_in(self, _event=None):
+        self.refresh_if_changed_while_away()
+
+    def refresh_if_changed_while_away(self) -> bool:
+        """Re-read the open view when an ini it shows changed while Forge was in the background."""
+        if self.library is None or self._away_sig is None:
+            return False
+        now = self.disk_signature()
+        if now == self._away_sig:
+            return False
+        self._away_sig = now
+        if self.active_tab == "settings" and self.settings_store is not None:
+            self._run(lambda: (self.settings_store.reload(), self.refresh_settings()))
+        elif self.active_tab == "keybinds":
+            self._reload_keybinds_safe(reload_settings=True)
+        else:
+            self._run(self.refresh)
+        return True
 
     # ---- layout ------------------------------------------------------------
     def _build(self):
@@ -1674,6 +1716,7 @@ class ShrineApp:
         self.categories_shown = []
         self.no_match_label = None
         mods = self.library.read() if ready else []
+        self._all_mods = mods  # mod combos read the other mods' state (lib.combo_lines)
         if ready and self.auto_fix_loader and not settings_mod.is_game_running():
             try:
                 parked, kept = lib.fix_duplicate_loaders(self.library.root)
@@ -1829,6 +1872,12 @@ class ShrineApp:
             clash.pack(anchor="w")
         elif compat is not None and compat.kind == "outdated_broken" and m.enabled:
             tk.Label(cap, text=compat.short_reason, bg=bg, fg="#FF8C73", font=self.f_small, anchor="w").pack(anchor="w")
+        # Mod combos (lib.combo_lines / n3combo_calc.h): lit when the other mod is installed and on, dim when off, none when
+        # it is not installed.
+        if not m.conflict:
+            for c in lib.combo_lines(m, getattr(self, "_all_mods", [])):
+                tk.Label(cap, text="\u2726 " + c["line"], bg=bg, fg=GOLD_HOT if c["lit"] else DIM, font=self.f_small,
+                         anchor="w", justify="left", wraplength=560).pack(anchor="w")
         if self.show_details:
             kb = max(1, -(-m.size // 1024))
             tk.Label(cap, text=f"{kb:,} KB   " + ", ".join(m.files), bg=bg, fg=GOLD_DIM,

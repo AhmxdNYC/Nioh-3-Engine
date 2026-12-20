@@ -15,10 +15,10 @@ inline bool LiveDormantName(const wchar_t* name) {
 }
 
 // Core.dll: which table a Nioh3Core_GetApi(want) caller gets. 0 = none, 2 = the v2 table (version 2, v2 size: an older loader /
-// module checks version == 2), 3 = the full table. want 1 keeps getting the v2 table, as before.
+// module checks version == 2), 3 = the v3 table (version 3, v3 size), 4 = the full v4 table. want 1 keeps getting the v2 table.
 inline uint32_t CoreTableFor(uint32_t want, uint32_t have) {
     if (want == 0 || want > have) return 0;
-    return want >= 3 ? 3u : 2u;
+    return want >= 4 ? 4u : want == 3 ? 3u : 2u;
 }
 
 // Loader: is this Core table usable, and as which version. 0 = no (ABI mismatch).

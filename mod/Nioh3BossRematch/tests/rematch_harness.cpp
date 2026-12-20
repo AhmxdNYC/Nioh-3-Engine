@@ -3,7 +3,7 @@
 // xmm preserved, chaining onto another module's E9 hook, the pump call retarget with chaining). Built by run_rematch_harness.py.
 #include "../../boss_rematch/common/addon.h"
 #include "../../boss_rematch/rematch_core.h"
-#include "../../boss_rematch/native_entry_gates_gen.h"
+#include "../../common/native_entry_gates_gen.h"
 #include "../../boss_rematch/common/sites_gen.h"
 
 #include <cstdarg>

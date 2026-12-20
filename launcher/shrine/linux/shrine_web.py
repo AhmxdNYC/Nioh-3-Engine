@@ -174,6 +174,7 @@ class ForgeState:
                         "pack_id": m.pack_id,
                         "pack_name": m.pack_name,
                         "is_custom_pack": bool(m.pack_name and self.library.is_custom_pack(m.pack_name)),
+                        "combos": [{"line": c["line"], "lit": c["lit"]} for c in lib.combo_lines(m, mods)] if not m.conflict else [],
                         "disarmed": (
                             lib.read_disarmed_at_start_from_ini(self.library.companion_config_path(m))
                             if (m.enabled and not m.conflict and hasattr(self.library, "companion_config_path"))
@@ -433,6 +434,8 @@ function render(){
     const warnHtml = m.disarmed ? `<div style="color:var(--warn-fg);font-size:12px;margin-top:4px">Starts off in-game (${m.disarmed.ini_name}: enabled_at_start=0) — press ${m.disarmed.hotkey_label} in-game or click Enable at start.</div>` : '';
     const dotCls = m.conflict ? 'dot warn' : m.enabled ? 'dot on' : 'dot';
     c.innerHTML=`<div><strong><span class="${dotCls}"></span>${m.shown_name}</strong><div class="muted" style="margin-left:17px">${m.name}</div>${warnHtml}</div>`;
+    (m.combos||[]).forEach(cb=>{const d=document.createElement('div'); d.className='combo'; d.style.cssText=`margin-left:17px;font-size:12px;color:${cb.lit?'var(--combo-lit,#E8C77A)':'var(--muted)'}`;
+      d.textContent='\u2726 '+cb.line; c.firstChild.appendChild(d);});
     const b=document.createElement('button'); b.textContent=m.conflict?'Conflict':(m.enabled?'On':'Off');
     b.className = m.conflict ? '' : (m.enabled ? 'toggle-on' : 'toggle-off');
     if (!m.conflict) b.onclick=()=>api('/api/toggle', {name:m.name});
@@ -670,6 +673,8 @@ dz.ondragover=e=>{e.preventDefault();dz.classList.add('over');};
 dz.ondragleave=()=>dz.classList.remove('over');
 dz.ondrop=e=>{e.preventDefault();dz.classList.remove('over');uploadFiles(e.dataTransfer.files);};
 api('/api/state');
+// audit M14: the game writes the same inis; re-read them when the Forge tab gets focus back
+window.addEventListener('focus', ()=>{ if (STATE) api('/api/state'); });
 </script></body></html>
 """
 

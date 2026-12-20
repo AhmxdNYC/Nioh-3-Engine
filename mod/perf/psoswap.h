@@ -148,6 +148,8 @@ const char* LookStatus(char* buf, size_t n);
 // ---- Particle visibility / size on the GPU particle kernels (psoswap_ptcl.inc, notes/particle-visibility-material.md) ---
 // Armed when [ExtraPerf] ParticleVisibility or ParticleSize < 100 at boot, or ParticleLive = 1. Exported by the shader DLL as
 // Nioh3FpsShaders_PtclArmed / Nioh3FpsShaders_PtclStatus (no change to the FpsShadersApi table).
+// Nioh3FpsShaders.dll: the Core table from its Nioh3Mod_Init (ctx keys: shared/particle_ctx_keys.h). Never called by EngineFix.
+void BindCore(const void* core);
 bool PtclArmed();
 // "ON: 4 kernel PSO(s), 4 twin(s) made, 0 failed, 12345 binds, alpha sites 16, size sites 2"
 const char* PtclStatus(char* buf, size_t n);

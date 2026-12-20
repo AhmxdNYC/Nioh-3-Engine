@@ -5,7 +5,6 @@
 
 struct ShrineSnapshot {
     std::array<std::string, kConfigN> cfg;
-    colorgrade::Settings look;
     vrsmenu::Values vrs;
     int rdPct = 100;
     int pamPct = 100;
@@ -40,14 +39,7 @@ static void ShrineReadSnapshot(const std::wstring& ini, ShrineSnapshot& out) {
         const auto& d = kConfigSettings[i];
         out.cfg[(size_t)i] = ShrineIniStr(f, d.section, d.key, d.initial);
     }
-    colorgrade::Settings st;
-    st.filter = (int)GetPrivateProfileIntW(L"Look", L"Filter", 0, f);
-    st.saturation = (int)GetPrivateProfileIntW(L"Look", L"Saturation", 0, f);
-    st.contrast = (int)GetPrivateProfileIntW(L"Look", L"Contrast", 0, f);
-    st.brightness = (int)GetPrivateProfileIntW(L"Look", L"Brightness", 0, f);
-    st.warmth = (int)GetPrivateProfileIntW(L"Look", L"Warmth", 0, f);
-    st.sharpen = (int)GetPrivateProfileIntW(L"Look", L"Sharpen", 0, f);
-    out.look = colorgrade::Sanitize(st);
+    // [Look]: Nioh3ColorFilters watches its own ini (audit #7)
 
     vrsmenu::Values v;
     v.mode = (int)GetPrivateProfileIntW(L"Perf", L"VrsCeiling", 0, f);
@@ -190,21 +182,16 @@ static bool ApplyShrineLegacy(int id, const std::string& v) {
     }
 }
 
-static bool LookDiffers(const colorgrade::Settings& a, const colorgrade::Settings& b) {
-    return a.filter != b.filter || a.saturation != b.saturation || a.contrast != b.contrast ||
-           a.brightness != b.brightness || a.warmth != b.warmth || a.sharpen != b.sharpen;
-}
-
 static bool VrsDiffers(const vrsmenu::Values& a, const vrsmenu::Values& b) {
     return a.mode != b.mode || a.layouts != b.layouts || a.rate != b.rate ||
            a.skip != b.skip || a.keep != b.keep || a.wide != b.wide;
 }
 
 static void ProcessShrineReload() {
+    SaveBaseTick();  // B4: keep the in-game save baseline current while the menu is idle (save.h)
     if (InterlockedCompareExchange(&g_shrineResyncBaseline, 0, 1) == 1) {
         // After an in-game StartSave(), sync baseline from current in-memory values so we do not echo them back.
         for (int i = 0; i < kConfigN; ++i) g_shrineLast.cfg[(size_t)i] = g_configValues.values[(size_t)i].text;
-        g_shrineLast.look = g_lookCache;
         g_shrineLast.vrs = g_vrsVals;
         g_shrineLast.rdPct = extraperf::RdPct();
         g_shrineLast.pamPct = extraperf::PamPct();
@@ -222,6 +209,9 @@ static void ProcessShrineReload() {
     if (!snap.valid) return;
 
     const bool wasDirty = g_dirty;
+    // B4 (audit M1): whatever this reload moves in memory came from the file, not from the player. Take it into the save
+    // baseline so the next in-game save does not write it back (and never writes a transformed copy over Forge's value).
+    const std::vector<std::wstring> saveBefore = SaveCollectNow(false);
     int applied = 0;
     // Pass 1: if ExtraPerf Preset changed to a non-zero preset, apply it first so individual keys can still override.
     for (int i = 0; i < kConfigN; ++i) {
@@ -254,19 +244,7 @@ static void ProcessShrineReload() {
             MLOG("Shrine live: [%s] %s -> %s", d.section, d.key, v.c_str());
         }
     }
-    // Pass 3: [Look] color filter settings.
-    if (LookDiffers(snap.look, g_shrineLast.look)) {
-        g_lookCache = snap.look;
-        g_lookCacheTick = g_openedTick;
-        if (psoswap::LookArmed()) {
-            psoswap::LookApply(snap.look.filter, snap.look.saturation, snap.look.contrast,
-                               snap.look.brightness, snap.look.warmth, snap.look.sharpen);
-            ++applied;
-            MLOG("Shrine live: [Look] Filter=%d Sat=%d Con=%d Bri=%d Warm=%d Sharp=%d",
-                 snap.look.filter, snap.look.saturation, snap.look.contrast,
-                 snap.look.brightness, snap.look.warmth, snap.look.sharpen);
-        }
-    }
+    // Pass 3 ([Look] color filter) is gone: Nioh3ColorFilters re-reads its own ini when Mod Forge writes it (audit #7).
     // Pass 4: [Perf] VRS settings.
     if (VrsDiffers(snap.vrs, g_shrineLast.vrs) && gpuopt::VrsSupport() >= 0) {
         g_vrsVals = snap.vrs;
@@ -303,5 +281,6 @@ static void ProcessShrineReload() {
     }
     g_shrineLast = std::move(snap);
     g_dirty = wasDirty;
+    if (g_saveBaseValid) savediff::Absorb(g_saveBase, saveBefore, SaveCollectNow(false));
     if (applied > 0) MLOG("Shrine live reload applied %d setting(s)", applied);
 }

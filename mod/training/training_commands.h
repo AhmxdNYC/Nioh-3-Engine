@@ -25,16 +25,13 @@ static void PhaseTick(void) {
     }
     if (now - g_ms.t0 > g_ms.window) { Log("PHASE window of %lu ms over", g_ms.window); g_ms.active = 0; }
 }
-static void EwCmd(int mode, long long arg);  // extra_weapons_game.h (2026-12-04): 'ew' / 'ew 2 <bag>' probe
 static __attribute__((noinline)) void Exec(char* line) {
     char op[32] = {0}; long long a[6] = {0};
     int n = sscanf(line, "%31s %lli %lli %lli %lli %lli %lli", op, &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]);
     if (n < 1) return;
     float pos[4] = {0};
     __try {
-        if (!strcmp(op, "ew")) {  // 2026-12-04 Extra weapon slots probe: 'ew' logs what the feature reads; 'ew 2 <bag>' equips that weapon into the put-away slot
-            EwCmd(n >= 2 ? (int)a[0] : 1, a[1]);
-        } else if (!strcmp(op, "gate")) {  // spawn the return gate now (test)
+        if (!strcmp(op, "gate")) {  // (the 'ew' Extra Weapons probe is gone: that mod's own commands, never through Training)  // spawn the return gate now (test)
             Log("CMD gate -> %d", GateSpawn("command"));
         } else if (!strcmp(op, "pos")) {
             uint64_t ch = PlayerChar(); int ok = PlayerPos(pos);
@@ -148,9 +145,8 @@ static __attribute__((noinline)) void Exec(char* line) {
         } else if (!strcmp(op, "kill")) {
             char w[16] = "last"; int drop = 0; sscanf(line, "%*s %15s %d", w, &drop);
             int idx = -1;
-            uint64_t live = 0;  // #154273: 'kill ins [drop]' = the [BossInsert] boss (CreateDynamic, never in the spawn table)
-            if (!strcmp(w, "ins")) { live = BiInsertActor(); if (!live) { Log("CMD kill: no inserted boss in the actor table"); return; } }
-            else {
+            uint64_t live = 0;  // 2.0.28: 'kill ins' is gone (that boss is another mod's; Training kills only its own spawns)
+            {
             if (!strcmp(w, "last")) { for (int i = g_nsp - 1; i >= 0; --i) if (g_sp_actor[i]) { idx = i; break; } } else idx = atoi(w);
             if (idx < 0 || idx >= g_nsp || !g_sp_actor[idx]) { Log("CMD kill: no spawned actor %s", w); return; }
             live = g_sp_actor[idx]; } uint32_t flag = *(uint32_t*)(live + (TrIsDlc2() ? 0xAB94u : 0xAB84u)); uint64_t comp = *(uint64_t*)(live + 0x3B0);
@@ -160,17 +156,17 @@ static __attribute__((noinline)) void Exec(char* line) {
             Log("CMD kill #%d: 786C84 called", idx);
         } else if (!strcmp(op, "nofin")) {  // #7465: nofin <0|1> [windowMs]: KiBreakNoFinisher at run time (hooks installed on first use)
             g_cfg_nofin = (int)a[0]; if (n >= 3 && a[1] >= 200) g_cfg_nofin_ms = (int)a[1];
-            if (g_cfg_nofin && !g_gold_hooked) { HookGoldKi(); HookGoldQuad(); g_gold_hooked = 1; } if (g_cfg_nofin) NfInstallHooks();
+            if (g_cfg_nofin && !g_gold_hooked) GoldKiHooks("nofin command"); if (g_cfg_nofin) NfInstallHooks();
             Log("CMD nofin: KiBreakNoFinisher %d window %d ms", g_cfg_nofin, g_cfg_nofin_ms);
         } else if (!strcmp(op, "kibreaknow")) {  // test aid: Ki break the watched boss now (KiSetCur to the floor), as a natural Ki break
             // the Ki regenerates within frames, so the prime is HELD (NfTick, up to 10 s or until the break) until a hit's Ki damage crosses 0 (live 01:42: a single prime was gone before the hit)
             uint64_t a0 = NfFirstBoss(), st = 0;
             if (a0 && Rd64(a0 + 0x3A0, &st) && st && NfPrimeHold(a0, 10000)) NfBreakNow(st, "command, held 10 s", a0); else Log("CMD kibreaknow: no boss");
         } else if (!strcmp(op, "nofinstrips")) {  // test aid: nofinstrips <v*1000> ...: Ki-row atlas strips painted gold (default 375 438 625 688)
-            if (n >= 2) { g_nf_nstrip = 0; for (int i = 0; i < n - 1 && i < 6; ++i) g_nf_strip[g_nf_nstrip++] = (float)a[i] / 1000.0f; }
-            Log("CMD nofinstrips: %d strips %.3f %.3f %.3f %.3f", g_nf_nstrip, g_nf_strip[0], g_nf_strip[1], g_nf_strip[2], g_nf_strip[3]);
-        } else if (!strcmp(op, "nofintest")) { g_nf_test = (int)a[0]; if (g_nf_test && !g_gold_hooked) { HookGoldKi(); HookGoldQuad(); g_gold_hooked = 1; } Log("CMD nofintest %d", g_nf_test);
-        } else if (!strcmp(op, "nofinuv")) { g_nf_uv = (int)a[0]; Log("CMD nofinuv %d", g_nf_uv);
+            float v[6]; int k = 0; if (n >= 2) for (int i = 0; i < n - 1 && i < 6; ++i) v[k++] = (float)a[i] / 1000.0f;  // the strip list is the Combat tool's
+            const N3CombatApi* t = Tcb(); Log("CMD nofinstrips: %d strips (Combat tool%s)", t && t->ki_strips_set ? t->ki_strips_set(n >= 2 ? v : NULL, n >= 2 ? k : -1, -1) : 0, t ? "" : " not loaded");
+        } else if (!strcmp(op, "nofintest")) { g_nf_test = (int)a[0]; if (g_nf_test && !g_gold_hooked) GoldKiHooks("nofintest command"); Log("CMD nofintest %d", g_nf_test);
+        } else if (!strcmp(op, "nofinuv")) { const N3CombatApi* t = Tcb(); if (t && t->ki_strips_set) t->ki_strips_set(NULL, -1, (int)a[0] != 0); Log("CMD nofinuv %d%s", (int)a[0], t ? "" : " (Combat tool not loaded)");
         } else if (!strcmp(op, "nofinhide")) { g_nf_hide = (float)a[0] / 1000.0f; Log("CMD nofinhide %.3f (0 = off)", g_nf_hide);
         } else if (!strcmp(op, "nofintrace")) { NfTraceStart(n >= 2 ? (DWORD)a[0] : 4000);
         } else if (!strcmp(op, "nofinstagger")) { g_nf_stagger = (int)a[0]; Log("CMD nofinstagger %d (stub path %s)", g_nf_stagger, g_db_stub3 ? "available" : "OFF");

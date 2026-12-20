@@ -2,6 +2,8 @@
 // notes\extra-performance-settings.md.
 #define WIN32_LEAN_AND_MEAN
 #include "extraperf.h"
+#include "../n3engine/src/core_api.h"
+#include "../shared/particle_ctx_keys.h"
 
 #include <windows.h>
 
@@ -62,26 +64,26 @@ const OptDef kOpt[kNumOpts] = {
     {"XTER", 4, {"game", "70 %", "40 %", "20 %"}},
     {"XPRT", 5, {"full", "75 %", "50 %", "25 %", "fewest"}},  // "Particles": GPU groups + CPU emitters; 4 = one group per effect pool (XPRTMode 1: off)
     {"XAO", 2, {"game", "off"}},
-    {"XPOST", 3, {"game", "blur + DOF off", "+ bloom off"}},
+    {"", 1, {"game"}},  // kRetiredPost: camera effects off is CamKi's own since 2.0.28 (was XPOST)
     {"XFOGS", 3, {"game", "75 % grid", "50 % grid"}},              // #67772
     {"XSSR", 3, {"game", "half size", "half size + 50 % steps"}},  // #67772
 };
-// presets: level per option (kClouds .. kPost)
+// presets: level per option (kClouds .. kSsr; kRetiredPost always 0)
 const int kPresetLv[kNumPresets][kNumOpts] = {
-    // XCLD XFOG XGI XSHD XSHF XLOD XTER XPRT XAO XPOST XFOGS XSSR - tuned on the PC measurements (notes\extra-performance-settings.md 3):
-    // XTER (visible flatter ground, no gain), XPRT (no measurable effect) and XPOST (no gain) are left to the player.
+    // XCLD XFOG XGI XSHD XSHF XLOD XTER XPRT XAO (-) XFOGS XSSR - tuned on the PC measurements (notes\extra-performance-settings.md 3):
+    // XTER (visible flatter ground, no gain), XPRT (no measurable effect) and camera effects (no gain; CamKi's own since 2.0.28) are left to the player.
     {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},  // game
     {2, 0, 2, 1, 0, 1, 0, 0, 0, 0, 0, 0},  // Optimized with effect visuals: clouds, GI, shadow distance, LOD only; fog, particles, AO and camera effects stay
-    {3, 2, 3, 3, 2, 2, 0, 0, 1, 1, 0, 0},  // Optimized: + coarser fog grid (glow kept: fog off was a big look change for +1.3 %), AO off, 1-tap shadows, blur / DOF off
+    {3, 2, 3, 3, 2, 2, 0, 0, 1, 0, 0, 0},  // Optimized: + coarser fog grid (glow kept: fog off was a big look change for +1.3 %), AO off, 1-tap shadows, blur / DOF off
     // #66661 Risky (max speed, the picture may change): every option at its strongest level - fog off, GI x0.25, LOD x3, terrain
     // x0.2, particles x0.25, AO off, blur / DOF / bloom off. With Preset = 3 in the ini, [ExtraPerf] XHALF defaults to 2 (skipfx.cpp:
     // GI gathers, volumetric clouds and fog scatter computed every 2nd frame; needs a restart, it installs at start).
     // #67915: XFOG 2 (48x16 cells) instead of 3 (fog off): fog off zeroes the froxel scatter the sky / atmosphere is lit through,
     // which drew the sky brown (human #67829 / #67854). The sky-light step is never skipped in any preset.
-    {3, 2, 4, 3, 2, 3, 3, 3, 1, 2, 0, 0},
+    {3, 2, 4, 3, 2, 3, 3, 3, 1, 0, 0, 0},
     // #67206 Extreme (human #67200: >= +20 %): Risky + XRES 3 = the internal render size x0.7 through the engine's own
     // dynamic-resolution viewport path (Ally REN_RAT 50 -> 35 %; model ~ -4.4 ms of 28.7, notesig-wins-gx-27597.md).
-    {3, 2, 4, 3, 2, 3, 3, 3, 1, 2, 0, 0},  // #67915: XFOG 2, see Risky
+    {3, 2, 4, 3, 2, 3, 3, 3, 1, 0, 0, 0},  // #67915: XFOG 2, see Risky
     // #67772 Extreme HQ (human #67772: Extreme's gain at a near-1:1 picture): native render size, geometry / textures / UI / post
     // untouched; only the low-frequency passes run cheaper, each through the engine's own reduced-resolution path and upsample:
     // GI + reflection probe gathers x0.35 (sub-resolution gather + the engine's bilateral GI composite; PC look = noise, +3.6 %),
@@ -91,13 +93,13 @@ const int kPresetLv[kNumPresets][kNumOpts] = {
     {2, 0, 3, 0, 1, 0, 0, 0, 0, 0, 1, 1},
     // #150301 / #897 Preset 6: Handheld Performance (Ally 1080p no-FG: 55.1 stand / 49.9 walk, +28-35%): Extreme levels +
     // half-size SSR (XSSR 1) + XRES 3 (0.7x) + VRS 70 (lights/glow/characters sharp) + SkipRenewFilter.
-    {3, 2, 4, 3, 2, 3, 3, 3, 1, 2, 0, 1},
+    {3, 2, 4, 3, 2, 3, 3, 3, 1, 0, 0, 1},
     // #897 Preset 7: Handheld Balanced (Ally 1080p no-FG: 47.2 stand / 40.8 walk, +10%, sharp native-res): Optimized levels +
     // half-size SSR (XSSR 1) + VRS 70 + SkipRenewFilter, NO XRES. XSSR 1 separates it from Preset 2 in MatchPreset.
-    {3, 2, 3, 3, 2, 2, 0, 0, 1, 1, 0, 1},
+    {3, 2, 3, 3, 2, 2, 0, 0, 1, 0, 0, 1},
     // #897 Preset 8: Handheld 60 (Ally 1080p no-FG: 59.6 stand / 54.7 walk, +39-47%): Handheld Performance + XRES 4 (0.6x) +
     // RenderDistance 0.70 + VRS 70 + SkipRenewFilter. XRES 4 separates it from Preset 6 in MatchPreset.
-    {3, 2, 4, 3, 2, 3, 3, 3, 1, 2, 0, 1},
+    {3, 2, 4, 3, 2, 3, 3, 3, 1, 0, 0, 1},
 };
 // #67206 XRES level per preset (not a menu row; [ExtraPerf] XRES in the ini, a preset wins)
 const int kPresetRes[kNumPresets] = {0, 0, 0, 0, 3, 0, 3, 0, 4};
@@ -165,7 +167,7 @@ struct Field {
     uint64_t writes = 0, refills = 0;
 };
 enum FieldId { fCloudMax, fCloudMin, fFogX, fFogZ, fFogScatter, fEraseEnd, fEraseStart, fShadowTaps, fTessDist, fTessRate,
-               fAoRays, fAoSteps, fAoContrast, fMb, fDof, fBloom, fSsrSteps, fSharp, fRnNoise, fRnHighPass,
+               fAoRays, fAoSteps, fAoContrast, fSsrSteps, fSharp, fRnNoise, fRnHighPass,
                fFxColR, fFxColG, fFxColB, fFxColA, fRadialBlur, kNumFields };
 Field g_f[kNumFields] = {{0x410, "VolumetricCloudMaxRaySampleNum", false}, {0x40C, "VolumetricCloudMinRaySampleNum", false},
                          {0x13DC, "VolumetricFogResolutionX", false}, {0x13E0, "VolumetricFogResolutionZ", false},
@@ -173,8 +175,7 @@ Field g_f[kNumFields] = {{0x410, "VolumetricCloudMaxRaySampleNum", false}, {0x40
                          {0xAF8, "ShadowEraseFarStart", true}, {0xB44, "ShadowSampleNum", false},
                          {0x1970, "TerrainTessellationMaxDistance", true}, {0x1978, "TerrainTessellationDistanceAdaptRate", true},
                          {0x12F4, "SSAORayNum", false}, {0x12F8, "SSAOStepNum", false}, {0x12D8, "SSAOContrast", true},
-                         {0x188C, "LensSimulationMotionBlur2Enable", false}, {0x1700, "LensSimulationDOFFlag", false},
-                         {0x30, "BloomWeight", true}, {0x107C, "RLRRaySteps", false}, {0x1F58, "FsrSharpness", true},
+                         {0x107C, "RLRRaySteps", false}, {0x1F58, "FsrSharpness", true},
                          {0x1838, "RenewFilterNoiseStrength", true}, {0x1844, "RenewFilterHighPassStrength", true},
                          // ParticleVisibility: EffectColorScaler float4 (scene parameter registered at S+0x19AC on 3.00.01 and
                          // 3.00.02; engine default 1,1,1,1; blended per component like every other float field)
@@ -302,9 +303,9 @@ void Configure(const StartInfo& si) {
     g_wanted = GetPrivateProfileIntW(L"ExtraPerf", L"Enabled", 1, ini) == 1;
     const int preset = (int)GetPrivateProfileIntW(L"ExtraPerf", L"Preset", 0, ini);
     static const wchar_t* const kIniKey[kNumOpts] = {L"XCLD", L"XFOG", L"XGI", L"XSHD", L"XSHF", L"XLOD",
-                                                     L"XTER", L"XPRT", L"XAO", L"XPOST", L"XFOGS", L"XSSR"};  // = kOpt[].key
+                                                     L"XTER", L"XPRT", L"XAO", L"", L"XFOGS", L"XSSR"};  // = kOpt[].key ("" = retired)
     for (int o = 0; o < kNumOpts; ++o) {
-        int v = (int)GetPrivateProfileIntW(L"ExtraPerf", kIniKey[o], 0, ini);
+        int v = kIniKey[o][0] ? (int)GetPrivateProfileIntW(L"ExtraPerf", kIniKey[o], 0, ini) : 0;
         if (v < 0 || v >= kOpt[o].levels) v = 0;
         g_level[o] = v;
     }
@@ -359,10 +360,10 @@ bool RdChars() { return g_rdChars; }
 
 void SetRcoInstalled() {
     g_rco = true;
-    XLOG("EXTRA: render-config options installed (XCLD %d, XFOG %d, XSHD %d, XSHF %d, XTER %d, XAO %d, XPOST %d, XFOGS %d, XSSR %d, "
+    XLOG("EXTRA: render-config options installed (XCLD %d, XFOG %d, XSHD %d, XSHF %d, XTER %d, XAO %d, XFOGS %d, XSSR %d, "
          "XSHARP %d = %s, SkipRenewFilter %d)",
          (int)g_level[kClouds], (int)g_level[kFog], (int)g_level[kShadowDist], (int)g_level[kShadowFilter], (int)g_level[kTerrain],
-         (int)g_level[kAO], (int)g_level[kPost], (int)g_level[kFogScale], (int)g_level[kSsr], (int)g_sharp, kSharpName[g_sharp],
+         (int)g_level[kAO], (int)g_level[kFogScale], (int)g_level[kSsr], (int)g_sharp, kSharpName[g_sharp],
          (int)g_skipRenewFilter);
 }
 void SetGiInstalled(uintptr_t orig) {
@@ -441,6 +442,7 @@ void SetPvisPct(int pct) {
     pct = SnapPvis(pct);
     const LONG old = InterlockedExchange(&g_pvisPct, pct);
     if (old != pct) XLOG("EXTRA: ParticleVisibility -> %d%%%s", pct, g_rco ? "" : " - not installed");
+    PublishParticleLook();
 }
 void StepPvis(int dir) {  // +1 = more visible
     const int p = (int)g_pvisPct;
@@ -451,6 +453,20 @@ void StepPvis(int dir) {  // +1 = more visible
     }
 }
 bool PvisAvailable() { return g_rco; }
+// Audit crossmod #2: the live levels go to Core's ctx keys (shared/particle_ctx_keys.h); Nioh3FpsShaders.dll reads them. Core can
+// load after this .asi, so the stats tick calls this every second too. No Core v4 = nothing written (the DLL keeps its boot ini).
+void PublishParticleLook() {
+    static const Nioh3CoreApi* core = nullptr;
+    if (!core) {
+        HMODULE h = GetModuleHandleW(L"Core.dll");
+        auto get = h ? reinterpret_cast<Nioh3Core_GetApi_t>(GetProcAddress(h, "Nioh3Core_GetApi")) : nullptr;
+        const Nioh3CoreApi* t = get ? get(NIOH3_CORE_API_VERSION) : nullptr;
+        if (!NIOH3_CORE_HAS_V4(t) || !t->ctx_set) return;
+        core = t;
+    }
+    core->ctx_set(N3CTX_PTCL_VIS, g_rco ? (int64_t)g_pvisPct : 100);
+    core->ctx_set(N3CTX_PTCL_SIZE, (int64_t)g_psizePct);
+}
 // ParticleSize: 100 / 80 / 60 / 40 / 25 % of the GPU particle quads (no engine knob: the shader DLL patches the kernels)
 const int kPsizeLv[5] = {100, 80, 60, 40, 25};
 int PsizeLevel(int pct) { return pct >= 90 ? 0 : pct >= 70 ? 1 : pct >= 50 ? 2 : pct >= 33 ? 3 : 4; }
@@ -460,6 +476,7 @@ void SetPsizePct(int pct) {
     pct = SnapPsize(pct);
     const LONG old = InterlockedExchange(&g_psizePct, pct);
     if (old != pct) XLOG("EXTRA: ParticleSize -> %d%%", pct);
+    PublishParticleLook();
 }
 void StepPsize(int dir) {  // +1 = bigger
     const int l = PsizeLevel((int)g_psizePct);
@@ -522,6 +539,7 @@ bool Available(int o) {
         case kGi: return g_gi;
         case kGeometry: return g_lod;
         case kParticles: return g_fx || g_pamInst;
+        case kRetiredPost: return false;  // CamKi's own since 2.0.28
         default: return g_rco && o >= 0 && o < kNumOpts;
     }
 }
@@ -635,17 +653,6 @@ void ApplyS(uint8_t* S) {
         Off(S, g_f[fAoSteps]);
         Off(S, g_f[fAoContrast]);
     }
-    // XPOST
-    const int post = g_level[kPost];
-    if (post >= 1) {
-        PutConst(S, g_f[fMb], 0);
-        PutConst(S, g_f[fDof], 0);
-    } else {
-        Off(S, g_f[fMb]);
-        Off(S, g_f[fDof]);
-    }
-    if (post >= 2) PutConst(S, g_f[fBloom], 0);
-    else Off(S, g_f[fBloom]);
     // #67772 XSSR: half-size SSR trace (the flag ApplySsrQuality just wrote for this frame; it rewrites it every tick, so
     // switching off needs no restore) + level 2: ray steps x0.5 (S+0x107C, refilled and scaled by the engine every tick)
     if (const int l = g_level[kSsr]) {
@@ -708,7 +715,7 @@ void StatusLine(char* buf, unsigned n) {
     const uint64_t r = c_rcoTicks, l = c_lodTicks;
     int k = snprintf(buf, n, "stats/30s EXTRA: levels");
     for (int o = 0; o < kNumOpts && k > 0 && (unsigned)k < n; ++o)
-        k += snprintf(buf + k, n - k, " %s=%d%s", kOpt[o].key, (int)g_level[o], Available(o) ? "" : "(n/a)");
+        if (kOpt[o].key[0]) k += snprintf(buf + k, n - k, " %s=%d%s", kOpt[o].key, (int)g_level[o], Available(o) ? "" : "(n/a)");
     if (k > 0 && (unsigned)k < n) {  // #151195: scaled emitter calls since the last line (0 at 100 %)
         static uint64_t pp = 0;
         const uint64_t c = ep_pamCalls;
@@ -838,11 +845,3 @@ extern "C" void* ExtraPerfPropC(void* dst, const void* src, size_t n, uint32_t k
     return r;
 }
 
-// Read by Nioh3FpsShaders.dll (psoswap_ptcl.inc) every 250 ms: the live levels for the GPU particle kernel twins.
-// Visibility goes to the kernels only while the row is available (the effect colour scaler hook is installed: same row,
-// same condition); size works on its own.
-extern "C" __declspec(dllexport) int Nioh3EngineFix_ParticleLook(int* visPct, int* sizePct) {
-    if (visPct) *visPct = extraperf::PvisAvailable() ? extraperf::PvisPct() : 100;
-    if (sizePct) *sizePct = extraperf::PsizePct();
-    return 1;
-}

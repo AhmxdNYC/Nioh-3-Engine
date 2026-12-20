@@ -5,38 +5,11 @@
 // under the travel's own cover (one load, as Boss Matches' cross-world Fight now).
 #pragma once
 #include <stdint.h>
+#include "../shared/abi/trip_trace.h"  // trace phases, RushTracePhaseName, RushCoverStep (the Trips tool's too)
 
-// ArenaTick's control release (training_arena.h, label owner_wait). holding = the cross-world hold jumped there this tick (arena cells
-// or the game's load cover not in yet): never release then, with or without a boss. noBoss (the run's arena travel without a boss):
-// released once no duplicate native boss is pending. A boss: released 200 ms after its spawn.
-static inline int RushArenaRelease(int noBoss, int duplicate, int holding, int spawned, uint32_t sinceSpawnMs) {
-    if (holding) return 0;
-    if (noBoss) return !duplicate;
-    return spawned && sinceSpawnMs >= 200;
-}
-
-// What FightNowImpl places for a pending Boss Rush travel (g_rf.travel / g_rf.travelBoss) once the player is in the arena's world.
-enum { RUSH_ARRIVE_NONE = 0, RUSH_ARRIVE_ARENA_ONLY = 1, RUSH_ARRIVE_WITH_BOSS = 2 };
-static inline int RushTravelArrive(uint32_t travel, uint32_t travelBoss, uint32_t mission, int curWorld, int rowWorld) {
-    if (!travel || travel != mission || curWorld != rowWorld) return RUSH_ARRIVE_NONE;
-    return travelBoss ? RUSH_ARRIVE_WITH_BOSS : RUSH_ARRIVE_ARENA_ONLY;
-}
-
-// Trace phases of one Boss Rush trip / fight (RUSHTRACE lines; tests check the order of a single-load fight).
-enum { RT_IDLE = 0, RT_TRAVEL_POSTED, RT_COVER_ON, RT_WORLD_SWITCH, RT_ARRIVED, RT_HOLD, RT_PLACED, RT_SPAWNED, RT_RELEASED, RT_COVER_OFF,
-       RT_FIGHT, RT_LOST, RT_WON, RT_ENDED, RT_COUNT };
-static inline const char* RushTracePhaseName(int p) {
-    static const char* const n[RT_COUNT] = {"idle", "entry posted", "cover on", "world switch", "arrived", "hold", "placed", "boss spawned",
-                                            "control released", "cover off", "fight", "lost", "won", "ended"};
-    return p >= 0 && p < RT_COUNT ? n[p] : "?";
-}
-// The number of loading covers one rush fight showed: each cover on after an off counts once (a re-armed cover while it is on does not).
-typedef struct { int on, covers; } RushCoverCount;
-static inline void RushCoverStep(RushCoverCount* c, int on) {
-    if (on && !c->on) ++c->covers;
-    c->on = on != 0;
-}
-
+// ArenaTick's release and the travel arrival rules are the Arena Trip tool's (tools/trips/trips_calc.h TpArenaRelease / TpTravelArrive);
+// C2: their one-release names here are gone (Training never called them; their replay test moved to tools/trips/tests/trips_calc_test.c).
+// The trace phases, RushTracePhaseName and RushCoverStep: shared/abi/trip_trace.h (C2; were in tools/trips/trips_calc.h since batch C).
 // A lost rush fight, shown as the player's defeat (2.0.16-test3 23:34:24): the lethal hit was floored to 1 HP (INFHP 24.585), and in the
 // same 1 ms RushLost healed the player to full (24.589 'RecoverFull') and deleted the boss (24.589 'DESPAWN #0'), on screen: the boss
 // vanished at 39119 / 39165 HP with the player standing at full health - it looked like the boss died by itself. Now: the boss stops

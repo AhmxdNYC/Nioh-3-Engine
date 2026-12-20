@@ -7,8 +7,8 @@
 #include "../shared/bm_api.h"  // Nioh3BossRematch_BossMatch. Missing export: scoring stays, no result card (TASK #196044).
 #include "../shared/meter_onoff.h"  // human 2026-12-19: loaded = on, the Mods page is the only on/off (one-time migration)
 // human #126496 / #126502: style meter, game side. Included by training.c after frame_meter_game.h. Scoring: style_meter.h (tests/style_meter_test.c).
-// Runs from the FRAMEPROBE pump (FpTick, game thread, FpLock held): SmCapture before FmFeed, SmFeed after it. Not tied to Training / Practice:
-// [StyleMeter] StyleMeter 1 installs the pump on its own (FpTick gate) and the player entry (FpPlayerTick gate) in any mission.
+// Runs from the Frames tool's feeds (game thread, probe lock held): SmCapture (order 10) before the Frame Meter (20), SmFeed (30) after it.
+// Hits come from the Combat tool (hp / ki observe stages). Not tied to Training / Practice: works in any mission.
 // Inputs (all read only; no game memory is written):
 //   hits landed / taken  NfHpDamage (HP damage 787268 in the hit apply 329890) -> SmHpEvent: attacker of the hit (325F40) == the player = a hit landed
 //                        on any actor (normal enemies too); victim = the player's HP = damage taken (also counted when Infinite health cuts it to 0).
@@ -26,7 +26,7 @@
 #include "style_meter.h"
 #include "style_meter_fx.h"  // #127085 pop-ups + motion
 #include "style_result.h"    // boss fight result card (average rank first boss hit -> boss death)
-#include "style_tmtm.h"      // human 2026-11-26: crouch (TMTM) cancel count for the result card
+#include "../common/tmtm.h"  // human 2026-11-26: crouch (TMTM) cancel count for the result card
 #include "style_jump.h"  // human 2026-11-28: jump grace / Jump Dodge! / air bonus
 #include "style_gap.h"   // human 2026-11-29: Gap Closer!
 #include "style_juggle.h"
@@ -38,9 +38,7 @@
 #include "../shared/n3modules.h"  // N3ModA/W: module .dll first, then the layout-1 root .asi (TASK #197037)
 __asm__(".section .rdata,\"dr\"\n\t.p2align 4\n\t.globl g_sm_png\ng_sm_png:\n\t.incbin \"style/rank_atlas.png\"\n\t.globl g_sm_png_end\ng_sm_png_end:\n\t.byte 0\n\t.text\n");
 extern const unsigned char g_sm_png[], g_sm_png_end[];
-#ifndef N3_STYLEMETER_DLL
-static SmTmtmCfg g_tmc;  // crouch cancel ids (ini). The DLL writes Training's copy through SmHost.
-#endif
+static SmTmtmCfg g_tmc;  // crouch cancel ids (ini)
 static uint32_t g_cfg_flux_skill = SM_FLUX_SKILL;  // [StyleMeter] FluxSkill (human 2026-11-26)
 static uint32_t g_cfg_grapple_skill = SM_GRAPPLE_SKILL;  // [StyleMeter] GrappleSkill (human 2026-11-26, 1.8.48)
 #define SM_PAUSE_SKILLS 16  // human 2026-11-28 [StyleMeter] DrainPauseSkills: the drain stands still while one of these skill rows plays (SmSkillHold)
@@ -66,9 +64,7 @@ static int SmCgParse(const char* s, uint32_t* ids, int* ms, int max) {
 #define SM_JUMP_ACTS 16  // human 2026-11-29 [StyleMeter] JumpActs: only these actions start an airtime (style_jump.h)
 static uint32_t g_cfg_jump_acts[SM_JUMP_ACTS] = {1128, 25406, 25407, 25451, 25455, 25459, 25463, 25467, 2101, 2102, 2109}; static int g_cfg_jump_n = 11;  // 2101/2102/2109: out of combat (log 12:39); 25451/25455: in combat (13:55)
 static uint32_t g_cfg_jump_again[SM_JUMP_ACTS] = {25467, 2109}; static int g_cfg_jump_again_n = 2;  // human 2026-11-29 [StyleMeter] JumpAgainActs: second jump (new drain pause)
-#ifndef N3_STYLEMETER_DLL
-static int g_cfg_sm_padfast;  // #169692 [StyleMeter] PadPollFast (SmPadSnap). The DLL writes Training's copy.
-#endif
+static int g_cfg_sm_padfast;  // #169692 [StyleMeter] PadPollFast (SmPadSnap)
 static int g_cfg_sm_keyfast;  // #169769 [StyleMeter] KeyScanFast (SmKeysNow)
 static int g_cfg_purify_win = SM_PURIFY_WIN_MS;  // human 2026-11-28 [StyleMeter] PurifyWindowMs (Yokai Realm purify: SmPurifyStep)
 static int g_cfg_high_cm = SM_BOSS_HIGH_CM;  // human 2026-11-30 [StyleMeter] BossHighPauseCm: the nearest boss this far above the player's ground: no drain (0 = off)
@@ -146,11 +142,21 @@ static int g_sm_br_ok, g_sm_br_tried, g_sm_br_badver;
 static unsigned g_sm_br_tick;
 static int g_sm_br_phase = -1, g_sm_br_in = -1, g_sm_br_slot = -2;
 static int SmCardOn(void) { return g_cfg_sr && g_sm_br_ok; }
-// 2.0.16-test8: Boss Rematch's Boss Rush hold (Nioh3BossRematch_RushResultHold: 1 while a run or its end card is up). Missing export = 0.
+// 2.0.16-test8: Boss Rush's hold (1 while a run or its end card is up), the declared Style Meter + Boss Rush combo (manifest.ini).
+// It moved out of Boss Rematch into Nioh3BossRush.dll (the old Nioh3BossRematch_RushResultHold no longer exists, so the hold was always 0):
+// Boss Rush writes Fight Context "rush.result_hold" (Core v4), else its export Nioh3BossRush_RushResultHold. No Boss Rush = 0.
 static int SmRushHold(void) {
+    if (NIOH3_CORE_HAS_V4(g_core)) return g_core->ctx_get("rush.result_hold", 0) != 0;
     static int (*f)(void); static int tried;
-    if (!f && !tried) { tried = 1; HMODULE rm = GetModuleHandleA("Nioh3BossRematch.dll"); if (!rm) rm = N3ModA("Nioh3BossRematch"); f = rm ? (int (*)(void))GetProcAddress(rm, "Nioh3BossRematch_RushResultHold") : 0; }
+    if (!f && !tried) { tried = 1; HMODULE rs = N3ModA("Nioh3BossRush"); if (!rs) rs = GetModuleHandleA("Nioh3BossRush.dll"); f = rs ? (int (*)(void))GetProcAddress(rs, "Nioh3BossRush_RushResultHold") : 0; }
     return f ? f() != 0 : 0;
+}
+// S25: the soul-form tick comes from Soul Cores (Nioh3SoulCores_FormUseTick), with or without Boss Rematch; absent = 0. It scores the
+// Soul core points for a form Soul Cores starts: the declared Style Meter + Soul Cores combo (manifest.ini).
+static unsigned SmScTick(void) {
+    static unsigned (*f)(void); static int tried;
+    if (!f && !tried) { tried = 1; HMODULE sc = N3ModA("Nioh3SoulCores"); f = sc ? (unsigned (*)(void))GetProcAddress(sc, "Nioh3SoulCores_FormUseTick") : 0; }
+    return f ? f() : 0;
 }
 static void SmBrPull(void) {
     if (!g_sm_br_tried) {
@@ -160,25 +166,27 @@ static void SmBrPull(void) {
         g_sm_br_fn = rm ? (int (*)(N3BossMatch*))GetProcAddress(rm, "Nioh3BossRematch_BossMatch") : 0;
         if (!g_sm_br_fn) Log("STYLE METER: BossRematch is not loaded; scoring stays on, no result screen");
     }
-    if (!g_sm_br_fn) { g_sm_br_ok = 0; g_sm_br_tick = 0; return; }
+    if (!g_sm_br_fn) { g_sm_br_ok = 0; g_sm_br_tick = SmScTick(); return; }
     N3BossMatch m; m.version = 0; m.inMatch = 0; m.bossSlot = -1; m.phase = 0; m.formUseTick = 0;
     if (!g_sm_br_fn(&m) || (m.version && m.version != N3_BOSSMATCH_VERSION)) {
-        g_sm_br_ok = 0; g_sm_br_tick = 0;
+        g_sm_br_ok = 0; g_sm_br_tick = SmScTick();
         if (!g_sm_br_badver) { g_sm_br_badver = 1; Log("STYLE METER: BossRematch BossMatch version differs; scoring stays on, no result screen"); }
         return;
     }
     g_sm_br_ok = 1;
-    g_sm_br_tick = m.formUseTick;
-    if (m.phase != g_sm_br_phase || m.inMatch != g_sm_br_in || (m.bossSlot >= 0 && m.bossSlot != g_sm_br_slot)) {
-        Log("STYLE METER: BossMatch phase %d inMatch %d bossSlot %d", m.phase, m.inMatch, m.bossSlot);
+    g_sm_br_tick = SmScTick();
+    if (m.phase != g_sm_br_phase || m.inMatch != g_sm_br_in) {  // tools batch B: the boss slot is the Bosses tool's (SmBossSlotNow), not m.bossSlot
+        const int slot = SmBossSlotNow();
+        Log("STYLE METER: BossMatch phase %d inMatch %d boss slot %d (Bosses tool)", m.phase, m.inMatch, slot);
         g_sm_br_phase = m.phase; g_sm_br_in = m.inMatch;
-        if (m.bossSlot >= 0) g_sm_br_slot = m.bossSlot;
+        if (slot >= 0) g_sm_br_slot = slot;
     }
 }
 // human 2026-11-26: boss names on the result card and the best scores per boss (style_scores.h). g_sc: g_sc_lock (game thread writes when a
 // card is made, the mod menu reads / deletes through the Nioh3Training_Score* exports). The file is read on first use, rewritten on a change.
 #include "style_scores.h"
 #include "../shared/tsv_file.h"  // the scores file: read / atomic save (shared with Boss Rush records)
+#include "style_fight_log.h"  // Nioh3StyleMeter_FightLog: recent fight grades for Boss Rush's end card (shared/sm_fight_log_abi.h)
 static ScTable g_sc; static SRWLOCK g_sc_lock = SRWLOCK_INIT; static int g_sc_loaded;
 static void ScPath(char* p, int n) { snprintf(p, (size_t)n, "%s\\Nioh3Training_scores.tsv", g_dir); }
 static int ScLoadLine(const char* line, void* ctx) { (void)ctx; return ScParseLine(&g_sc, line); }
@@ -205,12 +213,16 @@ static int ScSaveLocked(void) {  // the complete file or the old one: <file>.tmp
     if (!ok) Log("STYLE SCORES: could not save %s (%lu)", p, GetLastError());
     return ok;
 }
-// The mod build (EngineFix's MOD_VERSION; '?' with an EngineFix older than 1.8.48).
+// The Style Meter's own version (its manifest.ini [Mod] Version, next to the DLL; was EngineFix's Nioh3EngineFix_Version, a link to
+// another mod). '?' when the manifest is missing.
 static const char* ScModVersion(void) {
-    static const char* (*f)(void); static int tried;
-    if (!tried) { tried = 1; HMODULE ef = N3ModA("Nioh3EngineFix"); f = ef ? (const char* (*)(void))GetProcAddress(ef, "Nioh3EngineFix_Version") : 0; }
-    const char* v = f ? f() : 0;
-    return v && v[0] ? v : "?";
+    static char v[16]; static int done;
+    if (!done) {
+        done = 1; char p[MAX_PATH]; SmIniPathOwn(p);
+        char* s = strrchr(p, '\\'); if (s) { s[1] = 0; strncat(p, "manifest.ini", sizeof p - strlen(p) - 1); }
+        GetPrivateProfileStringA("Mod", "Version", "?", v, sizeof v, p);
+    }
+    return v[0] ? v : "?";
 }
 // human 2026-12-18: the Stone of Penance in use, as a label on the card (stone_penance_game.h, read only, DLC2 layout only). Taken when the
 // fight starts (the bosses' HP / Ki were set by the Stone then); not readable at the start = read at the end. Never scored.
@@ -458,13 +470,8 @@ static inline __attribute__((always_inline)) void SmReadIniSoul(const char* ini,
     c->burstSkill = SmIni(ini, "BurstBreakSkillOnly", 0);
     c->burstCtrAct = (uint32_t)GetPrivateProfileIntA("StyleMeter", "BurstCounterAct", (int)SM_BURST_CTR_ACT, ini);  // the burst counter (0 = off)
     {
-        SmTmtmCfgDefaults(&g_tmc);  // human 2026-11-26: crouch (TMTM) cancels: ini id lists (empty = default)
+        SmTmtmCfgLoad(&g_tmc, ini);  // human 2026-11-26: crouch (TMTM) cancels: ini id lists (empty = default; common/tmtm.h, shared with Training's trainer)
         char tb[160] = {0}; uint32_t ids[SM_TMTM_IDS]; int k;
-        GetPrivateProfileStringA("StyleMeter", "TmtmThrowIds", "", tb, sizeof tb, ini); if ((k = SmTmtmParse(tb, ids)) > 0) { g_tmc.nThr = k; for (int i = 0; i < k; ++i) g_tmc.thr[i] = ids[i]; }
-        GetPrivateProfileStringA("StyleMeter", "TmtmContinueIds", "", tb, sizeof tb, ini); if ((k = SmTmtmParse(tb, ids)) > 0) { g_tmc.nCont = k; for (int i = 0; i < k; ++i) g_tmc.cont[i] = ids[i]; }
-        GetPrivateProfileStringA("StyleMeter", "CrouchIds", "", tb, sizeof tb, ini); if ((k = SmTmtmParse(tb, ids)) > 0) { g_tmc.nCrouch = k; for (int i = 0; i < k; ++i) g_tmc.crouch[i] = ids[i]; }
-        g_tmc.maxMs = SmIni(ini, "TmtmMaxMs", SM_TMTM_MAX_MS); if (g_tmc.maxMs < 17) g_tmc.maxMs = 17; if (g_tmc.maxMs > 500) g_tmc.maxMs = 500;
-        g_tmc.needAttack = GetPrivateProfileIntA("StyleMeter", "TmtmNeedAttack", 0, ini) != 0;
         GetPrivateProfileStringA("StyleMeter", "FluxSkill", "", tb, sizeof tb, ini); if (SmTmtmParse(tb, ids) > 0) g_cfg_flux_skill = ids[0];
         GetPrivateProfileStringA("StyleMeter", "GrappleSkill", "", tb, sizeof tb, ini); if (SmTmtmParse(tb, ids) > 0) g_cfg_grapple_skill = ids[0];
         GetPrivateProfileStringA("StyleMeter", "DrainPauseSkills", "\x01", tb, sizeof tb, ini);
@@ -635,7 +642,7 @@ static void SmIniPoll(void) {
     FILETIME t;
     if (!SmIniTime(&t) || CompareFileTime(&t, &g_sm_ini_t) == 0) return;
     g_sm_ini_t = t;
-    Log("STYLE METER: Nioh3Training.ini changed, re-reading [StyleMeter] (#126804)");
+    Log("STYLE METER: settings file changed, re-reading [StyleMeter] (#126804)");
     SmReadIni(g_sm_ini, 0);
 }
 // Menu (Boss Rematch Player page, #126804; human #127379 full control for player testing): 'what' indexes sm_menu_keys.
@@ -715,7 +722,7 @@ static __attribute__((noinline)) int SmBlkVictim(uint64_t hit, uint64_t me, uint
 // Blocked-hit diagnostics (log only, STYLE BLOCKDIAG; user 2026-11-25 'humans block, still no points'). Which path a guarded hit takes is
 // not known for normal (human) enemies: the 2026-11-25 log had only 4 Ki-damage-without-HP hits (a boss in its guard action). So:
 //  hit  = every hit apply call of the player's hit on a non-player (HP damage raw, Ki damage) when it has no HP damage, the victim's guard
-//         state is on, or one of the first SM_BD_BASE hits (baseline). Guard state (FMI_GUARDX, frame_meter_iframe.h: 2A36FC without its
+//         state is on, or one of the first SM_BD_BASE hits (baseline). Guard state (FMI_GUARDX, common/player_iframe_calc.h: 2A36FC without its
 //         game-mode call): status+0x2DC8 bit 11 | bit 48 | ctrl+0xEA5, plus the hit object's result bytes +0x282.. (IFRAMEDM probe fields).
 //  watch = once per tick, each live enemy in the actor table: guard state on / off, and its Ki (status+0x98+0x14) going down while the guard
 //         state is on, with whether a hit apply of the player's hit touched it this tick (no = the guard took a path that misses both hooks).
@@ -790,11 +797,11 @@ static void SmKiEvent(uint64_t K, float amt, uint64_t hit) {
         const uint64_t me = PlayerChar(); uint64_t st = 0;
         if (!me) return;
         if (Rd64(me + 0x3A0, &st) && st && st + 0x98 == K) {  // Ki damage on the player: an enemy hit the player guarded (Block Counter!, SmFeed)
-            if (g_cfg_bc && ((uint64_t (*)(uint64_t))GrFn(0x325F40))(hit) != me) InterlockedIncrement(&g_sm_plGuard);
+            if (g_cfg_bc && SmAttacker(hit) != me) InterlockedIncrement(&g_sm_plGuard);
             return;
         }
         if (g_smc.blockPct <= 0) return;
-        if (((uint64_t (*)(uint64_t))GrFn(0x325F40))(hit) != me) return;
+        if (SmAttacker(hit) != me) return;
         { uint64_t v = 0; SmBdMark(K - 0x98); if (Rd64(hit + 0x1C8, &v)) SmBdHit("ki", hit, v, 0, amt); }
         if (SmBlkVictim(hit, me, K - 0x98)) SmBlkAdd(hit, K - 0x98, SM_BLK_KI, amt);
     } __except (EXCEPTION_EXECUTE_HANDLER) { }
@@ -807,11 +814,11 @@ static void SmHpEvent(uint64_t hp, int raw, uint64_t hit) {
         if (!me) return;
         if (Rd64(me + 0x3A0, &st) && st && st + 0x38 == hp) {
             if (raw <= 0) return;
-            const uint64_t atk = ((uint64_t (*)(uint64_t))GrFn(0x325F40))(hit);
+            const uint64_t atk = SmAttacker(hit);
             if (atk != me) InterlockedIncrement(&g_sm_taken);
             return;
         }
-        const uint64_t atk = ((uint64_t (*)(uint64_t))GrFn(0x325F40))(hit);
+        const uint64_t atk = SmAttacker(hit);
         if (atk == me && g_smc.blockPct > 0) {  // blocked hits: a hit that took HP is never one; a 0 HP call on a live enemy may be
             { uint64_t v = 0; SmBdMark(hp - 0x38); if (Rd64(hit + 0x1C8, &v)) SmBdHit("hp", hit, v, raw, 0.f); }
             if (raw > 0) SmBlkAdd(hit, hp - 0x38, SM_BLK_HP, 0.f);
@@ -972,9 +979,9 @@ static __attribute__((noinline)) int SmBurstRow(uint64_t ctrl, uint32_t act, uin
     } __except (EXCEPTION_EXECUTE_HANDLER) { *fl = 0; *next = SM_ACT_NONE; return -1; }
     return (*fl & 0x2000) != 0;
 }
-// #169692 [StyleMeter] PadPollFast (default 1, #170341): one pad snapshot per SmFeed tick, empty slots re-asked every 2 s (style_padpoll.h).
+// #169692 [StyleMeter] PadPollFast (default 1, #170341): one pad snapshot per SmFeed tick, empty slots re-asked every 2 s (common/pad_poll.h).
 // Old reads: SmPadNow 1-2x + SmInputNow 1x per tick, each XInputGetState on all 4 slots. 0 = old reads.
-#include "style_padpoll.h"
+#include "../common/pad_poll.h"
 static SmXgsFn SmXgs(void) {
     static SmXgsFn xgs; static int tried;
     if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (SmXgsFn)(ControllerFeaturesOn() ? (void*)GetProcAddress(x, "XInputGetState") : 0) : 0; }
@@ -1072,75 +1079,7 @@ static void SmInputNow(uint16_t* b, uint8_t* lt, uint8_t* rt, uint32_t keys[8]) 
         if (GetAsyncKeyState(vk) & 0x8000) keys[vk >> 5] |= 1u << (vk & 31);
     }
 }
-// #127057 active weapon slot = the game's own getter behind the script native "Player::GetActiveWeaponSlot" (found by name in the native
-// table, like BR's sites kNative). That native pushes its result on the script VM stack, so it is not callable from here; its body is
-// "fn([G2], [[G1]] + idoff)" and fn is the plain 2-load getter. The wrapper and fn bytes are checked, all addresses decoded from them
-// (no fixed RVA). Resolved once on a worker thread (whole-image string scan off the game thread); any mismatch = off, logged.
-static volatile LONG g_ws_state;  // 0 not started, 1 resolving, 2 ready, 3 failed
-static uint32_t (*g_ws_fn)(uint64_t, uint32_t); static uint64_t g_ws_g1, g_ws_g2; static uint32_t g_ws_idoff;
-static int SmHexNib(char ch) { return ch >= '0' && ch <= '9' ? ch - '0' : ch >= 'A' && ch <= 'F' ? ch - 'A' + 10 : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10 : 0; }
-static int SmBytesAt(const uint8_t* p, const char* pat) {  // "48 8B ?? .." ; 1 = match
-    for (const char* q = pat; *q;) {
-        if (*q == ' ') { ++q; continue; }
-        if (q[0] != '?' && *p != (uint8_t)(SmHexNib(q[0]) << 4 | SmHexNib(q[1]))) return 0;
-        ++p; q += 2;
-    }
-    return 1;
-}
-static __attribute__((noinline)) const char* SmWsResolve(void) {
-    static const char key[] = "Player::GetActiveWeaponSlot";
-    __try {
-        const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)B; const IMAGE_NT_HEADERS64* nt = (const IMAGE_NT_HEADERS64*)(B + dos->e_lfanew);
-        const IMAGE_SECTION_HEADER* sh0 = IMAGE_FIRST_SECTION(nt); const int ns = nt->FileHeader.NumberOfSections;
-        const uint64_t lo = B, hi = B + nt->OptionalHeader.SizeOfImage;
-        uint64_t str = 0, ent = 0; int refs = 0;
-        for (int k = 0; k < ns && !str; ++k) {
-            const IMAGE_SECTION_HEADER* sh = sh0 + k;
-            if ((sh->Characteristics & IMAGE_SCN_MEM_EXECUTE) || !(sh->Characteristics & IMAGE_SCN_MEM_READ) || sh->Misc.VirtualSize < 64) continue;
-            const uint8_t* p = (const uint8_t*)(B + sh->VirtualAddress) + 1; const uint8_t* e = (const uint8_t*)(B + sh->VirtualAddress) + sh->Misc.VirtualSize - sizeof key;
-            for (; p < e; ++p) if (*p == 'P' && p[-1] == 0 && !memcmp(p, key, sizeof key)) { str = (uint64_t)p; break; }
-        }
-        if (!str) return "name string not found";
-        for (int k = 0; k < ns && !ent; ++k) {
-            const IMAGE_SECTION_HEADER* sh = sh0 + k;
-            if ((sh->Characteristics & IMAGE_SCN_MEM_EXECUTE) || !(sh->Characteristics & IMAGE_SCN_MEM_READ) || sh->Misc.VirtualSize < 64) continue;
-            const uint64_t* p = (const uint64_t*)(B + ((sh->VirtualAddress + 7) & ~7u)); const uint64_t* e = (const uint64_t*)(B + sh->VirtualAddress + sh->Misc.VirtualSize - 16);
-            // the name is referenced from more than one table (live 1.0x: a 2nd table points at another function); the native entry is
-            // the one whose function is this binding's wrapper shape
-            for (; p < e; ++p) if (*p == str && p[1] > lo && p[1] < hi) {
-                const uint8_t* w = (const uint8_t*)p[1]; ++refs;
-                if (SmBytesAt(w, "40 53 48 81 EC 70 01 00 00") && SmBytesAt(w + 0x28, "48 8B 05 ?? ?? ?? ?? 48 8B 08 8B 91 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 54 24 20 89 44 24 20")) { ent = (uint64_t)p; break; }
-            }
-        }
-        if (!ent) return refs ? "no reference has the wrapper bytes (game patch)" : "native table entry not found";
-        const uint8_t* w = (const uint8_t*)((const uint64_t*)ent)[1];
-        const uint64_t g1 = (uint64_t)(w + 0x2F) + *(const int32_t*)(w + 0x2B), g2 = (uint64_t)(w + 0x3F) + *(const int32_t*)(w + 0x3B);
-        const uint8_t* fn = w + 0x44 + *(const int32_t*)(w + 0x40);
-        if (g1 <= lo || g1 >= hi || g2 <= lo || g2 >= hi || (uint64_t)fn <= lo || (uint64_t)fn >= hi) return "decoded address outside the image";
-        if (!SmBytesAt(fn, "48 8B 01 85 D2 75 07 8B 80 ?? ?? ?? ?? C3 8B 80 ?? ?? ?? ?? C3")) return "getter bytes differ (game patch)";
-        g_ws_g1 = g1; g_ws_g2 = g2; g_ws_idoff = *(const uint32_t*)(w + 0x34); g_ws_fn = (uint32_t (*)(uint64_t, uint32_t))fn;
-        Log("STYLE METER: weapon slot getter %s -> +%llX (wrapper +%llX, G1 +%llX id +0x%X, G2 +%llX) (#127057)", key, (unsigned long long)((uint64_t)fn - B),
-            (unsigned long long)((uint64_t)w - B), (unsigned long long)(g1 - B), g_ws_idoff, (unsigned long long)(g2 - B));
-        return 0;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return "fault while resolving"; }
-}
-static DWORD WINAPI SmWsThread(LPVOID p) {
-    (void)p; const char* why = SmWsResolve();
-    if (why) { Log("STYLE METER: weapon slot getter off: %s (#127057)", why); if (strncmp(why, "fault", 5)) PSkip_Off("Training", "STYLE METER weapon slot getter", "StyleMeter"); }  /* #163749 */
-    InterlockedExchange(&g_ws_state, why ? 3 : 2); return 0;
-}
-static __attribute__((noinline)) int SmWeaponSlot(void) {  // -1 = unknown
-    if (g_ws_state == 0 && InterlockedCompareExchange(&g_ws_state, 1, 0) == 0) { HANDLE t = CreateThread(0, 0, SmWsThread, 0, 0, 0); if (t) CloseHandle(t); else InterlockedExchange(&g_ws_state, 3); }
-    if (g_ws_state != 2) return -1;
-    __try {
-        const uint64_t a = *(volatile uint64_t*)g_ws_g1; if (!a) return -1;
-        const uint64_t b = *(volatile uint64_t*)a; if (!b) return -1;
-        const uint32_t id = *(volatile uint32_t*)(b + g_ws_idoff);
-        const uint64_t r = *(volatile uint64_t*)g_ws_g2; if (!r || !*(volatile uint64_t*)r) return -1;
-        const uint32_t s = g_ws_fn(r, id);
-        return s <= 8 ? (int)s : -1;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
-}
+#include "../common/weapon_slot_read.h"  // #127057 SmWeaponSlot: the active weapon slot getter (shared with the Player Log, batch F)
 // #126843 Samurai (0) / Ninja (1) style: chr +0xA95C (the byte Boss Rematch's FbStyleNow reads). A switch counts once the new value held
 // 150 ms of game time (the byte is not the real style for a moment inside soul-core forms). Returns 1 on the tick a switch is confirmed.
 static __attribute__((noinline)) int SmStyleSwitched(uint64_t actor, double t) {
@@ -1159,9 +1098,6 @@ static inline __attribute__((always_inline, nodebug)) void SmFeedRankLog(int r0,
     static int lines;
     if (lines++ < 400) Log("STYLE METER: rank %s%s -> %s%s (hits %u dodges %u ki %u damaged %u, fight %d, act %u)", sm_rank_name[r0], a0 ? "" : " (idle)",
         sm_rank_name[r1], a1 ? "" : " (idle)", nh, nd, nk, nt, fight, act);
-}
-static inline __attribute__((always_inline)) void SmFeedPulseClear(void) {
-    for (int s = 0; s <= N3T_SLOTS; ++s) g_fp[s].pulse = g_fp[s].pulseUb = g_fp[s].pulseGrab = 0;
 }
 // FpTick, after FmFeed (FpLock held).
 static void SmFeed(double gdt) {
@@ -1196,10 +1132,9 @@ static void SmFeed(double gdt) {
     }
     int ifr = 0, ki = 0, kiPerf = 0;
     if (pl) {
-        if (g_fm_pl_stamp == g_fp_frame) { ifr = g_fm_pl_ifr; ki = g_fm_pl_ki; kiPerf = g_fm_pl_kiperf; }  // the frame meter's player row already read them this tick
-        else {
+        {  // the same player readers as the Frame Meter's player row (common/player_read.h), read here: no meter needs the other
             static FmiState fs; float a = 0, b = 0, c = 0;
-            ifr = (FmPlayerIfrBits(&fs) & FMF_NODMG) != 0;
+            ifr = (FmPlayerIfrBits(g_fp[FP_PL].a, g_fp[FP_PL].ctrl, &fs) & FMF_NODMG) != 0;
             g_fm_ki_quiet = 1; ki = FmPlayerKiLanded(g_fp[FP_PL].a, &a, &b, &c); g_fm_ki_quiet = 0;
             // #127075 same perfect check as the player row (frame_meter_game.h): RB press edge inside the perfect window, this or last sample
             static int wasRB, prevPerfWin;
@@ -1271,7 +1206,7 @@ static void SmFeed(double gdt) {
     static SmChain useCh; static int useChInit;
     if (!useChInit) { useChInit = 1; SmChainReset(&useCh); }
     const uint64_t useKey = SmChainStep(&useCh, pl ? run : 0, act, skill, skw);
-    // human 2026-11-26: crouch (TMTM) cancel: a Summoning Seal throw cut off by a crouch within a few frames (style_tmtm.h)
+    // human 2026-11-26: crouch (TMTM) cancel: a Summoning Seal throw cut off by a crouch within a few frames (common/tmtm.h)
     static SmTmtm tmtm; static int tmtmInit; if (!tmtmInit) { tmtmInit = 1; SmTmtmReset(&tmtm); }
     const int crouchCancel = SmTmtmStep(&tmtm, &g_tmc, g_sm_clock, pl ? act : 0, pl && g_fp[FP_PL].run.hits > 0);
     if (crouchCancel) { static int ccl; if (ccl++ < 2000) Log("STYLE CROUCH CANCEL: seal throw cut off by crouch act %u (%u so far)", (unsigned)act, tmtm.n); }
@@ -1423,7 +1358,7 @@ static void SmFeed(double gdt) {
     if (varReset && g_sm.varN > 0) { Log("STYLE VARIETY: new run (%s), %d distinct moves, %u milestones so far", varReset == 2 ? "boss fight start" : "death / load", g_sm.varN, g_sm.varBonuses); SmVarietyReset(&g_sm); }
     if (varReset && g_sm.defHas) SmDefReset(&g_sm);  // human 2026-11-28: defensive variety restarts with the run too
     if (varReset && (g_sm.dispLanded || g_sm.dispStreaks)) { Log("STYLE DISPLACE: new run, x3 streak count reset (%u landed, %u streaks)", g_sm.dispLanded, g_sm.dispStreaks); SmDispRunReset(&g_sm); }  // 2026-12-12: the x3 streak bonus is per run too
-    {   // human 2026-12-07: Arts Proficiency (ap_info_game.h): a boss fight start is a new run; the chain multiplier + the card's AP rows
+    {   // human 2026-12-07: Arts Proficiency (common/ap_tracker.h): a boss fight start is a new run; the chain multiplier + the card's AP rows
         if (varReset == 2) ApNewRun("boss fight start");
         static int apWas;
         const int ap = ApPctNow();
@@ -1892,6 +1827,7 @@ static void SmFeed(double gdt) {
     const int showNow = SrRushHoldStep(&srHold, rushHold, srDone > 0);
     for (int i = 0; i < srDone; ++i) {
         ScRecordResult(&srRes[i]);  // human 2026-11-26: the boss name (card title) and the best scores per boss
+        SmFightLogPush(&srRes[i]);  // Boss Rush's end card reads the run's fights (style_fight_log.h), held card or not
         char b[900]; SrFmt(b, sizeof b, &srRes[i]); Log("STYLE RESULT: %s", b);
         SrFmtPts(b, sizeof b, &srRes[i]); Log("STYLE RESULT POINTS: %s", b);  // human 2026-11-26: card page 2
         if (!showNow) { srHeld = srRes[i]; ++srHeldN; Log("STYLE RESULT: Boss Rush running: card held until the run is over (fight %d of the run)", srHeldN); continue; }
@@ -2021,14 +1957,13 @@ static void SmFeed(double gdt) {
     InterlockedExchange(&g_sm_rank, r1); InterlockedExchange(&g_sm_gauge, (LONG)(gg * 1000.f)); InterlockedExchange(&g_sm_vis, vis);
     if (r0 != r1 || a0 != a1) SmFeedRankLog(r0, a0, r1, a1, nh, nd, nk, nt, fight, act);
     if (!g_sm_enemy && !g_sm.dodge.inWin) avIn = 0;
-    // FmFeed's early return (frame meter off) leaves the hook's pulses set; they are consumed here so a stale pulse is not a window next tick
-    SmFeedPulseClear();
+    // this frame's pulses are cleared by the Frames tool after every feed ran
 }
 // ---- drawing (own thread) ----
 #include "style_meter_draw.h"
 #include "style_result_draw.h"
 static BOOL CALLBACK SmFind(HWND h, LPARAM lp) { (void)lp;
-    DWORD pid; GetWindowThreadProcessId(h, &pid); if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || h == g_ap_wnd || h == g_sm_wnd || h == g_sr_wnd || h == g_fm_wnd || h == g_fd_wnd || GetWindow(h, GW_OWNER)) return TRUE;
+    DWORD pid; GetWindowThreadProcessId(h, &pid); if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || (GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TRANSPARENT) || GetWindow(h, GW_OWNER)) return TRUE;
     RECT r; GetClientRect(h, &r); if (r.right < 400 || r.bottom < 300) return TRUE;
     g_sm_game = h; return FALSE;
 }
@@ -2043,10 +1978,10 @@ static int SmLayerOk(void) {
     if (!g_cfg_sm_ingame) return 0;
     if (!p_efLayerSet) {
         const ULONGLONG t = GetTickCount64(); if (t < nextTry) return 0; nextTry = t + 3000;
-        HMODULE ef = N3ModA("Nioh3EngineFix"); if (!ef) ef = GetModuleHandleA("Nioh3EngineFix.dll");
-        if (!ef) return 0;
-        p_efLayerHide = (void (*)(int))GetProcAddress(ef, "Nioh3EngineFix_LayerHide"); p_efLayerLive = (int (*)(void))GetProcAddress(ef, "Nioh3EngineFix_LayerLive");
-        EfLayerSetFn set = (EfLayerSetFn)GetProcAddress(ef, "Nioh3EngineFix_LayerSet");
+        const N3EfFns* ef = N3Ef();  // EngineFix overlay service (export fallback)
+        if (!ef->layer_set && !ef->layer_live) return 0;
+        p_efLayerHide = ef->layer_hide; p_efLayerLive = ef->layer_live;
+        EfLayerSetFn set = ef->layer_set;
         if (!set || !p_efLayerHide || !p_efLayerLive) { if (said != 2) { said = 2; Log("STYLE METER: Nioh3EngineFix has no layer API (older version) - own window, not recorded by OBS Game Capture"); } nextTry = t + 600000; return 0; }
         p_efLayerSet = set;
     }

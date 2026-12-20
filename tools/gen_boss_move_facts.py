@@ -1,6 +1,6 @@
-r"""Generate mod/boss_move_facts.h: per boss move, the hit count and the unblockable (GreatAttack) flag from the game's action file.
+r"""Generate mod/common/boss_move_facts.h: per boss move, the hit count and the unblockable (GreatAttack) flag from the game's action file.
 
-    py -I tools/gen_boss_move_facts.py            write mod/boss_move_facts.h
+    py -I tools/gen_boss_move_facts.py            write mod/common/boss_move_facts.h
     py -I tools/gen_boss_move_facts.py --check    exit 1 if the header is out of date (skipped when the action file is not extracted)
 
 user #22349: the Boss moves menu groups attacks as '1 hit', '2 hits' ... plus 'Unblockable', from real game data.
@@ -51,7 +51,7 @@ for _n, (_f, _ids) in EXTRA.items():
     for _c in _ids:
         BOSSES[_c] = _f
         NAMES[_c] = _n
-OUT = os.path.join(ROOT, 'mod', 'boss_move_facts.h')
+OUT = os.path.join(ROOT, 'mod', 'common', 'boss_move_facts.h')
 
 
 def data_file(rel):
@@ -222,7 +222,7 @@ def main(argv):
     if '--check' in argv:
         old = open(OUT, encoding='utf-8').read() if os.path.exists(OUT) else ''
         if old != text:
-            print('mod/boss_move_facts.h is out of date: run py -I tools/gen_boss_move_facts.py')
+            print('mod/common/boss_move_facts.h is out of date: run py -I tools/gen_boss_move_facts.py')
             return 1
         print('boss_move_facts.h up to date')
         return 0

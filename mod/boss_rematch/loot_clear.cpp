@@ -7,6 +7,8 @@
 // All four sites are found by byte pattern. Nothing here is a fixed address.
 #include "common/addon.h"
 #include "../shared/pattern_skip.h"  // #163749
+#include "../common/tool_bind.h"  // N3ToolCore: Core v4 tick + ctx
+#include "../shared/gate_ctx.h"  // training.retry
 
 #include <cstdint>
 #include <cstring>
@@ -234,7 +236,7 @@ int ClearOnce(const Fns& f, void* mgr) {
 
 }  // namespace
 
-extern "C" __declspec(dllexport) int Nioh3BossRematch_ClearDroppedLoot(void) {
+static int ClearDroppedLoot(void) {  // game thread (LootTick); no export: Training never looks Boss Rematch up
     static Fns f;
     static int ready = 0;
     if (!ready) {
@@ -252,4 +254,26 @@ extern "C" __declspec(dllexport) int Nioh3BossRematch_ClearDroppedLoot(void) {
         return -2;
     }
     return n;
+}
+
+// shared/gate_ctx.h training.retry: Training bumps it on an in-place round retry; this game-thread tick clears the last round's ground
+// loot when it changes (the Boss Rematch + Training combo). Core v4 tick_add, added once from the UI worker (Core may load after us).
+static void LootTick(void*) {
+    const Nioh3CoreApi* c = N3ToolCore();
+    if (!NIOH3_CORE_HAS_V4(c) || !c->ctx_get) return;
+    static int64_t seen = -1;
+    const int64_t v = c->ctx_get(N3CTX_TR_RETRY, 0);
+    if (seen < 0) { seen = v; return; }
+    if (v == seen) return;
+    seen = v;
+    const int n = ClearDroppedLoot();
+    addon::Log("Rematch loot: Training retry (training.retry %lld) -> cleared dropped loot %d", (long long)v, n);
+}
+void addon::LootClearEnsureTick() {
+    static int added;
+    if (added) return;
+    const Nioh3CoreApi* c = N3ToolCore();
+    if (!NIOH3_CORE_HAS_V4(c) || !c->tick_add) return;
+    added = c->tick_add(500, LootTick, nullptr, nullptr, "BossRematch") > 0 ? 1 : -1;
+    addon::Log("Rematch loot: game-thread tick %s", added > 0 ? "added (training.retry)" : "refused by Core");
 }

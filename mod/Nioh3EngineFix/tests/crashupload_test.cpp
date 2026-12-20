@@ -8,6 +8,11 @@
 #include <cstring>
 #include <string>
 #include "../../crash_guards/crashupload.h"
+// crashupload.cpp reads module versions from the report ctx keys through crashreport::ReportCtxVersion (2.0.28 layers audit);
+// crashreport.cpp is not linked here: no fresh ctx value = an empty version, as with no Core ctx publisher.
+namespace crashreport {
+bool ReportCtxVersion(const char*, bool, char* out, size_t cap) { if (out && cap) out[0] = 0; return false; }
+}
 
 static int fails = 0;
 #define CHECK(x) do { if (!(x)) { ++fails; fprintf(stderr, "FAIL: %s\n", #x); } } while (0)

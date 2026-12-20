@@ -49,7 +49,7 @@ def norm(d):
 def main():
     bad = []
     h = read("mod/shared/n3requires.h")
-    block = h[h.index("Builtin(int* n)"):h.index("*n = (int)")]
+    block = h[h.index("Builtin(int* n)"):h.index("*n = ", h.index("Builtin(int* n)"))]
     c = {}
     for k, v in re.findall(r'\{"(\w+)", "(\w+)"\}', block):
         c.setdefault(k, []).append(v)
@@ -59,8 +59,8 @@ def main():
     py = read("launcher/shrine/linux/shrine_lib.py")
     block = py[py.index("BUILTIN_REQUIRES:"):py.index("\n}", py.index("BUILTIN_REQUIRES:"))]
     lx = {k: re.findall(r'"(\w+)"', v) for k, v in re.findall(r'"(\w+)": \[([^\]]*)\]', block)}
-    if not c:
-        bad.append("n3requires.h Builtin(): no entries parsed")
+    if not re.search(r"\*n = 0;", h) and not c:
+        bad.append("n3requires.h Builtin(): no entries parsed")  # an empty list says so (*n = 0), 2.0.28
     if norm(c) != norm(w):
         bad.append(f"ModDeps.cs BuiltInRequires {w} differs from n3requires.h {c}")
     if norm(c) != norm(lx):

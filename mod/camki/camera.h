@@ -6,5 +6,4 @@
 void InstallCameraHooks(uint64_t base);  // tried once each; DllMain (Windows) or the worker (Proton, after a player exists)
 void LoadCamIni(void);                   // worker, every 2 s
 void CameraHeartbeat(uint64_t base);     // worker, every 10 s: HOOK / OFFSET / BOOM / CHAIN lines (+ the newest CAM line)
-void CamRecSample(uint64_t base);        // #123844 worker tick: one camera record a second into the 30 s ring
-int CamRecCopy(char* buf, int cap);      // #123844 the ring as text, oldest first, '\n' after each line; bytes written
+void CamRecSample(uint64_t base);        // #123844 worker tick: one camera line a second into Nioh3CamKiProbe.log

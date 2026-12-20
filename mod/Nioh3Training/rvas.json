@@ -2608,6 +2608,20 @@
    ]
   },
   {
+   "rva": "0x45BC420",
+   "kind": "global",
+   "pattern": "48 8D 0D ?? ?? ?? ?? 41 B8 A0 01 00 00 E8 ?? ??",
+   "offset": 0,
+   "anchor": "0xB8E392",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 0,
+   "what": "lea rcx, [rip + 0x432b987] (mission request queue, read by the native Fight now)",
+   "used_in": [
+    "tools/trips/trips.c"
+   ]
+  },
+  {
    "rva": "0x45BC428",
    "kind": "global",
    "pattern": "38 05 ?? ?? ?? ?? 74 02 B0 01 C3 CC CC CC 48 83",

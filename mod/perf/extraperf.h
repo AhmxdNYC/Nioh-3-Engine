@@ -28,8 +28,7 @@
 //                                       4A5B76 / 4A5B7E) x 0.75 | 0.5 | 0.25 | 0 (off)
 //   XAO    ambient occlusion off        S+0x12F4 SSAORayNum = S+0x12F8 SSAOStepNum = 0, S+0x12D8 SSAOContrast = 0 (the game's
 //                                       AMBIENT_OCCLUSION OFF values, ApplyAmbientOcclusion 39B20C)
-//   XPOST  camera effects off           1: S+0x188C LensSimulationMotionBlur2Enable = 0 (MOTION_BLUR OFF, 39B4A4) + S+0x1700
-//                                       LensSimulationDOFFlag = 0 (DEPTH_OF_FIELD OFF); 2: + S+0x30 BloomWeight = 0 (BLOOM OFF)
+//   (XPOST camera effects off: CamKi's own feature since 2.0.28, mod/camki/cam_post.cpp; slot kRetiredPost keeps the indices)
 //   XRES   render size (#67206)         RenderDimsGet 5AC428 results at its 4 callers (XRS1-4: RenderResScaleApply 5AB9CC, XeSS
 //                                       config, AO, 28A7B50) x 0.9 | 0.8 | 0.7 | 0.6: the engine's own dynamic-resolution viewport
 //                                       path renders a smaller viewport of the fixed-size targets and the upscaler fills the output.
@@ -66,7 +65,9 @@
 namespace extraperf {
 
 // #67772: kFogScale (XFOGS) and kSsr (XSSR) appended so the ini keys / menu rows of the first ten keep their order
-enum Opt { kClouds, kFog, kGi, kShadowDist, kShadowFilter, kGeometry, kTerrain, kParticles, kAO, kPost, kFogScale, kSsr, kNumOpts };
+// kRetiredPost: was XPOST (camera effects off), now CamKi's own (2.0.28). No key, no levels, never available or applied; the slot
+// stays so kFogScale / kSsr and EngineFix's kEp10 / kEp11 rows keep their numbers.
+enum Opt { kClouds, kFog, kGi, kShadowDist, kShadowFilter, kGeometry, kTerrain, kParticles, kAO, kRetiredPost, kFogScale, kSsr, kNumOpts };
 enum Preset { kPresetGame, kPresetPerformance, kPresetPotato, kPresetRisky, kPresetExtreme, kPresetExtremeHQ, kPresetHandheld, kPresetHandheldBalanced, kPresetHandheld60, kNumPresets };
 // #150301 / #897: Handheld presets (Balanced / Performance / 60) include World shading (VrsCeiling 1 + VrsWideExclude 70:
 // glitter guard + characters sharp) and SkipRenewFilter. VRS installs at start, so Preset = 6/7/8 in the ini turns it on at
@@ -137,6 +138,7 @@ int SnapPvis(int pct);               // -> 100 / 60 / 35 / 15 / 5
 int PvisPct();
 void SetPvisPct(int pct);
 void StepPvis(int dir);              // +1 more visible, -1 less, 0 = back to 100
+void PublishParticleLook();  // live levels -> Core ctx (shared/particle_ctx_keys.h) for Nioh3FpsShaders.dll
 bool PvisAvailable();                // = the RCO cave is installed
 // ParticleSize (QoL & Visuals): GPU particle quad size x 100 / 80 / 60 / 40 / 25 % (Nioh3FpsShaders.dll patches the game's
 // particle vertex-builder kernels; psoswap_ptcl.inc). Live when armed at launch (any level < 100 or ParticleLive = 1).

@@ -1,12 +1,19 @@
 @echo off
-rem Nioh3DpsMeter.dll (TASK #197455). Offline build. No install.
+rem Nioh3DpsMeter.dll (TASK #197455; tools batch B: a user of the Combat tool and Core's tick, no host). Offline build. No install.
 setlocal
 cd /d "%~dp0"
 if not exist build mkdir build
-pushd "%~dp0..\Nioh3Training"
-py -m ziglang cc -target x86_64-windows-gnu -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall -DN3_MH_DPS "%~dp0dpsmeter.c" "%~dp0..\meterhost\meterhost.c" -o "%~dp0build\Nioh3DpsMeter.dll" -lgdi32 -lmsimg32 -lole32
+rem the meter's pure logic (dpsmeter/dps_meter.h) and the loaded-is-on rule (shared/meter_onoff_calc.h)
+py -m ziglang cc -target x86_64-windows-gnu -O0 -UNDEBUG "%~dp0tests\dps_meter_test.c" -o "%~dp0build\dps_meter_test.exe"
+if errorlevel 1 (echo ERROR: dps_meter_test did not build & exit /b 1)
+"%~dp0build\dps_meter_test.exe"
+if errorlevel 1 (echo ERROR: dps_meter_test failed & exit /b 1)
+py -m ziglang cc -target x86_64-windows-gnu "%~dp0..\shared\tests\meter_onoff_test.c" -o "%~dp0build\meter_onoff_test.exe"
+if errorlevel 1 (echo ERROR: meter_onoff_test did not build & exit /b 1)
+"%~dp0build\meter_onoff_test.exe"
+if errorlevel 1 (echo ERROR: meter_onoff_test failed & exit /b 1)
+py -m ziglang cc -target x86_64-windows-gnu -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall "%~dp0dpsmeter.c" -o "%~dp0build\Nioh3DpsMeter.dll" -lgdi32 -lmsimg32 -lole32
 set RC=%ERRORLEVEL%
-popd
 if not %RC%==0 exit /b %RC%
 echo built %~dp0build\Nioh3DpsMeter.dll
 exit /b 0

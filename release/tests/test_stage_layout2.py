@@ -32,10 +32,8 @@ class StageLayout2(unittest.TestCase):
         for rel in st.SOURCES:
             p = self.root / "built" / rel
             p.parent.mkdir(parents=True, exist_ok=True)
-            if rel.endswith("Nioh3BossRematch.dll"):
-                data = b"SoulCoreForms br"
-            elif rel.endswith("Nioh3SoulCores.dll"):
-                data = b"Nioh3SoulCores_CcGetApi sc"
+            if rel.endswith("Nioh3SoulCores.dll"):
+                data = b"SoulCoreForms Nioh3SoulCores_CcGet sc"
             else:
                 data = b"built " + rel.encode()
             p.write_bytes(data)
@@ -50,12 +48,15 @@ class StageLayout2(unittest.TestCase):
         modlist = (repo / "mod/shared/n3modlist.h").read_text(encoding="utf-8")
         kmods = [(n, r.replace("\\\\", "/")) for n, r in re.findall(r'\{L"(\w+)", L"([^"]+)"\}', modlist)]
         self.assertGreaterEqual(len(kmods), 20)
-        self.assertEqual(kmods, list(im.MODULES), "install_mod.MODULES drifted from mod/shared/n3modlist.h kMods[]")
+        # hidden tools (Mods/Tools/<Name>/, manifest Tool=1) are loaded by the tool loader, not kMods[]
+        mods = [m for m in im.MODULES if not m[1].startswith("Mods/Tools/")]
+        self.assertEqual(kmods, mods, "install_mod.MODULES drifted from mod/shared/n3modlist.h kMods[]")
         for mod_name, dll_rel in kmods:
             self.assertIn(dll_rel, st.SOURCES, f"stage_layout2.SOURCES missing {mod_name} ({dll_rel})")
             self.assertIn(dll_rel, im.FILES, f"install_mod.FILES missing {mod_name} ({dll_rel})")
         # Every shipped mod/<dir>/manifest.ini in the repo must be staged and listed in install_mod.FILES.
-        repo_manifests = sorted(p.relative_to(repo).as_posix() for p in (repo / "mod").glob("*/manifest.ini"))
+        repo_manifests = sorted(p.relative_to(repo).as_posix() for p in [*(repo / "mod").glob("*/manifest.ini"),
+                                                                          *(repo / "mod").glob("tools/*/manifest.ini")])
         self.assertGreaterEqual(len(repo_manifests), 6)
         staged_manifests = {
             rel: src.relative_to(repo).as_posix()
@@ -71,6 +72,38 @@ class StageLayout2(unittest.TestCase):
         # Flat GitHub release asset names must be 100% unique across all install_mod.FILES.
         asset_names = [st.asset_name(rel) for rel in im.FILES]
         self.assertEqual(len(asset_names), len(set(asset_names)), "Duplicate flat asset_name in install_mod.FILES")
+
+    def test_bosses_tool_table_is_trainings_arena_table(self):
+        """The Bosses tool's boss table ships from the one generated arena table (tools/auto_arena.py), so it cannot drift."""
+        tool = st.SOURCES["Mods/Tools/Bosses/Nioh3Bosses.tsv"]
+        training = st.SOURCES["Mods/Training/Nioh3Training_arenas.tsv"]
+        self.assertEqual(tool.resolve(), training.resolve())
+        self.assertEqual(tool.read_bytes(), training.read_bytes())
+        self.assertIn("Mods/Tools/Bosses/Nioh3Bosses.tsv", im.FILES)
+        man = (REL.parent / "mod/tools/bosses/manifest.ini").read_text(encoding="utf-8")
+        self.assertIn("Tool=1", man)
+
+    def test_trips_tool_has_its_own_data(self):
+        """Rule 13: the Trips tool reads its own arena table / BGM list (the same sources as Training's copies), never Training's folder."""
+        for name in ("arenas", "bgm"):
+            tool = st.SOURCES[f"Mods/Tools/Trips/Nioh3Trips_{name}.tsv"]
+            training = st.SOURCES[f"Mods/Training/Nioh3Training_{name}.tsv"]
+            self.assertEqual(tool.resolve(), training.resolve())
+            self.assertIn(f"Mods/Tools/Trips/Nioh3Trips_{name}.tsv", im.FILES)
+
+    def test_tools_ship_their_own_boss_tables_and_never_read_trainings(self):
+        """Audit #26 (coordinator sign-off): a tool never reads a mod's files. The Bosses and Combat tools each ship their own boss
+        table from the one generated arena table, in the installer / updater list (install_mod.FILES), and their code opens only it."""
+        training = st.SOURCES["Mods/Training/Nioh3Training_arenas.tsv"]
+        for rel in ("Mods/Tools/Bosses/Nioh3Bosses.tsv", "Mods/Tools/Combat/Nioh3Combat_bosses.tsv"):
+            self.assertEqual(st.SOURCES[rel].resolve(), training.resolve(), rel)
+            self.assertIn(rel, im.FILES, rel)
+            self.assertFalse(im.is_player_ini(rel), rel)
+        for src in ("mod/tools/bosses/bosses_game.h", "mod/tools/combat/combat_rush.h"):
+            text = (REL.parent / src).read_text(encoding="utf-8")
+            self.assertNotIn('Nioh3Training_arenas.tsv"', text, src)
+        bat = (REL.parent / "mod/tools/bosses/build.bat").read_text(encoding="utf-8")
+        self.assertNotIn("Nioh3Training", bat)
 
     def test_stage_installs_and_manifest_validates(self):
         files = st.collect(sources=self.src)
@@ -100,12 +133,12 @@ class StageLayout2(unittest.TestCase):
         del src["Mods/EnemyAI/Nioh3EnemyAI.dll"]
         with self.assertRaisesRegex(ValueError, "missing: Mods/EnemyAI"):
             st.collect(sources=src)
-        self.src["Mods/BossRematch/Nioh3BossRematch.dll"].write_bytes(b"no forms")
-        with self.assertRaisesRegex(ValueError, "SoulCoreForms"):
+        self.src["Mods/SoulCores/Nioh3SoulCores.dll"].write_bytes(b"no forms Nioh3SoulCores_CcGet")
+        with self.assertRaisesRegex(ValueError, "Nioh3SoulCores.dll has no SoulCoreForms"):
             st.collect(sources=self.src)
-        self.src["Mods/BossRematch/Nioh3BossRematch.dll"].write_bytes(b"SoulCoreForms br")
-        self.src["Mods/SoulCores/Nioh3SoulCores.dll"].write_bytes(b"no crouch cancel")
-        with self.assertRaisesRegex(ValueError, "Nioh3SoulCores_CcGetApi"):
+        self.src["Mods/BossRematch/Nioh3BossRematch.dll"].write_bytes(b"no forms: S25 moved them to Soul Cores")
+        self.src["Mods/SoulCores/Nioh3SoulCores.dll"].write_bytes(b"SoulCoreForms, no crouch cancel")
+        with self.assertRaisesRegex(ValueError, "Nioh3SoulCores_CcGet"):
             st.collect(sources=self.src)
 
     def test_refuses_non_empty_out(self):

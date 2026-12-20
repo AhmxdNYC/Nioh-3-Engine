@@ -1,28 +1,16 @@
 {
  "allowed": {
   "boss_rematch": [
-   "auto_moves_types.h",
-   "boss_move_facts.h",
-   "boss_moves.h",
-   "boss_sequences.h",
-   "boss_vitals/boss_vitals.h",
-   "boss_vitals/boss_vitals_menu.h",
    "controller_features.h",
    "menu_navigation.h",
-   "move_catalog.h",
-   "move_motion.h",
-   "practice/practice_stats.h",
-   "practice/practice_stats_menu.h",
+   "n3engine/src/core_api.h",
    "rematch_menu_bridge.h",
    "settings/model.h",
-   "settings/store.h",
-   "soul_cores/form_core_equipment.h",
-   "style_meter/style_scores_menu.h",
-   "training/extra_weapons.h",
-   "training/fallback_rosters_gen.h"
+   "settings/store.h"
   ],
   "crash_guards": [
    "input/inputlog.h",
+   "n3engine/src/core_api.h",
    "nioh3enginefix/src/mod_roster.h",
    "nioh3enginefix/src/shellopen.h",
    "overlay/osd.h"
@@ -45,8 +33,7 @@
    "nioh3enginefix/src/hookpatch.h",
    "nioh3enginefix/src/menu_shipped_defaults.h",
    "nioh3enginefix/src/patch_defaults.h",
-   "nioh3enginefix/src/shellopen.h",
-   "nioh3enginefix/third_party/libdeflate/libdeflate.h"
+   "nioh3enginefix/src/shellopen.h"
   ],
   "nioh3enginefix": [
    "controller_features.h",
@@ -215,7 +202,7 @@
   ],
   "perf": [
    "loading/fnprobe_core.h",
-   "nioh3enginefix/src/cf_access.h",
+   "n3engine/src/core_api.h",
    "nioh3enginefix/src/cpufix_flip_keys.h",
    "nioh3enginefix/src/dxbcpatch.h",
    "nioh3enginefix/src/ktgl_tokens.h",

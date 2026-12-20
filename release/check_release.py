@@ -3,8 +3,8 @@
   py -I release\\check_release.py            quick: ini lint, src<->ini keys, profiles, version/copies
   py -I release\\check_release.py --full     + tests\\test_patterns.py and every tests\\run_*_harness.py
   py -I release\\check_release.py --strict   warnings also fail (use before a final release)
-  py -I release\\check_release.py --br PATH  only the Boss Rematch soul-core gate.
-        PATH is Nioh3BossRematch.asi, or a directory that contains it.
+  py -I release\\check_release.py --sc PATH  only the soul-core gate (layout 1 or 2; --br is the old name of this option).
+        PATH is Nioh3SoulCores.dll, or a directory that contains it (S25: the forms left Boss Rematch).
 
 Exit 0 = no ERROR (and no WARN with --strict). Prints one line per finding and a summary line.
 """
@@ -182,6 +182,15 @@ def check_version():
         err("MOD_VERSION not found in src\\dllmain.cpp")
         return None
     ver = m.group(1)
+    # 2.0.28: the EngineFix manifest's Version is what Mod Forge lists; it went stale at 1.9.33 for nine releases
+    man = MOD / "manifest.ini"
+    mv = re.search(r"(?m)^Version=(\S+)", man.read_text(encoding="utf-8", errors="replace")) if man.exists() else None
+    if not mv:
+        err("mod\\Nioh3EngineFix\\manifest.ini has no Version=")
+    elif mv.group(1) != ver:
+        err(f"mod\\Nioh3EngineFix\\manifest.ini Version={mv.group(1)} but MOD_VERSION is {ver}: bump the manifest too")
+    else:
+        ok(f"EngineFix manifest Version matches MOD_VERSION {ver}")
     asi = MOD / "bin" / "Nioh3EngineFix.asi"
     if not asi.exists():
         err("bin\\Nioh3EngineFix.asi missing (build.bat)")
@@ -206,35 +215,34 @@ def check_version():
     return ver
 
 
-def br_asi_from(spec):
-    """An ASI path, or the Boss Rematch ASI inside a package directory."""
+def sc_dll_from(spec):
+    """A DLL path, or Nioh3SoulCores.dll inside a package / staging / repo directory."""
     if spec.is_file():
         return spec
     for rel in (
-        "Nioh3BossRematch.asi",
-        "bin/Nioh3BossRematch.asi",
-        "mod/Nioh3BossRematch/bin/Nioh3BossRematch.asi",
+        "Nioh3SoulCores.dll",
+        "Mods/SoulCores/Nioh3SoulCores.dll",
+        "mod/soulcores/build/Nioh3SoulCores.dll",
     ):
         cand = spec / rel
         if cand.is_file():
             return cand
-    return spec / "Nioh3BossRematch.asi"
+    return spec / "Nioh3SoulCores.dll"
 
 
-def check_boss_rematch(spec):
-    """ERROR unless this Boss Rematch ASI contains SoulCoreForms (soul-core forms)."""
-    path = br_asi_from(spec)
+def check_soul_cores(path):
+    """ERROR unless this Nioh3SoulCores.dll contains SoulCoreForms (tools plan S25: the forms left Boss Rematch)."""
     if not path.is_file():
-        err(f"Boss Rematch ASI missing: {path}")
+        err(f"Soul Cores DLL missing: {path}")
         return
     sys.path.insert(0, str(ROOT / "tools" / "updater"))
-    from updater import boss_rematch_soul_cores
+    from updater import soul_cores_module
     try:
-        boss_rematch_soul_cores(path)
+        soul_cores_module(path)
     except ValueError as exc:
         err(f"{exc} ({path})")
         return
-    ok(f"Boss Rematch contains SoulCoreForms ({path.name}, {path.stat().st_size} bytes)")
+    ok(f"Soul Cores contains SoulCoreForms ({path.name}, {path.stat().st_size} bytes)")
 
 
 def run_tests():
@@ -258,13 +266,27 @@ def run_tests():
                     print(f"      {label} (last 6000 characters):\n{output[-6000:].rstrip()}")
 
 
+def check_catalog_copy():
+    """Audit M4: Mod Forge embeds launcher/shrine/catalog.json (Linux ships it); it must be the game's catalog byte for byte."""
+    src = ROOT / "mod" / "settings" / "catalog.json"
+    copy = ROOT / "launcher" / "shrine" / "catalog.json"
+    if not src.is_file() or not copy.is_file():
+        err(f"catalog missing: {src if not src.is_file() else copy}")
+    elif src.read_bytes() != copy.read_bytes():
+        err("launcher/shrine/catalog.json differs from mod/settings/catalog.json"
+            " (run: py -I mod\\settings\\generate_catalog.py)")
+    else:
+        ok("Mod Forge catalog = mod/settings/catalog.json")
+
+
 def main(argv):
-    if "--br" in argv:
-        i = argv.index("--br")
+    opt = "--sc" if "--sc" in argv else "--br" if "--br" in argv else None
+    if opt:
+        i = argv.index(opt)
         if i + 1 >= len(argv):
-            err("--br needs the Boss Rematch ASI or the directory that contains it")
+            err(f"{opt} needs Nioh3SoulCores.dll or the directory that contains it")
         else:
-            check_boss_rematch(pathlib.Path(argv[i + 1]))
+            check_soul_cores(sc_dll_from(pathlib.Path(argv[i + 1])))
         fail = bool(errors)
         print(f"SUMMARY {'FAIL' if fail else 'PASS'}: {len(errors)} error(s), {len(warns)} warning(s)")
         return 1 if fail else 0
@@ -276,7 +298,8 @@ def main(argv):
     check_ini_defaults()
     check_patch_notes()
     check_version()
-    check_boss_rematch(ROOT / "mod" / "Nioh3BossRematch" / "bin" / "Nioh3BossRematch.asi")
+    check_catalog_copy()
+    check_soul_cores(ROOT / "mod" / "soulcores" / "build" / "Nioh3SoulCores.dll")  # S25: layout 1 and 2 alike
     if "--full" in argv:
         run_tests()
     strict = "--strict" in argv

@@ -82,6 +82,11 @@ def build_linux_mod_forge_tarball() -> bytes:
     src_root = ROOT / "launcher" / "shrine"
     if not (src_root / "linux" / "shrine_tk.py").is_file():
         return b""
+    # Audit M4: the Linux Forge's catalog.json must be the game's catalog (mod/settings/generate_catalog.py writes it).
+    game_catalog = ROOT / "mod" / "settings" / "catalog.json"
+    if game_catalog.is_file() and game_catalog.read_bytes() != (src_root / "catalog.json").read_bytes():
+        raise SystemExit("launcher/shrine/catalog.json differs from mod/settings/catalog.json; "
+                         "run: py -I mod/settings/generate_catalog.py")
     files_to_pack = [
         ("rules.json", "Nioh3-Mod-Forge-Linux/rules.json"),
         ("catalog.json", "Nioh3-Mod-Forge-Linux/catalog.json"),
@@ -92,6 +97,9 @@ def build_linux_mod_forge_tarball() -> bytes:
         ("linux/shrine_settings.py", "Nioh3-Mod-Forge-Linux/linux/shrine_settings.py"),
         ("linux/shrine_keybinds.py", "Nioh3-Mod-Forge-Linux/linux/shrine_keybinds.py"),
         ("linux/shrine_launch.py", "Nioh3-Mod-Forge-Linux/linux/shrine_launch.py"),
+        ("linux/shrine_report.py", "Nioh3-Mod-Forge-Linux/linux/shrine_report.py"),
+        ("linux/report_index.py", "Nioh3-Mod-Forge-Linux/linux/report_index.py"),
+        ("linux/area_rules.py", "Nioh3-Mod-Forge-Linux/linux/area_rules.py"),
         ("linux/shrine_tk.py", "Nioh3-Mod-Forge-Linux/linux/shrine_tk.py"),
         ("linux/shrine_web.py", "Nioh3-Mod-Forge-Linux/linux/shrine_web.py"),
         ("linux/shrine.sh", "Nioh3-Mod-Forge-Linux/linux/shrine.sh"),
@@ -123,11 +131,11 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def refuse_stale_boss_rematch(data):
-    """Same soul-core gate as tools/updater/updater.py publish_gate."""
+def refuse_stale_soul_cores(data):
+    """Same soul-core gate as tools/updater/updater.py publish_gate: Nioh3SoulCores.dll must carry the forms (S25)."""
     sys.path.insert(0, str(ROOT / "tools" / "updater"))
-    from updater import boss_rematch_soul_cores
-    boss_rematch_soul_cores(data)
+    from updater import soul_cores_module
+    soul_cores_module(data)
 
 
 def build(asi_dir, loader_zip, out):
@@ -137,9 +145,10 @@ def build(asi_dir, loader_zip, out):
         if not p.is_file():
             raise SystemExit(f"REFUSE package: missing {name}")
         files[name] = p.read_bytes()
-    try:
-        refuse_stale_boss_rematch(files["Nioh3BossRematch.asi"])
-    except ValueError as exc:
+    try:  # S25: the soul-core forms are Nioh3SoulCores.dll's (beside the ASIs, else the repo build), not Boss Rematch's
+        sc = asi_dir / "Nioh3SoulCores.dll"
+        refuse_stale_soul_cores(sc if sc.is_file() else ROOT / "mod" / "soulcores" / "build" / "Nioh3SoulCores.dll")
+    except (ValueError, OSError) as exc:
         raise SystemExit("REFUSE package: " + str(exc)) from exc
     updater = asi_dir / "Nioh3Updater.exe"
     if updater.is_file():
@@ -205,15 +214,17 @@ def check(path):
                 if name in names and sha(z.read(name)) != digest:
                     bad.append(name)
         stale = None
-        br_name = "Mods/BossRematch/Nioh3BossRematch.dll" if is_layout2 else "Nioh3BossRematch.asi"
-        if br_name in names:
+        # S25: the soul-core forms are in Nioh3SoulCores.dll (layout 2 Mods/SoulCores/; a layout-1 zip carries ASIs only, and its
+        # Nioh3BossRematch.asi no longer has them, so it is not checked for the marker)
+        sc_name = "Mods/SoulCores/Nioh3SoulCores.dll" if is_layout2 else "Nioh3SoulCores.dll"
+        if sc_name in names:
             try:
-                refuse_stale_boss_rematch(z.read(br_name))
+                refuse_stale_soul_cores(z.read(sc_name))
             except ValueError as exc:
                 stale = str(exc)
         if is_layout2 and not stale and "Mods/SoulCores/Nioh3SoulCores.dll" in names:
-            if b"Nioh3SoulCores_CcGetApi" not in z.read("Mods/SoulCores/Nioh3SoulCores.dll"):
-                stale = "Mods/SoulCores/Nioh3SoulCores.dll missing Nioh3SoulCores_CcGetApi"
+            if b"Nioh3SoulCores_CcGet" not in z.read("Mods/SoulCores/Nioh3SoulCores.dll"):
+                stale = "Mods/SoulCores/Nioh3SoulCores.dll missing Nioh3SoulCores_CcGet"
     if missing or bad:
         print(f"FAIL {path}: missing {missing} checksum-mismatch {bad}")
         return 1

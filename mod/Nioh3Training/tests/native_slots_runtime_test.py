@@ -39,6 +39,11 @@ static int KbCollect(uint64_t*a,int n,uint32_t*h){if(!visible)return 0;*a=visibl
 static void Despawn(int i){despawns++;g_sp_actor[i]=0;}
 static int Despawn2(int i,int d){Despawn(i);return 1;}
 '''
+# NativeSlotActorChr (2026-12-19, chr = [actor+0] >> 4, SEH-guarded) lives in common/boss_hud_read.h with the other read-only HUD readers
+hud=(root/'../common/boss_hud_read.h').read_text(encoding='utf-8')
+a=hud.index('static uint32_t NativeSlotActorChr(uint64_t actor) {');e=hud.index('{',a)+1;d=1
+while d: d+=(hud[e]=='{')-(hud[e]=='}');e+=1
+preamble+=hud[a:e]+'\n'
 code=preamble+'\n#include "'+(root/'../boss_vitals/boss_vitals.h').as_posix()+'"\nstatic BvCfg g_bv[3];static void BvInit(void){}\n'
 # Avoid selecting the early prototype.
 a=s.index('static int SlotAlive(int s) {');code+=body(s[a:s.index('{',a)].strip())+'\n'

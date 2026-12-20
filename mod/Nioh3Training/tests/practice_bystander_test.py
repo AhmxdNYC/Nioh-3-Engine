@@ -40,7 +40,9 @@ int main(void) {
 '''
 # Build a real fake: actors are byte buffers; the AI calls go through B + Grva(rva) -> map rva to functions.
 pre = pre.replace('static float act[5][8];', 'static unsigned char act[5][0x200];')
-prod2 = prod.replace('((void (*)(uint64_t))(B + Grva(0x2BF7E8)))', 'Del').replace('((void (*)(uint64_t, float, float))(B + Grva(0x2BC5DC)))', 'FadeTo').replace('((void (*)(uint64_t))(B + Grva(0x66982C)))', 'AiOn').replace('((void (*)(uint64_t))(B + Grva(0x668D74)))', 'AiOff')
+# b779a3eef: game calls go through GrFn(rva) (any-build safety); the delete is common/boss_spawn.h ActorDelete
+prod2 = prod.replace('ActorDelete(a)', 'Del(a)').replace('((void (*)(uint64_t, float, float))GrFn(0x2BC5DC))', 'FadeTo').replace('((void (*)(uint64_t))GrFn(0x66982C))', 'AiOn').replace('((void (*)(uint64_t))GrFn(0x668D74))', 'AiOff')
+assert 'GrFn' not in prod2 and 'Del(a)' in prod2
 assert 'AiOn' in prod2 and 'AiOff' in prod2 and 'FadeTo' in prod2
 main = r'''
 static void SetPos(int i, float x, float z) { float p[4] = {x, 0, z, 0}; memcpy(act[i] + 0x110, p, sizeof p); }

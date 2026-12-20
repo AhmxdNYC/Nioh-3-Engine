@@ -584,15 +584,32 @@ namespace Shrine {
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
                 throw new IOException("Choose the game folder first.");
 
-            string efLog = ReadFileBounded(Path.Combine(root, "Nioh3EngineFix.log"), 75000);
+            // EngineFix writes beside its module: Performance\EngineFix\ (layout 2) or the game root (layout 1)
+            string efDir = Path.Combine(root, "Performance", "EngineFix");
+            Func<string, string> efFile = n => {
+                string l2 = Path.Combine(efDir, n);
+                return File.Exists(l2) && !AtomicIo.IsLink(l2) ? l2 : Path.Combine(root, n);
+            };
+            string efPath = efFile("Nioh3EngineFix.log");
+            string efLog = ReadFileBounded(efPath, 75000);
             string efVer = UpdateChecker.ForgeAppVersion;
             var vm = Regex.Match(efLog, @"Nioh3EngineFix\s+(\d+\.\d+\.\d+)");
             if (vm.Success) efVer = vm.Groups[1].Value;
 
-            string hbLog = ReadFileBounded(Path.Combine(root, "Nioh3EngineFix-heartbeat.txt"), 25000);
-            string brLog = ReadFileBounded(Path.Combine(root, "Nioh3BossRematch.log"), 12000);
-            string trLog = ReadFileBounded(Path.Combine(root, "Nioh3Training.log"), 12000);
-            string crashLatest = ReadFileBounded(Path.Combine(root, "Nioh3EngineFix-crash-latest.txt"), 18000);
+            string hbLog = ReadFileBounded(efFile("Nioh3EngineFix-heartbeat.txt"), 25000);
+            string crashLatest = ReadFileBounded(efFile("Nioh3EngineFix-crash-latest.txt"), 18000);
+            // every other mod log (2.0.28: each side mod has its own Nioh3<Mod>.log, in the root or Mods\<mod>\), newest first
+            var modLogs = new List<Tuple<string, string>>();
+            int modLogChars = 0;
+            foreach (string f in LaunchTracker.AllLogFiles(root, false)
+                         .Where(f => !f.Equals(efPath, StringComparison.OrdinalIgnoreCase) && !f.EndsWith(".skipped.txt", StringComparison.OrdinalIgnoreCase)
+                                     && !Path.GetFileName(f).StartsWith("shrine-", StringComparison.OrdinalIgnoreCase))
+                         .OrderByDescending(f => { try { return File.GetLastWriteTimeUtc(f); } catch { return DateTime.MinValue; } })) {
+                if (modLogChars > 90000) { modLogs.Add(Tuple.Create(LaunchTracker.RelTo(root, f), "(left out: the report text is full; it is in the logs bundle)")); continue; }
+                string t = ReadFileBounded(f, Path.GetFileName(f).Equals("Nioh3Engine.log", StringComparison.OrdinalIgnoreCase) ? 20000 : 12000);
+                modLogChars += t.Length;
+                modLogs.Add(Tuple.Create(LaunchTracker.RelTo(root, f), t));
+            }
 
             string l2Ini = Path.Combine(root, "Performance", "EngineFix", "Nioh3EngineFix.ini");
             string iniPath = (File.Exists(l2Ini) && !AtomicIo.IsLink(l2Ini)) ? l2Ini : Path.Combine(root, "Nioh3EngineFix.ini");
@@ -646,15 +663,14 @@ namespace Shrine {
             sb.AppendLine("-- Nioh3EngineFix-heartbeat.txt --");
             sb.AppendLine(hbLog);
             sb.AppendLine();
-            sb.AppendLine("-- Nioh3EngineFix.log --");
+            sb.AppendLine("-- " + LaunchTracker.RelTo(root, efPath) + " --");
             sb.AppendLine(efLog);
             sb.AppendLine();
-            sb.AppendLine("-- Nioh3BossRematch.log --");
-            sb.AppendLine(brLog);
-            sb.AppendLine();
-            sb.AppendLine("-- Nioh3Training.log --");
-            sb.AppendLine(trLog);
-            sb.AppendLine();
+            foreach (var ml in modLogs) {
+                sb.AppendLine("-- " + ml.Item1 + " --");
+                sb.AppendLine(ml.Item2);
+                sb.AppendLine();
+            }
             sb.AppendLine("-- Nioh3EngineFix-crash-latest.txt --");
             sb.AppendLine(crashLatest);
             sb.AppendLine();
@@ -704,7 +720,7 @@ namespace Shrine {
         public static bool SubmitEmergencyFreezeReport(string jsonBody, out string serverReply) {
             serverReply = "";
             try {
-                ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2
+                ForgeNet.EnsureTls();
                 var req = (HttpWebRequest)WebRequest.Create("https://nioh3-mod-feedback.vercel.app/api/report");
                 req.Method = "POST";
                 req.ContentType = "application/json; charset=utf-8";
@@ -725,10 +741,10 @@ namespace Shrine {
                             serverReply = sr.ReadToEnd();
                     }
                 } catch { }
-                if (string.IsNullOrEmpty(serverReply)) serverReply = wex.Message;
+                if (string.IsNullOrEmpty(serverReply)) serverReply = wex.Response != null ? wex.Message : "couldn't reach the report site: " + ForgeNet.Describe(wex).Reason;
                 return false;
             } catch (Exception ex) {
-                serverReply = ex.Message;
+                serverReply = "couldn't reach the report site: " + ForgeNet.Describe(ex).Reason;
                 return false;
             }
         }

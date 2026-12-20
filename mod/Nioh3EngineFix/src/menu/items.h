@@ -17,9 +17,9 @@ enum Id { kVrr, kHitStop, kW3, kW3Mode, kR1, kL1, kF1, kWk, kLat,
 int TopTabCount();  // menu/actions.h: all top tabs, hidden ones too (Mod Menu page rows)
 #include "../settings_catalog.h"
 #include "../menu_shipped_defaults.h"
-#include "../../../practice/practice_stats.h"
+// (2.0.28 layers audit: no Training PracticeStat rows here any more, so no practice/practice_stats.h)
 #include "../menu_pages.h"
-#include "../../../shared/meter_onoff_abi.h"  // human 2026-12-19: Mods page live on/off of a loaded meter (Nioh3*Meter_SetOn)
+#include "sections.h"  // page sections other mods own, drawn in place (audit #1)
 menu_nav::Trail<> g_pages;
 ULONGLONG g_rep[4] = {};  // repeats never carry into a different page
 static_assert(kXPCM - kXW6 + 1 == kNumExp, "experimental items must match menu::ExpId");
@@ -125,8 +125,8 @@ const ItemDef kItems[] = {
      "Every effect is thinned evenly and keeps at least one particle: sparks, hits, Ki pulse and enemy tells never vanish. Applies now."},
     {"Ambient occlusion off", "(XAO)", "Same values as the game's AMBIENT_OCCLUSION OFF, here so presets and A/B can switch it.",
      "Flatter contact shadows for extra GPU headroom. Applies now."},
-    {"Camera effects off", "(XPOST)", "1 = motion blur + depth of field off, 2 = also bloom off (the game's own OFF values).",
-     "Removes blur and light glow for a cleaner image and lower GPU load. Applies now."},
+    // kEp9 (extraperf::kRetiredPost): reserved. Camera effects off is CamKi's own row on its Camera Customization page (2.0.28).
+    {"(retired)", "", "", ""},
     {"Volumetric fog grid scale", "(XFOGS)", "The fog light grid at 75 % / 50 % of the game's cells per axis (not used while XFOG is set).",
      "Slightly softer fog shafts and glow. Applies now. Included in Extreme HQ."},
     {"Reflections at half size", "(XSSR)", "Screen-space reflections traced at half size (the game's SSR STANDARD path); 2 also halves the ray steps.",
@@ -180,7 +180,7 @@ const OrderEnt kOrder[] = {
     {kFgState, "Frame generation"}, {kFg, nullptr}, {kUpscaler, nullptr},
     {kAutoCont, "Gameplay"}, {kPvis, nullptr}, {kPsize, nullptr},
     {kVrs, "Extra performance (changes the look)"}, {kEpPre, nullptr}, {kEp0, nullptr}, {kEp1, nullptr}, {kEp2, nullptr}, {kEp3, nullptr},
-    {kEp4, nullptr}, {kEp5, nullptr}, {kEp6, nullptr}, {kEp7, nullptr}, {kEp8, nullptr}, {kEp9, nullptr}, {kEp10, nullptr},
+    {kEp4, nullptr}, {kEp5, nullptr}, {kEp6, nullptr}, {kEp7, nullptr}, {kEp8, nullptr}, {kEp9, nullptr}, {kEp10, nullptr},  /* kEp9: retired XPOST, never visible */
     {kEp11, nullptr}, {kRd, nullptr}, {kPam, nullptr}, {kSharp, nullptr},
     {kVrr, "Performance fixes (safe)"}, {kHitStop, nullptr}, {kW3, nullptr}, {kW3Mode, nullptr}, {kR1, nullptr}, {kL1, nullptr}, {kF1, nullptr}, {kWk, nullptr},
     {kLat, nullptr}, {kFrameWarp, nullptr}, {kFreeze, nullptr}, {kGpu, nullptr},
@@ -254,245 +254,9 @@ bool OverlayRow(int id) {
            id == kHint || id == kPerfNote || id == kAutoCont || id == kFgState || id == kUpscaler || id == kXTS || id == kXWS;
 }
 
-// PS_FRAME_METER is index 7 in Nioh3Training. Its only menu row is Display Overlays > Frame meter settings.
-constexpr int kFrameMeterWhat = 7;
-constexpr int kKiWindowWhat = 21;  // PS_KI_WINDOW in Nioh3Training (#34558)
-constexpr int kBossKiDrainWhat = 3;   // PS_BOSS_KI_DRAIN (#177741)
-constexpr int kHoldKiBreakWhat = 11;  // PS_HOLD_KI_BREAK (#177741)
-char g_bossKiNote[240] = "";
-char g_holdKiNote[240] = "";
-int (*g_pstGet)(int) = nullptr;
-int (*g_pstSet)(int, int, int) = nullptr;
-char g_frameMeterNote[200] = "Boss frame meter. Needs the Frame Meter mod.";
-char g_kiWindowNote[220] = "Whole Ki window in dark blue on the player frame meter. The perfect Ki Pulse part (teal) always shows. Needs the Frame Meter mod.";
-void ResolveFrameMeter() {
-    if (g_pstGet && g_pstSet) return;
-    static ULONGLONG tried = 0;
-    if (tried && Now() - tried < 5000) return;
-    tried = Now();
-    const HMODULE m = CoreModule(L"Nioh3Training");
-    if (!m) return;
-    if (!g_pstGet) g_pstGet = reinterpret_cast<int (*)(int)>(GetProcAddress(m, "Nioh3Training_PracticeStatGet"));
-    if (!g_pstSet) g_pstSet = reinterpret_cast<int (*)(int, int, int)>(GetProcAddress(m, "Nioh3Training_PracticeStatSet"));
-}
-// human 2026-12-19: the frame meter rows work without Training: Nioh3FrameMeter.dll answers them (it forwards to Training when Training
-// is loaded, else its standalone meter host owns the [Practice] frame meter keys). Falls back to Training's exports (older FrameMeter).
-int (*g_fmGet)(int) = nullptr;
-int (*g_fmSet)(int, int, int) = nullptr;
-void ResolveFrameMeterDll() {
-    if (g_fmGet && g_fmSet) return;
-    const HMODULE m = CoreModule(L"Nioh3FrameMeter");
-    if (!m) return;
-    g_fmGet = reinterpret_cast<int (*)(int)>(GetProcAddress(m, "Nioh3FrameMeter_SettingGet"));
-    g_fmSet = reinterpret_cast<int (*)(int, int, int)>(GetProcAddress(m, "Nioh3FrameMeter_SettingSet"));
-    if (!g_fmGet || !g_fmSet) g_fmGet = nullptr, g_fmSet = nullptr;
-}
-int (*FmPsGetFn())(int) { ResolveFrameMeterDll(); return g_fmGet ? g_fmGet : g_pstGet; }
-int (*FmPsSetFn())(int, int, int) { ResolveFrameMeterDll(); return g_fmSet ? g_fmSet : g_pstSet; }
-int FrameMeterGet() {
-    ResolveFrameMeter();
-    return FmPsGetFn() ? FmPsGetFn()(kFrameMeterWhat) : -1;
-}
-void ChangeFrameMeter() {
-    ResolveFrameMeter();
-    if (!FmPsSetFn()) {
-        snprintf(g_frameMeterNote, sizeof(g_frameMeterNote), "Needs the Frame Meter mod (Mods page).");
-        return;
-    }
-    const int v = FmPsSetFn()(kFrameMeterWhat, -1, 1);  // -1 flips; Training saves its own ini
-    if (v < 0) snprintf(g_frameMeterNote, sizeof(g_frameMeterNote), "Needs the Frame Meter mod (Mods page).");
-    else snprintf(g_frameMeterNote, sizeof(g_frameMeterNote), v ? "Frame meter ON. Saved." : "Frame meter OFF. Saved.");
-}
-int KiWindowGet() {
-    ResolveFrameMeter();
-    return FmPsGetFn() ? FmPsGetFn()(kKiWindowWhat) : -1;
-}
-void ChangeKiWindow() {
-    ResolveFrameMeter();
-    if (!FmPsSetFn()) {
-        snprintf(g_kiWindowNote, sizeof(g_kiWindowNote), "Needs the Frame Meter mod (Mods page).");
-        return;
-    }
-    const int v = FmPsSetFn()(kKiWindowWhat, -1, 1);
-    if (v < 0) snprintf(g_kiWindowNote, sizeof(g_kiWindowNote), "Needs the Frame Meter mod (Mods page).");
-    else snprintf(g_kiWindowNote, sizeof(g_kiWindowNote), v ? "Ki window ON. Dark blue on the player frame meter. Saved."
-                                                             : "Ki window OFF. The dark blue is hidden. Saved.");
-}
-// #38437: the rest of Training's frame-meter switches as rows of the "Frame meter settings" page (same PracticeStat flip as the
-// Frame meter / Ki window rows; Training saves its own ini). kPsToggleN in menu_pages.h must match this table.
-struct PsToggle { int what; const char* label; const char* note; };
-const PsToggle kPsToggles[kPsToggleN] = {
-    {10, "Player frame meter", "Second bar under the boss meter for your own attacks."},
-    {22, "I-frame lane", "Own I-FR row under the PLAYER row showing only the i-frame cells in gold."},
-    {23, "Player row", "Draw the PLAYER row. Off keeps the I-FR row."},
-    {17, "Negative Ki meter", "Thin bar under a Training boss's Ki bar while its Ki is below 0. Off by default."},
-    {18, "Colour key (legend)", "Show the KEY legend under the meter."},
-    {19, "Readout line", "The top readout with the frame counts."},
-    {20, "Ki lane", "Ki pulse / Ki debt lane on the meter."},
-    {24, "Key: Startup", "Legend entry for startup frames."},
-    {25, "Key: Active", "Legend entry for active frames."},
-    {26, "Key: Recovery", "Legend entry for recovery frames."},
-    {27, "Key: Unblockable", "Legend entry for unblockable moves."},
-    {28, "Key: Grab", "Legend entry for grabs."},
-    {29, "Key: Other", "Legend entries No hit / Pending / Empty."},
-    {30, "Key: Timing", "Legend entries Action start / Total frames / Stun."},
-    {31, "Key: Ki", "Legend entries Ki Pulse / Ki debt / Perfect."},
-    {32, "Key: I-frames", "The four I-FR legend entries."},
-};
-char g_psNote[200] = "";
-int PsGet(int what) {
-    ResolveFrameMeter();
-    return FmPsGetFn() ? FmPsGetFn()(what) : -1;
-}
-constexpr int kFrameMeterStyleWhat = 33; // append-only Training PracticeStat ABI
-constexpr int kFrameMeterSizeWhat = 34;
-void ChangeFrameMeterSize(int dir) {
-    const int cur=PsGet(kFrameMeterSizeWhat);
-    if(cur<0 || !FmPsSetFn()){snprintf(g_psNote,sizeof g_psNote,"Needs a newer Frame Meter mod.");return;}
-    const int next=dir?std::clamp(cur+(dir>0?1:-1),0,2):(cur+1)%3;
-    const int v=FmPsSetFn()(kFrameMeterSizeWhat,next,1);
-    snprintf(g_psNote,sizeof g_psNote,v<0?"Could not change ring size.":"Ring size saved.");
-}
-// human #156704: whole-meter size and position (Training PracticeStat 38..40, same steps as Training's PstStep)
-constexpr int kFrameMeterScaleWhat = 38, kFrameMeterXWhat = 39, kFrameMeterYWhat = 40;
-int FrameMeterPlaceWhat(int id) { return id == kFrameMeterScaleRow ? kFrameMeterScaleWhat : id == kFrameMeterXRow ? kFrameMeterXWhat : id == kFrameMeterYRow ? kFrameMeterYWhat : -1; }
-void ChangeFrameMeterPlace(int id, int dir) {
-    const int what = FrameMeterPlaceWhat(id), cur = PsGet(what);
-    if (what < 0 || !FmPsSetFn() || PsGet(kFrameMeterScaleWhat) <= 0) {  // an older Training answers -1 for ids past its PS_N; scale is never <= 0
-        snprintf(g_psNote, sizeof g_psNote, "Needs a newer Frame Meter mod.");
-        return;
-    }
-    const int v = FmPsSetFn()(what, PstStep(what, cur, dir), 1);
-    snprintf(g_psNote, sizeof g_psNote, v < -1 ? "Could not change the frame meter." : "Saved.");
-}
-void FrameMeterPlaceText(int id, int v, char* out, size_t n) {
-    if (id == kFrameMeterScaleRow) { if (v <= 0) snprintf(out, n, "needs newer Frame Meter"); else snprintf(out, n, "< %d%% >", v); return; }
-    if (v < -1 || (v == -1 && PsGet(kFrameMeterScaleWhat) <= 0)) { snprintf(out, n, "needs newer Frame Meter"); return; }
-    if (v < 0) snprintf(out, n, "< Auto >"); else snprintf(out, n, "< %d%% >", v);
-}
-void ChangeFrameMeterStyle(int dir) {
-    const int cur = PsGet(kFrameMeterStyleWhat);
-    if (cur < 0 || !FmPsSetFn()) {
-        snprintf(g_psNote, sizeof(g_psNote), "Needs a newer Frame Meter mod.");
-        return;
-    }
-    const int next = dir > 0 ? 1 : dir < 0 ? 0 : !cur;
-    const int v = FmPsSetFn()(kFrameMeterStyleWhat, next, 1);
-    snprintf(g_psNote, sizeof(g_psNote), v < 0 ? "Could not change frame meter style." :
-        v ? "Ring style. Saved." : "Row style. Saved.");
-}
-// Global Display sky settings: owned by the standalone Mods/Weather/Nioh3Weather.dll (#38871, #204526: Training has no sky copy).
-constexpr int kTimeOfDayWhat = 12, kWeatherWhat = 13;
-char g_skyNote[200] = "";
-// Nioh3Weather exports, resolved on first use (tests point these at a fake module).
-int (*g_wxGet)(int) = nullptr;
-int (*g_wxSet)(int, int, int) = nullptr;
-void ResolveWeather() {
-    if (g_wxGet && g_wxSet) return;
-    const HMODULE wm = CoreModule(L"Nioh3Weather");
-    if (!wm) return;
-    g_wxGet = reinterpret_cast<int (*)(int)>(GetProcAddress(wm, "Nioh3Weather_Get"));
-    g_wxSet = reinterpret_cast<int (*)(int, int, int)>(GetProcAddress(wm, "Nioh3Weather_Set"));
-}
-// -1 = no Weather module (Training no longer applies a sky), -2 = Weather is loaded but could not hook this game version
-// (nothing applied, nothing saved).
-int SkyGet(int what) {
-    ResolveWeather();
-    return g_wxGet ? g_wxGet(what) : -1;
-}
-int SkySet(int what, int value, int persist) {
-    ResolveWeather();
-    return g_wxSet ? g_wxSet(what, value, persist) : -1;
-}
-void SkyValueText(int id, int value, char* text, size_t cap) {
-    if (value == -2) { snprintf(text, cap, "off: game version"); return; }
-    if (value < 0) { snprintf(text, cap, "needs Weather"); return; }
-    if (!value) { snprintf(text, cap, "Stock"); return; }
-    if (id == kTimeOfDayRow) {
-        const int minutes = (std::min(value, 48) - 1) * 30;
-        const int hour = minutes / 60;
-        snprintf(text, cap, "%d:%02d %s", hour % 12 ? hour % 12 : 12, minutes % 60, hour < 12 ? "am" : "pm");
-    } else {
-        static const char* const names[] = {"Stock", "Clear", "Overcast", "Rain", "Storm", "Snow"};
-        snprintf(text, cap, "%s", names[std::min(value, 5)]);
-    }
-}
-void ChangeSky(int id, int dir) {
-    const int what = id == kTimeOfDayRow ? kTimeOfDayWhat : kWeatherWhat;
-    const int cur = SkyGet(what);
-    if (cur == -2) { snprintf(g_skyNote, sizeof(g_skyNote), "Weather & Time of Day could not hook this game version; the sky is not changed. See the Report."); return; }
-    if (cur < 0) { snprintf(g_skyNote, sizeof(g_skyNote), "Needs the Weather & Time of Day module (Mods/Weather)."); return; }
-    // Left/right select; A/Enter restores the area's own authored sky.
-    const int next = dir ? std::clamp(cur + (dir > 0 ? 1 : -1), 0, id == kTimeOfDayRow ? 48 : 5) : 0;
-    if (next == cur) return;
-    const int value = SkySet(what, next, 1);
-    if (value < 0) { snprintf(g_skyNote, sizeof(g_skyNote), "Could not change this sky setting."); return; }
-    char text[32]; SkyValueText(id, value, text, sizeof(text));
-    snprintf(g_skyNote, sizeof(g_skyNote), "%s: %s. Saved.", id == kTimeOfDayRow ? "Time of day" : "Weather", text);
-}
-// human #128100: 'Player log' row = [Record] PlayerLog + PlayerClock together. TASK #197465: own mod Nioh3PlayerLog.dll (Nioh3PlayerLog_Get / _Set).
-char g_plogNote[200] = "";
-int PlayerLogGet() {
-    const HMODULE m = CoreModule(L"Nioh3PlayerLog");
-    const auto f = m ? reinterpret_cast<int (*)()>(GetProcAddress(m, "Nioh3PlayerLog_Get")) : nullptr;
-    return f ? f() : -1;
-}
-void ChangeBossKiDrain(int dir) {  // #177741: same steps as Training's Boss Ki drain (PstStep). A leaves the rate.
-    ResolveFrameMeter();
-    const int cur = g_pstGet ? g_pstGet(kBossKiDrainWhat) : -1;
-    if (cur < 0 || !g_pstSet) { snprintf(g_bossKiNote, sizeof(g_bossKiNote), "Needs Nioh3Training."); return; }
-    const int next = PstStep(kBossKiDrainWhat, cur, dir);
-    if (next == cur) return;
-    const int v = g_pstSet(kBossKiDrainWhat, next, 1);
-    if (v < 0) snprintf(g_bossKiNote, sizeof(g_bossKiNote), "Could not change Boss Ki drain.");
-    else if (!v) snprintf(g_bossKiNote, sizeof(g_bossKiNote), "Boss Ki drain OFF. Saved. A Boss Match does not use it.");
-    else snprintf(g_bossKiNote, sizeof(g_bossKiNote), "Boss Ki drain %d Ki / s. Saved. A Boss Match does not use it.", v);
-}
-void ChangeHoldKiBreak(int dir) {  // #177741: A flips, Right = ON, Left = OFF. Training PracticeStat 11.
-    ResolveFrameMeter();
-    if (!g_pstSet) { snprintf(g_holdKiNote, sizeof(g_holdKiNote), "Needs Nioh3Training."); return; }
-    const int v = g_pstSet(kHoldKiBreakWhat, dir > 0 ? 1 : dir < 0 ? 0 : -1, 1);
-    if (v < 0) snprintf(g_holdKiNote, sizeof(g_holdKiNote), "Needs Nioh3Training.");
-    else snprintf(g_holdKiNote, sizeof(g_holdKiNote), v
-        ? "Hold Ki break ON. A broken boss stays broken until this is off. Saved. A Boss Match does not use it."
-        : "Hold Ki break OFF. A broken boss recovers again. Saved. A Boss Match does not use it.");
-}
-void ChangePlayerLog(int dir) {  // A flips, Right = ON, Left = OFF
-    const HMODULE m = CoreModule(L"Nioh3PlayerLog");
-    const auto f = m ? reinterpret_cast<int (*)(int)>(GetProcAddress(m, "Nioh3PlayerLog_Set")) : nullptr;
-    const int v = f ? f(dir > 0 ? 1 : dir < 0 ? 0 : -1) : -1;
-    if (v < 0) snprintf(g_plogNote, sizeof(g_plogNote), "Needs the Player Log mod (Mods tab).");
-    else snprintf(g_plogNote, sizeof(g_plogNote), v ? "Player log ON: writing Nioh3PlayerLog.txt in the game folder now. Saved." : "Player log OFF. Saved.");
-    if (g_log) g_log("MENU: Player log -> %d (#128100)", v);
-}
-void ChangePs(int index) {
-    ResolveFrameMeter();
-    const PsToggle& t = kPsToggles[index];
-    const int v = FmPsSetFn() ? FmPsSetFn()(t.what, -1, 1) : -1;
-    if (v < 0) snprintf(g_psNote, sizeof(g_psNote), "Needs the Frame Meter mod (Mods page).");
-    else snprintf(g_psNote, sizeof(g_psNote), "%s %s. Saved.", t.label, v ? "ON" : "OFF");
-}
-// 'All frame rows' / 'All key indicators' masters (were Practice hub rows, human #38180): same Training settings
-// as the Practice masters were. State 1 = all ON, 0 = all OFF, 2 = mixed, -1 = Training missing or too old.
-constexpr int kPsRowSet[] = {10, 23, 22};  // player meter, Player row, I-frame lane. Not 7 (boss meter = the frame meter's on/off, Mods page only, human 2026-12-19)
-constexpr int kPsKeySet[] = {18, 24, 25, 26, 27, 28, 29, 30, 31, 32};  // legend + every KEY entry group
-int PsMasterState(bool keys) {
-    const int* set = keys ? kPsKeySet : kPsRowSet;
-    const int n = keys ? (int)(sizeof(kPsKeySet) / sizeof(*kPsKeySet)) : (int)(sizeof(kPsRowSet) / sizeof(*kPsRowSet));
-    int on = 0, off = 0;
-    for (int i = 0; i < n; ++i) { const int v = PsGet(set[i]); if (v < 0) return -1; (v ? on : off)++; }
-    return !off ? 1 : !on ? 0 : 2;
-}
-void ChangePsMaster(bool keys, int dir) {
-    const int st = PsMasterState(keys);
-    if (st < 0 || !FmPsSetFn()) { snprintf(g_psNote, sizeof(g_psNote), "Needs a newer Frame Meter mod."); return; }
-    const int want = dir > 0 ? 1 : dir < 0 ? 0 : st == 1 ? 0 : 1;
-    const int* set = keys ? kPsKeySet : kPsRowSet;
-    const int n = keys ? (int)(sizeof(kPsKeySet) / sizeof(*kPsKeySet)) : (int)(sizeof(kPsRowSet) / sizeof(*kPsRowSet));
-    for (int i = 0; i < n; ++i) FmPsSetFn()(set[i], want, 1);
-    snprintf(g_psNote, sizeof(g_psNote), keys ? "All key indicators %s (the KEY under the meter and every entry). Saved."
-                                              : "All frame rows %s (player, i-frames). Saved.", want ? "ON" : "OFF");
-}
+// 2.0.28 (layers audit): EngineFix's menu has no rows of another mod and calls no mod's exports. Boss Ki drain / Hold Ki break are
+// Training's own Boss page rows (page.Training), time of day / weather the Weather mod's manifest tab. Player Log is a hidden always-on
+// tool (no row, no tab; feat/tool-pages-f-helpers e2eba672b). Their old row ids stay reserved in menu_pages.h.
 
 // #38437 / human #43461: snapshot, then open the report folder and the website.
 char g_reportNote[300] = "A: save a snapshot, open its folder, and open the report website.";
@@ -553,6 +317,21 @@ inline int Move(const std::wstring& dir, bool off) {
 #include "modtabs.h"  // TASK #197309: needs reversemods::GameDir
 #include "hotkeys.h"  // Active Hotkeys tab across built-in and installed mods
 #include "outfits.h"  // Outfits tab (outfit mods Mod Forge turned on)
+static_assert(kModTabHostMax == kModTabMax, "menu_rematch_host.h: one provider host per manifest tab");
+// "page.<Mod>" of manifest tab tab (menu_rematch_host.h hosts it as kSlots + tab), or nullptr
+const char* ModTabSvcName(int tab) {
+    static char names[kModTabMax][64];
+    if (tab < 0 || tab >= modtabs::TabCount() || tab >= kModTabMax) return nullptr;
+    if (!N3PagesSvcName(modtabs::g_tabs[tab].m.name.c_str(), names[tab], sizeof names[tab])) return nullptr;
+    return names[tab];
+}
+// The manifest tab's own page (its mod's Page Provider), when published and the mod is on: Style Meter > Best scores, Extra
+// Weapons > Weapon slots. EngineFix only draws it; the rows come from the mod's DLL.
+const N3PageProvider* ModTabProvider(int tab) {
+    if (tab < 0 || tab >= modtabs::TabCount() || tab >= kModTabMax) return nullptr;
+    if (CoreFlag(modtabs::g_tabs[tab].m.name.c_str()) == 0) return nullptr;
+    return ProviderTable(pageroute::kSlots + tab);
+}
 static_assert(kOutfitRowMax == outfits::kMaxOutfits, "one menu row per outfit");
 static_assert(kOutfitSecMax == outfits::kSections, "one header row per Outfits section");
 // Outfits tab row id <-> layout entry (outfits::BuildLayout)
@@ -673,29 +452,20 @@ std::vector<patchnotes::Line> PatchLines() {
     return v;
 }
 // human 2026-12-19 "the mods page is the source of the mods being on": Style / DPS / Frame Meter have no other on/off. Their Mods page row
-// writes [Mods] (next start, the key Mod Forge writes) and, when the DLL is loaded this session, applies at once through its SetOn export
-// (shared/meter_onoff_abi.h). Not loaded = "not loaded": turn it on in Mod Forge (or here) and restart.
+// writes [Mods] (next start, the key Mod Forge writes) and, when the DLL is loaded this session, Core applies it at once through the
+// meter's own Nioh3Mod_SetEnabled (CoreModsChanged; 2.0.28 layers audit: no Nioh3*Meter_SetOn lookup). Not loaded = "not loaded":
+// turn it on in Mod Forge (or here) and restart.
 const wchar_t* MeterModuleOf(const std::string& modsKey) {
     const std::string k = n3m::Lower(modsKey);
     return k == "stylemeter" ? L"Nioh3StyleMeter" : k == "dpsmeter" ? L"Nioh3DpsMeter" : k == "framemeter" ? L"Nioh3FrameMeter" : nullptr;
 }
-const char* MeterSetOnExport(const std::string& modsKey) {
-    const std::string k = n3m::Lower(modsKey);
-    return k == "stylemeter" ? "Nioh3StyleMeter_SetOn" : k == "dpsmeter" ? "Nioh3DpsMeter_SetOn" : k == "framemeter" ? "Nioh3FrameMeter_SetOn" : nullptr;
-}
 bool MeterModsRow(int i) { return i >= 0 && i < (int)modtabs::g_names.size() && MeterModuleOf(modtabs::g_names[i]) != nullptr; }
 bool MeterLoaded(int i) { return MeterModsRow(i) && CoreModule(MeterModuleOf(modtabs::g_names[i])) != nullptr; }
-// want: 1 / 0 / -1 flip / -2 query. -1 = not loaded or no export (an older meter DLL: it applies at the next start).
-int MeterSetOn(int i, int want) {
-    if (!MeterLoaded(i)) return -1;
-    const HMODULE m = CoreModule(MeterModuleOf(modtabs::g_names[i]));
-    const auto f = m ? reinterpret_cast<N3MeterSetOnFn>(GetProcAddress(m, MeterSetOnExport(modtabs::g_names[i]))) : nullptr;
-    return f ? f(want) : -1;
-}
-// Mods page A / Left / Right on row i: [Mods] as for every mod, then the live switch of a loaded meter.
+// Mods page A / Left / Right on row i: [Mods] as for every mod; a v3 Core flips the live flag and calls the module's
+// Nioh3Mod_SetEnabled at once (the meters' live switch).
 void ModsRowToggle(int i, int dir) {
     modtabs::ToggleOn(i, dir);
-    CoreModsChanged();  // v3 Core: flips the live flag now (a module exporting Nioh3Mod_SetEnabled applies it at once)
+    const bool live = CoreModsChanged();
     if (!MeterModsRow(i) || i >= (int)modtabs::g_on.size()) return;
     const int want = modtabs::g_on[i] ? 1 : 0;
     if (!MeterLoaded(i)) {
@@ -703,38 +473,47 @@ void ModsRowToggle(int i, int dir) {
                  modtabs::Disp(i), want ? "It loads" : "It stays off", modtabs::g_names[i].c_str(), want);
         return;
     }
-    const int v = MeterSetOn(i, want);
+    const int v = live ? want : -1;  // no v3 Core: [Mods] only, applies at the next start
     if (v < 0) snprintf(modtabs::g_note, sizeof modtabs::g_note, "%s %s at the next start ([Mods] %s=%d). Restart the game to apply.",
                         modtabs::Disp(i), want ? "is on" : "stays off", modtabs::g_names[i].c_str(), want);
     else snprintf(modtabs::g_note, sizeof modtabs::g_note, "%s %s now. Saved ([Mods] %s=%d, same as Mod Forge).",
                   modtabs::Disp(i), v ? "on" : "off", modtabs::g_names[i].c_str(), want);
     MLOG("mod tabs: %s live %d -> %d", modtabs::g_names[i].c_str(), want, v);
 }
-bool HostedModLoaded(int id) {
-    if (!g_rematchSession.load()) return false;
-    if (id == kStyleRow) return CoreModule(L"Nioh3StyleMeter") != nullptr;
-    if (id == kSoulCoresRow) return CoreModule(L"Nioh3SoulCores") != nullptr;
-    if (id == kWeaponsRow) return CoreModule(L"Nioh3ExtraWeapons") != nullptr;
-    return false;
+// Boss Rematch hosts only its own pages (Boss Matches). 2.0.28 (user): Style Meter and Extra Weapons are never hosted; each mod's
+// settings are in its own manifest tab, listed exactly once whatever Training or Boss Rematch do (menu_tabbar_test).
+// Page Provider slots (page_route_calc.h): tab row id <-> slot. A slot's tab shows when its owner's provider is published and the
+// owner is on; only Boss Matches may also come from Boss Rematch's bridge. One entry per mod either way.
+int HostedSlot(int id) {
+    return id == kRematchRow ? pageroute::kSlotRematch : id == kPracticeRow ? pageroute::kSlotTraining : id == kPlayerRow ? pageroute::kSlotPlayer
+         : id == kSoulCoresRow ? pageroute::kSlotSoulCores : id == kBossRushRow ? pageroute::kSlotBossRush
+         : id == kFrameMeterTabRow ? pageroute::kSlotFrameMeter : id == kCamKiTabRow ? pageroute::kSlotCamKi
+         : id == kColorFiltersTabRow ? pageroute::kSlotColorFilters : -1;
 }
-bool ModTabSupersededByHosted(int tabIdx) {
-    if (tabIdx < 0 || tabIdx >= modtabs::TabCount()) return false;
-    const std::string l = n3m::Lower(modtabs::g_tabs[tabIdx].m.name);
-    if (l == "stylemeter" && HostedModLoaded(kStyleRow)) return true;
-    if (l == "extraweapons" && HostedModLoaded(kWeaponsRow)) return true;
+int HostedRowOfSlot(int slot) {
+    static const int kRows[pageroute::kSlots] = {kRematchRow, kPracticeRow, kPlayerRow, kSoulCoresRow, kBossRushRow, kFrameMeterTabRow, kCamKiTabRow, kColorFiltersTabRow};
+    return slot >= 0 && slot < pageroute::kSlots ? kRows[slot] : -1;
+}
+bool HostedModLoaded(int id) {
+    const int slot = HostedSlot(id);
+    if (slot >= 0) return SlotRoute(slot) != pageroute::kNone;
     return false;
 }
 int PageRowsBody(int* out, bool selectable) {
     int n = 0;
-    auto add = [&](int id) { out[n++] = id; };
+    // page sections (menu/sections.h): a row another mod owns now shows as that mod's row in the same spot, or not at all
+    secs::RefreshAll();
+    auto add = [&](int id) {
+        id = secs::MapId(id, selectable);
+        if (id >= 0) out[n++] = id;
+    };
     if (g_pages.page == pPatchNotes) {
         for (int i = 0; i < patchnotes::kReleaseN; ++i) add(kPatchRelFirst + i);
         add(kBackRow);
         return n;
     }
     if (g_pages.page == pModsList) {  // Unified Mods hub: live Mod Settings sub-menus first, then grouped Pack/SubPack toggles
-        for (int i = 0; i < modtabs::TabCount() && i < kModTabMax; ++i)
-            if (!ModTabSupersededByHosted(i)) add(kModTabFirst + i);
+        for (int i = 0; i < modtabs::TabCount() && i < kModTabMax; ++i) add(kModTabFirst + i);
         for (int i = 0; i < (int)modtabs::g_names.size() && i < kModsOnMax; ++i) add(kModsOnFirst + i);
         add(kBackRow);
         return n;
@@ -745,6 +524,7 @@ int PageRowsBody(int* out, bool selectable) {
                 if (selectable && modtabs::IsAutoHeader(g_modTab, i)) continue;
                 add(kModItemFirst + i);
             }
+        if (ModTabProvider(g_modTab)) add(kModPageRow);  // the mod's own page (Page Provider): Best scores, Weapon slots
         add(kBackRow);
         return n;
     }
@@ -859,26 +639,23 @@ int PageRowsBody(int* out, bool selectable) {
             if (pg == pSGame)
                 for (int i = 0; i < kConfigN; ++i)
                     if (IsGameFixKey(kConfigSettings[i].section, kConfigSettings[i].key)) add(kSettingRow + i);
-            if (pg == pSGame) {  // #177741: same Game page as the Boss Ki fix and full 120 toggles
-                add(kBossKiDrainRow);
-                add(kHoldKiBreakRow);
-                add(kPlayerLogRow);  // human #128100
-            }
+            // page sections (menu/sections.h): rows the performance DLLs own, in their fixed place; none while a DLL is off
+            if (pg == pSCpu) { secs::AddRows(secs::kSlotStreaming, add, selectable); secs::AddRows(secs::kSlotDiagnostics, add, selectable); }
+            if (pg == pSGpu) secs::AddRows(secs::kSlotFpsShaders, add, selectable);
+            if (pg == pSGame) secs::AddRows(secs::kSlotFramePacing, add, selectable);
+            // Boss Ki drain / Hold Ki break: Training's own Boss page; Player Log: a hidden always-on tool, no row (2.0.28)
             add(kBackRow);
             return n;
         }
         if (pg == pDisplay) {
-            for (int p : {pOvController, pOvFrameMeter, pOvInput, pOvFps}) add(kPageRow + p);
-            if (!CoreModule(L"Nioh3Weather")) { add(kTimeOfDayRow); add(kWeatherRow); }  // Standalone Weather & Sky owns its own tab when loaded
-            add(kPageRow + pOvLook);  // Color filter submenu (preset + saturation/contrast/brightness/warmth/sharpening)
+            add(kPageRow + pOvController);
+            if (HostedModLoaded(kFrameMeterTabRow)) add(kFrameMeterTabRow);  // Frame Meter: Nioh3FrameMeter's own page, same place
+            for (int p : {pOvInput, pOvFps}) add(kPageRow + p);
+            // time of day / weather: the Weather mod's own tab (Weather & Sky), never rows here (2.0.28)
+            if (HostedModLoaded(kColorFiltersTabRow)) add(kColorFiltersTabRow);  // Color Filter: Nioh3ColorFilters' own page, same place
             if (HideHudSettingRow() >= 0) add(kPageRow + pOvHud);  // one 'Game HUD >' row; the master + per-part rows live on that page
             for (int i = 0; i < kConfigN; ++i) if (!strcmp(kConfigSettings[i].key, "HideOverlaysInGameMenus")) add(kSettingRow + i);  // human #156704
             if (Visible(kAutoCont)) add(kAutoCont);
-            add(kBackRow);
-            return n;
-        }
-        if (pg == pOvLook) {  // Color filter submenu: preset + 5 tuning sliders
-            for (int i = 0; i < kLookRowN; ++i) add(kLookRowFirst + i);
             add(kBackRow);
             return n;
         }
@@ -898,38 +675,14 @@ int PageRowsBody(int* out, bool selectable) {
             add(kBackRow);
             return n;
         }
-        if (pg == pOvFrameMeter) {  // human 2026-12-19: no 'Frame meter' on/off row: the Mods page ([Mods] FrameMeter) is the only switch
-            add(kFrameMeterStyleRow);
-            add(kFrameMeterSizeRow);
-            add(kFrameMeterScaleRow);
-            add(kFrameMeterXRow);
-            add(kFrameMeterYRow);
-            add(kPsAllRowsRow);
-            add(kKiWindowRow);
-            for (int i = 0; i < kPsToggleN; ++i) {
-                if (i == 7) add(kPsAllKeysRow);  // before 'Key: Startup' (kPsToggles[7])
-                add(kPsRowFirst + i);
-            }
-            add(kBackRow);
-            return n;
-        }
+        // pRetiredFrameMeter: the Frame Meter draws its own page now (kFrameMeterTabRow, "page.FrameMeter"); no rows here
         if (pg == pOvController || pg == pOvInput) {
             for (int i = 0; i < kConfigN; ++i)
                 if (pg == pOvInput ? IsInputDisplayKey(kConfigSettings[i].key) : IsControllerOnlyKey(kConfigSettings[i].key)) add(kSettingRow + i);
             add(kBackRow);
             return n;
         }
-        if (pg == pCamera) {  // the camera options the mod already has: motion blur / depth of field / bloom (XPOST)
-            for (int i : {kCamRight, kCamUp, kCamDistance, kCamLens}) add(kCamRowFirst + i);
-            add(kLockOnCamRow);  // #178504 lock-on strength. Not a Training switch.
-            add(kCamYawRow);     // #178512 rotate. 0 = today's camera.
-            add(kCamPitchRow);   // #178512 tilt. 0 = today's camera.
-            add(kCamMarginRow);  // TASK #194554 floor/wall margin of the moved camera. 15 = default.
-            add(kCamRowFirst + kCamReset);
-            if (Visible(kEp9)) add(kEp9);
-            add(kBackRow);
-            return n;
-        }
+        // pRetiredCamera: CamKi draws its own Camera Customization page now (kCamKiTabRow, "page.CamKi", audit #6); no rows here
         // Root order matches Mod Forge's pack/sub-pack split (one mod = one tab, zero duplicates):
         // 1. Nioh 3 Engine Fix (Optimizations, Display Overlays)
         // 2. QoL & Visuals (Camera Customization, Weather & Sky, ...)
@@ -939,29 +692,27 @@ int PageRowsBody(int* out, bool selectable) {
         // 6. Tools & Menu (Mods, Save files, Mod Menu, Update + Page, Patch notes, Reverse Mods, Close)
         auto addTabsInRank = [&](int rank) {
             for (int i = 0; i < modtabs::TabCount() && i < kModTabMax; ++i)
-                if (modtabs::TabGroupRank(i) == rank && !ModTabSupersededByHosted(i)) add(kModTabFirst + i);
+                if (modtabs::TabGroupRank(i) == rank) add(kModTabFirst + i);
         };
         add(kPageRow + pSettings);
         add(kPageRow + pDisplay);
         addTabsInRank(0);
-        add(kPageRow + pCamera);
+        if (HostedModLoaded(kCamKiTabRow)) add(kCamKiTabRow);  // Camera Customization: CamKi's own page, same place (audit #6)
         addTabsInRank(1);
-        if (HostedModLoaded(kStyleRow)) add(kStyleRow);
         addTabsInRank(2);
-        if (g_rematchSession.load()) { add(kRematchRow); add(kPracticeRow); add(kPlayerRow); }
-        if (HostedModLoaded(kSoulCoresRow)) add(kSoulCoresRow);
-        if (HostedModLoaded(kWeaponsRow)) add(kWeaponsRow);
-        if (g_rematchSession.load()) add(kBossRushRow);
+        for (int id : {kRematchRow, kPracticeRow, kPlayerRow, kSoulCoresRow, kBossRushRow})
+            if (HostedModLoaded(id)) add(id);
         addTabsInRank(3);
         for (int i = 0; i < modtabs::TabCount() && i < kModTabMax; ++i)
-            if (modtabs::TabGroupRank(i) >= 4 && !ModTabSupersededByHosted(i)) add(kModTabFirst + i);
+            if (modtabs::TabGroupRank(i) >= 4) add(kModTabFirst + i);
         add(kClose);
         return n;
     }
     const int page = g_pages.page;
     if (page == pRoot) {
         add(kPageRow + pSettings);  // user #13223: Settings / Boss Rematch / Practice (+ Close)
-        if (g_rematchSession.load()) { add(kRematchRow); add(kPracticeRow); add(kPlayerRow); }
+        for (int id : {kRematchRow, kPracticeRow, kPlayerRow})
+            if (HostedModLoaded(id)) add(id);
     }
     else if (page == pSettings) {
         for (int p : {pDisplay, pFrameGen, pGameplay, pSafe, pExtra, pExperimental, pDiagnostics, pBoot, pAll, pConfig}) {
@@ -988,8 +739,7 @@ int PageRowsBody(int* out, bool selectable) {
             add(row.id);
             // #79450 the shading values page is no longer listed; its code stays for ini-tuned dev runs
         }
-    if (page == pDisplay) { add(kTimeOfDayRow); add(kWeatherRow); add(kPageRow + pOvLook); }
-    if (page == pOvLook) { for (int i = 0; i < kLookRowN; ++i) add(kLookRowFirst + i); }
+    if (page == pDisplay && HostedModLoaded(kColorFiltersTabRow)) add(kColorFiltersTabRow);  // audit #7: Nioh3ColorFilters' own page
     // All settings deliberately has exactly the original traversal order, so
     // keyed test sequences can enter it without acquiring an extra Back row.
     if (page != pRoot && page != pAll) add(kBackRow);
@@ -1014,7 +764,7 @@ int PageRows(int* out, bool selectable) {
     bool reset = false, ownReset = false;
     for (int i = top; i < n; ++i) {
         reset |= ResettableRow(out[i]);
-        ownReset |= out[i] == kCamRowFirst + kCamReset || out[i] == kVrsRowFirst + vrsmenu::kRowReset || out[i] == kMenuResetRow;
+        ownReset |= out[i] == kVrsRowFirst + vrsmenu::kRowReset || out[i] == kMenuResetRow;
     }
     if (g_pages.page != pRoot && g_pages.page != pReportTab && reset && !ownReset) {
         const bool back = n > top && (out[n - 1] == kBackRow || out[n - 1] == kClose);
@@ -1181,6 +931,11 @@ void FgValue(int id, char* buf, size_t n, uint32_t& color) {
 void Value(int id, char* buf, size_t n, uint32_t& color) {
     buf[0] = 0;
     color = cWhite;
+    if (const N3SectionRow* r = secs::RowOf(id)) {  // a page section's row: the owner's text (menu/sections.h)
+        snprintf(buf, n, "%s", r->value);
+        color = r->value_color ? 0xFF000000u | r->value_color : cGray;  // COLORREF + alpha
+        return;
+    }
     if (id == kFg || id == kFgState || id == kUpscaler) {
         FgValue(id, buf, n, color);
         return;

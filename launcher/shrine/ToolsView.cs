@@ -1183,7 +1183,7 @@ namespace Shrine {
                         capRoot, capLib, finalNote, launchState, procSummary, timeline, loadedMods);
                     string reply;
                     bool uploaded = DiagnosticsBundle.SubmitEmergencyFreezeReport(payload.JsonBody, out reply);
-                    ActivityLog.Record(capRoot, "EMERGENCY_CAPTURE_DONE", (uploaded ? "UPLOADED " : "LOCAL_ONLY ") + Path.GetFileName(payload.LocalReportPath));
+                    ActivityLog.Record(capRoot, "EMERGENCY_CAPTURE_DONE", (uploaded ? "UPLOADED " : "LOCAL_ONLY ") + Path.GetFileName(payload.LocalReportPath) + (uploaded ? "" : " (" + reply + ")"));
 
                     Window.Dispatcher.BeginInvoke(new Action(delegate {
                         emergencyCaptureRunning = false;

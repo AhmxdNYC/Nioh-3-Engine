@@ -98,10 +98,10 @@ static inline int MvGapEffChr(uint32_t chr) { return MvGapEff(MvRepFind(chr), ch
 // pick at the end of the head into the gap's idle 0x2 (live 22:17:46-22:18:33: 0x4E7B -> 0x2 instead of its link 0x4EA7) and once the gap
 // passed every AI pick (0x4E30, 0x4E55, 0x4E6E ...) became the head again, about every 0.5 s. Sequence mode forces ONLY the head, then
 // follows the real action (ActIdOf) and never overrides a pick while the chain advances: while the action is a chain member (head + its
-// +0xE0 next-action links, mod/boss_sequences.h) or the boss carries on with its own follow-up (0x4EA7 > 0x4E7C > 0x18D1), the game's
+// +0xE0 next-action links, mod/common/boss_sequences.h) or the boss carries on with its own follow-up (0x4EA7 > 0x4E7C > 0x18D1), the game's
 // own pick passes. The sequence counts as ended when the boss is back in idle 0x2; the gap starts then, and only after it is the head
 // picked / forced again (MvRepTick).
-#include "../../boss_sequences.h"
+#include "../../common/boss_sequences.h"
 #define MV_SEQ_MAX 8
 static volatile LONG g_rep_seq[MV_REP_MAX];          // 1 = repeat the whole chain from g_rep_id
 static uint32_t g_rep_chain[MV_REP_MAX][MV_SEQ_MAX]; static int g_rep_nchain[MV_REP_MAX];
@@ -155,7 +155,7 @@ static volatile LONG g_rep_subs;                    // log cap for follow-up pic
 // +0xE0 link, the same motion family, a looping part going on, a later listed part, or the game's own idle 0x2); any other pick is
 // refused (MV_KEEP: the commit refuses 0xFFFF before any write, the running action plays to its end, recovery included). The round ends
 // when the boss is back in idle by itself (ActIdOf 0x2), never at a listed-part count; the gap starts then.
-#include "../../move_motion.h"
+#include "../../common/move_motion.h"
 #define MV_KEEP 0xFFFFu            // select result: no new action now (the running one plays on)
 #define MV_STUCK_MS 5000           // an action that did not change for this long takes the game's pick anyway (no endless loop part)
 #define MV_PASS_MAX 8

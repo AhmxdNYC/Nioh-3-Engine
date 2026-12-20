@@ -3,10 +3,13 @@
 #pragma comment(lib, "bcrypt.lib")
 #pragma comment(lib, "version.lib")
 #include "crashupload.h"
+#include "crashreport.h"  // ReportCtxVersion: the module list versions from report ctx keys (2.0.28 layers audit)
 #include "crashblame.h"
 #include "crashcapture.h"
 #include "crashredact.h"
 #include "../Nioh3EngineFix/src/mod_roster.h"
+#include "side_logs_scan.h"  // 2.0.28: side mods' own logs (paths found off the crash path)
+#include "logtag_strip.h"  // 2.0.28: tag prefix off before the 120-char site cap
 #include "roster_dirs.h"  // GH #293: layout-2 module folders (filled by crashreport's module-load callback)
 #include "../input/inputlog.h"
 
@@ -282,14 +285,8 @@ void BmPutMod(J& j, const WIN32_FIND_DATAW& fd, int& count, const wchar_t* dir =
     const mod_roster::Mod* r = mod_roster::ByAsi(fd.cFileName);
     const mod_roster::VerExport vk = r ? r->ver : mod_roster::VerExport::None;
     if (vk == mod_roster::VerExport::Self) snprintf(ver, sizeof ver, "%s", g_ver);
-    else if (m && vk == mod_roster::VerExport::CStr) {
-        auto fn = (const char* (*)())GetProcAddress(m, r->verFn);
-        const char* v = fn ? fn() : nullptr;
-        if (v) snprintf(ver, sizeof ver, "%s", v);
-    } else if (m && vk == mod_roster::VerExport::Int) {
-        auto fn = (int (*)())GetProcAddress(m, r->verFn);
-        if (fn) snprintf(ver, sizeof ver, "%d", fn());
-    }
+    else if (m && (vk == mod_roster::VerExport::CtxInt || vk == mod_roster::VerExport::CtxDotted))  // 2.0.28: ctx key, no export
+        crashreport::ReportCtxVersion(r->verKey, vk == mod_roster::VerExport::CtxDotted, ver, sizeof ver);
     j.raw(count ? ",{\"name\":" : "{\"name\":");
     j.str(nm, 80);
     j.f(",\"size\":%llu,\"sha\":\"%s\",\"loaded\":%s,\"ver\":", size, sha, m ? "true" : "false");
@@ -440,7 +437,8 @@ void LoadInstallId(const wchar_t* ini) {
 template<size_t Width>
 int TailLines(const wchar_t* name, char (*lines)[Width], int maxLines, const mod_roster::Mod* row = nullptr) {
     wchar_t p[MAX_PATH * 2];
-    if (!row || !roster_dirs::FilePath(*row, name, g_dir, p, MAX_PATH * 2)) swprintf(p, MAX_PATH * 2, L"%s%s", g_dir, name);
+    if (name[0] && name[1] == L':') swprintf(p, MAX_PATH * 2, L"%s", name);  // 2.0.28: a full path (side mod log)
+    else if (!row || !roster_dirs::FilePath(*row, name, g_dir, p, MAX_PATH * 2)) swprintf(p, MAX_PATH * 2, L"%s%s", g_dir, name);
     HANDLE f = CreateFileW(p, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
     if (f == INVALID_HANDLE_VALUE) return 0;
     static char buf[65536 + 1];
@@ -629,6 +627,16 @@ char g_other[mod_roster::kTailN][kOtherLogLines][208];  // by mod_roster tailSlo
 int g_otherN[3];
 char g_events[32][208];
 int g_eventsN = 0;
+// 2.0.28: side mods (Jumpscare, StyleMeter, ...) log to their own Nioh3<Mod>.log now. SideRefresh (own thread, every 2 min)
+// keeps the newest 4 paths here; the crash path only reads them (CreateFile + ReadFile, like the other tails) and puts
+// the newest kSideLines of each into "last" (mod = the side mod's name; the site's "log" groups stay as they are).
+constexpr int kSideLogs = 4, kSideLines = 3;
+wchar_t g_sidePath[kSideLogs][MAX_PATH * 2];
+char g_sideMod[kSideLogs][32];
+volatile LONG g_sideN = 0;
+char g_side[kSideLogs][kSideLines][208];
+int g_sideLN[kSideLogs];
+SRWLOCK g_sideLock = SRWLOCK_INIT;
 char g_blame[4][120];  // crashblame "WHO:" lines, first in "last" (human #94391/#94396)
 int g_blameN = 0;
 
@@ -736,7 +744,8 @@ static int LastFromLogs(J& j, int efN, int maxN, bool any) {  // any: items alre
         j.raw("{\"mod\":\"");
         j.raw(kSrc[src[k]]);
         j.raw("\",\"event\":\"log\",\"fields\":{\"line\":");
-        j.str(line[k], 120);  // server rejects last[].fields.line > 120 chars (HTTP 400, Ally #67268)
+        char bare[256];
+        j.str(StripLogTags(line[k], bare, sizeof bare), 120);  // server rejects last[].fields.line > 120 chars (HTTP 400, Ally #67268)
         j.raw("}}");
     }
     return n;
@@ -819,9 +828,23 @@ size_t BuildRecord(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT
         if (lastW++) j.raw(",");
         j.raw(sc);
     }
+    int sideRoom = 0;  // 2.0.28: keep room for the side mods' newest lines
+    for (int k = 0; k < g_sideN && k < kSideLogs; ++k) sideRoom += g_sideLN[k];
+    if (sideRoom > 32 - lastW) sideRoom = 32 - lastW > 0 ? 32 - lastW : 0;
     if (lastW == g_blameN + g_memN) {  // #23: no jsonl events -> newest mod log lines
-        const int room = 32 - lastW;
-        LastFromLogs(j, efN, otherLines < room ? otherLines : room, lastW > 0);
+        const int room = 32 - lastW - sideRoom;
+        if (room > 0) lastW += LastFromLogs(j, efN, otherLines < room ? otherLines : room, lastW > 0);
+    }
+    for (int k = 0; k < g_sideN && k < kSideLogs; ++k) {
+        for (int i = 0; i < g_sideLN[k] && lastW < 32; ++i) {
+            char bare[256];
+            if (lastW++) j.raw(",");
+            j.raw("{\"mod\":");
+            j.str(g_sideMod[k], 31);
+            j.raw(",\"event\":\"log\",\"fields\":{\"line\":");
+            j.str(StripLogTags(g_side[k][i], bare, sizeof bare), 120);
+            j.raw("}}");
+        }
     }
     j.raw("],\"input\":[");
     {
@@ -1022,6 +1045,10 @@ void OcCopyRing(const char* const* ring, int ringN, int& efN) {
 void OcCapture(const EXCEPTION_RECORD* er, const CONTEXT* ctx) {
     for (int m = 0; m < mod_roster::kTailN; ++m) g_otherN[m] = TailLines(mod_roster::ByTailSlot(m)->log, g_other[m], kOtherLogLines, mod_roster::ByTailSlot(m));
     g_eventsN = TailLines(L"Nioh3ModEvents.jsonl", g_events, 32);
+    if (TryAcquireSRWLockShared(&g_sideLock)) {  // never wait on the crash path
+        for (int k = 0; k < g_sideN && k < kSideLogs; ++k) g_sideLN[k] = TailLines(g_sidePath[k], g_side[k], kSideLines);
+        ReleaseSRWLockShared(&g_sideLock);
+    }
     g_blameN = crashblame::Analyze(er, ctx, nullptr, 0, g_blame, 4);
     g_memN = CaptureMem(er, ctx);
     for (int i = 0; i < g_memN; ++i) Logf("CRASHUPLOAD: %s", g_mem[i]);
@@ -1081,6 +1108,23 @@ void OnCrashImpl(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT* 
 }
 
 volatile LONG g_senderOn = 0, g_infoOn = 0;
+DWORD WINAPI SideRefresh(LPVOID) {
+    for (;;) {
+        Sleep(g_sideN ? 120000 : 45000);
+        const std::vector<side_logs::Found> f = side_logs::Scan(kSideLogs);
+        AcquireSRWLockExclusive(&g_sideLock);
+        int n = 0;
+        for (const side_logs::Found& x : f) {
+            if (n >= kSideLogs || x.path.size() >= MAX_PATH * 2) continue;
+            wcsncpy_s(g_sidePath[n], x.path.c_str(), _TRUNCATE);
+            snprintf(g_sideMod[n], sizeof g_sideMod[n], "%s", side_logs::SideLogMod(x.name.c_str()).c_str());
+            ++n;
+        }
+        g_sideN = n;
+        ReleaseSRWLockExclusive(&g_sideLock);
+    }
+}
+
 void StartSender() {
     if (!InterlockedExchange(&g_infoOn, 1)) {  // OS / game / mod list: gathered only once the player shares data
         if (HANDLE h = CreateThread(nullptr, 128 * 1024, InfoThread, nullptr, 0, nullptr)) CloseHandle(h);
@@ -1132,6 +1176,7 @@ void Start(const StartInfo& info) {
     if (g_share) EnsureInstallId(info.iniPath);
     else DropPending();  // records queued before the opt-in existed are never sent
     crashredact::FillUpload(g_red, g_dir, [](const wchar_t* w, char* o, size_t cap) { ToUtf8(w, o, (int)cap); });
+    if (HANDLE h = CreateThread(nullptr, 64 * 1024, SideRefresh, nullptr, 0, nullptr)) CloseHandle(h);  // 2.0.28 side logs
     if (g_share) StartSender();
     char u[600];
     ToUtf8(g_url, u, sizeof u);

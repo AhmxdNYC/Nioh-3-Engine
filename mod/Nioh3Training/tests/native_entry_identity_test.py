@@ -4,9 +4,13 @@ from pathlib import Path
 import subprocess,sys,tempfile
 root=Path(__file__).resolve().parents[1]
 s=training_source()
-a=s.index('static __attribute__((noinline)) uint64_t NativeEntryActor(')
+# 3ff75ca5b: NativeEntryActor moved to mod/common/boss_hud_read.h (shared read-only HUD readers); same-row selection stays in Training
+hud=(root.parent/'common'/'boss_hud_read.h').read_text(encoding='utf-8')
+a=hud.index('static __attribute__((noinline)) uint64_t NativeEntryActor(');e=hud.index('{',a)+1;d=1
+while d: d+=(hud[e]=='{')-(hud[e]=='}');e+=1
+a=s.index('static int NativeBossFighting(uint32_t placement);')
 b=s.index('static __attribute__((noinline)) int NativeBossReady(',a)
-code=s[a:b].replace('__attribute__((noinline)) ','').replace('__try','if (1)').replace('__except (EXCEPTION_EXECUTE_HANDLER)','else')
+code=(hud[hud.index('static __attribute__((noinline)) uint64_t NativeEntryActor('):e]+'\n'+s[a:b]).replace('__attribute__((noinline)) ','').replace('__try','if (1)').replace('__except (EXCEPTION_EXECUTE_HANDLER)','else')
 pre=r'''
 #include <stdint.h>
 #include <string.h>
@@ -46,5 +50,5 @@ int main(void){
 '''
 with tempfile.TemporaryDirectory() as d:
  p=Path(d);(p/'test.c').write_text(pre+code+main)
- subprocess.run([sys.executable,'-m','ziglang','cc','-O2','-UNDEBUG','-I',str(root/ '..' / 'training'),str(p/'test.c'),'-o',str(p/'test.exe')],check=True)
+ subprocess.run([sys.executable,'-m','ziglang','cc','-O2','-UNDEBUG','-I',str(root/ '..' / 'common'),str(p/'test.c'),'-o',str(p/'test.exe')],check=True)
  subprocess.run([str(p/'test.exe')],check=True)

@@ -11,12 +11,17 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#define N3_CONTROLLER_FEATURES_OWNER  // EngineFix owns [General] ControllerFeatures (its ini) and publishes it (audit #10)
 #include "../../controller_features.h"
 #include "patch_defaults.h"
 #include "../../shared/gamerva.h"
 #include "patcher.h"
 #include "gametick.h"  // Outfits tab: game-thread per-frame callback
 #include "../../shared/pattern_skip.h"  // #159253: report line per feature skipped for a missing pattern
+#include "../../n3engine/src/core_api.h"  // audit #25: Core v4 ctx_set for the ef.* keys
+#include "../../shared/ef_ctx_keys.h"
+namespace efctx { DWORD WINAPI Thread(LPVOID); void PublishControllerFeatures(); }  // audit #25 / #10, defined after Nioh3EngineFix_HitStopInfo
+#include "../../common/n3logtag.h"  // 2.0.28: [mod][level][area] log line tags
 #include <tlhelp32.h>
 #include <intrin.h>
 
@@ -198,7 +203,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "2.0.27"
+#define MOD_VERSION "2.0.28"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -405,7 +410,7 @@ extern uint64_t ns_iatSleep, ns_pSwitchToThread;
 }
 
 namespace fp { bool Bound(); }  // Nioh3FramePacing.dll table is bound (TASK #196252). Missing DLL = stock pacing.
-namespace st { bool Loaded(); }  // Nioh3Streaming.dll is present (TASK #196279). Missing DLL = stock loads.
+namespace st { bool Loaded(); int LoadOnlyCpuFixes(); }  // Nioh3Streaming.dll is present (TASK #196279). Missing DLL = stock loads.
 namespace fs { bool Loaded(); }  // Nioh3FpsShaders.dll is present (TASK #196308). Missing DLL = stock shaders.
 
 // Log() below lives in an anonymous namespace. The Diagnostics shim calls this pointer.
@@ -560,16 +565,21 @@ constexpr uint32_t kRvaGfxGlobal = 0x45BA588;   // GfxDevice/KtglContext* g (FPC
 constexpr uint32_t kRvaPadMgr = 0x45BA1E0;      // pad manager pointer (X1: +69850h + i*14h connected bytes)
 
 // ---- logging ---------------------------------------------------------------------------------------------------
+// 2.0.28 log tags: "[HH:MM:SS.mmm] [enginefix][level][area] msg" (../../common/n3logtag.h; area from the line's TAG word,
+// default core; a call site can pin it with N3L_AREA / N3L_TAG in the format string)
 void Log(const char* fmt, ...) {
     char buf[1024];
     va_list ap;
     va_start(ap, fmt);
     vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
+    const char* msg = buf;
+    char tag[64];
+    n3lt_prefix(tag, (int)sizeof tag, "enginefix", 10, N3L_KEYWORD, &msg, n3lt_enginefix_words());
     SYSTEMTIME st;
     GetLocalTime(&st);
     char line[1100];
-    snprintf(line, sizeof(line), "[%02u:%02u:%02u.%03u] %s\n", st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, buf);
+    snprintf(line, sizeof(line), "[%02u:%02u:%02u.%03u] %s%s\n", st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, tag, msg);
     // 1.7.45 SkipDebugString: under Proton every OutputDebugStringA is a raised exception + a DBWIN mapping lookup through
     // wineserver (91 calls/s in the Ally PROTON_LOG run, all from this function); keep it only when a debugger listens
     if (!g_skipOds || IsDebuggerPresent()) OutputDebugStringA(line);
@@ -1132,7 +1142,7 @@ Config LoadConfig() {
     c.gpuProf = I(L"Profiler", L"GPUProf", c.gpuProf);
     c.gpuMarkers = I(L"Profiler", L"GPUProf_Markers", c.gpuMarkers);
     c.jt = I(L"Profiler", L"JT", I(L"Patches", L"JT", c.jt));  // [Patches] JT too: the abba2 harness writes unknown arm keys there
-    c.loadOnly = I(L"Patches", L"LoadOnlyCpuFixes", c.loadOnly);
+    c.loadOnly = st::LoadOnlyCpuFixes();  // audit #1: Streaming owns the key (Nioh3Streaming.ini); no DLL = off
     c.gfUser = c.gf;
     c.w6User = c.w6;
     c.rwbUser = c.rwb;
@@ -2015,6 +2025,7 @@ static void HvLogTick(int sec, HvGetDescFn getDesc) {
 
 DWORD WINAPI Worker(LPVOID) {
     Config cfg = LoadConfig();
+    if (HANDLE h = CreateThread(nullptr, 0, ::efctx::Thread, nullptr, 0, nullptr)) CloseHandle(h);  // audit #25: ef.* Fight Context keys
     g_skipOds = cfg.skipOds != 0;
     {  // 1.7.49 same-look package: ini only here; the VSMA / RCO groups are installed with the experimental patches
         samelook::StartInfo sl;
@@ -3698,6 +3709,7 @@ DWORD WINAPI Worker(LPVOID) {
                     ikAgeSum = lat_agesum; ikAgeCnt = lat_agecnt; ikTo = lat_timeouts; ikKs = lat_kstock; ikKi = lat_kik;
                 }
                 if (sec % 2 == 0) GpuOptRefresh();
+                extraperf::PublishParticleLook();  // audit #2: Core may load late; the setters publish at once
                 if (sec % 30 == 0 && gpuopt::GetState() != gpuopt::State::Off) {
                     char b[256];
                     Log("stats/s gpuopt: %s", GpuOptStatus(b, sizeof(b)));
@@ -5093,6 +5105,7 @@ BOOL APIENTRY DllMain(HMODULE mod, DWORD reason, LPVOID reserved) {
         DisableThreadLibraryCalls(mod);
         if (!HostIsNioh3()) return TRUE;  // loaded into something else: do nothing
         shaderfile::RunAtStartup(mod);   // #165259 ShaderFiles: before the game opens shader_dx12 (lines logged by Worker)
+        efctx::PublishControllerFeatures();  // audit #10: before the loader loads any mod that reads it (shared/n3modlist.h order)
         if (HANDLE h = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr)) CloseHandle(h);
     }
     return TRUE;
@@ -5111,3 +5124,50 @@ extern "C" __declspec(dllexport) int Nioh3EngineFix_HitStopInfo(int* out, int n)
     for (int i = 0; i < m; ++i) out[i] = v[i];
     return m;
 }
+
+// Audit #25 (rule 13): the same values (and the [VRR] MaxFps / [Patches] FG / [Menu] FrameGenToggle the Player Log's SET line shows)
+// as Core Fight Context keys (shared/ef_ctx_keys.h), so readers need neither this .asi's exports nor its ini. EngineFix has no Core
+// tick: a small thread writes every 100 ms, only the keys whose value changed (a Core v4 lookup each; nothing with no Core v4).
+namespace efctx {
+const Nioh3CoreApi* Core() {
+    static const Nioh3CoreApi* c = nullptr;
+    if (!c) {
+        HMODULE m = GetModuleHandleW(L"Core.dll");
+        auto get = m ? reinterpret_cast<Nioh3Core_GetApi_t>(GetProcAddress(m, "Nioh3Core_GetApi")) : nullptr;
+        const Nioh3CoreApi* t = get ? get(NIOH3_CORE_API_VERSION) : nullptr;
+        if (NIOH3_CORE_HAS_V4(t) && t->ctx_set) c = t;
+    }
+    return c;
+}
+// Audit #10: [General] ControllerFeatures as this session runs it, once, from DllMain (Core.dll is loaded: Core loads us) and again
+// from Thread (a Core that came up later). Mods read ef.cfg.controller_features instead of this ini (controller_features.h).
+void PublishControllerFeatures() {
+    if (const Nioh3CoreApi* c = Core()) c->ctx_set(N3CTX_EF_CTLFEAT, ControllerFeaturesOn() ? 1 : 0);
+}
+DWORD WINAPI Thread(LPVOID) {
+    PublishControllerFeatures();
+    static const char* const kKeys[8] = {N3CTX_EF_HS_FIX, N3CTX_EF_HS_P11, N3CTX_EF_VRR_FPS, N3CTX_EF_VRR_TIER, N3CTX_EF_HS_K1000,
+                                         N3CTX_EF_MAXFPS, N3CTX_EF_FG, N3CTX_EF_FGTOGGLE};
+    int64_t last[8], v[8];
+    for (auto& x : last) x = N3CTX_EF_NONE;
+    const std::wstring ini = SelfPathWithExt(L".ini");
+    for (unsigned i = 0;; ++i) {
+        const Nioh3CoreApi* c = Core();
+        if (!c) {
+            if (i >= 1200) { Log("CTX: no Core v4 after 2 min: ef.* Fight Context keys not published"); return 0; }
+            Sleep(100);
+            continue;
+        }
+        int hs[5] = {0, 0, 0, 0, 0};
+        Nioh3EngineFix_HitStopInfo(hs, 5);
+        for (int k = 0; k < 5; ++k) v[k] = hs[k];
+        if (last[5] == N3CTX_EF_NONE || i % 10 == 0) {  // the saved ini, once a second (the menu saves to it)
+            v[5] = (int)GetPrivateProfileIntW(L"VRR", L"MaxFps", -1, ini.c_str());
+            v[6] = (int)GetPrivateProfileIntW(L"Patches", L"FG", -1, ini.c_str());
+            v[7] = (int)GetPrivateProfileIntW(L"Menu", L"FrameGenToggle", -1, ini.c_str());
+        } else for (int k = 5; k < 8; ++k) v[k] = last[k];
+        for (int k = 0; k < 8; ++k) if (v[k] != last[k]) { c->ctx_set(kKeys[k], v[k]); last[k] = v[k]; }
+        Sleep(100);
+    }
+}
+}  // namespace efctx

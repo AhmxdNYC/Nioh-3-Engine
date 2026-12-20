@@ -18,6 +18,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#define N3_CONTROLLER_FEATURES_OWNER  // EngineFix owns [General] ControllerFeatures (audit #10)
 #include "../../controller_features.h"
 #include "patch_defaults.h"
 #include "../../shared/gamerva.h"
@@ -69,17 +70,20 @@ static_assert(padcard::kDeadL == XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE && padcard::
 #include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 #include "../../perf/psoswap.h"    // #194017 [Look] color filter
 #include "../../perf/fwarp.h"
-#include "cf_access.h"
 #include "menu/coremod.h"  // Core API v2 module finder (TASK #197037). Global, so the menu headers can call it.
+#include "../../shared/session_ctx.h"  // Training / Soul Cores state as Core ctx keys (2.0.28 layers audit: no mod exports)
+#include "menu/menu_action_slot.h"  // the accepted action Training logs on Fight now (menustate take_action)
+#include "../../shared/abi/n3svc.h"
+#include "../../shared/abi/pages_abi.h"  // Page Provider service: one tab per provider (menu_rematch_host.h)
+#include "menu/page_route_calc.h"
+namespace toolsvc { void Start(); }  // tool_services.h, included at the end
 
 namespace menu {
-// Tests set this to 0 or 1. The game leaves it at -1, which asks whether Nioh3CamKiProbe.asi is loaded.
-int g_camProbePresentForTest = -1;
 namespace {
-#include "menu_rematch_host.h"
-
 using LogFn = void (*)(const char*, ...);
 LogFn g_log = nullptr;
+#include "menu_rematch_host.h"
+
 #define MLOG(...)                               \
     do {                                        \
         if (g_log) g_log("MENU: " __VA_ARGS__); \
@@ -217,6 +221,7 @@ void Configure(const Host& h) {
     g_configValues.Load(kConfigSettings, f);
     g_cfg.enabled = (int)GetPrivateProfileIntW(L"Menu", L"Enabled", 1, f);
     if (g_cfg.enabled) StartRematchHostResolver();
+    toolsvc::Start();  // overlay + menustate services (tool_services.h); any mod draws through them
     g_cfg.layout = GetPrivateProfileIntW(L"Menu", L"Layout", 0, f) != 0;  // 0 = Settings holds the two pages; 1 = older grouped folders
     wchar_t b[96] = {};
     GetPrivateProfileStringW(L"Menu", L"Key", L"F10", b, 96, f);
@@ -471,9 +476,17 @@ void CoverPresented(const cover_present::Ticket& ticket,uint64_t generation,int3
 volatile long g_entryTip = 0;
 // The notice buffer lives in the anonymous namespace above. This setter is the one the export can call.
 void SetCoverNotice(const char* text) {
+    g_coverNoticeColor = 0;
     if (!text || !text[0]) { g_coverNotice[0] = 0; g_coverNoticeUntil = 0; return; }
     snprintf(g_coverNotice, sizeof g_coverNotice, "%s", text);
     g_coverNoticeUntil = GetTickCount64() + 8000;
+}
+// overlay service toast (tool_services.h): the same corner line with its own color (COLORREF 0x00BBGGRR, 0 = white) and time
+void SetCoverNoticeEx(const char* text, uint32_t colorref, int ms) {
+    SetCoverNotice(text);
+    if (!text || !text[0]) return;
+    g_coverNoticeUntil = GetTickCount64() + (uint64_t)(ms > 0 ? ms : 8000);
+    g_coverNoticeColor = colorref ? 0xFF000000u | (colorref & 0x00FFFFFFu) : 0;
 }
 bool CoverTipAllowed() {
     if (g_entryTip && Enabled()) return true; // Training's entry screen, not the saved AutoContinue switch
@@ -655,3 +668,5 @@ extern "C" __declspec(dllexport) uint32_t Nioh3EngineMenuHostVersion() {
     const uint64_t tick = menu::g_rematchRendererTick.load();
     return menu::Enabled() && tick && GetTickCount64() - tick < 1500 ? rematch_menu_bridge::kVersion : 0u;
 }
+#include "../../shared/rush_hud_abi.h"
+#include "tool_services.h"  // overlay / menustate tool services (batch D)

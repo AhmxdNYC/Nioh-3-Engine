@@ -25,12 +25,14 @@
 #include <math.h>
 #include "../common/gamerva.h"
 #include "../shared/hookchain.h"
+#define N3_LOG_NAME "Nioh3Weather"  // its own log, not the shared Nioh3Training.log name (2.0.28)
 #include "../common/mod_base.h"
 #include "../common/game_read.h"
 #include "../common/game_readers.h"
 #include "../common/scene_read.h"
 #include "../shared/pattern_skip.h"
-#include "../practice/practice_stats.h"
+#include "../shared/pst_ids.h"  // PS_TIME_OF_DAY / PS_WEATHER (the PracticeStat ids it answers)
+#include "../common/env_weather.h"  // time of day / weather presets, sky field writes (shared with Training)
 
 typedef void (*WxEnvFn)(uint64_t);
 
@@ -213,13 +215,13 @@ static DWORD WINAPI WxSaveThread(LPVOID p) {
 
 static void WxLoadIni(int isPoll) {
     if (!g_wx_ini[0]) return;
-    const int wx = PstClamp(PS_WEATHER, (int)GetPrivateProfileIntA("Weather", "Weather", 0, g_wx_ini));
+    const int wx = PstWxClamp((int)GetPrivateProfileIntA("Weather", "Weather", 0, g_wx_ini));
     int tod = (int)GetPrivateProfileIntA("Weather", "TimeOfDaySlot", -999, g_wx_ini);
     if (tod == -999) {
         const int mins = (int)GetPrivateProfileIntA("Weather", "TimeOfDayMin", -1, g_wx_ini);
         tod = PstTodFromIni(mins);
     } else {
-        tod = PstClamp(PS_TIME_OF_DAY, tod);
+        tod = PstTodClamp(tod);
     }
     const LONG prevWx = InterlockedExchange(&g_wx_preset, wx);
     const LONG prevTod = InterlockedExchange(&g_wx_tod, tod);
@@ -257,7 +259,7 @@ static void WxBootstrapIni(void) {
         if (!hasTod && !hasWx) continue;
         if (!migrated && !took) {  // only the first boot takes the old sky; later the Weather ini is the truth
             const int tod = PstTodFromIni((int)GetPrivateProfileIntA("Practice", "TimeOfDayMin", -1, tries[i]));
-            const int wx = PstClamp(PS_WEATHER, (int)GetPrivateProfileIntA("Practice", "Weather", 0, tries[i]));
+            const int wx = PstWxClamp((int)GetPrivateProfileIntA("Practice", "Weather", 0, tries[i]));
             InterlockedExchange(&g_wx_tod, tod);
             InterlockedExchange(&g_wx_preset, wx);
             took = 1;
@@ -320,7 +322,7 @@ __declspec(dllexport) int Nioh3Weather_Get(int what) {
 __declspec(dllexport) int Nioh3Weather_Set(int what, int value, int persist) {
     if (what != PS_TIME_OF_DAY && what != PS_WEATHER) return -1;
     if (g_wx_hooked == 2) return -2;
-    const int v = PstClamp(what, value);
+    const int v = what == PS_TIME_OF_DAY ? PstTodClamp(value) : PstWxClamp(value);
     volatile LONG* slot = what == PS_TIME_OF_DAY ? &g_wx_tod : &g_wx_preset;
     const LONG prev = InterlockedExchange(slot, v);
     InterlockedExchange(&g_wx_logs, 0);

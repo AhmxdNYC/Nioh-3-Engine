@@ -319,7 +319,7 @@ def render_waves(chains):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--lfm',type=Path,required=True);p.add_argument('--check',action='store_true');a=p.parse_args()
     rows,rejected=generate(a.lfm)
-    outputs={'mod/Nioh3Training/src/native_entry_sequences_gen.h':render_sequences(rows),'mod/Nioh3BossRematch/src/native_entry_gates_gen.h':render(rows),'mod/Nioh3BossRematch/src/native_entry_waves_gen.h':render_waves(LAST_WAVES),'notes/native-entry-gates-72263.json':json.dumps(dict(rows=rows,rejected=rejected),indent=2)+'\n'}
+    outputs={'mod/training/native_entry_sequences_gen.h':render_sequences(rows),'mod/common/native_entry_gates_gen.h':render(rows),'mod/boss_rematch/native_entry_waves_gen.h':render_waves(LAST_WAVES),'notes/native-entry-gates-72263.json':json.dumps(dict(rows=rows,rejected=rejected),indent=2)+'\n'}
     for n,t in outputs.items():
         f=ROOT/n
         if a.check:assert f.read_text()==t,n

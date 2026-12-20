@@ -162,91 +162,11 @@ static void FightBeginSession(void) {
     else FightLabel(name, (int)sizeof name, g_tr.tok, g_tr.chr);
     FightBegin(g_tr.practice ? FL_PRACTICE : FL_BOSSMATCH, name, g_tr.tok, g_tr.chr);
 }
-static __attribute__((noinline)) int TrRdBytes(void* dst, uintptr_t src, size_t n) {
-    if (src < 0x10000ull) return 0;
-    __try { memcpy(dst, (const void*)src, n); return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
-}
-// the mission's 0x198-byte record (DataMgr 45B9E30 table), 0 = not found. test13: +0x15A type (2 = field), +0x15C level key, +0x160 era.
-static uint64_t TrMissionRec(uint32_t id) {
-    if (!id || id > 0xFFFFu) return 0;
-    uint64_t root = 0, dm = 0, tab = 0, map = 0, begin = 0, end = 0;
-    uint32_t count = 0, empty = 0;
-    if (!GrRd64(Grva(0x45B9E30), &root) || !root || !Rd64(root, &dm) || !dm || !Rd64(dm, &tab) || !tab) return 0;
-    if (!TrRdBytes(&count, tab + 4, 4) || count == 0 || count > 4096) return 0;
-    if (!Rd64(dm + 0x20, &map) || !map || !TrRdBytes(&empty, map + 4, 4) || !Rd64(map + 8, &begin) || !Rd64(map + 0x10, &end) || end <= begin) return 0;
-    const uint64_t bytes = end - begin;
-    if (bytes < 8 || (bytes & 7)) return 0;
-    const uint64_t cap = bytes >> 3;
-    if (!cap || cap > 200000) return 0;
-    const uint32_t h = (id * 9u) & 0x7FFFFFFFu;
-    const uint32_t c = h ^ (h >> 11);
-    const uint32_t hash = ((c << 15) + c + (id >> 16)) & 0x7FFFFFFFu;
-    uint64_t slot = hash % cap;
-    for (uint64_t step = 0; step < cap; ++step) {
-        uint32_t pair[2] = {0, 0};
-        if (!TrRdBytes(pair, (uintptr_t)(begin + slot * 8), 8)) return 0;
-        if (pair[0] == id) {
-            if (pair[0] == empty || pair[1] >= count) return 0;
-            return tab + 8 + (uint64_t)pair[1] * 0x198;
-        }
-        if (pair[0] == empty) return 0;
-        if (++slot >= cap) slot = 0;
-    }
-    return 0;
-}
-static int TrMissionEra(uint32_t id) {
-    const uint64_t rec = TrMissionRec(id);
-    uint8_t era = 0;
-    return rec && TrRdBytes(&era, (uintptr_t)(rec + 0x160), 1) ? (int)era : -1;
-}
+// The mission-record and HasDLC reads moved to common/dlc_read.h (one copy with Boss Rematch and the Bosses tool); same bodies.
+#include "../common/dlc_read.h"
+static int TrMissionEra(uint32_t id) { const uint32_t r = Grva(0x45B9E30); return r ? N3MissionEra(B + r, id) : -1; }
 // System::HasDLC1 (bit 8, Keian / era 8) and System::HasDLC2 (bit 9, Shimabara / era 9) share one bitset reader (0x605300 on v2.02, 0x58129C on DLC2).
-static int TrOwnsDlcBit(int bit) {
-    if (bit < 0 || bit >= 64) return -1;
-    static uint64_t bitset = 0, trialFlag = 0;
-    static int ready = 0;
-    static ULONGLONG retryAt = 0;
-    if (!ready) {
-        const ULONGLONG now = GetTickCount64();
-        if (retryAt && now < retryAt) return -1;
-        uint32_t pe = 0, sz = 0;
-        if (!B || !TrRdBytes(&pe, B + 0x3C, 4) || pe < 0x40 || pe > 0x1000 || !TrRdBytes(&sz, B + pe + 0x50, 4) || sz < 0x100000 || sz > 0x8000000) {
-            retryAt = now + 2000; return -1;
-        }
-        uint8_t* chunk = (uint8_t*)malloc(0x10000 + 32);
-        if (!chunk) return -1;
-        int hits = 0; int32_t bitDisp = 0; uint64_t at = 0, flag = 0;
-        static const uint8_t head[7] = {0x48, 0x83, 0xEC, 0x28, 0x4C, 0x8B, 0x05};
-        for (uint32_t off = 0x1000; off + 24 < sz && hits <= 1; off += 0x10000) {
-            const uint32_t n = (sz - off) < (0x10000u + 32u) ? (sz - off) : (0x10000u + 32u);
-            if (n < 24 || !TrRdBytes(chunk, B + off, n)) continue;
-            const uint32_t lim = (n - 24) < 0x10000u ? (n - 24) : 0x10000u;
-            for (uint32_t i = 0; i < lim; ++i) {
-                const uint8_t* b = chunk + i;
-                if (memcmp(b, head, 7) != 0 || b[11] != 0x4D || b[12] != 0x85 || b[13] != 0xC0 || b[14] != 0x74 || b[16] != 0xE8 || b[21] != 0x84 || b[22] != 0xC0) continue;
-                int32_t bd = 0, tr = 0; memcpy(&bd, b + 7, 4); memcpy(&tr, b + 17, 4);
-                const uint64_t fn = B + off + i + 21 + (int64_t)tr;
-                uint8_t th[8] = {0};
-                if (!TrRdBytes(th, (uintptr_t)fn, 7) || th[0] != 0x48 || th[1] != 0x8B || th[2] != 0x05) continue;
-                int32_t td = 0; memcpy(&td, th + 3, 4);
-                const uint64_t tf = fn + 7 + (int64_t)td;
-                if (tf <= 0x10000) continue;
-                at = B + off + i; bitDisp = bd; flag = tf;
-                if (++hits > 1) break;
-            }
-        }
-        free(chunk);
-        if (hits != 1) { retryAt = now + 2000; return -1; }
-        bitset = at + 11 + (int64_t)bitDisp;
-        trialFlag = flag;
-        ready = 1;
-    }
-    uint64_t tobj = 0; uint8_t tflag = 0;
-    if (Rd64((uintptr_t)trialFlag, &tobj) && tobj && TrRdBytes(&tflag, (uintptr_t)(tobj + 0x3C), 1) && tflag) return 0;
-    uint64_t obj = 0, q = 0;
-    if (!Rd64((uintptr_t)bitset, &obj) || !obj) return 0;
-    if (!Rd64((uintptr_t)(obj + 8), &q)) return -1;
-    return (int)((q >> (unsigned)bit) & 1);
-}
+static int TrOwnsDlcBit(int bit) { return bit < 0 || bit >= 64 ? -1 : N3OwnsDlcBit(bit); }
 __declspec(dllexport) int Nioh3Training_ChrMissions(uint32_t chr, uint32_t* ids, int cap);
 static int TrDlcBlockEra(int era) {
     if (era == 8) return TrOwnsDlcBit(8) == 0;
@@ -290,10 +210,10 @@ static void TrainRetry(const char* why) {
     if (!g_tr.active) { Log("TRAIN retry (%s): no session", why); return; }
     if (g_np.armed) FightFinish(PlayerDeadNow() ? FL_LOSS : FL_QUIT); // commit held kill before replacing the attempt
     // #65174: an in-place rematch does not reload the area, so the last round's ground pickups stay.
-    // Boss Rematch frees type-0x10 drop objects through the game's own remove. Missing export = leave them.
-    { static int (*clr)(void); static int tried;
-      if (!tried) { tried = 1; HMODULE rm = N3ModA("Nioh3BossRematch"); clr = rm ? (int (*)(void))GetProcAddress(rm, "Nioh3BossRematch_ClearDroppedLoot") : 0; }
-      if (clr) { int n = clr(); Log("TRAIN retry: cleared dropped loot -> %d", n); } }
+    // A ground-loot owner (today Boss Rematch, shared/gate_ctx.h training.retry) frees type-0x10 drop objects through the game's own remove
+    // on its next game-thread tick. Nobody listening = leave them. Never a module lookup.
+    { const Nioh3CoreApi* c = N3ToolCore();
+      if (NIOH3_CORE_HAS_V4(c) && c->ctx_get && c->ctx_set) c->ctx_set(N3CTX_TR_RETRY, c->ctx_get(N3CTX_TR_RETRY, 0) + 1); }
     if (FallbackMulti()) {
         g_fb.index = 0; g_fb.ended = g_fb.complete = 0; g_fb.handle = 0; g_sp.active = 0;
         memset(&g_np, 0, sizeof g_np);
@@ -495,16 +415,8 @@ static uint32_t g_imgSize;
 #define PH_EXTRA_PROTECTION() EntryCoverProtect()
 #define PH_MODE() PhMode()  // human 2026-12-18 Can't die everywhere (online gate)
 #include "player/player_hp_entry.h"
-// [BossAI] AttackCooldownPct lives in Nioh3EnemyAI.dll (TASK #195909). ea_access.h supplies AcdInstall.
-static const char* SwapGate(const ArenaRow* r) {
-    const uint8_t* st = GameState();
-    if (!st) return "game state unreadable";
-    if (st[2] && !(g_cfg_xearly && g_xw_busy)) return "a load is running";
-    if (!PlayerChar()) return "no player";
-    if (CurWorld() != r->world) return "boss is in another world";
-    if (StageState() != 5) return "stage streamer not ready";
-    return 0;
-}
+// [BossAI] AttackCooldownPct is not Training's (2.0.28: another mod's own setting).
+// SwapGate (the in-place swap's game-state gate) moved to the Trips tool (tools/trips/trips_rush.h); trips_access.h forwards it.
 static uint64_t h_req(uint32_t id, uint8_t slot, uint32_t start, void* prm) {  // opt-in HookFightNow = 1: swaps for any add-on caller (Boss Rematch 1.4.13 then reports 'native request uncertain; restart game')
     uintptr_t ret = (uintptr_t)__builtin_return_address(0);
     if (g_cfg_enable && ret - B >= g_imgSize && Nioh3Training_FightNow(id)) return 0;  // game-internal callers (story, retry) are never touched

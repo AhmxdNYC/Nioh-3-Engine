@@ -36,6 +36,8 @@ namespace Shrine {
         public bool FeatureLive;
         // report #304: module keys this module needs loaded (manifest.ini Requires=, or ModDeps.BuiltInRequires without one)
         public string[] Requires = new string[0];
+        // mod combos this module declares (manifest.ini Combo=, or ModDeps.BuiltInCombos without one); ModCombos.LinesFor shows them
+        public ComboDef[] Combos = new ComboDef[0];
         public long Bytes;
         public bool IsModule { get { return !string.IsNullOrEmpty(ModuleKey); } }
     }
@@ -151,19 +153,29 @@ namespace Shrine {
 
         public const string CustomPacksFile = ".shrine-packs.json";
 
-        // Internal Layout-2 helper DLLs called by Training/BossRematch — never usable standalone, so kept hidden from
-        // the user mod list and synced automatically when Training is toggled.
+        // Internal Layout-2 DLLs kept hidden from the user mod list. TokoyamiWatch and PlayerLog are hidden tools since 2.0.28
+        // (Mods\Tools\<Name>, part of logging, always on). Arts Proficiency, Enemy AI and Boss Insert are their own mods (own card).
+        // Nothing follows Training's switch any more (rule 13: turning a mod off never affects another).
         static readonly HashSet<string> InternalHelperModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "DarkRealm", "BossInsert", "EnemyAI", "TokoyamiWatch", "ArtsProficiency", "PlayerLog"
+            "TokoyamiWatch", "PlayerLog"
         };
+        // Retired modules (2.0.28: DarkRealm; install_mod.py RETIRED, LegacyAsiRepair.Retired): no longer shipped. A leftover old copy
+        // the installer / updater / Mod Forge start did not move out yet is never shown as a card.
+        static readonly HashSet<string> RetiredModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "DarkRealm" };
 
         // First-party Layout-2 side mods grouped into the "Engine Fix Side Mods" collapsible Mod Pack,
         // organized into nested sub-packs (QoL & Visuals, HUD & Meters, Combat & Gameplay).
         static readonly HashSet<string> FirstPartySideMods = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "Weather", "ColorFilters", "CamKi",
             "StyleMeter", "DpsMeter", "FrameMeter",
-            "BossRematch", "Training", "SoulCores", "ExtraWeapons", "Jumpscare"
+            "BossRematch", "BossRush", "Training", "SoulCores", "ExtraWeapons", "Jumpscare",
+            "ArtsProficiency",  // 2.0.28: its own card (manifest Pack / SubPack say the same); PlayerLog is a hidden tool
+            "EnemyAI", "BossInsert"  // 2.0.28: their own cards, no Training needed
         };
+
+        // B11: off-by-default surprises. A pack (or sub-pack) switch turned ON skips them; the player turns them on by themselves.
+        // Turning the pack OFF still turns them off. Jumpscare's old inner "Turn on" key used to keep it off; [Mods] is now its only switch.
+        internal static readonly HashSet<string> PackNeverTurnsOn = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Jumpscare" };
 
         static readonly Dictionary<string, string[]> FirstPartySubPacks = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase) {
             { "Weather",      new[] { "subpack:qol",    "QoL & Visuals" } },
@@ -173,10 +185,14 @@ namespace Shrine {
             { "DpsMeter",     new[] { "subpack:hud",    "HUD & Meters" } },
             { "FrameMeter",   new[] { "subpack:hud",    "HUD & Meters" } },
             { "BossRematch",  new[] { "subpack:combat", "Combat & Gameplay" } },
+            { "BossRush",     new[] { "subpack:combat", "Combat & Gameplay" } },
             { "Training",     new[] { "subpack:combat", "Combat & Gameplay" } },
             { "SoulCores",    new[] { "subpack:combat", "Combat & Gameplay" } },
             { "ExtraWeapons", new[] { "subpack:combat", "Combat & Gameplay" } },
-            { "Jumpscare",    new[] { "subpack:combat", "Combat & Gameplay" } }
+            { "Jumpscare",    new[] { "subpack:combat", "Combat & Gameplay" } },
+            { "ArtsProficiency", new[] { "subpack:hud",  "HUD & Meters" } },
+            { "EnemyAI",      new[] { "subpack:combat", "Combat & Gameplay" } },
+            { "BossInsert",   new[] { "subpack:combat", "Combat & Gameplay" } }
         };
 
         // Human-readable display names & descriptions for built-in Layout-2 modules that do not ship a manifest.ini.
@@ -188,6 +204,7 @@ namespace Shrine {
             { "Diagnostics", "Performance & Freeze Diagnostics" },
             { "Weather", "Weather & Time of Day" },
             { "BossRematch", "Boss Rematch" },
+            { "BossRush", "Boss Rush" },
             { "Training", "Training & Practice Suite" },
             { "ColorFilters", "Color Filters & Look" },
             { "SoulCores", "Soul Core Forms & Crouch Cancel" },
@@ -196,7 +213,10 @@ namespace Shrine {
             { "DpsMeter", "DPS Meter" },
             { "ExtraWeapons", "Extra Weapons" },
             { "CamKi", "Camera Customization" },
-            { "Jumpscare", "Jumpscare" }
+            { "Jumpscare", "Jumpscare" },
+            { "ArtsProficiency", "Arts Proficiency HUD" },
+            { "EnemyAI", "Enemy AI" },
+            { "BossInsert", "Boss Insert" }
         };
 
         // Display name of a first-party module folder (EngineFix -> "Nioh 3 Engine Fix"), or null.
@@ -212,10 +232,11 @@ namespace Shrine {
             { "FpsShaders", "Variable Rate Shading (VRS) & shader performance swaps" },
             { "Diagnostics", "Telemetry, crash diagnostics & 30s freeze capture" },
             { "Weather", "Live time-of-day & weather control (Clear, Overcast, Rain, Storm, Snow) anywhere in-game" },
-            { "BossRematch", "Boss Rush (back-to-back boss runs with difficulty tiers, speed events & best times) + replay any boss, custom arenas & encounter presets" },
+            { "BossRematch", "Replay any boss, custom arenas & encounter presets" },
+            { "BossRush", "Back-to-back boss runs in one arena with difficulty tiers, speed events, splits & best times (its own tab)" },
             { "Training", "Practice lab, boss tools, Beyond Infinity timing trainer & Arts Proficiency HUD" },
             { "ColorFilters", "Custom color grading, tone, warmth & sharpening presets" },
-            { "SoulCores", "Soul Core form transformations & crouch-cancel mechanics" },
+            { "SoulCores", "Soul core form transformations, per-core switches, equip core, overlay & tuning (its own tab); crouch-cancel trainer" },
             { "FrameMeter", "Fighting-game startup, active & recovery frame bar" },
             { "StyleMeter", "Live combat style rank & combo grade HUD" },
             { "DpsMeter", "Real-time damage per second & fight breakdown overlay" },
@@ -272,6 +293,9 @@ namespace Shrine {
             public bool IsInternal;
             public bool Exists;  // a manifest.ini was read (its Requires= is the truth, even when empty)
             public readonly List<string> Requires = new List<string>();
+            public readonly List<string> ComboValues = new List<string>();  // raw Combo= values (parsed once Name is known)
+            // keys / blocks this version does not know ("line 7: unknown [Mod] key FutureKey"): skipped, logged, never fatal
+            public readonly List<string> Ignored = new List<string>();
             public readonly List<ManifestFeatureDef> Features = new List<ManifestFeatureDef>();
         }
 
@@ -298,6 +322,16 @@ namespace Shrine {
             return file.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) && file.Length > 4;
         }
 
+        // The keys mod/shared/n3manifest.h knows (the loader / in-game menu parser). Anything else is from a newer release: it is
+        // skipped and logged, like the loader does, and never hides the mod.
+        static readonly HashSet<string> KnownModKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "Name", "Version", "Dll", "DisplayName", "Description", "Tab", "Ini", "IniIn", "Internal", "Pack", "SubPack", "Tool", "Uses", "Requires", "Combo" };
+        static readonly HashSet<string> KnownRowKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "Type", "Label", "Section", "Key", "Default", "Min", "Max", "Step", "Items", "Help" };
+        static readonly HashSet<string> KnownFeatureKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "Id", "DisplayName", "Description", "Pack", "SubPack", "Section", "Key", "Default", "OnValue", "OffValue", "Live", "Ini", "IniIn" };
+        static readonly HashSet<string> LoggedIgnored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);  // once per file + line per run
+
         static ManifestInfo ReadManifestInfo(string dir) {
             var info = new ManifestInfo();
             string path = Path.Combine(dir, ManifestFile);
@@ -309,7 +343,9 @@ namespace Shrine {
                 string text = DecodeIniBytes(File.ReadAllBytes(path), out enc);
                 int secKind = 0; // 1 = Mod, 2 = Feature
                 ManifestFeatureDef curFeat = null;
+                int lineNo = 0;
                 foreach (string rawLine in text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)) {
+                    lineNo++;
                     string line = rawLine.Trim();
                     if (line.Length == 0 || line[0] == ';' || line[0] == '#') continue;
                     if (line[0] == '[') {
@@ -323,9 +359,16 @@ namespace Shrine {
                                 secKind = 2;
                                 curFeat = new ManifestFeatureDef();
                                 info.Features.Add(curFeat);
+                            } else if (sec.Equals("Row", StringComparison.OrdinalIgnoreCase)) {
+                                secKind = 3;  // menu rows: the in-game menu reads them, Mod Forge only checks the keys
+                                curFeat = null;
+                            } else if (sec.Equals("Hotkey", StringComparison.OrdinalIgnoreCase)) {
+                                secKind = 0;  // 2.0.28: the in-game Hotkeys page reads them (n3manifest.h); known, not used here
+                                curFeat = null;
                             } else {
                                 secKind = 0;
                                 curFeat = null;
+                                if (info.Ignored.Count < 16) info.Ignored.Add("line " + lineNo + ": unknown block [" + sec + "]");
                             }
                         }
                         continue;
@@ -334,6 +377,9 @@ namespace Shrine {
                     if (eq <= 0) continue;
                     string k = line.Substring(0, eq).Trim();
                     string v = line.Substring(eq + 1).Trim();
+                    var known = secKind == 1 ? KnownModKeys : secKind == 2 ? KnownFeatureKeys : secKind == 3 ? KnownRowKeys : null;
+                    if (known != null && !known.Contains(k) && info.Ignored.Count < 16)
+                        info.Ignored.Add("line " + lineNo + ": unknown [" + (secKind == 1 ? "Mod" : secKind == 2 ? "Feature" : "Row") + "] key " + k);
                     if (secKind == 1) {
                         if (k.Equals("Name", StringComparison.OrdinalIgnoreCase) && IsValidModuleKey(v))
                             info.Name = v;
@@ -353,9 +399,11 @@ namespace Shrine {
                             info.SubPackName = CleanDisplayName(v);
                         else if (k.Equals("Internal", StringComparison.OrdinalIgnoreCase))
                             info.IsInternal = v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase) || v.Equals("yes", StringComparison.OrdinalIgnoreCase);
-                        else if (k.Equals("Requires", StringComparison.OrdinalIgnoreCase))
+                        else if (k.Equals("Requires", StringComparison.OrdinalIgnoreCase)) {
                             foreach (string r in ModDeps.ParseRequires(v))
                                 if (!info.Requires.Contains(r, StringComparer.OrdinalIgnoreCase)) info.Requires.Add(r);
+                        } else if (k.Equals("Combo", StringComparison.OrdinalIgnoreCase))
+                            info.ComboValues.Add(v);
                     } else if (secKind == 2 && curFeat != null) {
                         if (k.Equals("Id", StringComparison.OrdinalIgnoreCase) && IsValidModuleKey(v))
                             curFeat.Id = v;
@@ -713,7 +761,93 @@ namespace Shrine {
                 throw new IOException("Choose a regular file. Links and folders are protected.");
         }
 
+        // 2.0.28 one-time fix of the old Training sync (rule 13). Up to 2.0.27 Training off also wrote [Mods] EnemyAI=0 / BossInsert=0; both
+        // are their own mods now. Once per install: Training=0 and the add-on =0 -> the add-on back to its shipped default (1), then
+        // [Migrations] TrainingAddOnSync=1 (the file is made if missing) so it never runs again. Same rule as the game loader
+        // (mod/shared/n3_sync_migrate.h) and Linux (shrine_lib.py migrate_training_addon_sync_text).
+        public const string SyncMigSection = "Migrations", SyncMigKey = "TrainingAddOnSync";
+        static readonly string[] SyncMigAddOns = { "EnemyAI", "BossInsert" };
+        bool syncMigDone;
+        // null = already stamped (nothing to write); else the new text. reset = the add-ons turned back on.
+        internal static string MigrateTrainingAddOnSyncText(string text, string nl, out List<string> reset) {
+            reset = new List<string>();
+            text = text ?? "";
+            string sec = "", stamp = null;
+            var mods = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string rawLine in text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)) {
+                string line = rawLine.Trim();
+                if (line.Length == 0 || line[0] == ';' || line[0] == '#') continue;
+                if (line[0] == '[') { int close = line.IndexOf(']'); if (close > 0) sec = line.Substring(1, close - 1).Trim(); continue; }
+                int eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                string key = line.Substring(0, eq).Trim(), val = line.Substring(eq + 1);
+                if (sec.Equals("Mods", StringComparison.OrdinalIgnoreCase)) { if (!mods.ContainsKey(key)) mods[key] = val; }
+                else if (sec.Equals(SyncMigSection, StringComparison.OrdinalIgnoreCase) && key.Equals(SyncMigKey, StringComparison.OrdinalIgnoreCase) && stamp == null) stamp = val.Trim();
+            }
+            if (stamp == "1") return null;
+            string tr;
+            bool trainingOff = mods.TryGetValue("Training", out tr) && !ParseIniEnabled(tr);
+            foreach (string a in SyncMigAddOns) {
+                string v;
+                if (trainingOff && mods.TryGetValue(a, out v) && !ParseIniEnabled(v)) { text = UpdateModsIniText(text, a, true, nl); reset.Add(a); }
+            }
+            return IniFile.UpdateIniText(text, SyncMigSection, SyncMigKey, "1", nl);
+        }
+        // 2.0.28 Boss Rematch split: Soul Cores and Boss Rush were part of Boss Rematch up to 2.0.27, so [Mods] BossRematch=0 had them off.
+        // Once ([Migrations] BossRematchSplit=1, its own stamp): BossRematch=0 -> SoulCores=0 / BossRush=0 where that key does not exist yet.
+        // Same rule as the loader (n3_sync_migrate.h ApplyBossRematchSplit) and Linux (migrate_boss_rematch_split_text).
+        public const string SplitMigKey = "BossRematchSplit";
+        static readonly string[] SplitMigMods = { "SoulCores", "BossRush" };
+        internal static string MigrateBossRematchSplitText(string text, string nl, out List<string> turnedOff) {
+            turnedOff = new List<string>();
+            text = text ?? "";
+            string sec = "", stamp = null;
+            var mods = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string rawLine in text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)) {
+                string line = rawLine.Trim();
+                if (line.Length == 0 || line[0] == ';' || line[0] == '#') continue;
+                if (line[0] == '[') { int close = line.IndexOf(']'); if (close > 0) sec = line.Substring(1, close - 1).Trim(); continue; }
+                int eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                string key = line.Substring(0, eq).Trim(), val = line.Substring(eq + 1);
+                if (sec.Equals("Mods", StringComparison.OrdinalIgnoreCase)) { if (!mods.ContainsKey(key)) mods[key] = val; }
+                else if (sec.Equals(SyncMigSection, StringComparison.OrdinalIgnoreCase) && key.Equals(SplitMigKey, StringComparison.OrdinalIgnoreCase) && stamp == null) stamp = val.Trim();
+            }
+            if (stamp == "1") return null;
+            string br;
+            bool rematchOff = mods.TryGetValue("BossRematch", out br) && !ParseIniEnabled(br);
+            foreach (string m in SplitMigMods)
+                if (rematchOff && !mods.ContainsKey(m)) { text = UpdateModsIniText(text, m, false, nl); turnedOff.Add(m); }
+            return IniFile.UpdateIniText(text, SyncMigSection, SplitMigKey, "1", nl);
+        }
+        void MigrateTrainingAddOnSync() {
+            if (syncMigDone) return;
+            syncMigDone = true;
+            try {
+                if (!HasLayout2()) return;
+                string path = Path.Combine(Root, EngineIni);
+                if (Directory.Exists(path) || (File.Exists(path) && IsLink(path))) return;
+                Encoding encoding = new UTF8Encoding(false);
+                string nl = "\r\n", existing = "";
+                if (File.Exists(path)) {
+                    existing = AtomicIo.DecodeBytes(File.ReadAllBytes(path), out encoding);
+                    if (existing.IndexOf("\r\n", StringComparison.Ordinal) >= 0) nl = "\r\n";
+                    else if (existing.IndexOf('\n') >= 0) nl = "\n";
+                }
+                List<string> reset, turnedOff;
+                string a = MigrateTrainingAddOnSyncText(existing, nl, out reset);
+                string b = MigrateBossRematchSplitText(a ?? existing, nl, out turnedOff);
+                string updated = b ?? a;
+                if (updated == null) return;
+                AtomicIo.WriteBytesAtomic(Root, path, AtomicIo.EncodeText(updated, encoding), "Nioh3Engine.ini is a link. It was left alone.");
+                if (reset.Count > 0) ActivityLog.Record(Root, "One-time fix", string.Join(", ", reset) + " back on (the old Training switch had turned them off)");
+                if (turnedOff.Count > 0) ActivityLog.Record(Root, "One-time fix", string.Join(", ", turnedOff) + " off (Boss Rematch was off, and they were part of it)");
+            } catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
         public List<Mod> Read() {
+            MigrateTrainingAddOnSync();
             var mods = new SortedDictionary<string, Mod>(StringComparer.OrdinalIgnoreCase);
             bool layout2 = HasLayout2();
             var customPacks = ReadCustomPackMap();
@@ -815,11 +949,16 @@ namespace Shrine {
                         string folder = Path.GetFileName(subDir);
                         if (string.IsNullOrEmpty(folder) || folder[0] == '.' || IsLink(subDir)) continue;
                         ManifestInfo mf = ReadManifestInfo(subDir);
+                        foreach (string ig in mf.Ignored) {  // a key from a newer release: skipped, the mod and its settings stay
+                            string what = group + "/" + folder + "/manifest.ini: " + ig;
+                            lock (LoggedIgnored) if (!LoggedIgnored.Add(Root + "|" + what)) continue;
+                            ActivityLog.Record(Root, "MANIFEST_KEY_IGNORED", what + " (not known to this Mod Forge version)");
+                        }
                         string dllPath = FindModuleDll(subDir, folder, mf.DllName);
                         if (dllPath == null) continue;
                         string key = !string.IsNullOrEmpty(mf.Name) ? mf.Name : (IsValidModuleKey(folder) ? folder : null);
                         if (key == null) continue;
-                        if (mf.IsInternal || InternalHelperModules.Contains(key)) continue;
+                        if (mf.IsInternal || InternalHelperModules.Contains(key) || RetiredModules.Contains(key)) continue;
                         // Hide stale unmanifested legacy UI/Menu DLLs (the in-game mod menu is a built-in engine feature, not a standalone mod card).
                         if (group.Equals("UI", StringComparison.OrdinalIgnoreCase)
                             && key.Equals("Menu", StringComparison.OrdinalIgnoreCase)
@@ -882,6 +1021,7 @@ namespace Shrine {
                             SubPackName = subPackName,
                             Enabled = enabled,
                             Requires = ModDeps.RequiresFor(key, mf.Exists, mf.Requires),
+                            Combos = ModDeps.CombosFor(key, mf.Exists, mf.ComboValues.Select(cv => ModDeps.ParseCombo(key, cv))),
                             Bytes = new FileInfo(dllPath).Length,
                             Conflict = IsLink(dllPath)
                         };
@@ -904,19 +1044,7 @@ namespace Shrine {
                                     parsedIni = IniFile.Read(fIniPath);
                                     iniCache[fIniPath] = parsedIni;
                                 }
-                                bool fEnabled = feat.DefaultEnabled;
-                                Dictionary<string, string> secVals;
-                                string rawVal;
-                                if (parsedIni.TryGetValue(feat.Section, out secVals) && secVals.TryGetValue(feat.Key, out rawVal)) {
-                                    bool customVals = !string.Equals(feat.OnValue, "1", StringComparison.Ordinal) ||
-                                                      !string.Equals(feat.OffValue, "0", StringComparison.Ordinal);
-                                    if (customVals) {
-                                        string clean = (rawVal ?? "").Split(';', '#')[0].Trim();
-                                        fEnabled = clean.Length > 0 && !clean.Equals(feat.OffValue, StringComparison.OrdinalIgnoreCase);
-                                    } else {
-                                        fEnabled = ParseIniEnabled(rawVal);
-                                    }
-                                }
+                                bool fEnabled = FeatureEnabledIn(parsedIni, feat.Section, feat.Key, feat.OnValue, feat.OffValue, feat.DefaultEnabled);
 
                                 string fPackName = null;
                                 string fPackId = null;
@@ -985,19 +1113,81 @@ namespace Shrine {
             return mods.Values.ToList();
         }
 
-        void SyncTrainingInternalHelpers(bool enabled) {
-            string modsDir = Path.Combine(Root, "Mods");
-            if (!Directory.Exists(modsDir) || IsLink(modsDir)) return;
-            foreach (string helper in InternalHelperModules) {
-                string sub = Path.Combine(modsDir, helper);
-                if (Directory.Exists(sub) && !IsLink(sub)) {
-                    try { WriteEngineIniMod(helper, enabled); } catch { }
+        // A built-in [Feature]'s on/off state from its ini key (absent = the manifest Default).
+        static bool FeatureEnabledIn(Dictionary<string, Dictionary<string, string>> parsedIni, string section, string key,
+            string onValue, string offValue, bool defaultEnabled) {
+            bool fEnabled = defaultEnabled;
+            Dictionary<string, string> secVals;
+            string rawVal;
+            if (parsedIni != null && parsedIni.TryGetValue(section, out secVals) && secVals.TryGetValue(key, out rawVal)) {
+                bool customVals = !string.Equals(onValue, "1", StringComparison.Ordinal) ||
+                                  !string.Equals(offValue, "0", StringComparison.Ordinal);
+                if (customVals) {
+                    string clean = (rawVal ?? "").Split(';', '#')[0].Trim();
+                    fEnabled = clean.Length > 0 && !clean.Equals(offValue, StringComparison.OrdinalIgnoreCase);
+                } else {
+                    fEnabled = ParseIniEnabled(rawVal);
                 }
             }
+            // audit M13: the legacy ParticleAmount sets the same Particles level as XPRT and the stronger wins, so a feature
+            // on XPRT is on while either one reduces particles.
+            if (!fEnabled && IsParticleLevelKey(section, key) && ParticleAmountPct(parsedIni) < 100) fEnabled = true;
+            return fEnabled;
+        }
+
+        // [ExtraPerf] XPRT levels 0..4 and the legacy ParticleAmount percent they match (Nioh3EngineFix.ini, extraperf.cpp).
+        static readonly string[] ParticlePctByLevel = { "100", "75", "50", "25", "10" };
+
+        public static bool IsParticleLevelKey(string section, string key) {
+            return string.Equals(section, "ExtraPerf", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(key, "XPRT", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static string ParticleAmountForLevel(string xprt) {
+            int lv;
+            if (!int.TryParse((xprt ?? "").Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out lv)) lv = 0;
+            if (lv < 0) lv = 0;
+            if (lv >= ParticlePctByLevel.Length) lv = ParticlePctByLevel.Length - 1;
+            return ParticlePctByLevel[lv];
+        }
+
+        static int ParticleAmountPct(Dictionary<string, Dictionary<string, string>> parsedIni) {
+            Dictionary<string, string> sec;
+            string raw;
+            int pct;
+            if (parsedIni == null || !parsedIni.TryGetValue("ExtraPerf", out sec) || !sec.TryGetValue("ParticleAmount", out raw)) return 100;
+            if (!int.TryParse((raw ?? "").Split(';', '#')[0].Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out pct) || pct <= 0) return 100;
+            return pct;
+        }
+
+        // Audit M14: the list a click acts on may be stale (the in-game menu or Mods page changed the ini since it was read).
+        // Re-read the real on/off state from disk right before a toggle so the click always flips what is there now.
+        public void RefreshState(Mod mod) {
+            if (mod == null || mod.Conflict) return;
+            try {
+                if (mod.IsFeature) {
+                    if (string.IsNullOrWhiteSpace(mod.FeatureIniPath) || string.IsNullOrWhiteSpace(mod.FeatureSection)
+                        || string.IsNullOrWhiteSpace(mod.FeatureKey) || IsLink(mod.FeatureIniPath)) return;
+                    mod.Enabled = FeatureEnabledIn(IniFile.Read(mod.FeatureIniPath), mod.FeatureSection, mod.FeatureKey,
+                        mod.FeatureOnValue ?? "1", mod.FeatureOffValue ?? "0", mod.FeatureDefault);
+                } else if (mod.IsModule && IsValidModuleKey(mod.ModuleKey)) {
+                    bool on;
+                    mod.Enabled = !ReadEngineIniMods().TryGetValue(mod.ModuleKey, out on) || on;
+                }
+            } catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
 
         public bool Toggle(Mod mod) {
             if (mod == null) throw new IOException("Choose a mod.");
+            // report #304 + B5: clear the last click's dependency notes first. The early return below (already changed in game)
+            // skips ApplyRequires, and the UI must not show the previous toggle's "X turned on/off" lines for this click.
+            LastDepChanges = new List<string>();
+            // A click asks for the opposite of what the player saw. If the file already holds that (changed in game since the
+            // list was read), there is nothing to write; this also keeps TogglePack's cached compare from flipping it back.
+            bool seen = mod.Enabled;
+            RefreshState(mod);
+            if (mod.Enabled != seen) return mod.Enabled;
             if (mod.IsFeature) {
                 if (mod.Conflict) throw new IOException("Resolve the conflict in the game folder.");
                 if (string.IsNullOrWhiteSpace(mod.FeatureIniPath) || string.IsNullOrWhiteSpace(mod.FeatureSection) || string.IsNullOrWhiteSpace(mod.FeatureKey))
@@ -1006,9 +1196,12 @@ namespace Shrine {
                 string writeVal = next
                     ? (string.IsNullOrEmpty(mod.FeatureOnValue) ? "1" : mod.FeatureOnValue)
                     : (string.IsNullOrEmpty(mod.FeatureOffValue) ? "0" : mod.FeatureOffValue);
-                IniFile.WriteAtomic(Root, mod.FeatureIniPath, new[] {
+                var featEdits = new List<IniEdit> {
                     new IniEdit { Section = mod.FeatureSection, Key = mod.FeatureKey, Value = writeVal }
-                });
+                };
+                if (IsParticleLevelKey(mod.FeatureSection, mod.FeatureKey))
+                    featEdits.Add(new IniEdit { Section = "ExtraPerf", Key = "ParticleAmount", Value = ParticleAmountForLevel(writeVal) });
+                IniFile.WriteAtomic(Root, mod.FeatureIniPath, featEdits);
                 if (mod.FeatureLive && LiveBridge.IsGameRunning()) {
                     try { LiveBridge.TrySignalEvent(); } catch { }
                     try { LiveBridge.WriteTriggerFile(Root, mod.FeatureIniPath, mod.FeatureSection, mod.FeatureKey); } catch { }
@@ -1053,6 +1246,7 @@ namespace Shrine {
             var keys = new List<string>();
             foreach (var mod in list) {
                 if (mod.IsModule) {
+                    if (targetEnabled && PackNeverTurnsOn.Contains(mod.ModuleKey ?? "")) continue;  // B11: opt-in only (off turns it off)
                     keys.Add(mod.ModuleKey);
                     if (SetModuleRaw(mod.ModuleKey, targetEnabled)) changed++;
                 } else if (mod.Enabled != targetEnabled) {

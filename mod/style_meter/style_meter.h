@@ -279,7 +279,7 @@ typedef struct {
     uint32_t bursts;        // human: Burst Breaks (a boss's red attack interrupted in its wind-up)
     uint32_t blocked;       // hits the enemy guarded that scored (also counted in hits)
     uint32_t displaces;     // human 2026-11-26: Displacement! awards that scored (result card)
-    uint32_t crouchCancels; // human 2026-11-26: crouch (TMTM) cancels (style_tmtm.h, result card)
+    uint32_t crouchCancels; // human 2026-11-26: crouch (TMTM) cancels (common/tmtm.h, result card)
     uint32_t flux1, flux2;  // human 2026-11-26: Flux 1 / Flux 2 (SmFluxStep, result card)
     uint32_t dispLanded, dispStreaks; float dispStreakLast;  // human 2026-11-26: displacements landed (looped too) / x3 bonuses paid / the last one
     uint32_t grapples;      // human 2026-11-26: Ki-break grapple finishers on a boss (SmOnGrapple)

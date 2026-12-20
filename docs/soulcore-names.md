@@ -24,7 +24,7 @@ chain's own spawn id with a group-1 name.
 
 - `mod/Nioh3Training/src/soul_core_name.h`: the chain as pure logic over a read callback (no game access), with
   `ScnAscii` turning the game's UTF-16 text (colour tags, accents) into plain ASCII for the overlay font.
-  Tests: `mod/Nioh3Training/tests/soul_core_name_test.c` (synthetic tables, plus the real param files when extracted).
+  Tests: `mod/soulcores/tests/soul_core_name_test.c` (synthetic tables, plus the real param files when extracted).
 - `mod/Nioh3Training/src/soul_core_swap_game.h`: the live reader. Every read is SEH-guarded and read-only; the result is cached per
   item id. Two exports:
   - `Nioh3Training_SoulCoreName(itemId, out, cap)`: resolves on demand (used by the Boss Rematch soul core overlay,

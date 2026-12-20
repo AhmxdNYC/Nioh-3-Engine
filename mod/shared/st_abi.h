@@ -7,7 +7,7 @@
 #include <stdint.h>
 #include "st_host.h"
 
-#define N3_STREAMING_VERSION 1
+#define N3_STREAMING_VERSION 2  // v2: LoWanted (Streaming owns [Patches] LoadOnlyCpuFixes in its own ini, audit #1)
 
 struct StreamingApi {
     int version;
@@ -33,4 +33,5 @@ struct StreamingApi {
     bool (*RhStart)(const void* ctx, int loadStatsOn);
     bool (*RpStart)(const void* ctx, int loadStatsOn);
     bool (*LoStart)(const void* info);  // loadonly::StartInfo*
+    int (*LoWanted)();                  // v2: [Patches] LoadOnlyCpuFixes from Nioh3Streaming.ini
 };

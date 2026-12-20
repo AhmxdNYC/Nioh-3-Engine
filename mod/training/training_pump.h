@@ -1,16 +1,60 @@
-#include "ea_fill.h"  // TASK #195909: EnemyAI host pointers, after every Training object exists
+#include "aggro.h"  // Training's boss aggro / Reset boss position, after every Training object exists (aggro_decl.h declares it earlier)
 #include "../shared/n3modules.h"  // N3ModA/W: module .dll first, then the layout-1 root .asi (TASK #197037)
+// ---- Training's Combat tool users (training/combat_access.h binds the tool and calls this once). All gated by Training's own live flag:
+// Training off = its users stand down; the tool's hooks and Boss Rush keep working for everyone else.
+static int TrTargets(void* ctx, uint64_t* actors, uint32_t* chrs, int max) {  // Training / Rematch boss slots for the Boss Rush (the arena boss)
+    (void)ctx; int n = 0;
+    for (int s = 0; s < N3T_SLOTS && n < max; ++s) {
+        const uint64_t a = BvActor(s); if (!a) continue;
+        actors[n] = a; chrs[n] = s < BV_SLOTS && g_bv_live[s].live ? g_bv_live[s].chr : 0; ++n;
+    }
+    return n;
+}
+static void TrRegisterCombat(const N3CombatApi* t) {
+    volatile long* g = TcbGate();
+    int ok = 0, want = 0;
+#define TR_CB(x) do { ++want; if ((x) > 0) ++ok; } while (0)
+    TR_CB(t->hp_add(N3CB_SCALE, 100, TrHpScale, 0, g, "Training"));
+    TR_CB(t->hp_add(N3CB_ADJUST, 100, TrHpAdjust, 0, g, "Training"));
+    TR_CB(t->ki_add(N3CB_SCALE, 100, TrKiScale, 0, g, "Training"));
+    TR_CB(t->ki_add(N3CB_ADJUST, 100, TrKiAdjust, 0, g, "Training"));
+    TR_CB(t->ki_add(N3CB_OBSERVE, 100, TrKiObserve, 0, g, "Training"));
+    TR_CB(t->speed_add(100, TrSpeedPct, 0, g, "Training"));
+    TR_CB(t->targets_add(TrTargets, 0, g, "Training"));
+    TR_CB(t->kibar_add(100, TrKbWant, TrKbQuadGold, 0, g, "Training"));
+    TR_CB(t->kibar_add(300, NULL, TrKbQuadLearn, 0, g, "Training"));
+#undef TR_CB
+    Log("Combat tool: %d of %d Training users registered (HP / Ki damage, speed, Boss Rush targets, boss Ki bar)", ok, want);
+}
+#include "../n3engine/src/core_api.h"
+// Batch F: Training's mod arena trip state for other mods, as the Core Fight Context key "trip.keepgear" (= Nioh3Training_KeepGear():
+// 0 no trip, 1 a trip, 2 a trip into a gear-stripping world). Extra Weapons waits on it ([ExtraWeapons] WaitInModTrips) without reading
+// Training. Written on change, 4 times a second. The Trips tool takes this key over when it lands. No Core v4 = nothing published.
+static void TrTripCtxTick(void) {
+    static const Nioh3CoreApi* c; static int tried, last = -1; static DWORD t;
+    if (!tried) {
+        tried = 1;
+        HMODULE m = GetModuleHandleW(L"Core.dll");
+        Nioh3Core_GetApi_t get = m ? (Nioh3Core_GetApi_t)GetProcAddress(m, "Nioh3Core_GetApi") : 0;
+        const Nioh3CoreApi* a = get ? get(4) : 0;
+        c = NIOH3_CORE_HAS_V4(a) ? a : 0;
+    }
+    const DWORD now = GetTickCount();
+    if (!c || now - t < 250) return;
+    t = now;
+    const int v = Nioh3Training_KeepGear();
+    if (v != last) { last = v; c->ctx_set("trip.keepgear", v); }
+}
 static volatile LONG g_dr_lock;
 static volatile LONG g_dr_ready;
 static int g_dr_ini_done;
 static DWORD g_dr_t0;
 static void DrPublishRetry(void);
+void TrPagesGameTick(void);  // menu/training_pages.cpp
 static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_t r8, uint64_t r9) {
     if (InterlockedIncrement(&g_ticks) == 1) Log("pump: first game-thread tick (thread %lu)", GetCurrentThreadId());
     DrPublishRetry();  // DarkRealm may load after DllMain (step 4c fix)
-    BiPublishRetry();  // BossInsert may load after DllMain (TASK #195783)
-    ScPublishRetry();  // SoulCores may load after DllMain (TASK #195806)
-    EaPublishRetry();  // EnemyAI may load after DllMain (TASK #195909)
+    __try { TrPagesGameTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("PAGES game tick exception %08lX", GetExceptionCode()); }  // menu/training_pages.cpp (Carnage start)
     if (g_have) {
         char buf[4096]; memcpy(buf, g_cmd, sizeof buf); InterlockedExchange(&g_have, 0);
         for (char* s = strtok(buf, "\r\n"); s; s = strtok(0, "\r\n")) if (*s && *s != '#') { Log("exec: %s", s); Exec(s); }
@@ -21,25 +65,25 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { WatchTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_watch = 0; }
     __try { MonTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_mon.a = 0; }
     __try { EnterTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("ENTER tick exception %08lX", GetExceptionCode()); }
-    N3TickRun(N3_TICK_XS);  // DarkRealm XsTick, registered with Common (step 4a)
+    N3TickRun(N3_TICK_XS);  // the Trips tool's XsTick (C2; was DarkRealm's), registered through DrHost.TickRegister (step 4a)
     __try { LeaveTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("LEAVE ARENA exception %08lX", GetExceptionCode()); }
     __try { SandboxStyleTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SANDBOX style tick exception %08lX", GetExceptionCode()); }
     __try { RhTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("RETURN tick exception %08lX", GetExceptionCode()); g_rh.active = 0; RhLoadScreen(0); }
     __try { GoldKiRatios(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
     __try { GateTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("GATE tick exception %08lX", GetExceptionCode()); g_gate.tried = 3; }
-    N3TickRun(N3_TICK_XW);  // DarkRealm XwTick then PsFarTick (step 4a)
-    __try { FadeTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("FADE tick exception %08lX", GetExceptionCode()); g_fd.pend = 0; g_fd.phase = 0; g_fd.inside = 0; g_fd_want = 0; EntryLs(0, "fade exception"); }
+    N3TickRun(N3_TICK_XW);  // the Trips tool's XwTick then PsFarTick (C2; was DarkRealm's) (step 4a)
+    __try { FadeTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("FADE tick exception %08lX", GetExceptionCode()); g_fd.pend = 0; g_fd.phase = 0; g_fd.inside = 0; g_fd_want = 0; EntryLs(0, "fade exception"); }  // the tool's fade state (trips_access.h)
     __try { EntryLsTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("ENTRY loading screen tick exception %08lX", GetExceptionCode()); EntryLs(0, "tick exception"); }
     __try { PreloadTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("PRELOAD tick exception %08lX", GetExceptionCode()); }
     __try { BgmTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("BGM tick exception %08lX", GetExceptionCode()); g_bgm_on = 0; }
     __try { GaugeTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("GAUGE tick exception %08lX", GetExceptionCode()); g_gg.pending = 0; }
     __try { NativeSlotsTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
     __try { KiBreakTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
-    __try { TokoyamiTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // #154562 Dark Realm enter/exit log (read only)
     __try { MvTick(); ActLogTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // #9508 boss action-id logger (read only)  // #7290 passive Ki-break finisher log (read only), before BossTick
     __try { AbTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_ab = 0; }  // pc2 #23565
     __try { AmTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_am = 0; Log("AUTOMOVES tick exception %08lX, off", GetExceptionCode()); }  // pc2 #23907
-    __try { FpTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { FpUnlock(); }  // user #22356 frame probe (log only, off unless [Debug] FrameProbe 1)
+    __try { TrSessionCtxTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // session.mode / training.active / beat ctx keys (report_ctx_game.h)
+    __try { TrMeterLinkTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // tools batch B: Frames tool feeds for the trainers, freeze keys for the meters (meter_link.h)
     __try { FzTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { FzFail(); }  // user #22589 Practice freeze + frame advance (after the meter clock)
     __try { NfTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("NOFIN tick exception %08lX", GetExceptionCode()); }  // #7465 KiBreakNoFinisher, before BossTick
     __try { BhTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("BOSSHOLD tick exception %08lX", GetExceptionCode()); g_bh.phase = 0; }  // #9133
@@ -47,30 +91,24 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { HgTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("HAZARD tick fault %08lX",GetExceptionCode()); }
     __try { BossTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("BBM tick exception %08lX", GetExceptionCode()); g_bm.active = 0; }
     __try { ArenaTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("ARENA tick exception %08lX", GetExceptionCode()); g_ar.active = 0; }
-    __try { RushFlowTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("RUSH flow tick exception %08lX", GetExceptionCode()); g_rf.suppressPl = 0; }
+    __try { RushFlowTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("RUSH flow tick exception %08lX", GetExceptionCode()); }  // the suppression has its own handler in the Trips tool
     __try { FieldArriveTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("FIELD tick exception %08lX", GetExceptionCode()); g_fa.on = 0; InterlockedExchange(&g_field_hold, 0); }
-    __try { BossInsertTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("BOSSINSERT tick exception %08lX, off", GetExceptionCode()); if (g_bi_p && g_bi_p->Disarm) g_bi_p->Disarm(); }  // TASK #153750
     __try { AwareTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_aw.a = 0; }
     __try { InfHpTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // user #22918
     __try { FightPlayerWatch(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("FIGHT watch exception %08lX", GetExceptionCode()); }
     __try { TrainTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("TRAIN tick exception %08lX", GetExceptionCode()); g_tr.active = 0; }
     __try { BvTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("BOSSVITALS tick exception %08lX", GetExceptionCode()); }  // user #14320
-    __try { AcdBossTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("AGGRO boss list tick exception %08lX", GetExceptionCode()); AcdPublish(0, 0); }  // TASK #152716
     __try { BtBossTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("BTREE boss tick exception %08lX", GetExceptionCode()); }  // TASK #154225 (Log 1 only)
     __try { PstTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("PRACTICE stats tick exception %08lX", GetExceptionCode()); }  // user #22389
     __try { DeadDelTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("DESPAWN deferred tick exception %08lX", GetExceptionCode()); }
     __try { RqTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("MENU request tick exception %08lX", GetExceptionCode()); }
     __try { SpPruneTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("PRUNE tick exception %08lX", GetExceptionCode()); }  // crash 2026-10-18
-    __try { ScwTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SOULCORE swap tick exception %08lX", GetExceptionCode()); ScwClearReq(); }  // human #129277
-    __try { if (g_ap_info || g_cfg_sm) ApTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("ARTS PROFICIENCY tick exception %08lX - off for this session", GetExceptionCode()); g_ap_ok = 0; }  // human 2026-12-07 (read-only; only while the panel or the style meter is on)
-    __try { DpsIniPoll(); if (g_dps_on) DpsTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("DPS METER tick exception %08lX - off for this session", GetExceptionCode()); InterlockedExchange(&g_dps_on, 0); }  // human 2026-12-08 (read-only; only while on)
-    __try { EwTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("EXTRA WEAPONS tick exception %08lX - off for this session", GetExceptionCode()); EwOff(); }  // 2026-12-04 Extra weapon slots
+    __try { TrTripCtxTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // batch F: "trip.keepgear" for Extra Weapons
     __try { SumNoDeathTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SUMNODEATH tick exception %08lX", GetExceptionCode()); }  // user #13197
     __try { StanceTimerTick(); SphTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SUMPASSIVE tick exception %08lX", GetExceptionCode()); for (int k = 0; k < N3T_SLOTS; ++k) g_sph[k].phase = 0; }  // user #13164
     __try { SpawnTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SPAWN tick exception %08lX", GetExceptionCode()); g_sp.active = 0; }
     __try { MvRepTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("REPEAT tick exception %08lX", GetExceptionCode()); }
     __try { RpTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_rp = 0; Log("REPPROBE tick exception %08lX - off", GetExceptionCode()); }  // human 2026-12-10
-    __try { PlTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { PlOff(); Log("PLAYERLOG tick exception %08lX - off", GetExceptionCode()); }  // human #122228
     __try { IhTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("IDLEHOLD tick exception %08lX", GetExceptionCode()); IhStop("exception", 1); }
     __try { DrillTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("DRILL tick exception %08lX", GetExceptionCode()); g_dr_off = 1; DrStop("exception"); }
     __try { AggroTick(); ResetPosTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("AGGRO tick exception %08lX", GetExceptionCode()); EaAggroFault(); for (int i = 0; i < MV_CHASE_MAX; ++i) g_mv_chase[i] = 0; }  // user #13787
@@ -106,11 +144,24 @@ static void WkIniDefaults(void) {
         if (n > 0) Log("IniDefaults: %d key(s) moved to the shipped defaults (rev %d)", n, INI_DEFAULTS_REV);
     }
 }
+// The Bosses tool (Mods\\Tools\\Bosses, shared/abi/bosses_abi.h) owns FindWrapper 135B78 when it is installed: Training adds its
+// resolver there instead of patching the same head. The tool resolves its addresses on its own worker: wait for it (at most 15 s,
+// this is Training's worker thread). 0 = no tool / no bar on this build: Training hooks 135B78 itself as before.
+static int TrBossesFwBind(void) {
+    const N3BossesApi* b = (const N3BossesApi*)N3ToolGet(N3_BOSSES_SVC, N3_BOSSES_VERSION, N3_BOSSES_DLL);
+    if (!N3_SVC_HAS(b, N3BossesApi, fw_orig)) return 0;
+    for (int i = 0; i < 150 && !(b->caps & N3_BOSSES_CAP_BAR); ++i) Sleep(100);
+    if (!(b->caps & N3_BOSSES_CAP_BAR) || !b->fw_add(TrFwResolve, "Training")) { Log("FindWrapper: the Bosses tool has no boss bar on this build, Training hooks it itself"); return 0; }
+    o_fw = (FwFn)b->fw_orig;
+    N3ToolAcquire(N3_BOSSES_SVC, "Training", N3_BOSSES_DLL);
+    return 1;
+}
 // Worker phase: sanity: verify prologues before hooking (FindWrapper, CreateDynamic, Load::Character, registry Post) (split verbatim, #160394)
 static void WkHookCore(void) {
     const uint8_t dynp[] = {0x48, 0x8B, 0xC4, 0x55, 0x53, 0x56, 0x57, 0x41, 0x54, 0x41, 0x56, 0x41, 0x57};
     const uint8_t lchp[] = {0x89, 0x54, 0x24, 0x10, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x8B, 0xC2, 0x45, 0x33, 0xC0};
     { static const uint8_t fwp[12] = {0x48, 0x8B, 0x09, 0x45, 0x33, 0xC0, 0x44, 0x8B, 0xDA, 0x48, 0x85, 0xC9};
+      if (TrBossesFwBind()) { Log("FindWrapper: the Bosses tool owns the hook, Training's boss bars resolve through it"); } else
       if (HOOK_IF(o_fw, 0x135B78, fwp, 12, 12, h_fw)) { Log("hook FindWrapper ok (boss gauge for dynamic bosses)"); } else { Log("hook FindWrapper: prologue mismatch, boss gauge falls back to the legacy call"); PSkip_Off("Training", "hook FindWrapper 135B78", NULL); }  /* #163749 */ }
     if (HOOK_IF(o_dyn, 0x1C0C5E0, dynp, 13, 13, h_dyn)) { Log("hook CreateDynamic ok"); }
     else { Log("hook CreateDynamic: prologue mismatch"); PSkip_Off("Training", "hook CreateDynamic 1C0C5E0", NULL); }  /* #163749 */
@@ -120,28 +171,20 @@ static void WkHookCore(void) {
     { const uint8_t postp[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x6C, 0x24, 0x18, 0x48, 0x89, 0x74, 0x24, 0x20};
       if (HOOK_IF(o_post, 0x60BE48, postp, 15, 15, h_post)) { Log("hook registry Post ok"); } else { Log("hook registry Post: prologue mismatch"); PSkip_Off("Training", "hook registry Post 60BE48", NULL); }  /* #163749 */ }
 }
-// Worker phase: arena swap enable, Practice/meters/freeze keys (split verbatim, #160394)
+// Worker phase: arena swap enable, Practice / trainers / freeze keys (split verbatim, #160394; the meters read their own settings, tools batch B)
 static void WkArenaPracticeIni(char* ini) {
-    g_cfg_enable = GetPrivateProfileIntA("ArenaSwap", "Enable", 1, ini); BiPublish(); BiLoadIni(ini);
+    g_cfg_enable = GetPrivateProfileIntA("ArenaSwap", "Enable", 1, ini);
     PstLoadIni(ini);  // user #22389 [Practice]
     g_post_trace = GetPrivateProfileIntA("Debug", "PostTrace", 0, ini) ? 1 : 0;  // #106727: research trace, off by default
     g_cfg_ab = GetPrivateProfileIntA("Debug", "AutoBind", 1, ini);
     g_cfg_am = GetPrivateProfileIntA("Debug", "AutoMoves", 1, ini);  // pc2 #23907
     g_cfg_rp = GetPrivateProfileIntA("Debug", "RepeatProbe", 0, ini) ? 1 : 0; Log("REPPROBE %s ([Debug] RepeatProbe)", g_cfg_rp ? "ON" : "off");  // human 2026-12-10
-    FmEnsure();  // bind Nioh3FrameMeter.dll before the probe flag is stored (TASK #196146)
-    g_cfg_fp = GetPrivateProfileIntA("Debug", "FrameProbe", 0, ini); if (g_cfg_fp || g_pst.v[PS_FRAME_METER] || g_pst.v[PS_PLAYER_METER] || g_pst.v[PS_KI_WINDOW]) FpInstall(); else Log("FRAMEPROBE off ([Debug] FrameProbe 0, [Practice] FrameMeter 0, PlayerFrameMeter 0, KiWindow 0)");  // user #22356
-    FmLoadIni(ini);  // Practice frame meter
-    SmLoadIni(ini);  // #126502 style meter
     BnLoadIni(ini);  // human 2026-12-03 boss HP / Ki numbers
     BhkLoadIni(ini);  // human 2026-12-03 boss action keyboard shortcuts
-    EwLoadIni(ini);  // 2026-12-04 Extra weapon slots
-    DpsLoadIni(ini);  // human 2026-12-08 DPS meter
-    CcLoadIni(ini);  // human 2026-12-10 crouch cancel trainer
+    g_cfg_sm_padfast = (int)GetPrivateProfileIntA("StyleMeter", "PadPollFast", 1, ini) ? 1 : 0;  // #169692 / #170341: the pad gate's snapshot (tools batch B: read here, the Style Meter reads its own copy)
     BifLoadIni(ini);  // human 2026-12-15 Beyond Infinity timing overlay
         KptLoadIni(ini);  // human 2026-12-15 Ki Pulse timing trainer
         SopLoadIni(ini);  // human 2026-12-17 Stone of Penance +value pick
-    ApLoadIni(ini);  // human 2026-12-07 Arts Proficiency Info panel + AP points multiplier
-    NkmLoadIni(ini);  // user #23400 negative Ki meter
     FzLoadIni(ini);  // user #22589 Practice freeze keys
     { HANDLE t = CreateThread(0, 0, FzKeyThread, 0, 0, 0); if (t) CloseHandle(t); }
 }
@@ -180,28 +223,23 @@ static void WkArenaModeIni(char* ini) {
 // Worker phase: EngineFix overlay exports, Return gate mask, Record settings (split verbatim, #160394)
 static void WkFadeExports(char* ini) {
     if (g_cfg_fade) {
-        HMODULE ef = N3ModA("Nioh3EngineFix"); if (!ef) ef = GetModuleHandleA("Nioh3EngineFix.dll");
-        p_osdFade = ef ? (int (*)(int, int))GetProcAddress(ef, "Nioh3EngineFix_Fade") : 0; p_osdAlpha = ef ? (int (*)(void))GetProcAddress(ef, "Nioh3EngineFix_FadeAlpha") : 0;
-        p_osdLoad = ef ? (int (*)(int, const char*, const char*))GetProcAddress(ef, "Nioh3EngineFix_LoadScreen") : 0;
-        p_osdNote = ef ? (int (*)(const char*))GetProcAddress(ef, "Nioh3EngineFix_Note") : 0;
-        p_osdMask = ef ? (int (*)(int, int))GetProcAddress(ef, "Nioh3EngineFix_MaskGameButtons") : 0;
-        p_entryTip = ef ? (int (*)(int))GetProcAddress(ef, "Nioh3EngineFix_EntryTip") : 0;
+        const N3EfFns* ef = N3Ef();  // EngineFix overlay / menustate services (export fallback)
+        p_osdLoad = ef->load_screen; p_osdNote = ef->note; p_osdMask = ef->mask_buttons; p_entryTip = ef->entry_tip;
         Log("ENTRY tip confirm: EngineFix export %s", p_entryTip ? "found" : "MISSING: the post-load prompt can wait out the cover");
         g_cfg_gate_mask_r = GetPrivateProfileIntA("Return", "ReturnGateMaskRadius", 400, ini); g_cfg_gate_mask_btn = GetPrivateProfileIntA("Return", "ReturnGateMaskButtons", 0xF000, ini);
         g_cfg_gate_mask_hold = GetPrivateProfileIntA("Return", "ReturnGateMaskHoldMs", 2000, ini); if (g_cfg_gate_mask_hold < 0) g_cfg_gate_mask_hold = 0; Log("RETURN gate (#9909): ReturnGateMaskHoldMs %d (mask kept after leaving the gate radius)", g_cfg_gate_mask_hold);
         Log("RETURN gate (#9324): native interact hidden within %d cm of the gate (buttons 0x%X), EngineFix export %s", g_cfg_gate_mask_r, g_cfg_gate_mask_btn, p_osdMask ? "found" : "MISSING: the native end-mission prompt can open");
         {   char gd[MAX_PATH]; snprintf(gd, sizeof gd, "%s", ini); char* sl = strrchr(gd, '\\'); if (sl) *sl = 0; char def[MAX_PATH + 32]; snprintf(def, sizeof def, "%s\\Nioh3FightRecorder.ps1", gd);
             g_cfg_rec = GetPrivateProfileIntA("Record", "Enable", 0, ini); GetPrivateProfileStringA("Record", "Script", def, g_rec_script, sizeof g_rec_script, ini); GetPrivateProfileStringA("Record", "OutRoot", gd, g_rec_out, sizeof g_rec_out, ini);
-            PlLoadIni(ini);  // [Record] PlayerLog / PlayerClock: Nioh3PlayerLog.dll (TASK #197465)  // #128100 menu row
             g_rec_max = GetPrivateProfileIntA("Record", "MaxMinutes", 20, ini); Log("RECORD (#9291): Enable %d, Script %s, OutRoot %s, MaxMinutes %d", g_cfg_rec, g_rec_script, g_rec_out, g_rec_max); }
         g_cfg_rh_ls = GetPrivateProfileIntA("Return", "LoadScreen", 1, ini); Log("RETURN loading screen (#8902): [Return] LoadScreen %d, EngineFix export %s", g_cfg_rh_ls, p_osdLoad ? "found" : "missing (black only)");
-        if (p_osdFade && p_osdAlpha) { g_fd_ok = 1; Log("FADE: using the Nioh3EngineFix overlay export (D3D)"); }
-        else { p_osdFade = 0; p_osdAlpha = 0; Log("FADE: Nioh3EngineFix fade export not found, using the GDI overlay window"); CreateThread(0, 0, FadeThread, 0, 0, 0); }
+        TpCoverInit();  // C1 slice 2: the fade's overlay (EngineFix export or the GDI fallback window) is the Trips tool's (trips_cover.h)
     }
 }
 // Worker phase: arena table + MissionRequestById hook (split verbatim, #160394)
 static void WkArenaReqHook(void) {
     g_imgSize = *(uint32_t*)(B + *(uint32_t*)(B + 0x3C) + 0x18 + 0x38);
+    TpPublish();  // batch C: the arena table loads in the Trips tool, fed into Training's summon roster
     LoadTable();
     int chained = 0, rc = 0;
     const uint8_t reqp[] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48, 0x89, 0x70, 0x10, 0x48, 0x89, 0x78, 0x18, 0x4C, 0x89, 0x60, 0x20};
@@ -245,7 +283,7 @@ static void WkKiActIni(char* ini) {
     g_nf_stagger = GetPrivateProfileIntA("Summon", "KiBreakHp0Stagger", 1, ini); g_nf_nonlethal = GetPrivateProfileIntA("Summon", "KiBreakHp0NonLethal", 1, ini); g_nf_prime = GetPrivateProfileIntA("Summon", "KiBreakHp0Prime", 1, ini); g_nf_reserve = GetPrivateProfileIntA("Summon", "KiBreakHp0Reserve", 1, ini); Log("KiBreakHp0Prime %d, KiBreakHp0Reserve %d", g_nf_prime, g_nf_reserve); Log("KiBreakHp0NonLethal %d (#9319: HP-floor hits stay normal hits = native hit reaction + Ki-break stagger)", g_nf_nonlethal); g_cfg_nf_fade = GetPrivateProfileIntA("Summon", "KiBreakGoldFadeMs", 350, ini); if (g_cfg_nf_fade < 0) g_cfg_nf_fade = 0;
     g_cfg_bossgrace = GetPrivateProfileIntA("ArenaSwap", "BossGraceAfterCoverMs", 1500, ini); g_cfg_bosshold_max = GetPrivateProfileIntA("ArenaSwap", "BossHoldMaxMs", 60000, ini); g_cfg_by_radius = GetPrivateProfileIntA("ArenaSwap", "PracticeBystanderRadius", 4000, ini); g_cfg_by_hide = GetPrivateProfileIntA("ArenaSwap", "PracticeBystanderHide", 1, ini); g_cfg_by_remove = GetPrivateProfileIntA("ArenaSwap", "PracticeBystanderRemove", 1, ini); g_cfg_dummy_inf = GetPrivateProfileIntA("Summon", "DummyInfiniteVitals", 1, ini); Log("Practice arena bystander hold (#122020): PracticeBystanderRadius %d, PracticeBystanderHide %d (#122041), PracticeBystanderRemove %d (#122065)", g_cfg_by_radius, g_cfg_by_hide, g_cfg_by_remove);
     Log("KiBreakHp0Stagger %d, KiBreakGoldFadeMs %d, BossGraceAfterCoverMs %d, BossHoldMaxMs %d (#9133)", g_nf_stagger, g_cfg_nf_fade, g_cfg_bossgrace, g_cfg_bosshold_max);
-    Log("KiBreakNoFinisher %d, KiBreakHp0WindowMs %d, KiBreakHp0Kneel %d (#7465: no grapple finisher on a boss, gold Ki bar while Ki-broken, HP-0 window; Ki strips %d)", g_cfg_nofin, g_cfg_nofin_ms, g_nf_kneel, g_nf_nstrip);
+    Log("KiBreakNoFinisher %d, KiBreakHp0WindowMs %d, KiBreakHp0Kneel %d (#7465: no grapple finisher on a boss, gold Ki bar while Ki-broken, HP-0 window)", g_cfg_nofin, g_cfg_nofin_ms, g_nf_kneel);
 }
 // Worker phase: move block, moves catalogue, aggro, boss AI knobs, logs (split verbatim, #160394)
 static void WkMovesAiIni(char* ini) {
@@ -257,21 +295,15 @@ static void WkMovesAiIni(char* ini) {
     int eaFace = GetPrivateProfileIntA("Training", "AggroFace", 1, ini) != 0; int eaWalk = GetPrivateProfileIntA("Training", "AggroWalkTimeoutMs", 6000, ini);  // user #14147 / #14267
     EaSetAggroCfg(eaOn, eaRange, eaFace, eaWalk);
     Log("BossAggro %d, AggroRangeCm %d, AggroFace %d (user #13787 / #14147: Training bosses keep the player as target and close in before the repeat, Stand still too)", eaOn, eaRange, eaFace);
-    { char sc[16] = {0}; GetPrivateProfileStringA("BossAI", "AttackCooldownScope", "boss", sc, sizeof sc, ini);  // TASK #152716: boss (default) | all
-      AcdInstall(GetPrivateProfileIntA("BossAI", "AttackCooldownPct", 100, ini), AcdScopeParse(sc));  // human #152657 aggression knob, 100 = stock (not installed)
-      GtSetLog(GetPrivateProfileIntA("BossAI", "GroupTurnLog", 0, ini));  // human #156969 / TASK #157091: read-only 2v1/3v1 attack turn log on the same hook
-      GtSetAll(GetPrivateProfileIntA("BossAI", "GroupTurnsTogether", 0, ini)); GtAllInstall();  // human #158680 / TASK #158690: role by distance + other-attacking veto off
-      AtkInstall(GetPrivateProfileIntA("BossAI", "AttackCooldownPct", 100, ini)); }  // TASK #152797: same knob scales the AI attack timer (2757A8, C+0xF9C)
+    // [BossAI] AttackCooldownPct / Scope, AttackRecoveryPct, GroupTurnLog, GroupTurnsTogether: not Training's since 2.0.28 (another mod
+    // reads its own copy; Training's old values are only its one-time migration source)
     BtInstall(ini);  // TASK #154225: [BossTree] edited boss behaviour trees + chr -> tree log probe, default off (not hooked)
-        EaInstall(GetPrivateProfileIntA("BossAI", "AttackRecoveryPct", 100, ini));  // TASK #153400 lever 4: boss 'may decide' frame row+0xEA x pct/100 (48008D / 4800D4 / 4801CC)
-        EaRushArm(GetPrivateProfileIntA("BossAI", "RushMoveCancel", N3_RUSH_MOVE_CANCEL_DEFAULT, ini));
-        snprintf(g_rk_ini, sizeof g_rk_ini, "%s", ini);  // test12: the menu row writes it back (Nioh3Training_RushKiColors)
-        g_cfg_rushki = GetPrivateProfileIntA("BossAI", "RushKiBarColors", 1, ini) != 0; Log("RUSHKI: RushKiBarColors %d (Boss Rush only: boss Ki bar colour per speed event)", g_cfg_rushki);  // Boss Rush move cancelling drives AttackRecoveryPct live; 1 = arm its hook at 100 (stock) when Boss Rematch is installed
-        TmrInstall(GetPrivateProfileIntA("BossAI", "AttackCooldownPct", 100, ini));  // TASK #153194: same knob scales the AI timers algo+0x1098[12] (SetTimer 8DCA20 / SetTimerRandom 35F158), bosses only
+        snprintf(g_tcb_rk_ini, sizeof g_tcb_rk_ini, "%s", ini);  // test12: the menu row writes it back (Nioh3Training_RushKiColors)
+        { const int rk = GetPrivateProfileIntA("BossAI", "RushKiBarColors", 1, ini) != 0; const N3CombatApi* t = Tcb(); if (t && t->kibar_tint) t->kibar_tint("Training", rk);
+          Log("RUSHKI: RushKiBarColors %d (Boss Rush only: boss Ki bar colour per speed event, painted by the Combat tool%s)", rk, t ? "" : ": not loaded"); }
         g_cfg_actlog = GetPrivateProfileIntA("Summon", "ActionLog", 1, ini); Log("ActionLog %d (#9508 boss current-action id log + Nioh3Training_actions.tsv)", g_cfg_actlog);
         if (g_cfg_actlog) Log("AIDEC on with ActionLog (#177453 timers + AI decision, #177454 attack the AI picks): plan, req, attack, timers atk/recast/1554/1930/1938/1558/1568/1DB8/192C. Not the ACTLOG move-start line.");
         g_cfg_kibreak_log = GetPrivateProfileIntA("Summon", "KiBreakLog", 1, ini); Log("KiBreakLog %d (#7290 passive Ki-break / grapple finisher log, read only)", g_cfg_kibreak_log);
-        TkLoadIni(ini);  // #154562 Dark Realm enter/exit log, Nioh3TokoyamiWatch.dll (TASK #197465)
         { int ini_ar = GetPrivateProfileIntA("Summon", "AutoRetryOnDeath", GetPrivateProfileIntA("Summon", "InstantRespawn", 1, ini), ini); g_cfg_autoretry = 1; Log("AutoRetryOnDeath 1 (forced, user #13229: player beaten = instant dejavu reset; ini value %d ignored)", ini_ar); }
     Log("return gate (#6789): ReturnGate %d, FakeRecord %d, Distance %d, TouchMs %d, Radius %d, Ids %s; GoldKiBar %d", g_cfg_gate, g_cfg_gate_fake, g_cfg_gate_dist, g_cfg_gate_touch, g_cfg_gate_radius, g_gate_ids, g_cfg_goldki);
 }
@@ -279,8 +311,8 @@ static void WkMovesAiIni(char* ini) {
 static void WkGateDbgIni(char* ini) {
     g_cfg_gate_opena = GetPrivateProfileIntA("Return", "ReturnGateOpenOnA", 1, ini); g_cfg_gate_zone = GetPrivateProfileIntA("Return", "ReturnGateZone", 1, ini);
     g_cfg_gate_open_btn = GetPrivateProfileIntA("Return", "ReturnGateOpenButtons", 0x1000, ini); g_cfg_gate_tap_ms = GetPrivateProfileIntA("Return", "ReturnGateTapMs", 350, ini);
-    Log("RETURN gate zone (#13796): ReturnGateZone %d (one zone for every mode, radius ReturnGateMaskRadius %d u), open buttons 0x%X on a tap <= %d ms, hold = cancel; native modal safety net %s",
-        g_cfg_gate_zone, g_cfg_gate_mask_r, g_cfg_gate_open_btn, g_cfg_gate_tap_ms, GateEf("Nioh3EngineFix_NativeModal") ? "on (EngineFix)" : "dialog hooks only (EngineFix export missing)"); g_cfg_bar_vis = GetPrivateProfileIntA("Summon", "BossBarAfterVisibleMs", 600, ini);
+    Log("RETURN gate zone (#13796): ReturnGateZone %d (one zone for every mode, radius ReturnGateMaskRadius %d u), open buttons 0x%X on a tap <= %d ms, hold = cancel; native modal safety net: dialog hooks",
+        g_cfg_gate_zone, g_cfg_gate_mask_r, g_cfg_gate_open_btn, g_cfg_gate_tap_ms); g_cfg_bar_vis = GetPrivateProfileIntA("Summon", "BossBarAfterVisibleMs", 600, ini);
     Log("ReturnGateOpenOnA %d (#9664/#9670: pad A near the gate opens our gate page), BossBarAfterVisibleMs %d (#9685), FinisherKillTimeoutMs %d / KiBreakHp0WindowMs %d (Boss Rematch sliders, #9585)", g_cfg_gate_opena, g_cfg_bar_vis, g_cfg_fin_timeout, g_cfg_nofin_ms);
     g_dbg_on = GetPrivateProfileIntA("Debug", "Hotkeys", 1, ini); g_dbg_freeze_vk = GetPrivateProfileIntA("Debug", "FreezeKey", 0x78, ini); g_dbg_bug_vk = GetPrivateProfileIntA("Debug", "BugKey", 0x77, ini);
     {   char dd[MAX_PATH]; snprintf(dd, sizeof dd, "%s\\marks", g_rec_out[0] ? g_rec_out : g_dir); GetPrivateProfileStringA("Debug", "ShotDir", dd, g_dbg_dir, sizeof g_dbg_dir, ini); }
@@ -325,7 +357,7 @@ static void WkGoldKiIni(char* ini) {
     g_cfg_goldki_dump = GetPrivateProfileIntA("Summon", "GoldKiDump", 0, ini); g_cfg_goldki_learn = GetPrivateProfileIntA("Summon", "GoldKiLearn", 1, ini);
     { char b[160]; GetPrivateProfileStringA("Summon", "GoldKiColors", "", b, sizeof b, ini); for (char* s = strtok(b, ", "); s && g_goldki_ncols < 8; s = strtok(0, ", ")) g_goldki_cols[g_goldki_ncols++] = (uint32_t)strtoul(s, 0, 16);
       GetPrivateProfileStringA("Summon", "GoldKiRGB", "255,200,50", b, sizeof b, ini); int r = 255, g = 200, bl = 50; if (sscanf(b, "%d,%d,%d", &r, &g, &bl) == 3) { g_gold_r = (uint8_t)r; g_gold_g = (uint8_t)g; g_gold_b = (uint8_t)bl; } }
-    if (g_cfg_goldki || g_cfg_nofin) { HookGoldKi(); HookGoldQuad(); g_gold_hooked = 1; }
+    if (g_cfg_goldki || g_cfg_nofin) GoldKiHooks("GoldKiBar / KiBreakNoFinisher");
     if (g_cfg_nofin) NfInstallHooks();
 }
 static DWORD WINAPI Worker(LPVOID x) {
@@ -368,9 +400,6 @@ static DWORD WINAPI Worker(LPVOID x) {
     char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\Nioh3Training.cmd", g_dir);
     for (;;) {
         DrPublishRetry();
-        BiPublishRetry();
-        ScPublishRetry();
-        EaPublishRetry();
         Sleep(100);
         if (g_have) continue;
         HANDLE h = CreateFileA(p, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, OPEN_EXISTING, 0, 0);
@@ -396,18 +425,19 @@ static void DrPublishRetry(void) {
 }
 
 static int DrPublish(void) {
+    TpPublish();  // batch C: DarkRealm's host table hands it the Trips tool's arena rows
     if (g_dr_ready) return 1;
     if (InterlockedCompareExchange(&g_dr_lock, 1, 0) != 0) return g_dr_ready;
     int ok = 0;
-    HMODULE m = GetModuleHandleW(L"Nioh3DarkRealm.dll");
+    // C2: the cross-world path is the Trips tool's (tools/trips/trips_xworld.h); same DarkRealm ABI, the tool's Nioh3Trips_Xw* exports
+    HMODULE m = GetModuleHandleW(L"Nioh3Trips.dll");
     if (m) {
-        DarkRealmApi* (*getApi)(void) = (DarkRealmApi* (*)(void))GetProcAddress(m, "Nioh3DarkRealm_GetApi");
-        DrStateView* (*state)(void) = (DrStateView* (*)(void))GetProcAddress(m, "Nioh3DarkRealm_State");
-        void (*attach)(const DrHost*) = (void (*)(const DrHost*))GetProcAddress(m, "Nioh3DarkRealm_Attach");
-        g_dr_loadini = (void (*)(const char*))GetProcAddress(m, "Nioh3DarkRealm_LoadIni");
-        g_dr_cellcap = (int (*)(int))GetProcAddress(m, "Nioh3DarkRealm_CellCapSet");
-        g_dr_cellstats = (int (*)(uint64_t*, uint64_t*, uint64_t*, uint64_t*, uint64_t*))GetProcAddress(m, "Nioh3DarkRealm_CellStats");
-        g_dr_area = (void (*)(const char*))GetProcAddress(m, "Nioh3DarkRealm_AreaObjDetail");
+        DarkRealmApi* (*getApi)(void) = (DarkRealmApi* (*)(void))GetProcAddress(m, "Nioh3Trips_XwApi");
+        DrStateView* (*state)(void) = (DrStateView* (*)(void))GetProcAddress(m, "Nioh3Trips_XwState");
+        void (*attach)(const DrHost*) = (void (*)(const DrHost*))GetProcAddress(m, "Nioh3Trips_XwAttach");
+        g_dr_loadini = (void (*)(const char*))GetProcAddress(m, "Nioh3Trips_XwLoadIni");
+        g_dr_cellcap = (int (*)(int))GetProcAddress(m, "Nioh3Trips_XwCellCapSet");
+        g_dr_cellstats = (int (*)(uint64_t*, uint64_t*, uint64_t*, uint64_t*, uint64_t*))GetProcAddress(m, "Nioh3Trips_XwCellStats");
         DrStateView* v = (getApi && state && attach) ? state() : 0;
         if (v && v->api && v->xw && v->xr && v->xs) {
             ok = 1;
@@ -431,9 +461,10 @@ static int DrPublish(void) {
             h.FadeWant = FadeWant;
             h.FightNowEntry = FightNowEntry;
             h.FindRow = FindRow;
-            h.LoadGates = LoadGates;
+            // h.LoadGates / h.PsFarTick stay 0 (C2: both moved to the Trips tool; it calls its own). Warp, BossModeEnd, CharMgr, EntryLs,
+            // FadeWant, FightNowEntry, FindRow, ResEntry, HomeCapture, StageLog, AreaObjPending, cfg_enable, rows, tr and rh are not read
+            // by the tool any more (its own objects); they stay filled for the ABI.
             h.DbgTimeScale = DbgTimeScale;
-            h.PsFarTick = PsFarTick;
             h.PoolAdd = PoolAdd;
             h.ResEntry = ResEntry;
             h.NativeMissionRow = NativeMissionRow;
@@ -457,68 +488,14 @@ static int DrPublish(void) {
                 g_dr_ini_done = 1;
             }
             InterlockedExchange(&g_dr_ready, 1);
-            Log("DarkRealm.dll attached after %lu ms (thread %lu)", GetTickCount() - g_dr_t0, GetCurrentThreadId());
+            Log("cross-world path (Trips tool) attached after %lu ms (thread %lu)", GetTickCount() - g_dr_t0, GetCurrentThreadId());
         }
     }
     if (!ok) InterlockedExchange(&g_dr_lock, 0);
     return ok;
 }
 
-// Resolve Nioh3BossInsert.dll. Same 60 s window as DarkRealm: DllMain usually misses,
-// the worker and the pump retry, and BossInsertTick tries once more before the one refusal log.
-static int BiPublish(void) {
-    if (g_bi_ready) return 1;
-    if (InterlockedCompareExchange(&g_bi_lock, 1, 0) != 0) return g_bi_ready;
-    int ok = 0;
-    HMODULE m = GetModuleHandleW(L"Nioh3BossInsert.dll");
-    if (m) {
-        BossInsertApi* (*getApi)(void) = (BossInsertApi* (*)(void))GetProcAddress(m, "Nioh3BossInsert_GetApi");
-        void (*attach)(const BiHost*) = (void (*)(const BiHost*))GetProcAddress(m, "Nioh3BossInsert_Attach");
-        BossInsertApi* api = (getApi && attach) ? getApi() : 0;
-        if (api) {
-            BiHost h;
-            memset(&h, 0, sizeof h);
-            h.Log = Log;
-            h.ResEntry = ResEntry;
-            h.PickOwnerEx = PickOwnerEx;
-            h.CreateBoss = CreateBoss;
-            h.PoolAdd = PoolAdd;
-            h.MainCellId = MainCellId;
-            h.CellStarOf = CellStarOf;
-            h.AreaObjPending = AreaObjPending;
-            h.AreaObjDetail = AreaObjDetail;
-            h.ActorDeadNow = ActorDeadNow;
-            h.AsArenaWall = AsArenaWall;
-            h.KbCollect = KbCollect;
-            h.BarHide = BiHostBarHide;
-            h.BarRequest = BiHostBarRequest;
-            h.BarOurs = BiHostBarOurs;
-            h.BarShown = BiHostBarShown;
-            h.owner_resv = &g_owner_resv;
-            h.cfg_two = &g_cfg_bi_two;
-            attach(&h);
-            g_bi_p = api;
-            ok = 1;
-            InterlockedExchange(&g_bi_ready, 1);
-            Log("BossInsert.dll attached after %lu ms (thread %lu)", GetTickCount() - g_bi_t0, GetCurrentThreadId());
-            if (!g_bi_ini_done) {
-                char ini[MAX_PATH];
-                TrIniPath(ini);
-                BiLoadIni(ini);
-            }
-        }
-    }
-    if (!ok) InterlockedExchange(&g_bi_lock, 0);
-    return ok;
-}
-
-static void BiPublishRetry(void) {
-    if (g_bi_ready) return;
-    if (!g_bi_t0) g_bi_t0 = GetTickCount();
-    if (GetTickCount() - g_bi_t0 > 60000) return;
-    BiPublish();
-}
-
+DWORD WINAPI TrPagesThread(LPVOID x);  // menu/training_pages.cpp: Training's own menu tabs (Page Provider), once Core v4 is up
 BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID x) {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(h);
@@ -536,13 +513,8 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID x) {
         Log("Nioh3Training probe loaded, base %p", (void*)B);
         g_dr_t0 = GetTickCount();
         DrPublish();  // often misses here; the worker and the pump retry for 60 s
-        g_bi_t0 = GetTickCount();
-        BiPublish();
-        g_soul_t0 = GetTickCount();
-        ScPublish();
-        g_ea_t0 = GetTickCount();
-        EaPublish();
         CreateThread(0, 0, Worker, 0, 0, 0);
+        CreateThread(0, 0, TrPagesThread, 0, 0, 0);
     } else if (reason == DLL_PROCESS_DETACH) {
         LogFlushAtDetach();
     }

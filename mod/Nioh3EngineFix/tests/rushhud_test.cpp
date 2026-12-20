@@ -132,6 +132,12 @@ int main() {
         CHECK(!t.note[0]);  // no record beaten: no line
         std::snprintf(h.note, sizeof h.note, "New best!"); CHECK(BuildEndText(h, t) && !std::strcmp(t.note, "New best!"));
         std::memset(h.note, 'x', sizeof h.note); CHECK(BuildEndText(h, t) && std::strlen(t.note) == sizeof h.note - 1);  // not terminated: cut
+        CHECK(!t.style[0]);  // no Style line sent: none
+        std::snprintf(h.style, sizeof h.style, "Style rank A   \xC2\xB7   avg 3.84   \xC2\xB7   best SS");
+        CHECK(BuildEndText(h, t) && !std::strcmp(t.style, h.style));
+        { N3RushHud v = h; v.version = 3; CHECK(BuildEndText(v, t) && !t.style[0]); }  // an older sender: never its bytes
+        std::memset(h.style, 'y', sizeof h.style); CHECK(BuildEndText(h, t) && std::strlen(t.style) == sizeof h.style - 1);  // not terminated: cut
+        h.style[0] = 0;
         h.mode = N3HUD_RUN; CHECK(!BuildEndText(h, t));
     }
     // ---- end places: 1920x1080 = the mock ----
@@ -151,6 +157,17 @@ int main() {
         CHECK(N.e[kENote].on && N.e[kENote].y == 472 && N.e[kENote].x + N.e[kENote].w / 2 == 960);
         CHECK(N.e[kENote].y >= N.barY + N.barH && N.e[kENote].y + N.e[kENote].h <= N.bandY1);  // under the bar, inside the band
         CHECK(N.by + N.bh >= N.e[kENote].y + N.e[kENote].h && N.e[kETag].y == L.e[kETag].y && N.barY == L.barY);  // nothing else moves
+        CHECK(!L.e[kEStyle].on && !N.e[kEStyle].on && N.bandY1 == L.bandY1);  // no Style line: nothing placed, the band as before
+        // 2.0.28 the Style line: under the bar in the note's place, the note under it, the band's bottom down to hold both
+        m[kEStyle] = {402, 19, 15};  // "Style rank A  .  avg 3.84  .  best SS" 16 px Georgia italic
+        const EndLayout S = PlaceEnd(1920, 1080, m);
+        CHECK(S.e[kEStyle].on && S.e[kEStyle].y == 472 && S.e[kEStyle].x + S.e[kEStyle].w / 2 == 960 && S.e[kEStyle].y >= S.barY + S.barH);
+        CHECK(S.e[kENote].on && S.e[kENote].y == 496 && !Overlap(S.e[kEStyle], S.e[kENote]) && S.bandY1 == 514);
+        CHECK(S.e[kENote].y + S.e[kENote].h <= S.bandY1 && S.by + S.bh >= S.e[kENote].y + S.e[kENote].h);  // both inside the band and the bitmap
+        CHECK(S.e[kETag].y == L.e[kETag].y && S.e[kEStats].y == L.e[kEStats].y && S.barY == L.barY && S.bandY0 == L.bandY0);  // the top half stays
+        m[kENote] = {};  // the Style line alone
+        const EndLayout O = PlaceEnd(1920, 1080, m);
+        CHECK(O.e[kEStyle].on && O.e[kEStyle].y == 472 && !O.e[kENote].on && O.by + O.bh >= O.e[kEStyle].y + O.e[kEStyle].h);
     }
     {
         const unsigned sz[][2] = {{1280, 720}, {1920, 1080}, {2560, 1440}, {3840, 2160}, {5120, 1440}, {7680, 2160}};
@@ -173,6 +190,8 @@ int main() {
         CHECK(Key(a, 1920, 1080) != Key(a, 2560, 1440));
         N3RushHud c = a; c.mode = N3HUD_SUMMARY; CHECK(Key(a, 1920, 1080) != Key(c, 1920, 1080));
         N3RushHud d = c; std::snprintf(d.note, sizeof d.note, "New best!"); CHECK(Key(c, 1920, 1080) != Key(d, 1920, 1080));  // the line appears: redraw
+        N3RushHud e = c; std::snprintf(e.style, sizeof e.style, "Style rank: rating the last fight..."); CHECK(Key(c, 1920, 1080) != Key(e, 1920, 1080));
+        N3RushHud f = e; std::snprintf(f.style, sizeof f.style, "Style rank S"); CHECK(Key(e, 1920, 1080) != Key(f, 1920, 1080));  // the rank comes in: redraw
     }
     {   // 2.0.16-test11 (user 02:28): the HUD's place / size, Style Meter's rule (shared/hud_place.h): per mille of the window, -1 = default
         Meas m[kRunElems]; RunMeas(1080, 206, m);

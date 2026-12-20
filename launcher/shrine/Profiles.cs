@@ -38,8 +38,8 @@ namespace Shrine {
 
         static readonly string[] GameplayModules = new[] {
             "BossRematch", "Training", "StyleMeter", "FrameMeter", "DpsMeter",
-            "ExtraWeapons", "BossInsert", "DarkRealm", "EnemyAI", "SoulCores",
-            "ArtsProficiency", "PlayerLog", "TokoyamiWatch"
+            "ExtraWeapons", "BossInsert", "EnemyAI", "SoulCores",
+            "ArtsProficiency"  // TokoyamiWatch / PlayerLog: hidden tools since 2.0.28 (no [Mods] switch)
         };
 
         static readonly string[] PerformanceModules = new[] {
@@ -91,8 +91,10 @@ namespace Shrine {
             foreach (string m in GameplayModules) bossLab.Modules[m] = true;
             bossLab.Modules["CamKi"] = true;
             bossLab.Settings.Add(Set("Nioh3EngineFix", "General", "AutoContinueLoad", "1"));
-            bossLab.Settings.Add(Set("Nioh3Training", "StyleMeter", "StyleMeter", "1"));
-            bossLab.Settings.Add(Set("Nioh3Training", "Practice", "FrameMeter", "1"));
+            // 2.0.28 (tools batch B): each meter has its own ini (Mods\<Meter>\Nioh3<Meter>.ini); the module switch above turns it on,
+            // these keep its own "on" key in step.
+            bossLab.Settings.Add(Set("Nioh3StyleMeter", "StyleMeter", "StyleMeter", "1"));
+            bossLab.Settings.Add(Set("Nioh3FrameMeter", "FrameMeter", "FrameMeter", "1"));
             list.Add(bossLab);
 
             // 4. Pure Performance (No Gameplay Mods)

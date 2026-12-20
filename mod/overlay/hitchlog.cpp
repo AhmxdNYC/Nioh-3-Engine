@@ -25,7 +25,8 @@
 #include "../Nioh3EngineFix/src/menu.h"
 #include "perfsnap.h"
 #include "perfsnap_core.h"
-#include "../shared/n3modules.h"  // N3ModA/W: module .dll first, then the layout-1 root .asi (TASK #197037)
+#include "../common/tool_bind.h"  // N3ToolCore: the Core v4 table for the Training ctx keys
+#include "../shared/session_ctx.h"  // session.mode / training.active / training.beat (2.0.28 layers audit)
 #include "vfxstats.h"
 
 namespace hitchlog {
@@ -124,20 +125,12 @@ bool Vram(double* used, double* budget) {
     return true;
 }
 
-// Nioh3Training_SessionMode: 1 Boss Match, 2 Practice; SessionActive bit 2 = summoned bosses alive (as menu.cpp TrainingMode)
+// Training's session.mode (1 Boss Match, 2 Practice) and training.active (bit 2 = summoned bosses alive) ctx keys, -1 each when
+// Training publishes nothing (shared/session_ctx.h; 2.0.28 layers audit: no Training export). As menu.cpp TrainingMode.
 void TrainingState(int* mode, int* active) {
-    static int (*fMode)() = nullptr;
-    static int (*fActive)() = nullptr;
-    static ULONGLONG tried = 0;
-    if (!fMode && (!tried || GetTickCount64() - tried > 5000)) {
-        tried = GetTickCount64();
-        if (HMODULE m = N3ModW(L"Nioh3Training")) {
-            fMode = reinterpret_cast<int (*)()>(GetProcAddress(m, "Nioh3Training_SessionMode"));
-            fActive = reinterpret_cast<int (*)()>(GetProcAddress(m, "Nioh3Training_SessionActive"));
-        }
-    }
-    *mode = fMode ? fMode() : -1;
-    *active = fActive ? fActive() : -1;
+    const Nioh3CoreApi* c = N3ToolCore();
+    if (!c) { *mode = -1; *active = -1; return; }
+    N3SessRead(c->ctx_get(N3CTX_TR_BEAT, 0), c->ctx_get(N3CTX_SESSION_MODE, 0), c->ctx_get(N3CTX_TR_ACTIVE, 0), GetTickCount64(), mode, active);
 }
 
 // ---- CLOCK log (#166315): startup clock facts + one 'CLOCK 30s' line (clockhealth_core.h) ----

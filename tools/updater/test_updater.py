@@ -449,6 +449,40 @@ class Layout2UpdateTests(unittest.TestCase):
         u.rollback(self.root, result["backup"])
         self.assertEqual(self.tree(), self.layout1)
 
+    def test_retired_darkrealm_module_is_backed_up_and_removed(self):
+        # 2.0.28: Mods/DarkRealm/Nioh3DarkRealm.dll is retired (install_mod.RETIRED): backed up, removed, put back by rollback
+        (self.root / "Mods/DarkRealm").mkdir(parents=True)
+        (self.root / "Mods/DarkRealm/Nioh3DarkRealm.dll").write_bytes(b"dr old")
+        before = self.tree()
+        result = u.update(self.root, self.url, progress=lambda *_: None)
+        self.assertNotIn("Mods/DarkRealm/Nioh3DarkRealm.dll", self.tree())
+        u.rollback(self.root, result["backup"])
+        self.assertEqual(self.tree(), before)
+
+    def test_relocated_tool_folders_retire_the_old_copy(self):
+        # 2.0.28: Tokoyami Watch and Player Log are hidden tools in Mods/Tools (install_mod.RELOCATED). Once the new copy is offered
+        # or present, the old Mods/<Name> copy is backed up and removed (so the same DLL never loads twice); rollback puts it back.
+        # Without a new copy the old one stays (no tool would be left).
+        for rel, data in (("Mods/TokoyamiWatch/Nioh3TokoyamiWatch.dll", b"tk old"), ("Mods/TokoyamiWatch/manifest.ini", b"tk old mf"),
+                          ("Mods/PlayerLog/Nioh3PlayerLog.dll", b"pl old"), ("Mods/PlayerLog/manifest.ini", b"pl old mf"),
+                          ("Mods/Tools/TokoyamiWatch/Nioh3TokoyamiWatch.dll", b"tk tool"), ("Mods/Tools/TokoyamiWatch/manifest.ini", b"tk mf")):
+            (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / rel).write_bytes(data)
+        self.assertEqual(set(u.layout.RELOCATED) >= {"Mods/TokoyamiWatch/Nioh3TokoyamiWatch.dll", "Mods/PlayerLog/Nioh3PlayerLog.dll"}, True)
+        before = self.tree()
+        result = u.update(self.root, self.url, progress=lambda *_: None)
+        t = self.tree()
+        self.assertNotIn("Mods/TokoyamiWatch/Nioh3TokoyamiWatch.dll", t)
+        self.assertNotIn("Mods/TokoyamiWatch/manifest.ini", t)
+        self.assertEqual(t["Mods/Tools/TokoyamiWatch/Nioh3TokoyamiWatch.dll"], b"tk tool")
+        self.assertEqual(t["Mods/PlayerLog/Nioh3PlayerLog.dll"], b"pl old")  # no Mods/Tools/PlayerLog copy here: kept
+        u.rollback(self.root, result["backup"])
+        self.assertEqual(self.tree(), before)
+        # the new Player Log tool arrives: its old module copy goes too
+        moves, retires = u.legacy_moves(self.root, {"Mods/Tools/PlayerLog/Nioh3PlayerLog.dll", "Mods/Tools/PlayerLog/manifest.ini"})
+        self.assertIn("Mods/PlayerLog/Nioh3PlayerLog.dll", retires)
+        self.assertIn("Mods/PlayerLog/manifest.ini", retires)
+
     def test_failed_install_restores_layout1(self):
         original = u.os.replace
         def fail(src, dst):

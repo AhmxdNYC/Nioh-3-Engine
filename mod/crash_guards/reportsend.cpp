@@ -18,9 +18,9 @@
 #include "crashupload.h"
 #include "../input/inputlog.h"
 #include "../shared/pattern_skip.h"  // #159253
-#include "../shared/n3modules.h"  // N3ModW: .dll first, then the root .asi (TASK #195988)
 #include "../common/logprev_calc.h"  // #292: previous session section header
 #include "roster_dirs.h"  // GH #293: where a roster mod keeps its log in layout 2
+#include "side_logs_scan.h"  // 2.0.28: every side mod's own Nioh3<Mod>.log
 #ifndef REPORTSEND_NO_CRASHREPORT
 #include "crashreport.h"
 #endif
@@ -217,9 +217,15 @@ std::wstring LogPath(const wchar_t* name) {
     }
     return std::wstring(g_dir) + name;
 }
+wchar_t g_sideRoot[MAX_PATH * 2];  // tests only: scan this folder for side logs instead of the game folder
+std::vector<side_logs::Found> SideLogs(size_t maxN) { return side_logs::Scan(maxN, g_sideRoot); }  // 2.0.28, side_logs_scan.h
+void TailLinesAt(const std::wstring& path, const char* mod, int maxLines, std::vector<std::string>& out);
 void TailLines(const wchar_t* name, const char* mod, int maxLines, std::vector<std::string>& out) {
+    TailLinesAt(LogPath(name), mod, maxLines, out);
+}
+void TailLinesAt(const std::wstring& path, const char* mod, int maxLines, std::vector<std::string>& out) {
     std::string data;
-    if (!ReadAll(LogPath(name).c_str(), data, 64 * 1024)) return;
+    if (!ReadAll(path.c_str(), data, 64 * 1024)) return;
     std::vector<std::string> lines;
     size_t start = 0;
     while (start < data.size()) {
@@ -251,11 +257,27 @@ const char* const kKeyTags[] = {"TOKOYAMI", "KIBREAK", "KIBRK", "KISTART", "KIFI
                                 "INSTALL:",
                                 // #299: FileLinger open-file slot counters (open / cap / peak, closes, valve)
                                 "FileLinger:"};
-// "[time] " stamp skipped: where the tag starts, npos = no stamp end
+// 2.0.28 log tags: "[mod][level][area] " after the stamp (mod/common/n3logtag.h) - two or more adjacent "[..]" groups (no
+// space inside, <= 24 chars each) and a space; a single "[x] " group is message text and stays. Returns where the message
+// starts (a when there are no tag groups).
+size_t SkipLogTags(const std::string& ln, size_t a) {
+    size_t p = a;
+    int groups = 0;
+    while (p < ln.size() && ln[p] == '[') {
+        size_t q = p + 1;
+        while (q < ln.size() && q - p <= 25 && ln[q] != ']' && ln[q] != ' ' && ln[q] != '[') ++q;
+        if (q >= ln.size() || ln[q] != ']' || q == p + 1) break;
+        p = q + 1;
+        ++groups;
+    }
+    if (groups < 2 || p >= ln.size() || ln[p] != ' ') return a;
+    return p + 1;
+}
+// "[time] " stamp (and the "[mod][level][area] " tags after it) skipped: where the tag starts, npos = no stamp end
 size_t TagAt(const std::string& ln) {
     if (ln.empty() || ln[0] != '[') return 0;
     const size_t a = ln.find("] ");
-    return a == std::string::npos ? std::string::npos : a + 2;
+    return a == std::string::npos ? std::string::npos : SkipLogTags(ln, a + 2);
 }
 bool IsKeyLine(const std::string& ln) {
     const size_t a = TagAt(ln);
@@ -348,8 +370,11 @@ void KeyLinesOf(const std::string& data, bool dropFirst, size_t maxLines, std::v
         if (keep) lines.push_back(std::move(all[i]));
     }
 }
+void KeyLinesAt(const std::wstring& path, const char* mod, int maxLines, std::string& out);
 void KeyLines(const wchar_t* name, const char* mod, int maxLines, std::string& out) {
-    const std::wstring path = LogPath(name);
+    KeyLinesAt(LogPath(name), mod, maxLines, out);
+}
+void KeyLinesAt(const std::wstring& path, const char* mod, int maxLines, std::string& out) {
     constexpr size_t kKeyHeadBytes = 256 * 1024, kKeyTailBytes = 4 * 1024 * 1024;
     HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
     if (h == INVALID_HANDLE_VALUE) return;
@@ -404,6 +429,7 @@ std::string WithKeyLines(const std::string& snapshot) {
     KeyLines(L"Nioh3Training.log", "Training", 60, keyText);
     KeyLines(L"Nioh3EngineFix.log", "EngineFix", 45, keyText);
     KeyLines(L"Nioh3BossRematch.log", "BossRematch", 30, keyText);  // GH #293: soul core form / player hide lines
+    for (const side_logs::Found& f : SideLogs(8)) KeyLinesAt(f.path, side_logs::SideLogMod(f.name.c_str()).c_str(), 12, keyText);  // 2.0.28
     std::string prevText;
     KeyLines(L"Nioh3EngineFix-prev.log", "EngineFix-prev", 30, prevText);
     return AttachPrevKeyLines(AttachKeyLines(snapshot, keyText), prevText, FileTimeText(L"Nioh3EngineFix-prev.log"));
@@ -433,7 +459,11 @@ long long StampMs(const std::string& ln) {
     if (h > 23 || m > 59 || s > 59) return -1;
     return ((h * 60LL + m) * 60 + s) * 1000 + ms;
 }
-bool IsAiLine(const std::string& ln) { return ln.size() > 21 && ln[0] == '[' && ln.compare(15, 6, "AILOG ") == 0; }
+bool IsAiLine(const std::string& ln) {
+    if (ln.size() <= 21 || ln[0] != '[') return false;
+    const size_t a = SkipLogTags(ln, 15);  // 2.0.28: "[hh:mm:ss.mmm] [mod][level][area] AILOG ..."
+    return ln.compare(a, 6, "AILOG ") == 0;
+}
 struct AiPick {
     std::vector<std::string> lines;
     size_t after = 0;   // AILOG lines stamped after the menu opened (left out)
@@ -515,17 +545,19 @@ std::string WithAiLines(const std::string& snapshot, const SYSTEMTIME& now, long
     const long long nowMs = ((now.wHour * 60LL + now.wMinute) * 60 + now.wSecond) * 1000 + now.wMilliseconds;
     return AttachAiLines(snapshot, AiLinesOf(tail, size > kAiTailBytes, nowMs, menuMs), menuMs);
 }
-// Mod log tails as events, newest last. The tails sum to kMaxEvents (40+40+30+10+80 = 200; the old 60/40/40/20/80 was 240
+// Mod log tails as events, newest last. 2.0.28: 40+30+25+40+5x6 side logs+70 = 235 (was 40+40+30+10+80; the old 60/40/40/20/80 was 240
 // when every log existed); the final cap keeps the site limit whatever the sizes become (oldest = front go first).
-void CameraLines(std::vector<std::string>& out);  // #123844, below
 std::vector<std::string> CollectEvents() {
     std::vector<std::string> events;
     TailLines(L"Nioh3ModEvents.jsonl", "Events", 40, events);
-    TailLines(L"Nioh3Training.log", "Training", 40, events);
-    TailLines(L"Nioh3BossRematch.log", "BossRematch", 30, events);
-    TailLines(L"Nioh3CamKiProbe.log", "CamKiProbe", 10, events);
-    CameraLines(events);  // #123844: last ~30 s of camera, one line a second, straight from CamKi (no F7)
-    TailLines(L"Nioh3EngineFix.log", "EngineFix", 80, events);
+    TailLines(L"Nioh3Training.log", "Training", 30, events);
+    TailLines(L"Nioh3BossRematch.log", "BossRematch", 25, events);
+    // #123844: CamKi writes its camera history (one "CAM -0s ..." line a second) into its own log, so 40 lines = ~30 s of
+    // camera plus its 10 s heartbeat lines. EF no longer asks CamKi's DLL for it (no Nioh3CamKiProbeCamLog lookup).
+    TailLines(L"Nioh3CamKiProbe.log", "CamKiProbe", 40, events);
+    // 2.0.28: the side mods' own logs (they wrote into Nioh3Training.log before): the newest 5 logs, 6 lines each
+    for (const side_logs::Found& f : SideLogs(5)) TailLinesAt(f.path, side_logs::SideLogMod(f.name.c_str()).c_str(), 6, events);
+    TailLines(L"Nioh3EngineFix.log", "EngineFix", 70, events);
     if (events.size() > kMaxEvents) events.erase(events.begin(), events.begin() + (std::ptrdiff_t)(events.size() - kMaxEvents));
     return events;
 }
@@ -606,23 +638,6 @@ std::string Stamp(const SYSTEMTIME& st, bool file) {
     if (file) snprintf(b, sizeof b, "%04u%02u%02u-%02u%02u%02u", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     else snprintf(b, sizeof b, "%04u-%02u-%02uT%02u:%02u:%02u", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     return b;
-}
-
-// #123844: CamKi keeps a one-a-second camera ring (eye, look angle, distance, lens, wall hit, lock-on, player position).
-// Missing or older CamKi (no export) = no camera lines; the CamKiProbe log tail above still carries its 10 s lines.
-void CameraLines(std::vector<std::string>& out) {
-    HMODULE m = N3ModW(L"Nioh3CamKiProbe");  // .dll first, then the root .asi (TASK #195988)
-    auto get = m ? reinterpret_cast<int(__cdecl*)(char*, int)>(GetProcAddress(m, "Nioh3CamKiProbeCamLog")) : nullptr;
-    if (!get) return;
-    static char buf[16 * 1024];
-    const int n = get(buf, (int)sizeof buf);
-    if (n <= 0 || n >= (int)sizeof buf) return;
-    std::string all(buf, (size_t)n), ln;
-    for (size_t i = 0; i < all.size(); ++i) {
-        if (all[i] != '\n') { ln += all[i]; continue; }
-        if (!ln.empty()) out.push_back(std::string("{\"mod\":\"Camera\",\"event\":\"log\",\"fields\":{\"line\":") + JsonString(Scrub(ln)) + "}}");
-        ln.clear();
-    }
 }
 
 // 1. the existing report text (same writer as the old Report row and the crash report) + the player log (human #128257)

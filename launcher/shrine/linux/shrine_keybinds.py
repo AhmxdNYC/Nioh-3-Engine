@@ -840,7 +840,7 @@ class KeybindStore:
             if br_exists:
                 covered_inis.add(_norm_path(br_ini))
                 br_on = is_mod_on("BossRematch", "Nioh3BossRematch.asi")
-                overlay_on = read_ini(br_ini, "Menu", "Overlay", "1") != "0"
+                overlay_on = True  # B8: [Menu] Overlay is gone (the Mods page entry is the only on/off)
                 br_disp = self._rel(br_ini)
                 self._add_entry(KeybindEntry(
                     id="BossRematch:Menu.Hotkey", mod_key="BossRematch", mod_display_name="Boss Rematch",
