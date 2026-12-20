@@ -241,6 +241,7 @@ constexpr Def kDefs[] = {
     {0x490D97, kCode, "4C 8B 34 EF 33 D2 49 8B CE 49 8B 06", 0, 0x0, 0, 0, 0, ""},  // dxb_pack.cpp
     {0x490D9B, kCode, "33 D2 49 8B CE 49 8B 06 FF 50 58 49", 0, 0x0, 0, 0, 0, ""},  // dxb_pack.cpp
     {0x491B30, kCode, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 54 41 56 41 57 48 83 EC 40 48 8B 05", 0, 0x0, 0, 0, 0, ""},  // fhlinger.cpp
+    {0x493024, kCode, "40 53 48 83 EC 20 83 CB FF F0 0F C1 59 28 83 EB 01 74 08 8B C3 48 83 C4 20 5B C3 48 8B D1 48 8B 49 08 E8 ?? ?? ?? ?? EB EA", 0, 0x0, 0, 0, 0, ""},  // fhlinger.cpp
     {0x493050, kCode, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B F9 48 83 C1 34 E8 ??", 0, 0x0, 0, 0, 0, ""},  // fhlinger.cpp
     {0x4930B0, kCode, "48 8B CF E8 ?? ?? ?? ?? EB DA CC CC 48 89 5C 24", 0, 0x0, 0, 0, 0, ""},  // fhlinger.cpp
     {0x4930B5, kCode, "E8 ?? ?? ?? ?? EB DA CC CC 48 89 5C 24 08 48 89", 0, 0x0, 0, 0, 0, ""},  // fhlinger.cpp
@@ -714,6 +715,7 @@ constexpr Use kUses[] = {
     {"fgstamp.cpp", 0x6D7A82},
     {"fgstamp.cpp", 0x10F17E0},
     {"fhlinger.cpp", 0x491B30},
+    {"fhlinger.cpp", 0x493024},
     {"fhlinger.cpp", 0x493050},
     {"fhlinger.cpp", 0x4930B0},
     {"fhlinger.cpp", 0x4930B5},

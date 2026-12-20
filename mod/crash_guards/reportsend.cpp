@@ -248,7 +248,9 @@ const char* const kKeyTags[] = {"TOKOYAMI", "KIBREAK", "KIBRK", "KISTART", "KIFI
                                 "SoulCoreUse", "SoulCoreForms:", "SoulCoreForms=0", "SoulCoreForms=1", "FormHide", "FormHide=3",
                                 "FormHide=4", "FormHideUntilEnd",
                                 // GH #298: the incomplete-install check (old-updater root .asi install)
-                                "INSTALL:"};
+                                "INSTALL:",
+                                // #299: FileLinger open-file slot counters (open / cap / peak, closes, valve)
+                                "FileLinger:"};
 // "[time] " stamp skipped: where the tag starts, npos = no stamp end
 size_t TagAt(const std::string& ln) {
     if (ln.empty() || ln[0] != '[') return 0;
@@ -276,6 +278,13 @@ constexpr size_t kAiInstHead = 12, kAiInstTail = 4;
 // GH #291 (v2.0.20): STALL: lines (heartbeat.cpp, no game frame for 30 s+: thread states + load state) - a long boot stall is
 // at the log head among the install lines, a later one among the stats: first kStallHead + newest kStallTail.
 constexpr size_t kStallHead = 6, kStallTail = 6;
+// #299: FileLinger: lines (install line, then a counter line every 30 s while they change): first 2 + newest 2, so the
+// install result and the session's last open count / peak are in every report without pushing other lines out.
+constexpr size_t kFlHead = 2, kFlTail = 2;
+bool IsFileLingerLine(const std::string& ln) {
+    const size_t a = TagAt(ln);
+    return a != std::string::npos && ln.compare(a, 11, "FileLinger:") == 0;
+}
 bool IsPjLine(const std::string& ln) {
     const size_t a = TagAt(ln);
     return a != std::string::npos && ln.compare(a, 3, "PJ:") == 0;
@@ -291,8 +300,10 @@ bool IsStallLine(const std::string& ln) {
     const size_t a = TagAt(ln);
     return a != std::string::npos && ln.compare(a, 6, "STALL:") == 0;
 }
-// 0 = the shared head/tail budget, 1 = PJ, 2 = 120-cap AI, 3 = STALL
-int ReservedClass(const std::string& ln) { return IsPjLine(ln) ? 1 : IsAiInstallLine(ln) ? 2 : IsStallLine(ln) ? 3 : 0; }
+// 0 = the shared head/tail budget, 1 = PJ, 2 = 120-cap AI, 3 = STALL, 4 = FileLinger
+int ReservedClass(const std::string& ln) {
+    return IsPjLine(ln) ? 1 : IsAiInstallLine(ln) ? 2 : IsStallLine(ln) ? 3 : IsFileLingerLine(ln) ? 4 : 0;
+}
 void KeyLinesOf(const std::string& data, bool dropFirst, size_t maxLines, std::vector<std::string>& lines) {
     std::vector<std::string> all;
     std::vector<int> cls;
@@ -314,9 +325,9 @@ void KeyLinesOf(const std::string& data, bool dropFirst, size_t maxLines, std::v
     }
     // per class: which of its lines stay. Reserved classes: first head + newest tail. Class 0: the usual head/tail cut
     // (boot install lines at the head so periodic stats never evict them; a tail read keeps only the newest).
-    size_t count[4] = {0, 0, 0, 0};
+    size_t count[5] = {0, 0, 0, 0, 0};
     for (int c : cls) ++count[c];
-    const size_t head[4] = {0, kPjHead, kAiInstHead, kStallHead}, tail[4] = {0, kPjTail, kAiInstTail, kStallTail};
+    const size_t head[5] = {0, kPjHead, kAiInstHead, kStallHead, kFlHead}, tail[5] = {0, kPjTail, kAiInstTail, kStallTail, kFlTail};
     size_t h0 = count[0], t0 = 0;  // class 0: keep index < h0 or >= count - t0
     if (count[0] > maxLines) {
         if (!dropFirst && maxLines >= 12) {
@@ -327,7 +338,7 @@ void KeyLinesOf(const std::string& data, bool dropFirst, size_t maxLines, std::v
             t0 = maxLines;
         }
     }
-    size_t seen[4] = {0, 0, 0, 0};
+    size_t seen[5] = {0, 0, 0, 0, 0};
     for (size_t i = 0; i < all.size(); ++i) {
         const int c = cls[i];
         const size_t k = seen[c]++;

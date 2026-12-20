@@ -6,9 +6,11 @@
 
 #include <atomic>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 
 #include "fhlinger.h"
+#include "fhlinger_calc.h"
 #include "../shared/gamerva.h"
 #include "../shared/codepatch.h"
 #include "../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
@@ -27,143 +29,95 @@ const uint8_t kBlockBytes[16] = {0x48, 0x8B, 0xCF, 0xE8, 0x88, 0x53, 0x7D, 0x00,
 const uint8_t kCloseBytes[16] = {0x48, 0x89, 0x5C, 0x24, 0x18, 0x48, 0x89, 0x74, 0x24, 0x20, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48};
 const uint8_t kAcqBytes[16] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48, 0x89, 0x68, 0x10, 0x48, 0x89, 0x70, 0x18, 0x48};
 const uint8_t kRelBytes[16] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48};
-constexpr uint32_t kOffOwner = 0x08, kOffHandle = 0x10, kOffUsers = 0x2C, kOffSpin = 0x34;
+constexpr uint32_t kOffOwner = 0x08, kOffHandle = 0x10, kOffRefs = 0x28, kOffUsers = 0x2C, kOffSpin = 0x34;
 constexpr uint32_t kOffCap = 0x84, kOffOpen = 0x88;
+// #299: vt+08h RefRelease (v2.02 493024; 3.00.01 / 3.00.02 +899A0): refs-- (+28h); at 0 -> call Unregister(owner = [e+8], e).
+// Reached only through the vtable; Unregister has this one caller. Neither it nor the destructor closes the handle.
+constexpr uint32_t kRefRel = 0x493024;
+const uint8_t kRefRelBytes[41] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x83, 0xCB, 0xFF, 0xF0, 0x0F, 0xC1, 0x59, 0x28,
+                                  0x83, 0xEB, 0x01, 0x74, 0x08, 0x8B, 0xC3, 0x48, 0x83, 0xC4, 0x20, 0x5B, 0xC3, 0x48,
+                                  0x8B, 0xD1, 0x48, 0x8B, 0x49, 0x08, 0xE8, 0x00, 0x00, 0x00, 0x00, 0xEB, 0xEA};
+constexpr int kRefRelCall = 34;  // E8 rel32 at +22h (rel32 masked; its target is the Unregister this build calls)
 
 using CloseFn = void(__fastcall*)(uintptr_t entry);
 using AcquireFn = uint64_t(__fastcall*)(uintptr_t entry, uint64_t mode);  // al = acquired; rest passed through
+using UnregFn = void(__fastcall*)(uintptr_t owner, uintptr_t entry);
 
 void (*g_log)(const char*, ...) = nullptr;
 uintptr_t g_vt = 0;
 CloseFn g_close = nullptr;
 AcquireFn g_acquire = nullptr;
-int g_max = 32, g_free = 24;
+uintptr_t g_refRel = 0;
+UnregFn g_unreg = nullptr;
 
 constexpr int kRing = 64;
 SRWLOCK g_lock = SRWLOCK_INIT;
-uintptr_t g_ring[kRing];
-int g_head = 0, g_count = 0;  // under g_lock
-
-std::atomic<uint64_t> g_kept{0}, g_closedNow{0}, g_evicted{0}, g_evictBusy{0}, g_evictInUse{0}, g_reused{0}, g_capEvict{0};
 
 inline int I32(uintptr_t a) { return *reinterpret_cast<volatile int*>(a); }
 inline uintptr_t Ptr(uintptr_t a) { return *reinterpret_cast<volatile uintptr_t*>(a); }
 
-bool IsEntry(uintptr_t e) { return e && Ptr(e) == g_vt; }
-
-// Appends e as the newest; an older copy of e (kept, used again, released again) is taken out first, so the ring holds
-// each entry once and its order is least recently released first.
-void Push(uintptr_t e) {
-    AcquireSRWLockExclusive(&g_lock);
-    for (int i = 0; i < g_count; ++i) {
-        if (g_ring[(g_head + i) % kRing] != e) continue;
-        for (int j = i; j + 1 < g_count; ++j) g_ring[(g_head + j) % kRing] = g_ring[(g_head + j + 1) % kRing];
-        --g_count;
-        break;
-    }
-    if (g_count < kRing) {
-        g_ring[(g_head + g_count) % kRing] = e;
-        ++g_count;
-    }
-    ReleaseSRWLockExclusive(&g_lock);
-}
-
-uintptr_t PopOldest() {
-    uintptr_t e = 0;
-    AcquireSRWLockExclusive(&g_lock);
-    if (g_count) {
-        e = g_ring[g_head];
-        g_head = (g_head + 1) % kRing;
-        --g_count;
-    }
-    ReleaseSRWLockExclusive(&g_lock);
-    return e;
-}
-
-int Count() {
-    AcquireSRWLockShared(&g_lock);
-    const int n = g_count;
-    ReleaseSRWLockShared(&g_lock);
-    return n;
-}
-
-// Close one lingering entry the way the game would have. Never waits on a spinlock. self = an entry whose spinlock the
-// caller already holds (skipped: it is the one being kept). Returns true when a handle was closed.
-bool EvictOne(uintptr_t self) {
-    for (int tries = Count(); tries > 0; --tries) {
-        const uintptr_t e = PopOldest();
-        if (!e) return false;
-        if (e == self || !IsEntry(e)) continue;
-        volatile LONG* spin = reinterpret_cast<volatile LONG*>(e + kOffSpin);
-        if (InterlockedCompareExchange(spin, 1, 0) != 0) {  // busy: someone is acquiring/releasing it right now
-            g_evictBusy.fetch_add(1, std::memory_order_relaxed);
-            Push(e);
-            continue;
-        }
-        bool closed = false;
-        if (I32(e + kOffUsers) == 0 && Ptr(e + kOffHandle) != 0) {
-            g_close(e);
-            closed = true;
-        } else {
-            g_evictInUse.fetch_add(1, std::memory_order_relaxed);  // in use again: it re-enters the ring at its last release
-        }
-        InterlockedCompareExchange(spin, 0, 1);
-        if (closed) {
-            g_evicted.fetch_add(1, std::memory_order_relaxed);
-            return true;
+// The game, for fhlinger_calc.h.
+struct GameEnv {
+    bool IsEntry(uintptr_t e) { return e && Ptr(e) == g_vt; }
+    uintptr_t Owner(uintptr_t e) { return Ptr(e + kOffOwner); }
+    uintptr_t Handle(uintptr_t e) { return Ptr(e + kOffHandle); }
+    int Users(uintptr_t e) { return I32(e + kOffUsers); }
+    int Open(uintptr_t owner) { return I32(owner + kOffOpen); }
+    int Cap(uintptr_t owner) { return I32(owner + kOffCap); }
+    bool TryLock(uintptr_t e) { return InterlockedCompareExchange(reinterpret_cast<volatile LONG*>(e + kOffSpin), 1, 0) == 0; }
+    void Lock(uintptr_t e) {  // the game's own spin (cmpxchg 0 -> 1), with a yield after a while
+        for (unsigned n = 0; !TryLock(e); ++n) {
+            if (n < 64) _mm_pause();
+            else SwitchToThread();
         }
     }
-    return false;
-}
+    void Unlock(uintptr_t e) { InterlockedCompareExchange(reinterpret_cast<volatile LONG*>(e + kOffSpin), 0, 1); }
+    void Close(uintptr_t e) { g_close(e); }
+    void LockRing() { AcquireSRWLockExclusive(&g_lock); }
+    void UnlockRing() { ReleaseSRWLockExclusive(&g_lock); }
+};
+GameEnv g_env;
+fhlcalc::Linger<GameEnv, kRing> g_core;
 
 // Replaces the call to kClose inside Release: the entry's spinlock is held and its users count just reached 0.
-void __fastcall OnLastRelease(uintptr_t e) {
-    if (!IsEntry(e) || Ptr(e + kOffHandle) == 0) {
-        g_close(e);
-        return;
-    }
-    const uintptr_t owner = Ptr(e + kOffOwner);
-    const int cap = owner ? I32(owner + kOffCap) : 0;
-    if (cap <= g_free) {  // unknown/small cap: stock behaviour
-        g_closedNow.fetch_add(1, std::memory_order_relaxed);
-        g_close(e);
-        return;
-    }
-    // room for this one: ring below FileLingerMax and the open count below cap - FileLingerFree; else make room first
-    for (int i = 0; i < 2 && (Count() >= g_max || I32(owner + kOffOpen) > cap - g_free); ++i)
-        if (!EvictOne(e)) break;
-    if (Count() >= g_max || I32(owner + kOffOpen) > cap - g_free) {
-        g_closedNow.fetch_add(1, std::memory_order_relaxed);
-        g_close(e);
-        return;
-    }
-    Push(e);
-    g_kept.fetch_add(1, std::memory_order_relaxed);
-}
+void __fastcall OnLastRelease(uintptr_t e) { g_core.OnLastRelease(e); }
 
 uint64_t __fastcall AcquireWrap(uintptr_t e, uint64_t mode) {
-    if (IsEntry(e)) {
-        if (Ptr(e + kOffHandle) != 0) {
-            g_reused.fetch_add(1, std::memory_order_relaxed);
-        } else if (const uintptr_t owner = Ptr(e + kOffOwner)) {
-            const int cap = I32(owner + kOffCap);
-            for (int i = 0; i < 4 && cap > 0 && I32(owner + kOffOpen) >= cap - 2; ++i) {
-                if (!EvictOne(0)) break;
-                g_capEvict.fetch_add(1, std::memory_order_relaxed);
-            }
-        }
-    }
+    g_core.BeforeAcquire(e);
     return g_acquire(e, mode);
 }
 
+// vt+08h, same steps as the game's RefRelease (lock xadd -1; at 0 Unregister(owner, e); returns the new count), plus
+// OnRefZero first: a lingering handle is closed (slot back) before the entry is unregistered and later destroyed / rebuilt.
+uint32_t __fastcall RefReleaseWrap(uintptr_t e) {
+    const LONG n = InterlockedDecrement(reinterpret_cast<volatile LONG*>(e + kOffRefs));
+    if (n == 0) {
+        g_core.OnRefZero(e);
+        g_unreg(Ptr(e + kOffOwner), e);
+    }
+    return (uint32_t)n;
+}
+
 DWORD WINAPI Reporter(LPVOID) {
-    for (;;) {
+    char last[400] = {};
+    for (unsigned tick = 1;; ++tick) {
         Sleep(30000);
-        g_log("FileLinger: kept %llu, reused open %llu, evicted %llu (busy %llu, in use %llu, at cap %llu), closed at once %llu, "
-              "lingering now %d",
-              (unsigned long long)g_kept.load(), (unsigned long long)g_reused.load(), (unsigned long long)g_evicted.load(),
-              (unsigned long long)g_evictBusy.load(), (unsigned long long)g_evictInUse.load(),
-              (unsigned long long)g_capEvict.load(), (unsigned long long)g_closedNow.load(), Count());
+        const fhlcalc::Stats& s = g_core.st;
+        char line[400];
+        snprintf(line, sizeof line,
+                 "kept %llu, reused open %llu, evicted %llu (busy %llu, in use %llu, valve %llu), closed at once %llu (ring full "
+                 "%llu), closed at refcount 0 %llu (not in ring %llu), valve trips %llu, lost %llu, lingering now %d | open %d/%d, "
+                 "peak %d",
+                 (unsigned long long)s.kept.load(), (unsigned long long)s.reused.load(), (unsigned long long)s.evicted.load(),
+                 (unsigned long long)s.busy.load(), (unsigned long long)s.inUse.load(), (unsigned long long)s.valveClosed.load(),
+                 (unsigned long long)s.closedNow.load(), (unsigned long long)s.closedFull.load(),
+                 (unsigned long long)s.refZero.load(), (unsigned long long)s.refZeroUnlisted.load(),
+                 (unsigned long long)s.valveTrips.load(), (unsigned long long)s.lost.load(), g_core.Count(), s.openNow.load(),
+                 s.capNow.load(), s.peak.load());
+        // unchanged lines are skipped (the report keeps the first and newest FileLinger lines); one every 5 min regardless
+        if (strcmp(line, last) == 0 && tick % 10 != 0) continue;
+        memcpy(last, line, sizeof last);
+        g_log("FileLinger: %s", line);
     }
 }
 // AllocIn / AllocNear: mod/shared/codepatch.h (rewrite M6 F1).
@@ -172,6 +126,22 @@ DWORD WINAPI Reporter(LPVOID) {
 bool BlockMatches(const uint8_t* live) {
     for (int i = 0; i < 16; ++i)
         if ((i < 4 || i > 7) && live[i] != kBlockBytes[i]) return false;
+    return true;
+}
+// #299: RefRelease byte by byte except the call's rel32; returns the Unregister it calls (0 = bytes differ).
+uintptr_t RefRelUnreg(uintptr_t fn) {
+    const uint8_t* p = (const uint8_t*)fn;
+    for (int i = 0; i < (int)sizeof kRefRelBytes; ++i)
+        if ((i <= kRefRelCall || i > kRefRelCall + 4) && p[i] != kRefRelBytes[i]) return 0;
+    int32_t r = 0;
+    memcpy(&r, p + kRefRelCall + 1, 4);
+    return fn + kRefRelCall + 5 + (intptr_t)r;
+}
+bool SwapSlot(uintptr_t* slot, uintptr_t want) {
+    DWORD old = 0;
+    if (!VirtualProtect(slot, 8, PAGE_READWRITE, &old)) return false;
+    InterlockedExchange64((volatile LONG64*)slot, (LONG64)want);
+    VirtualProtect(slot, 8, old, &old);
     return true;
 }
 
@@ -190,11 +160,9 @@ void Start(const StartInfo& info) {
         return;
     }
     if (!info.knownBuild) g_log("FileLinger: other game build - game addresses found by pattern, checked byte by byte");
-    g_max = (int)patchdef::PatchIniInt(L"FileLingerMax", 32, info.iniPath);
-    g_free = (int)patchdef::PatchIniInt(L"FileLingerFree", 24, info.iniPath);
-    if (g_max < 1) g_max = 1;
-    if (g_max > kRing - 4) g_max = kRing - 4;
-    if (g_free < 4) g_free = 4;
+    g_core.env = &g_env;
+    g_core.maxLinger = fhlcalc::ClampMax((int)patchdef::PatchIniInt(L"FileLingerMax", 32, info.iniPath), kRing);
+    g_core.freeSlots = fhlcalc::ClampFree((int)patchdef::PatchIniInt(L"FileLingerFree", 24, info.iniPath));
 
     const uintptr_t b = info.base;
     const uint32_t rBlk = Grva(kBlock), rSite = Grva(kSite);
@@ -202,10 +170,12 @@ void Start(const StartInfo& info) {
     uint8_t* blk = (uint8_t*)(b + rBlk);
     uintptr_t* slotAcq = (uintptr_t*)(b + Grva(kVtable) + 0x10);
     const uintptr_t* slotRel = (const uintptr_t*)(b + Grva(kVtable) + 0x28);
+    uintptr_t* slotRef = (uintptr_t*)(b + Grva(kVtable) + 0x08);
     // #anybuild: the block is compared byte by byte except the call's rel32 (kBlockBytes + 4..7), whose target must be kClose
     // as found on this build; the cmpxchg below then compares the live 16 bytes.
     alignas(16) uint8_t live[16] = {};
-    const bool addrs = rBlk && rSite && Grva(kClose) && Grva(kAcquire) && Grva(kRelease) && Grva(kVtable) && siteOff == 3;
+    const bool addrs = rBlk && rSite && Grva(kClose) && Grva(kAcquire) && Grva(kRelease) && Grva(kVtable) && Grva(kRefRel) &&
+                       siteOff == 3;
     if (addrs) memcpy(live, blk, 16);
     int32_t callRel = 0;
     memcpy(&callRel, live + 4, 4);
@@ -213,7 +183,7 @@ void Start(const StartInfo& info) {
         memcmp((void*)(b + Grva(kClose)), kCloseBytes, 16) != 0 ||
         memcmp((void*)(b + Grva(kAcquire)), kAcqBytes, 16) != 0 || memcmp((void*)(b + Grva(kRelease)), kRelBytes, 16) != 0 ||
         *slotAcq != b + Grva(kAcquire) || *slotRel != b + Grva(kRelease) || ((uintptr_t)blk & 15) != 0 ||
-        blk[siteOff] != 0xE8) {
+        blk[siteOff] != 0xE8 || *slotRef != b + Grva(kRefRel) || !RefRelUnreg(b + Grva(kRefRel))) {
         g_log("FileLinger: not installed (game bytes differ)");
         PSkip_Off("EngineFix", "FileLinger", "FileLinger");  // #163749
         return;
@@ -221,6 +191,8 @@ void Start(const StartInfo& info) {
     g_vt = b + Grva(kVtable);
     g_close = (CloseFn)(b + Grva(kClose));
     g_acquire = (AcquireFn)(b + Grva(kAcquire));
+    g_refRel = b + Grva(kRefRel);
+    g_unreg = (UnregFn)RefRelUnreg(g_refRel);
 
     const IMAGE_NT_HEADERS* nt = (const IMAGE_NT_HEADERS*)(b + ((const IMAGE_DOS_HEADER*)b)->e_lfanew);
     uint8_t* page = codepatch::AllocNear(b, b + nt->OptionalHeader.SizeOfImage, 4096);
@@ -242,13 +214,17 @@ void Start(const StartInfo& info) {
         g_log("FileLinger: not installed (thunk out of rel32 reach)");
         return;
     }
-    // 1) acquire slot (aligned qword in .rdata)
-    if (!VirtualProtect(slotAcq, 8, PAGE_READWRITE, &old)) {
+    // 1) #299 refcount slot first (no handle lingers before the release site is patched), then the acquire slot (aligned
+    //    qwords in .rdata; each swap is atomic and both functions do what the game's do when nothing lingers)
+    if (!SwapSlot(slotRef, (uintptr_t)&RefReleaseWrap)) {
         g_log("FileLinger: not installed (vtable protect failed)");
         return;
     }
-    InterlockedExchange64((volatile LONG64*)slotAcq, (LONG64)(uintptr_t)&AcquireWrap);
-    VirtualProtect(slotAcq, 8, old, &old);
+    if (!SwapSlot(slotAcq, (uintptr_t)&AcquireWrap)) {
+        SwapSlot(slotRef, g_refRel);
+        g_log("FileLinger: not installed (vtable protect failed)");
+        return;
+    }
     // 2) the E8 rel32 at kSite, inside one aligned 16-byte cmpxchg
     alignas(16) LONG64 cmp[2], nw[2];
     memcpy(cmp, live, 16);
@@ -262,16 +238,16 @@ void Start(const StartInfo& info) {
         FlushInstructionCache(GetCurrentProcess(), blk, 16);
     }
     if (!ok) {
-        // put the acquire slot back: the wrapper alone is harmless, but keep the pair consistent
-        if (VirtualProtect(slotAcq, 8, PAGE_READWRITE, &old)) {
-            InterlockedExchange64((volatile LONG64*)slotAcq, (LONG64)(uintptr_t)g_acquire);
-            VirtualProtect(slotAcq, 8, old, &old);
-        }
+        // put the slots back: the wrappers alone are harmless, but keep the set consistent
+        SwapSlot(slotAcq, (uintptr_t)g_acquire);
+        SwapSlot(slotRef, g_refRel);
         g_log("FileLinger: not installed (release site patch failed)");
         return;
     }
     if (HANDLE t = CreateThread(nullptr, 0, &Reporter, nullptr, 0, nullptr)) CloseHandle(t);
-    g_log("FileLinger: on (keep up to %d released archive handles, %d slots kept free under the game's cap)", g_max, g_free);
+    g_log("FileLinger: on (keep up to %d released archive handles, %d slots kept free under the game's cap; lingering handles "
+          "closed at refcount 0, ring full, and within %d slots of the cap)",
+          g_core.maxLinger, g_core.freeSlots, fhlcalc::kValve);
 }
 
 }  // namespace fhlinger

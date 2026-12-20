@@ -16,6 +16,10 @@
 //      entries so the game's own cap never refuses a load because of us. Then the stock 491B30.
 // Eviction = try-lock the entry's spinlock (never wait), users == 0 and a handle -> the stock close 751784, unlock.
 // Busy entries go back to the ring; entries in use again leave it (they come back at their next last release).
+//   3. #299: vtable slot vt+08h (RefRelease 493024: refs-- at +28h, at 0 -> Unregister(owner, entry)) -> RefReleaseWrap: the
+//      same steps, and at 0 the lingering handle is closed first (the game closes only at the last release, so without this
+//      the slot (open count) was lost for the session). Plus: ring full -> close now; open >= cap - 4 -> close lingering
+//      handles before a fresh open (valve). Bookkeeping + reasons: fhlinger_calc.h (tests/fhlinger_test.cpp).
 //
 // Ini: [Patches] FileLinger = 0 off (nothing installed) | 1 on (default). FileLingerMax = 32 (1-60 lingering files),
 //      FileLingerFree = 24 (open slots always kept free under the game's cap). Log line every 30 s: grep FileLinger.

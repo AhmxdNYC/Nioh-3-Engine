@@ -166,6 +166,10 @@ build\pause_reason_test.exe || exit /b 1
 rem #292 STALL spin line: sampled thread choice, return-address check, module+offset labels (stallip_calc.h)
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\stallip_test.exe /Fobuild\ptsh\ tests\stallip_test.cpp || exit /b 1
 build\stallip_test.exe || exit /b 1
+rem #299 FileLinger: every way out of the ring closes the handle (refcount 0, ring full, valve); old-vs-new leak replay;
+rem RefRelease (vtable +8) byte template unique on the 3.00.01 / 3.00.02 dumps (skips without them) (perf/fhlinger_calc.h)
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\fhlinger_test.exe /Fobuild\ptsh\ tests\fhlinger_test.cpp || exit /b 1
+build\fhlinger_test.exe || exit /b 1
 rem CharHelpWait (#170620): help loop on a fake job pool (phase-6 jobs once each, shallower jobs never taken) + site bytes vs the dump when present.
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\charhelp_test.exe /Fobuild\ptsh\ tests\charhelp_test.cpp || exit /b 1
 build\charhelp_test.exe || exit /b 1

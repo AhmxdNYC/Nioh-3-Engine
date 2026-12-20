@@ -309,6 +309,30 @@ int main() {
             for (size_t at = 0; (at = ekt.find("\r\n", at)) != std::string::npos; at += 2) ++n;
             CHECK(n == 45 + 1 + kAiInstHead + kAiInstTail + 10);
         }
+        // #299: FileLinger: lines (install + a counter line every 30 s) keep the first 2 and newest 2: the open count / peak at
+        // the end of the session is in the report even when the other periodic lines fill the shared budget.
+        {
+            CHECK(IsFileLingerLine("[0] FileLinger: on (x)") && ReservedClass("[0] FileLinger: kept 1") == 4 &&
+                  !IsFileLingerLine("[0] FileLingerMax = 32") && IsKeyLine("[0] FileLinger: kept 1"));
+            std::string glog = "[00:00:01.000] FileLinger: on (keep up to 32 released archive handles)\n";
+            for (int i = 0; i < 60; ++i) {
+                glog += "[00:01:00.000] DXB stats (mask=0x1F): TotalBarriersSaved=" + std::to_string(i * 1000) + "\n";
+                if (i % 6 == 0) glog += "[00:01:00.500] FileLinger: kept " + std::to_string(i) + " | open 20/64, peak 41\n";
+            }
+            HANDLE gf = CreateFileW((std::wstring(dir) + L"Nioh3EngineFix.log").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+            WriteFile(gf, glog.data(), (DWORD)glog.size(), &w, nullptr);
+            CloseHandle(gf);
+            std::string ekt;
+            KeyLines(L"Nioh3EngineFix.log", "EngineFix", 30, ekt);
+            CHECK(ekt.find("FileLinger: on (keep up to 32") != std::string::npos);
+            CHECK(ekt.find("FileLinger: kept 0 |") != std::string::npos);    // first 2: install + first counters
+            CHECK(ekt.find("FileLinger: kept 6 |") == std::string::npos);
+            CHECK(ekt.find("FileLinger: kept 48 |") != std::string::npos);   // newest 2
+            CHECK(ekt.find("FileLinger: kept 54 |") != std::string::npos);
+            size_t n = 0;
+            for (size_t at = 0; (at = ekt.find("\r\n", at)) != std::string::npos; at += 2) ++n;
+            CHECK(n == 30 + kFlHead + kFlTail);
+        }
         std::string kt2;
         KeyLines(L"missing.log", "X", 60, kt2);
         CHECK(kt2.empty());

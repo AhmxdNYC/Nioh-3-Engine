@@ -2136,6 +2136,15 @@
    ]
   },
   {
+   "rva": "0x493024",
+   "kind": "code",
+   "pattern": "40 53 48 83 EC 20 83 CB FF F0 0F C1 59 28 83 EB 01 74 08 8B C3 48 83 C4 20 5B C3 48 8B D1 48 8B 49 08 E8 ?? ?? ?? ?? EB EA",
+   "offset": 0,
+   "used_in": [
+    "fhlinger.cpp"
+   ]
+  },
+  {
    "rva": "0x493050",
    "kind": "code",
    "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B F9 48 83 C1 34 E8 ??",
