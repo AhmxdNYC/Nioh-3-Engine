@@ -1001,6 +1001,35 @@
    "N3_FRAMES_VERSION": 1
   }
  },
+ "mod/shared/abi/ktgl_abi.h": {
+  "structs": {
+   "N3KtglApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "token_count",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "start_wrapper",
+     "int32_t(*)(int32_t,const char*)"
+    ],
+    [
+     "started",
+     "int32_t(*)(void)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_KTGL_VERSION": 1
+  }
+ },
  "mod/shared/abi/menustate_abi.h": {
   "structs": {
    "N3MenuStateApi": [
@@ -1282,6 +1311,184 @@
   "versions": {
    "N3PAGES_SNAPSHOT_VERSION": 2,
    "N3PAGES_VERSION": 3
+  }
+ },
+ "mod/shared/abi/present_abi.h": {
+  "structs": {
+   "N3PresentApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "caps",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "filter_add",
+     "int32_t(*)(int32_t,N3PrFilterFn,N3PrRefusedFn,void*,volatile long*,const char*)"
+    ],
+    [
+     "wanted",
+     "int32_t(*)(void)"
+    ],
+    [
+     "present_tid",
+     "uint32_t(*)(void)"
+    ],
+    [
+     "site",
+     "const char*(*)(void)"
+    ],
+    [
+     "site_attach",
+     "int32_t(*)(const char*)"
+    ],
+    [
+     "filter",
+     "int32_t(*)(void*,uint32_t*,uint32_t*,const void*,int32_t)"
+    ],
+    [
+     "refused",
+     "void(*)(void*,int32_t)"
+    ],
+    [
+     "note_tid",
+     "void(*)(uint32_t)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_PRESENT_VERSION": 1
+  }
+ },
+ "mod/shared/abi/pso_abi.h": {
+  "structs": {
+   "N3PsoApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "caps",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "observe",
+     "int(*)(int,N3PsoObserverFn,void*,const char*)"
+    ],
+    [
+     "rewrite",
+     "int(*)(const N3PsoRewriter*,const char*)"
+    ],
+    [
+     "track",
+     "void(*)(const char*)"
+    ],
+    [
+     "tracking",
+     "int(*)(void)"
+    ],
+    [
+     "set_id",
+     "uint32_t(*)(const void*)"
+    ],
+    [
+     "describe_set",
+     "int(*)(uint32_t,char*,size_t)"
+    ],
+    [
+     "on_device",
+     "int(*)(N3PsoDeviceFn,void*,const char*)"
+    ],
+    [
+     "create_raw",
+     "int32_t(*)(uint32_t,void*,const void*,void**)"
+    ],
+    [
+     "bind_add",
+     "int(*)(void*,void*,volatile long*,int32_t,volatile int64_t*)"
+    ],
+    [
+     "bind_alt",
+     "int(*)(int,void*)"
+    ],
+    [
+     "bind_route",
+     "void(*)(const char*,int)"
+    ],
+    [
+     "install_now",
+     "int(*)(void)"
+    ],
+    [
+     "state",
+     "int(*)(void)"
+    ],
+    [
+     "status",
+     "const char*(*)(char*,size_t)"
+    ],
+    [
+     "forwards_to",
+     "void*(*)(void*)"
+    ]
+   ],
+   "N3PsoCall": [
+    [
+     "kind",
+     "uint32_t"
+    ],
+    [
+     "from",
+     "uint32_t"
+    ],
+    [
+     "device",
+     "void*"
+    ],
+    [
+     "desc",
+     "const void*"
+    ],
+    [
+     "pso",
+     "void*"
+    ],
+    [
+     "rewritten",
+     "int32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ]
+   ],
+   "N3PsoRewriter": [
+    [
+     "ctx",
+     "void*"
+    ],
+    [
+     "plan",
+     "int(*)(void*,const N3PsoCall*,const void**)"
+    ],
+    [
+     "done",
+     "void(*)(void*,const N3PsoCall*,int32_t)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_PSO_VERSION": 1
   }
  },
  "mod/shared/abi/sections_abi.h": {

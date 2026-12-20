@@ -13,7 +13,7 @@
 #include <unordered_map>
 
 #include "gimerge.h"
-#include "d3dpso.h"
+#include "../common/d3dpso.h"
 #include "gimerge_test.h"
 #include "cmdlist_slots.h"
 

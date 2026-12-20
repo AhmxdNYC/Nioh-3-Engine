@@ -43,11 +43,14 @@ MODULES = (
     ("Combat", "Mods/Tools/Combat/Nioh3Combat.dll"),
     ("BossRush", "Mods/BossRush/Nioh3BossRush.dll"),
     ("Frames", "Mods/Tools/Frames/Nioh3Frames.dll"),
+    ("Pso", "Mods/Tools/Pso/Nioh3Pso.dll"),  # the Pso tool (Tool=1, hidden): D3D12 PSO hooks for FpsShaders / ColorFilters / EngineFix
 )
 # Hidden tools (Tool=1, Mods/Tools/<Name>, tools/README-tools.md): the loader always loads them; not in kMods.
 TOOLS = (
     ("TokoyamiWatch", "Mods/Tools/TokoyamiWatch/Nioh3TokoyamiWatch.dll"),  # 2.0.28: was Mods/TokoyamiWatch (a module)
     ("PlayerLog", "Mods/Tools/PlayerLog/Nioh3PlayerLog.dll"),  # 2.0.28: was Mods/PlayerLog (a module); always-on logging
+    ("Ktgl", "Mods/Tools/Ktgl/Nioh3Ktgl.dll"),  # 2.0.28: the token-table wrap order (Frame Pacing before Diagnostics)
+    ("Present", "Mods/Tools/Present/Nioh3Present.dll"),  # 2.0.28: Present filters + present thread (EngineFix's overlay dispatches)
 )
 MODULE_DLL = dict(MODULES + TOOLS)
 # Files that moved folder: the old copy is retired (backed up) once the new one is installed. The loader also skips a
@@ -79,6 +82,8 @@ MODULE_DATA = {
     "EnemyAI": ("manifest.ini",),  # 2.0.28: its own mod (own row / card / tab); Nioh3EnemyAI.ini is the player's, made by the mod
     "BossInsert": ("manifest.ini",),  # 2.0.28: its own mod (own row / card); Nioh3BossInsert.ini is the player's, made by the mod
     "TokoyamiWatch": ("manifest.ini",),
+    "Ktgl": ("manifest.ini",),
+    "Present": ("manifest.ini",),
     "Training": ("Nioh3Training.ini", "Nioh3Training_action_records.tsv", "Nioh3Training_actionsets.tsv",
                  "Nioh3Training_arenas.tsv", "Nioh3Training_bgm.tsv", "manifest.ini"),  # audit #8: its [Hotkey] blocks
     "CamKi": ("Nioh3CamKiProbe.ini", "manifest.ini"),
@@ -88,6 +93,7 @@ MODULE_DATA = {
     "Trips": ("manifest.ini", "Nioh3Trips_arenas.tsv", "Nioh3Trips_bgm.tsv"),  # its own arena table + BGM list (same sources as Training's)
     "BossRush": ("manifest.ini", "Nioh3BossRush_bosses.tsv", "Nioh3BossRush_arenas.tsv"),
     "Frames": ("manifest.ini",),  # the Frames tool (Tool=1, hidden; batch B)
+    "Pso": ("manifest.ini",),  # the Pso tool (Tool=1, hidden; audit #1 / #3)
 }
 _UAL_SIGS = (b"Ultimate-ASI-Loader", b"IsUltimateASILoader", b"ThirteenAG", "Ultimate ASI Loader".encode("utf-16-le"))
 _GFX_SIGS = (b"OptiScaler", b"reshade.me", b"crosire", b"ReShade64", "ReShade".encode("utf-16-le"), b"SpecialK", b"Special K", b"dxvk", b"vkd3d")

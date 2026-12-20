@@ -26,11 +26,11 @@
 #include <unordered_set>
 
 #include "psoswap.h"
-#include "d3dpso.h"
+#include "../common/d3dpso.h"
 #include "vrs_capture.h"
 #include "skipfx.h"
 #include "psocfg.h"
-#include "../Nioh3EngineFix/src/dxbcpatch.h"
+#include "../common/dxbcpatch.h"
 #include "../Nioh3EngineFix/src/particlepatch.h"
 #include "../shared/n3modules.h"
 #include "../shared/abi/colorfilters_abi.h"
