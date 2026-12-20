@@ -302,64 +302,38 @@ inline void Refresh() {
         }
     }
 
-    // 2. Boss Rematch
-    if (ModEnabled("BossRematch", L"Nioh3BossRematch")) {
-        const std::wstring ini = ResolveIni(L"Nioh3BossRematch", L"Mods\\BossRematch");
-        if (!ini.empty() && ReadIniStr(ini, L"Menu", L"Overlay", "1") != "0") {
+    // 2-3. Each mod's own [Hotkey] blocks (manifest.ini; 2.0.28 audit #8: Boss Rematch, Training & Practice, ...). EngineFix
+    // reads the values from the ini the manifest names, as for manifest Key rows, and knows no mod's keys itself.
+    for (const auto& hm : modtabs::g_hotkeyMods) {
+        if (!ModEnabled(hm.name.c_str(), hm.dllStem.c_str()) || hm.ini.empty()) continue;
+        const std::wstring& ini = hm.ini;
+        for (const auto& k : hm.keys) {
+            bool on = true;
+            for (const auto& w : k.when) on = on && ReadIniStr(ini, modtabs::W(w.first).c_str(), modtabs::W(w.second).c_str(), "1") != "0";
+            if (!on) continue;
+            if (k.kind == n3m::kHkPad) {
+                const std::string src = k.when.empty() ? hm.iniName : hm.iniName + "  [" + k.when.back().first + "] " + k.when.back().second;
+                Add(hm.title, k.label, k.pad, "", src, k.help);
+                continue;
+            }
+            const std::string raw = ReadIniStr(ini, modtabs::W(k.section).c_str(), modtabs::W(k.key).c_str(), k.def.c_str());
+            const std::string src = hm.iniName + "  [" + k.section + "] " + k.key;
+            if (k.kind == n3m::kHkPadMask) {
+                const std::string pad = FormatGamepadMask(atoi(raw.c_str()));
+                if (!pad.empty()) Add(hm.title, k.label, pad, "", src, k.help);
+                continue;
+            }
+            const bool needShift = !k.shiftSection.empty() &&
+                ReadIniStr(ini, modtabs::W(k.shiftSection).c_str(), modtabs::W(k.shiftKey).c_str(), "1") != "0";
             std::string can;
-            const std::string hk = ParseKeyCombo(ReadIniStr(ini, L"Menu", L"Hotkey", "F7"), false, can);
-            if (!hk.empty())
-                Add("Boss Rematch", "Boss Rematch overlay", hk, can,
-                    "Nioh3BossRematch.ini  [Menu] Hotkey", "Opens the Boss Rematch overlay.");
-            if (ReadIniStr(ini, L"Menu", L"PadGesture", "1") != "0")
-                Add("Boss Rematch", "Boss Rematch pad gesture", "Back + D-Up", "",
-                    "Nioh3BossRematch.ini  [Menu] PadGesture", "Hold Back/View + D-pad Up for 1 s to open Boss Rematch.");
-        }
-    }
-
-    // 3. Training & Practice
-    if (ModEnabled("Training", L"Nioh3Training")) {
-        const std::wstring ini = ResolveIni(L"Nioh3Training", L"Mods\\Training");
-        if (!ini.empty()) {
-            if (ReadIniStr(ini, L"Debug", L"Hotkeys", "1") != "0") {
-                std::string can;
-                const std::string fk = ParseKeyCombo(ReadIniStr(ini, L"Debug", L"FreezeKey", "120"), false, can);
-                if (!fk.empty())
-                    Add("Training & Practice", "Practice Freeze toggle", fk, can,
-                        "Nioh3Training.ini  [Debug] FreezeKey", "Freezes the fight and logs boss action state.");
-                const std::string bk = ParseKeyCombo(ReadIniStr(ini, L"Debug", L"BugKey", "119"), false, can);
-                if (!bk.empty())
-                    Add("Training & Practice", "Diagnostic bug mark", bk, can,
-                        "Nioh3Training.ini  [Debug] BugKey", "Writes a BUG HERE marker for diagnostics.");
+            const std::string disp = ParseKeyCombo(raw, needShift, can);
+            if (disp.empty()) continue;
+            std::string help = k.help;
+            if (needShift) {
+                if (!help.empty() && help.back() == '.') help.pop_back();
+                help += " (requires Shift).";
             }
-            if (ReadIniStr(ini, L"Practice", L"BossHotkeys", "1") != "0") {
-                const bool needShift = ReadIniStr(ini, L"Practice", L"BossHotkeysShift", "1") != "0";
-                static const struct { const wchar_t* key; const char* defVal; const char* label; } kP[] = {
-                    {L"BossKeyStill", "49", "Boss stand still"},
-                    {L"BossKeyRepeat", "50", "Boss repeat move"},
-                    {L"BossKeyThirdHp", "51", "Boss 1/3 HP"},
-                    {L"BossKeyKiBreak", "52", "Break boss Ki"},
-                    {L"BossKeyInfHp", "53", "Boss infinite HP"},
-                    {L"BossKeyInfKi", "54", "Boss infinite Ki"},
-                    {L"BossKeyDarkNow", "55", "Trigger Dark Realm"},
-                    {L"BossKeyDarkKeep", "56", "Keep Dark Realm"},
-                    {L"PlayerKeyCantDie", "57", "Player cannot die"},
-                    {L"BossKeyKill", "48", "Kill active boss"},
-                };
-                for (const auto& pk : kP) {
-                    std::string can;
-                    const std::string disp = ParseKeyCombo(ReadIniStr(ini, L"Practice", pk.key, pk.defVal), needShift, can);
-                    if (!disp.empty())
-                        Add("Training & Practice", pk.label, disp, can,
-                            "Nioh3Training.ini  [Practice] " + modtabs::N(pk.key),
-                            needShift ? "Practice hotkey (requires Shift)." : "Practice hotkey.");
-                }
-            }
-            const int gateMask = atoi(ReadIniStr(ini, L"Return", L"ReturnGateOpenButtons", "4096").c_str());
-            const std::string gate = FormatGamepadMask(gateMask);
-            if (!gate.empty())
-                Add("Training & Practice", "Return Gate button", gate, "",
-                    "Nioh3Training.ini  [Return] ReturnGateOpenButtons", "Controller button used at the arena Return Gate.");
+            Add(hm.title, k.label, disp, can, src, help);
         }
     }
 

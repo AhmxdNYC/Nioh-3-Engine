@@ -3,6 +3,18 @@ $ErrorActionPreference = 'Stop'
 $fx = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $csc = Join-Path $fx 'csc.exe'
 if (-not (Test-Path $csc)) { throw "csc.exe missing: $csc" }
+# Audit M4: the embedded catalog.json is generated from the game's catalog (mod/settings/catalog.json, the source of
+# settings_catalog.h). Copy it in when it differs; release\check_release.py fails a release whose copies differ.
+$gameCatalog = Join-Path $PSScriptRoot '..\..\mod\settings\catalog.json'
+$forgeCatalog = Join-Path $PSScriptRoot 'catalog.json'
+if (Test-Path -LiteralPath $gameCatalog) {
+    $srcBytes = [IO.File]::ReadAllBytes($gameCatalog)
+    $same = (Test-Path -LiteralPath $forgeCatalog) -and ([Convert]::ToBase64String($srcBytes) -ceq [Convert]::ToBase64String([IO.File]::ReadAllBytes($forgeCatalog)))
+    if (-not $same) {
+        [IO.File]::WriteAllBytes($forgeCatalog, $srcBytes)
+        Write-Output 'catalog.json regenerated from mod\settings\catalog.json'
+    }
+}
 $out = [IO.Directory]::CreateDirectory($OutDir).FullName
 $refs = @(
     'WPF\PresentationFramework.dll',
@@ -28,7 +40,7 @@ foreach ($name in $names) {
 Push-Location $PSScriptRoot
 try {
     Copy-Item -Force clash.py, modcoexist.py $out
-    & $csc /nologo /optimize+ /target:winexe /win32manifest:app.manifest /win32icon:shrine.ico "/out:$out\Nioh3ModForge.exe" @refs /resource:Window.xaml,Shrine.Window.xaml /resource:catalog.json,Shrine.catalog.json /resource:armor_models.tsv.gz,Shrine.armor_models.tsv.gz /resource:shrine.ico,Shrine.shrine.ico /resource:proof\icon-preview.png,Shrine.icon.png AtomicIo.cs ConfigFormats.cs ForgeAudio.cs ActivityLog.cs Library.cs DropImport.cs RdbSkins.cs BodyPartMasks.cs OutfitWardrobe.cs Names.cs Arrangement.cs Clash.cs ModCompat.cs Settings.cs Keybinds.cs Profiles.cs DiagnosticsBundle.cs VanillaLaunch.cs ReportSender.cs SaveSnapshots.cs UpdateCheck.cs ForgeFolders.cs LaunchWith.cs ModDeps.cs ForgeReport.cs LaunchWatch.cs App.cs ModsView.cs SettingsView.cs KeybindsView.cs SavesView.cs ToolsView.cs Selftest.cs Program.cs
+    & $csc /nologo /optimize+ /target:winexe /win32manifest:app.manifest /win32icon:shrine.ico "/out:$out\Nioh3ModForge.exe" @refs /resource:Window.xaml,Shrine.Window.xaml /resource:catalog.json,Shrine.catalog.json /resource:armor_models.tsv.gz,Shrine.armor_models.tsv.gz /resource:shrine.ico,Shrine.shrine.ico /resource:proof\icon-preview.png,Shrine.icon.png AtomicIo.cs ConfigFormats.cs ForgeAudio.cs ActivityLog.cs Library.cs DropImport.cs RdbSkins.cs BodyPartMasks.cs OutfitWardrobe.cs Names.cs Arrangement.cs Clash.cs ModCompat.cs Settings.cs Keybinds.cs Profiles.cs DiagnosticsBundle.cs VanillaLaunch.cs ReportSender.cs SaveSnapshots.cs UpdateCheck.cs ForgeFolders.cs LaunchWith.cs ModDeps.cs ReportIndex.cs ForgeReport.cs LaunchWatch.cs App.cs ModsView.cs SettingsView.cs KeybindsView.cs SavesView.cs ToolsView.cs Selftest.cs Program.cs
     if ($LASTEXITCODE) { throw 'Launcher compilation failed.' }
     $exeHash = (Get-FileHash -LiteralPath (Join-Path $out 'Nioh3ModForge.exe') -Algorithm SHA256).Hash
     Write-Output ("EXE " + $exeHash)

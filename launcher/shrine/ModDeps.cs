@@ -14,10 +14,36 @@ namespace Shrine {
     // A mod is never left on while a mod it needs is off, so it can no longer silently do nothing (Style Meter vs Training).
     public static class ModDeps {
         public static readonly Dictionary<string, string[]> BuiltInRequires = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase) {
-            { "EnemyAI", new[] { "Training" } },
-            { "DarkRealm", new[] { "Training" } },
-            { "BossInsert", new[] { "Training" } },
+            // Empty since 2.0.28: Enemy AI and Boss Insert work with Training off and ship their own manifest.ini.
         };
+
+        // Mod combos: optional bonuses two mods give when both are on (not a need: that is Requires=). A mod declares one with
+        // Combo=Partner|text in its manifest.ini (mod/shared/n3manifest.h, the same parse as the loader and the in-game menu).
+        // Built-in modules without a manifest.ini: this list (same list as mod/shared/n3combo_calc.h Builtin() and
+        // linux/shrine_lib.py BUILTIN_COMBOS; mod/n3engine/tests/test_mod_combos.py keeps them equal).
+        // Boss Rematch + Training: Boss Rematch's Training trip rows and Return-gate jumps to Training's tab, only while both are on.
+        public static readonly ComboDef[] BuiltInCombos = {
+            // 2.0.28: Boss Rematch ships a manifest.ini (Combo=Training there); no built-in combo left
+        };
+        public const int MaxCombos = 4, MaxComboText = 64;
+
+        // "BossRematch|style rank on the clear card" -> (BossRematch, text); null = not a valid combo (the line is dropped).
+        public static ComboDef ParseCombo(string mod, string value) {
+            if (value == null) return null;
+            int bar = value.IndexOf('|');
+            if (bar < 0) return null;
+            string partner = value.Substring(0, bar).Trim(), text = value.Substring(bar + 1).Trim();
+            if (!ValidKey(partner) || text.Length == 0 || text.Length > MaxComboText) return null;
+            foreach (char c in text) if (c < ' ' || c > '~' || c == '|') return null;  // plain ASCII: the in-game font draws nothing else
+            if (string.Equals(partner, mod, StringComparison.OrdinalIgnoreCase)) return null;
+            return new ComboDef(mod, partner, text);
+        }
+
+        // A manifest.ini is the truth when there is one (even when it lists none); otherwise the built-in list.
+        public static ComboDef[] CombosFor(string key, bool hasManifest, IEnumerable<ComboDef> manifestCombos) {
+            if (hasManifest) return (manifestCombos ?? new ComboDef[0]).Where(c => c != null).Take(MaxCombos).ToArray();
+            return BuiltInCombos.Where(c => string.Equals(c.Mod, key ?? "", StringComparison.OrdinalIgnoreCase)).ToArray();
+        }
 
         static bool ValidKey(string k) {
             if (string.IsNullOrEmpty(k) || k.Length > 32) return false;
@@ -122,6 +148,46 @@ namespace Shrine {
         }
     }
 
+    public sealed class ComboDef {
+        public readonly string Mod, Partner, Text;
+        public ComboDef(string mod, string partner, string text) { Mod = mod; Partner = partner; Text = text; }
+    }
+
+    // The combo lines one mod's row shows (n3combo_calc.h, same rule in game and on Linux): every combo it declares and every
+    // combo that names it, each with the other mod. Other mod not installed: hidden; installed but off: dim; on: lit.
+    public static class ModCombos {
+        public enum State { Hidden = 0, Dim = 1, Lit = 2 }
+        public sealed class Line {
+            public string OtherKey, OtherName, Text;
+            public State State;
+            public string Shown { get { return Format(OtherName, Text, State); } }
+        }
+        public static State StateOf(bool otherInstalled, bool otherOn) { return !otherInstalled ? State.Hidden : otherOn ? State.Lit : State.Dim; }
+        public static string Format(string other, string text, State s) {
+            if (s == State.Hidden) return "";
+            return "With " + other + ": " + text + (s == State.Dim ? " (turn on " + other + ")" : "");
+        }
+        public static List<Line> LinesFor(Mod m, IEnumerable<Mod> mods) {
+            var lines = new List<Line>();
+            if (m == null || !m.IsModule) return lines;
+            var modules = (mods ?? new Mod[0]).Where(x => x != null && x.IsModule && !x.IsFeature).ToList();
+            var byKey = new Dictionary<string, Mod>(StringComparer.OrdinalIgnoreCase);
+            foreach (var x in modules) if (!byKey.ContainsKey(x.ModuleKey)) byKey[x.ModuleKey] = x;
+            foreach (var x in modules.Where(x => byKey[x.ModuleKey] == x))  // table order: each module's declared combos
+                foreach (var c in x.Combos ?? new ComboDef[0]) {
+                    string other = string.Equals(c.Mod, m.ModuleKey, StringComparison.OrdinalIgnoreCase) ? c.Partner
+                                 : string.Equals(c.Partner, m.ModuleKey, StringComparison.OrdinalIgnoreCase) ? c.Mod : null;
+                    if (other == null) continue;
+                    Mod om;
+                    byKey.TryGetValue(other, out om);
+                    var st = StateOf(om != null && !om.Conflict, om != null && om.Enabled);
+                    if (st == State.Hidden) continue;
+                    lines.Add(new Line { OtherKey = other, OtherName = ModDeps.Shown(om, other), Text = c.Text, State = st });
+                }
+            return lines;
+        }
+    }
+
     public sealed partial class Library {
         // Extra mods the last Toggle / TogglePack turned on or off because of Requires= ("Training on (Style Meter needs it)").
         public List<string> LastDepChanges = new List<string>();
@@ -130,9 +196,7 @@ namespace Shrine {
         bool SetModuleRaw(string key, bool on) {
             bool cur;
             if (!ReadEngineIniMods().TryGetValue(key, out cur)) cur = true;
-            WriteEngineIniMod(key, on);
-            if (key.Equals("Training", StringComparison.OrdinalIgnoreCase))
-                SyncTrainingInternalHelpers(on);
+            WriteEngineIniMod(key, on);  // 2.0.28: Training's switch no longer moves any other mod (rule 13)
             return cur != on;
         }
 

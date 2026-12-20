@@ -73,6 +73,7 @@ header_dirs = [
     mod_root / 'boss_numbers',
     mod_root / 'negki_meter',
     mod_root / 'style_meter',
+    mod_root / 'tools' / 'trips',  # c600c1086: the arena place engine Fight now calls synchronously (trips_access.h wrappers share its names)
 ]
 files = [src / 'training.c']
 for d in header_dirs:
@@ -84,9 +85,11 @@ calls = {k: set(re.findall(r'\b([A-Za-z_]\w*)\b', ''.join(v))) for k, v in funcs
 # Split Layout-2 call graph edges: DrPublish only wires callback pointers into Nioh3DarkRealm.dll's DrHost (does not invoke
 # LoadGates on the Fight now thread), while DrStart invokes Nioh3DarkRealm.dll's XwStart synchronously via g_dr_p->Start.
 calls['DrPublish'] = set()
+# Same for the Trips split (c600c1086, 'the DarkRealm split pattern'): TpPublish only fills Nioh3Trips.dll's host table (trips_fill.h).
+calls['TpPublish'] = set()
 if 'DrStart' in calls and 'XwStart' in funcs:
     calls['DrStart'].add('XwStart')
-rvas = {k: {int(x, 16) for x in re.findall(r'Grva\(\s*(0x[0-9A-Fa-f]+)\s*\)', ''.join(v))} for k, v in funcs.items()}
+rvas = {k: {int(x, 16) for x in re.findall(r'\b(?:Grva|GrFn)\(\s*(0x[0-9A-Fa-f]+)\s*\)', ''.join(v))} for k, v in funcs.items()}
 fails = 0
 for r in ROOTS:
     if r not in funcs:

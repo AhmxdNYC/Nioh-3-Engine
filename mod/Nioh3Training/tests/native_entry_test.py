@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess, sys, tempfile
 root=Path(__file__).resolve().parents[1]
 s=training_source()
-a=s.index('static int g_native_fallback,');b=s.index('// bridge 6047: stage cell',a)
+a=s.index('static int g_native_fallback,');b=s.index('// C2: the stream window notes (bridge 6047',a)  # Trips C2 moved the bridge 6047 stream notes + LoadGates to tools/trips/trips_xworld.h
 production=s[a:s.index('// Exact placement and spawn-key identity;',a)]+s[s.index('// EnterTick helpers (split #164067)',a):b]  # #162913 recut undid the EnterTick split (#160394)
 production=production.replace('__attribute__((noinline)) ', '')
 # #89329: the Dojo waves export (fight-log start/win) sits inside this range but is not part of the entry handshake; drop it.
@@ -14,6 +14,7 @@ production=production[:w]+production[e:]
 preamble=r"""
 #include <stdint.h>
 static uint32_t g_practice_arena_mission; // human #121995 mock: no Practice arena pick in these cases
+static uint32_t TpTravel(void){return 0;} // trips_access.h mock: no Boss Rush travel pending
 #include <stdio.h>
 #include <string.h>
 #include <assert.h>
@@ -113,12 +114,14 @@ int main(void){
 }
 """
 # Integration guards: real caller must choose native before deferred fade/cross-world routes.
-entry=s[s.index('static int FightNowEntry(uint32_t mission) {'):s.index('static int XwPrewarm(')]
+i=s.index('static int FightNowEntry(uint32_t mission) {');e=s.index('{',i)+1;d=1
+while d: d+=(s[e]=='{')-(s[e]=='}');e+=1
+entry=s[i:e]  # FightNowEntry body (XwPrewarm, which followed it, moved to the Trips tool in C2)
 assert entry.index('if (NativeFirst(r))') < entry.index('if (!g_cfg_fade')
 assert 'g_en.active = 0;' in entry
 assert 'NativeListed' not in s and 'g_native_list' not in s
-assert 'NativeMissionRow(xr) || g_cfg_xprewarm < 2' in s
-br=(root.parent/'Nioh3BossRematch/src/rematch.cpp').read_text()
+assert 'NativeMissionRow(xr) || g_cfg_xprewarm < 2' in (root.parent/'tools'/'trips'/'trips_xworld.h').read_text(encoding='utf-8')  # XwPrewarm moved to Trips (C2)
+br=(root.parent/'boss_rematch/rematch.cpp').read_text()
 execbody=br[br.index('void ExecDirect('):br.index('// E (row >=')]
 assert execbody.index('UnbeatenArm(')<execbody.index('CallRequestById(')
 assert 'TrainingEntryAdmission entryAdmission{r.missionId}' in execbody

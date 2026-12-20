@@ -13,7 +13,7 @@ float FadeAlphaAt(int64_t now) {  // 0..255
     return f.from + (f.to - f.from) * (float)k;
 }
 
-// BuildOverlay pieces (cx-pc2 #161620 split; proof tests/split_proof_buildoverlay.py)
+// BuildOverlay pieces (cx-pc2 #161620 split)
 // FPS counter line
 static void CounterLine(Line& counter) {
     if (!g_st.haveRates) {

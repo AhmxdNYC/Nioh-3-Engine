@@ -45,8 +45,10 @@ int main() {
     auto t = n3req::Table(found);
     CHECK(n3req::NeedsOf(t, "stylemeter") && Join(*n3req::NeedsOf(t, "stylemeter")) == "Training");
     CHECK(n3req::NeedsOf(t, "EnemyAI") == nullptr);  // its manifest lists nothing: that wins over n3requires.h
-    CHECK(n3req::NeedsOf(t, "DarkRealm") && Join(*n3req::NeedsOf(t, "DarkRealm")) == "Training");
-    CHECK(n3req::NeedsOf(n3req::Table({}), "EnemyAI") != nullptr);
+    CHECK(n3req::NeedsOf(t, "BossInsert") == nullptr);  // 2.0.28: works with Training off (Bosses / Summon tools), no built-in row
+    CHECK(n3req::NeedsOf(t, "DarkRealm") == nullptr);  // retired in 2.0.28: no module, no requirement
+    CHECK(n3req::NeedsOf(n3req::Table({}), "EnemyAI") == nullptr);  // 2.0.28: the built-in list is empty
+    { int bn0 = -1; n3req::Builtin(&bn0); CHECK(bn0 == 0); }
 
     // unmet: the report #304 case (StyleMeter on, Training off)
     auto u = n3req::Unmet(t, {"EngineFix", "StyleMeter"});
@@ -59,7 +61,7 @@ int main() {
     CHECK(Join(n3req::ToTurnOn(t, "Top", {"Training"})) == "StyleMeter");
     CHECK(n3req::ToTurnOn(t, "Training", {}).empty());
     // turning off: what is on and needs it, transitively
-    CHECK(Join(n3req::ToTurnOff(t, "Training", {"Training", "StyleMeter", "Top", "DarkRealm", "CamKi"})) == "StyleMeter,DarkRealm,Top");
+    CHECK(Join(n3req::ToTurnOff(t, "Training", {"Training", "StyleMeter", "Top", "BossInsert", "EnemyAI", "CamKi"})) == "StyleMeter,Top");  // rule 13: Boss Insert / Enemy AI stay on
     CHECK(n3req::ToTurnOff(t, "Training", {"Training", "CamKi"}).empty());
     CHECK(Join(n3req::ToTurnOff(t, "StyleMeter", {"Training", "StyleMeter", "Top"})) == "Top");
     // a loop does not hang
@@ -119,7 +121,8 @@ int main() {
         if (hasManifest) printf("  %s ships a manifest.ini: declare Requires= there, not in n3requires.h\n", b[i].name);
         CHECK(!hasManifest);
     }
-    CHECK(declared >= 4);
+    // 2.0.28: no shipped mod needs Training any more (batch F: AP / PlayerLog / Tokoyami / EW; then Enemy AI and Boss Insert; DarkRealm retired)
+    CHECK(n3req::NeedsOf(ts, "EnemyAI") == nullptr && n3req::NeedsOf(ts, "BossInsert") == nullptr);
     printf("requires_test: %d checks, %d failed (%d shipped manifests, %d declared requirements)\n", g_n, g_bad, (int)shipped.size(), declared);
     return g_bad ? 1 : 0;
 }

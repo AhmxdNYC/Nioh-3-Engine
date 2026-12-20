@@ -69,28 +69,38 @@ layout = _load_layout()
 # Shipped updaters (schema 1 only) refuse a schema 2 manifest before they download or write anything.
 # The running Nioh3Updater.exe cannot replace itself, so it is never in a manifest.
 ALLOWED_2 = set(layout.FILES) - {"Nioh3Updater.exe"}
-RESTORABLE = (ALLOWED | ALLOWED_2 | set(layout.LEGACY)
+RESTORABLE = (ALLOWED | ALLOWED_2 | set(layout.LEGACY) | set(layout.RETIRED) | set(layout.RELOCATED)
               | {layout.module_path(mod, n) for n, (mod, kind) in layout.LEGACY.items() if kind == "player"})
 
 
-# 1.8.2 and 1.8.3 shipped Boss Rematch a32e9ae4, built without soul-core forms.
+# 1.8.2 and 1.8.3 shipped Boss Rematch a32e9ae4, built without soul-core forms. Since 2.0.28 (tools plan S25) the forms live in
+# Nioh3SoulCores.dll, so every publish gate (layout 1 and 2) checks that DLL, never the Boss Rematch ASI.
 BR_ASI = "Nioh3BossRematch.asi"
+SC_DLL = "Nioh3SoulCores.dll"
+SC_DLL_L2 = "Mods/SoulCores/Nioh3SoulCores.dll"
+SC_DLL_BUILT = Path(__file__).resolve().parents[2] / "mod" / "soulcores" / "build" / SC_DLL
 SOULCORE_MARKER = b"SoulCoreForms"
 
 
-def boss_rematch_soul_cores(data):
-    """Raise unless these Boss Rematch bytes include soul-core forms.
-
-    data is the ASI bytes, or a path whose file is the ASI.
-    """
-    if isinstance(data, (bytes, bytearray, memoryview)):
-        blob = bytes(data)
-    else:
-        blob = Path(data).read_bytes()
+def soul_cores_module(data):
+    """Raise unless these Nioh3SoulCores.dll bytes include soul-core forms (layout 2; tools plan S25 moved the forms out of
+    Boss Rematch). data is the DLL bytes, or a path whose file is the DLL."""
+    blob = bytes(data) if isinstance(data, (bytes, bytearray, memoryview)) else Path(data).read_bytes()
     if SOULCORE_MARKER not in blob:
-        raise ValueError(
-            "package refused: Nioh3BossRematch.asi has no SoulCoreForms (stale build, soul cores missing)"
-        )
+        raise ValueError("package refused: Nioh3SoulCores.dll has no SoulCoreForms (stale build, soul cores missing)")
+
+
+def soul_cores_for_publish(present):
+    """The Nioh3SoulCores.dll a publish is gated on: the package's own copy (flat or layout-2 name) when it carries one, else the
+    repo build (a layout-1 package ships ASIs only; its soul-core forms are this DLL since S25). Raises when there is none."""
+    for name in (SC_DLL, SC_DLL_L2):
+        if name in present:
+            if present[name] is None:
+                raise ValueError("package refused: %s bytes were not given to the release gate" % name)
+            return present[name]
+    if SC_DLL_BUILT.is_file():
+        return SC_DLL_BUILT
+    raise ValueError("package refused: no Nioh3SoulCores.dll (build mod/soulcores first; soul cores missing)")
 
 
 def _payload_map(names):
@@ -108,7 +118,7 @@ def _payload_map(names):
 
 
 def publish_gate(names):
-    """Refuse a package that omits a required file or ships a stale Boss Rematch.
+    """Refuse a package that omits a required file or ships stale soul cores (Nioh3SoulCores.dll without the forms).
 
     names is a dict of filename to bytes or path, or an iterable of paths.
     A bare name, with no bytes, is refused: that is how 1.8.2 shipped without soul cores.
@@ -119,12 +129,7 @@ def publish_gate(names):
         missing.append(CAMKI_MODULE[0])
     if missing:
         raise ValueError("package refused, missing: " + ", ".join(missing))
-    payload = present.get(BR_ASI)
-    if payload is None:
-        raise ValueError(
-            "package refused: Nioh3BossRematch.asi bytes were not given to the release gate"
-        )
-    boss_rematch_soul_cores(payload)
+    soul_cores_module(soul_cores_for_publish(present))
 MANIFEST_URL = "https://nioh3-mod-feedback.vercel.app/updates/stable2.json"  # schema 2 (layout 2); shipped schema-1 updaters keep reading stable.json (pc #197365)
 MAX_FILE = 128 * 1024 * 1024
 # #121461 updates badge: after an update that changed files, one POST of the two version numbers
@@ -491,7 +496,8 @@ def version_tuple(value):
 
 
 def legacy_moves(root, names):
-    """Layout-1 root files to move into module folders / retire, for a schema 2 update (same rules as install_mod).
+    """Layout-1 root files to move into module folders / retire, plus relocated files and retired modules, for a schema 2 update
+    (same rules as install_mod).
 
     names: the manifest's file names. Returns (moves [(root name, module rel)], retires [root name]).
     """
@@ -511,6 +517,17 @@ def legacy_moves(root, names):
             moves.append((name, new_rel))
         else:
             retires.append(name)
+    for old_rel, new_rel in layout.RELOCATED.items():  # files that moved folder (install_mod.RELOCATED, 2.0.28: Tokoyami Watch and
+        # Player Log became hidden tools in Mods/Tools): the old copy is backed up and removed once the new one is offered or present
+        old = root / old_rel
+        regular(old, root)
+        if (new_rel in names or (root / new_rel).is_file()) and old.is_file() and old_rel not in retires:
+            retires.append(old_rel)
+    for rel in layout.RETIRED:  # retired modules (install_mod.RETIRED, 2.0.28: Nioh3DarkRealm): backed up, then removed
+        old = root / rel
+        regular(old, root)
+        if old.is_file() and rel not in retires:
+            retires.append(rel)
     return moves, retires
 
 

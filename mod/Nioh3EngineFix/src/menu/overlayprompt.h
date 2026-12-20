@@ -192,7 +192,7 @@ void OverlayKeyTick(ULONGLONG t) {
         char nm[48];
         OverlayToggleName(nm, sizeof nm);
         snprintf(g_coverNotice, sizeof g_coverNotice, g_cfg.pauseHint ? "Shortcuts shown (%s hides them)" : "Shortcuts hidden (%s shows them)", nm);
-        g_coverNoticeUntil = t + 2500;
+        g_coverNoticeUntil = t + 2500; g_coverNoticeColor = 0;
     }
     PromptSave(g_cfg.pauseHint);  // the player found the switch: the first-launch popup is not needed any more
 }

@@ -26,4 +26,9 @@ link /nologo /DLL /OUT:build\Nioh3FpsShaders.dll /PDB:build\Nioh3FpsShaders.pdb 
     kernel32.lib user32.lib advapi32.lib psapi.lib d3dcompiler.lib
 if errorlevel 1 exit /b 1
 echo built %~dp0build\Nioh3FpsShaders.dll
+rem audit #2: the live particle levels come from Core ctx keys (shared/particle_ctx_keys.h)
+cl /nologo /W4 /Febuild\particle_ctx_test.exe /Fobuild\ ..\shared\tests\particle_ctx_test.c
+if errorlevel 1 exit /b 1
+build\particle_ctx_test.exe
+if errorlevel 1 exit /b 1
 exit /b 0

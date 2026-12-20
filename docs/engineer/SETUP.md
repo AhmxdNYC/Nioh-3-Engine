@@ -3,8 +3,10 @@
 **What this is.** An end-to-end setup guide for a new engineer on the Nioh 3 (Steam, v2.02) ASI mod project.
 It covers what to install, how each of the four mods is built, where files go in the game folder, how settings
 and logs work, how to put a dev build over a release and roll back, and how releases are packaged.
-**Truth source.** The current source tree (release 1.8.x). The `mod/` folder in this public repository is an older
-copy, so where a file or feature exists only in the current source it is marked.
+**Truth source.** Written against the 1.8.x tree. The public repository now carries the live source, and the mod has
+since split into 22 modules (a loader plus `Performance` and `Mods` DLLs). For the current toolchain, build commands,
+incremental builds and tests, use [docs/BUILDING.md](../BUILDING.md). It replaces sections 2.3, 4 and 4.6 below where
+they differ.
 **Read next.** [CONTRIBUTING.md](../../CONTRIBUTING.md) (decompiling workflow), [PUBLIC_EXCLUSIONS.md](../../PUBLIC_EXCLUSIONS.md)
 (what must never be committed), [docs/code-map.md](../code-map.md), [research/README.md](../../research/README.md).
 
@@ -55,16 +57,15 @@ Individual patches also verify their own bytes, so a mismatch skips that patch i
 
 ### 2.3 How the build scripts find the compiler
 
-Each `build.bat` tries, in order:
+The lookup order differs per script (details and a template shim in [docs/BUILDING.md](../BUILDING.md#1-one-time-setup)):
 
-1. `cl` already on `PATH` (run it from a "x64 Native Tools" prompt and you are done).
-2. A portable MSVC wrapper at `tools/msvc/setup_x64.bat` if you have created one (the folder is not in the repo; it is
-   gitignored). Do not make it a junction or symlink: deleting a worktree can then delete the target.
-3. Visual Studio / Build Tools located with `vswhere` and its `vcvars64.bat` (EngineFix and BossRematch).
+- EngineFix and BossRematch: `cl` on `PATH`, then the machine-local wrapper `tools/msvc/setup_x64.bat`, then Visual
+  Studio / Build Tools through `vswhere` and `vcvars64.bat`.
+- CamKiProbe and the loader (`mod/n3engine`): `cl` on `PATH`, then the wrapper. No `vswhere`.
+- Diagnostics, FramePacing, Streaming and FpsShaders: **only** the wrapper. They stop if it is missing.
 
-The BossRematch and CamKiProbe scripts also look for a second hard-coded wrapper path inside the maintainer's
-checkout; ignore it, it simply does not exist on your machine. CamKiProbe's script has no `vswhere` fallback, so
-build it from a native tools prompt.
+The wrapper is not in the repo; every contributor creates their own. Do not make it a junction or symlink: deleting a
+worktree can then delete the target.
 
 If none is found the script prints `ERROR: no MSVC toolchain found` and exits 1.
 
@@ -146,7 +147,7 @@ Notes:
 - `CMakeLists.txt` also exists (it lists the sources and the same flags, and generates `patches_gen.h`) but `build.bat`
   is the supported path; the object list in `build.bat` is the one that ships. If you add a `.cpp`, add it to
   **both** `build.bat` (compile line and link line) and `CMakeLists.txt`.
-- `third_party/libdeflate` is compiled as C (C11) into the ASI.
+- `mod/common/third_party/libdeflate` is compiled as C (C11) into Nioh3Streaming.dll.
 - `mod/Nioh3EngineFix/.github/workflows/build.yml` is an older CI recipe that compiles only a few files; treat it as
   unverified for the current tree.
 - A version string lives in `#define MOD_VERSION` in `src/dllmain.cpp`. `release/check_release.py` compares it to the built

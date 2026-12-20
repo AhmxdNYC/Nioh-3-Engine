@@ -324,7 +324,7 @@ wrappers.
 | `open`, `scroll` | open the menu page; the scroll request |
 | `hostfight [row]` | hosted Fight-now test path; needs `[Remote] HostedFightTest = 1` as well |
 
-There are also developer commands (`scrollctl`, `spirit`, `tenshin`, `peek`) used for reverse engineering, not for tests.
+There are also developer commands (`scrollctl`, `peek`) used for reverse engineering, not for tests. The soul core ones (`spirit`, `tenshin`) are on Soul Cores' own pipe `\\.\pipe\nioh3soulcores` (`[Remote] Pipe = 1` in `Nioh3SoulCores.ini`).
 Row ids come from `Nioh3BossRematch_bosses.tsv`: a route letter then the mission or index, for example `R1CBC`.
 
 **Training command file.** `Nioh3Training.cmd` in the game folder takes one command per line, consumed on the game

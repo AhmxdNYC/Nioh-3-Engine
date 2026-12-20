@@ -46,6 +46,10 @@ struct ModEntry {
 inline std::vector<Tab> g_tabs;           // user-facing mod settings sub-pages (community first, then manifest mods)
 inline std::vector<ModEntry> g_mods;      // Mods page enable/disable rows (grouped by pack/sub-pack, internal helpers hidden)
 inline std::vector<std::string> g_names;  // parallel key list (matches g_mods)
+// 2.0.28 audit #8: every manifest's [Hotkey] blocks (built-in modules too), for the Hotkeys page. Built-ins in load order
+// (shared/n3modlist.h), then the others by folder. title = the manifest's Tab (the Hotkeys page group), ini = its settings file.
+struct HotkeyMod { std::string name, title, iniName; std::wstring ini, dllStem; std::vector<n3m::Hotkey> keys; };
+inline std::vector<HotkeyMod> g_hotkeyMods;
 inline std::vector<std::string> g_disp;   // parallel display list
 inline std::vector<std::string> g_vers;   // parallel version list
 inline std::vector<int> g_on;             // [Mods] value per g_mods, read when the Mods tab opens
@@ -58,7 +62,7 @@ inline const char* Disp(int i) { return i >= 0 && i < (int)g_disp.size() ? g_dis
 inline const char* GroupOf(int i) { return i >= 0 && i < (int)g_mods.size() ? g_mods[i].group.c_str() : ""; }
 inline bool IsInternalHelper(const std::string& name) {
     const std::string l = n3m::Lower(name);
-    return l == "darkrealm" || l == "bossinsert" || l == "enemyai" || l == "tokoyamiwatch" || l == "artsproficiency" || l == "playerlog";
+    return l == "tokoyamiwatch" || l == "playerlog";  // hidden tools. Own rows (2.0.28): Arts Proficiency, Enemy AI, Boss Insert
 }
 inline const char* BuiltinDisplayName(const std::string& name) {
     const std::string l = n3m::Lower(name);
@@ -574,7 +578,7 @@ inline std::wstring ResolveManifestIni(const std::wstring& dir, const n3m::Manif
 // Scans Mods/*/manifest.ini (and Performance/*/manifest.ini) the way the loader + Mod Forge do.
 inline void Load() {
     g_loaded = true;
-    g_tabs.clear(); g_mods.clear(); g_names.clear(); g_disp.clear(); g_vers.clear();
+    g_tabs.clear(); g_mods.clear(); g_names.clear(); g_disp.clear(); g_vers.clear(); g_hotkeyMods.clear();
     std::vector<n3m::Found> found;
     WIN32_FIND_DATAW fd;
     const std::wstring dir = Dir();
@@ -588,6 +592,8 @@ inline void Load() {
             f.folder = N(fd.cFileName);
             if (!ReadSmall(dir + base + fd.cFileName + L"\\manifest.ini", text)) continue;
             if (!n3m::Parse(text, f.m, err)) { MLOG("mod tabs: %ls%s\\manifest.ini skipped: %s", base, f.folder.c_str(), err.c_str()); continue; }
+            for (const auto& ig : f.m.ignored)  // a key from a newer release: skipped, the tab stays
+                MLOG("mod tabs: %ls%s\\manifest.ini: %s (ignored: not known to this version)", base, f.folder.c_str(), ig.c_str());
             f.m.folder = f.folder;
             found.push_back(f);
         } while (FindNextFileW(h, &fd) && found.size() < 64);
@@ -615,6 +621,23 @@ inline void Load() {
         g_mods.push_back(e);
     }
     std::vector<Tab> manifestSubTabs;
+    {   // [Hotkey] blocks: built-ins first in load order, then the rest in Plan (folder) order
+        std::vector<std::pair<int, HotkeyMod>> hk;
+        for (auto& p : n3m::Plan(found, builtin)) {
+            if (p.second == n3m::kDuplicate) continue;
+            const n3m::Manifest& m = found[p.first].m;
+            if (m.hotkeys.empty()) continue;
+            int order = (int)builtin.size() + (int)hk.size();
+            for (size_t b = 0; b < builtin.size(); ++b) if (n3m::Lower(builtin[b]) == n3m::Lower(m.name)) order = (int)b;
+            HotkeyMod h;
+            h.name = m.name; h.title = m.tab; h.iniName = m.ini; h.ini = ResolveManifestIni(dir, m); h.keys = m.hotkeys;
+            h.dllStem = W(m.dll.size() > 4 ? m.dll.substr(0, m.dll.size() - 4) : m.dll);
+            hk.push_back({order, h});
+        }
+        for (size_t i = 1; i < hk.size(); ++i)
+            for (size_t j = i; j > 0 && hk[j - 1].first > hk[j].first; --j) std::swap(hk[j], hk[j - 1]);
+        for (auto& e : hk) g_hotkeyMods.push_back(std::move(e.second));
+    }
     for (auto& p : n3m::Plan(found, builtin)) {
         if (p.second == n3m::kDuplicate) continue;
         const n3m::Manifest& m = found[p.first].m;
@@ -702,11 +725,7 @@ inline void ReadOn() {
 }
 inline void WriteOn(const std::string& name, int v) {
     WritePrivateProfileStringW(L"Mods", W(name).c_str(), v ? L"1" : L"0", EngineIni().c_str());
-    if (n3m::Lower(name) == "training") {
-        // Keep internal Training helper modules automatically synced with Training (matches Mod Forge)
-        for (const wchar_t* hlp : {L"DarkRealm", L"BossInsert", L"EnemyAI", L"TokoyamiWatch", L"ArtsProficiency", L"PlayerLog"})
-            WritePrivateProfileStringW(L"Mods", hlp, v ? L"1" : L"0", EngineIni().c_str());
-    }
+    // 2.0.28 (rule 13): Training's switch moves no other mod; Enemy AI and Boss Insert have their own rows (matches Mod Forge).
     for (size_t j = 0; j < g_names.size() && j < g_on.size(); ++j)
         if (n3m::Lower(g_names[j]) == n3m::Lower(name)) g_on[j] = v;
 }

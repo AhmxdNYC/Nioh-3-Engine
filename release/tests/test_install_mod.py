@@ -112,6 +112,63 @@ class InstallTests(unittest.TestCase):
             self.assertEqual((backup / "mods-before" / sub / "Nioh3Training.asi").read_bytes(), b"old " + sub.encode())
         self.assertEqual((self.game / "update/unrelated.asi").read_bytes(), b"someone else's mod")
 
+    def test_duplicate_loader_in_asi_loader_subfolders_is_retired(self):
+        # report #303: Nioh3Engine.asi in the game folder AND in scripts\ + update\ (3 copies mapped in one process)
+        for sub in ("update", "scripts", "plugins"):
+            self.put(sub + "/Nioh3Engine.asi", b"dupe " + sub.encode(), root=self.game)
+        (self.game / "scripts/other.asi").write_bytes(b"someone else's mod")
+        backup = self.run_install()
+        self.assertEqual((self.game / "Nioh3Engine.asi").read_bytes(), b"new engine")
+        for sub in ("update", "scripts", "plugins"):
+            self.assertFalse((self.game / sub / "Nioh3Engine.asi").exists(), sub)
+            self.assertEqual((backup / "mods-before" / sub / "Nioh3Engine.asi").read_bytes(), b"dupe " + sub.encode())
+        self.assertEqual((self.game / "scripts/other.asi").read_bytes(), b"someone else's mod")
+
+    def test_tokoyami_moves_to_tools_and_old_folder_is_retired(self):
+        # 2.0.28: Tokoyami Watch is a hidden tool (Mods/Tools/TokoyamiWatch); the old Mods/TokoyamiWatch copy goes to the backup
+        self.put("Mods/Tools/TokoyamiWatch/Nioh3TokoyamiWatch.dll", b"tk tool")
+        self.put("Mods/Tools/TokoyamiWatch/manifest.ini", b"[Mod]\nName=TokoyamiWatch\nTool=1\n")
+        self.sums()
+        self.put("Mods/TokoyamiWatch/Nioh3TokoyamiWatch.dll", b"tk old", root=self.game)
+        self.put("Mods/TokoyamiWatch/manifest.ini", b"old manifest", root=self.game)
+        backup = self.run_install()
+        self.assertEqual((self.game / "Mods/Tools/TokoyamiWatch/Nioh3TokoyamiWatch.dll").read_bytes(), b"tk tool")
+        self.assertFalse((self.game / "Mods/TokoyamiWatch/Nioh3TokoyamiWatch.dll").exists())
+        self.assertFalse((self.game / "Mods/TokoyamiWatch/manifest.ini").exists())
+        self.assertEqual((backup / "mods-before/Mods/TokoyamiWatch/Nioh3TokoyamiWatch.dll").read_bytes(), b"tk old")
+
+    def test_playerlog_moves_to_tools_and_old_folder_is_retired(self):
+        # 2.0.28 (user): the Player Log is always-on logging, a hidden tool (Mods/Tools/PlayerLog); the old Mods/PlayerLog copy goes
+        # to the backup. A leftover Nioh3PlayerLog.ini / .log in the old folder is the player's file and stays.
+        self.put("Mods/Tools/PlayerLog/Nioh3PlayerLog.dll", b"pl tool")
+        self.put("Mods/Tools/PlayerLog/manifest.ini", b"[Mod]\nName=PlayerLog\nTool=1\n")
+        self.sums()
+        self.put("Mods/PlayerLog/Nioh3PlayerLog.dll", b"pl old", root=self.game)
+        self.put("Mods/PlayerLog/manifest.ini", b"old manifest", root=self.game)
+        self.put("Mods/PlayerLog/Nioh3PlayerLog.ini", b"[Record]\nPlayerLog=0\n", root=self.game)
+        backup = self.run_install()
+        self.assertEqual((self.game / "Mods/Tools/PlayerLog/Nioh3PlayerLog.dll").read_bytes(), b"pl tool")
+        self.assertFalse((self.game / "Mods/PlayerLog/Nioh3PlayerLog.dll").exists())
+        self.assertFalse((self.game / "Mods/PlayerLog/manifest.ini").exists())
+        self.assertTrue((self.game / "Mods/PlayerLog/Nioh3PlayerLog.ini").exists())
+        self.assertEqual((backup / "mods-before/Mods/PlayerLog/Nioh3PlayerLog.dll").read_bytes(), b"pl old")
+
+    def test_retired_darkrealm_module_goes_to_backup(self):
+        # 2.0.28: Nioh3DarkRealm.dll is retired (no new location): every old copy is backed up and removed whenever present
+        old = {"Mods/DarkRealm/Nioh3DarkRealm.dll": b"dr old", "Mods/DarkRealm/manifest.ini": b"old manifest",
+               "Nioh3DarkRealm.asi": b"dr root asi", "update/Nioh3DarkRealm.asi": b"dr update asi"}
+        for rel, data in old.items():
+            self.put(rel, data, root=self.game)
+        self.assertNotIn("DarkRealm", dict(m.MODULES))
+        self.assertTrue(all(rel not in m.FILES for rel in m.RETIRED))  # never shipped again
+        backup = self.run_install()
+        for rel, data in old.items():
+            self.assertFalse((self.game / rel).exists(), rel)
+            self.assertEqual((backup / "mods-before" / rel).read_bytes(), data)
+        removed = [op["path"] for op in self.receipt()["ops"] if op["after"] is None]
+        self.assertEqual(len(removed), len(set(removed)))
+        self.assertEqual(self.receipt()["status"], "installed")
+
     def test_update_replaces_all_five_name_lists_and_keeps_ini(self):
         br, tr = "Mods/BossRematch/", "Mods/Training/"
         lists = (br + "Nioh3BossRematch_bosses.tsv", tr + "Nioh3Training_actionsets.tsv",
@@ -191,8 +248,8 @@ class InstallTests(unittest.TestCase):
         import re
         src = (Path(__file__).resolve().parents[2] / "mod/shared/n3modlist.h").read_text(encoding="utf-8")
         kmods = [(n, r.replace("\\\\", "/")) for n, r in re.findall(r'\{L"(\w+)", L"([^"]+)"\}', src)]
-        self.assertEqual(len(kmods), 22)
-        self.assertEqual(kmods, list(m.MODULES))
+        self.assertEqual(len(kmods), 20)  # +BossRush (2.0.28); TokoyamiWatch and PlayerLog moved to install_mod.TOOLS; DarkRealm retired (install_mod.RETIRED)
+        self.assertEqual(kmods, [x for x in m.MODULES if not x[1].startswith("Mods/Tools/")])  # hidden tools: the tool loader, not kMods[]
 
     def test_manifest_ini_is_replaced_on_update_unlike_player_ini(self):
         sm = "Mods/StyleMeter/"

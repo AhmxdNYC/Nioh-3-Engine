@@ -17,7 +17,7 @@
 
 // ---- settings ([Jumpscare] in Nioh3Jumpscare.ini) ----
 typedef struct {
-    int enabled;        // Enabled         0 (default) = the mod does nothing at all
+    int enabled;        // the Mods page entry ([Mods] Jumpscare in Nioh3Engine.ini, live): 0 = the mod does nothing at all
     int chancePct;      // ChancePct       chance of one roll, 0..100 (default 3)
     int minSec, maxSec; // MinIntervalSec / MaxIntervalSec: seconds of safe gameplay between rolls (default 180 / 360)
     int count;          // Count           bosses per wave (default 10)
@@ -30,6 +30,15 @@ typedef struct {
     int stingMs;        // StingMs         how long the sting runs before the spawn (default 700)
     int debugKey;       // DebugKey        virtual-key code that starts a wave now (0 = off, default)
 } JsCfg;
+
+// ---- on/off: the Mods page is the only switch (audit M20 / B11) ----
+// modsKey = [Mods] Jumpscare in Nioh3Engine.ini (-1 = absent). Absent = on, as the loader reads it. Polled every second, so turning
+// the entry off on the Mods page stops the mod at once (a running wave is removed) and turning it back on works in the same session.
+static int JsModsOn(int modsKey) { return modsKey != 0; }
+// One-time move of the old in-mod switch ([Jumpscare] Enabled, default 0) onto the Mods page ([Jumpscare] OnOffMoved = 1 once done).
+// It keeps what the player had: the mod only ran with Enabled = 1, so anything else (0 or never set) turns the Mods page entry off.
+// 1 = write [Mods] Jumpscare = 0.
+static int JsOnOffMoveWritesOff(int moved, int enabledKey) { return !moved && enabledKey != 1; }
 
 static int JsClampI(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 static void JsCfgDefaults(JsCfg* c) {

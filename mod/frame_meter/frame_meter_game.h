@@ -12,12 +12,11 @@
 // Ini (Nioh3Training.ini [Practice]): FrameMeter = 0/1 (default 0, the Practice hub row 'Frame meter'), FrameMeterY = top of the meter in % of the
 // screen height; -1 (default) anchors above the lower player HUD, slightly left.
 #include "frame_meter.h"
-#include "frame_meter_iframe.h"
+#include "../common/player_read.h"  // player i-frames / Ki window / Ki pulse / RB / Ki pool readers (also compiled into the Style Meter)
 #include "frame_meter_kipress.h"
 #include "frame_meter_ki.h"
 #include "frame_meter_position.h"
 #include <string.h>
-static __attribute__((noinline)) int NkmRead(uint64_t a,float* cur,float* mx,float* k60,int* dead);
 static int FmHumanBoss(uint64_t actor,uint32_t chr); // definition after automatic binding, no per-boss list
 static const char* const g_fm_ki_label="KI DEBT";
 static FmKi g_fm_ki; static volatile LONG g_fm_ki_show;
@@ -28,10 +27,10 @@ static FmMeter g_fm, g_fmp; static volatile LONG g_fmp_show; static SRWLOCK g_fm
 static volatile LONG g_fm_ver, g_fm_show, g_fm_thread; static int g_fm_slot = -1; static double g_fm_clock;
 static HWND g_fm_wnd, g_fm_game; static uint64_t g_fm_actor; static uint32_t g_fm_chr; static char g_fm_who[48] = "Boss A";
 // Label of the followed boss: "Boss B - <name>" (name from the arena table row of its character id, when there is one).
+// FmBossName (the host's): the catalogue row name of a character, 0 = not known (tools batch B: the Bosses tool's name()).
 static void FmWho(int slot, uint32_t chr, char* out, int n) {
-    const char* nm = 0;
-    for (int i = 0; i < g_nrows && chr; ++i) if (g_rows[i].chr == chr && g_rows[i].name[0]) { nm = g_rows[i].name; break; }
-    if (nm) snprintf(out, n, "Boss %c - %s", 'A' + slot, nm); else snprintf(out, n, "Boss %c", 'A' + slot);
+    char nm[96];
+    if (chr && FmBossName(chr, nm, (int)sizeof nm) && nm[0]) snprintf(out, n, "Boss %c - %s", 'A' + slot, nm); else snprintf(out, n, "Boss %c", 'A' + slot);
 }
 static DWORD WINAPI FmThread(LPVOID p);
 static int g_cfg_ifbyte;  // [Debug] IFrameBytes 1: log the outside-model i-frame bytes per change (notes/frame-meter-lanes-37199.md)
@@ -46,128 +45,11 @@ static void FmLoadIni(const char* ini) {
     g_cfg_kipress = (int)GetPrivateProfileIntA("Debug", "KiPressProbe", 0, ini);
     g_cfg_fm_unfocused = (int)GetPrivateProfileIntA("Debug", "FrameMeterUnfocused", 0, ini) ? 1 : 0;
     g_cfg_fm_drawcost = (int)GetPrivateProfileIntA("Debug", "FrameMeterDrawCost", 0, ini) ? 1 : 0;
-    g_fm_ki_perfect_only = (int)GetPrivateProfileIntA("Practice", "KiWindowPerfectOnly", 1, ini) ? 1 : 0;
-    Log("FRAME METER: [Practice] FrameMeter %d, PlayerFrameMeter %d, KiWindow %d, FrameMeterY %d (-1 = above player HUD; otherwise top percent), FrameMeterX %d (-1 = centred; otherwise centre percent), FrameMeterScale %d %%", g_pst.v[PS_FRAME_METER], g_pst.v[PS_PLAYER_METER], g_pst.v[PS_KI_WINDOW], g_pst.v[PS_FRAME_Y], g_pst.v[PS_FRAME_X], g_pst.v[PS_FRAME_SCALE]);
+    g_fm_ki_perfect_only = (int)GetPrivateProfileIntA("FrameMeter", "KiWindowPerfectOnly", 1, ini) ? 1 : 0;
+    Log("FRAME METER: [FrameMeter] FrameMeter %d, PlayerFrameMeter %d, KiWindow %d, FrameMeterY %d (-1 = above player HUD; otherwise top percent), FrameMeterX %d (-1 = centred; otherwise centre percent), FrameMeterScale %d %%", g_pst.v[PS_FRAME_METER], g_pst.v[PS_PLAYER_METER], g_pst.v[PS_KI_WINDOW], g_pst.v[PS_FRAME_Y], g_pst.v[PS_FRAME_X], g_pst.v[PS_FRAME_SCALE]);
     if (g_cfg_fm_unfocused) Log("FRAME METER: [Debug] FrameMeterUnfocused 1, still drawing when the game is not the front window");
     if (g_cfg_kipress) Log("KIPRESS on. Bar frame 0 is the tick the blue bar opens. R1 is XInput bit 0x0200.");
 }
-// Player KiTick K+0x74 (status = [actor+0x3A0], K = status+0x98). Read only. 1 while the 30-tick window is counting down.
-static __attribute__((noinline)) int FmPlayerKiOpen(uint64_t actor) {
-    uint64_t st = 0; float kt = -1.f;
-    if (!actor || !Rd64((uintptr_t)actor + 0x3A0, &st) || !st) return 0;
-    __try { kt = *(volatile float*)(st + 0x98 + 0x74); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
-    return FmKiWindowOpen(kt);
-}
-static __attribute__((noinline)) int FmKpCtrl(uint64_t actor, uint64_t ctrl, uint64_t* x1060, int* same) {
-    uint64_t a = 0;
-    *x1060 = 0; *same = 0;
-    if (!ctrl) return 0;
-    __try { *x1060 = *(volatile uint64_t*)(ctrl + 0x1060); a = *(volatile uint64_t*)(ctrl + 0xE0); }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
-    *same = a == actor;
-    return 1;
-}
-static int g_fm_ki_quiet;  // style meter #126502: 1 while it calls FmPlayerKiLanded with no player row (no KI PULSE log lines)
-// KiTick +0x5C and current Ki. Read only. 1 on the tick a pulse lands (see FmKiPulseStep).
-// v2: window K+0x74, pool K+0x5C, Ki status+0xAC (see FmKiPulseStep2).
-static __attribute__((noinline)) int FmPlayerKiLanded(uint64_t actor, float* ktOut, float* kiOut, float* t74Out) {
-    static uint64_t who = 0;
-    static FmPulseWatch w;
-    static float pt7c = -1.f, pstored = 0.f;
-    uint64_t st = 0;
-    float kt = 0.f, ki = 0.f, t74 = -1.f, t7c = -1.f, stored = 0.f, pt74, ppool, pki;
-    int landed = 0;
-    if (!actor || actor != who) { who = actor; memset(&w, 0, sizeof w); pt7c = -1.f; }
-    if (ktOut) *ktOut = 0.f;
-    if (kiOut) *kiOut = 0.f;
-    if (t74Out) *t74Out = -1.f;
-    if (!actor || !Rd64((uintptr_t)actor + 0x3A0, &st) || !st) { memset(&w, 0, sizeof w); return 0; }
-    __try {
-        kt = *(volatile float*)(st + 0x98 + 0x5C);
-        t74 = *(volatile float*)(st + 0x98 + 0x74);
-        ki = *(volatile float*)(st + 0xAC);
-        t7c = *(volatile float*)(st + 0x98 + 0x7C);
-        stored = *(volatile float*)(st + 0x98 + 0x58);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { memset(&w, 0, sizeof w); return 0; }
-    if (ktOut) *ktOut = kt;
-    if (kiOut) *kiOut = ki;
-    if (t74Out) *t74Out = t74;
-    pt74 = w.t74; ppool = w.pool; pki = w.ki;
-    landed = FmKiPulseStep2(&w, t74, kt, ki);
-    {
-        const int grade = FmKiPulseGrade(pt74, t74, pki, ki, 1.f, pt7c);
-        if (grade && !g_fm_ki_quiet) {
-            uint64_t ctrl = 0, x1060 = 0; int same = 0, cok = 0;
-            if ((ctrl = ActorCtrl((uintptr_t)actor))) cok = FmKpCtrl(actor, ctrl, &x1060, &same);
-            Log("KI PULSE grade %s: window %.2f -> %.2f, after-time %.2f -> %.2f, stored %.1f -> %.1f, Ki %.1f -> %.1f (+%.1f), pool %.1f, x1060 %016llX bit19 %d (%s)",
-                grade == 2 ? "perfect" : "full", pt74, t74, pt7c, t7c, pstored, stored, pki, ki, ki - pki, ppool,
-                (unsigned long long)x1060, (int)((x1060 >> 0x19) & 1), !cok ? "ctrl unread" : same ? "ctrl ok" : "ctrl+0xE0 != actor");
-        }
-    }
-    pt7c = t7c; pstored = stored;
-    if (landed && !g_fm_ki_quiet) Log("KI PULSE land: window %.1f -> %.1f, pool %.1f -> %.1f, Ki %.1f -> %.1f", pt74, t74, ppool, kt, pki, ki);
-    return landed;
-}
-// #35176 i-frames (notes/iframes.md). Read only. 1 while a flag the game's own hit / damage gates test is set:
-//   actor+0xABC0 (contact handler 117A6D0 returns: no hit), ctrl+0xEB1 (Character::SetNoHitInvincible, 117A7B6: no hit),
-//   ctrl+0xEB0 (Character::SetNoDamageInvincible) and actor+0xADB1 (NoDamageMode) read by IsNoDamage 2A343C: no damage.
-// ctrl = [[actor+0x3B0]+8]. Dodge i-frames are probably hurtbox-based and NOT covered by these flags (unproven; the probe below is for that).
-static __attribute__((noinline)) int FmPlayerNoDmg(uint64_t actor, uint64_t ctrl) {
-    int r = 0;
-    if (!actor || !ctrl) return 0;
-    const uint32_t ad = TrIsDlc2() ? 0x10u : 0u, cd = TrIsDlc2() ? 4u : 0u;
-    __try {
-        r = *(volatile uint8_t*)(actor + 0xABC0u + ad) || *(volatile uint8_t*)(actor + 0xADB1u + ad) || *(volatile uint8_t*)(ctrl + 0xEB0u + cd) || *(volatile uint8_t*)(ctrl + 0xEB1u + cd);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { r = 0; }
-    return r;
-}
-// human #37361: bits for the I-FR row from the probe bytes (ctrl+0xEAA = COND4 / outside reverser byte, ctrl+0xEA5 = guard, ctrl+0xEA7). Read only.
-static __attribute__((noinline)) int FmPlayerFlagBits(uint64_t ctrl) {
-    int r = 0;
-    if (!ctrl) return 0;
-    const uint32_t cd = TrIsDlc2() ? 4u : 0u;
-    __try {
-        if (*(volatile uint8_t*)(ctrl + 0xEAAu + cd)) r |= FMF_EAA;
-        if (*(volatile uint8_t*)(ctrl + 0xEA5u + cd)) r |= FMF_GUARD;
-        if (*(volatile uint8_t*)(ctrl + 0xEA7u + cd)) r |= FMF_EA7;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { r = 0; }
-    return r;
-}
-// #35176 hurtbox side. The collision pool [45C6F38]+0x20+i*8 (0xFA0 slots) holds attack and damage (hurtbox) collision objects:
-// obj+0 = shape (shape+0x10 = category mask, damage = 0x3FFFC0, attack = 0x440003F), obj+8 = owner actor, obj+0xD4 flags, obj+0xD8 part,
-// obj+0xB0 = def (def+0x14 = type). The contact handler 117A6D0 never hits a damage collision whose def type is 0x17 or 0x19, and an object
-// that is not in the pool cannot be touched at all. Read only. Fills a summary of the player's damage collisions; returns their count (-1 = no pool).
-typedef struct { int n, off; uint32_t d4or, d4and, types; uint64_t m18or; char sig[480]; } FmHurt;
-static __attribute__((noinline)) int FmHurtScan(uint64_t actor, FmHurt* h) {
-    uint64_t pool = 0; int o = 0;
-    memset(h, 0, sizeof *h); h->d4and = 0xFFFFFFFFu;
-    if (!actor || !GrRd64(Grva(0x45C6F38), &pool) || !pool) return -1;
-    __try {
-        for (int i = 0; i < 0xFA0; ++i) {
-            const uint64_t obj = *(volatile uint64_t*)(pool + 0x20 + (uint64_t)i * 8);
-            if (!obj || *(volatile uint64_t*)(obj + 8) != actor) continue;
-            const uint64_t shape = *(volatile uint64_t*)obj;
-            if (!shape) continue;
-            const uint32_t m10 = *(volatile uint32_t*)(shape + 0x10);
-            if (!(m10 & 0x3FFFC0u)) continue;
-            const uint64_t m18 = *(volatile uint64_t*)(shape + 0x18);  // collides-with mask (0xB9B38 / 0xA11340)
-            h->m18or |= m18;
-            const uint32_t d4 = *(volatile uint32_t*)(obj + 0xD4), d8 = *(volatile uint32_t*)(obj + 0xD8);
-            const uint64_t def = *(volatile uint64_t*)(obj + 0xB0);
-            const int type = def ? *(volatile int32_t*)(def + 0x14) : -1;
-            h->n++; h->d4or |= d4; h->d4and &= d4;
-            if (type == 0x17 || type == 0x19) h->off++;
-            if (type >= 0 && type < 32) h->types |= 1u << type;
-            if (o < (int)sizeof h->sig - 64) o += snprintf(h->sig + o, sizeof h->sig - o, " %d:%X/%X/%X/%llX/t%d", i, d4, d8, m10, (unsigned long long)m18, type);
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
-    if (!h->n) h->d4and = 0;
-    return h->n;
-}
-// Candidate i-frame from the hurtbox (UNPROVEN as the dodge mechanism, see notes/iframes.md): the player owns hurtbox objects normally,
-// so "none left" or "every one has a no-hit def type" means attacks cannot connect. `base` = the count seen while idle (>0).
-// m18seen = the hurtboxes of this actor were seen colliding with attack categories before (so a mask without them is a change, not the norm).
-static int FmHurtOff(const FmHurt* h, int n, int base, int m18seen) { return n >= 0 && base > 0 && (n == 0 || h->off == n || (m18seen && n > 0 && !(h->m18or & 0x440003Full))); }
 // #35176 contact-handler probe (log only, [Debug] IFrameProbe 1). 117A6D0(attack obj, damage obj) is the attack-vs-hurtbox contact handler
 // (callers 117A49D/4E6/574/57F; hookcheck entry: must preserve []). Entry = mov r11,rsp / push rbp / push rdi / push r14 / push r15 /
 // lea rbp,[r11-1E8h] (16 bytes, no rip-relative operand). The detour calls the original first, then counts player contacts and whether the
@@ -324,67 +206,6 @@ static int FmObNoisy(int shape, int off, uint32_t a, uint32_t b) {
         }
     }
     return 0;
-}
-// #35411 empty-area probe (notes/iframes.md "Empty-area probe"). FmiEval runs every player tick while the player meter is on (also without
-// IFrameProbe, because the stripe uses it): the defender-side "no damage" predicates of the hit / damage pipeline, evaluated on the player
-// with no enemy and no hit. Game functions called (all checked in the disassembly: loads, compares and calls to each other only, no store
-// except their own stack frame): 2A3264 (cannot be damaged, hit type in edx), 481290, 866490, 876130 (condition 4), 2A3764. Everything else
-// is re-implemented from the decompile with plain loads. NOT evaluated: the buff vcall of IsNoDamage (ctrl vtbl +0x138 -> F6878 -> +0x208 =
-// F68D8, 2.6 KB frame, not proven pure) and the rest of the defence state 2A34F8 (vcalls). The probe logs the vtable slots once instead.
-// Entry bytes of the called functions (from re/Nioh3.dump.exe). If one differs (another game version), no game function is called.
-static int FmiCodeOk(void) {
-    static int ok = -1;
-    if (ok >= 0) return ok;
-    static const uint8_t k264[11] = {0x48, 0x83, 0xEC, 0x28, 0x44, 0x8B, 0xDA, 0x4C, 0x8B, 0xD1, 0xE8};
-    static const uint8_t k290[14] = {0x48, 0x8B, 0x81, 0xE8, 0x00, 0x00, 0x00, 0x45, 0x33, 0xC0, 0x48, 0x85, 0xC0, 0x74};
-    static const uint8_t k490[10] = {0x48, 0x83, 0xEC, 0x28, 0x8B, 0x81, 0xA8, 0x00, 0x00, 0x00};
-    static const uint8_t k130[13] = {0x48, 0x8B, 0x81, 0xE0, 0x00, 0x00, 0x00, 0x48, 0x8B, 0x90, 0xA0, 0x03, 0x00};
-    static const uint8_t k764[13] = {0x48, 0x8B, 0x81, 0xE0, 0x00, 0x00, 0x00, 0x48, 0x8B, 0x90, 0xA0, 0x03, 0x00};
-    __try {
-        ok = !memcmp((void*)(B + Grva(0x2A3264)), k264, sizeof k264) && !memcmp((void*)(B + Grva(0x481290)), k290, sizeof k290) && !memcmp((void*)(B + Grva(0x866490)), k490, sizeof k490)
-            && !memcmp((void*)(B + Grva(0x876130)), k130, sizeof k130) && !memcmp((void*)(B + Grva(0x2A3764)), k764, sizeof k764);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
-    Log("IFRAMEPR predicate functions 2A3264/481290/866490/876130/2A3764: %s", ok ? "bytes match, called read-only" : "bytes differ, only the re-implemented bits are used");
-    return ok;
-}
-typedef uint64_t (*FmiFn1)(uint64_t);
-typedef uint64_t (*FmiFn2)(uint64_t, int);
-typedef struct { uint32_t mask, r18, s48; uint64_t a8, ae0, ea0, eb0, s2dc8, rec, q0; uint16_t next, recAct; uint8_t abc0, adb1; int ok, called; } FmiState;
-static __attribute__((noinline)) void FmiEval(uint64_t actor, uint64_t ctrl, int hurtOff, FmiState* s) {
-    uint64_t st = 0, stat = 0, x15 = 0, e0 = 0; uint8_t x15b = 0;
-    memset(s, 0, sizeof *s);
-    if (!actor || !ctrl) return;
-    __try {
-        e0 = *(volatile uint64_t*)(ctrl + 0xE0);
-        stat = *(volatile uint64_t*)(actor + 0x3A0);
-        st = *(volatile uint64_t*)(ctrl + 0xE8);
-        if (st) s->rec = *(volatile uint64_t*)(st + 0x20);
-        if (s->rec) { s->q0 = *(volatile uint64_t*)s->rec; s->r18 = *(volatile uint32_t*)(s->rec + 0x18); s->recAct = *(volatile uint16_t*)(s->rec + 0x0C); s->next = *(volatile uint16_t*)(s->rec + 0xE0); }
-        if (stat) { s->s48 = *(volatile uint32_t*)(stat + 0x48); s->s2dc8 = *(volatile uint64_t*)(stat + 0x2DC8); }
-        const uint32_t ad = TrIsDlc2() ? 0x10u : 0u, cd = TrIsDlc2() ? 4u : 0u;
-        s->a8 = *(volatile uint64_t*)(ctrl + 0xA8); s->ae0 = *(volatile uint64_t*)(ctrl + 0xAE0);
-        s->ea0 = *(volatile uint64_t*)(ctrl + 0xEA0u + cd); s->eb0 = *(volatile uint64_t*)(ctrl + 0xEB0u + cd);
-        x15 = *(volatile uint64_t*)(ctrl + 0x15D8); if (x15) x15b = *(volatile uint8_t*)(x15 + 2);
-        s->abc0 = *(volatile uint8_t*)(actor + 0xABC0u + ad); s->adb1 = *(volatile uint8_t*)(actor + 0xADB1u + ad);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
-    s->ok = 1;
-    const uint8_t* ea = (const uint8_t*)&s->ea0; const uint8_t* eb = (const uint8_t*)&s->eb0;  // ea[k] = ctrl+0xEA0+k, eb[k] = ctrl+0xEB0+k
-    uint32_t m = 0;
-    if (s->q0 >> 35 & 1) m |= FMI_NODMGACT;
-    if (s->s48 == 1) m |= FMI_S48;
-    if (s->s2dc8 >> 31 & 1) m |= FMI_S2DC8;
-    if (ea[0]) m |= FMI_EA0;
-    if (ea[1]) m |= FMI_EA1;
-    if (ea[0xE]) m |= FMI_EAE;
-    if (x15b) m |= FMI_X15D8;
-    if (s->adb1 || eb[0]) m |= FMI_ISNODMG;
-    if (s->abc0 || eb[1]) m |= FMI_NOHIT;
-    if ((s->s2dc8 >> 11 & 1) || (s->s2dc8 >> 48 & 1) || ea[5]) m |= FMI_GUARDX;
-    if (hurtOff) m |= FMI_HURTOFF;
-    (void)e0; (void)stat; (void)st;
-    { static int once; if (!once) { once = 1; FmiCodeOk(); Log("IFRAMEPR: game functions are not called from the pump"); } }
-    s->called = 0;
-    s->mask = m;
 }
 // IFRAMEWN: per action run, the dwords of actor (0..0xB300), ctrl (0..0x1700) and status [actor+0x3A0] (0..0x3400) that turn on after the start
 // and back before the end (window) or turn once and stay (open). One line set at the end of every run. Read only.
@@ -577,17 +398,6 @@ static __attribute__((noinline)) void FmIFrameProbe(uint64_t actor, uint64_t ctr
 }
 int FmIFrameProbeOn(void) { return g_cfg_ifp || g_cfg_ifbyte; }
 int FmKiPressOn(void) { return g_cfg_kipress; }
-// R1 through the game's XInput slot, so a VirtualPad tap is visible. Bit 0x0200.
-static int FmPadRB(void) {
-    typedef unsigned long (__stdcall *Fn)(unsigned long, void*);
-    Fn fn = 0; uint64_t slot = 0;
-    if (ControllerFeaturesOn() && GrRd64(Grva(0x38E2C50), &slot) && slot > 0x10000ull) fn = (Fn)slot;
-    if (!fn) fn = N3XInputRaw();
-    if (!fn) return 0;
-    uint8_t st[32]; memset(st, 0, sizeof st);
-    __try { if (fn(0, st) != 0) return 0; return (*(unsigned short*)(st + 4) & 0x0200) != 0; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
-}
 // human #37394: PADBTN line whenever the real pad's buttons / triggers / stick change, next to the IFRAMEEA move lines ([Debug] IFrameBytes 1). Log only.
 static __attribute__((noinline)) void FmPadLog(double t) {
     typedef unsigned long (__stdcall *Fn)(unsigned long, void*);
@@ -807,61 +617,7 @@ static void FmBuffInstall(void) {
     g_kp_buff_hooked = 1;
     Log("KIPRESS buff hook 3EFB90: bytes match, DX is the id, R8 is the actor candidate");
 }
-/* The only test of pulse-object +0x13C bit 0x2000. 11-byte test plus the 6-byte je. */
-static struct { volatile uint32_t seq, pad; struct { volatile uint64_t comp; volatile uint32_t f13c, pad2; } slot[8]; } g_kp_flag;
-static int g_kp_flag_hooked;
-// FmFlagInstall part: the stub (log the pulse object and its +0x13C, the moved test + je, jumps back to both targets).
-static inline __attribute__((always_inline)) void FmFlagStub(uint8_t* stub, uint8_t* site, const uint8_t* pro) {
-    int at; int je_at, rel;
-    at = 0;
-    stub[at++] = 0x49; stub[at++] = 0xBA; *(uint64_t*)(stub + at) = (uint64_t)&g_kp_flag; at += 8;
-    stub[at++] = 0xB8; *(uint32_t*)(stub + at) = 1; at += 4;
-    stub[at++] = 0xF0; stub[at++] = 0x41; stub[at++] = 0x0F; stub[at++] = 0xC1; stub[at++] = 0x02;
-    stub[at++] = 0x83; stub[at++] = 0xE0; stub[at++] = 0x07;
-    stub[at++] = 0xC1; stub[at++] = 0xE0; stub[at++] = 0x04;
-    stub[at++] = 0x83; stub[at++] = 0xC0; stub[at++] = 0x08;
-    stub[at++] = 0x4D; stub[at++] = 0x89; stub[at++] = 0x34; stub[at++] = 0x02;
-    stub[at++] = 0x45; stub[at++] = 0x8B; stub[at++] = 0x9E; *(uint32_t*)(stub + at) = 0x13C; at += 4;
-    stub[at++] = 0x45; stub[at++] = 0x89; stub[at++] = 0x5C; stub[at++] = 0x02; stub[at++] = 0x08;
-    memcpy(stub + at, pro, 11); at += 11;
-    je_at = at;
-    stub[at++] = 0x0F; stub[at++] = 0x84; *(uint32_t*)(stub + at) = 0; at += 4;
-    stub[at++] = 0xFF; stub[at++] = 0x25; *(uint32_t*)(stub + at) = 0; at += 4;
-    *(uint64_t*)(stub + at) = (uint64_t)(site + 17); at += 8;
-    rel = at - (je_at + 6);
-    *(uint32_t*)(stub + je_at + 2) = (uint32_t)rel;
-    stub[at++] = 0xFF; stub[at++] = 0x25; *(uint32_t*)(stub + at) = 0; at += 4;
-    *(uint64_t*)(stub + at) = (uint64_t)(site + 17 + *(int32_t*)(site + 13)); at += 8;  // je target 2363136 from the verified je rel32 (#194914)
-}
-// FmFlagInstall part: the 14-byte jump to the stub over the 17 site bytes.
-static inline __attribute__((always_inline)) void FmFlagPatch(uint8_t* site, uint8_t* stub) {
-    DWORD old;
-    VirtualProtect(site, 17, PAGE_EXECUTE_READWRITE, &old);
-    site[0] = 0xFF; site[1] = 0x25; *(uint32_t*)(site + 2) = 0;
-    *(uint64_t*)(site + 6) = (uint64_t)stub;
-    site[14] = 0x90; site[15] = 0x90; site[16] = 0x90;
-    VirtualProtect(site, 17, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), site, 17);
-}
-static void FmFlagInstall(void) {
-    static const uint8_t pro[13] = {
-        0x41,0xF7,0x86,0x3C,0x01,0x00,0x00,0x00,0x20,0x00,0x00,
-        0x0F,0x84};  // +13..+16 = je rel32 (0x24E v2.02, 0x27D DLC2; decoded dynamically in FmFlagStub)
-    uint8_t* site = (uint8_t*)(B + Grva(0x2362ED7));
-    uint8_t* stub;
-    if (g_kp_flag_hooked) return;
-    if (!Grva(0x2362ED7) || memcmp(site, pro, sizeof pro)) {
-        g_kp_flag_hooked = 2;
-        Log("KIFLAG hook 2362ED7: bytes differ, flag log off"); PSkip_Off("Training", "KIFLAG hook 2362ED7", NULL);  /* #163749 */
-        return;
-    }
-    stub = (uint8_t*)VirtualAlloc(0, 160, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-    if (!stub) { g_kp_flag_hooked = 2; Log("KIFLAG hook: no stub page"); return; }
-    FmFlagStub(stub, site, pro);
-    FmFlagPatch(site, stub);
-    g_kp_flag_hooked = 1;
-    Log("KIFLAG hook 2362ED7 on. Logs f13c bit 0x2000. It does not change a model.");
-}
+// The Ki pulse flag test 2362ED7 (g_kp_flag) is hooked by the Frames tool (tools/frames, "frames" service ki_flag); read through g_kp_flag below.
 static struct { volatile uint32_t seq, pad; struct { volatile uint32_t kind, a, id; volatile uint64_t rcx; } slot[16]; } g_kp_x;
 static int g_kp_r1_hooked, g_kp_pick_hooked;
 static void (*o_kir1)(uint64_t, uint64_t);
@@ -1251,7 +1007,7 @@ static void FmNameInstall(void) {
 static inline __attribute__((always_inline)) void FmKiPressInstall(void) {
     if (!g_kp_fx_hooked) FmFxInstall();
     if (!g_kp_buff_hooked) FmBuffInstall();
-    if (!g_kp_flag_hooked) FmFlagInstall();
+    FmKiFlagWant();  // the Frames tool hooks 2362ED7 (KIFLAG); this only asks for it
     if (!g_kp_r1_hooked) FmR1Install();
     if (!g_kp_pick_hooked) FmPickInstall();
     if (!g_kirow_hooked) FmRowInstall();
@@ -1436,23 +1192,6 @@ static void FmArmHooks(void) {
     FmNameInstall();
     FmPickInstall();
     FmR1Install();
-    FmFlagInstall();  // human 2026-11-28: the style meter's Yokai Realm purify detector reads its call count (g_kp_flag.seq)
-}
-// Player i-frame bits for this tick (FMF_NODMG | the special-move flags), from the no-damage flags, the hurtbox scan and the #35411 predicates.
-// Keeps per-actor state, so call it at most once per pump tick (FmFeed's player row, else the style meter, style_meter_game.h).
-static uint32_t g_fm_pl_stamp = 0xFFFFFFFFu; static int g_fm_pl_ifr, g_fm_pl_ki, g_fm_pl_kiperf;  // #127075 kiperf: this tick's pulse was a perfect press (teal)  // #126502: this tick's player i-frame / Ki pulse, for the style meter
-static int FmPlayerIfrBits(FmiState* fmiS) {
-    static uint64_t hbActor, hbActor2; static int hbBase, hbM18;  // hurtbox count seen outside i-frames for this actor (max seen); attack bits seen in its masks
-    FmHurt h; const int hn = FmHurtScan(g_fp[FP_PL].a, &h);
-    if (g_fp[FP_PL].a != hbActor) { hbActor = g_fp[FP_PL].a; hbBase = 0; hbM18 = 0; }
-    if (hn > hbBase && !h.off) hbBase = hn;
-    if (hn > 0 && (h.m18or & 0x440003Full)) hbM18 = 1;
-    const int hoff = FmHurtOff(&h, hn, hbBase, hbM18);
-    static uint32_t seenOff;  // #35411 predicate bits seen OFF for this actor (FmiStripe)
-    if (g_fp[FP_PL].a != hbActor2) { hbActor2 = g_fp[FP_PL].a; seenOff = 0; }
-    FmiEval(g_fp[FP_PL].a, g_fp[FP_PL].ctrl, hoff, fmiS);
-    const int pred = fmiS->ok && FmiStripe(fmiS->mask, &seenOff);
-    return ((FmPlayerNoDmg(g_fp[FP_PL].a, g_fp[FP_PL].ctrl) || hoff || pred) ? FMF_NODMG : 0) | FmPlayerFlagBits(g_fp[FP_PL].ctrl);
 }
 static inline __attribute__((always_inline, nodebug)) void FmFeedBusy(int* valid, int* busy) {
     for (int i = 0; i < N3T_SLOTS; ++i) {
@@ -1497,9 +1236,8 @@ static void FmFeed(double gdt) {
         AcquireSRWLockExclusive(&g_fm_lock);
         FmSampleEx(&g_fmp, g_fm_clock, g_fp[FP_PL].run.act, active, ub, grab);
         {
-            const int bits = FmPlayerIfrBits(&fmiS);
+            const int bits = FmPlayerIfrBits(g_fp[FP_PL].a, g_fp[FP_PL].ctrl, &fmiS);
             FmMarkNoDmg(&g_fmp, g_fm_clock, bits);
-            g_fm_pl_stamp = g_fp_frame; g_fm_pl_ifr = (bits & FMF_NODMG) != 0;
         }
         if (g_cfg_ifp) FmIFrameProbe(g_fp[FP_PL].a, g_fp[FP_PL].ctrl, g_fp[FP_PL].run.act, g_fm_clock, &fmiS);
         if (g_cfg_ifbyte) FmPadLog(g_fm_clock);
@@ -1529,7 +1267,6 @@ static void FmFeed(double gdt) {
             }
             if (!landed && edge && FmKiPulseRecent(&g_fmp, FmCellOf(g_fm_clock), 45)) landed = 1;
             FmMarkKiPulse(&g_fmp, g_fm_clock, landed);
-            g_fm_pl_ki = landed != 0; g_fm_pl_kiperf = perfect != 0;
             {
                 static uint32_t prevAct;
                 static float prevKt, prevKi;
@@ -1552,14 +1289,13 @@ static void FmFeed(double gdt) {
         ReleaseSRWLockExclusive(&g_fm_lock);
         g_fmp_show = 1;
     }
-    g_fp[FP_PL].pulse = g_fp[FP_PL].pulseUb = g_fp[FP_PL].pulseGrab = 0;
-    if (!wantB || scope == 2) { g_fm_ki_show = 0; g_fm_show = 0; g_fm_slot = -1; for (int i = 0; i < N3T_SLOTS; ++i) g_fp[i].pulse = g_fp[i].pulseUb = g_fp[i].pulseGrab = 0; InterlockedIncrement(&g_fm_ver); return; }
+    // this frame's pulses are cleared by the Frames tool after every feed ran (shared/abi/frames_abi.h)
+    if (!wantB || scope == 2) { g_fm_ki_show = 0; g_fm_show = 0; g_fm_slot = -1; InterlockedIncrement(&g_fm_ver); return; }
     int valid[N3T_SLOTS], busy[N3T_SLOTS];
     FmFeedBusy(valid, busy);
     const int s = FmPickSlot(g_fm_slot, N3T_SLOTS, valid, busy);  // user #22918: the boss that is attacking, not always the first slot
-    if (s < 0) { g_fm_ki_show = 0; g_fm_slot=-1; for (int i = 0; i < N3T_SLOTS; ++i) g_fp[i].pulse = g_fp[i].pulseUb = g_fp[i].pulseGrab = 0; InterlockedIncrement(&g_fm_ver); return; }  // no boss: the last picture stays
+    if (s < 0) { g_fm_ki_show = 0; g_fm_slot=-1; InterlockedIncrement(&g_fm_ver); return; }  // no boss: the last picture stays
     int active = g_fp[s].pulse, ub = g_fp[s].pulseUb, grab = g_fp[s].pulseGrab;
-    for (int i = 0; i < N3T_SLOTS; ++i) g_fp[i].pulse = g_fp[i].pulseUb = g_fp[i].pulseGrab = 0;
     // an open window of this boss is active only while it belongs to the CURRENT action: a window opened by the previous action (its hitbox still
     // open when the action id changes) is closed for the meter, so an idle/move action after an attack gets no fake active/recovery run
     for (int w = 0; w < FP_WIN; ++w) if (g_fpw[w].used && g_fpw[w].slot == s && g_fpw[w].act == g_fp[s].run.act) { active = 1; if (g_fpw[w].great) ub = 1; if (g_fpw[w].grab) grab = 1; }
@@ -1579,7 +1315,7 @@ static void FmFeed(double gdt) {
 // ---- drawing (own thread; offline-testable) ----
 #include "frame_meter_draw.h"
 static BOOL CALLBACK FmFind(HWND h, LPARAM lp) { (void)lp;
-    DWORD pid; GetWindowThreadProcessId(h, &pid); if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || h == g_ap_wnd || h == g_fm_wnd || h == g_fd_wnd || h == g_sm_wnd || GetWindow(h, GW_OWNER)) return TRUE;
+    DWORD pid; GetWindowThreadProcessId(h, &pid); if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || (GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TRANSPARENT) || h == g_ap_wnd || h == g_fm_wnd || h == g_fd_wnd || h == g_sm_wnd || GetWindow(h, GW_OWNER)) return TRUE;
     RECT r; GetClientRect(h, &r); if (r.right < 400 || r.bottom < 300) return TRUE;
     g_fm_game = h; return FALSE;
 }

@@ -34,6 +34,11 @@ static int wonEnds; static void TrainWonBodyGone(void){wonEnds++;}
 static int FadeOutActor(int i,float f){return 1;}
 static int Despawn(int i){return 1;}
 static DWORD FadeDeleteMs(void){return 10000;}
+// Boss Rush hooks in TrainTick / TrainBeatenTick (training_rush_flow.h): no rush session here, so the Training paths run
+static struct {int session;DWORD traceHitAt;} g_rf;
+static void RushLost(void){}
+enum {RT_LOST=1,RT_WON};
+static void RushTrace(int phase,const char*fmt,...){}
 '''
 main=r'''
 int main(void){
@@ -59,16 +64,22 @@ int main(void){
 cmd=s[s.index('} else if (!strcmp(op, "killid"))'):s.index('} else if (!strcmp(op, "fnowchr"))')]
 # #162913 codegen recut undid the Exec / ExecWorldCmd / BossTick / ArenaTick splits: killid, the kill paths and the spawn path are inline again.
 assert 'ActorByHandle((uint32_t)a[0])' in cmd and 'no actor with id' in cmd
-assert cmd.index('no actor with id') < cmd.index('return;') < cmd.index('Grva(0x786C84)')  # a wrong (catalogue) id returns before EnemyForceKill
+assert cmd.index('no actor with id') < cmd.index('return;') < cmd.index('GrFn(0x786C84)')  # a wrong (catalogue) id returns before EnemyForceKill
 bt=fn('static __attribute__((noinline)) void BossTick(void)')
 assert bt.count('g_dead_id = g_bm.id') == 3  # HP-0 stable, gone at low HP, end of fight
 # #164661 split the ArenaTick spawn block into ArenaSpawn (CreateDynamic + boss start); the watch id and BossModeBegin live there now.
 at=fn('static inline __attribute__((always_inline)) void ArenaSpawn(')
-assert 'ArenaSpawn(b, owner, now, dt);' in fn('static void ArenaTick(void) {')
+# c600c1086 (Trips C1a): ArenaTick moved to the Trips tool; it calls Training's ArenaSpawn through the host table (trips_fill.h).
+trips=(Path(__file__).resolve().parents[2]/'tools'/'trips'/'trips_place.h').read_text(encoding='utf-8')
+tick=trips[trips.index('static void ArenaTick(void) {'):]
+assert 'ArenaSpawn(b, owner, now, dt);' in tick[:tick.index('\n}\n')]
 assert 'g_watch_id = r' in at and 'BossModeBegin(r, g_cfg_notify)' in at
 with tempfile.TemporaryDirectory() as folder:
  p=Path(folder);src=p/'identity.c';exe=p/'identity.exe'
- names=['static int FallbackMulti(', 'static int RosterDefeat(', 'static int RosterNextIndex(', 'static int FallbackDedupe(void) {', 'static int FightFinish(', 'static int FallbackNext(', 'static void FallbackSpawn(', 'static uint64_t ActorByHandle(uint32_t h) {', 'static void BossKilledNow(uint64_t a, const char* why) {', 'static inline __attribute__((always_inline)) void TrainNoDeathTick(DWORD now) {', 'static inline __attribute__((always_inline)) void TrainBeatenTick(DWORD now) {', 'static inline __attribute__((always_inline)) void TrainBodyFadeTick(DWORD now) {', 'static void TrainTick(void)']
- src.write_text(pre+b['header']+b['state']+'\n'+''.join(fn(x) for x in names)+main)
+ names=['static int FallbackMulti(', 'static int RosterDefeat(', 'static int RosterNextIndex(', 'static int FallbackDedupe(void) {', 'static int FightFinish(', 'static int FallbackNext(', 'static void FallbackSpawn(', 'static void BossKilledNow(uint64_t a, const char* why) {', 'static inline __attribute__((always_inline)) void TrainNoDeathTick(DWORD now) {', 'static inline __attribute__((always_inline)) void TrainBeatenTick(DWORD now) {', 'static inline __attribute__((always_inline)) void TrainBodyFadeTick(DWORD now) {', 'static void TrainTick(void)']
+  # ActorByHandle moved to mod/common/game_readers.h (the gap-2 readers Training includes)
+ gr=(Path(__file__).resolve().parents[2]/'common'/'game_readers.h').read_text(encoding='utf-8')
+ abh=gr[gr.index('static uint64_t ActorByHandle(uint32_t h) {'):]; abh=abh[:abh.index('\n')+1]
+ src.write_text(pre+b['header']+b['state']+'\n'+''.join(fn(x) for x in names[:7])+abh+''.join(fn(x) for x in names[7:])+main)
  subprocess.run([sys.executable,'-m','ziglang','cc','-O2','-UNDEBUG',str(src),'-o',str(exe)],check=True)
  subprocess.run([str(exe)],check=True)

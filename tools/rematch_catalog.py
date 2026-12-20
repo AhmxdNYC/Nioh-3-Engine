@@ -1687,6 +1687,10 @@ def build_dlc2_from_game(game_dir, tsv_path):
     return out
 
 
+def _eol(b):
+    return b.replace(b"\r\n", b"\n")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--index", action="store_true")
@@ -1712,8 +1716,8 @@ def main():
             raise SystemExit("game folder not found: pass --game or set NIOH3_DIR")
         out = build_dlc2_from_game(g, tp)
         tsvtext = render_tsv(out)
-        if a.check:
-            ok = tp.exists() and tp.read_bytes() == tsvtext.encode("ascii")
+        if a.check:  # line endings do not count: git checks the TSV out with LF (.gitattributes eol=lf), render_tsv writes CRLF
+            ok = tp.exists() and _eol(tp.read_bytes()) == _eol(tsvtext.encode("ascii"))
             print("%s: %s (DLC2 LFM sync)" % (tp.name, "in sync" if ok else "OUT OF DATE"))
             return 0 if ok else 1
         tp.write_bytes(tsvtext.encode("ascii"))
@@ -1726,7 +1730,7 @@ def main():
     cp = N / "rematch-all-bosses.csv"
     if a.check:
         ok1 = cp.exists() and cp.read_bytes().replace(b"\r\n", b"\n") == csvtext.encode("ascii")
-        ok2 = (not tp.parent.exists()) or (tp.exists() and tp.read_bytes() == tsvtext.encode("ascii"))
+        ok2 = (not tp.parent.exists()) or (tp.exists() and _eol(tp.read_bytes()) == _eol(tsvtext.encode("ascii")))
         print("rematch-all-bosses.csv: %s; %s: %s" % ("in sync" if ok1 else "OUT OF DATE", tp.name, "in sync" if ok2 else "OUT OF DATE"))
         return 0 if ok1 and ok2 else 1
     cp.write_bytes(csvtext.encode("ascii"))

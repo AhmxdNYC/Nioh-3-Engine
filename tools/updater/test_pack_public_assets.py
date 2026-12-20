@@ -3,8 +3,10 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 import pack_public_assets as pack
+import updater
 
 NOTES = "# vX\n\n- New thing one.\n- New thing two\n\nOff by default.\n"
 OLD_NEWS = "1.8.25: crash fixes (GitHub #133); lower CPU use while waiting on frames."
@@ -19,7 +21,7 @@ class PackPublicAssetsTests(unittest.TestCase):
             bodies = {
                 "Nioh3EngineFix.asi": b"engine",
                 "Nioh3Training.asi": b"training",
-                "Nioh3BossRematch.asi": b"boss SoulCoreForms",
+                "Nioh3BossRematch.asi": b"boss",  # S25: no soul-core forms in Boss Rematch any more
                 "Nioh3CamKiProbe.asi": b"camera",
                 "Nioh3CamKiProbe.ini": b"[CamKiProbe]\n",
                 "Nioh3Updater.exe": b"updater-bytes",
@@ -30,13 +32,15 @@ class PackPublicAssetsTests(unittest.TestCase):
             for name, data in bodies.items():
                 (src / name).write_bytes(data)
             out = root / "out"
-            result = pack.pack("1.8.1", out, {
-                "Nioh3EngineFix.asi": src / "Nioh3EngineFix.asi",
-                "Nioh3Training.asi": src / "Nioh3Training.asi",
-                "Nioh3BossRematch.asi": src / "Nioh3BossRematch.asi",
-                "Nioh3CamKiProbe.asi": src / "Nioh3CamKiProbe.asi",
-            }, src / "Nioh3Updater.exe", src / "stable.json", {name: src / name for name in pack.TSVS},
-               {name: src / name for name in pack.INIS}, notes=NOTES)
+            (src / "Nioh3SoulCores.dll").write_bytes(b"sc SoulCoreForms")
+            with mock.patch.object(updater, "SC_DLL_BUILT", src / "Nioh3SoulCores.dll"):
+                result = pack.pack("1.8.1", out, {
+                    "Nioh3EngineFix.asi": src / "Nioh3EngineFix.asi",
+                    "Nioh3Training.asi": src / "Nioh3Training.asi",
+                    "Nioh3BossRematch.asi": src / "Nioh3BossRematch.asi",
+                    "Nioh3CamKiProbe.asi": src / "Nioh3CamKiProbe.asi",
+                }, src / "Nioh3Updater.exe", src / "stable.json", {name: src / name for name in pack.TSVS},
+                   {name: src / name for name in pack.INIS}, notes=NOTES)
             with zipfile.ZipFile(result["zip"]) as archive:
                 self.assertEqual(archive.namelist(), [
                     *pack.ASIS, *pack.INIS, *pack.TSVS, "Nioh3Updater.exe"])
@@ -58,7 +62,7 @@ class PackPublicAssetsTests(unittest.TestCase):
             self.assertEqual(result["assets"][-1], "Nioh3Updater.exe")
             self.assertIn("Nioh3Training_arenas.tsv", result["assets"])
 
-    def test_refuses_boss_rematch_without_soul_cores(self):
+    def test_refuses_stale_soul_cores_dll(self):  # S25: the layout-1 gate checks Nioh3SoulCores.dll (was Boss Rematch's ASI)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             src = root / "src"
@@ -76,7 +80,8 @@ class PackPublicAssetsTests(unittest.TestCase):
                 bodies[name] = ("row " + name).encode()
             for name, data in bodies.items():
                 (src / name).write_bytes(data)
-            with self.assertRaises(ValueError) as caught:
+            (src / "Nioh3SoulCores.dll").write_bytes(b"stale-soul-cores")
+            with self.assertRaises(ValueError) as caught, mock.patch.object(updater, "SC_DLL_BUILT", src / "Nioh3SoulCores.dll"):
                 pack.pack("1.8.4", root / "out", {
                     "Nioh3EngineFix.asi": src / "Nioh3EngineFix.asi",
                     "Nioh3Training.asi": src / "Nioh3Training.asi",
@@ -86,6 +91,7 @@ class PackPublicAssetsTests(unittest.TestCase):
                    {name: src / name for name in pack.TSVS},
                    {name: src / name for name in pack.INIS}, notes=NOTES)
             self.assertIn("SoulCoreForms", str(caught.exception))
+            self.assertIn("Nioh3SoulCores.dll", str(caught.exception))
 
     def test_news_is_written_from_this_release_notes(self):
         base = json.dumps({"schema": 1, "version": "1.8.36", "news": OLD_NEWS, "files": []}).encode()

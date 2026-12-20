@@ -23,6 +23,13 @@ static __attribute__((noinline, unused)) int ResReady(uint32_t chr) {
 static void ResRequest(uint32_t chr) { ((void (*)(uint32_t, uint32_t, uint32_t))GrFn(0x3F9E58))(chr, 2, 0); }
 static __attribute__((unused)) void ResRelease(uint32_t chr) { ((void (*)(uint32_t, uint32_t))GrFn(0x1C1DF80))(chr, 0); }
 
+// Camera yaw in degrees: camera 20A914(0), yaw getter 356018 (radians). 0 = no camera. Moved from Training (training_actors.h CamYawDeg)
+// so the Bosses tool spawns "in front of the camera" the same way.
+static __attribute__((unused)) float N3CamYawDeg(void) {
+    void* cam = ((void* (*)(int))GrFn(0x20A914))(0);
+    if (!cam) return 0.0f;
+    return ((float (*)(void*))GrFn(0x356018))(cam) * 57.2957764f;
+}
 // ---- actor table: the ground truth for "is this pointer still a live actor" (PLAY-AS-BOSS 2.1, live) ----
 static __attribute__((unused)) int ActorInTable(uint64_t x) { uint64_t cur[1024]; int n = Actors(cur, 1024); for (int i = 0; i < n; ++i) if (cur[i] == x) return 1; return 0; }
 // Character::GetHpRate parts: [[actor+0x3A0]+0x58] / [+0x50]

@@ -33,10 +33,28 @@
 #include "../Nioh3EngineFix/src/dxbcpatch.h"
 #include "../Nioh3EngineFix/src/particlepatch.h"
 #include "../shared/n3modules.h"
-#include "../Nioh3EngineFix/src/cf_access.h"
+#include "../shared/abi/colorfilters_abi.h"
 #include "gpuopt.h"
+#include "../n3engine/src/core_api.h"
+#include "../shared/particle_ctx_keys.h"
 
 namespace psoswap {
+// Core table handed to Nioh3FpsShaders.dll (BindCore from its Nioh3Mod_Init); null in EngineFix and in tests.
+const Nioh3CoreApi* g_core = nullptr;
+void BindCore(const void* core) { g_core = static_cast<const Nioh3CoreApi*>(core); }
+// Color Filters' service (shared/abi/colorfilters_abi.h): its saved look, generation and grade math. Null = Color Filters not loaded
+// (or no Core v4): the filter stays off. Audit crossmod #1 / #7: no export lookup, no other mod's ini.
+const N3ColorFiltersApi* CfApi() {
+    static const N3ColorFiltersApi* api = nullptr;
+    if (api || !NIOH3_CORE_HAS_V4(g_core) || !g_core->svc_get) return api;
+    uint32_t size = 0;
+    auto* t = static_cast<const N3ColorFiltersApi*>(g_core->svc_get(N3_COLORFILTERS_SVC, N3_COLORFILTERS_VERSION, &size));
+    if (t && size >= sizeof(N3ColorFiltersApi) && t->current && t->active && t->sanitize && t->resolve) api = t;
+    return api;
+}
+void LookArmedCtx(int armed) {
+    if (NIOH3_CORE_HAS_V4(g_core) && g_core->ctx_set) g_core->ctx_set(N3CTX_LOOK_ARMED, armed ? 1 : 0);
+}
 namespace {
 
 // ---- vtable slots (single-inheritance COM order; d3d12.h 10.0.22621) ------------------------------------------------
@@ -1656,15 +1674,16 @@ const char* StatusLine(char* buf, size_t n) {
 bool LookArmed() { return g_cfg.look != 0; }
 void LookApply(int filter, int saturation, int contrast, int brightness, int warmth, int sharpen) {
     if (!g_cfg.look) return;
-    colorgrade::Settings st;
-    st.filter = filter; st.saturation = saturation; st.contrast = contrast; st.brightness = brightness; st.warmth = warmth;
-    st.sharpen = sharpen;
-    const bool on = colorgrade::Active(st);
-    const colorgrade::Grade cg = colorgrade::Resolve(st);
+    const N3ColorFiltersApi* cf = CfApi();  // Color Filters' math (audit #1 / #7); gone = Off
+    N3CfSettings st{filter, saturation, contrast, brightness, warmth, sharpen};
+    if (cf) cf->sanitize(&st);
+    const bool on = cf && cf->active(&st);
+    N3CfGrade cg{1.f, 1.f, 0.f, 0.f, 0.f, {0.f, 0.f, 0.f}, {0.f, 0.f, 0.f}};
+    if (cf) cf->resolve(&st, &cg);
     dxbcpatch::Grade g;
     g.sat = cg.sat; g.contrast = cg.contrast; g.bright = cg.bright; g.warm = cg.warm; g.black = cg.black;
     for (int i = 0; i < 3; ++i) { g.shadow[i] = cg.shadow[i]; g.highlight[i] = cg.highlight[i]; }
-    g.sharp = colorgrade::Sanitize(st).sharpen / 100.0f;
+    g.sharp = st.sharpen / 100.0f;
     AcquireSRWLockExclusive(&g_lookLock);
     g_lookGrade = g;
     g_lookWantOn = on;

@@ -14,14 +14,19 @@ if errorlevel 1 exit /b 1
 if not exist build mkdir build
 if not exist build\libdeflate mkdir build\libdeflate
 set "CF=/nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE"
+rem audit #1: Streaming's own ini (st_ini_calc.h) and its rows as a page section (common/catsec*.h over st_catalog_gen.h)
+cl /nologo /EHsc /std:c++17 /W4 /WX /DUNICODE /D_UNICODE /Febuild\st_ini_test.exe /Fobuild\st_ini_test.obj tests\st_ini_test.cpp
+if errorlevel 1 exit /b 1
+build\st_ini_test.exe
+if errorlevel 1 exit /b 1
 cl %CF% /Fobuild\ streaming.cpp
 if errorlevel 1 exit /b 1
 cl /nologo /c /O2 /MT /GS /Gy /Gw /std:c11 /W3 /DNDEBUG /Fobuild\libdeflate\ ^
-    ..\Nioh3EngineFix\third_party\libdeflate\lib\deflate_decompress.c ^
-    ..\Nioh3EngineFix\third_party\libdeflate\lib\zlib_decompress.c ^
-    ..\Nioh3EngineFix\third_party\libdeflate\lib\adler32.c ^
-    ..\Nioh3EngineFix\third_party\libdeflate\lib\utils.c ^
-    ..\Nioh3EngineFix\third_party\libdeflate\lib\x86\cpu_features.c
+    ..\common\third_party\libdeflate\lib\deflate_decompress.c ^
+    ..\common\third_party\libdeflate\lib\zlib_decompress.c ^
+    ..\common\third_party\libdeflate\lib\adler32.c ^
+    ..\common\third_party\libdeflate\lib\utils.c ^
+    ..\common\third_party\libdeflate\lib\x86\cpu_features.c
 if errorlevel 1 exit /b 1
 cl %CF% /FI"%~dp0st_force.h" /Fobuild\ ^
     ..\loading\bootio.cpp ..\loading\ptstart.cpp ..\loading\loadmem.cpp ..\loading\loadonly.cpp ^

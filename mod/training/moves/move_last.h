@@ -8,7 +8,7 @@
 #define ML_MAX 8
 static struct { uint32_t chr, act, ids[ML_KEEP]; int n; DWORD t; uint32_t atk; DWORD tatk; int brk; } g_ml[ML_MAX];  // atk/tatk/brk: #122193 hand-over learning
 static SRWLOCK g_ml_lock = SRWLOCK_INIT;
-#include "../../move_last_rule.h"
+#include "../../common/move_last_rule.h"
 // GitHub #126: ids below 0x4E20 count only by the data rule of move_last_rule.h (attack motion + attack facts): low-id attacks of bosses like
 // Giant Toad 210803 are recorded, low-id steps / turns / guards / hit reactions are not.
 static int MlAttack(uint32_t chr, uint32_t a) {

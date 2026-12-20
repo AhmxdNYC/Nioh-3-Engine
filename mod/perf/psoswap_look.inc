@@ -293,9 +293,25 @@ bool LookBuild(LookRec* r, const dxbcpatch::Grade& g, LONG gen) {
 
 static void LookSetBind(bool on) { BindRoute(0, on); }  // psoswap.cpp: shared with the particle twins
 
+LONG g_lookCfGen = 0;  // Color Filters' generation last applied (LookThread only after LookStart)
+// Color Filters changed its look (its page, Mod Forge, the mod turned off): apply it. Polled every 250 ms by LookThread.
+void LookPollColorFilters() {
+    const N3ColorFiltersApi* cf = CfApi();
+    if (!cf) return;
+    N3CfSettings s{};
+    int32_t live = 0;
+    const LONG gen = (LONG)cf->current(&s, &live);
+    if (gen == g_lookCfGen) return;
+    g_lookCfGen = gen;
+    LookApply(s.filter, s.saturation, s.contrast, s.brightness, s.warmth, s.sharpen);
+}
+
 DWORD WINAPI LookThread(void*) {
     for (;;) {
-        WaitForSingleObject(g_lookEvent, INFINITE);
+        if (WaitForSingleObject(g_lookEvent, 250) == WAIT_TIMEOUT) {
+            LookPollColorFilters();  // LookApply sets the event when the look changed
+            continue;
+        }
         for (;;) {
             AcquireSRWLockShared(&g_lookLock);
             const dxbcpatch::Grade g = g_lookGrade;
@@ -329,34 +345,34 @@ DWORD WINAPI LookThread(void*) {
     }
 }
 
-// Read [Look] once at Start (the menu writes it; LookApply is the live path).
-void LookStart(const std::wstring& ini) {
-    // The look table lives in Nioh3ColorFilters.dll. Missing or a wrong version: one line, filter stays off.
-    colorgrade::SetLog([](const char* s) { LOG("%s", s); });
-    if (!colorgrade::Bound()) {
+// The look comes from Color Filters' service (its own [Look] settings, audit #7); the ini argument is no longer read.
+void LookStart(const std::wstring&) {
+    const N3ColorFiltersApi* cf = CfApi();
+    if (!cf) {
+        LOG("COLOR FILTER: Color Filters is not loaded (no \"colorfilters\" service); the filter stays off");
         g_cfg.look = 0;
+        LookArmedCtx(0);
         return;
     }
-    auto rd = [&](const wchar_t* k) { return (int)GetPrivateProfileIntW(L"Look", k, 0, ini.c_str()); };
-    colorgrade::Settings s;
-    s.filter = rd(L"Filter");
-    s.saturation = rd(L"Saturation");
-    s.contrast = rd(L"Contrast");
-    s.brightness = rd(L"Brightness");
-    s.warmth = rd(L"Warmth");
-    s.sharpen = rd(L"Sharpen");
+    N3CfSettings s{};
+    int32_t live = 0;
+    g_lookCfGen = (LONG)cf->current(&s, &live);
     // Live = 1: arm the PSO-creation hook every launch so the menu can turn the filter on without a restart.
     // Default 0 (regression #194439): a player with the filter off keeps today's boot path (no device hooks for it).
     // Live = 0 and the filter off: nothing is hooked for the filter.
-    const int live = (int)GetPrivateProfileIntW(L"Look", L"Live", 0, ini.c_str());
-    g_cfg.look = (live || colorgrade::Active(s)) ? 1 : 0;
+    g_cfg.look = (live || cf->active(&s)) ? 1 : 0;
+    if (g_cfg.look) {
+        g_lookEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        if (!g_lookEvent) g_cfg.look = 0;
+    }
+    if (g_cfg.look) {
+        if (HANDLE h = CreateThread(nullptr, 0, LookThread, nullptr, 0, nullptr)) CloseHandle(h);
+        else g_cfg.look = 0;
+    }
+    LookArmedCtx(g_cfg.look);
     if (!g_cfg.look) return;
-    g_lookEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    if (!g_lookEvent) { g_cfg.look = 0; return; }
-    if (HANDLE h = CreateThread(nullptr, 0, LookThread, nullptr, 0, nullptr)) CloseHandle(h);
-    else { g_cfg.look = 0; return; }
     LookApply(s.filter, s.saturation, s.contrast, s.brightness, s.warmth, s.sharpen);
-    const colorgrade::Settings c = colorgrade::Sanitize(s);
+    const int f = s.filter >= 0 && s.filter < cf->filter_count ? s.filter : 0;
     LOG("LOOK: color filter %s (saturation %+d, contrast %+d, brightness %+d, warmth %+d, sharpen %d); composite PSOs are captured at creation",
-        colorgrade::kFilterNames[c.filter], c.saturation, c.contrast, c.brightness, c.warmth, c.sharpen);
+        cf->filter_names ? cf->filter_names[f] : "?", s.saturation, s.contrast, s.brightness, s.warmth, s.sharpen);
 }

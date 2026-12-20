@@ -106,7 +106,7 @@ setup = REPO / "tools" / "msvc" / "setup_x64.bat"
 if not setup.exists():  # git worktree: use the main checkout's portable MSVC
     setup = pathlib.Path(r"tools\msvc\setup_x64.bat")
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
-LD = ROOT / "third_party" / "libdeflate" / "lib"
+LD = ROOT.parent / "common" / "third_party" / "libdeflate" / "lib"
 csrc = " ".join('"%s"' % p for p in (LD / "deflate_decompress.c", LD / "zlib_decompress.c", LD / "adler32.c", LD / "utils.c",
                                      LD / "x86" / "cpu_features.c"))
 cmd = pre + (

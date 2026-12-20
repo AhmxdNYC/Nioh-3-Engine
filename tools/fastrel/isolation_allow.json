@@ -1,0 +1,583 @@
+{
+ "_comment": "Ratchet of today's rule-12 violations (tools/fastrel/tests/test_isolation.py). rebuild: an owned file whose edit rebuilds other modules (value = what it rebuilds). include: an owned file that includes another module's file (value = that owner). Only ever delete entries; regenerate with --update after a fix.",
+ "include": {
+  "mod/bossrush/tests/boss_rush_test.cpp -> mod/tools/combat/rush_speed.h": "tools/combat",
+  "mod/bossrush/tests/rush_style_test.cpp -> mod/style_meter/style_meter.h": "stylemeter",
+  "mod/bossrush/tests/rush_style_test.cpp -> mod/style_meter/style_result.h": "stylemeter",
+  "mod/diagnostics/dg_stubs.cpp -> mod/Nioh3EngineFix/src/ktgl_tokens.h": "Nioh3EngineFix",
+  "mod/diagnostics/dg_stubs.cpp -> mod/Nioh3EngineFix/src/menu.h": "Nioh3EngineFix",
+  "mod/diagnostics/dg_stubs.cpp -> mod/loading/loadstats.h": "Nioh3EngineFix",
+  "mod/diagnostics/dg_stubs.cpp -> mod/overlay/bkstats.h": "Nioh3EngineFix",
+  "mod/diagnostics/dg_stubs.cpp -> mod/overlay/vfxstats.h": "Nioh3EngineFix",
+  "mod/diagnostics/dg_stubs.cpp -> mod/perf/mlprobe.h": "Nioh3EngineFix",
+  "mod/diagnostics/dg_stubs.cpp -> mod/perf/mpccheck.h": "Nioh3EngineFix",
+  "mod/diagnostics/dg_stubs.cpp -> mod/perf/psojournal.h": "Nioh3EngineFix",
+  "mod/diagnostics/dg_stubs.cpp -> mod/perf/psoswap.h": "Nioh3EngineFix",
+  "mod/diagnostics/dg_stubs.cpp -> mod/perf/scenemirror.h": "Nioh3EngineFix",
+  "mod/diagnostics/dg_stubs.cpp -> mod/perf/upmirror.h": "Nioh3EngineFix",
+  "mod/fpsshader/fpsshader.cpp -> mod/perf/psoswap.h": "Nioh3EngineFix",
+  "mod/fpsshader/fpsshader.cpp -> mod/perf/shaderfile.h": "Nioh3EngineFix",
+  "mod/framepacing/framepacing.cpp -> mod/Nioh3EngineFix/src/ktgl_tokens.h": "Nioh3EngineFix",
+  "mod/framepacing/framepacing.cpp -> mod/fps120/aitimer120.h": "Nioh3EngineFix",
+  "mod/framepacing/framepacing.cpp -> mod/fps120/fullrate120.h": "Nioh3EngineFix",
+  "mod/framepacing/framepacing.cpp -> mod/fps120/groupthink120.h": "Nioh3EngineFix",
+  "mod/framepacing/framepacing.cpp -> mod/perf/frameoverlap.h": "Nioh3EngineFix",
+  "mod/framepacing/framepacing.cpp -> mod/perf/pmode.h": "Nioh3EngineFix",
+  "mod/framepacing/framepacing.cpp -> mod/perf/rnt.h": "Nioh3EngineFix",
+  "mod/framepacing/framepacing.cpp -> mod/perf/thrsched.h": "Nioh3EngineFix",
+  "mod/framepacing/framepacing.cpp -> mod/perf/timerres.h": "Nioh3EngineFix",
+  "mod/perf/jt.cpp -> mod/diagnostics/dg_state.h": "diagnostics",
+  "mod/perf/pmode.cpp -> mod/framepacing/fp_state.h": "framepacing",
+  "mod/shared/diag_abi.h -> mod/crash_guards/dxgidiag.h": "Nioh3EngineFix",
+  "mod/shared/diag_abi.h -> mod/loading/fnprobe.h": "Nioh3EngineFix",
+  "mod/shared/diag_abi.h -> mod/overlay/hitchlog.h": "Nioh3EngineFix",
+  "mod/shared/diag_abi.h -> mod/overlay/memstats.h": "Nioh3EngineFix",
+  "mod/shared/diag_abi.h -> mod/overlay/perfsnap.h": "Nioh3EngineFix",
+  "mod/shared/diag_abi.h -> mod/perf/fhlinger.h": "Nioh3EngineFix",
+  "mod/shared/diag_abi.h -> mod/perf/gpuprof.h": "Nioh3EngineFix",
+  "mod/shared/diag_abi.h -> mod/perf/jt.h": "Nioh3EngineFix",
+  "mod/shared/diag_abi.h -> mod/perf/livectl.h": "Nioh3EngineFix",
+  "mod/shared/diag_abi.h -> mod/perf/replayprof.h": "Nioh3EngineFix",
+  "mod/shared/diag_abi.h -> mod/perf/sp.h": "Nioh3EngineFix",
+  "mod/shared/gamerva_sites.h -> mod/Nioh3EngineFix/src/rvas_gen.h": "Nioh3EngineFix",
+  "mod/shared/tests/ini_defaults_test.c -> mod/boss_rematch/common/ini_defaults_gen.h": "Nioh3BossRematch",
+  "mod/streaming/streaming.cpp -> mod/loading/bootio.h": "Nioh3EngineFix",
+  "mod/streaming/streaming.cpp -> mod/loading/loadmem.h": "Nioh3EngineFix",
+  "mod/streaming/streaming.cpp -> mod/loading/loadonly.h": "Nioh3EngineFix",
+  "mod/streaming/streaming.cpp -> mod/loading/loadstats.h": "Nioh3EngineFix",
+  "mod/streaming/streaming.cpp -> mod/loading/ptstart.h": "Nioh3EngineFix",
+  "mod/streaming/streaming.cpp -> mod/loading/readhook.h": "Nioh3EngineFix",
+  "mod/streaming/streaming.cpp -> mod/loading/readprobe.h": "Nioh3EngineFix",
+  "mod/streaming/streaming.cpp -> mod/loading/zinflate.h": "Nioh3EngineFix"
+ },
+ "rebuild": {
+  "mod/Nioh3BossRematch/Nioh3BossRematch_bosses.tsv": [
+   "Nioh3BossRematch",
+   "bossrush"
+  ],
+  "mod/Nioh3EngineFix/assets/shader_dx12/0x0104840c.file": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/Nioh3EngineFix/assets/shader_dx12/0x29ee0902.file": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/Nioh3EngineFix/src/ailog_calc.h": [
+   "Nioh3EngineFix",
+   "framepacing"
+  ],
+  "mod/Nioh3EngineFix/src/cpufix_flip_keys.h": [
+   "Nioh3EngineFix",
+   "diagnostics",
+   "fpsshader",
+   "framepacing",
+   "streaming"
+  ],
+  "mod/Nioh3EngineFix/src/dxbcpatch.h": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/Nioh3EngineFix/src/hookpatch.h": [
+   "Nioh3EngineFix",
+   "streaming"
+  ],
+  "mod/Nioh3EngineFix/src/ktgl_tokens.h": [
+   "Nioh3EngineFix",
+   "diagnostics",
+   "framepacing"
+  ],
+  "mod/Nioh3EngineFix/src/menu.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/Nioh3EngineFix/src/menu_shipped_defaults.h": [
+   "Nioh3EngineFix",
+   "diagnostics",
+   "fpsshader",
+   "framepacing",
+   "streaming"
+  ],
+  "mod/Nioh3EngineFix/src/particlepatch.h": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/Nioh3EngineFix/src/patch_defaults.h": [
+   "Nioh3EngineFix",
+   "diagnostics",
+   "fpsshader",
+   "framepacing",
+   "streaming"
+  ],
+  "mod/Nioh3EngineFix/src/rvas_gen.h": [
+   "Nioh3EngineFix",
+   "diagnostics",
+   "fpsshader",
+   "framepacing",
+   "streaming"
+  ],
+  "mod/crash_guards/dxgidiag.cpp": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/crash_guards/dxgidiag.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/crash_guards/dxgidiag_core.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/diagnostics/dg_state.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/fps120/aiclock120_calc.h": [
+   "Nioh3EngineFix",
+   "framepacing"
+  ],
+  "mod/fps120/aistepreal_calc.h": [
+   "Nioh3EngineFix",
+   "framepacing"
+  ],
+  "mod/fps120/aisteptime_calc.h": [
+   "Nioh3EngineFix",
+   "framepacing"
+  ],
+  "mod/fps120/aitimer120.cpp": [
+   "framepacing"
+  ],
+  "mod/fps120/aitimer120.h": [
+   "Nioh3EngineFix",
+   "framepacing"
+  ],
+  "mod/fps120/aitimer120_thunk.h": [
+   "Nioh3EngineFix",
+   "framepacing"
+  ],
+  "mod/fps120/fullrate120.cpp": [
+   "framepacing"
+  ],
+  "mod/fps120/fullrate120.h": [
+   "Nioh3EngineFix",
+   "framepacing"
+  ],
+  "mod/fps120/fullrate120_cadence.h": [
+   "Nioh3EngineFix",
+   "framepacing"
+  ],
+  "mod/fps120/groupthink120.cpp": [
+   "framepacing"
+  ],
+  "mod/fps120/groupthink120.h": [
+   "Nioh3EngineFix",
+   "framepacing"
+  ],
+  "mod/fps120/groupthink120_calc.h": [
+   "Nioh3EngineFix",
+   "framepacing"
+  ],
+  "mod/fps120/groupthink120_retarget.h": [
+   "Nioh3EngineFix",
+   "framepacing"
+  ],
+  "mod/fps120/groupthink120_thunk.h": [
+   "Nioh3EngineFix",
+   "framepacing"
+  ],
+  "mod/loading/bootio.cpp": [
+   "streaming"
+  ],
+  "mod/loading/bootio.h": [
+   "Nioh3EngineFix",
+   "streaming"
+  ],
+  "mod/loading/fnprobe.cpp": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/loading/fnprobe.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/loading/fnprobe_core.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/loading/ioctx.h": [
+   "Nioh3EngineFix",
+   "diagnostics",
+   "streaming"
+  ],
+  "mod/loading/loadmem.cpp": [
+   "streaming"
+  ],
+  "mod/loading/loadmem.h": [
+   "Nioh3EngineFix",
+   "streaming"
+  ],
+  "mod/loading/loadonly.cpp": [
+   "streaming"
+  ],
+  "mod/loading/loadonly.h": [
+   "Nioh3EngineFix",
+   "streaming"
+  ],
+  "mod/loading/loadstats.cpp": [
+   "streaming"
+  ],
+  "mod/loading/loadstats.h": [
+   "Nioh3EngineFix",
+   "diagnostics",
+   "streaming"
+  ],
+  "mod/loading/loadwin.h": [
+   "streaming"
+  ],
+  "mod/loading/prefetch.cpp": [
+   "streaming"
+  ],
+  "mod/loading/prefetch.h": [
+   "streaming"
+  ],
+  "mod/loading/ptstart.cpp": [
+   "Nioh3EngineFix",
+   "streaming"
+  ],
+  "mod/loading/ptstart.h": [
+   "Nioh3EngineFix",
+   "streaming"
+  ],
+  "mod/loading/read_sites.h": [
+   "streaming"
+  ],
+  "mod/loading/readfix.cpp": [
+   "streaming"
+  ],
+  "mod/loading/readfix.h": [
+   "Nioh3EngineFix",
+   "streaming"
+  ],
+  "mod/loading/readhook.cpp": [
+   "streaming"
+  ],
+  "mod/loading/readhook.h": [
+   "Nioh3EngineFix",
+   "streaming"
+  ],
+  "mod/loading/readprobe.cpp": [
+   "streaming"
+  ],
+  "mod/loading/readprobe.h": [
+   "Nioh3EngineFix",
+   "streaming"
+  ],
+  "mod/loading/zinflate.cpp": [
+   "streaming"
+  ],
+  "mod/loading/zinflate.h": [
+   "Nioh3EngineFix",
+   "streaming"
+  ],
+  "mod/overlay/bkstats.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/overlay/clockhealth_core.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/overlay/hitchlog.cpp": [
+   "diagnostics"
+  ],
+  "mod/overlay/hitchlog.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/overlay/memstats.cpp": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/overlay/memstats.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/overlay/osd.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/overlay/osd.hlsl": "FULL: mod/overlay/osd.hlsl is under mod/ but no module build reads it (unmapped: run everything)",
+  "mod/overlay/perfsnap.cpp": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/overlay/perfsnap.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/overlay/perfsnap_core.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/overlay/perfsnap_test.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/overlay/vfxstats.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/cmdlist_slots.h": [
+   "Nioh3EngineFix",
+   "diagnostics",
+   "fpsshader"
+  ],
+  "mod/perf/cover_present.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/d3dpso.h": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/perf/extraperf.h": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/perf/extraperf_caves.h": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/perf/fcap.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/fhlinger.cpp": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/fhlinger.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/fhlinger_calc.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/frameoverlap.cpp": [
+   "framepacing"
+  ],
+  "mod/perf/frameoverlap.h": [
+   "Nioh3EngineFix",
+   "framepacing"
+  ],
+  "mod/perf/frameoverlap_engine.h": [
+   "framepacing"
+  ],
+  "mod/perf/frameoverlap_test.h": [
+   "framepacing"
+  ],
+  "mod/perf/gpuopt.h": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/perf/gpuopt_hooks.h": [
+   "Nioh3EngineFix",
+   "diagnostics",
+   "fpsshader"
+  ],
+  "mod/perf/gpuprof.cpp": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/gpuprof.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/jt.cpp": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/jt.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/lever.h": [
+   "Nioh3EngineFix",
+   "diagnostics",
+   "fpsshader",
+   "framepacing"
+  ],
+  "mod/perf/livectl.cpp": [
+   "diagnostics"
+  ],
+  "mod/perf/livectl.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/mlprobe.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/mpccheck.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/pmode.cpp": [
+   "framepacing"
+  ],
+  "mod/perf/pmode.h": [
+   "Nioh3EngineFix",
+   "framepacing"
+  ],
+  "mod/perf/psocfg.h": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/perf/psojournal.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/psoswap.cpp": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/perf/psoswap.h": [
+   "Nioh3EngineFix",
+   "diagnostics",
+   "fpsshader"
+  ],
+  "mod/perf/psoswap_look.inc": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/perf/psoswap_ptcl.inc": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/perf/replayprof.asm": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/replayprof.cpp": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/replayprof.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/replayprof_detail.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/replayprof_names.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/rnt.cpp": [
+   "framepacing"
+  ],
+  "mod/perf/rnt.h": [
+   "Nioh3EngineFix",
+   "framepacing"
+  ],
+  "mod/perf/scenemirror.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/shaderfile.cpp": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/perf/shaderfile.h": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/perf/shaderfile.rc": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/perf/skipfx.h": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/perf/skipfx_ini.cpp": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/perf/sp.cpp": [
+   "diagnostics"
+  ],
+  "mod/perf/sp.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/thrsched.cpp": [
+   "framepacing"
+  ],
+  "mod/perf/thrsched.h": [
+   "Nioh3EngineFix",
+   "framepacing"
+  ],
+  "mod/perf/thrsched_flp.cpp": [
+   "framepacing"
+  ],
+  "mod/perf/thrsched_fpw.cpp": [
+   "framepacing"
+  ],
+  "mod/perf/thrsched_internal.h": [
+   "framepacing"
+  ],
+  "mod/perf/thrsched_rtp.cpp": [
+   "framepacing"
+  ],
+  "mod/perf/timerres.cpp": [
+   "framepacing"
+  ],
+  "mod/perf/timerres.h": [
+   "Nioh3EngineFix",
+   "framepacing"
+  ],
+  "mod/perf/upmirror.h": [
+   "Nioh3EngineFix",
+   "diagnostics"
+  ],
+  "mod/perf/vrs_capture.cpp": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/perf/vrs_capture.h": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/perf/vrs_dxc.h": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/perf/vrs_limits.h": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/perf/vrs_selective.h": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/perf/vrs_selective_expanded.h": [
+   "Nioh3EngineFix",
+   "fpsshader"
+  ],
+  "mod/style_meter/style_meter.h": [
+   "bossrush",
+   "stylemeter"
+  ],
+  "mod/style_meter/style_result.h": [
+   "bossrush",
+   "stylemeter"
+  ],
+  "mod/tools/combat/rush_speed.h": [
+   "bossrush",
+   "tools/combat"
+  ]
+ }
+}

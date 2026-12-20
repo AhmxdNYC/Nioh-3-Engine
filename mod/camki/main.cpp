@@ -9,6 +9,9 @@
 
 #include "../shared/camki_ini.h"
 #include "../shared/known_build.h"
+#include "../n3engine/src/core_api.h"
+#include "cam_pages.h"
+#include "cam_post.h"
 #include "camera.h"
 #include "diag.h"
 #include "game.h"
@@ -21,6 +24,7 @@ static const char* kVer = "1.0.33-camlog";
 static volatile LONG g_run = 1;
 static int g_protonOff;
 static int g_protonDelay;
+static int g_playerSeen;  // a player existed once: the game code is decrypted (cam_post.cpp gives its pattern a last try then)
 static int g_unknownBuild;  // #77: pattern lookups run on this worker; keep it below the game threads until they are done
 
 static void InstallHooks(uint64_t base) {
@@ -68,6 +72,7 @@ static void WatchPlayer(uint64_t base) {
         static int verified;
         if (!verified) {
             verified = 1;
+            g_playerSeen = 1;
             gamerva::Verify();  // code is decrypted once the player exists; on another build this fills the lookup cache
         }
         DiagSearchStep(base);
@@ -93,6 +98,7 @@ static DWORD WINAPI Worker(LPVOID) {
         }
         if (GetTickCount() - iniBeat > 2000) {
             LoadCamIni();
+            CamPostTick(base, g_playerSeen);  // 2.0.28: Camera effects off (was EngineFix XPOST)
             iniBeat = GetTickCount();
         }
         if (base) WatchPlayer(base);
@@ -111,18 +117,19 @@ static DWORD WINAPI Worker(LPVOID) {
 
 extern "C" __declspec(dllexport) const char* Nioh3CamKiProbeVersion(void) { return kVer; }
 
-/* #123844: last ~30 s of camera state, one line a second, oldest first, '\n' between lines. Returns bytes written
-   (no NUL counted); 0 when there is nothing yet. Called from EF's report thread (reportsend.cpp CameraLines). */
-extern "C" __declspec(dllexport) int Nioh3CamKiProbeCamLog(char* buf, int cap) { return CamRecCopy(buf, cap); }
-
 // Menu: 0 while Proton hooks are still waiting or switched off, so rows do not look live yet.
 extern "C" __declspec(dllexport) int Nioh3CamKiProbeActive(void) {
     return (g_protonOff || g_protonDelay) ? 0 : 1;
 }
 
 // Loader entry (TASK #195988). Same version number the other modules return. DllMain already started the worker.
+// 2.0.28: the Camera Customization page is CamKi's own (page.CamKi, EngineFix hosts the tab) and the Camera effects off hook
+// claims its bytes in Core's hook ledger.
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
-    (void)api;
+    const Nioh3CoreApi* core = (const Nioh3CoreApi*)api;
+    CamPostSetCore(core);
+    const int page = CamPagesPublish(core, Nioh3CamKiProbeActive);
+    Log("Nioh3Mod_Init: Core v%u, page.CamKi %s", core ? core->version : 0u, page ? "published" : "not published (no Core v4)");
     return 7;
 }
 

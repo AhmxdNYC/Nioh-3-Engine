@@ -62,13 +62,23 @@ if defined NIOH3_HUD_DUMP (
     build\hud_patterns_test.exe || exit /b 1
 )
 
+rem 2.0.28 log tags: "[enginefix][level][area] " on every Log line (..\common\n3logtag.h), built as C++ here (C in Training)
+%INC% cl /nologo /TP /EHsc /std:c++17 /W4 /Febuild\n3logtag_test.exe /Fobuild\n3logtag_test.obj ..\common\tests\n3logtag_test.c || exit /b 1
+build\n3logtag_test.exe || exit /b 1
+rem page sections (menu/sections_calc.h, shared/abi/sections_abi.h; audit #1): ids, cache, BUSY keeps rows, presses by key
+%INC% cl /nologo /EHsc /std:c++17 /W4 /WX /Febuild\sections_test.exe /Fobuild\sections_test.obj tests\sections_test.cpp || exit /b 1
+build\sections_test.exe || exit /b 1
 rem Preset startup persistence and VRS independence (no game/device).
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\extraperf_menu_test.exe /Fobuild\extraperf_menu_test.obj tests\extraperf_menu_test.cpp || exit /b 1
 build\extraperf_menu_test.exe || exit /b 1
 
-rem #194017 [Look] color filter: settings/preset/macro checks + DXBC patch refusals (no game/GPU; regression #194439).
-%INC% cl /nologo /Od /EHsc /std:c++17 /W4 /Febuild\colorgrade_test.exe /Fobuild\colorgrade_test.obj tests\colorgrade_test.cpp || exit /b 1
-build\colorgrade_test.exe >build\colorgrade_test.txt || (type build\colorgrade_test.txt & exit /b 1)
+rem B4 save discipline (audit M1): the in-game save and the catalog store write only keys changed in game (no game).
+%INC% cl /nologo /EHsc /std:c++17 /W4 /DUNICODE /D_UNICODE /Febuild\save_diff_test.exe /Fobuild\save_diff_test.obj tests\save_diff_test.cpp || exit /b 1
+build\save_diff_test.exe || exit /b 1
+%INC% cl /nologo /EHsc /std:c++17 /W4 /DUNICODE /D_UNICODE /Febuild\settings_store_test.exe /Fobuild\settings_store_test.obj tests\settings_store_test.cpp || exit /b 1
+build\settings_store_test.exe || exit /b 1
+
+rem #194017 DXBC patch refusals (no game/GPU; regression #194439). The color filter's own checks run in mod\colorfilters\build.bat.
 %INC% cl /nologo /Od /EHsc /std:c++17 /W4 /Febuild\dxbcpatch_test.exe /Fobuild\dxbcpatch_test.obj tests\dxbcpatch_test.cpp || exit /b 1
 build\dxbcpatch_test.exe || exit /b 1
 rem Particle visibility / size: GPU particle vertex-builder kernel patch, run on WARP (synthetic kernel always; the
@@ -82,6 +92,15 @@ build\particlepatch_test.exe %PTCL_ARGS% >build\particlepatch_test.txt || (type 
 rem Report/update/save links open via Explorer without SteamAppId (Steam 'Game already running' after quit; no game).
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\shellopen_test.exe /Fobuild\shellopen_test.obj tests\shellopen_test.cpp || exit /b 1
 build\shellopen_test.exe || exit /b 1
+rem Crash report Training / Boss Rematch section from Core ctx keys (report_state_calc.h, 2.0.28 layers audit; no game).
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\report_state_calc_test.exe /Fobuild\report_state_calc_test.obj tests\report_state_calc_test.cpp || exit /b 1
+build\report_state_calc_test.exe || exit /b 1
+rem Training / Soul Cores state as ctx keys (shared/session_ctx.h, 2.0.28 layers audit; no game).
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\session_ctx_test.exe /Fobuild\session_ctx_test.obj tests\session_ctx_test.cpp || exit /b 1
+build\session_ctx_test.exe || exit /b 1
+rem the accepted menu action Training takes through menustate (menu/menu_action_slot.h; no game).
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\menu_action_slot_test.exe /Fobuild\menu_action_slot_test.obj tests\menu_action_slot_test.cpp || exit /b 1
+build\menu_action_slot_test.exe || exit /b 1
 rem Lever shape (lever.h, rewrite M5 F2): StartInfo base, tuning/status table signatures + walk order
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\lever_test.exe /Fobuild\lever_test.obj tests\lever_test.cpp || exit /b 1
 build\lever_test.exe || exit /b 1
@@ -142,6 +161,11 @@ build\build_name_test.exe || exit /b 1
 rem report #300: "supported:" on the exe base line follows the pattern checks (crash_guards/supported_calc.h), not the build table
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\supported_test.exe /Fobuild\ptsh\ tests\supported_test.cpp || exit /b 1
 build\supported_test.exe || exit /b 1
+rem 2.0.28 report-ai: side-mod log names for the report / crash upload (crash_guards/side_logs_calc.h) and the log-tag strip for the crash upload cap (crash_guards/logtag_strip.h)
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\side_logs_test.exe /Fobuild\ptsh\ ..\crash_guards\tests\side_logs_test.cpp || exit /b 1
+build\side_logs_test.exe || exit /b 1
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\logtag_strip_test.exe /Fobuild\ptsh\ ..\crash_guards\tests\logtag_strip_test.cpp || exit /b 1
+build\logtag_strip_test.exe || exit /b 1
 %INC% cl /nologo /O2 /EHsc /std:c++17 /W4 /Febuild\gametick_test.exe /Fobuild\ptsh\ tests\gametick_test.cpp || exit /b 1
 build\gametick_test.exe || exit /b 1
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\aiclock120_test.exe /Fobuild\ptsh\ tests\aiclock120_test.cpp || exit /b 1
@@ -440,7 +464,7 @@ rem same-look package: VSMA + update-rate knobs LPVR / SKYR / FOGT / CLDR (samel
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\samelook.obj ..\perf\samelook.cpp || exit /b 1
 %INC% ml64 /nologo /c /W3 /Fobuild\samelook_caves.obj ..\perf\samelook.asm || exit /b 1
-rem Extra performance (changes the look): XCLD XFOG XGI XSHD XSHF XLOD XTER XPRT XAO XPOST (extraperf.cpp / .asm; [ExtraPerf]; notes\extra-performance-settings.md)
+rem Extra performance (changes the look): XCLD XFOG XGI XSHD XSHF XLOD XTER XPRT XAO (extraperf.cpp / .asm; [ExtraPerf]; notes\extra-performance-settings.md)
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\extraperf.obj ..\perf\extraperf.cpp || exit /b 1
 rem Extra performance patch-site wiring (extraperf_install.cpp, rewrite M5 F3; dllmain lends expGroup + findItem)

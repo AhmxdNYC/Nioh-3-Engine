@@ -2,7 +2,7 @@
 // Player > Player Training Tools > "Beyond Infinity timing"). Read only: nothing is written to the game and no input is touched.
 //  - Presses (2026-12-15): from the game's own per-button frames-held counters (BifGameInput), any controller, Controller features
 //    ON or OFF; the controller read below is only the fallback when that object cannot be read.
-//  - BifFeed (FpTick, game thread, FpLock held, after SmFeed / CcFeed): the player's action id and run key from the FRAMEPROBE player entry,
+//  - BifFeed (FpTick, game thread, FpLock held, after SmFeed): the player's action id and run key from the FRAMEPROBE player entry,
 //    the game clock g_fp_gms, and this tick's new button / key presses (any button: the style meter's own per-tick read g_sm_pressN when
 //    the style meter runs, else one read here with the same functions). Pad presses need Controller features ON (XInput); keyboard always.
 //  - Panel: one trainer bar per timed press (user 2026-12-15: "a bar that starts moving and hits the green target"): while a section runs
@@ -16,7 +16,7 @@
 #include "../boss_numbers/boss_numbers.h"
 #include "../shared/n3modules.h"
 static BifTrain g_bif; static BifCfg g_bic; static SRWLOCK g_bif_lock = SRWLOCK_INIT;
-static volatile LONG g_bif_ver, g_bif_thread, g_bif_input;  // g_bif_on: declared in training_entry_cover.h next to g_cc_on
+static volatile LONG g_bif_ver, g_bif_thread, g_bif_input;  // g_bif_on: declared in training_entry_cover.h next to g_kpt_on
 static int g_cfg_bif_x = 560, g_cfg_bif_y = 560;
 static double g_bif_gms, g_bif_wall;  // game ms and wall ms of the last BifFeed (under g_bif_lock): the draw thread moves the line between ticks
 static char g_bif_ini[MAX_PATH];
@@ -49,10 +49,8 @@ static int BifLayerOk(void) {
     static DWORD last; const DWORD now = GetTickCount();
     if (last && now - last < 1000) return 0;
     last = now;
-    HMODULE ef = N3ModA("Nioh3EngineFix");
-    if (!ef) return 0;
-    p_bifLayerSet = (BifEfLayerSetFn)GetProcAddress(ef, "Nioh3EngineFix_LayerSet");
-    p_bifLayerHide = (BifEfLayerHideFn)GetProcAddress(ef, "Nioh3EngineFix_LayerHide");
+    p_bifLayerSet = (BifEfLayerSetFn)N3Ef()->layer_set;  // EngineFix overlay service (export fallback)
+    p_bifLayerHide = (BifEfLayerHideFn)N3Ef()->layer_hide;
     return p_bifLayerSet != 0;
 }
 static void BifLayerHide(int id) { if (p_bifLayerHide) p_bifLayerHide(id); }

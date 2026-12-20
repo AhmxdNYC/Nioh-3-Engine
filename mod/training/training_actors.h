@@ -1,8 +1,4 @@
-static float CamYawDeg(void) {
-    void* cam = ((void* (*)(int))GrFn(0x20A914))(0);
-    if (!cam) return 0.0f;
-    return ((float (*)(void*))GrFn(0x356018))(cam) * 57.2957764f;
-}
+static float CamYawDeg(void) { return N3CamYawDeg(); }  // common/boss_spawn.h
 static int g_fwdmode = 0, g_autogauge = 1;
 static void FwdVec(float yawDeg, float* dx, float* dz) {
     float y = yawDeg * 0.01745329252f, s = sinf(y), c = cosf(y);
@@ -502,6 +498,6 @@ typedef void (*LogFn)(const char*, ...);
 typedef void (*PlugFn)(uintptr_t, const char*, LogFn);
 static PlugFn g_plug;
 // ---- spawn <charId> [dist] : Load::Character request (3F9E58 id,2,0), wait until resource entry +2C8 is ready, then CreateDynamic
-static int g_cfg_ownwait;
+// g_cfg_ownwait: the Arena Trip tool owns it (trips_access.h)
 static void SummonFinish(uint32_t h, uint32_t bgm);
 static struct { uint32_t id, owner, bgm; float dist; DWORD t0, tOwn; int active, boss, slot; } g_sp;

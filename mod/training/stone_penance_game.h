@@ -7,7 +7,7 @@
 // but only for the Stone in use: no Stone, no DLC, no record is created or raised. Does nothing when no Stone is in use.
 // Writes only those three fields; never inputs, boss AI / HP / Ki code (the game itself applies the Stone's multipliers).
 // Saved in your save file the same way as a shrine pick (the game saves it). Carnage turns the Stone off by itself (fine).
-#include "stone_penance_read.h"  // SopState / SopRead / SopCardNow (read only; also built into Nioh3StyleMeter.dll for the card label)
+#include "../common/stone_penance_read.h"  // SopState / SopRead / SopCardNow (read only; also built into Nioh3StyleMeter.dll for the card label)
 static volatile LONG g_sop_v[SOP_KINDS] = {SOP_OFF, SOP_OFF, SOP_OFF}, g_sop_thread;
 static char g_sop_ini[MAX_PATH];
 static const char* const k_sop_key[SOP_KINDS] = {"Shogun", "Enlightened", "Nioh"};

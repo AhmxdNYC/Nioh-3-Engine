@@ -5,6 +5,11 @@
 #include "../../crash_guards/reportsend.cpp"
 #include <cstdio>
 #include <cstdlib>
+// crashupload.cpp reads module versions from the report ctx keys through crashreport::ReportCtxVersion (2.0.28 layers audit);
+// crashreport.cpp is not linked here: no fresh ctx value = an empty version, as with no Core ctx publisher.
+namespace crashreport {
+bool ReportCtxVersion(const char*, bool, char* out, size_t cap) { if (out && cap) out[0] = 0; return false; }
+}
 
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); return 1; } } while (0)
 
@@ -84,6 +89,9 @@ int main() {
         CHECK(StampMs("20:32:29 x") == -1 && StampMs("[2a:32:29.956] x") == -1 && StampMs("[24:00:00.000] x") == -1);
         CHECK(IsAiLine("[20:32:29.956] AILOG beat chr 1") && IsAiLine("[20:32:29.956] AILOG chg chr 1"));
         CHECK(!IsAiLine("[20:32:29.956] AILOG: on - x") && !IsAiLine("[20:32:29.956] stats/s TG: x") && !IsAiLine("AILOG beat"));
+        // 2.0.28 log tags: "[mod][level][area] " between the stamp and the message
+        CHECK(IsAiLine("[20:32:29.956] [enginefix][info][fps] AILOG beat chr 1") &&
+              !IsAiLine("[20:32:29.956] [enginefix][info][fps] AILOG: on - x"));
         // menu opened 20:27:28 (300 s before the send at 20:32:28); fight lines 20:25:00-20:27:28, menu lines after
         const long long now = ((20 * 60LL + 32) * 60 + 28) * 1000, menu = 300 * 1000;
         std::string log = "partial AILOG line\n[20:20:00.000] AILOG beat old\n";
@@ -187,6 +195,17 @@ int main() {
               IsKeyLine("[0] FormHide A550E8(player 1, 1) ok=1") && IsKeyLine("[0] FormHideUntilEnd begin player=1") &&
               IsKeyLine("[0] SoulCoreForms=1 (FormKey=1)") && IsKeyLine("[0] SoulCoreForms: OFF - game's own") &&
               !IsKeyLine("[0] FormHideDelayMsX 1") && !IsKeyLine("[0] SoulCoreUseless x"));
+        // 2.0.28 log tags: the key tag is the first word after "[stamp] [mod][level][area] "
+        CHECK(IsKeyLine("[01:04:42.827] [training][info][training] TOKOYAMI enter boss=Yasha") &&
+              IsKeyLine("[01:04:42.827] [enginefix][warn][load] STALL: #1 no game frame for 30 s") &&
+              IsStallLine("[01:04:42.827] [enginefix][warn][load] STALL: #1 x") &&
+              IsFileLingerLine("[01:04:42.827] [enginefix][info][stream] FileLinger: open 12 / cap 64") &&
+              IsPjLine("[01:04:42.827] [enginefix][info][load] PJ: library loaded") &&
+              IsAiInstallLine("[01:04:42.827] [enginefix][info][fps] AICLOCK120: installed") &&
+              IsKeyLine("[19:39:05.120] [bossrematch][info][rush] SoulCoreUse #3 press dir=L") &&
+              !IsKeyLine("[01:04:42.827] [training][info][menu] HOLDPRESS #7 TOKOYAMI"));
+        CHECK(TagAt("[01:04:42.827] [a][b][c] X") == 25 && TagAt("[01:04:42.827] [log] 3 lines dropped") == 15 &&
+              TagAt("[01:04:42.827] [a][b] X") == 22 && TagAt("[01:04:42.827] [a][b]X") == 15 && TagAt("[0] PJ: x") == 4);
         wchar_t dir[MAX_PATH];
         GetTempPathW(MAX_PATH, dir);
         wcscat_s(dir, L"n3keylines\\");
@@ -369,8 +388,57 @@ int main() {
             WriteFile(g, t.data(), (DWORD)t.size(), &w, nullptr);
             CloseHandle(g);
         }
+        // 2.0.28: side-mod logs (Nioh3<Mod>.log) in the game root, Mods\<Mod>\ and Performance\<Mod>\: the newest 5, 6 lines each,
+        // newest log first, between CamKiProbe and EngineFix. Six real ones + decoys (.old.log, roster Training, -prev) that never count.
+        struct SideFix { const wchar_t* sub; const wchar_t* name; const char* mod; int age; };  // age: minutes older than now
+        const SideFix side[] = {{L"", L"Nioh3StyleMeter.log", "StyleMeter", 1},       {L"Mods\\Weather\\", L"Nioh3Weather.log", "Weather", 2},
+                                {L"Mods\\Jumpscare\\", L"Nioh3Jumpscare.log", "Jumpscare", 3}, {L"", L"Nioh3DarkRealm.log", "DarkRealm", 4},
+                                {L"Performance\\Haze\\", L"Nioh3Haze.log", "Haze", 5},    {L"", L"Nioh3OldestSide.log", "OldestSide", 6},
+                                {L"Mods\\Weather\\", L"Nioh3Weather.old.log", "decoy", 0},  {L"Mods\\Training\\", L"Nioh3Training.log", "decoy", 0},
+                                {L"", L"Nioh3StyleMeter-prev.log", "decoy", 0}};
+        const wchar_t* sideDirs[] = {L"Mods\\", L"Mods\\Weather\\", L"Mods\\Jumpscare\\", L"Mods\\Training\\", L"Performance\\",
+                                     L"Performance\\Haze\\"};
+        for (const wchar_t* d : sideDirs) CreateDirectoryW((std::wstring(dir) + d).c_str(), nullptr);
+        FILETIME nowFt;
+        GetSystemTimeAsFileTime(&nowFt);
+        const unsigned long long now64 = ((unsigned long long)nowFt.dwHighDateTime << 32) | nowFt.dwLowDateTime;
+        for (const SideFix& sf : side) {
+            std::string t;
+            for (int i = 0; i < 20; ++i) t += std::string("[00:04:00.000] SIDE ") + sf.mod + " line " + std::to_string(i) + "\n";
+            HANDLE g = CreateFileW((std::wstring(dir) + sf.sub + sf.name).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+            WriteFile(g, t.data(), (DWORD)t.size(), &w, nullptr);
+            const unsigned long long t64 = now64 - (unsigned long long)sf.age * 60ULL * 10000000ULL;  // decoys: newest of all
+            FILETIME ft{(DWORD)t64, (DWORD)(t64 >> 32)};
+            SetFileTime(g, nullptr, nullptr, &ft);
+            CloseHandle(g);
+        }
+        wcscpy_s(g_sideRoot, dir);
         std::vector<std::string> all = CollectEvents();
-        CHECK(all.size() == 200 && all.back().find("EngineFix") != std::string::npos);
+        // 40 Events + 30 Training + 25 BossRematch + 40 CamKiProbe (#123844 camera lines) + 5x6 side + 70 EngineFix = 235 -> the cap drops the 35 oldest
+        CHECK(all.size() == 200);
+        CHECK(all.size() == 200 && all.front().find("\"mod\":\"Events\"") != std::string::npos && all.front().find("FIGHT line 495") != std::string::npos);
+        int efN = 0, sideN = 0, decoyN = 0, oldestN = 0;
+        for (const std::string& e : all) {
+            efN += e.find("\"mod\":\"EngineFix\"") != std::string::npos;
+            sideN += e.find("SIDE ") != std::string::npos;
+            decoyN += e.find("SIDE decoy") != std::string::npos;
+            oldestN += e.find("OldestSide") != std::string::npos;
+        }
+        CHECK(efN == 70 && sideN == 30 && decoyN == 0 && oldestN == 0);
+        CHECK(all.size() == 200 && all.back().find("\"mod\":\"EngineFix\"") != std::string::npos && all.back().find("FIGHT line 499") != std::string::npos);
+        if (all.size() == 200) {  // the side block sits right before EngineFix, newest log first, each log's last 6 lines in order
+            const char* order[] = {"StyleMeter", "Weather", "Jumpscare", "DarkRealm", "Haze"};
+            for (int k = 0; k < 5; ++k)
+                for (int i = 0; i < 6; ++i) {
+                    const std::string& e = all[200 - 70 - 30 + k * 6 + i];
+                    CHECK(e.find(std::string("\"mod\":\"") + order[k] + "\"") != std::string::npos &&
+                          e.find(std::string("SIDE ") + order[k] + " line " + std::to_string(14 + i)) != std::string::npos);
+                }
+            CHECK(all[200 - 70 - 30 - 1].find("\"mod\":\"CamKiProbe\"") != std::string::npos);
+        }
+        g_sideRoot[0] = 0;
+        for (const SideFix& sf : side) DeleteFileW((std::wstring(dir) + sf.sub + sf.name).c_str());
+        for (int i = (int)(sizeof sideDirs / sizeof sideDirs[0]) - 1; i >= 0; --i) RemoveDirectoryW((std::wstring(dir) + sideDirs[i]).c_str());
         std::string evAll;
         for (size_t i = 0; i < all.size(); ++i) evAll += (i ? "," : "") + all[i];
         std::string snapBig = WithKeyLines(std::string(230 * 1024, 's') + "\r\n-- mod settings (x) --\r\n");
@@ -384,26 +452,6 @@ int main() {
         DeleteFileW((std::wstring(dir) + L"Nioh3Training.log").c_str());
         RemoveDirectoryW(dir);
         wcscpy_s(g_dir, saved);
-    }
-    {   // #123844: camera lines come from CamKi's export; none without CamKi, then real lines from the built ASI
-        std::vector<std::string> cam;
-        CameraLines(cam);
-        CHECK(cam.empty());
-        const char* asi = getenv("CAMKI_ASI");
-        if (asi && *asi) {
-            HMODULE m = LoadLibraryA(asi);  // no Nioh3.exe here: no hooks, the worker still records "no player" seconds
-            CHECK(m != nullptr);
-            Sleep(2500);
-            CameraLines(cam);
-            printf("camera lines: %zu, first: %s\n", cam.size(), cam.empty() ? "-" : cam[0].c_str());
-            CHECK(cam.size() >= 2 && cam.size() <= 30);
-            if (!cam.empty()) {  // no cam[0] on an empty list (the CHECK above already counted that failure)
-                CHECK(cam[0].find("\"mod\":\"Camera\"") != std::string::npos && cam[0].find("CAM -") != std::string::npos);
-                CHECK(cam.back().find("no player") != std::string::npos);
-            }
-        } else {
-            printf("camera: CAMKI_ASI not set, export test skipped\n");
-        }
     }
     printf("ALL PASSED: reportsend\n");
     return 0;

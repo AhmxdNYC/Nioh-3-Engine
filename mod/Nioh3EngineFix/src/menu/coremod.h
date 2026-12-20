@@ -14,6 +14,7 @@ inline const Nioh3CoreApi* CoreApi() {
         HMODULE core = GetModuleHandleW(L"Core.dll");
         auto get = core ? reinterpret_cast<Nioh3Core_GetApi_t>(GetProcAddress(core, "Nioh3Core_GetApi")) : nullptr;
         const Nioh3CoreApi* t = get ? get(NIOH3_CORE_API_VERSION) : nullptr;
+        if (!t && get) t = get(NIOH3_CORE_API_V3);  // a v3 Core.dll (before the v4 tools): keep the live flags
         if (!t && get) t = get(NIOH3_CORE_API_V2);
         const size_t need = offsetof(Nioh3CoreApi, module) + sizeof(void*);
         if (t && t->module && t->size >= need) api = t;
@@ -29,6 +30,14 @@ inline HMODULE CoreModule(const wchar_t* base) {
 }
 // v3 live on/off: tell Core that [Mods] changed (the Mods page just wrote it). Core re-reads it at once and calls Nioh3Mod_SetEnabled
 // of every loaded module whose flag flipped. false = no v3 Core (the change applies at the next start, or through a direct SetOn).
+// Core v4 Fight Context: another mod's state (shared/session_ctx.h keys) without its exports. false = no v4 Core (*v = def).
+inline bool CoreCtx(const char* key, int64_t def, int64_t* v) {
+    const Nioh3CoreApi* api = CoreApi();
+    const bool ok = NIOH3_CORE_HAS_V4(api) && api->ctx_get;
+    *v = ok ? api->ctx_get(key, def) : def;
+    return ok;
+}
+inline int64_t CoreCtxGet(const char* key) { int64_t v = 0; CoreCtx(key, 0, &v); return v; }
 inline bool CoreModsChanged() {
     const Nioh3CoreApi* api = CoreApi();
     if (!NIOH3_CORE_HAS_V3(api) || !api->mods_changed) return false;

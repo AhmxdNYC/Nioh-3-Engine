@@ -28,7 +28,7 @@ MODULES = (
     ("EngineFix", "Performance/EngineFix/Nioh3EngineFix.dll"),
     ("SoulCores", "Mods/SoulCores/Nioh3SoulCores.dll"),
     ("BossRematch", "Mods/BossRematch/Nioh3BossRematch.dll"),
-    ("DarkRealm", "Mods/DarkRealm/Nioh3DarkRealm.dll"),
+    ("Trips", "Mods/Tools/Trips/Nioh3Trips.dll"),
     ("BossInsert", "Mods/BossInsert/Nioh3BossInsert.dll"),
     ("EnemyAI", "Mods/EnemyAI/Nioh3EnemyAI.dll"),
     ("StyleMeter", "Mods/StyleMeter/Nioh3StyleMeter.dll"),
@@ -36,29 +36,58 @@ MODULES = (
     ("DpsMeter", "Mods/DpsMeter/Nioh3DpsMeter.dll"),
     ("ExtraWeapons", "Mods/ExtraWeapons/Nioh3ExtraWeapons.dll"),
     ("ArtsProficiency", "Mods/ArtsProficiency/Nioh3ArtsProficiency.dll"),
-    ("PlayerLog", "Mods/PlayerLog/Nioh3PlayerLog.dll"),
-    ("TokoyamiWatch", "Mods/TokoyamiWatch/Nioh3TokoyamiWatch.dll"),
     ("Training", "Mods/Training/Nioh3Training.dll"),
     ("CamKi", "Mods/CamKi/Nioh3CamKiProbe.dll"),
     ("Jumpscare", "Mods/Jumpscare/Nioh3Jumpscare.dll"),
+    ("Bosses", "Mods/Tools/Bosses/Nioh3Bosses.dll"),
+    ("Combat", "Mods/Tools/Combat/Nioh3Combat.dll"),
+    ("BossRush", "Mods/BossRush/Nioh3BossRush.dll"),
+    ("Frames", "Mods/Tools/Frames/Nioh3Frames.dll"),
 )
-MODULE_DLL = dict(MODULES)
+# Hidden tools (Tool=1, Mods/Tools/<Name>, tools/README-tools.md): the loader always loads them; not in kMods.
+TOOLS = (
+    ("TokoyamiWatch", "Mods/Tools/TokoyamiWatch/Nioh3TokoyamiWatch.dll"),  # 2.0.28: was Mods/TokoyamiWatch (a module)
+    ("PlayerLog", "Mods/Tools/PlayerLog/Nioh3PlayerLog.dll"),  # 2.0.28: was Mods/PlayerLog (a module); always-on logging
+)
+MODULE_DLL = dict(MODULES + TOOLS)
+# Files that moved folder: the old copy is retired (backed up) once the new one is installed. The loader also skips a
+# Mods/<tool name> manifest (loader.cpp load_tools), so a copy the installer could not retire never runs twice.
+RELOCATED = {
+    "Mods/TokoyamiWatch/Nioh3TokoyamiWatch.dll": "Mods/Tools/TokoyamiWatch/Nioh3TokoyamiWatch.dll",
+    "Mods/TokoyamiWatch/manifest.ini": "Mods/Tools/TokoyamiWatch/manifest.ini",
+    "Mods/PlayerLog/Nioh3PlayerLog.dll": "Mods/Tools/PlayerLog/Nioh3PlayerLog.dll",
+    "Mods/PlayerLog/manifest.ini": "Mods/Tools/PlayerLog/manifest.ini",
+}
+# Retired modules: no new location. Each old file is backed up and removed whenever present (whatever else the package holds).
+# 2.0.28: Nioh3DarkRealm.dll (empty since the Trips tool took its cross-world path, C2) is gone, with any root / ASI-folder .asi
+# copy an old layout could have left. Mod Forge (UpdateCheck.cs LegacyAsiRepair) and Nioh3Updater (updater.py) retire the same list.
+RETIRED = ("Mods/DarkRealm/Nioh3DarkRealm.dll", "Mods/DarkRealm/manifest.ini", "Mods/DarkRealm/Nioh3DarkRealm.ini",
+           "Nioh3DarkRealm.asi", "scripts/Nioh3DarkRealm.asi", "plugins/Nioh3DarkRealm.asi", "update/Nioh3DarkRealm.asi")
 # Shipped data beside a module DLL (the module reads it from its own folder).
 # Note: manifest.ini is a shipped UI descriptor (updated with the mod), NOT player settings.
 MODULE_DATA = {
     "EngineFix": ("Nioh3EngineFix.ini", "manifest.ini"),
-    "BossRematch": ("Nioh3BossRematch.ini", "Nioh3BossRematch_bosses.tsv"),
+    "BossRematch": ("Nioh3BossRematch.ini", "Nioh3BossRematch_bosses.tsv", "manifest.ini"),  # audit #8: its [Hotkey] blocks + Combo=
     "Weather": ("manifest.ini",),
+    "SoulCores": ("manifest.ini",),  # S25: its own tab (page.SoulCores); Nioh3SoulCores.ini is player settings, written by the DLL
     "StyleMeter": ("manifest.ini",),
     "DpsMeter": ("manifest.ini",),
+    "FrameMeter": ("manifest.ini",),  # tools batch B: its own tab entry / ini (Nioh3FrameMeter.ini is the player's, made by the meter)
     "ExtraWeapons": ("manifest.ini",),
     "ArtsProficiency": ("manifest.ini",),
     "PlayerLog": ("manifest.ini",),
+    "EnemyAI": ("manifest.ini",),  # 2.0.28: its own mod (own row / card / tab); Nioh3EnemyAI.ini is the player's, made by the mod
+    "BossInsert": ("manifest.ini",),  # 2.0.28: its own mod (own row / card); Nioh3BossInsert.ini is the player's, made by the mod
     "TokoyamiWatch": ("manifest.ini",),
     "Training": ("Nioh3Training.ini", "Nioh3Training_action_records.tsv", "Nioh3Training_actionsets.tsv",
-                 "Nioh3Training_arenas.tsv", "Nioh3Training_bgm.tsv"),
+                 "Nioh3Training_arenas.tsv", "Nioh3Training_bgm.tsv", "manifest.ini"),  # audit #8: its [Hotkey] blocks
     "CamKi": ("Nioh3CamKiProbe.ini", "manifest.ini"),
     "Jumpscare": ("manifest.ini",),
+    "Bosses": ("manifest.ini", "Nioh3Bosses.tsv"),  # the boss table: the same generated file as Training's arena table
+    "Combat": ("manifest.ini", "Nioh3Combat_bosses.tsv"),  # its own boss table (audit #26: a tool never reads Training's arena table)
+    "Trips": ("manifest.ini", "Nioh3Trips_arenas.tsv", "Nioh3Trips_bgm.tsv"),  # its own arena table + BGM list (same sources as Training's)
+    "BossRush": ("manifest.ini", "Nioh3BossRush_bosses.tsv", "Nioh3BossRush_arenas.tsv"),
+    "Frames": ("manifest.ini",),  # the Frames tool (Tool=1, hidden; batch B)
 }
 _UAL_SIGS = (b"Ultimate-ASI-Loader", b"IsUltimateASILoader", b"ThirteenAG", "Ultimate ASI Loader".encode("utf-16-le"))
 _GFX_SIGS = (b"OptiScaler", b"reshade.me", b"crosire", b"ReShade64", "ReShade".encode("utf-16-le"), b"SpecialK", b"Special K", b"dxvk", b"vkd3d")
@@ -194,7 +223,7 @@ def module_path(module, name):
     return MODULE_DLL[module].rsplit("/", 1)[0] + "/" + name
 
 
-FILES = ROOT_FILES + tuple(dll for _, dll in MODULES) + tuple(
+FILES = ROOT_FILES + tuple(dll for _, dll in MODULES + TOOLS) + tuple(
     module_path(mod, name) for mod, names in MODULE_DATA.items() for name in names)
 LOADER = ("Nioh3Engine.asi", "Common/Core.dll")
 # Layout-1 root files, keyed by root name -> (module, kind). Acted on only when that module's DLL is installed.
@@ -218,6 +247,9 @@ ASI_SUBDIRS = ("scripts", "plugins", "update")
 for _n in [n for n in LEGACY if n.endswith(".asi")]:
     for _d in ASI_SUBDIRS:
         LEGACY[f"{_d}/{_n}"] = (LEGACY[_n][0], "shipped")
+# Report #303: a copy of the loader itself in one of those folders is mapped as a second Nioh3Engine.asi. The loader keeps it
+# inert (single_instance_calc.h) and moves it aside; the installer/updater retires it too (backed up like the others).
+DUPLICATE_LOADERS = tuple(f"{_d}/Nioh3Engine.asi" for _d in ASI_SUBDIRS)
 
 
 def sha(path):
@@ -361,6 +393,15 @@ def plan(package, game, sums):
     installed_loader = all(rel in offered or (game / rel).is_file() for rel in LOADER)
     if not installed_loader or not modules:
         raise RuntimeError("No supported, checksum-verified loader (Nioh3Engine.asi + Common/Core.dll) and module in this package")
+    for rel in DUPLICATE_LOADERS:
+        if safe_target(game, rel).is_file():
+            removals.append({"path": rel, "src": None, "after": None})
+    for old, new in RELOCATED.items():
+        if (new in offered or (game / new).is_file()) and safe_target(game, old).is_file():
+            removals.append({"path": old, "src": None, "after": None})
+    for rel in RETIRED:
+        if safe_target(game, rel).is_file() and all(r["path"] != rel for r in removals):
+            removals.append({"path": rel, "src": None, "after": None})
     for op in writes + removals:
         target = game / op["path"]
         op["before"] = sha(target) if target.exists() else None

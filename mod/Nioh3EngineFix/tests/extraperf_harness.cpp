@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "../../perf/extraperf.h"
+#include "../../perf/xssr_calc.h"
 
 extern "C" float fxSimProbe(float v);   // extraperf_harness.asm
 extern "C" float fxDrawProbe(float v);
@@ -23,7 +24,6 @@ extern "C" float pamScaled;
 extern "C" int pamTick(float count, float dt, float* acc);  // PAM1 + game truncation + PAM2
 extern "C" int charLodProbe(float limit, float cam);  // xmm0 limit, xmm1 camera; returns 1 visible, 2 culled
 extern "C" float charLodScaled;
-extern "C" int Nioh3EngineFix_ParticleLook(int* visPct, int* sizePct);  // extraperf.cpp export for the shader DLL
 extern "C" void* propProbe(void* dst, const void* src, size_t n, uint32_t key);
 
 static int g_fail = 0;
@@ -85,7 +85,7 @@ extern "C" uint64_t* fakeRenderDims(uint64_t* out) {
     return out;
 }
 extern "C" float fakeRdDist() { return 200.0f; }
-// #67772 fake RLR parameter-object lookup 2386FC(table, key) and the manager global ([g]+0x530 = table)
+// #67772 fake RLR parameter-object lookup 2386FC(table, key) and the manager global ([g]+off = table; off from the game's bytes, SsrTableOffset)
 static uint8_t g_rlrObj[0x100];
 static uint8_t g_mgr[0x600];
 static void* g_mgrPtr = g_mgr;
@@ -147,7 +147,7 @@ int main() {
     Configure(si);
     CHECK(MatchPreset() == kPresetExtremeHQ && ResLevel() == 0, "ini Preset = 5: match %d XRES %d", MatchPreset(), ResLevel());
     CHECK(Level(kGi) == 3 && Level(kClouds) == 2 && Level(kShadowFilter) == 1 && Level(kFogScale) == 1 && Level(kSsr) == 1 &&
-              Level(kFog) == 0 && Level(kAO) == 0 && Level(kPost) == 0 && Level(kGeometry) == 0 && Level(kParticles) == 0,
+              Level(kFog) == 0 && Level(kAO) == 0 && Level(kRetiredPost) == 0 && Level(kGeometry) == 0 && Level(kParticles) == 0,
           "Extreme HQ levels");
     CHECK(SharpLevel() == 4, "XSHARP = 4 with Preset = 5 -> %d", SharpLevel());
     WritePrivateProfileStringW(L"ExtraPerf", L"Preset", L"4", ini);
@@ -160,7 +160,7 @@ int main() {
     WritePrivateProfileStringW(nullptr, nullptr, nullptr, ini);
     Configure(si);
     CHECK(MatchPreset() == kPresetHandheld && ResLevel() == 3, "ini Preset = 6: match %d XRES %d", MatchPreset(), ResLevel());
-    CHECK(Level(kSsr) == 1 && Level(kGi) == 4 && Level(kFog) == 2 && Level(kAO) == 1 && Level(kPost) == 2, "Handheld Performance levels");
+    CHECK(Level(kSsr) == 1 && Level(kGi) == 4 && Level(kFog) == 2 && Level(kAO) == 1 && Level(kRetiredPost) == 0, "Handheld Performance levels");
     CHECK(SkipRenewFilterLevel() == 1, "Preset 6 SkipRenewFilter should be 1, got %d", SkipRenewFilterLevel());
     CHECK(PresetWantsWorldShading(kPresetHandheld) && !PresetWantsWorldShading(kPresetExtreme), "Handheld World shading flag");
     CHECK(kHandheldVrsWide == 70, "#151155 Handheld VRS must keep glitter guard + chars sharp (70), got %d", kHandheldVrsWide);
@@ -170,7 +170,7 @@ int main() {
     WritePrivateProfileStringW(nullptr, nullptr, nullptr, ini);
     Configure(si);
     CHECK(MatchPreset() == kPresetHandheldBalanced && ResLevel() == 0, "ini Preset = 7: match %d XRES %d", MatchPreset(), ResLevel());
-    CHECK(Level(kSsr) == 1 && Level(kGi) == 3 && Level(kPost) == 1 && SkipRenewFilterLevel() == 1, "Handheld Balanced levels");
+    CHECK(Level(kSsr) == 1 && Level(kGi) == 3 && Level(kRetiredPost) == 0 && SkipRenewFilterLevel() == 1, "Handheld Balanced levels");
     CHECK(PresetWantsWorldShading(kPresetHandheldBalanced), "Handheld Balanced World shading flag");
     CHECK(strcmp(PresetName(kPresetHandheldBalanced), "Handheld Balanced") == 0, "preset 7 name");
     // #897: Preset = 8 Handheld 60 = Handheld Performance + XRES 4 (0.6x) + RenderDistance 0.70 + VRS 70 + SkipRenewFilter
@@ -197,7 +197,7 @@ int main() {
     CHECK(strcmp(PresetName(kPresetExtremeHQ), "Extreme HQ (native res)") == 0, "preset 5 name");
     DeleteFileW(ini);
     for (int o = 0; o < Count(); ++o) {
-        CHECK(Key(o)[0] == 'X', "key %d", o);
+        CHECK(Key(o)[0] == 'X' || (o == kRetiredPost && !Key(o)[0]), "key %d", o);  // kRetiredPost: CamKi's own since 2.0.28
         for (int l = 0; l < Levels(o); ++l) CHECK(LevelName(o, l)[0] != '?', "%s level %d has no name", Key(o), l);
     }
     ApplyPreset(kPresetGame);
@@ -270,16 +270,15 @@ int main() {
         // ParticleSize: snapped levels, steps, floor, A = back to 100; no RenderConfig field is touched
         CHECK(SnapPsize(100) == 100 && SnapPsize(85) == 80 && SnapPsize(60) == 60 && SnapPsize(45) == 40 && SnapPsize(0) == 25,
               "SnapPsize table");
-        const std::vector<uint8_t> before(S.begin(), S.end());
+        const std::vector<uint8_t> psBefore(S.begin(), S.end());
         SetPsizePct(60);
         ApplyS(S.data());
-        CHECK(PsizePct() == 60 && std::equal(before.begin(), before.end(), S.begin()), "PSIZE 60 touched S");
+        CHECK(PsizePct() == 60 && std::equal(psBefore.begin(), psBefore.end(), S.begin()), "PSIZE 60 touched S");
         StepPsize(-1); StepPsize(-1); StepPsize(-1);
         CHECK(PsizePct() == 25, "PSIZE floor 25: %d", PsizePct());
         StepPsize(+1);
         CHECK(PsizePct() == 40, "PSIZE step up: %d", PsizePct());
-        int v = 0, s = 0;
-        CHECK(Nioh3EngineFix_ParticleLook(&v, &s) == 1 && s == 40 && v == (PvisAvailable() ? PvisPct() : 100), "ParticleLook export %d %d", v, s);
+        PublishParticleLook();  // no Core.dll in the harness: writes nothing, never crashes (audit #2: ctx keys, no export)
         StepPsize(0);
         ApplyPreset(kPresetExtreme);
         CHECK(PsizePct() == 100, "a preset moved ParticleSize to %d", PsizePct());
@@ -305,17 +304,14 @@ int main() {
     SetLevel(kShadowFilter, 2);
     SetLevel(kTerrain, 3);
     SetLevel(kAO, 1);
-    SetLevel(kPost, 2);
+    SetLevel(kRetiredPost, 2);  // camera effects off is CamKi's own since 2.0.28: the retired slot never writes
     refill();
     ApplyS(S.data());
     CHECK(getI(0xB44) == 1, "XSHF 2");
     CHECK(approx(getF(0x1970), 400) && approx(getF(0x1978), 0.1f), "XTER 3: %f %f", getF(0x1970), getF(0x1978));
     CHECK(getI(0x12F4) == 0 && getI(0x12F8) == 0 && getF(0x12D8) == 0.0f, "XAO");
-    CHECK(getI(0x188C) == 0 && getI(0x1700) == 0 && getF(0x30) == 0.0f, "XPOST 2");
-    SetLevel(kPost, 1);
-    refill();
-    ApplyS(S.data());
-    CHECK(getI(0x188C) == 0 && getI(0x1700) == 0 && getF(0x30) == 1.0f, "XPOST 1 keeps bloom");
+    CHECK(Level(kRetiredPost) == 0 && !Available(kRetiredPost) && Key(kRetiredPost)[0] == 0, "retired XPOST slot");
+    CHECK(getI(0x188C) == 1 && getI(0x1700) == 1 && getF(0x30) == 1.0f, "EngineFix no longer writes motion blur / DOF / bloom");
     // #67772 XFOGS: proportional grid, XFOG wins, never raised, 0 stays 0, restore
     SetLevel(kFogScale, 1);
     refill();
@@ -383,9 +379,54 @@ int main() {
     refill();
     CHECK(S == want, "game preset without refill did not restore every field");
 
-    // ---- #67772 XSSR half-size flag through the (fake) engine lookup
-    *reinterpret_cast<void**>(g_mgr + 0x530) = &g_mgr[0x10];
-    SetSsrInstalled(&g_mgrPtr, (uintptr_t)&fakeSsrLookup);
+    // ---- #67772 XSSR table offset from ApplySsrQuality's own bytes (first 20 bytes at the site, copied from the dumps:
+    // v2.02 6AA7C106 RVA 39B0F7, 3.00.01 6B1FC343 / 3.00.02 6B223E95 RVA 2CA71F)
+    {
+        const uint8_t v202[20] = {0x48, 0x8B, 0x0D, 0x12, 0xE8, 0x3B, 0x04, 0xBA, 0x9D, 0x84, 0x3D, 0xEF, 0x48, 0x8B, 0x89, 0x30, 0x05, 0x00, 0x00, 0xE8};
+        const uint8_t v30001[20] = {0x48, 0x8B, 0x0D, 0xFA, 0x19, 0xBF, 0x04, 0xBA, 0x9D, 0x84, 0x3D, 0xEF, 0x48, 0x8B, 0x89, 0x38, 0x05, 0x00, 0x00, 0xE8};
+        const uint8_t v30002[20] = {0x48, 0x8B, 0x0D, 0xFA, 0x29, 0xBF, 0x04, 0xBA, 0x9D, 0x84, 0x3D, 0xEF, 0x48, 0x8B, 0x89, 0x38, 0x05, 0x00, 0x00, 0xE8};
+        CHECK(SsrTableOffset(v202) == 0x530, "SsrTableOffset v2.02 = %X", SsrTableOffset(v202));
+        CHECK(SsrTableOffset(v30001) == 0x538, "SsrTableOffset 3.00.01 = %X", SsrTableOffset(v30001));
+        CHECK(SsrTableOffset(v30002) == 0x538, "SsrTableOffset 3.00.02 = %X", SsrTableOffset(v30002));
+        CHECK(SsrTableOffset(nullptr) == 0, "SsrTableOffset(null)");
+        uint8_t b[20];
+        const int bad[] = {0, 2, 7, 11, 14, 19};  // each byte the check pins
+        for (int i : bad) {
+            memcpy(b, v30002, sizeof b);
+            b[i] ^= 0x01;
+            CHECK(SsrTableOffset(b) == 0, "SsrTableOffset accepted a changed byte %d", i);
+        }
+        const uint32_t odd[] = {0x0, 0x531, 0x534, 0x10000, 0xFFFFFFF8u};  // 0, unaligned, out of range, negative
+        for (uint32_t d : odd) {
+            memcpy(b, v30002, sizeof b);
+            memcpy(b + 15, &d, 4);
+            CHECK(SsrTableOffset(b) == 0, "SsrTableOffset accepted disp %X", d);
+        }
+    }
+    SetSsrInstalled(&g_mgrPtr, (uintptr_t)&fakeSsrLookup, 0);
+    CHECK(!SsrFlagAvailable(), "SSR flag available with no table offset");
+    // the table is read at the offset the game's bytes gave, never at a fixed one: a decoy sits at the other build's offset
+    for (uint32_t off : {0x530u, 0x538u}) {
+        *reinterpret_cast<void**>(g_mgr + 0x530) = &g_mgr[0x20];
+        *reinterpret_cast<void**>(g_mgr + 0x538) = &g_mgr[0x20];
+        *reinterpret_cast<void**>(g_mgr + off) = &g_mgr[0x10];
+        SetSsrInstalled(&g_mgrPtr, (uintptr_t)&fakeSsrLookup, off);
+        memset(g_rlrObj, 0xAB, sizeof g_rlrObj);
+        *reinterpret_cast<uint32_t*>(g_rlrObj + 0xB8) = 0;
+        g_lastTable = nullptr;
+        SetLevel(kSsr, 1);
+        refill();
+        ApplyS(S.data());
+        CHECK(g_lastTable == &g_mgr[0x10], "XSSR +%X: lookup table %p (want %p)", off, g_lastTable, (void*)&g_mgr[0x10]);
+        CHECK(*reinterpret_cast<uint32_t*>(g_rlrObj + 0xB8) == 1u, "XSSR +%X: half-size flag not set", off);
+        SetLevel(kSsr, 0);
+        ApplyS(S.data());
+    }
+
+    // ---- #67772 XSSR half-size flag through the (fake) engine lookup (3.00.01 / 3.00.02 layout: table at +0x538)
+    *reinterpret_cast<void**>(g_mgr + 0x530) = &g_mgr[0x20];
+    *reinterpret_cast<void**>(g_mgr + 0x538) = &g_mgr[0x10];
+    SetSsrInstalled(&g_mgrPtr, (uintptr_t)&fakeSsrLookup, 0x538);
     CHECK(SsrFlagAvailable(), "SSR flag not available after SetSsrInstalled");
     memset(g_rlrObj, 0xAB, sizeof g_rlrObj);
     *reinterpret_cast<uint32_t*>(g_rlrObj + 0xB8) = 0;  // the game at SSR HIGH: full size
@@ -661,9 +702,9 @@ int main() {
         for (const Case& c : cases) {
             SetPamPct(c.pct);
             float a = 0.0f;
-            char got[17] = {};
-            for (int t = 0; t < 16; ++t) got[t] = (char)('0' + pamTick(c.count, 0.016f, &a));
-            CHECK(strcmp(got, c.pattern) == 0, "PAM %d%% 1/tick pattern %s (want %s)", PamPct(), got, c.pattern);
+            char pat[17] = {};
+            for (int t = 0; t < 16; ++t) pat[t] = (char)('0' + pamTick(c.count, 0.016f, &a));
+            CHECK(strcmp(pat, c.pattern) == 0, "PAM %d%% 1/tick pattern %s (want %s)", PamPct(), pat, c.pattern);
         }
         const int pcts[] = {75, 50, 25, 10};
         const float counts[] = {1.0f, 2.0f, 3.0f, 0.3f, 7.0f};
@@ -674,8 +715,8 @@ int main() {
                 float a = 0.0f;
                 long long total = 0;
                 for (int t = 0; t < 4000; ++t) total += pamTick(n, 0.016f, &a);
-                const double want = 4000.0 * n * mul;
-                CHECK(std::fabs(total - want) <= 2.0, "PAM %d%% count %.1f: %lld in 4000 ticks (want %.0f)", PamPct(), n, total, want);
+                const double expect = 4000.0 * n * mul;
+                CHECK(std::fabs(total - expect) <= 2.0, "PAM %d%% count %.1f: %lld in 4000 ticks (want %.0f)", PamPct(), n, total, expect);
             }
         }
         SetPamPct(75);

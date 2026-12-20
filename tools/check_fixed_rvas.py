@@ -74,7 +74,7 @@ EF_FEATURES = ("perf", "fps120", "overlay", "crash_guards", "loading", "input", 
 # other shared folders -> the mod whose rvas.json (Grva table) they use
 OWNER = dict({d: "Nioh3EngineFix" for d in EF_FEATURES}, boss_rematch="Nioh3BossRematch", camki="Nioh3CamKiProbe",
              training="Nioh3Training", practice="Nioh3Training", common="Nioh3Training", frame_meter="Nioh3Training",
-             weather="Nioh3Training")
+             weather="Nioh3Training", soulcores="soulcores")  # S25: Nioh3SoulCores.dll has its own rvas.json (mod/soulcores)
 
 
 def owner(rel):
@@ -92,6 +92,7 @@ def stale_ef_copy(f):
 def files(tests):
     pats = ["mod/*/src/**/*.cpp", "mod/*/src/**/*.h", "mod/Nioh3Training/src/**/*.c", "mod/*.h", "mod/shared/**/*.h", "mod/shared/**/*.cpp"]
     pats += ["mod/%s/**/*.%s" % (d, x) for d in OWNER for x in ("cpp", "h", "c")]
+    pats += ["mod/soulcores/*.inc"]  # S25: the form code moved out of Boss Rematch is split into .inc parts of forms.cpp
     if tests:
         pats += ["mod/*/tests/**/*.cpp", "mod/*/tests/**/*.h"]
     seen = set()

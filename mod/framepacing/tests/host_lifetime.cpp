@@ -29,7 +29,20 @@ static void BindFromStack() {
     host.protect = reinterpret_cast<int (*)(void*, size_t, unsigned long, unsigned long*)>(static_cast<uintptr_t>(1));
 }
 
+static int g_vrrReady = 0;
+static void Publish(const char* key, int64_t value) {
+    if (!strcmp(key, N3CTX_FP_VRR_READY)) g_vrrReady = (int)value;
+}
+
 int main() {
+    Nioh3CoreApi core{};
+    core.size = sizeof(core);
+    core.version = 3;
+    core.ctx_set = Publish;
+    if (Nioh3Mod_Init(&core) != 7 || g_vrrReady) return 1;
+    core.version = 4;
+    if (Nioh3Mod_Init(&core) != 7 || g_vrrReady != 1) return 1;
+
     unsigned long old = 0;
     if (FpHostProtect(nullptr, 0, 0, &old)) {
         printf("FAIL protect ran before BindHost\n");

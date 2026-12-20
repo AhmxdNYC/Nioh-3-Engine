@@ -154,19 +154,16 @@ static volatile LONG g_nf_n_nl;
 // the shown HP reaches 0, and in the window every hit is topped up so the real HP never drops below the reserve (normal, non-lethal hits: native hit
 // reaction / Ki break). The kill at the end of the window is the native force kill as before.
 static int g_nf_reserve = 1; static volatile int64_t g_nf_off[NF_N];
-#include "../practice/practice_stats.h"  // user #22389: damage multipliers scale the hit HP damage here (PstDmgScale); game glue practice_stats_game.h
+#include "../practice/practice_stats.h"  // user #22389: damage multipliers scale the hit HP damage here (TrHpScale, a Combat tool user); game glue practice_stats_game.h
 static PstCfg g_pst = {{0, 100, 100, 0, 100, 0, 100, 0, 100, 0, 0, 0, 0, 0, 0, 0, 100}};  // PsDefaults; loaded from [Practice] at start
 static volatile LONG g_pst_dmg_logs, g_pst_live;  // g_pst_live: PsTick (a Practice session or a Training boss is alive)
-static int RushDmgPct(int pct, int atkPlayer, int vicPlayer, int atkSoul, uint64_t atk, uint64_t hp);  // rush_speed_game.h (Boss Rush health / damage)
-static int RushDmgOn(void);  // rush_speed_game.h
-static int g_rush_hit_who;  // set by RushDmgPct: 1 = a player hit on the rush boss was scaled, 2 = a boss hit on the player, 0 = not a rush hit
-static void RushTallyNote(int who, int raw, int out);  // rush_speed_game.h: per-boss damage totals
 // user #22389 damage multipliers, by ATTACKER side. The hit apply 327DEC(hit = r13 for the whole function, set at 327E87) calls HP damage
 // 787268(hp, edx = cvttss2si xmm15 = the final HP damage, r8b = hit+0x28D keepAlive, r9 = 0) at 329890 (proven on bosses: NOFIN 'HP damage boss slot').
 // Static RE (re/Nioh3.dump.exe): hp = [[hit+0x1C8]+0x3A0]+0x38 (328399..328422, kept at rbp-0x10 -> r12 -> rcx) = the VICTIM; 327DEC also compares
 // [hit+0x1C8] with GetPlayer [[4745348]+0x1338] (3283D8..3283FB). The ATTACKER is 325F40(hit): [hit+0x198] resolved to its owner character
 // (type 0 = the character itself; a projectile / gadget (type 4) -> its owner +0x260 / +0x1E0; 588700 for the rest; pure reads). 327DEC calls it
-// right after the HP damage (3298EF) and 35 more times. The stub at 329890 passes r13 (the hit) in r9 (the site's own r9 is a constant 0).
+// right after the HP damage (3298EF) and 35 more times. The hook and the attacker getter are the Combat tool's (tools/combat/combat_hits.h):
+// Training's part is three users of its HP hit pipeline (TrHpScale / TrHpAdjust below), the Boss Rush % is the tool's own.
 // Attacker == the player -> DamageDealtPct ('Damage I deal'), attacker == a Training boss -> DamageTakenPct ('Damage boss deals'), else x1.
 // Ki ('spirit') damage has its own hook (KiDamage 844604 at 329E9D, PstKiDamage in practice_stats_game.h, user #22588); since #23924 it also applies
 // Damage I deal (player -> others, x Ki damage I deal) and Damage boss deals (Training boss -> the player) to the hit's Ki damage.
@@ -174,56 +171,58 @@ static void RushTallyNote(int who, int raw, int out);  // rush_speed_game.h: per
 // 787268 are not in the hit apply 327DEC, carry no hit object (so no attacker to tell 'mine' from 'the boss's'), and hooking them would need call-site
 // RVAs and byte signatures that are not RE'd yet; hooking 787268 itself would also catch heals and our own call. They stay unscaled.
 static int PstIsBossActor(uint64_t a);  // practice_stats_game.h
-static volatile LONG g_pst_atk_ok;  // 1 = the 325F40 bytes match (HpDmgHookInstall); otherwise no attacker = no scaling
-// TASK #136492: Boss Rematch knows which chrs are soul-core yokai (its seal spawn note); 0 when BR is missing or too old.
+static volatile LONG g_pst_atk_ok;  // 1 = the Combat tool has the attacker getter 325F40 (HpDmgHookInstall); otherwise no attacker = no scaling
+// TASK #136492: which chrs are soul-core yokai (1 summon, 2 form): shared/sc_actor_ctx.h ctx slots, written by whoever sees the seal spawn
+// (today Soul Cores, mod/soulcores/forms_api.inc). No writer = 0. Never a module lookup (rules 3 / 13).
 static int PstSoulActor(uint64_t atk) {
-    static int (*f)(uint64_t); static int tried;
-    if (!f && tried < 20) { ++tried; HMODULE rm = N3ModA("Nioh3BossRematch"); f = rm ? (int (*)(uint64_t))GetProcAddress(rm, "Nioh3BossRematch_SoulCoreActorIs") : 0; }
-    return f && atk ? f(atk) : 0;
+    const Nioh3CoreApi* c = N3ToolCore();
+    if (!atk || !NIOH3_CORE_HAS_V4(c) || !c->ctx_get) return 0;
+    char k[48];
+    for (int i = 0; i < N3_SC_ACTOR_SLOTS; ++i) {
+        N3ScActorKey(k, 'c', i);
+        if ((uint64_t)c->ctx_get(k, 0) != atk) continue;
+        N3ScActorKey(k, 'v', i);
+        return N3ScActorKind(c->ctx_get(k, 0), GetTickCount());
+    }
+    return 0;
 }
-static __attribute__((noinline)) int PstDmgScale(uint64_t hp, int dmg, uint64_t hit) {
+// Combat SCALE user: the Practice % by attacker side and the soul-core % (the hit's pct; Combat applies it, and the Boss Rush rule on top)
+static void TrHpScale(void* ctx, N3CbHpHit* h) {
+    (void)ctx;
     const int dealt = g_pst.v[PS_DMG_DEALT], boss = g_pst.v[PS_DMG_TAKEN], soul = g_pst.v[PS_SOUL_DMG], soulTf = g_pst.v[PS_SOUL_DMG_TF];  // TASK #148044: summons / transformations
     const int practice = g_pst_live && (dealt != 100 || boss != 100);  // 'Damage I deal' / 'Boss damage' stay Practice-only
-    const int rush = RushDmgOn();  // Boss Rush health / damage
-    if ((!practice && !rush && soul == 100 && soulTf == 100) || dmg <= 0 || !hp || !hit || !g_pst_atk_ok) return dmg;
-    uint64_t me = PlayerChar(), st = 0; if (me) Rd64(me + 0x3A0, &st);
-    const uint64_t atk = ((uint64_t (*)(uint64_t))GrFn(0x325F40))(hit);
-    const int atkPlayer = me && atk == me, vicPlayer = st && st + 0x38 == hp;
+    if ((!practice && soul == 100 && soulTf == 100) || h->raw <= 0 || !h->hp || !h->hit || !h->attacker) return;
+    const uint64_t me = h->player, atk = h->attacker;
+    const int atkPlayer = (h->flags & N3CB_HIT_ATK_PLAYER) != 0, vicPlayer = (h->flags & N3CB_HIT_VIC_PLAYER) != 0;
     const int atkBoss = practice && !atkPlayer && PstIsBossActor(atk);
     int pct = practice ? PstDmgPct(atkPlayer, atkBoss, vicPlayer, dealt, boss) : 100, atkSoul = 0;
     if ((soul != 100 || soulTf != 100) && me && atk && !atkPlayer && !vicPlayer) {  // TASK #136492: a soul-core yokai's hit (live: not the player's own hit)
         const int tm = ActorTeam(me);
         atkSoul = tm != -999 && ActorTeam(atk) == tm ? PstSoulActor(atk) : 0;  // 2 = Soul Transformation form, 1 = summon (TASK #148044)
         if (atkSoul) pct = PstSoulDmgPct(1, vicPlayer, atkSoul == 2 ? soulTf : soul);
-        else if (tm != -999 && ActorTeam(atk) == tm && InterlockedIncrement(&g_pst_dmg_logs) <= 30) Log("SOULDMG: ally hit %d by %p is not a soul-core yokai (Boss Rematch list): unscaled", dmg, (void*)atk);
+        else if (tm != -999 && ActorTeam(atk) == tm && InterlockedIncrement(&g_pst_dmg_logs) <= 30) Log("SOULDMG: ally hit %d by %p is not a soul-core yokai (Boss Rematch list): unscaled", h->raw, (void*)atk);
     }
-    g_rush_hit_who = 0;
-    if (rush) pct = RushDmgPct(pct, atkPlayer, vicPlayer, atkSoul, atk, hp);
-    const int r = PstScaleDmg(dmg, pct);
-    if (g_rush_hit_who) RushTallyNote(g_rush_hit_who - 1, dmg, r);  // per-boss totals (rush_speed_game.h)
-    if (r != dmg && InterlockedIncrement(&g_pst_dmg_logs) <= 30) Log("PRACTICE damage x%d.%02d: %s hit %d -> %d (attacker %p)", pct / 100, pct % 100, atkSoul == 2 ? "soul core transformation deals" : atkSoul ? "soul core summon deals" : atkPlayer ? "player deals" : "boss deals", dmg, r, (void*)atk);
-    return r;
+    if (atkSoul) h->flags |= atkSoul == 2 ? N3CB_HIT_SOUL_FORM : N3CB_HIT_SOUL_SUMMON;
+    h->pct = pct;
 }
-static void FmIfHpLog(uint64_t hp, int raw, int scaled, int applied, uint64_t hit);  // #35391 frame_meter_game.h (IFrameProbe)
-static void DpsHpEvent(uint64_t hp, int raw, uint64_t hit);  // human 2026-12-08 dps_meter_game.h: player hits for the DPS meter (read only)
-static void SmHpEvent(uint64_t hp, int raw, uint64_t hit);  // #126502 style_meter_game.h: count player hits landed / taken (read only)
 static int BvHpDmgFloor(uint64_t hp, int dmg);  // #127382 boss_vitals_game.h: delayed infinite boss health never lets the boss die
-static __attribute__((noinline)) uint64_t NfHpDamage(uint64_t hp, int dmg, uint8_t keep, uint64_t hit) {
-    const uint8_t p4 = 0;  // 329890 does xor r9d, r9d before the call; the stub puts the hit in r9 instead
-    const int rawDmg = dmg;
+// Combat ADJUST user (was NfHpDamage around the call 329890): entry-cover note, roster note, can't die / infinite health, the delayed
+// infinite boss health floor and the no-finisher HP-0 window, on the damage after the scale.
+static void TrHpAdjust(void* ctx, N3CbHpHit* h) {
+    (void)ctx;
+    const uint64_t hp = h->hp, hit = h->hit; const uint8_t keep = (uint8_t)h->keep;
+    const int rawDmg = h->raw;
+    int dmg = h->dmg;
     if (rawDmg > 0 && hp && g_entryCover.active) { // lesson enemies can hit before any FIGHT line
         uint64_t me = PlayerChar(), pst = 0;
         if (me && Rd64(me + 0x3A0, &pst) && pst && pst + 0x38 == hp) g_entryPlayerHit = 1;
     }
-    __try { dmg = PstDmgScale(hp, dmg, hit); } __except (EXCEPTION_EXECUTE_HANDLER) { }
     if (rawDmg > 0 && hp && hit && g_pst_atk_ok) { // a real hit on the player, even when infinite health is off
         uint64_t me = PlayerChar(), pst = 0;
         if (me && Rd64(me + 0x3A0, &pst) && pst && pst + 0x38 == hp) {
-            __try { uint64_t atk = ((uint64_t (*)(uint64_t))GrFn(0x325F40))(hit); if (atk && atk != me) RosterNotePlayerHit(atk); }
-            __except (EXCEPTION_EXECUTE_HANDLER) { }
+            const uint64_t atk = h->attacker; if (atk && atk != me) RosterNotePlayerHit(atk);
         }
     }
-    const int scaledDmg = dmg;  // user #22389 (first: the NOFIN floor below sees the scaled hit)
     const int cdMode = PhMode();  // human 2026-12-18: Can't die is off in online play outside a session
     if (cdMode && dmg > 0 && hp) {  // user #22918: cut player HP damage whenever the toggle is ON, including after Return clears the session
         uint64_t me = PlayerChar(), pst = 0;
@@ -259,10 +258,7 @@ static __attribute__((noinline)) uint64_t NfHpDamage(uint64_t hp, int dmg, uint8
             } } __except (EXCEPTION_EXECUTE_HANDLER) { }
         break;
     }
-    FmIfHpLog(hp, rawDmg, scaledDmg, dmg, hit);
-    SmHpEvent(hp, rawDmg, hit);
-    __try { DpsHpEvent(hp, rawDmg, hit); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // human 2026-12-08 DPS meter (only while on)
-    return ((uint64_t (*)(uint64_t, int, uint8_t, uint8_t))GrFn(0x787268))(hp, dmg, keep, p4);
+    h->dmg = dmg;
 }
 static __attribute__((noinline)) void NfHpRow(uint64_t w, uint64_t row, uint64_t snap, float ratio, float x5) {  // 1D220B5: boss HP row widget 235F92C(w, row, HP snapshot copy, ...)
     if (g_cfg_nofin && row && snap) __try { uint32_t id = *(uint32_t*)(row - 0x0C);
@@ -294,26 +290,19 @@ static __attribute__((noinline)) void NfAiOffDetour(uint64_t a) {
     o_aioff(a);
 }
 typedef uint8_t (*NfStFn)(uint64_t, uint32_t, uint64_t); static NfStFn g_tr_orig; static uint8_t NfStDetour(uint64_t c, uint32_t id, uint64_t r8);
-// HP damage 787268 in the hit apply 329890 (r8b = hit+0x28D keepAlive) -> NfHpDamage. Installed once, by KiBreakNoFinisher or by the #22389 damage
-// multipliers (whichever needs it first); NfHpDamage does both jobs. Game thread only. Returns 1 = hooked.
-static volatile LONG g_hpdmg_hooked;  // 0 = not tried, 1 = on, 2 = failed (bytes differ)
+// HP damage 329890 is the Combat tool's hook (tools/combat/combat_hits.h); Training's users are TrHpScale / TrHpAdjust (the meters are Combat users themselves).
+// Asked once, by KiBreakNoFinisher, the #22389 damage multipliers, infinite health, the meters (whichever needs it first). 1 = on.
+static volatile LONG g_hpdmg_hooked;  // 0 = not asked yet / the tool not ready, 1 = on, 2 = not available (no Combat tool, or not on this game version)
 static int HpDmgHookInstall(const char* who) {
     if (g_hpdmg_hooked) return g_hpdmg_hooked == 1;
-    g_hpdmg_hooked = 2;
-    uint8_t* site = (uint8_t*)(B + Grva(0x329890)); uint8_t* s = NearPage(site);
-    // 325F40 (attacker of a hit, #22389): mov rcx,[rcx+198h] | jmp 325F4C (E9 00000000)
-    g_pst_atk_ok = !memcmp((void*)(B + Grva(0x325F40)), "\x48\x8B\x89\x98\x01\x00\x00\xE9\x00\x00\x00\x00", 12);
-    if (!g_pst_atk_ok) { Log("hook HP damage 329890: attacker getter 325F40 bytes differ, damage multipliers off"); PSkip_Off("Training", "hook HP damage 329890 attacker getter 325F40", "DamageDealtPct"); }  /* #163749 */
-    // site - 22: mov r8b,[r13+28Dh] | xor r9d,r9d | cvttss2si edx,xmm15 | mov rcx,r12 (v2.02) or mov rcx,rsi (DLC2) | movaps xmm11,xmm0 | call 787268
-    if (s && Grva(0x329890) && !memcmp(site - 22, "\x45\x8A\x85\x8D\x02\x00\x00\x45\x33\xC9\xF3\x41\x0F\x2C\xD7", 15) &&
-        (!memcmp(site - 7, "\x49\x8B\xCC", 3) || !memcmp(site - 7, "\x48\x8B\xCE", 3)) &&
-        !memcmp(site - 4, "\x44\x0F\x28\xD8", 4)) {
-        uint8_t* p = s; *p++ = 0x4D; *p++ = 0x8B; *p++ = 0xCD;  // mov r9, r13 (the hit) = NfHpDamage's 4th argument
-        p = E_mov_rax(p, (uint64_t)NfHpDamage); *p++ = 0xFF; *p++ = 0xE0; FlushInstructionCache(GetCurrentProcess(), s, 16);
-        if (NfPatchCall(site, B + Grva(0x787268), s, "HP damage 329890")) { g_hpdmg_hooked = 1;
-            Log("hook HP damage 329890: on for %s (KiBreakHp0NonLethal %d: hits at the HP floor stay normal hits; damage I deal %d %%, boss deals %d %%)", who, g_nf_nonlethal, g_pst.v[PS_DMG_DEALT], g_pst.v[PS_DMG_TAKEN]); } }
-    else { Log("hook HP damage 329890: bytes differ, off (%s; HP-floor hits stay lethal, damage multipliers off)", who); if (s) PSkip_Off("Training", "hook HP damage 329890", NULL); }  /* #163749 */
-    return g_hpdmg_hooked == 1;
+    const uint32_t caps = TcbWant(N3CB_CAP_HP | N3CB_CAP_ATTACKER, who);
+    if (!Tcb()) { g_hpdmg_hooked = 2; Log("hook HP damage 329890: the Combat tool is not loaded (%s; HP-floor hits stay lethal, damage multipliers off)", who); return 0; }
+    if (!(caps & N3CB_CAP_ATTACKER)) return 0;  // the tool waits for the game code: asked again on the next call
+    g_pst_atk_ok = 1;
+    if (!(caps & N3CB_CAP_HP)) { g_hpdmg_hooked = 2; Log("hook HP damage 329890: not on this game version (Combat tool; %s; HP-floor hits stay lethal, damage multipliers off)", who); return 0; }
+    g_hpdmg_hooked = 1;
+    Log("hook HP damage 329890: on for %s through the Combat tool (KiBreakHp0NonLethal %d: hits at the HP floor stay normal hits; damage I deal %d %%, boss deals %d %%)", who, g_nf_nonlethal, g_pst.v[PS_DMG_DEALT], g_pst.v[PS_DMG_TAKEN]);
+    return 1;
 }
 static void NfInstallHooks(void) {
     if (g_nf_hooked) return; g_nf_hooked = 1;
@@ -535,7 +524,7 @@ static __attribute__((noinline)) void NfTick(void) {
             lastCg = c; }
     }
     if (!g_cfg_nofin) { if (g_nf_gold || g_nf_act[0] || g_nf_act[1] || g_nf_act[2] || g_nf_act[3]) { for (int s = 0; s < NF_N; ++s) NfClear(s); g_nf_gold = 0; } g_nf_goldw = 0.0f; return; }
-    if (!g_gold_hooked) { HookGoldKi(); HookGoldQuad(); g_gold_hooked = 1; }  // turned on at run time (Boss Rematch menu / 'nofin 1')
+    if (!g_gold_hooked) GoldKiHooks("KiBreakNoFinisher");  // turned on at run time (Boss Rematch menu / 'nofin 1')
     if (!g_nf_hooked) NfInstallHooks();
     DWORD now = GetTickCount();
     uint64_t act[NF_N] = {0}; uint32_t ids[NF_N] = {0}; int n = 0;

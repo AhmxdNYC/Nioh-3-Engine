@@ -10,8 +10,15 @@ ULONGLONG g_saveShownAt = 0;
 DWORD WINAPI SaveThread(LPVOID p) {
     SaveJob* job = static_cast<SaveJob*>(p);
     DWORD err = 0;
-    size_t ok = 0;
+    size_t ok = 0, same = 0;
+    // B4 (audit M1): re-read the file right before writing. A key that already holds the value is left alone, so the
+    // file is not rewritten for nothing and a value another writer (Mod Forge) put there in the meantime is never touched.
+    GetPrivateProfileStringW(nullptr, nullptr, nullptr, nullptr, 0, job->ini.c_str());  // drop any cached profile view
     for (size_t i = 0; i + 2 < job->entries.size(); i += 3) {
+        wchar_t cur[1024];
+        const wchar_t kAbsent[] = L"\x01absent\x01";
+        GetPrivateProfileStringW(job->entries[i].c_str(), job->entries[i + 1].c_str(), kAbsent, cur, 1024, job->ini.c_str());
+        if (job->entries[i + 2] == cur) { ++same; continue; }
         if (WritePrivateProfileStringW(job->entries[i].c_str(), job->entries[i + 1].c_str(), job->entries[i + 2].c_str(),
                                        job->ini.c_str()))
             ++ok;
@@ -20,22 +27,34 @@ DWORD WINAPI SaveThread(LPVOID p) {
     }
     WritePrivateProfileStringW(nullptr, nullptr, nullptr, job->ini.c_str());  // flush the profile cache
     if (err) MLOG("save: %zu of %zu keys written, first error %lu", ok, job->entries.size() / 3, err);
-    else MLOG("save: %zu keys written to the ini", ok);
+    else MLOG("save: %zu keys written to the ini (%zu already held that value)", ok, same);
     g_saveErr = (LONG)err;
     InterlockedExchange(&g_saveState, err ? 3 : 2);
     delete job;
     return 0;
 }
 
-void StartSave() {
-    if (g_saveState == 1) return;
-    SaveJob* job = new (std::nothrow) SaveJob;
-    if (!job) return;
-    job->ini = g_ini;
+// ---- B4 save discipline (audit M1): write only what the player changed ------------------------------------------------
+// SaveCollect lists every key the menu can save, from in-memory state. The baseline is that list as it stood when the menu
+// was last idle and clean (refreshed about once a second while the menu is closed with no unsaved change) or when the
+// last save ran. StartSave writes only the keys whose value moved since (savediff::Pick), so a key the player never
+// touched in game keeps whatever Mod Forge or a hand edit put in the file while the game runs: no more boot-time
+// (g_boot*, g_expIni, ExtraPerf pending) values written over a newer edit.
+#include "save_diff_calc.h"
+std::vector<std::wstring> g_saveBase;
+bool g_saveBaseValid = false;
+ULONGLONG g_saveBaseTick = 0;
+// ExtraPerf levels load as written only with Preset = 0 (else the file's preset overrides them next launch); XHALF follows.
+const wchar_t* const kSaveEpLevels[] = {L"XCLD", L"XFOG", L"XGI", L"XSHD", L"XSHF", L"XLOD", L"XTER", L"XPRT", L"XAO",
+                                        L"XFOGS", L"XSSR", nullptr};
+const wchar_t* const kSaveEpCompanions[] = {L"Preset", L"XHALF", nullptr};
+const savediff::Group kSaveGroups[] = {{L"ExtraPerf", kSaveEpLevels, kSaveEpCompanions}};
+
+void SaveCollect(std::vector<std::wstring>& out, bool forSave) {
     auto add = [&](const wchar_t* sec, const wchar_t* key, const std::wstring& val) {
-        job->entries.push_back(sec);
-        job->entries.push_back(key);
-        job->entries.push_back(val);
+        out.push_back(sec);
+        out.push_back(key);
+        out.push_back(val);
     };
     auto b = [](bool v) { return std::wstring(v ? L"1" : L"0"); };
     if (Available(kVrr)) add(L"Patches", L"VRR", b(LiveBool(kVrr)));
@@ -64,11 +83,13 @@ void StartSave() {
     if (extraperf::AnyAvailable() || extraperf::RdAvailable()) {  // 1.7.59 Extra performance: every level explicitly; Preset 0 so the levels are what loads
         if (extraperf::AnyAvailable()) {
             for (int e = 0; e < extraperf::kNumOpts; ++e) {
+                if (!extraperf::Key(e)[0]) continue;  // kRetiredPost (XPOST): CamKi's own since 2.0.28
                 wchar_t k[16];
                 swprintf(k, 16, L"%hs", extraperf::Key(e));
                 add(L"ExtraPerf", k, std::to_wstring(extraperf::Level(e)));
             }
-            const int half = epmenu::HalfForSave(g_selectedEpPreset,
+            // XHALF is a companion (savediff): it reads the ini, so the baseline (taken on the Present thread) skips the I/O.
+            const int half = !forSave ? 0 : epmenu::HalfForSave(g_selectedEpPreset,
                 (int)GetPrivateProfileIntW(L"ExtraPerf", L"XHALF", -1, g_ini.c_str()),
                 (int)GetPrivateProfileIntW(L"ExtraPerf", L"Preset", 0, g_ini.c_str()),
                 GetPrivateProfileIntW(L"ExtraPerf", L"Enabled", 1, g_ini.c_str()) == 1);
@@ -138,12 +159,54 @@ void StartSave() {
         swprintf(w, 32, L"%.1f", o.scale);
         add(L"Overlay", L"Scale", w);
     }
-    // Only explicitly edited catalog values override the existing live-control save.
-    // Unchanged startup preferences, paths and comments are never rewritten here.
+}
+
+std::vector<std::wstring> SaveCollectNow(bool forSave) {
+    std::vector<std::wstring> v;
+    v.reserve(300);
+    SaveCollect(v, forSave);
+    return v;
+}
+
+void SaveBaseCapture() {
+    g_saveBase = SaveCollectNow(false);
+    g_saveBaseValid = true;
+    g_saveBaseTick = GetTickCount64();
+}
+
+// Present thread, every frame (ProcessShrineReload): keep the baseline current while nothing is being edited.
+void SaveBaseTick() {
+    if (g_open || g_dirty || g_saveState == 1) return;
+    const ULONGLONG now = GetTickCount64();
+    if (g_saveBaseValid && now - g_saveBaseTick < 1000) return;
+    SaveBaseCapture();
+}
+
+void StartSave() {
+    if (g_saveState == 1) return;
+    SaveJob* job = new (std::nothrow) SaveJob;
+    if (!job) return;
+    job->ini = g_ini;
+    const std::vector<std::wstring> now = SaveCollectNow(true);
+    job->entries = savediff::Pick(g_saveBase, g_saveBaseValid, now, kSaveGroups, sizeof(kSaveGroups) / sizeof(kSaveGroups[0]));
+    const size_t menuKeys = job->entries.size() / 3;
+    auto add = [&](const wchar_t* sec, const wchar_t* key, const std::wstring& val) {
+        job->entries.push_back(sec);
+        job->entries.push_back(key);
+        job->entries.push_back(val);
+    };
+    // Catalog rows: only the ones edited since the last save. Store::Save clears their edited flag (store.h), so a row
+    // edited once is not written again over a later Mod Forge edit.
     g_configValues.Save(kConfigSettings, add);
     InterlockedExchange(&g_saveState, 1);
     g_saveShownAt = 0;
-    MLOG("save: writing %zu keys", job->entries.size() / 3);
+    MLOG("save: writing %zu changed keys (%zu menu, %zu catalog; %zu checked)", job->entries.size() / 3, menuKeys,
+         job->entries.size() / 3 - menuKeys, now.size() / 3);
+    for (size_t i = 0; i + 2 < job->entries.size() && i < 3 * 24; i += 3)
+        MLOG("save:   [%ls] %ls = %ls", job->entries[i].c_str(), job->entries[i + 1].c_str(), job->entries[i + 2].c_str());
+    g_saveBase = now;  // what is in memory now is the new reference: the next save writes only what moves after this
+    g_saveBaseValid = true;
+    g_saveBaseTick = GetTickCount64();
     if (HANDLE h = CreateThread(nullptr, 0, SaveThread, job, 0, nullptr)) {
         CloseHandle(h);
         g_dirty = false;

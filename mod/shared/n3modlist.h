@@ -10,7 +10,7 @@ struct ModSpec {
 };
 
 static const ModSpec kMods[] = {
-    // Before EngineFix: LookStart runs inside EngineFix startup and resolves Nioh3ColorFilters_GetApi (TASK #196173).
+    // First: its Nioh3Mod_Init publishes the "colorfilters" service (audit #7) that the PSO look hook reads at startup.
     {L"ColorFilters", L"Mods\\ColorFilters\\Nioh3ColorFilters.dll"},
     // Standalone Weather & Time of Day (split out of Training so sky overrides work independently).
     {L"Weather", L"Mods\\Weather\\Nioh3Weather.dll"},
@@ -23,28 +23,30 @@ static const ModSpec kMods[] = {
     // Before EngineFix: DllMain resolves Nioh3FpsShaders_GetApi for the shader-file swap (TASK #196308).
     {L"FpsShaders", L"Performance\\FpsShaders\\Nioh3FpsShaders.dll"},
     {L"EngineFix", L"Performance\\EngineFix\\Nioh3EngineFix.dll"},
-    // Before BossRematch: RegisterSpiritIni parses the call tables during BossRematch init (TASK #195806).
+    // 2.0.28 (S25): Soul Cores is its own mod (the soul core forms left BossRematch). Needs no other mod: its own [Mods] SoulCores
+    // switch and its own tab (page.SoulCores). Kept before BossRematch (TASK #195806 order; nothing depends on it now).
     {L"SoulCores", L"Mods\\SoulCores\\Nioh3SoulCores.dll"},
     {L"BossRematch", L"Mods\\BossRematch\\Nioh3BossRematch.dll"},
-    {L"DarkRealm", L"Mods\\DarkRealm\\Nioh3DarkRealm.dll"},
     {L"BossInsert", L"Mods\\BossInsert\\Nioh3BossInsert.dll"},
-    // Before Training: the pump and the worker install call EnemyAiApi during Training init (TASK #195909).
+    // Enemy AI: its own mod since 2.0.28 (no load order against Training).
     {L"EnemyAI", L"Mods\\EnemyAI\\Nioh3EnemyAI.dll"},
-    // Before Training: Training resolves Nioh3StyleMeter_GetApi. BossRematch is already loaded (TASK #196044).
+    // The three meters are pure users of the tools (Frames / Combat, Core tick; tools batch B): no load order against Training.
     {L"StyleMeter", L"Mods\\StyleMeter\\Nioh3StyleMeter.dll"},
-    // Before Training: Training resolves Nioh3FrameMeter_GetApi. StyleMeter is already loaded (TASK #196146).
     {L"FrameMeter", L"Mods\\FrameMeter\\Nioh3FrameMeter.dll"},
-    // Before Training: Training resolves Nioh3DpsMeter_GetApi and feeds it hits (TASK #197455, human #197448).
     {L"DpsMeter", L"Mods\\DpsMeter\\Nioh3DpsMeter.dll"},
     // Before Training: Training's ini load and pump resolve each one's GetApi (TASK #197465, split out of Training).
     {L"ExtraWeapons", L"Mods\\ExtraWeapons\\Nioh3ExtraWeapons.dll"},
     {L"ArtsProficiency", L"Mods\\ArtsProficiency\\Nioh3ArtsProficiency.dll"},
-    {L"PlayerLog", L"Mods\\PlayerLog\\Nioh3PlayerLog.dll"},
-    {L"TokoyamiWatch", L"Mods\\TokoyamiWatch\\Nioh3TokoyamiWatch.dll"},
+    // PlayerLog: not here since 2.0.28. It is a hidden tool (Mods\\Tools\\PlayerLog, Tool=1) the loader always loads.
+    // TokoyamiWatch: not here since 2.0.28. It is a hidden tool (Mods\\Tools\\TokoyamiWatch, Tool=1) the loader always loads.
     {L"Training", L"Mods\\Training\\Nioh3Training.dll"},
     {L"CamKi", L"Mods\\CamKi\\Nioh3CamKiProbe.dll"},
-    // Standalone side mod: does nothing in game until [Jumpscare] Enabled=1 in its own ini (off by default).
+    // Standalone side mod (needs no other mod: own boss roster and game-menu check, B11). Off by default: [Mods] Jumpscare (Mods page /
+    // Mod Forge) is its only switch, read live; the old [Jumpscare] Enabled moves there once (anything but 1 -> [Mods] Jumpscare=0).
     {L"Jumpscare", L"Mods\\Jumpscare\\Nioh3Jumpscare.dll"},
+    // 2.0.28: Boss Rush is its own mod (was inside BossRematch). Needs no other mod: it binds the tools (Trips, Bosses, Combat) through
+    // Core v4 whenever they publish, so the order does not matter; its own [Mods] BossRush switch and its own tab (page.BossRush).
+    {L"BossRush", L"Mods\\BossRush\\Nioh3BossRush.dll"},
 };
 
 // [Mods] Name=0 turns a module off; anything else (or absent) = on. Order stays kMods order.

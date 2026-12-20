@@ -1,50 +1,17 @@
-static void StageLog(const char* tag) {
-    uint64_t s = StageMgr(); if (!s) { Log("%s stage mgr null", tag); return; }
-    uint64_t sub = s + 0x500; uint64_t n = *(uint64_t*)(sub + 0x60);
-    char buf[700]; int k = 0;
-    for (uint64_t i = 0; i < n && i < 48 && k < 600; ++i) {
-        uint64_t e = ((uint64_t (*)(uint64_t, uint64_t))GrFn(0xD3B9C))(sub + 0x40, i);
-        if (e) k += snprintf(buf + k, sizeof buf - k, "%u%s ", *(uint32_t*)e >> 4, *(uint8_t*)(e + 0xE8) ? "*" : "");
-    }
-    buf[k] = 0;
-    float* c = (float*)(s + 0x10B0);
-    Log("%s world=0x%02X cell=%d state=%u loaded(%llu)=[%s] centre=%.0f %.0f %.0f req world=0x%02X start=%u", tag, *(uint8_t*)sub, *(int32_t*)(sub + 4),
-        *(uint8_t*)(sub + 0x389), n, buf, c[0], c[1], c[2], *(uint8_t*)(B + Grva(0x45BC428)), *(uint32_t*)(B + Grva(0x45BC42C)));
-}
 // native Player::SetPos (VM 23AB4DC) tail for the non-riding case
 // bridge 6514: the game's own loading screen widget (script UI::LoadStart / UI::LoadEnd: [45C84A8]+748h) = native fade to black + loading emblem.
 static __attribute__((noinline)) int LoadScreen(int on) {
     __try { ((void (*)(void))(on ? GrFn(0x6372A0) : GrFn(0x3B1B6C)))(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("LOADSCREEN %d: exception %08lX", on, GetExceptionCode()); return 0; }
     Log("LOADSCREEN %s called", on ? "start" : "end"); return 1;
 }
-static int Warp(float x, float y, float z, float yaw, int full) {
-    uint64_t pl = ((uint64_t (*)(int))GrFn(0x20A914))(0);
-    if (!pl) return 0;
-    if (*(int32_t*)(pl + (TrIsDlc2() ? 0xAB94u : 0xAB84u)) != -1 && ((uint8_t (*)(void))GrFn(0x20CF24))()) return -1;  // SetPos takes its attached/riding branch then
-    __attribute__((aligned(16))) float p[4] = {x, y, z, 1.0f};
-    ((void (*)(uint64_t, const float*, float))GrFn(0x1C27010))(pl, p, yaw);
-    uint64_t comp = *(uint64_t*)(pl + 0x3B0), ph = *(uint64_t*)(comp + 0x28); if (!ph) ph = *(uint64_t*)(comp + 0x18);
-    ((void (*)(uint64_t))(*(uint64_t*)(*(uint64_t*)ph + 0xD0)))(ph);
-    RpNoteWarp(GetTickCount());  // GH #158 / #128938: no floor proof from the settle window after a warp
-    if (!full) return 1;
-    uint64_t cm = 0, c0 = 0, am = 0;  // TASK #194914: every global read checked before the writes through it
-    if (!GrRd64(Grva(0x45B9E40), &cm) || !cm || !Rd64(cm, &c0) || !c0 || !Rd64(c0 + 0x48, &am) || !am) { Log("WARP: character manager unreadable, stream centre not moved"); return 1; }
-    memcpy((void*)(am + 0xD0), (void*)(pl + 0x110), 16);
-    ((void (*)(void))GrFn(0xA429B4))();
-    ((void (*)(uint64_t))GrFn(0x1C2A3CC))(pl + 0x110);
-    uint64_t s = StageMgr(); if (!s) { Log("WARP: stage manager unreadable, stream centre not moved"); return 1; }
-    memcpy((void*)(s + 0x10B0), (void*)(pl + 0x110), 16); *(uint8_t*)(s + 0x10C0) = 1;
-    ((void (*)(uint64_t, uint64_t))GrFn(0x3A083C))(s + 0x500, s + 0x10B0);  // bridge 6047: rdx = centre pointer, as the native SetPos tail (23AB6C1) and 39E58D pass it
-    return 1;
-}
 
 // ---- boss mode (bridge 4576): native replica of Mission::BossBattleMode (VM 23A2DCC) / ...End (23A2F70) without a VM context, and Mission::SetMissionFlag (70275C)
 static int g_cfg_bossmode = 1, g_cfg_notify = 1, g_cfg_bgm = 1;
 // bridge 4717: owner fallbacks when no live registered actor exists yet. (a) OwnerWaitMs: keep retrying PickOwner this long before spawning with owner = player; (b) OwnerActivate: while waiting, ActivatePlacement (1180740) one registered enemy-record placement per 250 ms (max 12) to get a live owner.
-static int g_cfg_ownwait = 0, g_cfg_ownact = 0;
+// g_cfg_ownwait / g_cfg_ownact moved to the Arena Trip tool (trips_place.h)
 // ---- boss BGM (bridge 4640). Sound state object S = 5A16F8(); S+0xB4 = boss BGM id (-1 none). Natives behind the script wrappers: PlayBossBGM 29057EC(-, hash), StopBossBGM 59FFDC, RequestBossBattleBgmEndState 2906098.
 // The field music is not touched, so StopBossBGM hands it back. Per-boss hash = first Sound::PlayBossBGM constant of the boss script (Nioh3Training_bgm.tsv); bosses without one keep the automatic boss music.
-static uint32_t g_ar_bgm; static DWORD g_bgm_stop_at; static int g_bgm_on;
+static DWORD g_bgm_stop_at;  /* g_ar_bgm moved to the Arena Trip tool (trips_place.h) */ static int g_bgm_on;
 static void BgmStart(uint32_t h) {
     ((void (*)(uint32_t, uint32_t))GrFn(0x29057EC))(0, h); g_bgm_on = 1; g_bgm_stop_at = 0;
     uint64_t S = ((uint64_t (*)(void))GrFn(0x5A16F8))(); Log("BGM PlayBossBGM(0x%08X) called, state %p +B4=0x%08X", h, (void*)S, S ? *(uint32_t*)(S + 0xB4) : 0);
@@ -58,7 +25,8 @@ static void BgmStop(const char* why) {
     ((void (*)(void))GrFn(0x59FFDC))(); g_bgm_on = 0; g_bgm_stop_at = 0; Log("BGM StopBossBGM (%s): field music is back", why);
 }
 static void BgmTick(void) { if (g_bgm_on && g_bgm_stop_at && (int)(GetTickCount() - g_bgm_stop_at) >= 0) BgmStop("after boss end"); }
-#include "../common/boss_hud_read.h"  // CharMgr, FindWrapper, MsRead, NativeEntryActor, KbCollectHud (shared with the standalone meter host)
+#include "../common/boss_hud_read.h"  // CharMgr, FindWrapper, MsRead, NativeEntryActor, KbCollectHud (read-only HUD readers)
+#include "../common/boss_mode_end.h"  // BossModeEndSteps (the native BossBattleModeEnd steps, shared with the Trips tool)
 static struct { int active; uint32_t id; int v0, diff, await; uint32_t seq; uint64_t actor; DWORD t0, last, since; } g_bm;
 // ActorByHandle lives in common/game_readers.h (gap 2).
 // live-object death predicate 4892A8 (the tail of 7E11F0 / Duel::IsAliveBoss); a dynamic boss (CreateDynamic handle) has no registered wrapper, so use the actor table
@@ -100,9 +68,7 @@ static void SummonFinish(uint32_t h, uint32_t bgm) { if (g_cfg_bossmode) BossMod
 static void BossModeEnd(const char* why) {
     IhStop(why, 0);
     uint64_t cm = CharMgr(); if (!cm) return;
-    if (((uint8_t (*)(uint64_t))GrFn(0x1C1AE20))(cm)) ((void (*)(uint64_t))GrFn(0x1C0CFB4))(cm);
-    ((void (*)(uint64_t))GrFn(0x1C0CEEC))(cm); ((void (*)(uint64_t))GrFn(0x1C0D068))(cm);
-    ((void (*)(uint64_t))GrFn(0x1C0E83C))(cm); ((void (*)(uint64_t))GrFn(0x9DECF8))(cm);
+    BossModeEndSteps(cm);  // ../common/boss_mode_end.h (the native steps, shared with the Trips tool's leave arena)
     Log("BBM END (%s): BossBattleModeEnd steps done", why);
 }
 // #6774/#6777: native kill (old Boss Rematch-only build, captures/pc/oldest_kill_2050.log 20:53:30.555-.557): the boss script's Character::ForceDropItem +

@@ -347,7 +347,7 @@ static void SrComposeBase(HDC ref, uint32_t* px, const SrGeo* g, const SrResult*
     // stats: two columns, label left / value right
     SrComposeStats(ref, px, W, H, k, r);
     SrFill(px, W, H, W / 2, SRX(424), 1, SRX(SR_STAT_ROWS * 28 - 8), 0xA89A6Cu, 70);
-    {   // human 2026-12-07: Arts Proficiency section (style meter AP tracking, ap_track.h): longest AP chain / all AP time in the fight
+    {   // human 2026-12-07: Arts Proficiency section (style meter AP tracking, common/ap_track_calc.h): longest AP chain / all AP time in the fight
         const int y = SRX(424 + SR_STAT_ROWS * 28 + 4);
         SrFill(px, W, H, SRX(40), y, W - SRX(80), 1, 0xA89A6Cu, 90);
         SrText(ref, px, W, H, "Arts Proficiency", W / 2, y + SRX(8), SRX(17), FW_BOLD, 0, 1, SR_GOLD);

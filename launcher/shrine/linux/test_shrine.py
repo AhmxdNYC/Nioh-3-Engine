@@ -61,6 +61,286 @@ class Base(unittest.TestCase):
         return sha(self.g("Nioh3EngineFix.asi")) == self.keep and sha(self.g("readme.txt")) == self.notes
 
 
+
+REPO = Path(__file__).resolve().parents[3]
+
+
+class B5ForgeCatalog(unittest.TestCase):
+    """Audit batch B5: one catalog, shipped Reset defaults, Training settings, fresh toggles, live signal, true labels."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="shrine-b5-")
+        self.game = os.path.join(self.tmp, "game")
+        self.ef_dir = os.path.join(self.game, "Performance", "EngineFix")
+        for d in (self.ef_dir, "Mods/Training", "Mods/StyleMeter", "Mods/ThirdPartyThing"):
+            os.makedirs(os.path.join(self.game, d), exist_ok=True)
+        write(os.path.join(self.game, "Nioh3.exe"), b"MZ")
+        write(os.path.join(self.game, "Nioh3Engine.asi"), b"ENGINE")
+        write(os.path.join(self.ef_dir, "Nioh3EngineFix.dll"), b"EF")
+        write(os.path.join(self.game, "Mods", "Training", "Nioh3Training.dll"), b"TR")
+        write(os.path.join(self.game, "Mods", "StyleMeter", "Nioh3StyleMeter.dll"), b"SM")
+        write(os.path.join(self.game, "Mods", "ThirdPartyThing", "ThirdPartyThing.dll"), b"TP")
+        self.ef_ini = os.path.join(self.ef_dir, "Nioh3EngineFix.ini")
+        write(self.ef_ini, b"[Patches]\nE1 = 0\nESM1 = 1\nPoolConsolidate = 0\n[GpuOpt]\nBarriers = 0\n"
+                           b"[ExtraPerf]\nXPRT = 0\nParticleAmount = 50\nRenderDistance = 1.00\n[Look]\nLive = 0\n[Menu]\nHideGameHud = 0\n")
+        write(os.path.join(self.ef_dir, "manifest.ini"),
+              b"[Mod]\nName=EngineFix\nDll=Nioh3EngineFix.dll\nIni=Nioh3EngineFix.ini\nIniIn=mod\n"
+              b"[Feature]\nId=ParticleAmount\nDisplayName=Particle Reducer\nSection=ExtraPerf\nKey=XPRT\nDefault=0\nOnValue=2\nOffValue=0\nLive=1\n"
+              b"[Feature]\nId=HideGameHud\nDisplayName=Clean HUD\nSection=Menu\nKey=HideGameHud\nDefault=0\nLive=1\n")
+        write(os.path.join(self.game, "Mods", "Training", "Nioh3Training.ini"),
+              b"[Practice]\nPlayerInfiniteKi=0\nBossHotkeys=1\n[Summon]\nSummonDistance=300\n[StyleMeter]\nStyleMeter=0\n")
+        write(os.path.join(self.game, "Mods", "StyleMeter", "manifest.ini"),
+              b"[Mod]\nName=StyleMeter\nDll=Nioh3StyleMeter.dll\nIni=Nioh3Training.ini\nIniIn=root\n"
+              b"[Row]\nType=toggle\nLabel=Turn on\nSection=StyleMeter\nKey=StyleMeter\nDefault=0\n")
+        write(os.path.join(self.game, "Mods", "ThirdPartyThing", "manifest.ini"),
+              b"[Mod]\nName=ThirdPartyThing\nDll=ThirdPartyThing.dll\n"
+              b"[Row]\nType=toggle\nLabel=Thing on\nSection=Thing\nKey=On\nDefault=0\n")
+        smod.set_game_running_override(lambda: False)
+
+    def tearDown(self):
+        smod.set_game_running_override(None)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def items(self, store):
+        return {it.id: it for c in store.categories for it in c.items}
+
+    # M4 -------------------------------------------------------------------
+    def test_forge_catalog_is_the_game_catalog(self):
+        game_cat = REPO / "mod" / "settings" / "catalog.json"
+        if not game_cat.is_file():
+            self.skipTest("mod/settings not in this checkout")
+        self.assertEqual((REPO / "launcher" / "shrine" / "catalog.json").read_bytes(), game_cat.read_bytes())
+        r = subprocess.run([sys.executable, str(REPO / "mod" / "settings" / "generate_catalog.py"), "--check"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_release_check_fails_on_a_stale_copy(self):
+        if not (REPO / "release" / "check_release.py").is_file():
+            self.skipTest("release/ not in this checkout")
+        sys.path.insert(0, str(REPO / "release"))
+        try:
+            import check_release as cr
+        finally:
+            sys.path.pop(0)
+        fake = Path(self.tmp) / "repo"
+        (fake / "mod" / "settings").mkdir(parents=True)
+        (fake / "launcher" / "shrine").mkdir(parents=True)
+        (fake / "mod" / "settings" / "catalog.json").write_bytes(b'{"a": 1}\n')
+        (fake / "launcher" / "shrine" / "catalog.json").write_bytes(b'{"a": 1}\n')
+        with mock.patch.object(cr, "ROOT", fake), mock.patch.object(cr, "errors", []):
+            cr.check_catalog_copy()
+            self.assertEqual(cr.errors, [])
+            (fake / "launcher" / "shrine" / "catalog.json").write_bytes(b'{"a": 2}\n')
+            cr.check_catalog_copy()
+            self.assertEqual(len(cr.errors), 1)
+
+    def test_missing_rows_now_show(self):
+        it = self.items(smod.SettingsStore(self.game))
+        for k in ("General.AiClock120", "Patches.OBJN", "ExtraPerf.ParticleVisibility", "ExtraPerf.ParticleSize",
+                  "ExtraPerf.ParticleLive", "Debug.AssetLog"):
+            self.assertIn("Nioh3EngineFix:" + k, it)
+        self.assertEqual([c for c, _ in it["Nioh3EngineFix:ExtraPerf.ParticleAmount"].choices], ["100", "75", "50", "25", "10"])
+
+    # M2 -------------------------------------------------------------------
+    def test_reset_writes_shipped_defaults(self):
+        store = smod.SettingsStore(self.game)
+        it = self.items(store)
+        self.assertEqual(it["Nioh3EngineFix:Patches.E1"].default, "1")
+        self.assertEqual(it["Nioh3EngineFix:Patches.ESM1"].default, "1")
+        self.assertEqual(it["Nioh3EngineFix:Patches.PoolConsolidate"].default, "0")
+        self.assertEqual(it["Nioh3EngineFix:Patches.PoolConsolidate"].kind, "toggle")  # 0|1, no "-1 auto" (GH #269)
+        self.assertEqual(it["Nioh3EngineFix:GpuOpt.Barriers"].default, "0")
+        cat = next(c for c in store.categories if it["Nioh3EngineFix:Patches.E1"] in c.items)
+        store.reset_category(cat)
+        self.assertEqual(smod.read_ini(self.ef_ini)["patches"]["e1"], "1")
+        self.assertEqual(smod.read_ini(self.ef_ini)["patches"]["esm1"], "1")
+
+    # M27 ------------------------------------------------------------------
+    def test_pass5_rows_are_live_and_signal(self):
+        store = smod.SettingsStore(self.game)
+        it = self.items(store)
+        for k in ("RenderDistance", "ParticleAmount", "ParticleVisibility", "ParticleSize", "SkipRenewFilter"):
+            row = it["Nioh3EngineFix:ExtraPerf." + k]
+            self.assertTrue(row.live and row.needs_engine_signal, k)
+        self.assertNotIn("restart", it["Nioh3EngineFix:ExtraPerf.RenderDistance"].help.lower())
+        self.assertFalse(it["Nioh3EngineFix:ExtraPerf.ParticleLive"].live)
+        smod.set_game_running_override(lambda: True)
+        out = store.set_value(it["Nioh3EngineFix:ExtraPerf.RenderDistance"], "0.80")
+        self.assertTrue(out.applied_live)
+        self.assertTrue(os.path.isfile(os.path.join(self.ef_dir, ".shrine-reload")))
+
+    # M5 + labels ------------------------------------------------------------
+    def test_training_settings_show_without_repeating_manifest_keys(self):
+        store = smod.SettingsStore(self.game)
+        train = [c for c in store.categories if c.group == "Training"]
+        ids = {c.id for c in train}
+        self.assertIn("Training:Practice", ids)
+        self.assertIn("Training:Summon", ids)
+        all_items = [it for c in store.categories for it in c.items]
+        self.assertEqual(sum(1 for i in all_items if i.section == "StyleMeter" and i.key == "StyleMeter"), 1)
+        titems = {i.key: i for c in train for i in c.items}
+        self.assertTrue(titems["PlayerInfiniteKi"].live)
+        self.assertFalse(titems["BossHotkeys"].live)
+        self.assertEqual(titems["SummonDistance"].apply_note, "Applies on next launch")
+
+    def test_live_labels_are_truthful(self):
+        it = self.items(smod.SettingsStore(self.game))
+        self.assertTrue(it["Manifest:StyleMeter:StyleMeter.StyleMeter"].live)
+        tp = it["Manifest:ThirdPartyThing:Thing.On"]
+        self.assertFalse(tp.live)
+        self.assertEqual(tp.apply_note, "Applies on next launch")
+        flt = it["Look:Look.Filter"]
+        self.assertFalse(flt.live)
+        self.assertTrue(flt.needs_engine_signal)
+        self.assertEqual(flt.apply_note, smod.LOOK_NOT_ARMED_NOTE)
+        txt = Path(self.ef_ini).read_bytes().replace(b"Live = 0", b"Live = 1")
+        write(self.ef_ini, txt)
+        self.assertTrue(self.items(smod.SettingsStore(self.game))["Look:Look.Filter"].live)
+
+    # M13 ------------------------------------------------------------------
+    def test_particle_reducer_uses_xprt_and_keeps_particleamount_in_step(self):
+        L = lib.Library(self.game)
+        pr = next(m for m in L.read() if m.name == "Feature/EngineFix/ParticleAmount")
+        self.assertTrue(pr.enabled)  # XPRT 0 but the legacy ParticleAmount 50 still reduces
+        self.assertFalse(L.toggle(pr))
+        ep = smod.read_ini(self.ef_ini)["extraperf"]
+        self.assertEqual((ep["xprt"], ep["particleamount"]), ("0", "100"))
+        pr = next(m for m in L.read() if m.name == "Feature/EngineFix/ParticleAmount")
+        self.assertTrue(L.toggle(pr))
+        ep = smod.read_ini(self.ef_ini)["extraperf"]
+        self.assertEqual((ep["xprt"], ep["particleamount"]), ("2", "50"))
+        shipped = REPO / "mod" / "Nioh3EngineFix" / "manifest.ini"
+        if shipped.is_file():
+            block = shipped.read_text(encoding="utf-8").split("Id=ParticleAmount", 1)[1][:400]
+            self.assertIn("Key=XPRT", block)
+            self.assertIn("OnValue=2", block)
+            self.assertIn("OffValue=0", block)
+
+    # M14 ------------------------------------------------------------------
+    def test_toggle_acts_on_the_file_not_the_cached_list(self):
+        L = lib.Library(self.game)
+        hud = next(m for m in L.read() if m.name == "Feature/EngineFix/HideGameHud")
+        self.assertFalse(hud.enabled)
+        smod.write_ini_atomic(self.game, self.ef_ini, [("Menu", "HideGameHud", "1")])  # the game turns it on
+        self.assertTrue(L.toggle(hud))
+        self.assertEqual(smod.read_ini(self.ef_ini)["menu"]["hidegamehud"], "1")
+        tr = next(m for m in L.read() if m.is_module and m.module_key == "Training")
+        self.assertTrue(tr.enabled)
+        write(os.path.join(self.game, "Nioh3Engine.ini"), b"[Mods]\nTraining=0\n")  # off in game
+        self.assertFalse(L.toggle(tr))
+        self.assertFalse(next(m for m in L.read() if m.is_module and m.module_key == "Training").enabled)
+
+    # M18 ------------------------------------------------------------------
+    def test_old_training_sync_zeros_fixed_once(self):
+        """2.0.28: a [Mods] EnemyAI / BossInsert = 0 the old Training sync wrote (Training = 0) goes back on once; then it is stamped
+        and a later Training = 0 + EnemyAI = 0 is the player's. Same rule as the loader (n3_sync_migrate.h) and Windows Forge."""
+        for h in ("EnemyAI", "BossInsert"):
+            os.makedirs(os.path.join(self.game, "Mods", h), exist_ok=True)
+            write(os.path.join(self.game, "Mods", h, f"Nioh3{h}.dll"), b"MOD")
+        ini = os.path.join(self.game, "Nioh3Engine.ini")
+        write(ini, b"[Mods]\nTraining=0\nEnemyAI=0\nBossInsert=0\nStyleMeter=0\n")
+        lib.Library(self.game).read()
+        cfg = smod.read_ini(ini)
+        self.assertEqual((cfg["mods"]["training"], cfg["mods"]["enemyai"], cfg["mods"]["bossinsert"], cfg["mods"]["stylemeter"]), ("0", "1", "1", "0"))
+        self.assertEqual(cfg["migrations"]["trainingaddonsync"], "1")
+        L = lib.Library(self.game)
+        ea = next(m for m in L.read() if m.is_module and m.module_key == "EnemyAI")
+        self.assertFalse(L.toggle(ea))  # the player's own choice now
+        lib.Library(self.game).read()
+        self.assertEqual(smod.read_ini(ini)["mods"]["enemyai"], "0")
+        # Training on: an add-on 0 is the player's; only the stamp is written
+        write(ini, b"[Mods]\nTraining=1\nEnemyAI=0\n")
+        lib.Library(self.game).read()
+        cfg = smod.read_ini(ini)
+        self.assertEqual((cfg["mods"]["enemyai"], cfg["migrations"]["trainingaddonsync"]), ("0", "1"))
+        self.assertEqual(lib.migrate_training_addon_sync_text("[Mods]\nTraining=0\nEnemyAI=0\n[Migrations]\nTrainingAddOnSync=1\n", "\n"), (None, []))
+
+    def test_boss_rematch_split_once(self):
+        """2.0.28: Soul Cores / Boss Rush were part of Boss Rematch; BossRematch=0 sets them off once where their key is missing."""
+        ini = os.path.join(self.game, "Nioh3Engine.ini")
+        write(ini, b"[Mods]\nBossRematch=0\nSoulCores=1\n")
+        lib.Library(self.game).read()
+        cfg = smod.read_ini(ini)
+        self.assertEqual((cfg["mods"]["soulcores"], cfg["mods"]["bossrush"]), ("1", "0"))
+        self.assertEqual(cfg["migrations"]["bossrematchsplit"], "1")
+        write(ini, cfg_text := open(ini, "rb").read().replace(b"BossRush=0", b"BossRush=1"))
+        lib.Library(self.game).read()
+        self.assertEqual(smod.read_ini(ini)["mods"]["bossrush"], "1")  # stamped: the player's later choice stays
+        out, off = lib.migrate_boss_rematch_split_text("[Mods]\nBossRematch=1\n", "\n")
+        self.assertEqual(off, [])
+        self.assertIn("BossRematchSplit=1", out)
+
+    def test_training_syncs_no_other_mod(self):
+        helpers = ()  # 2.0.28 (rule 13): nothing follows Training any more
+        own = ("ArtsProficiency", "BossInsert", "EnemyAI")  # 2.0.28: their own cards, never synced with Training
+        for h in helpers + own + ("DarkRealm", "PlayerLog"):  # DarkRealm: a retired leftover; PlayerLog: a 2.0.27 folder (now a tool)
+            os.makedirs(os.path.join(self.game, "Mods", h), exist_ok=True)
+            write(os.path.join(self.game, "Mods", h, f"Nioh3{h}.dll"), b"HELPER")
+        tool = os.path.join(self.game, "Mods", "Tools", "TokoyamiWatch")  # 2.0.28: a hidden tool
+        os.makedirs(tool, exist_ok=True)
+        write(os.path.join(tool, "Nioh3TokoyamiWatch.dll"), b"TOOL")
+        write(os.path.join(tool, "manifest.ini"), b"[Mod]\nName=TokoyamiWatch\nTool=1\nInternal=1\nDll=Nioh3TokoyamiWatch.dll\n")
+        plt = os.path.join(self.game, "Mods", "Tools", "PlayerLog")  # 2.0.28 (user): always-on logging, a hidden tool
+        os.makedirs(plt, exist_ok=True)
+        write(os.path.join(plt, "Nioh3PlayerLog.dll"), b"TOOL")
+        write(os.path.join(plt, "manifest.ini"), b"[Mod]\nName=PlayerLog\nTool=1\nInternal=1\nDll=Nioh3PlayerLog.dll\n")
+        write(os.path.join(self.game, "Nioh3Engine.ini"), b"[Mods]\nTraining=1\nArtsProficiency=1\nBossInsert=1\nEnemyAI=1\n")
+        L = lib.Library(self.game)
+        mods_read = L.read()
+        self.assertFalse(any(m.module_key in ("TokoyamiWatch", "PlayerLog", "Tools", "DarkRealm") for m in mods_read if m.is_module))
+        for o in own:
+            self.assertEqual(sum(1 for m in mods_read if m.is_module and m.module_key == o), 1, o)
+        tr = next(m for m in mods_read if m.is_module and m.module_key == "Training")
+        self.assertFalse(L.toggle(tr))  # Training off
+        mods = smod.read_ini(os.path.join(self.game, "Nioh3Engine.ini"))["mods"]
+        for o in own:
+            self.assertEqual(mods[o.lower()], "1", o)  # Training off leaves them running
+        self.assertNotIn("tokoyamiwatch", mods)
+        self.assertNotIn("playerlog", mods)
+        ap = next(m for m in L.read() if m.is_module and m.module_key == "ArtsProficiency")
+        self.assertFalse(L.toggle(ap))  # its card toggles only itself
+        mods = smod.read_ini(os.path.join(self.game, "Nioh3Engine.ini"))["mods"]
+        self.assertEqual((mods["artsproficiency"], mods["training"]), ("0", "0"))
+        self.assertNotIn("playerlog", mods)  # the tool never gets a [Mods] key
+        self.assertEqual((mods["bossinsert"], mods["enemyai"]), ("1", "1"))  # Training off left them on
+        ea = next(m for m in L.read() if m.is_module and m.module_key == "EnemyAI")
+        self.assertFalse(L.toggle(ea))  # its card toggles only itself
+        mods = smod.read_ini(os.path.join(self.game, "Nioh3Engine.ini"))["mods"]
+        self.assertEqual((mods["enemyai"], mods["bossinsert"], mods["training"]), ("0", "1", "0"))
+        tr = next(m for m in L.read() if m.is_module and m.module_key == "Training")
+        self.assertTrue(L.toggle(tr))  # Training back on: Enemy AI stays as it was
+        mods = smod.read_ini(os.path.join(self.game, "Nioh3Engine.ini"))["mods"]
+        self.assertEqual((mods["enemyai"], mods["bossinsert"], mods["training"]), ("0", "1", "1"))
+        self.assertNotIn("darkrealm", mods)
+
+    # M14 game -> Forge -------------------------------------------------------
+    def test_tk_rereads_when_an_ini_changed_while_away(self):
+        try:
+            import tkinter as tk
+            import shrine_tk as ui
+            root = tk.Tk()
+        except Exception as e:
+            self.skipTest("tkinter/display unavailable: " + str(e))
+        root.withdraw()
+        try:
+            app = ui.ShrineApp(root, settings=os.path.join(self.tmp, "s.txt"),
+                               initial_root=self.game, discover=False, launcher=lambda: None)
+            app._on_focus_out()
+            self.assertFalse(app.refresh_if_changed_while_away())
+            eng = os.path.join(self.game, "Nioh3Engine.ini")
+            write(eng, b"[Mods]\nTraining=0\n")
+            st = os.stat(eng)
+            os.utime(eng, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))
+            self.assertTrue(app.refresh_if_changed_while_away())
+        finally:
+            root.destroy()
+
+    def test_web_ui_rereads_on_focus(self):
+        import shrine_web
+        src = Path(shrine_web.__file__).read_text(encoding="utf-8")
+        self.assertIn("window.addEventListener('focus'", src)
+
+
 class Rules(Base):
     def test_desktop_drop_uses_the_adjacent_launcher(self):
         folder = Path(self.tmp) / "Shrine with spaces"
@@ -497,13 +777,16 @@ class Layout2(Base):
 
     def test_discover_mods_performance_ui_and_manifests(self):
         l2 = self._setup_layout2()
-        for ih in ("DarkRealm", "BossInsert", "EnemyAI", "TokoyamiWatch"):
+        for ih in ("DarkRealm", "BossInsert", "EnemyAI", "TokoyamiWatch", "PlayerLog"):
             os.makedirs(os.path.join(l2, "Mods", ih), exist_ok=True)
             write(os.path.join(l2, "Mods", ih, f"Nioh3{ih}.dll"), b"HELPER")
         mods = {m.name: m for m in lib.Library(l2).read()}
         self.assertNotIn("Nioh3Engine.asi", mods)
-        for ih in ("DarkRealm", "BossInsert", "EnemyAI", "TokoyamiWatch"):
+        for ih in ("DarkRealm", "TokoyamiWatch", "PlayerLog"):
             self.assertNotIn(f"Mods/{ih}", mods)
+        for own in ("BossInsert", "EnemyAI"):  # 2.0.28: their own cards (Combat & Gameplay)
+            self.assertIn(f"Mods/{own}", mods)
+            self.assertEqual(mods[f"Mods/{own}"].sub_pack_id, "subpack:combat")
         self.assertIn("Mods/StyleMeter", mods)
         self.assertEqual(mods["Mods/StyleMeter"].pack_id, "pack:side-mods")
         self.assertEqual(mods["Performance/EngineFix"].pack_id, "pack:engine-fix")
@@ -2576,6 +2859,7 @@ class ForgeReportTests(Base):
     def tearDown(self):
         self.rep.USER_OVERRIDE = self.rep.PC_OVERRIDE = self.rep.HOME_OVERRIDE = None
         self.rep.HTTP = self.rep._http
+        self.rep.SLEEP = __import__("time").sleep
         lib._activity_clock = __import__("time").monotonic
         super().tearDown()
 
@@ -2706,6 +2990,75 @@ class ForgeReportTests(Base):
         self.assertTrue(b["preview"].startswith("Included: system + game build, 3 mods (versions), last launch"))
         self.assertLessEqual(len(b["zip"]), self.rep.MAX_ZIP)
 
+    def test_bundle_whole_mod_logs_logs_tsv_and_index(self):
+        """Every mod log (root, Mods/<mod>/, Performance/<mod>/, .old.log) ships whole; SUMMARY.md + REPORT_INDEX.json come first."""
+        self._bundle_fixture()
+        big = "".join("[12:00:%02d.000] [jumpscare][info][rush] tick %d\n" % (i % 60, i) for i in range(20000))
+        os.makedirs(self.g("Mods/Jumpscare"), exist_ok=True)
+        write(self.g("Mods/Jumpscare/Nioh3Jumpscare.log"), (big + "[12:01:00.000] [jumpscare][warn][rush] spawn failed\n").encode())
+        write(self.g("Mods/Jumpscare/Nioh3Jumpscare.old.log"), b"[11:00:00.000] old session\n")
+        os.makedirs(self.g("Performance/Streaming"), exist_ok=True)
+        write(self.g("Performance/Streaming/Nioh3Streaming.log"), b"[12:00:00.000] FileLinger: open failed for slot 3\n")
+        b = self.rep.build_bundle(self.game, self.settings, "report text", 3, "assets pop in")
+        z = zipfile.ZipFile(__import__("io").BytesIO(b["zip"]))
+        names = z.namelist()
+        self.assertEqual(names[:2], ["SUMMARY.md", "REPORT_INDEX.json"])
+        js = z.read("logs/Mods/Jumpscare/Nioh3Jumpscare.log").decode()
+        self.assertEqual(len(js.encode()), os.path.getsize(self.g("Mods/Jumpscare/Nioh3Jumpscare.log")))  # whole, not a tail
+        self.assertIn("logs/Mods/Jumpscare/Nioh3Jumpscare.old.log", names)
+        self.assertIn("logs/Performance/Streaming/Nioh3Streaming.log", names)
+        rows = {l.split("\t")[0]: l.split("\t") for l in z.read("logs.tsv").decode().splitlines()[1:]}
+        r = rows["logs/Mods/Jumpscare/Nioh3Jumpscare.log"]
+        self.assertEqual((r[1], r[3], r[4]), (str(len(js.encode())), str(len(js.encode())), "0"))
+        self.assertRegex(r[2], r"^\d{4}-\d\d-\d\dT")
+        idx = json.loads(z.read("REPORT_INDEX.json"))
+        self.assertFalse(idx["trimmed"]["any"])
+        self.assertEqual(idx["player_text"], "assets pop in")
+        rush = next(x for x in idx["area_table"] if x["area"] == "rush")
+        self.assertEqual(rush["warnings"], 1)
+        self.assertIn("logs/Mods/Jumpscare/Nioh3Jumpscare.log:20001", idx["areas"]["rush"]["refs"])
+        self.assertEqual(idx["areas"]["stream"]["refs"], ["logs/Performance/Streaming/Nioh3Streaming.log:1"])
+        self.assertIn("## Counts by area", z.read("SUMMARY.md").decode())
+        self.assertIn("(whole)", b["preview"])
+
+    def test_bundle_cuts_only_over_the_limit_and_says_so(self):
+        self._bundle_fixture()
+        import random
+        rnd = random.Random(7)
+        noise = "".join("[12:00:00.000] x %016x\n" % rnd.getrandbits(64) for _ in range(150000))  # ~4 MB, barely compresses
+        os.makedirs(self.g("Mods/Weather"), exist_ok=True)
+        write(self.g("Mods/Weather/Nioh3Weather.log"), noise.encode())
+        old = self.rep.MAX_ZIP
+        self.rep.MAX_ZIP = 1024 * 1024
+        try:
+            b = self.rep.build_bundle(self.game, self.settings, "report text", 1)
+        finally:
+            self.rep.MAX_ZIP = old
+        z = zipfile.ZipFile(__import__("io").BytesIO(b["zip"]))
+        self.assertTrue(b.get("cut"))
+        self.assertIn("cut to fit 10 MB", b["preview"])
+        rows = {l.split("\t")[0]: l.split("\t") for l in z.read("logs.tsv").decode().splitlines()[1:]}
+        self.assertGreater(int(rows["logs/Mods/Weather/Nioh3Weather.log"][4]), 0)
+        idx = json.loads(z.read("REPORT_INDEX.json"))
+        self.assertTrue(idx["trimmed"]["any"])
+        self.assertIn("logs/Mods/Weather/Nioh3Weather.log", idx["trimmed"]["files"])
+        self.assertIn("TRIMMED", z.read("SUMMARY.md").decode())
+        self.assertLessEqual(len(b["zip"]), 1024 * 1024)
+
+    def test_posted_text_starts_with_the_summary_and_index_is_private(self):
+        r = self.rep
+        r.USER_OVERRIDE, r.PC_OVERRIDE = "alice", "alicepc"
+        self._bundle_fixture()
+        write(self.g("Nioh3EngineFix.log"), b"[10:00:00.000] CRASHREPORT: wrote C:\\Users\\alice\\x.txt from alicepc\n")
+        b = r.build_bundle(self.game, self.settings, "report text", 1)
+        z = zipfile.ZipFile(__import__("io").BytesIO(b["zip"]))
+        blob = z.read("REPORT_INDEX.json").decode() + z.read("SUMMARY.md").decode()
+        self.assertNotIn("alice", blob.lower())
+        posted = r.with_summary("report text", b["summary"])
+        self.assertTrue(posted.startswith(r.SUMMARY_HEAD + "\n# Report summary"))
+        self.assertTrue(posted.endswith("report text"))
+        self.assertEqual(r.with_summary("x", ""), "x")
+
     def test_send_uploads_bundle_in_parts_and_keeps_local_copy_on_old_site(self):
         self._bundle_fixture()
         write(self.g("Performance/EngineFix/Nioh3EngineFix.ini"), b"[Report]\nShareData=1\nReportUrl=http://127.0.0.1:9/api/report\n")
@@ -2754,6 +3107,80 @@ class ForgeReportTests(Base):
         self.assertEqual(len(got), 1)
         no = self.rep.send(self.game, self.lib, "Something else", "x", "", False)
         self.assertTrue(no["status"].startswith("Not sent: tick"))
+
+    def test_network_failure_reasons(self):
+        import socket
+        import ssl
+        import http.client
+        import urllib.error
+        d = self.rep.describe_failure
+        cases = [
+            (urllib.error.URLError(socket.gaierror(-2, "Name or service not known")), "dns", "DNS lookup failed (no internet, or DNS blocked)", False),
+            (urllib.error.URLError(ConnectionRefusedError(__import__("errno").ECONNREFUSED, "Connection refused")), "refused", "connection refused (a firewall or proxy blocked it?)", False),
+            (urllib.error.URLError(socket.timeout("timed out")), "timeout", "timed out (slow or unstable connection?)", True),
+            (TimeoutError("The read operation timed out"), "timeout", "timed out (slow or unstable connection?)", True),
+            (urllib.error.URLError(ssl.SSLCertVerificationError(1, "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed")), "cert",
+             "the site's certificate was not trusted (proxy HTTPS scanning, missing CA certificates, or a wrong clock?)", False),
+            (urllib.error.URLError(ssl.SSLError(1, "[SSL: INVALID_SESSION_ID] invalid session id")), "tls", "secure connection failed (proxy HTTPS scanning?)", False),
+            (ConnectionResetError(104, "Connection reset by peer"), "reset", "connection was reset (network, firewall or proxy?)", True),
+            (http.client.RemoteDisconnected("Remote end closed connection without response"), "dropped", "connection dropped (network, firewall or proxy?)", True),
+            (urllib.error.URLError(OSError("Tunnel connection failed: 403 Forbidden")), "proxy",
+             "the proxy server refused the connection (check proxy settings / HTTPS_PROXY)", False),
+            (http.client.BadStatusLine("garbage"), "badreply", "the reply was not a valid web reply (a proxy in the way?)", False),
+            (urllib.error.URLError(OSError(__import__("errno").ENETUNREACH, "Network is unreachable")), "noroute", "no route to the site (no internet?)", False),
+            (AttributeError("'NoneType' object has no attribute 'x'"), "bug", "unexpected error (AttributeError: 'NoneType' object has no attribute 'x')", False),
+        ]
+        for exc, kind, reason, transient in cases:
+            k, r, t, det = d(exc)
+            self.assertEqual((k, r, t), (kind, reason, transient), det)
+            self.assertTrue(det)
+        self.assertRegex(d(cases[1][0])[3], r"ConnectionRefusedError\((WSA)?ECONNREFUSED\): ")
+
+    def test_send_says_why_and_retries_once(self):
+        # a real refused connection on a closed local port
+        os.makedirs(self.g("Performance/EngineFix"), exist_ok=True)
+        import socket
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+        s.close()
+        write(self.g("Performance/EngineFix/Nioh3EngineFix.ini"), ("[Report]\nShareData=1\nReportUrl=http://127.0.0.1:%d/api/report\n" % port).encode())
+        off = self.rep.send(self.game, self.lib, "Something else", "offline", "", True, "Report a problem window (x)", None, self.settings)
+        self.assertTrue(off["status"].startswith("Not sent: couldn't reach the report site: connection refused (a firewall or proxy blocked it?). Saved a copy: "), off["status"])
+        self.assertIn("ConnectionRefusedError", off["net_detail"])
+        self.assertIn(" net=", self.act())
+        # dropped once -> waits, retries, sends
+        slept, calls = [], []
+        self.rep.SLEEP = slept.append
+        drop = (-1, "", ("dropped", "connection dropped (network, firewall or proxy?)", True, "RemoteDisconnected: x"))
+
+        def flaky(req, timeout=60, context=None):
+            calls.append(req.full_url)
+            return drop if len(calls) == 1 else (202, '{"ok":true,"ref":"#904"}')
+        self.rep.HTTP = flaky
+        ok = self.rep.send(self.game, self.lib, "Something else", "retry", "", True, "Report a problem window (x)", None, self.settings)
+        self.assertTrue(ok["ok"], ok)
+        self.assertEqual(slept, [2.0])
+        self.assertEqual(len(calls), 2)
+        # dropped twice -> gives up after one retry
+        calls.clear()
+        slept.clear()
+        self.rep.HTTP = lambda req, timeout=60, context=None: (calls.append(1), drop)[1]
+        bad = self.rep.send(self.game, self.lib, "Something else", "retry", "", True, "Report a problem window (x)", None, self.settings)
+        self.assertTrue(bad["status"].startswith("Not sent: couldn't reach the report site: connection dropped (network, firewall or proxy?). "), bad["status"])
+        self.assertEqual(len(calls), 2)
+        self.assertIn("; retried after dropped", bad["net_detail"])
+        # TLS failure -> retried at once with TLS 1.2 only; refused -> no retry
+        ctxs = []
+        tlsfail = (-1, "", ("tls", "secure connection failed (proxy HTTPS scanning?)", False, "SSLError: x"))
+        self.rep.HTTP = lambda req, timeout=60, context=None: (ctxs.append(context), tlsfail)[1]
+        slept.clear()
+        t = self.rep.send(self.game, self.lib, "Something else", "tls", "", True, "Report a problem window (x)", None, self.settings)
+        self.assertEqual(len(ctxs), 2)
+        self.assertIsNone(ctxs[0])
+        self.assertEqual(ctxs[1].maximum_version, __import__("ssl").TLSVersion.TLSv1_2)
+        self.assertEqual(slept, [])
+        self.assertIn("secure connection failed", t["status"])
 
     def test_tk_report_window_launch_line_and_logging(self):
         try:
@@ -2820,6 +3247,116 @@ class ForgeReportTests(Base):
 
 
 
+class ModCombosTests(Base):
+    """Mod combos: Combo=Partner|text in manifest.ini (or lib.BUILTIN_COMBOS), shown on both mods' rows: lit when the other mod
+    is installed and on, dim "(turn on X)" when off, hidden when not installed. Same rule as n3combo_calc.h and ModDeps.cs."""
+
+    def setUp(self):
+        super().setUp()
+        write(self.g("Nioh3Engine.asi"), b"ENGINE-HOST")
+
+        def mod(grp, key, dll=None, manifest=None):
+            os.makedirs(self.g(f"{grp}/{key}"), exist_ok=True)
+            write(self.g(f"{grp}/{key}/{dll or 'Nioh3' + key + '.dll'}"), b"DLL-" + key.encode())
+            if manifest:
+                write(self.g(f"{grp}/{key}/manifest.ini"), manifest.encode())
+        self.mod = mod
+        mod("Performance", "EngineFix")
+        mod("Mods", "Training")
+        mod("Mods", "BossRematch", manifest="[Mod]\r\nName=BossRematch\r\nDisplayName=Boss Rematch\r\nDll=Nioh3BossRematch.dll\r\n"
+                                            "Combo=Training|Training trips from Boss Matches; Return gate opens Training\r\n")
+        mod("Mods", "StyleMeter", manifest="[Mod]\r\nName=StyleMeter\r\nDisplayName=Style Meter\r\nDll=Nioh3StyleMeter.dll\r\n"
+                                           "Combo=BossRematch|rank card after each boss fight\r\n"
+                                           "Combo=BossRush|final style score and rank on the Boss Rush clear card\r\nCombo=Bad name|dropped\r\n")
+        mod("Mods", "BossRush", manifest="[Mod]\r\nName=BossRush\r\nDisplayName=Boss Rush\r\nDll=Nioh3BossRush.dll\r\n")
+        mod("Mods", "CamKi", dll="Nioh3CamKiProbe.dll", manifest="[Mod]\r\nName=CamKi\r\nDisplayName=Camera Customization\r\n"
+                                                              "Dll=Nioh3CamKiProbe.dll\r\nCombo=SoulCores|camera follows big soul core forms\r\n")
+        mod("Mods", "SoulCores")
+        mod("Mods", "Lonely", dll="Lonely.dll", manifest="[Mod]\r\nName=Lonely\r\nDll=Lonely.dll\r\nCombo=NotInstalled|never shown\r\n")
+        write(self.g("Nioh3Engine.ini"), b"[Mods]\r\nTraining=0\r\n")
+
+    def lines(self, key):
+        mods = self.lib.read()
+        return lib.combo_lines(next(x for x in mods if x.module_key == key), mods)
+
+    def test_rule_and_text(self):
+        self.assertEqual(lib.combo_state(False, True), lib.COMBO_HIDDEN)
+        self.assertEqual(lib.combo_state(True, False), lib.COMBO_DIM)
+        self.assertEqual(lib.combo_state(True, True), lib.COMBO_LIT)
+        self.assertEqual(lib.combo_text("Boss Rematch", "x", lib.COMBO_LIT), "With Boss Rematch: x")
+        self.assertEqual(lib.combo_text("Boss Rematch", "x", lib.COMBO_DIM), "With Boss Rematch: x (turn on Boss Rematch)")
+        self.assertEqual(lib.combo_text("Boss Rematch", "x", lib.COMBO_HIDDEN), "")
+
+    def test_parse(self):
+        self.assertEqual(lib.parse_combo("StyleMeter", " BossRematch | style rank "), ("StyleMeter", "BossRematch", "style rank"))
+        for bad in ("B", "|x", "Bad name|x", "B|", "a|self", "B|x|y", "B|caf\u00e9", "B|" + "x" * 65):
+            self.assertIsNone(lib.parse_combo("A", bad), bad)
+        self.assertIsNotNone(lib.parse_combo("A", "B|" + "x" * 64))
+        self.assertEqual(lib.BUILTIN_COMBOS, [])  # 2.0.28: Boss Rematch ships a manifest.ini (Combo=Training there)
+        self.assertEqual(lib.combos_for("BossRematch", False, []), [])
+        self.assertEqual(lib.combos_for("BossRematch", True, []), [])  # a manifest is the truth
+        self.assertEqual(len(lib.combos_for("A", True, [("A", "B", str(i)) for i in range(6)])), 4)
+
+    def test_rows_lit_dim_hidden(self):
+        sm = self.lines("StyleMeter")
+        self.assertEqual([c["line"] for c in sm], ["With Boss Rematch: rank card after each boss fight",
+                                                   "With Boss Rush: final style score and rank on the Boss Rush clear card"])
+        self.assertTrue(all(c["lit"] for c in sm))
+        br = self.lines("BossRematch")
+        self.assertEqual(sorted(c["other"] for c in br), ["StyleMeter", "Training"])
+        self.assertEqual([c["line"] for c in self.lines("SoulCores")], ["With Camera Customization: camera follows big soul core forms"])
+        self.assertEqual([c["line"] for c in self.lines("CamKi")], ["With Soul Core Forms & Crouch Cancel: camera follows big soul core forms"])
+        self.assertEqual([c["line"] for c in self.lines("BossRush")],
+                         ["With Style Meter: final style score and rank on the Boss Rush clear card"])
+        self.assertEqual([c["other"] for c in self.lines("Training")], ["BossRematch"])
+        self.lib.toggle(next(x for x in self.lib.read() if x.module_key == "CamKi"))  # off: Soul Cores' camera line dims
+        cam = next(c for c in self.lines("SoulCores") if c["other"] == "CamKi")
+        self.assertEqual(cam["line"], "With Camera Customization: camera follows big soul core forms (turn on Camera Customization)")
+        self.assertEqual(self.lines("Lonely"), [])
+        # off: dim; not installed: hidden
+        self.lib.toggle(next(x for x in self.lib.read() if x.module_key == "BossRematch"))
+        self.assertEqual([c["state"] for c in self.lines("StyleMeter")], [lib.COMBO_DIM, lib.COMBO_LIT])  # Boss Rush still on
+        shutil.rmtree(self.g("Mods/BossRematch"))
+        self.assertEqual([c["other"] for c in self.lines("StyleMeter")], ["BossRush"])
+        shutil.rmtree(self.g("Mods/BossRush"))
+        self.assertEqual(self.lines("StyleMeter"), [])
+        self.assertEqual(len(self.lines("CamKi")), 1)  # its partner is Soul Cores, still installed
+        shutil.rmtree(self.g("Mods/SoulCores"))
+        self.assertEqual(self.lines("CamKi"), [])
+
+    def test_unknown_manifest_keys_are_ignored_and_logged(self):
+        # forward compatible: a key / block from a newer release is skipped and logged once; the mod and its combos stay
+        write(self.g("Mods/StyleMeter/manifest.ini"),
+              b"[Mod]\r\nName=StyleMeter\r\nDisplayName=Style Meter\r\nDll=Nioh3StyleMeter.dll\r\nFutureKey=1\r\n"
+              b"Combo=BossRematch|rank card after each boss fight\r\n[Row]\r\nType=toggle\r\nLabel=L\r\nSection=S\r\nKey=K\r\n"
+              b"Default=1\r\nGlow=2\r\n[Future]\r\nX=1\r\n")
+        info = lib.Library._read_manifest_info(self.g("Mods/StyleMeter"))
+        self.assertEqual(info["ignored"], ["line 5: unknown [Mod] key FutureKey", "line 13: unknown [Row] key Glow", "line 14: unknown block [Future]"])
+        sm = next(x for x in self.lib.read() if x.module_key == "StyleMeter")
+        self.assertEqual(sm.display_name, "Style Meter")
+        self.assertEqual(len(sm.combos), 1)
+        self.lib.read()
+        with open(self.g(lib.ACTIVITY_LOG), encoding="utf-8") as f:
+            log = f.read()
+        self.assertEqual(log.count("MANIFEST_KEY_IGNORED"), 3)  # once per line, not on every read
+        self.assertIn("Mods/StyleMeter/manifest.ini: line 5: unknown [Mod] key FutureKey (not known to this Mod Forge version)", log)
+
+    def test_shipped_manifests(self):
+        # the real manifests: Style Meter names Boss Rematch + Boss Rush + Soul Cores, Camera Customization names Soul Cores
+        here = os.path.dirname(os.path.abspath(__file__))
+        root = os.path.abspath(os.path.join(here, "..", "..", ".."))
+        found = {}
+        for folder in ("stylemeter", "Nioh3CamKiProbe", "dpsmeter", "jumpscare"):
+            info = lib.Library._read_manifest_info(os.path.join(root, "mod", folder))
+            self.assertTrue(info["exists"], folder)
+            found[info["name"]] = [lib.parse_combo(info["name"], v) for v in info["combos"]]
+        self.assertEqual([c[1] for c in found["StyleMeter"]], ["BossRematch", "BossRush", "SoulCores"])
+        self.assertEqual([c[1] for c in found["CamKi"]], ["SoulCores"])
+        self.assertEqual(found["DpsMeter"], [])
+        self.assertEqual(found["Jumpscare"], [])
+        self.assertTrue(all(c is not None for v in found.values() for c in v))
+
+
 class ModRequiresTests(Base):
     """Report #304: Requires= in manifest.ini (or lib.BUILTIN_REQUIRES) is enforced on every switch."""
 
@@ -2848,7 +3385,8 @@ class ModRequiresTests(Base):
     def test_requires_read_from_manifest_and_builtin_list(self):
         self.assertEqual(self.m("StyleMeter").requires, ["Training"])
         self.assertEqual(self.m("Training").requires, [])
-        self.assertEqual(lib.requires_for("EnemyAI", False, []), ["Training"])
+        self.assertEqual(lib.requires_for("EnemyAI", False, []), [])  # 2.0.28: works with Training off
+        self.assertEqual(lib.requires_for("BossInsert", False, []), [])
         self.assertEqual(lib.requires_for("EnemyAI", True, []), [])
         self.assertEqual(lib.parse_requires(" Training ,BossRematch, training,bad name"), ["Training", "BossRematch"])
 
@@ -2870,6 +3408,20 @@ class ModRequiresTests(Base):
         self.assertFalse(self.m("StyleMeter").enabled)  # outside the pack, needs Training
         self.lib.toggle_pack([x for x in self.lib.read() if x.sub_pack_id == "subpack:hud"], True)
         self.assertTrue(self.m("StyleMeter").enabled and self.m("DpsMeter").enabled and self.m("Training").enabled)
+
+    def test_pack_on_skips_jumpscare(self):
+        # B11: Jumpscare is opt-in only: a pack switch turned on skips it, turned off still turns it off
+        os.makedirs(self.g("Mods/Jumpscare"), exist_ok=True)
+        write(self.g("Mods/Jumpscare/Nioh3Jumpscare.dll"), b"DLL-Jumpscare")
+        write(self.g("Mods/Jumpscare/manifest.ini"), b"[Mod]\r\nName=Jumpscare\r\nDll=Nioh3Jumpscare.dll\r\n"
+                                                      b"Pack=Engine Fix Side Mods\r\nSubPack=Combat & Gameplay\r\n")
+        write(self.g("Nioh3Engine.ini"), b"[Mods]\r\nGhostly=0\r\nJumpscare=0\r\nTraining=0\r\n")
+        self.lib.toggle_pack([x for x in self.lib.read() if x.sub_pack_id == "subpack:combat"], True)
+        self.assertTrue(self.m("Training").enabled)
+        self.assertFalse(self.m("Jumpscare").enabled)
+        write(self.g("Nioh3Engine.ini"), b"[Mods]\r\nGhostly=0\r\nJumpscare=1\r\n")
+        self.lib.toggle_pack([x for x in self.lib.read() if x.sub_pack_id == "subpack:combat"], False)
+        self.assertFalse(self.m("Jumpscare").enabled)
 
     def test_set_enabled_and_fix_unmet(self):
         snap = self.lib.read()

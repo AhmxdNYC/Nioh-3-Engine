@@ -64,7 +64,8 @@ namespace Shrine {
             "Nioh3ExtraWeapons",
             "Nioh3ArtsProficiency",
             "Nioh3PlayerLog",
-            "Nioh3Jumpscare"
+            "Nioh3Jumpscare",
+            "Nioh3BossRush"
         };
 
         // Verified patch-proof AOB mods audited clean on DLC2 (zero hardcoded RVA/struct offsets).

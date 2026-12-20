@@ -53,7 +53,7 @@ static int native_live;
 static int SlotAlive(int s) { return native_live && s == 0; }
 static int NativeSlotsActive(void) { return native_live; }
 #include "../../training/moves/auto_moves_cmp.h"
-#include "../../move_catalog.h"
+#include "../../common/move_catalog.h"
 #include "../../training/moves/move_toggle.h"
 static inline int MvRepStanding(uint32_t chr) { (void)chr; return standing; }
 

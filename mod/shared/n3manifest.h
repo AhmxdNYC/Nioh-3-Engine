@@ -13,6 +13,13 @@
 //   Requires=Training          optional, comma list of other mods' Names this mod needs loaded (it does nothing without them).
 //                              The one place a dependency is declared (report #304): the loader warns, Mod Forge and the
 //                              in-game Mods page turn the required mod on with it. Mods without a manifest: n3requires.h.
+//   Tool=1                     optional: this is a hidden tool (Mods\Tools\<Folder>\manifest.ini), loaded first and always
+//   Uses=Combat,Summon         optional, comma list of tools this mod uses when present (it falls back without them)
+//   Combo=BossRush|final style score and rank on the Boss Rush clear card
+//                              optional, repeatable (max 4): a bonus this mod gives when another mod is on too. Not a need
+//                              (that is Requires=): both mods work alone. Partner Name, '|', a short line (max 64 characters).
+//                              Mod Forge and the in-game Mods page show it lit / dim / hidden (n3combo_calc.h). A bad Combo=
+//                              line is dropped, never a reason to skip the mod. Mods without a manifest: n3combo_calc.h Builtin().
 //   [Row]
 //   Type=toggle|slider|list|key
 //   Label=Show meter           required, max 48 characters
@@ -22,7 +29,19 @@
 //   Min=0 / Max=100 / Step=5   slider only (Step default 1)
 //   Items=Off,Small,Large      list only: 2..16 names, the stored value is the index
 //   Help=One line of help      optional
+//   [Hotkey]                   2.0.28 (audit #8): a shortcut the mod reads from its ini, listed on EngineFix's Hotkeys page (no tab row).
+//   Kind=key|pad|padmask       key: a key combo in Section/Key ("F7", "120", "Ctrl+F10"); padmask: an XInput button mask number;
+//                              pad: a fixed controller gesture, the Pad= text (Section/Key not needed)
+//   Label=Boss Rematch overlay required, max 48 characters
+//   Section=Menu / Key=Hotkey  the ini value (key / padmask)          Default=F7   the value when the key is absent
+//   Pad=Back + D-Up            pad only: the text shown
+//   When=Menu.Overlay,Menu.PadGesture  optional, up to 4 Section.Key: listed only while each ini value is not 0 (absent = 1)
+//   Shift=Practice.BossHotkeysShift  optional Section.Key: the combo needs Shift while that value is not 0 (absent = 1)
+//   Help=One line of help      optional
+// A bad [Hotkey] block is dropped (listed in ignored), never a reason to skip the mod.
 // A bad manifest is reported with a reason and skipped by the caller; nothing here throws on bad input.
+// Forward compatible: an unknown key, or a whole unknown [Block], is ignored and listed in Manifest::ignored (the loader and the
+// menu log it), never a reason to skip the mod, so a key a newer release adds can never hide an older menu's tab.
 #pragma once
 #include <cctype>
 #include <cstdlib>
@@ -48,13 +67,30 @@ struct Feature {
     bool live = false;
 };
 
+enum HotkeyKind { kHkKey = 0, kHkPad = 1, kHkPadMask = 2 };
+struct Hotkey {
+    HotkeyKind kind = kHkKey;
+    std::string label, section, key, def, pad, shiftSection, shiftKey, help;
+    std::vector<std::pair<std::string, std::string>> when;  // Section, Key
+};
+
+struct ComboDecl {
+    std::string partner;  // the other mod's Name
+    std::string text;     // what the two do together, e.g. "final style score and rank on the Boss Rush clear card"
+};
+
 struct Manifest {
     std::string name, display, desc, version, dll, tab, ini, pack, subpack;
     bool iniRoot = false;
     bool internal = false;  // Mod Forge internal helper flag (hidden from main Mods list)
+    bool tool = false;      // Tool=1: a hidden tool in Mods\Tools\<Folder>\ (tools/README-tools.md): always loaded, no [Mods] key
     std::vector<std::string> needs;  // Requires= names (report #304), validated, no duplicates
+    std::vector<std::string> uses;   // Uses= tool names (optional needs: the mod falls back when a tool is absent)
+    std::vector<ComboDecl> combos;   // Combo= lines: optional bonuses with another mod (valid ones only, max kMaxCombos)
+    std::vector<std::string> ignored;  // "line 12: [Mod] Color" - unknown keys / blocks skipped (max kMaxIgnored kept)
     std::vector<Row> rows;
     std::vector<Feature> features;  // Built-in toggleable features hosted inside this module
+    std::vector<Hotkey> hotkeys;    // [Hotkey] blocks (valid ones only, max kMaxHotkeys)
     std::string folder;  // set by the caller: the Mods/<Folder> it came from
 };
 
@@ -64,6 +100,10 @@ constexpr size_t kMaxText = 16384;  // bytes per manifest file read by callers
 constexpr size_t kMaxLabel = 48;
 constexpr size_t kMaxName = 32;
 constexpr size_t kMaxItems = 16;
+constexpr size_t kMaxCombos = 4;
+constexpr size_t kMaxIgnored = 16;
+constexpr size_t kMaxComboText = 64;
+constexpr size_t kMaxHotkeys = 32;
 
 inline std::string Trim(const std::string& s) {
     size_t a = 0, b = s.size();
@@ -109,6 +149,19 @@ inline std::vector<std::string> SplitItems(const std::string& s) {
         a = c + 1;
     }
     return v;
+}
+
+// One Combo= value: "Partner|text". false = not a valid combo (the caller drops the line). Same rule in Mod Forge
+// (ModDeps.ParseCombo) and linux/shrine_lib.py (parse_combo).
+inline bool ParseCombo(const std::string& v, ComboDecl& c) {
+    const size_t bar = v.find('|');
+    if (bar == std::string::npos) return false;
+    c.partner = Trim(v.substr(0, bar));
+    c.text = Trim(v.substr(bar + 1));
+    if (!ValidName(c.partner) || c.text.empty() || c.text.size() > kMaxComboText) return false;
+    for (char ch : c.text)  // plain ASCII: the in-game menu font draws nothing else
+        if ((unsigned char)ch < ' ' || (unsigned char)ch > '~' || ch == '|') return false;
+    return true;
 }
 
 // Key rows: the keys a row can step through (Windows virtual-key codes). 0 = off.
@@ -249,7 +302,12 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
     m = Manifest{};
     if (text.size() > kMaxText) return detail::Fail(err, 0, "file larger than 16384 bytes");
     if (text.find('\0') != std::string::npos) return detail::Fail(err, 0, "binary file");
-    enum { kNone, kModSec, kRowSec, kFeatSec } sec = kNone;
+    enum { kNone, kModSec, kRowSec, kFeatSec, kHotSec, kOtherSec } sec = kNone;
+    struct HkDraft { std::string kind, label, section, key, def, pad, when, shift, help; int line = 0; };
+    std::vector<HkDraft> hkDrafts;
+    auto ignore = [&](int at, const std::string& what) {
+        if (m.ignored.size() < kMaxIgnored) m.ignored.push_back("line " + std::to_string(at) + ": " + what);
+    };
     bool sawMod = false;
     std::vector<detail::RowDraft> drafts;
     std::vector<detail::FeatureDraft> featDrafts;
@@ -280,10 +338,15 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
                 if (!sawMod) return detail::Fail(err, line, "[Feature] before [Mod]");
                 if (featDrafts.size() >= kMaxFeatures) return detail::Fail(err, line, "more than 48 features");
                 featDrafts.push_back({}); featDrafts.back().line = line; sec = kFeatSec;
-            } else return detail::Fail(err, line, "unknown block " + ln);
+            } else if (s == "[hotkey]") {
+                if (!sawMod) return detail::Fail(err, line, "[Hotkey] before [Mod]");
+                if (hkDrafts.size() >= kMaxHotkeys) { ignore(line, "more than 32 hotkeys"); sec = kOtherSec; }
+                else { hkDrafts.push_back({}); hkDrafts.back().line = line; sec = kHotSec; }
+            } else { ignore(line, "unknown block " + ln); sec = kOtherSec; }  // its keys are skipped too
             if (e == text.size()) break;
             continue;
         }
+        if (sec == kOtherSec) { if (e == text.size()) break; continue; }  // inside an unknown block: skipped whole
         const size_t eq = ln.find('=');
         if (eq == std::string::npos || sec == kNone) return detail::Fail(err, line, "expected key=value inside [Mod], [Row] or [Feature]");
         const std::string k = Lower(Trim(ln.substr(0, eq))), v = Trim(ln.substr(eq + 1));
@@ -299,6 +362,16 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
             else if (k == "internal") m.internal = (v == "1" || Lower(v) == "true");
             else if (k == "pack") m.pack = v.substr(0, 48);
             else if (k == "subpack") m.subpack = v.substr(0, 48);
+            else if (k == "tool") m.tool = (v == "1" || Lower(v) == "true");
+            else if (k == "uses") {
+                for (const auto& n : v.empty() ? std::vector<std::string>() : SplitItems(v)) {
+                    if (!ValidName(n)) return detail::Fail(err, line, "Uses must be a comma list of tool Names (letters/digits/_)");
+                    bool dup = false;
+                    for (const auto& h : m.uses) dup = dup || Lower(h) == Lower(n);
+                    if (!dup) m.uses.push_back(n);
+                }
+                if (m.uses.size() > 16) return detail::Fail(err, line, "Uses lists more than 16 tools");
+            }
             else if (k == "requires") {
                 for (const auto& n : v.empty() ? std::vector<std::string>() : SplitItems(v)) {
                     if (!ValidName(n)) return detail::Fail(err, line, "Requires must be a comma list of mod Names (letters/digits/_)");
@@ -308,7 +381,11 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
                 }
                 if (m.needs.size() > 8) return detail::Fail(err, line, "Requires lists more than 8 mods");
             }
-            else return detail::Fail(err, line, "unknown [Mod] key " + k);
+            else if (k == "combo") {
+                ComboDecl c;
+                if (m.combos.size() < kMaxCombos && ParseCombo(v, c)) m.combos.push_back(c);
+            }
+            else ignore(line, "unknown [Mod] key " + k);
         } else if (sec == kRowSec) {
             auto& d = drafts.back();
             if (k == "type") d.type = v;
@@ -321,7 +398,19 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
             else if (k == "step") d.step = v;
             else if (k == "items") d.items = v;
             else if (k == "help") d.help = v;
-            else return detail::Fail(err, line, "unknown [Row] key " + k);
+            else ignore(line, "unknown [Row] key " + k);
+        } else if (sec == kHotSec) {
+            auto& d = hkDrafts.back();
+            if (k == "kind") d.kind = Lower(v);
+            else if (k == "label") d.label = v;
+            else if (k == "section") d.section = v;
+            else if (k == "key") d.key = v;
+            else if (k == "default") d.def = v;
+            else if (k == "pad") d.pad = v;
+            else if (k == "when") d.when = v;
+            else if (k == "shift") d.shift = v;
+            else if (k == "help") d.help = v;
+            else ignore(line, "unknown [Hotkey] key " + k);
         } else {
             auto& d = featDrafts.back();
             if (k == "id") d.id = v;
@@ -337,7 +426,7 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
             else if (k == "live") d.live = v;
             else if (k == "ini") d.ini = v;
             else if (k == "iniin") d.iniIn = v;
-            else return detail::Fail(err, line, "unknown [Feature] key " + k);
+            else ignore(line, "unknown [Feature] key " + k);
         }
         if (e == text.size()) break;
     }
@@ -346,6 +435,8 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
     if (!ValidFile(m.dll, ".dll")) return detail::Fail(err, 0, "Dll must be a .dll file name in the mod's folder");
     for (const auto& n : m.needs)
         if (Lower(n) == Lower(m.name)) return detail::Fail(err, 0, "Requires names the mod itself");
+    for (size_t i = m.combos.size(); i-- > 0;)  // a combo with itself means nothing: drop it
+        if (Lower(m.combos[i].partner) == Lower(m.name)) m.combos.erase(m.combos.begin() + (std::ptrdiff_t)i);
     if (m.ini.empty()) m.ini = m.name + ".ini";
     if (!ValidFile(m.ini, ".ini")) return detail::Fail(err, 0, "Ini must be a .ini file name (no folders)");
     if (iniIn.empty() || iniIn == "mod") m.iniRoot = false;
@@ -363,6 +454,38 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
         if (!detail::BuildFeature(d, f, err)) return false;
         if (f.ini.empty()) { f.ini = m.ini; f.iniRoot = m.iniRoot; }
         m.features.push_back(f);
+    }
+    auto split = [](const std::string& sk, std::string& sec, std::string& key) {  // "Section.Key"; "" = none
+        sec.clear(); key.clear();
+        if (sk.empty()) return true;
+        const size_t dot = sk.find('.');
+        if (dot == std::string::npos || dot == 0 || dot + 1 >= sk.size() || sk.size() > 96) return false;
+        sec = sk.substr(0, dot); key = sk.substr(dot + 1);
+        return true;
+    };
+    for (const auto& d : hkDrafts) {
+        Hotkey h;
+        h.kind = d.kind == "pad" ? kHkPad : d.kind == "padmask" ? kHkPadMask : kHkKey;
+        h.label = d.label; h.section = d.section; h.key = d.key; h.def = d.def; h.pad = d.pad; h.help = d.help;
+        const bool okKind = d.kind.empty() || d.kind == "key" || d.kind == "pad" || d.kind == "padmask";
+        const bool okIni = h.kind == kHkPad ? !h.pad.empty() && h.pad.size() <= kMaxLabel
+                                            : !h.section.empty() && !h.key.empty() && h.section.size() <= 64 && h.key.size() <= 64;
+        if (!okKind || h.label.empty() || h.label.size() > kMaxLabel || !okIni || h.def.size() > 32 || h.help.size() > 200 ||
+            !split(d.shift, h.shiftSection, h.shiftKey) || ![&] {
+                if (d.when.empty()) return true;
+                const std::vector<std::string> parts = SplitItems(d.when);
+                if (parts.empty() || parts.size() > 4) return false;
+                for (const auto& w : parts) {
+                    std::string s, k;
+                    if (!split(w, s, k) || s.empty()) return false;
+                    h.when.push_back({s, k});
+                }
+                return true;
+            }()) {
+            ignore(d.line, "bad [Hotkey] block (Kind, Label, Section/Key or Pad, When / Shift = Section.Key)");
+            continue;
+        }
+        m.hotkeys.push_back(h);
     }
     return true;
 }

@@ -10,6 +10,6 @@ typedef struct N3BossMatch {
     int inMatch;
     int bossSlot;
     int phase;
-    unsigned formUseTick;
+    unsigned formUseTick;  // 0 since S25: the soul-form tick is Nioh3SoulCores_FormUseTick (Nioh3SoulCores.dll)
 } N3BossMatch;
 #endif

@@ -6,7 +6,7 @@
 #include <string.h>
 
 // ---- online / co-op: the game's own check 85930 = "mov rax,[pm]; test rax,rax; je; cmp dword [rax+34h],1; sete al; ret".
-// [pm]+0x34: 1 = online, 2 = Tokoyo co-op (mod/input/tour.cpp kPlayModePtr, training/extra_weapons_game.h). pm is decoded from that code.
+// [pm]+0x34: 1 = online, 2 = Tokoyo co-op (mod/input/tour.cpp kPlayModePtr, extraweapons/extra_weapons_game.h). pm is decoded from that code.
 static uint64_t g_n3_pm; static int g_n3_pm_state;  // 0 not resolved, 1 ok, -1 bytes differ
 // 1 = the check was found (resolves once), -1 = bytes differ on this build (callers treat the mode as unknown).
 static int N3OnlineCheck(void) {

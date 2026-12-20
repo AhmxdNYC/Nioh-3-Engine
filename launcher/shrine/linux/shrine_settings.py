@@ -25,6 +25,8 @@ CATALOG_CANDIDATES = (
     *((_HERE_PARENTS[3] / "mod" / "settings" / "catalog.json",) if len(_HERE_PARENTS) > 3 else ()),
 )
 
+# B8: Boss Rematch applies its live flags when it re-reads its ini: at every menu open, and once a second while the menu is open
+BOSS_REMATCH_LIVE_NOTE = "Applies live (when the Boss Rematch menu opens)"
 LIVE_LEGACY_IDS = {
     "kvrr", "kframewarp", "khitstop", "kw3", "kw3mode", "kr1", "kl1", "kf1", "kwk", "klat",
     "kfps", "kframetime", "kspeed", "kpos", "kscale", "koffx", "koffy",
@@ -49,7 +51,6 @@ BUILTIN_INI_FOLDERS = {
     "nioh3streaming": os.path.join("Performance", "Streaming"),
     "nioh3fpsshaders": os.path.join("Performance", "FpsShaders"),
     "nioh3soulcores": os.path.join("Mods", "SoulCores"),
-    "nioh3darkrealm": os.path.join("Mods", "DarkRealm"),
     "nioh3bossinsert": os.path.join("Mods", "BossInsert"),
     "nioh3enemyai": os.path.join("Mods", "EnemyAI"),
     "nioh3stylemeter": os.path.join("Mods", "StyleMeter"),
@@ -57,9 +58,10 @@ BUILTIN_INI_FOLDERS = {
     "nioh3dpsmeter": os.path.join("Mods", "DpsMeter"),
     "nioh3extraweapons": os.path.join("Mods", "ExtraWeapons"),
     "nioh3artsproficiency": os.path.join("Mods", "ArtsProficiency"),
-    "nioh3playerlog": os.path.join("Mods", "PlayerLog"),
-    "nioh3tokoyamiwatch": os.path.join("Mods", "TokoyamiWatch"),
+    "nioh3playerlog": os.path.join("Mods", "Tools", "PlayerLog"),  # 2.0.28: a hidden tool
+    "nioh3tokoyamiwatch": os.path.join("Mods", "Tools", "TokoyamiWatch"),  # 2.0.28: a hidden tool
     "nioh3jumpscare": os.path.join("Mods", "Jumpscare"),
+    "nioh3bossrush": os.path.join("Mods", "BossRush"),
 }
 
 MANIFEST_KEYS = [
@@ -294,6 +296,54 @@ def _strip_inline_comment(raw: str) -> str:
         if ch in (";", "#") and (i == 0 or s[i - 1] in (" ", "\t")):
             return s[:i].rstrip()
     return s
+
+
+def strip_restart_hint(text: str) -> str:
+    """A live row's help must not tell the player to restart (RenderDistance: "Save and restart if you edit it here.")."""
+    s = text or ""
+    for phrase in ("Save and restart if you edit it here.", "Save and restart if you edit it here"):
+        i = s.lower().find(phrase.lower())
+        if i >= 0:
+            s = (s[:i] + s[i + len(phrase):]).strip()
+    return s.strip()
+
+
+LOOK_NOT_ARMED_NOTE = ('Applies live only if a filter was on at launch; turn on "Arm live color filter at boot" '
+                       "to make it always live. Otherwise next launch")
+
+
+def look_armed(raw: str) -> bool:
+    try:
+        return int((raw or "").split(";")[0].split("#")[0].strip()) != 0
+    except ValueError:
+        return False
+
+
+# Mods whose own code re-reads their manifest rows' ini keys while the game runs (audit LS #12, checked at v2.0.26).
+# Any other manifest (a third-party mod) is not known to poll, so its rows say "Applies on next launch".
+MANIFEST_INI_POLLS = {
+    "artsproficiency": "~1 s", "dpsmeter": "~0.5 s", "extraweapons": "~1 s", "jumpscare": "~1 s",
+    "playerlog": "~1 s", "stylemeter": "~0.5 s", "tokoyamiwatch": "~1 s", "weather": "~0.5 s",
+}
+
+# Training reads its ini once at startup, except these [Practice] keys (mod/practice/practice_stats_game.h kPstKey,
+# re-read by PstIniPoll about every second). Same list as Settings.cs TrainingPracticePolled.
+# 2.0.28 (tools batch B): the Frame Meter's keys live in its own Mods/FrameMeter/Nioh3FrameMeter.ini [FrameMeter] (FRAME_METER_OWN_INI,
+# re-read by the meter about every second); the Style / DPS meters' in Nioh3StyleMeter.ini / Nioh3DpsMeter.ini (their manifests' Ini=).
+TRAINING_PRACTICE_POLLED = {k.lower() for k in (
+    "PlayerInfiniteKi DamageDealtPct DamageTakenPct BossKiDrainPerSec BossSpeedPct PlayerInfiniteNinjutsu PlayerSpeedPct "
+    "KiDamageDealtPct OneHitKiBreak HoldKiBreak KiLog HoldKiBreakV2 KiFloorDepth PlayerInfiniteSoulCore "
+    "SoulCoreDamagePct SoulCoreTransformDamagePct DarkRealm BossNumbers").split()}
+FRAME_METER_OWN_INI = ("Mods", "FrameMeter", "Nioh3FrameMeter.ini")
+
+
+def fm_live(stem: str, section: str) -> bool:
+    """A [FrameMeter] key of the Frame Meter's own ini: the meter re-reads it about every second."""
+    return (stem or "").lower() == "nioh3framemeter" and (section or "").lower() == "framemeter"
+
+
+def training_key_live(section: str, key: str) -> bool:
+    return (section or "").lower() == "practice" and (key or "").lower() in TRAINING_PRACTICE_POLLED
 
 
 def read_ini(path: str) -> Dict[str, Dict[str, str]]:
@@ -588,6 +638,7 @@ class SettingsStore:
             br_ini = self.resolve_module_ini("Nioh3BossRematch")
             self._load_catalog_mod(cat, "Nioh3BossRematch", "Boss Rematch", br_ini, self._rel(br_ini), False, get_val)
         self._load_manifests(get_val)
+        self._load_training_categories()
         self._load_installed_mod_inis()
         self._load_community_yaml_and_charts()
 
@@ -848,6 +899,66 @@ class SettingsStore:
                 mod_cats[0].name = mod_name
             self.categories.extend(mod_cats)
 
+    def _load_training_categories(self) -> None:
+        """Audit M5: Nioh3Training.ini sections as Training categories, minus keys a manifest row already shows."""
+        ini_path = self.resolve_module_ini("Nioh3Training")
+        if not os.path.isfile(ini_path) or lib._is_link(ini_path):
+            return
+        try:
+            if os.lstat(ini_path).st_size > 512 * 1024:
+                return
+            with open(ini_path, "rb") as fh:
+                text, _ = lib._decode_ini_bytes(fh.read())
+        except OSError:
+            return
+        norm = os.path.normcase(os.path.abspath(ini_path))
+        shown = {(it.section.lower(), it.key.lower()) for c in self.categories for it in c.items
+                 if it.ini_path and os.path.normcase(os.path.abspath(it.ini_path)) == norm}
+        disp = self._rel(ini_path)
+        by_sec: Dict[str, SettingCategory] = {}
+        seen = set()
+        sec, comments = "", []
+        for raw in text.splitlines():
+            line = raw.strip()
+            if not line:
+                comments = []
+                continue
+            if line[0] in (";", "#"):
+                comments.append(line[1:].strip())
+                continue
+            if line[0] == "[" and "]" in line:
+                sec, comments = line[1:line.index("]")].strip(), []
+                continue
+            if "=" not in line:
+                continue
+            k, rest = line.split("=", 1)
+            k = k.strip()
+            sig = (sec.lower(), k.lower())
+            if not k or sig in seen or sig in shown:
+                comments = []
+                continue
+            seen.add(sig)
+            val = _strip_inline_comment(rest)
+            help_txt = " ".join(comments).strip()
+            comments = []
+            if len(help_txt) > 220:
+                help_txt = help_txt[:217].rstrip() + "..."
+            low_v = val.lower()
+            kind = "toggle" if low_v in ("0", "1") else "manual"  # same controls as the other generic inis
+            live = training_key_live(sec, k)
+            cat = by_sec.get(sec.lower())
+            if cat is None:
+                cat = SettingCategory(f"Training:{sec or 'General'}", sec or "General", "Training", ini_path, disp, False)
+                by_sec[sec.lower()] = cat
+            item = SettingItem(
+                id=f"Training:{sec}.{k}", source="Nioh3Training", ini_path=ini_path, ini_display=disp,
+                section=sec, key=k, label=k, help=help_txt or f"Setting from {disp}.",
+                default=val, value=val, kind=kind,
+                live=live, apply_note="Applies live (~1 s)" if live else "Applies on next launch",
+            )
+            cat.items.append(item)
+        self.categories.extend(c for c in by_sec.values() if c.items)
+
     def _load_installed_mod_inis(self) -> None:
         """Auto-discover installed mod INIs (cancel.ini, nioh3fps.ini, plugins/*.ini) under Installed Mods."""
         covered = {os.path.normcase(os.path.abspath(c.ini_path)) for c in self.categories if c.ini_path}
@@ -867,8 +978,15 @@ class SettingsStore:
                 full = os.path.join(pdir, fn)
                 if os.path.isfile(full) and not lib._is_link(full):
                     candidates.append((os.path.splitext(fn)[0], full))
+        # 2.0.28 (tools batch B): the Frame Meter's own settings file (no manifest rows: the game menu draws its page)
+        fm_dir = lib._named(self.root, FRAME_METER_OWN_INI[0])
+        fm_dir = lib._named(fm_dir, FRAME_METER_OWN_INI[1]) if fm_dir and os.path.isdir(fm_dir) else None
+        fm_ini = lib._named(fm_dir, FRAME_METER_OWN_INI[2]) if fm_dir and os.path.isdir(fm_dir) and not lib._is_link(fm_dir) else None
+        if fm_ini and os.path.isfile(fm_ini) and not lib._is_link(fm_ini):
+            candidates.append((os.path.splitext(FRAME_METER_OWN_INI[2])[0], fm_ini))
 
-        friendly = {"cancel": "Cancel Mod", "nioh3fps": "Nioh3fps", "optiscaler": "OptiScaler", "reshade": "ReShade"}
+        friendly = {"cancel": "Cancel Mod", "nioh3fps": "Nioh3fps", "optiscaler": "OptiScaler", "reshade": "ReShade",
+                    "nioh3framemeter": "Frame Meter"}
         for stem, ini_path in candidates:
             norm = os.path.normcase(os.path.abspath(ini_path))
             if norm in covered:
@@ -930,7 +1048,7 @@ class SettingsStore:
                     section=sec, key=k, label=k,
                     help=help_txt or (f"Default setting from {disp}." if commented else f"Setting from {disp}."),
                     default=val_norm, value=val_norm, kind=kind,
-                    live=False, apply_note="Applies on next launch",
+                    live=fm_live(stem, sec), apply_note="Applies live (~1 s)" if fm_live(stem, sec) else "Applies on next launch",
                 ))
             if cat.items:
                 self.categories.append(cat)
@@ -959,6 +1077,10 @@ class SettingsStore:
             mode = str(row.get("mode", "NextLaunch"))
             legacy = str(row.get("legacy", ""))
             help_txt = str(row.get("help", ""))
+            # audit M2: Reset writes the shipped ini value where it differs from the code default
+            shipped = str(row.get("shipped", "") or "")
+            # audit M27: applied live by the reload signal (shrine_reload.h Pass 5) though the in-game row is NextLaunch
+            forge_live = bool(row.get("forgeLive", False))
             grp = int(row.get("group", 0))
             exp = bool(row.get("experimental", False))
             if sec.lower() == "extraperf" and key.lower() == "preset":
@@ -974,15 +1096,18 @@ class SettingsStore:
                 kind = "choice"
 
             choices = [(p, friendly_choice_label(sec, key, p)) for p in choices_raw.split("|")] if (kind == "choice" and choices_raw) else []
-            live = is_ef and (mode.lower() != "nextlaunch" or (legacy and legacy.lower() in LIVE_LEGACY_IDS))
+            # B8: Boss Rematch's plain flags (forgeLive there) are applied by Boss Rematch when it re-reads its ini; no engine signal
+            live = (is_ef and (mode.lower() != "nextlaunch" or bool(legacy and legacy.lower() in LIVE_LEGACY_IDS) or forge_live)) or (not is_ef and forge_live)
+            if live:
+                help_txt = strip_restart_hint(help_txt)
             step = float(row.get("step", 1) or 1)
             item = SettingItem(
                 id=f"{mod_key}:{sec}.{key}", source=mod_key, ini_path=ini_path, ini_display=ini_disp,
-                section=sec, key=key, label=label, help=help_txt, default=default,
+                section=sec, key=key, label=label, help=help_txt, default=shipped or default,
                 value=get_val(ini_path, sec, key, default), kind=kind,
                 lo=float(row.get("lo", 0)), hi=float(row.get("hi", 0)), step=step,
                 choices=choices, live=live,
-                apply_note="Applies live" if live else "Applies on next launch",
+                apply_note=("Applies live" if is_ef else BOSS_REMATCH_LIVE_NOTE) if live else "Applies on next launch",
                 experimental=exp, needs_engine_signal=is_ef and live,
             )
             cat = cats.setdefault(grp, SettingCategory(
@@ -1025,6 +1150,13 @@ class SettingsStore:
             default="0", value=get_val(ef_ini, "Look", "Live", "0"), kind="toggle",
             live=False, apply_note="Applies on next launch", needs_engine_signal=False,
         ))
+        # The filter rows are live only when the color pass is watched: [Look] Live=1, or a filter was on at launch.
+        # Without Live=1 say so instead of "Applies live"; the reload signal is still sent (needs_engine_signal).
+        if not look_armed(get_val(ef_ini, "Look", "Live", "0")):
+            for it in cat.items:
+                if it.key.lower() != "live":
+                    it.live = False
+                    it.apply_note = LOOK_NOT_ARMED_NOTE
         self.categories.append(cat)
 
     def _add_cam_category(self, cam_ini: str, cam_disp: str, get_val) -> None:
@@ -1118,6 +1250,7 @@ class SettingsStore:
         ini_disp = self._rel(ini_path)
         title = display or tab or mod_name
         cat = SettingCategory(f"Manifest:{mod_name}", title, "Installed Mods", ini_path, ini_disp, False)
+        poll = MANIFEST_INI_POLLS.get(mod_name.lower())
         for r in rows:
             rtype = r.get("type", "").lower()
             label = r.get("label", "")
@@ -1131,7 +1264,8 @@ class SettingsStore:
                 id=f"Manifest:{mod_name}:{sec}.{key}", source=mod_name, ini_path=ini_path, ini_display=ini_disp,
                 section=sec, key=key, label=label, help=help_s, default=default,
                 value=get_val(ini_path, sec, key, default), kind="toggle",
-                live=True, apply_note="Applies live (~1 s)", needs_engine_signal=False,
+                live=poll is not None, apply_note=f"Applies live ({poll})" if poll else "Applies on next launch",
+                needs_engine_signal=False,
             )
             if rtype == "toggle":
                 item.kind = "toggle"
@@ -1228,7 +1362,7 @@ class SettingsStore:
         item.value = val
         running = is_game_running()
         wrote_trigger = False
-        if running and item.live and item.needs_engine_signal:
+        if running and item.needs_engine_signal:
             wrote_trigger = write_reload_trigger(self.root, item.ini_path, item.section, item.key)
         if running and item.live:
             msg = f"{item.label} = {item.display_value()} — saved and applied live."
@@ -1262,7 +1396,7 @@ class SettingsStore:
                     needs_sig = True
         running = is_game_running()
         wrote_trigger = False
-        if running and any_live and needs_sig:
+        if running and needs_sig:
             wrote_trigger = write_reload_trigger(self.root, category.ini_path, category.name, "*")
         msg = (
             f"{category.name} reset to defaults (live settings applied; restart-only settings apply on next launch)."

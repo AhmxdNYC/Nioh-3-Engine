@@ -1,6 +1,6 @@
-// human #58117: 'Soul core tuning' page (LEFT soul core form start / exit look). Included by rematch.cpp inside its UI namespace right after
-// practice_stats_menu.h (same helpers: g_msg, g_sel, g_uiPages, Log, colours). Game side: bosslog::SoulTune (bosslog.cpp) = the live globals the
-// effect reads at use time (next LEFT use picks a change up) + WritePrivateProfileStringW to Nioh3BossRematch.ini [Spirit].
+// human #58117: 'Soul core tuning' page (LEFT soul core form start / exit look). Included by mod/soulcores/sc_menu.cpp inside addon::rematch (S25; was rematch.cpp, right after
+// practice_stats_menu.h). Same helpers: g_msg, g_sel, g_uiPages, Log, colours. Game side: bosslog::SoulTune (soulcores/forms_api.inc) = the live globals the
+// effect reads at use time (next LEFT use picks a change up) + WritePrivateProfileStringW to Nioh3SoulCores.ini [Spirit].
 //   Player > Soul core tuning: A opens the page; on it Left / Right (A = Right) step the value.
 constexpr int uSoulTune = 950;
 constexpr int kItSctOpen = 0xE0000, kItSctBase = 0xE0010, kSctN = 35;
@@ -69,8 +69,8 @@ void SctValueText(int w, double v, char* b, size_t n) {
     else if (w == 3 && v <= 0) snprintf(b, n, "OFF (once)");
     else snprintf(b, n, "%d ms", (int)v);
 }
-// human #129277: 'Equip core' rows (Player > Soul cores). Nioh3Training.asi runs the shrine's own equip order on the game thread
-// (Nioh3Training_SoulCoreEquip / SoulCoreEquipItem, soul_core_swap_game.h); these rows only pick a slot and a core and send one request on A.
+// human #129277: 'Equip core' rows (Player > Soul cores). Nioh3SoulCores.dll runs the shrine's own equip order on the game thread
+// (SoulCoreEquip / SoulCoreEquipItem, soul_core_swap_game.h, looked up by ScSwapFn: Soul Cores' own code, never Training); these rows only pick a slot and a core and send one request on A.
 // TASK #136129: when SoulCoreCatalog is present the picker is every soul core in the item master, not only ones this save owns.
 #include "soul_core_swap.h"
 constexpr int kItScEqSlot = 0xE0300, kItScEqCore = 0xE0301, kItScOverlay = 0xE0302;
@@ -157,41 +157,41 @@ int g_scEqSeq = -1;  // finished-request count when our request was sent (-1 = n
 struct ScEqState { uint32_t slots[SCW_NSLOT]; uint32_t idx[64]; uint16_t item[64]; int n; };
 bool ScEqRead(ScEqState* st) {
     using F = int (*)(uint32_t*, uint32_t*, uint16_t*, int);
-    const auto f = (F)TrainingExport("Nioh3Training_SoulCoreState");
+    const auto f = (F)ScSwapFn("SoulCoreState");
     st->n = f ? f(st->slots, st->idx, st->item, 64) : -1;
     return st->n >= 0;
 }
 template <class Add> void ScEqAddRows(Add&& add) {
     add(kItScOverlay);  // TASK #137000
     add(kItScOvOpen);  // TASK #137007: overlay look page
-    if (!TrainingExport("Nioh3Training_SoulCoreEquip")) return;  // older Nioh3Training.asi: no rows
+    if (!ScSwapFn("SoulCoreEquip")) return;  // swap engine not built in: no rows
     add(kItScEqCore); add(kItScEqYang2);  // human #176598: Yang 1 and Yang 2 each open the list
 }
 int ScEqItemOf(const ScEqState& st, uint32_t idx) { for (int i = 0; i < st.n; ++i) if (st.idx[i] == idx) return st.item[i]; return -1; }
 struct ScCat { uint16_t ids[SCW_MAX_IDS]; int n; uint16_t slotItem[SCW_NSLOT]; };
 bool ScCatRead(ScCat* c) {
     using F = int (*)(uint16_t*, int, uint16_t*);
-    const auto f = (F)TrainingExport("Nioh3Training_SoulCoreCatalog");
+    const auto f = (F)ScSwapFn("SoulCoreCatalog");
     if (!f) return false;
     const int n = f(c->ids, SCW_MAX_IDS, c->slotItem);
     if (n <= 0) return false;
     c->n = n > SCW_MAX_IDS ? SCW_MAX_IDS : n;
     return true;
 }
-// TASK #137305: the yokai name of a soul core item (Nioh3Training_SoulCoreName: the game's own tables + text). false = not known (yet) / older TR.
+// TASK #137305: the yokai name of a soul core item (SoulCoreName: the game's own tables + text). false = not known (yet).
 bool ScCoreName(uint16_t item, char* out, int cap) {
     using F = int (*)(int, char*, int);
-    const auto f = (F)TrainingExport("Nioh3Training_SoulCoreName");
+    const auto f = (F)ScSwapFn("SoulCoreName");
     if (cap > 0) out[0] = 0;
     return f && item && item != 0xFFFF && f(item, out, cap) > 0 && out[0];
 }
 // TASK #175369 (human #175367): Equip core and the per-core rows. Cache only, same table the overlay uses.
-// Nioh3Training_SoulCoreName walks game tables on a miss (ScnFindChr). These rows redraw on the menu thread, so they must not (#65085).
-// The game-thread prefetch fills Nioh3Training_SoulCoreNameCached. bySpawn 0 = soul-core item id, 1 = seal spawn id.
-// No name yet, or an older Training build: "core HEX", the same fallback the overlay uses.
+// SoulCoreName walks game tables on a miss (ScnFindChr). These rows redraw on the menu thread, so they must not (#65085).
+// The game-thread prefetch fills SoulCoreNameCached. bySpawn 0 = soul-core item id, 1 = seal spawn id.
+// No name yet: "core HEX", the same fallback the overlay uses.
 void ScCoreMenuName(unsigned id, int bySpawn, char* out, int cap) {
     using F = int (*)(unsigned, int, char*, int);
-    const auto f = (F)TrainingExport("Nioh3Training_SoulCoreNameCached");
+    const auto f = (F)ScSwapFn("SoulCoreNameCached");
     char nm[48];
     if (cap < 2) { if (cap > 0) out[0] = 0; return; }
     if (id && id != 0xFFFFu && f && f(id, bySpawn, nm, (int)sizeof nm) > 0 && nm[0]) snprintf(out, (size_t)cap, "%s", nm);
@@ -272,7 +272,7 @@ const char* ScListDlcFor(int item) {
 }
 bool ScEqSendItem(uint16_t itemId) {
     if (const char* dlc = DlcLockCoreItem((int)itemId)) {
-        snprintf(g_msg, sizeof g_msg, "%s", dlc);
+        snprintf(g_msg, 256, "%s", dlc);
         Log("Rematch: Equip core item %X refused: %s", (unsigned)itemId, dlc);
         return true;
     }
@@ -284,13 +284,13 @@ bool ScEqSendItem(uint16_t itemId) {
         return true;
     }
     using E = int (*)(int, int); using R = int (*)(int*);
-    const auto eq = (E)TrainingExport("Nioh3Training_SoulCoreEquipItem");
-    const auto res = (R)TrainingExport("Nioh3Training_SoulCoreEquipResult");
+    const auto eq = (E)ScSwapFn("SoulCoreEquipItem");
+    const auto res = (R)ScSwapFn("SoulCoreEquipResult");
     int seq = 0; if (res) res(&seq);
     int q = eq ? eq(g_scEqSlot, (int)itemId) : -1;
     if (q < 0) {
         ScEqState st;
-        const auto eqi = (E)TrainingExport("Nioh3Training_SoulCoreEquip");
+        const auto eqi = (E)ScSwapFn("SoulCoreEquip");
         int idx = -1;
         if (eqi && ScEqRead(&st)) {
             for (int i = 0; i < st.n; ++i) if (st.item[i] == itemId) { idx = (int)st.idx[i]; break; }
@@ -300,7 +300,7 @@ bool ScEqSendItem(uint16_t itemId) {
     if (q == 1) g_scEqSeq = seq;
     Log("Rematch: menu Equip core list %s (%X) into %s -> %d (human #176523)", nm, (unsigned)itemId, sn, q);
     if (q == 1) snprintf(g_msg, 256, "Equipping %s into %s...", nm, sn);
-    else snprintf(g_msg, 256, "%s", q == 0 ? "A core change is already running; try again in a moment." : "This Nioh3Training.asi cannot equip cores on this game version.");
+    else snprintf(g_msg, 256, "%s", q == 0 ? "A core change is already running; try again in a moment." : "Soul Cores cannot equip cores on this game version.");
     return true;
 }
 template <class Add> void ScListAddPage(Add&& add) {
@@ -407,7 +407,7 @@ bool ScEqChange(int item, int dir) {
 void ScEqPoll() {  // finished request -> message (called from the row text, menu thread)
     if (g_scEqSeq < 0) return;
     using R = int (*)(int*);
-    const auto res = (R)TrainingExport("Nioh3Training_SoulCoreEquipResult");
+    const auto res = (R)ScSwapFn("SoulCoreEquipResult");
     int seq = 0; const int r = res ? res(&seq) : SCW_FAULT;
     if (res && seq == g_scEqSeq) return;
     g_scEqSeq = -1; g_scEqPick = SCW_EMPTY;
@@ -419,7 +419,7 @@ void ScEqPoll() {  // finished request -> message (called from the row text, men
     snprintf(g_msg, 256, "%s", r == SCW_DONE ? "Core equipped. The d-pad shortcut moved to the new core." : r == SCW_REFUSED ? "The game refused that core for this slot (same as at a shrine)."
              : r == SCW_SAME ? "That core is already in this slot." : r == SCW_NO_GAME ? "No save loaded: nothing changed."
              : r == SCW_NO_ADD ? "That core is not in this save, and it could not be added, so nothing was equipped."
-             : "Core change failed: nothing more was done (see Nioh3Training.log).");
+             : "Core change failed: nothing more was done (see Nioh3SoulCores.log).");
 }
 bool ScEqRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_t* color) {
     if (ScOvRowText(item, sel, mk, buf, n, color)) return true;  // TASK #137007
@@ -491,13 +491,13 @@ bool ScEqRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32
     return true;
 }
 // human #135018: hands-on pair stepping from the keyboard (no menu, no chat). F2 = next pair (TASK #136451: every soul core in the game when
-// Nioh3Training has SoulCoreCatalog, else owned cores; distinct items, list order, wraps after the last)
-// into Yang 1 + Yang 2, Shift+F2 = previous pair, F6 = flag the pair now equipped (Nioh3BossRematch.log + Nioh3BossRematch_flags.txt).
-// Uses the same Nioh3Training_SoulCoreEquip request as the menu rows, one slot at a time; then fills the spirit gauge.
+// SoulCoreCatalog when ready, else owned cores; distinct items, list order, wraps after the last)
+// into Yang 1 + Yang 2, Shift+F2 = previous pair, F6 = flag the pair now equipped (Nioh3SoulCores.log + Nioh3SoulCores_flags.txt).
+// Uses the same SoulCoreEquip request as the menu rows, one slot at a time; then fills the spirit gauge.
 struct ScPairList { uint32_t idx[256]; uint16_t item[256]; int n; uint32_t slots[SCW_NSLOT]; };
 bool ScPairRead(ScPairList* L) {
     using F = int (*)(uint32_t*, uint32_t*, uint16_t*, int);
-    const auto f = (F)TrainingExport("Nioh3Training_SoulCoreState");
+    const auto f = (F)ScSwapFn("SoulCoreState");
     uint32_t idx[1024]; uint16_t item[1024];
     int n = f ? f(L->slots, idx, item, 1024) : -1;
     for (int k = 0; f && n < 0 && k < 6; ++k) { Sleep(100); n = f(L->slots, idx, item, 1024); }  // first read after a load resolves the list
@@ -532,14 +532,14 @@ int ScPairSend(int slot) {
         }
     }
     using E = int (*)(int, int); using R = int (*)(int*);
-    const auto eq = (E)TrainingExport("Nioh3Training_SoulCoreEquip"); const auto res = (R)TrainingExport("Nioh3Training_SoulCoreEquipResult");
+    const auto eq = (E)ScSwapFn("SoulCoreEquip"); const auto res = (R)ScSwapFn("SoulCoreEquipResult");
     if (!eq || !res) return -1;
     if (g_scPairCat) {  // catalog step: equip by item id (an unowned core is added by the game's own item add, as the menu row does)
         // human #143767 ('F2 still cycles thru items as well as soul cores'): the plain item equip falls back to a Yin slot + d-pad shortcut
         // when a Yang equip makes no usable item (#140431, live 26 of 53 F2 steps moved a d-pad item). F2 asks the Yang-only equip: slots 2-7
         // and the shortcuts are never touched, such a core is refused and F2 skips it. Older Training without it: the plain call.
-        auto eqi = (E)TrainingExport("Nioh3Training_SoulCoreEquipItemYang");
-        if (!eqi) eqi = (E)TrainingExport("Nioh3Training_SoulCoreEquipItem");
+        auto eqi = (E)ScSwapFn("SoulCoreEquipItemYang");
+        if (!eqi) eqi = (E)ScSwapFn("SoulCoreEquipItem");
         ScCat c; if (!eqi || !ScCatRead(&c)) return -1;
         if (c.slotItem[slot] == g_scPairItems[slot]) return 2;
         int sq = 0; res(&sq);
@@ -557,7 +557,7 @@ int ScPairSend(int slot) {
 }
 bool ScPairDone(int* r) {  // request we sent finished?
     using R = int (*)(int*);
-    const auto res = (R)TrainingExport("Nioh3Training_SoulCoreEquipResult");
+    const auto res = (R)ScSwapFn("SoulCoreEquipResult");
     int seq = 0; *r = res ? res(&seq) : SCW_FAULT;
     return !res || seq != g_scPairSeq;
 }
@@ -620,7 +620,7 @@ static __forceinline void ScPairDedup(ScCat& cat) {
 static __forceinline void ScPairOwned(int dir) {
     g_scPairCat = false;
     ScPairList L;
-    if (!TrainingExport("Nioh3Training_SoulCoreEquip") || !ScPairRead(&L)) { ToastF(cYellow, 3000, "Soul cores cannot be read right now (load a save first)."); return; }
+    if (!ScSwapFn("SoulCoreEquip") || !ScPairRead(&L)) { ToastF(cYellow, 3000, "Soul cores cannot be read right now (load a save first)."); return; }
     if (L.n < 2) { ToastF(cYellow, 3000, "Fewer than 2 soul cores owned."); return; }
     const int npairs = (L.n + 1) / 2;
     int cur = L.slots[0] == SCW_EMPTY ? -1 : ScPairItemAt(L, L.slots[0]);
@@ -647,7 +647,7 @@ static __forceinline void ScPairOwned(int dir) {
 void ScPairStep(int dir) {
     if (g_scPairStage) { ToastF(cYellow, 2000, "Still changing cores..."); return; }
     ScCat cat = {};
-    const bool catApi = TrainingExport("Nioh3Training_SoulCoreEquipItem") && TrainingExport("Nioh3Training_SoulCoreCatalog");
+    const bool catApi = ScSwapFn("SoulCoreEquipItem") && ScSwapFn("SoulCoreCatalog");
     const bool catOk = catApi && ScCatRead(&cat);
     if (catApi && !catOk) {
         if (!g_scPairWaitDir) { g_scPairWaitT = Ms(); ToastF(cWhite, 2000, "Reading the soul core list..."); }
@@ -691,7 +691,7 @@ void ScPairFlag() {
     Log("Rematch: FLAG pair Yang 1 core item %X, Yang 2 core item %X (human #135018)", it[0], it[1]);
     wchar_t path[MAX_PATH]; const DWORD m = GetModuleFileNameW(nullptr, path, MAX_PATH);
     if (m && m < MAX_PATH) {
-        wchar_t* sl = wcsrchr(path, L'\\'); if (sl) wcscpy_s(sl + 1, MAX_PATH - (sl + 1 - path), L"Nioh3BossRematch_flags.txt");
+        wchar_t* sl = wcsrchr(path, L'\\'); if (sl) wcscpy_s(sl + 1, MAX_PATH - (sl + 1 - path), L"Nioh3SoulCores_flags.txt");
         FILE* f = nullptr;
         if (!_wfopen_s(&f, path, L"a") && f) {
             fprintf(f, "%04u-%02u-%02u %02u:%02u:%02u flag Yang1=%X Yang2=%X\n", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, it[0], it[1]);
@@ -878,7 +878,7 @@ static __forceinline const char* SctTuneFooter(int item) {
     case 25: return "Every Fast summon soul core: how long the player holds the body pose after the toss, in ms. OFF (0) = the game's own toss, default 200. 100 ms steps, 0-3000. [Spirit] FastSummonPoseMs. Live, saved.";  // TASK #142639 (human #142609)
     case 24: return "Every soul core yokai that moves: the speed the left stick moves it at, in cm/s. Each core is scaled from its own live speed toward this one value (Move sensitivity is the most it may boost). OFF (0) = the flat Move sensitivity step. 100 steps, 0-5000, default 1500. [Spirit] FormSteerSpeed. Live, saved.";  // human #141255
     case 9: return "Exit smoke when the final hit starts, plus this delay. 50 ms steps, -500..1000. Negative values fire at the observed start; no prediction. Unknown counts use idle fallback. Live, saved.";
-    default: return "A: open. Live LEFT soul core values: exit reveal delay, smoke position / repeat, hide delay, transform speed. Saved to Nioh3BossRematch.ini [Spirit].";
+    default: return "A: open. Live LEFT soul core values: exit reveal delay, smoke position / repeat, hide delay, transform speed. Saved to Nioh3SoulCores.ini [Spirit].";
     }
 }
 const char* SctFooter(int item) {

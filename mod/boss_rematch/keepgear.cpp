@@ -1,7 +1,8 @@
 // keepgear.cpp - site report #7 (human #65467): a mod Fight-now trip into a sandbox mission (tutorial, dojo) must keep the player's own
 // items and gear. Those missions' scripts call Item::ReserveAllItem* (stash every item), Item::ClearEquipment, then give the mission's
 // own kit (AddEquipment*, AddFixItem, AddItemNoNotice, AddMagicItem, SetShortCut, Player::EquipNinjutsu, AddSkill*). While
-// Nioh3Training_KeepGear() is 1 (a Fight-now trip of the mod is running) those script natives are skipped (hooks.cpp InstallVeto):
+// the Core Fight Context key "trip.keepgear" is 1 (a mod Fight-now trip is running; published by its trip's owner, layers audit: was a
+// Nioh3Training_KeepGear call) those script natives are skipped (hooks.cpp InstallVeto):
 //   * strip natives (reserve / clear equipment): always skipped during a trip; the first one marks the trip as a sandbox trip.
 //   * kit natives: skipped only once the trip is a sandbox trip, so a normal boss mission's own script rewards are untouched.
 // Generic: decided by what the mission script calls, no boss / mission / world lists.
@@ -11,6 +12,7 @@
 #include "common/sites_gen.h"
 #include "../shared/pattern_skip.h"  // #163749
 #include "training_mod.h"
+#include "../n3engine/src/core_api.h"  // the Core Fight Context ("trip.keepgear")
 
 #include <atomic>
 #include <cstdio>
@@ -61,18 +63,21 @@ void Flush(bool force) {  // game thread (pump): classify the pending adds once 
     }
     g_pendN.store(0);
 }
-int (*g_trip)() = nullptr;
+const Nioh3CoreApi* g_core = nullptr;
+int g_coreTries = 0;
 
 // game reserve flag + restore, parsed from Item::ResetReserveItem (mov rcx,[g1]; call IsReserved; test ax,ax; jz; ... mov rcx,[g2]; call Restore)
 uint64_t g_isRes = 0, g_isResArg = 0, g_restore = 0, g_restoreArg = 0;
 
-int TripLevel() {  // 0 no trip, 1 mod Fight-now trip, 2 trip into a world whose scripts strip items / gear (Training's game-data scan)
-    if (!g_trip) {
-        HMODULE m = TrainingModule();
-        if (m) g_trip = (int (*)())GetProcAddress(m, "Nioh3Training_KeepGear");
-        if (!g_trip) return 0;
+int TripLevel() {  // 0 no trip, 1 mod Fight-now trip, 2 trip into a world whose scripts strip items / gear (the owner's game-data scan)
+    if (!g_core && g_coreTries < 200) {  // Core loads first; a few tries cover an odd load order, then no more lookups
+        ++g_coreTries;
+        const HMODULE m = GetModuleHandleW(L"Core.dll");
+        const auto get = m ? reinterpret_cast<Nioh3Core_GetApi_t>(GetProcAddress(m, "Nioh3Core_GetApi")) : nullptr;
+        const Nioh3CoreApi* c = get ? get(NIOH3_CORE_API_VERSION) : nullptr;
+        if (NIOH3_CORE_HAS_V4(c) && c->ctx_get) g_core = c;
     }
-    return g_trip();
+    return g_core ? (int)g_core->ctx_get("trip.keepgear", 0) : 0;
 }
 bool Trip() { return TripLevel() != 0; }
 const char* Name(int site) { return site >= 0 && site < sites::kCount ? sites::kDefs[site].name : "?"; }

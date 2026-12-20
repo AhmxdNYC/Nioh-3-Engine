@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -14,11 +15,13 @@ using System.Windows.Input;
 namespace Shrine {
     static class Verify {
         static int fails;
+        static string shotDir;  // where the proof pictures go (the --shot file's folder)
         static readonly List<string> lines = new List<string>();
 
         public static int Run(Application app, string shot, string log) {
             fails = 0;
             lines.Clear();
+            shotDir = string.IsNullOrEmpty(shot) ? null : Path.GetDirectoryName(Path.GetFullPath(shot));
             ActivityLog.RateLimitOn = false;   // ForgeReportChecks turns it on for its own rate-limit check
             string temp = Path.Combine(Path.GetTempPath(), "shrine-" + Guid.NewGuid().ToString("N"));
             try {
@@ -43,6 +46,7 @@ namespace Shrine {
                 if (fails == 0) LaunchWithTests(temp);
                 if (fails == 0) ScenarioBCoexistenceTests(temp);
                 if (fails == 0) ManifestFeatureArchitectureTests(temp);
+                if (fails == 0) B5ForgeCatalogTests(temp);
                 if (fails == 0) FixWindow(temp, shot);
                 Note(fails == 0 ? "SELFTEST " + PassCount() + "/" + PassCount() : "SELFTEST FAIL " + fails);
             } catch (Exception error) {
@@ -63,6 +67,203 @@ namespace Shrine {
         static void Pass(string name) { Note("PASS " + name); }
         static void Fail(string name) { fails++; Note("FAIL " + name); }
         static void Check(bool cond, string name) { if (cond) Pass(name); else Fail(name); }
+
+        // ---- Audit batch B5: one catalog, shipped Reset defaults, Training settings, fresh toggles, live signal + labels ----
+        static string FindRepoFile(string rel) {
+            foreach (string start in new[] { Path.GetDirectoryName(typeof(Verify).Assembly.Location), Environment.CurrentDirectory }) {
+                string dir = start;
+                for (int i = 0; i < 6 && !string.IsNullOrEmpty(dir); i++) {
+                    string cand = Path.Combine(dir, rel);
+                    if (File.Exists(cand)) return cand;
+                    dir = Path.GetDirectoryName(dir);
+                }
+            }
+            return null;
+        }
+
+        static void B5ForgeCatalogTests(string temp) {
+            // M4: the embedded catalog is the game's catalog, byte for byte, with the rows the old copy lacked
+            byte[] embedded;
+            using (var s = typeof(SettingsStore).Assembly.GetManifestResourceStream("Shrine.catalog.json"))
+            using (var ms = new MemoryStream()) { s.CopyTo(ms); embedded = ms.ToArray(); }
+            string gameCatalog = FindRepoFile(Path.Combine("mod", "settings", "catalog.json"));
+            if (gameCatalog != null)
+                Check(embedded.SequenceEqual(File.ReadAllBytes(gameCatalog)), "B5 M4: embedded catalog.json = mod/settings/catalog.json byte for byte");
+            else
+                Note("B5 M4: mod/settings/catalog.json not found next to the build (sparse checkout); byte check skipped");
+
+            string dir = Path.Combine(temp, "b5-catalog");
+            string efDir = Path.Combine(dir, "Performance", "EngineFix");
+            string trDir = Path.Combine(dir, "Mods", "Training");
+            string smDir = Path.Combine(dir, "Mods", "StyleMeter");
+            string tpDir = Path.Combine(dir, "Mods", "ThirdPartyThing");
+            foreach (string d in new[] { efDir, trDir, smDir, tpDir }) Directory.CreateDirectory(d);
+            File.WriteAllBytes(Path.Combine(dir, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(dir, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE-ASI"));
+            File.WriteAllBytes(Path.Combine(efDir, "Nioh3EngineFix.dll"), Encoding.ASCII.GetBytes("EF-DLL"));
+            File.WriteAllBytes(Path.Combine(trDir, "Nioh3Training.dll"), Encoding.ASCII.GetBytes("TR-DLL"));
+            File.WriteAllBytes(Path.Combine(smDir, "Nioh3StyleMeter.dll"), Encoding.ASCII.GetBytes("SM-DLL"));
+            File.WriteAllBytes(Path.Combine(tpDir, "ThirdPartyThing.dll"), Encoding.ASCII.GetBytes("TP-DLL"));
+            string efIni = Path.Combine(efDir, "Nioh3EngineFix.ini");
+            File.WriteAllText(efIni, "[Patches]\r\nE1 = 1\r\nESM1 = 1\r\nPoolConsolidate = 0\r\n[GpuOpt]\r\nBarriers = 0\r\n"
+                + "[ExtraPerf]\r\nXPRT = 0\r\nParticleAmount = 50\r\nRenderDistance = 1.00\r\n[Look]\r\nLive = 0\r\nFilter = 0\r\n", new UTF8Encoding(false));
+            // a Particle Reducer that points at XPRT (mod/Nioh3EngineFix/manifest.ini) plus a plain feature
+            File.WriteAllText(Path.Combine(efDir, "manifest.ini"),
+                "[Mod]\r\nName=EngineFix\r\nDll=Nioh3EngineFix.dll\r\nIni=Nioh3EngineFix.ini\r\nIniIn=mod\r\n"
+                + "[Feature]\r\nId=ParticleAmount\r\nDisplayName=Particle Reducer\r\nSection=ExtraPerf\r\nKey=XPRT\r\nDefault=0\r\nOnValue=2\r\nOffValue=0\r\nLive=1\r\n"
+                + "[Feature]\r\nId=HideGameHud\r\nDisplayName=Clean HUD\r\nSection=Menu\r\nKey=HideGameHud\r\nDefault=0\r\nLive=1\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(trDir, "Nioh3Training.ini"),
+                "[Practice]\r\n; infinite Ki\r\nPlayerInfiniteKi=0\r\nBossHotkeys=1\r\n[Summon]\r\nTokoyamiLog=0\r\nSummonDistance=300\r\n"
+                + "[StyleMeter]\r\nStyleMeter=0\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(smDir, "manifest.ini"),
+                "[Mod]\r\nName=StyleMeter\r\nDll=Nioh3StyleMeter.dll\r\nIni=Nioh3Training.ini\r\nIniIn=root\r\n"
+                + "[Row]\r\nType=toggle\r\nLabel=Turn on\r\nSection=StyleMeter\r\nKey=StyleMeter\r\nDefault=0\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(tpDir, "manifest.ini"),
+                "[Mod]\r\nName=ThirdPartyThing\r\nDll=ThirdPartyThing.dll\r\n"
+                + "[Row]\r\nType=toggle\r\nLabel=Thing on\r\nSection=Thing\r\nKey=On\r\nDefault=0\r\n", new UTF8Encoding(false));
+
+            var prevRunning = LiveBridge.GameRunningOverride;
+            try {
+                LiveBridge.GameRunningOverride = () => false;
+                var store = new SettingsStore(dir);
+                Func<string, SettingItem> item = id => store.Categories.SelectMany(c => c.Items).FirstOrDefault(i => i.Id == id);
+                foreach (string id in new[] { "General.AiClock120", "Patches.OBJN", "ExtraPerf.ParticleVisibility", "ExtraPerf.ParticleSize",
+                                              "ExtraPerf.ParticleLive", "Debug.AssetLog" })
+                    Check(item("Nioh3EngineFix:" + id) != null, "B5 M4: Settings shows " + id + " (missing from the old Forge catalog)");
+                var pam = item("Nioh3EngineFix:ExtraPerf.ParticleAmount");
+                Check(pam != null && string.Join("|", pam.Choices.Select(c => c.Raw).ToArray()) == "100|75|50|25|10",
+                    "B5 M4: ParticleAmount offers the game's 100|75|50|25|10");
+
+                // M2: Reset writes the shipped values, and PoolConsolidate has no "-1 auto" (GH #269)
+                var e1 = item("Nioh3EngineFix:Patches.E1");
+                var esm1 = item("Nioh3EngineFix:Patches.ESM1");
+                var pool = item("Nioh3EngineFix:Patches.PoolConsolidate");
+                var barriers = item("Nioh3EngineFix:GpuOpt.Barriers");
+                Check(e1 != null && e1.DefaultValue == "1" && esm1 != null && esm1.DefaultValue == "1",
+                    "B5 M2: E1 / ESM1 reset to the shipped 1 (not the code default 0)");
+                Check(pool != null && pool.DefaultValue == "0" && pool.Kind == SettingKind.Toggle,  // choices 0|1 = an on/off switch
+                    "B5 M2: PoolConsolidate defaults to 0 with choices 0|1 (GH #269)");
+                Check(barriers != null && barriers.DefaultValue == "0",
+                    "B5 M2: Barriers resets to 0, what the PerfDefaultV migration leaves after the first boot");
+                File.WriteAllText(efIni, File.ReadAllText(efIni).Replace("E1 = 1", "E1 = 0"), new UTF8Encoding(false));
+                store.ResetItem(e1);
+                Check(IniFile.Read(efIni)["Patches"]["E1"] == "1", "B5 M2: Reset of E1 writes 1 to the ini");
+                var patchesCat = store.Categories.First(c => c.Items.Contains(e1));
+                store.ResetCategory(patchesCat);
+                Check(IniFile.Read(efIni)["Patches"]["E1"] == "1" && IniFile.Read(efIni)["Patches"]["ESM1"] == "1",
+                    "B5 M2: Reset section keeps E1 / ESM1 on");
+
+                // M27: the Pass 5 ExtraPerf rows are live and signal the engine
+                foreach (string k in new[] { "RenderDistance", "ParticleAmount", "ParticleVisibility", "ParticleSize", "SkipRenewFilter" }) {
+                    var it = item("Nioh3EngineFix:ExtraPerf." + k);
+                    Check(it != null && it.Apply == ApplyMode.Live && it.NeedsEngineSignal,
+                        "B5 M27: ExtraPerf." + k + " is live and signals the engine");
+                }
+                Check(item("Nioh3EngineFix:ExtraPerf.RenderDistance").Help.IndexOf("restart", StringComparison.OrdinalIgnoreCase) < 0,
+                    "B5 M27: the live RenderDistance row no longer says restart");
+                Check(item("Nioh3EngineFix:ExtraPerf.ParticleLive").Apply == ApplyMode.NextLaunch,
+                    "B5 M27: ParticleLive (a boot hook) stays next launch");
+                string trig = Path.Combine(efDir, LiveBridge.ReloadTriggerFile);
+                if (File.Exists(trig)) File.Delete(trig);
+                LiveBridge.GameRunningOverride = () => true;
+                var rdOut = store.SetValue(item("Nioh3EngineFix:ExtraPerf.RenderDistance"), "0.80");
+                Check(rdOut.AppliedLive && File.Exists(trig), "B5 M27: a RenderDistance edit while the game runs writes the reload trigger");
+                LiveBridge.GameRunningOverride = () => false;
+
+                // M5: Training's own sections show although manifests point at Nioh3Training.ini; manifest keys are not repeated
+                var trainCats = store.Categories.Where(c => c.Group == "Training").ToList();
+                Check(trainCats.Any(c => c.Id == "Training:Practice") && trainCats.Any(c => c.Id == "Training:Summon"),
+                    "B5 M5: Training settings categories show with Training-hosted manifests installed");
+                Check(!trainCats.SelectMany(c => c.Items).Any(i => i.Section == "StyleMeter" && i.Key == "StyleMeter")
+                    && store.Categories.SelectMany(c => c.Items).Count(i => i.Section == "StyleMeter" && i.Key == "StyleMeter") == 1,
+                    "B5 M5: a key a manifest row shows is not repeated in the Training categories");
+
+                // Truthful "Applies live" labels
+                var trItems = trainCats.SelectMany(c => c.Items).ToList();
+                var pik = trItems.FirstOrDefault(i => i.Key == "PlayerInfiniteKi");
+                var hot = trItems.FirstOrDefault(i => i.Key == "BossHotkeys");
+                var sumd = trItems.FirstOrDefault(i => i.Key == "SummonDistance");
+                Check(pik != null && pik.Apply == ApplyMode.Live && hot != null && hot.Apply == ApplyMode.NextLaunch
+                    && sumd != null && sumd.Apply == ApplyMode.NextLaunch && sumd.ApplyNote == "Applies on next launch",
+                    "B5 labels: only Training keys the game re-reads (polled [Practice]) say live");
+                var smRow = item("Manifest:StyleMeter:StyleMeter.StyleMeter");
+                var tpRow = item("Manifest:ThirdPartyThing:Thing.On");
+                Check(smRow != null && smRow.Apply == ApplyMode.Live && smRow.ApplyNote.StartsWith("Applies live", StringComparison.Ordinal),
+                    "B5 labels: Style Meter's manifest rows (polled) stay live");
+                Check(tpRow != null && tpRow.Apply == ApplyMode.NextLaunch && tpRow.ApplyNote == "Applies on next launch",
+                    "B5 labels: a third-party manifest row is not labelled live");
+                var filt = item("Look:Look.Filter");
+                Check(filt != null && filt.Apply == ApplyMode.NextLaunch && filt.ApplyNote == SettingsStore.LookNotArmedNote && !filt.NeedsEngineSignal
+                    && filt.IniPath.EndsWith("Nioh3ColorFilters.ini", StringComparison.OrdinalIgnoreCase) && filt.Value == "0",
+                    "B5 labels: color filter rows say when they are live while [Look] Live=0; they write Color Filters' own ini (audit #7), "
+                    + "showing EngineFix's old [Look] until the game moves it once");
+                var rcRow = item("Nioh3EngineFix:Patches.RC");
+                Check(rcRow != null && rcRow.IniPath.EndsWith("Nioh3Streaming.ini", StringComparison.OrdinalIgnoreCase) && !rcRow.NeedsEngineSignal
+                    && rcRow.Label == "Repeat-read fix",
+                    "audit #1: Streaming's rows (catalog owner) write Nioh3Streaming.ini, keep their label, need no EngineFix signal");
+                File.WriteAllText(efIni, File.ReadAllText(efIni).Replace("Live = 0", "Live = 1"), new UTF8Encoding(false));
+                store.Reload();
+                Check(item("Look:Look.Filter").Apply == ApplyMode.Live, "B5 labels: color filter rows are live with [Look] Live=1");
+                var lib0 = new Library(dir);
+                var kb = new KeybindStore(dir);
+                kb.Reload(lib0, store);
+                var menuKey = kb.Entries.FirstOrDefault(e => e.Id == "EngineFix:Menu.Key");
+                Check(menuKey == null || !menuKey.NeedsEngineSignal, "B5 labels: the menu key is not claimed applied live (read once at startup)");
+
+                // M13: Particle Reducer on XPRT; ParticleAmount follows, and a reducing ParticleAmount counts as on
+                var lib = new Library(dir);
+                var pr = lib.Read().FirstOrDefault(m => m.Name == "Feature/EngineFix/ParticleAmount");
+                Check(pr != null && pr.Enabled, "B5 M13: Particle Reducer reads on while the legacy ParticleAmount reduces (XPRT 0, PAM 50)");
+                Check(!lib.Toggle(pr), "B5 M13: Particle Reducer off");
+                var ef = IniFile.Read(efIni)["ExtraPerf"];
+                Check(ef["XPRT"] == "0" && ef["ParticleAmount"] == "100", "B5 M13: off writes XPRT 0 and ParticleAmount 100 (really off)");
+                pr = lib.Read().First(m => m.Name == "Feature/EngineFix/ParticleAmount");
+                Check(lib.Toggle(pr), "B5 M13: Particle Reducer on");
+                ef = IniFile.Read(efIni)["ExtraPerf"];
+                Check(ef["XPRT"] == "2" && ef["ParticleAmount"] == "50", "B5 M13: on writes XPRT 2 and ParticleAmount 50");
+                string repoManifest = FindRepoFile(Path.Combine("mod", "Nioh3EngineFix", "manifest.ini"));
+                if (repoManifest != null) {
+                    string mf = File.ReadAllText(repoManifest);
+                    int at = mf.IndexOf("Id=ParticleAmount", StringComparison.Ordinal);
+                    string block = at >= 0 ? mf.Substring(at, Math.Min(400, mf.Length - at)) : "";
+                    Check(block.Contains("Key=XPRT") && block.Contains("OnValue=2") && block.Contains("OffValue=0"),
+                        "B5 M13: the shipped EngineFix manifest points Particle Reducer at XPRT");
+                }
+
+                // M14: toggles act on the file, not on the list Forge read earlier
+                var hud = lib.Read().First(m => m.Name == "Feature/EngineFix/HideGameHud");
+                Check(!hud.Enabled, "B5 M14: Clean HUD starts off");
+                IniFile.WriteAtomic(dir, efIni, new[] { new IniEdit { Section = "Menu", Key = "HideGameHud", Value = "1" } }); // the game turns it on
+                Check(lib.Toggle(hud) && IniFile.Read(efIni)["Menu"]["HideGameHud"] == "1",
+                    "B5 M14: a click on a stale Off row (already on in the file) leaves it on, not off");
+                var hudStale = new Mod { Name = hud.Name, IsFeature = true, Enabled = false, FeatureIniPath = hud.FeatureIniPath,
+                    FeatureSection = "Menu", FeatureKey = "HideGameHud", FeatureOnValue = "1", FeatureOffValue = "0" };
+                lib.TogglePack(new[] { hudStale }, true);
+                Check(IniFile.Read(efIni)["Menu"]["HideGameHud"] == "1", "B5 M14: a pack switch On with a stale cache keeps it on");
+                var trMod = lib.Read().First(m => m.IsModule && m.ModuleKey == "Training");
+                Check(trMod.Enabled, "B5 M14: Training module starts on");
+                File.WriteAllText(Path.Combine(dir, Library.EngineIni), "[Mods]\r\nTraining=0\r\n", new UTF8Encoding(false)); // off in game
+                Check(!lib.Toggle(trMod) && lib.Read().First(m => m.IsModule && m.ModuleKey == "Training").Enabled == false,
+                    "B5 M14: a click on a stale On module (already off in [Mods]) leaves it off");
+                var trNow = lib.Read().First(m => m.IsModule && m.ModuleKey == "Training");
+                Check(lib.Toggle(trNow) && lib.Read().First(m => m.IsModule && m.ModuleKey == "Training").Enabled,
+                    "B5 M14: a fresh click still flips the module");
+
+                // M14: Forge re-reads when it gets focus back and an ini changed while it was away
+                LiveBridge.GameRunningOverride = () => false;
+                var desktop = new Desktop(Path.Combine(temp, "b5-ui.txt"), null, false);
+                desktop.Select(dir, false);
+                desktop.MarkAway();
+                Check(!desktop.RefreshIfChangedWhileAway(), "B5 M14: focus back with nothing changed does not re-read");
+                desktop.MarkAway();
+                File.WriteAllText(Path.Combine(dir, Library.EngineIni), "[Mods]\r\nTraining=0\r\n", new UTF8Encoding(false));
+                File.SetLastWriteTimeUtc(Path.Combine(dir, Library.EngineIni), DateTime.UtcNow.AddSeconds(5));
+                Check(desktop.RefreshIfChangedWhileAway(), "B5 M14: focus back after the game changed [Mods] re-reads the list");
+                desktop.Window.Close();
+            } finally {
+                LiveBridge.GameRunningOverride = prevRunning;
+            }
+        }
 
         static void WriteLog(string log) {
             if (string.IsNullOrEmpty(log)) return;
@@ -2664,15 +2865,27 @@ namespace Shrine {
                 Directory.CreateDirectory(d);
                 File.WriteAllBytes(Path.Combine(d, "Nioh3" + pm + ".dll"), Encoding.ASCII.GetBytes("PERF-" + pm));
             }
-            foreach (string sm in new[] { "Weather", "ColorFilters", "BossRematch", "Training", "SoulCores", "StyleMeter" }) {
+            foreach (string sm in new[] { "Weather", "ColorFilters", "BossRematch", "Training", "SoulCores", "StyleMeter", "ArtsProficiency", "EnemyAI", "BossInsert" }) {
                 string d = Path.Combine(packGame, "Mods", sm);
                 Directory.CreateDirectory(d);
                 File.WriteAllBytes(Path.Combine(d, "Nioh3" + sm + ".dll"), Encoding.ASCII.GetBytes("SIDE-" + sm));
             }
-            foreach (string ih in new[] { "DarkRealm", "BossInsert", "EnemyAI", "TokoyamiWatch", "ArtsProficiency", "PlayerLog" }) {
+            foreach (string ih in new[] { "DarkRealm", "TokoyamiWatch", "PlayerLog" }) {  // TokoyamiWatch / PlayerLog: old 2.0.27 folders; DarkRealm: a retired module's leftover
                 string d = Path.Combine(packGame, "Mods", ih);
                 Directory.CreateDirectory(d);
                 File.WriteAllBytes(Path.Combine(d, "Nioh3" + ih + ".dll"), Encoding.ASCII.GetBytes("HELPER-" + ih));
+            }
+            {   // 2.0.28: Tokoyami Watch is a hidden tool (Mods\Tools\TokoyamiWatch, Tool=1): never a card, never in [Mods]
+                string d = Path.Combine(packGame, "Mods", "Tools", "TokoyamiWatch");
+                Directory.CreateDirectory(d);
+                File.WriteAllBytes(Path.Combine(d, "Nioh3TokoyamiWatch.dll"), Encoding.ASCII.GetBytes("TOOL-TokoyamiWatch"));
+                File.WriteAllText(Path.Combine(d, "manifest.ini"), "[Mod]\nName=TokoyamiWatch\nTool=1\nInternal=1\nDll=Nioh3TokoyamiWatch.dll\n");
+            }
+            {   // 2.0.28 (user): the Player Log is always-on logging, a hidden tool too (Mods\Tools\PlayerLog)
+                string d = Path.Combine(packGame, "Mods", "Tools", "PlayerLog");
+                Directory.CreateDirectory(d);
+                File.WriteAllBytes(Path.Combine(d, "Nioh3PlayerLog.dll"), Encoding.ASCII.GetBytes("TOOL-PlayerLog"));
+                File.WriteAllText(Path.Combine(d, "manifest.ini"), "[Mod]\nName=PlayerLog\nTool=1\nInternal=1\nDll=Nioh3PlayerLog.dll\n");
             }
             // Stale unmanifested legacy UI/Menu DLL must NOT show up as a standalone mod card
             string staleUiMenu = Path.Combine(packGame, "UI", "Menu");
@@ -2682,8 +2895,11 @@ namespace Shrine {
             var pmods = plib.Read();
             Check(!pmods.Any(m => m.Name.Equals("Nioh3Engine.asi", StringComparison.OrdinalIgnoreCase)),
                 "Layout-2 hides Nioh3Engine.asi root host loader from mod list");
-            Check(!pmods.Any(m => m.ModuleKey == "DarkRealm" || m.ModuleKey == "BossInsert" || m.ModuleKey == "EnemyAI" || m.ModuleKey == "TokoyamiWatch" || m.ModuleKey == "ArtsProficiency" || m.ModuleKey == "PlayerLog"),
-                "Layout-2 hides internal helper DLLs (including ArtsProficiency & PlayerLog) from mod list");
+            Check(!pmods.Any(m => m.ModuleKey == "DarkRealm" || m.ModuleKey == "TokoyamiWatch" || m.ModuleKey == "PlayerLog" || m.ModuleKey == "Tools"),
+                "Layout-2 hides the retired DarkRealm leftover and the Tokoyami Watch / Player Log tools (Mods\\Tools) from the mod list");
+            Check(pmods.Count(m => m.ModuleKey == "ArtsProficiency") == 1
+                && pmods.Count(m => m.ModuleKey == "EnemyAI") == 1 && pmods.Count(m => m.ModuleKey == "BossInsert") == 1,
+                "2.0.28: Arts Proficiency, Enemy AI and Boss Insert each have exactly one card of their own");
             Check(!pmods.Any(m => m.Name.Equals("UI/Menu", StringComparison.OrdinalIgnoreCase)),
                 "Layout-2 hides stale unmanifested UI/Menu DLL from mod list");
             var brMod = pmods.FirstOrDefault(m => m.ModuleKey == "BossRematch");
@@ -2697,17 +2913,78 @@ namespace Shrine {
             var sidePack = pmods.Where(m => m.PackId == "pack:side-mods").ToList();
             Check(perfPack.Count == 5 && perfPack.All(m => m.PackName == "Nioh 3 Engine Fix"),
                 "5 Performance/* modules group into Nioh 3 Engine Fix mod pack");
-            Check(sidePack.Count == 6 && sidePack.All(m => m.PackName == "Engine Fix Side Mods")
+            Check(sidePack.Count == 9 && sidePack.All(m => m.PackName == "Engine Fix Side Mods")
                 && sidePack.Count(m => m.SubPackId == "subpack:qol") == 2
-                && sidePack.Count(m => m.SubPackId == "subpack:hud") == 1
-                && sidePack.Count(m => m.SubPackId == "subpack:combat") == 3,
+                && sidePack.Count(m => m.SubPackId == "subpack:hud") == 2
+                && sidePack.Count(m => m.SubPackId == "subpack:combat") == 5,
                 "User-facing Mods/* modules group into Engine Fix Side Mods with nested QoL & Visuals, HUD & Meters, and Combat & Gameplay sub-packs");
-            // Toggling Training syncs internal helpers in Nioh3Engine.ini
+            // 2.0.28 (rule 13): toggling Training moves no other mod in Nioh3Engine.ini
             var trMod = sidePack.First(m => m.ModuleKey == "Training");
             plib.Toggle(trMod);
             string engIniTxt = File.ReadAllText(Path.Combine(packGame, "Nioh3Engine.ini"));
-            Check(engIniTxt.Contains("Training=0") && engIniTxt.Contains("DarkRealm=0") && engIniTxt.Contains("TokoyamiWatch=0") && engIniTxt.Contains("ArtsProficiency=0") && engIniTxt.Contains("PlayerLog=0"),
-                "Toggling Training off automatically syncs internal helper DLLs off in Nioh3Engine.ini");
+            Check(engIniTxt.Contains("Training=0") && !engIniTxt.Contains("BossInsert") && !engIniTxt.Contains("EnemyAI") && !engIniTxt.Contains("DarkRealm"),
+                "Toggling Training off writes only Training: Boss Insert and Enemy AI stay on; the retired DarkRealm gets no [Mods] key");
+            Check(!engIniTxt.Contains("ArtsProficiency=0") && !engIniTxt.Contains("PlayerLog=0") && !engIniTxt.Contains("TokoyamiWatch"),
+                "2.0.28: Training off leaves Arts Proficiency and the Tokoyami Watch / Player Log tools running (no [Mods] write)");
+            {   // Arts Proficiency's card toggles only its own mod; the Player Log tool never gets a [Mods] key
+                var apMod = plib.Read().First(m => m.ModuleKey == "ArtsProficiency");
+                plib.Toggle(apMod);
+                string a1 = File.ReadAllText(Path.Combine(packGame, "Nioh3Engine.ini"));
+                Check(a1.Contains("ArtsProficiency=0") && !a1.Contains("PlayerLog") && a1.Contains("Training=0") && !a1.Contains("TokoyamiWatch"),
+                    "Arts Proficiency's card turns off only Arts Proficiency");
+                plib.Toggle(plib.Read().First(m => m.ModuleKey == "ArtsProficiency"));
+                string a3 = File.ReadAllText(Path.Combine(packGame, "Nioh3Engine.ini"));
+                Check(a3.Contains("ArtsProficiency=1") && !a3.Contains("PlayerLog") && a3.Contains("Training=0") && !a3.Contains("BossInsert"),
+                    "Turning Arts Proficiency back on leaves Training and Boss Insert as they were");
+                plib.Toggle(plib.Read().First(m => m.ModuleKey == "EnemyAI"));
+                string a4 = File.ReadAllText(Path.Combine(packGame, "Nioh3Engine.ini"));
+                Check(a4.Contains("EnemyAI=0") && !a4.Contains("BossInsert") && a4.Contains("Training=0") && a4.Contains("ArtsProficiency=1"),
+                    "Enemy AI's card turns off only Enemy AI");
+                plib.Toggle(plib.Read().First(m => m.ModuleKey == "BossInsert"));
+                plib.Toggle(plib.Read().First(m => m.ModuleKey == "Training"));
+                string a5 = File.ReadAllText(Path.Combine(packGame, "Nioh3Engine.ini"));
+                Check(a5.Contains("BossInsert=0") && a5.Contains("EnemyAI=0") && a5.Contains("Training=1"),
+                    "Boss Insert's card turns off only Boss Insert; Training back on leaves both off (no sync)");
+                plib.Toggle(plib.Read().First(m => m.ModuleKey == "EnemyAI"));
+                plib.Toggle(plib.Read().First(m => m.ModuleKey == "BossInsert"));
+                plib.Toggle(plib.Read().First(m => m.ModuleKey == "Training"));
+            }
+            {   // 2.0.28: the old Training sync's [Mods] EnemyAI / BossInsert = 0 goes back on once, then stamped (same rule as the loader / Linux)
+                List<string> rs;
+                string t1 = Library.MigrateTrainingAddOnSyncText("[Mods]\r\nTraining=0\r\nEnemyAI=0\r\nBossInsert=0\r\nStyleMeter=0\r\n", "\r\n", out rs);
+                string t2 = Library.MigrateTrainingAddOnSyncText("[Mods]\r\nTraining=1\r\nEnemyAI=0\r\n", "\r\n", out rs);
+                string t3 = Library.MigrateTrainingAddOnSyncText(t1, "\r\n", out rs);
+                Check(t1 != null && t1.Contains("Training=0") && t1.Contains("EnemyAI=1") && t1.Contains("BossInsert=1") && t1.Contains("StyleMeter=0")
+                    && t1.Contains("[Migrations]") && t1.Contains("TrainingAddOnSync=1")
+                    && t2 != null && t2.Contains("EnemyAI=0") && t2.Contains("TrainingAddOnSync=1") && t3 == null,
+                    "One-time fix: Training=0 + EnemyAI/BossInsert=0 (old sync) -> back on and stamped; Training on or already stamped -> left alone");
+                string migGame = Path.Combine(temp, "mig-l2-game");
+                Directory.CreateDirectory(Path.Combine(migGame, "Mods", "EnemyAI"));
+                File.WriteAllBytes(Path.Combine(migGame, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+                File.WriteAllBytes(Path.Combine(migGame, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE-HOST"));
+                File.WriteAllBytes(Path.Combine(migGame, "Mods", "EnemyAI", "Nioh3EnemyAI.dll"), Encoding.ASCII.GetBytes("EA"));
+                string migIni = Path.Combine(migGame, "Nioh3Engine.ini");
+                File.WriteAllText(migIni, "[Mods]\r\nTraining=0\r\nEnemyAI=0\r\n");
+                var migLib = new Library(migGame);
+                bool eaOn = migLib.Read().First(m => m.ModuleKey == "EnemyAI").Enabled;
+                migLib.Toggle(migLib.Read().First(m => m.ModuleKey == "EnemyAI"));
+                bool eaAfter = new Library(migGame).Read().First(m => m.ModuleKey == "EnemyAI").Enabled;
+                Check(eaOn && !eaAfter && File.ReadAllText(migIni).Contains("TrainingAddOnSync=1"),
+                    "Mod Forge applies the one-time fix on first read, and the player's later Enemy AI off stays off");
+                // Boss Rematch split: BossRematch=0 -> SoulCores / BossRush off where the key is missing; own stamp
+                List<string> so;
+                string s1 = Library.MigrateBossRematchSplitText("[Mods]\r\nBossRematch=0\r\nSoulCores=1\r\n", "\r\n", out so);
+                string s2 = Library.MigrateBossRematchSplitText("[Mods]\r\nBossRematch=1\r\n", "\r\n", out so);
+                string s3 = Library.MigrateBossRematchSplitText(s1, "\r\n", out so);
+                Check(s1 != null && s1.Contains("SoulCores=1") && s1.Contains("BossRush=0") && s1.Contains("BossRematchSplit=1")
+                    && s2 != null && !s2.Contains("SoulCores") && !s2.Contains("BossRush") && s2.Contains("BossRematchSplit=1") && s3 == null,
+                    "One-time split: Boss Rematch off -> Soul Cores / Boss Rush off unless their key exists; Boss Rematch on or stamped -> left alone");
+                File.WriteAllText(migIni, "[Mods]\r\nBossRematch=0\r\n");
+                new Library(migGame).Read();
+                string splitTxt = File.ReadAllText(migIni);
+                Check(splitTxt.Contains("SoulCores=0") && splitTxt.Contains("BossRush=0") && splitTxt.Contains("BossRematchSplit=1") && splitTxt.Contains("TrainingAddOnSync=1"),
+                    "Mod Forge applies the Boss Rematch split on first read, with its own stamp");
+            }
             // Master TogglePack turns all 5 Performance modules off then back on
             int turnedOff = plib.TogglePack(perfPack, false);
             Check(turnedOff == 5 && plib.Read().Where(m => m.PackId == "pack:engine-fix").All(m => !m.Enabled),
@@ -2765,7 +3042,7 @@ namespace Shrine {
             Func<string, Mod> depM = k => depLib.Read().First(m => m.ModuleKey == k);
             Func<string, bool> depOn = k => depM(k).Enabled;
             Check(depM("StyleMeter").Requires.SequenceEqual(new[] { "Training" }) && depM("Training").Requires.Length == 0
-                && ModDeps.RequiresFor("EnemyAI", false, null).SequenceEqual(new[] { "Training" })
+                && ModDeps.RequiresFor("EnemyAI", false, null).Length == 0 && ModDeps.RequiresFor("BossInsert", false, null).Length == 0
                 && ModDeps.RequiresFor("EnemyAI", true, new string[0]).Length == 0
                 && ModDeps.ParseRequires(" Training ,BossRematch, training,bad name").SequenceEqual(new[] { "Training", "BossRematch" }),
                 "Requires= is read from manifest.ini (a manifest wins over the built-in list, even when it lists nothing)");
@@ -2824,6 +3101,134 @@ namespace Shrine {
                 && dpsNote != null && dpsNote.StartsWith("DPS Meter is off") && trNote != null && trNote.StartsWith("Training & Practice Suite is off")
                 && efNote == null && Desktop.ModuleOffNote(new SettingCategory { Id = "Manifest:BossRematch" }, offMods) == null,
                 "Settings pages of a mod that is off, or needs a mod that is off, carry a note ('" + smNote + "')");
+
+            // B11: Jumpscare is opt-in only: a pack switch turned on skips it, turned off still turns it off
+            depMod("Mods", "Jumpscare", "[Mod]\r\nName=Jumpscare\r\nDll=Nioh3Jumpscare.dll\r\nPack=Engine Fix Side Mods\r\nSubPack=Combat & Gameplay\r\n");
+            File.WriteAllText(Path.Combine(depGame, "Nioh3Engine.ini"), "[Mods]\r\nGhostly=0\r\nJumpscare=0\r\nTraining=0\r\nBossRematch=0\r\n");
+            depLib.TogglePack(depLib.Read().Where(m => m.SubPackId == "subpack:combat"), true);
+            bool jsAfterOn = depOn("Jumpscare"), trAfterOn = depOn("Training");
+            File.WriteAllText(Path.Combine(depGame, "Nioh3Engine.ini"), "[Mods]\r\nGhostly=0\r\nJumpscare=1\r\n");
+            depLib.TogglePack(depLib.Read().Where(m => m.SubPackId == "subpack:combat"), false);
+            Check(!jsAfterOn && trAfterOn && !depOn("Jumpscare"), "Pack On never turns Jumpscare on (opt-in); Pack Off still turns it off");
+
+            // 8c. Mod combos: Combo=Partner|text (manifest.ini, or ModDeps.BuiltInCombos without one), shown on both mods' rows:
+            // lit when the other mod is installed and on, dim "(turn on X)" when off, hidden when not installed
+            Check(ModCombos.StateOf(false, true) == ModCombos.State.Hidden && ModCombos.StateOf(true, false) == ModCombos.State.Dim
+                && ModCombos.StateOf(true, true) == ModCombos.State.Lit
+                && ModCombos.Format("Boss Rematch", "x", ModCombos.State.Lit) == "With Boss Rematch: x"
+                && ModCombos.Format("Boss Rematch", "x", ModCombos.State.Dim) == "With Boss Rematch: x (turn on Boss Rematch)"
+                && ModCombos.Format("Boss Rematch", "x", ModCombos.State.Hidden) == "",
+                "Combo rule: hidden / dim / lit and the line text (same as n3combo_calc.h)");
+            var pc = ModDeps.ParseCombo("StyleMeter", " BossRematch | style rank ");
+            Check(pc != null && pc.Partner == "BossRematch" && pc.Text == "style rank" && pc.Mod == "StyleMeter"
+                && ModDeps.ParseCombo("A", "B") == null && ModDeps.ParseCombo("A", "|x") == null && ModDeps.ParseCombo("A", "Bad name|x") == null
+                && ModDeps.ParseCombo("A", "B|") == null && ModDeps.ParseCombo("A", "a|self") == null && ModDeps.ParseCombo("A", "B|x|y") == null
+                && ModDeps.ParseCombo("A", "B|caf\u00e9") == null && ModDeps.ParseCombo("A", "B|" + new string('x', 65)) == null
+                && ModDeps.ParseCombo("A", "B|" + new string('x', 64)) != null,
+                "Combo= parsing: Partner|text, ASCII, max 64, bad lines dropped (same as n3manifest.h ParseCombo)");
+            string cbGame = Path.Combine(temp, "combos-game");
+            Directory.CreateDirectory(cbGame);
+            File.WriteAllBytes(Path.Combine(cbGame, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(cbGame, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE-HOST"));
+            Action<string, string, string, string> cbMod = (grp, key, dll, manifest) => {
+                string d = Path.Combine(cbGame, grp, key);
+                Directory.CreateDirectory(d);
+                File.WriteAllBytes(Path.Combine(d, dll), Encoding.ASCII.GetBytes("DLL-" + key));
+                if (manifest != null) File.WriteAllText(Path.Combine(d, "manifest.ini"), manifest, new UTF8Encoding(false));
+            };
+            Func<string, string, string> shippedManifest0 = (folder, fallback) => {
+                string p = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(typeof(Verify).Assembly.Location), "..", "..", "..", "mod", folder, "manifest.ini"));
+                return File.Exists(p) ? File.ReadAllText(p) : fallback;
+            };
+            cbMod("Performance", "EngineFix", "Nioh3EngineFix.dll", null);
+            cbMod("Mods", "BossRematch", "Nioh3BossRematch.dll", shippedManifest0("Nioh3BossRematch",  // 2.0.28: its own manifest (Combo=Training)
+                "[Mod]\r\nName=BossRematch\r\nDisplayName=Boss Rematch\r\nDll=Nioh3BossRematch.dll\r\n"
+                + "Combo=Training|Training trips from Boss Matches; Return gate opens Training\r\n"));
+            cbMod("Mods", "Training", "Nioh3Training.dll", null);
+            cbMod("Mods", "BossRush", "Nioh3BossRush.dll", shippedManifest0("bossrush",
+                "[Mod]\r\nName=BossRush\r\nDisplayName=Boss Rush\r\nDll=Nioh3BossRush.dll\r\nPack=Engine Fix Side Mods\r\nSubPack=Combat & Gameplay\r\n"));
+            // the shipped manifests themselves (repo checkout next to the build), else the same Combo= lines
+            Func<string, string, string> shippedManifest = shippedManifest0;
+            cbMod("Mods", "StyleMeter", "Nioh3StyleMeter.dll", shippedManifest("stylemeter",
+                "[Mod]\r\nName=StyleMeter\r\nDisplayName=Style Meter\r\nDll=Nioh3StyleMeter.dll\r\nPack=Engine Fix Side Mods\r\nSubPack=HUD & Meters\r\n"
+                + "Combo=BossRematch|rank card after each boss fight\r\nCombo=BossRush|final style score and rank on the Boss Rush clear card\r\n"
+                + "Combo=SoulCores|Soul core points for the forms Soul Cores starts\r\n"));
+            cbMod("Mods", "CamKi", "Nioh3CamKiProbe.dll", shippedManifest("Nioh3CamKiProbe",
+                "[Mod]\r\nName=CamKi\r\nDisplayName=Camera Customization\r\nDll=Nioh3CamKiProbe.dll\r\nPack=Engine Fix Side Mods\r\nSubPack=QoL & Visuals\r\n"
+                + "Combo=SoulCores|camera follows big soul core forms\r\n"));
+            cbMod("Mods", "SoulCores", "Nioh3SoulCores.dll", null);
+            cbMod("Mods", "DpsMeter", "Nioh3DpsMeter.dll", "[Mod]\r\nName=DpsMeter\r\nDisplayName=DPS Meter\r\nDll=Nioh3DpsMeter.dll\r\nPack=Engine Fix Side Mods\r\nSubPack=HUD & Meters\r\n");
+            cbMod("Mods", "Lonely", "Lonely.dll", "[Mod]\r\nName=Lonely\r\nDll=Lonely.dll\r\nCombo=NotInstalled|never shown\r\n");
+            File.WriteAllText(Path.Combine(cbGame, "Nioh3Engine.ini"), "[Mods]\r\nTraining=0\r\n");
+            var cbLib = new Library(cbGame);
+            var cbMods = cbLib.Read();
+            Func<string, List<ModCombos.Line>> cbLines = k => ModCombos.LinesFor(cbMods.First(m => m.ModuleKey == k), cbMods);
+            var smL = cbLines("StyleMeter");
+            var brL = cbLines("BossRematch");
+            var trL = cbLines("Training");
+            Check(cbMods.First(m => m.ModuleKey == "StyleMeter").Combos.Length == 3 && cbMods.First(m => m.ModuleKey == "BossRematch").Combos.Length == 1
+                && cbMods.First(m => m.ModuleKey == "BossRematch").Combos[0].Partner == "Training"
+                && ModDeps.BuiltInCombos.Length == 0 && ModDeps.CombosFor("X", false, null).Length == 0,
+                "Combos come from manifest.ini Combo= lines (2.0.28: Boss Rematch ships one, no built-in combo is left)");
+            var rushL = cbLines("BossRush");
+            Check(smL.Count == 3 && smL.All(l => l.State == ModCombos.State.Lit) && smL[0].OtherKey == "BossRematch" && smL[1].OtherKey == "BossRush" && smL[2].OtherKey == "SoulCores"
+                && smL[1].Shown == "With Boss Rush: final style score and rank on the Boss Rush clear card",
+                "Style Meter's row: lit lines with Boss Rematch, Boss Rush and Soul Cores ('" + (smL.Count > 1 ? smL[1].Shown : "") + "')");
+            Check(rushL.Count == 1 && rushL[0].OtherKey == "StyleMeter" && rushL[0].State == ModCombos.State.Lit
+                && rushL[0].Shown == "With Style Meter: final style score and rank on the Boss Rush clear card",
+                "Boss Rush's row: the clear card's style line with Style Meter");
+            var scL = cbLines("SoulCores");
+            scL = scL.Where(l => l.OtherKey != "StyleMeter").ToList();  // + the Style Meter soul core points line (its Combo=SoulCores)
+            Check(cbLines("SoulCores").Count == 2 && scL.Count == 1 && scL[0].OtherKey == "CamKi" && scL[0].State == ModCombos.State.Lit
+                && scL[0].Shown == "With Camera Customization: camera follows big soul core forms"
+                && cbLines("CamKi").Count == 1 && cbLines("CamKi")[0].OtherKey == "SoulCores",
+                "Soul Cores' row: the camera combo with Camera Customization (Nioh3SoulCores_Camera* exports)");
+            Check(brL.Count == 2 && brL.Count(l => l.OtherKey == "StyleMeter") == 1 && !brL.Any(l => l.OtherKey == "CamKi")
+                && brL.Any(l => l.OtherKey == "Training" && l.Shown.Contains("Training trips from Boss Matches; Return gate opens Training")),
+                "Boss Rematch's row names Style Meter and Training (F-tr: Training trips / gate jumps); the camera combo is Soul Cores'");
+            Check(trL.Count == 1 && trL[0].OtherKey == "BossRematch" && cbLines("DpsMeter").Count == 0 && cbLines("Lonely").Count == 0,
+                "Training's row shows the Boss Rematch combo; no line for a mod without combos or whose partner is not installed");
+            cbLib.Toggle(cbMods.First(m => m.ModuleKey == "BossRematch"));  // off
+            cbMods = cbLib.Read();
+            smL = cbLines("StyleMeter");
+            Check(smL.Count == 3 && smL[0].State == ModCombos.State.Dim && smL[0].Shown.EndsWith(" (turn on Boss Rematch)")
+                && smL[1].State == ModCombos.State.Lit && smL[2].State == ModCombos.State.Lit,
+                "Turning Boss Rematch off dims Style Meter's Boss Rematch line (the Boss Rush line stays lit)");
+            cbLib.Toggle(cbMods.First(m => m.ModuleKey == "BossRematch"));  // back on
+            Directory.Delete(Path.Combine(cbGame, "Mods", "BossRematch"), true);
+            cbMods = cbLib.Read();
+            Check(cbLines("StyleMeter").Count == 2 && cbLines("StyleMeter")[0].OtherKey == "BossRush" && cbLines("CamKi").Count == 1,
+                "Boss Rematch not installed: its combo lines are hidden (Style Meter keeps its Boss Rush line, the camera combo stays)");
+            cbMod("Mods", "BossRematch", "Nioh3BossRematch.dll", shippedManifest0("Nioh3BossRematch",  // 2.0.28: its own manifest (Combo=Training)
+                "[Mod]\r\nName=BossRematch\r\nDisplayName=Boss Rematch\r\nDll=Nioh3BossRematch.dll\r\n"
+                + "Combo=Training|Training trips from Boss Matches; Return gate opens Training\r\n"));
+            cbLib.Toggle(cbLib.Read().First(m => m.ModuleKey == "CamKi"));  // off: Soul Cores' camera line goes dim
+            // forward compatible: a manifest key / block from a newer release is skipped and logged (once), the mod and its combos stay
+            cbMod("Mods", "Futurist", "Futurist.dll", "[Mod]\r\nName=Futurist\r\nDisplayName=Futurist Mod\r\nDll=Futurist.dll\r\nFutureKey=1\r\n"
+                + "Combo=BossRematch|future combo\r\n[Row]\r\nType=toggle\r\nLabel=L\r\nSection=S\r\nKey=K\r\nDefault=1\r\nGlow=2\r\n[Future]\r\nX=1\r\n");
+            var fut = cbLib.Read().FirstOrDefault(m => m.ModuleKey == "Futurist");
+            cbLib.Read();
+            string cbLog = File.Exists(ActivityLog.LogPath(cbGame)) ? File.ReadAllText(ActivityLog.LogPath(cbGame)) : "";
+            int ignoredLines = cbLog.Split(new[] { "MANIFEST_KEY_IGNORED" }, StringSplitOptions.None).Length - 1;
+            Check(fut != null && fut.DisplayName == "Futurist Mod" && fut.Combos.Length == 1 && ignoredLines == 3
+                && cbLog.Contains("Mods/Futurist/manifest.ini: line 5: unknown [Mod] key FutureKey (not known to this Mod Forge version)")
+                && cbLog.Contains("line 13: unknown [Row] key Glow") && cbLog.Contains("line 14: unknown block [Future]"),
+                "Unknown manifest keys and blocks are skipped and logged once; the mod still shows (" + ignoredLines + " log lines)");
+            Directory.Delete(Path.Combine(cbGame, "Mods", "Futurist"), true);
+            // the row itself (and a proof picture of it): Style Meter's row carries the lit line
+            var cbDesk = new Desktop(Path.Combine(temp, "combos-folder.txt"), cbGame, false);
+            cbDesk.Find<TextBox>("SearchBox").Text = "e";  // a search opens every pack, so each row is built
+            Check(RowShows(cbDesk.Find<StackPanel>("Rows"), "\u2726 With Boss Rematch: rank card after each boss fight")
+                && RowShows(cbDesk.Find<StackPanel>("Rows"), "\u2726 With Camera Customization: camera follows big soul core forms (turn on Camera Customization)"),
+                "Mod rows show the combo lines (lit and dim)");
+            if (shotDir != null) {
+                string comboShot = Path.Combine(shotDir, "shrine-combos.png");
+                using (var child = Process.Start(new ProcessStartInfo {
+                    FileName = typeof(Program).Assembly.Location, UseShellExecute = false,
+                    Arguments = "--root \"" + cbGame + "\" --search e --shot \"" + comboShot + "\""
+                })) child.WaitForExit();
+                Check(File.Exists(comboShot) && new FileInfo(comboShot).Length > 8000, "combos picture is a real png");
+            }
 
             // 9. Emergency Freeze / Slow-Load Capture payload builder + username scrubbing + local backup
             File.WriteAllText(Path.Combine(packGame, "Nioh3EngineFix.log"),
@@ -2996,6 +3401,47 @@ namespace Shrine {
                 "LegacyAsiRepair moves an old update\\Nioh3EngineFix.asi into Nioh3-old-asi-backup when a newer one is installed");
             Check(File.Exists(Path.Combine(lag, "update", "Nioh3Training.asi")) && File.Exists(Path.Combine(lag, "update", "Other.asi")),
                 "LegacyAsiRepair keeps a copy with no installed replacement and never touches other mods");
+            // report #303: Nioh3Engine.asi copies in scripts\ + update\ next to the game-folder one are moved; without a game-folder copy, kept
+            string dup = Path.Combine(temp, "dup-loader-game");
+            foreach (string d in new[] { "scripts", "update" }) Directory.CreateDirectory(Path.Combine(dup, d));
+            File.WriteAllText(Path.Combine(dup, "Nioh3.exe"), "x");
+            File.WriteAllText(Path.Combine(dup, "Nioh3Engine.asi"), "root");
+            File.WriteAllText(Path.Combine(dup, "scripts", "Nioh3Engine.asi"), "dupe");
+            File.WriteAllText(Path.Combine(dup, "update", "Nioh3Engine.asi"), "dupe");
+            File.WriteAllText(Path.Combine(dup, "scripts", "Other.asi"), "someone else");
+            int dupMoved = LegacyAsiRepair.Run(dup);
+            Check(dupMoved == 2 && File.ReadAllText(Path.Combine(dup, "Nioh3Engine.asi")) == "root"
+                && !File.Exists(Path.Combine(dup, "scripts", "Nioh3Engine.asi")) && !File.Exists(Path.Combine(dup, "update", "Nioh3Engine.asi"))
+                && Directory.GetFiles(Path.Combine(dup, "Nioh3-old-asi-backup"), "Nioh3Engine.asi", SearchOption.AllDirectories).Length == 2
+                && File.Exists(Path.Combine(dup, "scripts", "Other.asi")),
+                "LegacyAsiRepair moves duplicate Nioh3Engine.asi copies out of scripts\\ and update\\ and keeps the game-folder one (report #303)");
+            string dupOnly = Path.Combine(temp, "dup-loader-only");
+            Directory.CreateDirectory(Path.Combine(dupOnly, "scripts"));
+            File.WriteAllText(Path.Combine(dupOnly, "Nioh3.exe"), "x");
+            File.WriteAllText(Path.Combine(dupOnly, "scripts", "Nioh3Engine.asi"), "only copy");
+            Check(LegacyAsiRepair.Run(dupOnly) == 0 && File.Exists(Path.Combine(dupOnly, "scripts", "Nioh3Engine.asi")),
+                "LegacyAsiRepair keeps a scripts\\Nioh3Engine.asi when the game folder has none (it is the only loader)");
+            // 2.0.28: the retired DarkRealm module (install_mod.py RETIRED) is moved to Nioh3-old-asi-backup and its emptied folder removed
+            string ret = Path.Combine(temp, "retired-module-game");
+            Directory.CreateDirectory(Path.Combine(ret, "Mods", "DarkRealm"));
+            Directory.CreateDirectory(Path.Combine(ret, "Mods", "BossInsert"));
+            File.WriteAllText(Path.Combine(ret, "Nioh3.exe"), "x");
+            File.WriteAllText(Path.Combine(ret, "Mods", "DarkRealm", "Nioh3DarkRealm.dll"), "dr old");
+            File.WriteAllText(Path.Combine(ret, "Mods", "DarkRealm", "manifest.ini"), "old manifest");
+            File.WriteAllText(Path.Combine(ret, "Mods", "BossInsert", "Nioh3BossInsert.dll"), "kept");
+            Check(LegacyAsiRepair.Run(ret) == 2 && !Directory.Exists(Path.Combine(ret, "Mods", "DarkRealm"))
+                && Directory.GetFiles(Path.Combine(ret, "Nioh3-old-asi-backup"), "Nioh3DarkRealm.dll", SearchOption.AllDirectories).Length == 1
+                && File.Exists(Path.Combine(ret, "Mods", "BossInsert", "Nioh3BossInsert.dll")),
+                "LegacyAsiRepair moves the retired Mods\\DarkRealm files to Nioh3-old-asi-backup and removes the emptied folder");
+            {   // the same list as release/install_mod.py RETIRED (Setup / Nioh3Updater)
+                string im = FindRepoFile(Path.Combine("release", "install_mod.py"));
+                if (im != null) {
+                    var rm = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(im), @"(?s)\nRETIRED = \((.*?)\)\r?\n");
+                    string[] py = rm.Success ? System.Text.RegularExpressions.Regex.Matches(rm.Groups[1].Value, "\"([^\"]+)\"")
+                        .Cast<System.Text.RegularExpressions.Match>().Select(x => x.Groups[1].Value.Replace('/', '\\')).ToArray() : new string[0];
+                    Check(py.Length > 0 && py.SequenceEqual(LegacyAsiRepair.Retired), "Mod Forge retires the same files as install_mod.py RETIRED");
+                }
+            }
 
             var slib = new Library(skinGame);
             Check(RdbSkins.IsYumiaInjectorTool("yumia_mod_insert_into_rdb (1).exe"),
@@ -3660,6 +4106,7 @@ namespace Shrine {
                             for (int got = 0; got < len;) { int n = ns.Read(body, got, len - got); if (n <= 0) break; got += n; }
                             Tuple<int, string> rep;
                             lock (this) { Raw.Add(body); Got.Add(Tuple.Create(lines.Length > 0 ? lines[0] : "", hdr, Encoding.UTF8.GetString(body))); rep = Replies.Count > 0 ? Replies.Dequeue() : Tuple.Create(500, "{}"); }
+                            if (rep.Item1 == 0) continue;   // status 0 = hang up without an answer (connection dropped)
                             byte[] rb = Encoding.UTF8.GetBytes(rep.Item2);
                             byte[] rh = Encoding.ASCII.GetBytes("HTTP/1.1 " + rep.Item1 + " X\r\nContent-Type: application/json\r\nContent-Length: " + rb.Length + "\r\nConnection: close\r\n\r\n");
                             ns.Write(rh, 0, rh.Length);
@@ -3722,7 +4169,13 @@ namespace Shrine {
 
             site.L.Stop();
             var off = ReportSender.Send(g, lib, null, "Something else", "offline", "", null, true);
-            Check(!off.Ok && off.Status.StartsWith("Not sent: no connection to the report site."), "Report with the site unreachable says 'no connection'");
+            Check(!off.Ok && off.Code == -1 && off.Status.StartsWith("Not sent: couldn't reach the report site: connection refused (a firewall/antivirus or proxy blocked it?). Saved a copy: ")
+                && off.NetDetail.StartsWith("ConnectFailure | SocketException(ConnectionRefused): "),
+                "Report with the site unreachable says why in plain words (connection refused) and keeps the technical detail (" + off.NetDetail + ")");
+            string offLog = File.ReadAllText(Path.Combine(g, ActivityLog.LogFileName));
+            Check(offLog.Contains("[REPORT_SEND] http=-1 ") && offLog.Contains(" net=ConnectFailure | SocketException(ConnectionRefused)") && offLog.Contains(" tls="),
+                "Report network failure reason + TLS setup land in the Mod Forge activity log");
+            ReportNetChecks(temp, g, ini, lib);
 
             File.WriteAllText(ini, "[Report]\r\nUrl=https://example.invalid/\r\n");
             string u1 = ReportSender.ReadConfig(g).Url;
@@ -3731,6 +4184,85 @@ namespace Shrine {
             Check(u1 == "https://example.invalid/api/report" && u2 == "https://nioh3-mod-feedback.vercel.app/api/report"
                 && ReportSender.ComposeText("Something else", new string('x', 1500), "").Length == 1000,
                 "Report endpoint follows [Report] ReportUrl / Url like the game (default nioh3-mod-feedback); text capped at 1000");
+        }
+
+        // Network failure wording (no more one-size "no connection"), the one transient retry, and the TLS setup.
+        static void ReportNetChecks(string temp, string g, string ini, Library lib) {
+            Func<WebExceptionStatus, Exception, ForgeNet.Failure> d = (st, inner) => ForgeNet.Describe(new WebException("x", inner, st, null));
+            var sock = new System.Net.Sockets.SocketException(10061);
+            var cases = new[] {
+                Tuple.Create(d(WebExceptionStatus.NameResolutionFailure, null), "DNS lookup failed (no internet, or DNS blocked)", false),
+                Tuple.Create(d(WebExceptionStatus.ProxyNameResolutionFailure, null), "the proxy server's name could not be found (check Windows proxy settings)", false),
+                Tuple.Create(d(WebExceptionStatus.ConnectFailure, sock), "connection refused (a firewall/antivirus or proxy blocked it?)", false),
+                Tuple.Create(d(WebExceptionStatus.ConnectFailure, null), "could not connect (no internet, or a firewall/antivirus blocked it?)", false),
+                Tuple.Create(d(WebExceptionStatus.ConnectFailure, new System.Net.Sockets.SocketException(10051)), "no route to the site (no internet?)", false),
+                Tuple.Create(d(WebExceptionStatus.Timeout, null), "timed out (slow or unstable connection?)", true),
+                Tuple.Create(d(WebExceptionStatus.TrustFailure, new System.Security.Authentication.AuthenticationException("The remote certificate is invalid according to the validation procedure.")),
+                    "the site's certificate was not trusted (antivirus/proxy HTTPS scanning, or a wrong PC clock?)", false),
+                Tuple.Create(d(WebExceptionStatus.SecureChannelFailure, new System.Security.Authentication.AuthenticationException("A call to SSPI failed")),
+                    "secure connection failed (antivirus/proxy HTTPS scanning?)", false),
+                Tuple.Create(d(WebExceptionStatus.ReceiveFailure, new IOException("Unable to read", new System.Net.Sockets.SocketException(10054))),
+                    "connection was reset (network, firewall or antivirus?)", true),
+                Tuple.Create(d(WebExceptionStatus.ConnectionClosed, null), "connection dropped (network, firewall or antivirus?)", true),
+                Tuple.Create(d(WebExceptionStatus.ServerProtocolViolation, null), "the reply was not a valid web reply (a proxy or antivirus in the way?)", false),
+                Tuple.Create(d(WebExceptionStatus.MessageLengthLimitExceeded, null), "network error (MessageLengthLimitExceeded)", false),
+                Tuple.Create(ForgeNet.Describe(new NullReferenceException("Object reference not set")), "unexpected error (NullReferenceException: Object reference not set)", false),
+                Tuple.Create(ForgeNet.Describe(new System.Net.Sockets.SocketException(10060)), "timed out (slow or unstable connection?)", true),
+            };
+            var wrong = cases.Where(c => c.Item1.Reason != c.Item2 || c.Item1.Transient != c.Item3).Select(c => c.Item1.Status + "=" + c.Item1.Reason).ToList();
+            Check(wrong.Count == 0, "Report network failures map to plain reasons (DNS, proxy, refused, no route, timeout, certificate, secure channel, reset, dropped, bad reply, code bug); only timeout/reset/dropped retry" + (wrong.Count > 0 ? " WRONG: " + string.Join("; ", wrong) : ""));
+            var tf = cases[6].Item1;
+            Check(tf.Detail == "TrustFailure | AuthenticationException: The remote certificate is invalid according to the validation procedure."
+                && cases[8].Item1.Detail.StartsWith("ReceiveFailure | IOException: Unable to read | SocketException(ConnectionReset): ")
+                && cases[12].Item1.Detail == "NotWeb | NullReferenceException: Object reference not set",
+                "Report failure detail keeps the WebExceptionStatus + inner exception types/messages for the activity log (" + tf.Detail + ")");
+
+            // one automatic retry of a dropped connection (delay 0 here; 2 s for players)
+            var site = new MockReportSite();
+            File.WriteAllText(ini, "[Report]\r\nShareData=1\r\nReportUrl=http://127.0.0.1:" + site.Port + "/api/report\r\n");
+            int oldDelay = ReportSender.RetryDelayMs;
+            ReportSender.RetryDelayMs = 0;
+            try {
+                site.Replies.Enqueue(Tuple.Create(0, ""));
+                site.Replies.Enqueue(Tuple.Create(202, "{\"ok\":true,\"ref\":\"mf-retry\"}"));
+                var again = ReportSender.Send(g, lib, null, "Something else", "retry me", "", null, true);
+                Check(again.Ok && again.Ref == "mf-retry" && site.Got.Count(x => x.Item1.StartsWith("POST /api/report ")) == 2,
+                    "Report retries once on its own when the connection drops, then sends (" + again.Status + ")");
+                site.Replies.Enqueue(Tuple.Create(0, ""));
+                site.Replies.Enqueue(Tuple.Create(0, ""));
+                var dropped = ReportSender.Send(g, lib, null, "Something else", "retry me twice", "", null, true);
+                Check(!dropped.Ok && dropped.Status.StartsWith("Not sent: couldn't reach the report site: connection dropped (network, firewall or antivirus?). ")
+                    && dropped.NetDetail.Contains("; retried after ") && site.Got.Count(x => x.Item1.StartsWith("POST /api/report ")) == 4,
+                    "Report gives up after one retry and says the connection dropped (" + dropped.Status + " / " + dropped.NetDetail + ")");
+            } finally { ReportSender.RetryDelayMs = oldDelay; site.L.Stop(); }
+
+            // TLS setup: TLS 1.2 always; TLS 1.3 only on Windows 11 / Server 2022+; SystemDefault left to Windows; 1.3 off after a secure-channel failure
+            var saved = ServicePointManager.SecurityProtocol;
+            try {
+                ForgeNet.ResetForTest();
+                ForgeNet.OsBuildOverride = 19045;   // Windows 10 22H2
+                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls;
+                ForgeNet.EnsureTls();
+                int w10 = (int)ServicePointManager.SecurityProtocol;
+                ForgeNet.OsBuildOverride = 22631;   // Windows 11 23H2
+                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls;
+                ForgeNet.EnsureTls();
+                int w11 = (int)ServicePointManager.SecurityProtocol;
+                bool on11 = ForgeNet.Tls13On;
+                ForgeNet.DisableTls13();
+                ForgeNet.EnsureTls();
+                int after = (int)ServicePointManager.SecurityProtocol;
+                ForgeNet.ResetForTest();
+                ServicePointManager.SecurityProtocol = 0;
+                ForgeNet.EnsureTls();
+                int sys = (int)ServicePointManager.SecurityProtocol;
+                ForgeNet.DisableTls13();
+                int sysOff = (int)ServicePointManager.SecurityProtocol;
+                Check(w10 == (192 | 3072) && (w11 == (192 | 3072 | 12288) || w11 == (192 | 3072)) && (w11 != (192 | 3072) || !on11)
+                    && after == (192 | 3072) && sys == 0 && sysOff == 3072,
+                    "Mod Forge TLS: 1.2 always added, 1.3 only on Windows 11+ (not Windows 10), SystemDefault left to Windows, 1.3 dropped after a secure-channel failure ("
+                    + w10 + "/" + w11 + "/" + after + "/" + sys + "/" + sysOff + ")");
+            } finally { ForgeNet.OsBuildOverride = null; ForgeNet.ResetForTest(); ServicePointManager.SecurityProtocol = saved; }
         }
 
         // Complete Mod Forge reports: scrub, activity rate limit, import lines, last-launch results, the zip bundle and its upload.
@@ -3862,6 +4394,92 @@ namespace Shrine {
                 && bundle.Zip.LongLength <= ReportBundleBuilder.MaxZipBytes,
                 "Report bundle: whole file tree with size/date and sha256 for mod files (none for game packages), configs without secrets, logs, dump names only, scrubbed, preview line");
 
+            // whole logs (every mod's own log + its rotated .old.log under Mods\<mod>\), logs.tsv, REPORT_INDEX.json + SUMMARY.md
+            string jsDir = Path.Combine(g, "Mods", "Jumpscare");
+            Directory.CreateDirectory(jsDir);
+            var jsLog = new StringBuilder();
+            for (int i = 0; i < 3000; i++) jsLog.Append("[10:00:").Append((i % 60).ToString("00")).Append(".000] [jumpscare][info][rush] tick ").Append(i).Append("\n");
+            jsLog.Append("[10:59:00.000] [jumpscare][warn][rush] spawn failed: boss table missing (C:\\Users\\" + Environment.UserName + "\\x)\n");
+            File.WriteAllText(Path.Combine(jsDir, "Nioh3Jumpscare.log"), jsLog.ToString());
+            File.WriteAllText(Path.Combine(jsDir, "Nioh3Jumpscare.old.log"), "[09:00:00.000] older generation\n");
+            var b2 = ReportBundleBuilder.Build(g, settings, "report text", 3, "the boss rush spawn is broken", ReportBundleBuilder.MaxZipBytes);
+            var e2 = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var order2 = new List<string>();
+            using (var zr = new System.IO.Compression.ZipArchive(new MemoryStream(b2.Zip)))
+                foreach (var e in zr.Entries) using (var rd = new StreamReader(e.Open())) { e2[e.FullName] = rd.ReadToEnd(); order2.Add(e.FullName); }
+            string jsZip = "logs/Mods/Jumpscare/Nioh3Jumpscare.log";
+            Dictionary<string, object> idx2 = null;
+            try { idx2 = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = 1 << 26 }.DeserializeObject(e2["REPORT_INDEX.json"]) as Dictionary<string, object>; } catch { }
+            var areaTab2 = idx2 != null && idx2.ContainsKey("area_table") ? idx2["area_table"] as object[] : null;
+            var modTab2 = idx2 != null && idx2.ContainsKey("mod_table") ? idx2["mod_table"] as object[] : null;
+            var third2 = idx2 != null && idx2.ContainsKey("modules") ? ((Dictionary<string, object>)idx2["modules"])["third_party"] as object[] : null;
+            Check(order2.Count > 2 && order2[0] == "SUMMARY.md" && order2[1] == "REPORT_INDEX.json" && idx2 != null && Convert.ToInt32(idx2["schema"]) == 1
+                && !idx2.ContainsKey("areas_ranked")
+                && areaTab2 != null && areaTab2.Cast<Dictionary<string, object>>().Any(r => Convert.ToString(r["area"]) == "rush" && Convert.ToInt32(r["warnings"]) >= 1)
+                && modTab2 != null && modTab2.Cast<Dictionary<string, object>>().Any(r => Convert.ToString(r["mod"]).Equals("jumpscare", StringComparison.OrdinalIgnoreCase) && Convert.ToInt32(r["warnings"]) >= 1)
+                && third2 != null && third2.Cast<object>().Any(x => Convert.ToString(x) == "Mods/Weather/Weather.dll")
+                && e2.ContainsKey(jsZip) && e2[jsZip].Length > 100000 && !e2[jsZip].Contains("bytes cut") && e2[jsZip].Contains("tick 0\n") && e2[jsZip].Contains("spawn failed")
+                && e2.ContainsKey("logs/Mods/Jumpscare/Nioh3Jumpscare.old.log")
+                && e2["logs.tsv"].StartsWith("path\tsize\tmodified_utc\tincluded_bytes\ttrimmed_bytes")
+                && System.Text.RegularExpressions.Regex.IsMatch(e2["logs.tsv"], "(?m)^" + System.Text.RegularExpressions.Regex.Escape(jsZip) + "\t(\\d+)\t[^\t]+\t\\1\t0\r?$")
+                && e2["SUMMARY.md"].Contains("\n| rush | ") && e2["SUMMARY.md"].Contains("## Counts by mod") && e2["REPORT_INDEX.json"].Contains("\"" + jsZip + ":3001\"") && !b2.Cut && b2.TrimmedLogs == 0
+                && (Environment.UserName.Length < 3 || (e2["REPORT_INDEX.json"].IndexOf(Environment.UserName, StringComparison.OrdinalIgnoreCase) < 0
+                    && e2["SUMMARY.md"].IndexOf(Environment.UserName, StringComparison.OrdinalIgnoreCase) < 0)),
+                "Report bundle: every mod log whole (Mods\\Jumpscare\\Nioh3Jumpscare.log + .old.log), logs.tsv, SUMMARY.md + REPORT_INDEX.json first, counts by area/mod, third-party modules from the file tree, no user name");
+            // over the upload limit: the big log is cut to head + tail and that is said in logs.tsv, the index and the summary
+            var rnd = new Random(7);
+            var big = new StringBuilder();
+            while (big.Length < 4 * 1024 * 1024) { big.Append("[11:00:00.000] FileLinger: "); for (int i = 0; i < 24; i++) big.Append(rnd.Next().ToString("x8")); big.Append('\n'); }
+            File.WriteAllText(Path.Combine(g, "Nioh3Big.log"), big.ToString());
+            long cap = 2300L * 1024;
+            var b3 = ReportBundleBuilder.Build(g, settings, "report text", 3, "", cap);
+            var e3 = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            using (var zr = new System.IO.Compression.ZipArchive(new MemoryStream(b3.Zip)))
+                foreach (var e in zr.Entries) using (var rd = new StreamReader(e.Open())) e3[e.FullName] = rd.ReadToEnd();
+            var bigRow = e3.ContainsKey("logs.tsv") ? e3["logs.tsv"].Split('\n').FirstOrDefault(l => l.StartsWith("logs/Nioh3Big.log\t")) : null;
+            string[] bigCols = bigRow != null ? bigRow.TrimEnd('\r').Split('\t') : new string[0];
+            Check(b3.Cut && b3.Zip.LongLength <= cap && b3.TrimmedLogs >= 1 && e3.ContainsKey("logs/Nioh3Big.log") && e3["logs/Nioh3Big.log"].Contains("bytes cut to fit the 10 MB upload limit")
+                && bigCols.Length == 5 && long.Parse(bigCols[4]) > 0 && long.Parse(bigCols[3]) == 256 * 1024 + 2 * 1024 * 1024
+                && e3.ContainsKey("REPORT_INDEX.json") && e3["REPORT_INDEX.json"].Contains("\"logs/Nioh3Big.log\"") && e3["REPORT_INDEX.json"].Contains("\"any\": true")
+                && e3["SUMMARY.md"].Contains("TRIMMED to fit the upload limit: logs/Nioh3Big.log") && e3[jsZip].Contains("tick 0\n") && !e3[jsZip].Contains("bytes cut")
+                && b3.Preview.Contains("cut to fit the 10 MB upload limit") && e3["manifest.txt"].Contains("cut to the first 256 KB + last 2048 KB"),
+                "Report bundle over the upload limit: only the big log is cut (head 256 KB + tail 2 MB), listed in logs.tsv, REPORT_INDEX.json trimmed and SUMMARY.md; small logs stay whole");
+            if (!b3.Cut || b3.Zip.LongLength > cap || !e3.ContainsKey("SUMMARY.md"))
+                Note("  big-log bundle: cut=" + b3.Cut + " zip=" + b3.Zip.LongLength + " trimmed=" + b3.TrimmedLogs + " row=" + bigRow + " entries=" + string.Join(",", e3.Keys.Take(12).ToArray()));
+            File.Delete(Path.Combine(g, "Nioh3Big.log"));
+
+            // 2.0.28: Nioh3PlayerLog.txt (+ .txt.old) always rides along, only its newest part, its lines tagged [playerlog]
+            {
+                var pl = new StringBuilder();
+                for (int i = 0; pl.Length < 3 * 1024 * 1024; i++)
+                    pl.Append("12:").Append((i / 60 % 60).ToString("00")).Append(':').Append((i % 60).ToString("00")).Append(".000  +").Append((i * 1000).ToString().PadRight(7)).Append(" PAD  down A  | 61 fps 16.4 ms\n");
+                pl.Append("12:59:59.000  +1       LOG  the newest line\n");
+                File.WriteAllText(Path.Combine(g, "Nioh3PlayerLog.txt"), pl.ToString());
+                File.WriteAllText(Path.Combine(g, "Nioh3PlayerLog.txt.old"), "11:00:00.000  +0       HITSTOP  start  act 0x61D7  speed 0.30  | fps 80\n");
+                var b4 = ReportBundleBuilder.Build(g, settings, "report text", 3);
+                var e4 = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                using (var zr = new System.IO.Compression.ZipArchive(new MemoryStream(b4.Zip)))
+                    foreach (var e in zr.Entries) using (var rd = new StreamReader(e.Open())) e4[e.FullName] = rd.ReadToEnd();
+                string plZip = "logs/Nioh3PlayerLog.txt", plOld = "logs/Nioh3PlayerLog.txt.old";
+                Dictionary<string, object> idx4 = null;
+                try { idx4 = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = 1 << 26 }.DeserializeObject(e4["REPORT_INDEX.json"]) as Dictionary<string, object>; } catch { }
+                var files4 = idx4 != null && idx4.ContainsKey("files") ? ((object[])idx4["files"]).Cast<Dictionary<string, object>>().ToList() : new List<Dictionary<string, object>>();
+                var plRow = e4.ContainsKey("logs.tsv") ? e4["logs.tsv"].Split('\n').FirstOrDefault(l => l.StartsWith(plZip + "\t")) : null;
+                string[] plCols = plRow != null ? plRow.TrimEnd('\r').Split('\t') : new string[0];
+                Check(e4.ContainsKey(plZip) && e4[plZip].StartsWith("...(") && e4[plZip].TrimEnd().EndsWith("LOG  the newest line")
+                    && Encoding.UTF8.GetByteCount(e4[plZip]) <= 2048 * 1024 + 400
+                    && e4.ContainsKey(plOld) && e4[plOld].Contains("HITSTOP  start")
+                    && plCols.Length == 5 && long.Parse(plCols[3]) + long.Parse(plCols[4]) == long.Parse(plCols[1]) && long.Parse(plCols[4]) > 0
+                    && files4.Count(f => Convert.ToString(f["path"]).Contains("Nioh3PlayerLog.txt") && Convert.ToString(f["mod"]) == "playerlog") == 2
+                    && files4.Where(f => Convert.ToString(f["path"]).Contains("Nioh3PlayerLog.txt")).All(f => Convert.ToInt32(f["errors"]) + Convert.ToInt32(f["warnings"]) == 0)
+                    && e4["manifest.txt"].Contains("Nioh3PlayerLog.txt (+ .old)") && !b4.Cut && b4.TrimmedLogs == 0 && e4[jsZip].Contains("tick 0\n")
+                    && b4.Zip.LongLength <= ReportBundleBuilder.MaxZipBytes,
+                    "Report bundle: Nioh3PlayerLog.txt + .txt.old (game root) always included, newest 2 MB only from a whole line, logs.tsv, index mod 'playerlog', other logs stay whole");
+                if (!e4.ContainsKey(plZip)) Note("  player-log bundle entries: " + string.Join(",", e4.Keys.Take(20).ToArray()));
+                File.Delete(Path.Combine(g, "Nioh3PlayerLog.txt"));
+                File.Delete(Path.Combine(g, "Nioh3PlayerLog.txt.old"));
+            }
+
             // send with a site that takes attachments: report json, then the zip in parts with token + sha headers
             var site = new MockReportSite();
             string ini = Path.Combine(g, "Performance", "EngineFix", "Nioh3EngineFix.ini");
@@ -3885,8 +4503,9 @@ namespace Shrine {
                 && snap.Contains("Folder layout: layout 2") && snap.Contains("-- included (what the player saw before sending) --\r\nIncluded: test preview")
                 && snap.Contains("-- last launch --") && snap.Contains("-- clash / loader state --") && snap.Contains("-- last import attempts (UTC) --")
                 && snap.Contains("[IMPORT_REJECT] inside-mod") && snap.Contains("[REPORT_SEND_START] Report a problem window (header Report issue button)")
-                && snap.Contains("-- Mod Forge crash logs"),
-                "Report text says where it was filed from and carries build, layout, last launch, clash/loader state, import attempts and the report's own filing");
+                && snap.Contains("-- Mod Forge crash logs") && snap.StartsWith(ReportSender.SummaryHeader + "\r\n# Report summary")
+                && snap.Contains("\r\n\r\nNioh 3 Mod Forge report\r\n"),
+                "Report text opens with the bundle's SUMMARY.md, says where it was filed from and carries build, layout, last launch, clash/loader state, import attempts and the report's own filing");
         }
 
         // nioh3modmanifest.json features (one option folder per feature) + .g1ts streaming textures + skip notices

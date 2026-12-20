@@ -217,14 +217,15 @@ Setup, priorities and how to send a pull request: [CONTRIBUTING.md](CONTRIBUTING
 
 ## Building
 
-New developer? Read [docs/engineer/](docs/engineer/README.md) first.
+**Build, test and troubleshoot guide: [docs/BUILDING.md](docs/BUILDING.md)** (toolchain, the `tools\msvc\setup_x64.bat`
+shim, which module to rebuild for which change, incremental stamps, tests, the any-build pattern rule).
+New developer? Also read [docs/engineer/](docs/engineer/README.md).
 
-The engine fix and the rematch add-on build with MSVC (x64 C++ tools) and the Windows SDK: run `build.bat` in the
-mod's folder (it finds Visual Studio / Build Tools through vswhere). The Training add-on builds with zig's clang:
-`mod/Nioh3Training/build.sh` (`pip install --user ziglang`). Offline tests live in each mod's `tests/` folder; tests
-that check byte patterns need your own copy of the game executable, passed on the command line. Paths such as
-`C:\nioh3-engine\...` in test scripts are the maintainers' defaults; pass your own. `release/package_final.py` and
-`release/check_release.py` build and verify a release zip.
+In short: each module under `mod/` has its own `build.bat`. The loader, EngineFix, BossRematch, CamKiProbe and the four
+`Performance` DLLs build with MSVC (x64 C++ tools) and the Windows SDK. Training and the small `Mods` DLLs build with
+zig's clang (`py -m pip install --user ziglang`). Each `build.bat` also runs that module's offline tests. Tests that
+check byte patterns need decrypted dumps of your own game install; without them they skip. Mod Forge builds with
+`launcher/shrine/build.ps1` (add `-Verify` to run its selftest).
 
 ## License and credits
 

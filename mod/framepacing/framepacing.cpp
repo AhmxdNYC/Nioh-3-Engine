@@ -2,6 +2,8 @@
 // Present, wait, and timer patches stay in EngineFix, including the VRR online disarm and pmode.asm.
 // A missing export is not this file's problem: EngineFix logs once and leaves pacing stock.
 #include "../shared/fp_abi.h"
+#include "../shared/fp_ctx_keys.h"
+#include "../n3engine/src/core_api.h"
 #include "../shared/gamerva.h"
 #include "../shared/gamerva_sites.h"
 #include "fp_state.h"
@@ -112,8 +114,8 @@ extern "C" __declspec(dllexport) FramePacingApi* Nioh3FramePacing_GetApi(void) {
     return &g_api;
 }
 
-extern "C" __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
-    (void)api;
+extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
+    if (NIOH3_CORE_HAS_V4(api) && api->ctx_set) api->ctx_set(N3CTX_FP_VRR_READY, 1);
     return 7;
 }
 

@@ -400,9 +400,11 @@ namespace Shrine {
             Window.Activated += delegate {
                 liveTimer.Interval = TimeSpan.FromSeconds(5);
                 UpdateLiveBadge(false);
+                RefreshIfChangedWhileAway();
             };
             Window.Deactivated += delegate {
                 liveTimer.Interval = TimeSpan.FromSeconds(10);
+                MarkAway();
             };
             Window.Closed += delegate {
                 liveTimer.Stop();
@@ -572,6 +574,46 @@ namespace Shrine {
             } else if (isTools) {
                 Run(RefreshTools);
             }
+        }
+
+        // Audit M14: the game (in-game menu, Mods page) writes the same inis. When Forge gets focus back and any ini it shows
+        // changed while it was in the background, re-read the open view so it never acts on stale values.
+        long awaySignature;
+
+        public long DiskSignature() {
+            if (library == null) return 0;
+            var paths = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            paths.Add(System.IO.Path.Combine(library.Root, Library.EngineIni));
+            if (settingsStore != null)
+                foreach (var c in settingsStore.Categories)
+                    if (!string.IsNullOrEmpty(c.IniPath)) paths.Add(c.IniPath);
+            long sig = 17;
+            foreach (string p in paths) {
+                try {
+                    var fi = new System.IO.FileInfo(p);
+                    sig = unchecked(sig * 31 + (fi.Exists ? fi.LastWriteTimeUtc.Ticks ^ fi.Length : 0));
+                } catch { }
+            }
+            return sig;
+        }
+
+        public void MarkAway() { awaySignature = DiskSignature(); }
+
+        public bool RefreshIfChangedWhileAway() {
+            if (library == null || awaySignature == 0) return false;
+            long now = DiskSignature();
+            if (now == awaySignature) return false;
+            awaySignature = now;
+            if (activeTab == "mods") {
+                Run(Refresh);
+            } else if (activeTab == "settings" && settingsStore != null) {
+                Run(delegate { settingsStore.Reload(); RefreshSettings(); SyncKeybinds(); });
+            } else if (activeTab == "keybinds" && keybindStore != null && settingsStore != null) {
+                Run(delegate { settingsStore.Reload(); keybindStore.Reload(library, settingsStore); RefreshKeybinds(); });
+            } else {
+                return false;
+            }
+            return true;
         }
 
         void StyleTabButton(Button btn, bool active) {
