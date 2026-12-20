@@ -2813,6 +2813,17 @@ namespace Shrine {
                 "Applying a profile turns on what its enabled mods Require ('" + depRes.Message + "')");
             Check(depLib.FixUnmetRequires().Count == 0 && ModDeps.UnmetIn(depLib.Read()).All(u => u.Need == null),
                 "FixUnmetRequires leaves only requirements that are not installed");
+            // report #304 UX: Settings of a mod that is off (or whose requirement is off) say so; same ini keys as in game
+            File.WriteAllText(Path.Combine(depGame, "Nioh3Engine.ini"), "[Mods]\r\nGhostly=0\r\nTraining=0\r\nStyleMeter=1\r\nDpsMeter=0\r\n");
+            var offMods = depLib.Read();
+            string smNote = Desktop.ModuleOffNote(new SettingCategory { Id = "Manifest:StyleMeter" }, offMods);
+            string dpsNote = Desktop.ModuleOffNote(new SettingCategory { Id = "Manifest:DpsMeter" }, offMods);
+            string trNote = Desktop.ModuleOffNote(new SettingCategory { Id = "Training:Practice" }, offMods);
+            string efNote = Desktop.ModuleOffNote(new SettingCategory { Id = "Overlay:Fps" }, offMods);
+            Check(smNote != null && smNote.StartsWith("Style Meter needs Training & Practice Suite, which is off")
+                && dpsNote != null && dpsNote.StartsWith("DPS Meter is off") && trNote != null && trNote.StartsWith("Training & Practice Suite is off")
+                && efNote == null && Desktop.ModuleOffNote(new SettingCategory { Id = "Manifest:BossRematch" }, offMods) == null,
+                "Settings pages of a mod that is off, or needs a mod that is off, carry a note ('" + smNote + "')");
 
             // 9. Emergency Freeze / Slow-Load Capture payload builder + username scrubbing + local backup
             File.WriteAllText(Path.Combine(packGame, "Nioh3EngineFix.log"),

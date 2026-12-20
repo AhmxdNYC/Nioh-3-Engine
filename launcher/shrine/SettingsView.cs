@@ -302,6 +302,18 @@ namespace Shrine {
             bool standaloneMod = string.Equals(current.Group, "Installed Mods", StringComparison.OrdinalIgnoreCase);
             title.Text = standaloneMod ? current.Name : (current.Group + "  ›  " + current.Name);
             iniLabel.Text = current.IniDisplay;
+            // report #304 UX: settings of a mod that is off (or needs a mod that is off) do nothing in game: say so, dim the rows
+            string offNote = ModuleOffNote(current);
+            if (offNote != null)
+                sRows.Children.Add(new TextBlock {
+                    Text = offNote, TextWrapping = TextWrapping.Wrap, Foreground = Brush("#E5B567"),
+                    Margin = new Thickness(4, 2, 4, 10), Tag = "mod-off-note"
+                });
+            Action dimRows = () => {
+                if (offNote == null) return;
+                foreach (UIElement el in sRows.Children)
+                    if (!(el is TextBlock && "mod-off-note".Equals(((TextBlock)el).Tag))) el.Opacity = 0.55;
+            };
 
             if (current.ChartFiles != null && current.ChartFiles.Count > 0) {
                 countLabel.Text = current.ChartFiles.Count + (current.ChartFiles.Count == 1 ? " chart" : " charts");
@@ -370,12 +382,47 @@ namespace Shrine {
                     }
                     sRows.Children.Add(SettingRow(it));
                 }
+                dimRows();
                 return;
             }
 
             countLabel.Text = items.Count + " shown · " + totalVisible + " total";
             resetBtn.IsEnabled = items.Any(it => it.Kind != SettingKind.Manual);
             foreach (var it in items) sRows.Children.Add(SettingRow(it));
+            dimRows();
+        }
+
+        // The module a settings category belongs to, when Mod Forge can tell (manifest rows, Training's own pages, CamKi).
+        static string CategoryModuleKey(SettingCategory cat) {
+            if (cat == null || string.IsNullOrEmpty(cat.Id)) return null;
+            if (cat.Id.StartsWith("Manifest:", StringComparison.Ordinal)) return cat.Id.Substring(9).Split(':')[0];
+            if (cat.Id.StartsWith("Training:", StringComparison.Ordinal)) return "Training";
+            if (cat.Id.StartsWith("CamKi:", StringComparison.Ordinal)) return "CamKi";
+            return null;
+        }
+
+        // Report #304 UX: null when the category's module is on and has what it Requires=; otherwise one line saying why its
+        // settings do nothing in game. Same ini keys either way (Mod Forge and the in-game menu read and write the same file).
+        public static string ModuleOffNote(SettingCategory cat, List<Mod> mods) {
+            string key = CategoryModuleKey(cat);
+            if (key == null || mods == null) return null;
+            var m = mods.FirstOrDefault(x => x.IsModule && x.ModuleKey.Equals(key, StringComparison.OrdinalIgnoreCase));
+            if (m == null) return null;
+            string shown = ModDeps.Shown(m, key);
+            if (!m.Enabled)
+                return shown + " is off, so these settings do nothing in game. They are saved and apply once you turn " + shown
+                    + " on (Mods tab) and restart the game.";
+            var u = ModDeps.UnmetIn(mods).FirstOrDefault(x => x.Mod == m);
+            if (u != null) {
+                string need = ModDeps.Shown(u.Need, u.NeedKey);
+                return shown + " needs " + need + ", which is " + (u.Need == null ? "not installed" : "off")
+                    + ", so these settings do nothing in game. Turn " + need + " on (Mods tab) and restart the game.";
+            }
+            return null;
+        }
+        string ModuleOffNote(SettingCategory cat) {
+            if (library == null) return null;
+            try { return ModuleOffNote(cat, library.Read()); } catch { return null; }
         }
 
         void RenderChartsViewer(StackPanel host, SettingCategory cat) {

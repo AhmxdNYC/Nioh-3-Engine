@@ -33,6 +33,7 @@ struct Tab {
     std::string group;               // group label matching Mod Forge pack/sub-pack
     std::string file;                // that file's name (ini or yaml), for the parser and the notes
     std::string module;              // launcher list name ("Nioh3SkillMod.asi", "plugins/X.dll") for its nickname
+    std::string loadNote;            // report #304 UX: "Not loaded: ..." when this mod (or a mod it Requires=) is not running
     std::vector<n3ac::Item> items;   // parsed rows, refreshed every time the tab opens
 };
 struct ModEntry {
@@ -50,6 +51,8 @@ inline std::vector<std::string> g_vers;   // parallel version list
 inline std::vector<int> g_on;             // [Mods] value per g_mods, read when the Mods tab opens
 inline std::vector<int> g_vals;           // values of the open mod settings sub-page
 inline std::vector<n3req::Dep> g_deps;    // report #304: Requires= of every manifest + n3requires.h (read with the manifests)
+inline std::vector<std::string> g_needOff;  // per g_names: a Requires= target set off in [Mods] ("" = none)
+inline std::vector<std::pair<std::string, std::string>> g_dllOf;  // mod name -> its dll file name (kMods + manifests)
 inline bool g_loaded = false;
 inline const char* Disp(int i) { return i >= 0 && i < (int)g_disp.size() ? g_disp[i].c_str() : i >= 0 && i < (int)g_names.size() ? g_names[i].c_str() : "?"; }
 inline const char* GroupOf(int i) { return i >= 0 && i < (int)g_mods.size() ? g_mods[i].group.c_str() : ""; }
@@ -591,6 +594,13 @@ inline void Load() {
         FindClose(h);
     }
     g_deps = n3req::Table(found);
+    g_dllOf.clear();
+    for (auto& m : kMods) {
+        const std::wstring rel = m.rel;
+        const size_t sl = rel.find_last_of(L"\\/");
+        g_dllOf.push_back({N(m.name), N(sl == std::wstring::npos ? rel : rel.substr(sl + 1))});
+    }
+    for (auto& f : found) g_dllOf.push_back({f.m.name, f.m.dll});
     std::vector<std::string> builtin;
     for (auto& m : kMods) {
         const std::string key = N(m.name);
@@ -673,10 +683,18 @@ inline void Load() {
 inline void Ensure() { if (!g_loaded) Load(); }
 inline int TabCount() { Ensure(); return (int)g_tabs.size(); }
 
+inline void ReadNeedOff() {
+    g_needOff.assign(g_names.size(), std::string());
+    for (size_t i = 0; i < g_names.size(); ++i)
+        if (const auto* nd = n3req::NeedsOf(g_deps, g_names[i]))
+            for (const auto& r : *nd)
+                if (g_needOff[i].empty() && GetPrivateProfileIntW(L"Mods", W(r).c_str(), 1, EngineIni().c_str()) == 0) g_needOff[i] = r;
+}
 inline void ReadOn() {
     Ensure();
     g_on.assign(g_names.size(), 1);
     for (size_t i = 0; i < g_names.size(); ++i) g_on[i] = GetPrivateProfileIntW(L"Mods", W(g_names[i]).c_str(), 1, EngineIni().c_str()) != 0;
+    ReadNeedOff();
     for (auto& t : g_tabs) {
         if (!t.subTitle.empty()) t.title = t.subTitle;
         else if (!t.chartTab) t.title = Title(t.m, t.module);
@@ -728,12 +746,38 @@ inline void ToggleOn(int i, int dir) {
     else
         snprintf(g_note, sizeof g_note, "%s %s at the next game start; %s. Restart the game to apply.", Disp(i),
                  v ? "loads" : "stays off", extra.c_str());
+    ReadNeedOff();
     MLOG("mod tabs: [Mods] %s=%d%s%s", name.c_str(), v, extra.empty() ? "" : "; ", extra.c_str());
 }
+// Report #304 UX: is a mod's DLL running in this game? (module .dll, or its layout-1 root .asi). Mod Forge / [Mods] decide what
+// loads at start; this menu shows what is live, so a tab never looks on while its mod (or a mod it Requires=) is not running.
+inline bool Running(const std::string& name) {
+    for (auto& d : g_dllOf) {
+        if (n3m::Lower(d.first) != n3m::Lower(name)) continue;
+        if (GetModuleHandleW(W(d.second).c_str())) return true;
+        const size_t dot = d.second.find_last_of('.');
+        if (dot != std::string::npos && GetModuleHandleW(W(d.second.substr(0, dot) + ".asi").c_str())) return true;
+    }
+    return false;
+}
+inline std::string LoadNote(const Tab& t) {
+    if (t.autoTab || t.chartTab || t.m.name.empty() || t.m.dll.empty()) return std::string();
+    const std::string me = t.m.display.empty() ? t.m.name : t.m.display;
+    if (!Running(t.m.name)) return "Not loaded: turn on " + me + " in Mod Forge (restart)";
+    if (const auto* nd = n3req::NeedsOf(g_deps, t.m.name))
+        for (const auto& r : *nd)
+            if (!Running(r)) return "Not working: " + me + " needs " + r + " - turn on " + r + " in Mod Forge (restart)";
+    return std::string();
+}
+// Mods page: the first mod this one Requires= that is set off for the next start ("" = none), so an [ON] row that would do
+// nothing says so (the rules above keep them together; this catches older states and hand edits). Cached: read when the
+// Mods tab opens and after each switch, never while drawing.
+inline std::string NeedOff(int i) { return i >= 0 && i < (int)g_needOff.size() ? g_needOff[i] : std::string(); }
 inline void ReadVals(int tab) {
     g_vals.clear();
     if (tab < 0 || tab >= (int)g_tabs.size()) return;
     Tab& t = g_tabs[tab];
+    t.loadNote = LoadNote(t);
     if (t.chartTab) {
         RowsFromCharts(t);
         g_vals.assign(t.m.rows.size(), 0);

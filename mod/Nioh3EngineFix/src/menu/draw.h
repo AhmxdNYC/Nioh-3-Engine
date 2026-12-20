@@ -726,10 +726,14 @@ static bool PutNavRows(P& put, Row (&body)[128], int& nb, int& selRow, const int
         if (id == g_sel) selRow = nb;
         const bool on = i < (int)modtabs::g_on.size() ? modtabs::g_on[i] != 0 : true;
         const bool notLoaded = MeterModsRow(i) && !MeterLoaded(i);  // human 2026-12-19: a meter Mod Forge did not load this session
-        char lab[64];
+        char lab[64], val[48];
         snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", modtabs::Disp(i));
-        put(body, nb, 128, lab, i < (int)modtabs::g_vers.size() ? modtabs::g_vers[i].c_str() : "", notLoaded ? (on ? "[ON] not loaded" : "not loaded") : on ? "[ON]" : "[OFF]",
-            id == g_sel ? cWhite : cGray, notLoaded ? cDim : on ? cGreen : cDim, id == g_sel, false);
+        const std::string needOff = on && !notLoaded ? modtabs::NeedOff(i) : std::string();  // report #304 UX
+        if (notLoaded) snprintf(val, sizeof val, "%s", on ? "[ON] not loaded" : "not loaded");
+        else if (!needOff.empty()) snprintf(val, sizeof val, "[ON] needs %s", needOff.c_str());
+        else snprintf(val, sizeof val, "%s", on ? "[ON]" : "[OFF]");
+        put(body, nb, 128, lab, i < (int)modtabs::g_vers.size() ? modtabs::g_vers[i].c_str() : "", val,
+            id == g_sel ? cWhite : cGray, notLoaded ? cDim : !needOff.empty() ? cGold : on ? cGreen : cDim, id == g_sel, false);
         return true;
     }
     if (id >= kModItemFirst && id < kModItemFirst + kModItemMax) {
@@ -739,12 +743,15 @@ static bool PutNavRows(P& put, Row (&body)[128], int& nb, int& selRow, const int
             put(body, nb, 128, modtabs::g_tabs[g_modTab].m.rows[r].label.c_str(), "", "", cCyan, cWhite, false, false);
             return true;
         }
+        // report #304 UX: the mod (or a mod it Requires=) is not running: say so once, and grey every row (no green [ON])
+        const std::string& ln = okTab ? modtabs::g_tabs[g_modTab].loadNote : std::string();
+        if (r == 0 && !ln.empty()) put(body, nb, 128, ln.c_str(), "", "", cGold, cGold, false, false);
         if (id == g_sel) selRow = nb;
         char lab[64], val[48];
         snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", okTab ? modtabs::g_tabs[g_modTab].m.rows[r].label.c_str() : "?");
         modtabs::ValueText(g_modTab, r, val, sizeof val);
-        const uint32_t vc = !strcmp(val, "[VIEWING]") ? cGold : !strcmp(val, "[ON]") ? cGreen : !strcmp(val, "[OFF]") ? cDim : cCyan;
-        put(body, nb, 128, lab, "", val, cWhite, vc, id == g_sel, false);
+        const uint32_t vc = !ln.empty() ? cDim : !strcmp(val, "[VIEWING]") ? cGold : !strcmp(val, "[ON]") ? cGreen : !strcmp(val, "[OFF]") ? cDim : cCyan;
+        put(body, nb, 128, lab, ln.empty() ? "" : "(not loaded)", val, ln.empty() ? cWhite : cDim, vc, id == g_sel, false);
         return true;
     }
     if (id == kMenuLayoutTabRow) {
@@ -1459,7 +1466,8 @@ static bool ExplainInfoRows(char (&what)[320], char (&effect)[320]) {
         const bool au = g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size() && modtabs::g_tabs[g_modTab].autoTab;  // TASK #197722
         const bool ch = g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size() && modtabs::g_tabs[g_modTab].chartTab;
         snprintf(what, sizeof(what), "%s", help.empty() ? "Left / Right change it, A sets the default." : help.c_str());
-        snprintf(effect, sizeof(effect), "%s", modtabs::g_note[0] ? modtabs::g_note : ch ? "Left / Right changes chart, zoom, scroll, or placement." : au ? "Left / Right change it, A flips a toggle. Saved into the mod's own file at once." : "Left / Right change it, A sets the default. Saved at once.");
+        const std::string& ln = g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size() ? modtabs::g_tabs[g_modTab].loadNote : std::string();
+        snprintf(effect, sizeof(effect), "%s", modtabs::g_note[0] ? modtabs::g_note : !ln.empty() ? ln.c_str() : ch ? "Left / Right changes chart, zoom, scroll, or placement." : au ? "Left / Right change it, A flips a toggle. Saved into the mod's own file at once." : "Left / Right change it, A sets the default. Saved at once.");
     } else if (g_sel == kPatchNotesRow) {
         snprintf(what, sizeof(what), "What changed in each update, in short bullets.");
         snprintf(effect, sizeof(effect), "Reports you sent that an update fixed are marked YOUR report.");
