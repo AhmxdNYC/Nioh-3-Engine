@@ -1,9 +1,9 @@
-// Nioh3ColorFilters.dll (TASK #196173; audit crossmod #1 / #7). Color Filters owns the color filter: its settings ([Look] in its own
-// Nioh3ColorFilters.ini, moved once out of Nioh3EngineFix.ini), its page ("page.ColorFilters": Display Overlays > Color Filter, the
-// same place and rows as 2.0.27) and the grade math (common/colorgrade_calc.h). The look is drawn by a PSO hook (today the Shader
-// Optimizer's PSO swap, Nioh3FpsShaders.dll psoswap_look.inc), which reads this mod's "colorfilters" service
-// (shared/abi/colorfilters_abi.h): the saved look and a generation that every change bumps. This DLL patches no game code and calls
-// no other mod; EngineFix only hosts the tab.
+// Nioh3ColorFilters.dll (TASK #196173; audit crossmod #1 / #3 / #7). Color Filters owns the color filter: its settings ([Look] in its
+// own Nioh3ColorFilters.ini, moved once out of Nioh3EngineFix.ini), its page ("page.ColorFilters": Display Overlays > Color Filter, the
+// same place and rows as 2.0.27), the grade math (common/colorgrade_calc.h) and the drawer (cf_look.cpp): the game's LUT composite
+// PSOs get a graded twin through the Pso tool's service ("pso", shared/abi/pso_abi.h), so the filter works with any other mod off.
+// It still publishes the "colorfilters" service (shared/abi/colorfilters_abi.h: the saved look and a generation every change bumps).
+// This DLL patches no game code and calls no other mod; EngineFix only hosts the tab.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -15,6 +15,7 @@
 #include "../shared/n3modules.h"
 #include "../common/own_ini_calc.h"
 #include "cf_settings_calc.h"
+#include "cf_look.h"
 
 namespace {
 
@@ -232,6 +233,7 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
         Log("no Core v4: no service, no page this session (the filter stays off)");
     }
     if (HANDLE h = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(h);
+    cflook::Start(api, &SvcCurrent, &Log);  // the drawer: arms on the Pso tool when [Look] Live = 1 or the look is on
     return 7;
 }
 

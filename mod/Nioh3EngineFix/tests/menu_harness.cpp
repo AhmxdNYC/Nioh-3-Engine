@@ -85,11 +85,8 @@ void SetMode(int m) { g_modeStub = m < 0 ? 0 : m > 2 ? 2 : m; }
 bool IsFgActive() { return g_fgStub; }
 bool Failed() { return g_failStub; }
 }
-namespace psoswap {  // #194017 [Look] color filter rows (regression #194439: the menu harnesses failed to link)
-bool g_lookArmedStub = false; int g_lookApplies = 0, g_lookLast[6] = {};
-bool LookArmed() { return g_lookArmedStub; }
+namespace psotool {
 bool PtclArmed() { return false; }
-void LookApply(int f, int s, int c, int b, int w, int sh) { ++g_lookApplies; int v[6] = {f, s, c, b, w, sh}; for (int i = 0; i < 6; ++i) g_lookLast[i] = v[i]; }
 }
 namespace crashreport {  // #38437 / #43461: the Report row opens the folder and the website
 int g_snapshots = 0, g_urlOpens = 0, g_folderOpens = 0;

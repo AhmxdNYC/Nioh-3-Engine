@@ -9,7 +9,7 @@
 #include <tuple>
 #include <vector>
 #include "fgstamp.h"
-#include "psoswap.h"
+#include "pso_client.h"
 #include "../shared/gamerva.h"
 #include "fgvo_calc.h"
 
@@ -83,7 +83,7 @@ volatile long g_frames = 0;        // Presents in this log window
 using Key3 = std::tuple<int, uint16_t, uint8_t, uint32_t>;   // queue, call ordinal in frame, list index, tag
 std::map<Key3, Agg>* g_agg3 = nullptr;
 std::map<uint32_t, Agg>* g_aggT = nullptr;                   // per tag (all ordinals / indices)
-constexpr uint32_t kTagNone = 0, kTagRaw = 0x80000000u;     // no PSO bound / PSO unknown to psoswap (raw pointer bits)
+constexpr uint32_t kTagNone = 0, kTagRaw = 0x80000000u;     // no PSO bound / PSO unknown to the Pso tool (raw pointer bits)
 
 LSlot* LFind(void* list, bool insert) {
     const uint32_t h = (uint32_t)((((uintptr_t)list >> 4) * 0x9E3779B97F4A7C15ull) >> 50);   // 14 bits
@@ -103,7 +103,7 @@ uint32_t TagOf(ID3D12CommandList* l) {
     LSlot* e = g_lt ? LFind(l, false) : nullptr;
     const uintptr_t pso = e ? e->pso : 0;
     if (!pso) return kTagNone;
-    const uint32_t id = psoswap::Tracking() ? psoswap::PsoSetId((const void*)pso) : 0;
+    const uint32_t id = psotool::Tracking() ? psotool::PsoSetId((const void*)pso) : 0;
     return id ? id : (kTagRaw | (uint32_t)((pso >> 4) & 0x7FFFFFFF));
 }
 
@@ -602,10 +602,10 @@ void LogLine() {
     };
     auto tagStr = [](uint32_t t, char* buf, size_t n) {
         if (t == kTagNone) snprintf(buf, n, "none (no PSO bound)");
-        else if (t & kTagRaw) snprintf(buf, n, "raw %08X (PSO unknown to psoswap)", t & 0x7FFFFFFF);
+        else if (t & kTagRaw) snprintf(buf, n, "raw %08X (PSO unknown to the Pso tool)", t & 0x7FFFFFFF);
         else {
             int len = snprintf(buf, n, "set %u ", t);
-            if (len > 0 && (size_t)len < n) psoswap::DescribeSet(t, buf + len, n - (size_t)len);
+            if (len > 0 && (size_t)len < n) psotool::DescribeSet(t, buf + len, n - (size_t)len);
         }
         return buf;
     };

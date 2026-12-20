@@ -10,7 +10,7 @@
 #include <cstring>
 #include <random>
 #include <vector>
-#include "d3dpso.h"
+#include "../../common/d3dpso.h"
 #include "psojournal_internal.h"
 
 using namespace pj::detail;

@@ -6,7 +6,7 @@
 #include "../loading/loadstats.h"
 #include "../Nioh3EngineFix/src/menu.h"
 #include "../perf/psojournal.h"
-#include "../perf/psoswap.h"
+#include "../perf/pso_client.h"
 #include "../perf/mlprobe.h"
 #include "../perf/mpccheck.h"
 #include "../Nioh3EngineFix/src/ktgl_tokens.h"
@@ -42,13 +42,13 @@ void GetStats(Stats& out) {
 }
 }  // namespace pj
 
-namespace psoswap {
+namespace psotool {  // EngineFix asks the Pso tool (perf/pso_client.cpp) and hands the answers over
 bool Tracking() { return g_diagHost.psTracking ? g_diagHost.psTracking() : false; }
 uint32_t PsoSetId(const void* pso) { return g_diagHost.psPsoSetId ? g_diagHost.psPsoSetId(pso) : 0; }
 int DescribeSet(uint32_t id, char* buf, size_t n) {
     return g_diagHost.psDescribeSet ? g_diagHost.psDescribeSet(id, buf, n) : 0;
 }
-}  // namespace psoswap
+}  // namespace psotool
 
 namespace scenemirror {
 void Configure(const wchar_t* iniPath, void (*log)(const char*, ...)) {

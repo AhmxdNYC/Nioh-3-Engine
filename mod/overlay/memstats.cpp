@@ -19,7 +19,7 @@
 
 #include "memstats.h"
 #include "../perf/gpuprof.h"
-#include "../perf/psoswap.h"
+#include "../perf/pso_client.h"
 #include "../perf/upmirror.h"
 #include "../perf/scenemirror.h"
 
@@ -738,7 +738,7 @@ void LogPsoBinds(const TopPso* top, int nt) {   // the "stats vs pso" line
                                  (long long)g_vbSize[0], (long long)g_vbSize[1], (long long)g_vbSize[2], (long long)g_vbSize[3]);
     for (int i = 0; i < nt && po < sizeof pl - 200; ++i) {
         char d[200] = "?";
-        if ((top[i].id & 0x80000000u) || psoswap::DescribeSet(top[i].id, d, sizeof d) <= 0) snprintf(d, sizeof d, "set %08X", top[i].id);
+        if ((top[i].id & 0x80000000u) || psotool::DescribeSet(top[i].id, d, sizeof d) <= 0) snprintf(d, sizeof d, "set %08X", top[i].id);
         po += (size_t)snprintf(pl + po, sizeof pl - po, " [%s] %lld/%lld | %lld/%lld | %lld/%lld;", d, top[i].c[1], top[i].c[0],
                                top[i].c[3], top[i].c[2], top[i].c[5], top[i].c[4]);
     }

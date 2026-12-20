@@ -7,7 +7,7 @@
 // Nioh3EngineFix_fcap_<n>[_<tour tag>].csv next to the ini; digest with re\scripts_renderer\fcap_digest.py.
 //
 // Cost model: nothing while not capturing. FrameCap != 0 only makes gp ask gpuopt for its command-list hooks (pass-through, the
-// GPUProf = 1 configuration) and psoswap for its PSO -> shader-set map. In a capture window every hookable list slot goes to
+// GPUProf = 1 configuration) and the Pso tool (pso_client.h) for its PSO -> shader-set map. In a capture window every hookable list slot goes to
 // GpuOptSlow (one 128-byte record per call, no lock), so those 2 frames run slower; the file is written by a background thread.
 // Needs: [Profiler] GPUProf_Markers = 1 (dllmain verifies the GP code sites only when GPUProf or GPUProf_Markers is set; without
 // it gp gets no command-list hooks and a capture holds queue rows only), [Profiler] GPUProf = 0 (FC owns the hook mask), [GpuOpt] Barriers = 0 (barriers pass through, one row per barrier),
@@ -153,8 +153,8 @@ void ListCall(void* list, int set, int slot, uintptr_t a1, uintptr_t a2, uintptr
         if (HasStackArgs(slot)) e->a[3] = regs[10], e->a[4] = regs[11], e->a[5] = regs[12];
     }
     switch (slot) {
-    case slot::Reset: e->x = a2 ? psoswap::PsoSetId((const void*)a2) : 0; break;
-    case slot::SetPipelineState: e->x = psoswap::PsoSetId((const void*)a1); break;
+    case slot::Reset: e->x = a2 ? psotool::PsoSetId((const void*)a2) : 0; break;
+    case slot::SetPipelineState: e->x = psotool::PsoSetId((const void*)a1); break;
     case slot::CopyBufferRegion: NoteRes((void*)a1); NoteRes((void*)a3); break;
     case slot::CopyTextureRegion: {
         const auto* d = (const D3D12_TEXTURE_COPY_LOCATION*)a1;
@@ -417,7 +417,7 @@ void WriteHeader(FILE* f, int idx, LONG n) {
 void DescribeEv(const Ev& e, char (&info)[256]) {   // the per-slot decode column
     info[0] = 0;
     if (e.kind == kCall && (e.slot == 25 || e.slot == 10) && e.x) {
-        psoswap::DescribeSet(e.x, info, sizeof(info));
+        psotool::DescribeSet(e.x, info, sizeof(info));
     } else if (e.kind == kCall && (e.slot == 56 || e.slot == 57)) {
         memcpy(info, e.p, 47), info[47] = 0;
     } else if (e.kind == kCall && e.slot == 46) {

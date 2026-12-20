@@ -68,7 +68,7 @@ static_assert(padcard::kDeadL == XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE && padcard::
 #include "../../overlay/hudhide.h"
 #include "../../rematch_menu_bridge.h"
 #include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
-#include "../../perf/psoswap.h"    // #194017 [Look] color filter
+#include "../../perf/pso_client.h"
 #include "../../perf/fwarp.h"
 #include "menu/coremod.h"  // Core API v2 module finder (TASK #197037). Global, so the menu headers can call it.
 #include "../../shared/session_ctx.h"  // Training / Soul Cores state as Core ctx keys (2.0.28 layers audit: no mod exports)

@@ -21,7 +21,7 @@
 #include "../overlay/memstats.h"   // 1.7.48 VS: root-descriptor / VB / IB binds that point into system memory
 #include "mlprobe.h"
 #include "mpccheck.h"
-#include "psoswap.h"
+#include "pso_client.h"
 
 #ifndef N3_DIAGNOSTICS_DLL
 extern "C" {
@@ -230,7 +230,7 @@ struct MlpEv {
     int32_t q;          // timestamp query (timing frames), -1 = none
     int32_t qs;         // pipeline-statistics query (stats frames; dispatches only), -1 = none
     uint32_t rid;       // region instance
-    uint32_t key;       // dispatches: first 32 bits of the CS container digest (psoswap key), 0 = unknown
+    uint32_t key;       // dispatches: first 32 bits of the CS container digest (Pso tool key), 0 = unknown
     uint32_t dims;      // Dispatch: x*y*z groups; ExecuteIndirect: MaxCommandCount; barriers: structs in the call
     uint16_t seq;       // order inside the region
     uint16_t marker;    // innermost engine marker at the event (LOD levels "0".."13")
@@ -516,7 +516,7 @@ void Gp2Event(void* list, int set, int slot, uintptr_t a1) {
         if (setPso) {
             if (a1 != s->boundPtr) {
                 s->boundPtr = a1;
-                const uint32_t id = psoswap::PsoSetId((const void*)a1);
+                const uint32_t id = psotool::PsoSetId((const void*)a1);
                 s->bound = id ? id : (0x80000000u | (uint32_t)((a1 >> 4) & 0x7FFFFFFFu));
             }
         } else if (!g_stampOn) {
@@ -618,7 +618,7 @@ uint32_t KeyOfSet(uint32_t id) {
     if (hit) return k;
     char d[360];
     uint32_t key = 0;
-    if (psoswap::DescribeSet(id, d, sizeof d))
+    if (psotool::DescribeSet(id, d, sizeof d))
         if (const char* p = strstr(d, "cs=")) {
             char h[9] = {};
             memcpy(h, p + 3, 8);
@@ -1529,7 +1529,7 @@ void Gp2TopBuckets(const Win2* w, double fr, double ms) {
         if (bk == kBkNoPso) strcpy_s(desc, "(no PSO bound yet)");
         else if (bk == kBkCopy) strcpy_s(desc, "(copy / resolve / clear)");
         else if (bk & 0x80000000u) _snprintf_s(desc, sizeof desc, _TRUNCATE, "(PSO not created through the hooks @%07x)", bk & 0x7FFFFFFFu);
-        else if (!psoswap::DescribeSet(bk, desc, sizeof desc)) strcpy_s(desc, "(unnamed set)");
+        else if (!psotool::DescribeSet(bk, desc, sizeof desc)) strcpy_s(desc, "(unnamed set)");
         GLOG2("  %2d %s%s | %7.3f ms | %7.1f | %7.1f | [%s]", rank, desc, ct ? " (async compute)" : "", r.a.ticks / fr / ms,
              (double)r.a.draws / fr, (double)r.a.n / fr, mk == kNoMarker ? "-" : NameOf(mk));
     }
@@ -1579,7 +1579,7 @@ void Gp2HitchBuckets(const Win2* w, const Win2* wh, double fr, double ms, double
             if (bk == kBkNoPso) strcpy_s(desc, "(no PSO bound yet)");
             else if (bk == kBkCopy) strcpy_s(desc, "(copy / resolve / clear)");
             else if (bk & 0x80000000u) _snprintf_s(desc, sizeof desc, _TRUNCATE, "(PSO not created through the hooks @%07x)", bk & 0x7FFFFFFFu);
-            else if (!psoswap::DescribeSet(bk, desc, sizeof desc)) strcpy_s(desc, "(unnamed set)");
+            else if (!psotool::DescribeSet(bk, desc, sizeof desc)) strcpy_s(desc, "(unnamed set)");
             GLOG2("H %2d %s%s | %7.3f | %7.3f | %+7.3f | %7.1f | [%s]", rank, desc, ct ? " (async compute)" : "", r.h, r.a, r.h - r.a,
                   (double)r.x.draws / fh, mk == kNoMarker ? "-" : NameOf(mk));
         }
@@ -1920,7 +1920,7 @@ static __forceinline void StartGp2Log() {
         GLOG2("per-PSO attribution on - stamps in 1 frame of %d, intervals >= %d draws, max %d PSO timestamps/frame, top %d rows, overhead %s; PSO->shader map %s",
              g_cfg.sampleEvery, g_cfg.minRun, g_cfg.maxStamps, g_cfg.top2,
              g_cfg.sampleEvery > 1 ? "measured live (sampled vs unsampled frames)" : g_cfg.ab ? "A/B windows 2 and 4 run with PSO stamps off" : "not measured",
-             psoswap::Tracking() ? "from the psoswap creation hooks" : "NOT available yet (psoswap starts earlier; check the PSOSWAP lines)");
+             psotool::Tracking() ? "from the Pso tool" : "NOT available (no Pso tool, or it is not tracking; check the PSO lines)");
 }
 
 // Start: GQ, MeshletProbe and MpcCheck ride on the GP2 hooks - off (logged) when GPUProf < 2

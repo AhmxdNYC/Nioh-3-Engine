@@ -8,7 +8,7 @@
 #include "../../loading/loadstats.h"
 #include "menu.h"
 #include "../../perf/psojournal.h"
-#include "../../perf/psoswap.h"
+#include "../../perf/pso_client.h"
 #include "../../perf/mlprobe.h"
 #include "../../perf/mpccheck.h"
 #include "ktgl_tokens.h"
@@ -107,9 +107,9 @@ static BOOL CALLBACK BindOnce(PINIT_ONCE, PVOID, PVOID*) {
     host.menuIsOpen = &menu::IsOpen;
     host.menuGamePauseReason = &menu::GamePauseReason;
     host.pjGetStats = &HostPjGet;
-    host.psTracking = &psoswap::Tracking;
-    host.psPsoSetId = &psoswap::PsoSetId;
-    host.psDescribeSet = &psoswap::DescribeSet;
+    host.psTracking = &psotool::Tracking;
+    host.psPsoSetId = &psotool::PsoSetId;
+    host.psDescribeSet = &psotool::DescribeSet;
     host.smConfigure = &scenemirror::Configure;
     host.smWanted = &scenemirror::Wanted;
     host.smOnSrv = &HostSmOnSrv;

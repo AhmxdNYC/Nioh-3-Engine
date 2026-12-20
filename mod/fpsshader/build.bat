@@ -31,4 +31,6 @@ cl /nologo /W4 /Febuild\particle_ctx_test.exe /Fobuild\ ..\shared\tests\particle
 if errorlevel 1 exit /b 1
 build\particle_ctx_test.exe
 if errorlevel 1 exit /b 1
+cl /nologo /W4 /Febuild\fs_ctx_test.exe /Fobuild\ ..\shared\tests\fs_ctx_test.c || exit /b 1
+build\fs_ctx_test.exe || exit /b 1
 exit /b 0

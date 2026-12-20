@@ -83,6 +83,8 @@ SOURCES = {
     "Mods/BossRush/Nioh3BossRush_arenas.tsv": M / "Nioh3Training/Nioh3Training_arenas.tsv",
     "Mods/Tools/Frames/Nioh3Frames.dll": M / "tools/frames/build/Nioh3Frames.dll",  # the Frames tool (Tool=1, hidden; batch B)
     "Mods/Tools/Frames/manifest.ini": M / "tools/frames/manifest.ini",
+    "Mods/Tools/Pso/Nioh3Pso.dll": M / "tools/pso/build/Nioh3Pso.dll",  # the Pso tool (Tool=1, hidden; audit #1 / #3)
+    "Mods/Tools/Pso/manifest.ini": M / "tools/pso/manifest.ini",
     "Performance/EngineFix/Nioh3EngineFix.ini": M / "Nioh3EngineFix/Nioh3EngineFix.ini",
     "Mods/BossRematch/Nioh3BossRematch.ini": M / "Nioh3BossRematch/Nioh3BossRematch.ini",
     "Mods/BossRematch/Nioh3BossRematch_bosses.tsv": M / "Nioh3BossRematch/Nioh3BossRematch_bosses.tsv",

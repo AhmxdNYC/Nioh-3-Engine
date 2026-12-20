@@ -56,7 +56,7 @@
 #include "osd.h"
 #include "../crash_guards/crashreport.h"
 #include "../crash_guards/dxgidiag.h"
-#include "../perf/psoswap.h"
+#include "../perf/pso_client.h"
 #include "../perf/tilestats.h"
 #include "../perf/samelook.h"
 #include "../perf/dsubcount.h"

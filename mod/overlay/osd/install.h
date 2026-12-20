@@ -169,7 +169,7 @@ DWORD WINAPI InstallThread(LPVOID) {
     if (gpuopt::GetState() != gpuopt::State::Off && !InstallGpuOptSafe())
         OLOG("gpuopt: hooks not installed (see the GPUOPT: lines) - the overlay and the patches are unaffected");
     // PSO bytecode swap / dump: late path, only does something when the IAT hook missed the engine's device
-    if (psoswap::GetState() != psoswap::State::Off) psoswap::InstallNow();
+    psotool::InstallNow();
     return 0;
 }
 

@@ -13,7 +13,7 @@
 #include <unordered_set>
 #include <vector>
 
-#include "d3dpso.h"
+#include "../common/d3dpso.h"
 #include "psojournal_gate_calc.h"
 
 #define LOG(...)                                  \

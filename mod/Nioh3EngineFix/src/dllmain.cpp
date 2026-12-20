@@ -46,7 +46,7 @@ namespace efctx { const Nioh3CoreApi* Core(); DWORD WINAPI Thread(LPVOID); void 
 #include "../../overlay/perfsnap.h"
 #include "../../perf/livectl.h"
 #include "../../perf/sp.h"
-#include "../../perf/psoswap.h"
+#include "../../perf/pso_client.h"
 #include "../../perf/psojournal.h"
 #include "../../overlay/memstats.h"
 #include "../../perf/tilestats.h"
@@ -130,7 +130,6 @@ namespace efctx { const Nioh3CoreApi* Core(); DWORD WINAPI Thread(LPVOID); void 
 #include "../../perf/drainwait.h"
 
 #include "../../crash_guards/crashupload.h"
-#include "../../perf/shaderfile.h"
 #include "../../perf/poolopt.h"
 #include "../../perf/dxb_pack.h"
 #include "../../perf/gpu_uploadheap.h"
@@ -1898,17 +1897,9 @@ static bool LiveTuning(const char* key, const char* val, char* reply, size_t n) 
         Log("LIVE tuning: %s", reply);
         return true;
     }
-    if (!_stricmp(key, "Look")) {  // #194017 color filter test hook: "filter:sat:contrast:bright:warm[:sharpen]"
-        int v[6] = {0, 0, 0, 0, 0, 0};
-        char tmp[64];
-        snprintf(tmp, sizeof tmp, "%s", val);
-        for (char* c = tmp; *c; ++c) if (*c == ',' || *c == ':' || *c == ';') *c = ' ';  // "2:0:0:0:0" (fastab splits items on ',')
-        sscanf_s(tmp, "%d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]);
-        psoswap::LookApply(v[0], v[1], v[2], v[3], v[4], v[5]);
-        char st[200];
-        snprintf(reply, n, "Look = %d,%d,%d,%d,%d,%d (%s)", v[0], v[1], v[2], v[3], v[4], v[5], psoswap::LookStatus(st, sizeof st));
-        Log("LIVE tuning: %s", reply);
-        return true;
+    if (!_stricmp(key, "Look")) {  // 2.0.28: Color Filters owns the look (its page / Nioh3ColorFilters.ini; cf_look.cpp draws it)
+        snprintf(reply, n, "Look: the color filter is Color Filters' now (its page or Nioh3ColorFilters.ini [Look])");
+        return false;
     }
     if (!_stricmp(key, "NS_Pauses")) {
         const int v = std::clamp(atoi(val), 0, 256);
@@ -2064,9 +2055,7 @@ DWORD WINAPI Worker(LPVOID) {
             cfg.loadOnly = 0;
         }
     }
-    fs::Loaded();  // one log line when Nioh3FpsShaders.dll is missing; shader swap stays stock
     Log("OS: %s; ini keys set to -1 (auto) resolve by OS%s", IsWineHost() ? "Proton/Wine" : "native Windows", g_autoNote.empty() ? " - none are -1 in this ini" : ":");
-    for (const auto& o : shaderfile::Results()) Log("%s", o.line.c_str());
     for (size_t p = 0, q; p < g_autoNote.size(); p = q + 1) { q = g_autoNote.find('\n', p); if (q == std::string::npos) q = g_autoNote.size(); Log("%s", g_autoNote.substr(p, q - p).c_str()); }
     for (size_t p = 0, q; p < g_migrateNote.size(); p = q + 1) { q = g_migrateNote.find('\n', p); if (q == std::string::npos) q = g_migrateNote.size(); Log("%s", g_migrateNote.substr(p, q - p).c_str()); }
     if (!cfg.enabled) { Log("disabled in ini ([General] Enabled=0)"); return 0; }
@@ -2137,14 +2126,15 @@ DWORD WINAPI Worker(LPVOID) {
     }
     g_wineEarly = platform::IsWine();
 
-    // PSO bytecode swap / shader dump (notes\gpu-post-exe.md): early, so the IAT slot swap beats the engine's device creation
+    // 2.0.28: what EngineFix needs from PSO creation (tracking, VRS per-PSO metadata, PJ's device, particle twins) it registers
+    // with the Pso tool (pso_client.h); early, before the engine creates its device. ShaderSwap / ShaderHot are FpsShaders'.
     {
-        psoswap::StartInfo pi;
+        psotool::StartInfo pi;
         pi.log = &Log;
         std::wstring psoIni = SelfPathWithExt(L".ini");
         pi.iniPath = psoIni.c_str();
         // 1.7.31 PJ (psojournal.h, [Patches] PJ = 1 shipped, 0 = off even with PJH = 1): PSO journal + title-screen prewarm;
-        // psoswap reports the device
+        // the Pso tool reports the device
         pj::StartInfo ji;
         ji.log = &Log;
         ji.iniPath = psoIni.c_str();
@@ -2153,17 +2143,18 @@ DWORD WINAPI Worker(LPVOID) {
         ji.wine = g_wineEarly;
         pj::Start(ji);
         pi.onDevice = &pj::OnDevice;
-        pi.observeOnly = pj::Wanted(psoIni.c_str(), g_wineEarly);
-        pi.wine = nullptr;
+        pi.pjWanted = pj::Wanted(psoIni.c_str(), g_wineEarly);
+        pi.wine = g_wineEarly;
+        const char* wineVer = nullptr;
         if (HMODULE nt = GetModuleHandleW(L"ntdll.dll"))
-            if (auto wgv = reinterpret_cast<const char*(__cdecl*)()>(GetProcAddress(nt, "wine_get_version"))) pi.wine = wgv();
-        psoswap::Start(pi);
-        // 1.7.29 GI gather light-group probe / merge (gimerge.cpp; [Debug] GIProbe = 0, [Patches] GIMerge = 0): after
-        // psoswap so its D3D12CreateDevice import hook chains psoswap's; does nothing with both keys 0
+            if (auto wgv = reinterpret_cast<const char*(__cdecl*)()>(GetProcAddress(nt, "wine_get_version"))) wineVer = wgv();
+        psotool::Start(pi);
+        // 1.7.29 GI gather light-group probe / merge (gimerge.cpp; [Debug] GIProbe = 0, [Patches] GIMerge = 0): does nothing
+        // with both keys 0
         gimerge::StartInfo gm;
         gm.log = &Log;
         gm.iniPath = psoIni.c_str();
-        gm.wine = pi.wine;
+        gm.wine = wineVer;
         gimerge::Start(gm);
     }
 
@@ -3718,17 +3709,9 @@ DWORD WINAPI Worker(LPVOID) {
                     Log("stats/s gpuopt: %s", GpuOptStatus(b, sizeof(b)));
                 }
                 if (sec % 30 == 0 && gimerge::WantsHooks()) gimerge::LogLine();  // 1.7.29 GIProbe / GIMerge
-                if (sec % 30 == 0 && psoswap::LookArmed()) {  // #194017 color filter: captured composites, twins, binds
-                    char lb[200];
-                    Log("stats/s look: %s", psoswap::LookStatus(lb, sizeof lb));
-                }
-                if (sec % 30 == 0 && psoswap::PtclArmed()) {  // Particle visibility / size: GPU particle kernel twins, binds
+                if (sec % 30 == 0 && psotool::PtclArmed()) {  // Particle visibility / size: GPU particle kernel twins, binds
                     char pb[200];
-                    Log("stats/s particles: %s", psoswap::PtclStatus(pb, sizeof pb));
-                }
-                if (sec % 30 == 0 && psoswap::HotEnabled()) {  // fast-testing ShaderHot (diagnostic): per-set state + binds
-                    char hb[1024];
-                    Log("stats/s shaderhot: %s", psoswap::HotStatus(hb, sizeof hb));
+                    Log("stats/s particles: %s", psotool::PtclStatus(pb, sizeof pb));
                 }
                 if (sec % 30 == 0) {  // 1.7.32 DQ / P1E7 (drawprep.cpp); empty when neither is installed
                     char b[160];
@@ -4263,9 +4246,6 @@ DWORD WINAPI Worker(LPVOID) {
             gi.giMerge = gimerge::WantsHooks();  // 1.7.29: GIProbe / GIMerge ride on gpuopt's command-list thunks
             gi.skipFx = skipfx::WantsHooks();
             gi.fgStamp = fgstamp::WantsHooks();     // #168566 FgStamp = 3: per-list stamps tagged by first PSO
-            gi.shaderHot = psoswap::HotEnabled();  // fast-testing: twin-PSO rebind (diagnostic, default off)
-            if (gi.shaderHot && gimerge::WantsHooks())
-                Log("ShaderHot: WARNING GIProbe / GIMerge is on - a Dispatch it holds and replays keeps the game's own PSO");
             gpuopt::Start(gi);
         }
         {  // fast-testing LiveCtl ([Debug] LiveCtl = 0 by default): control-file transport for one-launch A/B windows
@@ -4274,8 +4254,8 @@ DWORD WINAPI Worker(LPVOID) {
             li.iniPath = iniPath.c_str();
             li.remote = &menu::Remote;
             li.tuning = &LiveTuning;
-            li.hotSet = &psoswap::HotSet;
-            li.hotGet = &psoswap::HotGet;
+            li.hotSet = &psotool::HotSet;  // FpsShaders' ShaderHot sets, through Core ctx keys (shared/abi/fpsshaders_ctx.h)
+            li.hotGet = &psotool::HotGet;
             livectl::Start(li);
         }
         {  // sampling profiler (sp.cpp, [Profiler] SP = 0 by default; ReportTop = 1 light sampler for reports): measurement only
@@ -5107,7 +5087,6 @@ BOOL APIENTRY DllMain(HMODULE mod, DWORD reason, LPVOID reserved) {
         g_self = mod;
         DisableThreadLibraryCalls(mod);
         if (!HostIsNioh3()) return TRUE;  // loaded into something else: do nothing
-        shaderfile::RunAtStartup(mod);   // #165259 ShaderFiles: before the game opens shader_dx12 (lines logged by Worker)
         efctx::PublishControllerFeatures();  // audit #10: before the loader loads any mod that reads it (shared/n3modlist.h order)
         if (HANDLE h = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr)) CloseHandle(h);
     }

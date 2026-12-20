@@ -74,10 +74,6 @@
    "framepacing",
    "streaming"
   ],
-  "mod/Nioh3EngineFix/src/dxbcpatch.h": [
-   "Nioh3EngineFix",
-   "fpsshader"
-  ],
   "mod/Nioh3EngineFix/src/hookpatch.h": [
    "Nioh3EngineFix",
    "streaming"
@@ -335,10 +331,6 @@
   "mod/perf/cover_present.h": [
    "Nioh3EngineFix",
    "diagnostics"
-  ],
-  "mod/perf/d3dpso.h": [
-   "Nioh3EngineFix",
-   "fpsshader"
   ],
   "mod/perf/extraperf.h": [
    "Nioh3EngineFix",

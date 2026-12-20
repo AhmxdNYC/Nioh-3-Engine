@@ -1,7 +1,7 @@
 // dxbcpatch_test <blob dir> <out dir>: (1) the checksum of every DXBC blob in <blob dir> recomputes to its stored value;
 // (2) for every blob IsComposite() accepts, write <out>/<digest>.<preset>.dxbc for the 4 presets (the runner compares
 // them byte-for-byte with gpu-shaders/post/dxbcpatch.py); (3) refusals: non-PS / garbage / truncated blobs.
-#include "../src/dxbcpatch.h"
+#include "../../common/dxbcpatch.h"
 #include "../../common/colorgrade_calc.h"
 #include <cstdio>
 #include <string>

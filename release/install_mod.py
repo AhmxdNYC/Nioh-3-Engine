@@ -43,6 +43,7 @@ MODULES = (
     ("Combat", "Mods/Tools/Combat/Nioh3Combat.dll"),
     ("BossRush", "Mods/BossRush/Nioh3BossRush.dll"),
     ("Frames", "Mods/Tools/Frames/Nioh3Frames.dll"),
+    ("Pso", "Mods/Tools/Pso/Nioh3Pso.dll"),  # the Pso tool (Tool=1, hidden): D3D12 PSO hooks for FpsShaders / ColorFilters / EngineFix
 )
 # Hidden tools (Tool=1, Mods/Tools/<Name>, tools/README-tools.md): the loader always loads them; not in kMods.
 TOOLS = (
@@ -88,6 +89,7 @@ MODULE_DATA = {
     "Trips": ("manifest.ini", "Nioh3Trips_arenas.tsv", "Nioh3Trips_bgm.tsv"),  # its own arena table + BGM list (same sources as Training's)
     "BossRush": ("manifest.ini", "Nioh3BossRush_bosses.tsv", "Nioh3BossRush_arenas.tsv"),
     "Frames": ("manifest.ini",),  # the Frames tool (Tool=1, hidden; batch B)
+    "Pso": ("manifest.ini",),  # the Pso tool (Tool=1, hidden; audit #1 / #3)
 }
 _UAL_SIGS = (b"Ultimate-ASI-Loader", b"IsUltimateASILoader", b"ThirteenAG", "Ultimate ASI Loader".encode("utf-16-le"))
 _GFX_SIGS = (b"OptiScaler", b"reshade.me", b"crosire", b"ReShade64", "ReShade".encode("utf-16-le"), b"SpecialK", b"Special K", b"dxvk", b"vkd3d")

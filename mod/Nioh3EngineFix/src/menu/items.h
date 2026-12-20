@@ -1020,7 +1020,7 @@ void Value(int id, char* buf, size_t n, uint32_t& color) {
     }
     if (id == kPsize) {
         const int p = extraperf::PsizePct();
-        snprintf(buf, n, p >= 100 ? "100%% (game)" : psoswap::PtclArmed() ? "%d%%" : "%d%% (restart)", p);
+        snprintf(buf, n, p >= 100 ? "100%% (game)" : psotool::PtclArmed() ? "%d%%" : "%d%% (restart)", p);
         color = p >= 100 ? cGray : cCyan;
         return;
     }

@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "../overlay/osd.h"
-#include "psoswap.h"
+#include "pso_client.h"
 #include "skipfx.h"
 #include "cmdlist_slots.h"
 
@@ -108,7 +108,7 @@ void Lower(char* s) {
 
 bool MatchSetUncached(uint32_t id, const Cfg& c) {
     char d[400];
-    if (!id || !psoswap::DescribeSet(id, d, sizeof d)) return false;
+    if (!id || !psotool::DescribeSet(id, d, sizeof d)) return false;
     Lower(d);
     for (const std::string& t : c.pso)
         if (strstr(d, t.c_str())) return true;
@@ -220,7 +220,7 @@ __forceinline bool TrackListState(LS* s, void* list, int set, int slot, uintptr_
         case kSlotReset:   // Reset(allocator, initial PSO)
         case kSlotClearState:
             s->pso = slot == kSlotReset ? a2 : a1;
-            s->setId = psoswap::PsoSetId((const void*)s->pso);
+            s->setId = psotool::PsoSetId((const void*)s->pso);
             s->psoGen = 0;
             s->nRtv = 0;
             s->bindingUsed = s->cleared = 0;
@@ -230,7 +230,7 @@ __forceinline bool TrackListState(LS* s, void* list, int set, int slot, uintptr_
         case kSlotSetPso:
             if (a1 != s->pso) {
                 s->pso = a1;
-                s->setId = psoswap::PsoSetId((const void*)a1);
+                s->setId = psotool::PsoSetId((const void*)a1);
                 s->psoGen = 0;
             }
             return true;
@@ -381,7 +381,7 @@ void LogTotals(Cfg* o) {
     const LONG n = o->nSets < kMaxSetsListed ? o->nSets : kMaxSetsListed;
     for (LONG i = 0; i < n; ++i) {
         char d[400];
-        if (psoswap::DescribeSet(o->sets[i], d, sizeof d)) {
+        if (psotool::DescribeSet(o->sets[i], d, sizeof d)) {
             if (!sets.empty()) sets += " | ";
             sets += d;
         }
@@ -416,7 +416,7 @@ void WriteAck() {
                               "begins=%lld on=%ld tracking=%d\n",
                               c->gen, c->tag, c->tApplyUnixMs, GetTickCount64() - c->tApplyTick, (long long)c->draws, (long long)c->dispatches,
                               (long long)c->ei, (long long)c->mesh, (long long)c->clears, (long)c->nSets, (long long)g_begins, (long)g_on,
-                              psoswap::Tracking() ? 1 : 0);
+                              psotool::Tracking() ? 1 : 0);
     if (n <= 0) return;
     const std::wstring tmp = g_ackPath + L".tmp";
     HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -546,13 +546,13 @@ void EnableHooks(const gpuopt::HookCtx& h) {
     if (g_lean) {   // compute-only PSO list: bind tracking + Dispatch / ExecuteIndirect; draws, markers and RT binds stay on the fast path
         for (int v : {kSlotReset, kSlotClearState, kSlotSetPso, kSlotDispatch, kSlotExecIndirect}) mask[v] = 1;
         SLOG("half-rate hooks on (SetPipelineState, Reset, ClearState, Dispatch, ExecuteIndirect); PSO map %s",
-             psoswap::Tracking() ? "from psoswap" : "NOT available - nothing can match");
+             psotool::Tracking() ? "from the Pso tool" : "NOT available - nothing can match");
         return;
     }
     for (int v : kHookSlots) mask[v] = 1;
     SLOG("command-list hooks on (SetPipelineState, Reset, ClearState, OMSetRenderTargets, Begin/EndEvent, Draw*, Dispatch, "
          "ExecuteIndirect, DispatchMesh); PSO map %s",
-         psoswap::Tracking() ? "from psoswap" : "NOT available - PSO tokens cannot match (only markers work)");
+         psotool::Tracking() ? "from the Pso tool" : "NOT available - PSO tokens cannot match (only markers work)");
 }
 
 bool OnListCall(void* list, int set, int slot, uintptr_t a1, uintptr_t a2, uintptr_t a3) {

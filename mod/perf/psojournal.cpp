@@ -42,7 +42,7 @@
 #include <vector>
 
 #include "psojournal.h"
-#include "d3dpso.h"
+#include "../common/d3dpso.h"
 #include "psocfg.h"
 #include "psojournal_test.h"
 #include "psojournal_internal.h"
