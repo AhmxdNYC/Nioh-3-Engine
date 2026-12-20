@@ -41,7 +41,7 @@ bool ResetPageDefaults() {
         using Set = int (*)(int,int);
         if (const auto set = (Set)TrainingExport("Nioh3Training_SetPlayerCantDie")) ok = set(0,1) >= 0;
         using S1 = int (*)(int);
-        if (const auto dps = (S1)TrainingExport("Nioh3Training_DpsSet")) dps(0);  // human 2026-12-08: DPS meter default OFF
+        // human 2026-12-19: no DPS meter on/off here: the Mods page ([Mods] DpsMeter) is the only switch
         if (const auto dt = (S1)TrainingExport("Nioh3Training_DpsTimerSet")) dt(0);  // human 2026-12-10: DPS timer default OFF
         if (const auto bif = (S1)TrainingExport("Nioh3Training_BifSet")) bif(0);  // human 2026-12-15: Beyond Infinity trainer default OFF
         if (const auto kp = (S1)TrainingExport("Nioh3Training_KptSet")) kp(0);  // human 2026-12-15: Ki Pulse trainer default OFF
@@ -53,7 +53,7 @@ bool ResetPageDefaults() {
     }
     else if (page == uStyle) {  // TASK #137249: every style meter row to its shipped default (kSty defs = Nioh3Training SM_* defaults)
         const int n = StyKeysKnown();
-        for (int i = 0; i < n; ++i) if (StySet(i, StyDefault(i)) < 0) ok = false;
+        for (int i = 1; i < n; ++i) if (StySet(i, StyDefault(i)) < 0) ok = false;  // what 0 (on/off) is the Mods page's (human 2026-12-19)
     }
     else if (page == uBossKi) {  // TASK #137249: the boss stat rows that were on Boss health and Ki
         const int ids[] = {PS_DMG_TAKEN,PS_BOSS_KI_DRAIN,PS_ONE_HIT_KI,PS_HOLD_KI_BREAK,PS_HOLD_KI_V2,

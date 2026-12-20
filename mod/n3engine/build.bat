@@ -14,6 +14,9 @@ if not exist bin\Common mkdir bin\Common
 set CF=/nologo /O2 /MT /EHsc /GS /W4 /WX /permissive- /std:c++17 /D_CRT_SECURE_NO_WARNINGS /Fobuild\
 cl %CF% /Febuild\common_test.exe tests\common_test.cpp || exit /b 1
 build\common_test.exe || exit /b 1
+rem v3 live on/off: dormant allowlist, Core table versions (v2 callers keep a v2 table), [Mods] flag rules
+cl %CF% /Febuild\liveflag_test.exe tests\liveflag_test.cpp || exit /b 1
+build\liveflag_test.exe || exit /b 1
 cl %CF% /Febuild\manifest_test.exe tests\manifest_test.cpp || exit /b 1
 build\manifest_test.exe || exit /b 1
 rem TASK #197722: automatic Mods-menu tabs from other mods' ini/yaml (parser + byte-exact writes)
@@ -64,6 +67,9 @@ rem outfit body-mask layer 31: kept while the game data is unchanged, paused aft
 %SR%\loader_smoke.exe mask_new || exit /b 1
 rmdir /s /q %SR%\archive
 rem TASK #197309: manifest mods (good, bad, duplicate, missing, off, built-in) load after the 20; then clean up for dbl
+rem v3 live on/off: a meter with [Mods]=0 loads dormant, Weather=0 stays off; [Mods] flips reach the module's Nioh3Mod_SetEnabled
+%SR%\loader_smoke.exe dormant || exit /b 1
+(echo [Mods])> %SR%\Nioh3Engine.ini
 %SR%\loader_smoke.exe mf || exit /b 1
 for %%d in (Zeta Alpha Beta Gamma Delta Eps FaultMod) do rmdir /s /q %SR%\Mods\%%d
 del /q %SR%\Mods\StyleMeter\manifest.ini

@@ -111,9 +111,10 @@ int main() {
         n3m::Manifest sm; std::string se;
         const bool ok2 = n3m::Parse(t, sm, se);
         if (!ok2) printf("  stylemeter manifest: %s\n", se.c_str());
-        CHECK(ok2 && sm.name == "StyleMeter" && sm.tab == "Style Meter" && sm.display == "Style Meter" && sm.iniRoot && sm.ini == "Nioh3Training.ini" && sm.rows.size() == 10);
-        CHECK(sm.rows.size() == 10 && sm.rows[9].type == n3m::kList && sm.rows[4].lo == 25 && sm.rows[4].hi == 400);
-        CHECK(sm.rows.size() == 10 && sm.rows[0].label == "Turn on" && sm.rows[1].label == "Show on screen"); }
+        CHECK(ok2 && sm.name == "StyleMeter" && sm.tab == "Style Meter" && sm.display == "Style Meter" && sm.iniRoot && sm.ini == "Nioh3Training.ini" && sm.rows.size() == 9);
+        CHECK(sm.rows.size() == 9 && sm.rows[8].type == n3m::kList && sm.rows[3].lo == 25 && sm.rows[3].hi == 400);
+        bool on = false; for (auto& r : sm.rows) on = on || r.key == "StyleMeter";  // human 2026-12-19: the Mods page is the only on/off
+        CHECK(sm.rows.size() == 9 && !on && sm.rows[0].label == "Show on screen"); }
 
     // TASK #197455: the shipped DPS Meter manifest (own mod, rows on Nioh3Training.ini [DpsMeter], defaults = DpsLoadIni / shipped ini)
     {   std::string t; FILE* fp = nullptr;
@@ -122,7 +123,7 @@ int main() {
         const bool ok3 = n3m::Parse(t, dm, de);
         if (!ok3) printf("  dpsmeter manifest: %s\n", de.c_str());
         CHECK(ok3 && dm.name == "DpsMeter" && dm.display == "DPS Meter" && dm.tab == "DPS Meter" && dm.dll == "Nioh3DpsMeter.dll" && dm.iniRoot && dm.ini == "Nioh3Training.ini");
-        CHECK(dm.rows.size() == 6 && dm.rows[0].key == "On" && dm.rows[0].def == 0 && dm.rows[1].key == "TimerSec" && dm.rows[1].hi == 120);
+        CHECK(dm.rows.size() == 5 && dm.rows[0].key == "TimerSec" && dm.rows[0].hi == 120);  // no "On" row (human 2026-12-19: Mods page)
         bool sec = true; for (auto& r : dm.rows) sec = sec && r.section == "DpsMeter"; CHECK(sec); }
     // TASK #197465: every shipped manifest of the mods split out of Training parses (a 27-char list item once made the
     // loader skip ExtraWeapons' tab in game). Name, Dll and row count are pinned.
@@ -131,7 +132,7 @@ int main() {
             {"..\\artsproficiency\\manifest.ini", "ArtsProficiency", "Nioh3ArtsProficiency.dll", 1},
             {"..\\playerlog\\manifest.ini", "PlayerLog", "Nioh3PlayerLog.dll", 2},
             {"..\\tokoyamiwatch\\manifest.ini", "TokoyamiWatch", "Nioh3TokoyamiWatch.dll", 1},
-            {"..\\stylemeter\\manifest.ini", "StyleMeter", "Nioh3StyleMeter.dll", 10},
+            {"..\\stylemeter\\manifest.ini", "StyleMeter", "Nioh3StyleMeter.dll", 9},
         };
         for (auto& s : ship) {
             std::string t; FILE* fp = nullptr;

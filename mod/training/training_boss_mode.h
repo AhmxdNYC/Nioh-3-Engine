@@ -58,8 +58,7 @@ static void BgmStop(const char* why) {
     ((void (*)(void))GrFn(0x59FFDC))(); g_bgm_on = 0; g_bgm_stop_at = 0; Log("BGM StopBossBGM (%s): field music is back", why);
 }
 static void BgmTick(void) { if (g_bgm_on && g_bgm_stop_at && (int)(GetTickCount() - g_bgm_stop_at) >= 0) BgmStop("after boss end"); }
-static uint64_t CharMgr(void) { uint64_t cm = 0; GrRd64(Grva(0x45B9E40), &cm); return cm; }
-static uint64_t FindWrapper(uint32_t id) { uint64_t cm = CharMgr(); return cm ? ((uint64_t (*)(uint64_t, uint32_t))GrFn(0x135B78))(cm, id) : 0; }
+#include "../common/boss_hud_read.h"  // CharMgr, FindWrapper, MsRead, NativeEntryActor, KbCollectHud (shared with the standalone meter host)
 static struct { int active; uint32_t id; int v0, diff, await; uint32_t seq; uint64_t actor; DWORD t0, last, since; } g_bm;
 // ActorByHandle lives in common/game_readers.h (gap 2).
 // live-object death predicate 4892A8 (the tail of 7E11F0 / Duel::IsAliveBoss); a dynamic boss (CreateDynamic handle) has no registered wrapper, so use the actor table

@@ -511,7 +511,7 @@ void Change(int id, int dir) {
     if (id == kCloseTopRow) { if (dir == 0) Close("Close row"); return; }
     if (id == kUpdatePageRow) { if (dir == 0) LaunchUpdatePage(); return; }
     if (id == kModsTabRow) { if (dir >= 0) { modtabs::ReadOn(); modtabs::g_note[0] = 0; EnterPage(pModsList); } return; }  // TASK #197309
-    if (id >= kModsOnFirst && id < kModsOnFirst + kModsOnMax) { modtabs::ToggleOn(id - kModsOnFirst, dir); return; }
+    if (id >= kModsOnFirst && id < kModsOnFirst + kModsOnMax) { ModsRowToggle(id - kModsOnFirst, dir); return; }  // + live meter on/off (human 2026-12-19)
     if (id >= kModTabFirst && id < kModTabFirst + kModTabMax) {
         if (dir >= 0 && id - kModTabFirst < modtabs::TabCount()) { g_modTab = id - kModTabFirst; modtabs::ReadVals(g_modTab); EnterPage(pModPage); }
         return;

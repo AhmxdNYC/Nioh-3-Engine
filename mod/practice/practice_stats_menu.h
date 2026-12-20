@@ -114,7 +114,9 @@ template <class Add> void PstAddStyleRows(Add&& add) {
     if (TrainingExport("Nioh3Training_StyleSet")) {  // human #126804; #127379 rows 5+ only when Training knows those keys
         const int n = StyKeysKnown();
         const int show = 25;  // human 2026-11-26 (Zack7214 1.8.43): 'Show style meter' sits right under the 'Style meter' switch
-        for (int i = 0; i < n; ++i) { if (i == show) continue; add(kItStyBase + i); if (i == 0 && show < n) add(kItStyBase + show); }
+        // human 2026-12-19: no 'Style meter' on/off row (what 0) any more: the in-game Mods page ([Mods] StyleMeter, = Mod Forge) is the
+        // only switch; a loaded Style Meter is on. 'Show style meter' keeps its place at the top.
+        for (int i = 0; i < n; ++i) { if (i == show) continue; if (i == 0) { if (show < n) add(kItStyBase + show); continue; } add(kItStyBase + i); }
     }
 }
 // TASK #137249: Player > Player stats page rows (were flat on Player).

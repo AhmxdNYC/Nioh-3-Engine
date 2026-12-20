@@ -9,6 +9,7 @@
 //  - the panel: a click-through topmost layered GDI window (same kind as the Arts Proficiency panel), own thread, hidden while the game
 //    is not in front or the mod menu is open.
 #include "dps_meter.h"
+#include "../shared/meter_onoff.h"  // human 2026-12-19: loaded = on, the Mods page ([Mods] DpsMeter) is the only on/off
 #include "../shared/gdi_stroke_text.h"
 #include "../boss_numbers/boss_numbers.h"  // BnGeom: the 16:9 picture geometry and font size
 static DpsMeter g_dps; static SRWLOCK g_dps_lock = SRWLOCK_INIT;
@@ -18,9 +19,13 @@ static int g_cfg_dps_x = 830, g_cfg_dps_y = 160, g_cfg_dps_idle_ms = DPS_IDLE_MS
 static char g_dps_ini[MAX_PATH];
 static HWND g_dps_wnd, g_dps_game;
 static DWORD WINAPI DpsThread(LPVOID p);
+static int g_dps_sess = -1;  // session latch (shared/meter_onoff.h): decided once, changed live only by the Mods page (DpsSetOn)
+static int DpsOnNow(const char* ini) {
+    return N3MeterOnLoad(&g_dps_sess, ini, "DpsMeter", "On", GetPrivateProfileIntA("DpsMeter", "On", 0, ini) ? 1 : 0, "OnFromModsV", "DpsMeter");
+}
 static void DpsLoadIni(const char* ini) {
     snprintf(g_dps_ini, sizeof g_dps_ini, "%s", ini);
-    InterlockedExchange(&g_dps_on, GetPrivateProfileIntA("DpsMeter", "On", 0, ini) ? 1 : 0);
+    InterlockedExchange(&g_dps_on, DpsOnNow(ini));
     g_cfg_dps_x = (int)GetPrivateProfileIntA("DpsMeter", "X", 830, ini); if (g_cfg_dps_x < 0 || g_cfg_dps_x > 950) g_cfg_dps_x = 830;
     g_cfg_dps_y = (int)GetPrivateProfileIntA("DpsMeter", "Y", 220, ini); if (g_cfg_dps_y < 0 || g_cfg_dps_y > 950) g_cfg_dps_y = 160;
     const int idle = (int)GetPrivateProfileIntA("DpsMeter", "IdleSec", 15, ini); g_cfg_dps_idle_ms = idle >= 1 && idle <= 600 ? idle * 1000 : DPS_IDLE_MS;
@@ -42,8 +47,8 @@ static void DpsIniPoll(void) {
     if (!seen.dwLowDateTime && !seen.dwHighDateTime) { seen = fa.ftLastWriteTime; return; }
     if (!CompareFileTime(&seen, &fa.ftLastWriteTime)) return;
     seen = fa.ftLastWriteTime;
-    const int on = GetPrivateProfileIntA("DpsMeter", "On", 0, g_dps_ini) ? 1 : 0;
-    if (on != (int)g_dps_on) { InterlockedExchange(&g_dps_on, on); Log("DPS METER: %s (ini)", on ? "on" : "off"); }
+    const int on = DpsOnNow(g_dps_ini);  // [DpsMeter] On is no switch any more (human 2026-12-19): the latch, set by the Mods page
+    if (on != (int)g_dps_on) { InterlockedExchange(&g_dps_on, on); Log("DPS METER: %s", on ? "on" : "off"); }
     int x = (int)GetPrivateProfileIntA("DpsMeter", "X", 830, g_dps_ini); g_cfg_dps_x = x >= 0 && x <= 950 ? x : 830;
     int y = (int)GetPrivateProfileIntA("DpsMeter", "Y", 220, g_dps_ini); g_cfg_dps_y = y >= 0 && y <= 950 ? y : 160;
     const int idle = (int)GetPrivateProfileIntA("DpsMeter", "IdleSec", 15, g_dps_ini); g_cfg_dps_idle_ms = idle >= 1 && idle <= 600 ? idle * 1000 : DPS_IDLE_MS;
@@ -122,13 +127,17 @@ static void DpsTick(void) {
     InterlockedIncrement(&g_dps_ver);
     if (!g_dps_thread && InterlockedExchange(&g_dps_thread, 1) == 0) { HANDLE t = CreateThread(0, 0, DpsThread, 0, 0, 0); if (t) CloseHandle(t); else Log("DPS METER: draw thread failed (%lu)", GetLastError()); }
 }
-N3T_API int Nioh3Training_DpsGet(void) { return (int)g_dps_on; }
-N3T_API int Nioh3Training_DpsSet(int on) {
-    InterlockedExchange(&g_dps_on, on ? 1 : 0);
-    if (g_dps_ini[0]) WritePrivateProfileStringA("DpsMeter", "On", on ? "1" : "0", g_dps_ini);
-    Log("DPS METER: %s (mod menu)", on ? "on" : "off");
-    return (int)g_dps_on;
+// human 2026-12-19: live on/off from the Mods page (Nioh3DpsMeter_SetOn, shared/meter_onoff_abi.h). want 1 / 0 / -1 flip / -2 query.
+// This session only: [Mods] DpsMeter (written by the Mods page / Mod Forge) is the switch that persists.
+static int DpsSetOn(int want) {
+    if (g_dps_sess < 0) { if (want == -2) return (int)g_dps_on; g_dps_sess = g_dps_on ? 1 : 0; }
+    const int was = g_dps_sess > 0, v = MeterOnLive(&g_dps_sess, want);
+    InterlockedExchange(&g_dps_on, v);
+    if (v != was) { Log("DPS METER: %s (Mods page, this session)", v ? "on" : "off"); InterlockedIncrement(&g_dps_ver); }
+    return v;
 }
+N3T_API int Nioh3Training_DpsGet(void) { return (int)g_dps_on; }
+N3T_API int Nioh3Training_DpsSet(int on) { return DpsSetOn(on ? 1 : 0); }  // no menu row uses it any more; live only (old callers)
 // human 2026-12-10 DPS timer: seconds of a fixed-length DPS test (0 = off). Menu Player > "DPS timer" cycles Off / 10 / 30 / 60 / 120 s.
 N3T_API int Nioh3Training_DpsTimerGet(void) { return g_dps.timerMs / 1000; }
 N3T_API int Nioh3Training_DpsTimerSet(int sec) {

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <stdint.h>
 #include "core_api.h"
+#include "liveflag_calc.h"
 #include "../../shared/n3modlist.h"
 #include "../../shared/n3manifest.h"
 
@@ -498,8 +499,12 @@ static DWORD WINAPI load_all(LPVOID) {
         return 1;
     }
     auto get = (Nioh3Core_GetApi_t)GetProcAddress(hc, "Nioh3Core_GetApi");
+    // v3 Core first, else a v2 Core (mixed install: newer loader, older Common\Core.dll): modules then get the v2 table and
+    // nothing loads dormant (no live flags).
     const Nioh3CoreApi* api = get ? get(NIOH3_CORE_API_VERSION) : nullptr;
-    if (!api || api->version != NIOH3_CORE_API_VERSION || api->size < sizeof(Nioh3CoreApi) || !api->log) {
+    if (!api && get) api = get(NIOH3_CORE_API_V2);
+    const uint32_t apiv = api ? LoaderCoreVersion(api->version, api->size, (uint32_t)NIOH3_CORE_API_V2_SIZE, (uint32_t)sizeof(Nioh3CoreApi)) : 0;
+    if (!api || !apiv || !api->log) {
         log_early_failure("Common\\Core.dll ABI mismatch or missing Nioh3Core_GetApi", api ? api->version : 0);
         return 2;
     }
@@ -509,12 +514,16 @@ static DWORD WINAPI load_all(LPVOID) {
     auto on = mods_enabled([&](const wchar_t* n) { return (int)GetPrivateProfileIntW(L"Mods", n, 1, ini.c_str()); });
     if (g_mask_note[0]) api->log("Loader", N3_LOG_WARN, "%s", g_mask_note);
     const std::vector<std::wstring> stale = retire_subdir_legacy(api);
+    // v3 live on/off: Core's flag per [Mods] name; the loader hands Core every module it loads (Core calls Nioh3Mod_SetEnabled on a flip)
+    const bool live = apiv >= 3 && NIOH3_CORE_HAS_V3(api) && api->mod_flag;
+    auto regmod = live ? (Nioh3Core_RegisterModule_t)GetProcAddress(hc, "Nioh3Core_RegisterModule") : nullptr;
     int loaded = 0, total = 0;
     for (auto& m : kMods) {
         ++total;
         bool en = false;
         for (auto* p : on) en = en || (p == &m);
-        if (!en) {
+        const int kind = LoaderLoadKind(en, m.name, live && regmod);
+        if (!kind) {
             api->log("Loader", N3_LOG_INFO, "%ls off ([Mods] %ls=0)", m.name, m.name);
             continue;
         }
@@ -541,12 +550,21 @@ static DWORD WINAPI load_all(LPVOID) {
             else api->log("Loader", N3_LOG_ERROR, "%ls load failed, error %lu", m.name, err);
             continue;
         }
+        if (regmod) regmod(m.name, h);
+        if (kind == 2) {
+            // dormant: loaded so the Mods page can turn it on live; it reads its Core flag (0) and stays idle
+            char nm[64];
+            WideCharToMultiByte(CP_UTF8, 0, m.name, -1, nm, sizeof nm, nullptr, nullptr);
+            api->mod_flag(nm);
+        }
         auto init = (Nioh3Mod_Init_t)GetProcAddress(h, "Nioh3Mod_Init");
         if (init) {
             int r = 0;
             DWORD iexc = 0;
-            if (call_mod_init(init, api, &r, &iexc))
-                api->log("Loader", N3_LOG_INFO, "%ls loaded + init (%d)", m.name, r);
+            if (call_mod_init(init, api, &r, &iexc)) {
+                if (kind == 2) api->log("Loader", N3_LOG_INFO, "%ls loaded dormant ([Mods] %ls=0, live toggle) + init (%d)", m.name, m.name, r);
+                else api->log("Loader", N3_LOG_INFO, "%ls loaded + init (%d)", m.name, r);
+            }
             else
                 api->log("Loader", N3_LOG_ERROR, "%ls Nioh3Mod_Init faulted (0x%08lX), left loaded", m.name, iexc);
         } else {
@@ -580,6 +598,7 @@ static DWORD WINAPI load_all(LPVOID) {
             else api->log("Loader", N3_LOG_ERROR, "%s load failed, error %lu", mf.name.c_str(), err);
             continue;
         }
+        if (regmod) regmod(name.c_str(), h);  // v3: a manifest mod may export Nioh3Mod_SetEnabled too (live [Mods] flips)
         auto init = (Nioh3Mod_Init_t)GetProcAddress(h, "Nioh3Mod_Init");
         if (!init && GetProcAddress(h, "nioh3_plugin_initialize")) {
             // TASK #197602: a NIOH3-Plugin-Loader plugin wrapped in a manifest (for its menu tab); its folder is its plugins_dir

@@ -5,6 +5,7 @@
 #include "../shared/result_card.h"   // 2.0.16-test11: the card's pop-up timing and dismiss rule, shared with Boss Rush's end card
 #include "../shared/hud_place.h"     // 2.0.16-test11: the meter's place rule, shared with the Boss Rush HUD
 #include "../shared/bm_api.h"  // Nioh3BossRematch_BossMatch. Missing export: scoring stays, no result card (TASK #196044).
+#include "../shared/meter_onoff.h"  // human 2026-12-19: loaded = on, the Mods page is the only on/off (one-time migration)
 // human #126496 / #126502: style meter, game side. Included by training.c after frame_meter_game.h. Scoring: style_meter.h (tests/style_meter_test.c).
 // Runs from the FRAMEPROBE pump (FpTick, game thread, FpLock held): SmCapture before FmFeed, SmFeed after it. Not tied to Training / Practice:
 // [StyleMeter] StyleMeter 1 installs the pump on its own (FpTick gate) and the player entry (FpPlayerTick gate) in any mission.
@@ -312,8 +313,9 @@ static int SmIni(const char* ini, const char* key, int def) { return (int)GetPri
 static int SmIniB(const char* ini, const char* key, int def) { return SmIni(ini, key, def) ? 1 : 0; }
 static int SmIniIn(const char* ini, const char* key, int def, int lo, int hi) { const int v = SmIni(ini, key, def); return v < lo || v > hi ? def : v; }
 // SmReadIni part: Hud: [StyleMeter] placement / look / pop-ups and the result card (globals only).
+static int g_sm_sess = -1;  // human 2026-12-19: loaded = on; [Mods] StyleMeter (Mods page / Mod Forge) is the only switch (shared/meter_onoff.h)
 static inline __attribute__((always_inline)) void SmReadIniHud(const char* ini) {
-    g_cfg_sm = SmIniB(ini, "StyleMeter", 0);
+    g_cfg_sm = N3MeterOnLoad(&g_sm_sess, ini, "StyleMeter", "StyleMeter", SmIniB(ini, "StyleMeter", 0), "OnFromModsV", "StyleMeter");
     g_cfg_sm_x = SmIniIn(ini, "StyleMeterX", -1, -1, 1100);  // human #129276: >1000 lets the visible bar reach the mini map edge (box padding hangs off-screen)
     g_cfg_sm_y = SmIniIn(ini, "StyleMeterY", -1, -1, 1000);
     g_cfg_sm_actlog = SmIni(ini, "ActLog", 0);
@@ -659,8 +661,19 @@ static const char* SmKey(int what) { return what >= 0 && what < SM_MENU_KEYS ? s
 static int SmKeyDefault(int what) { return sm_menu_keys[what].def; }
 static int SmKeyClamp(int what, int v) { const SmMenuKey* k = &sm_menu_keys[what]; return v < k->lo ? k->lo : v > k->hi ? k->hi : v; }
 N3T_API int Nioh3Training_StyleKeys(void) { return SM_MENU_KEYS; }  // #127379 how many 'what' rows this build knows
+// human 2026-12-19: live on/off from the Mods page (Nioh3StyleMeter_SetOn, shared/meter_onoff_abi.h). want 1 / 0 / -1 flip / -2 query.
+// Only this session: [Mods] StyleMeter is written by the Mods page, the old [StyleMeter] StyleMeter key is no switch any more.
+static int SmSetOn(int want) {
+    if (g_sm_sess < 0 && want == -2) return g_cfg_sm ? 1 : 0;
+    if (g_sm_sess < 0) g_sm_sess = g_cfg_sm ? 1 : 0;
+    const int was = g_sm_sess > 0, v = MeterOnLive(&g_sm_sess, want);
+    g_cfg_sm = v;
+    if (v != was) Log("STYLE METER: %s (Mods page, this session)", v ? "on" : "off");
+    return v;
+}
 N3T_API int Nioh3Training_StyleGet(int what) {
     const char* k = SmKey(what);
+    if (what == 0) return SmSetOn(-2);  // the on/off is the Mods page now (row removed from Boss Match)
     if (!k || !g_sm_ini[0]) return -1;
     const int raw = (int)GetPrivateProfileIntA("StyleMeter", k, SmKeyDefault(what), g_sm_ini);
     if (raw < 0 && sm_menu_keys[what].negDef) return SmKeyDefault(what);
@@ -668,6 +681,7 @@ N3T_API int Nioh3Training_StyleGet(int what) {
 }
 N3T_API int Nioh3Training_StyleSet(int what, int value) {
     const char* k = SmKey(what);
+    if (what == 0) return SmSetOn(value < 0 ? -1 : value ? 1 : 0);  // live only; the switch that persists is [Mods] StyleMeter
     if (!k || !g_sm_ini[0]) return -1;
     if (value < 0 && sm_menu_keys[what].hi == 1) value = !GetPrivateProfileIntA("StyleMeter", k, SmKeyDefault(what), g_sm_ini);  // on/off toggle
     value = SmKeyClamp(what, value);

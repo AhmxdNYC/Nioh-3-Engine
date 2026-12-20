@@ -19,6 +19,7 @@ int TopTabCount();  // menu/actions.h: all top tabs, hidden ones too (Mod Menu p
 #include "../menu_shipped_defaults.h"
 #include "../../../practice/practice_stats.h"
 #include "../menu_pages.h"
+#include "../../../shared/meter_onoff_abi.h"  // human 2026-12-19: Mods page live on/off of a loaded meter (Nioh3*Meter_SetOn)
 menu_nav::Trail<> g_pages;
 ULONGLONG g_rep[4] = {};  // repeats never carry into a different page
 static_assert(kXPCM - kXW6 + 1 == kNumExp, "experimental items must match menu::ExpId");
@@ -262,8 +263,8 @@ char g_bossKiNote[240] = "";
 char g_holdKiNote[240] = "";
 int (*g_pstGet)(int) = nullptr;
 int (*g_pstSet)(int, int, int) = nullptr;
-char g_frameMeterNote[200] = "Boss frame meter. Needs Nioh3Training.";
-char g_kiWindowNote[220] = "Whole Ki window in dark blue on the player frame meter. The perfect Ki Pulse part (teal) always shows. Needs Nioh3Training.";
+char g_frameMeterNote[200] = "Boss frame meter. Needs the Frame Meter mod.";
+char g_kiWindowNote[220] = "Whole Ki window in dark blue on the player frame meter. The perfect Ki Pulse part (teal) always shows. Needs the Frame Meter mod.";
 void ResolveFrameMeter() {
     if (g_pstGet && g_pstSet) return;
     static ULONGLONG tried = 0;
@@ -274,34 +275,48 @@ void ResolveFrameMeter() {
     if (!g_pstGet) g_pstGet = reinterpret_cast<int (*)(int)>(GetProcAddress(m, "Nioh3Training_PracticeStatGet"));
     if (!g_pstSet) g_pstSet = reinterpret_cast<int (*)(int, int, int)>(GetProcAddress(m, "Nioh3Training_PracticeStatSet"));
 }
+// human 2026-12-19: the frame meter rows work without Training: Nioh3FrameMeter.dll answers them (it forwards to Training when Training
+// is loaded, else its standalone meter host owns the [Practice] frame meter keys). Falls back to Training's exports (older FrameMeter).
+int (*g_fmGet)(int) = nullptr;
+int (*g_fmSet)(int, int, int) = nullptr;
+void ResolveFrameMeterDll() {
+    if (g_fmGet && g_fmSet) return;
+    const HMODULE m = CoreModule(L"Nioh3FrameMeter");
+    if (!m) return;
+    g_fmGet = reinterpret_cast<int (*)(int)>(GetProcAddress(m, "Nioh3FrameMeter_SettingGet"));
+    g_fmSet = reinterpret_cast<int (*)(int, int, int)>(GetProcAddress(m, "Nioh3FrameMeter_SettingSet"));
+    if (!g_fmGet || !g_fmSet) g_fmGet = nullptr, g_fmSet = nullptr;
+}
+int (*FmPsGetFn())(int) { ResolveFrameMeterDll(); return g_fmGet ? g_fmGet : g_pstGet; }
+int (*FmPsSetFn())(int, int, int) { ResolveFrameMeterDll(); return g_fmSet ? g_fmSet : g_pstSet; }
 int FrameMeterGet() {
     ResolveFrameMeter();
-    return g_pstGet ? g_pstGet(kFrameMeterWhat) : -1;
+    return FmPsGetFn() ? FmPsGetFn()(kFrameMeterWhat) : -1;
 }
 void ChangeFrameMeter() {
     ResolveFrameMeter();
-    if (!g_pstSet) {
-        snprintf(g_frameMeterNote, sizeof(g_frameMeterNote), "Needs Nioh3Training with the frame meter.");
+    if (!FmPsSetFn()) {
+        snprintf(g_frameMeterNote, sizeof(g_frameMeterNote), "Needs the Frame Meter mod (Mods page).");
         return;
     }
-    const int v = g_pstSet(kFrameMeterWhat, -1, 1);  // -1 flips; Training saves its own ini
-    if (v < 0) snprintf(g_frameMeterNote, sizeof(g_frameMeterNote), "Needs Nioh3Training with the frame meter.");
-    else snprintf(g_frameMeterNote, sizeof(g_frameMeterNote), v ? "Frame meter ON. Saved in Training." : "Frame meter OFF. Saved in Training.");
+    const int v = FmPsSetFn()(kFrameMeterWhat, -1, 1);  // -1 flips; Training saves its own ini
+    if (v < 0) snprintf(g_frameMeterNote, sizeof(g_frameMeterNote), "Needs the Frame Meter mod (Mods page).");
+    else snprintf(g_frameMeterNote, sizeof(g_frameMeterNote), v ? "Frame meter ON. Saved." : "Frame meter OFF. Saved.");
 }
 int KiWindowGet() {
     ResolveFrameMeter();
-    return g_pstGet ? g_pstGet(kKiWindowWhat) : -1;
+    return FmPsGetFn() ? FmPsGetFn()(kKiWindowWhat) : -1;
 }
 void ChangeKiWindow() {
     ResolveFrameMeter();
-    if (!g_pstSet) {
-        snprintf(g_kiWindowNote, sizeof(g_kiWindowNote), "Needs Nioh3Training with the Ki window.");
+    if (!FmPsSetFn()) {
+        snprintf(g_kiWindowNote, sizeof(g_kiWindowNote), "Needs the Frame Meter mod (Mods page).");
         return;
     }
-    const int v = g_pstSet(kKiWindowWhat, -1, 1);
-    if (v < 0) snprintf(g_kiWindowNote, sizeof(g_kiWindowNote), "Needs Nioh3Training with the Ki window.");
-    else snprintf(g_kiWindowNote, sizeof(g_kiWindowNote), v ? "Ki window ON. Dark blue on the player frame meter. Saved in Training."
-                                                             : "Ki window OFF. The dark blue is hidden. Saved in Training.");
+    const int v = FmPsSetFn()(kKiWindowWhat, -1, 1);
+    if (v < 0) snprintf(g_kiWindowNote, sizeof(g_kiWindowNote), "Needs the Frame Meter mod (Mods page).");
+    else snprintf(g_kiWindowNote, sizeof(g_kiWindowNote), v ? "Ki window ON. Dark blue on the player frame meter. Saved."
+                                                             : "Ki window OFF. The dark blue is hidden. Saved.");
 }
 // #38437: the rest of Training's frame-meter switches as rows of the "Frame meter settings" page (same PracticeStat flip as the
 // Frame meter / Ki window rows; Training saves its own ini). kPsToggleN in menu_pages.h must match this table.
@@ -327,44 +342,44 @@ const PsToggle kPsToggles[kPsToggleN] = {
 char g_psNote[200] = "";
 int PsGet(int what) {
     ResolveFrameMeter();
-    return g_pstGet ? g_pstGet(what) : -1;
+    return FmPsGetFn() ? FmPsGetFn()(what) : -1;
 }
 constexpr int kFrameMeterStyleWhat = 33; // append-only Training PracticeStat ABI
 constexpr int kFrameMeterSizeWhat = 34;
 void ChangeFrameMeterSize(int dir) {
     const int cur=PsGet(kFrameMeterSizeWhat);
-    if(cur<0 || !g_pstSet){snprintf(g_psNote,sizeof g_psNote,"Needs Training with ring sizes.");return;}
+    if(cur<0 || !FmPsSetFn()){snprintf(g_psNote,sizeof g_psNote,"Needs a newer Frame Meter mod.");return;}
     const int next=dir?std::clamp(cur+(dir>0?1:-1),0,2):(cur+1)%3;
-    const int v=g_pstSet(kFrameMeterSizeWhat,next,1);
-    snprintf(g_psNote,sizeof g_psNote,v<0?"Could not change ring size.":"Ring size saved in Training.");
+    const int v=FmPsSetFn()(kFrameMeterSizeWhat,next,1);
+    snprintf(g_psNote,sizeof g_psNote,v<0?"Could not change ring size.":"Ring size saved.");
 }
 // human #156704: whole-meter size and position (Training PracticeStat 38..40, same steps as Training's PstStep)
 constexpr int kFrameMeterScaleWhat = 38, kFrameMeterXWhat = 39, kFrameMeterYWhat = 40;
 int FrameMeterPlaceWhat(int id) { return id == kFrameMeterScaleRow ? kFrameMeterScaleWhat : id == kFrameMeterXRow ? kFrameMeterXWhat : id == kFrameMeterYRow ? kFrameMeterYWhat : -1; }
 void ChangeFrameMeterPlace(int id, int dir) {
     const int what = FrameMeterPlaceWhat(id), cur = PsGet(what);
-    if (what < 0 || !g_pstSet || PsGet(kFrameMeterScaleWhat) <= 0) {  // an older Training answers -1 for ids past its PS_N; scale is never <= 0
-        snprintf(g_psNote, sizeof g_psNote, "Needs a newer Nioh3Training with frame meter size and position.");
+    if (what < 0 || !FmPsSetFn() || PsGet(kFrameMeterScaleWhat) <= 0) {  // an older Training answers -1 for ids past its PS_N; scale is never <= 0
+        snprintf(g_psNote, sizeof g_psNote, "Needs a newer Frame Meter mod.");
         return;
     }
-    const int v = g_pstSet(what, PstStep(what, cur, dir), 1);
-    snprintf(g_psNote, sizeof g_psNote, v < -1 ? "Could not change the frame meter." : "Saved in Training.");
+    const int v = FmPsSetFn()(what, PstStep(what, cur, dir), 1);
+    snprintf(g_psNote, sizeof g_psNote, v < -1 ? "Could not change the frame meter." : "Saved.");
 }
 void FrameMeterPlaceText(int id, int v, char* out, size_t n) {
-    if (id == kFrameMeterScaleRow) { if (v <= 0) snprintf(out, n, "needs newer Training"); else snprintf(out, n, "< %d%% >", v); return; }
-    if (v < -1 || (v == -1 && PsGet(kFrameMeterScaleWhat) <= 0)) { snprintf(out, n, "needs newer Training"); return; }
+    if (id == kFrameMeterScaleRow) { if (v <= 0) snprintf(out, n, "needs newer Frame Meter"); else snprintf(out, n, "< %d%% >", v); return; }
+    if (v < -1 || (v == -1 && PsGet(kFrameMeterScaleWhat) <= 0)) { snprintf(out, n, "needs newer Frame Meter"); return; }
     if (v < 0) snprintf(out, n, "< Auto >"); else snprintf(out, n, "< %d%% >", v);
 }
 void ChangeFrameMeterStyle(int dir) {
     const int cur = PsGet(kFrameMeterStyleWhat);
-    if (cur < 0 || !g_pstSet) {
-        snprintf(g_psNote, sizeof(g_psNote), "Needs Nioh3Training with Ring frame meter support.");
+    if (cur < 0 || !FmPsSetFn()) {
+        snprintf(g_psNote, sizeof(g_psNote), "Needs a newer Frame Meter mod.");
         return;
     }
     const int next = dir > 0 ? 1 : dir < 0 ? 0 : !cur;
-    const int v = g_pstSet(kFrameMeterStyleWhat, next, 1);
+    const int v = FmPsSetFn()(kFrameMeterStyleWhat, next, 1);
     snprintf(g_psNote, sizeof(g_psNote), v < 0 ? "Could not change frame meter style." :
-        v ? "Ring style. Saved in Training." : "Row style. Saved in Training.");
+        v ? "Ring style. Saved." : "Row style. Saved.");
 }
 // Global Display sky settings: owned by the standalone Mods/Weather/Nioh3Weather.dll (#38871, #204526: Training has no sky copy).
 constexpr int kTimeOfDayWhat = 12, kWeatherWhat = 13;
@@ -453,13 +468,13 @@ void ChangePlayerLog(int dir) {  // A flips, Right = ON, Left = OFF
 void ChangePs(int index) {
     ResolveFrameMeter();
     const PsToggle& t = kPsToggles[index];
-    const int v = g_pstSet ? g_pstSet(t.what, -1, 1) : -1;
-    if (v < 0) snprintf(g_psNote, sizeof(g_psNote), "Needs Nioh3Training with this switch.");
-    else snprintf(g_psNote, sizeof(g_psNote), "%s %s. Saved in Training.", t.label, v ? "ON" : "OFF");
+    const int v = FmPsSetFn() ? FmPsSetFn()(t.what, -1, 1) : -1;
+    if (v < 0) snprintf(g_psNote, sizeof(g_psNote), "Needs the Frame Meter mod (Mods page).");
+    else snprintf(g_psNote, sizeof(g_psNote), "%s %s. Saved.", t.label, v ? "ON" : "OFF");
 }
 // 'All frame rows' / 'All key indicators' masters (were Practice hub rows, human #38180): same Training settings
 // as the Practice masters were. State 1 = all ON, 0 = all OFF, 2 = mixed, -1 = Training missing or too old.
-constexpr int kPsRowSet[] = {7, 10, 23, 22};                       // boss meter, player meter, Player row, I-frame lane
+constexpr int kPsRowSet[] = {10, 23, 22};  // player meter, Player row, I-frame lane. Not 7 (boss meter = the frame meter's on/off, Mods page only, human 2026-12-19)
 constexpr int kPsKeySet[] = {18, 24, 25, 26, 27, 28, 29, 30, 31, 32};  // legend + every KEY entry group
 int PsMasterState(bool keys) {
     const int* set = keys ? kPsKeySet : kPsRowSet;
@@ -470,13 +485,13 @@ int PsMasterState(bool keys) {
 }
 void ChangePsMaster(bool keys, int dir) {
     const int st = PsMasterState(keys);
-    if (st < 0 || !g_pstSet) { snprintf(g_psNote, sizeof(g_psNote), "Needs a newer Nioh3Training."); return; }
+    if (st < 0 || !FmPsSetFn()) { snprintf(g_psNote, sizeof(g_psNote), "Needs a newer Frame Meter mod."); return; }
     const int want = dir > 0 ? 1 : dir < 0 ? 0 : st == 1 ? 0 : 1;
     const int* set = keys ? kPsKeySet : kPsRowSet;
     const int n = keys ? (int)(sizeof(kPsKeySet) / sizeof(*kPsKeySet)) : (int)(sizeof(kPsRowSet) / sizeof(*kPsRowSet));
-    for (int i = 0; i < n; ++i) g_pstSet(set[i], want, 1);
-    snprintf(g_psNote, sizeof(g_psNote), keys ? "All key indicators %s (the KEY under the meter and every entry). Saved in Training."
-                                              : "All frame rows %s (boss, player, i-frames). Saved in Training.", want ? "ON" : "OFF");
+    for (int i = 0; i < n; ++i) FmPsSetFn()(set[i], want, 1);
+    snprintf(g_psNote, sizeof(g_psNote), keys ? "All key indicators %s (the KEY under the meter and every entry). Saved."
+                                              : "All frame rows %s (player, i-frames). Saved.", want ? "ON" : "OFF");
 }
 
 // #38437 / human #43461: snapshot, then open the report folder and the website.
@@ -656,6 +671,44 @@ std::vector<patchnotes::Line> PatchLines() {
     std::vector<patchnotes::Line> v = patchnotes::Lines(patchnotes::kReleases[g_patchRel], g_patchOwn, kPatchCols);
     if (v.size() > (size_t)kPatchLineMax) v.resize(kPatchLineMax);
     return v;
+}
+// human 2026-12-19 "the mods page is the source of the mods being on": Style / DPS / Frame Meter have no other on/off. Their Mods page row
+// writes [Mods] (next start, the key Mod Forge writes) and, when the DLL is loaded this session, applies at once through its SetOn export
+// (shared/meter_onoff_abi.h). Not loaded = "not loaded": turn it on in Mod Forge (or here) and restart.
+const wchar_t* MeterModuleOf(const std::string& modsKey) {
+    const std::string k = n3m::Lower(modsKey);
+    return k == "stylemeter" ? L"Nioh3StyleMeter" : k == "dpsmeter" ? L"Nioh3DpsMeter" : k == "framemeter" ? L"Nioh3FrameMeter" : nullptr;
+}
+const char* MeterSetOnExport(const std::string& modsKey) {
+    const std::string k = n3m::Lower(modsKey);
+    return k == "stylemeter" ? "Nioh3StyleMeter_SetOn" : k == "dpsmeter" ? "Nioh3DpsMeter_SetOn" : k == "framemeter" ? "Nioh3FrameMeter_SetOn" : nullptr;
+}
+bool MeterModsRow(int i) { return i >= 0 && i < (int)modtabs::g_names.size() && MeterModuleOf(modtabs::g_names[i]) != nullptr; }
+bool MeterLoaded(int i) { return MeterModsRow(i) && CoreModule(MeterModuleOf(modtabs::g_names[i])) != nullptr; }
+// want: 1 / 0 / -1 flip / -2 query. -1 = not loaded or no export (an older meter DLL: it applies at the next start).
+int MeterSetOn(int i, int want) {
+    if (!MeterLoaded(i)) return -1;
+    const HMODULE m = CoreModule(MeterModuleOf(modtabs::g_names[i]));
+    const auto f = m ? reinterpret_cast<N3MeterSetOnFn>(GetProcAddress(m, MeterSetOnExport(modtabs::g_names[i]))) : nullptr;
+    return f ? f(want) : -1;
+}
+// Mods page A / Left / Right on row i: [Mods] as for every mod, then the live switch of a loaded meter.
+void ModsRowToggle(int i, int dir) {
+    modtabs::ToggleOn(i, dir);
+    CoreModsChanged();  // v3 Core: flips the live flag now (a module exporting Nioh3Mod_SetEnabled applies it at once)
+    if (!MeterModsRow(i) || i >= (int)modtabs::g_on.size()) return;
+    const int want = modtabs::g_on[i] ? 1 : 0;
+    if (!MeterLoaded(i)) {
+        snprintf(modtabs::g_note, sizeof modtabs::g_note, "%s is not loaded this session. %s at the next start ([Mods] %s=%d, same as Mod Forge).",
+                 modtabs::Disp(i), want ? "It loads" : "It stays off", modtabs::g_names[i].c_str(), want);
+        return;
+    }
+    const int v = MeterSetOn(i, want);
+    if (v < 0) snprintf(modtabs::g_note, sizeof modtabs::g_note, "%s %s at the next start ([Mods] %s=%d). Restart the game to apply.",
+                        modtabs::Disp(i), want ? "is on" : "stays off", modtabs::g_names[i].c_str(), want);
+    else snprintf(modtabs::g_note, sizeof modtabs::g_note, "%s %s now. Saved ([Mods] %s=%d, same as Mod Forge).",
+                  modtabs::Disp(i), v ? "on" : "off", modtabs::g_names[i].c_str(), want);
+    MLOG("mod tabs: %s live %d -> %d", modtabs::g_names[i].c_str(), want, v);
 }
 bool HostedModLoaded(int id) {
     if (!g_rematchSession.load()) return false;
@@ -845,8 +898,7 @@ int PageRowsBody(int* out, bool selectable) {
             add(kBackRow);
             return n;
         }
-        if (pg == pOvFrameMeter) {
-            add(kFrameMeterRow);
+        if (pg == pOvFrameMeter) {  // human 2026-12-19: no 'Frame meter' on/off row: the Mods page ([Mods] FrameMeter) is the only switch
             add(kFrameMeterStyleRow);
             add(kFrameMeterSizeRow);
             add(kFrameMeterScaleRow);

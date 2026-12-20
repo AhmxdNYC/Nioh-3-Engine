@@ -15,6 +15,9 @@
 #include "../common/mod_base.h"
 #include "../common/game_readers.h"
 #include "../shared/dps_abi.h"
+#include "../shared/livegate.h"       // v3 Core live on/off flag ([Mods] DpsMeter)
+#include "../shared/meter_onoff_abi.h"  // Nioh3DpsMeter_SetOn (Mods page)
+void N3MhStart(void);  // mod/meterhost/meterhost.c: the standalone host (hosts the meters when Training is not loaded)
 
 static DpsHost g_dps_host;
 static volatile LONG g_dps_on_local;  // until Training attaches
@@ -51,8 +54,25 @@ __declspec(dllexport) void Nioh3DpsMeter_Attach(const DpsHost* h) {
     g_dps_host = *h;
 }
 
-__declspec(dllexport) int Nioh3Mod_Init(const void* api) {
-    (void)api;
+// Live on/off (v3 Core): [Mods] DpsMeter is the one switch; the stamp is written once Core's flag decides (see stylemeter.c).
+static void DpsStampFromCore(void) {
+    char ini[MAX_PATH]; TrIniPath(ini);
+    if (GetPrivateProfileIntA("DpsMeter", "OnFromModsV", 0, ini) > 0) return;
+    WritePrivateProfileStringA("DpsMeter", "On", "1", ini);
+    WritePrivateProfileStringA("DpsMeter", "OnFromModsV", "1", ini);
+    Log("METER ON/OFF: [DpsMeter] OnFromModsV=1 written ([Mods] DpsMeter decides, Core live flag)");
+}
+__declspec(dllexport) int Nioh3DpsMeter_SetOn(int want) { return DpsSetOn(want); }
+__declspec(dllexport) void Nioh3Mod_SetEnabled(int on) {
+    DpsStampFromCore();
+    DpsSetOn(on ? 1 : 0);
+}
+__declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
+    if (lg_bind(api, "DpsMeter") && !lg_on()) {  // loaded dormant ([Mods] DpsMeter=0)
+        DpsStampFromCore();
+        DpsSetOn(0);
+        Log("DPS METER: loaded dormant ([Mods] DpsMeter=0), idle until turned on in the Mods page");
+    }
     return 7;
 }
 
@@ -67,6 +87,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID x) {
         LogStart();
         GrInit(B, Log);
         Log("Nioh3DpsMeter loaded, base %p", (void*)B);
+        N3MhStart();
     } else if (reason == DLL_PROCESS_DETACH) {
         LogFlushAtDetach();
     }

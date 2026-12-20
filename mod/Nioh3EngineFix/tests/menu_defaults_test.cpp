@@ -30,8 +30,8 @@ int main() {
  g_pstGet=nullptr;g_pstSet=nullptr;g_wxGet=HarnessPstGet;g_wxSet=HarnessPstSet;g_pages.page=pDisplay;g_psv[12]=10;g_psv[13]=2;
  Change(kResetPageRow,0);CHECK(g_psv[12]==0&&g_psv[13]==0&&g_skyPersist==2);
  g_pstGet=HarnessPstGet;g_pstSet=HarnessPstSet;
- g_pages.page=pOvFrameMeter;for(auto& value:g_psv)value=1;Change(kResetPageRow,0);
- CHECK(g_fm==atoi(shipped_defaults::Get("Training.Practice","FrameMeter","0")));
+ g_pages.page=pOvFrameMeter;for(auto& value:g_psv)value=1;g_fm=1;Change(kResetPageRow,0);
+ CHECK(g_fm==1);  // human 2026-12-19: the frame meter on/off is the Mods page's, a page reset leaves it
  // Player gets a hosted tab without changing the selected game mode, including LB/RB.
  namespace hf=host_fixture;hf::view={};hf::view.size=sizeof(hf::view);hf::view.version=rmb::kVersion;
  hf::view.session=7;hf::view.generation=1;hf::view.flags=rmb::HostedReady;hf::view.workerTickMs=Now();

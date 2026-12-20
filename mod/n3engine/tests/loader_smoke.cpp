@@ -10,6 +10,7 @@
 #include <string.h>
 #include <string>
 #include <vector>
+#include "../src/core_api.h"
 
 static std::string ReadAll(const wchar_t* p) {
     std::string s;
@@ -167,6 +168,14 @@ int main(int argc, char** argv) {
         if (!strcmp(mmode, "size") && !put(L"archive_03.bin", "patched data")) { puts("FAIL patch"); return 1; }
         if (!strcmp(mmode, "new") && !put(L"lfm_order_21.bin", "LFMO")) { puts("FAIL new layer"); return 1; }
     }
+    // "dormant" (v3 live on/off): [Mods] StyleMeter=0 loads it dormant (a meter: live toggle), Weather=0 stays off (not a live module).
+    // Then [Mods] StyleMeter=1 on disk: Core's watcher flips the flag and calls the stub's Nioh3Mod_SetEnabled(1).
+    const bool dormant = argc > 1 && strcmp(argv[1], "dormant") == 0;
+    const std::wstring eini = root + L"\\Nioh3Engine.ini";
+    if (dormant) {
+        WritePrivateProfileStringW(L"Mods", L"StyleMeter", L"0", eini.c_str());
+        WritePrivateProfileStringW(L"Mods", L"Weather", L"0", eini.c_str());
+    }
     HMODULE h = LoadLibraryW((root + L"\\Nioh3Engine.asi").c_str());
     if (!h) { printf("FAIL load asi %lu\n", GetLastError()); return 1; }
     std::string s;
@@ -177,7 +186,7 @@ int main(int argc, char** argv) {
         Sleep(50);
         s = ReadAll(log.c_str());
     }
-    const char* want[] = {"Core API v2", "ColorFilters loaded + init (7)", "Weather loaded + init (7)", "Diagnostics loaded + init (7)",
+    const char* want[] = {"Core API v3", "ColorFilters loaded + init (7)", "Weather loaded + init (7)", "Diagnostics loaded + init (7)",
                           "FramePacing loaded + init (7)", "Streaming loaded + init (7)", "FpsShaders loaded + init (7)",
                           "EngineFix loaded + init (7)", "Stub: init ok, hook_register=0",
                           "BossRematch missing", "DarkRealm loaded + init (7)", "BossInsert loaded + init (7)",
@@ -185,7 +194,7 @@ int main(int argc, char** argv) {
                           "FrameMeter loaded + init (7)", "DpsMeter loaded + init (7)", "ExtraWeapons loaded + init (7)",
                           "ArtsProficiency loaded + init (7)", "PlayerLog loaded + init (7)", "TokoyamiWatch loaded + init (7)",
                           "Training loaded + init (7)", "CamKi loaded + init (7)", "Jumpscare loaded + init (7)", "done: 21 of 22 modules loaded"};
-    const char* want_dbl[] = {"Core API v2", "EngineFix loaded + init (7)", "BossRematch missing",
+    const char* want_dbl[] = {"Core API v3", "EngineFix loaded + init (7)", "BossRematch missing",
                               "DarkRealm loaded + init (7)", "BossInsert loaded + init (7)",
                               "SoulCores loaded + init (7)", "EnemyAI loaded + init (7)",
                               "ColorFilters skipped: old Nioh3ColorFilters.asi in the game folder; delete it",
@@ -202,6 +211,39 @@ int main(int argc, char** argv) {
                               "PlayerLog loaded + init (7)", "TokoyamiWatch loaded + init (7)",
                               "Jumpscare loaded + init (7)", "done: 12 of 22 modules loaded"};
     int bad = 0;
+    if (dormant) {
+        for (const char* w : {"Core API v3", "StyleMeter loaded dormant ([Mods] StyleMeter=0, live toggle) + init (7)", "Weather off ([Mods] Weather=0)",
+                              "FrameMeter loaded + init (7)", "done: 20 of 22 modules loaded"})
+            if (s.find(w) == std::string::npos) { printf("FAIL dormant: missing '%s'\n", w); ++bad; }
+        // version compat: a v2 caller gets a v2 table (version 2, v2 size), v3 the full one, a future v4 none
+        HMODULE core = GetModuleHandleW(L"Core.dll");
+        auto get = core ? (Nioh3Core_GetApi_t)GetProcAddress(core, "Nioh3Core_GetApi") : nullptr;
+        const Nioh3CoreApi* a1 = get ? get(1) : nullptr; const Nioh3CoreApi* a2 = get ? get(2) : nullptr;
+        const Nioh3CoreApi* a3 = get ? get(3) : nullptr; const Nioh3CoreApi* a4 = get ? get(4) : nullptr;
+        if (!a2 || a2->version != 2 || a2->size != (uint32_t)NIOH3_CORE_API_V2_SIZE || !a1 || a1->version != 2) { puts("FAIL dormant: v2 table"); ++bad; }
+        if (!a3 || a3->version != 3 || a3->size != sizeof(Nioh3CoreApi) || !NIOH3_CORE_HAS_V3(a3) || NIOH3_CORE_HAS_V3(a2)) { puts("FAIL dormant: v3 table"); ++bad; }
+        if (a4 || (get && get(0))) { puts("FAIL dormant: v4 / v0 must be refused"); ++bad; }
+        if (a3 && NIOH3_CORE_HAS_V3(a3)) {
+            volatile long* f = a3->mod_flag("StyleMeter");
+            volatile long* f2 = a3->mod_flag("stylemeter");
+            volatile long* fx = a3->mod_flag("NoSuchModXyz");  // absent key = on
+            const uint32_t g0 = a3->generation();
+            if (!f || *f != 0 || f != f2 || !fx || *fx != 1) { printf("FAIL dormant: flags (%ld)\n", f ? *f : -9); ++bad; }
+            WritePrivateProfileStringW(L"Mods", L"StyleMeter", L"1", eini.c_str());  // Mod Forge style: on disk, no signal (mtime poll)
+            for (int i = 0; i < 100 && (*f != 1 || s.find("Stub: SetEnabled(1)") == std::string::npos); ++i) { Sleep(50); s = ReadAll(log.c_str()); }
+            if (*f != 1 || a3->generation() == g0) { puts("FAIL dormant: flag did not turn on from the ini"); ++bad; }
+            if (s.find("live: [Mods] StyleMeter=1") == std::string::npos || s.find("Stub: SetEnabled(1)") == std::string::npos) { puts("FAIL dormant: no SetEnabled(1)"); ++bad; }
+            WritePrivateProfileStringW(L"Mods", L"StyleMeter", L"0", eini.c_str());
+            a3->mods_changed();  // Mods page style: signal
+            for (int i = 0; i < 100 && *f != 0; ++i) Sleep(20);
+            if (*f != 0) { puts("FAIL dormant: mods_changed did not turn it off"); ++bad; }
+        }
+        WritePrivateProfileStringW(L"Mods", L"StyleMeter", nullptr, eini.c_str());
+        WritePrivateProfileStringW(L"Mods", L"Weather", nullptr, eini.c_str());
+        if (bad) { printf("--- log ---\n%s", s.c_str()); return 1; }
+        puts("loader_smoke dormant OK");
+        return 0;
+    }
     if (mmode) {
         const bool kept = GetFileAttributesW(order31.c_str()) != INVALID_FILE_ATTRIBUTES;
         auto has = [&](const wchar_t* n) { return GetFileAttributesW((adir + n).c_str()) != INVALID_FILE_ATTRIBUTES; };

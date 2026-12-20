@@ -725,10 +725,11 @@ static bool PutNavRows(P& put, Row (&body)[128], int& nb, int& selRow, const int
         }
         if (id == g_sel) selRow = nb;
         const bool on = i < (int)modtabs::g_on.size() ? modtabs::g_on[i] != 0 : true;
+        const bool notLoaded = MeterModsRow(i) && !MeterLoaded(i);  // human 2026-12-19: a meter Mod Forge did not load this session
         char lab[64];
         snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", modtabs::Disp(i));
-        put(body, nb, 128, lab, i < (int)modtabs::g_vers.size() ? modtabs::g_vers[i].c_str() : "", on ? "[ON]" : "[OFF]",
-            id == g_sel ? cWhite : cGray, on ? cGreen : cDim, id == g_sel, false);
+        put(body, nb, 128, lab, i < (int)modtabs::g_vers.size() ? modtabs::g_vers[i].c_str() : "", notLoaded ? (on ? "[ON] not loaded" : "not loaded") : on ? "[ON]" : "[OFF]",
+            id == g_sel ? cWhite : cGray, notLoaded ? cDim : on ? cGreen : cDim, id == g_sel, false);
         return true;
     }
     if (id >= kModItemFirst && id < kModItemFirst + kModItemMax) {
@@ -1446,7 +1447,11 @@ static bool ExplainInfoRows(char (&what)[320], char (&effect)[320]) {
         snprintf(effect, sizeof(effect), "%s", ch ? "Renders crisp PNG charts beside the menu with zoom and scroll." : "Rename the tab in the launcher ([MenuNames] in Nioh3Engine.ini).");
     } else if (g_sel >= kModsOnFirst && g_sel < kModsOnFirst + kModsOnMax) {
         snprintf(what, sizeof(what), "A flips, Right = on, Left = off.");
-        snprintf(effect, sizeof(effect), "%s", modtabs::g_note[0] ? modtabs::g_note : "Restart the game to load or unload a mod.");
+        const int mi = g_sel - kModsOnFirst;
+        snprintf(effect, sizeof(effect), "%s", modtabs::g_note[0] ? modtabs::g_note
+            : MeterModsRow(mi) && !MeterLoaded(mi) ? "Not loaded: turn it on in Mod Forge (or here) and restart the game."
+            : MeterModsRow(mi) ? "The only on/off of this meter. Applies now and at the next start (same setting as Mod Forge)."
+            : "Restart the game to load or unload a mod.");
     } else if (g_sel >= kModItemFirst && g_sel < kModItemFirst + kModItemMax) {
         const int r = g_sel - kModItemFirst;
         const bool ok = g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size() && r < (int)modtabs::g_tabs[g_modTab].m.rows.size();

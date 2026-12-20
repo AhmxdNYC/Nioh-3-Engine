@@ -18,6 +18,10 @@
 #include "../common/game_readers.h"
 #include "../shared/pattern_skip.h"
 #include "../shared/fm_host.h"
+#include "../shared/livegate.h"       // v3 Core live on/off flag ([Mods] FrameMeter)
+#include "../shared/meter_onoff_abi.h"  // Nioh3FrameMeter_SetOn (Mods page)
+void N3MhStart(void);         // mod/meterhost/meterhost.c: the standalone host (hosts the meters when Training is not loaded)
+int N3MhFrameSetOn(int want);  // mod/meterhost/meterhost.c: master on/off ([Practice] FrameMeter in Training's g_pst, or the host's)
 
 static FmHost g_fm_host;
 
@@ -105,8 +109,25 @@ __declspec(dllexport) void Nioh3FrameMeter_Attach(const FmHost* h) {
     g_fm_host = *h;
 }
 
-__declspec(dllexport) int Nioh3Mod_Init(const void* api) {
-    (void)api;
+// Live on/off (v3 Core): [Mods] FrameMeter is the one switch; the stamp is written once Core's flag decides (see stylemeter.c).
+static void FmStampFromCore(void) {
+    char ini[MAX_PATH]; TrIniPath(ini);
+    if (GetPrivateProfileIntA("Practice", "FrameMeterOnFromModsV", 0, ini) > 0) return;
+    WritePrivateProfileStringA("Practice", "FrameMeter", "1", ini);
+    WritePrivateProfileStringA("Practice", "FrameMeterOnFromModsV", "1", ini);
+    Log("METER ON/OFF: [Practice] FrameMeterOnFromModsV=1 written ([Mods] FrameMeter decides, Core live flag)");
+}
+__declspec(dllexport) int Nioh3FrameMeter_SetOn(int want) { return N3MhFrameSetOn(want); }
+__declspec(dllexport) void Nioh3Mod_SetEnabled(int on) {
+    FmStampFromCore();
+    N3MhFrameSetOn(on ? 1 : 0);
+}
+__declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
+    if (lg_bind(api, "FrameMeter") && !lg_on()) {  // loaded dormant ([Mods] FrameMeter=0)
+        FmStampFromCore();
+        N3MhFrameSetOn(0);
+        Log("FRAME METER: loaded dormant ([Mods] FrameMeter=0), idle until turned on in the Mods page");
+    }
     return 7;
 }
 
@@ -121,6 +142,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID x) {
         LogStart();
         GrInit(B, Log);
         Log("Nioh3FrameMeter loaded, base %p", (void*)B);
+        N3MhStart();
     } else if (reason == DLL_PROCESS_DETACH) {
         LogFlushAtDetach();
     }

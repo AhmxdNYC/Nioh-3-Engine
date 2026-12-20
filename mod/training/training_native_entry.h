@@ -18,15 +18,6 @@ static int NativeEntryNoBossMode(uint32_t mission, uint32_t placement) {
 }
 // Resolve only game-data roster placements in this mission, with exact wrapper identity.
 // A catalogue's first placement need not be the branch the native script creates.
-static __attribute__((noinline)) uint64_t NativeEntryActor(uint32_t placement, uint32_t chr) {
-    uint64_t w = FindWrapper(placement), a = 0, rec = 0;
-    __try {
-        if (!w || !Rd64(w, &a) || !a || a == PlayerChar() || InSp(a) ||
-            !Rd64(w + 0x18, &rec) || !rec || *(uint32_t*)rec != placement ||
-            *(uint32_t*)(rec + 4) != chr || ActorByHandle(placement) != a) return 0;
-        return a;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
-}
 static int NativeBossFighting(uint32_t placement);
 // #88516: BR armed a door the boss script waits on (WaitWarpStart). That script creates the row's own placement;
 // same-character roster bodies already standing in the mission are background extras (RB24D 574946), not the fight.

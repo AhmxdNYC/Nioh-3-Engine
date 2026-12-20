@@ -93,11 +93,6 @@ static struct { int valid; uint8_t world, journey; uint32_t mission, mode, start
 // home-mission-1790: after a WarpOtherWorld Return the mission state reads mission 0 (the trip starts a mission-less journey), so the next HomeCapture stored 'mission 0x0' and RhTick's "mission changed" guard (g_home.mission && ...) was skipped. g_homeKeep remembers the mission a Return went back to; HomeCapture reuses it while the state still reads 0 in that world.
 static struct { int valid; uint8_t world, journey; uint32_t mission, mode; } g_homeKeep;
 static struct { volatile LONG want; int active, phase, arena; DWORD t0, tPh, tStable; } g_rh;  // RhTick: 1 cancel a running swap, 2 move, 3 cross-world trip, 4 settle + fade in
-static __attribute__((noinline)) int MsRead(uint32_t* mission, uint8_t* journey, uint32_t* mode) {  // mission state: +10 journey, +24 mode (XwStart), +28 running mission id (Boss Rematch Snap.ms28)
-    uint64_t mm = 0, ms = 0; if (!GrRd64(Grva(0x47514D0), &mm) || !mm || !Rd64(mm + 8, &ms) || !ms) return 0;
-    __try { *journey = *(uint8_t*)(ms + 0x10); *mode = *(uint32_t*)(ms + 0x24); *mission = *(uint32_t*)(ms + 0x28); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
-    return 1;
-}
 // user #9291/#9296: screen recording tied to Boss Rematch. [Record] Enable = 1: at every Fight now (Boss Rematch menu / Fight again) start the recorder
 // script ([Record] Script, default <game dir>\Nioh3FightRecorder.ps1) once, hidden; it captures ~3 fps half-size jpgs into [Record] OutRoot\rec_<stamp>\
 // and stops by itself at 'RETURN done', when the game exits, 90 s after a fight end with no new Fight now, or after MaxMinutes. 0 (default) = off.

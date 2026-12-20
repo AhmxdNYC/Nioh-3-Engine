@@ -435,10 +435,13 @@ int main() {
     {
         g_pages.page = pOvFrameMeter;
         const int n = PageRows(rows, true);
-        CHECK(n == 3 + 5 + kPsToggleN + 3 + 3 && rows[3] == kFrameMeterRow && rows[4] == kFrameMeterStyleRow && rows[5] == kFrameMeterSizeRow &&
-              rows[6] == kFrameMeterScaleRow && rows[7] == kFrameMeterXRow && rows[8] == kFrameMeterYRow &&  // human #156704
-              rows[9] == kPsAllRowsRow && rows[10] == kKiWindowRow && rows[11] == kPsRowFirst &&
-              rows[18] == kPsAllKeysRow && rows[19] == kPsRowFirst + 7 && rows[n - 3] == kPsRowFirst + kPsToggleN - 1);
+        // human 2026-12-19: no 'Frame meter' on/off row (the Mods page is the only switch)
+        CHECK(n == 3 + 4 + kPsToggleN + 3 + 3 && rows[3] == kFrameMeterStyleRow && rows[4] == kFrameMeterSizeRow &&
+              rows[5] == kFrameMeterScaleRow && rows[6] == kFrameMeterXRow && rows[7] == kFrameMeterYRow &&  // human #156704
+              rows[8] == kPsAllRowsRow && rows[9] == kKiWindowRow && rows[10] == kPsRowFirst &&
+              rows[17] == kPsAllKeysRow && rows[18] == kPsRowFirst + 7 && rows[n - 3] == kPsRowFirst + kPsToggleN - 1);
+        bool master = false; for (int i = 0; i < n; ++i) master = master || rows[i] == kFrameMeterRow;
+        CHECK(!master);
     }
     g_pstGet = HarnessPstGet;
     g_pstSet = HarnessPstSet;
@@ -612,11 +615,12 @@ int main() {
     Change(kWeatherRow, 1); CHECK(g_skyPersist == noWrite && strstr(g_skyNote, "could not hook"));
     SkyValueText(kWeatherRow, SkyGet(kWeatherWhat), skyText, sizeof(skyText)); CHECK(!strcmp(skyText, "off: game version"));
     g_wxGet = nullptr; g_wxSet = nullptr; g_skyNote[0] = 0;
-    // the masters moved from Practice: Right = all ON, Left = all OFF (the boss meter is in the rows set)
+    // the masters moved from Practice: Right = all ON, Left = all OFF. Not the boss meter / frame meter on-off (7): Mods page only (human 2026-12-19)
+    g_fm = 1;
     Change(kPsAllRowsRow, 1);
-    CHECK(g_fm == 1 && PsMasterState(false) == 1);
+    CHECK(g_fm == 1 && PsMasterState(false) == 1 && g_psv[10] == 1);
     Change(kPsAllRowsRow, -1);
-    CHECK(g_fm == 0 && PsMasterState(false) == 0);
+    CHECK(g_fm == 1 && PsMasterState(false) == 0 && g_psv[10] == 0);
     g_psv[24] = 1;
     CHECK(PsMasterState(true) == 2);
     Change(kPsAllKeysRow, 0);

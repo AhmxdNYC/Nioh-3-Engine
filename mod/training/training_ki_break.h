@@ -3,15 +3,7 @@ static void KbLog(const char* fmt, ...) {
     char m[600]; va_list ap; va_start(ap, fmt); vsnprintf(m, sizeof m, fmt, ap); va_end(ap); Log("%s", m);
 }
 static __attribute__((noinline)) int KbCollect(uint64_t* out, int max, uint32_t* who) {
-    int n = 0; uint64_t root = 0, hud = 0, r0 = 0, r1 = 0;
-    if (GrRd64(Grva(0x45C84A8), &root) && root && Rd64(root + TrBossHudOff(), &hud) && hud && Rd64(hud + 0x3C0, &r0) && Rd64(hud + 0x3C8, &r1) && r0 && r1 > r0 && (r1 - r0) / 0x60 <= 8) {
-        for (uint64_t r = r0; r < r1 && n < max; r += 0x60) {
-            uint32_t slot = 0, id = 0; __try { slot = *(uint32_t*)r; id = *(uint32_t*)(r + 4); } __except (EXCEPTION_EXECUTE_HANDLER) { continue; }
-            if (slot >= 3 || !id) continue;
-            uint64_t w = FindWrapper(id), a = 0; if (!w || !Rd64(w, &a) || !a) continue;
-            int dup = 0; for (int i = 0; i < n; ++i) if (out[i] == a) dup = 1; if (!dup) { if (who) who[n] = id; out[n++] = a; }
-        }
-    }
+    int n = KbCollectHud(out, max, who);  // common/boss_hud_read.h
     if (g_bm.active && n < max) { uint64_t a = ActorByHandle(g_bm.id); int dup = 0; for (int i = 0; i < n; ++i) if (out[i] == a) dup = 1; if (a && !dup) { if (who) who[n] = g_bm.id; out[n++] = a; } }
     return n;
 }

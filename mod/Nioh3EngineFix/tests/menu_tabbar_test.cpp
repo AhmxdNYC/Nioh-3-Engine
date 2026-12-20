@@ -294,6 +294,12 @@ int main() {
   Change(kModsOnFirst+fi,0);CHECK(GetPrivateProfileIntW(L"Mods",L"Foo",-1,(d+L"Nioh3Engine.ini").c_str())==1);
   g_sel=kModsOnFirst;osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawImpl(1920,1080)>0);CHECK(CurrentIs("[Mods]")&&FindSub("Nioh 3 Engine Fix")>=0&&FindSub("QoL & Visuals")>=0&&Find("Camera Customization")>=0&&Find("StyleMeter")<0);
   g_sel=kModsOnFirst+fi;osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawImpl(1920,1080)>0);CHECK(CurrentIs("[Mods]")&&Find("Foo Mod")>=0&&Find("0.3")>=0&&FindSub("Restart")>=0);
+  // human 2026-12-19: the Mods page is the meters' only on/off. Style Meter not loaded in this test: "not loaded", a toggle writes [Mods] only
+  {int si=-1;for(int i=0;i<(int)modtabs::g_names.size();++i)if(modtabs::g_names[i]=="StyleMeter")si=i;
+   CHECK(si>=0&&MeterModsRow(si)&&!MeterLoaded(si)&&MeterSetOn(si,-2)==-1&&!MeterModsRow(fi));
+   g_sel=kModsOnFirst+si;modtabs::g_note[0]=0;osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawImpl(1920,1080)>0);CHECK(FindSub("not loaded")>=0);CHECK(FindSub("Mod Forge")>=0);
+   Change(kModsOnFirst+si,-1);CHECK(GetPrivateProfileIntW(L"Mods",L"StyleMeter",-1,(d+L"Nioh3Engine.ini").c_str())==0&&strstr(modtabs::g_note,"not loaded this session"));
+   Change(kModsOnFirst+si,1);CHECK(GetPrivateProfileIntW(L"Mods",L"StyleMeter",-1,(d+L"Nioh3Engine.ini").c_str())==1&&strstr(modtabs::g_note,"It loads at the next start"));}
   Close("mod tabs");modtabs::g_dirOverride.clear();modtabs::g_loaded=false;
   // TASK #197722: mods that are not ours and have no manifest get a live settings sub-menu inside Mods (community first)
   CreateDirectoryW((d+L"plugins").c_str(),nullptr);CreateDirectoryW((d+L"Nioh3ZedMod").c_str(),nullptr);

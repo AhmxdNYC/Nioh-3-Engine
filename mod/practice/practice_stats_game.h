@@ -1,4 +1,5 @@
 #include "../shared/n3modules.h"  // N3ModA/W: module .dll first, then the layout-1 root .asi (TASK #197037)
+#include "../shared/meter_onoff.h"  // human 2026-12-19: frame meter loaded = on ([Mods] FrameMeter is the switch), PstLoadIni / PstIniPoll
 // user #22389: Practice stats, game side. Included by training.c after boss_vitals_game.h; PstTick runs on the game thread (h_pump, after BvTick).
 // Decisions: practice_stats.h. Menu: Boss Rematch practice_stats_menu.h (Practice > Player page and the Boss pages).
 static const char* ScnLogName(unsigned itemId);  // TASK #148001: soul_core_swap_game.h, cached core name for log lines
@@ -17,82 +18,7 @@ static const char* ScnLogName(unsigned itemId);  // TASK #148001: soul_core_swap
 // moves the old [Practice] TimeOfDayMin / Weather keys into Nioh3Weather.ini on its first boot.
 static volatile LONG g_pst_logs; static DWORD g_pst_t; static int g_pst_kiFail, g_pst_kiSeen; static int g_pst_drainOn[N3T_SLOTS];
 static void PstLog(const char* fmt, ...) { if (InterlockedIncrement(&g_pst_logs) > 200) return; char m[400]; va_list ap; va_start(ap, fmt); vsnprintf(m, sizeof m, fmt, ap); va_end(ap); Log("%s", m); }
-// [Practice] ini key per setting (index = PS_*). Rewrite M7: was an if/ternary chain; same names (generated from it).
-static const char* const kPstKey[PS_N] = {
-    "PlayerInfiniteKi",  // PS_PLAYER_INF_KI
-    "DamageDealtPct",  // PS_DMG_DEALT
-    "DamageTakenPct",  // PS_DMG_TAKEN
-    "BossKiDrainPerSec",  // PS_BOSS_KI_DRAIN
-    "BossSpeedPct",  // PS_BOSS_SPEED
-    "PlayerInfiniteNinjutsu",  // PS_PLAYER_INF_NIN
-    "PlayerSpeedPct",  // PS_PLAYER_SPEED
-    "FrameMeter",  // PS_FRAME_METER
-    "KiDamageDealtPct",  // PS_KI_DEALT
-    "OneHitKiBreak",  // PS_ONE_HIT_KI
-    "PlayerFrameMeter",  // PS_PLAYER_METER
-    "HoldKiBreak",  // PS_HOLD_KI_BREAK
-    "TimeOfDayMin",  // PS_TIME_OF_DAY
-    "Weather",  // PS_WEATHER
-    "KiLog",  // PS_KI_LOG
-    "HoldKiBreakV2",  // PS_HOLD_KI_V2
-    "KiFloorDepth",  // PS_KI_FLOOR
-    "NegKiMeter",  // PS_NEG_KI_METER
-    "FrameMeterLegend",  // PS_FRAME_LEGEND
-    "FrameMeterReadout",  // PS_FRAME_READOUT
-    "FrameMeterKi",  // PS_FRAME_KI
-    "KiWindow",  // PS_KI_WINDOW
-    "FrameMeterIFrames",  // PS_FRAME_IFR
-    "FrameMeterPlayerRow",  // PS_FRAME_PROW
-    "FrameMeterKeyStartup",  // PS_KEY_STARTUP
-    "FrameMeterKeyActive",  // PS_KEY_ACTIVE
-    "FrameMeterKeyRecovery",  // PS_KEY_RECOVERY
-    "FrameMeterKeyUnblockable",  // PS_KEY_UNBLOCK
-    "FrameMeterKeyGrab",  // PS_KEY_GRAB
-    "FrameMeterKeyOther",  // PS_KEY_OTHER
-    "FrameMeterKeyTiming",  // PS_KEY_TIMING
-    "FrameMeterKeyKi",  // PS_KEY_KI
-    "FrameMeterKeyIFrames",  // PS_KEY_IFR
-    "FrameMeterStyle",  // PS_FRAME_STYLE
-    "FrameMeterRingSize",  // PS_FRAME_SIZE
-    "PlayerInfiniteSoulCore",  // PS_PLAYER_INF_SOUL
-    "SoulCoreDamagePct",  // PS_SOUL_DMG
-    "SoulCoreTransformDamagePct",  // PS_SOUL_DMG_TF
-    "FrameMeterScale",  // PS_FRAME_SCALE
-    "FrameMeterX",  // PS_FRAME_X
-    "FrameMeterY",  // PS_FRAME_Y
-    "DarkRealm",  // PS_DARK_REALM (human #156969/#156988)
-    "BossNumbers",  // PS_BOSS_NUMBERS (human 2026-12-03)
-};
-static const char* PstKey(int what) { return kPstKey[what]; }
-// TimeOfDayMin / Weather belong to Nioh3Weather.ini (#204526): Training never reads, writes or reloads them from [Practice]
-static inline int PstSkyKey(int what) { return what == PS_TIME_OF_DAY || what == PS_WEATHER; }
-static void PstLoadIni(const char* ini) {
-    for (int i = 0; i < PS_N; ++i) g_pst.v[i] = PstSkyKey(i) ? 0 : PstFromIni(i, (int)GetPrivateProfileIntA("Practice", PstKey(i), PstToIni(i, PstDefault(i)), ini));
-    Log("PRACTICE stats (#22389): PlayerInfiniteKi %d, DamageDealtPct %d, DamageTakenPct %d, BossKiDrainPerSec %d, BossSpeedPct %d, PlayerInfiniteNinjutsu %d, PlayerSpeedPct %d, FrameMeter %d, KiDamageDealtPct %d, OneHitKiBreak %d, HoldKiBreak %d, TimeOfDayMin %d, Weather %d (%s)",
-        g_pst.v[0], g_pst.v[1], g_pst.v[2], g_pst.v[3], g_pst.v[4], g_pst.v[5], g_pst.v[6], g_pst.v[7], g_pst.v[8], g_pst.v[9], g_pst.v[PS_HOLD_KI_BREAK],
-        PstTodToIni(g_pst.v[PS_TIME_OF_DAY]), g_pst.v[PS_WEATHER], PstWeatherName(g_pst.v[PS_WEATHER]));
-    Log("PRACTICE PlayerInfiniteSoulCore %d (pc #57367)", g_pst.v[PS_PLAYER_INF_SOUL]);
-    Log("PRACTICE Ki break (#23013): KiLog %d, HoldKiBreakV2 %d, KiFloorDepth %d %%", g_pst.v[PS_KI_LOG], g_pst.v[PS_HOLD_KI_V2], g_pst.v[PS_KI_FLOOR]);
-}
-static volatile LONG g_pst_saving; static ULONGLONG g_pst_iniStamp;  // ini mtime we last wrote / loaded (live reload, user #22826: a hand-edited 0 must switch a setting off at once)
-static ULONGLONG PstIniStamp(const char* ini) { WIN32_FILE_ATTRIBUTE_DATA d; if (!GetFileAttributesExA(ini, GetFileExInfoStandard, &d)) return 0; return ((ULONGLONG)d.ftLastWriteTime.dwHighDateTime << 32) | d.ftLastWriteTime.dwLowDateTime; }
-static DWORD WINAPI PstSaveThread(LPVOID p) {
-    (void)p; char ini[MAX_PATH], v[16]; snprintf(ini, sizeof ini, "%s\\Nioh3Training.ini", g_dir);
-    for (int i = 0; i < PS_N; ++i) { if (PstSkyKey(i)) continue; snprintf(v, sizeof v, "%d", PstToIni(i, g_pst.v[i])); WritePrivateProfileStringA("Practice", PstKey(i), v, ini); }
-    WritePrivateProfileStringA(0, 0, 0, ini); g_pst_iniStamp = PstIniStamp(ini); InterlockedDecrement(&g_pst_saving); return 0;
-}
-// Once a second: if Nioh3Training.ini changed on disk (not by our own save), re-read [Practice] into memory. Switching OneHitKiBreak (or any toggle) to 0 by hand
-// therefore takes effect in the running game; the hooks read g_pst.v on every hit / tick.
-static void PstIniPoll(void) {
-    static DWORD last; const DWORD now = GetTickCount(); if (now - last < 1000) return; last = now;
-    if (g_pst_saving > 0) return;
-    char ini[MAX_PATH]; snprintf(ini, sizeof ini, "%s\\Nioh3Training.ini", g_dir);
-    const ULONGLONG st = PstIniStamp(ini); if (!st) return;
-    if (!g_pst_iniStamp) { g_pst_iniStamp = st; return; }
-    if (st == g_pst_iniStamp) return;
-    g_pst_iniStamp = st;
-    for (int i = 0; i < PS_N; ++i) { if (PstSkyKey(i)) continue; const int nv = PstClamp(i, PstFromIni(i, (int)GetPrivateProfileIntA("Practice", PstKey(i), PstToIni(i, PstDefault(i)), ini))); if (nv != g_pst.v[i]) { Log("PRACTICE stats: ini changed on disk, %s %d -> %d", PstKey(i), g_pst.v[i], nv); g_pst.v[i] = nv; } }
-}
+#include "practice_stats_ini.h"  // [Practice] key names, PstLoadIni / PstSaveThread / PstIniPoll (shared with the standalone meter host)
 static __attribute__((noinline)) void PstPlayerKi(void) {
     uint64_t me = PlayerChar(), st = 0;
     if (!me || !Rd64(me + 0x3A0, &st) || !st) return;
@@ -362,93 +288,7 @@ static __attribute__((noinline)) void PstPlayerNin(void) {
         } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     }
 }
-// pc #57367 infinite soul cores. A soul core (d-pad LEFT / DOWN) is an inventory item: 0xE8-byte records at inv+0x1E0AD0 (u16 id, u16 base id,
-// u32 count at +4; ally #57367: DOWN 3 -> 2 -> 1 there and in the HUD, writing 3 back refilled the HUD and the next use). inv = [[g:Inventory]],
-// the global found by its load "mov rbp,[rip+x] / xor r10d,r10d / mov r8b" (48 8B 2D ?? ?? ?? ?? 45 33 D2 45 8A, one hit, RVA F4520 in 1.02).
-// Only counts that drop by exactly 1 while the player is in the seal throw (0x28FD / 0x28FB / 0x28AF, plus 2 s) are put back, so elixirs and
-// other consumables are not touched (that is board task #195).
-static uint64_t g_soul_glob; static int g_soul_scan; static uint32_t g_soul_prev[1200]; static uint8_t g_soul_have[1200]; static DWORD g_soul_until;
-static uint16_t g_soul_known[32]; static int g_soul_nknown;
-static DWORD g_soul_drop[1200]; static uint32_t g_soul_dropc[1200];  // human #60993: last drop by 1 per slot (tick, new count)
-// human #58339: [Practice] SoulCoreMin = "FC9F:3,9C04:1" (hex item id : count) - a soul core below its floor is topped up (gives back a lost one)
-static char g_soul_min_str[128]; static uint16_t g_soul_min_id[8]; static uint32_t g_soul_min_n[8]; static int g_soul_nmin = -1;  // human #58313: item ids seen used in a seal throw
-static __attribute__((noinline)) uint64_t PstSoulFindGlob(void) {
-    const uint32_t gr = Grva(0x4751530);
-    if (gr) { Log("SOULCORE g:Inventory found at +%X (Grva 4751530)", gr); return B + gr; }
-    __try {
-        const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)B; const IMAGE_NT_HEADERS64* nt = (const IMAGE_NT_HEADERS64*)(B + dos->e_lfanew);
-        const IMAGE_SECTION_HEADER* sh = IMAGE_FIRST_SECTION(nt);
-        for (int k = 0; k < nt->FileHeader.NumberOfSections; ++k, ++sh) {
-            if (!(sh->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
-            const uint8_t* p = (const uint8_t*)(B + sh->VirtualAddress); const uint8_t* e = p + sh->Misc.VirtualSize - 20; uint64_t hit = 0; int n = 0;
-            for (; p < e; ++p)
-                if (p[0] == 0x48 && p[1] == 0x8B && p[2] == 0x2D && p[7] == 0x45 && p[8] == 0x33 && (p[9] == 0xD2 || p[9] == 0xDB) && p[10] == 0x45 && p[11] == 0x8A) {
-                    const uint8_t r = (uint8_t)(p[9] == 0xDB);
-                    if (p[12] == (uint8_t)(0xFA + r) && p[13] == 0x45 && p[14] == 0x8B && p[15] == (uint8_t)(0xE2 + r) &&
-                        p[16] == 0x4C && p[17] == 0x8B && p[18] == 0x6D && p[19] == 0x00) {
-                        hit = (uint64_t)(p + 7 + *(const int32_t*)(p + 3)); ++n;
-                    }
-                }
-            if (n == 1) { Log("SOULCORE g:Inventory found at +%llX (load at a unique site)", (unsigned long long)(hit - B)); return hit; }
-            if (n) { Log("SOULCORE g:Inventory signature hit %d times, infinite soul cores off", n); PSkip_Off("Training", "SOULCORE g:Inventory signature", "PlayerInfiniteSoulCore");  /* #163749 */ return 0; }
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {}
-    Log("SOULCORE g:Inventory signature not found, infinite soul cores off"); PSkip_Off("Training", "SOULCORE g:Inventory signature", "PlayerInfiniteSoulCore");  /* #163749 */ return 0;
-}
-// #126913 style meter soul core bonus: the same detection counts uses into g_soul_uses (SmFeed takes them). fix 0 = read only (style meter
-// on, PlayerInfiniteSoulCore off): nothing is written back, a use is still counted once.
-static volatile LONG g_soul_uses;
-static __attribute__((noinline)) void PstPlayerSoul(int fix) {
-    if (!g_soul_scan) { g_soul_scan = 1; g_soul_glob = PstSoulFindGlob(); }
-    uint64_t a = 0, inv = 0, me = PlayerChar(), ctrl = 0;
-    if (!g_soul_glob || !Rd64(g_soul_glob, &a) || !a || !Rd64(a, &inv) || !inv) return;
-    const DWORD now = GetTickCount();
-    if (me && (ctrl = ActorCtrl(me))) {
-        const uint32_t act = ActIdOf(ctrl);
-        if (act == 0x28FD || act == 0x28FB || act == 0x28AF) g_soul_until = now + 2000;
-    }
-    {   // human #60993: a form started by Nioh3BossRematch (attack cancel / spawn hit / any core) counts as the seal throw too
-        static unsigned (*fu)(void); static int tried;
-        if (!fu && !tried) { tried = 1; HMODULE rm = N3ModA("Nioh3BossRematch"); fu = rm ? (unsigned (*)(void))GetProcAddress(rm, "Nioh3BossRematch_FormUseTick") : 0; }
-        const unsigned t = fu ? fu() : 0;
-        if (t && now - t < 2000 && (int)(t + 2000 - g_soul_until) > 0) g_soul_until = t + 2000;
-    }
-    const int seal = (int)(g_soul_until - now) > 0;
-    uint8_t* arr = (uint8_t*)(inv + 0x1E0AD0);
-    if (g_soul_nmin < 0) {
-        g_soul_nmin = 0;
-        for (const char* q = g_soul_min_str; *q && g_soul_nmin < 8;) {
-            char* e; const unsigned long id = strtoul(q, &e, 16); if (e == q) { ++q; continue; }
-            q = e; if (*q != ':') continue; ++q; const unsigned long n = strtoul(q, &e, 10); if (e == q) continue; q = e;
-            if (id && n && n <= 99) { g_soul_min_id[g_soul_nmin] = (uint16_t)id; g_soul_min_n[g_soul_nmin++] = (uint32_t)n; }
-        }
-        Log("SOULCORE floor: %d item(s) from SoulCoreMin '%s'", g_soul_nmin, g_soul_min_str);
-    }
-    __try {
-        for (int i = 0; i < 1200; ++i) {
-            const uint8_t* r = arr + (size_t)i * 0xE8; const uint16_t id = *(const uint16_t*)r;
-            if (!id || id != *(const uint16_t*)(r + 2)) { g_soul_have[i] = 0; continue; }
-            volatile uint32_t* cnt = (volatile uint32_t*)(r + 4); const uint32_t c = *cnt;
-            for (int k = 0; k < g_soul_nmin && fix; ++k)
-                if (g_soul_min_id[k] == id && c < g_soul_min_n[k]) { *cnt = g_soul_min_n[k]; PstLog("PRACTICE soul core floor: item 0x%X %s slot %d count %u -> %u (SoulCoreMin)", id, ScnLogName(id), i, c, g_soul_min_n[k]); }
-            int known = 0;  // human #58313: in ninja style the throw act 0x28FD lasts one frame (-> 0x82A) and the poll misses it; an item
-            for (int k = 0; k < g_soul_nknown; ++k) if (g_soul_known[k] == id) { known = 1; break; }  // already put back once is a soul core
-            if ((seal || known) && g_soul_have[i] && g_soul_prev[i] == c + 1 && c + 1 <= 99) {
-                if (!known && g_soul_nknown < 32) g_soul_known[g_soul_nknown++] = id;
-                InterlockedIncrement(&g_soul_uses);
-                if (!fix) { g_soul_prev[i] = c; g_soul_drop[i] = 0; continue; }
-                *cnt = g_soul_prev[i]; PstLog("PRACTICE infinite soul core: item 0x%X %s slot %d count %u -> %u (%s, put back)", id, ScnLogName(id), i, c, g_soul_prev[i], seal ? "used in the seal throw" : "known soul core"); continue; }
-            if (seal && g_soul_have[i] && g_soul_drop[i] && now - g_soul_drop[i] < 1500 && g_soul_dropc[i] == c && c + 1 <= 99) {
-                InterlockedIncrement(&g_soul_uses);
-                if (!fix) { g_soul_drop[i] = 0; if (g_soul_nknown < 32 && !known) g_soul_known[g_soul_nknown++] = id; g_soul_prev[i] = c; continue; }
-                *cnt = c + 1; g_soul_drop[i] = 0; if (g_soul_nknown < 32 && !known) g_soul_known[g_soul_nknown++] = id;
-                PstLog("PRACTICE infinite soul core: item 0x%X %s slot %d count %u -> %u (used just before the form start, put back)", id, ScnLogName(id), i, c, c + 1);
-                g_soul_prev[i] = c + 1; continue; }
-            if (g_soul_have[i] && g_soul_prev[i] == c + 1) { g_soul_drop[i] = now ? now : 1; g_soul_dropc[i] = c; }  // human #60993
-            g_soul_prev[i] = c; g_soul_have[i] = 1;
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
-}
+#include "soul_use_game.h"  // soul core use detection + infinite soul cores (shared with the standalone meter host)
 // 'Reset fight' (user #22592): one press = every Training boss full HP + Ki (BV_REFILL) and back at its start point (Nioh3Training_ResetBossPos),
 // player full HP + Ki, player back at the Practice start (g_tr.pp, the round-1 player pose that TrainRetry / TrainLost also Warp to).
 // Boss parts reuse the existing exports (they queue to the game thread); the player parts run in PstResetFightTick on the game thread.
@@ -648,6 +488,7 @@ N3T_API int Nioh3Training_PracticeStatSet(int what, int value, int persist) {
     if (what == PS_TIME_OF_DAY || what == PS_WEATHER) return PstWeatherModSet(what, value, persist);  // Nioh3Weather.ini, never [Practice]
     if (PstIsToggle(what) && value < 0) value = !g_pst.v[what];
     const int v = g_pst.v[what] = PstClamp(what, value);
+    if (what == PS_FRAME_METER) MeterOnLive(&g_pst_fm_sess, v);  // human 2026-12-19: the live Mods-page toggle; PstIniPoll keeps it
     if (what == PS_FRAME_METER) {  // human #45946: the master 'Frame meter' switch must hide the whole meter (player row, I-FR row, Ki window), not just the boss row
         g_pst.v[PS_PLAYER_METER] = v; g_pst.v[PS_FRAME_IFR] = v;
         if (!v) g_pst.v[PS_KI_WINDOW] = 0;
