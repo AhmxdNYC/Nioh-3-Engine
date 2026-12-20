@@ -3,6 +3,7 @@
 ### Fixes
 - Fixed 'Keep data files open' (FileLinger, experimental) leaking file slots over a session, which could make loading screens get slower and eventually hang. Adds a safety valve and open-file counts to logs and reports.
 - Mod Forge now recognises game version 3.00.02 and no longer warns 'Unrecognized build' on newer game updates (mods find their game code on any version).
+- Reports no longer say 'supported: NO' on game versions the mod runs on; support now comes from whether the game code was actually found.
 - Includes everything from earlier versions.
 
 ### How to Install / Update
