@@ -10,6 +10,7 @@
   "artsproficiency": ["mod/artsproficiency/"],
   "bossinsert": ["mod/bossinsert/", "mod/training/boss_insert/"],
   "bossrush": ["mod/bossrush/"],
+  "carnage": ["mod/carnage/"],
   "colorfilters": ["mod/colorfilters/"],
   "diagnostics": ["mod/diagnostics/"],
   "dpsmeter": ["mod/dpsmeter/"],

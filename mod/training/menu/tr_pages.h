@@ -157,11 +157,6 @@ int ItemsBase(int* out, int cap) {
         if (TrainingExport("Nioh3Training_BifSet")) add(kItBif);  // human 2026-12-15
         if (TrainingExport("Nioh3Training_KptSet")) add(kItKp);  // human 2026-12-15 Ki Pulse timing
         if (TrainingExport("Nioh3Training_SopStep")) add(kItSop);  // human 2026-12-17 Stone of Penance +value
-        if (n3cat::CarnageRowsShown(OwnsDlcBit(9))) {  // 2026-12-19: DLC2 content: rows only with DLC2 confirmed owned
-            add(kItCwFloor);  // human 2026-12-18 Carnage floor / Commander start
-            if (g_cwFloor > 20) add(kItCwLayout);
-            add(kItCwGo);
-        }
         if (PstAvailable() && PstGet(PS_BOSS_NUMBERS) >= 0) add(kItPstBossNumbers);  // human 2026-12-18
         SubAddOpenRow(add, kSubPlayerStats);  // user #22389
         add(kItBack);
@@ -428,9 +423,6 @@ bool PgAct(int item) {
     if (item == kItBif) { BifToggle(0); return false; }  // human 2026-12-15
     if (item == kItKp) { KptToggle(0); return false; }  // human 2026-12-15
     if (item == kItSop) { SopChange(0); return false; }  // human 2026-12-17
-    if (item == kItCwFloor) { CwFloorStep(0); return false; }  // human 2026-12-18 (A = +10)
-    if (item == kItCwLayout) { CwLayoutStep(1); return false; }
-    if (item == kItCwGo) { CwGo(); return false; }  // the only row that starts anything
     if (BvAct(item)) return false;  // user #14320
     if (SubOpenChange(item, 0)) return false;  // TASK #137249: opens the page
     if (PstChange(item, 0)) return false;  // user #22389
@@ -481,9 +473,6 @@ void PgChange(int item, int dir) {
     if (item == kItBif) { BifToggle(dir); return; }  // human 2026-12-15
     if (item == kItKp) { KptToggle(dir); return; }  // human 2026-12-15
     if (item == kItSop) { SopChange(dir); return; }  // human 2026-12-17
-    if (item == kItCwFloor) { CwFloorStep(dir); return; }  // human 2026-12-18
-    if (item == kItCwLayout) { CwLayoutStep(dir); return; }
-    if (item == kItCwGo) { CwTargetStep(dir); return; }
     if (BvChange(item, dir)) return;  // user #14320
     if (SubOpenChange(item, dir)) return;  // TASK #137249
     if (PstChange(item, dir)) return;  // user #22389
@@ -522,7 +511,7 @@ const char* PgGroup(int item) {  // section header above an item (nullptr = none
     const int p = g_uiPages.page;
     if (item == kItBack || item == kItClose) return nullptr;
     if (p == uBossVitals) return IsSubOpenItem(item) ? "Boss settings (see each setting for mode)" : BvGroup(item);  // user #14320 / #22389
-    if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItBif || item == kItKp || item == kItSop || item == kItCwFloor || item == kItCwLayout || item == kItCwGo ? "Player Training Tools" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;
+    if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItBif || item == kItKp || item == kItSop ? "Player Training Tools" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;
     if (IsSubPage(p)) return SubPageGroup(p, item);
     if (p == uTools) return IsBossOpenItem(item) ? "Active bosses (Training / Boss Matches)" : item == kItSumAnother ? "Add a boss" : item == kItStanceTimer || item == kItDespawnAll ? "All bosses" : item == kItReturnHome ? "Leave" : nullptr;
     if (p == uBoss) return item == kItBossStance || item == kItBossAggro || item == kItBossLast || item == kItRepFlow || item == kItBossGap || item == kItBossReset ? "This boss" : IsBvOpenItem(item) ? "Health and Ki"

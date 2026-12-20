@@ -26,6 +26,7 @@ DLL = {
     "framemeter/framemeter.c": "Nioh3FrameMeter",
     "jumpscare/jumpscare.c": "Nioh3Jumpscare",
     "bossrush/bossrush.cpp": "Nioh3BossRush",
+    "carnage/carnage.cpp": "Nioh3Carnage",
     "playerlog/playerlog.c": "Nioh3PlayerLog",
     "soulcores/crouchcancel.c": "Nioh3SoulCores",
     "soulcores/soulcores.cpp": "Nioh3SoulCores",

@@ -50,11 +50,9 @@ static volatile LONG g_dr_ready;
 static int g_dr_ini_done;
 static DWORD g_dr_t0;
 static void DrPublishRetry(void);
-void TrPagesGameTick(void);  // menu/training_pages.cpp
 static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_t r8, uint64_t r9) {
     if (InterlockedIncrement(&g_ticks) == 1) Log("pump: first game-thread tick (thread %lu)", GetCurrentThreadId());
     DrPublishRetry();  // DarkRealm may load after DllMain (step 4c fix)
-    __try { TrPagesGameTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("PAGES game tick exception %08lX", GetExceptionCode()); }  // menu/training_pages.cpp (Carnage start)
     if (g_have) {
         char buf[4096]; memcpy(buf, g_cmd, sizeof buf); InterlockedExchange(&g_have, 0);
         for (char* s = strtok(buf, "\r\n"); s; s = strtok(0, "\r\n")) if (*s && *s != '#') { Log("exec: %s", s); Exec(s); }

@@ -57,33 +57,7 @@ void SopChange(int dir) {
     else if (v < 0) snprintf(g_msg, sizeof g_msg, "Stone of Penance OFF for the %s Stone: the mod leaves the +value alone (pick it at a shrine as usual). Saved.", SopStoneName(o[1]));
     else snprintf(g_msg, sizeof g_msg, "%s Stone kept at +%d (now +%d). Penitence restarts at 0, as when you apply the Stone at a shrine. Enemies already on the map keep their HP until they respawn (rest at a shrine). Saved.", SopStoneName(o[1]), v, o[2]);
 }
-// human 2026-12-18 Player Training Tools rows 'Carnage floor' (1-100), 'Depths layout' (floors 21+: random or the
-// Commanders / Floor Boss of floor 1-20) and 'Carnage start' (start of the floor, Commander 1-5, Floor Boss; A starts it the game's
-// own way, ExecCarnage). Offline / solo only (Gates). Nothing runs until A on 'Carnage start'.
-constexpr int kItCwFloor = 0xF420C, kItCwLayout = 0xF420D, kItCwGo = 0xF420E;
-int g_cwFloor = 1, g_cwLayout = 0, g_cwTarget = 6;
-void CwFloorStep(int dir) {  // Left / Right 1, A +10
-    const int d = dir == 0 ? 10 : dir < 0 ? -1 : 1;
-    g_cwFloor = ((g_cwFloor - 1 + d) % 100 + 100) % 100 + 1;
-    g_msg[0] = 0;
-}
-void CwLayoutStep(int dir) { g_cwLayout = ((g_cwLayout + (dir < 0 ? -1 : 1)) % 21 + 21) % 21; g_msg[0] = 0; }
-void CwTargetStep(int dir) { g_cwTarget = ((g_cwTarget + (dir < 0 ? -1 : 1)) % 7 + 7) % 7; g_msg[0] = 0; }
-void CwGo() {
-    const int layout = g_cwFloor > 20 ? g_cwLayout : 0;
-    Log("Training menu: Carnage start: floor %d, layout %d, %s", g_cwFloor, layout, CwTargetName(g_cwTarget));
-    if (const char* no = n3cat::CarnageDlcRefusal(g_cwFloor, OwnsDlcBit(8), OwnsDlcBit(9))) {  // 2026-12-19: fail-closed, checked again in ExecCarnage
-        snprintf(g_msg, sizeof g_msg, "Not started: %s.", no);
-        return;
-    }
-    if (!CwResolve()) {  // the one-time code scan runs here (menu), not on the game thread
-        snprintf(g_msg, sizeof g_msg, "Not available: the game's Carnage functions were not found in this game version. Nothing started.");
-        return;
-    }
-    g_cwPendAt.store(GetTickCount64());
-    g_cwPend.store(g_cwFloor << 8 | layout << 3 | g_cwTarget);
-    snprintf(g_msg, sizeof g_msg, "Starting Carnage floor %d (%s)... If nothing happens, the toast says why (offline, outside a fight, not paused).", g_cwFloor, CwTargetName(g_cwTarget));
-}
+// 2.0.28: the Carnage floor / Commander start rows (human 2026-12-18) are their own mod now: Carnage Select (mod/carnage).
 // ---- B move groups / page ids (moved from boss_rematch/rematch.cpp) ----
 // user #14291: Boss moves = drill rows + one row per move group (move_cats.h); A opens that group's page uMoveCat (its move rows, same
 // per-row controls: A on / off, Right REPEAT, Left stop). B / Back returns to the group list.

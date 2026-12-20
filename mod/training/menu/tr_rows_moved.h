@@ -142,22 +142,6 @@ static bool UiFillRowNavTools(UiAdd& add, const int* it, int i, bool sel, const 
         const int v = KptGet();
         add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Ki Pulse timing: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
     }
-    else if (it[i] == kItCwFloor) {  // human 2026-12-18
-        const int r = CwReached();
-        char val[96];
-        if (g_cwFloor <= 20) snprintf(val, sizeof val, "%d (Floor Boss %s)", g_cwFloor, CwWho(g_cwFloor, 6));
-        else snprintf(val, sizeof val, "%d (Depths)", g_cwFloor);
-        add(sel ? cWhite : cGray, sel, "%s Carnage floor: %s%s   Left / Right, A = +10", mk, val, r >= 0 && g_cwFloor > r ? "  [above your reached floor]" : "");
-    }
-    else if (it[i] == kItCwLayout) {  // human 2026-12-18
-        if (g_cwLayout) add(sel ? cWhite : cGray, sel, "%s Depths layout: floor %d's (Floor Boss %s)   Left / Right", mk, g_cwLayout, CwWho(g_cwLayout, 6));
-        else add(sel ? cWhite : cGray, sel, "%s Depths layout: random (the game's pick)   Left / Right", mk);
-    }
-    else if (it[i] == kItCwGo) {  // human 2026-12-18
-        const int lay = g_cwFloor <= 20 ? g_cwFloor : g_cwLayout;
-        const char* who = g_cwTarget && lay ? CwWho(lay, g_cwTarget) : "";
-        add(sel ? cWhite : cGray, sel, "%s Carnage start: %s%s%s   Left / Right, A = go", mk, CwTargetName(g_cwTarget), who[0] ? " - " : "", who);
-    }
     else if (it[i] == kItSop) {  // human 2026-12-17
         int o[6] = {0, -1, 0, 0, -1, -1};
         const int ok = SopInfo(o) > 0;
@@ -216,9 +200,6 @@ static bool UiFillFooterTraining(char* footer, size_t nf, int item) {
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Training and Boss Matches: ON refills your health. CAN'T DIE: hits take HP but you never die (Shift + 9). OFF allows damage; Training and arena Boss Matches retry in place after defeat. Saved.");
     } else if (item == kItBif) {  // human 2026-12-15
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: a panel for Beyond Infinity (fists): one bar per timed press. Your press is marked on it (green = good, red = bad, early / late), the dark green zone is the window you have found so far (it is remembered) and the grey tick is where the next part starts. Pad presses need Controller features ON. OFF by default. Saved.");
-    } else if (item == kItCwFloor || item == kItCwLayout || item == kItCwGo) {  // human 2026-12-18
-        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : item == kItCwLayout ? "Depths floors (21-100) use the 5 Commanders and the Floor Boss of one floor 1-20. Random = the game's pick; or pick the floor whose bosses you want."
-                 : "Starts Battlefield of Carnage at any floor (Depths 21-100 too), the game's own way: at the start of the floor, straight at Commander 1-5, or at the Floor Boss. Offline, outside fights. A win counts as normal.");
     } else if (item == kItSop) {  // human 2026-12-17; effect line first (HP / Ki / damage of the picked +value, the game's own table)
         char eff[400];
         SopEffectLine(eff, sizeof eff);

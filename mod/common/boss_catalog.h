@@ -44,18 +44,7 @@ inline const char* DlcLockItem(bool isDlc1, int owns8, bool isDlc2 = false, int 
     if (isDlc2 && owns9 == 0) return "Buy DLC support Team Ninja!";
     return nullptr;
 }
-// 2026-12-19: Carnage floor / Commander start (Battlefield of Carnage + Depths are DLC2 content). FAIL-CLOSED, unlike the
-// locks above: it starts DLC2 content, so it runs only when ownership is CONFIRMED (1). owns9 = HasDLC2, owns8 = HasDLC1 (floor 5 and up
-// need both, the game's own rule). -1 = the game's DLC check could not be read -> refused too. nullptr = allowed.
-inline const char* CarnageDlcRefusal(int floor, int owns8, int owns9) {
-    if (owns9 == 0) return "Battlefield of Carnage needs the DLC2 Bloody Insurrection";
-    if (owns9 != 1) return "can't confirm DLC2 ownership right now (the game's DLC check could not be read); nothing started";
-    if (floor >= 5 && owns8 == 0) return "floor 5 and up need both DLCs (the game's own rule)";
-    if (floor >= 5 && owns8 != 1) return "can't confirm DLC1 ownership right now (floor 5 and up need both DLCs); nothing started";
-    return nullptr;
-}
-// The Carnage rows are shown only when DLC2 is confirmed owned.
-inline bool CarnageRowsShown(int owns9) { return owns9 == 1; }
+// 2.0.28: the fail-closed Carnage start refusal moved with the feature to mod/carnage/carnage_calc.h (carn::DlcRefusal).
 // A soul core or roster boss locks only when every linked arena mission is DLC-only (era 8 or 9) and the player
 // does not own any of the DLCs whose missions host it.
 // n <= 0, a null list, any base-game/unreadable era, or owning (or unreadable ownership of) any hosting DLC: not locked.

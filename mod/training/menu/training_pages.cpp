@@ -28,13 +28,6 @@ int TrPagesMissionEra(uint32_t id);
 int TrPagesOwnsDlc(int bit);
 const char* TrPagesDir(void);
 int TrPagesStuckArena(void);
-uint64_t TrPagesMissionMgr(void);
-int TrPagesDlc2(void);
-const char* TrPagesCarnageWhy(void);
-int TrPagesRd(uint64_t a, void* d, size_t n);
-uint64_t TrPagesScan(const char* pat);
-int TrPagesCarnageTemplate(uint64_t fn, uint32_t seed, int floor);
-int TrPagesCarnageCall(uint64_t fn, uint8_t* blk, const uint32_t* params);
 }
 
 // Training's version as players read it in the title line (the same text Boss Rematch's ADDON_VERSION showed on these tabs).
@@ -75,7 +68,6 @@ int ReturnInfo() {  // Nioh3Training_ReturnInfo bits: 1 spot stored, 2 boss defe
 int OwnsDlcBit(int bit) { return TrPagesOwnsDlc(bit); }
 const Nioh3CoreApi* Core() { return pk::detail::S().core; }
 const N3TripsApi* Trips() { return (const N3TripsApi*)N3SvcGet(Core(), N3_TRIPS_SVC, 1); }
-bool CwRd(uint64_t a, void* d, size_t n) { return TrPagesRd(a, d, n) != 0; }  // SEH-guarded read (C side)
 
 // ---- the boss catalogue (Bosses tool's data, Training's arena table) ----
 std::vector<Row> g_rows;
@@ -148,7 +140,6 @@ const char* DlcLockRoster(int i) {
     return n3cat::DlcLockCore(eras, n, OwnsDlcBit(8), OwnsDlcBit(9));
 }
 
-#include "tr_carnage.h"
 #include "tr_pages_moved.h"
 
 // ---- sessions (Training's own state; Boss Rematch's fight state is never read) ----
@@ -181,8 +172,6 @@ const pk::Pages kPages = {
     PgItems, PgRow, PgTitle, PgFooter, PgGroup, PgChange, PgAct, nullptr, PgOpened, PgTick, PgSaveMemo, PgLoadMemo};
 }
 
-// Game thread (training_pump.h h_pump): the work a row queued for the game thread (Carnage start).
-extern "C" void TrPagesGameTick(void) { CarnageTick(); }
 
 // Started from DllMain (training_pump.h). Core.dll comes up with Nioh3Engine.asi, which may load after this ASI: wait for it (up to
 // 5 min), then publish the tabs. Without Core v4 there is no tab (the mod still runs; its features need no menu).
