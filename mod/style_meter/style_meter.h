@@ -55,6 +55,7 @@
 #define STYLE_METER_H
 #include <stdint.h>
 #include <string.h>
+#include <stdlib.h>  // strtoul (SmBcParse)
 
 #define SM_RANKS 7
 #define SM_HIST 8
@@ -1183,12 +1184,40 @@ static inline int SmDodgeHurtGate(int avoid, double t, double lastHurt) { return
 // ([StyleMeter] BlockCounterActs, the parry itself). Paid once, at that move's start; its hits score as usual.
 // Per tick: run = the player's run key (0 = none), guarded = a guarded hit this tick, skill = this run's skill row (-1 unread, 0 none,
 // 1 martial art), listed = the run's action is in BlockCounterActs. Returns SM_BC_* on the tick to pay.
-enum { SM_BC_NONE = 0, SM_BC_GUARD = 1, SM_BC_LISTED = 2 };
+enum { SM_BC_NONE = 0, SM_BC_GUARD = 1, SM_BC_LISTED = 2, SM_BC_SKILL = 3 };
 #define SM_BC_MS 700
+// human 2026-12-19: BlockCounterSkills default: martial arts that repel/block a hit and counter in the same move (user: "all things you think
+// are block counters"): sword Fending Kick; DLC2 Bear Paw, Defiant Spurn, Lone Slash, Tyndall Mist; dual swords Punish the Proud, Spinning Gale,
+// Drifting Counter; hoko + shield Thunder Roar, Shield Bash, Slashing Gale, Soaring Turtle; fists Composure. Parry moves that pay Counter! and
+// timed-guard skills (Backwave, Masterful Guard, Impenetrability, Deft Counter) are left out so nothing pays twice.
+#define SM_BC_SKILLS_DEFAULT "0x5EC0,0x2A,0x551,0xE3A,0xA6B0,0x1075,0xC090,0x13DC,0x99AF,0xD67F,0x37CD,0x35C5,0xEC73"
+#define SM_BC_SKILLS_N 13
+// "0x5EC0, 0x2A" -> ids (hex with 0x, else decimal), up to max (SmTmtmParse stops at 8, too few for SM_BC_SKILLS_DEFAULT). Returns the count.
+static inline int SmBcParse(const char* s, uint32_t* out, int max) {
+    int n = 0;
+    while (s && *s && n < max) {
+        while (*s == ' ' || *s == ',' || *s == '\t') ++s;
+        if (!*s) break;
+        char* e; const unsigned long v = strtoul(s, &e, 0);
+        if (e == s) break;
+        if (v) out[n++] = (uint32_t)v;
+        s = e;
+    }
+    return n;
+}
 #define SM_BC_PTS 54  // human 2026-11-28: a Counter! (DodgePts 45) + 20 %: a block costs Ki and does not stop elemental damage
-typedef struct { double guardT; uint64_t guardRun, candRun, lastRun; int cand; } SmBlkCtr;
+typedef struct { double guardT; uint64_t guardRun, candRun, lastRun, skRun; int cand; } SmBlkCtr;
 static inline void SmBlkCtrReset(SmBlkCtr* b) { memset(b, 0, sizeof *b); b->guardT = -1e18; }
-static inline int SmBlkCtrStep(SmBlkCtr* b, double t, uint64_t run, int guarded, int skill, int listed, int ms) {
+// human 2026-12-19: skListed = the run's skill word is in BlockCounterSkills (a martial art that blocks a hit and counters by itself, e.g.
+// sword Fending Kick 0x5EC0: stance 25600, the guarded hit lands on the first tick of its kick 25228, so the guard and the "next move" are
+// the same run and the guard-then-martial-art rule never fires). A guarded hit during such a run pays SM_BC_SKILL once per run; the guard is
+// used up (not a second Block Counter! for the next martial art).
+static inline int SmBlkCtrStepEx(SmBlkCtr* b, double t, uint64_t run, int guarded, int skill, int listed, int ms, int skListed) {
+    if (guarded && skListed && run) {
+        if (run == b->skRun) return SM_BC_NONE;  // this run already paid; a second guarded hit in it is not a second Block Counter!
+        b->skRun = run; b->lastRun = run; b->cand = 0; b->guardT = -1e18; return SM_BC_SKILL;
+    }
+    if (guarded && run && run == b->skRun) return SM_BC_NONE;  // later hits guarded by the same listed move: already paid
     if (guarded) { b->guardT = t; b->guardRun = run; }
     const int fresh = run && run != b->lastRun;
     b->lastRun = run;
@@ -1203,6 +1232,7 @@ static inline int SmBlkCtrStep(SmBlkCtr* b, double t, uint64_t run, int guarded,
     }
     return SM_BC_NONE;
 }
+static inline int SmBlkCtrStep(SmBlkCtr* b, double t, uint64_t run, int guarded, int skill, int listed, int ms) { return SmBlkCtrStepEx(b, t, run, guarded, skill, listed, ms, 0); }
 static inline int SmDodgeStep(SmDodge* d, int enemyActive, int ifr, int tookHit) { return SmDodgeStepEx(d, enemyActive, ifr, tookHit, 0, 0) != 0; }
 // Visible: something to show, and a boss fight is live or the last event is recent.
 static inline int SmVisible(const SmState* s, const SmCfg* c, double t, int fight) {

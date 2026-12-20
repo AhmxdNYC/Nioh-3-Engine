@@ -172,9 +172,13 @@ static unsigned MvMotion(uint32_t chr, uint32_t id) { for (int i = 0; i < N3_MOT
 // GitHub #126 (live #119387): rest is not always 0x2. Giant Toad 210803 rests in 0xBB8 (kind I, motion 0; every Toad action hands back to
 // it) and its 0x2 row is another action (kind A, motion 2). Data rule, no boss list (#87625): 0x2, or a catalogued kind 'I' row with motion
 // 0 (not the init row 0x0). Yoritomo / Nobuharu / Shingen: only 0x2 (their 0x3F1 / Toad 0x11 idles carry a motion and are not rest).
+#ifndef MV_ZERO_REST
+#define MV_ZERO_REST(chr) 0  // offline harnesses: no native slots
+#endif
 static int MvRest(uint32_t chr, uint32_t a) {
     if (a == 2) return 1;
-    if (!a || a == 0xFFFF || a == 0xFFFFFFFFu) return 0;
+    if (!a) return MV_ZERO_REST(chr);  // 2026-12-19: a Carnage (record-less) boss rests in 0x0 (training_actors.h)
+    if (a == 0xFFFF || a == 0xFFFFFFFFu) return 0;
     const int k = N3MoveFind(chr, a);
     return k >= 0 && kN3Moves[k].kind == 'I' && MvMotion(chr, a) == 0;
 }

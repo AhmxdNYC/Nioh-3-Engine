@@ -228,11 +228,23 @@ static inline __attribute__((always_inline)) void SrComposeHead(HDC ref, uint32_
         SrText(ref, px, W, H, tt, W / 2, SRX(17) + (SRX(23) - fp) / 2, fp, FW_BOLD, 0, 1, SR_GOLD);
     }
     SrFill(px, W, H, SRX(40), SRX(58), W - SRX(80), 1, 0xA89A6Cu, 140);
-    {   // human 2026-12-18: the Stone of Penance in use, small, top left under the title band (a label only, never scored)
-        char sl[40];
+    // human 2026-12-19: the Stone of Penance in use, as big as Final Points and mirroring it on the left (caption 16 px, value 34 px bold,
+    // same rows). A value too wide for the left gap (border .. grade letter) goes on two lines: the kind (shrunk only as far as it must) over '+N'.
+    // A label only, never scored. On the Nioh rank card the logo then draws smaller, between the two blocks.
+    int sopOn = 0;
+    {   char sl[40];
         if (SrSopLabel(r, sl, sizeof sl)) {
-            SrText(ref, px, W, H, "Stone of Penance", SRX(24), SRX(61), SRX(13), FW_NORMAL, 1, 0, 0x8A8F96u);
-            SrText(ref, px, W, H, sl, SRX(24), SRX(76), SRX(14), FW_BOLD, 0, 0, SR_SOP_RGB);
+            sopOn = 1;
+            const int cx = SRX(102), maxW = 2 * (SRX(102) - SRX(14));
+            SrText(ref, px, W, H, "Stone of Penance", cx, SRX(112), SRX(16), FW_NORMAL, 0, 1, SR_LABEL);
+            if (SrFitPx(ref, sl, SRX(34), FW_BOLD, maxW) >= SRX(34)) SrText(ref, px, W, H, sl, cx, SRX(134), SRX(34), FW_BOLD, 0, 1, SR_SOP_RGB);
+            else {
+                char kind[24]; const char* sp = strrchr(sl, ' '); const int n = sp ? (int)(sp - sl) : (int)strlen(sl);
+                snprintf(kind, sizeof kind, "%.*s", n < (int)sizeof kind - 1 ? n : (int)sizeof kind - 1, sl);
+                const int kp = SrFitPx(ref, kind, SRX(34), FW_BOLD, maxW);
+                SrText(ref, px, W, H, kind, cx, SRX(134) + (SRX(34) - kp) / 2, kp, FW_BOLD, 0, 1, SR_SOP_RGB);
+                if (sp) SrText(ref, px, W, H, sp + 1, cx, SRX(174), SRX(34), FW_BOLD, 0, 1, SR_SOP_RGB);
+            }
         }
     }
     {   // human 2026-11-28: final points (earned - lost, as page 2) beside the letter
@@ -240,7 +252,10 @@ static inline __attribute__((always_inline)) void SrComposeHead(HDC ref, uint32_
         SrText(ref, px, W, H, "Final Points", W - SRX(102), SRX(112), SRX(16), FW_NORMAL, 0, 1, SR_LABEL);
         SrText(ref, px, W, H, fp, W - SRX(102), SRX(134), SRX(34), FW_BOLD, 0, 1, SR_VALUE);
     }
-    if (SrNioh(r)) SrNiohDraw(ref, px, W, H, W / 2 - SRX(20), SRX(70), k);  // human 2026-11-28: hidden Nioh rank
+    if (SrNioh(r)) {  // human 2026-11-28: hidden Nioh rank
+        if (sopOn) SrNiohDraw(ref, px, W, H, W / 2 + SRX(22), SRX(90), k * 0.8f);  // human 2026-12-19: smaller, between the Stone and Final Points blocks
+        else SrNiohDraw(ref, px, W, H, W / 2 - SRX(20), SRX(70), k);
+    }
 }
 static inline __attribute__((always_inline)) void SrComposeStats(HDC ref, uint32_t* px, const int W, const int H, const float k, const SrResult* r) {
     enum { SR_NSTAT = 2 * SR_STAT_ROWS };

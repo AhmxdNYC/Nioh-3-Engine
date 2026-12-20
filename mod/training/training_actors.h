@@ -24,6 +24,11 @@ static volatile LONG g_slot_fight[N3T_SLOTS], g_slot_rehold[N3T_SLOTS], g_slot_a
 static uint32_t g_slot_native[N3T_SLOTS], g_slot_mission[N3T_SLOTS];
 static int NativeSlotAlive(int s);
 static int NativeSlotsActive(void);
+// 2026-12-19: 1 = chr is a record-less native slot boss (Battlefield of Carnage Commander / Floor Boss). Those rest in action 0x0
+// between attacks (live Nue 311642: 0x4E31 > 0x0 > 0x3FD > 0x4E39, held in 0x0 for 18 s; recorded bosses rest in 0x2 and show 0x0 only for
+// ~2 s at spawn), so the repeat state machine (move_repeat.h MvRest) takes 0x0 as their rest. Defined in native_slots_game.h.
+static int NativeSlotZeroRest(uint32_t chr);
+#define MV_ZERO_REST(chr) NativeSlotZeroRest(chr)
 static int g_slot_ih[N3T_SLOTS];  // 1 = this slot is the Training session boss whose stance is still the Idle hold (idle_hold.h), not the slot hold
 #define N3_SLOT_OF_HERE
 #include "../common/slot_read.h"
