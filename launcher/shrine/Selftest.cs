@@ -2779,6 +2779,38 @@ namespace Shrine {
             var crep = ModCompat.InspectAll(compatGame, cmods);
             Check(crep.IsDlc2OrNewer && crep.GameTimestamp == ModCompat.Dlc2Timestamp,
                 "ModCompat reads DLC2 Nioh3.exe PE TimeDateStamp");
+
+            // 10a. One shared game build table: the 3 known builds get names, an unknown build is OK/info, never a WARN.
+            {
+                var builds = new[] {
+                    new { Ts = 0x6AA7C106u, Patch = "v2.02", Short = "v2.02", Badge = "Nioh 3 v2.02", Dlc2 = false },
+                    new { Ts = 0x6B1FC343u, Patch = "DLC2 (v3.00.01)", Short = "DLC2 v3.00.01", Badge = "Nioh 3 DLC2 (v3.00.01)", Dlc2 = true },
+                    new { Ts = 0x6B223E95u, Patch = "DLC2 (v3.00.02)", Short = "DLC2 v3.00.02", Badge = "Nioh 3 DLC2 (v3.00.02)", Dlc2 = true },
+                    new { Ts = 0x6B300000u, Patch = "newer build 0x6B300000", Short = "newer build 0x6B300000", Badge = "Nioh 3 (newer build 0x6B300000)", Dlc2 = true },
+                };
+                string buildGame = Path.Combine(temp, "GameBuildTable");
+                Directory.CreateDirectory(buildGame);
+                foreach (var b in builds) {
+                    string tag = "0x" + b.Ts.ToString("X8");
+                    WriteFakePe(Path.Combine(buildGame, "Nioh3.exe"), b.Ts);
+                    var hr = DiagnosticsBundle.RunHealthCheck(buildGame, new Library(buildGame), null);
+                    var patchItem = hr.Items.FirstOrDefault(i => i.Title.StartsWith("Game patch: ", StringComparison.Ordinal));
+                    bool known = GameBuilds.IsKnown(b.Ts);
+                    Check(GameBuilds.Patch(b.Ts) == b.Patch && GameBuilds.Short(b.Ts) == b.Short && GameBuilds.Badge(b.Ts) == b.Badge
+                        && known == (b.Ts != 0x6B300000u),
+                        "GameBuilds names " + tag + " as " + b.Badge);
+                    Check(hr.DetectedPatch == b.Patch && patchItem != null && patchItem.Severity == HealthSeverity.Ok
+                        && !hr.Items.Any(i => i.Title.IndexOf("Unrecognized", StringComparison.OrdinalIgnoreCase) >= 0)
+                        && (known || patchItem.Detail.Contains("byte pattern")),
+                        "HealthCheck shows " + tag + " as OK '" + b.Patch + "'" + (known ? "" : " with the by-pattern note"));
+                    Check(GameFacts.Build(buildGame).Contains("PE stamp " + tag + " (" + b.Short + ")"),
+                        "Forge report game line names " + tag + " as " + b.Short);
+                    Check(ModCompat.InspectAll(buildGame, new List<Mod>()).IsDlc2OrNewer == b.Dlc2 && GameBuilds.IsDlc2Era(b.Ts) == b.Dlc2,
+                        "ModCompat counts " + tag + (b.Dlc2 ? " as DLC2-era" : " as pre-DLC2"));
+                }
+                Check(GameBuilds.Badge(0x60000000u) == "Nioh 3 (build 0x60000000)" && !GameBuilds.IsDlc2Era(0x60000000u),
+                    "GameBuilds names an unknown older stamp without calling it newer");
+            }
             Check(crep.EnabledOutdated.Count == 1
                 && crep.EnabledOutdated[0].ModName.Equals("Nioh3SkillMod.asi", StringComparison.OrdinalIgnoreCase)
                 && crep.ForMod("Nioh3SkillMod.asi").Kind == ModCompatKind.OutdatedKnownBroken,

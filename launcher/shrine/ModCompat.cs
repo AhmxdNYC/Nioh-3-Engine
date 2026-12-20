@@ -42,7 +42,7 @@ namespace Shrine {
     // Automatic DLC2+ mod compatibility & duplicate Ultimate ASI Loader detector (Windows).
     // Zero external dependencies; fail-soft and read-only during inspection.
     public static class ModCompat {
-        public const uint Dlc2Timestamp = DiagnosticsBundle.Dlc2Timestamp; // 0x6B1FC343 (Nioh 3 DLC2 v3.00.01)
+        public const uint Dlc2Timestamp = GameBuilds.Dlc2Timestamp; // first DLC2-era layout; 3.00.02 and newer stamps are above it
         const uint MinValidPeTimestamp = 0x58000000u; // ~2016-10; filters 0 / dummy / reproducible stub timestamps
         const long MaxScriptBytes = 1024L * 1024L;
 
@@ -214,7 +214,7 @@ namespace Shrine {
             uint gameStamp;
             if (TryReadPeTimestamp(Path.Combine(root, "Nioh3.exe"), out gameStamp)) {
                 report.GameTimestamp = gameStamp;
-                report.IsDlc2OrNewer = gameStamp >= Dlc2Timestamp;
+                report.IsDlc2OrNewer = GameBuilds.IsDlc2Era(gameStamp);
             }
 
             // 2. Duplicate Ultimate ASI Loaders (Tier 3 — applies on any patch!)

@@ -51,7 +51,7 @@ namespace Shrine {
                 string ver = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileVersion ?? "?";
                 uint ts;
                 string stamp = ModCompat.TryReadPeTimestamp(exe, out ts) ? "0x" + ts.ToString("X8", CultureInfo.InvariantCulture) : "?";
-                string known = ts == 0x6AA7C106u ? "v2.02" : ts == DiagnosticsBundle.Dlc2Timestamp ? "DLC2 v3.00.01" : ts > DiagnosticsBundle.Dlc2Timestamp ? "newer than DLC2" : "unknown";
+                string known = stamp == "?" ? "unknown" : GameBuilds.Short(ts);
                 return ver + ", PE stamp " + stamp + " (" + known + "), file date " + new FileInfo(exe).LastWriteTimeUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             } catch (Exception ex) { return "(read failed: " + ex.Message + ")"; }
         }

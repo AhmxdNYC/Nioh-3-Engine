@@ -2844,7 +2844,28 @@ def settings_path() -> str:
     return os.path.join(base, "nioh3-shrine", "game-folder.txt")
 
 
-DLC2_TIMESTAMP = 0x6B1FC343
+# The one table of Nioh3.exe builds (PE TimeDateStamp -> label). Labels only, never a gate: every mod finds
+# its game code by byte pattern, so an unknown (newer) build is just named by its stamp. The DRM-stripped
+# 3.00.01 variant (no .bind section) keeps the 3.00.01 stamp.
+V202_TIMESTAMP = 0x6AA7C106
+DLC2_TIMESTAMP = 0x6B1FC343  # first DLC2-era layout (v3.00.01); 3.00.02 and newer are above it
+V30002_TIMESTAMP = 0x6B223E95
+KNOWN_GAME_BUILDS = {
+    V202_TIMESTAMP: "v2.02",
+    DLC2_TIMESTAMP: "DLC2 v3.00.01",
+    V30002_TIMESTAMP: "DLC2 v3.00.02",
+}
+
+
+def game_build_label(ts):
+    """'DLC2 v3.00.02', 'v2.02', 'newer build 0x6B300000', 'build 0x12345678' or 'unknown' (no stamp)."""
+    if not ts:
+        return "unknown"
+    if ts in KNOWN_GAME_BUILDS:
+        return KNOWN_GAME_BUILDS[ts]
+    return ("newer build 0x%08X" if ts > max(KNOWN_GAME_BUILDS) else "build 0x%08X") % ts
+
+
 _MIN_VALID_PE_TIMESTAMP = 0x58000000
 _MAX_SCRIPT_BYTES = 1024 * 1024
 _LOADER_CANDIDATES = ("dinput8.dll", "winmm.dll", "version.dll")

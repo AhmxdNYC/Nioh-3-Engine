@@ -42,9 +42,53 @@ namespace Shrine {
         public string Message;
     }
 
+    // The one table of Nioh3.exe builds Mod Forge can name (PE TimeDateStamp -> label). Labels only, never a gate:
+    // every mod finds its game code by byte pattern, so an unknown (newer) build is shown as-is with an OK severity.
+    // The DRM-stripped 3.00.01 variant (no .bind section) keeps the 3.00.01 stamp, so it gets the same label.
+    public static class GameBuilds {
+        public const uint V202Timestamp = 0x6AA7C106;   // v2.02 (pre-DLC2 layout)
+        public const uint Dlc2Timestamp = 0x6B1FC343;   // DLC2 day one v3.00.01: first DLC2-era layout
+        public const uint V30002Timestamp = 0x6B223E95; // DLC2 v3.00.02
+
+        sealed class Entry { public uint Stamp; public string Era; public string Version; }
+        static readonly Entry[] Known = {
+            new Entry { Stamp = V202Timestamp, Era = null, Version = "2.02" },
+            new Entry { Stamp = Dlc2Timestamp, Era = "DLC2", Version = "3.00.01" },
+            new Entry { Stamp = V30002Timestamp, Era = "DLC2", Version = "3.00.02" },
+        };
+        public const string UnknownNote = "Mod Forge's mods find their game code by byte pattern, so they should work on this build. If anything breaks, sending a report helps.";
+
+        static Entry Find(uint ts) { foreach (var e in Known) if (e.Stamp == ts) return e; return null; }
+        static uint Newest { get { uint m = 0; foreach (var e in Known) if (e.Stamp > m) m = e.Stamp; return m; } }
+
+        public static bool IsKnown(uint ts) { return Find(ts) != null; }
+        // A DLC2-era (or later) executable layout. 3.00.02 and anything newer count.
+        public static bool IsDlc2Era(uint ts) { return ts >= Dlc2Timestamp; }
+
+        // "DLC2 (v3.00.02)", "v2.02", "newer build 0x6B300000", "build 0x12345678".
+        public static string Patch(uint ts) {
+            var e = Find(ts);
+            if (e != null) return e.Era == null ? "v" + e.Version : e.Era + " (v" + e.Version + ")";
+            return Unknown(ts);
+        }
+        // "DLC2 v3.00.02", "v2.02", "newer build 0x6B300000" (report lines).
+        public static string Short(uint ts) {
+            var e = Find(ts);
+            if (e != null) return e.Era == null ? "v" + e.Version : e.Era + " v" + e.Version;
+            return Unknown(ts);
+        }
+        // Header badge: "Nioh 3 DLC2 (v3.00.02)", "Nioh 3 (newer build 0x6B300000)".
+        public static string Badge(uint ts) {
+            return IsKnown(ts) ? "Nioh 3 " + Patch(ts) : "Nioh 3 (" + Unknown(ts) + ")";
+        }
+        static string Unknown(uint ts) {
+            return (ts > Newest ? "newer build 0x" : "build 0x") + ts.ToString("X8", CultureInfo.InvariantCulture);
+        }
+    }
+
     public static class DiagnosticsBundle {
-        public const uint Dlc2Timestamp = 0x6B1FC343;
-        public const uint V202Timestamp = 0x6AA7C106;
+        public const uint Dlc2Timestamp = GameBuilds.Dlc2Timestamp;
+        public const uint V202Timestamp = GameBuilds.V202Timestamp;
 
         public static bool TryReadPeHeader(string exePath, out uint timeDateStamp, out uint sizeOfImage) {
             timeDateStamp = 0;
@@ -84,25 +128,12 @@ namespace Shrine {
             if (TryReadPeHeader(exePath, out ts, out imgSize)) {
                 report.ExeTimestamp = ts;
                 report.ExeImageSize = imgSize;
-                if (ts == Dlc2Timestamp) {
-                    report.DetectedPatch = "DLC2 (v3.00.01)";
-                    report.Items.Add(new HealthCheckItem {
-                        Severity = HealthSeverity.Ok, Title = "Game patch: DLC2 (v3.00.01)",
-                        Detail = string.Format(CultureInfo.InvariantCulture, "Nioh3.exe TimeDateStamp 0x{0:X8}, SizeOfImage 0x{1:X}", ts, imgSize)
-                    });
-                } else if (ts == V202Timestamp) {
-                    report.DetectedPatch = "v2.02";
-                    report.Items.Add(new HealthCheckItem {
-                        Severity = HealthSeverity.Ok, Title = "Game patch: v2.02",
-                        Detail = string.Format(CultureInfo.InvariantCulture, "Nioh3.exe TimeDateStamp 0x{0:X8}, SizeOfImage 0x{1:X}", ts, imgSize)
-                    });
-                } else {
-                    report.DetectedPatch = string.Format(CultureInfo.InvariantCulture, "Custom / Newer (0x{0:X8})", ts);
-                    report.Items.Add(new HealthCheckItem {
-                        Severity = HealthSeverity.Warn, Title = "Unrecognized Nioh3.exe build",
-                        Detail = string.Format(CultureInfo.InvariantCulture, "TimeDateStamp 0x{0:X8} (expected v2.02 0x6AA7C106 or DLC2 0x6B1FC343).", ts)
-                    });
-                }
+                report.DetectedPatch = GameBuilds.Patch(ts);
+                string facts = string.Format(CultureInfo.InvariantCulture, "Nioh3.exe TimeDateStamp 0x{0:X8}, SizeOfImage 0x{1:X}", ts, imgSize);
+                report.Items.Add(new HealthCheckItem {
+                    Severity = HealthSeverity.Ok, Title = "Game patch: " + report.DetectedPatch,
+                    Detail = GameBuilds.IsKnown(ts) ? facts : facts + ". " + GameBuilds.UnknownNote
+                });
             } else {
                 report.Items.Add(new HealthCheckItem {
                     Severity = HealthSeverity.Warn, Title = "Nioh3.exe header unreadable",

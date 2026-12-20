@@ -589,8 +589,7 @@ namespace Shrine {
         static string DetectPatchLabel(string root) {
             uint ts, sz;
             if (!string.IsNullOrEmpty(root) && DiagnosticsBundle.TryReadPeHeader(Path.Combine(root, "Nioh3.exe"), out ts, out sz)) {
-                if (ts == DiagnosticsBundle.Dlc2Timestamp) return "Nioh 3 DLC2 (v3.00.01)";
-                if (ts == DiagnosticsBundle.V202Timestamp) return "Nioh 3 v2.02";
+                return GameBuilds.Badge(ts);
             }
             return "Nioh 3";
         }

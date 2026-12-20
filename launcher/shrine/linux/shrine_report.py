@@ -165,13 +165,7 @@ def game_build(root: str) -> str:
     if not os.path.isfile(exe):
         return "Nioh3.exe not found"
     ts = lib.read_pe_timestamp(exe)
-    known = "unknown"
-    if ts == 0x6AA7C106:
-        known = "v2.02"
-    elif ts == lib.DLC2_TIMESTAMP:
-        known = "DLC2 v3.00.01"
-    elif ts and ts > lib.DLC2_TIMESTAMP:
-        known = "newer than DLC2"
+    known = lib.game_build_label(ts)
     return ("PE stamp 0x%08X" % ts if ts else "PE stamp ?") + " (" + known + "), file date " + time.strftime("%Y-%m-%d", time.gmtime(_mtime(exe)))
 
 
