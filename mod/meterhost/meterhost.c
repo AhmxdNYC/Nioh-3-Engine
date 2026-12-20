@@ -253,7 +253,7 @@ static int MhPsSetLocal(int what, int value, int persist) {  // = Nioh3Training_
     if ((what == PS_PLAYER_METER || what == PS_KI_WINDOW) && v && !g_fp_hooked) FpInstall();
     Log("METER HOST: %s -> %d%s", PstKey(what), v, persist ? " (saved)" : "");
     if (persist && what != PS_FRAME_METER) {  // the master is the Mods page ([Mods] FrameMeter), never a [Practice] write
-        char ini[MAX_PATH], b[16]; snprintf(ini, sizeof ini, "%s\\Nioh3Training.ini", g_dir);
+        char ini[MAX_PATH], b[16]; PstIniFile(ini);
         for (int i = 0; i < 4; ++i) if (touched[i] >= 0) { snprintf(b, sizeof b, "%d", PstToIni(touched[i], g_pst.v[touched[i]])); WritePrivateProfileStringA("Practice", PstKey(touched[i]), b, ini); }
         g_pst_iniStamp = PstIniStamp(ini);  // our own write: PstIniPoll does not echo it back
     }
@@ -321,7 +321,9 @@ static DWORD WINAPI MhThread(LPVOID p) {
         return 0;
     }
     Log("METER HOST (%ls): Nioh3Training is not loaded: this module hosts the meters (pump, HP / Ki hits read only, HUD boss slots)", kMhMe);
-    char ini[MAX_PATH]; snprintf(ini, sizeof ini, "%s\\Nioh3Training.ini", g_dir);
+    char ini[MAX_PATH]; N3MeterIniPath(ini);
+    snprintf(g_pst_ini_file, sizeof g_pst_ini_file, "%s", ini);
+    Log("METER HOST: settings file %s", ini);
     PstLoadIni(ini);
     g_pst_iniStamp = PstIniStamp(ini);
     ApLoadIni(ini);

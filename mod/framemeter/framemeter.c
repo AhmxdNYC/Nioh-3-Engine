@@ -18,6 +18,7 @@
 #include "../common/game_readers.h"
 #include "../shared/pattern_skip.h"
 #include "../shared/fm_host.h"
+#include "../shared/meter_onoff.h"  // N3MeterIniPath
 #include "../shared/livegate.h"       // v3 Core live on/off flag ([Mods] FrameMeter)
 #include "../shared/meter_onoff_abi.h"  // Nioh3FrameMeter_SetOn (Mods page)
 void N3MhStart(void);         // mod/meterhost/meterhost.c: the standalone host (hosts the meters when Training is not loaded)
@@ -111,7 +112,7 @@ __declspec(dllexport) void Nioh3FrameMeter_Attach(const FmHost* h) {
 
 // Live on/off (v3 Core): [Mods] FrameMeter is the one switch; the stamp is written once Core's flag decides (see stylemeter.c).
 static void FmStampFromCore(void) {
-    char ini[MAX_PATH]; TrIniPath(ini);
+    char ini[MAX_PATH]; N3MeterIniPath(ini);
     if (GetPrivateProfileIntA("Practice", "FrameMeterOnFromModsV", 0, ini) > 0) return;
     WritePrivateProfileStringA("Practice", "FrameMeter", "1", ini);
     WritePrivateProfileStringA("Practice", "FrameMeterOnFromModsV", "1", ini);

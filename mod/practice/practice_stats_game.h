@@ -468,7 +468,7 @@ static void PstTick(void) {
 N3T_API int Nioh3Training_ResetFight(void) {
     int r = 0;
     for (int s = 0; s < N3T_SLOTS && s < BV_SLOTS; ++s) if (SlotAlive(s)) { Nioh3Training_BossVitalsSet(s, BV_REFILL, 0); r |= 1; }
-    if (Nioh3Training_ResetBossPos()) r |= 2;
+    if (Nioh3Training_ResetBossPos() > 0) r |= 2;
     if (g_tr.active || r) {
         r |= 4;
         if (g_tr.active && g_tr.hasStart) { InterlockedExchange(&g_pst_reset_warp, 1); r |= 8; }

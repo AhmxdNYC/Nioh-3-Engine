@@ -56,7 +56,7 @@ __declspec(dllexport) void Nioh3DpsMeter_Attach(const DpsHost* h) {
 
 // Live on/off (v3 Core): [Mods] DpsMeter is the one switch; the stamp is written once Core's flag decides (see stylemeter.c).
 static void DpsStampFromCore(void) {
-    char ini[MAX_PATH]; TrIniPath(ini);
+    char ini[MAX_PATH]; N3MeterIniPath(ini);
     if (GetPrivateProfileIntA("DpsMeter", "OnFromModsV", 0, ini) > 0) return;
     WritePrivateProfileStringA("DpsMeter", "On", "1", ini);
     WritePrivateProfileStringA("DpsMeter", "OnFromModsV", "1", ini);

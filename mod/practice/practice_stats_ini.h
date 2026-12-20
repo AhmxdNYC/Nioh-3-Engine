@@ -70,10 +70,12 @@ static void PstLoadIni(const char* ini) {
     Log("PRACTICE PlayerInfiniteSoulCore %d (pc #57367)", g_pst.v[PS_PLAYER_INF_SOUL]);
     Log("PRACTICE Ki break (#23013): KiLog %d, HoldKiBreakV2 %d, KiFloorDepth %d %%", g_pst.v[PS_KI_LOG], g_pst.v[PS_HOLD_KI_V2], g_pst.v[PS_KI_FLOOR]);
 }
+static char g_pst_ini_file[MAX_PATH];  // set by the standalone meter host (its g_dir is the game folder); empty = g_dir (Training)
+static void PstIniFile(char ini[MAX_PATH]) { if (g_pst_ini_file[0]) snprintf(ini, MAX_PATH, "%s", g_pst_ini_file); else snprintf(ini, MAX_PATH, "%s\\Nioh3Training.ini", g_dir); }
 static volatile LONG g_pst_saving; static ULONGLONG g_pst_iniStamp;  // ini mtime we last wrote / loaded (live reload, user #22826: a hand-edited 0 must switch a setting off at once)
 static ULONGLONG PstIniStamp(const char* ini) { WIN32_FILE_ATTRIBUTE_DATA d; if (!GetFileAttributesExA(ini, GetFileExInfoStandard, &d)) return 0; return ((ULONGLONG)d.ftLastWriteTime.dwHighDateTime << 32) | d.ftLastWriteTime.dwLowDateTime; }
 static DWORD WINAPI PstSaveThread(LPVOID p) {
-    (void)p; char ini[MAX_PATH], v[16]; snprintf(ini, sizeof ini, "%s\\Nioh3Training.ini", g_dir);
+    (void)p; char ini[MAX_PATH], v[16]; PstIniFile(ini);
     for (int i = 0; i < PS_N; ++i) { if (PstSkyKey(i)) continue; snprintf(v, sizeof v, "%d", PstToIni(i, g_pst.v[i])); WritePrivateProfileStringA("Practice", PstKey(i), v, ini); }
     WritePrivateProfileStringA(0, 0, 0, ini); g_pst_iniStamp = PstIniStamp(ini); InterlockedDecrement(&g_pst_saving); return 0;
 }
@@ -82,7 +84,7 @@ static DWORD WINAPI PstSaveThread(LPVOID p) {
 static void PstIniPoll(void) {
     static DWORD last; const DWORD now = GetTickCount(); if (now - last < 1000) return; last = now;
     if (g_pst_saving > 0) return;
-    char ini[MAX_PATH]; snprintf(ini, sizeof ini, "%s\\Nioh3Training.ini", g_dir);
+    char ini[MAX_PATH]; PstIniFile(ini);
     const ULONGLONG st = PstIniStamp(ini); if (!st) return;
     if (!g_pst_iniStamp) { g_pst_iniStamp = st; return; }
     if (st == g_pst_iniStamp) return;

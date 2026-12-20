@@ -146,7 +146,7 @@ __declspec(dllexport) void Nioh3StyleMeter_Attach(const SmHost* h) {
 // Live on/off (v3 Core): [Mods] StyleMeter is the one switch. The stamp key is written once Core's flag decides (a dormant start or a
 // live flip), so the one-time inner-key migration (shared/meter_onoff.h) never undoes the user's Mods-page choice on a later start.
 static void SmStampFromCore(void) {
-    char ini[MAX_PATH]; TrIniPath(ini);
+    char ini[MAX_PATH]; N3MeterIniPath(ini);
     if (GetPrivateProfileIntA("StyleMeter", "OnFromModsV", 0, ini) > 0) return;
     WritePrivateProfileStringA("StyleMeter", "StyleMeter", "1", ini);  // older builds read it as their switch; [Mods] decides now
     WritePrivateProfileStringA("StyleMeter", "OnFromModsV", "1", ini);
