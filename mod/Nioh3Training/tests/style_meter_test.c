@@ -1259,6 +1259,28 @@ static void BlockCounter(void) {
     // no guarded hit: a martial art is not a Block Counter
     SmBlkCtrReset(&b);
     CHECK(SmBlkCtrStep(&b, 3000, stance, 0, 0, 0, SM_BC_MS) == SM_BC_NONE && SmBlkCtrStep(&b, 3100, air, 0, 1, 0, SM_BC_MS) == SM_BC_NONE);
+    // human 2026-12-19: sword Fending Kick (BlockCounterSkills 0x5EC0): stance 25600 then its kick 25228; the guarded hit lands on the kick's
+    // first tick (same run as the "next move"): paid there, once; later guarded hits in it and the next martial art are not paid again
+    SmBlkCtrReset(&b);
+    const uint64_t fkStance = 10, fkKick = 11, fkNext = 12, fkStance2 = 13;
+    CHECK(SmBlkCtrStepEx(&b, 4000, fkStance, 0, 1, 0, SM_BC_MS, 1) == SM_BC_NONE);
+    CHECK(SmBlkCtrStepEx(&b, 4066, fkKick, 1, 1, 0, SM_BC_MS, 1) == SM_BC_SKILL);
+    CHECK(SmBlkCtrStepEx(&b, 4083, fkKick, 0, 1, 0, SM_BC_MS, 1) == SM_BC_NONE);
+    CHECK(SmBlkCtrStepEx(&b, 4200, fkKick, 1, 1, 0, SM_BC_MS, 1) == SM_BC_NONE);     // a second guarded hit in the same kick
+    CHECK(SmBlkCtrStepEx(&b, 4400, fkNext, 0, 1, 0, SM_BC_MS, 0) == SM_BC_NONE);     // the next martial art: no second Block Counter
+    // the stance used without a hit to block: nothing (the old rule alone never paid this move: guard and kick were the same run)
+    CHECK(SmBlkCtrStepEx(&b, 5000, fkStance2, 0, 1, 0, SM_BC_MS, 1) == SM_BC_NONE && SmBlkCtrStepEx(&b, 5600, fkStance2, 0, 1, 0, SM_BC_MS, 1) == SM_BC_NONE);
+    SmBlkCtrReset(&b);
+    CHECK(SmBlkCtrStep(&b, 6000, fkStance, 0, 1, 0, SM_BC_MS) == SM_BC_NONE && SmBlkCtrStep(&b, 6066, fkKick, 1, 1, 0, SM_BC_MS) == SM_BC_NONE);  // old rule: missed
+    // human 2026-12-19: BlockCounterSkills default = all 13 block-counter martial arts, parsed whole (SmTmtmParse stopped at 8)
+    {   uint32_t sk[16]; const int nk = SmBcParse(SM_BC_SKILLS_DEFAULT, sk, 16);
+        CHECK(nk == SM_BC_SKILLS_N && nk == 13 && sk[0] == 0x5EC0 && sk[12] == 0xEC73);
+        int hasLb = 0, hasHf = 0, hasA6 = 0; for (int i = 0; i < nk; ++i) { hasLb |= sk[i] == 0xF53B; hasHf |= sk[i] == 0x9304; hasA6 |= sk[i] == 0xA6B0; }
+        CHECK(!hasLb && !hasHf && hasA6);  // Lightning Blade / Heavenly Flow pay Counter!: not listed
+        CHECK(SmBcParse("0x2A, 1361 ,0x551", sk, 16) == 3 && sk[1] == 1361 && SmBcParse("", sk, 16) == 0 && SmBcParse("1,2,3", sk, 2) == 2);
+        // a listed DLC2 move (Lone Slash) blocking a hit pays once, like Fending Kick
+        SmBlkCtrReset(&b);
+        CHECK(SmBlkCtrStepEx(&b, 7000, 21, 1, 1, 0, SM_BC_MS, 1) == SM_BC_SKILL && SmBlkCtrStepEx(&b, 7100, 21, 1, 1, 0, SM_BC_MS, 1) == SM_BC_NONE); }
     // a listed parry row (BlockCounterActs) pays at its start even when no guarded-hit signal was seen
     CHECK(SmBlkCtrStep(&b, 4000, parry, 0, -1, 1, SM_BC_MS) == SM_BC_LISTED);
     CHECK(SmBlkCtrStep(&b, 4016, parry, 0, 1, 1, SM_BC_MS) == SM_BC_NONE);

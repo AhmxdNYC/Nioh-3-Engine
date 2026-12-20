@@ -76,6 +76,7 @@ static int g_cfg_bc_pause = 1;  // human 2026-11-28 [StyleMeter] BlockCounterPau
 // human 2026-11-28 Block Counter! ([StyleMeter] BlockCounter / BlockCounterPts / BlockCounterMs / BlockCounterActs; style_meter.h SmBlkCtrStep)
 #define SM_BC_ACTS 16
 static int g_cfg_bc = 1, g_cfg_bc_ms = SM_BC_MS, g_cfg_bc_nacts = 1; static float g_cfg_bc_pts = (float)SM_BC_PTS;
+static int g_cfg_bc_nsk = SM_BC_SKILLS_N; static uint32_t g_cfg_bc_sk[SM_BC_ACTS] = {0x5EC0, 0x2A, 0x551, 0xE3A, 0xA6B0, 0x1075, 0xC090, 0x13DC, 0x99AF, 0xD67F, 0x37CD, 0x35C5, 0xEC73};  // human 2026-12-19: BlockCounterSkills (SM_BC_SKILLS_DEFAULT)
 static uint32_t g_cfg_bc_acts[SM_BC_ACTS] = {0x16DC};  // spear Bracing Breeze: the parry row (Tomoe log 2026-11-28: only ever after its stance 0x6338)
 static volatile LONG g_sm_plGuard;  // enemy hits that did Ki damage to the player since the last tick (SmKiEvent)
 static int g_sm_apNote; static char g_sm_apLbl[48];  // human 2026-12-07: AP chain multiplier step pop-up (set under g_sm_lock, shown with the other pop-ups)
@@ -514,7 +515,11 @@ static inline __attribute__((always_inline)) void SmReadIniDisplace(const char* 
         char tb[256] = {0}; GetPrivateProfileStringA("StyleMeter", "BlockCounterActs", "0x16DC", tb, sizeof tb, ini);
         uint32_t ids[SM_TMTM_IDS]; int k = SmTmtmParse(tb, ids); if (k > SM_BC_ACTS) k = SM_BC_ACTS;
         g_cfg_bc_nacts = k > 0 ? k : 0; for (int i = 0; i < g_cfg_bc_nacts; ++i) g_cfg_bc_acts[i] = ids[i];
-        Log("STYLE METER: Block Counter! %s, %.0f pts, a martial art within %d ms of a guarded hit, %d parry act(s)%s", g_cfg_bc ? "on" : "off", g_cfg_bc_pts, g_cfg_bc_ms, g_cfg_bc_nacts, g_cfg_bc_nacts ? "" : " (none)");
+        // human 2026-12-19: martial arts that block a hit and counter by themselves (skill words): a guarded hit during one = Block Counter!
+        char sb[256] = {0}; GetPrivateProfileStringA("StyleMeter", "BlockCounterSkills", SM_BC_SKILLS_DEFAULT, sb, sizeof sb, ini);
+        uint32_t sk[SM_BC_ACTS]; int ks = SmBcParse(sb, sk, SM_BC_ACTS);
+        g_cfg_bc_nsk = ks > 0 ? ks : 0; for (int i = 0; i < g_cfg_bc_nsk; ++i) g_cfg_bc_sk[i] = sk[i];
+        Log("STYLE METER: Block Counter! %s, %.0f pts, a martial art within %d ms of a guarded hit, %d parry act(s)%s, %d block-counter skill(s) (BlockCounterSkills)", g_cfg_bc ? "on" : "off", g_cfg_bc_pts, g_cfg_bc_ms, g_cfg_bc_nacts, g_cfg_bc_nacts ? "" : " (none)", g_cfg_bc_nsk);
     }
     {   // known displacement moves (relaxed motion test; ids that are not skill rows become eligible). Default: Swift Step Heavy.
         char buf[256] = {0}; GetPrivateProfileStringA("StyleMeter", "DisplaceActs", SM_DP_DEFAULT_ACTS, buf, sizeof buf, ini);
@@ -1567,6 +1572,7 @@ static void SmFeed(double gdt) {
         if (hitS) { const int p = SmJugPct(&g_jug[s], &g_jgc); if (p > g_sm.jugglePct) g_sm.jugglePct = p; }
     }
     const float jugE0 = g_sm.earned[SM_PC_JUGGLE];
+    const float ctrE0 = g_sm.earned[SM_PC_COUNTER];  // human 2026-12-19: the counter bonus this tick's hits book (re-booked for a Burst Counter!)
     for (LONG i = 0; i < hits && i < 64; ++i) ph += SmOnHitExL(&g_sm, &g_smc, g_sm_clock, act, useKey, startupF, landMs, ctr && run != ctrPaidRun);
     float pb = 0.f;  // blocked hits: BlockPct % of a hit of this move (no counter bonus: that is paid by a hit that lands)
     for (int i = 0; i < blocked && i < 64; ++i) pb += SmOnBlockedHitL(&g_sm, &g_smc, g_sm_clock, act, useKey, startupF, landMs, 0);
@@ -1595,6 +1601,17 @@ static void SmFeed(double gdt) {
         bbNew[s] = valid && bbs[s].burst && !(was && bbs[s].key == keyWas);          // this run was just marked a burst run (log)
         bbCand[s] = valid && bbs[s].key == keyWas && bbs[s].hits > hitsWas ? hk : 0;  // a counted hit on the live burst run (log)
         if (bbR[s] == SM_BB_AWARD) { pbb += SmOnBurst(&g_sm, &g_smc, g_sm_clock); bbN++; bbHitPts += bbE[s].hitPts; if (bbE[s].ctr) bbCtrT = g_sm_clock; }
+    }
+    // human 2026-12-19: the burst counter move (BurstCounterAct) landing on a boss's burst (red) run is a Burst Counter!, not a Counter!: same
+    // points (nothing paid twice), its counter bonus booked to Burst Counters, not counted in Counters (the Burst Break counts the Burst Counter).
+    // A plain counter move (Lightning Blade 25377 etc.) or the burst counter on a normal attack stays Counter!.
+    int bcHit = 0;
+    if (ctrHit && g_smc.burstCtrAct && act == g_smc.burstCtrAct) for (int s = 0; s < N3T_SLOTS; ++s) if (bbCand[s] == SM_BB_HIT_CTR || bbOut[s]) bcHit = 1;
+    if (bcHit) {
+        const float cb = g_sm.earned[SM_PC_COUNTER] - ctrE0;
+        if (cb > 0.f) { g_sm.earned[SM_PC_COUNTER] -= cb; g_sm.earned[SM_PC_BURST] += cb; }
+        if (g_sm.counters > c0) g_sm.counters--;
+        static int bcl; if (bcl++ < 2000) Log("STYLE BURST: Burst Counter! act %u hit a burst run (counter bonus %.1f booked to Burst Counters, not a Counter!)", (unsigned)act, cb);
     }
     // human: a burst counter is also a clean avoid (i-frames in the boss's hit window): that avoid is the Burst Break's, not a "Dodge!" too.
     // Held while the countered run is live, dropped on its Burst Break, paid after all when the run ends without one.
@@ -1691,8 +1708,9 @@ static void SmFeed(double gdt) {
     float pbc = -1.f; int bcKind = 0;
     {   static SmBlkCtr bct; static int bcInit; if (!bcInit) { bcInit = 1; SmBlkCtrReset(&bct); }
         int listed = 0; for (int i = 0; i < g_cfg_bc_nacts && pl; ++i) if (act == g_cfg_bc_acts[i]) listed = 1;
+        int skListed = 0; for (int i = 0; i < g_cfg_bc_nsk && pl && skill > 0; ++i) if (skw == g_cfg_bc_sk[i]) skListed = 1;  // human 2026-12-19
         const int guarded = pl && plGuard > 0 && taken <= 0, ma = skill < 0 ? -1 : (skill > 0 && !deflectNow) ? 1 : 0;
-        bcKind = g_cfg_bc ? SmBlkCtrStep(&bct, g_sm_clock, pl ? run : 0, guarded, ma, listed, g_cfg_bc_ms) : SM_BC_NONE;
+        bcKind = g_cfg_bc ? SmBlkCtrStepEx(&bct, g_sm_clock, pl ? run : 0, guarded, ma, listed, g_cfg_bc_ms, skListed) : SM_BC_NONE;
         if (guarded && g_cfg_bc) { static int gl; if (gl++ < 400) Log("STYLE BLOCKCTR: guarded hit x%ld on the player (Ki damage, no HP), act %u", (long)plGuard, (unsigned)act); }
         if (bcKind) {
             const float rf = SmBlkCtrRefund(&g_sm, &g_smc, g_sm_clock, SM_BC_REFUND_MS);  // human 2026-12-06: the drain while blocking comes back
@@ -1700,7 +1718,7 @@ static void SmFeed(double gdt) {
             g_dpBcUse = useKey;  // human 2026-12-06: the Block Counter! move is not a Displacement! (SmDispNo)
             pbc = SmOnBlockCounter(&g_sm, &g_smc, g_sm_clock, run != ctrPaidRun, g_cfg_bc_pts, act, useKey); ctrPaidRun = run;  // loop / repeat rules of this use
             if (pbc > 0.f) SmVarietyMove(&g_sm, &g_smc, g_sm_clock, SM_VAR_COUNTER);
-            static int bl; if (bl++ < 400) Log("STYLE BLOCKCTR: Block Counter! +%.1f, act %u (%s)", pbc, (unsigned)act, bcKind == SM_BC_LISTED ? "parry row in BlockCounterActs" : "martial art right after a guarded hit");
+            static int bl; if (bl++ < 400) Log("STYLE BLOCKCTR: Block Counter! +%.1f, act %u (%s)", pbc, (unsigned)act, bcKind == SM_BC_LISTED ? "parry row in BlockCounterActs" : bcKind == SM_BC_SKILL ? "guarded hit during a BlockCounterSkills martial art" : "martial art right after a guarded hit");
         }
     }
     int dfHold = 0;
@@ -1904,7 +1922,7 @@ static void SmFeed(double gdt) {
     {   // #127085 one pop-up per scored bonus (plain hits are not bonuses); a big bonus tick shakes the meter
         float big = 0.f;
         if (bbN) { if (bbHitPts > 0.f) SmFxPop2("Burst Break!", bbHitPts, pbb); else SmFxPop("Burst Break!", pbb); big += pbb; }  // human: the breaking hit's value, then the bonus (BurstBreakPts 0: the hit value only)
-        if (ctrHit && g_smc.counter > 0.f) { SmFxPop2(ctrEvade ? "Perfect Evade!" : "Counter!", ph - g_smc.counter > 0.f ? ph - g_smc.counter : 0.f, g_smc.counter); big += g_smc.counter; }  // #127171 hit value, then the counter bonus
+        if (ctrHit && g_smc.counter > 0.f) { SmFxPop2(bcHit ? "Burst Counter!" : ctrEvade ? "Perfect Evade!" : "Counter!", ph - g_smc.counter > 0.f ? ph - g_smc.counter : 0.f, g_smc.counter); big += g_smc.counter; }  // #127171 hit value, then the counter bonus
         if (pk > 0.f) { const int pf = kiPerf && g_smc.kiPerfect > 0.f && pk > g_smc.kiPerfect; SmFxPop2(pf ? "Perfect Ki" : "Ki Pulse", pf ? pk - g_smc.kiPerfect : pk, pf ? g_smc.kiPerfect : 0.f); big += pk; }
         if (pd > 0.f) { SmFxPop(g_stepDodgeNow ? "Last-Second Dodge!" : "I-Frame Dodge!", pd); big += pd; }  // human 2026-12-04
         if (pjd > 0.f) { SmFxPop("Jump Dodge!", pjd); big += pjd; }  // human 2026-11-28
@@ -1954,7 +1972,7 @@ static void SmFeed(double gdt) {
         static int evl;
         if (evl++ < 4000) {
             char e[640]; int n = 0; e[0] = 0;
-            if (hits > 0) n += snprintf(e + n, sizeof e - n, " hit x%ld +%.1f (startup %.0f f%s%s)", (long)hits, ph, startupF, slowX > 1.f ? ", slow move" : "", ctrHit ? ", counter" : "");
+            if (hits > 0) n += snprintf(e + n, sizeof e - n, " hit x%ld +%.1f (startup %.0f f%s%s)", (long)hits, ph, startupF, slowX > 1.f ? ", slow move" : "", bcHit ? ", burst counter" : ctrHit ? ", counter" : "");
             if (blocked > 0) n += snprintf(e + n, sizeof e - n, " blocked x%d +%.1f", blocked, pb);
             if (pcombo > 0.f) n += snprintf(e + n, sizeof e - n, " combo %u +%.0f", comboMile, pcombo);
             if (varN) n += snprintf(e + n, sizeof e - n, " variety %d moves +%.0f", varMile, pvar);

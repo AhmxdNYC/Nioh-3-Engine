@@ -1,4 +1,29 @@
 // Borrowed HUD/boss-mode actors: never put these in the owned spawn registry.
+// 2026-12-19: a HUD boss whose wrapper has no spawn record (Battlefield of Carnage Commanders / Floor Bosses, Picture Scroll wave bosses:
+// "no record at wrapper+0x18") was never slotted, so the frame meter had no boss row and the style meter never saw its hit windows
+// (no Deflect! / Counter! / Displacement! / Dodge!). It is now borrowed with character id 0 (unknown): identity = the wrapper still points at
+// the actor, still has no record and ActorByHandle agrees. Read only, like every native slot.
+static uint8_t g_slot_norec[N3T_SLOTS];
+static int NativeSlotZeroRest(uint32_t chr) {  // training_actors.h: cheap (select hook path), the slot is cleared on release
+    for (int s = 0; chr && s < N3T_SLOTS; ++s) if (g_slot_native[s] && g_slot_norec[s] && g_slot_chr[s] == chr) return 1;
+    return 0;
+}
+static int NativeSlotNoRecOk(uint64_t actor, uint32_t handle) {
+    uint64_t w = FindWrapper(handle), w0 = 0, rec = 1;
+    if (!w || !actor || actor == PlayerChar() || InSp(actor) || !Rd64(w, &w0) || w0 != actor || !Rd64(w + 0x18, &rec) || rec) return 0;
+    return ActorByHandle(handle) == actor;
+}
+// 2026-12-19: the character id of a boss with no spawn record, from the actor itself. The game's own behaviour-tree setup
+// (v3.00.02 0x156E00..0x156E1F, the caller of the 'purpose' function boss_tree.h hooks at 71F1B0) passes chr = [actor+0] (u32) >> 4,
+// the id its resource lookup 21D2D4 takes; [actor+4] is the handle. Same id space as the spawn record's chr (rec+4) and the arena / roster
+// chr (Nue 311642). Checked against the record on every recorded boss admit (log 'actor chr .. record ..'). 0 = unreadable / implausible.
+static uint32_t NativeSlotActorChr(uint64_t actor) {
+    uint32_t v = 0;
+    if (!actor) return 0;
+    __try { v = *(volatile uint32_t*)actor; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    v >>= 4;
+    return v && v < 0x1000000u ? v : 0;
+}
 static uint32_t NativeSlotCharacter(uint64_t actor, uint32_t handle) {
     uint64_t w = FindWrapper(handle), rec = 0; uint32_t chr = 0;
     __try {
@@ -26,7 +51,7 @@ static int NativeSlotAlive(int s) {
     const uint8_t* gs = GameState(); uint64_t hp = 1, max = 0; int dead = 0;
     if (s < 0 || s >= N3T_SLOTS || !g_slot_native[s] || !gs || gs[2] ||
         !MsRead(&mission, &journey, &mode) || mission != g_slot_mission[s] ||
-        !ActorInTable(g_slot_act[s]) || NativeSlotCharacter(g_slot_act[s], g_slot_native[s]) != g_slot_chr[s]) return 0;
+        !ActorInTable(g_slot_act[s]) || (g_slot_norec[s] ? !NativeSlotNoRecOk(g_slot_act[s], g_slot_native[s]) : NativeSlotCharacter(g_slot_act[s], g_slot_native[s]) != g_slot_chr[s])) return 0;
     ActorDeadNow(g_slot_act[s], &dead, &hp, &max);
     return !dead && max; // preserve finisher/NOFIN HP-zero windows until death is applied
 }
@@ -35,7 +60,7 @@ static int NativeSlotsActive(void) {
     return 0;
 }
 static void NativeSlotClear(int s) {
-    g_slot_native[s] = 0; g_slot_act[s] = 0; g_slot_chr[s] = 0; g_slot_ih[s] = 0;
+    g_slot_native[s] = 0; g_slot_norec[s] = 0; g_slot_act[s] = 0; g_slot_chr[s] = 0; g_slot_ih[s] = 0;
     g_sph[s].phase = 0; g_slot_sp_ok[s] = 0;
     InterlockedExchange(&g_slot_rehold[s], 0); InterlockedExchange(&g_bv_req[s], 0);
     g_bv_kiWait[s] = 0; g_bv_live[s].live = 0;
@@ -57,7 +82,7 @@ static void NativeSlotsTick(void) {
     // changes; clearing the slot here is what dropped Nuribotoke from Training.
     for (int s = 0; s < N3T_SLOTS; ++s) {
         if (!g_slot_native[s] || !ready || !ActorInTable(g_slot_act[s])) continue;
-        uint32_t live = NativeSlotCharacter(g_slot_act[s], g_slot_native[s]);
+        uint32_t live = g_slot_norec[s] ? NativeSlotActorChr(g_slot_act[s]) : NativeSlotCharacter(g_slot_act[s], g_slot_native[s]);
         if (!live || live == g_slot_chr[s]) continue;
         Log("NATIVE SLOT %c: character %u -> %u (form kept, not dropped)", 'A' + s, g_slot_chr[s], live);
         g_slot_chr[s] = live;
@@ -66,7 +91,7 @@ static void NativeSlotsTick(void) {
         if (g_slot_native[s] && !NativeSlotAlive(s)) {
             uint32_t m2 = 0, md2 = 0; uint8_t j2 = 0; int d2 = 0; uint64_t c2 = 1, x2 = 0;
             const char* why = !gs || gs[2] ? "loading" : !MsRead(&m2, &j2, &md2) ? "mission unreadable" : m2 != g_slot_mission[s] ? "mission changed"
-                : !ActorInTable(g_slot_act[s]) ? "actor left the table" : NativeSlotCharacter(g_slot_act[s], g_slot_native[s]) != g_slot_chr[s] ? "character changed"
+                : !ActorInTable(g_slot_act[s]) ? "actor left the table" : (g_slot_norec[s] ? !NativeSlotNoRecOk(g_slot_act[s], g_slot_native[s]) : NativeSlotCharacter(g_slot_act[s], g_slot_native[s]) != g_slot_chr[s]) ? "character changed"
                 : (ActorDeadNow(g_slot_act[s], &d2, &c2, &x2), d2) ? "dead" : "no max HP";
             Log("NATIVE SLOT %c: actor %p released (%s)", 'A' + s, (void*)g_slot_act[s], why);
             NativeSlotClear(s);
@@ -80,7 +105,11 @@ static void NativeSlotsTick(void) {
         if (!ActorInTable(actors[i])) { NS_REJECT(actors[i], "not in the actor table (handle %08X)", handles[i]); continue; }
         uint32_t chr = NativeSlotCharacter(actors[i], handles[i]);
         uint64_t hp = 1, max = 0; int dead = 0;
-        if (!chr) { char why[256]; NativeSlotWhy(actors[i], handles[i], why, sizeof why);
+        const int norec = !chr && NativeSlotNoRecOk(actors[i], handles[i]);  // Carnage / wave boss: no spawn record
+        const uint32_t achr = NativeSlotActorChr(actors[i]);
+        if (norec) chr = achr;  // 2026-12-19: the actor's own chr (0 if unreadable = unknown, as before)
+        else if (chr) Log("NATIVE SLOT: actor chr %u, record chr %u (%s)", achr, chr, achr == chr ? "match" : "MISMATCH: actor chr read is wrong for this boss");
+        if (!chr && !norec) { char why[256]; NativeSlotWhy(actors[i], handles[i], why, sizeof why);
             NS_REJECT(actors[i], "no character id for handle %08X (wrapper record did not match: %s; a Picture Scroll boss is carded as a HUD boss instead)", handles[i], why); continue; }
         ActorDeadNow(actors[i], &dead, &hp, &max);
         if (dead || !max || !hp) { NS_REJECT(actors[i], "chr %u dead %d HP %llu / %llu", chr, dead, hp, max); continue; }
@@ -88,8 +117,9 @@ static void NativeSlotsTick(void) {
         NativeSlotClear(s); BvInit(); BvDefaults(&g_bv[s]);
         InterlockedExchange(&g_slot_fight[s], 1); InterlockedExchange(&g_slot_aggro[s], 0);
         g_slot_act[s] = actors[i]; g_slot_chr[s] = chr; g_slot_mission[s] = mission;
-        g_slot_native[s] = handles[i];
-        Log("NATIVE SLOT %c: handle %08X chr %u actor %p (borrowed, defaults off)", 'A' + s, handles[i], chr, (void*)actors[i]);
+        g_slot_native[s] = handles[i]; g_slot_norec[s] = (uint8_t)norec;
+        Log("NATIVE SLOT %c: handle %08X chr %u actor %p (borrowed, defaults off%s)", 'A' + s, handles[i], chr, (void*)actors[i],
+            !norec ? "" : chr ? "; no spawn record (Carnage / wave boss), character from the actor" : "; no spawn record (Carnage / wave boss), character unknown");
     }
 #undef NS_REJECT
     int live = NativeSlotsActive();
