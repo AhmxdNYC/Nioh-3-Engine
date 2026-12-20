@@ -37,6 +37,6 @@ cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\rush_style_test.obj /Febuild\rush_
 build\rush_style_test.exe || exit /b 1
 rem The DLL (zig c++, as soulcores / jumpscare). Static C++ runtime pieces only: the game folder ships no libstdc++ / libgcc.
 rem -fno-exceptions: no C++ try / catch here; clang windows-gnu C++ cleanups crash the compiler with -fasync-exceptions (kept for the SEH reads).
-py -m ziglang c++ -target x86_64-windows-gnu -shared -O2 -fms-extensions -fno-exceptions -Xclang -fasync-exceptions -std=c++17 -Wall -Wno-unused-function -fvisibility=hidden bossrush.cpp -o build\Nioh3BossRush.dll >build\dll.txt 2>&1 || (type build\dll.txt & exit /b 1)
+py -m ziglang c++ -target x86_64-windows-gnu -mcx16 -shared -O2 -fms-extensions -fno-exceptions -Xclang -fasync-exceptions -std=c++17 -Wall -Wno-unused-function -fvisibility=hidden bossrush.cpp -o build\Nioh3BossRush.dll >build\dll.txt 2>&1 || (type build\dll.txt & exit /b 1)
 echo built %~dp0build\Nioh3BossRush.dll
 endlocal

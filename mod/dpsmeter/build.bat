@@ -4,15 +4,15 @@ setlocal
 cd /d "%~dp0"
 if not exist build mkdir build
 rem the meter's pure logic (dpsmeter/dps_meter.h) and the loaded-is-on rule (shared/meter_onoff_calc.h)
-py -m ziglang cc -target x86_64-windows-gnu -O0 -UNDEBUG "%~dp0tests\dps_meter_test.c" -o "%~dp0build\dps_meter_test.exe"
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0tests\dps_meter_test.c" -o "%~dp0build\dps_meter_test.exe"
 if errorlevel 1 (echo ERROR: dps_meter_test did not build & exit /b 1)
 "%~dp0build\dps_meter_test.exe"
 if errorlevel 1 (echo ERROR: dps_meter_test failed & exit /b 1)
-py -m ziglang cc -target x86_64-windows-gnu "%~dp0..\shared\tests\meter_onoff_test.c" -o "%~dp0build\meter_onoff_test.exe"
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 "%~dp0..\shared\tests\meter_onoff_test.c" -o "%~dp0build\meter_onoff_test.exe"
 if errorlevel 1 (echo ERROR: meter_onoff_test did not build & exit /b 1)
 "%~dp0build\meter_onoff_test.exe"
 if errorlevel 1 (echo ERROR: meter_onoff_test failed & exit /b 1)
-py -m ziglang cc -target x86_64-windows-gnu -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall "%~dp0dpsmeter.c" -o "%~dp0build\Nioh3DpsMeter.dll" -lgdi32 -lmsimg32 -lole32
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall "%~dp0dpsmeter.c" -o "%~dp0build\Nioh3DpsMeter.dll" -lgdi32 -lmsimg32 -lole32
 set RC=%ERRORLEVEL%
 if not %RC%==0 exit /b %RC%
 echo built %~dp0build\Nioh3DpsMeter.dll

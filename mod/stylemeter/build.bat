@@ -4,86 +4,86 @@ setlocal
 cd /d "%~dp0"
 if not exist build mkdir build
 rem human 2026-12-19: loaded = on, the Mods page is the only on/off (shared/meter_onoff_calc.h; also used by DpsMeter and the frame meter)
-py -m ziglang cc -target x86_64-windows-gnu "%~dp0..\shared\tests\meter_onoff_test.c" -o "%~dp0build\meter_onoff_test.exe"
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 "%~dp0..\shared\tests\meter_onoff_test.c" -o "%~dp0build\meter_onoff_test.exe"
 if errorlevel 1 (echo ERROR: meter_onoff_test did not build & exit /b 1)
 "%~dp0build\meter_onoff_test.exe"
 if errorlevel 1 (echo ERROR: meter_onoff_test failed & exit /b 1)
 rem Boss Rush end card: the recent fight ring behind Nioh3StyleMeter_FightLog (shared/sm_fight_log_calc.h)
-py -m ziglang cc -target x86_64-windows-gnu "%~dp0..\shared\tests\sm_fight_log_test.c" -o "%~dp0build\sm_fight_log_test.exe"
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 "%~dp0..\shared\tests\sm_fight_log_test.c" -o "%~dp0build\sm_fight_log_test.exe"
 if errorlevel 1 (echo ERROR: sm_fight_log_test did not build & exit /b 1)
 "%~dp0build\sm_fight_log_test.exe"
 if errorlevel 1 (echo ERROR: sm_fight_log_test failed & exit /b 1)
 rem the card grade rules, also the Boss Rush whole-run rank (style_result.h SrGradeTime, Nioh3StyleMeter_GradeRun)
-py -m ziglang cc -target x86_64-windows-gnu -O0 -UNDEBUG "%~dp0tests\style_result_test.c" -o "%~dp0build\style_result_test.exe"
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0tests\style_result_test.c" -o "%~dp0build\style_result_test.exe"
 if errorlevel 1 (echo ERROR: style_result_test did not build & exit /b 1)
 "%~dp0build\style_result_test.exe"
 if errorlevel 1 (echo ERROR: style_result_test failed & exit /b 1)
 rem [StyleMeter] PadPollFast: the shared pad snapshot (common/pad_poll.h, also Extra Weapons / DPS / Frame Meter); nothing else ran it
-py -m ziglang cc -target x86_64-windows-gnu -O0 -UNDEBUG "%~dp0..\common\tests\pad_poll_test.c" -o "%~dp0build\pad_poll_test.exe"
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0..\common\tests\pad_poll_test.c" -o "%~dp0build\pad_poll_test.exe"
 if errorlevel 1 (echo ERROR: pad_poll_test did not build & exit /b 1)
 "%~dp0build\pad_poll_test.exe"
 if errorlevel 1 (echo ERROR: pad_poll_test failed & exit /b 1)
 rem Page Provider kit (shared/page_kit.h) and the Best scores pages ("page.StyleMeter", style_meter/sm_pages.h)
-py -m ziglang cc -target x86_64-windows-gnu -std=c11 -Wall -Wno-unused-function "%~dp0..\shared\tests\page_kit_test.c" -o "%~dp0build\page_kit_test.exe"
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -std=c11 -Wall -Wno-unused-function "%~dp0..\shared\tests\page_kit_test.c" -o "%~dp0build\page_kit_test.exe"
 if errorlevel 1 (echo ERROR: page_kit_test did not build & exit /b 1)
 "%~dp0build\page_kit_test.exe"
 if errorlevel 1 (echo ERROR: page_kit_test failed & exit /b 1)
-py -m ziglang cc -target x86_64-windows-gnu -std=c11 -Wall -Wno-unused-function "%~dp0tests\sm_pages_test.c" -o "%~dp0build\sm_pages_test.exe"
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -std=c11 -Wall -Wno-unused-function "%~dp0tests\sm_pages_test.c" -o "%~dp0build\sm_pages_test.exe"
 if errorlevel 1 (echo ERROR: sm_pages_test did not build & exit /b 1)
 "%~dp0build\sm_pages_test.exe"
 if errorlevel 1 (echo ERROR: sm_pages_test failed & exit /b 1)
 rem the Ki-break grapple rule (common/kb_grapple_calc.h, the +GrapplePts watch this DLL runs on its own tick)
-py -m ziglang cc -target x86_64-windows-gnu "%~dp0..\common\tests\kb_grapple_test.c" -o "%~dp0build\kb_grapple_test.exe"
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 "%~dp0..\common\tests\kb_grapple_test.c" -o "%~dp0build\kb_grapple_test.exe"
 if errorlevel 1 (echo ERROR: kb_grapple_test did not build & exit /b 1)
 "%~dp0build\kb_grapple_test.exe"
 if errorlevel 1 (echo ERROR: kb_grapple_test failed & exit /b 1)
 rem the Style Meter's unit tests (were in Training's tests folder, mostly never run; rule 12)
 rem the meter core: ranks, points, pop-ups and motion (style_meter.h / style_meter_fx.h)
-py -m ziglang cc -target x86_64-windows-gnu -O0 -UNDEBUG "%~dp0tests\style_meter_test.c" -o "%~dp0build\style_meter_test.exe"
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0tests\style_meter_test.c" -o "%~dp0build\style_meter_test.exe"
 if errorlevel 1 (echo ERROR: style_meter_test did not build & exit /b 1)
 "%~dp0build\style_meter_test.exe"
 if errorlevel 1 (echo ERROR: style_meter_test failed & exit /b 1)
 rem best scores per boss (style_scores.h)
-py -m ziglang cc -target x86_64-windows-gnu -O0 -UNDEBUG "%~dp0tests\style_scores_test.c" -o "%~dp0build\style_scores_test.exe"
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0tests\style_scores_test.c" -o "%~dp0build\style_scores_test.exe"
 if errorlevel 1 (echo ERROR: style_scores_test did not build & exit /b 1)
 "%~dp0build\style_scores_test.exe"
 if errorlevel 1 (echo ERROR: style_scores_test failed & exit /b 1)
 rem displacement bonus (style_displace.h)
-py -m ziglang cc -target x86_64-windows-gnu -O0 -UNDEBUG "%~dp0tests\style_displace_test.c" -o "%~dp0build\style_displace_test.exe"
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0tests\style_displace_test.c" -o "%~dp0build\style_displace_test.exe"
 if errorlevel 1 (echo ERROR: style_displace_test did not build & exit /b 1)
 "%~dp0build\style_displace_test.exe"
 if errorlevel 1 (echo ERROR: style_displace_test failed & exit /b 1)
 rem near-miss dodges (style_dodge_near.h)
-py -m ziglang cc -target x86_64-windows-gnu -O0 -UNDEBUG "%~dp0tests\style_dodge_near_test.c" -o "%~dp0build\style_dodge_near_test.exe"
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0tests\style_dodge_near_test.c" -o "%~dp0build\style_dodge_near_test.exe"
 if errorlevel 1 (echo ERROR: style_dodge_near_test did not build & exit /b 1)
 "%~dp0build\style_dodge_near_test.exe"
 if errorlevel 1 (echo ERROR: style_dodge_near_test failed & exit /b 1)
 rem gap closers (style_gap.h)
-py -m ziglang cc -target x86_64-windows-gnu -O0 -UNDEBUG "%~dp0tests\style_gap_test.c" -o "%~dp0build\style_gap_test.exe"
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0tests\style_gap_test.c" -o "%~dp0build\style_gap_test.exe"
 if errorlevel 1 (echo ERROR: style_gap_test did not build & exit /b 1)
 "%~dp0build\style_gap_test.exe"
 if errorlevel 1 (echo ERROR: style_gap_test failed & exit /b 1)
 rem Juggle Combo! (style_juggle.h)
-py -m ziglang cc -target x86_64-windows-gnu -O0 -UNDEBUG "%~dp0tests\style_juggle_test.c" -o "%~dp0build\style_juggle_test.exe"
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0tests\style_juggle_test.c" -o "%~dp0build\style_juggle_test.exe"
 if errorlevel 1 (echo ERROR: style_juggle_test did not build & exit /b 1)
 "%~dp0build\style_juggle_test.exe"
 if errorlevel 1 (echo ERROR: style_juggle_test failed & exit /b 1)
 rem jump attacks (style_jump.h)
-py -m ziglang cc -target x86_64-windows-gnu -O0 -UNDEBUG "%~dp0tests\style_jump_test.c" -o "%~dp0build\style_jump_test.exe"
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0tests\style_jump_test.c" -o "%~dp0build\style_jump_test.exe"
 if errorlevel 1 (echo ERROR: style_jump_test did not build & exit /b 1)
 "%~dp0build\style_jump_test.exe"
 if errorlevel 1 (echo ERROR: style_jump_test failed & exit /b 1)
 rem [StyleMeter] KeyScanFast (style_keyscan.h)
-py -m ziglang cc -target x86_64-windows-gnu -O0 -UNDEBUG "%~dp0tests\style_keyscan_test.c" -o "%~dp0build\style_keyscan_test.exe"
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0tests\style_keyscan_test.c" -o "%~dp0build\style_keyscan_test.exe"
 if errorlevel 1 (echo ERROR: style_keyscan_test did not build & exit /b 1)
 "%~dp0build\style_keyscan_test.exe"
 if errorlevel 1 (echo ERROR: style_keyscan_test failed & exit /b 1)
 rem crouch (TMTM) cancel counter (common/tmtm.h, also the crouch cancel trainer's); was Training's tests/style_tmtm_test.c, never run
-py -m ziglang cc -target x86_64-windows-gnu -O0 -UNDEBUG "%~dp0..\common\tests\tmtm_test.c" -o "%~dp0build\tmtm_test.exe"
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0..\common\tests\tmtm_test.c" -o "%~dp0build\tmtm_test.exe"
 if errorlevel 1 (echo ERROR: tmtm_test did not build & exit /b 1)
 "%~dp0build\tmtm_test.exe"
 if errorlevel 1 (echo ERROR: tmtm_test failed & exit /b 1)
-py -m ziglang cc -target x86_64-windows-gnu -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall "%~dp0stylemeter.c" -o "%~dp0build\Nioh3StyleMeter.dll" -lgdi32 -lmsimg32 -lole32
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall "%~dp0stylemeter.c" -o "%~dp0build\Nioh3StyleMeter.dll" -lgdi32 -lmsimg32 -lole32
 set RC=%ERRORLEVEL%
 if not %RC%==0 exit /b %RC%
 echo built %~dp0build\Nioh3StyleMeter.dll

@@ -6,7 +6,7 @@ setlocal
 cd /d "%~dp0"
 if not exist build mkdir build
 for %%T in (combat_calc_test rush_speed_test rush_kicolor_test rush_reallevel_test decide_test) do (
-  py -m ziglang cc -target x86_64-windows-gnu -fms-extensions -Xclang -fasync-exceptions -Wall tests/%%T.c -o build/%%T.exe
+  py -m ziglang cc -target x86_64-windows-gnu -mcx16 -fms-extensions -Xclang -fasync-exceptions -Wall tests/%%T.c -o build/%%T.exe
   if errorlevel 1 (echo ERROR: %%T did not build & exit /b 1)
   build\%%T.exe
   if errorlevel 1 (echo ERROR: %%T failed & exit /b 1)
@@ -20,7 +20,7 @@ py -I tests\rush_reallevel_patterns_test.py
 if errorlevel 1 (echo ERROR: rush_reallevel_patterns_test failed & exit /b 1)
 py -I tests\grva_known_test.py
 if errorlevel 1 (echo ERROR: grva_known_test failed & exit /b 1)
-py -m ziglang cc -target x86_64-windows-gnu -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall combat.c -o build\Nioh3Combat.dll
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall combat.c -o build\Nioh3Combat.dll
 if errorlevel 1 exit /b 1
 echo built %~dp0build\Nioh3Combat.dll
 exit /b 0

@@ -9,9 +9,9 @@ set DUMPS=%~1
 if "%DUMPS%"=="" set DUMPS=D:\nioh3-re
 py -m ziglang cc -O2 -Wall tests\jumpscare_calc_test.c -o build\jumpscare_calc_test.exe || exit /b 1
 build\jumpscare_calc_test.exe || exit /b 1
-py -m ziglang cc -target x86_64-windows-gnu -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall "%~dp0jumpscare.c" -o "%~dp0build\Nioh3Jumpscare.dll"
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall "%~dp0jumpscare.c" -o "%~dp0build\Nioh3Jumpscare.dll"
 set RC=%ERRORLEVEL%
-if %RC%==0 py -m ziglang cc -target x86_64-windows-gnu -O1 -fms-extensions -Xclang -fasync-exceptions -Wall "%~dp0tests\jumpscare_dump_test.c" -o "%~dp0build\jumpscare_dump_test.exe"
+if %RC%==0 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O1 -fms-extensions -Xclang -fasync-exceptions -Wall "%~dp0tests\jumpscare_dump_test.c" -o "%~dp0build\jumpscare_dump_test.exe"
 if %RC%==0 set RC=%ERRORLEVEL%
 if not %RC%==0 exit /b %RC%
 echo built %~dp0build\Nioh3Jumpscare.dll

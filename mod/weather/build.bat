@@ -3,7 +3,7 @@ rem Nioh3Weather.dll - standalone Weather & Time of Day module. Offline build. N
 setlocal
 cd /d "%~dp0"
 if not exist build mkdir build
-py -m ziglang cc -target x86_64-windows-gnu -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall "%~dp0weather.c" -o "%~dp0build\Nioh3Weather.dll"
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall "%~dp0weather.c" -o "%~dp0build\Nioh3Weather.dll"
 set RC=%ERRORLEVEL%
 if not %RC%==0 exit /b %RC%
 echo built %~dp0build\Nioh3Weather.dll
