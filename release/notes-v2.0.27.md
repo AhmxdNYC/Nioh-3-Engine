@@ -1,8 +1,14 @@
 ## v2.0.27 — Standalone meters + mod dependencies
 
 ### New
-- Style Meter, DPS Meter and Frame Meter now work on their own: no Training, Boss Match or Frame Meter needed. Turn them on or off live from the in-game Mods page (the only switch); each has its own settings tab.
-- Mods now declare what they need: Mod Forge and the Mods page turn required mods on with them, ask before turning off a mod others need, and menus show 'not loaded' / 'needs X' instead of a fake ON.
+- Style, DPS and Frame Meter work without Nioh3Training or Boss Match.
+- The Mods page (and Mod Forge, same switch) is the only on/off for the meters, and it's live: no restart.
+- Each meter has its own tab under HUD & Meters.
+- A missing or disabled meter shows as "not loaded" instead of breaking anything.
+- Mods can declare Requires= and it's enforced everywhere.
+
+### Fixes
+- Boss Match: "Reset page defaults" no longer turns the DPS meter off.
 
 ### Notes
 - Update the whole mod (Mod Forge **Update**, Setup, or the full-install zip): the new mod manifests, the loader and EngineFix belong together in this version.
