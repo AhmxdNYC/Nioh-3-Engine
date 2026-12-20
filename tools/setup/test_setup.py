@@ -203,5 +203,93 @@ class ForgeAutoOpen(unittest.TestCase):
             setup._create_windows_start_shortcut = orig_lnk
 
 
+class SetupFolder(unittest.TestCase):
+    """Nioh3-Setup.exe keeps its own files in "<its folder>/Nioh 3 Engine/" (2.0.28 user request)."""
+
+    def test_made_once_and_reused(self):
+        with tempfile.TemporaryDirectory() as t:
+            dl = Path(t) / "Downloads"
+            dl.mkdir()
+            (dl / "other.zip").write_bytes(b"x")
+            h1 = setup.setup_home(dl)
+            self.assertEqual(h1, (dl / "Nioh 3 Engine").resolve())
+            (h1 / "Nioh3-Setup.log").write_text("old run\n")
+            h2 = setup.setup_home(dl)  # idempotent: same folder, contents kept
+            self.assertEqual(h1, h2)
+            self.assertEqual((h2 / "Nioh3-Setup.log").read_text(), "old run\n")
+            self.assertEqual(sorted(p.name for p in dl.iterdir()), ["Nioh 3 Engine", "other.zip"])
+
+    def test_not_in_game_folder_or_without_base(self):
+        with tempfile.TemporaryDirectory() as t:
+            g = Path(t)
+            (g / "Nioh3.exe").write_bytes(b"x")
+            self.assertIsNone(setup.setup_home(g))
+            self.assertIsNone(setup.setup_home(None))
+            other = g / "sub"
+            other.mkdir()
+            self.assertIsNone(setup.setup_home(other, game=other))
+            self.assertFalse((g / "Nioh 3 Engine").exists())
+
+    def test_file_in_the_way_is_not_touched(self):
+        with tempfile.TemporaryDirectory() as t:
+            (Path(t) / "Nioh 3 Engine").write_text("player file")
+            self.assertIsNone(setup.setup_home(Path(t)))
+            self.assertEqual((Path(t) / "Nioh 3 Engine").read_text(), "player file")
+
+    def test_payload_scratch_goes_into_setup_folder_and_is_removed(self):
+        seen = []
+        orig = setup.install_mod.install
+        setup.install_mod.install = lambda tmp, *a, **k: seen.append(Path(tmp)) or Path(tmp)
+        try:
+            import io, zipfile
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as z:
+                z.writestr("dinput8.dll", b"x")
+            with tempfile.TemporaryDirectory() as t:
+                home = setup.setup_home(Path(t))
+                setup.install_payload(buf.getvalue(), Path(t), Path(t), work=home)
+                self.assertEqual(seen[0].parent, home)
+                self.assertEqual(list(home.iterdir()), [])
+        finally:
+            setup.install_mod.install = orig
+
+    def test_log_tee_and_cap(self):
+        with tempfile.TemporaryDirectory() as t:
+            home = Path(t)
+            (home / "Nioh3-Setup.log").write_text("x" * (setup.LOG_CAP + 1))
+            log = setup.open_log(home)
+            import io
+            console = io.StringIO()
+            tee = setup._Tee(console, log)
+            tee.write("hello\n")
+            log.close()
+            self.assertEqual(console.getvalue(), "hello\n")
+            self.assertEqual((home / "Nioh3-Setup.log").read_text(), "hello\n")  # over the cap: started fresh
+            self.assertIsNone(setup.open_log(None))
+
+
+def minimal_payload():
+    """A tiny installable Layout-2 payload: loader + Core + one module, with its SHA256SUMS."""
+    import hashlib, io, zipfile
+    files = {"Nioh3Engine.asi": b"asi", "Common/Core.dll": b"core", "Mods/BossRematch/Nioh3BossRematch.dll": b"br"}
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for n, b in files.items():
+            z.writestr(n, b)
+        z.writestr("SHA256SUMS.txt", "".join(f"{hashlib.sha256(b).hexdigest()}  {n}\n" for n, b in files.items()))
+    return buf.getvalue()
+
+
+class SelfCheckSetupFolder(unittest.TestCase):
+    def test_self_check_exercises_setup_folder(self):
+        payload = minimal_payload()
+        orig = setup.bundled
+        setup.bundled = lambda n: {"version.txt": b"9.9.9", "payload.zip": payload}.get(n)
+        try:
+            self.assertEqual(setup.self_check(), 0)
+        finally:
+            setup.bundled = orig
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -30,6 +30,12 @@ import install_mod  # noqa: E402
 import updater  # noqa: E402
 
 OVERRIDE_KEY = "[Software\\\\Wine\\\\DllOverrides]"
+# Setup's own folder (user request, 2.0.28): its scratch copy of the payload and its log go into "<folder of
+# Nioh3-Setup.exe>\\Nioh 3 Engine\\", never loose into Downloads. Re-runs reuse it. Not made when the setup sits in
+# the game folder (the game folder stays tidy) or when its folder is read-only (then %TEMP%, as before 2.0.28).
+SETUP_FOLDER = "Nioh 3 Engine"
+SETUP_LOG = "Nioh3-Setup.log"
+LOG_CAP = 1024 * 1024
 
 
 def bundled(name):
@@ -39,6 +45,67 @@ def bundled(name):
             return z.read(name) if name in z.namelist() else None
     p = HERE / name
     return p.read_bytes() if p.is_file() else None
+
+
+def setup_dir():
+    """Folder holding Nioh3-Setup.exe / Nioh3-Setup-Linux.pyz; None when run from a source checkout."""
+    if FROZEN:
+        return Path(sys.executable).resolve().parent
+    if ZIPAPP:
+        return Path(sys.argv[0]).resolve().parent
+    return None
+
+
+def setup_home(base, game=None):
+    """<base>/Nioh 3 Engine, created when missing (idempotent). None when there is no base, base is the game
+    folder, or the folder cannot be made or written (read-only Program Files copy, full disk). Never raises."""
+    if base is None:
+        return None
+    try:
+        base = Path(base).resolve()
+        if (base / "Nioh3.exe").is_file() or (game is not None and base == Path(game).resolve()):
+            return None
+        home = base / SETUP_FOLDER
+        if home.is_symlink() or (home.exists() and not home.is_dir()):
+            return None
+        home.mkdir(exist_ok=True)
+        probe = home / (".write-test-" + str(os.getpid()))
+        probe.write_bytes(b"")
+        probe.unlink()
+        return home
+    except OSError:
+        return None
+
+
+class _Tee(io.TextIOBase):
+    """Console output also goes to Nioh3-Setup.log (the console closes on a double-click run)."""
+
+    def __init__(self, stream, log):
+        self.stream, self.log = stream, log
+
+    def write(self, text):
+        self.stream.write(text)
+        try:
+            self.log.write(text)
+            self.log.flush()
+        except (OSError, ValueError):
+            pass
+        return len(text)
+
+    def flush(self):
+        self.stream.flush()
+
+
+def open_log(home):
+    """Append to <home>/Nioh3-Setup.log (started fresh above LOG_CAP). None when it cannot be opened."""
+    if home is None:
+        return None
+    try:
+        p = home / SETUP_LOG
+        mode = "w" if p.is_file() and p.stat().st_size > LOG_CAP else "a"
+        return p.open(mode, encoding="utf-8", errors="replace")
+    except OSError:
+        return None
 
 
 def proton_prefix(game):
@@ -86,9 +153,11 @@ def enable_loader(pfx):
     return True
 
 
-def install_payload(payload, game, saves, **kw):
-    """Unpack the embedded full-install zip (Layout 1 or Layout 2) and install it (backup of saves and replaced files first)."""
-    with tempfile.TemporaryDirectory(prefix="nioh3-setup-") as tmp:
+def install_payload(payload, game, saves, work=None, **kw):
+    """Unpack the embedded full-install zip (Layout 1 or Layout 2) and install it (backup of saves and replaced files first).
+
+    work: folder for the scratch copy (Setup's own folder); None = the system temp folder. Removed either way."""
+    with tempfile.TemporaryDirectory(prefix="nioh3-setup-", dir=str(work) if work else None) as tmp:
         tmp_root = Path(tmp).resolve()
         with zipfile.ZipFile(io.BytesIO(payload)) as z:
             allowed_nested = set(install_mod.FILES)
@@ -218,7 +287,7 @@ def launch_forge(game, popen=None, elevated=None, env=None, shortcut=_launch_sho
         return False
 
 
-def run(game_dir=None, saves=None, payload=None, launch=True):
+def run(game_dir=None, saves=None, payload=None, launch=True, home_base=None):
     version = (bundled("version.txt") or b"?").decode().strip()
     payload = payload or bundled("payload.zip")
     if not payload:
@@ -226,10 +295,13 @@ def run(game_dir=None, saves=None, payload=None, launch=True):
     print(f"Nioh 3 Mod Setup {version}")
     game = updater.choose_game(game_dir)
     print(f"Game folder: {game}")
+    home = setup_home(home_base if home_base is not None else setup_dir(), game)
+    if home is not None:
+        print(f"Setup files: {home}")
     updater.wait_stopped()
     saves = Path(saves) if saves else saves_dir(game)
     saves.mkdir(parents=True, exist_ok=True)
-    backup = install_payload(payload, game, saves)
+    backup = install_payload(payload, game, saves, work=home)
     print(f"Installed {version}. Backup of saves and replaced files: {backup}")
     if os.name != "nt":
         if enable_loader(proton_prefix(game)):
@@ -317,7 +389,15 @@ def self_check():
         game, saves = Path(tmp) / "game", Path(tmp) / "saves"
         game.mkdir(); saves.mkdir()
         (game / "Nioh3.exe").write_bytes(b"self-check")
-        install_payload(payload, game, saves, running=lambda: False)
+        # Setup's own folder, next to a throw-away copy location (never the real Downloads folder).
+        downloads = Path(tmp) / "downloads"
+        downloads.mkdir()
+        home = setup_home(downloads, game)
+        if home is None or home.name != SETUP_FOLDER or setup_home(game, game) is not None:
+            raise RuntimeError(f"setup folder not made as <dir>/{SETUP_FOLDER}: {home}")
+        install_payload(payload, game, saves, work=home, running=lambda: False)
+        if any(home.iterdir()):
+            raise RuntimeError(f"setup scratch left behind in {home}: {[p.name for p in home.iterdir()]}")
         missing = [n for n in names if n in install_mod.FILES and not (game / n).is_file()]
         if missing:
             raise RuntimeError(f"install left out {missing}")
@@ -376,6 +456,10 @@ def main(argv=None):
         except Exception as e:
             print(f"SELF-CHECK FAIL: {e}", file=sys.stderr)
             return 1
+    log = open_log(setup_home(setup_dir()))
+    out, err = sys.stdout, sys.stderr
+    if log is not None:
+        sys.stdout, sys.stderr = _Tee(out, log), _Tee(err, log)
     try:
         run(args.game_dir, saves=args.save_root,
             launch=not (args.no_launch or args.silent or args.no_pause))
@@ -386,6 +470,9 @@ def main(argv=None):
     finally:
         if not (args.no_pause or args.silent):
             updater.pause()
+        if log is not None:
+            sys.stdout, sys.stderr = out, err
+            log.close()
 
 
 if __name__ == "__main__":
