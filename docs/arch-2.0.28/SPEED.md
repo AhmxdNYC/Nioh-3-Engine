@@ -35,3 +35,15 @@ The graphs are in [graphs/](graphs/). The numbers below come from real local run
 - Work in one mod's folder, then run `py -I tools/fastrel/fastrel.py run`: only your mod and its tests run.
 - Shared needs go in a **tool** with a versioned ABI. Never reach into another mod.
 - Read `docs/handoff-228/HANDOFF-2.0.28.md` for the rules and the work left.
+
+## Faster updates
+- **Small fixes ship fast.** A fix to one mod is built, tested and practice-published in minutes, not half an hour, so fixes reach players the same day.
+- **Smaller, safer updates.** An update only changes the mods that actually changed, so an update for one mod can't break another.
+- **Uploads don't fail as easily.** They run in parallel, retry, verify checksums and can resume. One network hiccup no longer kills a release.
+
+## What players get
+- **Every mod stands alone.** Each has its own on/off switch, settings tab and ini. Turning one off never breaks another, even inside the same pack. Only optional combo bonuses appear or disappear.
+- **No forced extras.** Boss Rush, Soul Cores, Enemy AI and Boss Insert work without Training, and the meters work with Training and Boss Rematch off.
+- **Settings carry over.** One-time migrations copy your old settings into each mod's own ini and never overwrite a value you already set.
+- **Same menu.** The in-game menu looks the same as 2.0.27, even though each tab is now drawn by its own mod.
+- **Works on more game versions.** Features find the game code by byte pattern, not by build number.
