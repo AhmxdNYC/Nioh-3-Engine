@@ -45,6 +45,7 @@ static uint8_t ClearByte(uint16_t){return cleared?1:0;}
 static bool Rd(uint64_t p,uint64_t&v){if(p!=G_CLEAR||!readable)return false;v=3;return true;}
 static bool Rd(uint64_t,uint32_t&){return false;}
 static bool CallCleared(uint64_t,uint16_t,uint8_t&c){c=cleared?1:0;return readable;}
+static bool CallClearedJ(uint64_t d,uint16_t i,uint8_t,uint8_t&c){return CallCleared(d,i,c);}  // human 2026-12-20 Journey picker
 namespace fight {void ConfirmNativeWin(uint32_t){}}
 template<class... A> void Log(A...){}
 template<class... A> void ToastF(A...){}
@@ -98,10 +99,10 @@ int main(){
 ui=fn('bool UiAct(');assert 'if (item >= kItFight) return ActBossRoute(item);' in ui
 items=fn('int ItemsBase(');assert 'add(kItFight + g_uiBoss);\n            add(kItArenaTrain + g_uiBoss);  // human #107514\n            add(kItBossTrainHere + g_uiBoss);' in items
 ex=fn('void ExecDirect(')
-assert 'ClearedNow(r.missionId, &why, fight && warp)' in ex
+assert 'ClearedNow(r.missionId, &why, fight && warp, mjUse)' in ex  # human 2026-12-20: + Journey
 assert ex.index('ClearedNow(')<ex.index('UnbeatenArm(')<ex.index('CallRequestById(')
 assert 'AttemptStartGate()' in ex and 'TrainingEntryAdmission entryAdmission' in ex
-assert 'if (fight && g_bypassId == r.missionId) UnbeatenArm' in ex
+assert 'if (fight && g_bypassId == r.missionId) { g_mjArm = mjUse; UnbeatenArm' in ex
 assert 'if (s.msOk && s.ms28 == id)' in fn('bool ClearedNow(')
 with tempfile.TemporaryDirectory() as d:
  p=Path(d);(p/'test.cpp').write_text(pre+code+main)

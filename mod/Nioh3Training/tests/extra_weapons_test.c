@@ -139,6 +139,27 @@ int main(void) {
     uint32_t own2[3] = {100, 101, 102};
     q = EwPickStep(102, 1, own2, 3, ring2, 2); expect(q == EW_NONE, "nothing else left to pick");
 
+    // ---- Flash Attack with weapon 3 (human 2026-12-19)
+    {
+        EwFlash f; char buf[256];
+        EwFlashSeed(&f, 0);
+        expect(f.act == 1105 && !f.seen && EwFlashHas(&f, 25132), "Samurai seed: 1105 from the Ki pulse moves, not seen");
+        expect(EwFlashPick(&f, 25132) == 0, "no flash forced before the game showed one");
+        EwFlashFormat(&f, buf, sizeof buf); expect(buf[0] == 0, "unseen: nothing saved");
+        expect(EwFlashLearn(&f, 1105, 25132, 0) == 1 && f.seen, "first game flash = proof (start move already known)");
+        expect(EwFlashPick(&f, 25132) == 1105 && EwFlashPick(&f, 25133) == 0 && EwFlashPick(&f, 0) == 0, "pick only from a known start move");
+        expect(EwFlashLearn(&f, 1105, 25999, 0) == 2 && EwFlashPick(&f, 25999) == 1105, "new start move learned");
+        expect(EwFlashLearn(&f, 1105, 25001, 1) == 4 && !EwFlashHas(&f, 25001), "plain swap move never a start move");
+        EwFlashFormat(&f, buf, sizeof buf);
+        EwFlash g; EwFlashSeed(&g, 1);
+        expect(g.n == 0 && !g.act, "Ninja: no seed");
+        expect(EwFlashParse(buf, &g) && g.seen && g.act == 1105 && g.n == f.n && EwFlashHas(&g, 25999), "ini round trip");
+        expect(!EwFlashParse("", &g) && !EwFlashParse("x:1", &g) && g.act == 1105, "bad text keeps the old value");
+        EwFlash h; memset(&h, 0, sizeof h);
+        for (uint32_t i = 1; i <= EW_FLASH_MAX + 3; ++i) EwFlashLearn(&h, 777, 30000 + i, 0);
+        expect(h.n == EW_FLASH_MAX && EwFlashHas(&h, 30000 + EW_FLASH_MAX + 3) && !EwFlashHas(&h, 30001), "list full: oldest dropped");
+        expect(EwFlashSkill(0x000044AC) && EwFlashSkill(0x12347087) && !EwFlashSkill(0x67D2), "flash skill words");
+    }
     if (!g_fail) printf("extra_weapons_test: %d checks OK\n", g_n);
     return g_fail;
 }

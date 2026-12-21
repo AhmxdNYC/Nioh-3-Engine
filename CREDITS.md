@@ -14,6 +14,7 @@ Every mod, tool, article and thread this work used, and what it was used for.
 - **[OptiScaler](https://github.com/optiscaler/OptiScaler)** and its **[Nioh 3 wiki page](https://github.com/optiscaler/OptiScaler/wiki/Nioh-3)**: FSR4 through XeSS inputs; the wiki gave the AMD-safe settings (DLSS inputs crash, XeFG needs `OverrideVsync`). [Issue #976](https://github.com/optiscaler/OptiScaler/issues/976) covers related reports.
 - **[SCSKiller](https://github.com/BlueHeisenberg/SCSKiller)** by BlueHeisenberg: shader pre-compiler; evaluated and not needed, since the game compiles all shaders at boot ([issue #66](https://github.com/BlueHeisenberg/SCSKiller/issues/66): engine not supported yet).
 - **[universal-modder](https://github.com/rehan-remade/universal-modder)** by rehan-remade: AI modding workflow and safety rules (backups, anti-cheat checks), plus the camera-interpolation precedent from its Assassin's Creed notes.
+- **Nioh 3 Skill Mod** by Bonhomme (v2.4): basic weapon move names (Quick / Strong strings, plunges) and weapon move-table hashes behind the Attack names overlay, used with his permission.
 
 ## Same-engine games (Team Ninja / Koei Tecmo)
 - **[Nioh1Fix](https://github.com/RobertTausig/Nioh1Fix)** by RobertTausig / Quabai ([Nexus](https://www.nexusmods.com/nioh/mods/38), [research notes](https://github.com/RobertTausig/Nioh1Fix/blob/main/docs/research.md)): the only real fps unlock with a game-speed fix in this engine family; the blueprint and checklist for our real-time frame step.

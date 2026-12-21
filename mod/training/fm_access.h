@@ -53,6 +53,19 @@ static void SmIniPoll(void);
 static void CcFeed(void);
 static void BifFeed(void);
 static void KptFeed(void);  // ki_pulse_game.h
+// human 2026-12-20 Attack names overlay (attack_overlay_game.h): the host's Ki Pulse slot carries both trainers - gate = Ki Pulse
+// trainer ON or the overlay ON, feed = both feeds (each checks its own switch). Nioh3FrameMeter.dll and its host version stay as they are.
+// meterhost.c (the meter DLLs' own host without Training) compiles this header too: there the slot stays the plain Ki Pulse one.
+#ifndef N3_METERHOST_TU
+static volatile LONG g_ao_on, g_fm_kpt_gate;
+static void FmKptGateFeed(void);
+static void AoGateSync(void);
+#define N3_FM_KPT_GATE (&g_fm_kpt_gate)
+#define N3_FM_KPT_FEED FmKptGateFeed
+#else
+#define N3_FM_KPT_GATE (&g_kpt_on)
+#define N3_FM_KPT_FEED KptFeed
+#endif
 static int FmHumanBoss(uint64_t actor, uint32_t chr);
 
 static void FmFill(FmHost* h) {
@@ -84,8 +97,8 @@ static void FmFill(FmHost* h) {
     h->SmIniPoll = SmIniPoll;
     h->CcFeed = CcFeed;
     h->BifFeed = BifFeed;
-    h->kpt_on = &g_kpt_on;
-    h->KptFeed = KptFeed;
+    h->kpt_on = N3_FM_KPT_GATE;  // human 2026-12-20: Ki Pulse trainer or Attack names overlay (Training)
+    h->KptFeed = N3_FM_KPT_FEED;
 }
 
 static void FmEnsure(void) {

@@ -139,6 +139,7 @@ static void WkArenaPracticeIni(char* ini) {
     CcLoadIni(ini);  // human 2026-12-10 crouch cancel trainer
     BifLoadIni(ini);  // human 2026-12-15 Beyond Infinity timing overlay
         KptLoadIni(ini);  // human 2026-12-15 Ki Pulse timing trainer
+        AoLoadIni(ini);  // human 2026-12-20 Attack names overlay
         SopLoadIni(ini);  // human 2026-12-17 Stone of Penance +value pick
     ApLoadIni(ini);  // human 2026-12-07 Arts Proficiency Info panel + AP points multiplier
     NkmLoadIni(ini);  // user #23400 negative Ki meter
@@ -151,6 +152,9 @@ static void WkSummonIni(char* ini) {
     { int sp = (int)GetPrivateProfileIntA("Summon", "SummonPassiveMs", 3000, ini); g_cfg_sum_passive = sp < 0 ? 0 : sp > SUM_PASSIVE_MAX ? SUM_PASSIVE_MAX : sp; }  // user #13164
     g_cfg_spawnverify = GetPrivateProfileIntA("Summon", "SpawnVerify", 1, ini); g_cfg_fn_summon = GetPrivateProfileIntA("Summon", "FightNowSummon", 1, ini); g_cfg_fn_arena = GetPrivateProfileIntA("Summon", "FightNowArena", 1, ini); g_cfg_tr_dist = GetPrivateProfileIntA("Summon", "Distance", 300, ini);
     g_cfg_tr_nodeath = GetPrivateProfileIntA("Summon", "PlayerNoDeath", 1, ini); g_cfg_session_nodeath = GetPrivateProfileIntA("Summon", "SessionNoDeath", 1, ini) != 0; g_cfg_cantdie = GetPrivateProfileIntA("Summon", "PlayerCantDie", 0, ini); if (g_cfg_cantdie < 0 || g_cfg_cantdie > 2) g_cfg_cantdie = 0;
+    if (g_cfg_cantdie == PH_CANTDIE) {  // human 2026-12-20: two states only (OFF / Infinite health ON); the old Can't die mode 2 becomes ON
+        g_cfg_cantdie = 1; WritePrivateProfileStringA("Summon", "PlayerCantDie", "1", ini); Log("ini migrate: PlayerCantDie 2 -> 1 (Infinite health ON; two states only)");
+    }
     if (!GetPrivateProfileIntA("Summon", "PlayerCantDieDefaultV", 0, ini)) {
         if (g_cfg_cantdie == 1) {
             g_cfg_cantdie = 0;

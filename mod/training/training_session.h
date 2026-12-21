@@ -357,19 +357,46 @@ static void TrainAttachArena(const ArenaRow* r, const float* pp, const float* bp
     FightBeginSession();
 }
 static int PhSession(void) { return g_tr.active || g_bm.active || g_ar.active; }
+// human 2026-12-20: Can't die trace. For 8 s after any hit on the player while Can't die is on, every change of the player's action is logged
+// with how long the previous one ran, and whether that hit had to be saved (CANTDIE SAVE). A 'downed for ages' that still happens then shows
+// as one long knockdown / get-up action after a saved hit, against the same action after ordinary hits. Read only.
+static uint32_t ActIdOf(uint64_t ctrl);  // training_nofinisher.h
+static const char* CdActName(uint32_t a) {  // human 2026-12-20: what the trace's action ids are (3.0.2 player actions, from the logs + mapper 10E95A1)
+    if (a >= 10080 && a <= 10087) return "DEATH FALL (lethal-hit reaction 0x2760 family)";
+    if (a == 1475) return "lying on the ground (after a fall / death)";
+    if (a == 2016) return "get-up";
+    if (a == 5871) return "grabbed by the boss";
+    if (a >= 10000 && a < 10100) return "hit reaction";
+    return "";
+}
+static void CdTraceTick(void) {  // 20 s window (was 8 s); each line names the action when known
+    static DWORD armed, lastT; static uint32_t lastAct = 0xFFFFFFFFu; static int saved; static LONG lines;
+    const DWORD now = GetTickCount(), hit = (DWORD)g_cd_hit_t;
+    if (!hit || (hit == armed && now - armed > 20000)) return;  // nothing to watch
+    uint64_t me = PlayerChar(), ai = 0, ctrl = 0; if (!me || !Rd64(me + 0x3B0, &ai) || !ai || !Rd64(ai + 8, &ctrl) || !ctrl) return;
+    const uint32_t act = ActIdOf(ctrl);
+    if (hit != armed) {
+        if (lines < 3000) { ++lines; Log("CANTDIE TRACE: player hit (%s), act %u %s", g_cd_hit_saved ? "SAVED: would have killed / reached the low-HP band" : "ordinary", act, CdActName(act)); }
+        armed = hit; saved = g_cd_hit_saved; lastAct = act; lastT = now; return;
+    }
+    if (act == lastAct) return;
+    if (lines < 3000) { ++lines; Log("CANTDIE TRACE +%u ms after a %s hit: act %u -> %u %s (%u ms in %u %s)", (unsigned)(now - armed), saved ? "saved" : "ordinary", lastAct, act, CdActName(act), (unsigned)(now - lastT), lastAct, CdActName(lastAct)); }
+    lastAct = act; lastT = now;
+}
 // user #22918 Infinite health. The saved toggle (g_cfg_cantdie) is the gate. Return ends the session
 // (g_tr / g_bm / g_ar) but must not stop the heal or the hit cut. Game thread, every pump frame.
 static void InfHpTick(void) {
     PlayerHazardRecoverTick();
     if(g_ph_native_death_actor && g_ph_native_death_actor==PlayerChar()) return;
     // Return (TrainStop) clears g_tr / g_ar and the saved toggle was left ON, so the heal must not require a live session.
-    if (g_cfg_cantdie == PH_CANTDIE) {  // human 2026-12-18: Can't die everywhere, off in online play outside a session
+    if (g_cfg_cantdie) {  // human 2026-12-20: any ON state; human 2026-12-18: Can't die everywhere, off in online play outside a session
         const int on = CdOnlineRead(); const LONG was = InterlockedExchange(&g_cd_online, on);
         if (was != on && !PhSession()) Log("CANT DIE EVERYWHERE: %s", on ? "online play: Can't die paused" : "offline: Can't die active");
     }
     const int mode = PhMode();
     if (!mode) { if (PH_NODEATH_PROTECT()) PhDamageEntryInstall(); return; }  // GH #158: NoDeath world-kill cut
     PhDamageEntryInstall();
+    if (mode == PH_CANTDIE) CdTraceTick();  // human 2026-12-20
     HpDmgHookInstall("Infinite health (#22918)");
     uint64_t c = 0, m = 0;
     if (PlayerHp(&c, &m) && PhMatchRefill(mode, 1, c, m)) PlayerRefill(c, m);

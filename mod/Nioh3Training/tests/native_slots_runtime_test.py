@@ -17,7 +17,7 @@ preamble=r'''
 #include <stdio.h>
 #define N3T_SLOTS 3
 #define Log(...) ((void)0)
-static uint64_t g_slot_act[3],g_sp_actor[3]; static uint32_t g_sp_chr[3],g_slot_chr[3],g_slot_native[3],g_slot_mission[3];
+static uint64_t g_slot_act[3],g_sp_actor[3]; static uint32_t g_sp_handle[3]; static uint32_t g_sp_chr[3],g_slot_chr[3],g_slot_native[3],g_slot_mission[3];
 static int g_nsp,g_slot_ih[3],g_slot_sp_ok[3]; static LONG g_slot_fight[3],g_slot_rehold[3],g_slot_aggro[3],g_bv_req[3],g_bm_gen;
 static DWORD g_bv_kiWait[3]; static struct {int live;} g_bv_live[3]; static struct{int phase,nOff; uint64_t a;}g_sph[3]; static struct{int active;}g_tr;
 static uint8_t gs[3]; static uint32_t mission=1,record[2]={44,1234}; static uint64_t wrapper[4],actor=123;static int visible=1,dead,removed,despawns;
@@ -53,11 +53,15 @@ static const char* SummonTok(uint32_t m){return "test";}
 static int SummonStart(const char*t,float d){summons++;return 1;}
 static int Nioh3Training_Summon(uint32_t m){return 1;}
 static void SumNoDeathRelease(const char*s){}
+static void SumBossModeEndIfEmpty(const char*s){(void)s;} // boss-spawn fix: boss mode not modelled here
 static void TrainStopIfNoBoss(const char*s){} // #121923: no Training session in this test (g_tr.active 0); covered by despawn_ends_session_test.py
 static int TrDlcBlockMission(uint32_t m){(void)m;return 0;}
 static int TrDlcBlockChr(uint32_t c){(void)c;return 0;}
 static void DespawnAll(const char*s){for(int i=0;i<g_nsp;i++)if(g_sp_actor[i])Despawn(i);g_nsp=0;}
 """
+_act=(root/'../training/training_actors.h').read_text(encoding='utf-8')
+_a=_act.index('static int SpCompact(void) {');_e=_act.index('\n}',_a)+2
+code+=_act[_a:_e]+'\n'
 code+='#include "'+(root/'../training/metadata_actors_game.h').as_posix()+'"\n'
 for sig in ('N3T_API int Nioh3Training_SummonSlot(int slot, uint32_t mission)',
             'N3T_API int Nioh3Training_SummonSlotChr(int slot, uint32_t chr)',
@@ -66,6 +70,12 @@ for sig in ('N3T_API int Nioh3Training_SummonSlot(int slot, uint32_t mission)',
 
 code+=r'''
 int main(void){wrapper[3]=(uint64_t)record; uint32_t metaChr=99;
+ { /* boss-spawn fix: a full table of gone (null) entries is compacted, order kept */
+  g_nsp=3; g_sp_actor[0]=0; g_sp_actor[1]=0x111; g_sp_chr[1]=7; g_sp_handle[1]=9; g_sp_actor[2]=0;
+  assert(SpCompact()==1 && g_nsp==1 && g_sp_actor[0]==0x111 && g_sp_chr[0]==7 && g_sp_handle[0]==9 && !g_sp_actor[1] && !g_sp_actor[2]);
+  g_nsp=3; g_sp_actor[0]=0; g_sp_actor[1]=0; g_sp_actor[2]=0; g_slot_act[0]=g_slot_act[1]=g_slot_act[2]=0; summons=0;
+  assert(Nioh3Training_SummonSlot(0,0x1234)==1); RqTick(); assert(summons==1 && g_nsp==0);  /* was refused: 3 tracked */
+  g_nsp=0; summons=0; g_rq_op=0; }
  g_bv[0].infHp=1;g_bv_req[0]=3;g_slot_rehold[0]=1;
  NativeSlotsTick();assert(SlotAlive(0)&&g_slot_chr[0]==1234&&NativeSlotsActive());
  record[1]=27230;NativeSlotsTick();assert(SlotAlive(0)&&g_slot_chr[0]==27230&&g_slot_act[0]==actor);record[1]=1234;g_slot_chr[0]=1234;

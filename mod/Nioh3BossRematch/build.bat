@@ -55,6 +55,9 @@ build\boss_rush_test.exe Nioh3BossRematch_bosses.tsv || exit /b 1
 rem Boss Rush records: keys, assists, compare / merge, parse / serialize, bad and old files, the shared atomic save (pure logic + temp files)
 cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\rush_records_test.obj /Febuild\rush_records_test.exe tests\rush_records_test.cpp >build\rush_records_test.txt 2>&1 || (type build\rush_records_test.txt & exit /b 1)
 build\rush_records_test.exe || exit /b 1
+rem human 2026-12-20: Depths: all floor bosses - pool filter / pick / fill (pure logic, offline)
+cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\depths_pool_test.obj /Febuild\depths_pool_test.exe tests\depths_pool_test.cpp >build\depths_pool_test.txt 2>&1 || (type build\depths_pool_test.txt & exit /b 1)
+build\depths_pool_test.exe || exit /b 1
 copy /y Nioh3BossRematch.ini bin\ >nul
 copy /y Nioh3BossRematch_bosses.tsv bin\ >nul
 echo built %~dp0bin\Nioh3BossRematch.asi

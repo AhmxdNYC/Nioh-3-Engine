@@ -146,6 +146,7 @@ static DWORD WINAPI MenuPauseThread(LPVOID p) {
 #include "cc_access.h"  // human 2026-12-10 crouch cancel trainer ([CrouchCancel] On, default 0): Nioh3SoulCores.dll (TASK #197465); after the style meter table (g_tmc ids)
 #include "beyond_inf_game.h"  // human 2026-12-15 Beyond Infinity timing overlay ([BeyondInfinity] On, default 0)
 #include "ki_pulse_game.h"  // human 2026-12-15 Ki Pulse timing trainer ([KiPulseTrainer] On, default 0)
+#include "attack_overlay_game.h"  // human 2026-12-20: Attack names overlay ([AttackOverlay] On, default 0)
 #include "stone_penance_game.h"  // human 2026-12-17 Stone of Penance +value pick ([StoneOfPenance], default -1 = off)
 #include "metadata_actors_game.h"
 #include "autobind/autobind_game.h"  // pc2 #23565: automatic boss action-file binding ([Debug] AutoBind, default 1, log only)
