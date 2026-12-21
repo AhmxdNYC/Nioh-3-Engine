@@ -14,6 +14,15 @@ static uint64_t g_sp_actor[MAXSP]; static uint32_t g_sp_handle[MAXSP]; static in
 // bridge 12666: per-actor identity for multi-boss Training. g_sp_chr[i] = character id of g_sp_actor[i]; slots A/B = the menu's two summon slots
 static void FallbackTracked(uint32_t handle, uint32_t chr);
 static uint32_t g_sp_chr[MAXSP], g_watch_chr; static int g_watch_slot = -1, g_sp_slot_next = -1, g_watch_session; static int SlotAlive(int s);
+// boss-spawn fix: g_nsp only grew (individual despawns / pruned dead actors leave a null entry, only Despawn all resets it), so after
+// 32 summons in one place every new boss was refused or spawned untracked (no slot, no Remove, its boss mode never ended). Drop the null
+// entries (order kept, so the last spawn stays last) when the table is full. Returns the new count.
+static int SpCompact(void) {
+    int w = 0;
+    for (int i = 0; i < g_nsp; ++i) if (g_sp_actor[i]) { g_sp_actor[w] = g_sp_actor[i]; g_sp_handle[w] = g_sp_handle[i]; g_sp_chr[w] = g_sp_chr[i]; ++w; }
+    for (int i = w; i < g_nsp; ++i) { g_sp_actor[i] = 0; g_sp_handle[i] = 0; g_sp_chr[i] = 0; }
+    g_nsp = w; return w;
+}
 // user #14306 / #14309: unlimited Training bosses A, B, C ... (N3T_SLOTS letters; tracking still capped by MAXSP live actors). Each boss has its own
 // stance (g_slot_fight: 0 = idle, the default; 1 = Fight normally / CPU), aggro (g_slot_aggro) and HP / Ki page (boss_vitals_game.h).
 #include "../boss_vitals/boss_vitals.h"
@@ -192,7 +201,7 @@ static float g_slot_sp[N3T_SLOTS][4]; static int g_slot_sp_ok[N3T_SLOTS];  // us
 static __attribute__((noinline)) void WatchTick(void) {  // after CreateDynamic: collect actors that were not in the pre-spawn snapshot
     if (!g_watch) return;
     uint64_t cur[1024]; int n = Actors(cur, 1024);
-    for (int i = 0; i < n; ++i) if (!InSnap(cur[i]) && !InSp(cur[i]) && *(uint32_t*)(cur[i] + 4) == g_watch_id && g_nsp < MAXSP) {
+    for (int i = 0; i < n; ++i) if (!InSnap(cur[i]) && !InSp(cur[i]) && *(uint32_t*)(cur[i] + 4) == g_watch_id && (g_nsp < MAXSP || SpCompact() < MAXSP)) {
         float xyz[4] = {0}; memcpy(xyz, (void*)(cur[i] + 0x110), 16);
         g_sp_chr[g_nsp] = g_watch_chr;
         if (g_watch_session) FallbackTracked(g_watch_id, g_watch_chr);

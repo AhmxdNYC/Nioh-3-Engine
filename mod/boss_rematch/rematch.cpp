@@ -34,6 +34,8 @@
 #include "boss_realm_gen.h"  // TASK #163556: catalogue row -> a boss of it has a Dark Realm (tools/bossai/gen_boss_realm.py)
 #include "staged_start.h"
 #include "rematch_core.h"
+#include "depths_pool.h"  // human 2026-12-20: Depths: all floor bosses (pure pool / pick)
+#include "../shared/hookchain.h"  // HcChainCall / HcNearPage for its two call sites
 #include "arena_pick_calc.h"  // the arena pick list: Training - Choose an arena and Boss Rush - Choose the run's arena
 #include "bossrush/bossrush_calc.h"  // Boss Rush: lists / presets, difficulty / arena, settings, run state (pure)
 #include "../shared/tsv_file.h"     // Boss Rush records file (bossrush/bossrush_records.h): read / atomic save
@@ -678,6 +680,30 @@ bool CallCleared(uint64_t db, uint32_t id, uint8_t& out) {
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
+}
+// human 2026-12-20: Boss Match difficulty (Journey) picker. The game keeps one clear byte per Journey for every mission
+// (v3.0.2 MissionClearedGetSlot 23FB158: byte [db] picks the Journey, 6 = the current one = MissionMgr+8 -> +0x10, via 262ACC;
+// 1 Heir's, 2 Shogun's, 3 Enlightened One's, 4 Nioh's; it reads only [db] and [db+8]). A Journey's clears are read with a 16-byte
+// copy of the db header whose first byte is that Journey - read only, the game's db is never written. MissionRequestById's second
+// argument is the Journey the mission runs on (the request copies it to MissionMgr+8 -> +0x10 when it loads, 24BD36D); the return
+// home goes back to the home tuple's Journey and the game itself rebuilds the home Journey's data when they differ (24BDAEA).
+std::atomic<int> g_mjPick{0};  // menu: 0 = your current Journey (nothing changes), 1..4 = run Boss Matches on that Journey
+std::atomic<int> g_mjCur{0}, g_mjMax{0};  // game thread (DoScan): current Journey, highest unlocked (0 = not read yet)
+uint8_t g_mjArm = 0;  // Journey of the armed unbeaten trip (ClearByte reads that Journey's clear)
+const char* MjName(int j) {
+    static const char* n[] = {"your current Journey", "Heir's Journey", "Shogun's Journey", "Enlightened One's Journey", "Nioh's Journey"};
+    return j >= 0 && j <= 4 ? n[j] : "?";
+}
+bool CallClearedJ(uint64_t db, uint32_t id, uint8_t journey, uint8_t& out) {
+    if (!journey) return CallCleared(db, id, out);
+    uint8_t sel = 0;
+    uint64_t inner = 0;
+    if (!Rd(db, sel) || !Rd(db + 8, inner) || !inner) return false;
+    if (sel != 6 && (sel < 1 || sel > 5)) return false;  // not the layout above: refuse rather than guess
+    alignas(16) uint8_t hdr[16] = {};
+    hdr[0] = journey;
+    memcpy(hdr + 8, &inner, 8);
+    return CallCleared((uint64_t)(uintptr_t)hdr, id, out);
 }
 // start = 0: the mission's default start point (the shrine replay); else the start point the request carries in +0xC (Fight now)
 int CallRequestById(uint16_t id, uint8_t slot, uint32_t start) {
@@ -1467,6 +1493,29 @@ void DoScan(const Snap& s) {
         g_status[i].store(ok ? ((c & 1) ? 2 : 1) : 3);
         beaten += ok && (c & 1);
     }
+    // human 2026-12-20: Boss Match difficulty - current Journey and the highest one this save has unlocked = the higher of the
+    // current Journey and the highest Journey with any catalogue mission cleared (a Journey can only be played once unlocked, and the
+    // earlier ones stay open). Read only.
+    {
+        uint64_t mg = 0, mms = 0;
+        uint8_t cur = 0;
+        int mx = 0, per[5] = {};
+        if (Rd(G_MS, mg) && mg && Rd(mg + 8, mms) && mms && Rd(mms + 0x10, cur) && cur >= 1 && cur <= 4) {
+            mx = cur;
+            for (uint8_t j = 1; j <= 4; ++j)
+                for (size_t i = 0; i < g_rows.size() && i < (size_t)kMaxRows; ++i) {
+                    const Row& r = g_rows[i];
+                    if (r.route == rcore::kE || r.route == rcore::kX || !r.missionId) continue;
+                    uint8_t c = 0;
+                    if (CallClearedJ(db, r.missionId, j, c) && (c & 1)) ++per[j];
+                }
+            for (int j = 1; j <= 4; ++j) if (per[j] && j > mx) mx = j;
+        }
+        g_mjCur.store(cur >= 1 && cur <= 4 ? cur : 0);
+        g_mjMax.store(mx);
+        Log("Rematch: scan: Journey %u (%s); catalogue clears per Journey: Heir's %d, Shogun's %d, Enlightened One's %d, Nioh's %d -> unlocked up to %s",
+            cur, MjName(cur <= 4 ? cur : 0), per[1], per[2], per[3], per[4], mx ? MjName(mx) : "unknown");
+    }
     g_scanNote.store(0);
     g_scanGen.fetch_add(1);
     Log("Rematch: scan: %d catalogue missions cleared on the current journey", beaten);
@@ -1600,7 +1649,7 @@ void ExecOpen(int row, const Snap& s) {
 uint8_t ClearByte(uint16_t id) {
     uint64_t db = 0;
     uint8_t c = 0xFF;
-    if (!Rd(G_CLEAR, db) || !db || !CallCleared(db, id, c)) return 0xFF;
+    if (!Rd(G_CLEAR, db) || !db || !CallClearedJ(db, id, g_mjArm, c)) return 0xFF;
     return c;
 }
 bool VetoClear(int) {  // script thread: Mission::SetMissionClearFlag (no args; clears the RUNNING mission)
@@ -1976,12 +2025,13 @@ void UnbeatenTick(const Snap& s, ULONGLONG t) {
     if (!left && !never) return;
     const uint8_t c = ClearByte((uint16_t)m);
     g_unbeaten.store(0);
+    g_mjArm = 0;
     Log("Rematch: UNBEATEN 0x%04X disarmed (%s): %d clear call(s) skipped; clear byte before 0x%02X after 0x%02X -> %s", m,
         left ? "left the mission" : "mission never loaded", g_unbeatenVetoes.load(), g_unbeatenClear0, c,
         c == 0xFF ? "unreadable" : (c & 1) == (g_unbeatenClear0 & 1) ? "save progress unchanged" : "WARNING the clear changed");
 }
 
-bool ClearedNow(uint16_t id, const char** why, bool bossMatch = false) {
+bool ClearedNow(uint16_t id, const char** why, bool bossMatch = false, uint8_t journey = 0) {  // journey 0 = current (human 2026-12-20)
     // Scroll rows have no replay mission id. Zero is also the field's ms28;
     // it must never be treated as an active unbeaten replay or passed to the DB.
     if (!id) {
@@ -1991,8 +2041,8 @@ bool ClearedNow(uint16_t id, const char** why, bool bossMatch = false) {
     }
     uint64_t db = 0;
     uint8_t c = 0;
-    if (!Rd(G_CLEAR, db) || !db || !CallCleared(db, id, c)) {
-        *why = "clear db not readable";
+    if (!Rd(G_CLEAR, db) || !db || !CallClearedJ(db, id, journey, c)) {
+        *why = journey ? "the clears of that Journey could not be read" : "clear db not readable";
         return false;
     }
     g_bypassId = 0;
@@ -2153,12 +2203,34 @@ void ExecDirect(int row, const Snap& s, ULONGLONG t, bool fight, bool warp) {
             return Refuse(!g_cfg.fightWarp ? "the arena warp is off ([Rematch] FightNowWarp = 0)" : !g_warpOk ? g_warpWhy : "no arena position for this boss yet");
         Log("Rematch: F %s: gates ok (solo/offline, not loading, not paused, no fight, nothing active); checking the clear on this journey", r.id);
     }
-    if (!ClearedNow(r.missionId, &why, fight && warp)) return Refuse(why);
+    // human 2026-12-20: Boss Match difficulty. Only from outside a mission (the game's own rule for changing difficulty), only a
+    // Journey this save has unlocked, DLC missions only with that DLC confirmed owned (fail-closed). 0 = the Journey you are on.
+    uint8_t mjUse = 0;
+    if (const int mj = g_mjPick.load()) {
+        uint64_t mg = 0, mms = 0;
+        uint8_t curJ = 0;
+        uint32_t mode = 0;
+        if (!Rd(G_MS, mg) || !mg || !Rd(mg + 8, mms) || !mms || !Rd(mms + 0x10, curJ) || !Rd(mms + 0x24, mode))
+            return Refuse("Boss Match difficulty: your Journey could not be read; nothing started");
+        if (mj != curJ) {
+            const int mx = g_mjMax.load();
+            if (mx <= 0) return Refuse("Boss Match difficulty: your unlocked Journeys are not read yet (open the Boss Matches list once); nothing started");
+            if (mj > mx) return Refuse("Boss Match difficulty: that Journey is not unlocked on this save; nothing started");
+            if (mode == 2) return Refuse("Boss Match difficulty: leave this mission first (the game also does not change difficulty inside a mission)");
+            const int era = MissionEra(r.missionId);
+            if (era < 0) return Refuse("Boss Match difficulty: this mission's DLC status could not be read; nothing started");
+            if (era == 8 && OwnsDlcBit(8) != 1) return Refuse("Boss Match difficulty: DLC1 ownership not confirmed; nothing started");
+            if (era == 9 && OwnsDlcBit(9) != 1) return Refuse("Boss Match difficulty: DLC2 ownership not confirmed; nothing started");
+            mjUse = (uint8_t)mj;
+            Log("Rematch: %s %s: Boss Match difficulty %s (you are on %s, era %d, mode %u)", fight ? "F" : "R-b", r.id, MjName(mj), MjName(curJ <= 4 ? curJ : 0), era, mode);
+        }
+    }
+    if (!ClearedNow(r.missionId, &why, fight && warp, mjUse)) return Refuse(why);
     if (fight) {  // #107514: Training's next Fight now entry is arena-only (no boss wait, no fallback) or a normal fight
         if (const auto ao = (void (*)(int))TrainingExport("Nioh3Training_SetArenaOnlyNext")) ao(arenaOnly ? 1 : 0);
         else if (arenaOnly) return Refuse("Train in this arena needs Nioh3Training with SetArenaOnlyNext");
     }
-    if (fight && warp && !g_noSwap) {  // swapped in place: no queue slot, no cover, nothing armed (the add-on keeps the native request for every other case)
+    if (fight && warp && !g_noSwap && !mjUse) {  // swapped in place (never with a Journey pick: only a real mission load sets the Journey): no queue slot, no cover, nothing armed (the add-on keeps the native request for every other case)
         using FightNowFn = int (*)(uint32_t);
         static const auto swap = (FightNowFn)TrainingExport("Nioh3Training_FightNow");
         if (swap && swap(r.missionId)) {
@@ -2176,6 +2248,7 @@ void ExecDirect(int row, const Snap& s, ULONGLONG t, bool fight, bool warp) {
     uint64_t g = 0, ms = 0;
     uint8_t slot = 0;
     if (!Rd(G_MS, g) || !g || !Rd(g + 8, ms) || !ms || !Rd(ms + 0x10, slot)) return Refuse("mission state not readable");
+    if (mjUse) slot = mjUse;  // human 2026-12-20: the request's Journey (MissionRequestById arg 2)
     const size_t qSz = QueueSlotSize(), qBytes = 3 * qSz;
     uint8_t before[3 * kMaxQueueSlotSize] = {}, after[3 * kMaxQueueSlotSize] = {};
     if (!Copy(before, G_QUEUE, qBytes)) return Refuse("mission queue not readable");
@@ -2188,7 +2261,7 @@ void ExecDirect(int row, const Snap& s, ULONGLONG t, bool fight, bool warp) {
             r.id, r.missionId, slot, start, r.fightKind, r.fightDist, r.warp[0], r.warp[1], r.warp[2], r.warp[3], r.fightConf, freeSlot);
     AttemptBegin(r.missionId, start, slot, row, freeSlot, t, s, before);
     // Arm before the request can execute any native script, including an uncertain admission.
-    if (fight && g_bypassId == r.missionId) UnbeatenArm(r.missionId, r.id);
+    if (fight && g_bypassId == r.missionId) { g_mjArm = mjUse; UnbeatenArm(r.missionId, r.id); }
     LvSyncBegin("before MissionRequestById");
     const int callResult = CallRequestById(r.missionId, slot, start);
     if (callResult != 0) {
@@ -4363,6 +4436,205 @@ int CwReached() {  // highest floor you can pick in the game's own floor menu (m
     uint8_t v = 0;
     return Rd(G_MS, g) && g && Rd(g + 8, ms) && ms && Rd(ms + 0x58, v) ? (int)v : -1;
 }
+// ---- human 2026-12-20: Player Training Tools row 'Depths: all floor bosses' ----
+// The user: Depths (floors 21-100) only ever shows the 14 Floor Bosses of floors 1-20; a toggle so most bosses of the game can be
+// the Floor Boss there, at random. Game side + pick: depths_pool.h. How: the game's BossInfo (1EE1C44 on 3.0.2) fills the run's
+// Floor Boss struct from the template floor; its two callers (the run build 1EE2532 and the gate / name helper 1EE25C0, both E8
+// calls, found by scanning for calls to it) are pointed at a near stub -> DpDetour0/1, which call the game's function first and
+// then, on a Depths floor (its 4th argument = floor kind 2) with the row ON and both DLCs confirmed, swap in a boss from the
+// game's own Commander pool (55 rows, 50 bosses). Only the boss changes: arena, floor, level, rewards, save and progress are the
+// game's; boss AI / HP / Ki untouched. OFF (default) = nothing is patched; turning it OFF later = the stub passes through.
+// Callers use no volatile register across the call (each makes another call right after), so a plain C++ detour is safe.
+constexpr const char* kDpInfoPat = "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 83 EC 30 83 48 EC FF 45 33 F6 48 8B 74 24 60 "
+                                   "40 8A FA 44 89 70 E8 F2 0F 10 40 E8 44 89 70 F0 41 8B C6 F2 0F 11 06 89 46 08 E8 ?? ?? ?? ?? 48 8B 2D ?? ?? ?? ?? "
+                                   "40 8A D7 88 46 08 48 8B 9D 00 0B 00 00 48 8B 4B 20 E8 ?? ?? ?? ?? 8B D0 48 8B CB E8 ?? ?? ?? ?? 48 85 C0 74 28 "
+                                   "0F B7 50 24 48 8B 8D 10 0B 00 00 E8";
+std::atomic<int> g_dpOn{-1};      // [Rematch] DepthsAllBosses; -1 = not read yet
+std::atomic<int> g_dpDlc{0};      // 1 = HasDLC1 and HasDLC2 both confirmed (Tick); anything else = the game's own boss
+std::atomic<int> g_dpSolo{1};     // 0 = a co-op session was read (Tick; a visitor's game would build the game's own boss). Kept while unreadable
+                                  // (loading screens) so the field build and the Floor Boss load of one floor always agree.
+std::atomic<int> g_dpState{0};    // 0 not tried, 1 installing, 2 hooked, -1 not available
+std::atomic<uintptr_t> g_dpPrev[2] = {};
+std::atomic<uintptr_t> g_dpDataDb{0};  // the game's DataDb global (from BossInfo's own mov rbp, [rip+X])
+std::atomic<uint32_t> g_dpLastSeed{0xFFFFFFFFu};
+std::atomic<int> g_dpPicks{0};
+char g_dpWhy[128] = "";
+int DpOn() {
+    int v = g_dpOn.load();
+    if (v < 0) { v = IniInt(L"Rematch", L"DepthsAllBosses", 0) ? 1 : 0; g_dpOn.store(v); }
+    return v;
+}
+bool DpActive() { return g_dpOn.load() == 1 && g_dpState.load() == 2 && g_dpDlc.load() == 1 && g_dpSolo.load() == 1; }
+DWORD WINAPI DpSaveThread(void* p) {
+    const wchar_t* ini = IniPath();
+    if (ini && ini[0]) WritePrivateProfileStringW(L"Rematch", L"DepthsAllBosses", p ? L"1" : L"0", ini);
+    return 0;
+}
+// spawn table: [DataDb+0xB10] -> [obj] -> {u32, u32 count, rows of 0x1C} (the game's own reads in 1EE0614)
+bool DpTable(const uint8_t*& rows, uint32_t& n) {
+    uint64_t db = 0, obj = 0, data = 0;
+    uint32_t cnt = 0;
+    const uintptr_t g = g_dpDataDb.load();
+    if (!g || !Rd(g, db) || !db || !Rd(db + 0xB10, obj) || !obj || !Rd(obj, data) || !data || !Rd(data + 4, cnt) || !cnt || cnt > 4096) return false;
+    rows = (const uint8_t*)(data + 8);
+    n = cnt;
+    return true;
+}
+// 1 swapped, 0 no pool (game's boss kept), -1 table unreadable, -2 fault. was / wasKey = the game's pick, key = ours.
+int DpSwap(uint32_t seed, uint8_t* out, dpool::Pick& p, uint32_t& was, uint16_t& wasKey, uint16_t& key) {
+    const uint8_t* rows = nullptr;
+    uint32_t n = 0;
+    if (!DpTable(rows, n)) return -1;
+    __try {
+        memcpy(&was, out, 4);
+        for (uint32_t i = 0; i < n; ++i)
+            if (dpool::RowChar(rows + (size_t)i * dpool::kRowSize) == was) { wasKey = dpool::RowKey(rows + (size_t)i * dpool::kRowSize); break; }
+        p = dpool::PickFor(rows, n, seed);
+        if (p.row < 0) return 0;
+        const uint8_t* r = rows + (size_t)p.row * dpool::kRowSize;
+        key = dpool::RowKey(r);
+        if (out) dpool::Fill(out, r);
+        return 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -2;
+    }
+}
+// The boss the row gives for this seed (no write), for the Carnage start toast; nullptr = unknown.
+const char* DpPredictName(uint32_t seed) {
+    if (!DpActive()) return nullptr;
+    uint8_t tmp[12] = {};
+    dpool::Pick p;
+    uint32_t was = 0;
+    uint16_t wk = 0, key = 0;
+    if (DpSwap(seed, tmp, p, was, wk, key) != 1) return nullptr;
+    const char* nm = dpool::NameOf(key);
+    return nm ? nm : "a boss of the wide pool";
+}
+void DpApply(uint32_t seed, uint64_t tpl, uint64_t kind, uint8_t* out) {
+    if (g_dpOn.load() != 1 || (uint32_t)kind != 2 || !out || g_dpDlc.load() != 1 || g_dpSolo.load() != 1) return;
+    dpool::Pick p;
+    uint32_t was = 0;
+    uint16_t wasKey = 0, key = 0;
+    const int r = DpSwap(seed, out, p, was, wasKey, key);
+    if (g_dpLastSeed.exchange(seed) == seed && r == 1) return;  // one line per floor (the game asks more than once)
+    int floor = -1;
+    uint64_t g = 0, ms = 0;
+    uint32_t bs = 0;
+    uint8_t f = 0;
+    if (Rd(G_MS, g) && g && Rd(g + 8, ms) && ms && Rd(ms + 0x48, bs) && Rd(ms + 0x4C, f) && (bs & 0x0FFFFFFFu) == (seed & 0x0FFFFFFFu)) floor = f;
+    if (r == 1) {
+        const char* nm = dpool::NameOf(key);
+        const char* old = dpool::NameOf(wasKey);
+        uint32_t chr = 0;
+        memcpy(&chr, out, 4);
+        g_dpPicks.fetch_add(1);
+        Log("Rematch: Depths all floor bosses: floor %d seed %07X (layout of floor %d, the game's Floor Boss %s chr %X) -> %s (key %04X chr %X), pool %d rows / %d bosses",
+            floor, seed, (int)(uint8_t)tpl, old ? old : "?", was, nm ? nm : "?", key, chr, p.rows, p.bosses);
+    } else {
+        Log("Rematch: Depths all floor bosses: floor %d seed %07X: kept the game's Floor Boss (%s)", floor, seed,
+            r == 0 ? "empty pool" : r == -1 ? "spawn table not readable" : "fault while reading the spawn table");
+    }
+}
+using DpInfoFn = void (*)(uint32_t, uint64_t, uint64_t, uint64_t, uint8_t*);
+void DpDetour0(uint32_t a, uint64_t b, uint64_t c, uint64_t d, uint8_t* out) {
+    ((DpInfoFn)g_dpPrev[0].load())(a, b, c, d, out);
+    DpApply(a, b, d, out);
+}
+void DpDetour1(uint32_t a, uint64_t b, uint64_t c, uint64_t d, uint8_t* out) {
+    ((DpInfoFn)g_dpPrev[1].load())(a, b, c, d, out);
+    DpApply(a, b, d, out);
+}
+// every E8 call in the exe's code sections whose target is fn (max `cap`); -1 = fault
+int DpCallers(uintptr_t fn, uintptr_t* out, int cap) {
+    const uintptr_t base = (uintptr_t)GetModuleHandleW(nullptr);
+    int k = 0;
+    __try {
+        const auto* dos = (const IMAGE_DOS_HEADER*)base;
+        const auto* nt = (const IMAGE_NT_HEADERS64*)(base + dos->e_lfanew);
+        const IMAGE_SECTION_HEADER* sh = IMAGE_FIRST_SECTION(nt);
+        for (int s = 0; s < nt->FileHeader.NumberOfSections; ++s) {
+            if (!(sh[s].Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+            const uint8_t* p = (const uint8_t*)(base + sh[s].VirtualAddress);
+            const size_t len = sh[s].Misc.VirtualSize;
+            for (size_t i = 0; i + 5 <= len; ++i) {
+                if (p[i] != 0xE8) continue;
+                int32_t rel;
+                memcpy(&rel, p + i + 1, 4);
+                if ((uintptr_t)(p + i + 5) + (intptr_t)rel != fn) continue;
+                if (k < cap) out[k] = (uintptr_t)(p + i);
+                ++k;
+            }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+    return k;
+}
+DWORD WINAPI DpInstallThread(void*) {
+    const uintptr_t base = (uintptr_t)GetModuleHandleW(nullptr);
+    const uintptr_t fn = CwScan(kDpInfoPat);
+    if (!fn) {
+        snprintf(g_dpWhy, sizeof g_dpWhy, "the game's Floor Boss function was not found in this game version");
+        Log("Rematch: Depths all floor bosses: NOT available - BossInfo pattern not found (one match needed)");
+        g_dpState.store(-1);
+        return 0;
+    }
+    uint8_t mv[7] = {};
+    int32_t disp = 0;
+    if (!Copy(mv, fn + 0x44, 7) || mv[0] != 0x48 || mv[1] != 0x8B || mv[2] != 0x2D) {
+        snprintf(g_dpWhy, sizeof g_dpWhy, "the game's Floor Boss function looks different in this game version");
+        Log("Rematch: Depths all floor bosses: NOT available - BossInfo +0x44 is not mov rbp, [rip+X]");
+        g_dpState.store(-1);
+        return 0;
+    }
+    memcpy(&disp, mv + 3, 4);
+    g_dpDataDb.store(fn + 0x4B + (intptr_t)disp);
+    uintptr_t sites[4] = {};
+    const int nc = DpCallers(fn, sites, 4);
+    Log("Rematch: Depths all floor bosses: BossInfo +%llX, DataDb global +%llX, %d call site(s)%s%llX%s%llX", (unsigned long long)(fn - base),
+        (unsigned long long)(g_dpDataDb.load() - base), nc, nc > 0 ? " +" : "", (unsigned long long)(nc > 0 ? sites[0] - base : 0), nc > 1 ? " +" : "",
+        (unsigned long long)(nc > 1 ? sites[1] - base : 0));
+    if (nc != 2) {  // 2 on 3.00.01 and 3.0.2 (run build + gate / name helper); anything else = a game update moved things
+        snprintf(g_dpWhy, sizeof g_dpWhy, "the game calls its Floor Boss function from %d places (2 expected): not changed", nc);
+        g_dpState.store(-1);
+        return 0;
+    }
+    void* const det[2] = {(void*)&DpDetour0, (void*)&DpDetour1};
+    int ok = 0;
+    for (int i = 0; i < 2; ++i) {
+        uint8_t* stub = HcNearPage((const uint8_t*)sites[i], 0x1000);
+        if (!stub) { Log("Rematch: Depths all floor bosses: no code page near call site %d", i); continue; }
+        stub[0] = 0x48; stub[1] = 0xB8;
+        const uint64_t a = (uint64_t)det[i];
+        memcpy(stub + 2, &a, 8);
+        stub[10] = 0xFF; stub[11] = 0xE0;  // mov rax, detour; jmp rax
+        FlushInstructionCache(GetCurrentProcess(), stub, 12);
+        uintptr_t prev = 0;
+        const int r = HcChainCall((uint8_t*)sites[i], (uintptr_t)stub, [](void* ctx, uintptr_t pv) { ((std::atomic<uintptr_t>*)ctx)->store(pv); }, &g_dpPrev[i], &prev);
+        Log("Rematch: Depths all floor bosses: call site %d +%llX -> stub (%s, chains to +%llX)", i, (unsigned long long)(sites[i] - base), r == HC_OK ? "ok" : "FAILED",
+            (unsigned long long)(g_dpPrev[i].load() ? g_dpPrev[i].load() - base : 0));
+        ok += r == HC_OK;
+    }
+    if (ok != 2) {
+        snprintf(g_dpWhy, sizeof g_dpWhy, "could not patch %d of the 2 call sites (another mod there?)", 2 - ok);
+        g_dpState.store(ok ? 2 : -1);  // a site already patched keeps working (both use the same pick)
+        return 0;
+    }
+    g_dpWhy[0] = 0;
+    g_dpState.store(2);
+    return 0;
+}
+// Tick (1 s, game thread): DLC / co-op state for the detours; the install once the exe's code is readable (player there, or the
+// game's DLC check already found by its bytes), so a save that loads straight into Depths gets it before the floor is built.
+void DpTick(const Snap& s) {
+    g_dpDlc.store(OwnsDlcBit(8) == 1 && OwnsDlcBit(9) == 1 ? 1 : 0);
+    if (s.guestOk) g_dpSolo.store(s.guest ? 0 : 1);  // co-op: the game's own boss, so both games agree
+    if (DpOn() == 1 && (s.player || g_dpDlc.load() == 1) && g_dpState.load() == 0) {  // DLC check read = the exe's code is decrypted
+        g_dpState.store(1);
+        if (HANDLE h = CreateThread(nullptr, 0, DpInstallThread, nullptr, 0, nullptr)) CloseHandle(h);
+        else g_dpState.store(0);
+    }
+}
 // Game thread, after Gates() passed (solo/offline, not loading or paused, save loaded, queue free, no fight, nothing active).
 static void ExecCarnage(const Snap& s) {
     (void)s;
@@ -4411,8 +4683,9 @@ static void ExecCarnage(const Snap& s) {
     Log("Rematch: Carnage start: queued mission 0x%04X in slot %d: %s", qid & 0xFFFF, freeSlot, hb);
     if (!qid) return Refuse("Carnage start: the game did not queue the mission (nothing started)");
     if (target) {
-        Result("Carnage floor %d: %s (%s)", floor, CwTargetName(target), CwWho(tpl, target));
-        ToastF(cGreen, 8000, "Carnage floor %d: %s - %s%s", floor, CwTargetName(target), CwWho(tpl, target), floor > 20 && tpl > 0 ? " (Depths)" : "");
+        const char* dp = floor > 20 && target == 6 ? DpPredictName(seed) : nullptr;  // human 2026-12-20: Depths: all floor bosses ON
+        Result("Carnage floor %d: %s (%s)", floor, CwTargetName(target), dp ? dp : CwWho(tpl, target));
+        ToastF(cGreen, 8000, "Carnage floor %d: %s - %s%s", floor, CwTargetName(target), dp ? dp : CwWho(tpl, target), floor > 20 && tpl > 0 ? " (Depths)" : "");
     } else {
         Result("Carnage floor %d: start of the floor", floor);
         ToastF(cGreen, 8000, "Carnage floor %d: start of the floor%s", floor, floor > 20 ? " (Depths)" : "");
@@ -4483,6 +4756,7 @@ void Tick() {
     g_lastTick.store(t);
     { static ULONGLONG nx; if (t >= nx) { nx = t + 1000; AutoMovesTick(); } }
     Snap s = ReadSnap();
+    { static ULONGLONG nd; if (t >= nd) { nd = t + 1000; DpTick(s); } }  // human 2026-12-20: Depths: all floor bosses
     LvSyncTick(s, t);
     UnbeatenTick(s, t);
     CoverTick(s,t);
@@ -4889,6 +5163,32 @@ void KptToggle(int dir) {
     snprintf(g_msg, sizeof g_msg, "%s", on ? "Ki Pulse timing ON: after an attack the bar shows the Ki Pulse window; pulse as the line reaches the green part for a perfect pulse. Saved."
                                          : "Ki Pulse timing OFF: no panel. Saved.");
 }
+// human 2026-12-20: Player Training Tools row 'Attack names' (Nioh3Training_AoGet/Set, [AttackOverlay] On, default OFF): a live list on
+// the right of the screen of the attacks you do (martial arts and skills by the game's own names, basic moves by their move-table label).
+constexpr int kItAo = 0xF4218;
+int AoGet() { using G = int (*)(); const auto g = (G)TrainingExport("Nioh3Training_AoGet"); return g ? g() : -1; }
+void AoToggle(int dir) {
+    using S = int (*)(int);
+    const auto set = (S)TrainingExport("Nioh3Training_AoSet");
+    const int v = AoGet();
+    if (!set || v < 0) { snprintf(g_msg, sizeof g_msg, "Needs a Nioh3Training.asi with the Attack names overlay."); return; }
+    const int on = set(dir > 0 ? 1 : dir < 0 ? 0 : !v);
+    Log("Rematch: menu Attack names -> %d", on);
+    snprintf(g_msg, sizeof g_msg, "%s", on ? "Attack names ON: every attack you do appears on the right of the screen as it happens (gold = martial art, purple = Transformed Art, blue = other skill). Shows on OBS. Saved."
+                                         : "Attack names OFF: no list. Saved.");
+}
+// human 2026-12-20 v7: sub-row 'Attack names size' (Nioh3Training_AoSizeGet/AoSizeStep, [AttackOverlay] Size = text px at 1080p,
+// 16..36 in 2 px steps, default 26): Left / Right one step, live.
+constexpr int kItAoSize = 0xF4219;
+int AoSizeGet() { using G = int (*)(); const auto g = (G)TrainingExport("Nioh3Training_AoSizeGet"); return g ? g() : -1; }
+void AoSizeStepMenu(int dir) {
+    using S = int (*)(int);
+    const auto st = (S)TrainingExport("Nioh3Training_AoSizeStep");
+    if (!st) { snprintf(g_msg, sizeof g_msg, "Needs a Nioh3Training.asi with the Attack names size setting."); return; }
+    const int v = st(dir);
+    Log("Rematch: menu Attack names size -> %d", v);
+    snprintf(g_msg, sizeof g_msg, "Attack names size %d (at 1080p, scales with your resolution; default 26). Saved.", v);
+}
 // human 2026-12-17: Player Training Tools row 'Stone of Penance' (Nioh3Training_SopInfo/SopStep, [StoneOfPenance] Shogun / Enlightened /
 // Nioh, default -1 = OFF): keeps the +value of the Stone you have in use at your pick, one saved pick per Stone (= per Journey). Only
 // 0 .. the Stone's own max (5 / 7 / 9), also above your record; nothing happens without a Stone in use.
@@ -4941,6 +5241,37 @@ void CwGo() {
     }
     if (Post(kReqCarnage, -1, "the menu"))
         snprintf(g_msg, sizeof g_msg, "Starting Carnage floor %d (%s)... If nothing happens, the toast says why (offline, outside a fight, not paused).", g_cwFloor, CwTargetName(g_cwTarget));
+}
+// human 2026-12-20: Player Training Tools row 'Depths: all floor bosses' (DpApply: the game's Depths Floor Boss is swapped
+// for one of the 50 bosses of its own Commander pool). Left / Right / A; saved as [Rematch] DepthsAllBosses (default 0).
+constexpr int kItDp = 0xF4211;
+void DpPress(int dir) {
+    const int cur = DpOn();
+    const int on = dir == 0 ? !cur : dir > 0;
+    if (on == cur && dir != 0) return;
+    g_dpOn.store(on);
+    if (HANDLE h = CreateThread(nullptr, 0, DpSaveThread, on ? (void*)1 : nullptr, 0, nullptr)) CloseHandle(h);
+    Log("Rematch: menu Depths: all floor bosses %s (HasDLC1 %d HasDLC2 %d, hook state %d)", on ? "ON" : "OFF", OwnsDlcBit(8), OwnsDlcBit(9), g_dpState.load());
+    if (!on) snprintf(g_msg, sizeof g_msg, "Depths: all floor bosses OFF: Depths Floor Bosses are the game's own again (the 14 of floors 1-20). Saved.");
+    else if (g_dpState.load() < 0) snprintf(g_msg, sizeof g_msg, "ON saved, but not available: %s.", g_dpWhy);
+    else snprintf(g_msg, sizeof g_msg, "Depths: all floor bosses ON: the Floor Boss of a Depths floor (21-100) is any of 50 bosses at random, from the next floor you enter. Saved.");
+}
+// human 2026-12-20: Player Training Tools row 'Boss Match difficulty': the Journey every Boss Match start (Boss tab: Fight now
+// in the arena / shrine before the boss / the mission) runs on. Your current Journey (default, nothing changes) or one this save has
+// unlocked; the mission loads on that Journey the game's own way (MissionRequestById's Journey argument) and the way home returns to
+// yours. Not saved: back to your current Journey at every game start.
+constexpr int kItMj = 0xF420F;
+void MjStep(int dir) {
+    if (g_live.load()) g_wantScan.store(true);  // refresh the current / unlocked Journeys
+    const int mx = g_mjMax.load(), cur = g_mjCur.load();
+    int v = g_mjPick.load();
+    if (mx <= 0) { g_mjPick.store(0); snprintf(g_msg, sizeof g_msg, "Your Journeys are not read yet (load your save, then try again)."); return; }
+    v = ((v + (dir < 0 ? -1 : 1)) % (mx + 1) + mx + 1) % (mx + 1);  // 0 .. highest unlocked
+    if (v && v == cur) v = ((v + (dir < 0 ? -1 : 1)) % (mx + 1) + mx + 1) % (mx + 1);  // your own Journey = 'current'
+    g_mjPick.store(v);
+    Log("Rematch: menu Boss Match difficulty -> %s (on %s, unlocked up to %s)", MjName(v), MjName(cur), MjName(mx));
+    if (v) snprintf(g_msg, sizeof g_msg, "Boss Matches now start on %s (you are on %s). Start one from the Boss tab, outside a mission. The way home returns you to %s.", MjName(v), MjName(cur), MjName(cur));
+    else snprintf(g_msg, sizeof g_msg, "Boss Matches start on your current Journey (%s), as before.", MjName(cur));
 }
 // user #14291: Boss moves = drill rows + one row per move group (move_cats.h); A opens that group's page uMoveCat (its move rows, same
 // per-row controls: A on / off, Right REPEAT, Left stop). B / Back returns to the group list.
@@ -5347,18 +5678,16 @@ void AggroToggle(int dir) {  // user #13787: dir 0 flips, > 0 on, < 0 off
 }
 int CantDieGet() { return TrainingGetInt("Nioh3Training_GetPlayerCantDie"); }
 // human 2026-12-05: three modes OFF (0) / ON (1, no HP lost) / Can't die (2, hits take HP, never the last 1). A / Right = next, Left = previous.
-static const char* CantDieName(int v) { return v < 0 ? "?" : v == 2 ? "CAN'T DIE" : v ? "ON" : "OFF"; }
+static const char* CantDieName(int v) { return v < 0 ? "?" : v ? "ON" : "OFF"; }  // human 2026-12-20: two states
 void CantDieToggle(int dir) {  // user #14150: dir 0 / > 0 next mode, < 0 previous
     using S = int (*)(int, int);
     const auto set = (S)TrainingExport("Nioh3Training_SetPlayerCantDie");
     const int v = CantDieGet();
     if (!set || v < 0) { snprintf(g_msg, sizeof g_msg, "Needs a Nioh3Training.asi with 'Player can't die'."); return; }
-    const int want = dir < 0 ? (v + 2) % 3 : (v + 1) % 3;
-    int on = set(want, 1);
-    if (want == 2 && on != 2) on = set(dir < 0 ? 1 : 0, 1);  // an older Nioh3Training.asi has no Can't die: skip it
+    (void)dir;  // human 2026-12-20: two states, any press flips OFF <-> ON
+    const int on = set(v ? 0 : 1, 1);
     Log("Rematch: menu Player can't die -> %d", on);
-    snprintf(g_msg, sizeof g_msg, "%s", on == 2 ? "Can't die: hits take HP as normal, but you never die (a lethal hit leaves 1 HP, then refills). Shift + 9 toggles it. Saved."
-                                      : on ? "Infinite health ON: refill your HP during Training and Boss Matches. Saved."
+    snprintf(g_msg, sizeof g_msg, "%s", on ? "Infinite health ON: your HP stays full and you never die (not in online play). Shift + 9 toggles it. Saved."
                                            : "Infinite health OFF: normal damage. Training and arena Boss Matches retry in place after defeat. Saved.");
 }
 void ResetBossPos() {  // user #13787
@@ -5768,12 +6097,16 @@ int ItemsBase(int* out, int cap) {
         if (TrainingExport("Nioh3Training_SetPlayerCantDie")) add(kItCantDie);
         if (TrainingExport("Nioh3Training_BifSet")) add(kItBif);  // human 2026-12-15
         if (TrainingExport("Nioh3Training_KptSet")) add(kItKp);  // human 2026-12-15 Ki Pulse timing
+        if (TrainingExport("Nioh3Training_AoSet")) add(kItAo);  // human 2026-12-20 Attack names overlay
+        if (TrainingExport("Nioh3Training_AoSizeStep")) add(kItAoSize);  // human 2026-12-20 v7 Attack names size
         if (TrainingExport("Nioh3Training_SopStep")) add(kItSop);  // human 2026-12-17 Stone of Penance +value
         if (rcore::CarnageRowsShown(OwnsDlcBit(9))) {  // 2026-12-19: DLC2 content: rows only with DLC2 confirmed owned
             add(kItCwFloor);  // human 2026-12-18 Carnage floor / Commander start
             if (g_cwFloor > 20) add(kItCwLayout);
             add(kItCwGo);
+            add(kItDp);  // human 2026-12-20 Depths: all floor bosses
         }
+        add(kItMj);  // human 2026-12-20 Boss Match difficulty (Journey)
         if (PstAvailable() && PstGet(PS_BOSS_NUMBERS) >= 0) add(kItPstBossNumbers);  // human 2026-12-18: Boss HP / Ki numbers, always reachable (same row as Boss damage and Ki)
         add(kItCtlFeat);  // human 2026-12-13
         SubAddOpenRow(add, kSubPlayerStats);  // user #22389
@@ -6298,11 +6631,15 @@ static __forceinline bool UiChangeToggles(int item, int dir) {
     if (item == kItCc) { CcToggle(dir); return true; }  // human 2026-12-10
     if (item == kItBif) { BifToggle(dir); return true; }  // human 2026-12-15
     if (item == kItKp) { KptToggle(dir); return true; }  // human 2026-12-15
+    if (item == kItAo) { AoToggle(dir); return true; }  // human 2026-12-20
+    if (item == kItAoSize) { AoSizeStepMenu(dir); return true; }  // human 2026-12-20 v7
     if (item == kItSop) { SopChange(dir); return true; }  // human 2026-12-17
     if (item == kItCwFloor) { CwFloorStep(dir); return true; }  // human 2026-12-18
     if (item == kItCwLayout) { CwLayoutStep(dir); return true; }
     if (item == kItCwGo) { CwTargetStep(dir); return true; }
     if (BvChange(item, dir)) return true;  // user #14320
+    if (item == kItMj) { MjStep(dir); return true; }  // human 2026-12-20
+    if (item == kItDp) { DpPress(dir); return true; }  // human 2026-12-20
     if (SubOpenChange(item, dir)) return true;  // TASK #137249
     if (EwChange(item, dir)) return true;  // extra-weapons branch
     if (ScoresAct(item, dir)) return true;  // human 2026-11-26
@@ -6807,6 +7144,8 @@ bool UiAct() {
     if (item == kItCc) { CcToggle(0); return false; }  // human 2026-12-10
     if (item == kItBif) { BifToggle(0); return false; }  // human 2026-12-15
     if (item == kItKp) { KptToggle(0); return false; }  // human 2026-12-15
+    if (item == kItAo) { AoToggle(0); return false; }  // human 2026-12-20
+    if (item == kItAoSize) { AoSizeStepMenu(1); return false; }  // human 2026-12-20 v7: A = one step bigger
     if (item == kItSop) { SopChange(0); return false; }  // human 2026-12-17
     if (item == kItCwFloor) { CwFloorStep(0); return false; }  // human 2026-12-18 (A = +10)
     if (item == kItCwLayout) { CwLayoutStep(1); return false; }
@@ -6816,8 +7155,10 @@ bool UiAct() {
     if (EwChange(item, 0)) return false;  // extra-weapons branch: A = on / off, set the picked weapon
     if (const int ra = RushAct(item)) return ra == 2;  // Boss Rush: Start closes the menu
     if (const int sa = ScoresAct(item, 0)) return sa == 2;  // human 2026-11-26: open / view the card (closes the menu) / delete all (twice)
+    if (item == kItMj) { MjStep(1); return false; }  // human 2026-12-20
     if (PstChange(item, 0)) return false;  // user #22389
 #if BR_SOULCORE
+    if (item == kItDp) { DpPress(0); return false; }  // human 2026-12-20 (A = switch)
     if (SctChange(item, 0)) return false;  // human #58117: opens the page / A = one step up
 #endif  // BR_SOULCORE
     if (item == kItShowTw) { g_showTwitch = !g_showTwitch; Log("Rematch: move list Show twitches %s (#13786)", g_showTwitch ? "ON" : "OFF"); return false; }
@@ -6947,7 +7288,7 @@ const char* ItemGroup(int item) {
     if (p == uRematch) return item == kItLevelSync ? "Boss Match rules" : IsFightRule(item) ? "Death and loot (Training / Boss Matches)" : item == kItReturnHome ? "Leave" : item >= 0 && item < kItFight ? "Bosses you can fight again" : "More";
     if (p == uGate) return item == kItFightAgain || item == kItFightAgainNow ? "This fight" : item == kItPlayerOpen ? "Player" : IsFightRule(item) || item == kItFightOpts ? "Boss Match rules" : item == kItReturnHome || item == kItLeaveArena ? "Leave" : "Active bosses";
     if (p == uBossVitals) return IsSubOpenItem(item) ? "Boss settings (see each setting for mode)" : BvGroup(item);  // user #14320 / #22389, TASK #137249
-    if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItApInfo ? "Info" : item == kItDps || item == kItDpsTimer ? "DPS" : item == kItCc || item == kItBif || item == kItKp || item == kItSop || item == kItCwFloor || item == kItCwLayout || item == kItCwGo ? "Player Training Tools" : item == kItCtlFeat ? "Controller (restart the game after a change)" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;  // TASK #137249
+    if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItApInfo ? "Info" : item == kItDps || item == kItDpsTimer ? "DPS" : item == kItCc || item == kItBif || item == kItKp || item == kItAo || item == kItAoSize || item == kItSop || item == kItCwFloor || item == kItCwLayout || item == kItCwGo || item == kItDp || item == kItMj ? "Player Training Tools" : item == kItCtlFeat ? "Controller (restart the game after a change)" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;  // TASK #137249
     if (IsSubPage(p)) return item == kItScoresOpen ? "Your results" : SubPageGroup(p, item);  // TASK #137249
     if (p == uScores || p == uScoreBoss) return ScoresGroup(p, item);  // human 2026-11-26
     if (p == uTools) return IsBossOpenItem(item) ? "Active bosses (Training / Boss Matches)" : item == kItSumAnother ? "Add a boss" : item == kItStanceTimer || item == kItDespawnAll ? "All bosses" : item == kItReturnHome ? "Leave" : nullptr;
@@ -7256,6 +7597,14 @@ static bool UiFillRowNavTools(UiAdd& add, const int* it, int i, bool sel, const 
         const int v = KptGet();
         add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Ki Pulse timing: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
     }
+    else if (it[i] == kItAo) {  // human 2026-12-20
+        const int v = AoGet();
+        add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Attack names: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
+    }
+    else if (it[i] == kItAoSize) {  // human 2026-12-20 v7
+        const int v = AoSizeGet();
+        add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s    Attack names size: %d   Left / Right", mk, v);
+    }
     else if (it[i] == kItCwFloor) {  // human 2026-12-18
         const int r = CwReached();
         char val[96];
@@ -7264,13 +7613,19 @@ static bool UiFillRowNavTools(UiAdd& add, const int* it, int i, bool sel, const 
         add(sel ? cWhite : cGray, sel, "%s Carnage floor: %s%s   Left / Right, A = +10", mk, val, r >= 0 && g_cwFloor > r ? "  [above your reached floor]" : "");
     }
     else if (it[i] == kItCwLayout) {  // human 2026-12-18
-        if (g_cwLayout) add(sel ? cWhite : cGray, sel, "%s Depths layout: floor %d's (Floor Boss %s)   Left / Right", mk, g_cwLayout, CwWho(g_cwLayout, 6));
+        if (g_cwLayout) add(sel ? cWhite : cGray, sel, "%s Depths layout: floor %d's (Floor Boss %s)   Left / Right", mk, g_cwLayout, DpOn() == 1 ? "random: all floor bosses ON" : CwWho(g_cwLayout, 6));
         else add(sel ? cWhite : cGray, sel, "%s Depths layout: random (the game's pick)   Left / Right", mk);
     }
     else if (it[i] == kItCwGo) {  // human 2026-12-18
         const int lay = g_cwFloor <= 20 ? g_cwFloor : g_cwLayout;
-        const char* who = g_cwTarget && lay ? CwWho(lay, g_cwTarget) : "";
+        const char* who = g_cwTarget && lay ? (g_cwFloor > 20 && g_cwTarget == 6 && DpOn() == 1 ? "random boss (all floor bosses ON)" : CwWho(lay, g_cwTarget)) : "";
         add(sel ? cWhite : cGray, sel, "%s Carnage start: %s%s%s   Left / Right, A = go", mk, CwTargetName(g_cwTarget), who[0] ? " - " : "", who);
+    }
+    else if (it[i] == kItDp) {  // human 2026-12-20
+        const int on = DpOn(), st = g_dpState.load();
+        const char* extra = !on ? "" : st < 0 ? "   (not available in this game version)" : g_dpDlc.load() != 1 ? "   (needs both DLCs confirmed)"
+                          : g_dpSolo.load() != 1 ? "   (off in co-op)" : st == 2 ? "" : "   (starting...)";
+        add(sel ? cWhite : on && st < 0 ? cDim : cGray, sel, "%s Depths: all floor bosses: %s%s   Left / Right", mk, on ? "On (50 bosses)" : "Off (the game's 14)", extra);
     }
     else if (it[i] == kItSop) {  // human 2026-12-17
         int o[6] = {0, -1, 0, 0, -1, -1};
@@ -7281,6 +7636,11 @@ static bool UiFillRowNavTools(UiAdd& add, const int* it, int i, bool sel, const 
         else if (o[4] < 0) snprintf(val, sizeof val, "OFF (%s Stone +%d, game's own)", SopStoneName(o[1]), o[2]);
         else snprintf(val, sizeof val, "+%d %s Stone (max +%d)", o[4], SopStoneName(o[1]), o[5]);
         add(sel ? cWhite : !ok || !o[0] ? cDim : cGray, sel, "%s Stone of Penance: %s   A / Left / Right", mk, val);
+    }
+    else if (it[i] == kItMj) {  // human 2026-12-20
+        const int v = g_mjPick.load(), cur = g_mjCur.load();
+        if (v) add(sel ? cWhite : cGray, sel, "%s Boss Match difficulty: %s   Left / Right", mk, MjName(v));
+        else add(sel ? cWhite : cGray, sel, "%s Boss Match difficulty: current%s%s%s   Left / Right", mk, cur ? " (" : "", cur ? MjName(cur) : "", cur ? ")" : "");
     }
     else if (it[i] == kItResetPos) add(sel ? cWhite : cGray, sel, "%s Reset boss position   press A", mk);  // user #13787
     else if (it[i] == kItShowTw) {  // user #13786
@@ -7436,7 +7796,7 @@ static bool UiFillFooterTraining(char* footer, size_t nf, int item) {
     } else if (item == kItAggro) {  // user #13787
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: the boss keeps you as its target and walks up to you, then does the repeating move at you. Works in both stances (Stand still: it walks up when you are out of range (5 m), then drills). Saved.");
     } else if (item == kItCantDie) {  // user #14150
-        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Training and Boss Matches: ON refills your health. CAN'T DIE: hits take HP but you never die (Shift + 9). OFF allows damage; Training and arena Boss Matches retry in place after defeat. Saved.");
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: your HP stays full and you never die, anywhere offline (Shift + 9 toggles it). OFF: normal damage; Training and arena Boss Matches retry in place after defeat. Saved.");
     } else if (item == kItApInfo) {  // human 2026-12-07
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: a panel on the right of the screen shows Arts Proficiency live: the current chain's time, the longest and total AP time this boss run (a death or leaving resets them) and the hidden AP level (1-6). OFF by default. Saved.");
     } else if (item == kItDps) {  // human 2026-12-08
@@ -7452,11 +7812,20 @@ static bool UiFillFooterTraining(char* footer, size_t nf, int item) {
     } else if (item == kItCwFloor || item == kItCwLayout || item == kItCwGo) {  // human 2026-12-18
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : item == kItCwLayout ? "Depths floors (21-100) use the 5 Commanders and the Floor Boss of one floor 1-20. Random = the game's pick; or pick the floor whose bosses you want."
                  : "Starts Battlefield of Carnage at any floor (Depths 21-100 too), the game's own way: at the start of the floor, straight at Commander 1-5, or at the Floor Boss. Offline, outside fights. A win counts as normal.");
+    } else if (item == kItDp) {  // human 2026-12-20
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : g_dpState.load() < 0 && g_dpWhy[0] ? g_dpWhy
+                 : "Depths floors 21-100. ON: the Floor Boss is any of 50 bosses (all the game uses as Carnage Commanders, Deathblade too), each as likely. OFF: the game's 14. Arena, level, rewards: the game's. Saved. Local.");
+    } else if (item == kItMj) {  // human 2026-12-20
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Pick the Journey (difficulty) your Boss Matches run on: Fight now, Shrine before the boss or the mission itself, from the Boss tab - every boss, the DLC story bosses too. Only Journeys this save has unlocked; start it outside a mission. A trip to a mission you have not cleared on that Journey never counts as a clear. Not saved.");
     } else if (item == kItSop) {  // human 2026-12-17; effect line first (HP / Ki / damage of the picked +value, the game's own table)
         char eff[400];
         SopEffectLine(eff, sizeof eff);
         if (eff[0]) snprintf(footer, nf, "%s Changing it restarts Penitence; enemies change when they respawn.", eff);  // footer holds 240 chars
         else snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Keeps the Stone of Penance you have in use at the +value you pick here, one pick per Stone (Shogun's 0-5, Enlightened 0-7, Nioh's 0-9). Any +value up to that Stone's max, also above the highest you have offered it at. Changing it restarts Penitence, as at a shrine. Needs a Stone in use. OFF by default. Saved.");
+    } else if (item == kItAoSize) {  // human 2026-12-20 v7
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Text size of the Attack names list: 16 to 36 (at 1080p, scales with your resolution), default 26. Left / Right, changes live. Long names still stay on screen. Saved.");
+    } else if (item == kItAo) {  // human 2026-12-20
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: a list on the right of the screen of every attack you do, as it happens. Martial arts, Transformed Arts and skills by the game's own names; basic attacks by their move name. Newest on top, fades after 8 s. Reads the game only. Shows on OBS. OFF by default. Saved.");
     } else if (item == kItKp) {  // human 2026-12-15
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: a panel for the Ki Pulse. After an attack a line runs across the bar while the Ki Pulse window is open; pulse as it reaches the green part (the game's perfect window). Shows where your last 10 pulses landed, early by how many ms, and your perfect rate. Reads the game, any controller. Shows on OBS. OFF by default. Saved.");
     } else if (item == kItResetPos) {

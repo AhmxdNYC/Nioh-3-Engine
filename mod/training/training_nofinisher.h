@@ -229,8 +229,7 @@ static __attribute__((noinline)) uint64_t NfHpDamage(uint64_t hp, int dmg, uint8
         uint64_t me = PlayerChar(), pst = 0;
         if (me && Rd64(me + 0x3A0, &pst) && pst && pst + 0x38 == hp) {
             static volatile LONG ncut; static DWORD lastHitLog; const int d0 = dmg;
-            if (cdMode == PH_CANTDIE) { int64_t cur = 0; __try { cur = *(volatile int64_t*)(hp + 0x20); } __except (EXCEPTION_EXECUTE_HANDLER) { cur = 0; }
-                dmg = PhDamageMode(PH_CANTDIE, cur, dmg); }  // human 2026-12-05 Can't die: normal damage, never the last HP
+            if (cdMode == PH_CANTDIE) dmg = PhCantDieApply(hp, dmg, "hit apply 329890");  // human 2026-12-20: normal damage, never into the game's low-HP band (player_hp.h)
             else dmg = PhDamageCut(cdMode, 1, 1, dmg);
             const LONG hitNo = InterlockedIncrement(&ncut);
             const DWORD hitAt = GetTickCount();
@@ -263,6 +262,74 @@ static __attribute__((noinline)) uint64_t NfHpDamage(uint64_t hp, int dmg, uint8
     SmHpEvent(hp, rawDmg, hit);
     __try { DpsHpEvent(hp, rawDmg, hit); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // human 2026-12-08 DPS meter (only while on)
     return ((uint64_t (*)(uint64_t, int, uint8_t, uint8_t))GrFn(0x787268))(hp, dmg, keep, p4);
+}
+// human 2026-12-20 (3rd report: 'got hit, didn't die, downed for too long'). Root cause, from the log and the 3.0.2 code: the hit apply (92F828)
+// decides LETHAL before the HP damage call we hook at 329890 (3.0.2 931486): 930C1F..930C3D = victim = 4CFC80([hit+0x1C8]), st = [victim+0x3A0];
+// if [st+0x48] != 1 (not dead) and [st+0x58] (current HP) <= (int)xmm15 (the RAW hit damage) -> lethal (dil = 1, cleared only when [st+0x188] bit 2).
+// The lethal hit then gets the game's death reaction: base action 0x2760 -> its direction variants 0x2762..0x2767 (10082..10087, mapper 10E95A1;
+// the log showed 10083 / 10084 / 10085, ~2.67 s fall) and then 1475 (0x5C3, lying on the ground: 3.8 s until the death reload when you really die,
+// 5.4 s and then get-up 2016 when Can't die kept the HP). Every 10084 in the logs (8 of 8) followed a lethal raw hit: 6 real deaths (FIGHT end loss)
+// + the Can't die saves; an ordinary hit (save #1, 3265 on 4113 HP) gave the normal stagger 10018. Can't die capped the damage only at 931486,
+// after this check, so the HP stayed but the death fall still played. Fix: hook the call 4CFC80 at 930C20 (the victim getter right before the
+// check) and, for the player under Can't die, plan the hit there (PhCantDieHit: HP to max first, damage capped to leave 35 %) and lower xmm15 itself,
+// so the game's own lethal check, low-HP read and the HP damage all see a non-lethal hit: ordinary hit reaction, no death fall.
+static volatile LONG g_cd_pre_n;
+static __attribute__((noinline)) float NfCantDiePre(uint64_t vic, uint64_t hit, float dmgf) {
+    (void)hit;
+    if (!(dmgf > 0.0f) || !vic) return dmgf;
+    if (!PhMode()) return dmgf;  // human 2026-12-20: Infinite health ON (any mode) - a raw-lethal hit must not get the death fall either
+    __try {
+        uint64_t me = PlayerChar(), pst = 0, vst = 0;
+        if (!me || !Rd64(me + 0x3A0, &pst) || !pst || !Rd64(vic + 0x3A0, &vst) || vst != pst) return dmgf;
+        const uint64_t hp = pst + 0x38;
+        if (*(volatile int32_t*)(hp + 0x10) == 1) return dmgf;  // already dead: leave the game alone
+        const int64_t cur = *(volatile int64_t*)(hp + 0x20), mx = *(volatile int64_t*)(hp + 0x18);
+        const int d0 = dmgf >= 2147483520.0f ? 2147483520 : (int)dmgf;
+        uint64_t pre = 0;
+        const int d = PhCantDieHit(cur > 0 ? (uint64_t)cur : 0, mx > 0 ? (uint64_t)mx : 0, d0, &pre);
+        if (!pre && d == d0) return dmgf;  // ordinary hit: untouched
+        if (pre) *(volatile int64_t*)(hp + 0x20) = (int64_t)pre;
+        g_cd_hit_t = (uint32_t)GetTickCount(); g_cd_hit_saved = 1; g_cd_last_out = d;
+        const LONG n = InterlockedIncrement(&g_cd_pre_n);
+        if (n <= 40 || n % 50 == 0) Log("CANTDIE PRE #%ld (game lethal check 930C31): raw hit %d on HP %lld / %lld would %s -> HP set to %lld, hit lowered to %d BEFORE the game decides the reaction (no death fall 0x2760 / 10084, no low-HP reaction)",
+            n, d0, (long long)cur, (long long)mx, (int64_t)d0 >= cur ? "kill (death reaction)" : "end in the low-HP band", (long long)(pre ? (int64_t)pre : cur), d);
+        return (float)d;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { }
+    return dmgf;
+}
+// 3.0.2 930C0F..930C3F (searched backwards from the 329890 HP damage site, unique match required):
+//   mov rcx,[r13+1C8h] | test rcx,rcx | je +0A | test byte [rcx],0Fh | jne +05 | call 4CFC80 | mov rdx,[rax+3A0h] | cmp [rdx+48h],esi | je +0E |
+//   cvttss2si eax,xmm15 | movsxd rcx,eax | cmp [rdx+58h],rcx | ja
+static volatile LONG g_cd_pre_hooked;  // 0 = not tried, 1 = on, 2 = off (bytes differ)
+static void CdPreHookInstall(uint8_t* hpSite) {
+    if (g_cd_pre_hooked) return;
+    g_cd_pre_hooked = 2;
+    static const uint8_t pat[] = {0x49,0x8B,0x8D,0xC8,0x01,0x00,0x00, 0x48,0x85,0xC9, 0x74,0x0A, 0xF6,0x01,0x0F, 0x75,0x05, 0xE8,0,0,0,0,
+        0x48,0x8B,0x90,0xA0,0x03,0x00,0x00, 0x39,0x72,0x48, 0x74,0x0E, 0xF3,0x41,0x0F,0x2C,0xC7, 0x48,0x63,0xC8, 0x48,0x39,0x4A,0x58, 0x77};
+    uint8_t* hit = 0; int n = 0;
+    __try {
+        for (uint8_t* p = hpSite - 0x1800; p < hpSite; ++p) {
+            int ok = 1; for (size_t i = 0; i < sizeof pat; ++i) { if (i >= 18 && i < 22) continue; if (p[i] != pat[i]) { ok = 0; break; } }
+            if (ok) { hit = p; ++n; }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { n = 0; }
+    if (n != 1) { Log("CANTDIE PRE hook (lethal check before 329890): pattern found %d times, off (Can't die keeps the old damage-call save only)", n); return; }
+    uint8_t* site = hit + 17;  // the E8 call 4CFC80
+    const uintptr_t orig = (uintptr_t)(site + 5) + *(int32_t*)(site + 1);
+    uint8_t* s = NearPage(site); if (!s) { Log("CANTDIE PRE hook: no stub page, off"); return; }
+    uint8_t* p = s;
+    *p++ = 0x48; *p++ = 0x83; *p++ = 0xEC; *p++ = 0x38;                 // sub rsp,38h
+    p = E_mov_rax(p, orig); *p++ = 0xFF; *p++ = 0xD0;                    // call 4CFC80 (rcx = [hit+1C8h], as the game set it)
+    *p++ = 0x48; *p++ = 0x89; *p++ = 0x44; *p++ = 0x24; *p++ = 0x20;     // mov [rsp+20h],rax
+    *p++ = 0x48; *p++ = 0x89; *p++ = 0xC1;                               // mov rcx,rax   (victim)
+    *p++ = 0x4C; *p++ = 0x89; *p++ = 0xEA;                               // mov rdx,r13   (hit)
+    *p++ = 0x41; *p++ = 0x0F; *p++ = 0x28; *p++ = 0xD7;                  // movaps xmm2,xmm15 (raw damage)
+    p = E_mov_rax(p, (uint64_t)NfCantDiePre); *p++ = 0xFF; *p++ = 0xD0;  // call NfCantDiePre
+    *p++ = 0x44; *p++ = 0x0F; *p++ = 0x28; *p++ = 0xF8;                  // movaps xmm15,xmm0
+    *p++ = 0x48; *p++ = 0x8B; *p++ = 0x44; *p++ = 0x24; *p++ = 0x20;     // mov rax,[rsp+20h]
+    *p++ = 0x48; *p++ = 0x83; *p++ = 0xC4; *p++ = 0x38; *p++ = 0xC3;     // add rsp,38h | ret
+    FlushInstructionCache(GetCurrentProcess(), s, p - s);
+    if (NfPatchCall(site, orig, s, "Can't die lethal check")) { g_cd_pre_hooked = 1; Log("CANTDIE PRE hook on at %llX (victim getter before the game's lethal check): Can't die lowers a lethal hit before the reaction is chosen", (unsigned long long)((uintptr_t)site - B)); }
 }
 static __attribute__((noinline)) void NfHpRow(uint64_t w, uint64_t row, uint64_t snap, float ratio, float x5) {  // 1D220B5: boss HP row widget 235F92C(w, row, HP snapshot copy, ...)
     if (g_cfg_nofin && row && snap) __try { uint32_t id = *(uint32_t*)(row - 0x0C);
@@ -310,7 +377,7 @@ static int HpDmgHookInstall(const char* who) {
         !memcmp(site - 4, "\x44\x0F\x28\xD8", 4)) {
         uint8_t* p = s; *p++ = 0x4D; *p++ = 0x8B; *p++ = 0xCD;  // mov r9, r13 (the hit) = NfHpDamage's 4th argument
         p = E_mov_rax(p, (uint64_t)NfHpDamage); *p++ = 0xFF; *p++ = 0xE0; FlushInstructionCache(GetCurrentProcess(), s, 16);
-        if (NfPatchCall(site, B + Grva(0x787268), s, "HP damage 329890")) { g_hpdmg_hooked = 1;
+        if (NfPatchCall(site, B + Grva(0x787268), s, "HP damage 329890")) { g_hpdmg_hooked = 1; CdPreHookInstall(site);
             Log("hook HP damage 329890: on for %s (KiBreakHp0NonLethal %d: hits at the HP floor stay normal hits; damage I deal %d %%, boss deals %d %%)", who, g_nf_nonlethal, g_pst.v[PS_DMG_DEALT], g_pst.v[PS_DMG_TAKEN]); } }
     else { Log("hook HP damage 329890: bytes differ, off (%s; HP-floor hits stay lethal, damage multipliers off)", who); if (s) PSkip_Off("Training", "hook HP damage 329890", NULL); }  /* #163749 */
     return g_hpdmg_hooked == 1;

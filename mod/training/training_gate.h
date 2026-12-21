@@ -191,6 +191,7 @@ N3T_API int Nioh3Training_SummonSlot(int slot, uint32_t mission) {
     if (slot == -1) slot = SlotFree();
     if (slot < 0 || slot >= N3T_SLOTS || !mission || g_rq_op || g_sp.active) return 0;
     if (g_slot_native[slot] && SlotAlive(slot)) return 0;
+    if (g_nsp >= MAXSP) SpCompact();  // boss-spawn fix: free the entries of bosses already gone
     if (!SlotAlive(slot) && g_nsp >= MAXSP) { Log("MENU summon slot %c refused: %d spawned actors tracked (remove all summoned bosses first)", 'A' + slot, g_nsp); return 0; }
     g_rq_slot = slot; g_rq_mission = mission; g_rq_chr = 0; InterlockedExchange(&g_rq_op, 1); return 1;
 }
@@ -200,6 +201,7 @@ N3T_API int Nioh3Training_SummonSlotChr(int slot, uint32_t chr) {
     if (slot == -1) slot = SlotFree();
     if (slot < 0 || slot >= N3T_SLOTS || !chr || g_rq_op || g_sp.active) return 0;
     if (g_slot_native[slot] && SlotAlive(slot)) return 0;
+    if (g_nsp >= MAXSP) SpCompact();  // boss-spawn fix: free the entries of bosses already gone
     if (!SlotAlive(slot) && g_nsp >= MAXSP) { Log("MENU summon slot %c refused: %d spawned actors tracked (remove all summoned bosses first)", 'A' + slot, g_nsp); return 0; }
     g_rq_slot = slot; g_rq_mission = 0; g_rq_chr = chr; InterlockedExchange(&g_rq_op, 1); return 1;
 }
@@ -228,6 +230,15 @@ static int SessionBossAlive(void) {
     for (int i = 0; i < n; ++i) if (cur[i] == g_sp_actor[g_nsp - 1]) return 1;
     return 0;
 }
+// boss-spawn fix: every summon starts the game's boss mode (SummonFinish -> BossModeBegin: fog, no map travel), but Despawn all /
+// Remove only ended it inside a Training session (TrainStop). A summoned boss removed in an empty arena ('Train in this arena') or in the
+// open left boss mode on with no boss = stuck in the arena. End our boss mode once no summoned boss is left. Never during a native Boss
+// Match attempt (g_np.armed): its boss mode belongs to the game's fight.
+static void SumBossModeEndIfEmpty(const char* why) {
+    if (!g_bm.active || g_sp.active || g_np.armed || AnySlotAlive() || SessionBossAlive()) return;
+    BgmStop(why); BossModeEnd(why); g_bm.active = 0; FakeGaugeHide(why);
+    Log("BBM ended (%s): no summoned boss left, boss mode would otherwise stay on with no boss", why);
+}
 static void TrainStopIfNoBoss(const char* why) {
     if (g_tr.active && !g_sp.active && !AnySlotAlive() && !SessionBossAlive()) TrainStop(why);
 }
@@ -242,8 +253,8 @@ static void RqTick(void) {
         if (g_rq_chr) snprintf(tok, sizeof tok, "%u", g_rq_chr); else if (t) snprintf(tok, sizeof tok, "%s", t); else snprintf(tok, sizeof tok, "R%04X", g_rq_mission);
         g_sp_slot_next = s; int ok = SummonStart(tok, 400.0f + 150.0f * (float)(s % 5));  // #14309: letters spread 4 / 5.5 / 7 / 8.5 / 10 m if (!ok) g_sp_slot_next = -1;
         Log("MENU summon slot %c %s -> %d", 'A' + s, tok, ok);
-    } else if (op == 2) { DespawnAll("menu"); for (int k = 0; k < N3T_SLOTS; ++k) { if (g_slot_native[k]) continue; g_slot_native[k] = 0; g_slot_act[k] = 0; g_slot_chr[k] = 0; g_slot_ih[k] = 0; g_sph[k].phase = 0; } SumNoDeathRelease("despawn all"); TrainStopIfNoBoss("despawn all"); }
-    else if (op == 3) { const int had = SlotAlive(s); SlotDespawn(s, 1); Log("MENU despawn slot %c", 'A' + s); if (had) TrainStopIfNoBoss("last boss removed"); }
+    } else if (op == 2) { DespawnAll("menu"); for (int k = 0; k < N3T_SLOTS; ++k) { if (g_slot_native[k]) continue; g_slot_native[k] = 0; g_slot_act[k] = 0; g_slot_chr[k] = 0; g_slot_ih[k] = 0; g_sph[k].phase = 0; } SumNoDeathRelease("despawn all"); TrainStopIfNoBoss("despawn all"); SumBossModeEndIfEmpty("despawn all"); }
+    else if (op == 3) { const int had = SlotAlive(s); SlotDespawn(s, 1); Log("MENU despawn slot %c", 'A' + s); if (had) { TrainStopIfNoBoss("last boss removed"); SumBossModeEndIfEmpty("last boss removed"); } }
     else if (op == 4) {  // user #13223: Practice > Training here (no load, no teleport: boss summoned where the player stands, Idle stance, retry in place)
         if (GameState() && GameState()[2]) { Log("MENU training here: a load is running, refused"); return; }
         g_practice_next = 1; int ok = Nioh3Training_Summon(g_rq_mission); if (!ok) g_practice_next = 0;

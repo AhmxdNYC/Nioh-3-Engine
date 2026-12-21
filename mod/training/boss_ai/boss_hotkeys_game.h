@@ -29,9 +29,9 @@
 // window is in front and the mod menu is closed. They apply to every live Training boss (Boss A, B, ..); a toggle sets all of them to the
 // opposite of the first live boss. Key thread: edge detection only; the actions run on the game thread (BhkTick from PstTick).
 // A short line confirms each press at the top of the screen (click-through layered GDI window, like the boss numbers).
-enum { BHK_REPEAT = 0, BHK_STILL = 1, BHK_KIBREAK = 2, BHK_INFHP = 3, BHK_INFKI = 4, BHK_THIRD = 5, BHK_DARKNOW = 6, BHK_DARKKEEP = 7, BHK_CANTDIE = 8, BHK_KILL = 9, BHK_ONEHP = 10, BHK_NUMBERS = 11, BHK_N = 12 };
-static const char* const kBhkIni[BHK_N] = {"BossKeyRepeat", "BossKeyStill", "BossKeyKiBreak", "BossKeyInfHp", "BossKeyInfKi", "BossKeyThirdHp", "BossKeyDarkNow", "BossKeyDarkKeep", "PlayerKeyCantDie", "BossKeyKill", "BossKeyOneHp", "KeyBossNumbers"};
-static const int kBhkDef[BHK_N] = {'2', '1', '4', '5', '6', '3', '7', '8', '9', '0', 0xBD, 0xBB};  // 0xBB = VK_OEM_PLUS, the = key (human 2026-12-18)  // 0xBD = VK_OEM_MINUS (human 2026-12-17)  // human 2026-12-06: boss HP 1/3 on 3, the others after it
+enum { BHK_REPEAT = 0, BHK_STILL = 1, BHK_KIBREAK = 2, BHK_INFHP = 3, BHK_INFKI = 4, BHK_THIRD = 5, BHK_DARKNOW = 6, BHK_DARKKEEP = 7, BHK_CANTDIE = 8, BHK_KILL = 9, BHK_ONEHP = 10, BHK_NUMBERS = 11, BHK_AONAMES = 12, BHK_N = 13 };  // BHK_AONAMES: human 2026-12-20, Attack names overlay key
+static const char* const kBhkIni[BHK_N] = {"BossKeyRepeat", "BossKeyStill", "BossKeyKiBreak", "BossKeyInfHp", "BossKeyInfKi", "BossKeyThirdHp", "BossKeyDarkNow", "BossKeyDarkKeep", "PlayerKeyCantDie", "BossKeyKill", "BossKeyOneHp", "KeyBossNumbers", "KeyAttackNames"};
+static const int kBhkDef[BHK_N] = {'2', '1', '4', '5', '6', '3', '7', '8', '9', '0', 0xBD, 0xBB, 'O'};  // 'O' = Shift + O, Attack names (human 2026-12-20; [AttackOverlay] Hotkey overrides)  // 0xBB = VK_OEM_PLUS, the = key (human 2026-12-18)  // 0xBD = VK_OEM_MINUS (human 2026-12-17)  // human 2026-12-06: boss HP 1/3 on 3, the others after it
 static int g_bhk_on = 1, g_bhk_shift = 1, g_bhk_vk[BHK_N];
 static volatile LONG g_bhk_req;  // bit per BHK_* (key thread -> game thread)
 static char g_bhk_msg[160]; static volatile LONG g_bhk_msg_t, g_bhk_msg_ver; static SRWLOCK g_bhk_lock = SRWLOCK_INIT;
@@ -53,6 +53,9 @@ static void BhkLoadIni(const char* ini) {
     char line[384]; size_t o = 0; line[0] = 0;
     for (int k = 0; k < BHK_N; ++k) {
         int vk = (int)GetPrivateProfileIntA("Practice", kBhkIni[k], kBhkDef[k], ini); if (vk < 0 || vk > 0xFE) vk = kBhkDef[k];
+        if (k == BHK_AONAMES) {  // human 2026-12-20: the Attack names key lives in its own section, [AttackOverlay] Hotkey (VK code, 0 = off)
+            vk = (int)GetPrivateProfileIntA("AttackOverlay", "Hotkey", kBhkDef[k], ini); if (vk < 0 || vk > 0xFE) vk = kBhkDef[k];
+        }
         g_bhk_vk[k] = vk; char nm[16];
         o += (size_t)snprintf(line + o, o < sizeof line ? sizeof line - o : 0, " %s %s", kBhkIni[k], BhkKeyName(vk, nm, sizeof nm));
         if (o >= sizeof line) o = sizeof line - 1;
@@ -76,7 +79,7 @@ static DWORD WINAPI BhkKeyThread(LPVOID p) {
         const int ok = base && g_pst_live;
         const int okCd = base && (g_pst_live || g_cfg_cd_all);  // human 2026-12-18: Can't die key anywhere; BhkTick checks player / online
         for (int k = 0; k < BHK_N; ++k) {
-            const int d = (k == BHK_CANTDIE ? okCd : k == BHK_NUMBERS ? base : ok) && g_bhk_vk[k] && (GetAsyncKeyState(g_bhk_vk[k]) & 0x8000) != 0;
+            const int d = (k == BHK_CANTDIE ? okCd : (k == BHK_NUMBERS || k == BHK_AONAMES) ? base : ok) && g_bhk_vk[k] && (GetAsyncKeyState(g_bhk_vk[k]) & 0x8000) != 0;
             if (d && !was[k]) InterlockedOr(&g_bhk_req, 1 << k);
             was[k] = d;
         }
@@ -97,15 +100,15 @@ static void BhkTick(int live) {
     if (rq & (1 << BHK_CANTDIE)) {  // human 2026-12-05: the player's Can't die, no boss needed
         // human 2026-12-18: [Practice] CantDieEverywhere 1 = also outside a session (missions, field, Carnage); never in online play
         const int online = live ? 0 : CdOnlineRead();
-        if (!PhCantDieKeyOk(live, g_cfg_cd_all, PlayerChar() != 0, online))
-            BhkSay("Can't die: %s", !g_cfg_cd_all ? "only in a Training / Boss Match session (CantDieEverywhere 0)" : online ? "not in online / co-op play" : "no character to protect right now");
+        if (!Nioh3Training_GetPlayerCantDie() && !PhCantDieKeyOk(live, g_cfg_cd_all, PlayerChar() != 0, online))  // turning OFF is always allowed
+            BhkSay("Infinite health: %s", !g_cfg_cd_all ? "only in a Training / Boss Match session (CantDieEverywhere 0)" : online ? "not in online / co-op play" : "no character to protect right now");
         else {
-            static int before = 1;  // the mode to go back to (Infinite health ON is the shipped default)
+            // human 2026-12-20: plain two-state toggle, Infinite health OFF <-> ON (was: Can't die 2 <-> the previous mode, so OFF went back to 1 and never off)
             const char* where = live ? "" : " (everywhere)";
-            const int cur = Nioh3Training_GetPlayerCantDie();
-            if (cur == PH_CANTDIE) { Nioh3Training_SetPlayerCantDie(before == PH_CANTDIE ? 0 : before, 1);
-                BhkSay("Can't die OFF%s (%s)", where, before == 1 ? "back to infinite health" : "normal damage"); }
-            else { before = cur; InterlockedExchange(&g_cd_online, online); Nioh3Training_SetPlayerCantDie(PH_CANTDIE, 1); BhkSay("Can't die ON%s: hits take HP, you never die", where); }
+            const int want = Nioh3Training_GetPlayerCantDie() ? 0 : 1;
+            if (want) InterlockedExchange(&g_cd_online, online);
+            const int now = Nioh3Training_SetPlayerCantDie(want, 1);
+            BhkSay("Infinite health %s%s", now ? "ON" : "OFF", where);
         }
         if (rq == (1 << BHK_CANTDIE)) return;
     }
@@ -113,6 +116,11 @@ static void BhkTick(int live) {
         const int v = Nioh3Training_PracticeStatSet(PS_BOSS_NUMBERS, -1, 1);
         BhkSay("Boss HP / Ki numbers %s", v ? "ON" : "OFF");
         if (!(rq & ~((1 << BHK_NUMBERS) | (1 << BHK_CANTDIE)))) return;
+    }
+    if (rq & (1 << BHK_AONAMES)) {  // human 2026-12-20: Attack names overlay on / off anywhere, same switch and save as the Player Training Tools row
+        const int v = Nioh3Training_AoSet(!Nioh3Training_AoGet());
+        BhkSay("Attack names %s", v ? "ON" : "OFF");
+        if (!(rq & ~((1 << BHK_NUMBERS) | (1 << BHK_CANTDIE) | (1 << BHK_AONAMES)))) return;
     }
     if (!live) return;
     const int s0 = BhkFirstSlot(); char who[48];

@@ -87,6 +87,9 @@ EXTRA = ["Marubashi Chuya"]      # second boss of the Yagyu Principles duel (0xF
 WAKE_STEP = {0: 4, 1: 1, 4: 2, 7: 9, 8: 1, 9: 3, 10: 2, 17: 1, 18: 1}
 # warning (human #94922): a known live problem shown on the row's menu line and footer, keyed by replay mission id. Data, not code:
 # the menu shows any non-empty warning the same way. Remove the entry once the live fix is proven.
+# rows whose generated name hides the boss the player looks for. 0x4A21 "A Hell Deeper than the Abyss" = last DLC2
+# main mission; its final boss is Rodrigo fused with Cerberus (mission text), but the sorted name started with Beatrice.
+ROW_NAME = {0x4A21: "Rodrigo & Cerberus (DLC2 final boss)"}
 ROW_WARN = {0xB24D: "Known bug: Death Veil may not appear (bar only, wave never starts). Fix in progress."}
 SEEN = {(0x34, 76781): ("2026-10-08-pc-replay", "118")}   # (mission, placement) -> (session, defeat flag); session-2026-10-08-gamedata.md
 COLS = ["id", "name", "mission_name", "region", "route", "replay_mission_id", "hidden", "story_mission", "defeat_kind", "defeat_id",
@@ -1301,6 +1304,7 @@ def mrow(rt, mid, b, lst, ma, fi):
     o = blank()
     mt = mtitle(b, ma.get(mid, {}).get("boss_name", ""))
     nm = ascii_(" & ".join(names)) if names else mt
+    nm = ROW_NAME.get(mid, nm)
     o.update({"id": "%s%04X" % ("D" if rt == "D" else "R", mid), "name": nm if len(nm) <= 60 else nm[:57] + "...",
               "mission_name": mt, "region": region_of(b["era"]), "route": rt, "replay_mission_id": "0x%04X" % mid,
               "hidden": "1" if rt == "H" else "0", "story_mission": "0x%04X" % mid, "defeat_kind": "clear",
@@ -1619,6 +1623,7 @@ def build_dlc2_from_game(game_dir, tsv_path):
         fi = {mid: {"start": starts, "box": boxes, "trig": trigs, "gate": gates, "boss": bosses_by_pid}}
         nm = ascii_(" & ".join(names))
         mt = display_mission_name(title, nm, [])
+        nm = ROW_NAME.get(mid, nm)
         o = blank()
         o.update({"id": "%s%04X" % ("D" if rt == "D" else "R", mid),
                   "name": nm if len(nm) <= 60 else nm[:57] + "...",

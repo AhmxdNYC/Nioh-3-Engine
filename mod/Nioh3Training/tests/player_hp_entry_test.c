@@ -90,10 +90,17 @@ int main(void) {
     nodeath_on=0; Reset(state,2658); hazard_flag=1; entry(hp,9999,0,0); assert(*(uint64_t*)(state+0x58)==0); // NoDeath OFF = native
     assert(PhNoDeathDamage(0,0,50)==50 && PhNoDeathDamage(1,10,-5)==-5 && PhNoDeathDamage(0,10,9)==9 && PhNoDeathDamage(0,10,10)==9);
     hazard_flag=0;
+    // human 2026-12-20 Can't die (2): a hit that would kill or end in the game's low-HP band (<= 30 %) lands from full HP, capped at 35 % left,
+    // before the native death check; an ordinary hit lands as it is; never the dead flag
+    nodeath_on=0; g_cfg_cantdie=2; Reset(state,400); *(uint64_t*)(state+0x50)=2658;
+    entry(hp,5000,0,0); assert(last_damage==1727 && *(uint64_t*)(state+0x58)==931 && *(uint32_t*)(state+0x48)==0 && g_cd_hit_saved);
+    entry(hp,100,0,0); assert(last_damage==100 && *(uint64_t*)(state+0x58)==831 && !g_cd_hit_saved);   // 31 %: ordinary
+    entry(hp,50,0,0); assert(last_damage==50 && *(uint64_t*)(state+0x58)==2608 && g_cd_hit_saved);     // would end at 29 %: full first
+    g_cfg_cantdie=0;
     VirtualFree((void*)g_ph_damage_original,0,MEM_RELEASE); g_ph_damage_original=0;
     memset(site,0xCC,17); g_ph_entry_state=0;
     assert(!PhDamageEntryInstall() && g_ph_entry_state==-1 && site[0]==0xCC);
     VirtualFree(site,0,MEM_RELEASE);
-    puts("PASS: GH158 NoDeath world-kill cut + lethal floor; actual common-entry hook/trampoline; 4 bypass lethal events prevented before death flag; OFF, real boss kill, heals, flags/results, unreadable/replaced player, mismatch and no resurrection");
+    puts("PASS: Can't die keeps the player out of the low-HP band; GH158 NoDeath world-kill cut + lethal floor; actual common-entry hook/trampoline; 4 bypass lethal events prevented before death flag; OFF, real boss kill, heals, flags/results, unreadable/replaced player, mismatch and no resurrection");
     return 0;
 }

@@ -5395,10 +5395,12 @@ uint64_t HkHasSkill(uint64_t ctrl, uint32_t id, uint32_t p3) {
     g_acCalls.fetch_add(1);
     if (uint64_t a = 0; Rd(ctrl + 0xE0, a) && a && a == FkPlayer() && !g_fh4.owner) {
         float dy = 0;
-        if (PlayerInAir(&dy)) {  // human #61290/#61347: no soul core in the air - answer 'no' (the item gate patch is off in the air too)
+        if (PlayerInAir(&dy)) {  // human #61290/#61347: no attack-cancel yes in the air (the item gate patch is off in the air too)
+            // 2026-12-20: answer with the GAME's own value, never 'no'. Forcing 'no' broke the vanilla seal + crouch cancel of an
+            // aerial during its landing recovery (0x6272, game said 1): the in-air test keeps 'air' for AirBlockMs (600) after landing.
             static double lt = 0;
-            if (Now() - lt > 1.0) { lt = Now(); float bd = 0; PlayerInAir(nullptr, &bd); Log("AirBlock: soul-core use refused in the air (height range %.0f cm, bend %.0f cm/s, act 0x%X, game said %d) t=%.3f", dy, bd, PlayerActId(a), (int)(r & 0xFF), Now()); }
-            return r & ~0xFFull;
+            if (Now() - lt > 1.0) { lt = Now(); float bd = 0; PlayerInAir(nullptr, &bd); Log("AirBlock: in the air -> the game's own answer %d (height range %.0f cm, bend %.0f cm/s, act 0x%X) t=%.3f", (int)(r & 0xFF), dy, bd, PlayerActId(a), Now()); }
+            return r;
         }
     }
     if (uint64_t a = 0; Rd(ctrl + 0xE0, a) && a && a == FkPlayer() && !g_fh4.owner) {

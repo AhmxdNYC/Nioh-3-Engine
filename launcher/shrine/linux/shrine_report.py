@@ -25,7 +25,7 @@ from typing import Callable, Dict, List, Optional
 
 import shrine_lib as lib
 
-FORGE_VERSION = "2.0.27"           # = ForgeAppVersion in launcher/shrine/UpdateCheck.cs
+FORGE_VERSION = "2.0.28"           # = ForgeAppVersion in launcher/shrine/UpdateCheck.cs
 VIA = "modforge-linux"
 DEFAULT_BASE = "https://nioh3-mod-feedback.vercel.app"
 TEXT_CAP = 1000

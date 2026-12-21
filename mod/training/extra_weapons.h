@@ -18,6 +18,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 #define EW_MAXPOS 3          // ring positions per style: the 2 game slots + 1 extra
 #define EW_NONE 0xFFFFFFFFu  // no weapon / not resolved
@@ -222,5 +223,64 @@ static inline uint32_t EwPickStep(uint32_t cur, int dir, const uint32_t* own, in
         if (++cnt == k) return own[i];
     }
     return EW_NONE;
+}
+
+// ---- Flash Attack with weapon 3 (human 2026-12-19: "make the 3rd weapon also work with flash attacks") -------------------------
+// The game's Flash Attack (skill 44AC Samurai, 7087 Ninja; skill word of the move row) is the game's own swap pressed in the short move
+// that follows an attack while RB is held (the Ki pulse moves): it plays act 1105 instead of the plain swap move 1104 (log 2026-12-18:
+// 31 x 1105, each right after 25007 / 25008 / 25116 / 25132 / 25260 / 25261 that came after an attack; plain swaps came from other moves).
+// Cycle control needs nothing: the game's own swap brings weapon 3 out of the put-away slot, flash or not. Control Direct starts the swap
+// move itself, so it must pick the flash move exactly where the game would: the move you were in when RB + d-pad up was pressed is one
+// the game itself has been seen flashing from. The mod learns that from the game: each time the game itself plays a move whose row is a
+// Flash Attack, that move id and the move before it are kept ([ExtraWeapons] FlashSamurai / FlashNinja = "act:from,from,.."). Nothing
+// is forced as a flash until the game has shown one for that style (proof that you have the skill).
+#define EW_FLASH_MAX 16
+typedef struct { uint32_t act; int seen; int n; uint32_t from[EW_FLASH_MAX]; } EwFlash;
+static inline int EwFlashSkill(uint32_t skw) { const uint32_t w = skw & 0xFFFFu; return w == 0x44ACu || w == 0x7087u; }
+static inline int EwFlashHas(const EwFlash* f, uint32_t act) { for (int i = 0; i < f->n; ++i) if (f->from[i] == act) return 1; return 0; }
+// Samurai: the moves the game was seen flashing from (above); not "seen" until the game shows a flash again (or the ini says so).
+static inline void EwFlashSeed(EwFlash* f, int style) {
+    static const uint32_t kSam[] = {25007, 25008, 25116, 25132, 25260, 25261};
+    memset(f, 0, sizeof *f);
+    if (style != 0) return;
+    f->act = 1105;
+    for (unsigned i = 0; i < sizeof kSam / sizeof kSam[0]; ++i) f->from[f->n++] = kSam[i];
+}
+// The game itself started flash move `act`, `prev` = the move before it, prevSwap = prev is a plain swap move (no use as a flash start:
+// Direct could not tell it from a plain swap). Returns bits: 1 first proof / flash move changed, 2 a start move added, 4 prev refused.
+static inline int EwFlashLearn(EwFlash* f, uint32_t act, uint32_t prev, int prevSwap) {
+    int r = 0;
+    if (!act) return 0;
+    if (!f->seen || f->act != act) { f->seen = 1; f->act = act; r |= 1; }
+    if (!prev || prev == act || prevSwap) return r | (prev ? 4 : 0);
+    if (!EwFlashHas(f, prev)) {
+        if (f->n >= EW_FLASH_MAX) { memmove(f->from, f->from + 1, sizeof f->from[0] * (EW_FLASH_MAX - 1)); f->n = EW_FLASH_MAX - 1; }
+        f->from[f->n++] = prev; r |= 2;
+    }
+    return r;
+}
+// Direct press: the flash move to start (0 = the plain swap move), from the move you were in at the press.
+static inline uint32_t EwFlashPick(const EwFlash* f, uint32_t atPress) { return f->seen && f->act && atPress && EwFlashHas(f, atPress) ? f->act : 0; }
+static inline void EwFlashFormat(const EwFlash* f, char* b, size_t cap) {
+    size_t o = 0; b[0] = 0;
+    if (!f->seen || !f->act) return;
+    o += (size_t)snprintf(b, cap, "%u:", f->act);
+    for (int i = 0; i < f->n && o + 12 < cap; ++i) o += (size_t)snprintf(b + o, cap - o, i ? ",%u" : "%u", f->from[i]);
+}
+// "act:from,from" -> seen; empty / malformed keeps f as it is (the seed). 1 = parsed.
+static inline int EwFlashParse(const char* s, EwFlash* f) {
+    char* e = 0; unsigned long a;
+    if (!s || !*s) return 0;
+    a = strtoul(s, &e, 10);
+    if (!a || a > 0xFFFFFu || !e || *e != ':') return 0;
+    EwFlash t; memset(&t, 0, sizeof t); t.act = (uint32_t)a; t.seen = 1;
+    for (const char* p = e + 1; *p && t.n < EW_FLASH_MAX;) {
+        const unsigned long v = strtoul(p, &e, 10);
+        if (e == p) break;
+        if (v && v <= 0xFFFFFu && !EwFlashHas(&t, (uint32_t)v)) t.from[t.n++] = (uint32_t)v;
+        p = *e == ',' ? e + 1 : e;
+        if (*e != ',') break;
+    }
+    *f = t; return 1;
 }
 #endif

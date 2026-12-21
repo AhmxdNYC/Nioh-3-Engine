@@ -116,7 +116,8 @@ void FillStartFromTraining(Row&) {}
 uint32_t nativeMission=0;
 uint32_t NativeMissionFixture(){return nativeMission;}
 void NativeEntryResult(uint32_t,int accepted) { admission=accepted; }
-bool ClearedNow(uint16_t,const char** why,bool=false) { if(!canClear) *why="uncleared"; return canClear; }
+bool ClearedNow(uint16_t,const char** why,bool=false,uint8_t=0) { if(!canClear) *why="uncleared"; return canClear; }
+std::atomic<int> g_mjPick{0}, g_mjMax{0}; uint8_t g_mjArm = 0; const char* MjName(int) { return "?"; } int MissionEra(uint32_t) { return 0; } int OwnsDlcBit(int) { return 1; }  // human 2026-12-20 Journey picker (off in this fixture)
 void enqueue(uint32_t mission,uint32_t start) {
     if(outcome==6) return;
     if(outcome==3) ++start;

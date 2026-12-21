@@ -21,6 +21,28 @@ static int PhNoDeathDamage(int hazard,uint64_t cur,int dmg) {
     if (hazard) return 0;
     return (uint64_t)dmg>=cur ? (int)(cur-1) : dmg;
 }
+// human 2026-12-20 Can't die (player_hp.h PhCantDieHit): plan the hit on the player's HP object, write the 'full HP first' preset, log it.
+// Both hooks call this (329890 in the hit apply first, then the 787268 entry for every caller, where it is then a no-op). Returns the damage.
+static volatile LONG g_cd_saves;  // g_cd_hit_t / g_cd_hit_saved (player_hp.h) feed CdTraceTick (training_session.h)
+static int PhCantDieApply(uint64_t hp, int dmg, const char* where) {
+    int64_t cur = 0, mx = 0;
+    __try { cur = *(volatile int64_t*)(hp + 0x20); mx = *(volatile int64_t*)(hp + 0x18); } __except (EXCEPTION_EXECUTE_HANDLER) { return dmg > 0 ? 0 : dmg; }
+    uint64_t pre = 0; const int d0 = dmg;
+    dmg = PhCantDieHit(cur > 0 ? (uint64_t)cur : 0, mx > 0 ? (uint64_t)mx : 0, dmg, &pre);
+    if (pre) { __try { *(volatile int64_t*)(hp + 0x20) = (int64_t)pre; } __except (EXCEPTION_EXECUTE_HANDLER) { } }
+    if (d0 > 0) {  // the same hit passes here up to 3 times (930C20 pre-check, 329890, 787268 entry): a later 'ordinary' pass must not relabel a saved hit
+        const uint32_t now = (uint32_t)GetTickCount();
+        if (pre || dmg != d0) { g_cd_hit_t = now; g_cd_hit_saved = 1; g_cd_last_out = dmg; }
+        else if (!(g_cd_hit_saved && d0 == g_cd_last_out && now - (uint32_t)g_cd_hit_t <= 100)) { g_cd_hit_t = now; g_cd_hit_saved = 0; g_cd_last_out = -1; }  // same saved hit again (its capped damage): keep the label
+    }
+    if (pre || dmg != d0) {
+        const LONG n = InterlockedIncrement(&g_cd_saves);
+        if (n <= 40 || n % 50 == 0) Log("CANTDIE SAVE #%ld (%s): hit %d on HP %lld / %lld would %s -> HP set to %lld first, hit lands as %d, HP after %lld (%d %% of max; the game's low-HP band <= %d %% never reached: no dying / low-HP reaction)",
+            n, where, d0, (long long)cur, (long long)mx, (int64_t)d0 >= cur ? "kill" : "end in the low-HP band", (long long)(pre ? (int64_t)pre : cur), dmg,
+            (long long)((pre ? (int64_t)pre : cur) - dmg), mx > 0 ? (int)((((pre ? (int64_t)pre : cur) - dmg) * 100) / mx) : -1, PH_LOW_PCT);
+    }
+    return dmg;
+}
 static PhDamageFn g_ph_damage_original;
 static volatile LONG g_ph_entry_state, g_ph_entry_cuts;
 static const uint8_t kPhDamagePrologue[17]={
@@ -35,8 +57,7 @@ static __attribute__((noinline)) uint64_t PhDamageEntry(uint64_t hp,int dmg,uint
         if (player && PhCanBlock(player) && Rd64(player+0x3A0,&stats) && stats && stats+0x38==hp) {
             PhNoteHazard(player); // recover on the pump, never teleport inside native damage
             const int before=dmg;
-            if (cdMode==PH_CANTDIE) { int64_t cur=0; __try { cur=*(volatile int64_t*)(hp+0x20); } __except(EXCEPTION_EXECUTE_HANDLER) { cur=0; }
-                dmg=PhDamageMode(PH_CANTDIE,cur,dmg); }  // human 2026-12-05 Can't die: the hit lands, never the last HP
+            if (cdMode==PH_CANTDIE) dmg=PhCantDieApply(hp,dmg,"HP damage entry 787268");  // human 2026-12-20: never into the game's low-HP band
             else dmg=PhDamageCut(protected_player,1,1,dmg);
             if (dmg!=before) {
                 LONG n=InterlockedIncrement(&g_ph_entry_cuts);

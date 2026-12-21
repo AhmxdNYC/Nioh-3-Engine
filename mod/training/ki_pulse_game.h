@@ -19,6 +19,7 @@ static void KptLoadIni(const char* ini) {
     snprintf(g_kpt_ini, sizeof g_kpt_ini, "%s", ini);
     AcquireSRWLockExclusive(&g_kpt_lock); KptReset(&g_kpt); ReleaseSRWLockExclusive(&g_kpt_lock);
     InterlockedExchange(&g_kpt_on, GetPrivateProfileIntA("KiPulseTrainer", "On", 0, ini) ? 1 : 0);
+    AoGateSync();  // human 2026-12-20: the frame-meter gate is shared with the Attack names overlay
     g_cfg_kpt_x = (int)GetPrivateProfileIntA("KiPulseTrainer", "X", 560, ini); if (g_cfg_kpt_x < 0 || g_cfg_kpt_x > 950) g_cfg_kpt_x = 560;
     g_cfg_kpt_y = (int)GetPrivateProfileIntA("KiPulseTrainer", "Y", 420, ini); if (g_cfg_kpt_y < 0 || g_cfg_kpt_y > 950) g_cfg_kpt_y = 420;
     Log("KI PULSE TRAINER: [KiPulseTrainer] On %d (panel at %d / %d of 1000), perfect = window timer <= %.0f (+%.0f slop) of %.0f (read-only)",
@@ -53,6 +54,7 @@ N3T_API int Nioh3Training_KptGet(void) { return (int)g_kpt_on; }
 N3T_API int Nioh3Training_KptSet(int on) {
     const LONG was = InterlockedExchange(&g_kpt_on, on ? 1 : 0);
     if (on && !was) { AcquireSRWLockExclusive(&g_kpt_lock); KptReset(&g_kpt); ReleaseSRWLockExclusive(&g_kpt_lock); InterlockedIncrement(&g_kpt_ver); }
+    AoGateSync();  // human 2026-12-20
     if (g_kpt_ini[0]) WritePrivateProfileStringA("KiPulseTrainer", "On", on ? "1" : "0", g_kpt_ini);
     Log("KI PULSE TRAINER: %s (mod menu)", on ? "on" : "off");
     return (int)g_kpt_on;
