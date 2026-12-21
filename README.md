@@ -81,6 +81,13 @@ extract the zip, run `Install-Mod.cmd --game-dir "<Nioh 3 folder>"` (Windows) or
 Free wins you can do yourself: turn **FPS dynamic adjustment** OFF in the game's settings, run your desktop at the
 monitor's full refresh rate (the 120 fps option is hidden below 118 Hz), and turn on **Resizable BAR / SAM** if your GPU supports it.
 
+### Antivirus / Windows Defender False Positives
+
+Because `Nioh3EngineFix.asi` is an unsigned open-source DLL that patches `Nioh3.exe` in memory at runtime, Windows Defender's cloud machine learning (e.g. `Trojan:Win32/Bearfoos.A!ml` or `Wacatac!ml`) or third-party antivirus software may occasionally flag a brand-new release before its file hash builds reputation.
+
+- Every release ships with **`SHA256SUMS.txt`** on the GitHub Releases page so you can verify the exact SHA-256 hash of every `.asi` and `.exe` (`Get-FileHash Nioh3EngineFix.asi -Algorithm SHA256`), and 100% of the C++ / C# source code is public right in this repository.
+- If Defender quarantines `Nioh3EngineFix.asi`: open **Windows Security → Virus & threat protection → Protection history**, select the entry, and choose **Actions → Allow on device** (or exclude your `Nioh3` game folder).
+
 ## Performance: honest numbers
 
 Every number is backed by a capture: [docs/BENCHMARKS.md](docs/BENCHMARKS.md) (controlled A/B results and the
@@ -112,7 +119,9 @@ untested. Reports from other hardware are welcome; please attach `Nioh3EngineFix
 
 | folder | what it is |
 |---|---|
-| [`mod/`](mod/) | all mod source and offline tests: `Nioh3EngineFix`, `Nioh3BossRematch`, `Nioh3Training`, `Nioh3CamKiProbe` (diagnostic), plus shared menu/settings code |
+| [`mod/`](mod/) | all mod source and offline tests: Layout-2 `Nioh3Engine` loader + `Common/Core.dll`, `Nioh3EngineFix`, `Nioh3BossRematch`, `Nioh3Training`, `Nioh3CamKiProbe`, and modular sub-DLLs |
+| [`launcher/shrine/`](launcher/shrine/) | **Nioh 3 Mod Forge** — Windows + Linux/SteamOS mod manager (drag-and-drop ASI/DLL/Skins, unified Settings & Keybinds, DLC2 compat & conflict auto-fix) |
+| [`tools/modder/`](tools/modder/) | **For other modders:** standalone Address Matcher & AOB Generator (`nioh3_address_matcher.py`) — port code + global RVAs across patches, generate unique AOBs, audit broken patterns, and diff struct offsets (zero dependencies) |
 | [`release/`](release/) | installer, uninstall/restore scripts, packaging and release checks, player guide |
 | [`tools/saves/`](tools/saves/) | the save-file helpers the engine fix's Saves page uses (built into the package by `build.bat`) |
 | [`symbols/`](symbols/) | symbol database: about 16,000 named functions, globals and structs in `Nioh3.exe` v2.02 (RVAs only), with x64dbg / IDA / Ghidra scripts |
@@ -208,14 +217,15 @@ Setup, priorities and how to send a pull request: [CONTRIBUTING.md](CONTRIBUTING
 
 ## Building
 
-New developer? Read [docs/engineer/](docs/engineer/README.md) first.
+**Build, test and troubleshoot guide: [docs/BUILDING.md](docs/BUILDING.md)** (toolchain, the `tools\msvc\setup_x64.bat`
+shim, which module to rebuild for which change, incremental stamps, tests, the any-build pattern rule).
+New developer? Also read [docs/engineer/](docs/engineer/README.md).
 
-The engine fix and the rematch add-on build with MSVC (x64 C++ tools) and the Windows SDK: run `build.bat` in the
-mod's folder (it finds Visual Studio / Build Tools through vswhere). The Training add-on builds with zig's clang:
-`mod/Nioh3Training/build.sh` (`pip install --user ziglang`). Offline tests live in each mod's `tests/` folder; tests
-that check byte patterns need your own copy of the game executable, passed on the command line. Paths such as
-`C:\nioh3-engine\...` in test scripts are the maintainers' defaults; pass your own. `release/package_final.py` and
-`release/check_release.py` build and verify a release zip.
+In short: each module under `mod/` has its own `build.bat`. The loader, EngineFix, BossRematch, CamKiProbe and the four
+`Performance` DLLs build with MSVC (x64 C++ tools) and the Windows SDK. Training and the small `Mods` DLLs build with
+zig's clang (`py -m pip install --user ziglang`). Each `build.bat` also runs that module's offline tests. Tests that
+check byte patterns need decrypted dumps of your own game install; without them they skip. Mod Forge builds with
+`launcher/shrine/build.ps1` (add `-Verify` to run its selftest).
 
 ## License and credits
 

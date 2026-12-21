@@ -1,9 +1,10 @@
-"""run_flp_load_harness.py - FLP file-loader priority vs level load (src/thrsched.cpp, #103349/#103350). Not a game test.
+"""run_flp_load_harness.py - FLP file-loader priority vs level load (../perf/thrsched.cpp, #103349/#103350). Not a game test.
     py -I tests/run_flp_load_harness.py
-Builds tests/flp_load_harness.cpp + src/thrsched.cpp and runs it (two idle named loader threads, a fake G+58Ah load
+Builds tests/flp_load_harness.cpp + ../perf/thrsched.cpp and runs it (two idle named loader threads, a fake G+58Ah load
 byte, affinity 2 CPUs): loaders are lowered only in the field and restored within 600 ms when a load starts, never
 lowered while the flag is unreadable. Light load (no spinners), safe while the game runs. Must end ALL PASSED.
 """
+import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 import pathlib
 import subprocess
 import sys
@@ -14,12 +15,12 @@ OUT = ROOT / "build" / "flptest"
 OUT.mkdir(parents=True, exist_ok=True)
 setup = REPO / "tools" / "msvc" / "setup_x64.bat"
 if not setup.exists():  # git worktree: use the main checkout's portable MSVC
-    setup = pathlib.Path(r"C:\nioh3-engine\tools\msvc\setup_x64.bat")
+    setup = pathlib.Path(r"tools\msvc\setup_x64.bat")
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
-    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\flp_load_harness.cpp" "{s}\\thrsched.cpp" '
+    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\flp_load_harness.cpp" "{s}\\..\\..\\perf\\thrsched.cpp" "{s}\\..\\..\\perf\\thrsched_rtp.cpp" "{s}\\..\\..\\perf\\thrsched_flp.cpp" "{s}\\..\\..\\perf\\thrsched_fpw.cpp" '
     '/Fo"{o}\\\\" /Fe"{o}\\flp_load_harness.exe" /link kernel32.lib'
-).format(o=OUT, t=ROOT / "tests", s=ROOT / "src")
+).format(o=OUT, t=ROOT / "tests", s=EfSrc(ROOT))
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 if r.returncode:
     print(r.stdout[-4000:], r.stderr[-2000:])

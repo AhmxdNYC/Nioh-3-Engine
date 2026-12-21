@@ -1,10 +1,10 @@
 // rematch_harness.cpp - offline tests of the add-on (no game): rematch_core.h (catalogue, verified merge, E1 map redirect /
 // CRC restore, E lifecycle incl. retry and timeout) and hooks.cpp (entry thunk with 2 handlers, args + volatile registers +
 // xmm preserved, chaining onto another module's E9 hook, the pump call retarget with chaining). Built by run_rematch_harness.py.
-#include "../src/addon.h"
-#include "../src/rematch_core.h"
-#include "../src/native_entry_gates_gen.h"
-#include "../src/sites_gen.h"
+#include "../../boss_rematch/common/addon.h"
+#include "../../boss_rematch/rematch_core.h"
+#include "../../common/native_entry_gates_gen.h"
+#include "../../boss_rematch/common/sites_gen.h"
 
 #include <cstdarg>
 #include <cstdio>
@@ -58,7 +58,7 @@ bool GroupOk(const char* group, const char** why) {
     return true;
 }
 }  // namespace addon
-#include "../src/hooks.cpp"
+#include "../../boss_rematch/hooks.cpp"
 
 static bool WrPlain(void* d, const void* s, size_t n) {
     memcpy(d, s, n);
@@ -984,6 +984,13 @@ int main(int argc, char** argv) {
     // DLC lock: era byte 8 (Keian / Hell Rising) and System::HasDLC1 not owned. Not a boss list.
     CHECK(rcore::DlcLockMessage(8, 0) && !strcmp(rcore::DlcLockMessage(8, 0), "Buy DLC support Team Ninja!"), "era 8 without DLC1 is locked with the exact message");
     CHECK(rcore::DlcLockMessage(8, 1) == nullptr, "era 8 with DLC1 stays selectable");
+    // 2026-12-19: Carnage floor / Commander start is fail-closed on DLC ownership
+    CHECK(rcore::CarnageDlcRefusal(1, 1, 1) == nullptr && rcore::CarnageDlcRefusal(100, 1, 1) == nullptr, "Carnage: both DLCs owned starts any floor");
+    CHECK(rcore::CarnageDlcRefusal(4, 0, 1) == nullptr && rcore::CarnageDlcRefusal(4, -1, 1) == nullptr, "Carnage floors 1-4 need DLC2 only");
+    CHECK(rcore::CarnageDlcRefusal(1, 1, 0) != nullptr && rcore::CarnageDlcRefusal(20, 1, 0) != nullptr, "Carnage: no DLC2 refuses");
+    CHECK(rcore::CarnageDlcRefusal(1, 1, -1) != nullptr && strstr(rcore::CarnageDlcRefusal(1, 1, -1), "can't confirm DLC2"), "Carnage: unreadable DLC2 check (-1) refuses (fail-closed)");
+    CHECK(rcore::CarnageDlcRefusal(5, 0, 1) != nullptr && rcore::CarnageDlcRefusal(5, -1, 1) != nullptr, "Carnage floor 5+: no / unreadable DLC1 refuses");
+    CHECK(rcore::CarnageRowsShown(1) && !rcore::CarnageRowsShown(0) && !rcore::CarnageRowsShown(-1), "Carnage rows only with DLC2 confirmed");
     CHECK(rcore::DlcLockMessage(8, -1) == nullptr, "unreadable ownership does not invent a lock");
     CHECK(rcore::DlcLockMessage(2, 0) == nullptr, "Sengoku era 2 is not DLC");
     CHECK(rcore::DlcLockMessage(1, 0) == nullptr && rcore::DlcLockMessage(3, 0) == nullptr, "Rift and Heian are not DLC");

@@ -4,7 +4,7 @@
 static int g_pu_on = 1, g_pu_ms = 1100; static volatile DWORD g_pu_t0; static volatile LONG g_pu_thread;
 static HWND g_pu_wnd, g_pu_game;
 static BOOL CALLBACK PuFind(HWND h, LPARAM lp) { (void)lp; DWORD pid; GetWindowThreadProcessId(h, &pid);
-    if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || h == g_pu_wnd || h == g_fd_wnd || h == g_sm_wnd) return TRUE;
+    if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || h == g_pu_wnd || h == g_fd_wnd || (GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TRANSPARENT)) return TRUE;  /* 2.0.28: the meters are other mods: skip every click-through overlay */
     RECT r; GetClientRect(h, &r); if (r.right < 400 || r.bottom < 300) return TRUE; g_pu_game = h; return FALSE; }
 static LRESULT CALLBACK PuProc(HWND h, UINT m, WPARAM w, LPARAM l) { if (m == WM_NCHITTEST) return HTTRANSPARENT; return DefWindowProcW(h, m, w, l); }
 static float PuEnv(DWORD el, DWORD total) {   // quick rise (110 ms), brief hold, ease-out fade; two soft beats feel like a heartbeat

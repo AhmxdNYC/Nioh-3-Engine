@@ -11,13 +11,14 @@ wake-ups. Pass = every job completes in WG off / WG on (MaxPending 1 and 2) with
 counters return to 0. --negative builds a broken gate (skips whatever the pending count is) to show the oracle catches
 a stall.
 """
+import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 import pathlib
 import re
 import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SRC = (ROOT / "src" / "dllmain.cpp").read_text(encoding="utf-8").splitlines()
+SRC = (EfSrc(ROOT) / "dllmain.cpp").read_text(encoding="utf-8").splitlines()
 OUT = ROOT / "build" / "wgtest"
 OUT.mkdir(parents=True, exist_ok=True)
 

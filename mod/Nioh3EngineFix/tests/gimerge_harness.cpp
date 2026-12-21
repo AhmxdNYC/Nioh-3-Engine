@@ -12,7 +12,8 @@
 #include <string>
 #include <vector>
 
-#include "../src/gimerge.h"
+#include "../../perf/gimerge.h"
+#include "../../perf/gimerge_test.h"
 
 static int g_fail = 0;
 #define CHECK(c, ...)                         \
@@ -150,7 +151,7 @@ static void TestMerge() {
     uint8_t dig[16] = {0x4b, 0x4c, 0x3c, 0xbe, 0x67, 0x24, 0xe0, 0x68, 0x41, 0xb7, 0xed, 0x69, 0xd7, 0x47, 0x2a, 0x46};
     T.registerPso(P121, dig);
     T.mapRange(kVA, g_ring, sizeof g_ring);
-    gimerge::EnableHooks(g_mask, 96, g_orig, nullptr, &g_hold);
+    gimerge::EnableHooks(gpuopt::HookCtx{g_mask, 96, g_orig, nullptr, &g_hold});
 
     uint64_t o1, o2;
     // qualification: 3 frames unchanged

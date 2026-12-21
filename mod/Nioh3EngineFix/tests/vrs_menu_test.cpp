@@ -1,4 +1,5 @@
-#include "../src/vrs_menu.h"
+#include <climits>
+#include "../../perf/vrs_menu.h"
 #include <cassert>
 #include <map>
 #include <string>
@@ -165,5 +166,19 @@ int main() {
         assert(m[L"VrsCeiling"] == L"3" && m[L"VrsSkipSkinned"] == L"0" && m[L"VrsKeepCharacters"] == L"0" && m[L"VrsLayouts"] == L"7" && m[L"VrsRate"] == L"0");
     }
     assert(std::string(ModeName(0)) == "Off" && std::string(ModeName(3)) == "Selective" && std::string(RateName(2)) == "2x1" && std::string(LayoutsName(7)) == "All" && std::string(LayoutsName(0)) == "None");
+    {   // M5 F6: Clamped uses vrs_limits.h; same answers as the shipped hand-written ranges over every edge and far value
+        for (int x = -300; x <= 300; ++x) {
+            Values v; v.mode = x; v.layouts = x; v.rate = x; v.wide = x;
+            const Values c = Clamped(v);
+            assert(c.mode == ((x < 0 || x > 3) ? 0 : x) && c.layouts == ((x < 0 || x > 7) ? 7 : x) &&
+                   c.rate == ((x < 0 || x > 2) ? 0 : x) && c.wide == ((x < 0 || x > 255) ? 0 : x));
+            assert(vrscfg::WideBoot((unsigned)x) == ((unsigned)x & 0xFFu));
+        }
+        for (int x : {INT_MIN, INT_MAX}) {
+            Values v; v.mode = x; v.layouts = x; v.rate = x; v.wide = x;
+            const Values c = Clamped(v);
+            assert(c.mode == 0 && c.layouts == 7 && c.rate == 0 && c.wide == 0);
+        }
+    }
     puts("VRS menu: capability failures, Tier1/2, exact two-key ON preset (2x2 + glitter guard), ON->OFF and fresh OFF, value range, stepping, persist, row effect PASS");
 }

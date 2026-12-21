@@ -4,7 +4,7 @@
 #endif
 #include <assert.h>
 #include <stdio.h>
-#include "../src/retry_pose.h"
+#include "../../training/retry_pose.h"
 static void At(float x, float y, float z, int w, unsigned t, int ok, const float* pose) { float p[4] = {x, y, z, 7}; RpSampleTick(p, w, t, ok, pose); }
 int main(void) {
     float o[4];

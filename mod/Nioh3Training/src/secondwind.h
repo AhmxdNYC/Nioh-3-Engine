@@ -115,7 +115,7 @@ static void SwEffCheck(int k, DWORD now) {
 // d72 (user 17:24): second wind also refills Ki to 100 %: clear the Ki ceiling loss (st+0x120) and set current Ki to max with the native KiSetCur 2F88D0(st+0x98, v), read back.
 static __attribute__((noinline)) int SwKiFull(uint64_t chr) {
     __try { uint64_t st = 0; if (!Rd64(chr + 0x3A0, &st) || !st) return 0; const float mk = *(volatile float*)(st + 0xB0); if (!(mk > 0.0f)) return 0;
-        *(volatile float*)(st + 0x98 + 0x88) = 0.0f; ((void (*)(uint64_t, float))(B + Grva(0x2F88D0)))(st + 0x98, mk); const float back = *(volatile float*)(st + 0xAC);
+        *(volatile float*)(st + 0x98 + 0x88) = 0.0f; ((void (*)(uint64_t, float))GrFn(0x2F88D0))(st + 0x98, mk); const float back = *(volatile float*)(st + 0xAC);
         Log("SECONDWIND Ki refilled on %p: %.0f / %.0f%s", (void*)chr, back, mk, back > mk - 1.0f ? "" : " - DID NOT STICK"); return back > mk - 1.0f; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 // d73 (user 17:48: "we don't care about a move, just that a pool forms on second wind"): the yokai pool IS the Dark Realm (Tokoyami) sphere. The proven native
@@ -127,11 +127,11 @@ static __attribute__((noinline)) void SwPool(uint64_t c, int hum) {
     int r = -2; __try { r = AbActorRealm(c); } __except (EXCEPTION_EXECUTE_HANDLER) { r = -2; }
     if (r == 0) { Log("SECONDWIND pool: %p has no Dark Realm in its action data, no pool", (void*)c); return; }
     int was = -1, now_ = -1, ok = 1;
-    __try { was = ((uint8_t (*)(uint64_t))(B + Grva(0x9BB014)))(c) != 0; ((void (*)(uint64_t, uint8_t, uint8_t))(B + Grva(0x9BB02C)))(c, 1, 0); now_ = ((uint8_t (*)(uint64_t))(B + Grva(0x9BB014)))(c) != 0; } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
+    __try { was = ((uint8_t (*)(uint64_t))GrFn(0x9BB014))(c) != 0; ((void (*)(uint64_t, uint8_t, uint8_t))GrFn(0x9BB02C))(c, 1, 0); now_ = ((uint8_t (*)(uint64_t))GrFn(0x9BB014))(c) != 0; } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
     Log("SECONDWIND pool: SetCharacterTokoyami(%p, on) action-data realm %d, sphere before %d, after %d%s", (void*)c, r, was, now_, ok ? "" : " - FAULTED");
 }
 static __attribute__((noinline)) int SwHeal(uint64_t chr, uint64_t mx) {
-    int ok = 0; __try { uint64_t st = 0; if (!Rd64(chr + 0x3A0, &st) || !st) return 0; ((void (*)(uint64_t, uint64_t))(B + Grva(0x66C188)))(st + 0x38, mx); ok = 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    int ok = 0; __try { uint64_t st = 0; if (!Rd64(chr + 0x3A0, &st) || !st) return 0; ((void (*)(uint64_t, uint64_t))GrFn(0x66C188))(st + 0x38, mx); ok = 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
     SwKiFull(chr); return ok;
 }
 // d72 sound: Sound::PlaySE2D (script command 797, handler 4932BC) reads the SE id then calls 4933E8(id). Hooked (image RVA 4933E8, v3.00.01 only, prologue checked)
@@ -198,7 +198,7 @@ static void SeInstall(void) {
 static uint32_t SwRand(void) { g_sw_rng ^= g_sw_rng << 13; g_sw_rng ^= g_sw_rng >> 17; g_sw_rng ^= g_sw_rng << 5; return g_sw_rng; }
 // a player move that has a first hit frame in his file = an attack (same test as ReadPunish)
 static int SwPlayerAttack(uint64_t pl, DWORD now32, uint32_t* act) {
-    const uint64_t pc = RxCtrl(pl); if (!pc) return 0; const uint32_t a = ((uint32_t (*)(uint64_t))(B + Grva(0x358528)))(pc); *act = a;
+    const uint64_t pc = RxCtrl(pl); if (!pc) return 0; const uint32_t a = ((uint32_t (*)(uint64_t))GrFn(0x358528))(pc); *act = a;
     if (a == 0xFFFFFFFFu || a == 0xFFFF) return 0;
     const uint64_t prow = RxRow(pc); uint16_t pmo = 0; if (prow) RxRd16(prow + 0x20, &pmo);
     const int fidx = prow ? RxFileOf(pl, prow, now32) : -1; uint32_t file = fidx >= 0 ? kRxFileKey[fidx] : 0; int fh = file ? DaFirstHitM(file, a, pmo) : -1;

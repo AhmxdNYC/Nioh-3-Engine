@@ -2,7 +2,7 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-rematch = (ROOT / "src/rematch.cpp").read_text(encoding="utf-8")
+rematch = (ROOT / "../boss_rematch/rematch.cpp").read_text(encoding="utf-8")
 ini = (ROOT / "Nioh3BossRematch.ini").read_text(encoding="utf-8")
 
 
@@ -40,6 +40,8 @@ assert "< 4000" not in hold and "t - 4000" not in hold
 assert "SelfTestHoldMs = 4000" in ini
 assert "40000 stays 40 seconds" in ini
 prepare = function(rematch, "bool Prepare()")
+assert "PrepareSelfTest(stw, ini);" in prepare  # M12c #159939: the SelfTest ini block is PrepareSelfTest
+prepare += function(rematch, "static void PrepareSelfTest(")
 assert 'L"SelfTestStagedFinal", 0' in prepare
 assert "g_stagedFinal = 1" in prepare
 arm = function(rematch, "void StagedWaveArm(uint32_t mission)")

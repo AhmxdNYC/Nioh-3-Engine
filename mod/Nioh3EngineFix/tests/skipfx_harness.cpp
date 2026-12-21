@@ -9,9 +9,9 @@
 #include <cstring>
 #include <string>
 
-#include "../src/osd.h"
-#include "../src/psoswap.h"
-#include "../src/skipfx.h"
+#include "../../overlay/osd.h"
+#include "../../perf/psoswap.h"
+#include "../../perf/skipfx.h"
 
 // ---- fake psoswap ---------------------------------------------------------------------------------------------------------
 namespace psoswap {
@@ -102,7 +102,7 @@ int main() {
     skipfx::Start(si);
     Check(skipfx::WantsHooks(), "SkipFx = 1 wants the hooks");
     g_orig[48] = (void*)&FakeClear;
-    skipfx::EnableHooks(g_mask, 96, g_orig, nullptr);
+    skipfx::EnableHooks(gpuopt::HookCtx{g_mask, 96, g_orig, nullptr, nullptr});
     Check(g_mask[25] && g_mask[12] && g_mask[14] && g_mask[57] && g_mask[59] && g_mask[79] && !g_mask[26], "hook mask: PSO/draws/markers, not barriers");
 
     // 1. ini list: cs b76874bb
@@ -185,31 +185,28 @@ int main() {
     char st[256];
     printf("status: %s\n", skipfx::StatusLine(st, sizeof st));
 
-    // 7. #66661 XHALF via the Risky preset (no [Debug] SkipFx): built-in compute list, lean hook mask, Period 2
+    // 7. #66661 XHALF half-rate. Since #80829 (e149a9a5, flicker) it runs only with XHALF_Force = 1: no preset turns it on and an
+    //    XHALF left by an older Extreme / Risky save is ignored. With the force: built-in compute list, lean hook mask, Period 4.
     const std::wstring ini2 = dir + L"\\half.ini";
     DeleteFileW(ini2.c_str());
     Check(!skipfx::IniWants(ini2.c_str()), "empty ini: no SkipFx / half-rate");
-    WritePrivateProfileStringW(L"ExtraPerf", L"Preset", L"2", ini2.c_str());
-    Check(!skipfx::IniWants(ini2.c_str()), "Preset 2: no half-rate");
     WritePrivateProfileStringW(L"ExtraPerf", L"Preset", L"3", ini2.c_str());
-    // #80829: XHALF flickered the GI / reflection light on every device; no preset turns it on, and an XHALF left by an
-    // older Extreme / Risky menu save is ignored. It runs only with XHALF_Force = 1 (benchmark opt-in).
-    Check(!skipfx::IniWants(ini2.c_str()), "#80829 Preset 3 without XHALF: no half-rate");
+    Check(!skipfx::IniWants(ini2.c_str()), "#80829 Preset 3: no half-rate");
     WritePrivateProfileStringW(L"ExtraPerf", L"XHALF", L"1", ini2.c_str());
     Check(!skipfx::IniWants(ini2.c_str()), "#80829 Preset 3 + XHALF = 1 left by an old save, no XHALF_Force: off");
+    WritePrivateProfileStringW(L"ExtraPerf", L"Preset", L"4", ini2.c_str());
+    WritePrivateProfileStringW(L"ExtraPerf", L"XHALF", L"2", ini2.c_str());
+    Check(!skipfx::IniWants(ini2.c_str()), "#80829 Preset 4 + stale XHALF = 2 without XHALF_Force: off");
     WritePrivateProfileStringW(L"ExtraPerf", L"XHALF_Force", L"1", ini2.c_str());
-    Check(skipfx::IniWants(ini2.c_str()), "#80829 XHALF = 1 + XHALF_Force = 1: half-rate wanted");
+    Check(skipfx::IniWants(ini2.c_str()), "XHALF_Force = 1 + XHALF = 2: half-rate wanted");
     WritePrivateProfileStringW(L"ExtraPerf", L"XHALF", L"0", ini2.c_str());
     Check(!skipfx::IniWants(ini2.c_str()), "XHALF_Force = 1 + XHALF = 0: off (explicit 0 wins)");
     WritePrivateProfileStringW(L"ExtraPerf", L"XHALF", L"2", ini2.c_str());
-    WritePrivateProfileStringW(L"ExtraPerf", L"Preset", L"4", ini2.c_str());
-    Check(skipfx::IniWants(ini2.c_str()), "#67206 Preset 4 (Extreme) + forced XHALF 2: half-rate wanted");
     WritePrivateProfileStringW(L"ExtraPerf", L"XHALF_Mask", L"0", ini2.c_str());
     Check(!skipfx::IniWants(ini2.c_str()), "#67206 XHALF_Mask = 0: nothing to skip, off");
     WritePrivateProfileStringW(L"ExtraPerf", L"XHALF_Mask", L"12", ini2.c_str());
     Check(!skipfx::IniWants(ini2.c_str()), "#67915 cloud + fog only mask cannot enable half-rate");
     WritePrivateProfileStringW(L"ExtraPerf", L"XHALF_Mask", nullptr, ini2.c_str());
-    WritePrivateProfileStringW(L"ExtraPerf", L"Preset", L"3", ini2.c_str());
     Check(skipfx::HalfList(15) == "cs=4b4c3cbe,cs=6ae59bd0,cs=b76874bb,cs=641524ee" && skipfx::HalfList(8) == "cs=641524ee" &&
               skipfx::HalfList(5) == "cs=4b4c3cbe,cs=b76874bb" && skipfx::HalfList(0).empty(),
           "#67206 XHALF_Mask -> per-pass PSO list");
@@ -227,6 +224,9 @@ int main() {
         WritePrivateProfileStringW(L"ExtraPerf", L"XHALF_Period", nullptr, ini2.c_str());
         WritePrivateProfileStringW(L"ExtraPerf", L"XHALF_Run", nullptr, ini2.c_str());
     }
+    WritePrivateProfileStringW(L"ExtraPerf", L"XHALF_Force", L"0", ini2.c_str());
+    Check(!skipfx::IniWants(ini2.c_str()), "#80829 XHALF_Force = 0 with XHALF = 2: off");
+    WritePrivateProfileStringW(L"ExtraPerf", L"XHALF_Force", L"1", ini2.c_str());
     WritePrivateProfileStringW(L"ExtraPerf", L"Enabled", L"0", ini2.c_str());
     Check(!skipfx::IniWants(ini2.c_str()), "Preset 3 but [ExtraPerf] Enabled = 0: off");
     WritePrivateProfileStringW(L"ExtraPerf", L"Enabled", nullptr, ini2.c_str());
@@ -234,7 +234,7 @@ int main() {
     skipfx::Start(si);
     Check(skipfx::WantsHooks(), "XHALF: wants the hooks");
     uint8_t m2[96] = {};
-    skipfx::EnableHooks(m2, 96, g_orig, nullptr);
+    skipfx::EnableHooks(gpuopt::HookCtx{m2, 96, g_orig, nullptr, nullptr});
     Check(m2[10] && m2[11] && m2[25] && m2[14] && m2[59] && !m2[12] && !m2[13] && !m2[57] && !m2[58] && !m2[46] && !m2[79],
           "XHALF lean mask: PSO binds + Dispatch / ExecuteIndirect only (draws, markers, RT binds untouched)");
     void* const L2 = (void*)0x7100;

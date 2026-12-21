@@ -9,9 +9,9 @@
 #include <cstdlib>
 #include <string>
 #include <vector>
-#include "../src/padviz.h"
-#include "../src/padviz_atlas_data.h"
-#include "../src/padviz_png.h"
+#include "../../overlay/padviz.h"
+#include "../../overlay/padviz_atlas_data.h"
+#include "../../overlay/padviz_png.h"
 
 namespace osd {
 struct Rect { float x, y, w, h; uint32_t c; };

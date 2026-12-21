@@ -6,7 +6,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
 fail = []
 dm = (ROOT / "src/dllmain.cpp").read_text(encoding="utf-8-sig")
-ts = (ROOT / "src/thrsched.cpp").read_text(encoding="utf-8-sig")
+ts = "".join((ROOT / ("src/%s.cpp" % u)).read_text(encoding="utf-8-sig") for u in ("thrsched", "thrsched_rtp", "thrsched_flp", "thrsched_fpw"))
 md = (ROOT / "src/menu_shipped_defaults.h").read_text(encoding="utf-8-sig")
 ini = (ROOT / "Nioh3EngineFix.ini").read_text(encoding="utf-8-sig")
 m = re.search(r'\n(    if \(I\(L"Patches", L"WalkFixDefaultV", 0\) < 1\) \{.*?\n    \})\n', dm, re.S)
@@ -19,7 +19,7 @@ for k in ("KidstsCap", "FileLoadPrio"):
     if '{"Patches", "%s", "1"}' % k not in md: fail.append("menu_shipped_defaults %s must be 1" % k)
     if not re.search(r'(?m)^%s = 1\s*$' % k, ini): fail.append("shipped ini %s must be 1" % k)
 if fail: sys.exit("FAIL: " + "; ".join(fail))
-setup = next((p for p in (REPO / "tools/msvc/setup_x64.bat", pathlib.Path(r"C:/nioh3-engine/tools/msvc/setup_x64.bat")) if p.exists()), None)
+setup = next((p for p in (REPO / "tools/msvc/setup_x64.bat", pathlib.Path(r"tools/msvc/setup_x64.bat")) if p.exists()), None)
 OUT = ROOT / "build" / "walkfixdef"; OUT.mkdir(parents=True, exist_ok=True)
 src = OUT / "walkfix_default_test.cpp"
 src.write_text(r'''#include <windows.h>

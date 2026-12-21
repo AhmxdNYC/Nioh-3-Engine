@@ -2,7 +2,7 @@ r"""run_prefetch_harness.py - PF trace prefetch (prefetch.cpp) through readprobe
 
     py -I tests/run_prefetch_harness.py      -> "PREFETCH HARNESS: ALL OK"
 
-Builds tests/prefetch_harness.cpp (it #includes src/readprobe.cpp + src/prefetch.cpp; MSVC: cl on PATH or ..\..\tools\msvc\setup_x64.bat,
+Builds tests/prefetch_harness.cpp (it #includes ../loading/readprobe.cpp + ../loading/prefetch.cpp; MSVC: cl on PATH or ..\..\tools\msvc\setup_x64.bat,
 same flags as build.bat) into build/pftest and runs it. Site bytes against the real exe: py -I re\scripts_load\ls_sites.py.
 """
 import pathlib

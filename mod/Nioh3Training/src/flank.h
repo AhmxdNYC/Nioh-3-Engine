@@ -106,7 +106,7 @@ static __attribute__((noinline)) void FkTurnTo(uint64_t a, float tx, float tz) {
     const float dx = tx - b[0], dz = tz - b[2]; if (dx * dx + dz * dz < 1.0f) return;
     const float yaw = atan2f(dx, dz) * 57.2957795f;
     __attribute__((aligned(16))) float m[16];
-    __try { ((void* (*)(float*, float))(B + Grva(0x5ECE50)))(m, yaw * 0.0174532925f); memcpy((void*)(a + 0x120), m, sizeof m); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_fk_n_fault); }
+    __try { ((void* (*)(float*, float))GrFn(0x5ECE50))(m, yaw * 0.0174532925f); memcpy((void*)(a + 0x120), m, sizeof m); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_fk_n_fault); }
 }
 // d152 (2026-12-19 test pass): MoveId is a FILE-LOCAL row id. 0x4E54 is the side-step (motion 1080) only in the katana file it was found in
 // (TF2a); FLANK forced it on every enemy, so other files played whatever their row 4E54 is - on the sword ninja the held bow-aim loop (motion 5215:
@@ -131,7 +131,7 @@ static __attribute__((noinline)) int FkForce(uint64_t c, uint32_t id) {
     return ok;
 }
 // ---- fk goto: PROBE of the game's own "go to this position" message (SetAlgoTargetPosition body, FINDINGS 2026-12-05 17:50). Placed enemies only (needs the placement wrapper = entry).
-static int FkProto(uint64_t rva, const char* hex) { const uint8_t* f = (const uint8_t*)(B + Grva((uint32_t)rva)); for (int i = 0; hex[i] && hex[i + 1]; i += 2) { char t[3] = {hex[i], hex[i + 1], 0}; if (f[i / 2] != (uint8_t)strtoul(t, 0, 16)) return 0; } return 1; }
+static __attribute__((unused)) int FkProto(uint64_t rva, const char* hex) { const uint8_t* f = (const uint8_t*)(B + Grva((uint32_t)rva)); for (int i = 0; hex[i] && hex[i + 1]; i += 2) { char t[3] = {hex[i], hex[i + 1], 0}; if (f[i / 2] != (uint8_t)strtoul(t, 0, 16)) return 0; } return 1; }
 static uint64_t FkEntryOf(uint64_t actor) {   // placement registry [[0x45B9E40]+0x48]: 16-byte entries (id, wrapper); wrapper[0] = actor
     uint64_t w = 0;
     __try {
@@ -143,20 +143,11 @@ static uint64_t FkEntryOf(uint64_t actor) {   // placement registry [[0x45B9E40]
     return w;
 }
 static __attribute__((noinline)) int FkSendGoto(uint64_t entry, float x, float y, float z) {
-    if (!FkProto(0x2385E64, "40534883ec404c894c2420") || !FkProto(0x66BBF4, "48895c240848896c2410") || !FkProto(0x23BB06C, "4883ec28488b4908")) { Log("CMD fk goto: a native prologue differs - refusing (fail closed)"); return 0; }
-    __attribute__((aligned(16))) uint8_t out[64]; memset(out, 0, sizeof out); void* m[2] = {0, 0}; int ok = 1;
-    __try {
-        void** r = ((void** (*)(void*, float*, float*, float*))(B + Grva(0x2385E64)))(out, &x, &y, &z);
-        m[0] = r[0]; m[1] = r[1]; r[0] = 0; r[1] = 0;
-        ((void (*)(uint64_t, void**))(B + Grva(0x66BBF4)))(entry, m);
-        const uint64_t cb = (uint64_t)m[1];
-        if (cb && InterlockedExchangeAdd((volatile LONG*)(cb + 8), -1) == 1) {
-            ((void (*)(uint64_t))(*(void***)cb)[0])(cb);
-            if (InterlockedExchangeAdd((volatile LONG*)(cb + 0xC), -1) == 1) ((void (*)(uint64_t))(*(void***)cb)[1])(cb);
-        }
-        ((void (*)(void*))(B + Grva(0x23BB06C)))(out);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; InterlockedIncrement(&g_fk_n_fault); }
-    return ok;
+    // 2.0.28 merge: the SetAlgoTargetPosition natives this research probe called (2385E64 / 66BBF4 / 23BB06C) were never found on the DLC2
+    // builds (no port-table entry, no unique pattern), so it refused there anyway; now it says so without touching game code.
+    (void)entry; (void)x; (void)y; (void)z;
+    Log("CMD fk goto: not available on this game build (SetAlgoTargetPosition natives not located)");
+    return 0;
 }
 static struct { uint64_t chr; float x, z; ULONGLONG t0; int step; } g_fk_gp;
 static void FkProbeTick(void) {   // after fk goto: log how far the enemy still is from the point at 0.5 / 1.5 / 3 / 5 s

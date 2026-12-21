@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-#include "../src/tilestats.h"
+#include "../../perf/tilestats.h"
 
 static int g_fail = 0;
 static void Log(const char* fmt, ...) {

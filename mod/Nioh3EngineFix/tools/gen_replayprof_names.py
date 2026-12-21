@@ -1,4 +1,4 @@
-"""gen_replayprof_names.py - writes src/replayprof_names.h (RPF replay profiler name tables). stdlib only.
+"""gen_replayprof_names.py - writes ../perf/replayprof_names.h (RPF replay profiler name tables). stdlib only.
 
     py -I tools/gen_replayprof_names.py [backend.md] [d3d12.h]
 
@@ -11,9 +11,9 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-BK = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"C:\nioh3-engine\notes\renderer\backend.md")
+BK = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"notes\renderer\backend.md")
 H = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else pathlib.Path(
-    r"C:\nioh3-engine\tools\msvc\Windows Kits\10\Include\10.0.22621.0\um\d3d12.h")
+    r"tools\msvc\Windows Kits\10\Include\10.0.22621.0\um\d3d12.h")
 
 tok = {}
 for line in BK.read_text(encoding="utf-8").splitlines():
@@ -49,5 +49,5 @@ for var, iface in sets:
         out.append("    " + " ".join('"%s",' % x for x in ms[i:i + 4]))
     out.append("};")
 out += ["", "}  // namespace replayprof", ""]
-(ROOT / "src" / "replayprof_names.h").write_text("\n".join(out), encoding="utf-8", newline="\n")
-print("wrote src/replayprof_names.h: 185 tokens, " + ", ".join("%s %d" % (i, len(meths(i))) for _, i in sets))
+(ROOT / ".." / "perf" / "replayprof_names.h").write_text("\n".join(out), encoding="utf-8", newline="\n")
+print("wrote ../perf/replayprof_names.h: 185 tokens, " + ", ".join("%s %d" % (i, len(meths(i))) for _, i in sets))

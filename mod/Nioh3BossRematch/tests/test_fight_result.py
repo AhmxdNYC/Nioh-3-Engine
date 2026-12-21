@@ -1,4 +1,4 @@
-"""Actual native-clear observer + save-veto + production fight ring, no game."""
+"""Actual native-clear observer + save-veto (the confirm goes out as a ctx fight event), no game."""
 from pathlib import Path
 import subprocess, tempfile, os
 ROOT=Path(__file__).resolve().parents[3]
@@ -7,25 +7,24 @@ def function(path, sig):
  while depth:
   depth+=(s[e]=='{')-(s[e]=='}'); e+=1
  return s[a:e]
-hk=function('mod/Nioh3BossRematch/src/bosslog.cpp','void HkEnd(')
+hk=function('mod/boss_rematch/bosslog.cpp','void HkEnd(')
 assert hk.index('g_clearWin.store(1)')<hk.index('MaybeEnd()'),'script boss-mode end must record a win before the fight is closed'
+# d98feb37f (G-br, audit #12): Boss Rematch no longer writes Training's fight log; a confirmed native clear is published as a Core ctx
+# event (bosslog::FightEvent(N3MF_CONFIRM, mission, 0)) and the recorder owns the row. Here: the actual ConfirmNativeWin + VetoClear,
+# with FightEvent recorded instead of sent.
 code=r'''#include <windows.h>
 #include <atomic>
 #include <cassert>
 #include <cstdio>
-#include <cstring>
-#include "fightlog.h"
-FlLog logbook; double clockNow=1; uint32_t running=123; int nativeWrites=0;
+#include <cstdint>
+#include "shared/match_fight_ctx_calc.h"
+double clockNow=1; uint32_t running=123; int confirms=0; uint32_t confirmedMission=0; bool pending=false;
 namespace bosslog {
-bool RosterPending() { return false; }
+bool RosterPending() { return pending; }
 std::atomic<uint64_t> g_logToken{0}; std::atomic<uint32_t> g_logMission{0};
 std::atomic<bool> g_active{true}; std::atomic<double> g_endAt{0}; std::atomic<int> g_clearWin{0};
+void FightEvent(int phase, uint32_t mission, uint32_t) { assert(phase==N3MF_CONFIRM); ++confirms; confirmedMission=mission; }
 }
-void Confirm(uint64_t token) { FlConfirmWin(&logbook,token,1000,nullptr); }
-HMODULE FakeModule(const wchar_t*) { return (HMODULE)1; }
-FARPROC FakeExport(HMODULE,const char*) { return reinterpret_cast<FARPROC>(&Confirm); }
-#define GetModuleHandleW FakeModule
-#define GetProcAddress FakeExport
 namespace fight { double Now() { return clockNow; }
 @CONFIRM@
 }
@@ -35,32 +34,25 @@ template<class T> bool Rd(uint64_t at,T& value) { value=static_cast<T>(at==G_MS 
 void Log(const char*,...) {}
 @VETO@
 void start() {
- FlStart(&logbook,FL_BOSSMATCH,"runtime boss",0,nullptr);
- bosslog::g_logToken=logbook.rec[logbook.open].token; bosslog::g_logMission=123;
- bosslog::g_active=true; bosslog::g_endAt=0; clockNow=1; running=123; g_unbeaten=0;
+ bosslog::g_logToken=1; bosslog::g_logMission=123; bosslog::g_clearWin=0;
+ bosslog::g_active=true; bosslog::g_endAt=0; clockNow=1; running=123; g_unbeaten=0; confirms=0; confirmedMission=0; pending=false;
 }
-int result() { return logbook.rec[(logbook.next+FL_CAP-1)%FL_CAP].result; }
 int main() {
- FlInit(&logbook);
- start(); assert(!VetoClear(0)); assert(result()==FL_WIN); // debug loggers off, normal native clear
- start(); g_unbeaten=123; assert(VetoClear(0)); assert(result()==FL_WIN); assert(g_unbeatenVetoes==1); // still vetoed
- start(); FlEnd(&logbook,FL_QUIT,900,nullptr); bosslog::g_active=false; bosslog::g_endAt=1;
- assert(!VetoClear(0)); assert(result()==FL_WIN); assert(logbook.rec[(logbook.next+FL_CAP-1)%FL_CAP].t1==900); // late clear retains duration
- start(); FlEnd(&logbook,FL_LOSS,900,nullptr); assert(!VetoClear(0)); assert(result()==FL_LOSS);
- start(); running=456; assert(!VetoClear(0)); assert(result()==FL_OPEN); // unrelated mission
- start(); FlStart(&logbook,FL_PRACTICE,"new round",500,nullptr); assert(!VetoClear(0)); assert(result()==FL_OPEN); // stale token
- start(); bosslog::g_logToken=0; bosslog::g_logMission=0; FlEnd(&logbook,FL_QUIT,900,nullptr);
- assert(!VetoClear(0)); assert(result()==FL_QUIT); // explicit return invalidates native observer
- start(); bosslog::g_active=false; clockNow=22; FlEnd(&logbook,FL_QUIT,900,nullptr);
- assert(!VetoClear(0)); assert(result()==FL_QUIT); // grace expired
- start(); FlEnd(&logbook,FL_QUIT,900,nullptr); assert(result()==FL_QUIT); // HP poke / no native clear is not proof
- puts("9 native outcome scenarios PASS (debug-off, veto, late clear, loss, mission, token, return, timeout, no-clear)");
+ start(); assert(!VetoClear(0)); assert(confirms==1&&confirmedMission==123&&bosslog::g_clearWin==1&&bosslog::g_logToken==0); // normal native clear
+ assert(!VetoClear(0)); assert(confirms==1); // token spent: one confirm per attempt
+ start(); g_unbeaten=123; assert(VetoClear(0)); assert(confirms==1); assert(g_unbeatenVetoes==1); // observed, still vetoed
+ start(); bosslog::g_active=false; bosslog::g_endAt=1; clockNow=15; assert(!VetoClear(0)); assert(confirms==1); // late clear inside the 20 s grace
+ start(); running=456; assert(!VetoClear(0)); assert(confirms==0&&bosslog::g_logToken==1); // unrelated mission
+ start(); bosslog::g_logToken=0; assert(!VetoClear(0)); assert(confirms==0); // no open attempt (explicit return / stale token)
+ start(); bosslog::g_active=false; bosslog::g_endAt=1; clockNow=22; assert(!VetoClear(0)); assert(confirms==0); // grace expired
+ start(); pending=true; assert(!VetoClear(0)); assert(confirms==0&&bosslog::g_logToken==1); // roster pending keeps the token
+ puts("8 native outcome scenarios PASS (clear, once, veto, late clear, mission, token, timeout, roster pending)");
 }
 '''
-code=code.replace('@CONFIRM@',function('mod/Nioh3BossRematch/src/bosslog.cpp','void ConfirmNativeWin(')).replace('@VETO@',function('mod/Nioh3BossRematch/src/rematch.cpp','bool VetoClear('))
+code=code.replace('@CONFIRM@',function('mod/boss_rematch/bosslog.cpp','void ConfirmNativeWin(')).replace('@VETO@',function('mod/boss_rematch/rematch.cpp','bool VetoClear('))
 with tempfile.TemporaryDirectory() as tmp:
  d=Path(tmp); src=d/'test.cpp'; exe=d/'test.exe';src.write_text(code)
  setup=os.environ['N3_MSVC_SETUP']
- cmd=f'call "{setup}" >nul && cl /nologo /std:c++17 /EHsc /W4 /WX /I"{ROOT / "mod/Nioh3Training/src"}" /Fo"{d / "test.obj"}" /Fe"{exe}" "{src}"'
+ cmd=f'call "{setup}" >nul && cl /nologo /std:c++17 /EHsc /W4 /WX /I"{ROOT / "mod"}" /Fo"{d / "test.obj"}" /Fe"{exe}" "{src}"'
  r=subprocess.run('cmd /d /s /c "'+cmd+'"',capture_output=True,text=True);assert r.returncode==0,r.stdout+r.stderr
  r=subprocess.run([str(exe)],capture_output=True,text=True);print(r.stdout);assert r.returncode==0,r.stderr

@@ -69,7 +69,7 @@ static LONG CALLBACK HpVeh(EXCEPTION_POINTERS* ep) {
         f = g_hp_nh++; HpHit* h = &g_hp_hit[f]; h->rip = rip; h->slot = s; h->cnt = 0; h->addr = g_hp_wa[s]; h->first = 0;
         __try { h->first = HpVal((const uint8_t*)g_hp_wa[s], g_hp_ww[s]); const uint64_t* sp = (const uint64_t*)c->Rsp; for (int k = 0; k < 6; ++k) h->st[k] = sp[k];
             h->rg[0] = c->Rcx; h->rg[1] = c->Rdx; h->rg[2] = c->R8; h->rg[3] = c->R9; h->rg[4] = c->Rsi; h->rg[5] = c->Rdi; h->nra = 0;
-            for (int k = 0; k < 96 && h->nra < 10; ++k) if (sp[k] >= B + 0x1000 && sp[k] < B + 0x38E1000) h->ra[h->nra++] = sp[k] - B; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+            for (int k = 0; k < 96 && h->nra < 10; ++k) if (sp[k] >= B + 0x1000 && sp[k] < B + g_gr_hi) h->ra[h->nra++] = sp[k] - B; } __except (EXCEPTION_EXECUTE_HANDLER) {}
     }
     if (f >= 0) g_hp_hit[f].cnt++;
     c->Dr6 = 0; c->EFlags |= 0x10000;   // resume flag: do not re-trigger on the same instruction

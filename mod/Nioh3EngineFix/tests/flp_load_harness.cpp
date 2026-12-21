@@ -23,7 +23,7 @@
 #include <string>
 #include <vector>
 
-#include "../src/thrsched.h"
+#include "../../perf/thrsched.h"
 
 static std::mutex g_mx;
 static std::vector<std::string> g_lines;

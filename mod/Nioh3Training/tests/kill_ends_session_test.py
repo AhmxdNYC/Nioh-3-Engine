@@ -1,8 +1,9 @@
 """Human #121968: a won in-place Training session ends once the dead boss body is removed, so the menu returns to the first page and
 'Train here' / 'Train in a boss arena' come back. Arena sessions, pending summons and live/native bosses keep the session."""
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 from pathlib import Path
 import re
-s=(Path(__file__).resolve().parents[1]/'src/training.c').read_text()
+s=training_source()
 m=re.search(r'static int TrainWonEndsSession\(int active, int arena, int won, int bodyGone, int spawnPending, int slotAlive, int nativeSlots\) \{\s*return ([^;]+);',s)
 assert m,'rule missing'
 f=eval('lambda active,arena,won,bodyGone,spawnPending,slotAlive,nativeSlots: '+m.group(1).replace('&&',' and ').replace('!',' not '))

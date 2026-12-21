@@ -12,7 +12,7 @@
 //   H wrong bytes (a different build / another patch): "FPW: not installed", the site bytes are left unchanged.
 //   K ini (#104135): explicit FileLoadPoll = 0 = no FPW at all; a missing key = default 1 (tries to install).
 //   M one-time FpwDefaultV migration (#104185): ini 0 + no marker -> 1 + marker; ini 0 + marker stays 0.
-//   I CPU gate (#104135, [Tuning] FileLoadPoll_MaxCpus 6): run on a 4-CPU affinity = ON; widen the affinity above 6
+//   I CPU gate (#104135, [Tuning] FileLoadPoll_MaxCpus 8 since #150427): run on a 4-CPU affinity = ON; widen the affinity above 8
 //     CPUs = the gate thread logs "off" within ~1 s and idle passes return at once (stock); back to 4 CPUs = ON again.
 // Prints ALL PASSED on success.
 #ifndef NOMINMAX
@@ -29,7 +29,7 @@
 #include <string>
 #include <vector>
 
-#include "../src/thrsched.h"
+#include "../../perf/thrsched.h"
 #include "fpw_fixture.h"
 
 static std::vector<std::string> g_lines;
@@ -149,16 +149,13 @@ int main() {
     GetTempPathW(MAX_PATH, ini);
     wcscat_s(ini, L"fpw_harness.ini");
     DeleteFileW(ini);
-    // This harness covers the FPW CPU-gated back-off alone. PollFix (#108505) is default 1 since v1.8.22 (6cd4b7a4) and backs
-    // off at ANY CPU count through the same thunks, which would hide the gate (I) and log FPW lines with FileLoadPoll = 0 (K);
-    // pin it off here. PollFix has its own harness (tests/run_pollfix_harness.py).
+    // FPW alone: PollFix (#108505, default 1 since v1.8.22) runs the same back-off at ANY CPU count and would hide the gate.
     WritePrivateProfileStringW(L"Patches", L"PollFix", L"0", ini);
-    // FileLoadPoll_MaxCpus default: 6 -> 8 in 67849943 (#150427, 4c/8t streaming fix).
-    const int kCap = 8;
     // Few-CPU process (the gate's ON side): affinity = the first min(4, all) CPUs of the system mask.
     DWORD_PTR pm = 0, sysm = 0;
     GetProcessAffinityMask(GetCurrentProcess(), &pm, &sysm);
     DWORD_PTR four = 0;
+    constexpr int kCap = 8;   // [Tuning] FileLoadPoll_MaxCpus shipped default (#150427)
     int nFour = 0, nAll = 0;
     for (int i = 0; i < 64; ++i)
         if (sysm & ((DWORD_PTR)1 << i)) {

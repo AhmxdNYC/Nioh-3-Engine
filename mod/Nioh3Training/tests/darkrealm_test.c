@@ -1,7 +1,7 @@
 // darkrealm_test.c - DrPlan decisions (build: zig cc -O0 -UNDEBUG darkrealm_test.c).
 #include <assert.h>
 #include <stdio.h>
-#include "../src/darkrealm.h"
+#include "../../training/darkrealm/darkrealm.h"
 int main(void) {
     DrState s = {0}; DrAction a[DR_MAX]; DrBoss b[2] = {{0x100, 1, 0}, {0x200, 1, 1}};
     assert(DrPlan(&s, 0, 0, b, 2, 1000, a) == 0);                         // off: nothing, native sphere of 0x200 untouched

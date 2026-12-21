@@ -7,6 +7,7 @@ Full mode first builds in this checkout, then links the real menu + existing mod
 objects into a console harness. Requires MSVC/Windows SDK (same as build.bat).
 Fixtures are disposable; real game files, installed binaries and saves are unused.
 """
+import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 import argparse
 import hashlib
 import itertools
@@ -14,13 +15,15 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def source_checks():
-    menu = (ROOT / 'src/menu.cpp').read_text()
+    sys.path.insert(0, str(ROOT / 'tools')); import unit_source  # menu.cpp + its src/menu/ parts (rewrite M4)
+    menu = unit_source.read(EfSrc(ROOT) / "menu.cpp")
     dll = (ROOT / 'src/dllmain.cpp').read_text()
     header = (ROOT / 'src/menu.h').read_text()
     forbidden = ('WriteGameConfigFg', 'CallFgWrite', 'SetConfigDirty',
@@ -38,7 +41,7 @@ def source_checks():
     assert 'g_ini = h.iniPath ? h.iniPath : L"";' in menu
     assert 'WritePrivateProfileStringW' in menu and 'osd::FrameGen()' in menu
     assert 'expGroup("FGC", true' in dll
-    assert 'if (!strcmp(g, "FGP")) return false;' in dll
+    assert {g["group"]: g["resolve"] for g in __import__("json").loads((ROOT / "patches.json").read_text(encoding="utf-8"))["groups"]}.get("FGP") == "false"  # M3 D-F1: group manifest
     # No direct file I/O remains in the menu; profile writes are mod-INI only.
     # Exception (#45507 'Reverse Mods' row): namespace reversemods renames the loader and .asi files to *.mod-off.
     # It may use MoveFileExW without REPLACE_EXISTING, and only on kFiles, which must never name an ini/config/save (#97674).
@@ -62,6 +65,7 @@ def dll_link_objects():
     text = (ROOT / 'build.bat').read_text(errors='replace')
     text = re.sub(r'\^[ \t]*\r?\n', ' ', text)  # join ^ continuation lines
     for line in text.splitlines():
+        line = re.sub(r'^\s*%INC%\s+', '', line)  # #187093: build.bat runs link through the incremental wrapper
         if line.lstrip().lower().startswith('link ') and '/DLL' in line and 'Nioh3EngineFix.asi' in line:
             objs = [t for t in line.split() if t.lower().endswith('.obj') and t.lower() != 'build\\menu.obj']
             if objs:

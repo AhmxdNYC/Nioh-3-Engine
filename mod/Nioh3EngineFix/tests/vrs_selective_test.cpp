@@ -4,8 +4,8 @@
 #include <d3dcompiler.h>
 #include <cstdio>
 #include <cstdlib>
-#include "../src/vrs_selective.h"
-#include "../src/vrs_dxc.h"
+#include "../../perf/vrs_selective.h"
+#include "../../perf/vrs_dxc.h"
 #define CHECK(x) do { if(!(x)) { printf("FAIL line %d: %s\n",__LINE__,#x); return 1; } } while(0)
 bool CompileAndCheckShader(const char* source) {
     ID3DBlob *b=nullptr,*e=nullptr,*t=nullptr;

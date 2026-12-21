@@ -19,7 +19,7 @@ static __attribute__((noinline)) void ScLog(int which, uint64_t ctx) {
         int seen = 0; for (int k = 0; k < g_sc_ns && k < 400; ++k) if (g_sc_seen[k].file == key && g_sc_seen[k].which == (uint32_t)which && g_sc_seen[k].id == id && g_sc_seen[k].bone == bone) { seen = 1; break; }
         if (seen && which != 4) return;
         if (!seen && g_sc_ns < 400) { g_sc_seen[g_sc_ns].file = key; g_sc_seen[g_sc_ns].which = (uint32_t)which; g_sc_seen[g_sc_ns].id = id; g_sc_seen[g_sc_ns].bone = bone; ++g_sc_ns; }
-        uint32_t act = 0xFFFFFFFFu; const uint64_t ct = RxCtrl(cur); if (ct) act = ((uint32_t (*)(uint64_t))(B + Grva(0x358528)))(ct);
+        uint32_t act = 0xFFFFFFFFu; const uint64_t ct = RxCtrl(cur); if (ct) act = ((uint32_t (*)(uint64_t))GrFn(0x358528))(ct);
         if (InterlockedIncrement(&g_sc_n) <= 600) Log("SHOTCAP %s by %p file %d key %08X act 0x%X: shot id %d bone %d args %.2f %.2f %.2f %.2f %.2f", kScName[which], (void*)cur, fi, key, act, id, bone, f[0], f[1], f[2], f[3], f[4]);
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }

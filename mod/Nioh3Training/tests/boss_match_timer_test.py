@@ -1,8 +1,9 @@
 """Compile actual stance-timer/default function bodies with synthetic session state."""
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 from pathlib import Path
 import subprocess, sys, tempfile
 root=Path(__file__).resolve().parents[1]
-s=(root/'src/training.c').read_text()
+s=training_source()
 def body(name):
     start=s.index('static void '+name+'(void) {')
     end=start+s[start:].index('{')+1

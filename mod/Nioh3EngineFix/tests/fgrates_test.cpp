@@ -1,7 +1,7 @@
 // #154769 fgrates::Pick - FG rendered/displayed rates. Ally FG ON at the 60 cap (performance-ally #154762): the game
 // thread presents to the FG proxy (bottom hook sees 0/s), presenter 62/s, ticks 60/s, real frames ~31/s. Before the fix
 // the tick rate stood in for "rendered" -> ratio 1.03 -> paused. The PC thread mode and the fallback must not change.
-#include "../src/fgrates.h"
+#include "../../perf/fgrates.h"
 #include <cmath>
 #include <cstdio>
 

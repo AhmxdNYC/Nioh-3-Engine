@@ -1,14 +1,15 @@
-"""run_thrsched_harness.py - TSTATE census + RTP offline test (src/thrsched.cpp). Not a game test.
+"""run_thrsched_harness.py - TSTATE census + RTP offline test (../perf/thrsched.cpp). Not a game test.
 
     py -I tests/run_thrsched_harness.py
 
-1. Builds tests/thrsched_harness.cpp + src/thrsched.cpp into build/thrtest and runs it: 5 named busy threads share ONE logical
+1. Builds tests/thrsched_harness.cpp + ../perf/thrsched.cpp into build/thrtest and runs it: 5 named busy threads share ONE logical
    processor; the census must see ~1/5 CPU and >= 50 % READY for [App]Game with RTP off, RTP on must raise [App]Game and the
    dispatcher to ABOVE_NORMAL (they then take the CPU, the workers starve), RTP off must restore the old priorities.
 2. Source wiring: build.bat / CMakeLists build thrsched.cpp, dllmain starts it and logs the RTP line, the menu has the RTP row
    (kExpRTP, ini key RTP), osd exports GamePresentTid, the ini documents RTP / RTP_Level / ThreadState / Focus.
 Must end ALL PASSED.
 """
+import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 import pathlib
 import subprocess
 import sys
@@ -28,12 +29,12 @@ def check(c, msg):
 
 setup = REPO / "tools" / "msvc" / "setup_x64.bat"
 if not setup.exists():  # git worktree: tools\ is not tracked, use the main checkout's portable MSVC
-    setup = pathlib.Path(r"C:\nioh3-engine\tools\msvc\setup_x64.bat")
+    setup = pathlib.Path(r"tools\msvc\setup_x64.bat")
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
-    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\thrsched_harness.cpp" "{s}\\thrsched.cpp" '
+    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\thrsched_harness.cpp" "{s}\\..\\..\\perf\\thrsched.cpp" "{s}\\..\\..\\perf\\thrsched_rtp.cpp" "{s}\\..\\..\\perf\\thrsched_flp.cpp" "{s}\\..\\..\\perf\\thrsched_fpw.cpp" '
     '/Fo"{o}\\\\" /Fe"{o}\\thrsched_harness.exe" /link kernel32.lib'
-).format(o=OUT, t=ROOT / "tests", s=ROOT / "src")
+).format(o=OUT, t=ROOT / "tests", s=EfSrc(ROOT))
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 if r.returncode:
     print(r.stdout[-4000:], r.stderr[-2000:])
@@ -47,13 +48,14 @@ r = subprocess.run([str(OUT / "thrsched_harness.exe")], capture_output=True, tex
 print(r.stdout.strip())
 check(r.returncode == 0 and "ALL PASSED" in r.stdout, "harness failed")
 
-src = lambda n: (ROOT / "src" / n).read_text(encoding="utf-8", errors="replace")
+sys.path.insert(0, str(ROOT / "tools")); import unit_source  # noqa: E402  menu.cpp/osd.cpp + their part folders (rewrite M4)
+src = lambda n: unit_source.read(EfSrc(ROOT) / n)  # noqa: E731
 bb = (ROOT / "build.bat").read_text(encoding="utf-8", errors="replace")
 cm = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8", errors="replace")
 ini = (ROOT / "Nioh3EngineFix.ini").read_text(encoding="utf-8", errors="replace")
 dm, mc, mh, oh = src("dllmain.cpp"), src("menu.cpp"), src("menu.h"), src("osd.h")
-check("src\\thrsched.cpp" in bb and "build\\thrsched.obj" in bb, "build.bat compiles + links thrsched")
-check("src/thrsched.cpp" in cm, "CMakeLists has thrsched.cpp")
+check(all("src\\%s.cpp" % u in bb and "build\\%s.obj" % u in bb for u in ("thrsched", "thrsched_rtp", "thrsched_flp", "thrsched_fpw")), "build.bat compiles + links thrsched + its 3 lever units")
+check(all("src/%s.cpp" % u in cm for u in ("thrsched", "thrsched_rtp", "thrsched_flp", "thrsched_fpw")), "CMakeLists has thrsched.cpp + its 3 lever units")
 check("thrsched::Start(ti)" in dm and "thrsched::RtpStatusLine" in dm and "kExpRTP" in dm, "dllmain starts thrsched, logs RTP, wires the row")
 check("kExpRTP" in mh and "kXRTP" in mc and 'L"RTP"' in mc and "(RTP)" in mc, "menu row RTP")
 check("GamePresentTid" in oh, "osd exports GamePresentTid")

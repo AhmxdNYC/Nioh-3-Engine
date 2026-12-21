@@ -70,7 +70,7 @@ static void KrTick(void) {
                 const int hot = g_kr_hot_pct ? g_kr_hot_pct() : 0;
                 const float bonus = rise * ((float)(g_kr_pct + hot) / 100.0f);
                 const float target = cur + bonus > km ? km : cur + bonus;
-                __try { ((void (*)(uint64_t, float))(B + Grva(0x2F88D0)))(st + 0x98, target); cur = *(volatile float*)(st + 0xAC); }
+                __try { ((void (*)(uint64_t, float))GrFn(0x2F88D0))(st + 0x98, target); cur = *(volatile float*)(st + 0xAC); }
                 __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_kr_n_fault); }
             }
         }

@@ -16,10 +16,10 @@
 #include <string>
 #include <vector>
 
-#include "../src/gpuopt.h"
-#include "../src/gpuprof.h"
-#include "../src/memstats.h"
-#include "../src/psoswap.h"
+#include "../../perf/gpuopt.h"
+#include "../../perf/gpuprof.h"
+#include "../../overlay/memstats.h"
+#include "../../perf/psoswap.h"
 
 namespace osd {  // skipfx.cpp XHALF half-rate reads the game frame count (osd.cpp is not part of this test; #165770)
 int64_t GameFrames() { return 0; }

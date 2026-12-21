@@ -4,8 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "../src/hook.h"
-#include "../src/rt.h"
+#include "../../camki/hook.h"
+#include "../../camki/rt.h"
 
 static void Touch(uint8_t*, uint64_t*) {}
 

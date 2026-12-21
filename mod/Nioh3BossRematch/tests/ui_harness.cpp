@@ -1,7 +1,14 @@
 #define _CRT_SECURE_NO_WARNINGS  // rematch.cpp uses sscanf; this file builds it at /W4
 // Test the real rematch UI model and the hook's input decision helper without game calls.
-#include "../src/rematch.cpp"
-#include "../src/ui_input.h"
+// BR_SOULCORE stays 0 here (no soul-core bodies to link). Since the 2.0.28 page moves (904f1d380, 2682b1444) Soul cores is the only
+// case of menu/sub_pages_menu.h's SubPageHasRows / SubAddPage, so with 0 those two compile to an empty switch and an unused
+// parameter / local (C4065 / C4100 / C4189). Release builds pass /DBR_SOULCORE=1 (build.bat) and do not see them.
+#pragma warning(push)
+#pragma warning(disable : 4065 4100 4189 4505)  // 4505: move_catalog.h helpers rematch.cpp no longer calls since S25 (Soul Cores left)
+#include "../../boss_rematch/rematch.cpp"
+#pragma warning(pop)
+#include "../../boss_rematch/vmargs.cpp"  // real addon::VmArgs; main.cpp is not compiled here (#158972)
+#include "../../boss_rematch/menu/ui_input.h"
 
 namespace addon {
 // Test stub: the rematch.cpp call site needs it to link; the harness never installs a retarget.
@@ -12,6 +19,8 @@ wchar_t testIni[MAX_PATH]{};
 const wchar_t* IniPath() { return testIni; }
 wchar_t testDir[MAX_PATH]{};
 const wchar_t* ModDir() { return testDir; }
+std::wstring DataPath(const wchar_t* name) { return std::wstring(testDir) + (name ? name : L""); }
+std::wstring SiblingPath(const wchar_t* modDir, const wchar_t* name) { (void)modDir; return DataPath(name); }
 int IniInt(const wchar_t* section, const wchar_t* key, int def) { return testIni[0] ? (int)GetPrivateProfileIntW(section,key,def,testIni) : def; }
 bool uiReads = false;
 bool Copy(void* out, uint64_t address, size_t n) {
@@ -25,6 +34,7 @@ void Hex(char*, size_t, uint64_t, size_t) {}
 uintptr_t Site(const char*) { return 0; }
 bool GroupOk(const char*, const char**) { return false; }
 void OnEntry(const char*, Handler) {}
+namespace ui { void SetMenuKeys(const wchar_t*, int) {} }  // B8: ui.cpp is not compiled here (live [Menu] Hotkey / PadGesture)
 bool InstallEntry(const char*, Handler, const char**) { return false; }
 bool InstallGroup(const char*, const char**) { return false; }
 bool InstallVeto(const char*, bool (*)(int), const char**) { return false; }
@@ -33,15 +43,14 @@ bool InstallCallRetarget(const char*, void*, void**, const char**) { return fals
 namespace fight {
 volatile LONG g_fights = 0, g_active = 0;
 void LastFightPlacements(char* b, size_t n) { if (n) b[0] = 0; }
-bool PlacementSeenRecently(uint32_t, double) { return false; }
 double Now() { return 0; }
 void ForceEnd(const char*) {}  // f7fed86 LeaveArena (stub so the harness links again)
 void ConfirmNativeWin(uint32_t) {}
 bool CloseBossMode(const char*) { return false; }  // #107117 FightAgainDirect (stub so the harness links again, #150962)
 bool BossModeOpen() { return false; }
 }
-namespace bosslog { void FightBegin(uint64_t) {} }
 }
+extern "C" unsigned int Nioh3BossRematch_FormUseTick() { return 0; }
 
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); return 1; } } while (0)
 int main() {
@@ -51,10 +60,11 @@ int main() {
     CHECK(GetTempPathW(MAX_PATH,tempPath) && GetTempFileNameW(tempPath,L"n3d",0,addon::testIni));
     wcscpy_s(addon::testDir, tempPath);
     DeleteFileW((std::wstring(addon::testDir) + L"Nioh3BossRematch_favorites.txt").c_str());  // #97578: a failed earlier run must not leave favorites behind
-    // Actual Prepare reads a private temporary INI; explicit off stays off, missing Enable defaults on.
+    // Actual Prepare reads a private temporary INI. B8 (audit M20): [Rematch] Enable is no switch any more (the Mods page is the only
+    // on/off): an old Enable = 0 left in an ini is ignored and the flags are read.
     CHECK(WritePrivateProfileStringW(L"Rematch",L"Enable",L"0",addon::testIni));
     g_cfg.fightNow=false; g_cfg.fightWarp=false;
-    CHECK(!Prepare() && !g_cfg.fightNow && !g_cfg.fightWarp);
+    CHECK(!Prepare() && g_cfg.fightNow && g_cfg.fightWarp);
     CHECK(WritePrivateProfileStringW(L"Rematch",L"Enable",nullptr,addon::testIni));
     // GroupOk stub refuses hook installation after actual defaults are read.
     CHECK(!Prepare() && g_cfg.fightNow && g_cfg.fightWarp && g_cfg.fightSpawn);
@@ -74,7 +84,7 @@ int main() {
         g_status[(size_t)i].store(2);
     }
     UiOpen();
-    CHECK(g_uiPages.page == uRoot); g_sel = 1; CHECK(!UiAct());  // user #13223: root = Settings / Boss Rematch / Practice / Close
+    CHECK(g_uiPages.page == uRoot); g_sel = 1; CHECK(!UiAct());  // user #13223: root = Settings / Boss Matches / Close (Training's tabs are Training's own, 2682b1444)
     CHECK(g_uiPages.page == uRematch);
     int it[kMaxRows + 4];
     {
@@ -96,8 +106,9 @@ int main() {
     }
     g_sel = 11;  // filter occupies row 0; catalogue row 10 is still item 10
     CHECK(!UiAct() && g_uiPages.page == uActions && g_uiBoss == 10);
-    CHECK(Items(it, kMaxRows + 4) == 5 && it[0] == kItFight + 10 && it[1] == kItArenaTrain + 10 && it[2] == kItBossTrainHere + 10 &&
-          it[3] == kItShrine + 10 && it[4] == kItBack);  // human #107514 added Arena train
+    // rule 13 combo: 'Train in this arena' / 'Train here' (human #107514) are listed only while Training publishes its tab
+    // (rematch.cpp ItemsBase uActions, TrainingTabPresent); this harness has no Core / Training, so: Fight now, Shrine, Back
+    CHECK(Items(it, kMaxRows + 4) == 3 && it[0] == kItFight + 10 && it[1] == kItShrine + 10 && it[2] == kItBack);
     g_confirm = 10;
     CHECK(!UiBack() && g_confirm == -9 && g_uiPages.page == uActions);
     CHECK(!UiBack() && g_uiPages.page == uRematch && g_sel == 11);
@@ -152,7 +163,7 @@ int main() {
         CHECK(bosses == 1 && it[1] == 5);
         g_sel = 1;
         CHECK(!UiAct() && g_uiPages.page == uActions && g_uiBoss == 5);
-        CHECK(Items(it, kMaxRows + 4) == 5 && it[0] == kItFight + 5);
+        CHECK(Items(it, kMaxRows + 4) == 3 && it[0] == kItFight + 5);
         CHECK(!UiBack() && g_uiPages.page == uRematch);
     }
     g_sel = 0;
@@ -168,23 +179,20 @@ int main() {
         const int fn = Items(it, kMaxRows + 4);
         CHECK(fn == 28 && it[1] == 0 && it[11] == 10);
     }
+    // The only hosted tab Boss Rematch still draws: Boss Matches (1). Training (2) and Player (3) are Training's own tabs since
+    // 2682b1444 (page.Training / page.Training.Player); Soul Cores (5) is Nioh3SoulCores' page.SoulCores since S25 (73fb4bbd0):
+    // UiOpenAt(2 / 3 / 5) is the Boss tab now (rematch.cpp UiOpenAt / TabOfPages).
     g_listStop = 4;
-    UiOpenAt(2);
-    CHECK(g_listStop == 4 && g_uiPages.page == uPracticeHub);  // leaving the Boss tab keeps the filter
+    UiOpenAt(5);
+    CHECK(g_listStop == 4 && g_uiPages.page == uRematch && TabOfPages(g_uiPages) == 1);  // no Soul Cores page in Boss Rematch; the filter stays
     UiOpenAt(1);
-    CHECK(g_listStop == 4 && g_uiPages.page == uRematch);
-    { // #83530: Player is an independent hosted tab; returning retains its selection.
-        UiOpenAt(3); CHECK(g_uiPages.page==uPlayer&&g_uiPages.depth==0); g_sel=1;
-        UiOpenAt(2); CHECK(g_uiPages.page==uPracticeHub);
-        const int pc=Items(it,kMaxRows+4);for(int i=0;i<pc;++i)CHECK(it[i]!=kItPlayerOpen);
-        UiOpenAt(3,true); CHECK(g_uiPages.page==uPlayer&&g_sel==1);
-        CHECK(TabOfPages(g_uiPages)==3);
-        UiOpenAt(1);
-    }
-    { // #83530: resets are selectable actions above Back; arrows cannot trigger them.
-        UiOpenAt(3);const int count=Items(it,kMaxRows+4);
+    CHECK(g_listStop == 4 && g_uiPages.page == uRematch && TabOfPages(g_uiPages) == 1);
+    UiOpenAt(2); CHECK(g_uiPages.page == uRematch && TabOfPages(g_uiPages) == 1);  // no Training page in Boss Rematch any more
+    UiOpenAt(3); CHECK(g_uiPages.page == uRematch && TabOfPages(g_uiPages) == 1);  // no Player page either
+    { // #83530: resets are selectable actions above Back; arrows cannot trigger them (a settings group page; Player moved to Training)
+        g_uiPages.Reset(); g_uiPages.page = uSettingFirst; const int count=Items(it,kMaxRows+4);
         CHECK(count>=2&&it[count-2]==kItPageDefaults&&it[count-1]==kItBack);
-        g_sel=count-2;strcpy_s(g_msg,"unchanged");UiChange(1);CHECK(!strcmp(g_msg,"unchanged"));
+        g_sel=count-2;strcpy_s(g_msg,"unchanged");UiChange(1);CHECK(!strcmp(g_msg,"unchanged"));UiChange(-1);CHECK(!strcmp(g_msg,"unchanged"));
         CHECK(!UiAct()&&strstr(g_msg,"Page defaults restored"));
         UiOpenAt(1);const int nc=Items(it,kMaxRows+4);for(int i=0;i<nc;++i)CHECK(it[i]!=kItPageDefaults); // no fight setters exposed by this fixture
         for(int group=0;group<kConfigGroupN;++group) {
@@ -194,17 +202,15 @@ int main() {
         UiOpenAt(1);
     }
     {  // #79226: LB / RB back to a hosted tab restores its page, row, boss and filter; the plain open still starts at the root
+        // Boss Matches is Boss Rematch's only hosted tab since S25: leaving it for an EngineFix tab calls nothing here, and coming
+        // back with resume (UiOpenAt(1, true) -> UiOpen remembers, then restores) lands on the same page, row, boss and filter
         UiOpenAt(1); g_uiPages.Enter(uActions, 8); g_sel = 3; g_uiBoss = 5; g_listStop = 2;
-        UiOpenAt(2); g_listStop = 0;
         UiOpenAt(1, true);
         CHECK(g_uiPages.page == uActions && g_uiPages.depth == 1 && g_sel == 3 && g_uiBoss == 5 && g_listStop == 2);
-        UiOpenAt(2); g_uiPages.Enter(uTrainHere, 1); g_sel = 4; g_trainStop = 3;
         UiOpenAt(1); CHECK(g_uiPages.page == uRematch && g_uiPages.depth == 0);  // plain open = root
-        UiOpenAt(2, true);
-        CHECK(g_uiPages.page == uTrainHere && g_sel == 4 && g_trainStop == 3);
         UiOpenAt(1, true);
         CHECK(g_uiPages.page == uRematch);  // the Boss tab was left at its root by the plain open
-        g_trainStop = 0; g_listStop = 4;
+        g_listStop = 4;
     }
     UiOpen();
     CHECK(g_listStop == 4);  // closing and reopening keeps the filter; a game restart is what puts it back on All
@@ -233,7 +239,7 @@ int main() {
     CHECK(UiAct());  // explicit Close at root
     UiOpen(); g_sel = 1; UiAct(); g_sel = 1; UiAct();  // row 0 is the list filter; catalogue boss 0 is row 1
     g_cfg.fightNow = true; g_fnowOk = true;
-    CHECK(Items(it, kMaxRows + 4) == 5 && it[0] == kItFight && it[1] == kItArenaTrain && it[2] == kItBossTrainHere && it[3] == kItShrine && it[4] == kItBack);
+    CHECK(Items(it, kMaxRows + 4) == 3 && it[0] == kItFight && it[1] == kItShrine && it[2] == kItBack);  // no Training: no Training rows
     UiRow rows[24]; char footer[240];
     CHECK(UiFill(rows, 24, footer, sizeof(footer)) > 0);
     CHECK(strstr(rows[0].text, "Boss actions") != nullptr);
@@ -258,39 +264,32 @@ int main() {
         for (int i=0;i<count;++i) if (strstr(rows[i].text,text)) return true;
         return false;
     };
-    CHECK(Items(it,kMaxRows+4)==5 && it[0]==kItFight && it[1]==kItArenaTrain && it[2]==kItBossTrainHere && it[3]==kItShrine && it[4]==kItBack);
+    CHECK(Items(it,kMaxRows+4)==3 && it[0]==kItFight && it[1]==kItShrine && it[2]==kItBack);
     CHECK(!shown("Replay mission:"));
-    // Catalogue full: the old 0x30000 row was move 0. These rows must stay outside that span.
-    const int savedMoves = g_n3cat_n;
-    g_n3cat_n = N3CAT_CAP;
-    {
-        const int nAct = Items(it, kMaxRows + 4);
-        for (int i = 0; i < nAct; ++i) CHECK(!IsMoveItem(it[i]));
-    }
-    CHECK(shown("Train here") && !shown("Idle"));
-    g_repPick = -1; g_confirm = -9; g_msg[0] = 0; g_sel = 2;  // Train here (row 1 is Arena train, #107514)
-    CHECK(!UiAct() && g_repPick == -1 && strstr(g_msg, "Training is unavailable"));
-    g_msg[0] = 0; UiChange(1); CHECK(g_repPick == -1 && !strstr(g_msg, "Idle"));
-    g_msg[0] = 0; UiChange(-1); CHECK(g_repPick == -1 && !strstr(g_msg, "Idle"));
-    g_n3cat_n = savedMoves;
+    // Training off (rule 13): no 'Train here' / 'Train in this arena' row and no "needs Training" row. The Train here action
+    // itself still refuses without Training's export, and never starts anything. (Its id range vs the move catalogue is a
+    // compile-time check now: rematch.cpp static_assert N3CAT_CAP <= kItBossTrainHere - kItMoveBase.)
+    CHECK(!shown("Train here") && !shown("Train in this arena") && !shown("Idle"));
+    g_confirm = -9; g_msg[0] = 0;
+    CHECK(!ActBossRoute(kItBossTrainHere) && !g_req && strstr(g_msg, "Training is unavailable"));
     g_sel = 0; g_msg[0] = 0; g_confirm = -9;
     g_cfg.fightNow=false;
     CHECK(shown("Fight now") && shown("Shrine before the boss") && shown("FightNow = 1"));
     g_sel=0; CHECK(!UiAct() && !g_req && strstr(g_msg,"Fight now is off"));
-    g_sel=3; CHECK(!UiAct() && !g_req && strstr(g_msg,"Fight now is off"));
+    g_sel=1; CHECK(!UiAct() && !g_req && strstr(g_msg,"Fight now is off"));
     g_cfg.fightNow=true; practice.atFight=true; g_confirm=-9;
-    CHECK(Items(it,kMaxRows+4)==5 && shown("no separate shrine"));
+    CHECK(Items(it,kMaxRows+4)==3 && shown("no separate shrine"));
     CHECK(!UiAct() && !g_req && strstr(g_msg,"no separate shrine"));
     g_sel=0; CHECK(!UiAct() && UiAct() && (g_req.load()&0xFF)==kReqFight); g_req=0;
     practice.atFight=false; practice.fightStart=0; g_confirm=-9;
     CHECK(shown("no start point"));
-    g_sel=0; CHECK(!UiAct() && !g_req); g_sel=3; CHECK(!UiAct() && !g_req);
+    g_sel=0; CHECK(!UiAct() && !g_req); g_sel=1; CHECK(!UiAct() && !g_req);
     practice.fightStart=67064; practice.route=rcore::kX;
-    CHECK(Items(it,kMaxRows+4)==5 && shown("replayable missions only"));
+    CHECK(Items(it,kMaxRows+4)==3 && shown("replayable missions only"));
     CHECK(!UiAct() && !g_req); g_sel=0; CHECK(!UiAct() && !g_req);
     practice.route=rcore::kR; g_cfg.fightWarp=false;
     CHECK(shown("arena warp off")); CHECK(!UiAct() && !g_req);
-    g_sel=3; CHECK(!UiAct() && UiAct() && (g_req.load()&0xFF)==kReqShrine); g_req=0;
+    g_sel=1; CHECK(!UiAct() && UiAct() && (g_req.load()&0xFF)==kReqShrine); g_req=0;
     g_cfg.fightWarp=true; g_warpOk=true; practice.arenaOk=true; g_confirm=-9; g_sel=0;
     CHECK(!UiAct() && UiAct() && (g_req.load()&0xFF)==kReqFight); g_req=0;
     // Picture Scroll row: Fight now posts that record. Train here and shrine do not.
@@ -304,12 +303,12 @@ int main() {
         g_cfg.fightNow = true;
         g_req = 0; g_confirm = -9; g_msg[0] = 0;
         UiOpen(); g_sel = 1; UiAct(); g_sel = 1; UiAct();  // list filter is row 0; this scroll is catalogue boss 0
-        CHECK(Items(it, kMaxRows + 4) == 5 && it[0] == kItFight && it[1] == kItArenaTrain && it[2] == kItBossTrainHere && it[3] == kItShrine && it[4] == kItBack);
+        CHECK(Items(it, kMaxRows + 4) == 3 && it[0] == kItFight && it[1] == kItShrine && it[2] == kItBack);
         CHECK(shown("Fight now (this scroll's waves)"));
-        CHECK(shown("Train here does not pick this scroll"));
+        CHECK(!shown("Train here"));  // Training off: no Train here row (with Training: 'Train here does not pick this scroll')
         CHECK(shown("a Picture Scroll has no shrine"));
-        g_sel = 2; CHECK(!UiAct() && !g_req && strstr(g_msg, "no shrine and no Train here"));
-        g_sel = 3; g_msg[0] = 0; CHECK(!UiAct() && !g_req && strstr(g_msg, "no shrine and no Train here"));
+        CHECK(!ActScrollFight(kItBossTrainHere) && !g_req && strstr(g_msg, "no shrine and no Train here"));  // the Train here action on this scroll
+        g_sel = 1; g_msg[0] = 0; CHECK(!UiAct() && !g_req && strstr(g_msg, "no shrine and no Train here"));
         g_sel = 0; g_msg[0] = 0; g_confirm = -9;
         CHECK(!UiAct() && !g_req && strstr(g_msg, "No item used"));
         CHECK(UiAct() && (g_req.load() & 0xFF) == kReqEmaki && (g_req.load() >> 8) == 1);
@@ -336,80 +335,42 @@ int main() {
         auto indexOf = [&](int item) { const int c = Items(it, kMaxRows + 4); for (int i = 0; i < c; ++i) if (it[i] == item) return i; return -1; };
         auto rowsOn = [&](int base) { int k = 0; const int c = Items(it, kMaxRows + 4); for (int i = 0; i < c; ++i) if (it[i] >= base && it[i] < base + kMaxRows) ++k; return k; };
 
-        // 3: both Training lists start with the Boss Matches filter row; the stops are the same and the two filters stay separate.
-        UiOpen(); g_uiPages.page = uTrainHere; g_sel = 0;
-        CHECK(Items(it, kMaxRows + 4) > 2 && it[0] == kItListFilter && rowsOn(kItTrainHere) >= 3);
-        CHECK(strcmp(ListFilterLabel(), "All") == 0);
-        CHECK(!UiAct() && g_uiPages.page == uTrainHere && g_trainStop == 1 && g_listStop == 0 && g_sel == 0);  // A cycles, starts nothing
-        CHECK(!g_req);
-        CHECK(shown("List: Multi"));
-        g_trainStop = 2;
-        const char* era = ListFilterLabel();
-        const int eraStops = g_listCycle.nEra;
-        CHECK(eraStops == 2 && !strcmp(era, "Sengoku"));  // #97578: era stops are A-Z (human #95175)
-        CHECK(rowsOn(kItTrainHere) == 1 && indexOf(kItTrainHere + 8) == 1);
-        g_trainStop = 3;
-        CHECK(!strcmp(ListFilterLabel(), "Waves") && rowsOn(kItTrainHere) == 1 && indexOf(kItTrainHere + 7) == 1);
-        g_trainStop = 4;
-        CHECK(!strcmp(ListFilterLabel(), "Scrolls") && rowsOn(kItTrainHere) == 1 && indexOf(kItTrainHere + 7) == 1);
-        g_trainStop = 5;
-        CHECK(!strcmp(ListFilterLabel(), "Favorites") && rowsOn(kItTrainHere) == 0);
-        g_sel = 0; UiChange(1);
-        CHECK(g_trainStop == 0 && strcmp(ListFilterLabel(), "All") == 0);  // wraps
-        g_uiPages.page = uTraining; g_sel = 0;
-        CHECK(Items(it, kMaxRows + 4) > 2 && it[0] == kItListFilter && rowsOn(kItTeleport) == 25);
-        g_trainStop = 2;  // the same filter on the arena list (Sengoku is stop 2 since A-Z eras, #97578)
-        CHECK(rowsOn(kItTeleport) == 1 && indexOf(kItTeleport + 8) == 1);
-        g_trainStop = 4;
-        CHECK(rowsOn(kItTeleport) == 1 && indexOf(kItTeleport + 7) == 1);
-        g_trainStop = 0;
+        // The Training lists (Choose a boss / Choose an arena), their own filter stop (g_trainStop) and Training's favorites list
+        // moved to Training's own tab in 2682b1444 (training/menu/tr_pages.h; rematch.cpp IsTrainListPage() is false). What stays
+        // here: the Boss Matches list, its favorites, and the no-wave Picture Scroll trips a Boss Match row can start.
+        CHECK(!IsTrainListPage() && &ListStopRef() == &g_listStop && ListFavKind() == kFavBoss);
 
-        // 4: Right marks, Left unmarks, by row id. Boss Matches and Training have separate lists. Saved in our file and read back.
+        // 4: Right marks, Left unmarks, by row id. Saved in our file and read back.
         const std::wstring favFile = std::wstring(addon::testDir) + L"Nioh3BossRematch_favorites.txt";
         DeleteFileW(favFile.c_str());
         g_favs.clear(); g_favLoaded = false;
-        g_uiPages.page = uTrainHere;
-        g_sel = indexOf(kItTrainHere + 8); CHECK(g_sel > 0);
-        UiChange(1);
-        CHECK(FavHas(kFavTrain, "T08") && !FavHas(kFavBoss, "T08") && strstr(g_msg, "favorite"));
-        CHECK(shown("* Boss 08"));
-        CHECK(GetFileAttributesW(favFile.c_str()) != INVALID_FILE_ATTRIBUTES);
-        g_trainStop = 5;  // Favorites
-        CHECK(rowsOn(kItTrainHere) == 1 && indexOf(kItTrainHere + 8) == 1);
-        // The same id is found after the catalogue moves: rows 8 and 9 swap places.
-        std::swap(g_rows[8], g_rows[9]);
-        CHECK(rowsOn(kItTrainHere) == 1 && indexOf(kItTrainHere + 9) == 1);
-        std::swap(g_rows[8], g_rows[9]);
-        // Survives a restart: forget everything in memory, read the file again.
-        g_favs.clear(); g_favLoaded = false;
-        CHECK(FavHas(kFavTrain, "T08"));
-        CHECK(rowsOn(kItTrainHere) == 1);
-        // The arena list shares Training's favorites; a Left there removes it from Favorites at once.
-        g_uiPages.page = uTraining;
-        CHECK(rowsOn(kItTeleport) == 1);
-        g_sel = indexOf(kItTeleport + 8); CHECK(g_sel == 1);
-        UiChange(-1);
-        CHECK(!FavHas(kFavTrain, "T08") && rowsOn(kItTeleport) == 0);
-        g_favs.clear(); g_favLoaded = false;
-        CHECK(!FavHas(kFavTrain, "T08"));
-        g_trainStop = 0;
         // Boss Matches: its own list, its own stop. A still opens the boss, Left / Right never start anything.
         UiOpen(); g_uiPages.page = uRematch;
         g_sel = indexOf(10); CHECK(g_sel > 0);
         UiChange(1);
-        CHECK(FavHas(kFavBoss, "T10") && !FavHas(kFavTrain, "T10") && !g_req && g_uiPages.page == uRematch);
+        CHECK(FavHas(kFavBoss, "T10") && !FavHas(kFavTrain, "T10") && !g_req && g_uiPages.page == uRematch && strstr(g_msg, "favorite"));
         CHECK(shown("* Boss 10"));
+        CHECK(GetFileAttributesW(favFile.c_str()) != INVALID_FILE_ATTRIBUTES);
         UiChange(1);  // already marked: stays marked
         CHECK(FavHas(kFavBoss, "T10"));
         EnsureListCycle();
         g_listStop = g_listCycle.Stops() - 1;
         CHECK(!strcmp(ListFilterLabel(), "Favorites"));
-        CHECK(indexOf(10) == 1 && Items(it, kMaxRows + 4) >= 3 && it[2] < 0);
+        CHECK(indexOf(10) == 1 && Items(it, kMaxRows + 4) >= 3 && it[2] < 0 && rowsOn(0) == 1);
+        // The same id is found after the catalogue moves: rows 10 and 11 swap places.
+        std::swap(g_rows[10], g_rows[11]);
+        CHECK(rowsOn(0) == 1 && indexOf(11) == 1);
+        std::swap(g_rows[10], g_rows[11]);
+        // Survives a restart: forget everything in memory, read the file again.
+        g_favs.clear(); g_favLoaded = false;
+        CHECK(FavHas(kFavBoss, "T10") && indexOf(10) == 1);
         g_sel = 1;
         CHECK(!UiAct() && g_uiPages.page == uActions && g_uiBoss == 10 && !g_req);
         CHECK(!UiBack() && g_uiPages.page == uRematch);
         g_sel = 1; UiChange(-1);
         CHECK(!FavHas(kFavBoss, "T10") && indexOf(10) == -1);
+        g_favs.clear(); g_favLoaded = false;
+        CHECK(!FavHas(kFavBoss, "T10"));
         g_listStop = 0;
         {   // a row without an id cannot be marked
             char keep[sizeof g_rows[10].id]; memcpy(keep, g_rows[10].id, sizeof keep);
@@ -428,23 +389,19 @@ int main() {
         DeleteFileW(favFile.c_str());
         g_favs.clear(); g_favLoaded = false;
 
-        // 1: every Training path posts the no-wave request, Fight now posts the normal one, and no guard means no start.
-        UiOpen(); g_uiPages.page = uTrainHere; g_sel = indexOf(kItTrainHere + 7); g_req = 0; g_confirm = -9; g_msg[0] = 0;
-        g_waveVetoOk = false;
-        CHECK(!UiAct() && !g_req && strstr(g_msg, "wave guard"));
-        g_waveVetoOk = true; g_msg[0] = 0;
-        CHECK(!UiAct() && !g_req && strstr(g_msg, "No waves"));
-        CHECK(UiAct() && (g_req.load() & 0xFF) == kReqEmakiTrain && (g_req.load() >> 8) == 8);
-        g_req = 0; g_confirm = -9;
-        UiOpen(); g_uiPages.page = uTraining; g_sel = indexOf(kItTeleport + 7);
-        CHECK(!UiAct() && !g_req && strstr(g_msg, "No waves"));
-        CHECK(UiAct() && (g_req.load() & 0xFF) == kReqEmakiTrain);
-        g_req = 0; g_confirm = -9;
+        // 1: every Training trip a Boss Match row can start posts the no-wave request, Fight now posts the normal one, and no wave
+        // guard means no start. The rows are listed only with Training (rule 13 combo, absent here), so the actions are called directly.
         UiOpen(); g_uiPages.page = uRematch; g_sel = indexOf(7); CHECK(!UiAct() && g_uiPages.page == uActions && g_uiBoss == 7);
-        CHECK(shown("Train here (no waves)"));
-        g_sel = indexOf(kItBossTrainHere + 7);
-        CHECK(!UiAct() && !g_req && strstr(g_msg, "No waves"));
-        CHECK(UiAct() && (g_req.load() & 0xFF) == kReqEmakiTrain);
+        CHECK(Items(it, kMaxRows + 4) == 3 && !shown("Train here") && !shown("Train in this arena"));
+        g_req = 0; g_confirm = -9; g_msg[0] = 0;
+        g_waveVetoOk = false;
+        CHECK(!ActScrollFight(kItBossTrainHere + 7) && !g_req && strstr(g_msg, "wave guard"));
+        g_waveVetoOk = true; g_msg[0] = 0;
+        CHECK(!ActScrollFight(kItBossTrainHere + 7) && !g_req && strstr(g_msg, "No waves"));
+        CHECK(ActScrollFight(kItBossTrainHere + 7) && (g_req.load() & 0xFF) == kReqEmakiTrain && (g_req.load() >> 8) == 8);
+        g_req = 0; g_confirm = -9; g_msg[0] = 0;
+        CHECK(!ActArenaTrain(kItArenaTrain + 7) && !g_req && strstr(g_msg, "No waves"));  // 'Train in this arena' on the scroll row
+        CHECK(ActArenaTrain(kItArenaTrain + 7) && (g_req.load() & 0xFF) == kReqEmakiTrain);
         g_req = 0; g_confirm = -9;
         g_sel = indexOf(kItFight + 7);
         CHECK(!UiAct() && !g_req);
@@ -465,19 +422,24 @@ int main() {
         CHECK(!VetoWaveRequest(0));  // stale flag, other mission
         mission = 0xCC96; memcpy(ms + 0x28, &mission, 4);
 
-        // Training hub is the way out; the gate has no Fight again on a no-wave trip, keeps it on a normal one.
+        // The way out (pc #99495): while the scroll runs, Boss Matches lists 'Leave Picture Scroll' (not first). The Training hub
+        // that also had it is Training's tab now. The gate has no Fight again on a no-wave trip, keeps it on a normal one.
         g_et.st = rcore::kEIn; g_activeRow.store(7);
         CHECK(WavesGateNow());
-        UiOpen(); g_uiPages.page = uPracticeHub;
-        CHECK(indexOf(kItReturnHome) > 0 && indexOf(kItArenas) == -1);
+        UiOpen(); g_uiPages.page = uRematch;
+        CHECK(indexOf(kItReturnHome) >= 0 && indexOf(kItReturnHome) < indexOf(kItListFilter));  // after the fight-rule rows (none without Training), before the list
         CHECK(shown("Leave Picture Scroll"));
         UiGatePage();
         CHECK(indexOf(kItFightAgain) == -1 && indexOf(kItReturnHome) >= 0);
+        CHECK(indexOf(kItRootTools) == -1 && indexOf(kItBossSumm) == -1);  // Training's jump rows: only while Training publishes its tab
         g_scrollNoWaves.store(false);
         UiGatePage();
         CHECK(indexOf(kItFightAgain) == 0 && indexOf(kItReturnHome) >= 1 && shown("Leave Picture Scroll"));
-        UiOpen(); g_uiPages.page = uPracticeHub;
-        CHECK(indexOf(kItReturnHome) == -1 && indexOf(kItArenas) >= 0);  // a normal hub, unchanged
+        g_et = {}; g_activeRow.store(-1);
+        CHECK(!WavesGateNow());
+        UiOpen(); g_uiPages.page = uRematch;
+        CHECK(indexOf(kItReturnHome) == -1);  // a normal Boss Matches page, unchanged
+        g_et.st = rcore::kEIn; g_activeRow.store(7);
 
         // No leak: every ExecEmaki starts from off, a refused Training request leaves it off, ToIdle clears it.
         g_scrollNoWaves.store(true);
@@ -586,7 +548,9 @@ int main() {
     g_cfg.fightWarp=true; CHECK(!UiAct() && !g_req && strstr(g_msg,"no arena position"));
     g_cfg.fightWarp=false;
     practice.gateId=0; g_gateOk=false; g_confirm=-9;
-    UiOpen(); g_sel = 1; UiAct(); g_sel = 26; CHECK(!UiAct() && g_uiPages.page == uPractice);
+    // B8 (audit M27): every UiOpen re-applies the live [Rematch] flags from the ini (rematch.cpp UiSettingsPrepare / ApplyLiveSetting),
+    // so the legacy Practice row's ShowUnverified = 1 is set again after each open here (this fixture has no ini)
+    UiOpen(); g_cfg.showUnverified = true; g_sel = 1; UiAct(); g_sel = 26; CHECK(!UiAct() && g_uiPages.page == uPractice);
     CHECK(UiFill(rows,24,footer,sizeof(footer)) > 0 && strstr(footer,"Normal rewards, drops and progression apply"));
     CHECK(strstr(rows[0].text,"Yamagata mission replay"));
     g_status[0]=1; CHECK(!UiAct() && !g_req);
@@ -595,7 +559,7 @@ int main() {
     CHECK(!UiAct() && UiAct() && (g_req.load() & 0xFF) == kReqPractice);
     g_req=0; g_practiceOwned=true; g_activeRow=0; g_attemptPhase=aActive;
     g_state=kInReplay; g_exitOk=true; mission=0x1CBC; memcpy(ms+0x28,&mission,4);
-    UiOpen(); g_sel = 1; UiAct(); g_sel = 26; CHECK(!UiAct()); UiMove(1);
+    UiOpen(); g_cfg.showUnverified = true; g_sel = 1; UiAct(); g_sel = 26; CHECK(!UiAct() && g_uiPages.page == uPractice); UiMove(1);
     CHECK(!UiAct() && g_confirm == kItPracticeReturn && !g_req);
     CHECK(UiAct() && (g_req.load() & 0xFF) == kReqPracticeExit);
     g_req=0; g_attemptPhase=aQuarantined;
@@ -607,7 +571,7 @@ int main() {
     // With Rematch disabled, Settings remains available and changes no game state.
     g_live.store(false);
     UiOpen();
-    CHECK(Items(it, kMaxRows + 4) == 5 && it[0] == kItSettings && it[1] == kItRootRematch && it[2] == kItRootTraining && it[3] == kItPlayerOpen && it[4] == kItClose);  // #13223
+    CHECK(Items(it, kMaxRows + 4) == 3 && it[0] == kItSettings && it[1] == kItRootRematch && it[2] == kItClose);  // #13223 (Training / Player: Training's own tabs, 2682b1444)
     g_sel = 1; CHECK(!UiAct() && g_uiPages.page == uRematch);
     CHECK(Items(it, kMaxRows + 4) == 1 && it[0] == kItBack);  // #13197: no Settings / Return to where I was on the Boss Rematch page
     CHECK(!UiBack() && g_uiPages.page == uRoot && g_sel == 1);

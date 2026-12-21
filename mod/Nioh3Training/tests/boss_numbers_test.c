@@ -15,5 +15,9 @@ int main(void) {
     assert(g.x == 1720 && g.top == 80 + 95 && g.fontPx == 29);
     g = BnGeom(1920, 1080, 672, 66); assert(g.x == 1290 && g.top == 71 && g.fontPx == 22);
     g = BnGeom(3440, 1440, 672, 66); assert(g.x == 440 + 1720 && g.top == 95);  // pillarbox
+    // human 2026-12-18: HUD boss sanity (real Depths boss vs the 3.0.2 wrong-object read)
+    assert(BnSane(354320, 354320, 3510.0f, 3510.0f) && BnSane(0, 153361, -200.0f, 2790.0f));
+    assert(!BnSane(140697264607888ull, 1570895874336ull, 0.0f, 100.0f) && !BnSane(10, 0, 1.0f, 1.0f) && !BnSane(11, 10, 1.0f, 1.0f));
+    assert(!BnSane(5, 10, 0.0f / 0.0f, 100.0f) && !BnSane(5, 10, 1.0f, 0.0f) && !BnSane(5, 10, -200.0f, 100.0f));
     return 0;
 }

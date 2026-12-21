@@ -18,20 +18,21 @@
 
 enum { N3KB_UNKNOWN = 0, N3KB_STEAM = 1, N3KB_STRIPPED = 2 };
 
-#define N3KB_STAMP 0x6B1FC343u
-#define N3KB_SIZE_STEAM 0x567A000u
-#define N3KB_SIZE_STRIPPED 0x5641000u
+#define N3KB_STAMP 0x6B223E95u
+#define N3KB_SIZE_STEAM 0x567B000u
+#define N3KB_SIZE_STRIPPED 0x5642000u
+#define N3KB_DLC2_FIRST_STAMP 0x6B1FC343u  /* v3.00.01, the first DLC2 build: every exe stamped at or after it has the DLC2 layout */
 #define N3KB_HASH_RVA 0x1000u
 #define N3KB_HASH_LEN 0x10000u
 
-/* sha256 of DLC2 (buildid 27377563) .text [0x1000, 0x11000) as mapped (decrypted), from D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe */
+/* sha256 of Ver. 3.00.02 (buildid 27435997) .text [0x1000, 0x11000) as mapped (decrypted), from D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe */
 static const uint8_t n3kb_text_sha[32] = {
-    0x41, 0x76, 0x3f, 0x54, 0xbe, 0x0d, 0x0c, 0x2e, 0x79, 0xca, 0x89, 0xb1, 0x1a, 0x53, 0x13, 0x6f,
-    0xe6, 0xb3, 0x75, 0xc9, 0xec, 0xba, 0xf9, 0xe2, 0x77, 0x90, 0x34, 0x83, 0x9b, 0x7a, 0xd3, 0x48};
+    0x3b, 0xc4, 0x9a, 0xe6, 0xb2, 0x8c, 0xce, 0xbf, 0x13, 0x5f, 0xd2, 0x5f, 0x64, 0x6c, 0x0b, 0xc0,
+    0x55, 0xf9, 0x6b, 0xeb, 0xa6, 0xbe, 0xe4, 0xdd, 0x7b, 0x06, 0xa0, 0x90, 0x5c, 0x3d, 0x19, 0xad};
 
 static const struct { char name[8]; uint32_t va; } n3kb_secs[7] = {
-    {".text", 0x1000},     {".rdata", 0x3BEF000}, {".data", 0x47E3000}, {".pdata", 0x5197000},
-    {"_RDATA", 0x5459000}, {".rsrc", 0x547E000},  {".reloc", 0x55B8000}};
+    {".text", 0x1000},     {".rdata", 0x3BF0000}, {".data", 0x47E4000}, {".pdata", 0x5198000},
+    {"_RDATA", 0x545A000}, {".rsrc", 0x547F000},  {".reloc", 0x55B9000}};
 
 /* ---- minimal SHA-256 ---- */
 static const uint32_t n3kb_k[64] = {
@@ -84,10 +85,7 @@ static inline int n3kb_classify(uintptr_t base) {
     unsigned i;
     if (!base || dos->e_magic != IMAGE_DOS_SIGNATURE) return N3KB_UNKNOWN;
     nt = (const IMAGE_NT_HEADERS64*)(base + dos->e_lfanew);
-    if (nt->Signature != IMAGE_NT_SIGNATURE) return N3KB_UNKNOWN;
-    /* 2026-12-18: the Steam patch on top of v3.00.01 (stamp 6B223E95, SizeOfImage 0x567B000) is the same code family; the Training mod translates its addresses (port_v3b_gen.h) */
-    if (nt->FileHeader.TimeDateStamp == 0x6B223E95u && nt->OptionalHeader.SizeOfImage == 0x567B000u) return N3KB_STEAM;
-    if (nt->FileHeader.TimeDateStamp != N3KB_STAMP) return N3KB_UNKNOWN;
+    if (nt->Signature != IMAGE_NT_SIGNATURE || nt->FileHeader.TimeDateStamp != N3KB_STAMP) return N3KB_UNKNOWN;
     if (nt->OptionalHeader.SizeOfImage == N3KB_SIZE_STEAM) return N3KB_STEAM;
     if (nt->OptionalHeader.SizeOfImage != N3KB_SIZE_STRIPPED || nt->FileHeader.NumberOfSections != 7) return N3KB_UNKNOWN;
     sh = IMAGE_FIRST_SECTION(nt);

@@ -23,7 +23,7 @@ static void RealmTick(void) {
         for (int q = 0; q < RM_N; ++q) if (g_rm[q].chr == c) { s = q; break; }
         if (s < 0) for (int q = 0; q < RM_N; ++q) if (!g_rm[q].chr) { s = q; memset(&g_rm[q], 0, sizeof g_rm[q]); g_rm[q].chr = c; g_rm[q].flag = -1; break; }
         if (s < 0) continue;
-        const uint64_t ct = RxCtrl(c); uint32_t act = 0xFFFFFFFFu; if (ct) { __try { act = ((uint32_t (*)(uint64_t))(B + Grva(0x358528)))(ct); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+        const uint64_t ct = RxCtrl(c); uint32_t act = 0xFFFFFFFFu; if (ct) { __try { act = ((uint32_t (*)(uint64_t))GrFn(0x358528))(ct); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
         if (act != 0xFFFFFFFFu && act != 2 && (g_rm[s].n == 0 || g_rm[s].act[g_rm[s].n - 1] != act)) { if (g_rm[s].n == 6) { memmove(g_rm[s].act, g_rm[s].act + 1, 5 * 4); memmove(g_rm[s].t, g_rm[s].t + 1, 5 * 4); g_rm[s].n = 5; } g_rm[s].act[g_rm[s].n] = act; g_rm[s].t[g_rm[s].n++] = now; }
         {   // ki: [[chr+0x3A0]+0xAC] cur / +0xB0 max (same offsets the Ki regen uses); an enemy at 0 Ki is the trigger the user named for yokai pools
             float kc = -1, km = -1; __try { uint64_t st = 0; if (Rd64(c + 0x3A0, &st) && st) { kc = *(volatile float*)(st + 0xAC); km = *(volatile float*)(st + 0xB0); } } __except (EXCEPTION_EXECUTE_HANDLER) {}

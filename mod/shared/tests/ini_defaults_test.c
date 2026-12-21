@@ -11,10 +11,10 @@
 #include <string.h>
 #include <windows.h>
 #ifdef MOD_BR
-#include "../../Nioh3BossRematch/src/ini_defaults_gen.h"
+#include "../../boss_rematch/common/ini_defaults_gen.h"
 #define MODNAME L"Nioh3BossRematch"
 #else
-#include "../../Nioh3Training/src/ini_defaults_gen.h"
+#include "../../common/ini_defaults_gen.h"
 #define MODNAME L"Nioh3Training"
 #endif
 

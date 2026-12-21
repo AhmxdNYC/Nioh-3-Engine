@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-text = (ROOT / 'src/rematch.cpp').read_text()
+text = (ROOT / '../boss_rematch/rematch.cpp').read_text()
 
 def function(signature):
     begin = text.index(signature)
@@ -34,6 +34,7 @@ unsigned g_fightMission=1, g_fightStart=2;
 ULONGLONG g_fnLastT=0,g_fnFirst=1,g_fnDeadline=60000,g_fnCheckAt=50000,g_warpDue=0;
 bool g_fightWarp=false,g_gateReq=false,g_warpOk=true,g_warpPending=false;
 bool g_trainingDestination=false, g_fightArenaOnly=false; int g_trainingRoute=-1; void* TrainingExport(const char*) { return nullptr; }
+int BrTripsNativeRoute(unsigned) { return 0; }  // 7f1cdac1e: the Trips service (only read on a Training destination; none here)
 struct { bool hiddenDuels=false; int fightNudgeMs=0; } g_cfg;
 namespace fight { int g_fights=0; bool g_active=false; }
 int calls=0,reads=0;
@@ -70,8 +71,8 @@ int main() {
     if(calls || reads) return 1;
     puts("8 actual-source verification identity checks PASS");
 }
-'''.replace('@CORE@', (ROOT/'src/rematch_core.h').as_posix()).replace('@VERIFY@',function('void FnVerify('))
-setup=Path('C:/nioh3-engine/tools/msvc/setup_x64.bat')
+'''.replace('@CORE@', (ROOT/'../boss_rematch/rematch_core.h').as_posix()).replace('@VERIFY@',function('void FnVerify('))
+setup=Path('tools/msvc/setup_x64.bat')
 with tempfile.TemporaryDirectory(prefix='nioh3-verify-identity-') as tmp:
     directory=Path(tmp); source=directory/'test.cpp'; exe=directory/'test.exe'
     source.write_text(code)

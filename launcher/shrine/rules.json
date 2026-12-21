@@ -1,0 +1,18 @@
+{
+  "_doc": "Shared Shrine file rules. The Linux launcher (linux/shrine_lib.py) reads this file; Library.cs uses the same values. Change both readers when a value changes.",
+  "game_exe": "Nioh3.exe",
+  "mod_ext": ".asi",
+  "parked_suffix": ".shrine-off",
+  "temp_prefix": ".shrine-",
+  "max_bytes": 268435456,
+  "names_file": "shrine-names.json",
+  "reserved_names": "^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\\.",
+  "steam_app_id": "3681010",
+  "engine_asi": "Nioh3Engine.asi",
+  "engine_ini": "Nioh3Engine.ini",
+  "module_dirs": ["Mods", "Performance", "UI"],
+  "manifest_file": "manifest.ini",
+  "layout_file": "shrine-layout.json",
+  "zip_one_mod_only": true,
+  "case_insensitive_names": true
+}

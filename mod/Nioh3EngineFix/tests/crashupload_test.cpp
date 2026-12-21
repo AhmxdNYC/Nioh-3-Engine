@@ -7,7 +7,12 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
-#include "../src/crashupload.h"
+#include "../../crash_guards/crashupload.h"
+// crashupload.cpp reads module versions from the report ctx keys through crashreport::ReportCtxVersion (2.0.28 layers audit);
+// crashreport.cpp is not linked here: no fresh ctx value = an empty version, as with no Core ctx publisher.
+namespace crashreport {
+bool ReportCtxVersion(const char*, bool, char* out, size_t cap) { if (out && cap) out[0] = 0; return false; }
+}
 
 static int fails = 0;
 #define CHECK(x) do { if (!(x)) { ++fails; fprintf(stderr, "FAIL: %s\n", #x); } } while (0)
@@ -100,7 +105,8 @@ int wmain(int argc, wchar_t** argv) {
         return 0;
     }
     CHECK(strlen(crashupload::InstallId()) == 32);
-    Sleep(3500);  // info thread (os / game / mods)
+    for (int w = 0; w < 1000 && !crashupload::InfoReady(); ++w) Sleep(10);  // info thread (os / game / mods)
+    CHECK(crashupload::InfoReady());
     CHECK(LoadLibraryW(L"gameoverlayrenderer64.dll") != nullptr);
     CHECK(LoadLibraryW(L"System32\\excluded-system.dll") != nullptr);
     CHECK(LoadLibraryW(L"WinSxS\\excluded-sxs.dll") != nullptr);
@@ -116,7 +122,7 @@ int wmain(int argc, wchar_t** argv) {
     GetEnvironmentVariableA("COMPUTERNAME", pc, sizeof pc);
     char l1[600], l2[200], l3[200], l4[200];
     snprintf(l1, sizeof l1, "[12:00:00.000] loaded %s\\AppData\\Local\\KoeiTecmo\\NIOH3\\save", prof);
-    snprintf(l2, sizeof l2, "[12:00:01.000] user %s on %s steam 76561190000000000", user, pc);
+    snprintf(l2, sizeof l2, "[12:00:01.000] user %s on %s steam 76561198012345678", user, pc);
     snprintf(l3, sizeof l3, "[12:00:02.000] other path D:\\Users\\Someone Else\\x.txt and /home/deck/.steam");
     snprintf(l4, sizeof l4, "[12:00:03.000] quote \" backslash \\ tab \t bad utf8 \xff\xfe end");
     const char* ring[6] = {"", l1, l2, l3, l4, nullptr};
@@ -155,7 +161,7 @@ int wmain(int argc, wchar_t** argv) {
         if (!stress && t.find(need) == std::string::npos) { ++fails; fprintf(stderr, "missing: %s\n", need); }
     CHECK(t.find("/home/deck") == std::string::npos);
     CHECK(t.find("Someone Else") == std::string::npos);
-    CHECK(t.find("76561190000000000") == std::string::npos);
+    CHECK(t.find("76561198012345678") == std::string::npos);
     if (strlen(user) >= 3) CHECK(t.find(user) == std::string::npos);
     if (strlen(pc) >= 3) CHECK(t.find(pc) == std::string::npos);
     CHECK(t.find("DO_NOT_UPLOAD") == std::string::npos);

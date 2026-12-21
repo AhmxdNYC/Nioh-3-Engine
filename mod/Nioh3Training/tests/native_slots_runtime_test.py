@@ -1,8 +1,9 @@
 """Run production native observation/ownership logic against fake actor memory."""
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 from pathlib import Path
 import subprocess,sys,tempfile
 root=Path(__file__).resolve().parents[1]
-s=(root/'src/training.c').read_text()
+s=training_source()
 def body(sig):
  a=s.index(sig+' {'); b=s.index('{',a); d=1;i=b+1
  while d:
@@ -38,10 +39,15 @@ static int KbCollect(uint64_t*a,int n,uint32_t*h){if(!visible)return 0;*a=visibl
 static void Despawn(int i){despawns++;g_sp_actor[i]=0;}
 static int Despawn2(int i,int d){Despawn(i);return 1;}
 '''
-code=preamble+'\n#include "'+(root/'src/boss_vitals.h').as_posix()+'"\nstatic BvCfg g_bv[3];static void BvInit(void){}\n'
+# NativeSlotActorChr (2026-12-19, chr = [actor+0] >> 4, SEH-guarded) lives in common/boss_hud_read.h with the other read-only HUD readers
+hud=(root/'../common/boss_hud_read.h').read_text(encoding='utf-8')
+a=hud.index('static uint32_t NativeSlotActorChr(uint64_t actor) {');e=hud.index('{',a)+1;d=1
+while d: d+=(hud[e]=='{')-(hud[e]=='}');e+=1
+preamble+=hud[a:e]+'\n'
+code=preamble+'\n#include "'+(root/'../boss_vitals/boss_vitals.h').as_posix()+'"\nstatic BvCfg g_bv[3];static void BvInit(void){}\n'
 # Avoid selecting the early prototype.
 a=s.index('static int SlotAlive(int s) {');code+=body(s[a:s.index('{',a)].strip())+'\n'
-code+='#include "'+(root/'src/native_slots_game.h').as_posix()+'"\n'
+code+='#include "'+(root/'../training/native_slots_game.h').as_posix()+'"\n'
 code+=body('static void SlotDespawn(int s, int deferDead)')
 code+=r"""
 #define N3T_API
@@ -57,7 +63,7 @@ static int TrDlcBlockMission(uint32_t m){(void)m;return 0;}
 static int TrDlcBlockChr(uint32_t c){(void)c;return 0;}
 static void DespawnAll(const char*s){for(int i=0;i<g_nsp;i++)if(g_sp_actor[i])Despawn(i);g_nsp=0;}
 """
-code+='#include "'+(root/'src/metadata_actors_game.h').as_posix()+'"\n'
+code+='#include "'+(root/'../training/metadata_actors_game.h').as_posix()+'"\n'
 for sig in ('N3T_API int Nioh3Training_SummonSlot(int slot, uint32_t mission)',
             'N3T_API int Nioh3Training_SummonSlotChr(int slot, uint32_t chr)',
             'N3T_API int Nioh3Training_DespawnSlot(int slot)', 'static void RqTick(void)'):
@@ -103,8 +109,26 @@ int main(void){wrapper[3]=(uint64_t)record; uint32_t metaChr=99;
  actor=567;NativeSlotsTick();assert(!g_slot_act[0]); // unseen dormant/next-wave actor not admitted
  g_nsp=1;g_sp_actor[0]=789;g_slot_act[0]=789;g_slot_chr[0]=55;assert(SlotAlive(0));
  SlotDespawn(0,1);assert(despawns==1&&!g_slot_act[0]);
+ // 2026-12-19: Carnage / wave boss: the wrapper points at the actor but has no spawn record -> borrowed with chr 0 (unknown)
+ g_nsp=0;actor=600;wrapper[0]=600;wrapper[3]=0;visible=1;NativeSlotsTick();
+ assert(g_slot_act[0]==600&&g_slot_chr[0]==0&&g_slot_norec[0]&&SlotAlive(0)&&NativeSlotsActive());
+ NativeSlotsTick();assert(g_slot_act[0]==600&&!g_slot_act[1]); // kept, never slotted twice
+ dead=1;assert(!SlotAlive(0));NativeSlotsTick();assert(!g_slot_act[0]&&!g_slot_norec[0]);dead=0; // death releases it
+ NativeSlotsTick();assert(g_slot_act[0]==600);
+ wrapper[0]=601;assert(!SlotAlive(0));visible=0;NativeSlotsTick();assert(!g_slot_act[0]); // wrapper reused for another actor: released
+ visible=1;NativeSlotsTick();assert(!g_slot_act[0]); // wrapper does not point at this actor: not admitted
+ wrapper[0]=600;wrapper[3]=(uint64_t)record;NativeSlotsTick();assert(g_slot_act[0]==600&&g_slot_chr[0]==1234&&!g_slot_norec[0]); // with a record: the normal path, chr known
+ // 2026-12-19: record-less boss with a readable actor: chr = [actor+0] >> 4 (Nue 311642), a form change follows it
+ { static uint32_t fa[4]; fa[0]=(311642u<<4)|5u; fa[1]=44;
+   dead=1;NativeSlotsTick();assert(!g_slot_act[0]);dead=0;
+   actor=(uint64_t)fa;wrapper[0]=actor;wrapper[3]=0;NativeSlotsTick();
+   assert(g_slot_act[0]==actor&&g_slot_chr[0]==311642&&g_slot_norec[0]&&SlotAlive(0));
+   fa[0]=(311643u<<4);NativeSlotsTick();assert(g_slot_chr[0]==311643&&SlotAlive(0)); // form: chr follows
+   fa[0]=0;NativeSlotsTick();assert(g_slot_chr[0]==311643&&SlotAlive(0)); // unreadable / 0: keeps the last id
+   fa[0]=(311642u<<4);wrapper[3]=(uint64_t)record;dead=1;NativeSlotsTick();dead=0;NativeSlotsTick();
+   assert(g_slot_chr[0]==1234&&!g_slot_norec[0]); } // with a record the record's chr wins (actor chr only logged)
 
- puts("PASS native metadata subjects and observation: identity/load/death expiry, HUD admission-only with mixed owned/native slots, no implicit stats, native despawn refusal, owned despawn");
+ puts("PASS native metadata subjects and observation: identity/load/death expiry, HUD admission-only with mixed owned/native slots, no implicit stats, native despawn refusal, owned despawn, record-less HUD boss (Carnage) borrowed and released, its chr read from the actor");
 }
 '''
 with tempfile.TemporaryDirectory() as td:

@@ -1,6 +1,6 @@
 // fwarp_test.cpp - Offline unit tests for [Latency] FrameWarp (Mode A + Mode B math, pose ring, midpoint slerp,
 // right-stick turn-rate predictor, gating, and FFX state conversion). Zero D3D12 or live game dependency.
-#include "../src/fwarp_core.h"
+#include "../../perf/fwarp_core.h"
 
 #include <cmath>
 #include <cstdio>

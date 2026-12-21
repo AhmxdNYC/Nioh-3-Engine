@@ -16,7 +16,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 REPO = ROOT.parent.parent
 setup = REPO / "tools" / "msvc" / "setup_x64.bat"
 if not setup.exists():  # worktrees: the portable MSVC lives in the main checkout only
-    setup = pathlib.Path(r"C:\nioh3-engine\tools\msvc\setup_x64.bat")
+    setup = pathlib.Path(r"tools\msvc\setup_x64.bat")
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
     'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 "{t}\\cbf_bench.cpp" '

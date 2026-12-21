@@ -1,8 +1,9 @@
-"""run_fpw_harness.py - FPW file-loader poll wait (src/thrsched.cpp, #103680). Not a game test.
+"""run_fpw_harness.py - FPW file-loader poll wait (../perf/thrsched.cpp, #103680). Not a game test.
     py -I tests/run_fpw_harness.py
-Builds tests/fpw_harness.cpp + src/thrsched.cpp and runs it: a fake image with the real v2.02 FileLoad.Poll / FileLoad
+Builds tests/fpw_harness.cpp + ../perf/thrsched.cpp and runs it: a fake image with the real v2.02 FileLoad.Poll / FileLoad
 bytes (tests/fpw_fixture.h); install, thunk = native unlock, unwind, back-off only on idle looping passes. Must end ALL PASSED.
 """
+import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 import pathlib
 import subprocess
 import sys
@@ -13,12 +14,12 @@ OUT = ROOT / "build" / "fpwtest"
 OUT.mkdir(parents=True, exist_ok=True)
 setup = REPO / "tools" / "msvc" / "setup_x64.bat"
 if not setup.exists():  # git worktree: use the main checkout's portable MSVC
-    setup = pathlib.Path(r"C:\nioh3-engine\tools\msvc\setup_x64.bat")
+    setup = pathlib.Path(r"tools\msvc\setup_x64.bat")
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
-    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\fpw_harness.cpp" "{s}\\thrsched.cpp" '
+    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\fpw_harness.cpp" "{s}\\..\\..\\perf\\thrsched.cpp" "{s}\\..\\..\\perf\\thrsched_rtp.cpp" "{s}\\..\\..\\perf\\thrsched_flp.cpp" "{s}\\..\\..\\perf\\thrsched_fpw.cpp" '
     '/Fo"{o}\\\\" /Fe"{o}\\fpw_harness.exe" /link kernel32.lib'
-).format(o=OUT, t=ROOT / "tests", s=ROOT / "src")
+).format(o=OUT, t=ROOT / "tests", s=EfSrc(ROOT))
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 if r.returncode:
     print(r.stdout[-4000:], r.stderr[-2000:])

@@ -24,12 +24,18 @@ def section(source, start, end):
 
 # #97604: baseline = last public release (v1.8.66 = installer-pc/rc-1866 ce6bfc25 (main + fps120 AI merge incl. ec12791c straddle fix + public v1.8.64-65 Zack port); was v1.8.63 = installer-pc/rc-1863 6af9f063 (v1.8.62 + 4c/8t stream prio default on #150427 + Handheld preset 6 #150301); was v1.8.62 = installer-pc/rc-1862 3ab296fc (23fd4274 + stats crash fix 0a63f3ae): camsize 7c7e9f7b (transform camera, split damage, early end, core names) + public v1.8.58-61 Training port; was v1.8.57 = installer-pc/rc-1857-145902 fd4ae9e5: v1.8.56 + Yasha early end + Oni-bi frame exit fix (pc0/yashaearly-145723 f70839de); was v1.8.56 = 0e4bc728; was v1.8.52 = installer-pc/rc-1852 efc9e399 on main 5237c0ba: Fast summon pose hold 200 ms (page reset fix #142837) + Enenra speed/steer everywhere + menu stick reason-39 fix; was v1.8.51 = installer-pc/rc-1851 a9c0513e on main + pc1/remapvar-142184 54049a74 (BR 188c459a): soul core hit count agreement from all complete sources; was v1.8.50 = installer-pc/rc-1850 fc80c85e on main ceb38f78: public v1.8.47-1.8.49 port (style meter rebalance, best scores, Level sync, held-stick fix) + 0 ms soul core turn-back f939ac13 + F2/F3/F4 core keys + per-core speed/move + 60% form opacity; was v1.8.46 = installer-pc/rc-1846 69c5b848 on pc0/combo-139151 3419ee2a: two soul core crash fixes + unsure-hit-count cores play to end; was v1.8.45 = installer-pc/rc-1845 362276d7 on pc0/combo-138711 db311f78: soul core transform end, Fast summon end pose, Shift+F3/F3 core toggles, soul core box restyle, left-stick gap; was v1.8.44 = installer-pc/rc-1844b pc0/combo-1844b 852f9eec: Zack7214 v1.8.43 style meter port 9ac64057 + loading-screen hide 7e55ed59 + key hold-repeat 37434e99 + left-stick d-pad 676ecfd2; was v1.8.42 = installer-pc/rc-1842-135713b 0f2b874f, HitStopFix + HITSTOP/SPDW log, ported to main by pc/0; was v1.8.39 = installer-pc/rc-1839-129560 d4518e85, style meter + soul core equip + arena fight-start ce36cc58/11a6b827; was v1.8.38 = installer-pc/rc-1838-128555 20205e87, Player log speed/WPN/SET/CLK d84434c3; was v1.8.37 = installer-pc/rc-1837-128290 dbfac8b3, Report attaches Player log 6833fbb6; was v1.8.36 = installer-pc/rc-1836-128164 0e5ff892, Player log menu row cba84d94; was v1.8.35 = installer-pc/rc-1835-128004 61828d1f, hold log + PlayerClock + GH #155 opt-in rc-127959 429409b2; was v1.8.34 = installer-pc/rc-1834-127581 3aaa88bf, style meter + boss refill delay eaacf59d; was v1.8.33 = installer-pc/rc-1833-126836 23c07ffc, RC 105c1ee1 GH #153; was v1.8.32 = installer-pc/rc-1832-126689 09310fb0, RC bb4a83c3 GH #152; was v1.8.31 = installer-pc/rc-1831-126561 3cbe0f35, RC ea076751; was v1.8.30 ca444f88 = installer-pc/rc-1830-126419, RC 14abf0c0; was v1.8.29 4fa17c98 = installer-pc/rc-1829-126247 4fa17c98, RC 845382a4; was v1.8.28 9aac6ce7 = installer-pc/rc-1828-126154, RC b447510c; was v1.8.27 37ba8a0a = installer-pc/rc-1827-125580, RC 56a68936; was v1.8.26 030b9b61 = installer-pc/rc-1826-125285, RC 58fae5d4; was v1.8.25 c600620c = installer-pc/rc-1825-121820 427ca129, RC 5859c227; was v1.8.24 852642c3, v1.8.23 daa61c1d, v1.8.22 = main 3e6e730f = installer-pc/rc-1822on dd381ed2, regression #110443; was v1.8.21 29d49561, was v1.8.17 47505850, was v1.8.15 2e9efc04, v1.8.14 667edbe8). The old v1.7.67 pins (8fcb81b / 0b25b2b) predate
 # every default flip and version bump since; bump RELEASE when a new release ships.
-RELEASE = '7948502b'
+RELEASE = '0d1585b03'  # 2.0.28 stack with both BR branches (trips layers 7f1cdac1e + G-br br-off-training 955741fde: Training's death / loot / finisher rows left Boss Rematch for Training's tab, rules 2 / 4; Training session state through Core ctx keys, TrCtxNow; reviewed, no native request / pump / observer change); was 7f1cdac1e: 2.0.28 RC + trips layers (rule 13: the trip lookups in rematch.cpp's addon_prefix - FightNow swap, ReturnInfo, XwPending, SetArenaOnlyNext, Preload/PreloadCancel, NativeEntryRoute/Result, the Training ini path - now go through the Trips tool's service, trips_client.h; reviewed, no native request / pump / observer change); was 25954023b (release/2.0.28-stack after F-sc; was a9f3e92cf: the only addon_prefix drift since was the Soul Cores DLC-lock block, ItemDlcFlags / DlcLockCoreItem + sc_logic_bind.h, moving to Nioh3SoulCores in S25 73fb4bbd0, MOD_VERSION 2.0.28 / ADDON_VERSION 1.5.6); was d2baafd6 (1.9.19) + the 8359ad28 rewrite pin since v2.0.0. Accepted with this bump (all shipped in v2.0.0-v2.0.27 or reviewed for 2.0.28): Layout-2 rematch.cpp (G_WAVEMGR, any-build offsets QueueSlotSize / ChEmakiOff / GameStateOff / EmakiRec*, DLC2 cover anchors, Fight again direct route), 2.0.28 moves out of rematch.cpp (FindMissionRecord / HasDLC gate -> common/dlc_read.h, Carnage start -> Training tr_carnage.h, Boss Rush -> Nioh3BossRush, bossstance through Nioh3Training_GetSlotStance), [Rematch] Enable gone (B8), ini defaults below.
+# The Layout-2 rewrite pin (8359ad28) was dropped as its comment asked: v2.0.0 was the first release cut from the rewrite, so
+# RELEASE is a Layout-2 commit and every protected section is read from it (mod/boss_rematch/rematch.cpp, menu.cpp + menu/*.h).
 # v1.8.22 loading fix ON by default (PC2 #109923, Ally #110220; LoadFixDefaultV migration in EF dllmain)
-INTENDED_FLIPS = {'Nioh3EngineFix': {('General', 'HoldKeyGap'): ('0', '3'), ('Tuning', 'FileLoadPoll_MaxCpus'): ('6', '8'), ('Patches', 'PJ'): ('0', '1'), ('Patches', 'PJH'): ('0', '1'), ('Patches', 'R1'): ('0', '-1'), ('Patches', 'L1OnWine'): ('0', '-1'), ('Patches', 'FGOnWine'): ('0', '-1'), ('Patches', 'AS'): ('0', '1'), ('Patches', 'FgQueue'): ('0', '1'), ('General', 'FullRate120'): ('1', '0'), ('General', 'AiStepReal'): ('1', '0'), ('Patches', 'MW'): ('0', '1'), ('Patches', 'AW'): ('0', '1'), ('Patches', 'LW'): ('1', '2'), ('Debug', 'Dred'): ('0', '1'), ('Patches', 'RD'): ('0', '-1'), ('Patches', 'PoolConsolidate'): ('0', '-1'), ('Patches', 'PrioFix'): ('0', '-1')}, 'Nioh3BossRematch': {('Spirit', 'SealExitEndPct'): ('80', '100'), ('Spirit', 'SealBodyOpacity'): ('60', '80')}}  # #159261: PJ + PJH prewarm default on (#159156);  # #150427: 4c/8t stream prio default on (FileLoadPoll_MaxCpus 6->8);  # human #143448: his soul core values are the defaults;  # human #143300: held attack fix on by default (clear at the next RELEASE bump); cleared at v1.8.50 (SealExitAfterShotMs 700->0 f939ac13 now baseline). Earlier: RC 0->2 flip shipped in v1.8.22;  # human #172592: FgQueue on by default in 1.8.72; AS 0->1 #172164 (fea9bb27);  # human #177828: FullRate120 and AiStepReal off by default (was on in 1.8.75, #173706)
+INTENDED_FLIPS = {}  # cleared at the 2.0.28 bump; RELEASE's inis now hold every earlier flip (EF RD 0->-1, PL 0->1, PrioFix 0->-1, GpuOpt Barriers 2->0 #180459 (the only one new since v2.0.27), PJ/PJH/AS/FgQueue/MW/AW/LW/Dred/...; BR SealExitEndPct / SealBodyOpacity)
 
 # INTENDED_REMOVALS: shipped ini keys deliberately dropped since RELEASE; clear when RELEASE is bumped
-INTENDED_REMOVALS = {'Nioh3EngineFix': {('Patches', 'FWP')}}  # human #188110: no-gain FWP switch out of the ini/menu for v1.8.99
+# v1.9.33 (GH #269 4-core freezes) shipped PoolConsolidate = 0 again, so its old 0 -> -1 flip was removed from INTENDED_FLIPS.
+# PENDING_DEFAULTS: a shipped value that disagrees with an INTENDED_FLIPS entry and still needs a maintainer decision. Printed as
+# PENDING on every run (not silently skipped); remove the entry once the ini or the flip is changed.
+PENDING_DEFAULTS = {}  # GpuOpt Barriers (#180459 flip 2 -> 0) was settled: the shipped ini ships 0 since the 2.0.28 stack
+INTENDED_REMOVALS = {'Nioh3EngineFix': {('ExtraPerf', 'XPOST')}}  # 2.0.28 audit #6: camera effects off is CamKi's own ([CamKiProbe] CamEffectsOff). Cleared at the 2.0.28 bump; already absent from RELEASE: EF Patches.FWP (#188110), General.AllowUnknownBuild (25ba3d5c9 any-build); BR General.Enabled, Rematch.Enable, Menu.Overlay (audit M20 / B8, new since v2.0.27)
 
 def protected(engine, addon):
     return {'engine_enum': section(engine, 'enum Id {', '#include "settings_catalog.h"'),
@@ -86,10 +92,39 @@ def remote_ok(original, actual, new_ids):
 def tree(path):
     return (ROOT / path).read_text(encoding='utf-8').replace(chr(13) + chr(10), chr(10))
 
+def menu_unit(read=tree):
+    # rewrite M2/M9: menu.cpp is split into menu/*.h pieces that it #includes in order; inline them back so the
+    # protected sections and feature checks read the same single translation unit as the release menu.cpp. The only
+    # path change inside a piece is the catalog include (menu/items.h sits one directory down).
+    # read = tree (working copy) or lambda p: content(ref, p) (a pinned commit).
+    src = 'mod/Nioh3EngineFix/src/'
+    piece = lambda m: read(src + m.group(1)).replace('#include "../settings_catalog.h"', '#include "settings_catalog.h"')
+    return re.sub(r'^#include "(menu/[\w.]+)"[^\n]*$', piece, read(src + 'menu.cpp'), flags=re.M)
+
+def training_unit():
+    # rewrite: training.c is split into training_*.h pieces that it #includes in order; inline them back so the checks read one unit.
+    src = 'mod/Nioh3Training/src/'
+    # #186944: the pieces moved to mod/training/ and training.c includes them as ../../training/training_*.h
+    piece = lambda m: tree(m.group(1).replace('../../training/', 'mod/training/') if m.group(1).startswith('../') else src + m.group(1))
+    return re.sub(r'^#include "((?:\.\./\.\./training/)?training_\w+\.h)"[^\n]*$', piece, tree(src + 'training.c'), flags=re.M)
+
+# Tools plan S25: the soul core settings left Nioh3BossRematch.ini for Nioh3SoulCores.ini (mod/soulcores; the DLL copies them
+# over once, sc_ini_migrate_calc.h). Same keys and values: they count as the Boss Rematch ini's for these checks.
+def soul_cores_moved(section, key):
+    s, k = section.lower(), key.lower()
+    return s in ('spirit', 'soulcore') or s.startswith('seal') or (s == 'menu' and k.startswith('soulcoreoverlay'))
+
+MOVED_INI = {'Nioh3BossRematch': ('mod/soulcores/Nioh3SoulCores.ini', soul_cores_moved)}
+
 def main():
     subprocess.run([sys.executable, '-I', str(HERE / 'generate_catalog.py'), '--check'], cwd=ROOT, check=True)
     for mod, data in CATALOG.items():
         values = ini_values((ROOT / 'mod' / mod / (mod + '.ini')).read_text())
+        if mod in MOVED_INI:
+            path, moved = MOVED_INI[mod]
+            extra = {key: v for key, v in ini_values((ROOT / path).read_text()).items() if moved(*key)}
+            assert not set(extra) & set(values), (mod, 'a moved key is in both inis', set(extra) & set(values))
+            values.update(extra)
         rows = data['settings']
         ids = [(r['section'], r['key']) for r in rows]
         assert len(set(ids)) == len(ids), (mod, 'duplicate catalog keys')
@@ -100,17 +135,25 @@ def main():
         baseline = ini_values(content(RELEASE, 'mod/' + mod + '/' + mod + '.ini'))
         # INTENDED_FLIPS: deliberate default changes since RELEASE (key -> (old, new)); clear when RELEASE is bumped
         flips = INTENDED_FLIPS.get(mod, {})
-        assert all(values[key] == (flips[key][1] if key in flips and flips[key][0] == value else value) for key, value in baseline.items() if key not in INTENDED_REMOVALS.get(mod, set())), (mod, 'changed shipped default')
+        pending = PENDING_DEFAULTS.get(mod, {})
+        for key, why in pending.items():
+            print('PENDING', mod, key, 'shipped', values.get(key), '-', why)
+        assert all(values[key] == (flips[key][1] if key in flips and flips[key][0] == value else value) for key, value in baseline.items() if key not in INTENDED_REMOVALS.get(mod, set()) and key not in pending), (mod, 'changed shipped default')
         # codeDefault: rows whose shipped ini value differs from the ASI's missing-key default; the menu shows the code
         # default (what actually runs when a user ini lacks the key), so these must differ from the shipped ini (#97660)
         coded = {tuple(k.split('.', 1)) for k in data.get('codeDefault', [])}
         assert coded <= set(ids), (mod, 'codeDefault key without a menu row', coded - set(ids))
         for r in rows:
             key = (r['section'], r['key'])
+            # audit M2: Mod Forge's Reset writes 'shipped' (the shipped ini value) when it differs from the code default
+            assert ('shipped' in r) == (key in coded), (mod, key, 'shipped is required on, and only on, codeDefault rows')
+            # audit M27: forgeLive = Mod Forge's reload signal applies it (shrine_reload.h Pass 5) though the in-game row is NextLaunch
+            assert not r.get('forgeLive') or (r['mode'] == 'NextLaunch' and not r['legacy']), (mod, key, 'forgeLive on a row that is already live')
             if key in coded:
                 assert key in values and r['default'] != values[key], (mod, key, 'codeDefault no longer differs from shipped ini')
+                assert r['shipped'] == values[key], (mod, key, 'shipped differs from the shipped ini')
                 continue
-            assert r['default'] == values.get(key, r['default']), (mod, key, 'catalog default drift')
+            assert key in pending or r['default'] == values.get(key, r['default']), (mod, key, 'catalog default drift')
             assert data['groups'][r['group']] == r['section']
             assert r['help'] and r['label']
             if r['kind'] == 'number':
@@ -123,8 +166,8 @@ def main():
         count = Counter(r['kind'] for r in rows)
         print(f'{mod}: {len(rows)} catalog keys / {len(values)} shipped keys; ' + ', '.join(f'{k}={v}' for k, v in count.items()))
     # The supplemental UI must not replace the native action, pump, request or observer implementation.
-    original = protected(content(RELEASE, 'mod/Nioh3EngineFix/src/menu.cpp'), content(RELEASE, 'mod/Nioh3BossRematch/src/rematch.cpp'))
-    actual = protected(tree('mod/Nioh3EngineFix/src/menu.cpp'), tree('mod/Nioh3BossRematch/src/rematch.cpp'))
+    original = protected(menu_unit(lambda p: content(RELEASE, p)), content(RELEASE, 'mod/boss_rematch/rematch.cpp'))
+    actual = protected(menu_unit(), tree('mod/boss_rematch/rematch.cpp'))
     new_ids = [i for i in entries(actual['engine_enum']) if i not in entries(original['engine_enum'])]
     for key, expected in original.items():
         if key in ADDITIVE:
@@ -147,8 +190,8 @@ def main():
             assert all(only.match(l) for l in extra), ('protected source drift', key, [l for l in extra if not only.match(l)])
         else:
             assert actual[key] == expected, ('protected source drift', key)
-    assert tree('mod/Nioh3BossRematch/src/training.cpp') == content(RELEASE, 'mod/Nioh3BossRematch/src/training.cpp')
-    for path, macro in (('mod/Nioh3BossRematch/src/addon.h', '#define ADDON_VERSION '), ('mod/Nioh3EngineFix/src/dllmain.cpp', '#define MOD_VERSION ')):
+    assert tree('mod/boss_rematch/training.cpp') == content(RELEASE, 'mod/boss_rematch/training.cpp')  # Pump split #161755 (cf2ecc74)
+    for path, macro in (('mod/boss_rematch/common/addon.h', '#define ADDON_VERSION '), ('mod/Nioh3EngineFix/src/dllmain.cpp', '#define MOD_VERSION ')):
         line = next(l for l in content(RELEASE, path).splitlines() if l.startswith(macro))
         assert line in tree(path), (path, 'version differs from release', line)
     reserved = next(r for r in CATALOG['Nioh3BossRematch']['settings'] if (r['section'], r['key']) == ('Training', 'Enable'))
@@ -157,7 +200,7 @@ def main():
 
 def merged_1201_present():
     # regression #157059: today's merged features must stay present (a later merge or a catalog regenerate must not drop them).
-    menu = tree('mod/Nioh3EngineFix/src/menu.cpp')
+    menu = menu_unit()
     harness = tree('mod/Nioh3EngineFix/tests/menu_harness.cpp')
     # 8ae47264 / #156832: overlay hide gate = game menu signal or control-off bit 0 only; the stop flags (Practice freeze F9) keep overlays
     gate = re.search(r'g_ovMenuGate = \(([^)]*)\) \? 1 : 0;', menu)
@@ -171,13 +214,14 @@ def merged_1201_present():
     assert 'cut(rw.value, vs < cols ? cols - vs : 0);' in menu and '(float)valueStart(rw) * cw' in menu, 'valueStart in clip and draw'
     assert 'regression #157059 (9ea897ab' in harness, 'menu_harness preset row case'
     # 4b1802ac / human #156704: FrameMeterScale / X / Y PracticeStat 38..40, ini read + clamp (frame_meter_ini_test.py runs the real loader)
-    stats = tree('mod/Nioh3Training/src/practice_stats.h')
+    stats = tree('mod/shared/pst_ids.h')  # F-tr (476712c2b): the PS_* ids moved out of practice_stats.h
     assert 'PS_FRAME_SCALE = 38, PS_FRAME_X = 39, PS_FRAME_Y = 40' in stats, 'PracticeStat ABI 38..40'
-    keys = tree('mod/Nioh3Training/src/practice_stats_game.h')
+    keys = tree('mod/practice/practice_keys.h')  # B4 (179e9d98d): the kPstKey table moved out of practice_stats_game.h
     for k in ('FrameMeterScale', 'FrameMeterX', 'FrameMeterY'):
-        assert f'return "{k}";' in keys, ('Training ini key', k)
-    assert 'PstFromIni(i, (int)GetPrivateProfileIntA("Practice", PstKey(i)' in keys, 'PstLoadIni reads every key through PstFromIni (clamp)'
-    assert "'frame_meter_ini_test'" in tree('mod/Nioh3Training/tests/run_frame_meter_draw.py'), 'frame_meter_ini_test wired into the Training runner'
+        # rewrite M7: PstKey reads the kPstKey table (one '"Key",  // PS_*' row per setting)
+        assert re.search(r'^\s*"' + k + r'",\s*// PS_', keys, re.M), ('Training ini key', k)
+    assert 'PstFromIni(i, (int)GetPrivateProfileIntA("Practice", PstKey(i)' in tree('mod/practice/practice_stats_ini.h'), 'PstLoadIni reads every key through PstFromIni (clamp)'
+    assert "'frame_meter_ini_test'" in tree('mod/framemeter/tests/run_frame_meter_draw.py'), 'frame_meter_ini_test wired into the Frame Meter runner'
     print('PASS: 12-01 merges present: overlay gate ignores stop flags, preset Restart needed + value column, frame meter scale/X/Y ini keys')
 
 def padfast_keyfast_present():
@@ -186,13 +230,16 @@ def padfast_keyfast_present():
     ini = tree('mod/Nioh3Training/Nioh3Training.ini')
     sm = re.search(r'^\[StyleMeter\]\n(.*?)(?=^\[|\Z)', ini, re.M | re.S)
     assert sm, 'shipped Nioh3Training.ini lacks [StyleMeter]'
-    gen = tree('mod/Nioh3Training/src/ini_defaults_gen.h')
-    game = tree('mod/Nioh3Training/src/style_meter_game.h')
-    tr = tree('mod/Nioh3Training/src/training.c')
+    gen = tree('mod/common/ini_defaults_gen.h')
+    game = tree('mod/style_meter/style_meter_game.h')
+    tr = training_unit()  # rewrite: training.c #includes its training_*.h pieces (GatePad* live in training_gate.h)
+    # tools batch B: the Style Meter reads both from its own Nioh3StyleMeter.ini (code default 1); Training's pad gate keeps PadPollFast
+    # in Nioh3Training.ini [StyleMeter] (shipped 1, carried by ini_defaults_gen.h) and reads it in training_pump.h.
     for k, var in (('PadPollFast', 'g_cfg_sm_padfast'), ('KeyScanFast', 'g_cfg_sm_keyfast')):
-        assert re.search(r'^%s\s*=\s*1\s*$' % k, sm.group(1), re.M), ('shipped Nioh3Training.ini [StyleMeter] lacks default-1 (#170341)', k)
-        assert re.search(r'\{L"StyleMeter", L"%s", L"1"' % k, gen), ('ini_defaults_gen.h lacks default 1', k)
         assert re.search(r'%s = \(int\)GetPrivateProfileIntA\("StyleMeter", "%s", 1, ini\)' % (var, k), game), ('ini read default 1 missing', k)
+    assert re.search(r'^PadPollFast\s*=\s*1\s*$', sm.group(1), re.M), 'shipped Nioh3Training.ini [StyleMeter] lacks PadPollFast = 1 (#170341)'
+    assert re.search(r'\{L"StyleMeter", L"PadPollFast", L"1"', gen), 'ini_defaults_gen.h lacks PadPollFast default 1'
+    assert 'g_cfg_sm_padfast = (int)GetPrivateProfileIntA("StyleMeter", "PadPollFast", 1, ini) ? 1 : 0;' in tree('mod/training/training_pump.h'), 'Training reads PadPollFast (default 1)'
     # meter fast paths (pad snapshot, key scan only after events)
     assert 'if (g_cfg_sm_padfast) { const SmPadPoll* p = SmPadSnap();' in game, 'style meter PadPollFast path'
     assert 'if (g_cfg_sm_keyfast) { SmKeysNow(' in game, 'style meter KeyScanFast path'
@@ -202,8 +249,8 @@ def padfast_keyfast_present():
     assert 'SmPadPollTick(&p, (uint32_t)g_ticks, GetTickCount(), xgs);' in tr, 'GatePadSnapButtons per-tick snapshot'
     # the unit tests run at -O0 with asserts on (zig -O2 defines NDEBUG and would hide a failure)
     out = Path(__import__('tempfile').mkdtemp(prefix='padkey_'))
-    for t in ('style_padpoll_test', 'style_keyscan_test'):
-        src = ROOT / 'mod' / 'Nioh3Training' / 'tests' / (t + '.c')
+    for t, d in (('pad_poll_test', 'mod/common/tests'), ('style_keyscan_test', 'mod/stylemeter/tests')):
+        src = ROOT / d / (t + '.c')
         exe = out / (t + '.exe')
         subprocess.run([sys.executable, '-m', 'ziglang', 'cc', '-O0', '-UNDEBUG', str(src), '-o', str(exe)], cwd=src.parent, check=True)
         r = subprocess.run([str(exe)], capture_output=True, text=True)
@@ -219,12 +266,28 @@ def pp_p1e7_default_on():
     dm = tree('mod/Nioh3EngineFix/src/dllmain.cpp')
     assert re.search(r'int b = \d+, pp = 1,', dm), 'Config pp fallback is not 1'
     assert 'c.pp = I(L"Patches", L"PP", c.pp);' in dm, 'PP ini read missing'
-    dp = tree('mod/Nioh3EngineFix/src/drawprep.cpp')
-    assert 'pf = Key(L"Patches", L"P1E7", 1, info.iniPath);' in dp, 'P1E7 fallback is not 1'
+    dp = tree('mod/perf/drawprep.cpp')
+    assert re.search(r'\bpf = Key\(L"Patches", L"P1E7", 1, \w+(\.\w+)?\)', dp), 'P1E7 fallback is not 1'  # rewrite: k.pf = Key(..., 1, ini)
     print('PASS: EF PP/P1E7 default 1 in shipped ini and code fallback')
+
+def pl_default_on():
+    # v2.0.16: [Patches] PL (boot pipeline library) ships on: shipped ini, code fallback, menu shipped defaults and both
+    # catalogs agree; Proton/Wine keeps it fully off (psojournal Start + Wanted(ini, wine)).
+    ini = tree('mod/Nioh3EngineFix/Nioh3EngineFix.ini')
+    assert re.search(r'^PL\s*=\s*1\s*$', ini, re.M), 'shipped Nioh3EngineFix.ini lacks PL = 1'
+    pj = tree('mod/perf/psojournal.cpp')
+    assert pj.count('patchdef::PatchIniInt(L"PL", 1, ') == 2 and 'PatchIniInt(L"PL", 0, ' not in pj, 'PL code fallback is not 1'
+    assert 'if (plWhy) pl = info.wine ? 0 : 2;' in pj and 'return wine ? pl == 2 : pl != 0;' in pj, 'PL not fully off on Wine'
+    assert 'pj::Wanted(psoIni.c_str(), g_wineEarly)' in tree('mod/Nioh3EngineFix/src/dllmain.cpp'), 'Wanted() lacks the Wine flag'
+    assert '{"Patches", "PL", "1"},' in tree('mod/Nioh3EngineFix/src/menu_shipped_defaults.h'), 'menu shipped default PL is not 1'
+    for cat in ('mod/settings/catalog.json', 'launcher/shrine/catalog.json'):
+        rows = [r for r in json.loads(tree(cat))['Nioh3EngineFix']['settings'] if (r['section'], r['key']) == ('Patches', 'PL')]
+        assert len(rows) == 1 and rows[0]['default'] == '1', (cat, 'PL default is not 1')
+    print('PASS: EF PL default 1 in shipped ini, code fallback, menu defaults and catalogs; off on Wine')
 
 if __name__ == '__main__':
     main()
     merged_1201_present()
     padfast_keyfast_present()
     pp_p1e7_default_on()
+    pl_default_on()

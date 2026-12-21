@@ -6,8 +6,8 @@ Inputs (checked in under assets/padviz/, downloaded once - see assets/padviz/CRE
   xbox/       SVG layers of the "xbox_star" skin of skyjty/MyGamepadViewer (MIT, skyqyzm) and its CSS (main.css).
 Outputs:
   assets/padviz/atlas_dualsense.png, atlas_xbox.png   (straight-alpha RGBA, for review)
-  src/padviz_atlas.h       sprite rects + canvas placement (from the skins' CSS), included by padviz.h
-  src/padviz_atlas_data.h  the two atlas PNG files as byte arrays (decoded at run time by padviz_png.h)
+  ../overlay/padviz_atlas.h       sprite rects + canvas placement (from the skins' CSS), included by padviz.h
+  ../overlay/padviz_atlas_data.h  the two atlas PNG files as byte arrays (decoded at run time by padviz_png.h)
 
 Placement numbers are the skins' CSS on top of gamepadviewer.com's own .xbox rules (style.css: bumper.right /
 trigger.right mirrored, floats right inside their containers). Needs Pillow; the Xbox SVGs need resvg-py
@@ -362,8 +362,8 @@ def main():
         print(f"{name}: atlas {atlas.size}, png {len(raw)} bytes, {len(S)} sprites")
     hdr += ["}  // namespace padviz", ""]
     data += ["}  // namespace padviz", ""]
-    (ROOT / "src" / "padviz_atlas.h").write_text("\n".join(hdr), newline="\n")
-    (ROOT / "src" / "padviz_atlas_data.h").write_text("\n".join(data), newline="\n")
+    (ROOT / ".." / "overlay" / "padviz_atlas.h").write_text("\n".join(hdr), newline="\n")
+    (ROOT / ".." / "overlay" / "padviz_atlas_data.h").write_text("\n".join(data), newline="\n")
 
 
 if __name__ == "__main__":

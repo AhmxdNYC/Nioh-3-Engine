@@ -2,14 +2,17 @@
 from pathlib import Path
 import subprocess
 root=Path(__file__).resolve().parents[1]
-s=(root/'src/rematch.cpp').read_text()
+s=(root/'../boss_rematch/rematch.cpp').read_text()
 def section(a,b): return s[s.index(a):s.index(b,s.index(a))]
 maprow=section('int FavRowOfItem(', 'const char* FavMark(')
 header=section('int ItemsBase(int* out, int cap)', '    if (g_uiPages.page == uRoot)').replace('int ItemsBase(', 'int Items(')
-train=section('    if (g_uiPages.page == uTrainHere) {','    if (g_uiPages.page == uTools) {')
-arena=section('    if (g_uiPages.page == uTraining) {','    if (g_uiPages.page == uSummon) {')
-change=section('void UiChange(int dir)', '    if (item == kItDeathCut')+'}\n'
-pre=r'''#include "rematch_core.h"
+# M12 #159740: the row collector and the two list pages are functions now; the dispatch lines come from ItemsBase itself
+itemadd=section('struct ItemAdd {','// F-tr: Training\'s pages (Choose a boss')
+# F-tr: Training's own lists (Choose a boss / Choose an arena) moved to Training's tab (trp::ListItems, Nioh3Training/tests/tr_pages_calc_test.cpp)
+train=arena=dispatch=''
+change=section('void UiChange(int dir)', '    if (UiChangeToggles(item, dir))')+'}\n'
+pre=r'''#include "boss_rematch/rematch_core.h"
+#include "common/list_pick_calc.h"
 #include <atomic>
 #include <cassert>
 #include <cstdio>
@@ -39,7 +42,7 @@ int main(){
  // #95418/#96693: one case-insensitive A-Z run by name (beaten rows no longer first). A-Z = R1 Alpha, R3 bravo, R2 Charlie, R0 delta.
  {const char* nm[4]={"delta","Alpha","Charlie","bravo"};for(int i=0;i<4;++i)strcpy_s(g_rows[i].name,nm[i]);}
  int items[104];int checks=0;
- for(int page:{uBosses,uRematch,uTrainHere,uTraining}) {
+ for(int page:{uBosses,uRematch}) {
   g_uiPages.page=page;stop=0;favs.clear();const int base=page==uTrainHere?kItTrainHere:page==uTraining?kItTeleport:0;
   int n=Items(items,104);assert(n==6&&items[0]==kItListFilter&&items[5]==kItBack);++checks;
   assert(items[1]==base+1&&items[2]==base+3&&items[3]==base+2&&items[4]==base);++checks; // A-Z, status ignored
@@ -52,7 +55,7 @@ int main(){
   n=Items(items,104);assert(n==2&&g_sel>=0&&g_sel<n);++checks; // removed row is no longer visible
  }
  { // #89941: held Left in the Favorites filter (press, 400 ms, then 90 ms repeats) removes one favorite, not all of them
-  g_uiPages.page=uTrainHere;EnsureListCycle();favs.clear();for(const char* id:{"R0","R1","R2"})favs.insert(rcore::FavKey('T',id));stop=cycle.Stops()-1;
+  g_uiPages.page=uRematch;EnsureListCycle();favs.clear();for(const char* id:{"R0","R1","R2"})favs.insert(rcore::FavKey('B',id));stop=cycle.Stops()-1;
   int n=Items(items,104);assert(n==5);++checks;g_sel=1;
   g_step=1000;UiChange(-1);g_step=400;UiChange(-1);g_step=90;for(int k=0;k<20;++k)UiChange(-1);
   assert(favs.size()==2);++checks;
@@ -61,7 +64,7 @@ int main(){
   g_step=1000;g_sel=1;UiChange(1);g_step=400;UiChange(1);assert(favs.size()==1);++checks; // held Right on a kept row is harmless
  }
  for(int i=0;i<4;++i){g_rows[i].route=rcore::kE;strcpy_s(g_rows[i].region,"Waves");}
- for(int page:{uBosses,uRematch,uTrainHere,uTraining}) {
+ for(int page:{uBosses,uRematch}) {
   g_uiPages.page=page;EnsureListCycle();stop=cycle.Stops()-2;favs.clear();favs.insert(rcore::FavKey(ListFavKind(),"R3"));
   const int base=page==uTrainHere?kItTrainHere:page==uTraining?kItTeleport:0;
   int n=Items(items,104);assert(n==6&&items[1]==base+3&&items[2]==base+1&&items[3]==base+2&&items[4]==base);++checks; // favorite R3, then A-Z
@@ -70,10 +73,11 @@ int main(){
 }
 '''
 out=root/'build/favorites-test';out.mkdir(parents=True,exist_ok=True)
-unit=out/'test.cpp';unit.write_text(pre+maprow+mid+header+train+arena+'addBossList();add(kItBack);return n;}\n'+change+post)
+unit=out/'test.cpp';rush=''  # Boss Rush is its own DLL (mod/bossrush): ItemsBase has no Boss Rush pages
+unit.write_text(pre+maprow+mid+itemadd+train+arena+rush+header+dispatch+'add.BossList();add(kItBack);return n;}\n'+change+post)
 import os
-setup=next((Path(c) for c in [os.environ.get('MSVC_SETUP',''),'C:/nioh3-engine/tools/msvc/setup_x64.bat','C:/Users/User/pmsvc/msvc/setup_x64.bat'] if c and Path(c).exists()),None);assert setup,'MSVC setup_x64.bat not found (set MSVC_SETUP)'
+setup=next((Path(c) for c in [os.environ.get('MSVC_SETUP',''),'tools/msvc/setup_x64.bat','C:/Users/User/pmsvc/msvc/setup_x64.bat'] if c and Path(c).exists()),None);assert setup,'MSVC setup_x64.bat not found (set MSVC_SETUP)'
 exe=out/'test.exe'
-cmd=f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /I"{root / "src"}" /Fo"{out / "test.obj"}" /Fe"{exe}" "{unit}"'
+cmd=f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /I"{root.parent}" /Fo"{out / "test.obj"}" /Fe"{exe}" "{unit}"'
 r=subprocess.run('cmd /s /c "'+cmd+'"',capture_output=True,text=True);print(r.stdout+r.stderr);r.check_returncode()
 subprocess.run([str(exe)],check=True,timeout=30)

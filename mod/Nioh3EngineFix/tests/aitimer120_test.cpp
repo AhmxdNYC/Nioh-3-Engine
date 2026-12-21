@@ -8,8 +8,8 @@
 #include <cstring>
 #include <vector>
 
-#include "../src/aitimer120_thunk.h"
-#include "../src/aistepreal_calc.h"
+#include "../../fps120/aitimer120_thunk.h"
+#include "../../fps120/aistepreal_calc.h"
 #include <cmath>
 #include <random>
 #include <intrin.h>

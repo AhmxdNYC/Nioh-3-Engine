@@ -4,7 +4,7 @@
 #include <string.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/ai_decision_log.h"
+#include "../../training/ai_decision_log.h"
 
 static AiDecSnap Snap(int plan, int req, int attack) {
     AiDecSnap s;

@@ -23,9 +23,9 @@
 #include <string>
 #include <vector>
 
-#include "../src/psoswap.h"
-#include "../src/gpuopt.h"
-#include "../src/livectl.h"
+#include "../../perf/psoswap.h"
+#include "../../perf/gpuopt.h"
+#include "../../perf/livectl.h"
 
 namespace osd {  // skipfx.cpp XHALF half-rate reads the game frame count (osd.cpp is not part of this test; #165770)
 int64_t GameFrames() { return 0; }

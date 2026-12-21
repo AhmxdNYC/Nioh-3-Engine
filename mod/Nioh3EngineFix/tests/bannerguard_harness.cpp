@@ -13,7 +13,7 @@
 #include <cstring>
 #include <string>
 
-#include "../src/bannerguard.h"
+#include "../../crash_guards/bannerguard.h"
 
 namespace {
 

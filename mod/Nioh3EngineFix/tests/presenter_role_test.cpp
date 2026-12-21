@@ -1,6 +1,6 @@
 // GH #133/#134: presenter_role::Classify - the DLSS-G pacer (no game frame, walk ends at the thread start) must be
 // Foreign; the game's present thread (any Nioh3.exe frame) Game; an empty or truncated walk Unknown (old behaviour).
-#include "../src/presenter_role.h"
+#include "../../perf/presenter_role.h"
 #include <cstdio>
 
 static int g_fail = 0;

@@ -1,4 +1,4 @@
-// TASK #194914: the shared hook installers (src/hook_install.h) refuse an rva not found on this build (Grva() == 0 -> B + 0 = PE header).
+// TASK #194914: the shared hook installers (mod/common/hook_install.h) refuse an rva not found on this build (Grva() == 0 -> B + 0 = PE header).
 //   py -m ziglang cc -target x86_64-windows-gnu -O0 -fno-sanitize=alignment tests/hook_install_test.c -o build/hook_install_test.exe && build/hook_install_test.exe
 //   (-fno-sanitize=alignment: the trampoline / site writes are unaligned stores by design, like the game-side code they copy)
 #include <windows.h>
@@ -12,7 +12,7 @@
 static uintptr_t B;
 static int g_logs;
 static void Log(const char* fmt, ...) { (void)fmt; ++g_logs; }
-#include "../src/hook_install.h"
+#include "../../common/hook_install.h"
 
 static uint32_t g_found = 1;                                              // 1 = "this build has it"
 static uint32_t Grva(uint32_t rva) { return g_found ? rva : 0; }          // the Training resolver's contract: 0 = not found

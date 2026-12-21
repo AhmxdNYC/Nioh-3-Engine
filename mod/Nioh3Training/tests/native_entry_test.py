@@ -1,10 +1,11 @@
 """Exercise the actual native-entry state machine with mocked game observations."""
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 from pathlib import Path
 import subprocess, sys, tempfile
 root=Path(__file__).resolve().parents[1]
-s=(root/'src/training.c').read_text()
-a=s.index('static int g_native_fallback,');b=s.index('// bridge 6047: stage cell',a)
-production=s[a:s.index('// Exact placement and spawn-key identity;',a)]+s[s.index('static void EnterTick(void) {',a):b]
+s=training_source()
+a=s.index('static int g_native_fallback,');b=s.index('// C2: the stream window notes (bridge 6047',a)  # Trips C2 moved the bridge 6047 stream notes + LoadGates to tools/trips/trips_xworld.h
+production=s[a:s.index('// Exact placement and spawn-key identity;',a)]+s[s.index('// EnterTick helpers (split #164067)',a):b]  # #162913 recut undid the EnterTick split (#160394)
 production=production.replace('__attribute__((noinline)) ', '')
 # #89329: the Dojo waves export (fight-log start/win) sits inside this range but is not part of the entry handshake; drop it.
 w=production.index('N3T_API void Nioh3Training_WavesFight(');e=production.index('{',w);d=1;e+=1
@@ -13,6 +14,7 @@ production=production[:w]+production[e:]
 preamble=r"""
 #include <stdint.h>
 static uint32_t g_practice_arena_mission; // human #121995 mock: no Practice arena pick in these cases
+static uint32_t TpTravel(void){return 0;} // trips_access.h mock: no Boss Rush travel pending
 #include <stdio.h>
 #include <string.h>
 #include <assert.h>
@@ -112,16 +114,23 @@ int main(void){
 }
 """
 # Integration guards: real caller must choose native before deferred fade/cross-world routes.
-entry=s[s.index('static int FightNowEntry(uint32_t mission) {'):s.index('static int XwPrewarm(')]
+i=s.index('static int FightNowEntry(uint32_t mission) {');e=s.index('{',i)+1;d=1
+while d: d+=(s[e]=='{')-(s[e]=='}');e+=1
+entry=s[i:e]  # FightNowEntry body (XwPrewarm, which followed it, moved to the Trips tool in C2)
 assert entry.index('if (NativeFirst(r))') < entry.index('if (!g_cfg_fade')
 assert 'g_en.active = 0;' in entry
 assert 'NativeListed' not in s and 'g_native_list' not in s
-assert 'NativeMissionRow(xr) || g_cfg_xprewarm < 2' in s
-br=(root.parent/'Nioh3BossRematch/src/rematch.cpp').read_text()
+assert 'NativeMissionRow(xr) || g_cfg_xprewarm < 2' in (root.parent/'tools'/'trips'/'trips_xworld.h').read_text(encoding='utf-8')  # XwPrewarm moved to Trips (C2)
+br=(root.parent/'boss_rematch/rematch.cpp').read_text()
 execbody=br[br.index('void ExecDirect('):br.index('// E (row >=')]
 assert execbody.index('UnbeatenArm(')<execbody.index('CallRequestById(')
 assert 'TrainingEntryAdmission entryAdmission{r.missionId}' in execbody
-assert execbody.index('entryAdmission.accepted = true')>execbody.index('if (!AttemptMatch(')
+# ExecDirect split #159939 (5737ca32): 'accepted = true' lives in ExecDirectArmFight, called once from ExecDirect after AttemptMatch
+# (the #162011 ExecDirectStarted cut between them was undone by the #163153 codegen recut).
+armfight=br[br.index('static void ExecDirectArmFight('):br.index('void ExecDirect(')]
+assert 'entryAdmission.accepted = true' in armfight
+assert br.count('ExecDirectArmFight(')==2  # definition + one call
+assert execbody.index('ExecDirectArmFight(')>execbody.index('if (!AttemptMatch(')
 assert 's.msOk && s.queueOk && !s.st[2] && g_attemptPhase.load() == aNone' in br
 with tempfile.TemporaryDirectory() as d:
  p=Path(d);(p/'entry.c').write_text(preamble+production+main)

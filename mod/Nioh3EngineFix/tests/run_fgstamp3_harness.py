@@ -5,7 +5,7 @@ REPO = ROOT.parent.parent
 OUT = ROOT / "build" / "menutest-fgstamp3"
 OUT.mkdir(parents=True, exist_ok=True)
 setup = next((p for p in (REPO / "tools/msvc/setup_x64.bat", pathlib.Path(r"D:/nioh3-wt/rc-187/tools/msvc/setup_x64.bat")) if p.exists()), None)
-srcs = " ".join(f'"{ROOT / s}"' for s in ("tests/fgstamp3_harness.cpp", "src/fgstamp.cpp"))
+srcs = " ".join(f'"{ROOT / s}"' for s in ("tests/fgstamp3_harness.cpp", "../perf/fgstamp.cpp"))
 exe = OUT / "fgstamp3_harness.exe"
 batch = OUT / "fgstamp3_build.cmd"
 batch.write_text('@echo off\n' + (f'call "{setup}" >nul\nif errorlevel 1 exit /b 1\n' if setup else '') +

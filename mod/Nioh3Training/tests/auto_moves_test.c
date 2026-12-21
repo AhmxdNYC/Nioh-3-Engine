@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/auto_moves_cmp.h"
+#include "../../training/moves/auto_moves_cmp.h"
 
 static uint8_t* ReadAll(const char* rel, uint32_t* n) {
     static const char* roots[] = {"../../data/extract", "../../../nioh3-engine/data/extract", "../../../nioh3-autobind/data/extract",  // cwd mod/Nioh3Training

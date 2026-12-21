@@ -3,7 +3,7 @@
 #endif
 #include <assert.h>
 #include <stdio.h>
-#include "../src/owned_registry.h"
+#include "../../training/owned_registry.h"
 static OrIdentity actor(uint32_t h, uint32_t owner, uint64_t incarnation) {
     OrIdentity a = {1, 0x1000 + h, incarnation, h, 16102, owner}; return a;
 }

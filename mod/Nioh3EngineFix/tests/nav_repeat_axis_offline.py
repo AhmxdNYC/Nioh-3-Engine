@@ -3,9 +3,11 @@ from pathlib import Path
 import os
 import shutil
 import subprocess
+import sys
 
 root = Path(__file__).resolve().parents[1]
-source = (root / 'src/menu.cpp').read_text(encoding='utf-8-sig')
+sys.path.insert(0, str(root / 'tools')); import unit_source  # noqa: E402  menu.cpp + its src/menu/ parts (rewrite M4)
+source = unit_source.read(root / 'src/menu.cpp')
 start = source.index('uint32_t NavRepeat(')
 body = source[start:source.index('\nvoid OnPresentImpl()', start)]
 test = r'''

@@ -1,4 +1,4 @@
-#include "../src/savefiles.cpp"
+#include "../../loading/savefiles.cpp"
 // The menu gate is what this harness checks. These stand-ins satisfy the link
 // without running savelib's real save I/O. A refused start returns no thread.
 namespace savelib {
@@ -13,8 +13,9 @@ void RequestCancel() {}
 #include <initializer_list>
 int checks=0,logs=0;
 char lastLog[2048]{};
+std::string logAll;  // every line since the last clear (#anybuild gate checks)
 uintptr_t* mutateState=nullptr;
-void Capture(const char* fmt,...){++logs;va_list ap;va_start(ap,fmt);vsnprintf(lastLog,sizeof lastLog,fmt,ap);va_end(ap);
+void Capture(const char* fmt,...){++logs;va_list ap;va_start(ap,fmt);vsnprintf(lastLog,sizeof lastLog,fmt,ap);va_end(ap);logAll+=lastLog;logAll+='\n';
  if(mutateState&&strstr(lastLog,"action=switch-request")){*mutateState=10;mutateState=nullptr;}}
 #define CHECK(x) do{++checks;if(!(x)){fprintf(stderr,"FAIL line %d: %s\n",__LINE__,#x);return 1;}}while(0)
 int main(){
@@ -70,7 +71,7 @@ int main(){
  mode[6]=mode[7]=mode[8]=0;arm();CHECK(ActionAllowed("press-any-zero"));
  // ...but loading, other states, queued modes and system messages there still deny.
  mode[6]=mode[7]=mode[8]=(uintptr_t)mode+0x30;
- gm[0x58A]=1;CHECK(deny());gm[0x58A]=0;
+ gm[0x592]=1;CHECK(deny());gm[0x592]=0;  // DLC2 loading byte G+592h (titlegate_core.h)
  for(uint32_t state:{0u,2u,9u,10u}){mode[2]=state;CHECK(deny());}mode[2]=3;
  messages[24]=1;CHECK(deny());messages[24]=0;
  manager[3]=0x100;manager[4]=0x108;CHECK(deny());manager[3]=manager[4]=0;
@@ -81,7 +82,7 @@ int main(){
  mode[2]=3;messages[24]=1;CHECK(deny());messages[24]=0;
  *(uintptr_t*)(base+0x45BBF80)=1;CHECK(deny());*(uintptr_t*)(base+0x45BBF80)=(uintptr_t)messages;
  manager[3]=0x100;manager[4]=0x108;CHECK(deny());manager[4]=0x100;arm();CHECK(Allowed());
- gm[0x58A]=1;CHECK(deny());gm[0x58A]=0;
+ gm[0x592]=1;CHECK(deny());gm[0x592]=0;  // DLC2 loading byte G+592h (titlegate_core.h)
  known=false;CHECK(deny());known=true;
  mode[1]=(uintptr_t)base+0x44C91E0;CHECK(deny());mode[1]=(uintptr_t)base+0x44C91D0;
  arm();polled-=600;CHECK(!ActionAllowed("stale"));
@@ -95,6 +96,23 @@ int main(){
  // An action fault resets accumulated stability even if the next read recovers.
  stack[0]=1;CHECK(!ActionAllowed("fault"));stack[0]=(uintptr_t)mode;CHECK(!ActionAllowed("recovered-too-soon"));
  manager[1]=manager[0];CHECK(!Read().readable);manager[1]=manager[0]+5000;CHECK(!Read().readable);
+ // #anybuild: Configure's title-gate address gate (gamerva::SitesOk) + the top-mode predicate byte check
+ {static const unsigned char top[]={0x48,0x8b,0x15,0x11,0x22,0x33,0x44,0x33,0xc0,0x48,0x85,0xd2,0x74,0x1c,0x4c,0x8b,0x42,0x08,0x4c,0x39,0x02,0x74,0x13,0x49,0x8b,0x50,0xf8,0x48,0x85,0xd2,0x74,0x0a,0x48,0x8b,0x01,0x48,0x39,0x42,0x08,0x0f,0x94,0xc0,0xc3};
+  wchar_t skipPath[MAX_PATH]{};CHECK(GetTempFileNameW(configDir,L"n3s",0,skipPath));PSkip_SetPathForTest(skipPath);
+  wchar_t noIni[MAX_PATH]{};swprintf_s(noIni,L"%sn3-no-such-%lu.ini",configDir,GetCurrentProcessId());
+  uint8_t* const b=base;memcpy(b+0x85960,top,sizeof top);
+  auto saw=[&](const char* t){return logAll.find(t)!=std::string::npos;};
+  logAll.clear();Configure(b,true,noIni,&Capture);CHECK(known);CHECK(!saw("not started"));             // known build: on
+  logAll.clear();Configure(b,false,noIni,&Capture);CHECK(!known);CHECK(saw("title gate not started on this game build - game exe older than 3.00.01"));
+  gamerva::g_isDlc2=true;  // another DLC2 build (3.00.01), every address found: on
+  logAll.clear();Configure(b,false,noIni,&Capture);CHECK(known);CHECK(saw("other game build - title gate addresses found by pattern"));
+  CHECK(saw("known top-mode bytes=1"));
+  gamerva::g_sitesMissing=[](const char* f,uint32_t* first)->int{if(!strcmp(f,"titlegate_core.h")){*first=0x4709B50;return 1;}return 0;};
+  logAll.clear();Configure(b,false,noIni,&Capture);CHECK(!known);CHECK(saw("1 game address(es) not found by byte pattern on this build (first: v2.02 RVA 4709B50)"));
+  CHECK(saw("known top-mode bytes=0"));
+  gamerva::g_sitesMissing=nullptr;
+  b[0x85960+8]^=0xFF;logAll.clear();Configure(b,false,noIni,&Capture);CHECK(!known);CHECK(saw("known top-mode bytes=0"));b[0x85960+8]^=0xFF;  // bytes differ
+  gamerva::g_isDlc2=false;DeleteFileW(skipPath);}
  VirtualFree(base,0,MEM_RELEASE);base=nullptr;
  printf("ALL PASSED: %d save-action checks, %d action recheck logs\n",checks,logs);return 0;
 }

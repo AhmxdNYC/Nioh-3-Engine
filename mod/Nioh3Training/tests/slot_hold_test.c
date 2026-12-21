@@ -1,4 +1,4 @@
-// user #14462 / #14304: slot idle hold decisions (src/slot_hold.h), offline.
+// user #14462 / #14304: slot idle hold decisions (src/training/slot_hold.h), offline.
 // Live 22:35:55-22:42: Boss A summoned from the menu, sequence 0x4E21 > 0x4E22 picked -> 'SUMPASSIVE slot A: AI on (repeat move picked)'
 // -> the boss fought with its own AI (random moves). Now a repeat keeps the hold; only Fight normally / session end release it.
 #include <stdint.h>
@@ -6,7 +6,7 @@
 #include <string.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/slot_hold.h"
+#include "../../training/slot_hold.h"
 int main(void) {
     // Training hold (idle by default): a repeat is no release reason any more; Fight normally and the session end are
     assert(SphReleaseWhy(SPH_TRAINING, 19250, 0, 0, 0) == 0);          // the 22:35 case: summoned, repeat picked, no session

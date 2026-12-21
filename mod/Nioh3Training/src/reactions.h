@@ -577,7 +577,7 @@ N3T_API int Nioh3Training_ReactSet(int what, int value, int persist) {
     if (what == RX_W_ENABLE && !value) g_rx_pending = 0;
     if (persist) {
         char ini[MAX_PATH], v[16];
-        snprintf(ini, sizeof ini, "%s\\Nioh3Training.ini", g_dir); snprintf(v, sizeof v, "%d", value);
+        TrIniPath(ini); snprintf(v, sizeof v, "%d", value);
         if (!WritePrivateProfileStringA("Reactions", kRxKey[what], v, ini)) Log("REACT menu: saving %s FAILED (error %lu)", kRxKey[what], GetLastError());
     }
     Log("REACT menu: %s = %d%s", kRxKey[what], value, persist ? " (saved)" : "");

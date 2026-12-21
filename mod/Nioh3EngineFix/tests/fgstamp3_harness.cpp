@@ -6,7 +6,7 @@
 #include <cstdio>
 #include <cstdarg>
 #include <cstring>
-#include "../src/fgstamp.h"
+#include "../../perf/fgstamp.h"
 static int g_fgs3 = 0, g_T = 0, g_L = 0;
 static void Log(const char* f, ...) { char b[600]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); puts(b);
     if (strstr(b, "FGS3: ")) ++g_fgs3; if (strstr(b, "FGS3: T ")) ++g_T; if (strstr(b, "FGS3: L ")) ++g_L; }

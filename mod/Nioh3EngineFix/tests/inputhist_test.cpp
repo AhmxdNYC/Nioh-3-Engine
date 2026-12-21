@@ -1,5 +1,5 @@
 // inputhist_test.cpp - offline check of the input history (inputhist.h data + inputhist_draw.h layout) with the OSD calls stubbed.
-// zig c++ -std=c++17 -Isrc tests/inputhist_test.cpp -o inputhist_test.exe   (or cl /EHsc /std:c++17 /Isrc)
+// zig c++ -std=c++17 -I../overlay tests/inputhist_test.cpp -o inputhist_test.exe   (or cl /EHsc /std:c++17 /I..\overlay)
 #include <cstdio>
 #include <cstdlib>
 #include <vector>

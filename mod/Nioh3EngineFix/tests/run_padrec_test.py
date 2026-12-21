@@ -1,17 +1,18 @@
-"""run_padrec_test.py - input recorder round trip, offline (tools/testmatrix/padrec.py + src/vpad.cpp). Not a game test.
+"""run_padrec_test.py - input recorder round trip, offline (tools/testmatrix/padrec.py + ../input/vpad.cpp). Not a game test.
 
     py tests/run_padrec_test.py
 
 1. Record: padrec.record() polls a scripted pad (taps, a 3-button chord, a sub-frame tap, stick sweeps in 8 ms steps, trigger
    ramps, both sticks at -32768 / 32767, a disconnect) with game state tags, in real time -> fixture JSONL. The file must hold
    every scripted state that lasted 2+ poll periods, in order, with its tag, within 1 poll period of its scripted time.
-2. Replay: builds tests/padrec_harness.cpp + src/vpad.cpp (the real XInputGetState hook, exclusive mode, the real pipe server)
+2. Replay: builds tests/padrec_harness.cpp + ../input/vpad.cpp (the real XInputGetState hook, exclusive mode, the real pipe server)
    with a fake 60 Hz game, padrec.replay() sends the fixture over the pipe with the 'pad' command.
 3. Compare, per game frame: what the fake game read equals the recorded state at that frame's time, or the one before it
    (within 1 frame); every recorded state that lasted longer than the longest frame gap was read; no state the recording
    does not have. Then: bad files are rejected, 'off by default' (InputRecord = 0, VirtualPad = 0 default).
 Must end ALL PASSED.
 """
+import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 import os
 import pathlib
 import subprocess
@@ -21,7 +22,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
-MAIN = pathlib.Path(r"C:\nioh3-engine")
+MAIN = pathlib.Path(r".")
 sys.path.insert(0, str(REPO / "tools" / "testmatrix"))
 import padrec  # noqa: E402
 
@@ -162,9 +163,9 @@ if not setup.exists():
     setup = MAIN / "tools" / "msvc" / "setup_x64.bat"
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
-    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\padrec_harness.cpp" "{s}\\vpad.cpp" '
+    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\padrec_harness.cpp" "{s}\\..\\..\\input\\vpad.cpp" '
     '/Fo"{o}\\\\" /Fe"{o}\\padrec_harness.exe" /link kernel32.lib user32.lib winmm.lib'
-).format(o=OUT, t=ROOT / "tests", s=ROOT / "src")
+).format(o=OUT, t=ROOT / "tests", s=EfSrc(ROOT))
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 if r.returncode:
     print(r.stdout[-4000:], r.stderr[-2000:])

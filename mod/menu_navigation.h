@@ -39,9 +39,10 @@ struct Trail {
 };
 // #44353 tab bar: one row of tab names, the current one as "[name]", the others as " name ", one column apart. When the row
 // is wider than `cols` it shows a window that keeps the current tab and as many neighbours as fit (right first), with "<" / ">"
-// marking hidden tabs. Fills out[] (columns from 0) and returns the number of tabs placed.
+// marking hidden tabs. Fills out[] (columns from 0) and returns the number of tabs placed. markW = columns each marker
+// takes (2 = "< "; the top strip uses 3 for "<12" counts).
 struct TabSeg { int tab; int col; int len; };
-inline int TabBar(const int* lens, int n, int cur, int cols, TabSeg* out, bool& moreLeft, bool& moreRight) {
+inline int TabBar(const int* lens, int n, int cur, int cols, TabSeg* out, bool& moreLeft, bool& moreRight, int markW = 2) {
     moreLeft = moreRight = false;
     if (n <= 0 || cols <= 0) return 0;
     if (cur < 0 || cur >= n) cur = 0;
@@ -49,7 +50,7 @@ inline int TabBar(const int* lens, int n, int cur, int cols, TabSeg* out, bool& 
     int a = 0, b = n - 1;
     if (width(a, b) > cols) {
         a = b = cur;
-        auto fits = [&](int l, int r) { return width(l, r) + (l > 0 ? 2 : 0) + (r < n - 1 ? 2 : 0) <= cols; };
+        auto fits = [&](int l, int r) { return width(l, r) + (l > 0 ? markW : 0) + (r < n - 1 ? markW : 0) <= cols; };
         for (bool grew = true; grew;) {
             grew = false;
             if (b + 1 < n && fits(a, b + 1)) { ++b; grew = true; }
@@ -58,7 +59,7 @@ inline int TabBar(const int* lens, int n, int cur, int cols, TabSeg* out, bool& 
         moreLeft = a > 0;
         moreRight = b < n - 1;
     }
-    int col = moreLeft ? 2 : 0, k = 0;
+    int col = moreLeft ? markW : 0, k = 0;
     for (int i = a; i <= b; ++i) {
         out[k++] = {i, col, lens[i] + 2};
         col += lens[i] + 3;

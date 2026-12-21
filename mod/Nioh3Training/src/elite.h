@@ -329,7 +329,7 @@ static __attribute__((noinline)) uint64_t EaFlagAddr(void* mgr, uint32_t id) {
         const uint64_t mask = *(uint64_t*)(m2 + 0x3f8), bk = *(uint64_t*)(m2 + 0x3e0), end = *(uint64_t*)(m2 + 0x3d0); const uint64_t ix = (mask & h) * 2;
         uint64_t node = *(uint64_t*)(bk + ix * 8 + 8); const uint64_t first = *(uint64_t*)(bk + ix * 8);
         if (node == end) return 0;
-        for (int g = 0; g < 64; ++g) { if (*(uint32_t*)(node + 0x10) == id) { typedef int (*IdxFn)(void*); const int ixf = ((IdxFn)(B + Grva(0x285448)))(mgr); return node + (int64_t)ixf + 0x15; } if (node == first) return 0; node = *(uint64_t*)(node + 8); }
+        for (int g = 0; g < 64; ++g) { if (*(uint32_t*)(node + 0x10) == id) { typedef int (*IdxFn)(void*); const int ixf = ((IdxFn)GrFn(0x285448))(mgr); return node + (int64_t)ixf + 0x15; } if (node == first) return 0; node = *(uint64_t*)(node + 8); }
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     return 0;
 }

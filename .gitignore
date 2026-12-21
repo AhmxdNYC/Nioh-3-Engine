@@ -31,3 +31,9 @@ saves/
 *.dmp
 tools/saves/dist/
 /.vs
+
+# machine-local MSVC environment for the build scripts (docs/BUILDING.md); each contributor makes their own
+tools/msvc/
+# Mod Forge selftest output (launcher/shrine/build.ps1 -Verify); icon-preview.png is a build input and stays tracked
+launcher/shrine/proof/*
+!launcher/shrine/proof/icon-preview.png

@@ -4,7 +4,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
-#include "../src/holdkeygap.h"
+#include "../../input/holdkeygap.h"
 
 static int FiresStock(const float* steps, int n, float t0, float key, bool fix) {
     // scan sees (t, s_n); then t += s_{n+1}  (window of this frame uses the step the frame came in with)

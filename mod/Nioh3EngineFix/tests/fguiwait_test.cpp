@@ -1,6 +1,6 @@
 // FgUiWait (#170894): the patched Present site must call ID3D12CommandQueue::Wait (vtable slot 15) on the same queue
 // and fence, with framesSent (stock, sub 0) or framesSent - 2 clamped at 0 (sub 2).
-#include "../src/fguiwait.h"
+#include "../../perf/fguiwait.h"
 #include <cstdio>
 
 static int fails = 0;

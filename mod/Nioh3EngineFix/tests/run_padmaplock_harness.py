@@ -1,14 +1,15 @@
-r"""run_padmaplock_harness.py - PadMapLock offline tests (src/padmaplock.cpp, GitHub #51 / #87 / #88). Not a game test.
+r"""run_padmaplock_harness.py - PadMapLock offline tests (../input/padmaplock.cpp, GitHub #51 / #87 / #88). Not a game test.
 
     py -I tests/run_padmaplock_harness.py [path/to/Nioh3.dump.exe]
 
 1. Dump check: padmaplock_core.h's sites on the decrypted v2.02 dump: 436792 / 43679E are `call 435454` / `call 4385B8`,
    the walk heads and both rebuild entries (134B174 / 134B304: `mov [rsp+10h],rbx`) are exact, the four hooked functions
    start at a .pdata entry (so the entry hooks replace a function's first instruction).
-2. Builds tests/padmaplock_harness.cpp + src/padmaplock.cpp (MSVC, /W4, no warnings) and runs it: the stock race must
+2. Builds tests/padmaplock_harness.cpp + ../input/padmaplock.cpp (MSVC, /W4, no warnings) and runs it: the stock race must
    reproduce the missing key, the locked race must show none (see the harness header).
 Must end ALL PASSED.
 """
+import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 import os
 import pathlib
 import re
@@ -18,7 +19,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
-DUMP = sys.argv[1] if len(sys.argv) > 1 else r"C:\nioh3-engine\re\Nioh3.dump.exe"
+DUMP = sys.argv[1] if len(sys.argv) > 1 else r"re\Nioh3.dump.exe"
 OUT = ROOT / "build" / "padmaplocktest"
 OUT.mkdir(parents=True, exist_ok=True)
 fails = []
@@ -30,7 +31,7 @@ def check(c, msg):
     return c
 
 
-core = (ROOT / "src" / "padmaplock_core.h").read_text(encoding="utf-8")
+core = (ROOT / ".." / "input" / "padmaplock_core.h").read_text(encoding="utf-8")
 
 
 def const(name):
@@ -79,12 +80,12 @@ check(rd(cw4e0 - 7, 7) == bytes.fromhex("488d8be0040000"), "lea rcx,[rbx+4E0h] b
 
 setup = pathlib.Path(os.environ.get("N3_MSVC_SETUP", str(REPO / "tools" / "msvc" / "setup_x64.bat")))
 if not setup.exists():
-    setup = pathlib.Path(r"C:/nioh3-engine/tools/msvc/setup_x64.bat")
+    setup = pathlib.Path(r"tools/msvc/setup_x64.bat")
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
-    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\padmaplock_harness.cpp" "{s}\\padmaplock.cpp" '
+    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\padmaplock_harness.cpp" "{s}\\..\\..\\input\\padmaplock.cpp" '
     '/Fo"{o}\\\\" /Fe"{o}\\padmaplock_harness.exe" /link kernel32.lib user32.lib'
-).format(o=OUT, t=ROOT / "tests", s=ROOT / "src")
+).format(o=OUT, t=ROOT / "tests", s=EfSrc(ROOT))
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 if r.returncode:
     print(r.stdout[-4000:], r.stderr[-2000:])

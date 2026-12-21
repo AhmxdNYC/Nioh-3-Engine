@@ -1,0 +1,5 @@
+// ShaderFiles (#165259): the mod's shader_dx12 files, embedded (shaderfile.cpp kShipped).
+// 1650 = mpc27 0x29ee0902.file (d68bc39f), 1651 = GHDM 0x0104840c.file (129f03a0).
+// Path is relative to this file's folder (mod/perf).
+1650 RCDATA "../Nioh3EngineFix/assets/shader_dx12/0x29ee0902.file"
+1651 RCDATA "../Nioh3EngineFix/assets/shader_dx12/0x0104840c.file"

@@ -1,5 +1,5 @@
 {
-  "version": "1.9.24",
+  "version": "1.9.33",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "DLC2 (Shimabara / v3.00.01) full-sweep hotfix across all 4 mods (947/947 live RVAs, 0 warnings): fixes Style Meter DLC2 hooks & offsets (Yokai Realm Purify, Samurai/Ninja style switch, I-Frame Dodge / Perfect Evade & Guard flags, Ninjutsu 6-slot gauges), Training tools (BossHUD, ExtraWeapons, PracticeFreeze, HoldKiBreak/KiFloor, Env/Weather, NOFIN grab-box, AI/Algo & PauseMenu offsets), BossRematch (FormHide4, OrbSkip, FxMute, FbStyleNow, Emaki 0xAD8/0x2C table, LvSyncDirty, FormPreload, MissionReplayMenu_Decide), and EngineFix (Menu FreezeGame counter, InputBlockProbe, SaveFiles, DXB UavBatch, AiTimer120, LoadStats, KeepRunningUnfocused & FrameOverlap Grva fixes)."
+  "notes": "Fixes random freezes on 4-core CPUs (reports #268/#269) by disabling PoolConsolidate by default (migrating existing PoolConsolidate=-1 configs to 0). Bundles Nioh 3 Mod Forge v1.9.34 with automatic DLC2 mod compatibility detection, duplicate ASI loader cleanup, and native drag-and-drop outfit/skin mod support (.zip/.rar/.7z)."
 }

@@ -5,6 +5,8 @@ It finds Nioh 3 through Steam, waits for the game to close, backs up saves and r
 whole full-install zip embedded in it (dinput8.dll loader, mods, settings, data, updater, restore scripts).
 Existing .ini settings are kept. On Linux it also turns on the dinput8 loader in the game's Proton prefix,
 so no Steam launch option is needed. No copying by hand.
+When the install succeeds it opens Mod Forge (as the normal user, never elevated; Linux only with a desktop session).
+--no-launch / --silent skip that.
 
 Build: tools/setup/build-setup.ps1 -Zip FULL.zip  (exe)  /  py -I tools/setup/build_linux.py FULL.zip OUT.pyz
 """
@@ -12,6 +14,7 @@ import argparse
 import io
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import zipfile
@@ -84,17 +87,138 @@ def enable_loader(pfx):
 
 
 def install_payload(payload, game, saves, **kw):
-    """Unpack the embedded full-install zip and install it (backup of saves and replaced files first)."""
+    """Unpack the embedded full-install zip (Layout 1 or Layout 2) and install it (backup of saves and replaced files first)."""
     with tempfile.TemporaryDirectory(prefix="nioh3-setup-") as tmp:
+        tmp_root = Path(tmp).resolve()
         with zipfile.ZipFile(io.BytesIO(payload)) as z:
-            for name in z.namelist():
-                if "/" in name or "\\" in name or name.startswith("."):
+            allowed_nested = set(install_mod.FILES)
+            for info in z.infolist():
+                name = info.filename
+                if info.is_dir():
+                    continue
+                if "\\" in name or name.startswith("/") or name.startswith(".") or ":" in name:
                     raise RuntimeError(f"Unexpected path in payload: {name}")
-            z.extractall(tmp)
+                parts = Path(name).parts
+                if not parts or any(p in ("", ".", "..") for p in parts):
+                    raise RuntimeError(f"Unexpected path in payload: {name}")
+                if "/" in name and name not in allowed_nested:
+                    raise RuntimeError(f"Unexpected path in payload: {name}")
+                # Reject symlinks in zip
+                if (info.external_attr >> 16) & 0o170000 == 0o120000:
+                    raise RuntimeError(f"Symlink refused in payload: {name}")
+                dest = (tmp_root / name).resolve()
+                if not str(dest).startswith(str(tmp_root) + os.sep):
+                    raise RuntimeError(f"Path escapes temp dir: {name}")
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(z.read(info))
         return install_mod.install(tmp, game, saves, Path(saves).parent / "NIOH3-mod-backups", fresh_ok=True, **kw)
 
 
-def run(game_dir=None, saves=None, payload=None):
+def forge_target(game):
+    """The installed Mod Forge launcher in the game folder (None when this install has none)."""
+    p = game / "Nioh3ModForge.exe" if os.name == "nt" else game / "Nioh3ModForge" / "linux" / "shrine.sh"
+    return p if p.is_file() else None
+
+
+def is_elevated():
+    """Windows: True when this process runs elevated (Run as administrator / UAC). Never raises."""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32, adv = ctypes.WinDLL("kernel32", use_last_error=True), ctypes.WinDLL("advapi32", use_last_error=True)
+        k32.GetCurrentProcess.restype = wintypes.HANDLE
+        adv.OpenProcessToken.argtypes = (wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE))
+        adv.GetTokenInformation.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+                                            ctypes.POINTER(wintypes.DWORD))
+        tok = wintypes.HANDLE()
+        if not adv.OpenProcessToken(k32.GetCurrentProcess(), 0x0008, ctypes.byref(tok)):  # TOKEN_QUERY
+            return False
+        try:
+            val, got = wintypes.DWORD(), wintypes.DWORD()
+            if not adv.GetTokenInformation(tok, 20, ctypes.byref(val), 4, ctypes.byref(got)):  # TokenElevation
+                return False
+            return bool(val.value)
+        finally:
+            k32.CloseHandle(tok)
+    except Exception:
+        return False
+
+
+def has_display(env=None):
+    env = os.environ if env is None else env
+    return bool(env.get("DISPLAY") or env.get("WAYLAND_DISPLAY"))
+
+
+def forge_command(game, elevated=False, shortcut=None):
+    """(argv, popen kwargs) that open Mod Forge on `game`, detached, in the game folder; None when not installed.
+
+    Windows elevated: hand the start to explorer.exe, which runs it in the user's normal (unelevated) desktop
+    session. A .lnk carries --root and the working folder (explorer.exe takes no arguments for the program).
+    """
+    target = forge_target(game)
+    if target is None:
+        return None
+    kw = {"cwd": str(game), "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL,
+          "stderr": subprocess.DEVNULL, "close_fds": True}
+    if os.name == "nt":
+        kw["creationflags"] = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        if elevated:
+            explorer = Path(os.environ.get("SystemRoot") or os.environ.get("WINDIR") or r"C:\Windows") / "explorer.exe"
+            return [str(explorer), str(shortcut or target)], kw
+        return [str(target), "--root", str(game)], kw
+    kw["start_new_session"] = True
+    return ["sh", str(target), "--root", str(game)], kw
+
+
+def _launch_shortcut(target, game):
+    """Windows: a .lnk in %TEMP% that starts Mod Forge with --root and the game folder as working folder."""
+    try:
+        lnk = Path(tempfile.gettempdir()) / "Nioh3-Setup-open-Mod-Forge.lnk"
+        esc = lambda s: str(s).replace("'", "''")
+        ps = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{esc(lnk)}');"
+              f"$s.TargetPath='{esc(target)}';$s.Arguments='--root \"{esc(game)}\"';"
+              f"$s.WorkingDirectory='{esc(game)}';$s.Save()")
+        if lnk.exists():
+            lnk.unlink()
+        subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
+                       check=False, capture_output=True, timeout=15)
+        return lnk if lnk.is_file() else None
+    except Exception:
+        return None
+
+
+def launch_forge(game, popen=None, elevated=None, env=None, shortcut=_launch_shortcut, as_root=None):
+    """Open Mod Forge after a successful install, as the normal user, detached. Returns True when started.
+
+    Never raises: a failed start only prints where Mod Forge is, the install itself already succeeded.
+    """
+    target = forge_target(game)
+    if target is None:
+        return False
+    try:
+        if os.name != "nt":
+            if not has_display(env):
+                print(f"No desktop session found; open Mod Forge later: {target}")
+                return False
+            if as_root is None:
+                as_root = hasattr(os, "geteuid") and os.geteuid() == 0
+            if as_root:
+                print(f"Setup runs as root, so Mod Forge was not opened; open it as your user: {target}")
+                return False
+        elevated = is_elevated() if elevated is None else elevated
+        lnk = shortcut(target, game) if (os.name == "nt" and elevated and shortcut) else None
+        argv, kw = forge_command(game, elevated, lnk)
+        (popen or subprocess.Popen)(argv, **kw)
+        print("Opening Nioh 3 Mod Forge...")
+        return True
+    except Exception as e:
+        print(f"Could not open Mod Forge ({e}); open it yourself: {target}")
+        return False
+
+
+def run(game_dir=None, saves=None, payload=None, launch=True):
     version = (bundled("version.txt") or b"?").decode().strip()
     payload = payload or bundled("payload.zip")
     if not payload:
@@ -113,9 +237,60 @@ def run(game_dir=None, saves=None, payload=None):
         else:
             print("Start Nioh 3 once, then run this setup again to turn the loader on,")
             print('or set the Steam launch option:  WINEDLLOVERRIDES="dinput8=n,b" %command%')
+        forge_script = game / "Nioh3ModForge" / "linux" / "shrine.sh"
+        if forge_script.is_file():
+            apps = Path.home() / ".local" / "share" / "applications"
+            if apps.is_dir():
+                try:
+                    desktop = apps / "nioh3-mod-forge.desktop"
+                    desktop.write_text(
+                        "[Desktop Entry]\nType=Application\nName=Nioh 3 Mod Forge\n"
+                        "Comment=Manage Nioh 3 mods, settings, and keybinds\n"
+                        f'Exec=sh "{forge_script}" --root "{game}"\n'
+                        "Terminal=false\nCategories=Game;Utility;\n",
+                        encoding="utf-8",
+                    )
+                    desktop.chmod(0o755)
+                except OSError:
+                    pass
+            print(f"Mod manager installed: {forge_script}")
+    elif (game / "Nioh3ModForge.exe").is_file():
+        forge_exe = game / "Nioh3ModForge.exe"
+        _create_windows_start_shortcut(forge_exe)
+        print(f"Mod manager installed: {forge_exe} (also added to Windows Start Menu as 'Nioh 3 Mod Forge').")
     print("Existing .ini settings were kept. Start Nioh 3; the mod menu opens with F10 (or Esc x3 / Start x3).")
-    print("Later updates: in-game Update page, or Nioh3Updater.exe in the game folder.")
+    print("Later updates: Nioh3ModForge.exe, in-game Update page, or Nioh3Updater.exe in the game folder.")
+    if launch:
+        launch_forge(game)
     return backup
+
+
+def _create_windows_start_shortcut(target_exe: Path) -> None:
+    """Create Start Menu shortcut so 'Nioh 3 Mod Forge' appears immediately in Windows Search."""
+    if os.name != "nt":
+        return
+    try:
+        import subprocess
+        appdata = os.environ.get("APPDATA")
+        if not appdata:
+            return
+        programs = Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+        if not programs.is_dir():
+            return
+        lnk = programs / "Nioh 3 Mod Forge.lnk"
+        esc = lambda s: str(s).replace("'", "''")
+        ps = (
+            f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{esc(lnk)}');"
+            f"$s.TargetPath='{esc(target_exe)}';"
+            f"$s.WorkingDirectory='{esc(target_exe.parent)}';"
+            f"$s.IconLocation='{esc(target_exe)},0';"
+            f"$s.Description='Nioh 3 Mod Forge — Mod Manager, Settings & Keybinds';"
+            "$s.Save()"
+        )
+        subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
+                       check=False, capture_output=True, timeout=15)
+    except Exception:
+        pass
 
 
 def self_check():
@@ -146,15 +321,53 @@ def self_check():
         missing = [n for n in names if n in install_mod.FILES and not (game / n).is_file()]
         if missing:
             raise RuntimeError(f"install left out {missing}")
-    print(f"SELF-CHECK OK setup {version}: modules install_mod+updater, payload {len(names)} files, test install OK")
+        forge_note = _self_check_forge_launch(game, names)
+    print(f"SELF-CHECK OK setup {version}: modules install_mod+updater, payload {len(names)} files, test install OK, {forge_note}")
     return 0
+
+
+def _self_check_forge_launch(game, names):
+    """Mod Forge auto-open after install: the command targets the installed launcher, runs detached in the game
+    folder, goes through explorer.exe when elevated, and a failing start never raises. Starts nothing."""
+    shipped = "Nioh3ModForge.exe" if os.name == "nt" else "Nioh3-Mod-Forge-Linux.tar.gz"
+    if shipped not in names:
+        return "no Mod Forge in payload"
+    target = forge_target(game)
+    if target is None:
+        raise RuntimeError("Mod Forge launcher missing after test install")
+    calls = []
+    env = {"DISPLAY": ":0"}
+    for elevated in (False, True):
+        if not launch_forge(game, popen=lambda a, **k: calls.append((a, k)), elevated=elevated, env=env,
+                            shortcut=lambda t, g: None, as_root=False):
+            raise RuntimeError("Mod Forge launch was not attempted")
+    for argv, kw in calls:
+        if Path(kw.get("cwd", "")) != game:
+            raise RuntimeError(f"Mod Forge would start outside the game folder: {kw.get('cwd')}")
+        if os.name == "nt" and not kw.get("creationflags", 0) & 0x8:
+            raise RuntimeError("Mod Forge start is not detached")
+        if os.name != "nt" and not kw.get("start_new_session"):
+            raise RuntimeError("Mod Forge start is not detached")
+    if os.name == "nt":
+        if calls[0][0][0] != str(target) or not calls[1][0][0].lower().endswith("explorer.exe"):
+            raise RuntimeError(f"unexpected Mod Forge launch commands {calls}")
+    elif calls[0][0][1] != str(target):
+        raise RuntimeError(f"unexpected Mod Forge launch command {calls[0][0]}")
+    def boom(*a, **k):
+        raise OSError("self-check: start refused")
+    if launch_forge(game, popen=boom, elevated=False, env=env, shortcut=None, as_root=False):
+        raise RuntimeError("failed Mod Forge start reported success")
+    return "Mod Forge auto-open OK"
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--game-dir", type=Path)
     p.add_argument("--save-root", type=Path, help="Testing only: save folder to back up")
-    p.add_argument("--no-pause", action="store_true", help="For scripted use")
+    p.add_argument("--no-pause", action="store_true", help="For scripted use (also skips opening Mod Forge)")
+    p.add_argument("--no-launch", action="store_true", help="Do not open Mod Forge when setup finishes")
+    p.add_argument("--silent", "--unattended", dest="silent", action="store_true",
+                   help="Unattended install: no key press at the end and Mod Forge is not opened")
     p.add_argument("--self-check", action="store_true", help="Build gate: check the bundle only, install nothing")
     args = p.parse_args(argv)
     if args.self_check:
@@ -164,13 +377,14 @@ def main(argv=None):
             print(f"SELF-CHECK FAIL: {e}", file=sys.stderr)
             return 1
     try:
-        run(args.game_dir, saves=args.save_root)
+        run(args.game_dir, saves=args.save_root,
+            launch=not (args.no_launch or args.silent or args.no_pause))
         return 0
     except (Exception, KeyboardInterrupt) as e:
         print(f"Setup stopped: {e or 'Cancelled'}. Files already replaced were rolled back.", file=sys.stderr)
         return 1
     finally:
-        if not args.no_pause:
+        if not (args.no_pause or args.silent):
             updater.pause()
 
 

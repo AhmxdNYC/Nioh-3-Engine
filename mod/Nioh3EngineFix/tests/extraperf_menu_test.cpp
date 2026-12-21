@@ -1,5 +1,5 @@
-#include "../src/extraperf_menu.h"
-#include "../src/vrs_menu.h"
+#include "../../perf/extraperf_menu.h"
+#include "../../perf/vrs_menu.h"
 #include <cassert>
 #include <cstdio>
 #include <map>

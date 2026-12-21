@@ -4,13 +4,16 @@
 // InstallSite() and checks: the original Sleep target still runs with the same argument, the thunk passed r14 (the
 // "manager") and the site id, and the counters moved. Also re-runs both copies from a second thread while patching.
 //   build+run: tests\run_loadstats_harness.cmd  ->  "LOADSTATS HARNESS: ALL OK"
-#include "../src/loadstats.cpp"
+#include "../../loading/loadstats.cpp"
 
-// #108787: loadstats.cpp asks zinflate.cpp for the [Patches] Inflate replacements; off here (tests/zinflate_test.cpp covers it)
+// #108787: loadstats.cpp counts the inflate sites zinflate.cpp patched itself; none here (tests/zinflate_test.cpp covers it)
 namespace zinfl {
-InflFn Replacement(int) { return nullptr; }
-void NoteSites(int, int, const char*) {}
+int SiteResult(uint32_t) { return -1; }
 }  // namespace zinfl
+// #161252: the 7 read sites are readhook.cpp's (StartLoadStats); none here (readprobe / prefetch harnesses cover its hooks)
+namespace readhook {
+int SiteResult(uint32_t) { return -1; }
+}  // namespace readhook
 
 #include <cstdio>
 
@@ -60,6 +63,20 @@ static void Log(const char* fmt, ...) {
     printf("\n");
 }
 
+static char g_last[600];  // #anybuild gate checks: the last log line
+static void GateLog(const char* fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(g_last, sizeof g_last, fmt, ap);
+    va_end(ap);
+    printf("    log: %s\n", g_last);
+}
+static int StubMissing(const char* f, uint32_t* first) {
+    if (strcmp(f, "loadstats.cpp")) return 0;
+    *first = 0x3B34D0;
+    return 1;
+}
+
 using CallerFn = void (*)(uintptr_t mgr);
 static volatile LONG g_stop = 0;
 static CallerFn g_fnA = nullptr, g_fnB = nullptr;
@@ -71,6 +88,17 @@ static DWORD WINAPI Hammer(void*) {
     return 0;
 }
 
+// Waits (max 10 s) until the hammer thread has made n calls (instead of a fixed Sleep that may end before it ran).
+static bool WaitCalls(volatile LONG* calls, LONG n) {
+    for (int w = 0; w < 10000 && *calls < n; ++w) Sleep(1);
+    return *calls >= n;
+}
+template <class A>
+static bool WaitCount(const A& c, uint64_t n) {
+    for (int w = 0; w < 10000 && c.load() < n; ++w) Sleep(1);
+    return c.load() >= n;
+}
+
 int main() {
     uint8_t* buf = (uint8_t*)VirtualAlloc(nullptr, 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
     if (!buf) return 2;
@@ -78,7 +106,7 @@ int main() {
     *(void**)slot = (void*)&FakeSleep;
     g_log = &Log;
     g_base = (uintptr_t)slot - kIatSleep;  // so that g_base + kIatSleep == slot (never dereferenced otherwise)
-    g_thunks = buf + 0x8000;
+    g_page.base = buf + 0x8000;
     LARGE_INTEGER fq;
     QueryPerformanceFrequency(&fq);
     g_qpcMs = 1000.0 / (double)fq.QuadPart;
@@ -104,7 +132,7 @@ int main() {
     CHECK(g_lastMs == 7 && g_fakeCalls == 1, "unpatched call");
 
     HANDLE th = CreateThread(nullptr, 0, &Hammer, nullptr, 0, nullptr);  // run both while they are patched
-    Sleep(20);
+    CHECK(WaitCalls(&g_fakeCalls, 2 + 200), "hammer thread running before the install");
     const Site sa{(uint32_t)((uintptr_t)(codeA + callA) - g_base), kMgrSleep, kIatSleep, 0};
     const Site sb{(uint32_t)((uintptr_t)(codeB + callB) - g_base), kMgrSleep, kIatSleep, 2};
     const uintptr_t aa = (uintptr_t)(codeA + callA), ab = (uintptr_t)(codeB + callB);
@@ -112,7 +140,7 @@ int main() {
            (size_t)(ab & 15), ab + 6 <= (ab & ~uintptr_t(15)) + 16 ? "one window" : "straddles");
     CHECK(InstallSite(sa) == 0, "install A");
     CHECK(InstallSite(sb) == 0, "install B");
-    Sleep(50);
+    CHECK(WaitCount(g_c.mgrSleep[0], 200) && WaitCount(g_c.mgrSleep[2], 200), "hammer calls through both patched sites");
     g_stop = 1;
     WaitForSingleObject(th, INFINITE);
     CloseHandle(th);
@@ -131,6 +159,37 @@ int main() {
     CHECK(g_c.mgrSleep[2].load() == s2 + 1, "B counter");
     CHECK(g_fakeCalls == calls0 + 2, "original Sleep ran once per call");
     CHECK(InstallSite(sa) == 1, "re-install refuses changed bytes");
+
+    // #anybuild: LoadStats' gate (Wants = the key + the gate; Start logs the reason and installs nothing when refused)
+    {
+        wchar_t tmp[MAX_PATH], skip[MAX_PATH];
+        GetTempPathW(MAX_PATH, tmp);
+        GetTempFileNameW(tmp, L"n3k", 0, skip);
+        PSkip_SetPathForTest(skip);
+        ioctx::Ctx c;
+        c.log = &GateLog;
+        c.iniPath = skip;  // any path: Start reads only LoadGates from it before the gate
+        c.base = g_base;
+        c.qpf = fq.QuadPart;
+        c.ini.loadStats = 1;
+        c.knownBuild = true;
+        CHECK(Wants(c), "known build: Wants");
+        c.knownBuild = false;
+        CHECK(!Wants(c), "pre-DLC2 exe: not wanted");
+        g_last[0] = 0;
+        CHECK(!Start(c, 16, false) && strstr(g_last, "LoadStats: not started on this game build - game exe older than 3.00.01"),
+              "pre-DLC2 exe: Start refuses with the reason");
+        gamerva::g_isDlc2 = true;
+        CHECK(Wants(c), "other DLC2 build, every address found: Wants");
+        gamerva::g_sitesMissing = &StubMissing;
+        CHECK(!Wants(c), "other DLC2 build, one address missing: not wanted");
+        g_last[0] = 0;
+        CHECK(!Start(c, 16, false) && strstr(g_last, "1 game address(es) not found by byte pattern on this build (first: v2.02 RVA 3B34D0)"),
+              "other DLC2 build, one address missing: Start refuses with the reason");
+        gamerva::g_sitesMissing = nullptr;
+        gamerva::g_isDlc2 = false;
+        DeleteFileW(skip);
+    }
     printf("%s\n", g_fail ? "LOADSTATS HARNESS: FAILED" : "LOADSTATS HARNESS: ALL OK");
     return g_fail ? 1 : 0;
 }

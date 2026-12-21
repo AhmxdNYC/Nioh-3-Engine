@@ -35,7 +35,7 @@ static struct { uint64_t chr; int g, r, seen; float dh[16]; int dn; DWORD dlast;
 static int g_pb_next, g_pb_cfirst; static DWORD g_pb_glast;
 typedef uint8_t (*PrEffFn)(uint64_t, uint32_t, void*);
 static __attribute__((noinline)) uint32_t PrEffMask(uint64_t c, uint32_t vals[29]) {
-    uint32_t m = 0; PrEffFn f = (PrEffFn)(B + Grva(0x78CE2C));
+    uint32_t m = 0; PrEffFn f = (PrEffFn)GrFn(0x78CE2C);
     __try {
         for (uint32_t k = 0; k < 29; ++k) { uint64_t v[4] = {0, 0, 0, 0}; if (f(c, k, v)) { m |= 1u << k; vals[k] = (uint32_t)v[0]; } else vals[k] = 0; }
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0xFFFFFFFFu; }
@@ -49,7 +49,7 @@ static __attribute__((noinline)) void PbPortCheck(void) {
     char buf[900]; int n = 0; uint64_t pl = PlayerChar(); float px = 0, pz = 0; if (pl) PrRdPos(pl, &px, &pz);
     int nodes = 0, en = 0, oth = 0, shown = 0;
     __try {
-        uint64_t list = *(uint64_t*)((uint64_t (*)(void))(B + Grva(0x8C8C00)))();
+        uint64_t list = *(uint64_t*)((uint64_t (*)(void))GrFn(0x8C8C00))();
         if (list) for (uint64_t node = *(uint64_t*)list; node != list && nodes < 512; node = *(uint64_t*)node, ++nodes) {
             uint64_t c = *(uint64_t*)(node + 0x10); if (!c || c == pl) continue;
             int fl = 0; PrRdI(c + OFF_ENEMYFLAG, &fl);
@@ -78,7 +78,7 @@ static void ProbeLogTick(void) {
     uint64_t pl = PlayerChar(); if (!pl) return;
     PrSpeedTick(pl);
     DWORD now = GetTickCount(); if (now - g_pb_glast < 33) return; g_pb_glast = now;
-    uint64_t list = *(uint64_t*)((uint64_t (*)(void))(B + Grva(0x8C8C00)))();
+    uint64_t list = *(uint64_t*)((uint64_t (*)(void))GrFn(0x8C8C00))();
     if (!list) return;
     int guard = 0;
     for (uint64_t node = *(uint64_t*)list; node != list && guard < 512; node = *(uint64_t*)node, ++guard) {
@@ -98,7 +98,7 @@ static void ProbeLogTick(void) {
             const int pg = g_pbs[i].g, pr = g_pbs[i].r; g_pbs[i].g = g; g_pbs[i].r = r; g_pbs[i].seen = 1;
             if (changed && g_pb_gest < 4000) {
                 InterlockedIncrement(&g_pb_gest);
-                uint32_t act = ((uint32_t (*)(uint64_t))(B + Grva(0x358528)))(ctrl);
+                uint32_t act = ((uint32_t (*)(uint64_t))GrFn(0x358528))(ctrl);
                 float old = d; if (g_pbs[i].dn > 15) old = g_pbs[i].dh[(g_pbs[i].dn - 16) % 16];
                 uint32_t param = 0; { int pv = 0; if (PrRdI(c + OFF_PARAM, &pv)) param = (uint32_t)pv; }
                 int beh = -1; if (brain) PrRdI(brain + OFF_BEH, &beh);

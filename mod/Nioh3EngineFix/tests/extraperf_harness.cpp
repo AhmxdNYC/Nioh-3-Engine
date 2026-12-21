@@ -5,15 +5,23 @@
 
 #include <cmath>
 #include <cstdio>
+#include <algorithm>
 #include <cstring>
 #include <vector>
 
-#include "../src/extraperf.h"
+#include "../../perf/extraperf.h"
+#include "../../perf/xssr_calc.h"
 
 extern "C" float fxSimProbe(float v);   // extraperf_harness.asm
 extern "C" float fxDrawProbe(float v);
+// XPRT even thinning probes: 0 kept, 1 skipped (jb target), 2 rax changed
+extern "C" int fxKeepProbeA(int flag, int budget, int running, uint64_t remain, uint64_t item);
+extern "C" int fxKeepProbeB(int flag, int budget, int running, uint64_t remain, uint64_t item);
+extern "C" int fxKeepProbeC(int flag, int budget, int running, uint64_t remain, uint64_t item);
+extern "C" int fxKeepProbeD(int flag, int budget, int running, uint64_t remain, uint64_t item);
 extern "C" float pamProbe(float count, float dt, float* acc);  // #151195 caveParticleSpawn driver
 extern "C" float pamScaled;
+extern "C" int pamTick(float count, float dt, float* acc);  // PAM1 + game truncation + PAM2
 extern "C" int charLodProbe(float limit, float cam);  // xmm0 limit, xmm1 camera; returns 1 visible, 2 culled
 extern "C" float charLodScaled;
 extern "C" void* propProbe(void* dst, const void* src, size_t n, uint32_t key);
@@ -45,9 +53,12 @@ static void refill() {
     setI(0x12F4, 7); setI(0x12F8, 2); setF(0x12D8, 1.75f);
     setI(0x188C, 1); setI(0x1700, 1); setF(0x30, 1.0f);
     setI(0x107C, 24); setF(0x1F58, 0.8f);  // #67772 RLR ray steps (ApplySsrQuality scales it every tick), FSR sharpness
+    setF(0x19AC, 1.0f); setF(0x19B0, 0.9f); setF(0x19B4, 0.8f); setF(0x19B8, 1.0f);  // EffectColorScaler (a scene's tint)
+    setF(0x16C0, 0.6f);  // RadialBlurAmount
 }
 static const uint32_t kFields[] = {0x410, 0x40C, 0x13DC, 0x13E0, 0x1398, 0xAF4, 0xAF8, 0xB44, 0x1970, 0x1978,
-                                   0x12F4, 0x12F8, 0x12D8, 0x188C, 0x1700, 0x30, 0x107C, 0x1F58};
+                                   0x12F4, 0x12F8, 0x12D8, 0x188C, 0x1700, 0x30, 0x107C, 0x1F58,
+                                   0x19AC, 0x19B0, 0x19B4, 0x19B8, 0x16C0};
 static bool isField(uint32_t o) {
     for (uint32_t f : kFields)
         if (o >= f && o < f + 4) return true;
@@ -74,7 +85,7 @@ extern "C" uint64_t* fakeRenderDims(uint64_t* out) {
     return out;
 }
 extern "C" float fakeRdDist() { return 200.0f; }
-// #67772 fake RLR parameter-object lookup 2386FC(table, key) and the manager global ([g]+0x530 = table)
+// #67772 fake RLR parameter-object lookup 2386FC(table, key) and the manager global ([g]+off = table; off from the game's bytes, SsrTableOffset)
 static uint8_t g_rlrObj[0x100];
 static uint8_t g_mgr[0x600];
 static void* g_mgrPtr = g_mgr;
@@ -107,6 +118,23 @@ int main() {
     Configure(si);
     CHECK(Wanted(), "Enabled = 1 not read");
     CHECK(Level(kClouds) == 0 && Level(kGi) == 2, "ini levels: XCLD %d XGI %d", Level(kClouds), Level(kGi));
+    // merged Particles: an older ini's ParticleAmount and XPRT -> the stronger level
+    {
+        struct M { const wchar_t* xprt; const wchar_t* pam; int want; };
+        const M ms[] = {{L"0", L"100", 0}, {L"1", L"50", 2}, {L"3", L"75", 3}, {L"0", L"75", 1}, {L"4", L"100", 4}, {L"0", L"60", 2}};
+        for (const M& m : ms) {
+            WritePrivateProfileStringW(L"ExtraPerf", L"XPRT", m.xprt, ini);
+            WritePrivateProfileStringW(L"ExtraPerf", L"ParticleAmount", m.pam, ini);
+            WritePrivateProfileStringW(nullptr, nullptr, nullptr, ini);
+            Configure(si);
+            CHECK(Level(kParticles) == m.want && PamPct() == PamPctForLevel(m.want), "ini XPRT %ls + ParticleAmount %ls -> level %d (want %d)",
+                  m.xprt, m.pam, Level(kParticles), m.want);
+        }
+        WritePrivateProfileStringW(L"ExtraPerf", L"XPRT", nullptr, ini);
+        WritePrivateProfileStringW(L"ExtraPerf", L"ParticleAmount", nullptr, ini);
+        WritePrivateProfileStringW(nullptr, nullptr, nullptr, ini);
+        Configure(si);
+    }
     WritePrivateProfileStringW(L"ExtraPerf", L"Preset", L"2", ini);
     WritePrivateProfileStringW(nullptr, nullptr, nullptr, ini);
     Configure(si);
@@ -119,7 +147,7 @@ int main() {
     Configure(si);
     CHECK(MatchPreset() == kPresetExtremeHQ && ResLevel() == 0, "ini Preset = 5: match %d XRES %d", MatchPreset(), ResLevel());
     CHECK(Level(kGi) == 3 && Level(kClouds) == 2 && Level(kShadowFilter) == 1 && Level(kFogScale) == 1 && Level(kSsr) == 1 &&
-              Level(kFog) == 0 && Level(kAO) == 0 && Level(kPost) == 0 && Level(kGeometry) == 0 && Level(kParticles) == 0,
+              Level(kFog) == 0 && Level(kAO) == 0 && Level(kRetiredPost) == 0 && Level(kGeometry) == 0 && Level(kParticles) == 0,
           "Extreme HQ levels");
     CHECK(SharpLevel() == 4, "XSHARP = 4 with Preset = 5 -> %d", SharpLevel());
     WritePrivateProfileStringW(L"ExtraPerf", L"Preset", L"4", ini);
@@ -132,7 +160,7 @@ int main() {
     WritePrivateProfileStringW(nullptr, nullptr, nullptr, ini);
     Configure(si);
     CHECK(MatchPreset() == kPresetHandheld && ResLevel() == 3, "ini Preset = 6: match %d XRES %d", MatchPreset(), ResLevel());
-    CHECK(Level(kSsr) == 1 && Level(kGi) == 4 && Level(kFog) == 2 && Level(kAO) == 1 && Level(kPost) == 2, "Handheld Performance levels");
+    CHECK(Level(kSsr) == 1 && Level(kGi) == 4 && Level(kFog) == 2 && Level(kAO) == 1 && Level(kRetiredPost) == 0, "Handheld Performance levels");
     CHECK(SkipRenewFilterLevel() == 1, "Preset 6 SkipRenewFilter should be 1, got %d", SkipRenewFilterLevel());
     CHECK(PresetWantsWorldShading(kPresetHandheld) && !PresetWantsWorldShading(kPresetExtreme), "Handheld World shading flag");
     CHECK(kHandheldVrsWide == 70, "#151155 Handheld VRS must keep glitter guard + chars sharp (70), got %d", kHandheldVrsWide);
@@ -142,7 +170,7 @@ int main() {
     WritePrivateProfileStringW(nullptr, nullptr, nullptr, ini);
     Configure(si);
     CHECK(MatchPreset() == kPresetHandheldBalanced && ResLevel() == 0, "ini Preset = 7: match %d XRES %d", MatchPreset(), ResLevel());
-    CHECK(Level(kSsr) == 1 && Level(kGi) == 3 && Level(kPost) == 1 && SkipRenewFilterLevel() == 1, "Handheld Balanced levels");
+    CHECK(Level(kSsr) == 1 && Level(kGi) == 3 && Level(kRetiredPost) == 0 && SkipRenewFilterLevel() == 1, "Handheld Balanced levels");
     CHECK(PresetWantsWorldShading(kPresetHandheldBalanced), "Handheld Balanced World shading flag");
     CHECK(strcmp(PresetName(kPresetHandheldBalanced), "Handheld Balanced") == 0, "preset 7 name");
     // #897: Preset = 8 Handheld 60 = Handheld Performance + XRES 4 (0.6x) + RenderDistance 0.70 + VRS 70 + SkipRenewFilter
@@ -169,7 +197,7 @@ int main() {
     CHECK(strcmp(PresetName(kPresetExtremeHQ), "Extreme HQ (native res)") == 0, "preset 5 name");
     DeleteFileW(ini);
     for (int o = 0; o < Count(); ++o) {
-        CHECK(Key(o)[0] == 'X', "key %d", o);
+        CHECK(Key(o)[0] == 'X' || (o == kRetiredPost && !Key(o)[0]), "key %d", o);  // kRetiredPost: CamKi's own since 2.0.28
         for (int l = 0; l < Levels(o); ++l) CHECK(LevelName(o, l)[0] != '?', "%s level %d has no name", Key(o), l);
     }
     ApplyPreset(kPresetGame);
@@ -207,6 +235,56 @@ int main() {
     ApplyS(S.data());
     CHECK(approx(getF(0xAF4), 50000), "XSHD off after refill: %f", getF(0xAF4));
 
+    // ParticleVisibility: EffectColorScaler r g b a x pct from the engine's value; no compounding; 100 gives it back
+    {
+        CHECK(SnapPvis(100) == 100 && SnapPvis(75) == 60 && SnapPvis(50) == 60 && SnapPvis(25) == 35 && SnapPvis(15) == 15 &&
+                  SnapPvis(0) == 5, "SnapPvis table");
+        SetPvisPct(35);
+        refill();
+        ApplyS(S.data());
+        CHECK(approx(getF(0x19AC), 0.35f) && approx(getF(0x19B0), 0.315f) && approx(getF(0x19B4), 0.28f) && approx(getF(0x19B8), 0.35f),
+              "PVIS 35: %f %f %f %f", getF(0x19AC), getF(0x19B0), getF(0x19B4), getF(0x19B8));
+        CHECK(approx(getF(0x16C0), 0.21f), "PVIS 35 radial blur: %f", getF(0x16C0));
+        ApplyS(S.data());
+        ApplyS(S.data());
+        CHECK(approx(getF(0x19B8), 0.35f), "PVIS compounded without refill: %f", getF(0x19B8));
+        StepPvis(-1);
+        StepPvis(-1);
+        refill();
+        ApplyS(S.data());
+        CHECK(PvisPct() == 5 && approx(getF(0x19AC), 0.05f) && approx(getF(0x19B8), 0.05f), "PVIS 5: %f", getF(0x19B8));
+        StepPvis(-1);
+        CHECK(PvisPct() == 5, "PVIS floor 5: %d", PvisPct());
+        StepPvis(+1);
+        StepPvis(+1);
+        StepPvis(+1);
+        CHECK(PvisPct() == 60, "PVIS step up: %d", PvisPct());
+        StepPvis(0);
+        ApplyS(S.data());  // no refill since the last write: the engine value comes back
+        CHECK(PvisPct() == 100 && approx(getF(0x19AC), 1.0f) && approx(getF(0x19B0), 0.9f) && approx(getF(0x19B8), 1.0f) &&
+                  approx(getF(0x16C0), 0.6f),
+              "PVIS off: %f %f", getF(0x19AC), getF(0x19B0));
+        ApplyPreset(kPresetExtreme);
+        CHECK(PvisPct() == 100, "a preset moved ParticleVisibility to %d", PvisPct());
+        ApplyPreset(kPresetGame);
+        // ParticleSize: snapped levels, steps, floor, A = back to 100; no RenderConfig field is touched
+        CHECK(SnapPsize(100) == 100 && SnapPsize(85) == 80 && SnapPsize(60) == 60 && SnapPsize(45) == 40 && SnapPsize(0) == 25,
+              "SnapPsize table");
+        const std::vector<uint8_t> psBefore(S.begin(), S.end());
+        SetPsizePct(60);
+        ApplyS(S.data());
+        CHECK(PsizePct() == 60 && std::equal(psBefore.begin(), psBefore.end(), S.begin()), "PSIZE 60 touched S");
+        StepPsize(-1); StepPsize(-1); StepPsize(-1);
+        CHECK(PsizePct() == 25, "PSIZE floor 25: %d", PsizePct());
+        StepPsize(+1);
+        CHECK(PsizePct() == 40, "PSIZE step up: %d", PsizePct());
+        PublishParticleLook();  // no Core.dll in the harness: writes nothing, never crashes (audit #2: ctx keys, no export)
+        StepPsize(0);
+        ApplyPreset(kPresetExtreme);
+        CHECK(PsizePct() == 100, "a preset moved ParticleSize to %d", PsizePct());
+        ApplyPreset(kPresetGame);
+    }
+
     SetLevel(kFog, 3);
     refill();
     ApplyS(S.data());
@@ -226,17 +304,14 @@ int main() {
     SetLevel(kShadowFilter, 2);
     SetLevel(kTerrain, 3);
     SetLevel(kAO, 1);
-    SetLevel(kPost, 2);
+    SetLevel(kRetiredPost, 2);  // camera effects off is CamKi's own since 2.0.28: the retired slot never writes
     refill();
     ApplyS(S.data());
     CHECK(getI(0xB44) == 1, "XSHF 2");
     CHECK(approx(getF(0x1970), 400) && approx(getF(0x1978), 0.1f), "XTER 3: %f %f", getF(0x1970), getF(0x1978));
     CHECK(getI(0x12F4) == 0 && getI(0x12F8) == 0 && getF(0x12D8) == 0.0f, "XAO");
-    CHECK(getI(0x188C) == 0 && getI(0x1700) == 0 && getF(0x30) == 0.0f, "XPOST 2");
-    SetLevel(kPost, 1);
-    refill();
-    ApplyS(S.data());
-    CHECK(getI(0x188C) == 0 && getI(0x1700) == 0 && getF(0x30) == 1.0f, "XPOST 1 keeps bloom");
+    CHECK(Level(kRetiredPost) == 0 && !Available(kRetiredPost) && Key(kRetiredPost)[0] == 0, "retired XPOST slot");
+    CHECK(getI(0x188C) == 1 && getI(0x1700) == 1 && getF(0x30) == 1.0f, "EngineFix no longer writes motion blur / DOF / bloom");
     // #67772 XFOGS: proportional grid, XFOG wins, never raised, 0 stays 0, restore
     SetLevel(kFogScale, 1);
     refill();
@@ -304,9 +379,54 @@ int main() {
     refill();
     CHECK(S == want, "game preset without refill did not restore every field");
 
-    // ---- #67772 XSSR half-size flag through the (fake) engine lookup
-    *reinterpret_cast<void**>(g_mgr + 0x530) = &g_mgr[0x10];
-    SetSsrInstalled(&g_mgrPtr, (uintptr_t)&fakeSsrLookup);
+    // ---- #67772 XSSR table offset from ApplySsrQuality's own bytes (first 20 bytes at the site, copied from the dumps:
+    // v2.02 6AA7C106 RVA 39B0F7, 3.00.01 6B1FC343 / 3.00.02 6B223E95 RVA 2CA71F)
+    {
+        const uint8_t v202[20] = {0x48, 0x8B, 0x0D, 0x12, 0xE8, 0x3B, 0x04, 0xBA, 0x9D, 0x84, 0x3D, 0xEF, 0x48, 0x8B, 0x89, 0x30, 0x05, 0x00, 0x00, 0xE8};
+        const uint8_t v30001[20] = {0x48, 0x8B, 0x0D, 0xFA, 0x19, 0xBF, 0x04, 0xBA, 0x9D, 0x84, 0x3D, 0xEF, 0x48, 0x8B, 0x89, 0x38, 0x05, 0x00, 0x00, 0xE8};
+        const uint8_t v30002[20] = {0x48, 0x8B, 0x0D, 0xFA, 0x29, 0xBF, 0x04, 0xBA, 0x9D, 0x84, 0x3D, 0xEF, 0x48, 0x8B, 0x89, 0x38, 0x05, 0x00, 0x00, 0xE8};
+        CHECK(SsrTableOffset(v202) == 0x530, "SsrTableOffset v2.02 = %X", SsrTableOffset(v202));
+        CHECK(SsrTableOffset(v30001) == 0x538, "SsrTableOffset 3.00.01 = %X", SsrTableOffset(v30001));
+        CHECK(SsrTableOffset(v30002) == 0x538, "SsrTableOffset 3.00.02 = %X", SsrTableOffset(v30002));
+        CHECK(SsrTableOffset(nullptr) == 0, "SsrTableOffset(null)");
+        uint8_t b[20];
+        const int bad[] = {0, 2, 7, 11, 14, 19};  // each byte the check pins
+        for (int i : bad) {
+            memcpy(b, v30002, sizeof b);
+            b[i] ^= 0x01;
+            CHECK(SsrTableOffset(b) == 0, "SsrTableOffset accepted a changed byte %d", i);
+        }
+        const uint32_t odd[] = {0x0, 0x531, 0x534, 0x10000, 0xFFFFFFF8u};  // 0, unaligned, out of range, negative
+        for (uint32_t d : odd) {
+            memcpy(b, v30002, sizeof b);
+            memcpy(b + 15, &d, 4);
+            CHECK(SsrTableOffset(b) == 0, "SsrTableOffset accepted disp %X", d);
+        }
+    }
+    SetSsrInstalled(&g_mgrPtr, (uintptr_t)&fakeSsrLookup, 0);
+    CHECK(!SsrFlagAvailable(), "SSR flag available with no table offset");
+    // the table is read at the offset the game's bytes gave, never at a fixed one: a decoy sits at the other build's offset
+    for (uint32_t off : {0x530u, 0x538u}) {
+        *reinterpret_cast<void**>(g_mgr + 0x530) = &g_mgr[0x20];
+        *reinterpret_cast<void**>(g_mgr + 0x538) = &g_mgr[0x20];
+        *reinterpret_cast<void**>(g_mgr + off) = &g_mgr[0x10];
+        SetSsrInstalled(&g_mgrPtr, (uintptr_t)&fakeSsrLookup, off);
+        memset(g_rlrObj, 0xAB, sizeof g_rlrObj);
+        *reinterpret_cast<uint32_t*>(g_rlrObj + 0xB8) = 0;
+        g_lastTable = nullptr;
+        SetLevel(kSsr, 1);
+        refill();
+        ApplyS(S.data());
+        CHECK(g_lastTable == &g_mgr[0x10], "XSSR +%X: lookup table %p (want %p)", off, g_lastTable, (void*)&g_mgr[0x10]);
+        CHECK(*reinterpret_cast<uint32_t*>(g_rlrObj + 0xB8) == 1u, "XSSR +%X: half-size flag not set", off);
+        SetLevel(kSsr, 0);
+        ApplyS(S.data());
+    }
+
+    // ---- #67772 XSSR half-size flag through the (fake) engine lookup (3.00.01 / 3.00.02 layout: table at +0x538)
+    *reinterpret_cast<void**>(g_mgr + 0x530) = &g_mgr[0x20];
+    *reinterpret_cast<void**>(g_mgr + 0x538) = &g_mgr[0x10];
+    SetSsrInstalled(&g_mgrPtr, (uintptr_t)&fakeSsrLookup, 0x538);
     CHECK(SsrFlagAvailable(), "SSR flag not available after SetSsrInstalled");
     memset(g_rlrObj, 0xAB, sizeof g_rlrObj);
     *reinterpret_cast<uint32_t*>(g_rlrObj + 0xB8) = 0;  // the game at SSR HIGH: full size
@@ -437,6 +557,43 @@ int main() {
     CHECK(fxDrawProbe(1.0f) == 1.0f && draw == 0.0f, "XPRT off: global %f", draw);
     SetLevel(kParticles, 0);
 
+    // ---- XPRT even thinning (EPK1-4 caveFxKeepA-D)
+    {
+        using Probe = int (*)(int, int, int, uint64_t, uint64_t);
+        const Probe probes[4] = {fxKeepProbeA, fxKeepProbeB, fxKeepProbeC, fxKeepProbeD};
+        const char* names = "ABCD";
+        CHECK(FxKeep16(0, 0) == 0x10000u && FxKeep16(1, 0) == 49152u && FxKeep16(2, 0) == 32768u && FxKeep16(3, 0) == 16384u &&
+                  FxKeep16(4, 0) == 0u && FxKeep16(2, 1) == 0x10000u, "FxKeep16 table");
+        for (int c = 0; c < 4; ++c) {
+            const Probe p = probes[c];
+            SetLevel(kParticles, 0);  // the engine's compare: skip when budget < running (unsigned)
+            CHECK(p(1, 5, 3, 4, 0x1000) == 0 && p(1, 2, 3, 4, 0x1000) == 1, "cave %c level 0: stock compare", names[c]);
+            CHECK(p(0, 0, 9, 4, 0x1000) == 0, "cave %c: a pool the engine does not cull is kept", names[c]);
+            for (int lv = 1; lv <= 4; ++lv) {
+                SetLevel(kParticles, lv);
+                const double wantKeep = lv == 4 ? 0.0 : 1.0 - 0.25 * lv;
+                int kept = 0, bad = 0;
+                const int n = 4000;
+                for (int i = 0; i < n; ++i) {
+                    const uint64_t item = 0x7FF612340144ull + 0xF0ull * (uint64_t)i;
+                    const int r = p(1, 0, 1000, 2 + (i % 7), item);  // remain >= 2: the hash decides; budget 0 ignored
+                    if (r == 2) ++bad;
+                    kept += r == 0;
+                    CHECK(p(1, 0, 1000, 2 + (i % 7), item) == r, "cave %c: same slot, different decision", names[c]);
+                }
+                const double share = (double)kept / n;
+                CHECK(bad == 0, "cave %c level %d: rax changed", names[c], lv);
+                CHECK(share > wantKeep - 0.04 && share < wantKeep + 0.04, "cave %c level %d: kept %.3f, want %.2f", names[c], lv, share, wantKeep);
+                CHECK(p(1, 0, 1000, 1, 0x7FF612340234ull) == 0, "cave %c level %d: the last group of a pool is skipped", names[c], lv);
+                // a pool of 8 groups: at least one kept, never all at 25 %
+                int poolKept = 0;
+                for (int g = 8; g >= 1; --g) poolKept += p(1, 0, 1000, (uint64_t)g, 0x7FF6AB000144ull + 0xF0ull * (8 - g)) == 0;
+                CHECK(poolKept >= 1, "cave %c level %d: an 8-group pool lost every group", names[c], lv);
+            }
+        }
+        SetLevel(kParticles, 0);
+    }
+
     // ---- presets
     ApplyPreset(kPresetPerformance);
     CHECK(MatchPreset() == kPresetPerformance, "Performance preset");
@@ -518,28 +675,52 @@ int main() {
     ApplyPreset(kPresetGame);
     SetRdPct(100);
 
-    // ---- #151195 ParticleAmount (caveParticleSpawn): rate ticks scale, bursts keep >= 1, 100 % is the original
+    // ---- #151195 ParticleAmount (PAM1 + PAM2): proportional, floor of 1 per emitter, exact average, 100 % = original
     {
         float acc = 0.25f;
         SetPamPct(100);
         CHECK(pamProbe(3.0f, 0.016f, &acc) == 3.25f && pamScaled == 3.0f, "PAM 100: %f", pamScaled);
+        acc = 0.25f;
+        CHECK(pamTick(3.0f, 0.016f, &acc) == 3 && acc == 0.25f, "PAM 100 tick: acc %f", acc);
+        acc = 0.0f;
+        CHECK(pamTick(1.0f, 0.0f, &acc) == 1 && acc == 0.0f, "PAM 100 one-shot: acc %f", acc);
         SetPamPct(50);
+        acc = 0.25f;
         CHECK(PamPct() == 50 && approx(pamProbe(3.0f, 0.016f, &acc), 1.75f) && approx(pamScaled, 1.5f), "PAM 50 rate: %f", pamScaled);
-        CHECK(approx(pamProbe(1.0f, 0.016f, &acc), 0.75f), "PAM 50 1-per-tick: rate tick not floored (%f)", pamScaled);
-        CHECK(approx(pamProbe(1.0f, 0.0f, &acc), 1.25f) && approx(pamScaled, 1.0f), "PAM 50 burst of 1 keeps 1: %f", pamScaled);
-        CHECK(approx(pamProbe(20.0f, 0.0f, &acc), 10.25f), "PAM 50 burst of 20 -> 10: %f", pamScaled);
-        CHECK(approx(pamProbe(0.5f, 0.0f, &acc), 0.5f), "PAM 50 burst < 1 scaled: %f", pamScaled);
-        // a 1-per-tick emitter at 50 %: the accumulator carries the half, so every second tick emits one (none lost)
-        float a2 = 0.0f;
-        int emitted = 0;
-        for (int t = 0; t < 10; ++t) {
-            const float v = pamProbe(1.0f, 0.016f, &a2);
-            const int k = (int)v;
-            a2 = v - (float)k;
-            emitted += k;
+        acc = 0.0f;
+        CHECK(pamTick(20.0f, 0.0f, &acc) == 10 && acc == 0.0f, "PAM 50 burst of 20 -> 10 (acc %f)", acc);
+        // one-shot / one-tick emitters (a hit spark, a Ki pulse puff): always one particle, never 0
+        acc = 0.0f;
+        CHECK(pamTick(1.0f, 0.016f, &acc) == 1 && approx(acc, -0.5f), "PAM 50 single emits 1, owes 0.5 (acc %f)", acc);
+        acc = 0.0f;
+        CHECK(pamTick(1.0f, 0.0f, &acc) == 1, "PAM 50 burst of 1 keeps 1");
+        acc = 0.0f;
+        CHECK(pamTick(0.5f, 0.016f, &acc) == 0 && approx(acc, 0.25f), "PAM 50 fractional rate stays an accumulator (acc %f)", acc);
+        // steady emitters: exact pattern and average at every level
+        struct Case { int pct; float count; const char* pattern; };
+        const Case cases[] = {{50, 1.0f, "1010101010101010"}, {75, 1.0f, "1011101110111011"}, {25, 1.0f, "1000100010001000"}};
+        for (const Case& c : cases) {
+            SetPamPct(c.pct);
+            float a = 0.0f;
+            char pat[17] = {};
+            for (int t = 0; t < 16; ++t) pat[t] = (char)('0' + pamTick(c.count, 0.016f, &a));
+            CHECK(strcmp(pat, c.pattern) == 0, "PAM %d%% 1/tick pattern %s (want %s)", PamPct(), pat, c.pattern);
         }
-        CHECK(emitted == 5, "PAM 50: 10 ticks of 1 emitted %d (want 5)", emitted);
+        const int pcts[] = {75, 50, 25, 10};
+        const float counts[] = {1.0f, 2.0f, 3.0f, 0.3f, 7.0f};
+        for (int p : pcts) {
+            for (float n : counts) {
+                SetPamPct(p);
+                const double mul = PamPct() / 100.0;
+                float a = 0.0f;
+                long long total = 0;
+                for (int t = 0; t < 4000; ++t) total += pamTick(n, 0.016f, &a);
+                const double expect = 4000.0 * n * mul;
+                CHECK(std::fabs(total - expect) <= 2.0, "PAM %d%% count %.1f: %lld in 4000 ticks (want %.0f)", PamPct(), n, total, expect);
+            }
+        }
         SetPamPct(75);
+        acc = 0.25f;
         CHECK(PamPct() == 75 && approx(pamProbe(4.0f, 0.016f, &acc), 3.25f), "PAM 75: %f", pamScaled);
         SetPamPct(60);
         CHECK(PamPct() == 50, "PAM snaps 60 -> 50 (%d)", PamPct());
@@ -547,9 +728,19 @@ int main() {
         CHECK(PamPct() == 75, "StepPam +1 from 50 -> %d", PamPct());
         StepPam(0);
         CHECK(PamPct() == 100, "StepPam 0 -> %d", PamPct());
+        // merged "Particles": ParticleAmount is the XPRT level; Extreme's XPRT 3 is 25 % CPU too
+        SetPamPct(50);
+        CHECK(Level(kParticles) == 2 && PamPctForLevel(Level(kParticles)) == 50, "PAM 50 -> XPRT %d", Level(kParticles));
+        SetLevel(kParticles, 4);
+        CHECK(PamPct() == 10, "XPRT 4 -> PAM %d", PamPct());
+        CHECK(PamLevel(100) == 0 && PamLevel(75) == 1 && PamLevel(50) == 2 && PamLevel(25) == 3 && PamLevel(10) == 4 &&
+                  PamLevel(60) == 2 && PamLevel(0) == 4, "PamLevel table");
+        StepPam(+1);
+        CHECK(Level(kParticles) == 3, "StepPam +1 from fewest -> %d", Level(kParticles));
         ApplyPreset(kPresetExtreme);
-        CHECK(PamPct() == 100, "a preset moved ParticleAmount to %d", PamPct());
+        CHECK(PamPct() == 25, "Extreme preset: Particles CPU %d (want 25)", PamPct());
         ApplyPreset(kPresetGame);
+        CHECK(PamPct() == 100, "game preset: %d", PamPct());
     }
 
     printf(g_fail ? "%d FAILED\n" : "ALL PASSED\n", g_fail);

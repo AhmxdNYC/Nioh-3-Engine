@@ -56,7 +56,7 @@ int main() {
   Open("card");EnterPage(pOvController);const uint64_t t=Now();Feed(0,0,0,0,0,0,t);
   osd::drawnTexts.clear();DrawImpl(1920,1080);
   CHECK(Line("Pad: ")=="Pad: Switch Pro Controller (Nintendo), XInput 1");CHECK(HasPrefix("Sticks: at rest"));
-  EnterPage(pOvFrameMeter);osd::drawnTexts.clear();DrawImpl(1920,1080);CHECK(!HasPrefix("Pad: ")&&!HasPrefix("Sticks: "));
+  EnterPage(pOvInput);osd::drawnTexts.clear();DrawImpl(1920,1080);CHECK(!HasPrefix("Pad: ")&&!HasPrefix("Sticks: "));
   Close("card");g_enumPads=nullptr;ClearSlots();menu_style::g_btnStyle=0;}
  puts("PASS: controller status card (names, none / no-XInput / stale slot, DualSense over Steam pad, Valve 0x28DE named, drift 1.5 s still, no wired/wireless claim, button / move / deadzone resets, menu page)");
 }

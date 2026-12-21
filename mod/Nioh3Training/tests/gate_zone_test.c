@@ -2,7 +2,7 @@
 #include <stdio.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/gate_zone.h"
+#include "../../training/gate_zone.h"
 
 int main(void) {
     GzState s = {0}; int r;

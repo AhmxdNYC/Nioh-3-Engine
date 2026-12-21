@@ -12,8 +12,8 @@
 #include <string>
 #include <vector>
 
-#include "../src/padguard.h"
-#include "../src/padguard_cave.h"
+#include "../../crash_guards/padguard.h"
+#include "../../crash_guards/padguard_cave.h"
 
 using padguard_cave::kNumSites;
 using padguard_cave::kWalks;

@@ -1,0 +1,75 @@
+name: linux-forge-native
+# Builds the self-contained native Linux Mod Forge (launcher/shrine/linux/build_native.sh): Python + Tk bundled,
+# so SteamOS / Bazzite / Fedora / Arch / Debian players get a native window without installing python3-tk.
+# Then starts it (--selftest builds the full window) under Xvfb on clean distro images that have NO python3-tk.
+# Release: gh run download -R AhmxdNYC/Nioh-3-Engine -n nioh3-mod-forge-linux-x86_64 -D release/dist/mod-forge/linux-native
+#          then release/pack_mod_forge.py puts it in Nioh3-Mod-Forge-Linux.tar.gz as linux/nioh3-mod-forge.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'fix/linux-native-forge']
+    paths: ['launcher/shrine/**', '.github/workflows/linux-forge-native.yml']
+  pull_request:
+    paths: ['launcher/shrine/**', '.github/workflows/linux-forge-native.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04  # glibc 2.35: runs on SteamOS 3.5+, Bazzite, Fedora 36+, Arch, Debian 12, Ubuntu 22.04+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: launcher/shrine
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Tk, Xvfb, PyInstaller
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tk8.6 tcl8.6 xvfb xauth
+          python -m pip install pyinstaller==6.11.1 tkinterdnd2==0.4.2
+          python -c "import tkinter; print('tk', tkinter.TkVersion)"
+      - name: Unit tests (Tk tests on a virtual display)
+        working-directory: launcher/shrine/linux
+        run: xvfb-run -a python -m unittest test_shrine test_log_tags
+      - name: Build
+        working-directory: launcher/shrine/linux
+        run: |
+          ln -sf "$(command -v python)" "$RUNNER_TEMP/python3"; export PATH="$RUNNER_TEMP:$PATH"
+          sh build_native.sh "$RUNNER_TEMP/out"
+          file "$RUNNER_TEMP/out/nioh3-mod-forge"
+          (cd "$RUNNER_TEMP/out" && sha256sum nioh3-mod-forge > nioh3-mod-forge.sha256 && cat nioh3-mod-forge.sha256)
+      - name: Selftest on the build host
+        run: xvfb-run -a "$RUNNER_TEMP/out/nioh3-mod-forge" --selftest | tee /dev/stderr | grep -q "SELFTEST OK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nioh3-mod-forge-linux-x86_64
+          path: |
+            ${{ runner.temp }}/out/nioh3-mod-forge
+            ${{ runner.temp }}/out/nioh3-mod-forge.sha256
+          if-no-files-found: error
+  clean-distros:
+    # The binary must open its window where tkinter is NOT installed (the bug: those players got a browser tab).
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['archlinux:latest', 'fedora:latest', 'debian:12', 'ubuntu:24.04']
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nioh3-mod-forge-linux-x86_64
+          path: forge
+      - name: Only a virtual display and a font, as on any desktop (no python3-tk)
+        run: |
+          if command -v pacman >/dev/null; then pacman -Sy --noconfirm xorg-server-xvfb xorg-xauth ttf-dejavu which;
+          elif command -v dnf >/dev/null; then dnf install -y xorg-x11-server-Xvfb xorg-x11-xauth util-linux dejavu-sans-fonts which;
+          else apt-get update && apt-get install -y xvfb xauth fonts-dejavu-core; fi
+          if python3 -c "import tkinter" 2>/dev/null; then echo "image unexpectedly has tkinter" >&2; exit 1; fi
+      - name: Selftest (native window builds)
+        run: |
+          chmod +x forge/nioh3-mod-forge
+          xvfb-run -a forge/nioh3-mod-forge --selftest | tee out.txt
+          grep -q "SELFTEST OK" out.txt

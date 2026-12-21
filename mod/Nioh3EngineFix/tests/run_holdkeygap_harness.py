@@ -4,6 +4,7 @@
 environment. No game process. Named run_*_harness.py so release/check_release.py --full, tools/testhub and
 tools/testmatrix/regsuite.py all pick it up every build.
 """
+import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 from pathlib import Path
 import subprocess
 import sys
@@ -14,7 +15,7 @@ MOD = Path(__file__).resolve().parents[1]
 
 def main(t: Path) -> int:
     b = subprocess.run(["cl", "/nologo", "/Od", "/UNDEBUG", "/MT", "/EHsc", "/std:c++17", "/W4",
-                        "/I", str(MOD / "src"), str(MOD / "tests/test_holdkeygap.cpp"), "/Fetest_holdkeygap.exe"],
+                        "/I", str(EfSrc(MOD)), str(MOD / "tests/test_holdkeygap.cpp"), "/Fetest_holdkeygap.exe"],
                        cwd=t, capture_output=True, text=True, timeout=180)
     if b.returncode:
         print(b.stdout, b.stderr)

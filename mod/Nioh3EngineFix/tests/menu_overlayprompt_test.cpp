@@ -1,0 +1,326 @@
+#define main original_menu_harness_main
+#include "menu_harness.cpp"
+#undef main
+// First-launch "keep the top-right shortcuts?" popup + [Menu] OverlayKey on the real menu code (menu/overlayprompt.h): when it shows,
+// what it draws, that it takes the menu buttons from the game only while up, Keep / Hide / B, the ini keys it writes, and the key.
+// N3_MENU_DUMP=file dumps the drawn popup for tests/menu_preview.py (fade 1).
+static bool Has(const char* t) { for (auto& s : osd::drawnTexts) if (s == t) return true; return false; }
+static bool HasPrefix(const char* t) { for (auto& s : osd::drawnTexts) if (s.rfind(t, 0) == 0) return true; return false; }
+static void Clear() { osd::drawnRects.clear(); osd::drawnTexts.clear(); osd::drawnTextColor.clear(); osd::drawnTextX.clear(); osd::drawnTextY.clear(); osd::drawnTextScale.clear(); }
+static float DrawP(unsigned W = 1920, unsigned H = 1080) { Clear(); return menu::DrawImpl(W, H); }
+static void Dump(const char* tag, float sc) {
+    char* dump = nullptr; size_t n = 0;
+    if (_dupenv_s(&dump, &n, "N3_MENU_DUMP") || !dump) return;
+    std::string path = std::string(dump) + "." + tag + ".txt";
+    free(dump);
+    FILE* f = nullptr;
+    if (fopen_s(&f, path.c_str(), "w") || !f) return;
+    fprintf(f, "S %g %d %d\n", sc, osd::kGlyphW, osd::kGlyphH);
+    for (const auto& r : osd::drawnRects) fprintf(f, "R %g %g %g %g %08X\n", r.x, r.y, r.w, r.h, r.color);
+    for (size_t i = 0; i < osd::drawnTexts.size(); ++i)
+        fprintf(f, "T %g %g %g %08X %s\n", osd::drawnTextX[i], osd::drawnTextY[i], osd::drawnTextScale[i], osd::drawnTextColor[i], osd::drawnTexts[i].c_str());
+    fclose(f);
+}
+static std::wstring IniGet(const std::wstring& ini, const wchar_t* key) {
+    wchar_t b[64] = {};
+    GetPrivateProfileStringW(L"Menu", key, L"?", b, 64, ini.c_str());
+    return b;
+}
+static bool WaitSave() {
+    for (int i = 0; i < 400 && menu::g_opSaveState == 1; ++i) Sleep(5);
+    return menu::g_opSaveState == 2;
+}
+static void KeyRead(std::initializer_list<uint8_t> down, uint8_t* out = nullptr) {  // one DirectInput read by the game
+    uint8_t keys[256] = {};
+    for (uint8_t d : down) keys[d] = 0x80;
+    menu::g_lastPresent = (LONG64)menu::Now();
+    menu::KeyFeed(keys, false);
+    if (out) memcpy(out, keys, 256);
+}
+static WORD PadRead(WORD buttons) {  // one XInputGetState by the game; returns what the game sees
+    XINPUT_STATE st{};
+    st.Gamepad.wButtons = buttons;
+    menu::g_lastPresent = (LONG64)menu::Now();
+    menu::PadFeed(0, &st, false);
+    return st.Gamepad.wButtons;
+}
+// a fresh session: not asked yet, reminder Always, game paused (time stopped), ini at `ini`
+static void Session(const std::wstring& ini, int pauseHint = 2) {
+    using namespace menu;
+    g_op = {};
+    g_opPolled = 0; g_opPlayer = -1; g_opWasLoading = false; g_opLoadEndAt = 0; g_opPlayerSince = 0; g_opPadInputAt = 0;
+    g_host.playerNow = nullptr; g_gameMenuOpen = 0; g_ctlOff = 0; g_ovKeySrc = 0;
+    g_promptOn = 0; g_promptPressed = 0; g_keyLatch = 0; g_keyPrev = 0; g_ovKeyReq = 0; g_ovKeyPrev = false;
+    for (auto& s : g_pad) s = {};
+    g_open = 0; g_disabled = 0; g_rbOn = 0; g_coverNoticeUntil = 0; g_holdSince = 0; g_lsOn = 0; g_pauseReason = 2;
+    g_cfg.promptShown = 0; g_cfg.pauseHint = pauseHint; g_cfg.pauseHintOn = pauseHint ? pauseHint : 2;
+    g_cfg.ovVk = VK_F11; g_cfg.ovDik = 0x57; snprintf(g_cfg.ovKeyName, sizeof g_cfg.ovKeyName, "F11"); g_cfg.ovPad = 1;
+    g_paused = true; g_stopPaused = true;
+    g_ini = ini;
+    DeleteFileW(ini.c_str());
+    WritePrivateProfileStringW(L"Menu", L"PauseHint", std::to_wstring(pauseHint).c_str(), ini.c_str());
+    WritePrivateProfileStringW(L"Menu", L"OverlayPromptShown", L"0", ini.c_str());
+    WritePrivateProfileStringW(nullptr, nullptr, nullptr, ini.c_str());
+    g_opSaveState = 0;
+}
+static ULONGLONG Show(ULONGLONG t) {  // ticks until it shows; returns the time it showed
+    for (ULONGLONG e = t + 4000; t < e; t += 16) {
+        menu::PromptTick(t);
+        if (menu::g_promptOn) return t;
+    }
+    return 0;
+}
+
+int main() {
+    using namespace menu;
+    wchar_t tmp[MAX_PATH];
+    GetTempPathW(MAX_PATH, tmp);
+    const std::wstring ini = std::wstring(tmp) + L"n3_overlayprompt_test.ini";
+    savefiles::testAllowed = false; g_rematchSession = 0; g_rematchPage = false; g_modality = MOD_PAD;
+
+    // ---- shows at a safe moment, draws the reminder, highlight and the popup
+    Session(ini);
+    ULONGLONG t = 100000;
+    const ULONGLONG at = Show(t);
+    CHECK(at >= t + overlayprompt::kSettleMs && g_promptOn == 1);
+    {
+        const float sc = DrawP();
+        CHECK(sc > 0);
+        CHECK(HasPrefix("Mod menu: "));  // the reminder it points at
+        CHECK(Has(overlayprompt::kLine1) && Has(overlayprompt::kLine2) && Has("Keep") && Has("Hide"));
+        CHECK(Has(overlayprompt::kWhere) && Has("Show/hide this note: F11 (keyboard) | hold View + D-pad Down (controller)") && HasPrefix("Open the mod menu: "));
+        CHECK(Has("Choose") && Has("Select") && Has("A") && Has("B"));  // pad prompts
+        CHECK(!osd::drawnRects.empty() && osd::drawnRects[0].w == 1920 && osd::drawnRects[0].h == 1080);  // dim backdrop first
+        CHECK(g_cornerW > 0 && g_cornerX + g_cornerW <= 1920 && g_cornerY < 100);  // top-right note rect recorded
+        Dump("pad", sc);
+        g_modality = MOD_KEY;
+        DrawP(1280, 720);
+        CHECK(Has("Enter") && Has("Esc") && Has("Arrows") && !Has("A") && Has(overlayprompt::kWhere));
+        {   // both devices listed whatever the device in use, from the configured keys; everything fits a 1280x720 screen
+            const Cfg keep = g_cfg;
+            g_cfg.vk = VK_F10; snprintf(g_cfg.keyName, sizeof g_cfg.keyName, "F10"); g_cfg.escDik = 0x01;
+            g_cfg.holdMask = XINPUT_GAMEPAD_START; snprintf(g_cfg.holdName, sizeof g_cfg.holdName, "Start"); g_cfg.gesture = 1;
+            DrawP(1280, 720);
+            CHECK(Has("Open the mod menu: F10 or Esc x3 (keyboard) | Start x3 (controller)"));
+            CHECK(Has("Show/hide this note: F11 (keyboard) | hold View + D-pad Down (controller)"));
+            for (size_t i = 0; i < osd::drawnTexts.size(); ++i)
+                CHECK(osd::drawnTextX[i] >= 0 && osd::drawnTextX[i] + osd::drawnTexts[i].size() * osd::kGlyphW * osd::drawnTextScale[i] <= 1280.f &&
+                      osd::drawnTextY[i] >= 0 && osd::drawnTextY[i] < 720.f);
+            g_cfg.gesture = 0; g_cfg.holdMs = 1500; g_cfg.escDik = 0;  // hold gesture, no Esc x3
+            DrawP(1280, 720);
+            CHECK(Has("Open the mod menu: F10 (keyboard) | hold Start 1.5s (controller)"));
+            g_cfg = keep;
+        }
+        Dump("key720", 1);
+        g_modality = MOD_PAD;
+    }
+    // ---- the popup holds the menu keys from the game; Right + Enter = Hide: PauseHint 0 + OverlayPromptShown 1 in the ini
+    {
+        uint8_t seen[256];
+        t = at + overlayprompt::kGraceMs;
+        KeyRead({0xCD}, seen); CHECK(seen[0xCD] == 0);  // Right: hidden from the game
+        KeyRead({});
+        PromptTick(t); CHECK(g_op.sel == 1 && g_promptOn);
+        DrawP(); Dump("hide", 1);
+        KeyRead({0x1C}, seen); CHECK(seen[0x1C] == 0);  // Enter
+        PromptTick(t + 16);
+        CHECK(!g_promptOn && g_cfg.pauseHint == 0 && g_cfg.promptShown == 1);
+        CHECK(WaitSave());
+        CHECK(IniGet(ini, L"PauseHint") == L"0" && IniGet(ini, L"OverlayPromptShown") == L"1");
+        KeyRead({0x1C}, seen); CHECK(seen[0x1C] == 0);  // the Enter that answered stays hidden until released
+        KeyRead({});
+        KeyRead({0x1C}, seen); CHECK(seen[0x1C] == 0x80);  // a new press reaches the game again
+        KeyRead({});
+        DrawP(); CHECK(!HasPrefix("Mod menu: ") && !Has("Keep"));  // reminder gone, no popup
+        for (ULONGLONG e = t + 5000; t < e; t += 16) PromptTick(t);
+        CHECK(!g_promptOn);  // never again this session
+    }
+    // ---- controller: A on the default (Keep) keeps the reminder; pad blanked for the game only while up
+    {
+        Session(ini);
+        CHECK(PadRead(XINPUT_GAMEPAD_A) == XINPUT_GAMEPAD_A); PadRead(0);  // before it shows: the game gets A
+        const ULONGLONG s = Show(200000);
+        CHECK(s != 0);
+        CHECK(PadRead(XINPUT_GAMEPAD_A) == 0);  // A taken by the popup
+        PromptTick(s + overlayprompt::kGraceMs);
+        CHECK(!g_promptOn && g_cfg.pauseHint == 2 && g_cfg.promptShown == 1);
+        CHECK(WaitSave() && IniGet(ini, L"PauseHint") == L"2" && IniGet(ini, L"OverlayPromptShown") == L"1");
+        CHECK(PadRead(XINPUT_GAMEPAD_A) == 0);  // still held: latched until released
+        PadRead(0);
+        CHECK(PadRead(XINPUT_GAMEPAD_A) == XINPUT_GAMEPAD_A);
+        PadRead(0);
+    }
+    // ---- B (with Hide selected) = Keep
+    {
+        Session(ini);
+        const ULONGLONG s = Show(300000);
+        PadRead(XINPUT_GAMEPAD_DPAD_RIGHT); PadRead(0);
+        PromptTick(s + overlayprompt::kGraceMs); CHECK(g_op.sel == 1);
+        PadRead(XINPUT_GAMEPAD_B); PadRead(0);
+        PromptTick(s + overlayprompt::kGraceMs + 16);
+        CHECK(!g_promptOn && g_cfg.pauseHint == 2 && WaitSave() && IniGet(ini, L"PauseHint") == L"2");
+    }
+    // ---- unsafe moment: the game unpauses while it is up -> hidden at once, pad passes through, nothing written
+    {
+        Session(ini);
+        const ULONGLONG s = Show(400000);
+        CHECK(g_promptOn);
+        g_stopPaused = false; g_paused = false;
+        PromptTick(s + 500);
+        CHECK(!g_promptOn && g_op.phase == overlayprompt::Phase::Pending && g_opSaveState == 0);
+        PadRead(0);
+        CHECK(PadRead(XINPUT_GAMEPAD_A) == XINPUT_GAMEPAD_A); PadRead(0);
+        DrawP(); CHECK(!Has("Keep"));
+        // a game menu that keeps time running (inventory, shrine) is not safe either
+        g_paused = true; g_gameMenuOpen = 1;
+        for (ULONGLONG u = s + 600; u < s + 5000; u += 16) PromptTick(u);
+        CHECK(!g_promptOn);
+        // the mod menu open is not a moment for it
+        g_stopPaused = true; g_open = 1;
+        for (ULONGLONG u = s + 6000; u < s + 9000; u += 16) PromptTick(u);
+        CHECK(!g_promptOn);
+        g_open = 0; g_gameMenuOpen = 0;
+        CHECK(Show(s + 10000) != 0);  // back at the next safe moment
+        PromptRelease(); g_op.phase = overlayprompt::Phase::Done;
+    }
+    // ---- v2.0.16: the reminder already off (ini PauseHint 0, not asked yet) is asked anyway; Keep saves the reminder ON
+    {
+        Session(ini, 0);
+        const ULONGLONG s = Show(500000);
+        CHECK(s != 0 && g_promptOn);
+        DrawP(); CHECK(HasPrefix("Mod menu: ") && Has("Keep"));  // the popup draws the reminder it asks about
+        PadRead(XINPUT_GAMEPAD_A); PadRead(0);
+        PromptTick(s + overlayprompt::kGraceMs);
+        CHECK(!g_promptOn && g_cfg.pauseHint == 2 && g_cfg.promptShown == 1);
+        CHECK(WaitSave() && IniGet(ini, L"PauseHint") == L"2" && IniGet(ini, L"OverlayPromptShown") == L"1");
+        // the same, answered Hide: off again, and answered
+        Session(ini, 0);
+        const ULONGLONG s2 = Show(550000);
+        CHECK(s2 != 0);
+        PadRead(XINPUT_GAMEPAD_DPAD_RIGHT); PadRead(0); PromptTick(s2 + overlayprompt::kGraceMs);
+        PadRead(XINPUT_GAMEPAD_A); PadRead(0); PromptTick(s2 + overlayprompt::kGraceMs + 16);
+        CHECK(!g_promptOn && g_cfg.pauseHint == 0 && WaitSave() && IniGet(ini, L"PauseHint") == L"0" && IniGet(ini, L"OverlayPromptShown") == L"1");
+        Session(ini); g_cfg.promptShown = 1;  // answered in an earlier session
+        CHECK(Show(600000) == 0);
+    }
+    // ---- [Menu] OverlayKey: F11 flips the reminder off / back on, saves it, the game never sees F11
+    {
+        Session(ini);
+        g_op.phase = overlayprompt::Phase::Done;
+        uint8_t seen[256];
+        KeyRead({0x57}, seen); CHECK(seen[0x57] == 0 && g_ovKeyReq == 1);
+        KeyRead({0x57}); KeyRead({});  // held, then released: one toggle
+        OverlayKeyTick(Now());  // real clock: the corner note is timed against it
+        CHECK(g_cfg.pauseHint == 0 && WaitSave() && IniGet(ini, L"PauseHint") == L"0" && IniGet(ini, L"OverlayPromptShown") == L"1");
+        DrawP(); CHECK(Has("Shortcuts hidden (F11 or View+Down shows them)"));
+        g_coverNoticeUntil = 0;
+        KeyRead({0x57}); KeyRead({});
+        OverlayKeyTick(700100);
+        CHECK(g_cfg.pauseHint == 2 && WaitSave() && IniGet(ini, L"PauseHint") == L"2");
+        // "In game menus" (1) comes back as 1
+        g_cfg.pauseHint = 1;
+        KeyRead({0x57}); KeyRead({}); OverlayKeyTick(700200); CHECK(g_cfg.pauseHint == 0); WaitSave();
+        KeyRead({0x57}); KeyRead({}); OverlayKeyTick(700300); CHECK(g_cfg.pauseHint == 1); WaitSave();
+        // the hotkey during the popup hides the reminder and ends the popup for good
+        Session(ini);
+        const ULONGLONG s = Show(800000);
+        CHECK(g_promptOn);
+        KeyRead({0x57}); KeyRead({});
+        OverlayKeyTick(s + 20); PromptTick(s + 20);
+        CHECK(g_cfg.pauseHint == 0 && !g_promptOn && g_op.phase == overlayprompt::Phase::Done);
+        WaitSave();
+        // OverlayKey None: F11 is the game's
+        g_cfg.ovVk = 0; g_cfg.ovDik = 0;
+        KeyRead({0x57}, seen); CHECK(seen[0x57] == 0x80 && g_ovKeyReq == 0); KeyRead({});
+    }
+    // ---- [Menu] OverlayPad: hold View + press D-pad Down = the overlay key; the chord's D-pad Down never reaches the game
+    {
+        Session(ini);
+        g_op.phase = overlayprompt::Phase::Done;
+        g_coverNoticeUntil = 0;
+        CHECK(PadRead(XINPUT_GAMEPAD_DPAD_DOWN) == XINPUT_GAMEPAD_DPAD_DOWN && g_ovKeyReq == 0); PadRead(0);  // a bare D-Down is the game's
+        CHECK(PadRead(XINPUT_GAMEPAD_BACK) == XINPUT_GAMEPAD_BACK);  // View alone passes
+        CHECK(PadRead(XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_DPAD_DOWN) == XINPUT_GAMEPAD_BACK && g_ovKeyReq == 1 && g_ovKeySrc == 2);
+        CHECK(PadRead(XINPUT_GAMEPAD_DPAD_DOWN) == 0);  // View let go first: D-Down stays hidden until released
+        PadRead(0);
+        OverlayKeyTick(Now());
+        CHECK(g_cfg.pauseHint == 0 && WaitSave() && IniGet(ini, L"PauseHint") == L"0" && IniGet(ini, L"OverlayPromptShown") == L"1");
+        DrawP(); CHECK(Has("Shortcuts hidden (F11 or View+Down shows them)"));
+        g_coverNoticeUntil = 0;
+        PadRead(XINPUT_GAMEPAD_BACK); PadRead(XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_DPAD_DOWN); PadRead(0);
+        OverlayKeyTick(Now());
+        CHECK(g_cfg.pauseHint == 2 && WaitSave() && IniGet(ini, L"PauseHint") == L"2");
+        g_coverNoticeUntil = 0;
+        // OverlayPad = 0: the chord is the game's
+        g_cfg.ovPad = 0;
+        PadRead(XINPUT_GAMEPAD_BACK);
+        CHECK(PadRead(XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_DPAD_DOWN) == (XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_DPAD_DOWN) && g_ovKeyReq == 0);
+        PadRead(0);
+        g_cfg.ovPad = 1;
+        // with only the pad chord (OverlayKey None) the popup names it alone
+        Session(ini); g_cfg.ovVk = 0; g_cfg.ovDik = 0;
+        CHECK(Show(900000) != 0);
+        DrawP(); CHECK(Has("Show/hide this note: hold View + D-pad Down (controller)"));
+        PromptRelease(); g_op.phase = overlayprompt::Phase::Done;
+    }
+    // ---- v2.0.16 review: in the field (player loaded, in control, time running) it never shows, idle or not, and the game
+    // keeps every button and key; it shows at the first pause instead
+    {
+        Session(ini); g_stopPaused = false; g_paused = false; g_pauseReason = 0;
+        g_host.playerNow = [] { return 1; };
+        for (ULONGLONG u = 950000; u < 960000; u += 16) PromptTick(u);  // 10 s idle in the field (a boss waiting)
+        CHECK(!g_promptOn && g_op.phase == overlayprompt::Phase::Pending && g_opPlayer == 1);
+        CHECK(PadRead(XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_DPAD_DOWN) == (XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_DPAD_DOWN)); PadRead(0);
+        uint8_t seen[256];
+        KeyRead({0x11, 0x1C, 0xC8}, seen); CHECK(seen[0x11] == 0x80 && seen[0x1C] == 0x80 && seen[0xC8] == 0x80); KeyRead({});  // W, Enter, Up
+        g_stopPaused = true; g_paused = true;  // the player pauses
+        const ULONGLONG s = Show(961000);
+        CHECK(s != 0 && g_op.ctx == overlayprompt::Ctx::Paused);
+        // unpaused while the player holds A: hidden without an answer, and the held A is NOT latched away from the game
+        PadRead(XINPUT_GAMEPAD_A);
+        g_stopPaused = false; g_paused = false;
+        PromptTick(s + 400);
+        CHECK(!g_promptOn && g_op.phase == overlayprompt::Phase::Pending);
+        CHECK(PadRead(XINPUT_GAMEPAD_A) == XINPUT_GAMEPAD_A); PadRead(0);
+        g_host.playerNow = nullptr;
+        PromptRelease(); g_op.phase = overlayprompt::Phase::Done;
+    }
+    // ---- v2.0.16 review: the overlay stalls while it is up (ForceCloseIfDead drops g_promptOn): back to Pending, shows again
+    {
+        Session(ini);
+        const ULONGLONG s = Show(970000);
+        CHECK(s != 0 && g_op.phase == overlayprompt::Phase::Showing);
+        g_promptOn = 0;  // what ForceCloseIfDead does after 1.5 s without a Present
+        PromptTick(s + 2000);
+        CHECK(g_op.phase == overlayprompt::Phase::Pending && !g_promptOn);
+        const ULONGLONG s2 = Show(s + 2016);
+        CHECK(s2 != 0 && g_promptOn && g_op.shows == 2);
+        PromptRelease(); g_op.phase = overlayprompt::Phase::Done;
+    }
+    // ---- v2.0.16 review: rapid F11 toggles: one writer, the ini ends on the session's final value
+    {
+        Session(ini);
+        g_op.phase = overlayprompt::Phase::Done;
+        for (int i = 0; i < 25; ++i) { g_ovKeyReq = 1; OverlayKeyTick(Now()); }  // 25 flips: 2 -> 0 -> 2 ... ends 0
+        CHECK(g_cfg.pauseHint == 0);
+        CHECK(WaitSave() && IniGet(ini, L"PauseHint") == L"0" && IniGet(ini, L"OverlayPromptShown") == L"1");
+        g_ovKeyReq = 1; OverlayKeyTick(Now());
+        CHECK(g_cfg.pauseHint == 2 && WaitSave() && IniGet(ini, L"PauseHint") == L"2");
+        g_coverNoticeUntil = 0;
+    }
+    // ---- the Active Hotkeys tab lists the key
+    {
+        g_cfg.ovVk = VK_F11; g_cfg.ovDik = 0x57;
+        hotkeys::Refresh();
+        bool listed = false;
+        bool padListed = false;
+        for (auto& e : hotkeys::g_entries) {
+            listed |= e.action == "Show / hide top-right shortcuts" && e.key == "F11";
+            padListed |= e.action == "Show / hide top-right shortcuts (controller)" && e.key == "Back + D-Down";
+        }
+        CHECK(listed && padListed);
+    }
+    DeleteFileW(ini.c_str());
+    puts("PASS: overlay prompt (safe-moment show, reminder + popup drawn, Right+Enter = Hide saved, A = Keep, B = Keep, input only while up + release latch, hides when unsafe, never re-asks, OverlayKey F11 + OverlayPad View+Down toggle + save, field waits for an idle player, hotkeys tab)");
+    return 0;
+}

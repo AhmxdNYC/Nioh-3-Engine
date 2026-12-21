@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import os, sys
 ROOT=Path(__file__).resolve().parents[1]
-text=(ROOT/'src/rematch.cpp').read_text()
+text=(ROOT/'../boss_rematch/rematch.cpp').read_text()
 def fn(sig):
     begin=text.index(sig); end=text.index('{',begin)+1; depth=1
     while depth:
@@ -16,16 +16,18 @@ code=r"""
 #include <atomic>
 #include <cstring>
 #include <cstdio>
-#include "rematch_core.h"
-#include "native_entry_gates_gen.h"
+#include "boss_rematch/rematch_core.h"
+#include "common/native_entry_gates_gen.h"
 using Row=rcore::Row;
 // Fixtures the production slices below call before the main fixture block: memory reads, the log, and the Picture Scroll controls
 // (DEV switches and wave guard, all off here: no scenario runs a scroll trip).
 constexpr uint64_t G_MS=1;
+uint32_t fixtureMode=2;  // mission state +24h: 2 = a mission runs, 1 = open world
 template<class T> bool Rd(uint64_t address,T& out) {
     if(address==G_MS) out=100;
     else if(address==108) out=200;
     else if(address==216) out=1;
+    else if(address==236) out=T(fixtureMode);
     else return false;
     return true;
 }
@@ -42,10 +44,18 @@ void ExecScrollGive() {}
 bool WavesGateNow() { return false; }
 void ScrollCoverOn(const char*,ULONGLONG) {}
 @GLOBALS@
+// #anybuild (common/addon.h): the v2.02 layout this fixture's offsets use (0x58 queue slots, no DLC2 shift); Grva = 0 skips the
+// code probe in PlayerTabSlot0Off (its fallback), as on a build where the pattern did not resolve.
+struct { uint64_t base=0,end=0; bool dlc2=false; } g_img;
+uint32_t Grva(uint32_t) { return 0; }
+bool Copy(void* out,uint64_t address,size_t n);
+constexpr size_t kMaxQueueSlotSize=0x68; size_t QueueSlotSize() { return 0x58u; } uint32_t ChEmakiOff(uint32_t v) { return v; }
 @SNAP@
 Snap fixtureSnap;
 int IniInt(const wchar_t*,const wchar_t*,int d) { return d; }
 const wchar_t* ModDir() { return L""; }
+std::wstring SiblingPath(const wchar_t*, const wchar_t* name) { return name; }
+std::wstring DataPath(const wchar_t* name) { return name; }
 int StageWorld(int*) { return 0; }
 void AutoMovesTick() {}
 bool TrainingOwnsFight() { return false; }
@@ -55,6 +65,9 @@ void TfTick(const Snap&,ULONGLONG) {}
 int g_lvSyncBegins=0;
 void LvSyncBegin(const char*) { ++g_lvSyncBegins; }
 void LvSyncTick(const Snap&,ULONGLONG) {}
+int LvSyncWant() { return 0; }
+bool LvSyncNeedsLoad() { return false; }  // release v1.9.x: an arena swap applies a changed Level Sync live (not under test here)
+void LvSyncWriteLive(int, const char*) {}
 ULONGLONG now=20000;
 ULONGLONG Ms() { return now; }
 Snap ReadSnap() { return fixtureSnap; }
@@ -72,7 +85,7 @@ uint8_t g_gateKey[16]{};
 bool g_live=true,g_raOk=true,g_fnowOk=true,g_warpOk=true,g_gateOk=true,g_spawnOk=true,g_exitOk=true,g_emakiOk=true;
 const char* g_raWhy="ra",*g_fnowWhy="fight",*g_warpWhy="warp",*g_spawnWhy="spawn",*g_exitWhy="exit",*g_emakiWhy="emaki";
 std::atomic<bool> g_wantScan{false};
-constexpr int cOrange=0,cGreen=1,cRed=2;
+constexpr int cOrange=0,cGreen=1,cRed=2,cWhite=3;
 int requests=0,returns=0,opens=0,scrolls=0,warps=0,rights=0,writes=0,restores=0;
 int outcome=0,g_warpStep=0;
 bool canClear=true,restoreOk=true,mapWriteOk=true,mapReadOk=true,mapLie=false,mapReplaced=false;
@@ -109,6 +122,15 @@ void FillStartFromTraining(Row&) {}
 uint32_t nativeMission=0;
 uint32_t NativeMissionFixture(){return nativeMission;}
 void NativeEntryResult(uint32_t,int accepted) { admission=accepted; }
+// 7f1cdac1e: Boss Rematch trips through the Trips service (trips_client.h), not Training's exports. Same fixture behaviour: the
+// native result reaches NativeEntryResult; no native route, no preload, no in-place swap: every call answers as with no Trips tool (Training's exports were absent here too).
+void BrTripsNativeResult(uint32_t m,int ok) { NativeEntryResult(m,ok); }
+int BrTripsNativeRoute(uint32_t) { return 0; }
+void BrTripsPreload() {}
+void BrTripsPreloadCancel() {}
+bool BrTripsSwapAvailable() { return false; }
+int BrTripsSwap(uint32_t,bool,bool) { return 0; }
+void ReportCtxTick(ULONGLONG) {}  // Core ctx report publish, not under test
 bool ClearedNow(uint16_t,const char** why,bool=false) { if(!canClear) *why="uncleared"; return canClear; }
 void enqueue(uint32_t mission,uint32_t start) {
     if(outcome==6) return;
@@ -130,6 +152,9 @@ bool PlayerPos(float* p) { for(int i=0;i<4;++i) p[i]=0; return true; }
 int CallWarp(float,float,float,float) { ++warps; return 0; }
 void NativeRights(uint32_t,const uint8_t*) { ++rights; }
 uintptr_t F_RIGHTSREQ=reinterpret_cast<uintptr_t>(&NativeRights);
+int freshCalls=0; uint64_t freshArg=0;
+void NativeFresh(uint64_t manager) { ++freshCalls; freshArg=manager; }
+uintptr_t F_FRESHMISSION=reinterpret_cast<uintptr_t>(&NativeFresh);
 struct Scroll { uint64_t ref=123; uint8_t key[12]{}; uint16_t itemId=1; int idx=0; };
 struct EmakiTab { uint64_t vb=0; int n=0; uint8_t emptyKey=0; uint32_t count=1; };
 bool FindScroll(Scroll&) { return true; }
@@ -208,6 +233,32 @@ int main(int argc,char** argv) {
         // off by default: unchanged return path
         fresh(); start(); step(21000,true,0,0); step(22000,false,0x1CBC,67064); step(26001,false,0x1CBC,67064);
         nativeMission=0x1CBC; Post(kReqNativeAgain,0,"off");Tick(); if(!check(returns==1 && requests==1))return 1;
+        // gate rows 'directly' / 'after visiting the shrine' after a WIN (retired, phase aNone), started from the hub (home 0)
+        const auto won=[&] { fresh(); g_cfg.fightAgainDirect=false; g_againRoute=kAgainIni; g_resume.armed=0; g_resume.source=0; g_resume.trip=0;
+            fixtureSnap.ms28=0; start(); step(21000,true,0,0); step(22000,false,0x1CBC,67064); step(26001,false,0x1CBC,67064);
+            g_resume.skipped=3; nativeMission=0x1CBC; NoteNativeWin(); step(27000,false,0x1CBC,67064); memset(queue,0,sizeof(queue)); };
+        won(); if(!check(g_attemptPhase==aNone && g_resume.armed && g_resume.source==0 && g_resume.trip==0x1CBC))return 1;
+        g_againRoute=kAgainDirect; Post(kReqNativeAgain,0,"direct after win"); Tick();
+        if(!check(returns==0 && requests==2 && g_attemptPhase==aAwaitLoad && g_nativeAgainRow==-1))return 1;
+        if(!check(g_resume.armed && g_resume.source==0 && g_resume.trip==0x1CBC && g_resume.skipped==3))return 1;  // the hub stays home; saves stay held
+        won(); g_cfg.fightAgainDirect=true; g_againRoute=kAgainShrine; Post(kReqNativeAgain,0,"shrine after win"); Tick();
+        if(!check(returns==1 && requests==1 && g_nativeAgainRow==0))return 1;  // the shrine row always goes home first
+        won(); g_againRoute=kAgainDirect; fixtureSnap.queueBusy=true; Post(kReqNativeAgain,0,"busy"); Tick(); fixtureSnap.queueBusy=false;
+        if(!check(returns+requests==2))return 1;  // direct not possible: exactly one other action (the shrine route), never both
+        // the won mission's flags are cleared once, after its reload has begun, and only on the direct route
+        const auto direct=[&] { won(); freshCalls=0; fixtureMode=2; g_againRoute=kAgainDirect; Post(kReqNativeAgain,0,"direct"); Tick(); };
+        direct(); if(!check(requests==2 && freshCalls==0))return 1;                               // the old fight is still loaded
+        step(27500,false,0x1CBC,67064); if(!check(freshCalls==0))return 1;
+        step(28000,true,0x1CBC,67064); if(!check(freshCalls==1 && freshArg==100))return 1;
+        step(28016,true,0x1CBC,67064); step(40000,false,0x1CBC,67064); step(44001,false,0x1CBC,67064); if(!check(freshCalls==1))return 1;
+        step(50000,true,0x1CBC,67064); if(!check(freshCalls==1))return 1;                         // a later death keeps the game's own rules
+        direct(); fixtureMode=1; step(28000,true,0x1CBC,67064); if(!check(freshCalls==0))return 1; // open world rows are never touched
+        fixtureMode=2; step(28016,true,0x15FF,67064); if(!check(freshCalls==0))return 1;           // nor another mission's
+        step(40000,false,0x1CBC,67064); step(50000,true,0x1CBC,67064); if(!check(freshCalls==0))return 1;  // too late: dropped
+        won(); freshCalls=0; g_againRoute=kAgainShrine; Post(kReqNativeAgain,0,"shrine"); Tick(); step(28000,true,0x1CBC,67064); if(!check(freshCalls==0))return 1;
+        fresh(); freshCalls=0; start(); step(21000,true,0x1CBC,0); if(!check(freshCalls==0))return 1;  // a normal Fight now
+        won(); F_FRESHMISSION=0; g_againRoute=kAgainDirect; Post(kReqNativeAgain,0,"unavailable"); Tick(); if(!check(returns==1 && requests==1))return 1;
+        g_againRoute=kAgainIni;
         printf("%d FightAgainDirect checks PASS\n",checks);return 0;
     }
     if(scenario==5) {
@@ -528,14 +579,14 @@ code=code.replace('@ATTEMPT@',segment('enum AttemptPhase','// Unknown session re
 gates='\n'.join(fn(sig) for sig in ('const char* SessionGate(', 'const char* NativeGate(', 'const char* ExitGate(', 'bool RosterStillPending(','void AttemptObserve(', 'bool AttemptEffectsAllowed(', 'const char* AttemptReturnGate(', 'void AttemptReturning(','void NoteNativeWin('))
 code=code.replace('@GATES@',gates)
 code=code.replace('@EXEC_GLOBALS@',segment('uint32_t g_pend =','void Refuse('))
-bodies=segment('std::atomic<int> g_retiredRow','int RetiredGateRow(')+'int g_waveResets=0; void StagedWaveReset() { ++g_waveResets; } void StagedWaveWatch(const Snap&, uint32_t) {} void StagedPlaceTick(const Snap&) {} void ExecField(int, const Snap&) {} /* Dojo staged waves (#89329) and field fights are not part of this transaction test */ \n'+'void LogEmakiWave() {} void WavePlaceTick(const Snap&, ULONGLONG) {} void ScrollCoverTick(const Snap&, ULONGLONG) {} const char* Gates(const Snap&, bool); void Post(uint32_t kind,int row,const char*) { g_requestEpoch.fetch_add(1); g_req.store(kind | ((uint32_t)(row+1)<<8)); }\n'+'int RosterPendingFixture(){return g_rosterPending;} void* TrainingExport(const char* name) { return !strcmp(name,"Nioh3Training_RosterPending") ? reinterpret_cast<void*>(&RosterPendingFixture) :  !strcmp(name,"Nioh3Training_NativeGateMission") ? reinterpret_cast<void*>(&NativeMissionFixture) : !strcmp(name,"Nioh3Training_NativeEntryResult") ? reinterpret_cast<void*>(&NativeEntryResult) : nullptr; }\n'+segment('struct TrainingEntryAdmission {','void ExecDirect(')+'\nbool XwPending() { return false; }\nint ReturnInfo() { return -1; }\nstd::atomic<bool> g_swappedInPlace{false};\nvoid CoverTick(const Snap&, ULONGLONG) {}\n'+fn('enum FadResult')+';\n'+'\n'.join(fn(sig) for sig in ('static uint32_t EntryGateChoice(', 'uint32_t NativeGateMission(', 'void NativeGateRetryTick(', 'const char* Gates(', 'void ToIdle(', 'int RetiredGateRow(', 'void RetireWonAttempt(', 'bool NativeAgainOwned(', 'void ExecOpen(', 'void ExecDirect(', 'FadResult FightAgainDirect(', 'int PracticeRow(', 'const char* PracticeReturnGate(', 'void ExecPractice(', 'void ExecEmaki(', 'void DoWarp(', 'void FnVerify(', 'void GateTick(', 'void TrackReplay(', 'void TrackEmaki(', 'void SpawnTick(', 'void Tick()'))
+bodies=segment('std::atomic<int> g_retiredRow','int RetiredGateRow(')+'int g_waveResets=0; void StagedWaveReset() { ++g_waveResets; } void StagedWaveWatch(const Snap&, uint32_t) {} void StagedPlaceTick(const Snap&) {} void ExecField(int, const Snap&) {} /* Dojo staged waves (#89329) and field fights are not part of this transaction test */ \n'+'void LogEmakiWave() {} void WavePlaceTick(const Snap&, ULONGLONG) {} void ScrollCoverTick(const Snap&, ULONGLONG) {} const char* Gates(const Snap&, bool); void Post(uint32_t kind,int row,const char*) { g_requestEpoch.fetch_add(1); g_req.store(kind | ((uint32_t)(row+1)<<8)); }\n'+'int RosterPendingFixture(){return g_rosterPending;} void* TrainingExport(const char* name) { return !strcmp(name,"Nioh3Training_RosterPending") ? reinterpret_cast<void*>(&RosterPendingFixture) :  !strcmp(name,"Nioh3Training_NativeGateMission") ? reinterpret_cast<void*>(&NativeMissionFixture) : !strcmp(name,"Nioh3Training_NativeEntryResult") ? reinterpret_cast<void*>(&NativeEntryResult) : nullptr; }\n'+segment('struct TrainingEntryAdmission {','// ---- ExecDirect parts')+'\nbool XwPending() { return false; }\nint ReturnInfo() { return -1; }\nstd::atomic<bool> g_swappedInPlace{false};\nvoid CoverTick(const Snap&, ULONGLONG) {}\n'+fn('enum FadResult')+';\n'+segment('enum AgainRoute','// The game forgets')+fn('void FreshMissionTick(')+'\n'+'\n'.join(fn(sig) for sig in ('static uint32_t EntryGateChoice(', 'uint32_t NativeGateMission(', 'static __forceinline void NgrHomeUp(', 'void NativeGateRetryTick(', 'const char* Gates(', 'void ToIdle(', 'int RetiredGateRow(', 'void RetireWonAttempt(', 'bool NativeAgainOwned(', 'void ExecOpen(', 'static void ExecDirectTeleportArm(', 'static __forceinline void EdGateArm(', 'static __forceinline void EdSpawnArm(', 'static void ExecDirectArmFight(', 'static __forceinline void ExecQueueFreeSlot(', 'void ExecDirect(', 'static bool FadL1Check(', 'FadResult FightAgainDirect(', 'int PracticeRow(', 'const char* PracticeReturnGate(', 'void ExecPractice(', 'static __forceinline void EmakiNoItemKey(', 'void ExecEmaki(', 'void DoWarp(', 'void FnVerify(', 'void GateTick(', 'static bool TrackTitleExit(', 'static void TrackMenuOpen(', 'static void TrackReplayLanded(', 'static void TrackReplayLoad(', 'static bool TrackFightInMission(', 'void TrackReplay(', 'static __forceinline void TrackEmakiOnlineWarn(', 'void TrackEmaki(', 'void SpawnTick(', 'static void TickResume(', 'static bool TickLoadEdges(', 'static void TickMissionChange(', 'static __forceinline void TickExitHoldLog(', 'static void TickExitRequest(', 'static __forceinline void TrTake(', 'static __forceinline void TrAbort(', 'static __forceinline void TrGated(', 'static void TickRequests(', 'void Tick()'))
 code=code.replace('@BODIES@',bodies).replace('@MAP_RESTORE@',fn('bool MapReadGuard(')+'\n'+fn('bool MapRestoreNow('))
-setup=Path(os.environ.get('N3_MSVC_SETUP',r'C:/nioh3-engine/tools/msvc/setup_x64.bat'))
+setup=Path(os.environ.get('N3_MSVC_SETUP',r'tools/msvc/setup_x64.bat'))
 with tempfile.TemporaryDirectory(prefix='nioh3-native-attempt-') as tmp:
     directory=Path(tmp); source=directory/'test.cpp'; exe=directory/'test.exe'; source.write_text(code)
     if os.environ.get('N3_TEST_KEEP'): Path(os.environ['N3_TEST_KEEP']).write_text(code)  # debugging aid: keep the generated translation unit
-    command=f'call "{setup}" >nul && cl /nologo /std:c++17 /EHsc /W4 /WX /I"{ROOT / "src"}" /Fo"{directory / "test.obj"}" /Fe"{exe}" "{source}"'
-    result=subprocess.run(([sys.executable, '-m', 'ziglang', 'c++', '-target', 'x86_64-windows-gnu', '-std=c++17', '-fms-extensions', '-I'+str(ROOT/'src'), str(source), '-o', str(exe)] if os.environ.get('N3_TEST_ZIG') else 'cmd /d /s /c "'+command+'"'),capture_output=True,text=True)
+    command=f'call "{setup}" >nul && cl /nologo /std:c++17 /EHsc /W4 /WX /I"{ROOT.parent}" /Fo"{directory / "test.obj"}" /Fe"{exe}" "{source}"'
+    result=subprocess.run(([sys.executable, '-m', 'ziglang', 'c++', '-target', 'x86_64-windows-gnu', '-std=c++17', '-fms-extensions', '-I'+str(ROOT.parent), str(source), '-o', str(exe)] if os.environ.get('N3_TEST_ZIG') else 'cmd /d /s /c "'+command+'"'),capture_output=True,text=True)
     assert result.returncode==0,result.stdout+result.stderr
     results=[]
     for scenario in ('9','8','7','6','5','4','1','2','3','0'):

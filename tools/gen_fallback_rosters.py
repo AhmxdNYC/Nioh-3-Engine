@@ -94,7 +94,7 @@ def generate(root):
     report = {'sources': ['mod/Nioh3BossRematch/Nioh3BossRematch_bosses.tsv', 'notes/boss-names.csv', 'notes/rematch-enemy-index.csv'],
               'policy': 'sequential catalogue order; same-mission name match; prefer boss flag0x4; reject distinct remaining key64 variants; equivalent placements prefer catalogue selected then lowest placement ID',
               'script_schedule_recovered': False, 'rows': results}
-    return {'mod/Nioh3Training/src/fallback_rosters_gen.h': render_header(results),
+    return {'mod/common/fallback_rosters_gen.h': render_header(results),
             'notes/fallback-rosters-71960.json': json.dumps(report, indent=2, ensure_ascii=True)+'\n'}, results
 
 

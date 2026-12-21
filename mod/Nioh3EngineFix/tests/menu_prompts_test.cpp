@@ -40,7 +40,7 @@ int main() {
   char sm[8];menu_style::KeyText("A: close the mod menu",sm,sizeof sm,"F10");CHECK(strlen(sm)==7);}
  savefiles::testAllowed=true;g_disabled=0;g_rematchSession=0;g_cfg.layout=0;g_rematchPage=false;
  g_modality=MOD_PAD;
- Open("prompts");CHECK(g_pages.page==pRoot);
+ Open("prompts");CHECK(g_pages.page==pModsList);
  for(unsigned W:{1920u,1280u}){
   g_modality=MOD_PAD;Draw(false,W,W*9/16);CHECK(PadShown());const float padBottom=MaxY();
   g_modality=MOD_KEY;Draw(false,W,W*9/16);CHECK(KeysShown());CHECK(Has(g_cfg.keyName)&&Has("Close"));
@@ -53,7 +53,7 @@ int main() {
   g_modality=MOD_KEY;Draw(false);CHECK(KeysShown()&&!Has("None")&&Has("PgDn"));
   g_cfg.vk=vk;memcpy(g_cfg.keyName,kn,sizeof kn);}
  // a nested page still follows the modality (Back on B vs Esc)
- EnterPage(pOvFrameMeter);g_modality=MOD_KEY;Draw(false,1280,720);CHECK(KeysShown()&&Has("Back")&&!Has("B")&&!Has("X"));  // #105956: the Back row "B" hint is an Esc cap
+ EnterPage(pOvInput);g_modality=MOD_KEY;Draw(false,1280,720);CHECK(KeysShown()&&Has("Back")&&!Has("B")&&!Has("X"));  // #105956: the Back row "B" hint is an Esc cap
  g_modality=MOD_PAD;Draw(false,1280,720);CHECK(PadShown()&&Has("B"));
  // #105956: a page with a Back row (value "B"): pad shows the B badge on the row, the keyboard an Esc cap, never a B letter
  {Close("prompts");Open("prompts");EnterPage(pSaveFiles);CHECK(g_pages.page==pSaveFiles);

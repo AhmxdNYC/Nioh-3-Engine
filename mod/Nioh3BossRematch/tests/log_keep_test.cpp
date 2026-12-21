@@ -1,6 +1,6 @@
 // TASK #146370 (human #146362): the previous run's log survives a held .old or a held log.
 // Build: cl /EHsc /Od /UNDEBUG /I ..\src log_keep_test.cpp
-#include "log_keep.h"
+#include "../../boss_rematch/log_keep.h"
 #include <cstdio>
 #include <cstring>
 #include <string>

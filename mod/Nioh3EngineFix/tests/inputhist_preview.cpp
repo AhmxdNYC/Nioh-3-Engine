@@ -1,7 +1,7 @@
 // inputhist_preview.cpp - renders the SF6-style input history panel (inputhist_draw.h) offline to a TGA preview sheet, both skins
 #define _CRT_SECURE_NO_WARNINGS
 // (Xbox left, PlayStation right), with rows that use every history icon incl. the L3 / R3 stick-click caps (#173208). No game.
-// cl /nologo /O2 /EHsc /std:c++17 /Isrc tests/inputhist_preview.cpp   then: inputhist_preview.exe out.tga [screenH]
+// cl /nologo /O2 /EHsc /std:c++17 /I..\overlay tests/inputhist_preview.cpp   then: inputhist_preview.exe out.tga [screenH]
 #include <algorithm>
 #include <cmath>
 #include <cstdio>

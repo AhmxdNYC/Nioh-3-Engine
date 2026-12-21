@@ -1,8 +1,8 @@
 // fullrate120_test.cpp - FullRate120 byte patch (no game).
 #include <cstdio>
 #include <cstring>
-#include "../src/fullrate120.h"
-#include "../src/fullrate120_cadence.h"
+#include "../../fps120/fullrate120.h"
+#include "../../fps120/fullrate120_cadence.h"
 
 #include <cmath>
 #include <vector>

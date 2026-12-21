@@ -1,0 +1,877 @@
+// Nioh3Engine.asi (rewrite step 1, #162900): the only .asi. Loads Common/Core.dll, then each enabled module
+// with LoadLibraryExW(full path, LOAD_WITH_ALTERED_SEARCH_PATH). A missing module = one log line; the others still load.
+// Loads from a worker thread, not DllMain (loader lock; Proton DllMain crash noted in CamKi main.cpp).
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <psapi.h>
+#include <stdio.h>
+#include <string>
+#include <algorithm>
+#include <stdint.h>
+#include "core_api.h"
+#include "liveflag_calc.h"
+#include "../../shared/single_instance_calc.h"
+#include "../../shared/n3modlist.h"
+#include "../../shared/n3manifest.h"
+#include "../../shared/n3requires.h"
+#include "../../shared/n3combo_calc.h"
+#include "../../shared/n3_sync_migrate.h"  // 2.0.28: one-time fix of the old Training sync
+
+static wchar_t g_root_raw[MAX_PATH];  // populated in DllMain without heap allocation under loader lock
+static std::wstring g_root;
+
+// Report #303: one Nioh3Engine.asi per process (single_instance_calc.h). Filled in DllMain (kernel32 only, no heap).
+static wchar_t g_self_path[MAX_PATH];
+static wchar_t g_exe_path[MAX_PATH];
+static n3single::Table* g_single = nullptr;  // the shared page; stays mapped for the life of the process
+static bool g_self_in_root = false;
+static int g_single_slot = -1;
+
+// One line into <game>\Nioh3Engine.log (the file Core writes, next to Nioh3.exe) without Core: an inert copy never loads it.
+static void append_engine_log(const char* level, const char* msg) {
+    wchar_t lp[MAX_PATH];
+    const size_t d = n3single::DirLen(g_exe_path);
+    if (!d || d + 16 >= MAX_PATH) return;
+    wmemcpy(lp, g_exe_path, d);
+    wcscpy_s(lp + d, MAX_PATH - d, L"Nioh3Engine.log");
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    char line[1400];
+    const int n = _snprintf_s(line, sizeof line, _TRUNCATE, "%02d:%02d:%02d.%03d [%s] Loader: %s\n", t.wHour, t.wMinute, t.wSecond,
+                              t.wMilliseconds, level, msg);
+    const DWORD len = n > 0 ? (DWORD)n : (DWORD)strlen(line);
+    OutputDebugStringA(line);
+    for (int i = 0; i < 25; ++i) {  // a reader or Core holding the file: retry briefly (Core opens it share-all, as here)
+        HANDLE f = CreateFileW(lp, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_ALWAYS,
+                               FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f != INVALID_HANDLE_VALUE) {
+            DWORD w = 0;
+            WriteFile(f, line, len, &w, nullptr);
+            CloseHandle(f);
+            return;
+        }
+        Sleep(2);
+    }
+}
+static void utf8(const wchar_t* w, char* out, int n) {
+    if (!w || !WideCharToMultiByte(CP_UTF8, 0, w, -1, out, n, nullptr, nullptr)) out[0] = 0;
+}
+// DllMain (loader lock held: every copy's DllMain runs one after another, so registration never interleaves). true = this copy
+// runs the loader; false = inert duplicate (it has written its one log line). Any failure to judge = run, as before the guard.
+static bool single_instance_claim() {
+    const DWORD n = GetModuleFileNameW(nullptr, g_exe_path, MAX_PATH);
+    if (!n || n >= MAX_PATH) { g_exe_path[0] = 0; return true; }
+    g_self_in_root = n3single::InGameRoot(g_self_path, g_exe_path);
+    wchar_t name[64];
+    n3single::TableName(GetCurrentProcessId(), name, 64);
+    HANDLE m = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, (DWORD)sizeof(n3single::Table), name);
+    if (!m) return true;
+    auto* t = (n3single::Table*)MapViewOfFile(m, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(n3single::Table));
+    if (!t) { CloseHandle(m); return true; }
+    g_single = t;  // handle + view stay open: the page lives as long as any copy is mapped (all of them, until exit)
+    wchar_t rootCopy[MAX_PATH];
+    const size_t d = n3single::DirLen(g_exe_path);
+    bool rootOnDisk = false;
+    if (d && d + 16 < MAX_PATH) {
+        wmemcpy(rootCopy, g_exe_path, d);
+        wcscpy_s(rootCopy + d, MAX_PATH - d, L"Nioh3Engine.asi");
+        const DWORD a = GetFileAttributesW(rootCopy);
+        rootOnDisk = a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+    } else {
+        rootCopy[0] = 0;
+    }
+    const n3single::Reg r = n3single::Register(
+        *t, g_self_path, g_self_in_root, rootOnDisk, [](volatile long* p) { return InterlockedIncrement(p); },
+        [](volatile long* p, long v, long c) { return InterlockedCompareExchange(p, v, c); });
+    g_single_slot = r.slot;
+    if (r.active) return true;
+    static char self8[MAX_PATH * 3], owner8[MAX_PATH * 3], root8[MAX_PATH * 3], line[1200];
+    utf8(g_self_path, self8, sizeof self8);
+    utf8(r.owner >= 0 ? t->path[r.owner] : nullptr, owner8, sizeof owner8);
+    utf8(rootOnDisk ? rootCopy : nullptr, root8, sizeof root8);
+    n3single::InertLine(line, sizeof line, self8, owner8, root8);
+    append_engine_log("WRN", line);
+    return false;
+}
+static bool same_path(const std::wstring& a, const std::wstring& b) { return a.size() == b.size() && _wcsicmp(a.c_str(), b.c_str()) == 0; }
+// Report #303, end of the load: name the inert copies registered so far, then (game-folder copy only) move every duplicate
+// found in update\ / scripts\ / plugins\ (plus registered ones elsewhere below the game folder) to Nioh3-old-asi-backup\<time>\,
+// like the v2.0.4 stale-.asi move-aside. Renaming a loaded image is allowed; it stays inert in memory until the game exits.
+static void retire_duplicate_loaders(const Nioh3CoreApi* api) {
+    if (!g_exe_path[0]) return;
+    std::vector<std::wstring> inert, cand;
+    if (g_single) {
+        const long cnt = g_single->count < n3single::kMaxCopies ? g_single->count : n3single::kMaxCopies;
+        for (long i = 0; i < cnt; ++i) {
+            if ((int)i == g_single_slot || !g_single->path[i][0]) continue;
+            std::wstring p(g_single->path[i], wcsnlen(g_single->path[i], n3single::kPathLen));
+            inert.push_back(p);
+            cand.push_back(p);
+        }
+        if (g_single->count > n3single::kMaxCopies)
+            api->log("Loader", N3_LOG_WARN, "single instance: %ld copies of Nioh3Engine.asi registered, only %d listed", g_single->count, n3single::kMaxCopies);
+    }
+    const std::wstring game(g_exe_path, n3single::DirLen(g_exe_path));
+    for (int i = 0; i < n3single::kDupDirs; ++i) {
+        const std::wstring p = game + n3single::DupDir(i) + L"Nioh3Engine.asi";
+        const DWORD a = GetFileAttributesW(p.c_str());
+        if (a == INVALID_FILE_ATTRIBUTES || (a & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) continue;
+        bool dup = false;
+        for (auto& c : cand) dup = dup || same_path(c, p);
+        if (!dup) cand.push_back(p);
+    }
+    if (cand.empty()) return;
+    std::wstring list;
+    for (auto& p : inert) list += (list.empty() ? L"" : L", ") + p;
+    if (!inert.empty())
+        api->log("Loader", N3_LOG_WARN, "single instance: %zu inert duplicate cop%s of Nioh3Engine.asi in this process (loaded nothing): %ls",
+                 inert.size(), inert.size() == 1 ? "y" : "ies", list.c_str());
+    if (!g_self_in_root) {
+        for (auto& p : cand)
+            api->log("Loader", N3_LOG_WARN, "duplicate %ls left in place: the active copy (%ls) is not the game-folder one; keep one Nioh3Engine.asi next to Nioh3.exe",
+                     p.c_str(), g_self_path);
+        return;
+    }
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t stamp[32];
+    swprintf_s(stamp, L"%04u%02u%02u-%02u%02u%02u", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    const std::wstring top = game + L"Nioh3-old-asi-backup\\", bak = top + stamp + L"\\";
+    for (auto& p : cand) {
+        if (!n3single::MoveAside(p.c_str(), g_self_path, g_exe_path, true)) continue;
+        const DWORD a = GetFileAttributesW(p.c_str());
+        if (a == INVALID_FILE_ATTRIBUTES || (a & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) continue;
+        const std::wstring rel = n3single::RelUnder(p.c_str(), g_exe_path);
+        CreateDirectoryW(top.c_str(), nullptr);
+        CreateDirectoryW(bak.c_str(), nullptr);
+        for (size_t k = rel.find(L'\\'); k != std::wstring::npos; k = rel.find(L'\\', k + 1))
+            CreateDirectoryW((bak + rel.substr(0, k)).c_str(), nullptr);
+        bool loaded = false;
+        for (auto& q : inert) loaded = loaded || same_path(q, p);
+        if (MoveFileExW(p.c_str(), (bak + rel).c_str(), MOVEFILE_WRITE_THROUGH))
+            api->log("Loader", N3_LOG_WARN, "duplicate %ls moved to Nioh3-old-asi-backup\\%ls\\%ls (%s); the next launch has one copy",
+                     rel.c_str(), stamp, rel.c_str(), loaded ? "it was loaded inert this launch" : "not loaded yet");
+        else
+            api->log("Loader", N3_LOG_ERROR, "duplicate %ls could not be moved (error %lu); delete it and keep only the game-folder Nioh3Engine.asi",
+                     rel.c_str(), GetLastError());
+    }
+}
+
+
+// TASK #197309: Mods/<Folder>/manifest.ini files. Read errors and bad manifests are logged and skipped, never fatal.
+static bool read_small(const std::wstring& path, std::string& out) {
+    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return false;
+    char buf[n3m::kMaxText + 1];
+    DWORD got = 0;
+    const BOOL ok = ReadFile(f, buf, sizeof buf, &got, nullptr);
+    CloseHandle(f);
+    if (!ok) return false;
+    out.assign(buf, got);
+    return true;
+}
+static std::string narrow(const std::wstring& w) {
+    std::string s;
+    for (wchar_t c : w) s.push_back(c > 0 && c < 128 ? (char)c : '?');
+    return s;
+}
+static std::wstring widen(const std::string& s) { return std::wstring(s.begin(), s.end()); }
+// sub = L"Mods\\" (mods) or L"Mods\\Tools\\" (hidden tools, tools/README-tools.md)
+static std::vector<n3m::Found> scan_manifests(const Nioh3CoreApi* api, const wchar_t* sub = L"Mods\\") {
+    std::vector<n3m::Found> found;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((g_root + sub + L"*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return found;
+    do {
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == L'.') continue;
+        const std::wstring dir = fd.cFileName, path = g_root + sub + dir + L"\\manifest.ini";
+        if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) continue;
+        std::string text, err;
+        n3m::Found f;
+        f.folder = narrow(dir);
+        if (!read_small(path, text)) { api->log("Loader", N3_LOG_WARN, "manifest %ls%ls\\manifest.ini unreadable, skipped", sub, dir.c_str()); continue; }
+        if (!n3m::Parse(text, f.m, err)) { api->log("Loader", N3_LOG_WARN, "manifest %ls%ls\\manifest.ini skipped: %s", sub, dir.c_str(), err.c_str()); continue; }
+        for (const auto& ig : f.m.ignored)  // forward compatible: a key from a newer release is skipped, the mod still loads
+            api->log("Loader", N3_LOG_INFO, "manifest %ls%ls\\manifest.ini: %s (ignored: not known to this version)", sub, dir.c_str(), ig.c_str());
+        f.m.folder = f.folder;
+        found.push_back(f);
+    } while (FindNextFileW(h, &fd) && found.size() < 64);
+    FindClose(h);
+    return found;
+}
+
+// TASK #197602: drop-in mods written for kassent's NIOH3-Plugin-Loader (MIT, a dinput8.dll proxy) ship as
+// plugins\*.dll exporting nioh3_plugin_initialize(param). That loader is also named dinput8.dll, so it cannot sit
+// next to the ASI loader that loads us (one of the two gets overwritten). We host its API v1 instead: same folder,
+// same struct, same call point (after the game creates its "Nioh3_Mutex"), same rule (false = unload). If the real
+// plugin loader is in the process anyway (ours renamed to winmm/version), we load no plugins so none load twice.
+struct Nioh3PluginInitializeParam {
+    uint32_t loader_api_version;
+    uint16_t game_version_major, game_version_minor, game_version_patch, game_version_build;
+    const char* game_version_string;
+    const char* game_root_dir;
+    const char* plugins_dir;
+};
+typedef bool (*nioh3_plugin_initialize_fn)(const Nioh3PluginInitializeParam*);
+static const uint32_t kPluginApiVersion = 1;
+
+// SEH-guarded PE data-section scan (plain C types only, C2712): avoids 0xC0000005 on malformed/discarded/unmapped pages.
+static bool image_has(HMODULE m, const char* needle) {
+    if (!m || !needle || !needle[0]) return false;
+    __try {
+        auto* b = (const unsigned char*)m;
+        auto* dos = (const IMAGE_DOS_HEADER*)b;
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0 || dos->e_lfanew >= 0x100000) return false;
+        auto* nt = (const IMAGE_NT_HEADERS*)(b + dos->e_lfanew);
+        if (nt->Signature != IMAGE_NT_SIGNATURE) return false;
+        const size_t n = strlen(needle), size = nt->OptionalHeader.SizeOfImage;
+        if (size < sizeof(IMAGE_DOS_HEADER) || n == 0 || n > size) return false;
+        auto* sec = IMAGE_FIRST_SECTION(nt);
+        for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++sec) {
+            if (sec->Characteristics & (IMAGE_SCN_MEM_EXECUTE | IMAGE_SCN_MEM_DISCARDABLE)) continue;
+            if (!(sec->Characteristics & IMAGE_SCN_MEM_READ)) continue;
+            const size_t lo = sec->VirtualAddress;
+            if (lo >= size) continue;
+            size_t len = sec->Misc.VirtualSize;
+            if (len > size - lo) len = size - lo;
+            if (len < n) continue;
+            for (size_t j = lo; j + n <= lo + len; ++j)
+                if (b[j] == (unsigned char)needle[0] && memcmp(b + j, needle, n) == 0) return true;
+        }
+        return false;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+// kassent's loader resolves nioh3_plugin_initialize by name, so its image carries that string; the ASI loader does not.
+// It may run as a proxy (dinput8.dll ...) or, after Mod Forge put the ASI loader back at dinput8.dll, as a renamed .asi
+// (dinput8Proxy.asi, loaded by the ASI loader from the root, scripts\ or update\). Either way it loads plugins\*.dll
+// itself, so we must not: a second nioh3_plugin_initialize call double-installs every plugin hook.
+static wchar_t g_foreign_host[MAX_PATH];
+static const wchar_t* foreign_plugin_host() {
+    static const wchar_t* proxies[] = {L"dinput8.dll", L"winmm.dll", L"version.dll", L"dxgi.dll", L"d3d12.dll"};
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       (LPCWSTR)&foreign_plugin_host, &self);
+    HMODULE mods[1024];
+    DWORD need = 0;
+    if (!K32EnumProcessModules(GetCurrentProcess(), mods, sizeof mods, &need)) return nullptr;
+    const DWORD count = (need / sizeof(HMODULE)) < 1024 ? need / sizeof(HMODULE) : 1024;
+    for (DWORD i = 0; i < count; ++i) {
+        HMODULE m = mods[i];
+        if (!m || m == self || m == GetModuleHandleW(nullptr)) continue;
+        wchar_t p[MAX_PATH];
+        DWORD len = GetModuleFileNameW(m, p, MAX_PATH);
+        if (!len || len >= MAX_PATH || _wcsnicmp(p, g_root.c_str(), g_root.size()) != 0) continue;  // system copy
+        const wchar_t* rel = p + g_root.size();
+        const wchar_t* base = wcsrchr(p, L'\\');
+        base = base ? base + 1 : p;
+        // report #303: a duplicate Nioh3Engine.asi (inert, or an old copy without the guard) carries the same string; not a host
+        if (_wcsicmp(base, L"Nioh3Engine.asi") == 0) continue;
+        bool ours = false;
+        for (long k = 0; g_single && k < g_single->count && k < n3single::kMaxCopies && !ours; ++k)
+            ours = _wcsicmp(p, g_single->path[k]) == 0;
+        if (ours) continue;
+        bool cand = len > 4 && _wcsicmp(p + len - 4, L".asi") == 0
+            && (base == rel || _wcsnicmp(rel, L"scripts\\", 8) == 0 || _wcsnicmp(rel, L"update\\", 7) == 0);
+        if (!cand && base == rel)
+            for (auto* n : proxies) if (_wcsicmp(base, n) == 0) cand = true;
+        if (!cand || !image_has(m, "nioh3_plugin_initialize")) continue;
+        wcsncpy_s(g_foreign_host, base, _TRUNCATE);
+        return g_foreign_host;
+    }
+    return nullptr;
+}
+static void exe_version(uint16_t v[4]) {
+    v[0] = v[1] = v[2] = v[3] = 0;
+    wchar_t exe[MAX_PATH];
+    DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    if (!n || n >= MAX_PATH) return;
+    DWORD dummy = 0, size = GetFileVersionInfoSizeW(exe, &dummy);
+    if (!size) return;
+    std::vector<unsigned char> buf(size);
+    VS_FIXEDFILEINFO* fi = nullptr;
+    UINT fl = 0;
+    if (!GetFileVersionInfoW(exe, 0, size, buf.data()) || !VerQueryValueW(buf.data(), L"\\", (void**)&fi, &fl) || !fi)
+        return;
+    v[0] = HIWORD(fi->dwFileVersionMS); v[1] = LOWORD(fi->dwFileVersionMS);
+    v[2] = HIWORD(fi->dwFileVersionLS); v[3] = LOWORD(fi->dwFileVersionLS);
+}
+// SEH guards in their own frames (no C++ objects here, C2712).
+// call_plugin: 1 = true, 0 = false, -1 = faulted (out_exc receives exception code).
+static int call_plugin(nioh3_plugin_initialize_fn fn, const Nioh3PluginInitializeParam* p, DWORD* out_exc) {
+    __try {
+        return fn(p) ? 1 : 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        if (out_exc) *out_exc = GetExceptionCode();
+        return -1;
+    }
+}
+// safe_load_lib: catches structured exceptions escaping a module/plugin DllMain.
+static HMODULE safe_load_lib(const wchar_t* path, DWORD* out_err, DWORD* out_exc) {
+    if (out_err) *out_err = 0;
+    if (out_exc) *out_exc = 0;
+    __try {
+        HMODULE h = LoadLibraryExW(path, nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+        if (!h && out_err) *out_err = GetLastError();
+        return h;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        if (out_exc) *out_exc = GetExceptionCode();
+        return nullptr;
+    }
+}
+// call_mod_init: 1 = returned cleanly (out_rc set), 0 = faulted (out_exc set).
+static int call_mod_init(Nioh3Mod_Init_t fn, const Nioh3CoreApi* api, int* out_rc, DWORD* out_exc) {
+    if (out_rc) *out_rc = 0;
+    if (out_exc) *out_exc = 0;
+    __try {
+        int r = fn(api);
+        if (out_rc) *out_rc = r;
+        return 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        if (out_exc) *out_exc = GetExceptionCode();
+        return 0;
+    }
+}
+// Fallback log when Common\Core.dll cannot be loaded or fails the ABI check (never fail silently).
+static void log_early_failure(const char* msg, DWORD code) {
+    char buf[256];
+    _snprintf_s(buf, sizeof buf, _TRUNCATE, "Nioh3Engine Loader ERROR: %s (code %lu / 0x%08lX)\n", msg, code, code);
+    OutputDebugStringA(buf);
+    if (!g_root.empty()) {
+        std::wstring lp = g_root + L"Nioh3Engine.log";
+        FILE* f = nullptr;
+        if (_wfopen_s(&f, lp.c_str(), L"a") == 0 && f) {
+            fputs(buf, f);
+            fclose(f);
+        }
+    }
+}
+// Game paths for plugins in the ANSI code page, as kassent's loader passes them (narrow() would turn non-ASCII to '?').
+static std::string acp(const std::wstring& w) {
+    int n = WideCharToMultiByte(CP_ACP, 0, w.c_str(), (int)w.size(), nullptr, 0, nullptr, nullptr);
+    std::string s(n > 0 ? n : 0, '\0');
+    if (n > 0) WideCharToMultiByte(CP_ACP, 0, w.c_str(), (int)w.size(), &s[0], n, nullptr, nullptr);
+    return s;
+}
+// Call one plugin's init and unload it on a clean false. A fault leaves it loaded: it may already have live hooks.
+// Strings stay alive for the whole process (plugins may keep the pointers).
+static bool plugin_init(HMODULE h, const std::wstring& dir, const Nioh3CoreApi* api, const char* who) {
+    auto fn = (nioh3_plugin_initialize_fn)GetProcAddress(h, "nioh3_plugin_initialize");
+    if (!fn) return false;
+    static uint16_t v[4];
+    static std::string vs, root;
+    static std::vector<std::string*> dirs;
+    if (vs.empty()) {
+        exe_version(v);
+        vs = std::to_string(v[0]) + "." + std::to_string(v[1]) + "." + std::to_string(v[2]) + "." + std::to_string(v[3]);
+        root = g_root.empty() ? std::string() : acp(g_root.substr(0, g_root.size() - 1));
+    }
+    std::string* d = new std::string(acp(dir));
+    dirs.push_back(d);
+    Nioh3PluginInitializeParam p{};
+    p.loader_api_version = kPluginApiVersion;
+    p.game_version_major = v[0]; p.game_version_minor = v[1]; p.game_version_patch = v[2]; p.game_version_build = v[3];
+    p.game_version_string = vs.c_str();
+    p.game_root_dir = root.c_str();
+    p.plugins_dir = d->c_str();
+    DWORD exc = 0;
+    const int r = call_plugin(fn, &p, &exc);
+    if (r == -1) {
+        api->log("Loader", N3_LOG_ERROR, "%s: nioh3_plugin_initialize faulted, left loaded (0x%08lX, game %s)", who, exc, vs.c_str());
+    } else {
+        api->log("Loader", r == 1 ? N3_LOG_INFO : N3_LOG_WARN, "%s: nioh3_plugin_initialize %s (game %s)", who,
+                 r == 1 ? "true" : "false, unloaded", vs.c_str());
+    }
+    if (r == 0) FreeLibrary(h);
+    return r == 1;
+}
+// Wait (up to 3 min) for the game's own single-instance mutex, the point kassent's loader calls plugins at.
+// 5 ms poll (down from 50 ms) shrinks the post-mutex concurrency window before game threads enter hot init (#197852).
+// Note (review #197685): synchronous main-thread CreateMutexA hook remains the architectural follow-up if needed.
+static bool wait_game_mutex() {
+    for (int i = 0; i < 36000; ++i) {
+        HANDLE m = OpenMutexA(SYNCHRONIZE, FALSE, "Nioh3_Mutex");
+        if (m) { CloseHandle(m); return true; }
+        Sleep(5);
+    }
+    return false;
+}
+struct Wrapped { HMODULE h; std::wstring dir; std::string name; };
+static std::vector<Wrapped> g_wrapped;  // manifest mods whose dll is a NIOH3-Plugin-Loader plugin (load_all thread only)
+static void init_wrapped(const Nioh3CoreApi* api) {
+    if (g_wrapped.empty()) return;
+    if (!wait_game_mutex()) { api->log("Loader", N3_LOG_WARN, "plugins: game mutex not seen in 3 min, %zu wrapped plugin(s) not started", g_wrapped.size()); return; }
+    for (auto& w : g_wrapped)
+        if (plugin_init(w.h, w.dir, api, w.name.c_str())) api->log("Loader", N3_LOG_INFO, "%s loaded from manifest + plugin init", w.name.c_str());
+}
+static void load_plugins(const Nioh3CoreApi* api, const std::wstring& ini) {
+    const std::wstring dir = g_root + L"plugins";
+    std::vector<std::wstring> files;
+    WIN32_FIND_DATAW fd;
+    HANDLE f = FindFirstFileW((dir + L"\\*.dll").c_str(), &fd);
+    if (f == INVALID_HANDLE_VALUE) return;
+    do {
+        const size_t n = wcslen(fd.cFileName);
+        // FindFirstFile "*.dll" also matches 8.3 aliases of longer names (x.dll.shrine-off); keep real .dll names only
+        if (fd.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) continue;
+        if (n < 5 || _wcsicmp(fd.cFileName + n - 4, L".dll") != 0) continue;
+        files.push_back(fd.cFileName);
+    } while (FindNextFileW(f, &fd) && files.size() < 64);
+    FindClose(f);
+    if (files.empty()) return;
+    std::sort(files.begin(), files.end(), [](const std::wstring& a, const std::wstring& b) { return _wcsicmp(a.c_str(), b.c_str()) < 0; });
+    if (const wchar_t* host = foreign_plugin_host()) {
+        api->log("Loader", N3_LOG_INFO, "plugins: %ls is NIOH3-Plugin-Loader; it loads the %zu plugin(s), not us", host, files.size());
+        return;
+    }
+    // TASK #197728 (human #197725: both must run): plugins init BEFORE our modules, so their start-up checks of game code
+    // (AOB / vtable anchors) see the stock bytes; our hooks then chain onto theirs (shared/hookchain.h HcForeignJump, BossRematch
+    // HasSkillSlot). They still get the moment kassent's loader gives them (the game's mutex); only then do ours start.
+    // Only plugins that are on make ours wait (all off or none = no wait, the old start-up exactly).
+    std::vector<std::wstring> on;
+    for (auto& name : files) {
+        const std::wstring stem = name.substr(0, name.size() - 4);
+        if (GetPrivateProfileIntW(L"Plugins", stem.c_str(), 1, ini.c_str()) == 0)
+            api->log("Loader", N3_LOG_INFO, "%s off ([Plugins] %ls=0)", narrow(L"plugins\\" + name).c_str(), stem.c_str());
+        else
+            on.push_back(name);
+    }
+    if (on.empty()) return;
+    files.swap(on);
+    const DWORD t0 = GetTickCount();
+    if (!wait_game_mutex()) { api->log("Loader", N3_LOG_WARN, "plugins: game mutex not seen in 3 min, %zu plugin(s) not loaded", files.size()); return; }
+    // an .asi the ASI loader maps after ours (alphabetical) is only visible now: check again before loading anything
+    if (const wchar_t* host = foreign_plugin_host()) {
+        api->log("Loader", N3_LOG_INFO, "plugins: %ls is NIOH3-Plugin-Loader; it loads the %zu plugin(s), not us", host, files.size());
+        return;
+    }
+    api->log("Loader", N3_LOG_INFO, "plugins: %zu found, init before our modules (waited %lu ms for the game mutex)", files.size(), GetTickCount() - t0);
+    int ok = 0;
+    for (auto& name : files) {
+        const std::string who = narrow(L"plugins\\" + name);
+        DWORD err = 0, exc = 0;
+        HMODULE h = safe_load_lib((dir + L"\\" + name).c_str(), &err, &exc);
+        if (!h) {
+            if (exc) api->log("Loader", N3_LOG_ERROR, "%s load faulted (0x%08lX)", who.c_str(), exc);
+            else api->log("Loader", N3_LOG_ERROR, "%s load failed, error %lu", who.c_str(), err);
+            continue;
+        }
+        if (!GetProcAddress(h, "nioh3_plugin_initialize")) {
+            // kassent's loader keeps a dll without the export (it may self-start in DllMain); do the same
+            api->log("Loader", N3_LOG_INFO, "%s loaded (no nioh3_plugin_initialize export)", who.c_str());
+            ++ok;
+            continue;
+        }
+        if (plugin_init(h, dir, api, who.c_str())) ++ok;
+    }
+    api->log("Loader", N3_LOG_INFO, "plugins: %d of %zu loaded", ok, files.size());
+}
+
+// v2.0.4 (report #274): the ASI loader also loads *.asi from update\ (which overrides the root), scripts\ and plugins\.
+// A layout-1 copy of one of our modules left there keeps the old version running and makes us skip that module, and
+// no installer of that era cleans those folders. Move each one into Nioh3-old-asi-backup\<time>\ (renaming a loaded
+// image is allowed) so the next launch is clean with nothing for the player to do. The module stays skipped for this
+// launch: the old copy may already be loaded (or be loading), and two copies would install every hook twice.
+static std::vector<std::wstring> retire_subdir_legacy(const Nioh3CoreApi* api) {
+    std::vector<std::wstring> stale;
+    static const wchar_t* const kSubs[] = {L"update\\", L"scripts\\", L"plugins\\"};
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t stamp[32];
+    swprintf_s(stamp, L"%04u%02u%02u-%02u%02u%02u", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    const std::wstring top = g_root + L"Nioh3-old-asi-backup\\", bak = top + stamp + L"\\";
+    auto mtime = [](const std::wstring& p, ULONGLONG* t) {
+        WIN32_FILE_ATTRIBUTE_DATA d;
+        if (!GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &d)) return false;
+        *t = ((ULONGLONG)d.ftLastWriteTime.dwHighDateTime << 32) | d.ftLastWriteTime.dwLowDateTime;
+        return true;
+    };
+    // Report #326: file times are not proof of age (an updater or unzip writes its own times), so a v1.9 .asi copied in after the
+    // v2 module looked "newer" and kept the old Training / Style meter running. The PE build stamp is: MSVC writes the link time
+    // (EngineFix, BossRematch, CamKi). zig writes a hash instead (Training), so a stamp counts only inside a plausible build-time
+    // range. One old .asi proven older than its module marks the whole leftover layout-1 set as old: they were installed together.
+    auto pestamp = [](const std::wstring& p, DWORD* s) {
+        HANDLE f = CreateFileW(p.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (f == INVALID_HANDLE_VALUE) return false;
+        IMAGE_DOS_HEADER d{};
+        IMAGE_NT_HEADERS64 n{};
+        DWORD r = 0;
+        bool ok = ReadFile(f, &d, sizeof d, &r, nullptr) && r == sizeof d && d.e_magic == IMAGE_DOS_SIGNATURE && d.e_lfanew > 0 &&
+                  SetFilePointer(f, d.e_lfanew, nullptr, FILE_BEGIN) != INVALID_SET_FILE_POINTER &&
+                  ReadFile(f, &n, sizeof n, &r, nullptr) && r == sizeof n && n.Signature == IMAGE_NT_SIGNATURE;
+        CloseHandle(f);
+        if (ok) *s = n.FileHeader.TimeDateStamp;
+        return ok;
+    };
+    FILETIME ftNow;
+    GetSystemTimeAsFileTime(&ftNow);
+    const ULONGLONG unixNow = ((((ULONGLONG)ftNow.dwHighDateTime << 32) | ftNow.dwLowDateTime) - 116444736000000000ull) / 10000000ull;
+    const DWORD nowStamp = (DWORD)(unixNow + 2 * 86400);
+    auto plausible = [&](DWORD s) { return s >= 0x67000000u && s <= nowStamp; };  // 2024-10 .. now (+2 days of clock skew)
+    // -1 = the root .asi is provably older than its module, +1 = provably newer, 0 = not provable from the stamps
+    auto stampOrder = [&](const ModSpec& m, const std::wstring& old) {
+        DWORD sm = 0, sa = 0;  // no old root copy (the normal case): nothing is opened
+        if (GetFileAttributesW((g_root + old).c_str()) == INVALID_FILE_ATTRIBUTES) return 0;
+        if (!pestamp(g_root + old, &sa) || !pestamp(g_root + m.rel, &sm) || !plausible(sm) || !plausible(sa)) return 0;
+        return sa < sm ? -1 : sa > sm ? 1 : 0;
+    };
+    bool setOld = false;
+    for (auto& m : kMods) setOld = setOld || stampOrder(m, legacy_asi_name(m.rel)) < 0;
+    for (auto& m : kMods) {
+        const std::wstring old = legacy_asi_name(m.rel);
+        // Root copy too, but only when the module dll is newer: an old Mod Forge unpacks the layout-2 zip
+        // without removing the root .asi, which then keeps the old version running. A root .asi written after the
+        // module (an old schema-1 updater) is kept and wins as before (#163962) unless its build stamp shows it is older.
+        const wchar_t* subs[] = {L"", kSubs[0], kSubs[1], kSubs[2]};
+        ULONGLONG tm = 0, ta = 0;
+        const int so = stampOrder(m, old);
+        const bool rootOlder = so < 0 || (so == 0 && setOld) || (so == 0 && mtime(g_root + m.rel, &tm) && mtime(g_root + old, &ta) && tm > ta);
+        for (const wchar_t* sub : subs) {
+            if (!*sub && !rootOlder) continue;
+            const std::wstring src = g_root + sub + old;
+            const DWORD a = GetFileAttributesW(src.c_str());
+            if (a == INVALID_FILE_ATTRIBUTES || (a & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) continue;
+            if (std::find(stale.begin(), stale.end(), old) == stale.end()) stale.push_back(old);
+            const std::wstring dir = bak + sub;
+            CreateDirectoryW(top.c_str(), nullptr);
+            CreateDirectoryW(bak.c_str(), nullptr);
+            CreateDirectoryW(dir.c_str(), nullptr);
+            const wchar_t* where = *sub ? sub : L"the game folder";
+            if (MoveFileExW(src.c_str(), (dir + old).c_str(), MOVEFILE_WRITE_THROUGH))
+                api->log("Loader", N3_LOG_WARN, "old %ls in %ls moved to Nioh3-old-asi-backup\\%ls\\%ls (it kept the old version running); "
+                         "the next launch uses the new module", old.c_str(), where, stamp, sub);
+            else
+                api->log("Loader", N3_LOG_ERROR, "old %ls in %ls could not be moved (error %lu); delete it", old.c_str(), where, GetLastError());
+        }
+    }
+    return stale;
+}
+
+// Mod Forge outfit body masks (launcher/shrine/BodyPartMasks.cs) live in a one-entry LFM layer 31 that holds a full copy
+// of one game table. After a game patch that copy may be older than the shipped table, so before the game mounts its
+// layers (this runs in DllMain, before the game's own init) the layer is paused when any archive file listed in
+// archive\shrine-bodymask.fp ("name size filetime" per line, written with the layer) changed or a new layer file appeared.
+// Pausing = renaming the three layer-31 files to *.stale; Mod Forge rebuilds it on its next start. Kernel32 only, no heap.
+static char g_mask_note[200];
+static bool mask_name_ok(const char* n) {
+    if (!*n) return false;
+    for (const char* c = n; *c; ++c)
+        if (!((*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || *c == '_' || *c == '.')) return false;
+    return strstr(n, "..") == nullptr;
+}
+static bool mask_layer_name(const wchar_t* n, int* nn) {  // archive_NN.bin / lfm_order_NN.bin / load_inf_NN.bin
+    const wchar_t* pre[3] = {L"archive_", L"lfm_order_", L"load_inf_"};
+    for (const wchar_t* p : pre) {
+        size_t l = wcslen(p);
+        if (_wcsnicmp(n, p, l) != 0) continue;
+        const wchar_t* d = n + l;
+        if (d[0] < L'0' || d[0] > L'9' || d[1] < L'0' || d[1] > L'9' || _wcsicmp(d + 2, L".bin") != 0) return false;
+        *nn = (d[0] - L'0') * 10 + (d[1] - L'0');
+        return true;
+    }
+    return false;
+}
+void check_body_mask_layer(const wchar_t* root) {
+    wchar_t dir[MAX_PATH], p[MAX_PATH], q[MAX_PATH];
+    if (swprintf(dir, MAX_PATH, L"%sarchive\\", root) < 0) return;
+    swprintf(p, MAX_PATH, L"%slfm_order_31.bin", dir);
+    if (GetFileAttributesW(p) == INVALID_FILE_ATTRIBUTES) return;
+    swprintf(q, MAX_PATH, L"%sshrine-bodymask.fp", dir);
+    HANDLE f = CreateFileW(q, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return;  // not Mod Forge's layer (or an older build): leave it alone
+    static char buf[16384];
+    DWORD got = 0;
+    BOOL rd = ReadFile(f, buf, sizeof buf - 1, &got, nullptr);
+    CloseHandle(f);
+    if (!rd || got == 0 || got >= sizeof buf - 1) return;
+    buf[got] = 0;
+    char why[120] = "";
+    static wchar_t listed[128][40];  // 32 layers x 3 files = 96 at most
+    int nlisted = 0;
+    for (char* line = buf; line && *line && !why[0];) {
+        char* next = strchr(line, '\n');
+        if (next) *next++ = 0;
+        char name[40] = "";
+        unsigned long long size = 0, ft = 0;
+        if (sscanf_s(line, "%39s %llu %llu", name, (unsigned)sizeof name, &size, &ft) == 3 && mask_name_ok(name)) {
+            wchar_t wn[40];
+            MultiByteToWideChar(CP_ACP, 0, name, -1, wn, 40);
+            if (nlisted < 128) wcscpy_s(listed[nlisted++], wn);
+            swprintf(q, MAX_PATH, L"%s%s", dir, wn);
+            WIN32_FILE_ATTRIBUTE_DATA a;
+            if (!GetFileAttributesExW(q, GetFileExInfoStandard, &a)) { _snprintf_s(why, sizeof why, _TRUNCATE, "%s is missing", name); break; }
+            unsigned long long s2 = ((unsigned long long)a.nFileSizeHigh << 32) | a.nFileSizeLow;
+            unsigned long long f2 = ((unsigned long long)a.ftLastWriteTime.dwHighDateTime << 32) | a.ftLastWriteTime.dwLowDateTime;
+            if (s2 != size || f2 != ft) _snprintf_s(why, sizeof why, _TRUNCATE, "%s changed", name);
+        }
+        line = next;
+    }
+    if (!why[0]) {  // a layer file the list does not know (a patch added one)
+        swprintf(q, MAX_PATH, L"%s*.bin", dir);
+        WIN32_FIND_DATAW fd;
+        HANDLE h = FindFirstFileW(q, &fd);
+        if (h != INVALID_HANDLE_VALUE) {
+            do {
+                int nn = -1;
+                if (!mask_layer_name(fd.cFileName, &nn) || nn >= 31) continue;
+                bool known = false;
+                for (int i = 0; i < nlisted && !known; ++i) known = _wcsicmp(listed[i], fd.cFileName) == 0;
+                if (!known) { _snprintf_s(why, sizeof why, _TRUNCATE, "new game data file %ls", fd.cFileName); break; }
+            } while (FindNextFileW(h, &fd));
+            FindClose(h);
+        }
+    }
+    if (nlisted == 0 && !why[0]) _snprintf_s(why, sizeof why, _TRUNCATE, "empty file list");
+    if (!why[0]) return;
+    // lfm_order first (the game only mounts a layer whose lfm_order exists), then the other two so layer 31 is plainly absent.
+    swprintf(q, MAX_PATH, L"%slfm_order_31.bin.stale", dir);
+    const BOOL moved = MoveFileExW(p, q, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    if (moved) {
+        for (const wchar_t* stem : {L"archive_31.bin", L"load_inf_31.bin"}) {
+            swprintf(p, MAX_PATH, L"%s%s", dir, stem);
+            swprintf(q, MAX_PATH, L"%s%s.stale", dir, stem);
+            MoveFileExW(p, q, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+        }
+    }
+    _snprintf_s(g_mask_note, sizeof g_mask_note, _TRUNCATE, "outfit body masks %s (%s since Mod Forge built them); open Mod Forge to rebuild",
+                moved ? "paused" : "could NOT be paused", why);
+}
+
+// v4 tools (tools/README-tools.md): Mods\Tools\<Folder>\manifest.ini with Tool=1. Loaded first and always (no [Mods] key, no Mods
+// page row), Init gets the v4 table, never unloaded. A tool idles until a mod acquires it. Needs a v4 Core (tools only talk to it).
+// Returns the name of every Tool=1 manifest in Mods\Tools (loaded or not): a Mods\<same name> folder left by an older layout (2.0.28:
+// Mods\TokoyamiWatch became Mods\Tools\TokoyamiWatch) is then skipped, so the same DLL never runs twice.
+static std::vector<std::string> load_tools(const Nioh3CoreApi* api) {
+    const auto found = scan_manifests(api, L"Mods\\Tools\\");
+    std::vector<std::string> names;
+    if (found.empty()) return names;
+    if (!NIOH3_CORE_HAS_V4(api)) { api->log("Loader", N3_LOG_WARN, "%u tools in Mods\\Tools skipped: Common\\Core.dll is older than v4", (unsigned)found.size()); return names; }
+    for (auto& f : found) {
+        const n3m::Manifest& mf = f.m;
+        if (!mf.tool) { api->log("Loader", N3_LOG_WARN, "Mods\\Tools\\%s skipped: its manifest has no Tool=1", mf.folder.c_str()); continue; }
+        bool dup = false;
+        for (auto& n : names) dup = dup || n3m::Lower(n) == n3m::Lower(mf.name);
+        if (dup) { api->log("Loader", N3_LOG_WARN, "tool %s in Mods\\Tools\\%s skipped: another folder already has that name", mf.name.c_str(), mf.folder.c_str()); continue; }
+        names.push_back(mf.name);
+        const std::wstring rel = L"Mods\\Tools\\" + widen(mf.folder) + L"\\" + widen(mf.dll), path = g_root + rel;
+        if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) { api->log("Loader", N3_LOG_WARN, "tool %s missing (%ls), skipped", mf.name.c_str(), rel.c_str()); continue; }
+        DWORD err = 0, exc = 0;
+        HMODULE h = safe_load_lib(path.c_str(), &err, &exc);
+        if (!h) {
+            if (exc) api->log("Loader", N3_LOG_ERROR, "tool %s load faulted (0x%08lX)", mf.name.c_str(), exc);
+            else api->log("Loader", N3_LOG_ERROR, "tool %s load failed, error %lu", mf.name.c_str(), err);
+            continue;
+        }
+        auto init = (Nioh3Mod_Init_t)GetProcAddress(h, "Nioh3Mod_Init");
+        if (!init) { api->log("Loader", N3_LOG_WARN, "tool %s loaded but has no Nioh3Mod_Init", mf.name.c_str()); continue; }
+        int r = 0;
+        DWORD iexc = 0;
+        if (call_mod_init(init, api, &r, &iexc)) api->log("Loader", N3_LOG_INFO, "tool %s loaded + init (%d)", mf.name.c_str(), r);
+        else api->log("Loader", N3_LOG_ERROR, "tool %s Nioh3Mod_Init faulted (0x%08lX), left loaded", mf.name.c_str(), iexc);
+    }
+    return names;
+}
+
+static DWORD WINAPI load_all(LPVOID) {
+    if (!g_root_raw[0]) return 1;
+    g_root.assign(g_root_raw);
+    std::wstring core = g_root + L"Common\\Core.dll";
+    DWORD core_err = 0, core_exc = 0;
+    HMODULE hc = safe_load_lib(core.c_str(), &core_err, &core_exc);
+    if (!hc) {
+        log_early_failure(core_exc ? "Common\\Core.dll load faulted" : "Common\\Core.dll load failed", core_exc ? core_exc : core_err);
+        return 1;
+    }
+    auto get = (Nioh3Core_GetApi_t)GetProcAddress(hc, "Nioh3Core_GetApi");
+    // v3 Core first, else a v2 Core (mixed install: newer loader, older Common\Core.dll): modules then get the v2 table and
+    // nothing loads dormant (no live flags).
+    // v4 Core (tools) first, then v3, then v2.
+    const Nioh3CoreApi* api = get ? get(NIOH3_CORE_API_VERSION) : nullptr;
+    if (!api && get) api = get(NIOH3_CORE_API_V3);
+    if (!api && get) api = get(NIOH3_CORE_API_V2);
+    const uint32_t apiv = api ? LoaderCoreVersion(api->version, api->size, (uint32_t)NIOH3_CORE_API_V2_SIZE, (uint32_t)NIOH3_CORE_API_V3_SIZE) : 0;
+    if (!api || !apiv || !api->log) {
+        log_early_failure("Common\\Core.dll ABI mismatch or missing Nioh3Core_GetApi", api ? api->version : 0);
+        return 2;
+    }
+    std::wstring ini = g_root + L"Nioh3Engine.ini";
+    api->log("Loader", N3_LOG_INFO, "Nioh3Engine loader, Core API v%u", api->version);
+    if (g_single)
+        api->log("Loader", N3_LOG_INFO, "single instance: active copy %ls (pid %lu)%s", g_self_path, GetCurrentProcessId(),
+                 g_self_in_root ? "" : ", not the game-folder copy");
+    else
+        api->log("Loader", N3_LOG_WARN, "single instance: guard unavailable (no shared page); copy %ls runs unchecked", g_self_path);
+    {   // 2.0.28: once per install, undo the old Training sync's [Mods] EnemyAI / BossInsert = 0 (shared/n3_sync_migrate.h)
+        const int fixedN = n3mig::Apply(ini.c_str());
+        if (fixedN > 0) api->log("Loader", N3_LOG_INFO, "[Mods]: %d mod(s) the old Training switch had turned off (Enemy AI / Boss Insert) are back on (one-time fix)", fixedN);
+        const int splitN = n3mig::ApplyBossRematchSplit(ini.c_str());  // Soul Cores / Boss Rush were Boss Rematch's: its old off carries over
+        if (splitN > 0) api->log("Loader", N3_LOG_INFO, "[Mods]: Boss Rematch was off, so %d of Soul Cores / Boss Rush (once part of it) start off too (one-time)", splitN);
+    }
+    load_plugins(api, ini);  // TASK #197728: foreign plugins first (see load_plugins)
+    auto on = mods_enabled([&](const wchar_t* n) { return (int)GetPrivateProfileIntW(L"Mods", n, 1, ini.c_str()); });
+    if (g_mask_note[0]) api->log("Loader", N3_LOG_WARN, "%s", g_mask_note);
+    const std::vector<std::wstring> stale = retire_subdir_legacy(api);
+    // v3 live on/off: Core's flag per [Mods] name; the loader hands Core every module it loads (Core calls Nioh3Mod_SetEnabled on a flip)
+    const bool live = apiv >= 3 && NIOH3_CORE_HAS_V3(api) && api->mod_flag;
+    auto regmod = live ? (Nioh3Core_RegisterModule_t)GetProcAddress(hc, "Nioh3Core_RegisterModule") : nullptr;
+    const std::vector<std::string> toolNames = load_tools(api);  // v4: hidden tools first, so their services exist before any mod's Init
+    int loaded = 0, total = 0;
+    // report #304: what loaded, and why the others did not, for the Requires= check after both lists
+    std::vector<std::string> loadedNames;
+    std::vector<std::pair<std::string, std::string>> notLoaded;
+    auto skip = [&](const std::string& n, const std::string& why) { notLoaded.push_back({n, why}); };
+    for (auto& m : kMods) {
+        ++total;
+        const std::string mn = narrow(m.name);
+        bool en = false;
+        for (auto* p : on) en = en || (p == &m);
+        const int kind = LoaderLoadKind(en, m.name, live && regmod);
+        if (!kind) {
+            api->log("Loader", N3_LOG_INFO, "%ls off ([Mods] %ls=0)", m.name, m.name);
+            skip(mn, "is off ([Mods] " + mn + "=0)");
+            continue;
+        }
+        std::wstring path = g_root + m.rel;
+        skip(mn, "did not load");  // replaced by a load below
+        if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
+            api->log("Loader", N3_LOG_WARN, "%ls missing (%ls), skipped", m.name, m.rel);
+            notLoaded.back().second = "is not installed";
+            continue;
+        }
+        std::wstring old = legacy_asi_name(m.rel);
+        if (GetModuleHandleW(old.c_str()) || GetFileAttributesW((g_root + old).c_str()) != INVALID_FILE_ATTRIBUTES) {
+            // #163962: a leftover layout-1 root .asi is (or will be) loaded by the ASI loader; loading the module too
+            // would install every hook twice. Delete the old .asi (installer/updater do it) to use the module.
+            api->log("Loader", N3_LOG_WARN, "%ls skipped: old %ls in the game folder; delete it", m.name, old.c_str());
+            notLoaded.back().second = "was skipped (old " + narrow(old) + " in the game folder)";
+            continue;
+        }
+        if (std::find(stale.begin(), stale.end(), old) != stale.end()) {
+            api->log("Loader", N3_LOG_WARN, "%ls skipped this launch: its old %ls was just moved out (the next launch loads the module)", m.name, old.c_str());
+            continue;
+        }
+        DWORD err = 0, exc = 0;
+        HMODULE h = safe_load_lib(path.c_str(), &err, &exc);
+        if (!h) {
+            if (exc) api->log("Loader", N3_LOG_ERROR, "%ls load faulted (0x%08lX)", m.name, exc);
+            else api->log("Loader", N3_LOG_ERROR, "%ls load failed, error %lu", m.name, err);
+            continue;
+        }
+        if (regmod) regmod(m.name, h);
+        if (kind == 2) {
+            // dormant: loaded so the Mods page can turn it on live; it reads its Core flag (0) and stays idle
+            char nm[64];
+            WideCharToMultiByte(CP_UTF8, 0, m.name, -1, nm, sizeof nm, nullptr, nullptr);
+            api->mod_flag(nm);
+        }
+        auto init = (Nioh3Mod_Init_t)GetProcAddress(h, "Nioh3Mod_Init");
+        if (init) {
+            int r = 0;
+            DWORD iexc = 0;
+            if (call_mod_init(init, api, &r, &iexc)) {
+                if (kind == 2) api->log("Loader", N3_LOG_INFO, "%ls loaded dormant ([Mods] %ls=0, live toggle) + init (%d)", m.name, m.name, r);
+                else api->log("Loader", N3_LOG_INFO, "%ls loaded + init (%d)", m.name, r);
+            }
+            else
+                api->log("Loader", N3_LOG_ERROR, "%ls Nioh3Mod_Init faulted (0x%08lX), left loaded", m.name, iexc);
+        } else {
+            api->log("Loader", N3_LOG_INFO, "%ls loaded (0)", m.name);
+        }
+        ++loaded;
+        notLoaded.pop_back();
+        loadedNames.push_back(mn);
+    }
+    // TASK #197309: mods that bring only a manifest load after the built-in list, folders in name order.
+    std::vector<std::string> builtin;
+    for (auto& m : kMods) builtin.push_back(narrow(m.name));
+    const auto found = scan_manifests(api);
+    int extra = 0;
+    for (auto& pf : n3m::Plan(found, builtin)) {
+        const n3m::Manifest& mf = found[pf.first].m;
+        if (pf.second == n3m::kBuiltin) { api->log("Loader", N3_LOG_INFO, "manifest %s (Mods\\%s): built-in mod, menu rows only", mf.name.c_str(), mf.folder.c_str()); continue; }
+        {
+            bool isTool = false;
+            for (auto& tn : toolNames) isTool = isTool || n3m::Lower(tn) == n3m::Lower(mf.name);
+            if (isTool) { api->log("Loader", N3_LOG_WARN, "manifest %s in Mods\\%s skipped: %s is a tool now (Mods\\Tools); delete the old folder", mf.name.c_str(), mf.folder.c_str(), mf.name.c_str()); continue; }
+        }
+        if (pf.second == n3m::kDuplicate) { api->log("Loader", N3_LOG_WARN, "manifest %s in Mods\\%s skipped: another folder already has that name", mf.name.c_str(), mf.folder.c_str()); continue; }
+        ++total;
+        const std::wstring name = widen(mf.name);
+        if (GetPrivateProfileIntW(L"Mods", name.c_str(), 1, ini.c_str()) == 0) { api->log("Loader", N3_LOG_INFO, "%s off ([Mods] %s=0)", mf.name.c_str(), mf.name.c_str()); skip(mf.name, "is off ([Mods] " + mf.name + "=0)"); continue; }
+        skip(mf.name, "did not load");  // removed again once it loads
+        const std::wstring rel = L"Mods\\" + widen(mf.folder) + L"\\" + widen(mf.dll), path = g_root + rel;
+        if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) { api->log("Loader", N3_LOG_WARN, "%s missing (%ls), skipped", mf.name.c_str(), rel.c_str()); notLoaded.back().second = "is not installed"; continue; }
+        std::wstring old = legacy_asi_name(rel.c_str());
+        if (GetModuleHandleW(old.c_str()) || GetFileAttributesW((g_root + old).c_str()) != INVALID_FILE_ATTRIBUTES) {
+            api->log("Loader", N3_LOG_WARN, "%s skipped: old %ls in the game folder; delete it", mf.name.c_str(), old.c_str());
+            continue;
+        }
+        DWORD err = 0, exc = 0;
+        HMODULE h = safe_load_lib(path.c_str(), &err, &exc);
+        if (!h) {
+            if (exc) api->log("Loader", N3_LOG_ERROR, "%s load faulted (0x%08lX)", mf.name.c_str(), exc);
+            else api->log("Loader", N3_LOG_ERROR, "%s load failed, error %lu", mf.name.c_str(), err);
+            continue;
+        }
+        if (regmod) regmod(name.c_str(), h);  // v3: a manifest mod may export Nioh3Mod_SetEnabled too (live [Mods] flips)
+        auto init = (Nioh3Mod_Init_t)GetProcAddress(h, "Nioh3Mod_Init");
+        if (!init && GetProcAddress(h, "nioh3_plugin_initialize")) {
+            // TASK #197602: a NIOH3-Plugin-Loader plugin wrapped in a manifest (for its menu tab); its folder is its plugins_dir
+            // started with the plugins\ batch after the game mutex, so it never holds up the mods after it
+            g_wrapped.push_back({h, g_root + L"Mods\\" + widen(mf.folder), mf.name});
+            ++loaded; ++extra;
+            notLoaded.pop_back();
+            loadedNames.push_back(mf.name);
+            continue;
+        }
+        if (init) {
+            int r = 0;
+            DWORD iexc = 0;
+            if (call_mod_init(init, api, &r, &iexc))
+                api->log("Loader", N3_LOG_INFO, "%s loaded from manifest + init (%d)", mf.name.c_str(), r);
+            else
+                api->log("Loader", N3_LOG_ERROR, "%s Nioh3Mod_Init faulted (0x%08lX), left loaded", mf.name.c_str(), iexc);
+        } else {
+            api->log("Loader", N3_LOG_INFO, "%s loaded from manifest (0)", mf.name.c_str());
+        }
+        ++loaded; ++extra;
+        notLoaded.pop_back();
+        loadedNames.push_back(mf.name);
+    }
+    // report #304: a mod that loads without a mod it Requires= (manifest.ini, or n3requires.h for built-ins without one) does
+    // nothing (e.g. the meters are driven by Training). Say so once per pair; Mod Forge's Last launch shows these lines.
+    for (const auto& u : n3req::Unmet(n3req::Table(found), loadedNames)) {
+        std::string why = "is not installed";
+        for (const auto& nl2 : notLoaded) if (n3req::Same(nl2.first, u.second)) why = nl2.second;
+        api->log("Loader", N3_LOG_WARN, "%s needs %s, which %s: %s does nothing this launch. Turn on %s in Mod Forge and restart",
+                 u.first.c_str(), u.second.c_str(), why.c_str(), u.first.c_str(), u.second.c_str());
+    }
+    // mod combos (n3combo_calc.h): one INFO line per combo whose two mods both loaded, so a report shows which bonuses were live
+    for (const auto& c : n3combo::Table(found))
+        if (n3req::Has(loadedNames, c.mod) && n3req::Has(loadedNames, c.partner))
+            api->log("Loader", N3_LOG_INFO, "combo: %s + %s: %s", c.mod.c_str(), c.partner.c_str(), c.text.c_str());
+    // manifest-wrapped plugins are only known after the manifest scan (plugins\ ones started before our modules, #197728)
+    init_wrapped(api);
+    retire_duplicate_loaders(api);  // report #303 (the ASI loader has mapped every copy by now)
+    api->log("Loader", N3_LOG_INFO, "done: %d of %d modules loaded (%d from manifests)", loaded, total, extra);
+    return 0;
+}
+
+BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) {
+    if (reason == DLL_PROCESS_ATTACH) {
+        DisableThreadLibraryCalls(h);
+        DWORD n = GetModuleFileNameW(h, g_root_raw, MAX_PATH);
+        if (!n || n >= MAX_PATH) { g_root_raw[0] = 0; return TRUE; }
+        wcscpy_s(g_self_path, g_root_raw);
+        // report #303: a second copy (scripts\, plugins\, update\ ...) stays fully inert: no body-mask check, no thread, no Core
+        if (!single_instance_claim()) { g_root_raw[0] = 0; return TRUE; }
+        wchar_t* slash = wcsrchr(g_root_raw, L'\\');
+        if (!slash) { g_root_raw[0] = 0; return TRUE; }
+        slash[1] = 0;
+        check_body_mask_layer(g_root_raw);
+        HANDLE t = CreateThread(nullptr, 0, load_all, nullptr, 0, nullptr);
+        if (t) CloseHandle(t);
+    }
+    return TRUE;
+}

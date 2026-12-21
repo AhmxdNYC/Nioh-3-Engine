@@ -3,7 +3,7 @@
 #include <stdio.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/boss_vitals.h"
+#include "../../boss_vitals/boss_vitals.h"
 int main(void) {
     const uint64_t M = 51712; const float K = 1040.0f;  // live log 'Boss HP 51712/51712 Ki 1040/1040'
     BvCfg c; BvDefaults(&c);

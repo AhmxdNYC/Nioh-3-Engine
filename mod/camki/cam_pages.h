@@ -1,0 +1,7 @@
+// cam_pages.h - CamKi's Camera Customization page ("page.CamKi", cam_pages.cpp).
+#pragma once
+
+struct Nioh3CoreApi;
+// Call once from Nioh3Mod_Init. active: 0 while the camera hooks still wait (Linux / Proton). Returns 1 when published (Core v4);
+// 0 = no Core v4 (EngineFix then shows no Camera tab).
+int CamPagesPublish(const Nioh3CoreApi* api, int (*active)(void));

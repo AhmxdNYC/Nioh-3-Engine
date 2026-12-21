@@ -1,9 +1,9 @@
-// TASK #141407: offline check of the FormSteerBoost wall slide (src/steer_wall.h). Build -O0 without NDEBUG (memory zig-o2-ndebug).
+// TASK #141407: offline check of the FormSteerBoost wall slide (src/rematch/steer_wall.h). Build -O0 without NDEBUG (memory zig-o2-ndebug).
 #undef NDEBUG
 #include <cassert>
 #include <cmath>
 #include <cstdio>
-#include "../src/steer_wall.h"
+#include "../../boss_rematch/steer_wall.h"
 static bool near(float a, float b) { return std::fabs(a - b) < 1e-3f; }
 int main() {
     float ox, oz;

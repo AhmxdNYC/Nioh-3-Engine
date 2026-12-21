@@ -1,5 +1,5 @@
 // #137071: hold-to-repeat in game menus (menurepeat.h) - timing, gating, one-poll release at any poll rate.
-#include "../src/menurepeat.h"
+#include "../../input/menurepeat.h"
 #include <cstdio>
 static int g_fail = 0, g_n = 0;
 #define CHECK(x) do { ++g_n; if (!(x)) { ++g_fail; printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)

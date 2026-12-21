@@ -6,28 +6,30 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include "osd.h"
-#include "hint_shapes.h"
+#include "../../overlay/osd.h"
+#include "../../perf/hint_shapes.h"
 
 namespace menu_style {
 
-// ---- palette: dark slate panel, warm gold accent (matches the game's own UI gold) -------------------------------------
-constexpr uint32_t kPanelBg     = 0x73140F0C;  // one shared translucency for every mod panel (#38305)
-constexpr uint32_t kPanelBgSide = 0x73140F0C;  // side panel: lighter so the arena shows through
-constexpr uint32_t kTitleBg     = 0xF01C1A16;  // title bar
-constexpr uint32_t kFooterBg    = 0x90000000;  // footer band (hint line)
-constexpr uint32_t kBorder      = 0x70506070;  // 1 px outline
-constexpr uint32_t kAccent      = 0xFF5AC8F0;  // gold: top line, selected stripe, section headers
-constexpr uint32_t kAccentSoft  = 0x705AC8F0;  // gold wash behind the selected row (human #44361: stronger, readable while hovering)
-constexpr uint32_t kDivider     = 0x38FFFFFF;
-constexpr uint32_t kTitleText   = 0xFF8CDCF8;  // pale gold
-constexpr uint32_t kText        = 0xFFF0F0F0, kTextDim = 0xFF8C8C8C, kTextMuted = 0xFFB4B4B4;
-constexpr uint32_t kOnBg  = 0xF0F0F0F0, kOnText  = 0xFF141414;   // human #44361: [ON] = bright white pill, dark text (no green)
-constexpr uint32_t kOffBg = 0x80201C1A, kOffText = 0xFFB4B4B4;   // [OFF] = dark pill, dim text
-constexpr uint32_t kRptBg = 0xF01E8CD2, kRptText = 0xFFFFFFFF;   // amber pill (repeat)
-constexpr uint32_t kUnkBg = 0xA0303030, kUnkText = 0xFF8C8C8C;   // unknown / unavailable
-constexpr uint32_t kChipBg = 0xE0DCDCDC, kChipText = 0xFF141414; // button prompt key caps
-constexpr uint32_t kTrack = 0x50FFFFFF;                          // slider track
+// ---- palette: Warm Dark Graphite matching Nioh 3 Mod Forge (unslop by @heydamir) -----------------------------------------
+constexpr uint32_t kPanelBg     = 0xE6131516;  // #161513 Warm Dark Graphite canvas (~90% opacity)
+constexpr uint32_t kPanelBgSide = 0xD6131516;  // #161513 side panel: slightly lighter so the arena shows through
+constexpr uint32_t kTitleBg     = 0xF50F1112;  // #12110F header band
+constexpr uint32_t kFooterBg    = 0xF20F1112;  // #12110F footer band (hint line)
+constexpr uint32_t kBorder      = 0xF02B3034;  // #34302B 1 px warm graphite outline
+constexpr uint32_t kAccent      = 0xFF53A5D4;  // #D4A553 forged amber: active tab underline, selected marker, slider fill
+constexpr uint32_t kAccentSoft  = 0xEE222528;  // #282522 raised warm graphite selection surface
+constexpr uint32_t kRowBorder   = 0xE6383F44;  // #443F38 crisp 1 px selected row border
+constexpr uint32_t kHoverBg     = 0xC41D2022;  // #22201D quiet mouse hover surface
+constexpr uint32_t kDivider     = 0xD8272B2E;  // #2E2B27 subtle warm hairline
+constexpr uint32_t kTitleText   = 0xFFDEE9EF;  // #EFE9DE primary warm off-white title
+constexpr uint32_t kText        = 0xFFDEE9EF, kTextDim = 0xFF7E888E, kTextMuted = 0xFF98A3AA;
+constexpr uint32_t kOnBg  = 0xF51E281B, kOnBorder  = 0xFF4C613A, kOnText  = 0xFFB8E294;  // #1B281E / #3A614C / #94E2B8 crisp sage [ON]
+constexpr uint32_t kOffBg = 0xEE1A1C1E, kOffBorder = 0xEC32363A, kOffText = 0xFF828C92;  // #1E1C1A / #3A3632 / #928C82 quiet [OFF]
+constexpr uint32_t kRptBg = 0xF5161E26, kRptBorder = 0xFF2E4D66, kRptText = 0xFF6EC0F0;  // #261E16 / #664D2E / #F0C06E warm amber [REPEAT]
+constexpr uint32_t kUnkBg = 0xD81A1C1E, kUnkBorder = 0xD832363A, kUnkText = 0xFF7E888E;  // unknown / unavailable
+constexpr uint32_t kChipBg = 0xF8222528, kChipBorder = 0xFF3C4348, kChipText = 0xFFDEE9EF; // #282522 / #48433C physical keycaps
+constexpr uint32_t kTrack = 0xE0272B2E;                          // #2E2B27 slider track
 
 inline uint32_t Fade(uint32_t c, float a) {
     if (a >= 1.0f) return c;
@@ -44,38 +46,67 @@ inline float OpenFade(uint64_t nowMs) {
     return t >= 1.0f ? 1.0f : t < 0.0f ? 0.0f : 0.35f + 0.65f * t;
 }
 
-// panel body with a 1 px outline and a 2 px gold line on top; rounded corners, radius osd::PanelRadius(s) (#38505)
+// panel body with a clean 1 px warm graphite outline; rounded corners, radius osd::PanelRadius(s) (#38505)
 inline float PanelR(float s) { return osd::PanelRadius(s); }
-inline void Panel(float x, float y, float w, float h, float s, uint32_t bg, float a, bool accentLine = true, bool border = true) {
+inline void Panel(float x, float y, float w, float h, float s, uint32_t bg, float a, bool accentLine = false, bool border = true) {
+    (void)accentLine;
     const float px = s < 1.0f ? 1.0f : (float)(int)(s * 0.75f + 0.5f), r = PanelR(s);
     osd::DrawRoundRect(x, y, w, h, r, Fade(bg, a));
     if (border) osd::DrawRoundFrame(x, y, w, h, r, px, Fade(kBorder, a));
-    if (accentLine) osd::DrawRoundBand(x, y, w, h, r, 0.0f, 2 * px, Fade(kAccent, a));
 }
 // a band (title bar / footer) of rows [row0, row0 + rows) inside a Panel(x, y, w, h, s), inset `side` px, clipped to its corners
 inline void PanelBand(float x, float y, float w, float h, float s, float row0, float rows, float side, uint32_t c) {
     osd::DrawRoundBand(x, y, w, h, PanelR(s), row0, rows, c, side);
 }
 
-// selected row: soft gold wash plus a solid stripe on the left edge
-// human #44361: plus a 1 px gold line above and below, so the hovered row is unmistakable next to the [ON] / [OFF] pills
+// selected row: raised warm graphite surface, subtle 1 px top/bottom hairline, and a crisp 2 px forged-amber left marker
 inline void SelectBar(float x, float y, float w, float h, float s, float a) {
     const float px = s < 2.0f ? 1.0f : (float)(int)(s / 2);
+    const float ind = s < 1.5f ? 2.0f : (float)(int)(s * 1.5f + 0.5f);
     osd::DrawRect(x, y, w, h, Fade(kAccentSoft, a));
-    osd::DrawRect(x, y, w, px, Fade(kAccent, a));
-    osd::DrawRect(x, y + h - px, w, px, Fade(kAccent, a));
-    osd::DrawRect(x, y, s < 1.0f ? 3.0f : 4.0f * s, h, Fade(kAccent, a));
+    osd::DrawRect(x, y, w, px, Fade(kRowBorder, a));
+    osd::DrawRect(x, y + h - px, w, px, Fade(kRowBorder, a));
+    osd::DrawRect(x, y + px, ind, h - 2.0f * px, Fade(kAccent, a));
 }
 
 inline void Divider(float x, float y, float w, float s, float a) {
     osd::DrawRect(x, y, w, s < 2.0f ? 1.0f : (float)(int)(s / 2), Fade(kDivider, a));
 }
 
-// pill around a short value (ON / OFF / RPT ...) whose text starts at tx; cw = glyph width, lh = line height
+// rounded bordered pill around a short value (ON / OFF / REPEAT ...) matching Mod Forge toggle pills
 inline void Pill(float tx, float y, const char* t, uint32_t bg, uint32_t fg, float cw, float lh, float s, float a) {
+    char clean[32];
+    const size_t n = strlen(t);
+    if (n >= 3 && n < sizeof(clean) && t[0] == '[' && t[n - 1] == ']') {
+        memcpy(clean, t + 1, n - 2);
+        clean[n - 2] = 0;
+        t = clean;
+    }
     const float w = (float)strlen(t) * cw;
-    osd::DrawRect(tx - cw * 0.5f, y - s, w + cw, lh - s, Fade(bg, a));
+    const float rx = std::floor(tx - cw * 0.5f + 0.5f);
+    const float ry = std::floor(y - s + 0.5f);
+    const float rw = std::floor(w + cw + 0.5f);
+    const float rh = std::floor(lh - s + 0.5f);
+    const float r = std::fmax(2.0f, std::floor(2.5f * s + 0.5f));
+    const float px = s < 2.0f ? 1.0f : (float)(int)(s * 0.5f + 0.5f);
+    uint32_t bd = bg == kOnBg ? kOnBorder : bg == kRptBg ? kRptBorder : bg == kUnkBg ? kUnkBorder : kOffBorder;
+    osd::DrawRoundRect(rx, ry, rw, rh, r, Fade(bg, a));
+    osd::DrawRoundFrame(rx, ry, rw, rh, r, px, Fade(bd, a));
     osd::DrawText(tx, y, t, Fade(fg, a), s);
+}
+
+// tactile mono keycap matching Mod Forge (F10, Esc x3, Start x3, etc.)
+inline void Keycap(float tx, float y, const char* t, bool warn, float cw, float lh, float s, float a) {
+    const float w = (float)strlen(t) * cw;
+    const float rx = std::floor(tx - cw * 0.5f + 0.5f);
+    const float ry = std::floor(y - s + 0.5f);
+    const float rw = std::floor(w + cw + 0.5f);
+    const float rh = std::floor(lh - s + 0.5f);
+    const float r = std::fmax(2.0f, std::floor(2.5f * s + 0.5f));
+    const float px = s < 2.0f ? 1.0f : (float)(int)(s * 0.5f + 0.5f);
+    osd::DrawRoundRect(rx, ry, rw, rh, r, Fade(warn ? kRptBg : kChipBg, a));
+    osd::DrawRoundFrame(rx, ry, rw, rh, r, px, Fade(warn ? kRptBorder : kChipBorder, a));
+    osd::DrawText(tx, y, t, Fade(warn ? kRptText : kChipText, a), s);
 }
 
 // pill colours for a value token; false = not a pill value
@@ -111,9 +142,9 @@ inline void Slider(float x, float y, float w, float lh, float frac, float s, flo
 // = a light rounded key cap with dark text. Keys in one prompt are separated by spaces: Hint(x, y, "LB RB", "Page", ...).
 // All edges are snapped to whole pixels and the rounded shapes are built from non-overlapping rows, so they stay crisp and the open
 // fade does not show seams. y is the text top of the line (as for osd::DrawText); s = text scale, cw = glyph width (kGlyphW * s).
-constexpr uint32_t kBtnA = 0xFF3DA63D, kBtnB = 0xFF2C34D8, kBtnX = 0xFFD86F2E, kBtnY = 0xFF00B4F0;  // Xbox green / red / blue / yellow
-constexpr uint32_t kCapBg = 0xF0DCDCDC, kCapText = 0xFF141414, kHintLabel = 0xFFC8C8C8;
-constexpr uint32_t kBumperBg = 0xF0585858, kBumperText = 0xFFF0F0F0;
+constexpr uint32_t kBtnA = 0xFF4AA868, kBtnB = 0xFF4A4AD0, kBtnX = 0xFFD47638, kBtnY = 0xFF40B4E0;  // refined Xbox face button hues
+constexpr uint32_t kCapBg = 0xF51F2224, kCapText = 0xFF12110F, kHintLabel = 0xFF98A3AA;
+constexpr uint32_t kBumperBg = 0xF8222528, kBumperBorder = 0xFF3C4348, kBumperText = 0xFFDEE9EF;
 
 inline float Snap(float v) { return (float)(int)(v + 0.5f); }
 
@@ -202,7 +233,10 @@ inline void Badge(float x, float y, const char* k, size_t n, float cw, float s, 
         return;
     }
     if (IsBumper(k, n)) { Bumper(x, y, k, cw, s, a); return; }
-    RoundRect(x, top, w, h, h * 0.3f, Fade(kBumperBg, a));
+    const float r = std::fmax(2.0f, Snap(h * 0.25f));
+    const float px = s < 2.0f ? 1.0f : (float)(int)(s * 0.5f + 0.5f);
+    RoundRect(x, top, w, h, r, Fade(kBumperBg, a));
+    osd::DrawRoundFrame(x, top, w, h, r, px, Fade(kBumperBorder, a));
     if (n == 2 && (!strncmp(k, "LR", 2) || !strncmp(k, "UD", 2))) {
         // Same shaft + chevron as input history, two square glyphs within the existing badge width.
         const float gap = Snap(cw * 0.15f), size = std::floor((w - gap) * 0.5f);

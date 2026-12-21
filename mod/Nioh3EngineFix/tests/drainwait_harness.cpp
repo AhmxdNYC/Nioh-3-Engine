@@ -1,4 +1,4 @@
-#include "../src/drainwait.h"
+#include "../../perf/drainwait.h"
 #include <cassert>
 #include <thread>
 #include <atomic>

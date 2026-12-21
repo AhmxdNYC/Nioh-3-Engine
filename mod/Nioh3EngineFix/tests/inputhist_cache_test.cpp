@@ -7,7 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
-#include "osd.h"
+#include "../../overlay/osd.h"
 struct Q { float x, y, w, h, a, b, c, d; uint32_t col; int kind; };
 static std::vector<Q> g_q;
 namespace osd {
@@ -15,7 +15,7 @@ void DrawRect(float x, float y, float w, float h, uint32_t abgr) { g_q.push_back
 float DrawText(float x, float y, const char* t, uint32_t c, float s) { g_q.push_back({x, y, s, (float)strlen(t), 0, 0, 0, 0, c, 2}); return x + 1; }
 void DrawSprite(float x, float y, float w, float h, float u0, float v0, float u1, float v1, uint32_t c) { g_q.push_back({x, y, w, h, u0, v0, u1, v1, c, 3}); }
 }  // namespace osd
-#include "inputhist_draw.h"
+#include "../../overlay/inputhist_draw.h"
 
 static int fails = 0;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); ++fails; } } while (0)

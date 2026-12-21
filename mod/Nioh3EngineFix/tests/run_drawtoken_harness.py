@@ -14,7 +14,7 @@ REPO = ROOT.parent.parent
 OUT = ROOT / "build" / "drawtoken"
 OUT.mkdir(parents=True, exist_ok=True)
 setup = next((p for p in (REPO / "tools/msvc/setup_x64.bat",
-    pathlib.Path(r"C:\nioh3-engine\tools\msvc\setup_x64.bat")) if p.exists()), None)
+    pathlib.Path(r"tools\msvc\setup_x64.bat")) if p.exists()), None)
 src = ROOT / "tests/drawtoken_harness.cpp"
 exe = OUT / "drawtoken_harness.exe"
 cmd = (f'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- "{src}" /Fo"{OUT}\\\\" /Fe"{exe}" /link kernel32.lib')

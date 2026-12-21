@@ -68,6 +68,9 @@ static uint64_t g_fake_now = 1000000;
 #define GetTickCount64() g_fake_now
 #define HOOK_SET(slot, rva, ncopy, detour) assert(!"no install in this test")
 #define RX_PURE_ONLY   // reactions.h: link data + exclusions only (the type-table fill GaTypeTick is game side)
+// 2.0.28 merge: game calls go through GrFn (common/gamerva.h), ini saves through TrIniPath (common/mod_base.h)
+#define GrFn(rva) ((uintptr_t)B + Grva(rva))
+static void TrIniPath(char ini[MAX_PATH]) { snprintf(ini, MAX_PATH, "%s\\Nioh3Training.ini", g_dir); }
 #include "../src/group_ai.h"
 
 // put a character (the test passes characters as brains too) into the type table

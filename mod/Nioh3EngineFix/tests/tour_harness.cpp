@@ -10,8 +10,8 @@
 #include <string>
 #include <vector>
 
-#include "../src/tour.h"
-#include "../src/tour_core.h"
+#include "../../input/tour.h"
+#include "../../input/tour_core.h"
 
 // ---- stubs for the modules tour.cpp talks to (not exercised here) -------------------------------------------------------
 namespace gp {

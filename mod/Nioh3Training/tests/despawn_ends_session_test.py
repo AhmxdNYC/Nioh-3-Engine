@@ -5,11 +5,12 @@ Live 23:03: 'DESPAWN ALL (menu): 1 deleted ... slots reset' but g_tr.active stay
 Runs the production RqTick / TrainStopIfNoBoss / SlotDespawn / SlotAlive / AnySlotAlive / SessionActive / SessionMode / TrainStart
 bodies against mocks. No boss ids involved. N3T_TRAINING_SRC=<file> runs it against another training.c (e.g. the pre-fix one).
 """
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 from pathlib import Path
 import os, subprocess, sys, tempfile
 
 root = Path(__file__).resolve().parents[1]
-s = Path(os.environ.get("N3T_TRAINING_SRC", root / "src/training.c")).read_text(encoding="utf-8")
+s = training_source(os.environ.get("N3T_TRAINING_SRC"))
 
 def body(sig):
     a = s.index(sig + ' {'); b = s.index('{', a); d = 1; i = b + 1
@@ -70,6 +71,7 @@ static int TrNoDeath(void) { return 0; }
 static int TrDlcBlockChr(uint32_t chr) { (void)chr; return 0; }
 static int PlayerSetNoDeath(int on) { (void)on; return 1; }
 static void IhDefaultSession(void) {} static void BossMatchDefaults(void) {} static void FightBeginSession(void) {}
+static void RushSessionTake(void) {}  // training_rush_flow.h: no Boss Rush armed here (sessionNext 0) = no-op
 '''
 
 main = r'''

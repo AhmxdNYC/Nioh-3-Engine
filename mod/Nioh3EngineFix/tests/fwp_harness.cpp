@@ -4,7 +4,7 @@
 // Checks: FwpRound returns only once bit 0 is clear; mode 1 kicks far less; caller CPU cycles per wait drop for waits
 // longer than the spin window; prints the added wake latency (return time - clear time) so the cost is visible.
 // Build + run: py -I tests/run_fwp_harness.py
-#include "../src/framewaitpark.h"
+#include "../../perf/framewaitpark.h"
 #include <cstdio>
 #include <vector>
 #include <algorithm>

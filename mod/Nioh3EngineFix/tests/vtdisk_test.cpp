@@ -1,7 +1,7 @@
 // GitHub #38 offline check: vtdisk::OriginalSlotValue recovers the real DXGI functions, and a two-hook Present loop
 // (another overlay hooked before and again after us, each calling the other) ends at the depth limit instead of
 // overflowing the stack. Build: cl /nologo /EHsc /std:c++17 /W4 tests\vtdisk_test.cpp d3d11.lib dxgi.lib user32.lib
-#include "../src/vtdisk.h"
+#include "../../loading/vtdisk.h"
 #include <d3d11.h>
 #include <dxgi1_4.h>
 #include <cstdio>

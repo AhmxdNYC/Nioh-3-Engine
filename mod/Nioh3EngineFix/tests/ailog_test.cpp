@@ -68,12 +68,52 @@ int main() {
     t.spOk = true; t.d4 = 1250; t.d5 = 950; t.d6 = 1250; t.pd6 = 1262; t.off0 = 300; t.off1 = 150; t.off2 = -200;
     assert(Format(line, sizeof line, 2, 1, t, 0, Step{}, r, 3) > 0);
     assert(strstr(line, "prev 1/0 sp d4 1250 d5 950 d6 1250 pd6 1262 off 300/150/-200"));
+    assert(!strstr(line, " clk "));                   // GH #333: behaviour clock not read = no clk field
+    t.clk = 512;
+    assert(Format(line, sizeof line, 2, 1, t, 0, Step{}, r, 3) > 0);
+    assert(strstr(line, "off 300/150/-200 clk 512"));
     t.c1a = t.c1b = t.v1a = t.v1b = t.p1a = t.p1b = 255;  // worst case bytes
     t.d4 = t.d5 = t.d6 = t.pd6 = t.off0 = t.off1 = t.off2 = -2000000000;
+    t.clk = 2000000000;
     t.atk = 2000000000; t.eq = -2000000000; t.roll = -2000000000; t.range = -2000000000; t.fire = -2000000000; t.dist = 123456.0f;
     {  // worst case: the return value (full length) proves nothing was cut (regression #193358)
         const int n = Format(line, sizeof line, 1, ~0ull, t, -99999.0f, st, r, 4000000000u, 4000000000u);
         assert(n > 0 && (size_t)n < sizeof line);
+    }
+    {  // GH #290: the approach-rate segment right after the step, before fps (the report keeps the first 460 chars)
+        Snap ar = S(0x3EF, -1, 0x798B, 14.5f);
+        Step sr;
+        sr.stock = 1.0f; sr.real = 1.29f; sr.n = 2; sr.frames = 2;
+        sr.rate = true; sr.len = 1.183f; sr.est = 1.29f; sr.raw = 1.183f; sr.src = 1;
+        RateTrack tr;
+        auto real = [](int d, int n, float len) { return len > 1.0f && (len - n > 0.02f || n - len > 0.02f) ? (int)(d / len) : d / n; };
+        auto stock = [](int d, int n) { return n > 0 ? d / n : d; };
+        assert(!tr.Add(4800, 1, 1.183f, 1.29f, true, real, stock));          // first step: no previous value 6
+        assert(tr.Add(4791, 1, 1.183f, 1.29f, true, real, stock));           // d 9 over 1.183 -> 7, over 1.29 -> 6
+        assert(tr.v == 7 && tr.was == 6 && tr.vmin == 7 && tr.vmax == 7 && tr.vn == 1);
+        assert(tr.Add(4785, 1, 1.183f, 1.29f, true, real, stock) && tr.v == 5 && tr.vmin == 5 && tr.vmax == 7 && tr.vn == 2);
+        tr.Fill(sr);
+        char ln[900];
+        assert(Format(ln, sizeof ln, 1, 1, ar, -0.07f, sr, r, 0) > 0);
+        assert(strstr(ln, "n 2 x2 | rate v 5 was 4 (2 steps 5..7) len 1.183 qpc raw 1.183 est 1.290 | fps"));
+        ar.thrOk = true; ar.thr0 = 26; ar.thr1 = 6; ar.thr2 = -6; ar.am = 0x18;
+        assert(Format(ln, sizeof ln, 1, 1, ar, -0.07f, sr, r, 0) > 0);
+        assert(strstr(ln, "| rate v 5 was 4 (2 steps 5..7) thr 26/6/-6 am 0x18 len 1.183 qpc raw"));
+        tr.Reset();
+        tr.Fill(sr);
+        sr.src = 3;
+        assert(Format(ln, sizeof ln, 1, 1, ar, 0, sr, r, 0) > 0);
+        assert(strstr(ln, "| rate thr 26/6/-6 am 0x18 len 1.183 range raw 1.183 est 1.290 | fps"));
+        // stock divide (Rate site not patched): v = was = d / n
+        RateTrack ts;
+        ts.Add(100, 2, 1.0f, 1.0f, false, real, stock);
+        assert(ts.Add(91, 2, 1.0f, 1.0f, false, real, stock) && ts.v == 4 && ts.was == 4);
+        assert(strcmp(SrcName(0), "game") == 0 && strcmp(SrcName(5), "cadence") == 0 && strcmp(SrcName(99), "?") == 0);
+        // worst case with the rate segment still fits the 900-byte line buffer of aitimer120.cpp
+        sr.v = sr.was = sr.vmin = sr.vmax = -2000000000; sr.vn = 4000000000u; sr.len = sr.raw = sr.est = 1.0e9f;
+        t.thrOk = true; t.thr0 = t.thr1 = t.thr2 = -2000000000; t.am = -1;
+        const int n = Format(ln, sizeof ln, 1, ~0ull, t, -99999.0f, sr, r, 4000000000u, 4000000000u);
+        assert(n > 0 && (size_t)n < sizeof ln);
     }
     float p[3] = {0, 0, 0}, q[3] = {300, 400, 0};
     assert(Dist(p, q) == 5.0f);

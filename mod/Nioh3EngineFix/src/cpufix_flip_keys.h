@@ -27,6 +27,7 @@ inline const wchar_t* const kCpuFixMigrateKeys[] = {
     L"PCM",  // ships 1; 0 -> 1 in 1e794509
     L"PJ",  // ships 1; 0 -> 1 in c425c823
     L"PJH",  // ships 1; 0 -> 1 in c425c823
+    L"PL",  // ships 1; 0 -> 1 in 106bb708
     L"PP",  // ships 1; 0 -> 1 in 1e794509
     L"PT1",  // ships 1; 0 -> 1 in 1e794509
     L"RPA",  // ships 1; 0 -> 1 in 1e794509
@@ -53,7 +54,6 @@ inline const wchar_t* const kOlderMigrationKeys[][2] = {
     {L"L1OnWine", L"SpinCutDefaultV"},
     {L"MW", L"MWDefaultV"},
     {L"PollFix", L"LoadFixDefaultV"},
-    {L"PoolConsolidate", L"FewCoreOptDefaultV"},
     {L"PrioFix", L"FewCoreOptDefaultV"},
     {L"R1", L"SpinCutDefaultV"},
     {L"RC", L"LoadFixDefaultV"},

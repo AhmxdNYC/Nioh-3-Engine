@@ -1,5 +1,5 @@
 // Replays a recorded log through the production ring and formatter. No game.
-#include "../src/fightlog.h"
+#include "../../common/fightlog.h"
 #include <assert.h>
 int main(int argc, char** argv) {
     assert(argc==2); FILE* f=fopen(argv[1],"r");assert(f);

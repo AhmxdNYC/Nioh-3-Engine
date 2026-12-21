@@ -3,15 +3,17 @@ OpenWorld() needs summonChr; the catalogue parser must not read summon_chr, so n
 dispatch ActOpenWorld, or reach Training FieldArrive (which also refuses chr 0). Fails if someone re-enables the line."""
 import pathlib, re, sys
 root = pathlib.Path(__file__).resolve().parents[1]
-core = (root / "src" / "rematch_core.h").read_text(encoding="utf-8", errors="replace")
-rm = (root / "src" / "rematch.cpp").read_text(encoding="utf-8", errors="replace")
-tr = (root.parent / "Nioh3Training" / "src" / "training.c").read_text(encoding="utf-8", errors="replace")
+core = (root / ".." / "boss_rematch" / "rematch_core.h").read_text(encoding="utf-8", errors="replace")
+core += (root / ".." / "common" / "boss_catalog.h").read_text(encoding="utf-8", errors="replace")  # 048fe3f94: the catalogue row moved here
+rm = (root / ".." / "boss_rematch" / "rematch.cpp").read_text(encoding="utf-8", errors="replace")
+sys.path.insert(0, str(root.parent / "Nioh3Training" / "tests")); from training_source import training_source
+tr = training_source()
 fail = []
 if not re.search(r"bool OpenWorld\(\) const \{ return route == kX && summonChr && placement; \}", core):
     fail.append("OpenWorld() must still require summonChr")
 code = "\n".join(l.split("//", 1)[0] for l in core.splitlines())  # strip // comments
 if re.search(r"\bsummonChr\s*=(?!=)", code.replace("uint32_t summonChr = 0;", "")):
-    fail.append("rematch_core.h assigns summonChr: open-world list is re-enabled (parked by human #92460)")
+    fail.append("rematch_core.h / common/boss_catalog.h assigns summonChr: open-world list is re-enabled (parked by human #92460)")
 rmc = "\n".join(l.split("//", 1)[0] for l in rm.splitlines())
 if re.search(r"\bsummonChr\s*=(?!=)", rmc):
     fail.append("rematch.cpp assigns summonChr outside the parser")

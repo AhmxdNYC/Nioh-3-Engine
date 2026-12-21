@@ -1,4 +1,4 @@
-"""run_fnprobe_harness.py - FnProbe offline tests (src/fnprobe_core.h, src/fnprobe.cpp). Not a game test.
+"""run_fnprobe_harness.py - FnProbe offline tests (../loading/fnprobe_core.h, ../loading/fnprobe.cpp). Not a game test.
 
     py -I tests/run_fnprobe_harness.py [path/to/Nioh3.dump.exe]
 
@@ -19,7 +19,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
-DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"C:\nioh3-engine\re\Nioh3.dump.exe")
+DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"re\Nioh3.dump.exe")
 OUT = ROOT / "build" / "fptest"
 OUT.mkdir(parents=True, exist_ok=True)
 fails = []
@@ -33,7 +33,7 @@ def check(c, msg):
 
 setup = REPO / "tools" / "msvc" / "setup_x64.bat"
 if not setup.exists():  # git worktree: tools\ is not tracked, use the main checkout's portable MSVC
-    setup = pathlib.Path(r"C:\nioh3-engine\tools\msvc\setup_x64.bat")
+    setup = pathlib.Path(r"tools\msvc\setup_x64.bat")
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
     'ml64 /nologo /c /W3 /Fo"{o}\\fnprobe_harness_asm.obj" "{t}\\fnprobe_harness.asm" >nul && '
@@ -54,6 +54,8 @@ import capstone  # noqa: E402
 from capstone import x86  # noqa: E402
 
 img = DUMP.read_bytes()
+# the rel32 scan reads 8 bytes past each code section; the last section can end the file
+img += bytes(8)
 pe = struct.unpack_from("<I", img, 0x3C)[0]
 nsec = struct.unpack_from("<H", img, pe + 6)[0]
 opt = struct.unpack_from("<H", img, pe + 20)[0]
@@ -64,7 +66,7 @@ for i in range(nsec):
     if struct.unpack_from("<I", img, o + 36)[0] & 0x20000000:
         code.append((va, va + vs))
 
-src = (ROOT / "src" / "fnprobe.cpp").read_text(encoding="utf-8")
+src = (ROOT / ".." / "loading" / "fnprobe.cpp").read_text(encoding="utf-8")
 kdef = [(int(a, 16), int(n)) for a, n in re.findall(r"\{0x([0-9A-F]+), (\d+), \{0x", src)]
 check(len(kdef) == 14, "kDefault has %d entries" % len(kdef))
 doc = json.loads((ROOT / "patches.json").read_text(encoding="utf-8"))

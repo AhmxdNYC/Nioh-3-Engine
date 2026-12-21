@@ -12,7 +12,7 @@ static void PickLogTick(void) {
     DWORD now = GetTickCount(); if (now - g_pk_last < 33) return; g_pk_last = now;
     if (g_pk_lines > 12000) return;
     uint64_t pl = PlayerChar(); if (!pl) return;
-    uint64_t list = *(uint64_t*)((uint64_t (*)(void))(B + Grva(0x8C8C00)))();
+    uint64_t list = *(uint64_t*)((uint64_t (*)(void))GrFn(0x8C8C00))();
     if (!list) return;
     int guard = 0;
     for (uint64_t node = *(uint64_t*)list; node != list && guard < 512; node = *(uint64_t*)node, ++guard) {
@@ -23,7 +23,7 @@ static void PickLogTick(void) {
         if (!Rd64(comp + 8, &ctrl) || !ctrl) continue;
         int beh = *(volatile int*)(brain + OFF_BEH);
         uint32_t act = 0xFFFFFFFF;
-        act = ((uint32_t (*)(uint64_t))(B + Grva(0x358528)))(ctrl);
+        act = ((uint32_t (*)(uint64_t))GrFn(0x358528))(ctrl);
         int i = 0; for (; i < PK_SLOTS && g_pk[i].brain != brain; ++i) {}
         if (i == PK_SLOTS) { i = g_pk_next; g_pk_next = (g_pk_next + 1) % PK_SLOTS; g_pk[i].brain = brain; g_pk[i].seen = 0; }
         const int changed = !g_pk[i].seen || g_pk[i].beh != beh || g_pk[i].act != act;

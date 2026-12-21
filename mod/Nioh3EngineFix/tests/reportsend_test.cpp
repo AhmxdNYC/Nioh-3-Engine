@@ -2,9 +2,14 @@
 // REPORT_TEST_URL is set) one real POST to a local api/report server. Build: tests/run_reportsend_test.py.
 #define _CRT_SECURE_NO_WARNINGS
 #define REPORTSEND_NO_CRASHREPORT
-#include "../src/reportsend.cpp"
+#include "../../crash_guards/reportsend.cpp"
 #include <cstdio>
 #include <cstdlib>
+// crashupload.cpp reads module versions from the report ctx keys through crashreport::ReportCtxVersion (2.0.28 layers audit);
+// crashreport.cpp is not linked here: no fresh ctx value = an empty version, as with no Core ctx publisher.
+namespace crashreport {
+bool ReportCtxVersion(const char*, bool, char* out, size_t cap) { if (out && cap) out[0] = 0; return false; }
+}
 
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); return 1; } } while (0)
 
@@ -22,7 +27,7 @@ int main() {
     std::string s = Scrub("path C:\\Users\\Jane Doe\\AppData\\x.txt and c:/users/Jane Doe/y, /home/deck/.steam, Z:\\home\\deck\\g");
     CHECK(s.find("Jane") == std::string::npos && s.find("deck") == std::string::npos);
     CHECK(s.find("C:\\Users\\<user>\\AppData") != std::string::npos && s.find("/home/<user>/.steam") != std::string::npos);
-    s = Scrub("user jane doe on janes-pc, steam 76561190000000000 and 1234567890123456789");
+    s = Scrub("user jane doe on janes-pc, steam 76561198012345678 and 1234567890123456789");
     CHECK(s.find("<user>") != std::string::npos && s.find("<pc>") != std::string::npos && s.find("<steamid>") != std::string::npos);
     CHECK(s.find("1234567890123456789") != std::string::npos);  // not a Steam id shape: kept
     CHECK(JsonString("a\"b\\c\nd\x01\xc3\xa9") == "\"a\\\"b\\\\c\\nd\\u0001??\"");
@@ -84,6 +89,9 @@ int main() {
         CHECK(StampMs("20:32:29 x") == -1 && StampMs("[2a:32:29.956] x") == -1 && StampMs("[24:00:00.000] x") == -1);
         CHECK(IsAiLine("[20:32:29.956] AILOG beat chr 1") && IsAiLine("[20:32:29.956] AILOG chg chr 1"));
         CHECK(!IsAiLine("[20:32:29.956] AILOG: on - x") && !IsAiLine("[20:32:29.956] stats/s TG: x") && !IsAiLine("AILOG beat"));
+        // 2.0.28 log tags: "[mod][level][area] " between the stamp and the message
+        CHECK(IsAiLine("[20:32:29.956] [enginefix][info][fps] AILOG beat chr 1") &&
+              !IsAiLine("[20:32:29.956] [enginefix][info][fps] AILOG: on - x"));
         // menu opened 20:27:28 (300 s before the send at 20:32:28); fight lines 20:25:00-20:27:28, menu lines after
         const long long now = ((20 * 60LL + 32) * 60 + 28) * 1000, menu = 300 * 1000;
         std::string log = "partial AILOG line\n[20:20:00.000] AILOG beat old\n";
@@ -167,6 +175,7 @@ int main() {
         si.iniPath = ini;
         si.modVersion = "test";
         Start(si);
+        crashupload::SetShareData(true);  // Send() needs the player's opt-in (memory only: crashupload has no ini here)
         char msg[300];
         CHECK(!Send("   ", "keyboard", msg, sizeof msg) && strstr(msg, "Type"));
         NoteInput("pad", "ok");
@@ -180,6 +189,23 @@ int main() {
         CHECK(IsKeyLine("[01:04:42.827] TOKOYAMI enter boss=Yasha in 1 realm 2") && IsKeyLine("KIBRK boss x") &&
               IsKeyLine("[0] FULLRATE120: installed") && !IsKeyLine("[0] ACTLOG boss 1") && !IsKeyLine("[0] FIGHTER x") &&
               !IsKeyLine("[0] HOLDPRESS #7 TOKOYAMI"));
+        // GH #293: Boss Rematch soul core form lines (each use, the player hide / restore, the menu switch) are key lines
+        CHECK(IsKeyLine("[19:39:05.120] SoulCoreUse #3 press dir=L core 92E03 runs T | overlay") &&
+              IsKeyLine("[0] FormHide=4 begin player=1 seal=2 root=3 t=4.0") && IsKeyLine("[0] FormHide=4 restore owner=1 ok=1") &&
+              IsKeyLine("[0] FormHide A550E8(player 1, 1) ok=1") && IsKeyLine("[0] FormHideUntilEnd begin player=1") &&
+              IsKeyLine("[0] SoulCoreForms=1 (FormKey=1)") && IsKeyLine("[0] SoulCoreForms: OFF - game's own") &&
+              !IsKeyLine("[0] FormHideDelayMsX 1") && !IsKeyLine("[0] SoulCoreUseless x"));
+        // 2.0.28 log tags: the key tag is the first word after "[stamp] [mod][level][area] "
+        CHECK(IsKeyLine("[01:04:42.827] [training][info][training] TOKOYAMI enter boss=Yasha") &&
+              IsKeyLine("[01:04:42.827] [enginefix][warn][load] STALL: #1 no game frame for 30 s") &&
+              IsStallLine("[01:04:42.827] [enginefix][warn][load] STALL: #1 x") &&
+              IsFileLingerLine("[01:04:42.827] [enginefix][info][stream] FileLinger: open 12 / cap 64") &&
+              IsPjLine("[01:04:42.827] [enginefix][info][load] PJ: library loaded") &&
+              IsAiInstallLine("[01:04:42.827] [enginefix][info][fps] AICLOCK120: installed") &&
+              IsKeyLine("[19:39:05.120] [bossrematch][info][rush] SoulCoreUse #3 press dir=L") &&
+              !IsKeyLine("[01:04:42.827] [training][info][menu] HOLDPRESS #7 TOKOYAMI"));
+        CHECK(TagAt("[01:04:42.827] [a][b][c] X") == 25 && TagAt("[01:04:42.827] [log] 3 lines dropped") == 15 &&
+              TagAt("[01:04:42.827] [a][b] X") == 22 && TagAt("[01:04:42.827] [a][b]X") == 15 && TagAt("[0] PJ: x") == 4);
         wchar_t dir[MAX_PATH];
         GetTempPathW(MAX_PATH, dir);
         wcscat_s(dir, L"n3keylines\\");
@@ -227,10 +253,129 @@ int main() {
             CHECK(ekt.find("RB: RTX 4060") != std::string::npos);
             CHECK(ekt.find("TotalBarriersSaved=79000") != std::string::npos);
         }
+        // v2.0.16: PJ / PL boot lines (library loaded / rejected and why, size, boot-list timing) sit between the install
+        // lines and the periodic stats; the head/tail cut used to drop all of them. They have their own budget now.
+        {
+            CHECK(IsKeyLine("[0] PJ: PL: library C:\\x\\pl_a.bin: 17000 boot pipelines, 812.5 MB") && IsPjLine("[0] PJ: boot PSO list: 1") &&
+                  !IsPjLine("[0] POOLOPT: x") && !IsPjLine("[0] PJX: y"));
+            std::string glog;
+            for (int i = 0; i < 20; ++i) glog += "[00:00:01.000] POOLOPT: hook installed Site" + std::to_string(i) + "\n";
+            glog += "[00:00:02.000] PJ: PJ = 1 (journal + title-screen prewarm), journal folder C:\\Users\\Jane Doe\\g\n"
+                    "[00:00:02.001] PJ: PL = 1 (boot pipeline library), folder C:\\g, max 1024 MB\n";
+            for (int i = 0; i < 20; ++i) glog += "[00:00:03.000] TSQ: applied site " + std::to_string(i) + "\n";
+            glog += "[00:00:04.000] PJ: PL: new library (driver version changed); boot pipelines are stored and written at the title\n"
+                    "[00:00:09.000] PJ: boot PSO list: 17000 engine creates on 8 thread(s), first +5.33 s, last +12.10 s\n"
+                    "[00:00:09.001] PJ: PL = 1: 0 loaded from the library (avg 0.000 ms), 17000 not in it, 17000 stored\n"
+                    "[00:00:11.000] PJ: PL: library written: 17000 boot pipelines, 812.5 MB in 900 ms -> C:\\g\\pl_a.bin\n";
+            for (int i = 0; i < 30; ++i) glog += "[00:00:12.000] PJ: PL: storing a boot PSO failed (hr 8007000E) #" + std::to_string(i) + "\n";
+            for (int i = 0; i < 80; ++i) glog += "[00:01:00.000] DXB stats (mask=0x1F): TotalBarriersSaved=" + std::to_string(i * 1000) + "\n";
+            HANDLE gf = CreateFileW((std::wstring(dir) + L"Nioh3EngineFix.log").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+            WriteFile(gf, glog.data(), (DWORD)glog.size(), &w, nullptr);
+            CloseHandle(gf);
+            std::string ekt;
+            KeyLines(L"Nioh3EngineFix.log", "EngineFix", 45, ekt);
+            const size_t q0 = ekt.find("POOLOPT: hook installed Site0\r"), q1 = ekt.find("PJ: PL = 1 (boot pipeline library)"),
+                         q2 = ekt.find("PL: new library (driver version changed)"), q3 = ekt.find("PJ: boot PSO list: 17000"),
+                         q4 = ekt.find("PJ: PL = 1: 0 loaded"), q5 = ekt.find("PL: library written: 17000"),
+                         q6 = ekt.find("storing a boot PSO failed (hr 8007000E) #29"), q7 = ekt.find("TotalBarriersSaved=79000");
+            CHECK(q0 < q1 && q1 < q2 && q2 < q3 && q3 < q4 && q4 < q5 && q5 < q6 && q6 < q7 && q7 != std::string::npos);
+            CHECK(ekt.find("#20\r") == std::string::npos);                              // PJ budget: first 14 + newest 4
+            CHECK(ekt.find("TotalBarriersSaved=49000\r") == std::string::npos);         // the other lines keep their head/tail cut
+            size_t n = 0;
+            for (size_t at = 0; (at = ekt.find("\r\n", at)) != std::string::npos; at += 2) ++n;
+            CHECK(n == 45 + kPjHead + kPjTail);
+        }
+        // GH #290 (v2.0.20): the 120-cap AI install lines sit between the POOLOPT boot lines and the DXB / VFX stats; report #290
+        // kept only the newest AICLOCK120 minute lines. They (and STALL lines) have their own budget now.
+        {
+            CHECK(IsKeyLine("[0] AILOG: on - x") && IsAiInstallLine("[0] AISTEPREAL: step time on") && IsAiInstallLine("[0] AILOG: on") &&
+                  !IsAiInstallLine("[0] AILOG chg chr 1") && !IsAiInstallLine("[0] PJ: x") && IsStallLine("[0] STALL: no frame") &&
+                  ReservedClass("[0] PJ: a") == 1 && ReservedClass("[0] AITIMER120: a") == 2 && ReservedClass("[0] STALL: a") == 3 &&
+                  ReservedClass("[0] DXB stats x") == 0);
+            std::string glog;
+            for (int i = 0; i < 20; ++i) glog += "[00:00:01.000] POOLOPT: hook installed Site" + std::to_string(i) + "\n";
+            glog += "[00:00:02.000] PJ: PL = 1 (boot pipeline library)\n";
+            glog += "[00:00:03.000] AITIMER120: installed - [General] AiTimer120 = 1, 6/6 AI timer sites\n"
+                    "[00:00:03.001] AISTEPREAL: approach rate +273EBE installed\n"
+                    "[00:00:03.002] AISTEPREAL: step time on - [General] AiStepTime = 1\n"
+                    "[00:00:03.003] AISTEPREAL: class site +5F41DD found by pattern\n"
+                    "[00:00:03.004] AISTEPREAL: installed - [General] AiStepReal = 1, 3/3\n"
+                    "[00:00:03.005] AICLOCK120: installed - [General] AiClock120 = 1\n"
+                    "[00:00:03.006] AILOG: on - [Report] AiLog = 1\n";
+            for (int i = 0; i < 20; ++i) glog += "[00:00:04.000] TSQ: applied site " + std::to_string(i) + "\n";
+            glog += "[00:00:30.000] STALL: no game frame for 30 s - boot\n";
+            for (int i = 0; i < 9; ++i) glog += "[00:00:31.000] STALL: still no frame #" + std::to_string(i) + "\n";
+            for (int i = 0; i < 40; ++i) {
+                glog += "[00:01:00.000] DXB stats (mask=0x1F): TotalBarriersSaved=" + std::to_string(i * 1000) + "\n";
+                glog += "[00:01:00.500] AICLOCK120: 60 s: " + std::to_string(i) + " half-rate AI steps\n";
+            }
+            HANDLE gf = CreateFileW((std::wstring(dir) + L"Nioh3EngineFix.log").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+            WriteFile(gf, glog.data(), (DWORD)glog.size(), &w, nullptr);
+            CloseHandle(gf);
+            std::string ekt;
+            KeyLines(L"Nioh3EngineFix.log", "EngineFix", 45, ekt);
+            const size_t a0 = ekt.find("AITIMER120: installed"), a1 = ekt.find("AISTEPREAL: step time on"),
+                         a2 = ekt.find("AISTEPREAL: installed"), a3 = ekt.find("AICLOCK120: installed"), a4 = ekt.find("AILOG: on"),
+                         a5 = ekt.find("AICLOCK120: 60 s: 39 half"), a6 = ekt.find("STALL: no game frame for 30 s"),
+                         a7 = ekt.find("STALL: still no frame #8"), a8 = ekt.find("TotalBarriersSaved=39000");
+            CHECK(a0 < a1 && a1 < a2 && a2 < a3 && a3 < a4 && a4 < a6 && a6 < a7 && a7 < a5 && a5 < a8 + 200 && a8 != std::string::npos &&
+                  a5 != std::string::npos);
+            CHECK(ekt.find("AICLOCK120: 60 s: 30 half") == std::string::npos);  // AI budget: first 12 + newest 4
+            CHECK(ekt.find("AICLOCK120: 60 s: 36 half") != std::string::npos);
+            CHECK(ekt.find("STALL: still no frame #4\r") != std::string::npos);  // 10 STALL lines fit 6 + 6
+            CHECK(ekt.find("POOLOPT: hook installed Site0\r") != std::string::npos);
+            size_t n = 0;
+            for (size_t at = 0; (at = ekt.find("\r\n", at)) != std::string::npos; at += 2) ++n;
+            CHECK(n == 45 + 1 + kAiInstHead + kAiInstTail + 10);
+        }
+        // #299: FileLinger: lines (install + a counter line every 30 s) keep the first 2 and newest 2: the open count / peak at
+        // the end of the session is in the report even when the other periodic lines fill the shared budget.
+        {
+            CHECK(IsFileLingerLine("[0] FileLinger: on (x)") && ReservedClass("[0] FileLinger: kept 1") == 4 &&
+                  !IsFileLingerLine("[0] FileLingerMax = 32") && IsKeyLine("[0] FileLinger: kept 1"));
+            std::string glog = "[00:00:01.000] FileLinger: on (keep up to 32 released archive handles)\n";
+            for (int i = 0; i < 60; ++i) {
+                glog += "[00:01:00.000] DXB stats (mask=0x1F): TotalBarriersSaved=" + std::to_string(i * 1000) + "\n";
+                if (i % 6 == 0) glog += "[00:01:00.500] FileLinger: kept " + std::to_string(i) + " | open 20/64, peak 41\n";
+            }
+            HANDLE gf = CreateFileW((std::wstring(dir) + L"Nioh3EngineFix.log").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+            WriteFile(gf, glog.data(), (DWORD)glog.size(), &w, nullptr);
+            CloseHandle(gf);
+            std::string ekt;
+            KeyLines(L"Nioh3EngineFix.log", "EngineFix", 30, ekt);
+            CHECK(ekt.find("FileLinger: on (keep up to 32") != std::string::npos);
+            CHECK(ekt.find("FileLinger: kept 0 |") != std::string::npos);    // first 2: install + first counters
+            CHECK(ekt.find("FileLinger: kept 6 |") == std::string::npos);
+            CHECK(ekt.find("FileLinger: kept 48 |") != std::string::npos);   // newest 2
+            CHECK(ekt.find("FileLinger: kept 54 |") != std::string::npos);
+            size_t n = 0;
+            for (size_t at = 0; (at = ekt.find("\r\n", at)) != std::string::npos; at += 2) ++n;
+            CHECK(n == 30 + kFlHead + kFlTail);
+        }
         std::string kt2;
         KeyLines(L"missing.log", "X", 60, kt2);
         CHECK(kt2.empty());
         // #174910: the key lines ride in the report text (before the settings), the events stay within the site's 200
+        // #292: the previous session's STALL / key lines (Nioh3EngineFix-prev.log) get their own section, after this session's
+        {
+            std::string plog = "[18:01:00.000] Nioh3EngineFix 2.0.20 - native port\n";
+            for (int i = 0; i < 50; ++i) plog += "[18:02:00.000] HOLDPRESS spam " + std::to_string(i) + "\n";
+            plog += "[18:40:00.000] STALL: #1 no game frame for 30 s (gameplay) | KIDSTaskScheduler0 99%\n"
+                    "[18:40:00.001] STALL: #1 KIDSTaskScheduler0 ip Nioh3+1A2B3C x3\n"
+                    "[18:40:30.000] STALL: #2 still no frame for 60 s\n";
+            HANDLE pf = CreateFileW((std::wstring(dir) + L"Nioh3EngineFix-prev.log").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+            WriteFile(pf, plog.data(), (DWORD)plog.size(), &w, nullptr);
+            CloseHandle(pf);
+            const std::string ps = WithKeyLines("head\r\n-- mod settings (x) --\r\nA=1\r\n");
+            const size_t pk = ps.find("-- key log lines"), pp = ps.find("-- previous session key log lines (Nioh3EngineFix-prev.log, last written "),
+                         pm = ps.find("-- mod settings (");
+            CHECK(pk != std::string::npos && pp != std::string::npos && pk < pp && pp < pm);
+            CHECK(ps.find("[EngineFix-prev] [18:40:00.001] STALL: #1 KIDSTaskScheduler0 ip Nioh3+1A2B3C x3") > pp);
+            CHECK(ps.find("STALL: #2 still no frame") != std::string::npos && ps.find("HOLDPRESS spam") == std::string::npos);
+            CHECK(AttachPrevKeyLines("a\r\n-- mod settings (y) --\r\n", "", "t") == "a\r\n-- mod settings (y) --\r\n");
+            DeleteFileW((std::wstring(dir) + L"Nioh3EngineFix-prev.log").c_str());
+            CHECK(WithKeyLines("x").find("previous session") == std::string::npos);  // no -prev file: no section
+        }
         const std::string snap = Scrub(WithKeyLines("head\r\n-- mod settings (x) --\r\nA=1\r\n"));
         CHECK(snap.find("-- key log lines") != std::string::npos && snap.find("-- key log lines") < snap.find("-- mod settings ("));
         CHECK(snap.find("TOKOYAMI enter boss=Yasha") != std::string::npos && snap.find("Jane") == std::string::npos);
@@ -243,8 +388,57 @@ int main() {
             WriteFile(g, t.data(), (DWORD)t.size(), &w, nullptr);
             CloseHandle(g);
         }
+        // 2.0.28: side-mod logs (Nioh3<Mod>.log) in the game root, Mods\<Mod>\ and Performance\<Mod>\: the newest 5, 6 lines each,
+        // newest log first, between CamKiProbe and EngineFix. Six real ones + decoys (.old.log, roster Training, -prev) that never count.
+        struct SideFix { const wchar_t* sub; const wchar_t* name; const char* mod; int age; };  // age: minutes older than now
+        const SideFix side[] = {{L"", L"Nioh3StyleMeter.log", "StyleMeter", 1},       {L"Mods\\Weather\\", L"Nioh3Weather.log", "Weather", 2},
+                                {L"Mods\\Jumpscare\\", L"Nioh3Jumpscare.log", "Jumpscare", 3}, {L"", L"Nioh3DarkRealm.log", "DarkRealm", 4},
+                                {L"Performance\\Haze\\", L"Nioh3Haze.log", "Haze", 5},    {L"", L"Nioh3OldestSide.log", "OldestSide", 6},
+                                {L"Mods\\Weather\\", L"Nioh3Weather.old.log", "decoy", 0},  {L"Mods\\Training\\", L"Nioh3Training.log", "decoy", 0},
+                                {L"", L"Nioh3StyleMeter-prev.log", "decoy", 0}};
+        const wchar_t* sideDirs[] = {L"Mods\\", L"Mods\\Weather\\", L"Mods\\Jumpscare\\", L"Mods\\Training\\", L"Performance\\",
+                                     L"Performance\\Haze\\"};
+        for (const wchar_t* d : sideDirs) CreateDirectoryW((std::wstring(dir) + d).c_str(), nullptr);
+        FILETIME nowFt;
+        GetSystemTimeAsFileTime(&nowFt);
+        const unsigned long long now64 = ((unsigned long long)nowFt.dwHighDateTime << 32) | nowFt.dwLowDateTime;
+        for (const SideFix& sf : side) {
+            std::string t;
+            for (int i = 0; i < 20; ++i) t += std::string("[00:04:00.000] SIDE ") + sf.mod + " line " + std::to_string(i) + "\n";
+            HANDLE g = CreateFileW((std::wstring(dir) + sf.sub + sf.name).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+            WriteFile(g, t.data(), (DWORD)t.size(), &w, nullptr);
+            const unsigned long long t64 = now64 - (unsigned long long)sf.age * 60ULL * 10000000ULL;  // decoys: newest of all
+            FILETIME ft{(DWORD)t64, (DWORD)(t64 >> 32)};
+            SetFileTime(g, nullptr, nullptr, &ft);
+            CloseHandle(g);
+        }
+        wcscpy_s(g_sideRoot, dir);
         std::vector<std::string> all = CollectEvents();
-        CHECK(all.size() == 200 && all.back().find("EngineFix") != std::string::npos);
+        // 40 Events + 30 Training + 25 BossRematch + 40 CamKiProbe (#123844 camera lines) + 5x6 side + 70 EngineFix = 235 -> the cap drops the 35 oldest
+        CHECK(all.size() == 200);
+        CHECK(all.size() == 200 && all.front().find("\"mod\":\"Events\"") != std::string::npos && all.front().find("FIGHT line 495") != std::string::npos);
+        int efN = 0, sideN = 0, decoyN = 0, oldestN = 0;
+        for (const std::string& e : all) {
+            efN += e.find("\"mod\":\"EngineFix\"") != std::string::npos;
+            sideN += e.find("SIDE ") != std::string::npos;
+            decoyN += e.find("SIDE decoy") != std::string::npos;
+            oldestN += e.find("OldestSide") != std::string::npos;
+        }
+        CHECK(efN == 70 && sideN == 30 && decoyN == 0 && oldestN == 0);
+        CHECK(all.size() == 200 && all.back().find("\"mod\":\"EngineFix\"") != std::string::npos && all.back().find("FIGHT line 499") != std::string::npos);
+        if (all.size() == 200) {  // the side block sits right before EngineFix, newest log first, each log's last 6 lines in order
+            const char* order[] = {"StyleMeter", "Weather", "Jumpscare", "DarkRealm", "Haze"};
+            for (int k = 0; k < 5; ++k)
+                for (int i = 0; i < 6; ++i) {
+                    const std::string& e = all[200 - 70 - 30 + k * 6 + i];
+                    CHECK(e.find(std::string("\"mod\":\"") + order[k] + "\"") != std::string::npos &&
+                          e.find(std::string("SIDE ") + order[k] + " line " + std::to_string(14 + i)) != std::string::npos);
+                }
+            CHECK(all[200 - 70 - 30 - 1].find("\"mod\":\"CamKiProbe\"") != std::string::npos);
+        }
+        g_sideRoot[0] = 0;
+        for (const SideFix& sf : side) DeleteFileW((std::wstring(dir) + sf.sub + sf.name).c_str());
+        for (int i = (int)(sizeof sideDirs / sizeof sideDirs[0]) - 1; i >= 0; --i) RemoveDirectoryW((std::wstring(dir) + sideDirs[i]).c_str());
         std::string evAll;
         for (size_t i = 0; i < all.size(); ++i) evAll += (i ? "," : "") + all[i];
         std::string snapBig = WithKeyLines(std::string(230 * 1024, 's') + "\r\n-- mod settings (x) --\r\n");
@@ -258,26 +452,6 @@ int main() {
         DeleteFileW((std::wstring(dir) + L"Nioh3Training.log").c_str());
         RemoveDirectoryW(dir);
         wcscpy_s(g_dir, saved);
-    }
-    {   // #123844: camera lines come from CamKi's export; none without CamKi, then real lines from the built ASI
-        std::vector<std::string> cam;
-        CameraLines(cam);
-        CHECK(cam.empty());
-        const char* asi = getenv("CAMKI_ASI");
-        if (asi && *asi) {
-            HMODULE m = LoadLibraryA(asi);  // no Nioh3.exe here: no hooks, the worker still records "no player" seconds
-            CHECK(m != nullptr);
-            Sleep(2500);
-            CameraLines(cam);
-            printf("camera lines: %zu, first: %s\n", cam.size(), cam.empty() ? "-" : cam[0].c_str());
-            CHECK(cam.size() >= 2 && cam.size() <= 30);
-            if (!cam.empty()) {  // no cam[0] on an empty list (the CHECK above already counted that failure)
-                CHECK(cam[0].find("\"mod\":\"Camera\"") != std::string::npos && cam[0].find("CAM -") != std::string::npos);
-                CHECK(cam.back().find("no player") != std::string::npos);
-            }
-        } else {
-            printf("camera: CAMKI_ASI not set, export test skipped\n");
-        }
     }
     printf("ALL PASSED: reportsend\n");
     return 0;

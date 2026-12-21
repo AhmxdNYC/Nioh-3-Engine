@@ -1,9 +1,9 @@
-"""run_meshflags_harness.py - C419 (src/meshflags_core.h) against the stock and MA-patched v2.02 bytes of 419A8. Not a game test.
+"""run_meshflags_harness.py - C419 (../perf/meshflags_core.h) against the stock and MA-patched v2.02 bytes of 419A8. Not a game test.
 
     py -I tests/run_meshflags_harness.py
 
 Builds tests/meshflags_harness.cpp with MSVC (cl on PATH or ..\\..\\tools\\msvc\\setup_x64.bat) into build/mftest and
-runs it. Must end PASS. On Linux: zig c++ -target x86_64-windows-gnu + Proton wine (see the .cpp header).
+runs it. Must end PASS. On Linux: zig c++ -target x86_64-windows-gnu -mcx16 + Proton wine (see the .cpp header).
 """
 import pathlib
 import subprocess

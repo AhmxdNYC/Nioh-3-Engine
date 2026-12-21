@@ -140,7 +140,7 @@ static __attribute__((noinline)) void PrTrace(void) {
 static __attribute__((noinline)) void PrOnHit(uint64_t hp, int raw, uint64_t hit) {
     if ((!g_pr_on && !g_pr_hitlog) || raw < 0 || (raw == 0 && !g_pr_hitlog) || !hp || !hit || !g_pst_atk_ok) return;   // raw 0 only for the hit log (a nullified hit, if the game sends one)
     const uint64_t me = PlayerChar(); if (!me) return;
-    uint64_t atk = 0; __try { atk = ((uint64_t (*)(uint64_t))(B + Grva(0x325F40)))(hit); } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+    uint64_t atk = 0; __try { atk = ((uint64_t (*)(uint64_t))GrFn(0x325F40))(hit); } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     if (atk != me) return;
     const uint64_t v = PrVictim(hp); if (!v || v == me) return;
     const uint64_t now = GetTickCount64(); const DWORD now32 = (DWORD)now;

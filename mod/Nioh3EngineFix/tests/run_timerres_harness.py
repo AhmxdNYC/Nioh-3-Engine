@@ -1,8 +1,8 @@
-"""run_timerres_harness.py - TR offline tests (src/timerres.cpp) + SkipDebugString wiring. Not a game test.
+"""run_timerres_harness.py - TR offline tests (../perf/timerres.cpp) + SkipDebugString wiring. Not a game test.
 
     py -I tests/run_timerres_harness.py [path/to/Nioh3.dump.exe]
 
-1. Builds tests/timerres_harness.cpp + src/timerres.cpp into build/trtest and runs it: the exe imports WINMM itself, so TR hooks
+1. Builds tests/timerres_harness.cpp + ../perf/timerres.cpp into build/trtest and runs it: the exe imports WINMM itself, so TR hooks
    its own import slots like Nioh3.exe's. Switch off = calls pass + counted; on = 1 ms held (NtQueryTimerResolution <= 1 ms,
    Sleep(1) < 3 ms), pairs skipped; begin/end stay balanced per thread across switch flips (4 threads x 20000 pairs while the
    switch flips); after the hold is released winmm's refcount is 0 (an extra end is refused); cost per skipped pair.
@@ -13,6 +13,7 @@
    the ini documents TR and SkipDebugString, Log() skips OutputDebugStringA only with SkipDebugString and no debugger.
 Must end ALL PASSED.
 """
+import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 import pathlib
 import re
 import struct
@@ -21,7 +22,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
-DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"C:\nioh3-engine\re\Nioh3.dump.exe")
+DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"re\Nioh3.dump.exe")
 OUT = ROOT / "build" / "trtest"
 OUT.mkdir(parents=True, exist_ok=True)
 fails = []
@@ -36,12 +37,12 @@ def check(c, msg):
 # ---- 1. harness ----
 setup = REPO / "tools" / "msvc" / "setup_x64.bat"
 if not setup.exists():  # git worktree: tools\ is not tracked, use the main checkout's portable MSVC
-    setup = pathlib.Path(r"C:\nioh3-engine\tools\msvc\setup_x64.bat")
+    setup = pathlib.Path(r"tools\msvc\setup_x64.bat")
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
-    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\timerres_harness.cpp" "{s}\\timerres.cpp" '
+    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\timerres_harness.cpp" "{s}\\..\\..\\perf\\timerres.cpp" '
     '/Fo"{o}\\\\" /Fe"{o}\\timerres_harness.exe" /link kernel32.lib winmm.lib'
-).format(o=OUT, t=ROOT / "tests", s=ROOT / "src")
+).format(o=OUT, t=ROOT / "tests", s=EfSrc(ROOT))
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 if r.returncode:
     print(r.stdout[-4000:], r.stderr[-2000:])
@@ -100,14 +101,15 @@ if check(m is not None, "dump: AF07D0 begin(g) ; Sleep(4) ; end(g) loop shape"):
     check(g1 == 0x44B68F0 and struct.unpack_from("<I", img, g1)[0] == 1, "dump: g_HidTimerPeriod 44B68F0 = 1")
 
 # ---- 3. source wiring ----
-src = (ROOT / "src" / "dllmain.cpp").read_text(encoding="utf-8", errors="replace")
-menu_cpp = (ROOT / "src" / "menu.cpp").read_text(encoding="utf-8", errors="replace")
-menu_h = (ROOT / "src" / "menu.h").read_text(encoding="utf-8", errors="replace")
+src = (EfSrc(ROOT) / "dllmain.cpp").read_text(encoding="utf-8", errors="replace")
+sys.path.insert(0, str(ROOT / "tools")); import unit_source  # menu.cpp + its src/menu/ parts (rewrite M4)
+menu_cpp = unit_source.read(EfSrc(ROOT) / "menu.cpp")
+menu_h = (EfSrc(ROOT) / "menu.h").read_text(encoding="utf-8", errors="replace")
 ini = (ROOT / "Nioh3EngineFix.ini").read_text(encoding="utf-8", errors="replace")
 bat = (ROOT / "build.bat").read_text(encoding="utf-8", errors="replace")
 cmk = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8", errors="replace")
 check("timerres.obj" in bat and bat.count("timerres.obj") == 2, "build.bat compiles + links timerres.obj")
-check("src/timerres.cpp" in cmk, "CMakeLists lists timerres.cpp")
+check("../perf/timerres.cpp" in cmk, "CMakeLists lists timerres.cpp")
 check("timerres::Start(ti)" in src and "timerres::StatusLine" in src and "mh.exp[menu::kExpTR].enable = timerres::Switch()" in src,
       "dllmain starts TR, logs its line, wires the menu switch")
 check("kExpTR" in menu_h and 'L"TR"' in menu_cpp and "kXTR" in menu_cpp, "menu row TR")

@@ -46,6 +46,8 @@ def offline_checks() -> list[Check]:
               "synthetic PE privacy/malformed/nonoverwrite checks; no real ASI touched", True),
         Check("hub-contract", "offline", "tools/testhub/test_hub.py", (),
               "execution boundary and failure/timeout reporting", True),
+        Check("report-triage", "offline", "tools/triage/test_triage.py", (),
+              "report triage on redacted real-report fixtures; no network, no gh", True),
     ]
 
 

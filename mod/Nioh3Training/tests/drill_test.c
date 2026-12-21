@@ -5,7 +5,7 @@
 #include <string.h>
 #undef NDEBUG // Keep behavioral assertions active in optimized test builds.
 #include <assert.h>
-#include "../../boss_moves.h"
+#include "../../common/boss_moves.h"
 #define N3T_API
 static DWORD clock_ms;
 #define GetTickCount() clock_ms
@@ -40,8 +40,8 @@ static uint32_t MvRepeatId(uint32_t chr) { return chr == 42450 ? rep_id : 0; }
 static void DrForceNative(uint64_t ctrl, uint32_t id) { assert(ctrl == 0x3000 && id == rep_id); ++forces; if (force_takes) action = id; }
 static DWORD hand_ms;  // human #122193: learned chain point (move_toggle.h MvHandFlow stand-in)
 #define DR_HAND(chr, id, cur) ((cur) >= 0x4E20 ? hand_ms : 0)
-#include "../src/idle_hold.h"
-#include "../src/drill.h"
+#include "../../training/idle_hold.h"
+#include "../../training/drill.h"
 static void Reset(void) {
     memset(&g_ih, 0, sizeof g_ih); memset(&g_dr, 0, sizeof g_dr);
     g_ih_request = g_ih_status = g_ih_epoch = g_ih_serial = 0; g_ih_default_pending = g_ih_idle_stance = 0; g_ih_drill_ai = 0; g_dr_state = 0;

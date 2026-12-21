@@ -15,7 +15,8 @@ static int g_fail = 0;
 
 static std::string Read(const std::wstring& p) { std::ifstream f(p, std::ios::binary); std::stringstream s; s << f.rdbuf(); return s.str(); }
 static std::wstring Dir() { wchar_t b[MAX_PATH]; GetModuleFileNameW(nullptr, b, MAX_PATH); std::wstring s = b; return s.substr(0, s.find_last_of(L"\\/") + 1); }
-static std::wstring Temp(const wchar_t* name) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); return std::wstring(t) + name; }
+// per-process names: parallel EngineFix builds (rewrite seats) share %TEMP% and must not clobber each other's fixtures
+static std::wstring Temp(const wchar_t* name) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); return std::wstring(t) + std::to_wstring(GetCurrentProcessId()) + L"_" + name; }
 static int Raw(const wchar_t* k, const std::wstring& ini) { return (int)GetPrivateProfileIntW(L"Patches", k, -99999, ini.c_str()); }
 static int Eff(const wchar_t* k, const std::wstring& ini) { return (int)patchdef::PatchIniInt(k, 0, ini.c_str()); }
 
@@ -154,6 +155,68 @@ int main(int argc, char** argv) {
     CHECK(Raw(L"TG", tgi) == -99999 && Raw(L"TGDefaultV", tgi) == 1);
     CHECK(patchdef::Shipped(L"TG", 7) == 0);                       // shipped default stays 0
     DeleteFileW(tgi.c_str());
+
+    // Rewrite v2 one-time red-flag cleanup: risky experimental switches flipped off once; safe keys & later manual opt-ins stick.
+    {
+        const std::wstring rfi = Temp(L"nioh3_redflag_v2.ini");
+        CHECK(CopyFileW(old.c_str(), rfi.c_str(), FALSE));
+        WritePrivateProfileStringW(L"Patches", L"RedFlagCleanV", nullptr, rfi.c_str());
+        for (const wchar_t* k : {L"PoolConsolidate", L"TG", L"LPVR", L"SKYR", L"FOGT", L"CLDR", L"NS", L"PFG", L"FWP"})
+            CHECK(WritePrivateProfileStringW(L"Patches", k, L"1", rfi.c_str()));
+        CHECK(WritePrivateProfileStringW(L"Patches", L"AS", L"1", rfi.c_str()));          // safe shipped-on key: stays 1
+        CHECK(WritePrivateProfileStringW(L"GpuOpt", L"Barriers", L"1", rfi.c_str()));     // safe: stays 1
+        CHECK(WritePrivateProfileStringW(L"GpuOpt", L"R2a", L"1", rfi.c_str()));          // safe Proton rewrite: stays 1
+        CHECK(WritePrivateProfileStringW(L"GpuOpt", L"R2b", L"1", rfi.c_str()));          // risky: -> 0
+        CHECK(WritePrivateProfileStringW(L"GpuOpt", L"R1", L"1", rfi.c_str()));           // risky: -> 0
+        CHECK(WritePrivateProfileStringW(L"Latency", L"FrameWarp", L"1", rfi.c_str()));   // experimental: -> 0
+        CHECK(WritePrivateProfileStringW(L"Latency", L"MaxFrameLatency", L"3", rfi.c_str()));  // +33ms lag: -> 0
+        const std::string rfNote = patchdef::MigrateRedFlagOff(rfi.c_str());
+        CHECK(!rfNote.empty() && rfNote.find("PoolConsolidate 1->0") != std::string::npos);
+        CHECK(rfNote.find("R2b 1->0") != std::string::npos && rfNote.find("MaxFrameLatency 3->0") != std::string::npos);
+        for (const wchar_t* k : {L"PoolConsolidate", L"TG", L"LPVR", L"SKYR", L"FOGT", L"CLDR", L"NS", L"PFG", L"FWP"})
+            CHECK(Raw(k, rfi) == 0);
+        CHECK(Raw(L"AS", rfi) == 1 && Raw(L"RedFlagCleanV", rfi) == 1);
+        CHECK((int)GetPrivateProfileIntW(L"GpuOpt", L"Barriers", -9, rfi.c_str()) == 1);
+        CHECK((int)GetPrivateProfileIntW(L"GpuOpt", L"R2a", -9, rfi.c_str()) == 1);
+        CHECK((int)GetPrivateProfileIntW(L"GpuOpt", L"R2b", -9, rfi.c_str()) == 0);
+        CHECK((int)GetPrivateProfileIntW(L"GpuOpt", L"R1", -9, rfi.c_str()) == 0);
+        CHECK((int)GetPrivateProfileIntW(L"Latency", L"FrameWarp", -9, rfi.c_str()) == 0);
+        CHECK((int)GetPrivateProfileIntW(L"Latency", L"MaxFrameLatency", -9, rfi.c_str()) == 0);
+        // Once stamped, a manual opt-in sticks forever
+        CHECK(WritePrivateProfileStringW(L"Latency", L"FrameWarp", L"1", rfi.c_str()));
+        CHECK(WritePrivateProfileStringW(L"Latency", L"MaxFrameLatency", L"1", rfi.c_str()));
+        CHECK(patchdef::MigrateRedFlagOff(rfi.c_str()).empty());
+        CHECK((int)GetPrivateProfileIntW(L"Latency", L"FrameWarp", -9, rfi.c_str()) == 1);
+        CHECK((int)GetPrivateProfileIntW(L"Latency", L"MaxFrameLatency", -9, rfi.c_str()) == 1);
+        // MaxFrameLatency = 1 is NOT a red flag even on an unstamped INI
+        WritePrivateProfileStringW(L"Patches", L"RedFlagCleanV", nullptr, rfi.c_str());
+        CHECK(WritePrivateProfileStringW(L"Latency", L"FrameWarp", L"0", rfi.c_str()));
+        CHECK(patchdef::MigrateRedFlagOff(rfi.c_str()).empty());
+        CHECK((int)GetPrivateProfileIntW(L"Latency", L"MaxFrameLatency", -9, rfi.c_str()) == 1);
+        DeleteFileW(rfi.c_str());
+    }
+
+    // v2.0.16: PL ships 1 (shipped ini + table); an upgraded ini already stamped CpuFixDefaultV = 1 with an explicit PL = 0
+    // flips once (PLDefaultV), a later manual 0 sticks, a missing key reads 1, Proton / Wine is not flipped
+    {
+        CHECK(patchdef::Shipped(L"PL", 0) == 1 && (int)GetPrivateProfileIntW(L"Patches", L"PL", -7, shipped.c_str()) == 1);
+        const std::wstring pl = Temp(L"pl_default_v.ini");
+        DeleteFileW(pl.c_str());
+        WritePrivateProfileStringW(L"Patches", L"CpuFixDefaultV", L"1", pl.c_str());
+        WritePrivateProfileStringW(L"Patches", L"PL", L"0", pl.c_str());
+        CHECK(patchdef::MigrateCpuFixDefaults(pl.c_str()).empty() && Raw(L"PL", pl) == 0);  // the pitfall: stamped, never re-runs
+        CHECK(patchdef::MigratePLDefault(pl.c_str(), false) == "ini migrate: PL 0->1\n");
+        CHECK(Raw(L"PL", pl) == 1 && Raw(L"PLDefaultV", pl) == 1);
+        WritePrivateProfileStringW(L"Patches", L"PL", L"0", pl.c_str());  // the player's later choice
+        CHECK(patchdef::MigratePLDefault(pl.c_str(), false).empty() && Raw(L"PL", pl) == 0);
+        DeleteFileW(pl.c_str());
+        WritePrivateProfileStringW(L"Patches", L"PL", L"0", pl.c_str());  // Proton: not flipped, stamped
+        CHECK(patchdef::MigratePLDefault(pl.c_str(), true).empty() && Raw(L"PL", pl) == 0 && Raw(L"PLDefaultV", pl) == 1);
+        DeleteFileW(pl.c_str());
+        WritePrivateProfileStringW(L"Patches", L"Other", L"5", pl.c_str());  // no PL key: nothing written, reads the shipped 1
+        CHECK(patchdef::MigratePLDefault(pl.c_str(), false).empty() && Raw(L"PL", pl) == -99999 && Eff(L"PL", pl) == 1);
+        DeleteFileW(pl.c_str());
+    }
 
     DeleteFileW(a.c_str()); DeleteFileW(b.c_str()); DeleteFileW(c.c_str()); DeleteFileW(d.c_str());
     printf(g_fail ? "stale_ini_migrate_test: %d FAIL\n" : "PASS stale_ini_migrate_test%.0d\n", g_fail);

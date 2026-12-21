@@ -1,4 +1,4 @@
-r"""run_sonypad_test.py - SonyPad offline tests (src/sonypad.cpp, GitHub #223). Not a game test.
+r"""run_sonypad_test.py - SonyPad offline tests (mod/input/sonypad.cpp, GitHub #223). Not a game test.
 
     py -I tests/run_sonypad_test.py [path/to/Nioh3.dump.exe]
 
@@ -47,7 +47,7 @@ pat = site["pattern"].split()
 rx = b"".join(b"." if t == "??" else re.escape(bytes([int(t, 16)])) for t in pat)
 hits = [m.start() + site["offset"] for m in re.finditer(rx, d, re.S)]
 check(hits == [rva], "SNY1 pattern hits %s" % [hex(h) for h in hits])
-src = (ROOT / "src" / "sonypad.cpp").read_text(encoding="utf-8")
+src = (ROOT.parent / "input" / "sonypad.cpp").read_text(encoding="utf-8")
 
 
 def arr(name):
@@ -74,7 +74,7 @@ batch.write_text("@echo off\n" + (f'call "{setup}" >nul\nif errorlevel 1 exit /b
                  f'cl /nologo /Od /MT /EHsc /std:c++17 /W4 /WX /permissive- /UNDEBUG "{ROOT / "tests" / "sonypad_test.cpp"}" '
                  f'/Fo"{OUT}\\\\" /Fe"{OUT / "sonypad_test.exe"}" || exit /b 1\n'
                  f'cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /WX /permissive- /DNDEBUG /DUNICODE /D_UNICODE '
-                 f'"{ROOT / "src" / "sonypad.cpp"}" /Fo"{OUT / "sonypad.obj"}" || exit /b 1\n')
+                 f'"{ROOT.parent / "input" / "sonypad.cpp"}" /Fo"{OUT / "sonypad.obj"}" || exit /b 1\n')
 r = subprocess.run(["cmd.exe", "/d", "/c", str(batch)], capture_output=True, text=True)
 if not check(r.returncode == 0, "build failed"):
     print(r.stdout[-4000:], r.stderr[-2000:])

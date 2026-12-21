@@ -1,4 +1,4 @@
-r"""hook_patchable_offline.py - every hook site in src/sites_gen.h can be written by hooks.cpp Patch().
+r"""hook_patchable_offline.py - every hook site in src/common/sites_gen.h can be written by hooks.cpp Patch().
 
     py -I tests/hook_patchable_offline.py [path\to\sites_gen.h]
 
@@ -13,7 +13,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SRC = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "src" / "sites_gen.h"
+SRC = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / ".." / "boss_rematch" / "common" / "sites_gen.h"
 
 
 def fits(a, n):  # mirrors PatchAtomic's fit8 / fit16

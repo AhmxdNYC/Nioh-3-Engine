@@ -1,9 +1,10 @@
-r"""run_srt_harness.py - SRT (src/cbvupload.cpp SrtCall) against the real v2.02 SynFlushSrvTables 118C10 +
+r"""run_srt_harness.py - SRT (../perf/cbvupload.cpp SrtCall) against the real v2.02 SynFlushSrvTables 118C10 +
 ShaderVisibleDescRingAlloc 1192B0 bytes from a flat game image (re\Nioh3.dump.exe, or C:\nioh3-re\Nioh3.mem.bin on pc2),
 relocated into the test process. Not a game test. Must end ALL PASSED.
 
     py -I tests/run_srt_harness.py [image]
 """
+import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 import pathlib
 import subprocess
 import sys
@@ -22,7 +23,7 @@ pre = ('call "%s" >nul && ' % setup) if setup else ""
 cmd = pre + (
     r'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /DCBU_HARNESS "{t}\srt_harness.cpp" "{s}\cbvupload.cpp" "{s}\cbvstage.cpp" '
     r'/Fo"{o}\\" /Fe"{o}\srt_harness.exe" /link kernel32.lib'
-).format(o=OUT, s=ROOT / "src", t=ROOT / "tests")
+).format(o=OUT, s=EfSrc(ROOT), t=ROOT / "tests")
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 if r.returncode:
     print(r.stdout[-6000:], r.stderr[-2000:])

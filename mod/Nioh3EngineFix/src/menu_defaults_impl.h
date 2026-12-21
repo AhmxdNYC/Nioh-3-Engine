@@ -9,39 +9,11 @@ const char* DefaultConfigText(int index) {
     const auto& d=kConfigSettings[index];
     return shipped_defaults::Get(d.section,d.key,d.initial);
 }
-int DefaultPsWhat(int id) {
-    if(id==kFrameMeterRow)return kFrameMeterWhat;
-    if(id==kKiWindowRow)return kKiWindowWhat;
-    if(id==kBossKiDrainRow)return kBossKiDrainWhat;
-    if(id==kHoldKiBreakRow)return kHoldKiBreakWhat;
-    if(id==kFrameMeterStyleRow)return kFrameMeterStyleWhat;
-    if(id==kFrameMeterSizeRow)return kFrameMeterSizeWhat;
-    if(FrameMeterPlaceWhat(id)>=0)return FrameMeterPlaceWhat(id);
-    if(id==kTimeOfDayRow)return kTimeOfDayWhat;
-    if(id==kWeatherRow)return kWeatherWhat;
-    if(id>=kPsRowFirst&&id<kPsRowFirst+kPsToggleN)return kPsToggles[id-kPsRowFirst].what;
-    return -1;
-}
-const char* DefaultPsKey(int what) {
-    switch(what) {
-    case PS_FRAME_METER:return "FrameMeter";case PS_PLAYER_METER:return "PlayerFrameMeter";
-    case PS_NEG_KI_METER:return "NegKiMeter";case PS_FRAME_LEGEND:return "FrameMeterLegend";
-    case PS_FRAME_READOUT:return "FrameMeterReadout";case PS_FRAME_KI:return "FrameMeterKi";
-    case PS_KI_WINDOW:return "KiWindow";case PS_FRAME_IFR:return "FrameMeterIFrames";
-    case PS_BOSS_KI_DRAIN:return "BossKiDrainPerSec";case PS_HOLD_KI_BREAK:return "HoldKiBreak";
-    case PS_FRAME_STYLE:return "FrameMeterStyle";case PS_FRAME_SIZE:return "FrameMeterRingSize";
-    case PS_FRAME_SCALE:return "FrameMeterScale";case PS_FRAME_X:return "FrameMeterX";case PS_FRAME_Y:return "FrameMeterY";
-    case PS_TIME_OF_DAY:return "TimeOfDayMin";case PS_WEATHER:return "Weather";
-    default:break;
-    }
-    static const char* keys[]={"FrameMeterPlayerRow","FrameMeterKeyStartup","FrameMeterKeyActive","FrameMeterKeyRecovery","FrameMeterKeyUnblockable","FrameMeterKeyGrab","FrameMeterKeyOther","FrameMeterKeyTiming","FrameMeterKeyKi","FrameMeterKeyIFrames"};
-    return what>=PS_FRAME_PROW&&what<=PS_KEY_IFR?keys[what-PS_FRAME_PROW]:"";
-}
 bool ResettableRow(int id) {
+    if(secs::IsRow(id)) return secs::Resettable(id);  // a page section: its owner resets it (secs::ResetOnPage)
     if(id>=kSettingRow&&id<kSettingRow+kConfigN) return kConfigSettings[id-kSettingRow].kind!=setting_ui::Kind::Manual;
     if(id<0||id==kPage||id==kSave||id==kClose||ReadOnly(id))return false;
-    return DefaultCatalogIndex(id)>=0 || DefaultPsWhat(id)>=0 || id==kRd || id==kPam || id==kVrs ||
-        (id>=kCamRowFirst&&id<kCamRowFirst+kCamRowN);
+    return DefaultCatalogIndex(id)>=0 || id==kRd || id==kPam || id==kPvis || id==kPsize || id==kVrs;
 }
 void ResetLegacyDefault(int id,const char* text) {
     const int raw=atoi(text);auto& o=osd::Overlay();
@@ -84,24 +56,18 @@ void ResetConfigDefault(int index) {
 }
 void ResetCurrentPage() {
     int rows[kMenuRowCap];const int n=PageRowsBody(rows,false);int changed=0,missing=0;
-    bool camera=false;
     for(int i=0;i<n;++i) {
         const int id=rows[i];if(!ResettableRow(id))continue;
         if(id>=kSettingRow&&id<kSettingRow+kConfigN) {ResetConfigDefault(id-kSettingRow);++changed;continue;}
         const int index=DefaultCatalogIndex(id);
         if(index>=0){ResetConfigDefault(index);++changed;continue;}
-        const int what=DefaultPsWhat(id);
-        if(what>=0) {
-            ResolveFrameMeter();char fallback[24];snprintf(fallback,sizeof fallback,"%d",PstToIni(what,PstDefault(what)));
-            const int value=PstFromIni(what,atoi(shipped_defaults::Get("Training.Practice",DefaultPsKey(what),fallback)));
-            const int got=g_pstSet?g_pstSet(what,value,1):-2;  // -1 is a real value for FrameMeterX / Y (Auto), #156704
-            if(got>=0||(got==-1&&value==-1&&PsGet(kFrameMeterScaleWhat)>0))++changed;else ++missing;
-        } else if(id==kRd){extraperf::SetRdPct((int)std::lround(atof(shipped_defaults::Get("ExtraPerf","RenderDistance","1.00"))*100));++changed;}
+        if(id==kRd){extraperf::SetRdPct((int)std::lround(atof(shipped_defaults::Get("ExtraPerf","RenderDistance","1.00"))*100));++changed;}
+        else if(id==kPvis){extraperf::SetPvisPct(atoi(shipped_defaults::Get("ExtraPerf","ParticleVisibility","100")));++changed;}
+        else if(id==kPsize){extraperf::SetPsizePct(atoi(shipped_defaults::Get("ExtraPerf","ParticleSize","100")));++changed;}
         else if(id==kPam){extraperf::SetPamPct(atoi(shipped_defaults::Get("ExtraPerf","ParticleAmount","100")));++changed;}
         else if(id==kVrs){g_vrsVals=vrsmenu::StrengthValues(vrsmenu::kDefaultStrength);/* #190505 default level 2 */g_vrsPresetOn=false;VrsValuesChanged();++changed;}
-        else if(id>=kCamRowFirst&&id<kCamRowFirst+kCamRowN)camera=true;
     }
-    if(camera){ChangeCamera(kCamReset,0);++changed;}
+    changed+=secs::ResetOnPage(rows,n);  // page sections: each owner resets its own rows and saves its own ini
     g_dirty=changed>0||g_dirty;
     snprintf(g_defaultsNote,sizeof g_defaultsNote,"Restored %d settings on this page%s. Saved on close; startup settings need a restart.",changed,missing?"; unavailable add-on settings were skipped":"");
     MLOG("defaults page %d: %s",g_pages.page,g_defaultsNote);

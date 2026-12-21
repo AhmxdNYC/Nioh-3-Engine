@@ -1,4 +1,4 @@
-#include "cover_present.h"
+#include "../../perf/cover_present.h"
 // menu.h - in-game mod menu of Nioh3EngineFix (F10 / Escape x3 / Start x3, configurable), drawn by the OSD (osd.cpp).
 // Two pages by default (Layout=0): page 1 keeps the picture, page 2 can change the look. Layout=1 is the older grouped pages.
 //
@@ -42,7 +42,7 @@ enum ExpId : int { kExpW6, kExpB, kExpPP, kExpFPC, kExpAABB, kExpM1, kExpX1, kEx
                    kExpPJH,                         // PSO hand-over from the PJ prewarm (2026-10-09, live switch; psojournal.h)
                    kExpTR,                          // timer resolution held once (1.7.45, IAT hooks + live switch)
                    kExpVSMA, kExpLPVR, kExpSKYR, kExpFOGT, kExpCLDR,  // same-look package (1.7.49, samelook.cpp, live switches)
-                   kExpRTP,                         // render threads at a higher scheduling priority (1.7.58, thrsched.cpp, live)
+                   kExpRTP,                         // render threads at a higher scheduling priority (1.7.58, thrsched_rtp.cpp, live)
                    kExpPCM,                         // graphics-PSO lookup memo on the replay thread (1.7.58, psomemo.cpp, live)
                    kNumExp };
 struct ExpFix {
@@ -60,7 +60,9 @@ struct Host {
     bool knownBuild = false;                      // v2.02: engine reads (pause flags) only then
     bool wine = false;
     // live switches (nullptr = the fix is not installed this session)
-    volatile uint32_t* vrrEnable = nullptr;       // caves.asm vrr_enable
+    volatile uint32_t* vrrEnable = nullptr;       // caves.asm vrr_enable (runtime active; 0 while online-suspended)
+    volatile uint32_t* vrrUserEnable = nullptr;   // user's saved VRR preference (never clobbered by VRROnline suspension)
+    volatile long* vrrOnlineState = nullptr;      // 1 while VRROnline has suspended VRR for an online session
     volatile uint32_t* hitStopOn = nullptr;       // caves.asm vrr_hsOn (GH #159 HitStopFix; null = P11 not installed)
     volatile long* w3Enable = nullptr;            // g_w3Enable
     volatile long* w3UseSleep = nullptr;          // g_w3UseSleep (Wine sleep mode)
@@ -95,6 +97,11 @@ struct Host {
     const char* (*gpStatus)(char* buf, size_t n) = nullptr;  // GP profiler: frame ms + top 5 passes (empty = off)
     volatile uint8_t* autoContinue = nullptr;     // autocont.cpp live switch (1 = skip the post-load tip page's press); nullptr = not installed
     long (*autoContinueCount)() = nullptr;        // times the tip page's confirm check was answered by the switch
+    // Outfits tab (menu/outfits.h)
+    bool (*onlineNow)() = nullptr;                // online / co-op session now (VRR online guard's detector; fault = true)
+    int (*playerNow)() = nullptr;                 // 1 local player loaded, 0 none, -1 can't tell
+    int (*findSig)(const char* sig, uint8_t** first) = nullptr;  // matches of a signature in Nioh3.exe code (2 = 2+)
+    bool (*gameTick)(void (*fn)()) = nullptr;     // run fn once per game frame on the game thread (installs on first call; gametick.h)
 };
 
 // dllmain: copies the host description and reads [Menu]. Cheap; installs nothing.

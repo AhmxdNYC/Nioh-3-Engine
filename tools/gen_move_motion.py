@@ -1,4 +1,4 @@
-"""Generate mod/Nioh3Training/src/move_motion.h: action id -> motion id from the decoded action records.
+"""Generate mod/move_motion.h: action id -> motion id from the decoded action records.
 
 user #14702 / #14710: a sequence repeat lets the game's own follow-up picks play (the next piece of the same attack: Yoritomo
 0x4E78 > 0x4E79 > 0x4E7A > 0x4E8D are motions 1102 > 1103 > 1104 > 1104) and refuses picks of another attack. The motion family
@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = [(16102, ROOT / 'notes/yoritomo-action-fields.csv')]  # (character id, decoded action records)
-OUT = ROOT / 'mod/Nioh3Training/src/move_motion.h'
+OUT = ROOT / 'mod/move_motion.h'
 
 
 def generate() -> str:

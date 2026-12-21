@@ -1,0 +1,558 @@
+import copy
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import updater as u
+
+REAL_COUNT_UPDATE = u.count_update
+
+
+class UpdaterTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.url = "https://updates.example/manifest.json"
+        self.payload = b"new binary"
+        self.manifest = {"schema": 1, "version": "1.2.3", "news": "New release",
+                         "files": [{"name": "Nioh3EngineFix.asi", "sha256": u.digest(self.payload),
+                                    "url": "https://updates.example/engine.asi"}]}
+        # Local fake manifest + payload; transport injected only in tests, no HTTP bypass in CLI.
+        self.fixture = self.root / "manifest.json"
+        self.fixture.write_text(json.dumps(self.manifest))
+        self.net = patch.object(u, "fetch", side_effect=self.fetch).start()
+        self.addCleanup(patch.stopall)
+        patch.object(u, "game_running", return_value=False).start()
+        self.count = patch.object(u, "count_update", return_value=True).start()
+
+    def fetch(self, url, limit=u.MAX_FILE):
+        return self.fixture.read_bytes() if url == self.url else self.payload
+
+    def install(self):
+        return u.update(self.root, self.url)
+
+    def test_newer_binary_blocks_downgrade_without_payload_download(self):
+        binary = self.root / "Nioh3EngineFix.asi"
+        original = b"MZ\0Nioh3EngineFix 1.10.0 (built Oct 27 2026)\0"
+        binary.write_bytes(original)
+        messages = []
+        result = u.update(self.root, self.url, messages.append)
+        self.assertTrue(result["already_newer"])
+        self.assertEqual(result["changed"], 0)
+        self.assertEqual(binary.read_bytes(), original)
+        self.assertEqual(self.net.call_count, 1)
+        self.assertIn("Already newer", messages[-1])
+
+    def test_version_uses_binary_not_stale_log_and_compares_numerically(self):
+        (self.root / "Nioh3EngineFix.log").write_text("Nioh3EngineFix 99.0.0 (built yesterday)")
+        self.assertIsNone(u.installed_version(self.root))
+        self.assertGreater(u.version_tuple("1.10.0"), u.version_tuple("1.9.99"))
+        self.assertLess(u.version_tuple("1.7.85"), u.version_tuple("2.0.0"))
+
+    def test_name_lists_replace_and_existing_ini_stays(self):
+        files = []
+        for name in u.NAME_LISTS:
+            body = ("names " + name).encode()
+            (self.root / name).write_bytes(b"old names")
+            files.append({"name": name, "sha256": u.digest(body), "url": "https://updates.example/" + name})
+            self.payloads = getattr(self, "payloads", {})
+            self.payloads[name] = body
+        ini = self.root / "Nioh3EngineFix.ini"
+        ini.write_bytes(b"player settings")
+        files.append({"name": ini.name, "sha256": u.digest(b"default ini"),
+                      "url": "https://updates.example/default.ini"})
+        self.payloads[ini.name] = b"default ini"
+        self.manifest["files"] = files
+        self.fixture.write_text(json.dumps(self.manifest))
+        original_fetch = self.fetch
+
+        def fetch(url, limit=u.MAX_FILE):
+            if url == self.url:
+                return self.fixture.read_bytes()
+            name = url.rsplit("/", 1)[-1]
+            return self.payloads[name]
+
+        self.net.side_effect = fetch
+        result = self.install()
+        self.assertEqual(result["changed"], len(u.NAME_LISTS))
+        for name in u.NAME_LISTS:
+            self.assertEqual((self.root / name).read_bytes(), self.payloads[name])
+        self.assertEqual(ini.read_bytes(), b"player settings")
+        original_fetch  # kept so the default fetch stays defined for other tests
+
+    def test_shipped_181_updater_refuses_the_new_name_lists_before_any_write(self):
+        # The updater.exe already in players' 1.8.1 folders uses SHIPPED_181_ALLOWED.
+        # action_records.tsv is on that list. The other four names are not, so validate()
+        # raises before download and the installed ASI is left untouched.
+        asi = self.root / "Nioh3EngineFix.asi"
+        asi.write_bytes(b"installed asi")
+        files = [{"name": "Nioh3EngineFix.asi", "sha256": u.digest(b"new asi"),
+                  "url": "https://updates.example/engine.asi"}]
+        for name in u.NAME_LISTS:
+            files.append({"name": name, "sha256": u.digest(b"names"), "url": "https://updates.example/" + name})
+        manifest = dict(self.manifest, files=files)
+        with patch.object(u, "ALLOWED", set(u.SHIPPED_181_ALLOWED)):
+            with self.assertRaisesRegex(ValueError, "Unapproved or duplicate filename"):
+                u.validate(manifest)
+            self.fixture.write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError, "Unapproved or duplicate filename"):
+                self.install()
+        self.assertEqual(asi.read_bytes(), b"installed asi")
+        self.assertFalse((self.root / "Nioh3BossRematch_bosses.tsv").exists())
+        records_only = dict(self.manifest, files=[
+            {"name": "Nioh3Training_action_records.tsv", "sha256": u.digest(b"records"),
+             "url": "https://updates.example/records.tsv"}])
+        with patch.object(u, "ALLOWED", set(u.SHIPPED_181_ALLOWED)):
+            self.assertEqual(u.validate(records_only)["files"][0]["name"], "Nioh3Training_action_records.tsv")
+
+    def test_action_records_ship_and_rollback(self):
+        name="Nioh3Training_action_records.tsv"
+        self.manifest["files"]=[{"name":name,"sha256":u.digest(self.payload),"url":"https://updates.example/records.tsv"}]
+        self.fixture.write_text(json.dumps(self.manifest))
+        result=self.install()
+        self.assertEqual((self.root/name).read_bytes(),self.payload)
+        u.rollback(self.root,result["backup"])
+        self.assertFalse((self.root/name).exists())
+
+    def test_install_backup_preserve_ini_and_rollback(self):
+        binary = self.root / "Nioh3EngineFix.asi"
+        ini = self.root / "Nioh3EngineFix.ini"
+        binary.write_bytes(b"old")
+        ini.write_bytes(b"player settings")
+        self.manifest["files"].append({"name": ini.name, "sha256": u.digest(self.payload),
+                                       "url": "https://updates.example/default.ini"})
+        self.fixture.write_text(json.dumps(self.manifest))
+        result = self.install()
+        self.assertEqual(result["changed"], 1)
+        self.assertEqual(binary.read_bytes(), self.payload)
+        self.assertEqual(ini.read_bytes(), b"player settings")
+        self.assertEqual(self.install()["changed"], 0)
+        u.rollback(self.root, result["backup"])
+        self.assertEqual(binary.read_bytes(), b"old")
+        self.assertEqual(ini.read_bytes(), b"player settings")
+
+    def test_manifest_cli_and_config_select_hidden_endpoint(self):
+        (self.root / "Nioh3.exe").write_bytes(b"fake executable")
+        cfg = self.root / "Nioh3Updater.ini"
+        cfg.write_text("[Update]\nManifestUrl=" + self.url)
+        with patch.object(u, "pause"):
+            self.assertEqual(u.main(["--game-dir", str(self.root), "--config", str(cfg), "--no-pause"]), 0)
+        self.assertEqual((self.root / "Nioh3EngineFix.asi").read_bytes(), self.payload)
+        self.assertEqual(u.manifest_url(self.url, self.root / "missing.ini"), self.url)
+        with patch.object(u, "update", return_value={"version":"1.2.3","changed":0,"backup":None}) as apply:
+            self.assertEqual(u.main(["--game-dir", str(self.root), "--manifest", self.url, "--no-pause"]), 0)
+            self.assertEqual(apply.call_args.args[1], self.url)
+
+    def test_update_count_only_official_changed_and_opt_out(self):
+        (self.root / "Nioh3.exe").write_bytes(b"fake executable")
+        # custom manifest: never counted
+        self.assertEqual(u.main(["--game-dir", str(self.root), "--manifest", self.url, "--no-pause"]), 0)
+        self.count.assert_not_called()
+        fake = {"version": "1.2.3", "changed": 2, "backup": "b" * 32, "from": "1.2.2"}
+        efini = self.root / "Nioh3EngineFix.ini"
+        with patch.object(u, "update", return_value=fake):
+            # 1.8.41 opt-in: no Nioh3EngineFix.ini, or Share data off, never counts
+            self.assertEqual(u.main(["--game-dir", str(self.root), "--no-pause"]), 0)
+            self.count.assert_not_called()
+            efini.write_text("[Report]" + chr(10) + "ShareData = 0" + chr(10))
+            self.assertEqual(u.main(["--game-dir", str(self.root), "--no-pause"]), 0)
+            self.count.assert_not_called()
+            # player turned on Share data in the mod menu: the official manifest update counts once
+            efini.write_text("[Report]" + chr(10) + "ShareData = 1" + chr(10))
+            self.assertEqual(u.main(["--game-dir", str(self.root), "--no-pause"]), 0)
+            self.count.assert_called_once_with("1.2.2", "1.2.3")
+            self.count.reset_mock()
+            self.assertEqual(u.main(["--game-dir", str(self.root), "--no-pause", "--no-count"]), 0)
+            cfg = self.root / "off.ini"
+            cfg.write_text("[Update]" + chr(10) + "ManifestUrl=" + u.MANIFEST_URL + chr(10) + "CountUpdate = 0" + chr(10))
+            self.assertEqual(u.main(["--game-dir", str(self.root), "--config", str(cfg), "--no-pause"]), 0)
+            self.count.assert_not_called()
+            # plain double-click: Nioh3Updater.ini in the game folder is read without --config
+            (self.root / "Nioh3Updater.ini").write_text("[Update]" + chr(10) + "CountUpdate = 0" + chr(10))
+            self.assertEqual(u.main(["--game-dir", str(self.root), "--no-pause"]), 0)
+            # a bad value never fails the update and means no count
+            (self.root / "Nioh3Updater.ini").write_text("[Update]" + chr(10) + "CountUpdate = maybe" + chr(10))
+            self.assertEqual(u.main(["--game-dir", str(self.root), "--no-pause"]), 0)
+            self.count.assert_not_called()
+            (self.root / "Nioh3Updater.ini").unlink()
+            self.assertEqual(u.main(["--game-dir", str(self.root), "--no-pause"]), 0)
+            self.count.assert_called_once()
+            self.count.reset_mock()
+        with patch.object(u, "update", return_value={"version": "1.2.3", "changed": 0, "backup": None}):
+            self.assertEqual(u.main(["--game-dir", str(self.root), "--no-pause"]), 0)
+        self.count.assert_not_called()
+
+    def test_count_update_body_and_never_raises(self):
+        sent = {}
+
+        class Resp:
+            status = 202
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        class Opener:
+            def open(self, req, timeout):
+                sent.update(url=req.full_url, method=req.get_method(), body=json.loads(req.data), timeout=timeout)
+                return Resp()
+
+        class Boom:
+            def open(self, req, timeout):
+                raise OSError("offline")
+
+        fresh = type("M", (), {"count_update": staticmethod(REAL_COUNT_UPDATE)})
+        self.assertTrue(fresh.count_update("1.8.23", "1.8.24", opener=Opener()))
+        self.assertEqual(sent["body"], {"schema": 1, "from": "1.8.23", "to": "1.8.24"})
+        self.assertEqual((sent["method"], sent["timeout"]), ("POST", 5))
+        self.assertEqual(sent["url"], "https://nioh3-mod-feedback.vercel.app/api/updates")
+        self.assertFalse(fresh.count_update("1.8.23", "1.8.24", opener=Boom()))
+        self.assertFalse(fresh.count_update("1.8.23", "1.8.24", url="http://x/api/updates", opener=Opener()))
+
+    def test_packaged_updater_prefers_adjacent_game(self):
+        (self.root / "Nioh3.exe").write_bytes(b"fake executable")
+        with patch.object(u.sys, "frozen", True, create=True), patch.object(u.sys, "executable", str(self.root / "Nioh3Updater.exe")), patch.object(u, "detect_game") as steam:
+            self.assertEqual(u.choose_game(), self.root.resolve())
+            steam.assert_not_called()
+
+    def test_invalid_config_or_manifest_fails_before_writes(self):
+        cfg = self.root / "Nioh3Updater.ini"
+        for value in ("http://example.com/x", "https://user:pass@example.com/x", "https://example.com/x#frag", ""):
+            cfg.write_text("[Update]\nManifestUrl=" + value)
+            self.assertEqual(u.main(["--config", str(cfg), "--no-pause"]), 1)
+        self.assertEqual(u.main(["--config", str(self.root / "missing.ini"), "--no-pause"]), 1)
+        self.assertEqual(u.main(["--manifest", "http://example.com/x", "--no-pause"]), 1)
+        self.net.assert_not_called()
+        self.assertFalse((self.root / "nioh3-update-backups").exists())
+
+    def test_new_files_removed_on_rollback(self):
+        result = self.install()
+        u.rollback(self.root, result["backup"])
+        self.assertFalse((self.root / "Nioh3EngineFix.asi").exists())
+
+    def test_hash_failure_changes_nothing(self):
+        self.payload = b"corrupted"
+        with self.assertRaisesRegex(ValueError, "SHA256"):
+            self.install()
+        self.assertFalse((self.root / "Nioh3EngineFix.asi").exists())
+
+    def test_running_game_refuses_before_network(self):
+        with patch.object(u, "game_running", return_value=True):
+            with self.assertRaises(RuntimeError):
+                self.install()
+        self.net.assert_not_called()
+
+    def test_process_inspection_failure_refuses(self):
+        with patch.object(u, "game_running", side_effect=OSError("process check failed")):
+            with self.assertRaises(OSError):
+                self.install()
+        self.net.assert_not_called()
+
+    def test_manifest_rejects_paths_duplicates_hash_and_http(self):
+        for key, value in [("name", "../evil.asi"), ("name", "dinput8.dll"),
+                           ("sha256", "1234"), ("url", "http://example/a")]:
+            with self.subTest(key=key, value=value):
+                m = copy.deepcopy(self.manifest)
+                m["files"][0][key] = value
+                with self.assertRaises(ValueError):
+                    u.validate(m)
+        m = copy.deepcopy(self.manifest)
+        m["files"] *= 2
+        with self.assertRaises(ValueError):
+            u.validate(m)
+
+    def test_https_redirect_downgrade_refused(self):
+        with self.assertRaises(ValueError):
+            u.SecureRedirect().redirect_request(None, None, 302, "", {}, "http://example/a")
+
+    def test_second_swap_failure_restores_first(self):
+        for name in ("Nioh3EngineFix.asi", "Nioh3Training.asi"):
+            (self.root / name).write_bytes(b"old")
+        self.manifest["files"].append({"name": "Nioh3Training.asi",
+                                       "sha256": u.digest(self.payload), "url": "https://example/training"})
+        self.fixture.write_text(json.dumps(self.manifest))
+        replace = u.os.replace
+        def fail_second(src, dst):
+            if ".nioh3-update-" in str(src) and Path(dst).name == "Nioh3Training.asi":
+                raise OSError("simulated locked file")
+            return replace(src, dst)
+        with patch.object(u.os, "replace", side_effect=fail_second):
+            with self.assertRaises(OSError):
+                self.install()
+        for name in ("Nioh3EngineFix.asi", "Nioh3Training.asi"):
+            self.assertEqual((self.root / name).read_bytes(), b"old")
+
+    def test_tampered_backup_refused(self):
+        (self.root / "Nioh3EngineFix.asi").write_bytes(b"old")
+        result = self.install()
+        (self.root / "nioh3-update-backups" / result["backup"] / "Nioh3EngineFix.asi").write_bytes(b"bad")
+        with self.assertRaisesRegex(ValueError, "integrity"):
+            u.rollback(self.root, result["backup"])
+        self.assertEqual((self.root / "Nioh3EngineFix.asi").read_bytes(), self.payload)
+
+    def test_interrupted_update_is_rolled_back_then_installed(self):
+        # #287: a "prepared" journal used to make every later run refuse ("roll back ... first") for good.
+        (self.root / "Nioh3EngineFix.asi").write_bytes(b"old")
+        result = self.install()
+        j = self.root / "nioh3-update-backups" / result["backup"] / "journal.json"
+        journal = json.loads(j.read_text())
+        journal["state"] = "prepared"
+        u.write_json(j, journal)
+        messages = []
+        again = u.update(self.root, self.url, messages.append)
+        self.assertEqual(json.loads(j.read_text())["state"], "rolled-back")
+        self.assertTrue(any("interrupted update" in m for m in messages))
+        self.assertEqual(again["changed"], 1)
+        self.assertEqual((self.root / "Nioh3EngineFix.asi").read_bytes(), self.payload)
+
+    def test_interrupted_update_that_cannot_roll_back_says_so(self):
+        (self.root / "Nioh3EngineFix.asi").write_bytes(b"old")
+        result = self.install()
+        backup = self.root / "nioh3-update-backups" / result["backup"]
+        journal = json.loads((backup / "journal.json").read_text())
+        journal["state"] = "prepared"
+        u.write_json(backup / "journal.json", journal)
+        (backup / "Nioh3EngineFix.asi").write_bytes(b"tampered")
+        with self.assertRaisesRegex(RuntimeError, "could not be rolled back"):
+            self.install()
+
+    def test_rollback_skips_locked_file_that_was_never_replaced(self):
+        # #287 repro: the install stopped at a locked Nioh3ModForge.exe, and the rollback then failed on the same
+        # still-original file, leaving the journal "prepared". A file already holding the backup bytes is skipped.
+        for name in ("Nioh3EngineFix.asi", "Nioh3Training.asi"):
+            (self.root / name).write_bytes(b"old")
+        self.manifest["files"].append({"name": "Nioh3Training.asi",
+                                       "sha256": u.digest(self.payload), "url": "https://example/training"})
+        self.fixture.write_text(json.dumps(self.manifest))
+        replace = u.os.replace
+        def locked(src, dst):
+            if Path(dst).name == "Nioh3Training.asi":
+                raise PermissionError(5, "Access is denied")
+            return replace(src, dst)
+        with patch.object(u.os, "replace", side_effect=locked):
+            with self.assertRaises(PermissionError):
+                self.install()
+        for name in ("Nioh3EngineFix.asi", "Nioh3Training.asi"):
+            self.assertEqual((self.root / name).read_bytes(), b"old")
+        states = [json.loads(j.read_text())["state"] for j in (self.root / "nioh3-update-backups").glob("*/journal.json")]
+        self.assertEqual(states, ["rolled-back"])
+        self.assertEqual(self.install()["changed"], 2)
+
+    def test_main_writes_result_file_for_mod_forge(self):
+        (self.root / "Nioh3.exe").write_bytes(b"MZ")
+        (self.root / "Nioh3EngineFix.asi").write_bytes(b"MZ\0Nioh3EngineFix 1.2.2 (built Oct 27 2026)\0")
+        with patch.object(u, "MANIFEST_URL", self.url), patch("sys.stdout"):
+            self.assertEqual(u.main(["--game-dir", str(self.root), "--no-pause", "--no-count"]), 0)
+        r = json.loads((self.root / u.RESULT_FILE).read_text())
+        self.assertTrue(r["ok"])
+        self.assertEqual((r["version"], r["changed"], r["from"]), ("1.2.3", 1, "1.2.2"))
+        self.fixture.write_text("{not json")
+        with patch.object(u, "MANIFEST_URL", self.url), patch("sys.stdout"), patch("sys.stderr"):
+            self.assertEqual(u.main(["--game-dir", str(self.root), "--no-pause", "--no-count"]), 1)
+        r = json.loads((self.root / u.RESULT_FILE).read_text())
+        self.assertFalse(r["ok"])
+        self.assertTrue(r["error"])
+
+    def test_concurrent_updater_refused(self):
+        with u.locked(self.root):
+            with self.assertRaises(FileExistsError):
+                self.install()
+
+    def test_rollback_path_escape_refused(self):
+        with self.assertRaises(ValueError):
+            u.rollback(self.root, "../elsewhere")
+
+    def test_website_shortcut_update_and_rollback(self):
+        name = "Nioh3 Mod Website.url"
+        self.payload = (Path(__file__).resolve().parents[2] / "release" / name).read_bytes()
+        self.assertIn(b"URL=https://nioh3-mod-feedback.vercel.app/", self.payload)
+        self.manifest["files"] = [{"name": name, "sha256": u.digest(self.payload),
+                                   "url": "https://updates.example/Nioh3%20Mod%20Website.url"}]
+        self.fixture.write_text(json.dumps(self.manifest))
+        old = b"[InternetShortcut]\nURL=https://example.com/old\n"
+        (self.root / name).write_bytes(old)
+        result = self.install()
+        self.assertEqual((self.root / name).read_bytes(), self.payload)
+        u.rollback(self.root, result["backup"])
+        self.assertEqual((self.root / name).read_bytes(), old)
+
+
+class GameRunningLinuxTests(unittest.TestCase):
+    def check(self, *cmdlines):
+        with tempfile.TemporaryDirectory() as d:
+            for pid, cmd in enumerate(cmdlines, 100):
+                (Path(d) / str(pid)).mkdir()
+                (Path(d) / str(pid) / "cmdline").write_bytes(b"\0".join(cmd) + b"\0")
+            (Path(d) / "self").mkdir()
+            return u.proc_game_running(Path(d))
+
+    def test_other_programs_mentioning_nioh3_are_not_the_game(self):
+        self.assertFalse(self.check([b"py", b"-m", b"uo_bridge", b"send", b"nioh3"],
+                                    [b"vim", b"nioh3"],
+                                    [b"dolphin", b"/home/u/.steam/steamapps/common/Nioh3"]))
+
+    def test_proton_game_process_is_found(self):
+        self.assertTrue(self.check([rb"Z:\home\u\steamapps\common\Nioh3\Nioh3.exe"]))
+        self.assertTrue(self.check([b"/usr/bin/wine", b"/games/Nioh3/NIOH3.EXE"]))
+
+
+class Layout2UpdateTests(unittest.TestCase):
+    """Schema 2 manifests (rewrite layout 2): folder paths, layout-1 player files moved, old root .asi retired."""
+
+    FILES = {"Nioh3Engine.asi": b"loader2", "Common/Core.dll": b"core2",
+             "Performance/EngineFix/Nioh3EngineFix.dll": b"MZ\0Nioh3EngineFix 2.0.0 (built Dec 14 2026)\0",
+             "Performance/EngineFix/Nioh3EngineFix.ini": b"ef defaults",
+             "Mods/BossRematch/Nioh3BossRematch.dll": b"br2", "Mods/BossRematch/Nioh3BossRematch.ini": b"br defaults",
+             "Mods/BossRematch/Nioh3BossRematch_bosses.tsv": b"bosses2"}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.url = "https://updates.example/stable2.json"
+        self.manifest = {"schema": 2, "version": "2.0.0", "news": "Layout 2",
+                         "files": [{"name": n, "sha256": u.digest(d), "url": "https://updates.example/" + n}
+                                   for n, d in self.FILES.items()]}
+        patch.object(u, "fetch", side_effect=self.fetch).start()
+        patch.object(u, "game_running", return_value=False).start()
+        self.addCleanup(patch.stopall)
+        self.layout1 = {"Nioh3EngineFix.asi": b"MZ\0Nioh3EngineFix 1.9.15 (built Dec 14 2026)\0",
+                        "Nioh3EngineFix.ini": b"MY EF", "Nioh3BossRematch.asi": b"br1",
+                        "Nioh3BossRematch.ini": b"MY BR", "Nioh3BossRematch_bosses.tsv": b"bosses1",
+                        "Nioh3BossRematch_favorites.txt": b"my favs", "Nioh3Training.asi": b"tr1 (no module in manifest)"}
+        for n, d in self.layout1.items():
+            (self.root / n).write_bytes(d)
+
+    def fetch(self, url, limit=u.MAX_FILE):
+        if url == self.url:
+            return json.dumps(self.manifest).encode()
+        return self.FILES[url.removeprefix("https://updates.example/")]
+
+    def tree(self):
+        return {p.relative_to(self.root).as_posix(): p.read_bytes() for p in self.root.rglob("*")
+                if p.is_file() and "nioh3-update-backups" not in p.parts and not p.name.startswith(".nioh3")}
+
+    def test_layout1_to_layout2_moves_settings_and_retires_root_asi(self):
+        result = u.update(self.root, self.url, progress=lambda *_: None)
+        t = self.tree()
+        self.assertEqual(t["Performance/EngineFix/Nioh3EngineFix.ini"], b"MY EF")
+        self.assertEqual(t["Mods/BossRematch/Nioh3BossRematch.ini"], b"MY BR")
+        self.assertEqual(t["Mods/BossRematch/Nioh3BossRematch_favorites.txt"], b"my favs")
+        self.assertEqual(t["Mods/BossRematch/Nioh3BossRematch_bosses.tsv"], b"bosses2")
+        for gone in ("Nioh3EngineFix.asi", "Nioh3EngineFix.ini", "Nioh3BossRematch.asi", "Nioh3BossRematch.ini",
+                     "Nioh3BossRematch_bosses.tsv", "Nioh3BossRematch_favorites.txt"):
+            self.assertNotIn(gone, t)
+        self.assertEqual(t["Nioh3Training.asi"], b"tr1 (no module in manifest)")
+        self.assertEqual(u.installed_version(self.root), "2.0.0")
+        self.assertEqual(result["from"], "1.9.15")
+        # Rollback puts layout 1 back byte for byte and removes what the update added.
+        u.rollback(self.root, result["backup"])
+        self.assertEqual(self.tree(), self.layout1)
+
+    def test_retired_darkrealm_module_is_backed_up_and_removed(self):
+        # 2.0.28: Mods/DarkRealm/Nioh3DarkRealm.dll is retired (install_mod.RETIRED): backed up, removed, put back by rollback
+        (self.root / "Mods/DarkRealm").mkdir(parents=True)
+        (self.root / "Mods/DarkRealm/Nioh3DarkRealm.dll").write_bytes(b"dr old")
+        before = self.tree()
+        result = u.update(self.root, self.url, progress=lambda *_: None)
+        self.assertNotIn("Mods/DarkRealm/Nioh3DarkRealm.dll", self.tree())
+        u.rollback(self.root, result["backup"])
+        self.assertEqual(self.tree(), before)
+
+    def test_relocated_tool_folders_retire_the_old_copy(self):
+        # 2.0.28: Tokoyami Watch and Player Log are hidden tools in Mods/Tools (install_mod.RELOCATED). Once the new copy is offered
+        # or present, the old Mods/<Name> copy is backed up and removed (so the same DLL never loads twice); rollback puts it back.
+        # Without a new copy the old one stays (no tool would be left).
+        for rel, data in (("Mods/TokoyamiWatch/Nioh3TokoyamiWatch.dll", b"tk old"), ("Mods/TokoyamiWatch/manifest.ini", b"tk old mf"),
+                          ("Mods/PlayerLog/Nioh3PlayerLog.dll", b"pl old"), ("Mods/PlayerLog/manifest.ini", b"pl old mf"),
+                          ("Mods/Tools/TokoyamiWatch/Nioh3TokoyamiWatch.dll", b"tk tool"), ("Mods/Tools/TokoyamiWatch/manifest.ini", b"tk mf")):
+            (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / rel).write_bytes(data)
+        self.assertEqual(set(u.layout.RELOCATED) >= {"Mods/TokoyamiWatch/Nioh3TokoyamiWatch.dll", "Mods/PlayerLog/Nioh3PlayerLog.dll"}, True)
+        before = self.tree()
+        result = u.update(self.root, self.url, progress=lambda *_: None)
+        t = self.tree()
+        self.assertNotIn("Mods/TokoyamiWatch/Nioh3TokoyamiWatch.dll", t)
+        self.assertNotIn("Mods/TokoyamiWatch/manifest.ini", t)
+        self.assertEqual(t["Mods/Tools/TokoyamiWatch/Nioh3TokoyamiWatch.dll"], b"tk tool")
+        self.assertEqual(t["Mods/PlayerLog/Nioh3PlayerLog.dll"], b"pl old")  # no Mods/Tools/PlayerLog copy here: kept
+        u.rollback(self.root, result["backup"])
+        self.assertEqual(self.tree(), before)
+        # the new Player Log tool arrives: its old module copy goes too
+        moves, retires = u.legacy_moves(self.root, {"Mods/Tools/PlayerLog/Nioh3PlayerLog.dll", "Mods/Tools/PlayerLog/manifest.ini"})
+        self.assertIn("Mods/PlayerLog/Nioh3PlayerLog.dll", retires)
+        self.assertIn("Mods/PlayerLog/manifest.ini", retires)
+
+    def test_failed_install_restores_layout1(self):
+        original = u.os.replace
+        def fail(src, dst):
+            if Path(dst).as_posix().endswith("Mods/BossRematch/Nioh3BossRematch.ini"): raise OSError("disk full")
+            return original(src, dst)
+        with patch.object(u.os, "replace", fail), self.assertRaises(OSError):
+            u.update(self.root, self.url, progress=lambda *_: None)
+        self.assertEqual(self.tree(), self.layout1)
+
+    def test_second_update_keeps_module_ini(self):
+        u.update(self.root, self.url, progress=lambda *_: None)
+        (self.root / "Mods/BossRematch/Nioh3BossRematch.ini").write_bytes(b"CHANGED IN GAME")
+        (self.root / "Mods/DpsMeter").mkdir(parents=True, exist_ok=True)
+        (self.root / "Mods/DpsMeter/manifest.ini").write_bytes(b"OLD MANIFEST")
+        self.FILES = dict(self.FILES, **{
+            "Mods/BossRematch/Nioh3BossRematch.dll": b"br3",
+            "Mods/DpsMeter/manifest.ini": b"NEW MANIFEST",
+        })
+        self.manifest["files"] = [{"name": n, "sha256": u.digest(d), "url": "https://updates.example/" + n}
+                                  for n, d in self.FILES.items()]
+        u.update(self.root, self.url, progress=lambda *_: None)
+        self.assertEqual((self.root / "Mods/BossRematch/Nioh3BossRematch.ini").read_bytes(), b"CHANGED IN GAME")
+        self.assertEqual((self.root / "Mods/BossRematch/Nioh3BossRematch.dll").read_bytes(), b"br3")
+        self.assertEqual((self.root / "Mods/DpsMeter/manifest.ini").read_bytes(), b"NEW MANIFEST")
+
+    def test_schema2_refuses_unknown_path_and_updater_self(self):
+        for bad in ("Mods/Evil/x.dll", "../Nioh3.exe", "Nioh3Updater.exe", "Nioh3EngineFix.asi"):
+            m = dict(self.manifest, files=[{"name": bad, "sha256": "0" * 64, "url": "https://updates.example/x"}])
+            with self.assertRaisesRegex(ValueError, "Unapproved"):
+                u.validate(m)
+        with self.assertRaisesRegex(ValueError, "schema"):
+            u.validate(dict(self.manifest, schema=3))
+
+    def test_running_mod_forge_exe_is_renamed_aside_not_fatal(self):
+        # #287: the updater runs while Mod Forge (Nioh3ModForge.exe in the game folder) is open. Windows refuses to
+        # overwrite a running image but allows renaming it, so the old exe moves aside and the update completes.
+        self.FILES = dict(self.FILES, **{"Nioh3ModForge.exe": b"MZ forge new"})
+        self.manifest["files"] = [{"name": n, "sha256": u.digest(d), "url": "https://updates.example/" + n}
+                                  for n, d in self.FILES.items()]
+        forge = self.root / "Nioh3ModForge.exe"
+        forge.write_bytes(b"MZ forge old")
+        replace = u.os.replace
+        def running(src, dst):  # the running image can be renamed (src) but not overwritten (dst)
+            if Path(dst).name == forge.name and forge.is_file() and forge.read_bytes() == b"MZ forge old":
+                raise PermissionError(5, "Access is denied")
+            return replace(src, dst)
+        with patch.object(u.os, "replace", side_effect=running):
+            result = u.update(self.root, self.url, progress=lambda *_: None)
+        self.assertEqual(forge.read_bytes(), b"MZ forge new")
+        self.assertEqual(u.installed_version(self.root), "2.0.0")
+        aside = list(self.root.glob(u.ASIDE_GLOB))
+        self.assertEqual([a.read_bytes() for a in aside], [b"MZ forge old"])
+        u.rollback(self.root, result["backup"])
+        self.assertEqual(forge.read_bytes(), b"MZ forge old")
+        u.update(self.root, self.url, progress=lambda *_: None)
+        self.assertEqual(list(self.root.glob(u.ASIDE_GLOB)), [])  # cleaned once nothing runs from it
+
+    def test_non_exe_permission_error_still_fails_and_restores(self):
+        original = u.os.replace
+        def denied(src, dst):
+            if Path(dst).as_posix().endswith("Common/Core.dll"): raise PermissionError(5, "Access is denied")
+            return original(src, dst)
+        with patch.object(u.os, "replace", denied), self.assertRaises(PermissionError):
+            u.update(self.root, self.url, progress=lambda *_: None)
+        self.assertEqual(self.tree(), self.layout1)
+
+    def test_schema1_still_refuses_folder_paths(self):
+        m = dict(self.manifest, schema=1)
+        with self.assertRaisesRegex(ValueError, "Unapproved"):
+            u.validate(m)
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2,12 +2,15 @@
 from pathlib import Path
 import subprocess,sys,tempfile
 root=Path(__file__).resolve().parents[1]
-s=(root/'src/rematch.cpp').read_text()
+s=(root/'../boss_rematch/rematch.cpp').read_text()
 def fn(sig):
  a=s.index(sig);b=s.index('{',a);n=1;i=b+1
  while n:n+=(s[i]=='{')-(s[i]=='}');i+=1
  return s[a:i]
 pre=r'''
+#if !defined(_MSC_VER) && !defined(__forceinline)
+#define __forceinline inline __attribute__((always_inline))  // split helpers (#162669) on a non-Windows host build
+#endif
 #include <atomic>
 #include <vector>
 #include <stdint.h>
@@ -15,11 +18,12 @@ pre=r'''
 #include <cstring>
 #include <cassert>
 using ULONGLONG=unsigned long long;
-struct Row {uint16_t missionId;const char* name;int route=0;};
+struct Row {uint16_t missionId;const char* name;int route=0;char warning[64]={};};  // warning: human #94922
 namespace rcore {constexpr int kE=4; inline bool WavesRow(const Row&){return false;}}  // ActBossRoute now sends scroll rows to StartScrollRecord; this fixture has none
 static bool StartScrollRecord(int,int,bool){assert(false);return false;}
 std::vector<Row> g_rows={{123,"test boss"}};
 std::atomic<int> g_status[1];
+std::atomic<int> g_arenaOnlyRow{-1};
 struct {bool ignoreProgress=false;} g_cfg;
 struct Snap {bool msOk=true;uint32_t ms28=0;};
 Snap snap;
@@ -49,12 +53,16 @@ static const char* CanArena(int){return available?nullptr:"route unavailable";}
 static const char* CanShrine(int r){return CanArena(r);}
 static int Train(uint32_t m){assert(m==123);++trains;return 1;}
 static void* TrainingExport(const char*){return training?(void*)&Train:nullptr;}
+static bool TrainingTabPresent(){return true;}  // c9527efa3: Train here also needs Training's tab (rule 13)
+static const char* DlcLockForRow(int){return nullptr;}  // DLC lock gate: rows here are base-game
+enum{N3TRIP_BOSS_MATCH=1,N3TRIP_TRAINING=2};  // shared/abi/trips_abi.h
+static void TripLabelSend(int,int,int,bool){}  // Trips tool label, not under test
 static bool TrainingSwapAvailable(){return true;}
 static void BeginHostedFight(int,void*,char*,size_t){assert(false);}
 static void SetPracticeNext(int p){practice=p;}
 static void Post(int,int,const char*);
 '''
-code='\n'.join(fn(x) for x in ['bool ClearedNow(', 'void UnbeatenArm(', 'bool VetoClear(', 'bool TrainHereOk(', 'const char* CanMatchArena(', 'bool ActBossRoute('])
+code='\n'.join(fn(x) for x in ['bool ClearedNow(', 'void UnbeatenArm(', 'bool VetoClear(', 'bool TrainHereOk(', 'const char* CanMatchArena(int row) {', 'static __forceinline void ActRouteConfirmText(', 'bool ActBossRoute('])
 main=r'''
 // Request stub executes the actual game-thread admission + arming functions;
 // source guards below ensure ExecDirect invokes them in this order before native request.
@@ -92,7 +100,8 @@ int main(){
 }
 '''
 ui=fn('bool UiAct(');assert 'if (item >= kItFight) return ActBossRoute(item);' in ui
-items=fn('int Items(');assert 'add(kItFight + g_uiBoss);\n            add(kItBossTrainHere + g_uiBoss);' in items
+items=fn('int ItemsBase(')  # c9527efa3 (rule 13): the Training rows only while Training's tab is present
+assert items.index('add(kItFight + g_uiBoss);')<items.index('if (TrainingTabPresent()) add(kItArenaTrain + g_uiBoss);')<items.index('add(kItBossTrainHere + g_uiBoss);')
 ex=fn('void ExecDirect(')
 assert 'ClearedNow(r.missionId, &why, fight && warp)' in ex
 assert ex.index('ClearedNow(')<ex.index('UnbeatenArm(')<ex.index('CallRequestById(')

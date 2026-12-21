@@ -6,8 +6,9 @@
 #include <cstdio>
 #include <string>
 #include <stdexcept>
-#include "../src/crashreport.h"
-#include "../src/crashupload.h"
+#include "../../crash_guards/crashreport.h"
+#include "../../crash_guards/crashupload.h"
+#include "../../shared/single_instance_calc.h"
 
 static int fails = 0;
 
@@ -79,6 +80,23 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(!crashreport::PopupUsesGameAv(100000, 100000 - crashreport::kPopupAvMaxAgeMs - 1, 3));
     CHECK(crashreport::PopupUsesGameAv(500, 0xFFFFFF00ul, 1));  // GetTickCount wrapped between the AV and the popup
     printf("popup game AV age (#234): checked\n");
+    // report #303: the loader's single-instance page as it looks with three copies (game folder active, two inert)
+    HANDLE dupMap = nullptr;
+    {
+        wchar_t nm[64];
+        n3single::TableName(GetCurrentProcessId(), nm, 64);
+        dupMap = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, (DWORD)sizeof(n3single::Table), nm);
+        auto* tb = dupMap ? (n3single::Table*)MapViewOfFile(dupMap, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(n3single::Table)) : nullptr;
+        CHECK(tb != nullptr);
+        if (tb) {
+            auto inc = [](volatile long* p) { return InterlockedIncrement(p); };
+            auto cas = [](volatile long* p, long v, long c) { return InterlockedCompareExchange(p, v, c); };
+            CHECK(n3single::Register(*tb, L"F:\\Games\\Nioh_3\\Nioh3Engine.asi", true, true, inc, cas).active);
+            CHECK(!n3single::Register(*tb, L"F:\\Games\\Nioh_3\\scripts\\Nioh3Engine.asi", false, true, inc, cas).active);
+            CHECK(!n3single::Register(*tb, L"F:\\Games\\Nioh_3\\update\\Nioh3Engine.asi", false, true, inc, cas).active);
+            UnmapViewOfFile(tb);
+        }
+    }
     crashreport::SetState("menu", "test");
     char path[600] = {};
     CHECK(crashreport::Snapshot(path, sizeof path));
@@ -102,11 +120,13 @@ int wmain(int argc, wchar_t** argv) {
     std::string t;
     if (f) { char b[4096]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) t.append(b, n); fclose(f); }
     for (const char* need : {"-- system --", "CPU:", "RAM:", "GPU", "OS family:", "-- Training session / summoned bosses --",
-                             "Nioh3Training.asi: not loaded", "-- mod settings (Nioh3EngineFix.ini)", "[SaveFiles]", "Native=1",
+                             "Nioh3Training: not loaded", ", game build ", "-- mod settings (Nioh3EngineFix.ini)", "[SaveFiles]", "Native=1",
                              "-- Training settings (Nioh3Training.ini)", "-- Boss Rematch settings", "-- last mod state --",
                              "-- newest access violation in game code (first-chance, 1 seen", "access:    read of 0x38",
                              "stack (unwound at the fault):", "#01 0x"})
         if (t.find(need) == std::string::npos) { ++fails; fprintf(stderr, "missing: %s\n", need); }
+    CHECK(t.find("loader:    3 copies of Nioh3Engine.asi registered (0 mapped), active F:\\Games\\Nioh_3\\Nioh3Engine.asi; "
+                 "inert duplicate F:\\Games\\Nioh_3\\scripts\\Nioh3Engine.asi; inert duplicate F:\\Games\\Nioh_3\\update\\Nioh3Engine.asi\r\n") != std::string::npos);  // #303
     char user[260] = {};
     if (GetEnvironmentVariableA("USERNAME", user, sizeof user) && strlen(user) >= 3) {
         const size_t s = t.find("-- mod settings"), e = t.find("-- loaded modules --");
@@ -170,6 +190,44 @@ int wmain(int argc, wchar_t** argv) {
         if (HWND w = FindWindowW(L"#32770", L"Nioh 3 v.2.02")) PostMessageW(w, WM_CLOSE, 0, 0);
         WaitForSingleObject(box2, 3000);
         printf("popup after an exception record stays one record (#192567): %s\n", afterSecond == afterFirst ? "yes" : "NO");
+    }
+
+    // M3 behaviour change 4 (#161490): a crash whose RSP is unreadable and whose RIP has no unwind data (leaf frame) must
+    // still give a report. Before, the report unwinder read [rsp] unguarded: the writer thread faulted, the report was
+    // lost and the process ended. The unhandled-exception filter crashreport::Start installed gets a made-up fault.
+    LPTOP_LEVEL_EXCEPTION_FILTER filter = SetUnhandledExceptionFilter(nullptr);
+    SetUnhandledExceptionFilter(filter);
+    CHECK(filter != nullptr);
+    if (filter) {
+        EXCEPTION_RECORD er = {};
+        er.ExceptionCode = EXCEPTION_ACCESS_VIOLATION;
+        er.ExceptionAddress = (void*)0x20000;
+        er.NumberParameters = 2;
+        er.ExceptionInformation[1] = 0x20000;
+        CONTEXT ctx = {};
+        ctx.ContextFlags = CONTEXT_FULL;
+        ctx.Rip = 0x20000;  // no module there: no unwind data -> leaf frame, return address at [rsp]
+        ctx.Rsp = 0x18;     // unreadable
+        EXCEPTION_POINTERS ep = {&er, &ctx};
+        filter(&ep);
+        std::wstring crash = argv[1];
+        crash = crash.substr(0, crash.find_last_of(L"\\/") + 1) + L"Nioh3EngineFix-crash-latest.txt";
+        std::string c;
+        FILE* cf = nullptr;
+        if (_wfopen_s(&cf, crash.c_str(), L"rb") == 0 && cf) {
+            char b[4096];
+            size_t n;
+            while ((n = fread(b, 1, sizeof b, cf)) > 0) c.append(b, n);
+            fclose(cf);
+        }
+        CHECK(c.find("-- stack (module+offset") != std::string::npos);
+        CHECK(c.find("#00 0x0000000000020000") != std::string::npos);
+        // only the unwound stack section: main's "newest access violation" section (#170698) has its own #01.. frames
+        const size_t stk = c.find("-- stack (module+offset");
+        const size_t stkEnd = stk == std::string::npos ? std::string::npos : c.find("\n--", stk + 1);
+        CHECK(c.substr(stk == std::string::npos ? 0 : stk, stkEnd == std::string::npos ? std::string::npos : stkEnd - stk).find("#01 ") == std::string::npos);
+        CHECK(c.find("-- last mod state --") != std::string::npos);  // the report goes on after the stack
+        printf("crash report: %zu bytes\n", c.size());
     }
     printf("%s (%zu bytes)\n", fails ? "FAILED" : "ALL PASSED", t.size());
     return fails ? 1 : 0;

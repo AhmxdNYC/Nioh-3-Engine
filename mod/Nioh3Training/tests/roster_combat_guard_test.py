@@ -1,9 +1,10 @@
 """Execute the production clear-wait query and BR veto with mocked actor state."""
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 from pathlib import Path
 import subprocess, sys, tempfile
 root = Path(__file__).resolve().parents[3]
-tr = (root / 'mod/Nioh3Training/src/training.c').read_text()
-br = (root / 'mod/Nioh3BossRematch/src/rematch.cpp').read_text()
+tr = training_source()
+br = (root / 'mod/boss_rematch/rematch.cpp').read_text()
 def fn(s, sig):
     a = s.index(sig); b = s.index('{', a); n = 1; i = b + 1
     while n:
@@ -54,9 +55,9 @@ int main(){
 }
 '''
 # Optional real-dump ABI check: execute BR's parser over this binding's bytes.
-dump = Path('C:/nioh3-engine/re/Nioh3.dump.exe')
+dump = Path('re/Nioh3.dump.exe')
 if dump.exists():
-    hooks = (root / 'mod/Nioh3BossRematch/src/hooks.cpp').read_text()
+    hooks = (root / 'mod/boss_rematch/hooks.cpp').read_text()
     data = dump.read_bytes()[0x23a3260:0x23a3760]
     abi = '#include <cstdint>\n#include <cstring>\n#include <cassert>\n#include <cstdio>\n'
     abi += 'struct {uint64_t base,end;} g_img;\n'

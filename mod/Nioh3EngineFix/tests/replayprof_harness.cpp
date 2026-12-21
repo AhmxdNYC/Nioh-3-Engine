@@ -22,8 +22,8 @@
 #include <thread>
 #include <vector>
 
-#include "../src/replayprof_detail.h"
-#include "../src/replayprof_names.h"
+#include "../../perf/replayprof_detail.h"
+#include "../../perf/replayprof_names.h"
 
 using namespace replayprof;
 using namespace replayprof::detail;

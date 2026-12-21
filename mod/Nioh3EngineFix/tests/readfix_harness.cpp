@@ -10,17 +10,20 @@
 //   - close + reopen of another file with the same handle value never serves the old file's blocks
 //   - a bad destination buffer returns the real error (ERROR_NOACCESS), not a crash
 //   - the 7-argument save thunk forwards all arguments; TSY weight maths = SizeWorkerPools' float formula; SH refused off Wine
-#include "../src/readprobe.cpp"
-#include "../src/readfix.cpp"
+#include "../../loading/readprobe.cpp"
+#include "../../loading/readhook.cpp"
+#include "../../loading/readfix.cpp"
+#include "../../loading/bootio.cpp"
 
 #include <cstdarg>
 #include <cstdio>
 #include <initializer_list>
+#include <string>
 #include <vector>
 
 namespace prefetch {  // 1.7.26 PF observes reads through readprobe.cpp; tested by run_prefetch_harness.py
-bool Wants(const wchar_t*) { return false; }
-bool Start(const StartInfo&) { return false; }
+bool Wants(const ioctx::Ctx&) { return false; }
+bool Start(const ioctx::Ctx&) { return false; }
 void Note(int, void*, const void*, unsigned long) {}
 }  // namespace prefetch
 
@@ -41,6 +44,25 @@ static void Log(const char* fmt, ...) {
     vprintf(fmt, a);
     printf("\n");
     va_end(a);
+}
+
+// #anybuild gate checks: every log line since the last clear
+static std::string g_gateLog;
+static void GateLog(const char* fmt, ...) {
+    char b[600];
+    va_list a;
+    va_start(a, fmt);
+    vsnprintf(b, sizeof b, fmt, a);
+    va_end(a);
+    printf("    log: %s\n", b);
+    g_gateLog += b;
+    g_gateLog += '\n';
+}
+static bool Saw(const char* t) { return g_gateLog.find(t) != std::string::npos; }
+static int StubMissing(const char* f, uint32_t* first) {  // one read site missing (it is named by readhook / readfix / readprobe)
+    if (strcmp(f, "readhook.cpp") && strcmp(f, "readfix.cpp") && strcmp(f, "readprobe.cpp") && strcmp(f, "loadstats.cpp")) return 0;
+    *first = 0x31305A;
+    return 1;
 }
 
 static uint8_t Pat(uint32_t file, uint64_t o) {
@@ -253,18 +275,18 @@ int main() {
     *(void**)(img + readfix::kIatReadFile) = (void*)&ReadFile;
     *(void**)(img + readfix::kIatCreateFileW) = (void*)&CreateFileW;
     *(void**)(img + readfix::kIatCloseHandle) = (void*)&CloseHandle;
-    readprobe::g_thunks = readprobe::AllocNear((uintptr_t)img, (uintptr_t)img + kSize);
-    Check(readprobe::g_thunks != nullptr, "thunk page within 2 GB of the fake image");
+    hookpatch::Alloc(readprobe::g_page, (uintptr_t)img, (uintptr_t)img + kSize);
+    Check(readprobe::g_page.base != nullptr, "thunk page within 2 GB of the fake image");
 
     // ---- 1. the 7-argument save thunk ----
     {
-        CreateFn t = (CreateFn)(void*)readprobe::NewSaveThunk7((const void*)&Fake7);
+        CreateFn t = (CreateFn)(void*)hookpatch::KeepVolatilesThunk(readprobe::g_page, (const void*)&Fake7, 3);
         SECURITY_ATTRIBUTES sa{};
         HANDLE r = t(L"x", 0x11111111, 0x22, &sa, 0x33, 0x44444444, (HANDLE)(uintptr_t)0x55);
         Check(r == (HANDLE)(uintptr_t)0x777 && s_t7[0] == (uintptr_t)L"x" && s_t7[1] == 0x11111111 && s_t7[2] == 0x22 &&
                   s_t7[3] == (uintptr_t)&sa && s_t7[4] == 0x33 && s_t7[5] == 0x44444444 && s_t7[6] == 0x55,
               "7-arg save thunk forwards all 7 arguments and the result");
-        g_hookedOpen = (CreateFn)(void*)readprobe::NewSaveThunk7((const void*)&readfix::HkCreateFileW);
+        g_hookedOpen = (CreateFn)(void*)hookpatch::KeepVolatilesThunk(readprobe::g_page, (const void*)&readfix::HkCreateFileW, 3);
     }
 
     // ---- test tree: <tmp>\n3rf_<pid>\package\{a.bin 96 MB, b.bin 8 MB} + out.bin outside package ----
@@ -350,15 +372,19 @@ int main() {
     {
         VirtualAlloc(img + 0x4B72000, 0x1000, MEM_COMMIT, PAGE_READWRITE);
         VirtualAlloc(img + 0x314000, 0x1000, MEM_COMMIT, PAGE_READWRITE);
+        ioctx::Ctx bx;  // M3 I-F17: bootio takes the IO context (log, base, Wine)
+        bx.log = &Log;
+        bx.base = (uintptr_t)img;
+        bx.wine = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
         struct Case { int n, logical, cap, wantW; } cs[] = {{6, 16, 0, 7}, {6, 16, 10, 8}, {8, 16, 0, 9}, {4, 8, 0, 7}, {5, 12, 0, 6}};
         bool ok = true;
         for (const Case& c : cs) {
-            *(uint32_t*)(img + readfix::kPoolCount) = 3;
-            *(int32_t*)(img + readfix::kPoolWeight) = 4;
-            readfix::BootCfg bc;
+            *(uint32_t*)(img + bootio::kPoolCount) = 3;
+            *(int32_t*)(img + bootio::kPoolWeight) = 4;
+            bootio::BootCfg bc;
             bc.tsy = c.n;
-            readfix::BootTry((uintptr_t)img, bc, c.cap, (unsigned long)c.logical, &Log);
-            const int w = *(int32_t*)(img + readfix::kPoolWeight);
+            bootio::BootTry(bx, bc, c.cap, (unsigned long)c.logical);
+            const int w = *(int32_t*)(img + bootio::kPoolWeight);
             // SizeWorkerPools: base = clamp(logical, 6, cap or 32); pool 9: min(base, 12); count = cvttss2si(b / 13.0f * w)
             int base = c.logical > (c.cap ? c.cap : 32) ? (c.cap ? c.cap : 32) : c.logical < 6 ? 6 : c.logical;
             const int bi = base < 12 ? base : 12;
@@ -368,13 +394,81 @@ int main() {
             printf("    TSY n=%d logical=%d cap=%d -> weight %d -> %d threads\n", c.n, c.logical, c.cap, w, cnt);
         }
         Check(ok, "TSY: smallest weight giving the wanted thread count (SizeWorkerPools float formula)");
-        memcpy(img + readfix::kShSite, readfix::kShOrig, 5);
-        readfix::BootCfg bc;
+        memcpy(img + bootio::kShSite, bootio::kShOrig, 5);
+        bootio::BootCfg bc;
         bc.sh = true;
-        readfix::BootTry((uintptr_t)img, bc, 0, 16, &Log);
+        bootio::BootTry(bx, bc, 0, 16);
         const bool wine = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
-        Check(wine ? img[readfix::kShSite + 2] == 0 : memcmp(img + readfix::kShSite, readfix::kShOrig, 5) == 0,
+        Check(wine ? img[bootio::kShSite + 2] == 0 : memcmp(img + bootio::kShSite, bootio::kShOrig, 5) == 0,
               wine ? "SH: written under Wine" : "SH: refused on Windows, bytes untouched");
+    }
+
+    // ---- 6. #anybuild gates: readfix / readhook / readprobe start on the known build and on any DLC2 build whose addresses are
+    //         all found; refused on a pre-DLC2 exe (RC excepted, #330) and when one address is missing ----
+    {
+        wchar_t tmp[MAX_PATH], skip[MAX_PATH], ini[MAX_PATH];
+        GetTempPathW(MAX_PATH, tmp);
+        GetTempFileNameW(tmp, L"n3k", 0, skip);
+        PSkip_SetPathForTest(skip);
+        GetTempFileNameW(tmp, L"n3i", 0, ini);
+        WritePrivateProfileStringW(L"Patches", L"EP", L"1", ini);
+        VirtualAlloc(img + 0x311000, 0x1000, MEM_COMMIT, PAGE_READWRITE);  // EP's byte checks read zeros: "arguments differ"
+        ioctx::Ctx g;
+        g.log = &GateLog;
+        g.iniPath = ini;
+        g.base = (uintptr_t)img;
+        g.qpf = 10000000;
+        g.ini.rc = 2;
+        g.ini.loadStats = 1;
+        g.ini.readProbe = 0;
+        struct Build { const char* name; bool known, dlc2, other, missing; bool rcOk, hookOk, rpOk, lsOk; } builds[] = {
+            {"3.00.02 (known)", true, false, false, false, true, true, true, true},
+            {"3.00.01 (DLC2, all found)", false, true, true, false, true, true, true, true},
+            {"DLC2, one site missing", false, true, true, true, false, false, false, false},
+            {"pre-DLC2 (v2.02), RC alone (#330)", false, false, true, false, true, true, false, false},
+        };
+        for (const Build& b : builds) {
+            gamerva::g_isDlc2 = b.dlc2;
+            gamerva::g_sitesMissing = b.missing ? &StubMissing : nullptr;
+            g.knownBuild = b.known;
+            g.otherBuildRc = b.other;
+            char what[160];
+            // readfix::Start: g_started set, so a pass returns right after the gate (no second Init)
+            g_gateLog.clear();
+            readfix::g_started = true;
+            readfix::Start(g);
+            snprintf(what, sizeof what, "%s: ReadFix %s", b.name, b.rcOk ? "passes its gate" : "refused with the reason");
+            Check(b.rcOk ? !Saw("ReadFix: not started") : Saw("ReadFix: not started on this game build - 1 game address(es) not found"), what);
+            // readhook's gate (RC wanted; PF / probe not): a pass allocates the thunk page near the image (this exe's own)
+            g_gateLog.clear();
+            ioctx::Ctx h = g;
+            h.base = (uintptr_t)GetModuleHandleW(nullptr);
+            const bool hk = readhook::StartGate(h, &GateLog, false, true, false);
+            snprintf(what, sizeof what, "%s: read-site dispatcher %s", b.name, b.hookOk ? "starts" : "refused");
+            Check(hk == b.hookOk && (b.hookOk || Saw("ReadFix: read sites not hooked on this game build")) &&
+                      (b.known || !b.hookOk || Saw("other game build - the read sites found by pattern")),
+                  what);
+            // PF / ReadProbe wanted on the pre-DLC2 exe without RC: the layout waiver is RC's only
+            if (!b.known && !b.dlc2) {
+                g_gateLog.clear();
+                Check(!readhook::StartGate(h, &GateLog, false, false, true) && Saw("older than 3.00.01"),
+                      "pre-DLC2: the read sites stay stock for PF alone");
+            }
+            // readprobe::Start (EP forced on, ReadProbe 0): a pass reaches EP's byte checks, which refuse the zero bytes
+            g_gateLog.clear();
+            readprobe::Start(g, false);
+            snprintf(what, sizeof what, "%s: ReadProbe/EP %s", b.name, b.rpOk ? "passes its gate, EP byte check runs" : "refused");
+            Check(b.rpOk ? Saw("EP: off (CreateEventA arguments differ)") && !Saw("not started")
+                         : Saw("ReadProbe/EP: not started on this game build") && !Saw("EP: off ("),
+                  what);
+            // LoadStats wanted + RC: readhook leaves LoadStats' 7 sites to Start only when LoadStats passes its own gate
+            snprintf(what, sizeof what, "%s: WantsReads %d", b.name, (int)b.lsOk);
+            Check(readhook::WantsReads(g) == b.lsOk, what);
+        }
+        gamerva::g_isDlc2 = false;
+        gamerva::g_sitesMissing = nullptr;
+        DeleteFileW(ini);
+        DeleteFileW(skip);
     }
 
     DeleteFileW(g_pathA);

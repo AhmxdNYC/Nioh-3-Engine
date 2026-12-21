@@ -32,8 +32,9 @@ All addresses are image-relative RVAs for v2.02 (PE timestamp `0x6AA7C106`). Nam
 ### 1.2 How a patch gets in
 
 - **Build gate.** `mod/shared/known_build.h` classifies the exe (Steam DRM-wrapped v2.02, v2.02 stripped, or unknown). On an
-  unknown build the mod refuses to run unless `[General] AllowUnknownBuild = 1`, which falls back to pattern matching
-  (`mod/Nioh3EngineFix/src/gamerva.cpp`, table `rvas.json` -> `rvas_gen.h`; entries with no unique pattern stay "known build only").
+  other DLC2-layout build (3.00.01 and later) every feature finds its game addresses by byte pattern
+  (`mod/Nioh3EngineFix/src/gamerva.cpp`, table `rvas.json` -> `rvas_gen.h`; `gamerva::SitesOk` per feature) and is skipped with a
+  log line when a site is not found or its original bytes differ. There is no ini switch for this.
 - **DRM wait.** The game code is encrypted until the Steam wrapper decrypts it; the mod polls up to `[General] DecryptWaitSeconds`
   (60) before scanning or writing.
 - **Site table.** `mod/Nioh3EngineFix/patches.json` is the single source of truth for byte-level sites. `tools/gen_header.py`
@@ -163,7 +164,7 @@ Most of these keys matter only under Wine/Proton, where per-file-read overhead i
 | `LC = 0`, `LW = 1` | In-flight limit of the two resource-load managers (10 -> 16, or 11..64); `LW` replaces their three `Sleep(1)` polls with an event wait capped at 1 ms (`LW = 2`: a finished step signals once per armed wait, not on every completion; #185491). | groups `LC`, `LW` |
 | `RWb = 1` | The resource-state spin wakes a ResourceLoad worker once per 256 spins instead of every spin. | `0x1A3146A` |
 | `LoadOnlyCpuFixes = 0` | GF, W6 and RWb are active only while a level loads (a 10 ms thread watches the load-window byte `G+58Ah`); stock code while playing. | `src/loadonly.cpp` |
-| `Inflate = 0` (`2` = verify) | libdeflate in place of the game's zlib 1.1.4 for its 16 KiB chunks, same bytes out, falls back to the game on error. | `src/zinflate.cpp`, `third_party/` |
+| `Inflate = 0` (`2` = verify) | libdeflate in place of the game's zlib 1.1.4 for its 16 KiB chunks, same bytes out, falls back to the game on error. | `../loading/zinflate.cpp`, `../common/third_party/libdeflate` |
 | `FileLinger = 0` (`FileLingerMax = 32`, `FileLingerFree = 24`) | Keep released archive handles open instead of close/reopen per streaming touch. Off by default (more hitches on one device, neutral on another). | `src/fhlinger.cpp` |
 | `[General] AutoContinueLoad = 0` | Closes the post-load tip page as soon as the game would accept a press (one call site, `0x1CECAED`, made to read "pressed"). Live menu row "Skip loading tip screen". | `src/autocont.cpp` |
 | `[Memory] LM = 0` | Load-memory sweeper: once a second `VirtualAlloc(MEM_RESET)` on dead pages of free heap chunks, with a start-up self-test that disables it on failure. | `src/loadmem.cpp` |

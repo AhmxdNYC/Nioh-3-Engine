@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-#include "../src/jt.h"
+#include "../../perf/jt.h"
 
 extern "C" {
 uint64_t JtCallJob(void* job, void* fn);

@@ -1,4 +1,4 @@
-#include "../src/hudhide.h"
+#include "../../overlay/hudhide.h"
 #include <windows.h>
 #include <cassert>
 #include <fstream>

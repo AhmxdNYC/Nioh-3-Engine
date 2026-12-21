@@ -1,4 +1,4 @@
-#include "../src/dxgidiag_core.h"
+#include "../../crash_guards/dxgidiag_core.h"
 #include <cassert>
 #include <cstdio>
 #include <mutex>

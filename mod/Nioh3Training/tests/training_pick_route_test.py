@@ -6,11 +6,12 @@ cross-world switch, Practice kept) for every mission row, fall back to the in-pl
 and leave Boss Matches picks on native-first. No row ids are involved.
 Runs the production Nioh3Training_FightNow / NativeFirst source against mocks.
 """
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 from pathlib import Path
 import os, subprocess, sys, tempfile
 
 root = Path(__file__).resolve().parents[1]
-s = Path(os.environ.get("N3T_TRAINING_SRC", root / "src/training.c")).read_text()
+s = training_source(os.environ.get("N3T_TRAINING_SRC"))
 
 def cut(start, end):
     a = s.index(start); return s[a:s.index(end, a)]
@@ -19,14 +20,21 @@ native = cut('static int NativeMissionRow(', 'static __attribute__((noinline)) i
 fightnow = cut('N3T_API int Nioh3Training_FightNow(uint32_t mission) {', 'N3T_API void Nioh3Training_SetArenaOnlyNext(')
 
 # The menu contract the route keys on: the Training page arena row sets Practice, the Boss Matches row clears it.
-br = (root.parent / 'Nioh3BossRematch/src/rematch.cpp').read_text()
+br_path = root.parent / 'boss_rematch/rematch.cpp'
+br = br_path.read_text()
 act = br[br.index('bool ActBossRoute(int item) {'):br.index('int ArenaTrainRoute(int row) {')]
 assert 'const bool tele = item >= kItTeleport;' in act
 assert 'if (arena) SetPracticeNext(tele ? 1 : 0);' in act
 assert act.index('SetPracticeNext(tele ? 1 : 0)') < act.index('Post(arena ? kReqFight : kReqShrine')
-page = br[br.index('if (g_uiPages.page == uTraining) {'):]
-page = page[:page.index('if (g_uiPages.page == uSummon)')]
-assert 'rows.push_back(kItTeleport + (int)i);' in page  # Training > Choose an arena lists kItTeleport rows
+# 2682b1444: 'Training - Choose an arena' is Training's own page now (training/menu/tr_pages.h): it lists kItTeleport rows and
+# ActArena sets SetPracticeNext(1) before the Trips tool's fight_now (cleared again when the trip is refused).
+tp = (root.parent / 'training/menu/tr_pages.h').read_text(encoding='utf-8')
+page = tp[tp.index('if (p == uTraining) {'):]
+page = page[:page.index('return add.n;')]
+assert 'kItTeleport, trp::TrainingArenaRow' in page  # Training > Choose an arena lists kItTeleport rows
+arena = tp[tp.index('bool ActArena(int item) {'):]
+arena = arena[:arena.index('\n}\n')]
+assert arena.index('SetPracticeNext(1);') < arena.index('t->fight_now(&req)') < arena.index('SetPracticeNext(0);')
 
 preamble = r'''
 #include <stdint.h>
@@ -46,7 +54,11 @@ static int entries, summons, summonOk = 1, practiceAtSummon, arenas, arenaOk = 1
 static int NativeFirst(const ArenaRow* r);
 static void FightNowMenuLine(void) {}  /* production FightNow logs the menu page; this mock has no menu */
 static int fightResolved = 1, dlcBlock = 0;
-static int FightResolved(void) { return fightResolved; }  /* #194914: game addresses found (0 = unknown build, every export refuses) */
+static int FightResolved(void) { return fightResolved; }
+/* trips_access.h (the Trips tool view): no Boss Rush travel pending; the trip owner mark is the tool's, not routed here */
+enum { N3TRIP_BOSS_MATCH = 1, N3TRIP_TRAINING = 2 };  /* shared/abi/trips_abi.h */
+static uint32_t TpTravel(void) { return 0; }
+static void TripOwnSet(int mode, uint32_t boss, uint32_t arena, const char* why) { (void)mode; (void)boss; (void)arena; (void)why; }  /* #194914: game addresses found (0 = unknown build, every export refuses) */
 static int TrDlcBlockMission(uint32_t m) { (void)m; return dlcBlock; }
 // the production FightNowEntry: native-first -> 0 (Boss Rematch issues the real mission load); otherwise the arena swap / world switch
 static int FightNowEntry(uint32_t m) { if (NativeFirst(FindRow(m))) { ++entries; return 0; } ++arenas; practiceAtArena = g_practice_next; return arenaOk; }

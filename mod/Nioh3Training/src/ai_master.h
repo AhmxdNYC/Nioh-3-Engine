@@ -48,7 +48,7 @@ N3T_API int Nioh3Training_AiMasterSet(int value, int persist) {
     if (value == -1) value = !g_am_state;
     AiMasterApply(value != 0);
     if (persist) {
-        char ini[MAX_PATH]; snprintf(ini, sizeof ini, "%s\\Nioh3Training.ini", g_dir);
+        char ini[MAX_PATH]; TrIniPath(ini);
         if (!WritePrivateProfileStringA("AiMaster", "Enable", g_am_state ? "1" : "0", ini)) Log("AIMASTER: saving Enable FAILED (error %lu)", GetLastError());
     }
     return g_am_state;

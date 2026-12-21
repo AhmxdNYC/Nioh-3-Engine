@@ -23,7 +23,7 @@
 #include <string>
 #include <vector>
 
-#include "../src/thrsched.h"
+#include "../../perf/thrsched.h"
 #include "fpw_fixture.h"
 
 static std::vector<std::string> g_lines;

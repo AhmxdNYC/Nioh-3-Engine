@@ -80,7 +80,7 @@ static const uint8_t kGetCtxBytes[] = {0x8B, 0x81, 0xCC, 0x01, 0x00, 0x00, 0x0F,
                                        0x63, 0x94, 0x81, 0x7C, 0x01, 0x00, 0x00, 0x85, 0xD2, 0x78, 0xEF, 0x48, 0x8B, 0x44, 0xD1, 0x10, 0xC3};
 
 int main(int argc, char** argv) {
-    const char* dumpPath = argc > 1 ? argv[1] : "C:\\nioh3-engine\\re\\Nioh3.dump.exe";
+    const char* dumpPath = argc > 1 ? argv[1] : "re\\Nioh3.dump.exe";
     if (!LoadDump(dumpPath) || g_img.size() < kGetCtx + 0x40) {
         printf("cannot read dump %s\n", dumpPath);
         return 2;

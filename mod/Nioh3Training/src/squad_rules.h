@@ -248,7 +248,7 @@ static int SqPos(uint64_t a, float* x, float* z) { return RxRdF(a + 0x110, x) &&
 // Script natives Character::IsAwareAll / IsGroupNoticePlayer are loops over this check. 0 = not aware or unreadable.
 static __attribute__((noinline)) int SqAware(uint64_t c) {
     uint64_t ai = 0; if (!Grva(0x27E788) || !Rd64(c + 0x3B0, &ai) || !ai) return 0;
-    int r = 0; __try { r = ((uint8_t (*)(uint64_t, uint32_t))(B + Grva(0x27E788)))(ai, 0) != 0; } __except (EXCEPTION_EXECUTE_HANDLER) { r = 0; }
+    int r = 0; __try { r = ((uint8_t (*)(uint64_t, uint32_t))GrFn(0x27E788))(ai, 0) != 0; } __except (EXCEPTION_EXECUTE_HANDLER) { r = 0; }
     return r;
 }
 static SqEnemy* SqSlotOf(uint64_t chr, uint64_t now) {
@@ -646,7 +646,7 @@ N3T_API int Nioh3Training_SquadSet(int what, int value, int persist) {
     *var = SqClampI(value, lo, hi);
     if (what == 0) { InterlockedExchange(&g_ga_hold_on, *var); if (*var && g_ga_enable) GaInstallTick(); }
     if (persist) {
-        char ini[MAX_PATH]; snprintf(ini, sizeof ini, "%s\\Nioh3Training.ini", g_dir); snprintf(v, sizeof v, "%d", *var);
+        char ini[MAX_PATH]; TrIniPath(ini); snprintf(v, sizeof v, "%d", *var);
         if (!WritePrivateProfileStringA("SquadRules", key, v, ini)) Log("SQUAD menu: saving %s FAILED (error %lu)", key, GetLastError());
     }
     Log("SQUAD menu: %s = %d%s", key, *var, persist ? " (saved)" : "");

@@ -1,8 +1,8 @@
-"""run_vpad_harness.py - VirtualPad / KeepRunningUnfocused offline tests (src/vpad_core.h, src/vpad.cpp). Not a game test.
+"""run_vpad_harness.py - VirtualPad / KeepRunningUnfocused offline tests (../input/vpad_core.h, ../input/vpad.cpp). Not a game test.
 
     py -I tests/run_vpad_harness.py [path/to/Nioh3.dump.exe]
 
-1. Builds tests/vpad_harness.cpp + src/vpad.cpp (MSVC: cl on PATH or the main checkout's tools\\msvc\\setup_x64.bat) and runs it:
+1. Builds tests/vpad_harness.cpp + ../input/vpad.cpp (MSVC: cl on PATH or the main checkout's tools\\msvc\\setup_x64.bat) and runs it:
    parser, composer rounds rule, the real XInputGetState hook on fake IAT slots (exclusive / disarm / merge), a fake 60 Hz game
    thread + the real named-pipe server + pipe clients (press / hold / stick / key / menu / state / errors / 2 clients), real keys
    hidden while unfocused, the KeepRunningUnfocused thunk run natively.
@@ -14,6 +14,7 @@
    VP group never applied by the patch loop, build files, ini keys.
 Must end ALL PASSED.
 """
+import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 import pathlib
 import re
 import struct
@@ -22,7 +23,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
-MAIN = pathlib.Path(r"C:\nioh3-engine")
+MAIN = pathlib.Path(r".")
 if not MAIN.exists():  # other machines (pc2, ally): this checkout carries re/scripts_re too
     MAIN = REPO
 DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else MAIN / "re" / "Nioh3.dump.exe"
@@ -43,9 +44,9 @@ if not setup.exists():  # git worktree: tools\msvc is not tracked, use the main 
     setup = MAIN / "tools" / "msvc" / "setup_x64.bat"
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
-    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\vpad_harness.cpp" "{s}\\vpad.cpp" '
+    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\vpad_harness.cpp" "{s}\\..\\..\\input\\vpad.cpp" '
     '/Fo"{o}\\\\" /Fe"{o}\\vpad_harness.exe" /link kernel32.lib user32.lib winmm.lib'
-).format(o=OUT, t=ROOT / "tests", s=ROOT / "src")
+).format(o=OUT, t=ROOT / "tests", s=EfSrc(ROOT))
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 if r.returncode:
     print(r.stdout[-4000:], r.stderr[-2000:])
@@ -99,7 +100,8 @@ check(img.find(bytes.fromhex("88 88 AB 01 00 00"), 0x878054, 0x878054 + 0x970) >
 print("dump: IsAppActive 436CF8 writes rax+flags only; 12 callers (3 retargeted: 436758 436A20 89B2FD); WM_ACTIVATEAPP -> GameMain+1ABh")
 
 # ---- 4. wiring ----
-src = lambda n: (ROOT / "src" / n).read_text(encoding="utf-8")  # noqa: E731
+sys.path.insert(0, str(ROOT / "tools")); import unit_source  # noqa: E402  menu.cpp/osd.cpp + their part folders (rewrite M4)
+src = lambda n: unit_source.read(EfSrc(ROOT) / n)  # noqa: E731
 dm, menu = src("dllmain.cpp"), src("menu.cpp")
 i_vp, i_pl, i_osd = dm.find("vpad::Start(vi)"), dm.find("padlat::Start(li)"), dm.find("osd::Start(si)")
 check(0 < i_vp < i_pl < i_osd, "dllmain: vpad::Start must run before padlat::Start and osd::Start")
@@ -107,14 +109,14 @@ check(re.search(r"if \(vpad::KeysWanted\(\)\)\s*\{?\s*menu::SetKeyFilter\(&vpad:
 check(re.search(r"if \(vpad::KeysWanted\(\)\)\s*\{\s*menu::SetKeyFilter\(&vpad::KeyFilter\);\s*menu::SetInputVirtual\(&vpad::InputVirtual\);\s*\}", dm),
       "dllmain: menu::SetInputVirtual(&vpad::InputVirtual) wired with the key filter (UO #14 trusted-input gate)")
 check("vi.menuRemote = &menu::Remote;" in dm and "vi.pauseReason = &menu::GamePauseReason;" in dm, "dllmain: menu remote / pause")
-check('if (!strcmp(g, "VP")) return false;' in dm, "dllmain: VP group is check-only")
+check({g["group"]: g["resolve"] for g in __import__("json").loads((ROOT / "patches.json").read_text(encoding="utf-8"))["groups"]}.get("VP") == "false", "patches.json groups: VP group is check-only")
 present_start = menu.index("void OnPresentImpl()")
 present_end = menu.index("\n}\n", present_start)
 check("ProcessRemote();" in menu[present_start:present_end], "menu: remote on the Present thread")
 check("if (f(static_cast<uint8_t*>(data), SUCCEEDED(hr))) hr = DI_OK;" in menu, "menu: DirectInput key filter")
 bb = (ROOT / "build.bat").read_text(encoding="utf-8")
-check("src\\vpad.cpp" in bb and "build\\vpad.obj" in bb.split("link /nologo")[1], "build.bat")
-check("src/vpad.cpp" in (ROOT / "CMakeLists.txt").read_text(encoding="utf-8"), "CMakeLists.txt")
+check("..\\input\\vpad.cpp" in bb and "build\\vpad.obj" in bb.split("link /nologo")[1], "build.bat")
+check("../input/vpad.cpp" in (ROOT / "CMakeLists.txt").read_text(encoding="utf-8"), "CMakeLists.txt")
 ini = (ROOT / "Nioh3EngineFix.ini").read_text(encoding="utf-8")
 for k in ("VirtualPad = 0", "KeepRunningUnfocused = 0", "VirtualPadIdleReleaseSec = 600"):
     check(re.search(r"^%s$" % re.escape(k), ini, re.M), "ini key %s" % k)

@@ -203,9 +203,9 @@ static float GaDist2(uint64_t a, uint64_t b) {
 // "is this enemy in grab range" distance for GrabExemptFromCap without a second native call.
 static __attribute__((noinline)) int GaCountOthers(uint64_t brain, uint64_t* selfOut, int* outerFree, int* swarmOut, int* selfSwarm, float* d2Out) {
     *outerFree = 0; *swarmOut = 0; *selfSwarm = 0; if (d2Out) *d2Out = -1.0f;
-    uint64_t self = ((uint64_t (*)(uint64_t, int))(B + Grva(0x2081D8)))(brain, 1);  // brain -> own character
+    uint64_t self = ((uint64_t (*)(uint64_t, int))GrFn(0x2081D8))(brain, 1);  // brain -> own character
     if (!self) return -1;
-    uint64_t (*tgtOf)(uint64_t) = (uint64_t (*)(uint64_t))(B + Grva(0xA8520));     // character -> current target
+    uint64_t (*tgtOf)(uint64_t) = (uint64_t (*)(uint64_t))GrFn(0xA8520);     // character -> current target
     uint64_t tgt = tgtOf(self);
     if (!tgt) return -1;
     *selfOut = self;
@@ -214,9 +214,9 @@ static __attribute__((noinline)) int GaCountOthers(uint64_t brain, uint64_t* sel
     if (d2Out) *d2Out = GaDist2(self, tgt);   // self-to-TARGET distance (almost always the player) - unchanged from here on: the
                                                // outer-ring check below still uses self-to-PLAYER exactly as before
     if (pl && GaDist2(self, pl) > outer2) { *outerFree = 1; return 0; }
-    uint8_t (*state)(uint64_t, int) = (uint8_t (*)(uint64_t, int))(B + Grva(0x4893B8));
-    uint8_t (*excl)(uint64_t) = (uint8_t (*)(uint64_t))(B + Grva(0xA6BB0));
-    uint64_t list = *(uint64_t*)((uint64_t (*)(void))(B + Grva(0x8C8C00)))();
+    uint8_t (*state)(uint64_t, int) = (uint8_t (*)(uint64_t, int))GrFn(0x4893B8);
+    uint8_t (*excl)(uint64_t) = (uint8_t (*)(uint64_t))GrFn(0xA6BB0);
+    uint64_t list = *(uint64_t*)((uint64_t (*)(void))GrFn(0x8C8C00))();
     int n = 0, guard = 0;
     for (uint64_t node = *(uint64_t*)list; node != list && guard < 4096; node = *(uint64_t*)node, ++guard) {
         uint64_t c = *(uint64_t*)(node + 0x10);
@@ -424,7 +424,7 @@ N3T_API int Nioh3Training_GroupAiSet(int what, int value, int persist) {
     }
     if (persist) {
         char ini[MAX_PATH], v[16];
-        snprintf(ini, sizeof ini, "%s\\Nioh3Training.ini", g_dir); snprintf(v, sizeof v, "%d", value);
+        TrIniPath(ini); snprintf(v, sizeof v, "%d", value);
         if (!WritePrivateProfileStringA("GroupAI", kGaKey[what], v, ini)) Log("GROUPAI menu: saving %s FAILED (error %lu)", kGaKey[what], GetLastError());
     }
     Log("GROUPAI menu: %s = %d%s", kGaKey[what], value, persist ? " (saved)" : "");

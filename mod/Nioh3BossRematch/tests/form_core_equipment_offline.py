@@ -10,7 +10,7 @@ root = Path(__file__).resolve().parent.parent
 out = root / 'build/form-core-equipment-test'
 out.mkdir(parents=True, exist_ok=True)
 source = r'''
-#include "form_core_equipment.h"
+#include "soul_cores/form_core_equipment.h"
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -83,8 +83,8 @@ int main(int argc,char** argv){
 unit = out / 'equipment.cpp'
 unit.write_text(source, encoding='utf-8')
 exe = out / 'equipment.exe'
-setup = Path('C:/nioh3-engine/tools/msvc/setup_x64.bat')
-cmd = f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /I"{root / "src"}" /Fo"{out / "equipment.obj"}" /Fe"{exe}" "{unit}"'
+setup = Path('tools/msvc/setup_x64.bat')
+cmd = f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /I"{root.parent}" /Fo"{out / "equipment.obj"}" /Fe"{exe}" "{unit}"'
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 print(r.stdout, end='')
 print(r.stderr, end='')

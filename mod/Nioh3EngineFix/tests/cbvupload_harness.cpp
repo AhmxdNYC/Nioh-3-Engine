@@ -30,8 +30,8 @@
 #include <vector>
 
 #define CBU_HARNESS 1
-#include "../src/cbvupload.h"
-#include "../src/cbvstage.h"
+#include "../../perf/cbvupload.h"
+#include "../../perf/cbvstage.h"
 
 static int g_fail = 0;
 #define CHECK(c, ...)                                   \

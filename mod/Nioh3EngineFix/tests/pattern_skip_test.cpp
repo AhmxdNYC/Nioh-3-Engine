@@ -4,10 +4,15 @@
 // Build + run: tests/run_pattern_skip_test.py.
 #define _CRT_SECURE_NO_WARNINGS
 #define REPORTSEND_NO_CRASHREPORT
-#include "../src/reportsend.cpp"
+#include "../../crash_guards/reportsend.cpp"
 #include "../src/gamerva.cpp"
 #include <cstdio>
 #include <cstdlib>
+// crashupload.cpp reads module versions through crashreport::ReportCtxVersion (2.0.28 layers audit); crashreport.cpp is not
+// linked here: no fresh ctx value = an empty version (same stub as crashupload_test.cpp).
+namespace crashreport {
+bool ReportCtxVersion(const char*, bool, char* out, size_t cap) { if (out && cap) out[0] = 0; return false; }
+}
 
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); return 1; } } while (0)
 

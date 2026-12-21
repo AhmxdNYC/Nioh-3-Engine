@@ -1,0 +1,25 @@
+#!/bin/sh
+# Build the self-contained native Linux Mod Forge: one ELF with Python, Tk (and tkdnd drag and drop) bundled,
+# so players need no python3-tk. Run on Linux x86_64 with an old-enough glibc (CI: ubuntu-22.04, glibc 2.35).
+#   python3 -m pip install pyinstaller tkinterdnd2   (python3 must have a working tkinter)
+#   sh build_native.sh [OUT_DIR]  ->  OUT_DIR/nioh3-mod-forge (default ./dist)
+# Shipped as Nioh3ModForge/linux/nioh3-mod-forge; shrine.sh runs it first. rules.json / catalog.json are read
+# from Nioh3ModForge/ beside it when present (bundled copies are the fallback).
+set -eu
+here="$(cd "$(dirname "$0")" && pwd)"
+shrine="$(dirname "$here")"
+out="${1:-$here/dist}"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+python3 -c "import tkinter; tkinter.Tcl()" || { echo "build python3 has no working tkinter" >&2; exit 1; }
+dnd=""
+if python3 -c "import tkinterdnd2" >/dev/null 2>&1; then dnd="--collect-all tkinterdnd2"; fi
+# shellcheck disable=SC2086
+python3 -m PyInstaller --noconfirm --clean --onefile --name nioh3-mod-forge \
+    --distpath "$out" --workpath "$work/build" --specpath "$work" \
+    --paths "$here" \
+    --hidden-import shrine_web --hidden-import shrine_settings --hidden-import shrine_keybinds \
+    --hidden-import rdb_skins --hidden-import shrine_report --hidden-import report_index --hidden-import area_rules --hidden-import shrine_launch --hidden-import tkinter.filedialog --hidden-import tkinter.font \
+    --add-data "$shrine/rules.json:." --add-data "$shrine/catalog.json:." \
+    $dnd "$here/shrine_tk.py"
+echo "built $out/nioh3-mod-forge"

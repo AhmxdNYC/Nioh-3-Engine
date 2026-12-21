@@ -9,6 +9,7 @@ input modality: it switches only on trusted press edges (VPad virtual pad/keys n
 to keyboard are snapshotted, so returning to the pad gives no phantom press, repeat or held state.
 Nothing in src/ is changed: the text is cut out of menu.cpp at fixed markers, so a refactor that moves a marker fails here.
 """
+import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 from pathlib import Path
 import os
 import shutil
@@ -16,7 +17,8 @@ import re
 import subprocess
 
 root = Path(__file__).resolve().parents[1]
-src = (root / 'src/menu.cpp').read_text(encoding='utf-8-sig')
+import sys; sys.path.insert(0, str(root / 'tools')); import unit_source  # menu.cpp + its src/menu/ parts (rewrite M4)
+src = unit_source.read(EfSrc(root) / "menu.cpp")
 
 
 def cut(begin, end):
@@ -57,8 +59,8 @@ prelude = r'''
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
-#include "paddebug.h"
-#include "menurepeat.h"
+#include "../../overlay/paddebug.h"
+#include "../../input/menurepeat.h"
 ULONGLONG g_fakeNow = 1000;
 #define GetTickCount64() g_fakeNow
 namespace padviz { template <class... A> void Feed(A...) {} }
@@ -593,7 +595,7 @@ def msvc_setup():  # MSVC_SETUP, else this machine's pmsvc, else the repo's tool
 
 setup = msvc_setup()
 exe = out / 'test.exe'
-cmd = ((f'call "{setup}" >nul && ' if setup else '') + f'cl /nologo /EHsc /std:c++17 /W3 /wd4244 /I"{root / "src"}" '
+cmd = ((f'call "{setup}" >nul && ' if setup else '') + f'cl /nologo /EHsc /std:c++17 /W3 /wd4244 /I"{EfSrc(root)}" '
        f'/Fo"{out / "test.obj"}" /Fe"{exe}" "{unit}" user32.lib')
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 print(r.stdout, end=''); print(r.stderr, end=''); r.check_returncode()

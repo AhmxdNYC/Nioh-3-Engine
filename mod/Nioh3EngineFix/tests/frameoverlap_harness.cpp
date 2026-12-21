@@ -20,7 +20,8 @@
 #include <initializer_list>
 #include <vector>
 
-#include "../src/frameoverlap.h"
+#include "../../perf/frameoverlap.h"
+#include "../../perf/frameoverlap_test.h"
 
 using namespace frameoverlap;
 

@@ -9,14 +9,15 @@
 //   - EP: a signalled event returns to the pool and comes back non-signalled + manual-reset and works for the next
 //     overlapped read; a non-signalled event and a non-event handle are really closed
 //   build+run: py -I tests\run_readprobe_harness.py  ->  "READPROBE HARNESS: ALL OK"
-#include "../src/readprobe.cpp"
+#include "../../loading/readprobe.cpp"
+#include "../../loading/readhook.cpp"
 
 #include <cstdio>
 #include <initializer_list>
 
 namespace prefetch {  // 1.7.26 PF observes reads through readprobe.cpp; tested by run_prefetch_harness.py
-bool Wants(const wchar_t*) { return false; }
-bool Start(const StartInfo&) { return false; }
+bool Wants(const ioctx::Ctx&) { return false; }
+bool Start(const ioctx::Ctx&) { return false; }
 void Note(int, void*, const void*, unsigned long) {}
 }  // namespace prefetch
 
@@ -32,9 +33,9 @@ uint64_t LastFailEvalQpc() { return 0; }
 }  // namespace loadstats
 
 namespace readfix {  // 1.7.25: readprobe.cpp routes to readfix.cpp when RC/AQ/SR are on; tested by run_readfix_harness.py
-int SrMode(const wchar_t*, int* i, bool* w) { if (i) *i = 0; if (w) *w = false; return 0; }
-bool Wants(const wchar_t*) { return false; }
-bool Start(const StartInfo&) { return false; }
+int SrMode(const ioctx::Ctx&, int* i, bool* w) { if (i) *i = 0; if (w) *w = false; return 0; }
+bool Wants(const ioctx::Ctx&) { return false; }
+bool Start(const ioctx::Ctx&) { return false; }
 int __stdcall Read(int, void* h, void* b, unsigned long n, unsigned long* g, void* o) { return ReadFile(h, b, n, g, (LPOVERLAPPED)o); }
 }  // namespace readfix
 
@@ -62,9 +63,9 @@ int main() {
     slot(kIatCreateEventA, (void*)&CreateEventA);
     slot(kIatCloseHandle, (void*)&CloseHandle);
     slot(kIatWfmo, (void*)&WaitForMultipleObjects);
-    // MZ/PE header for AllocNear users (not needed: we call AllocNear ourselves)
-    g_thunks = AllocNear(g_base, g_base + kSize);
-    Check(g_thunks != nullptr, "thunk page within 2 GB of the fake image");
+    // MZ/PE header for the page allocator (not needed: we allocate the page ourselves)
+    hookpatch::Alloc(g_page, g_base, g_base + kSize);
+    Check(g_page.base != nullptr, "thunk page within 2 GB of the fake image");
     LARGE_INTEGER fq;
     QueryPerformanceFrequency(&fq);
     g_qpcFreq = (uint64_t)fq.QuadPart;
@@ -74,7 +75,11 @@ int main() {
     g_ntReset = reinterpret_cast<NtResetFn>(GetProcAddress(nt, "NtResetEvent"));
     g_tls = TlsAlloc();
     g_rp = true;
-    g_lsFeed = true;
+    {
+        readhook::Consumers c;
+        c.probe = c.loadStats = true;
+        readhook::Set(g_base, c);
+    }
 
     // ---- test file: 1 MiB of a known pattern ----
     wchar_t tmp[MAX_PATH], path[MAX_PATH];
@@ -115,7 +120,7 @@ int main() {
     o.Offset = 4096;
     uint64_t regs[6] = {};
     Check(stub(hs, buf, 100, &got, &o, regs) && got == 100 && buf[0] == expect(4096, 0), "unpatched stub reads (sanity)");
-    Check(HookIatCall(siteRva, kIatReadFile, kReadHooks[0]) == 0, "HookIatCall patched the FF 15 site");
+    Check(HookIatCall(siteRva, kIatReadFile, readhook::kReadHooks[0]) == 0, "HookIatCall patched the FF 15 site");
     Check(c[siteRva - kStub] == 0xE8 && c[siteRva - kStub + 5] == 0x90, "site is now E8 rel32 + NOP");
     memset(buf, 0, sizeof(buf));
     got = 0;

@@ -1,5 +1,5 @@
-"""run_inrec_test.py - InputRecord ([Debug] InputRecord, #159294) offline tests: the in-mod pad recorder (src/inrec_core.h,
-src/vpad.cpp) and its replay (tools/testmatrix/padrec.py). Not a game test.
+"""run_inrec_test.py - InputRecord ([Debug] InputRecord, #159294) offline tests: the in-mod pad recorder (../input/inrec_core.h,
+../input/vpad.cpp) and its replay (tools/testmatrix/padrec.py). Not a game test.
 
     py -I tests/run_inrec_test.py
 
@@ -16,6 +16,7 @@ src/vpad.cpp) and its replay (tools/testmatrix/padrec.py). Not a game test.
    and logs nothing; InputRecord = 1 writes the header; VirtualPad = 1 refuses to record; InputRecord = 2 is off; ini default 0.
 Must end ALL PASSED.
 """
+import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 import json
 import os
 import pathlib
@@ -27,7 +28,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
-MAIN = pathlib.Path(r"C:\nioh3-engine")
+MAIN = pathlib.Path(r".")
 sys.path.insert(0, str(REPO / "tools" / "testmatrix"))
 import padrec  # noqa: E402
 
@@ -61,7 +62,7 @@ def build(name, srcs, libs):
     return OUT / (name + ".exe")
 
 
-T, S = ROOT / "tests", ROOT / "src"
+T, S = ROOT / "tests", EfSrc(ROOT)
 HX = build("inrec_harness", [T / "inrec_harness.cpp", S / "vpad.cpp"], "kernel32.lib user32.lib winmm.lib xinput.lib")
 PX = build("padrec_harness", [T / "padrec_harness.cpp", S / "vpad.cpp"], "kernel32.lib user32.lib winmm.lib")
 tmp = pathlib.Path(tempfile.mkdtemp(prefix="inrec_"))

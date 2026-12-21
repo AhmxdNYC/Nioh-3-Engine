@@ -68,16 +68,59 @@ def strip(src):
     return "".join(out)
 
 
+# #anybuild: EngineFix (and the streaming / FramePacing DLLs it hosts) compiles these top-level feature folders, not the old
+# copies under mod/Nioh3EngineFix/src (tools/ef_src.py); their uses count for the EngineFix rvas.json.
+EF_FEATURES = ("perf", "fps120", "overlay", "crash_guards", "loading", "input", "diagnostics", "fpsshader", "framepacing", "streaming")
+# other shared folders -> the mod whose rvas.json (Grva table) they use
+OWNER = dict({d: "Nioh3EngineFix" for d in EF_FEATURES}, boss_rematch="Nioh3BossRematch", camki="Nioh3CamKiProbe",
+             training="Nioh3Training", practice="Nioh3Training", common="Nioh3Training", frame_meter="Nioh3Training",
+             weather="Nioh3Training", soulcores="soulcores")  # S25: Nioh3SoulCores.dll has its own rvas.json (mod/soulcores)
+
+
+def owner(rel):
+    """mod (rvas.json owner) of a path relative to the repo root: mod/<Mod>/... or a shared folder in OWNER"""
+    d = rel.split("/")[1]
+    return OWNER.get(d, d)
+
+
+def stale_ef_copy(f):
+    """mod/Nioh3EngineFix/src/<name> left behind when <name> moved to a feature folder (not compiled any more)"""
+    p = f.relative_to(ROOT).as_posix().split("/")
+    return p[:3] == ["mod", "Nioh3EngineFix", "src"] and len(p) == 4 and any((ROOT / "mod" / d / p[3]).exists() for d in EF_FEATURES)
+
+
 def files(tests):
     pats = ["mod/*/src/**/*.cpp", "mod/*/src/**/*.h", "mod/Nioh3Training/src/**/*.c", "mod/*.h", "mod/shared/**/*.h", "mod/shared/**/*.cpp"]
+    pats += ["mod/%s/**/*.%s" % (d, x) for d in OWNER for x in ("cpp", "h", "c")]
+    pats += ["mod/soulcores/*.inc"]  # S25: the form code moved out of Boss Rematch is split into .inc parts of forms.cpp
     if tests:
         pats += ["mod/*/tests/**/*.cpp", "mod/*/tests/**/*.h"]
     seen = set()
     for p in pats:
         for f in sorted(ROOT.glob(p)):
-            if f not in seen and f.name != "sites_gen.h":
+            if f not in seen and f.name != "sites_gen.h" and (tests or "tests" not in f.relative_to(ROOT).parts) and not stale_ef_copy(f):
                 seen.add(f)
                 yield f
+
+
+def mentions(mod, keys):
+    """#anybuild: {source file name: set of RVAs} - every hex literal (code, not comments) in a live source of `mod`, or in a
+    local header it #includes, that is one of `keys` (the mod's rvas.json RVAs). Catches the addresses scan() cannot see
+    through (Grva(kSite) kept in a variable, Grva(table[i].rva), helper parameters); a stray match only makes the feature's
+    gamerva::SitesOk check one more address."""
+    texts = {}
+    for f in files(False):
+        if owner(f.relative_to(ROOT).as_posix()) == mod and f.name != "rvas_gen.h":  # the pattern table itself
+            texts[f.resolve()] = strip(f.read_text(encoding="utf-8", errors="replace"))
+    own = {f: {int(h.group(1), 16) for h in RX_HEX.finditer(t)} & keys for f, t in texts.items()}
+    out = {}
+    for f, t in texts.items():
+        got = set(own[f])
+        for m in re.finditer(r'#\s*include\s+"([^"]+)"', f.read_text(encoding="utf-8", errors="replace")):
+            h = (f.parent / m.group(1)).resolve()
+            got |= own.get(h, set())
+        out.setdefault(f.name, set()).update(got)
+    return out
 
 
 def table_entries(text, name, lo=MIN_RVA):
@@ -139,7 +182,7 @@ def unwrap(text):
 
 def mod_table(rel):
     """RVAs of the mod's rvas.json (pattern table behind Grva), None if the mod has none"""
-    f = ROOT / "mod" / rel.split("/")[1] / "rvas.json"
+    f = ROOT / "mod" / owner(rel) / "rvas.json"
     if not f.exists():
         return None
     return {int(e["rva"], 16) for e in json.loads(f.read_text())["rvas"]}

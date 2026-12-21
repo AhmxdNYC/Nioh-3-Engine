@@ -1,4 +1,4 @@
-#include "../src/cover_present.h"
+#include "../../perf/cover_present.h"
 #include <cstdio>
 #include <cstdlib>
 #include <limits>

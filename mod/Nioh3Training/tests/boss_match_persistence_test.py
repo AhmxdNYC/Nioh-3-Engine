@@ -1,7 +1,8 @@
 """Exercise production death-config save/set/default/restore bodies without game or INI access."""
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 from pathlib import Path
 import subprocess,sys,tempfile
-s=(Path(__file__).resolve().parents[1]/'src/training.c').read_text()
+s=training_source()
 def extract(signature):
     start=s.index(signature+' {');i=s.index('{',start)+1;depth=1
     while depth:
@@ -30,9 +31,13 @@ static int Write(const char* group,const char* key,const char* value,const char*
 #define WritePrivateProfileStringA Write
 static void Flush(void){assert(queued);queued(payload);queued=0;payload=0;}
 static void BossMatchRestore(const char* why);
-typedef struct { int loot,blow,cut; } DeathCfgSave;
 '''
-parts=['static DWORD WINAPI DeathCfgSaveThread(LPVOID p)','static DWORD WINAPI NoFinSaveThread(LPVOID p)',
+def line(prefix):
+    i=s.index('\n'+prefix)+1
+    return s[i:s.index('\n',i)+1]
+preamble+=line('typedef struct { const char* key[3]')+line('static SRWLOCK g_ssLock')+line('static struct { const char* key; LONG seq; } g_ssLast')+line('#define SUMMON_SAVE1(')
+parts=['static void TrIniPath(char ini[MAX_PATH])','static DWORD WINAPI SummonSaveThread(LPVOID p)',
+'static void SummonSave(int n, const char* k0, int v0, const char* k1, int v1, const char* k2, int v2)',
 'N3T_API void Nioh3Training_SetNoFinisher(int on, int persist)',
 'N3T_API void Nioh3Training_SetDeathCfg(int loot, int blow, int cut, int persist)',
 'static void BossMatchDefaults(void)','static void BossMatchRestore(const char* why)']

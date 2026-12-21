@@ -6,7 +6,7 @@
 
 namespace helpwrap {
 
-constexpr size_t kLineCap = 64;  // bytes per output line (cols must be < kLineCap)
+constexpr size_t kLineCap = 128;  // bytes per output line (cols must be < kLineCap; fits wide panels up to 104 cols)
 
 // Wrap text into at most maxLines lines of at most cols characters. Breaks at spaces; a word longer than a line is split hard.
 // When text is still left after the last allowed line, that line ends with '..' (still within cols). Returns the line count

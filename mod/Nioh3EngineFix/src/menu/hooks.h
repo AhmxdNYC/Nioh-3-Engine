@@ -1,0 +1,262 @@
+// ---- hooks ---------------------------------------------------------------------------------------------------------
+using XInputGetState_t = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
+XInputGetState_t g_xiOrig = nullptr;  // the game's previous IAT target (xinput1_4, possibly Steam-overlay-hooked)
+XInputGetState_t g_xiOwn = nullptr;   // dynamically loaded, for own polling
+// #159254: low-level keyboard hook on its own thread (an LL hook runs on the installing thread's message loop, so this thread only
+// pumps messages). It changes nothing: it records whether each menu key's latest key-down was injected (NoteKeyDown) and passes
+// the event on. If the hook cannot be installed every key counts as the player's (the behaviour before #159254).
+LRESULT CALLBACK InjectWatchProc(int code, WPARAM wp, LPARAM lp) {
+    if (code == HC_ACTION && (wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN)) {
+        const KBDLLHOOKSTRUCT* k = (const KBDLLHOOKSTRUCT*)lp;
+        NoteKeyDown(k->vkCode, (k->flags & LLKHF_EXTENDED) != 0, (k->flags & LLKHF_INJECTED) != 0);
+    }
+    return CallNextHookEx(nullptr, code, wp, lp);
+}
+DWORD WINAPI InjectWatchThread(void*) {
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)&InjectWatchProc, &self);
+    HHOOK h = SetWindowsHookExW(WH_KEYBOARD_LL, InjectWatchProc, self, 0);
+    if (!h) {
+        MLOG("keyboard: injected-key filter off (low-level hook failed, error %lu) - every key press may switch input modality", GetLastError());
+        return 0;
+    }
+    MLOG("keyboard: injected-key filter on - SendInput keys drive the menu but never switch input modality");
+    MSG m;
+    while (GetMessageW(&m, nullptr, 0, 0) > 0) {}
+    UnhookWindowsHookEx(h);
+    return 0;
+}
+void StartInjectWatch() {
+    if (HANDLE t = CreateThread(nullptr, 0, InjectWatchThread, nullptr, 0, nullptr)) CloseHandle(t);
+    else MLOG("keyboard: injected-key filter off (CreateThread failed, error %lu)", GetLastError());
+}
+
+bool g_padHooked = false, g_keyHooked = false;
+
+DWORD WINAPI HkXInputGetState(DWORD idx, XINPUT_STATE* st) {
+    const DWORD r = g_xiOrig(idx, st);
+    g_lastPadFeed = (LONG64)Now();
+    if (r == ERROR_SUCCESS && st && idx < 4 && !g_disabled) PadFeedSafe(idx, st, false);
+    return r;
+}
+
+using GetDeviceState_t = HRESULT(STDMETHODCALLTYPE*)(void*, DWORD, void*);
+GetDeviceState_t g_gdsW = nullptr, g_gdsA = nullptr;
+thread_local int t_diDepth = 0;
+bool (*volatile g_keyFilter)(uint8_t*, bool) = nullptr;  // vpad.cpp (VirtualPad): virtual keys, real keys hidden while unfocused
+
+// #118266: gameplay input for reports. keys = the state the game is about to read (after the mod's masking); mouse buttons
+// are polled here once per keyboard read, only while a window of this process has focus. Nothing while the menu is open.
+void GameInputLogSafe(const uint8_t* keys) {
+    __try {
+        const int menuOpen = (g_open || g_rbOn) ? 1 : 0;
+        DWORD pid = 0;
+        HWND fg = GetForegroundWindow();
+        if (fg) GetWindowThreadProcessId(fg, &pid);
+        const bool focused = pid == GetCurrentProcessId();
+        // #118418: keys typed in other windows (passwords) never enter the report: unfocused = same as menu open.
+        inputlog::ObserveKeyboard(keys, (menuOpen || !focused) ? 1 : 0);
+        unsigned mb = 0;
+        if (focused) {
+            const int vks[5] = {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2};
+            for (int i = 0; i < 5; ++i)
+                if (GetAsyncKeyState(vks[i]) & 0x8000) mb |= 1u << i;
+        }
+        inputlog::ObserveMouse(mb, menuOpen);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+}
+
+// TASK #138323 (human #138321): held keyboard directions repeat in the game's own menus, like the pad (#137071). The game reads
+// the keyboard with GetDeviceState and moves its cursor once per key press (live 11-26: arrows and S held 2 s = 1 row). Same
+// gate, delay and rate as the pad (menurepeat::Step on the D-pad bits): arrows and W/A/S/D map to up/down/left/right, and a
+// repeat clears those keys for one short window so the game sees a fresh press. Off outside game menus and while the mod menu
+// is open; other keys (confirm, back, tabs) never repeat.
+menurepeat::State g_krep;  // keyboard read thread only
+volatile LONG g_krepLogged = 0;
+void KeyMenuRepeat(uint8_t* keys) {
+    struct K { uint8_t dik; uint32_t bit; };
+    static const K map[] = {{0xC8, menurepeat::kDUp}, {0x11, menurepeat::kDUp}, {0xD0, menurepeat::kDDown}, {0x1F, menurepeat::kDDown},
+                            {0xCB, menurepeat::kDLeft}, {0x1E, menurepeat::kDLeft}, {0xCD, menurepeat::kDRight}, {0x20, menurepeat::kDRight}};
+    uint32_t raw = 0;
+    for (const K& k : map) if (keys[k.dik] & 0x80) raw |= k.bit;
+    const bool act = g_cfg.gmRepeat && g_gameMenuOpen && !g_open;
+    const uint32_t rel = menurepeat::Step(g_krep, raw, act, Now(), g_cfg.gmRepeatSpeed);
+    if (!rel) return;
+    for (const K& k : map) if (rel & k.bit) keys[k.dik] = 0;
+    if (g_krep.repeats == 1 && !InterlockedExchange(&g_krepLogged, 1))
+        MLOG("game menu hold-repeat: first keyboard repeat (bits %06X, speed %s)", rel, menurepeat::SpeedName(g_cfg.gmRepeatSpeed));
+}
+HRESULT DiHooked(GetDeviceState_t orig, void* self, DWORD cb, void* data) {
+    ++t_diDepth;  // Wine's A method calls the W one: only the outermost call looks at the data
+    HRESULT hr = orig(self, cb, data);
+    --t_diDepth;
+    if (t_diDepth == 0 && cb == 256 && data)
+        if (auto f = g_keyFilter)
+            if (f(static_cast<uint8_t*>(data), SUCCEEDED(hr))) hr = DI_OK;
+    if (t_diDepth == 0 && SUCCEEDED(hr) && cb == 256 && data && !g_disabled) {  // 256 bytes = keyboard state
+        g_lastKeyFeed = (LONG64)Now();
+        KeyFeedSafe(static_cast<uint8_t*>(data), false);
+        KeyMenuRepeat(static_cast<uint8_t*>(data));
+        GameInputLogSafe(static_cast<uint8_t*>(data));
+    } else if (t_diDepth == 0 && SUCCEEDED(hr) && (cb == sizeof(DIMOUSESTATE) || cb == sizeof(DIMOUSESTATE2)) && data && !g_disabled && g_open) {
+        // While the mod menu is open, keep mouse wheel and clicks (plus camera motion when in KB/M mode) from leaking into the game.
+        auto* ms = static_cast<DIMOUSESTATE*>(data);
+        ms->lZ = 0;
+        memset(ms->rgbButtons, 0, cb == sizeof(DIMOUSESTATE2) ? 8 : 4);
+        if (g_modality == MOD_KEY || g_mouseCursorInPanel) { ms->lX = 0; ms->lY = 0; }
+    }
+    return hr;
+}
+HRESULT STDMETHODCALLTYPE HkGdsW(void* self, DWORD cb, void* data) { return DiHooked(g_gdsW, self, cb, data); }
+HRESULT STDMETHODCALLTYPE HkGdsA(void* self, DWORD cb, void* data) { return DiHooked(g_gdsA, self, cb, data); }
+
+std::string ModuleOf(const void* p) {
+    HMODULE m = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            (LPCWSTR)p, &m))
+        return "?";
+    wchar_t w[MAX_PATH] = {};
+    GetModuleFileNameW(m, w, MAX_PATH);
+    const wchar_t* b = wcsrchr(w, L'\\');
+    char a[MAX_PATH * 2] = {};
+    WideCharToMultiByte(CP_UTF8, 0, b ? b + 1 : w, -1, a, (int)sizeof(a), nullptr, nullptr);
+    char buf[MAX_PATH * 2 + 32];
+    snprintf(buf, sizeof(buf), "%s+%llX", a, (unsigned long long)((const uint8_t*)p - (const uint8_t*)m));
+    return buf;
+}
+
+bool SwapPointer(void** slot, void* hook, void** orig) {
+    DWORD old;
+    if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old)) return false;
+    *orig = *slot;  // published before the slot so the hook never sees a null original
+    MemoryBarrier();
+    InterlockedExchangePointer(slot, hook);
+    DWORD t;
+    VirtualProtect(slot, sizeof(void*), old, &t);
+    return true;
+}
+
+// the game's IAT slot for XInputGetState (by import name / ordinal 2 of xinput1_x; the rvas.json slot as a fallback where its
+// address was found - #anybuild: g_anyb.xinputIat - and never base + 0)
+void** FindXInputSlotRaw(uint8_t* base, bool known) {
+    __try {
+        auto dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
+        auto nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+        const IMAGE_DATA_DIRECTORY& dd = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+        if (dd.VirtualAddress) {
+            for (auto d = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + dd.VirtualAddress); d->Name; ++d) {
+                const char* dll = reinterpret_cast<const char*>(base + d->Name);
+                if (_strnicmp(dll, "xinput", 6) != 0 || !d->OriginalFirstThunk || !d->FirstThunk) continue;
+                const bool ord2 = _strnicmp(dll, "xinput1_", 8) == 0;  // ordinal 2 = XInputGetState in xinput1_3/1_4
+                auto names = reinterpret_cast<IMAGE_THUNK_DATA64*>(base + d->OriginalFirstThunk);
+                auto iat = reinterpret_cast<void**>(base + d->FirstThunk);
+                for (int i = 0; names[i].u1.AddressOfData; ++i) {
+                    const ULONGLONG e = names[i].u1.AddressOfData;
+                    if (IMAGE_SNAP_BY_ORDINAL64(e)) {
+                        if (ord2 && IMAGE_ORDINAL64(e) == 2) return &iat[i];
+                    } else if (!strcmp(reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(base + e)->Name, "XInputGetState")) {
+                        return &iat[i];
+                    }
+                }
+            }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    if (!known || !Grva(kRvaXInputIat)) return nullptr;
+    return reinterpret_cast<void**>(base + Grva(kRvaXInputIat));
+}
+
+bool InstallPadHook() {
+    if (!ControllerFeaturesOn()) return false;
+    if (!g_host.base) return false;
+    void** slot = FindXInputSlotRaw(g_host.base, g_anyb.xinputIat);
+    if (!slot) {
+        MLOG("no XInputGetState import found in Nioh3.exe");
+        return false;
+    }
+    void* cur = *slot;
+    HMODULE m = nullptr;
+    if (!cur || !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                    (LPCWSTR)cur, &m) ||
+        (uint8_t*)m == g_host.base) {
+        MLOG("XInputGetState IAT slot %p holds %p, which is not inside a loaded DLL - not hooked", (void*)slot, cur);
+        return false;
+    }
+    if (!SwapPointer(slot, (void*)&HkXInputGetState, (void**)&g_xiOrig)) {
+        MLOG("VirtualProtect on the XInputGetState IAT slot failed (%lu)", GetLastError());
+        return false;
+    }
+    MLOG("hooked the game's XInputGetState: IAT slot Nioh3.exe+%llX, chained to %s",
+         (unsigned long long)((uint8_t*)slot - g_host.base), ModuleOf((void*)g_xiOrig).c_str());
+    return true;
+}
+
+const GUID kIID_DI8W = {0xBF798031, 0x483A, 0x4DA2, {0xAA, 0x99, 0x5D, 0x64, 0xED, 0x36, 0x97, 0x00}};
+const GUID kIID_DI8A = {0xBF798030, 0x483A, 0x4DA2, {0xAA, 0x99, 0x5D, 0x64, 0xED, 0x36, 0x97, 0x00}};
+const GUID kGUID_SysKeyboard = {0x6F1D2B61, 0xD5A0, 0x11CF, {0xBF, 0xC7, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00}};
+
+// vtable of a keyboard device created through the given IDirectInput8 flavour (objects are released again)
+void** KeyboardVtable(HMODULE di8, const GUID& iid) {
+    using Create_t = HRESULT(WINAPI*)(HINSTANCE, DWORD, REFIID, LPVOID*, LPUNKNOWN);
+    auto create = reinterpret_cast<Create_t>(GetProcAddress(di8, "DirectInput8Create"));
+    if (!create) return nullptr;
+    IDirectInput8W* di = nullptr;  // the A interface has the same layout up to CreateDevice
+    HRESULT hr = create(GetModuleHandleW(nullptr), DIRECTINPUT_VERSION, iid, (void**)&di, nullptr);
+    if (FAILED(hr) || !di) {
+        MLOG("DirectInput8Create failed (hr %08lX)", (unsigned long)hr);
+        return nullptr;
+    }
+    IDirectInputDevice8W* dev = nullptr;
+    hr = di->CreateDevice(kGUID_SysKeyboard, &dev, nullptr);
+    void** vt = nullptr;
+    if (SUCCEEDED(hr) && dev) {
+        vt = *reinterpret_cast<void***>(dev);
+        dev->Release();
+    } else {
+        MLOG("CreateDevice(keyboard) failed (hr %08lX)", (unsigned long)hr);
+    }
+    di->Release();
+    return vt;
+}
+
+bool InstallKeyHook() {
+    wchar_t sys[MAX_PATH] = {};
+    const UINT n = GetSystemDirectoryW(sys, MAX_PATH);
+    if (!n || n > MAX_PATH - 16) return false;
+    // the system dinput8.dll (an ASI loader's dinput8.dll proxy forwards the game's calls to the same module)
+    HMODULE di8 = LoadLibraryW((std::wstring(sys) + L"\\dinput8.dll").c_str());
+    if (!di8) {
+        MLOG("loading the system dinput8.dll failed (%lu)", GetLastError());
+        return false;
+    }
+    void** vtW = KeyboardVtable(di8, kIID_DI8W);
+    void** vtA = KeyboardVtable(di8, kIID_DI8A);
+    constexpr int kSlotGetDeviceState = 9;
+    bool any = false;
+    if (vtW && SwapPointer(&vtW[kSlotGetDeviceState], (void*)&HkGdsW, (void**)&g_gdsW)) {
+        MLOG("hooked DirectInput GetDeviceState (W): vtable %s, original %s", ModuleOf(vtW).c_str(), ModuleOf((void*)g_gdsW).c_str());
+        any = true;
+    }
+    if (vtA && vtA != vtW && SwapPointer(&vtA[kSlotGetDeviceState], (void*)&HkGdsA, (void**)&g_gdsA)) {
+        MLOG("hooked DirectInput GetDeviceState (A): vtable %s, original %s", ModuleOf(vtA).c_str(), ModuleOf((void*)g_gdsA).c_str());
+        any = true;
+    }
+    return any;
+}
+
+void LoadOwnXInput() {
+    if (!ControllerFeaturesOn()) return;
+    const wchar_t* names[] = {L"xinput1_4.dll", L"xinput1_3.dll", L"xinput9_1_0.dll"};
+    for (const wchar_t* nm : names) {
+        HMODULE m = GetModuleHandleW(nm);
+        if (!m) m = LoadLibraryW(nm);
+        if (!m) continue;
+        if (auto f = reinterpret_cast<XInputGetState_t>(GetProcAddress(m, "XInputGetState"))) {
+            g_xiOwn = f;
+            MLOG("own XInput for fallback polling: %s", ModuleOf((void*)f).c_str());
+            return;
+        }
+    }
+    MLOG("no XInput DLL could be loaded - controller fallback polling unavailable");
+}

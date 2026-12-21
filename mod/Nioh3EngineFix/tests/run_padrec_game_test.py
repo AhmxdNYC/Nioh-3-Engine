@@ -1,5 +1,5 @@
 """run_padrec_game_test.py - #170464 offline tests: game lines (mission / player HP / Ki / boss) in pad recordings
-(tools/testmatrix/padrec.py; EngineFix side: src/inrec_core.h, unit-tested by run_inrec_test.py). Not a game test.
+(tools/testmatrix/padrec.py; EngineFix side: ../input/inrec_core.h, unit-tested by run_inrec_test.py). Not a game test.
 
     py -I tests/run_padrec_game_test.py
 

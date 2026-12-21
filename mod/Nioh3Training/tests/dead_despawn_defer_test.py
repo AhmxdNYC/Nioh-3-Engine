@@ -1,9 +1,10 @@
 """GH #108 / #44: a user despawn of a dead (HP 0) boss fades it and deletes it FadeDeleteMs later; a live boss is deleted at once.
 Runs the production Despawn2 / DespawnDeadDefer / DeadDelTick / DespawnAll bodies against fake actor memory."""
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 from pathlib import Path
 import subprocess,sys,tempfile
 root=Path(__file__).resolve().parents[1]
-s=(root/'src/training.c').read_text()
+s=training_source()
 def body(sig):
  a=s.index(sig+' {'); b=s.index('{',a); d=1;i=b+1
  while d:
@@ -40,7 +41,7 @@ fn.append(s[dd:s.index('\n',dd)])
 fn.append(body('static int DespawnDeadDefer(int idx)'))
 fn.append(body('static void DeadDelTick(void)'))
 fn.append(body('static int DespawnAll(const char* why)'))
-code+='\n'.join(f.replace('((void (*)(uint64_t))(B + Grva(0x2BF7E8)))(a)','NativeDelete(a)') for f in fn)
+code+='\n'.join(f.replace('ActorDelete(a)','NativeDelete(a)') for f in fn)  # common/boss_spawn.h ActorDelete = native delete 2BF7E8
 assert code.count('NativeDelete(a)')>=2, 'native delete call not found in Despawn2 / DeadDelTick'
 code+=r'''
 int main(void){

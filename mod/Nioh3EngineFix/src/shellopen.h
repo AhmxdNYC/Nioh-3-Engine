@@ -74,4 +74,29 @@ inline bool Open(const std::wstring& target, bool selectFile = false) {
     return true;
 }
 
+// Start an arbitrary local executable with Steam's game variables removed so Steam never treats it as the game still
+// running. Used by the opt-out Mod Forge auto-update launcher hook.
+inline bool LaunchExe(const std::wstring& exePath, const std::wstring& args, const std::wstring& workDir = L"") {
+    if (exePath.empty()) return false;
+    std::wstring cmd = L"\"" + exePath + L"\"";
+    if (!args.empty()) {
+        cmd.push_back(L' ');
+        cmd.append(args);
+    }
+    LPWCH env = GetEnvironmentStringsW();
+    std::wstring clean = FilterEnvBlock(env);
+    if (env) FreeEnvironmentStringsW(env);
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
+    si.dwFlags = STARTF_USESHOWWINDOW;
+    si.wShowWindow = SW_SHOWNORMAL;
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(exePath.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_UNICODE_ENVIRONMENT, clean.data(),
+                        workDir.empty() ? nullptr : workDir.c_str(), &si, &pi))
+        return false;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+}
+
 }  // namespace shellopen

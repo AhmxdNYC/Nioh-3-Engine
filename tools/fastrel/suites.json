@@ -1,0 +1,688 @@
+{
+ "_comment": "fastrel.py suites. module = runs when that module is affected (after its build); always = every run; in_build_of = already run by that module's build.bat gate when it is built; watch = also runs when a changed path starts with one of these; pattern = a dump pattern test (SKIP detection); when=launcher = only when launcher/shrine changed or --full; needs_file = SKIP when that build output is absent.",
+ "suites": [
+  {
+   "id": "anybuild:EngineFix:test_anybuild_sites",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/test_anybuild_sites.py"
+   ],
+   "always": true,
+   "in_build_of": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 60
+  },
+  {
+   "id": "anybuild:EngineFix:test_anybuild_boot_patterns",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/test_anybuild_boot_patterns.py"
+   ],
+   "always": true,
+   "in_build_of": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 60
+  },
+  {
+   "id": "anybuild:EngineFix:test_anybuild_menu_sites",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/test_anybuild_menu_sites.py"
+   ],
+   "always": true,
+   "in_build_of": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 60
+  },
+  {
+   "id": "anybuild:EngineFix:test_anybuild_r292",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/test_anybuild_r292.py"
+   ],
+   "always": true,
+   "in_build_of": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 60
+  },
+  {
+   "id": "anybuild:EngineFix:test_r330_relocation",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/test_r330_relocation.py"
+   ],
+   "always": true,
+   "in_build_of": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 60
+  },
+  {
+   "id": "anybuild:BossRematch",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tools/anybuild_patterns.py",
+    "--name",
+    "BossRematch",
+    "--rvas",
+    "mod/Nioh3BossRematch/rvas.json",
+    "--sites",
+    "mod/boss_rematch/common/sites_gen.h",
+    "--absent",
+    "site fn:MissionFlagsFresh"
+   ],
+   "always": true,
+   "in_build_of": "Nioh3BossRematch",
+   "pattern": true,
+   "est": 40
+  },
+  {
+   "id": "anybuild:SoulCores",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tools/anybuild_patterns.py",
+    "--name",
+    "SoulCores",
+    "--rvas",
+    "mod/soulcores/rvas.json",
+    "--sites",
+    "mod/soulcores/sc_sites_gen.h"
+   ],
+   "always": true,
+   "in_build_of": "soulcores",
+   "pattern": true,
+   "est": 30
+  },
+  {
+   "id": "anybuild:CamKiProbe",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tools/anybuild_patterns.py",
+    "--name",
+    "CamKiProbe",
+    "--rvas",
+    "mod/Nioh3CamKiProbe/rvas.json"
+   ],
+   "always": true,
+   "in_build_of": "Nioh3CamKiProbe",
+   "pattern": true,
+   "est": 20
+  },
+  {
+   "id": "anybuild:Training:test_anybuild_patterns",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tests/test_anybuild_patterns.py"
+   ],
+   "cwd": "mod/Nioh3Training",
+   "always": true,
+   "in_build_of": "Nioh3Training",
+   "pattern": true,
+   "est": 40
+  },
+  {
+   "id": "anybuild:tools/combat:rushki_patterns_test",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tests/rushki_patterns_test.py"
+   ],
+   "cwd": "mod/tools/combat",
+   "always": true,
+   "in_build_of": "tools/combat",
+   "pattern": true,
+   "est": 40
+  },
+  {
+   "id": "anybuild:tools/combat:rush_reallevel_patterns_test",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tests/rush_reallevel_patterns_test.py"
+   ],
+   "cwd": "mod/tools/combat",
+   "always": true,
+   "in_build_of": "tools/combat",
+   "pattern": true,
+   "est": 40
+  },
+  {
+   "id": "updater:unit",
+   "cmd": [
+    "{py}",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tools/updater"
+   ],
+   "always": true,
+   "est": 20
+  },
+  {
+   "id": "updater:exe-e2e",
+   "cmd": [
+    "{py}",
+    "tools/updater/test_exe_e2e.py"
+   ],
+   "always": true,
+   "needs_file": "tools/updater/dist/Nioh3Updater.exe",
+   "est": 40
+  },
+  {
+   "id": "forge-linux:test_shrine",
+   "cmd": [
+    "{py}",
+    "-m",
+    "unittest",
+    "test_shrine"
+   ],
+   "cwd": "launcher/shrine/linux",
+   "always": true,
+   "est": 80
+  },
+  {
+   "id": "settings:test_catalog",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/settings/test_catalog.py"
+   ],
+   "always": true,
+   "est": 20
+  },
+  {
+   "id": "release:publish-guard",
+   "cmd": [
+    "{py}",
+    "-I",
+    "release/test_publish_github.py"
+   ],
+   "always": true,
+   "est": 2
+  },
+  {
+   "id": "release:fastrel-reuse",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tools/fastrel/test_release.py"
+   ],
+   "always": true,
+   "est": 2
+  },
+  {
+   "id": "forge:build-verify",
+   "cmd": [
+    "powershell",
+    "-NoProfile",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    "launcher/shrine/build.ps1",
+    "-Verify"
+   ],
+   "when": "launcher",
+   "always": true,
+   "est": 90
+  },
+  {
+   "id": "release:test_install_mod",
+   "cmd": [
+    "{py}",
+    "-m",
+    "unittest",
+    "test_install_mod"
+   ],
+   "cwd": "release/tests",
+   "watch": [
+    "release/",
+    "tools/setup/",
+    "tools/updater/"
+   ],
+   "est": 15
+  },
+  {
+   "id": "release:test_mod_forge_ship",
+   "cmd": [
+    "{py}",
+    "-m",
+    "unittest",
+    "test_mod_forge_ship"
+   ],
+   "cwd": "release/tests",
+   "watch": [
+    "release/",
+    "tools/setup/",
+    "tools/updater/"
+   ],
+   "est": 15
+  },
+  {
+   "id": "release:test_restore_vanilla",
+   "cmd": [
+    "{py}",
+    "-m",
+    "unittest",
+    "test_restore_vanilla"
+   ],
+   "cwd": "release/tests",
+   "watch": [
+    "release/",
+    "tools/setup/",
+    "tools/updater/"
+   ],
+   "est": 15
+  },
+  {
+   "id": "release:test_scrub_pdb",
+   "cmd": [
+    "{py}",
+    "-m",
+    "unittest",
+    "test_scrub_pdb"
+   ],
+   "cwd": "release/tests",
+   "watch": [
+    "release/",
+    "tools/setup/",
+    "tools/updater/"
+   ],
+   "est": 15
+  },
+  {
+   "id": "release:test_shaderfile_e2e",
+   "cmd": [
+    "{py}",
+    "-m",
+    "unittest",
+    "test_shaderfile_e2e"
+   ],
+   "cwd": "release/tests",
+   "watch": [
+    "release/",
+    "tools/setup/",
+    "tools/updater/"
+   ],
+   "est": 15
+  },
+  {
+   "id": "release:test_stage_layout2",
+   "cmd": [
+    "{py}",
+    "-m",
+    "unittest",
+    "test_stage_layout2"
+   ],
+   "cwd": "release/tests",
+   "watch": [
+    "release/",
+    "tools/setup/",
+    "tools/updater/"
+   ],
+   "est": 15
+  },
+  {
+   "id": "EngineFix:run_menu_defaults_test",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_menu_defaults_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_menu_harness",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_menu_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/boss_rematch/",
+    "mod/Nioh3BossRematch/tests/ui_harness.cpp"
+   ],
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_menu_home_test",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_menu_home_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_menu_prompts_test",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_menu_prompts_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_menu_tabbar_test",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_menu_tabbar_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_menurepeat_test",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_menurepeat_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_menu_overlayprompt_test",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_menu_overlayprompt_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_settings_preservation",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_settings_preservation.py",
+    "--skip-build"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_save_discipline",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_save_discipline.py",
+    "--skip-build"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_updatecheck",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_updatecheck.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_reportsend_test",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_reportsend_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_pj_harness",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_pj_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_perfsnap_test",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_perfsnap_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_extraperf_harness",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_extraperf_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_samelook_harness",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_samelook_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_zinflate_test",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_zinflate_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_crashreport_report_test",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_crashreport_report_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_crashupload_test",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_crashupload_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "Training:run_controller_features_test",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3Training/tests/run_controller_features_test.py"
+   ],
+   "module": "Nioh3Training",
+   "est": 60
+  },
+  {
+   "id": "SoulCores:run_offline",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/soulcores/tests/run_offline.py"
+   ],
+   "module": "soulcores",
+   "est": 240
+  },
+  {
+   "id": "Training:run_owned_registry_tests",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3Training/tests/run_owned_registry_tests.py"
+   ],
+   "module": "Nioh3Training",
+   "est": 60
+  },
+  {
+   "id": "Training:rush_flow_test",
+   "cmd": [
+    "cmd",
+    "/d",
+    "/c",
+    "py -m ziglang cc -target x86_64-windows-gnu tests/rush_flow_test.c -o build/rush_flow_test.exe && build\\rush_flow_test.exe"
+   ],
+   "cwd": "mod/Nioh3Training",
+   "module": "Nioh3Training",
+   "est": 40
+  },
+  {
+   "id": "BossRematch:boss_realm_offline",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3BossRematch/tests/boss_realm_offline.py"
+   ],
+   "module": "Nioh3BossRematch",
+   "after_build": false,
+   "est": 5
+  },
+  {
+   "id": "BossRematch:run_py_tests",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3BossRematch/tests/run_py_tests.py"
+   ],
+   "watch": [
+    "mod/boss_rematch/",
+    "mod/training/",
+    "mod/common/",
+    "mod/shared/",
+    "mod/soulcores/",
+    "mod/soul_cores/",
+    "mod/tools/trips/"
+   ],
+   "module": "Nioh3BossRematch",
+   "est": 30
+  },
+  {
+   "id": "Training:run_py_tests",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3Training/tests/run_py_tests.py"
+   ],
+   "watch": [
+    "mod/boss_rematch/",
+    "mod/training/",
+    "mod/common/",
+    "mod/shared/",
+    "mod/soulcores/",
+    "mod/soul_cores/",
+    "mod/tools/trips/"
+   ],
+   "module": "Nioh3Training",
+   "est": 20
+  },
+  {
+   "id": "common:log_names_test",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/common/tests/log_names_test.py"
+   ],
+   "watch": [
+    "mod/"
+   ],
+   "est": 5
+  },
+  {
+   "id": "shared:run_gdi_stroke_tests",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/shared/tests/run_gdi_stroke_tests.py"
+   ],
+   "watch": [
+    "mod/shared/"
+   ],
+   "est": 30
+  },
+  {
+   "id": "guard:isolation",
+   "cmd": [
+    "{py}",
+    "-I",
+    "-B",
+    "tools/fastrel/tests/test_isolation.py"
+   ],
+   "always": true,
+   "est": 10
+  },
+  {
+   "id": "guard:abi_lock",
+   "cmd": [
+    "{py}",
+    "-I",
+    "-B",
+    "tools/fastrel/tests/test_abi_lock.py"
+   ],
+   "always": true,
+   "est": 5
+  }
+ ],
+ "_not_included": {
+  "mod/tests run_rematch_bridge_tests, Training run_frame_meter_draw": "not in the release test set: they no longer compile (menu_bridge_impl.h SoulPairKeys, frame_meter_ini_test). Fix them before adding them here. (BossRematch run_transition_cover_tests / run_rematch_harness now run offline in BossRematch:run_py_tests; Training run_move_toggle_* read notes/*.csv and were removed.)"
+ },
+ "build_shards": {
+  "_comment": "slow self-contained py checks of a build.bat, run in parallel with it (tools/fastrel/pyshim.py): cwd + the exact py arguments build.bat uses",
+  "Nioh3EngineFix": [
+   [
+    "-I",
+    "tests\\test_anybuild_r292.py"
+   ],
+   [
+    "-I",
+    "tests\\test_anybuild_sites.py"
+   ],
+   [
+    "-I",
+    "tools\\gen_rvas.py",
+    "--check"
+   ],
+   [
+    "-I",
+    "tests\\test_r330_relocation.py"
+   ],
+   [
+    "-I",
+    "..\\..\\tools\\check_fixed_rvas.py"
+   ]
+  ]
+ }
+}

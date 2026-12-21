@@ -171,6 +171,23 @@ int main(){
  Publish("{\"version\":\"999999.999999.999999\"}","1.7.83");
  CHECK(CopyNotice(notice,sizeof(notice)));
  CHECK(std::string(notice)=="Update 999999.999999.999999 available: Mod Menu > Update + Page");
+ // #330: the game-version note: shown only when no mod update is pending, never on the known build
+ CHECK(std::string(GameBuildNotice(0x6B223E95ul,0x6B223E95ul,true))=="");
+ CHECK(std::string(GameBuildNotice(0x6B1FC343ul,0x6B223E95ul,false))=="Nioh 3 is out of date (3.00.01): fixes run where this version supports them");
+ CHECK(std::string(GameBuildNotice(0x6A000000ul,0x6B223E95ul,false))=="Nioh 3 is out of date: update it in Steam to turn on all fixes");
+ CHECK(std::string(GameBuildNotice(0x6B200000ul,0x6B223E95ul,false))=="Nioh 3 is out of date: fixes run where this version supports them");  // #anybuild: a DLC2 build between 3.00.01 and 3.00.02
+ CHECK(std::string(GameBuildNotice(0x6C000000ul,0x6B223E95ul,false))=="Nioh 3 is newer than this mod: fixes run where this version supports them");
+ CHECK(std::string(GameBuildNotice(0x6B223E95ul,0x6B223E95ul,false))=="");  // same stamp, other size: a repack, no version claim
+ CHECK(GameBuildNoticeMissing(0x6B1FC343ul,0x6B223E95ul,false,"")=="Nioh 3 is out of date (3.00.01): all fixes run, but update it in Steam when you can");
+ CHECK(GameBuildNoticeMissing(0x6B1FC343ul,0x6B223E95ul,false,"GroupTimer120")=="Nioh 3 is out of date (3.00.01): update it in Steam to turn on GroupTimer120");
+ CHECK(GameBuildNoticeMissing(0x6C000000ul,0x6B223E95ul,false,"AS")=="Nioh 3 is newer than this mod: AS wait for a mod update");
+ CHECK(GameBuildNoticeMissing(0x6C000000ul,0x6B223E95ul,false,"")=="");
+ CHECK(GameBuildNoticeMissing(0x6B223E95ul,0x6B223E95ul,true,"X")=="");
+ CHECK(GameBuildNoticeMissing(0x6B1FC343ul,0x6B223E95ul,false,nullptr)=="Nioh 3 is out of date (3.00.01): fixes run where this version supports them");
+ SetGameBuild(0x6B1FC343ul,0x6B223E95ul,false);CHECK(CopyNotice(notice,sizeof(notice)));CHECK(std::string(notice).rfind("Update 999999",0)==0);
+ Publish("{\"version\":\"1.7.83\"}","1.7.83");CHECK(CopyNotice(notice,sizeof(notice)));CHECK(std::string(notice).rfind("Nioh 3 is out of date (3.00.01)",0)==0);
+ SetGameBuild(0x6B223E95ul,0x6B223E95ul,true);CHECK(!CopyNotice(notice,sizeof(notice)));
+ Publish("{\"version\":\"999999.999999.999999\"}","1.7.83");
  reset();g_next.store(500);g_busy.store(false);Tick("1.7.80");CHECK(threadAttempts==0);
  g_next.store(0);g_busy.store(true);Tick("1.7.80");CHECK(threadAttempts==0);
  g_busy.store(false);Tick("1.7.80");CHECK(threadAttempts==1);CHECK(!g_busy.load());CHECK(g_next.load()==clockMs+30ull*60*1000);
@@ -217,6 +234,58 @@ int main(){
  reset();g_openAfter.store(0);int before=threadAttempts;
  OpenPage();CHECK(threadAttempts==before+1);OpenPage();CHECK(threadAttempts==before+1);
  clockMs+=2000;OpenPage();CHECK(threadAttempts==before+2);
+
+ // LaunchModForge default-ON + toggle-OFF + clean Steam env + path validation tests
+ CHECK(IsTrustedForgeExePath(L"C:\\Games\\Nioh3\\Nioh3ModForge.exe"));
+ CHECK(!IsTrustedForgeExePath(L"Nioh3ModForge.exe"));
+ CHECK(!IsTrustedForgeExePath(L"C:\\Games\\..\\Nioh3ModForge.exe"));
+ CHECK(!IsTrustedForgeExePath(L"C:\\Games\\cmd.exe"));
+ wchar_t forgeIni[MAX_PATH]{};
+ CHECK(GetTempFileNameW(tempDir,L"n3f",0,forgeIni)!=0);
+ Configure(forgeIni);
+ CHECK(g_launchModForge); // default ON when LaunchModForge key is absent
+ CHECK(WritePrivateProfileStringW(L"Update",L"LaunchModForge",L"0",forgeIni));
+ Configure(forgeIni);
+ CHECK(!g_launchModForge);
+ g_forgeLaunched.store(false);
+ before=threadAttempts;
+ LaunchModForgeOnce();
+ CHECK(threadAttempts==before); // disabled -> never spawns thread
+ CHECK(WritePrivateProfileStringW(L"Update",L"LaunchModForge",L"1",forgeIni));
+ Configure(forgeIni);
+ CHECK(g_launchModForge);
+ g_forgeLaunched.store(false);
+ LaunchModForgeOnce();
+ CHECK(threadAttempts==before+1);
+ LaunchModForgeOnce();
+ CHECK(threadAttempts==before+1); // strictly once per game boot
+ CHECK(DeleteFileW(forgeIni));
+
+ // Direct LaunchModForgeSync test: verifies clean Steam env, arguments, and NIOH3_FORGE_CHECKED guard
+ SetEnvironmentVariableW(L"NIOH3_FORGE_CHECKED",nullptr);
+ SetEnvironmentVariableW(L"SteamAppId",L"3681010");
+ SetEnvironmentVariableW(L"SteamGameId",L"3681010");
+ SetEnvironmentVariableW(L"SteamOverlayGameId",L"3681010");
+ modulePath=L"C:\\Steam Games\\Nioh3\\Nioh3EngineFix.asi";
+ updaterAttributes=FILE_ATTRIBUTE_NORMAL;
+ processCalls.clear();
+ steamEnvLeaks=0;
+ CHECK(LaunchModForgeSync(testModule));
+ CHECK(processCalls.size()==1);
+ CHECK(processCalls[0].target==L"C:\\Steam Games\\Nioh3\\Nioh3ModForge.exe");
+ CHECK(processCalls[0].args==L"\"C:\\Steam Games\\Nioh3\\Nioh3ModForge.exe\" --check-update-prompt --root \"C:\\Steam Games\\Nioh3\"");
+ CHECK(steamEnvLeaks==0);
+ SetEnvironmentVariableW(L"NIOH3_FORGE_CHECKED",L"1");
+ processCalls.clear();
+ CHECK(!LaunchModForgeSync(testModule));
+ CHECK(processCalls.empty());
+ SetEnvironmentVariableW(L"NIOH3_FORGE_CHECKED",nullptr);
+ wineMode=true;
+ processCalls.clear();
+ CHECK(!LaunchModForgeSync(testModule));
+ CHECK(processCalls.empty());
+ wineMode=false;
+
  std::printf("PASS %d update-check assertions; no network, game or installed files accessed\n",checks);
 }
 

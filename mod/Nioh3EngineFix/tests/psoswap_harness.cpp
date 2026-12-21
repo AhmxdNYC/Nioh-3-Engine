@@ -16,7 +16,9 @@
 #include <string>
 #include <vector>
 
-#include "../src/psoswap.h"
+#include "../../perf/psoswap.h"
+// [Look] color filter (#194017): psoswap_look.inc routes PSO binds through gpuopt; the harness has no gpuopt.cpp
+namespace gpuopt { void SetLookBind(bool) {} }
 
 static std::string g_logText;
 static void Log(const char* fmt, ...) {

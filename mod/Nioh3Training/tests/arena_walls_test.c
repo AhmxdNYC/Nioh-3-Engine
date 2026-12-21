@@ -4,7 +4,7 @@
 // Prints '0xMID 0xHASH' for every arena wall and checks the Yamagata (0x1CBC) wall 0x272771F9 (Main PC run 10 #155338).
 #include <windows.h>
 #include <assert.h>
-#include "../src/arena_scan.h"
+#include "../../common/arena/arena_scan.h"
 static void Nop(const AsRow* r, void* ctx) { (void)r; (void)ctx; }
 static int Cmp(const void* a, const void* b) {
     const AsWall *x = (const AsWall*)a, *y = (const AsWall*)b;

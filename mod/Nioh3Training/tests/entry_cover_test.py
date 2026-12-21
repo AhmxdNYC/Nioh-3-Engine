@@ -1,8 +1,9 @@
 """Exercise actual cover adapter, clock policy and export calls without the game."""
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 from pathlib import Path
 import subprocess,sys,tempfile
 root=Path(__file__).resolve().parents[1]
-s=(root/"src/training.c").read_text()
+s=training_source()
 def fn(sig):
  a=s.index(sig+" {"); b=s.index("{",a); e=b+1; d=1
  while d: d+=(s[e]=="{")-(s[e]=="}");e+=1
@@ -49,7 +50,7 @@ static EntryCover g_entryCover;
 static DWORD g_entryProtectUntil;
 static uint32_t g_entryScenes[9];
 """
-for sig in ("static int EntryCoverProtect(void)","static void EntryCoverEnd(const char* why)","static void EntryCoverFight(void)","static void EntryCoverBegin(ArenaRow* r)","static void EntryCoverTick(void)"):
+for sig in ("static int EntryCoverProtect(void)","static void EntryCoverEnd(const char* why)","static void EntryCoverFight(void)","static void EntryCoverBegin(ArenaRow* r)","static inline __attribute__((always_inline)) int EntryCoverGiveup(void)","static inline __attribute__((always_inline)) void EntryCoverShow(int action)","static void EntryCoverTick(void)"):
  code+=fn(sig)+"\n"
 code+=r"""
 int main(void){
@@ -103,5 +104,5 @@ int main(void){
 """
 with tempfile.TemporaryDirectory() as d:
  p=Path(d);(p/"test.c").write_text(code)
- subprocess.run([sys.executable,"-m","ziglang","cc","-O2","-UNDEBUG","-I"+str(root/"src"),str(p/"test.c"),"-o",str(p/"test.exe")],check=True)
+ subprocess.run([sys.executable,"-m","ziglang","cc","-O2","-UNDEBUG","-I"+str(root/ ".." / "training"),str(p/"test.c"),"-o",str(p/"test.exe")],check=True)
  subprocess.run([str(p/"test.exe")],check=True)

@@ -10,7 +10,7 @@ static int ActorDeadNow(uint64_t a, int* dead, uint64_t* cur, uint64_t* mx) {
     if (g_hp_block_ok) { *dead = g_flag48 == 1; *cur = g_cur; *mx = g_max; }
     return *dead || (*mx && *cur == 0);
 }
-#include "../src/ih_alive.h"
+#include "../../training/ih_alive.h"
 int main(void) {
     g_hp_block_ok = 1; g_cur = g_max = 51712; g_flag48 = 0;
     assert(IhAlive(0x1C86D1C4140ULL));            // the logged live boss: must be alive

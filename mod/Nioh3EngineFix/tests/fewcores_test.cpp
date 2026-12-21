@@ -1,5 +1,5 @@
 // #185936 few-cores gate for AX / PD / LW2 (+ AW at FC = 2).
-#include "../src/fewcores.h"
+#include "../../perf/fewcores.h"
 #include <cstdio>
 
 static int fails = 0;

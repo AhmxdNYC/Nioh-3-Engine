@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include "../src/beyond_inf.h"
+#include "../../training/beyond_inf.h"
 static int g_n, g_bad;
 #define CHECK(x) do { ++g_n; if (!(x)) { ++g_bad; printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)
 static double T; static uint64_t R;
