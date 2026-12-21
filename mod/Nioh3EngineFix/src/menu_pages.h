@@ -63,13 +63,6 @@ constexpr int kPatchLineMax = 60;
 constexpr int kFrameMeterScaleRow = kPatchLineFirst + kPatchLineMax;
 constexpr int kFrameMeterXRow = kFrameMeterScaleRow + 1;
 constexpr int kFrameMeterYRow = kFrameMeterXRow + 1;
-// AI Behaviour tab (Nioh3Training [GroupAI] + [Reactions]): its own private page, rows read and change Training live
-// (Nioh3Training_GroupAi* and Nioh3Training_React*).
-constexpr int pAiBehaviour = -7;  // private subpage, same reason as pSaveFiles
-constexpr int kAiTabRow = kFrameMeterYRow + 1;   // after the frame-meter rows (append-only ids)
-constexpr int kAiRowN = 1;        // the one AI master switch (Nioh3Training [AiMaster]); the 62 slider rows are parked in menu.cpp kAiRowsSliders (#if 0): 11 group-turn rows, 16 Reactions rows, 35 squad-rule rows
-constexpr int kAiRowFirst = kAiTabRow + 1;
-constexpr int kMenuRowCap = kAiRowFirst + kAiRowN;
 constexpr int kBossKiDrainRow = kFrameMeterYRow + 1;  // #177741 Settings > Game, Training PS_BOSS_KI_DRAIN
 constexpr int kHoldKiBreakRow = kBossKiDrainRow + 1;  // #177741 Settings > Game, Training PS_HOLD_KI_BREAK
 constexpr int kLockOnCamRow = kHoldKiBreakRow + 1;  // #178504 Camera settings. Not a Training switch. 0..100, 100 = the game.
@@ -79,7 +72,15 @@ constexpr int kLookRowFirst = kCamPitchRow + 1;  // #194017 Display Overlays: co
 constexpr int kLookRowN = 6;  // TASK #194554 adds Sharpen
 constexpr int kLookFilter = 0, kLookSat = 1, kLookCon = 2, kLookBri = 3, kLookWarm = 4, kLookSharp = 5;
 constexpr int kCamMarginRow = kLookRowFirst + kLookRowN;  // TASK #194554 Camera settings: CamFloorMargin, 15 = default
-constexpr int kMenuRowCap = kCamMarginRow + 1;
+// AI Behaviour tab (Nioh3Training [AiMaster]): its own private page, rows read and change Training live.
+// 2026-12-18: moved after the camera rows. The upstream merge (#177741 kBossKiDrainRow = kFrameMeterYRow + 1) gave kAiTabRow the SAME id as
+// kBossKiDrainRow and defined kMenuRowCap twice (the file did not compile); these ids are private to this page, so moving them changes nothing saved.
+constexpr int pAiBehaviour = -7;  // private subpage, same reason as pSaveFiles
+constexpr int kAiTabRow = kCamMarginRow + 1;
+constexpr int kAiRowN = 1;        // the AI master switch (Nioh3Training [AiMaster]);
+                                  // the 62 slider rows are parked in menu.cpp kAiRowsSliders (#if 0): 11 group-turn rows, 16 Reactions rows, 35 squad-rule rows
+constexpr int kAiRowFirst = kAiTabRow + 1;
+constexpr int kMenuRowCap = kAiRowFirst + kAiRowN;
 static_assert(patchnotes::kReleaseN <= kPatchRelMax, "patch notes: more releases than menu rows (gen_patch_notes.py KEEP)");
 inline int g_patchRel = 0;  // release shown on pPatchRelease
 static_assert(kFrameMeterStyleRow < kMenuRowCap, "frame meter style must fit the menu id cap");

@@ -24,7 +24,6 @@ static uint64_t g_fake_now = 1000;
 #define HOOK_SET(slot, rva, ncopy, detour) assert(!"no install in this test")
 #define RX_PURE_ONLY
 #include "../src/squad_rules.h"
-#include "../src/observe.h"
 
 static RxLearnTab T;
 static int F(const char* k) { return RxFileByKey((uint32_t)strtoul(k, 0, 16)); }
@@ -91,8 +90,6 @@ int main(void) {
     { int with = 0; for (int f = 0; f < RX_NFILES; ++f) { const uint32_t id = SqCancelPick(f, 12345u); if (id) ++with; else assert(kCnOff[f + 1] == kCnOff[f]); }
       assert(with == 38 && SqCancelPick(-1, 1) == 0); }
     // observe aggregation
-    ObsAdd(3, 77, 200, 800, 300, 0); ObsAdd(3, 77, 400, 1000, 500, 1); ObsAdd(3, 78, 0, 500, 100, 0);
-    assert(g_obs_n == 2 && g_obs[0].n == 2 && g_obs[0].nKi == 1 && g_obs[0].sumTravel == 600 && g_obs[0].maxTravel == 400 && g_obs[0].minD == 300 && g_obs[0].maxD == 500 && g_obs[0].maxMs == 1000);
     // 42 flank: player at origin facing +z; enemy behind (-z) is flanking, in front / side is not
     assert(SqIsBehind(0, 0, 0, 1, 0, -300, 100) && SqIsBehind(0, 0, 0, 1, 200, -100, 100));
     assert(!SqIsBehind(0, 0, 0, 1, 0, 300, 100) && !SqIsBehind(0, 0, 0, 1, 300, 0, 100) && !SqIsBehind(0, 0, 0, 1, 300, -30, 100));

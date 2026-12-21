@@ -11,6 +11,7 @@
 // A pocket is done once per visit: it resets when none of its anchors was live for AddsResetS AND none of its adds is alive.
 #ifndef ADDS_H
 #define ADDS_H
+#include "spawndeny.h"
 #include <stdint.h>
 #include <math.h>
 #include "adds_data_gen.h"
@@ -162,6 +163,7 @@ static void AdTick(void) {
         if (g_ad_dry) continue;
         for (int k = 0; k < nadd && k < AD_MAXADD && g_adq_n < 16; ++k) {
             float ox, oz; AdSpot(pos[i * 3], pos[i * 3 + 2], pp[0], pp[2], k, nadd, (float)g_ad_spread, &ox, &oz);
+            if (SpawnDenied(kAdChar[P->add0 + (k % P->nadd)])) continue;   // 2026-12-17: training dummies / Fuma duplicate never spawn as adds
             g_adq[g_adq_n].chr = kAdChar[P->add0 + (k % P->nadd)]; g_adq[g_adq_n].p[0] = ox; g_adq[g_adq_n].p[1] = pos[i * 3 + 1]; g_adq[g_adq_n].p[2] = oz;
             g_adq[g_adq_n].yaw = atan2f(pp[0] - ox, pp[2] - oz) * 57.2957795f; g_adq[g_adq_n].pk = p; g_adq[g_adq_n].k = k; ++g_adq_n;
         }

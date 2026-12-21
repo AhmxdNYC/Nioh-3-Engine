@@ -1551,7 +1551,6 @@ const AiRow kAiRowsSliders[62] = {
     {108, "Wounded retreat (28)", 0, 0, 1, "", "A human enemy under 25% HP backs off and another covers.", "A switches. Applies at once. Saved.", 2},
     {109, "Mage behind the wall (36)", 0, 0, 1, "", "Within 5 m of a big yokai, a ranged enemy 6 m or more away fires.", "A switches. Applies at once. Saved.", 2},
     {110, "Off-angle (27)", 0, 0, 1, "", "Two enemies already press your front: a spare human enemy off your front darts in with a quick poke.", "A switches. Applies at once. Saved.", 2},
-    {86, "Observe enemies", 0, 0, 1, "", "Logging only: per enemy move, distances, group make-up and state changes (Gaki growth, Imp to Oni) to Nioh3Training.log and Nioh3Training_observe.tsv.", "A switches. Applies at once. Saved. Changes nothing in the game.", 2},
     {1, "Log squad rules", 0, 0, 1, "", "Writes one SQUAD line per rule firing (or why not) to Nioh3Training.log.", "A switches. Saved.", 2},
     {-1, "Live", 0, 0, 0, "", "Since the last reset: rule firings (forced moves) and holds.", "Read only.", 2},
     {-2, "Reset live counters", 0, 0, 0, "", "Sets the squad Live numbers back to 0.", "A resets.", 2},

@@ -35,7 +35,7 @@
 #pragma once
 #include <stdint.h>
 #include "squad_rules_data_gen.h"   // type flags (SQF_HUMAN) for the human cap
-#include "roles.h"       // lanes: swarmers share a cap slot (RoPrimary)
+#include "roles.h"
 #include "reactions.h"   // link data (RX_NFILES, RxFileByKey), exclusions (RxExcl); game side: RxFileOf, RxList ...
 
 enum { GA_ALLOW = 0, GA_VETO_CAP = 1, GA_VETO_STAGGER = 2 };
@@ -53,15 +53,6 @@ static int GaVerdict(int others, int cap, uint64_t now, uint64_t lastT, uint64_t
 // humCap 0 = same as the general cap; otherwise a human enemy uses max(cap, humCap). Yokai and the anti-turtle delta are unaffected.
 static int GaCapFor(int selfHuman, int cap, int humCap) { return selfHuman && humCap > cap ? humCap : cap; }
 
-// Swarmer pairs (DESIGN 7.2, [GroupAI] SwarmerPairs): two swarmers share ONE cap slot, and never more than 2 swarmers attack at once.
-// n = other attackers counted, sw = how many of them are swarmers, selfSwarm = the asking enemy is one. Returns the head count to compare with
-// the cap, or -1 = veto (a third swarmer). A swarmer that joins a half-filled swarmer slot costs nothing extra.
-static int GaSwarmOthers(int n, int sw, int selfSwarm) {
-    if (sw < 0) sw = 0; if (sw > n) sw = n;
-    if (selfSwarm && sw >= 2) return -1;
-    const int slots = (n - sw) + (sw + 1) / 2;
-    return selfSwarm && (sw & 1) ? slots - 1 : slots;
-}
 
 // ---- enemy type table (pure part, unit-tested) ----------------------------------------------------------------------------
 // info (16 bits): bits 0-9 = move file index + 1 (0 = unknown), bits 10-11 = class, bit 12 = has a boss bar now
@@ -130,7 +121,7 @@ static void GaSetYasha(int pct) {
     for (size_t i = 0; i < sizeof kGaYashaKeys / sizeof kGaYashaKeys[0]; ++i) GaSetPct(RxFileByKey(kGaYashaKeys[i]), g_ga_yasha);
 }
 
-static int g_ga_swarm = 0, g_ga_max_hum = 0;   // [GroupAI] SwarmerPairs, MaxMeleeAttackersHuman   // [GroupAI] SwarmerPairs
+static int g_ga_max_hum = 0;   // [GroupAI] MaxMeleeAttackersHuman
 static int g_ga_enable = 0, g_ga_max = 2, g_ga_stag_ms = 400, g_ga_lift = 0, g_ga_log = 0, g_ga_leave = 1;
 static float g_ga_ring = 700.0f, g_ga_outer = 800.0f;
 static volatile LONG g_ga_hooked = 0;  // 0 not tried, 1 installed, -1 refused
@@ -218,7 +209,6 @@ static __attribute__((noinline)) int GaCountOthers(uint64_t brain, uint64_t* sel
     uint64_t tgt = tgtOf(self);
     if (!tgt) return -1;
     *selfOut = self;
-    if (g_ga_swarm) *selfSwarm = RoPrimary(GaInfoFile(GaLookup(g_ga_tc, self))) == RO_SWARM;
     uint64_t pl = PlayerChar();
     float ring2 = g_ga_ring * g_ga_ring, outer2 = g_ga_outer * g_ga_outer;
     if (d2Out) *d2Out = GaDist2(self, tgt);   // self-to-TARGET distance (almost always the player) - unchanged from here on: the
@@ -238,7 +228,7 @@ static __attribute__((noinline)) int GaCountOthers(uint64_t brain, uint64_t* sel
         if (comp) {  // native: no component counts as attacking
             if (!state(comp, 0x11) || state(comp, 0x42) || excl(comp)) continue;
         }
-        ++n; if (g_ga_swarm && RoPrimary(GaInfoFile(GaLookup(g_ga_tc, c))) == RO_SWARM) ++*swarmOut;
+        ++n;
     }
     return n;
 }
@@ -272,7 +262,6 @@ static uint8_t h_ga_veto(uint64_t brain, uint8_t attacking) {
     // range is let through specifically when the cap itself is what's blocking it (n >= cap) - see the comment on the globals above.
     if (g_ga_rangedexempt && sf >= 0 && sf < RX_NFILES && (kSqFlags[sf] & SQF_RANGEDROLE)) { InterlockedIncrement(&g_ga_n_rangedfree); return 0; }
     if (g_ga_grabexempt && n >= cap && sf >= 0 && sf < RX_NFILES && (kSqFlags[sf] & SQF_HUMAN) && GaHasGrab(sf) && !(g_ga_grabcap > 0 && g_ga_grab_active && g_ga_grab_active() >= g_ga_grabcap) && d2 >= 0.0f && d2 <= (float)g_ga_grab_cm * (float)g_ga_grab_cm) { InterlockedIncrement(&g_ga_n_grabfree); return 0; }
-    if (g_ga_swarm && n > 0) { const int e = GaSwarmOthers(n, sw, selfSw); if (e < 0) { InterlockedIncrement(&g_ga_n_cap); return 1; } n = e; }   // lane: swarmer pairs
     int stag = g_ga_stag_ms; if (g_ga_pr_stag && stag > 0) { const int sp = g_ga_pr_stag(); if (sp < 100) stag = stag * (sp < 10 ? 10 : sp) / 100; }   // shorter stagger while the fight is hot
     int v = GaVerdict(n, cap, now, (uint64_t)g_ga_last_t, self, (uint64_t)g_ga_last_chr, stag);
     if (v == GA_VETO_CAP) { VwVeto(&g_vw, self, now, 600, 0, 0); InterlockedIncrement(&g_ga_n_cap); return 1; }
@@ -327,7 +316,6 @@ static void GaLoadIni(const char* ini) {
     g_ga_lift = GetPrivateProfileIntA("GroupAI", "LiftRoles", 0, ini) != 0;
     g_ga_log = GetPrivateProfileIntA("GroupAI", "Log", 0, ini) != 0;
     g_ga_leave = GetPrivateProfileIntA("GroupAI", "LeaveAlone", 1, ini) != 0;
-    g_ga_swarm = GetPrivateProfileIntA("GroupAI", "SwarmerPairs", 0, ini) != 0;
     g_ga_max_hum = GaClampI((int)GetPrivateProfileIntA("GroupAI", "MaxMeleeAttackersHuman", 0, ini), 0, 8);
     g_ga_rangedexempt = GetPrivateProfileIntA("GroupAI", "RangedExemptFromCap", 1, ini) != 0;
     g_ga_grabexempt = GetPrivateProfileIntA("GroupAI", "GrabExemptFromCap", 1, ini) != 0; g_ga_grabcap = (int)GetPrivateProfileIntA("GroupAI", "GrabCap", 1, ini); if (g_ga_grabcap < 0) g_ga_grabcap = 0; if (g_ga_grabcap > 4) g_ga_grabcap = 4;
@@ -341,8 +329,8 @@ static void GaLoadIni(const char* ini) {
     g_ga_hum = GaClampPct((int)GetPrivateProfileIntA("GroupAI", "AggressionHuman", 100, ini));
     g_ga_yok = GaClampPct((int)GetPrivateProfileIntA("GroupAI", "AggressionYokai", 100, ini));
     InterlockedExchange(&g_ga_ready, 1);
-    Log("GROUPAI ini: Enable %d, MaxMeleeAttackers %d, MeleeRingCm %d, OuterRingCm %d, StaggerMs %d, LiftRoles %d, Log %d, LeaveAlone %d, SwarmerPairs %d, MaxMeleeAttackersHuman %d, RangedExemptFromCap %d, GrabExemptFromCap %d, GrabExemptRangeCm %d, AggressionYasha %d%%, All/Human/Yokai %d/%d/%d%%, Aggression list %d entries; %d AI files sped up",
-        g_ga_enable, g_ga_max, (int)g_ga_ring, (int)g_ga_outer, g_ga_stag_ms, g_ga_lift, g_ga_log, g_ga_leave, g_ga_swarm, g_ga_max_hum, g_ga_rangedexempt, g_ga_grabexempt, g_ga_grab_cm, g_ga_yasha, g_ga_all, g_ga_hum, g_ga_yok, nl, g_ga_nboost);
+    Log("GROUPAI ini: Enable %d, MaxMeleeAttackers %d, MeleeRingCm %d, OuterRingCm %d, StaggerMs %d, LiftRoles %d, Log %d, LeaveAlone %d, MaxMeleeAttackersHuman %d, RangedExemptFromCap %d, GrabExemptFromCap %d, GrabExemptRangeCm %d, AggressionYasha %d%%, All/Human/Yokai %d/%d/%d%%, Aggression list %d entries; %d AI files sped up",
+        g_ga_enable, g_ga_max, (int)g_ga_ring, (int)g_ga_outer, g_ga_stag_ms, g_ga_lift, g_ga_log, g_ga_leave, g_ga_max_hum, g_ga_rangedexempt, g_ga_grabexempt, g_ga_grab_cm, g_ga_yasha, g_ga_all, g_ga_hum, g_ga_yok, nl, g_ga_nboost);
 }
 
 // The veto hook is installed once Enable is on (at start or from the menu); the countdown hook once LiftRoles is on or a type
@@ -378,7 +366,7 @@ static void GaInstall(void) {
 
 // --- Mod menu (EngineFix "AI Behaviour" tab) -------------------------------------------------------------------------
 // what: 0 Enable, 1 MaxMeleeAttackers, 2 MeleeRingCm, 3 OuterRingCm, 4 StaggerMs, 5 LiftRoles, 6 Log, 7 LeaveAlone,
-//       8 AggressionYasha (percent, 100 = stock), 9 SwarmerPairs (0/1), 10 MaxMeleeAttackersHuman (0 = off, 1-8)   (settings, append-only)
+//       8 AggressionYasha (percent, 100 = stock), 9 unused (was SwarmerPairs, removed d154), 10 MaxMeleeAttackersHuman (0 = off, 1-8)   (settings, append-only)
 //       11 AggressionAll, 12 AggressionHuman, 13 AggressionYokai (percent, 100 = stock; general attack rate)
 //       20 hook status (1 on, 0 not installed, -1 refused), 21 checks, 22 stock would veto, 23 veto cap, 24 veto stagger,
 //       25 allowed that stock would veto, 26 outer ring free, 27 role lifts, 28 left alone (veto calls passed to the game),
@@ -387,7 +375,7 @@ static void GaInstall(void) {
 //       34 cap change now (squad rule 17)                                                                 (read-only)
 enum { GA_W_ENABLE, GA_W_MAX, GA_W_RING, GA_W_OUTER, GA_W_STAGGER, GA_W_LIFT, GA_W_LOG, GA_W_LEAVE, GA_W_YASHA, GA_W_SWARM, GA_W_MAXH, GA_W_AGGALL, GA_W_AGGHUM, GA_W_AGGYOK, GA_W_N };
 static const char* const kGaKey[GA_W_N] = {"Enable", "MaxMeleeAttackers", "MeleeRingCm", "OuterRingCm", "StaggerMs", "LiftRoles", "Log",
-                                           "LeaveAlone", "AggressionYasha", "SwarmerPairs", "MaxMeleeAttackersHuman", "AggressionAll", "AggressionHuman", "AggressionYokai"};
+                                           "LeaveAlone", "AggressionYasha", "", "MaxMeleeAttackersHuman", "AggressionAll", "AggressionHuman", "AggressionYokai"};
 static const int kGaLo[GA_W_N] = {0, 1, 100, 100, 0, 0, 0, 0, GA_PCT_LO, 0, 0, GA_PCT_LO, GA_PCT_LO, GA_PCT_LO};
 static const int kGaHi[GA_W_N] = {1, 8, 100000, 100000, 5000, 1, 1, 1, GA_PCT_HI, 1, 8, GA_PCT_HI, GA_PCT_HI, GA_PCT_HI};
 static int GaGetW(int what) {
@@ -395,7 +383,7 @@ static int GaGetW(int what) {
         case GA_W_ENABLE: return g_ga_enable; case GA_W_MAX: return g_ga_max; case GA_W_RING: return (int)g_ga_ring;
         case GA_W_OUTER: return (int)g_ga_outer; case GA_W_STAGGER: return g_ga_stag_ms; case GA_W_LIFT: return g_ga_lift;
         case GA_W_LOG: return g_ga_log; case GA_W_LEAVE: return g_ga_leave; case GA_W_YASHA: return g_ga_yasha;
-        case GA_W_SWARM: return g_ga_swarm; case GA_W_MAXH: return g_ga_max_hum;
+        case GA_W_SWARM: return 0; case GA_W_MAXH: return g_ga_max_hum;
         case GA_W_AGGALL: return g_ga_all; case GA_W_AGGHUM: return g_ga_hum; case GA_W_AGGYOK: return g_ga_yok;
         case 20: return (int)g_ga_hooked; case 21: return (int)g_ga_n_check; case 22: return (int)g_ga_n_stock;
         case 23: return (int)g_ga_n_cap; case 24: return (int)g_ga_n_stag; case 25: return (int)g_ga_n_allow;
@@ -415,7 +403,7 @@ N3T_API int Nioh3Training_GroupAiSet(int what, int value, int persist) {
         }
         return -1;
     }
-    const int flip = what == GA_W_ENABLE || what == GA_W_LIFT || what == GA_W_LOG || what == GA_W_LEAVE || what == GA_W_SWARM;
+    const int flip = what == GA_W_ENABLE || what == GA_W_LIFT || what == GA_W_LOG || what == GA_W_LEAVE;
     if (value == -1 && flip) value = !GaGetW(what);
     value = GaClampI(value, kGaLo[what], kGaHi[what]);
     switch (what) {
@@ -427,7 +415,7 @@ N3T_API int Nioh3Training_GroupAiSet(int what, int value, int persist) {
         case GA_W_LIFT: g_ga_lift = value; if (value && g_ga_enable) GaInstallTick(); break;
         case GA_W_LOG: g_ga_log = value; break;
         case GA_W_LEAVE: g_ga_leave = value; break;
-        case GA_W_SWARM: g_ga_swarm = value; break;
+        case GA_W_SWARM: return 0;   // d154: SwarmerPairs removed
         case GA_W_MAXH: g_ga_max_hum = value; break;
         case GA_W_AGGALL: g_ga_all = value; if (g_ga_enable && GaNeedTick()) GaInstallTick(); break;
         case GA_W_AGGHUM: g_ga_hum = value; if (g_ga_enable && GaNeedTick()) GaInstallTick(); break;

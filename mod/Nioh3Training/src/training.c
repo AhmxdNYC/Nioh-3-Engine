@@ -100,6 +100,7 @@ static void Log(const char* fmt, ...) {
     LeaveCriticalSection(&g_logcs);
     if (n > 0 && g_logqn > LOGQ_CAP / 2) SetEvent(g_logev);
 }
+#include "crashlog.h"   // d87: fault recorder (CRASH? lines)
 static void LogStart(void) {  // DllMain attach, after g_dir
     g_logev = CreateEventA(0, FALSE, FALSE, 0);
     if (g_logev && CreateThread(0, 0, LogWriter, 0, 0, 0)) InterlockedExchange(&g_logthr, 1);
@@ -691,6 +692,7 @@ static uint32_t PickOwnerEx(int needFree) {  // a registered placement with a li
     if (g_force_owner) return g_force_owner;
     uint64_t cm = 0, c0 = 0; GrRd64(Grva(0x45B9E40), &cm); if (!cm) return 1; Rd64(cm, &c0); if (!c0) return 1;
     uint64_t* reg = *(uint64_t**)(c0 + 0x48); uint64_t arr = reg[0], cnt = reg[1], me = PlayerChar(), any = 0;
+    const DWORD resvNow = GetTickCount();
     for (uint64_t i = 0; i < cnt; ++i) {
         uint32_t id = *(uint32_t*)(arr + i * 16); uint64_t w = *(uint64_t*)(arr + i * 16 + 8), live = 0, rec = 0;
         if (id <= 1 || id >= 0x10000000 || !w || id == g_arena_placement) continue;
@@ -1850,6 +1852,9 @@ static void PoolAdd(uint32_t chr) {
 static int PoolInUse(uint32_t chr) { for (int i = 0; i < g_nsp; ++i) if (g_sp_actor[i] && g_sp_chr[i] == chr) return 1; return 0; }
 static void PoolTick(uint32_t cur) {  // game thread; keep at most g_cfg_pool loaded chars, never release the current boss
     if (g_cfg_pool <= 0) return;
+    // d118 (user 13:15: "spawn 10 ninjas" made 10 plain actors, PoolTick released 5 of their characters 6 s later, the game deleted the live actors with them and the 6th crashed at Nioh3.exe+0xD9D0B
+    // reading a deleted actor): while ANY tracked spawn is alive nothing is released. The pool only frees memory, a held ref costs nothing else.
+    for (int i = 0; i < g_nsp; ++i) if (g_sp_actor[i]) return;
     // user #22984 (live 12:10, 4th summon released Kagetoki's resources while he stood as Boss A and he vanished): a character a tracked
     // spawned actor still uses is never released either; the pool may then hold more than PoolMax until those bosses are removed.
     int n = 0, old = -1; for (int i = 0; i < POOLMAX; ++i) if (g_pool[i].chr) { n++; if (g_pool[i].chr != cur && !PoolInUse(g_pool[i].chr) && (old < 0 || g_pool[i].t < g_pool[old].t)) old = i; }
@@ -5410,7 +5415,24 @@ static void EwCmd(int mode, long long arg);  // extra_weapons_game.h (2026-12-04
 static void ElSee(int rm, int secs);   // elite.h
 enum { SPQ_MAX = 32 };
 static struct { uint32_t id; float dist, ang; int hp, row; } g_spq[SPQ_MAX]; static int g_spq_n; static DWORD g_spq_t;
+// d114 (2026-12-18 12:42 "nothing spawning"): at 282974 / 239128 the game's ground snap found no floor under the spawn point and put every ninja 1900 cm BELOW the player (y 8325 against 10225); it then fell out of
+// the world. A plain spawn that lands more than 600 cm under the player within 3 s is deleted and made again at another angle / closer (up to 5 tries).
+static struct { int want, inRetry, tries, hp, row; uint32_t id; float dist, ang, rd, ra; DWORD t; uint64_t chk; DWORD chkT; } g_sprt;
+static __attribute__((noinline)) int SpRdY(uint64_t a, float* y) { __try { *y = *(volatile float*)(a + 0x114); return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
+static void SpFallCheck(void) {
+    if (g_nsp <= 0 || g_sp.boss) return; const DWORD now = GetTickCount(); const uint64_t a = g_sp_actor[g_nsp - 1]; if (!a) return;
+    if (a != g_sprt.chk) { g_sprt.chk = a; g_sprt.chkT = now; return; }
+    if (now - g_sprt.chkT > 3000 || g_sprt.want || g_sprt.id == 0) return;
+    float pp[4]; float ay = 0; if (!PlayerPos(pp) || !SpRdY(a, &ay)) return;
+    if (ay > pp[1] - 600.f) return;
+    if (g_sprt.tries >= 5) { g_sprt.chkT = 0; Log("SPAWN placement: %p is %.0f cm below the player and 5 retries are used up - left as is", (void*)a, pp[1] - ay); return; }
+    Log("SPAWN placement: %p appeared %.0f cm below the player (no ground under the spawn point) - deleting it, retry %d", (void*)a, pp[1] - ay, g_sprt.tries + 1);
+    Despawn(g_nsp - 1);
+    const int k = ++g_sprt.tries; g_sprt.rd = k >= 4 ? g_sprt.dist * 0.5f : g_sprt.dist; g_sprt.ra = g_sprt.ang + (k <= 3 ? 90.f * k : (k == 4 ? 0.f : 180.f));
+    g_sprt.want = 1; g_sprt.t = now; g_sprt.chkT = 0;
+}
 static void SpStartPlain(uint32_t id, float dist, float ang, int hp, int row) {
+    if (!g_sprt.inRetry) { g_sprt.tries = 0; g_sprt.dist = dist; g_sprt.ang = ang; } g_sprt.inRetry = 0; g_sprt.id = id; g_sprt.hp = hp; g_sprt.row = row;
     g_sp_hp = hp; g_sp_row = row;
     g_sp.boss = 0; g_sp.tOwn = 0; g_sp.id = id; g_sp.dist = dist; g_sp.owner = 0; g_sp.t0 = GetTickCount(); g_sp_ang = ang; g_sp_nogauge = 1; g_sp_freeowner = 1;
     uint64_t e = ResEntry(g_sp.id);
@@ -5419,6 +5441,8 @@ static void SpStartPlain(uint32_t id, float dist, float ang, int hp, int row) {
     g_sp.active = 1; SpawnTick();
 }
 static void SpQueueTick(void) {
+    SpFallCheck();
+    if (g_sprt.want && !g_sp.active && !g_watch && GetTickCount() - g_sprt.t > 400) { g_sprt.want = 0; g_sprt.inRetry = 1; Log("SPAWN placement: retry %d for %u at dist %.0f angle %.0f", g_sprt.tries, g_sprt.id, g_sprt.rd, g_sprt.ra); SpStartPlain(g_sprt.id, g_sprt.rd, g_sprt.ra, g_sprt.hp, g_sprt.row); return; }
     if (!g_spq_n || g_sp.active || g_watch || GetTickCount() - g_spq_t < 300) return;
     const uint32_t id = g_spq[0].id; const float d = g_spq[0].dist, a = g_spq[0].ang; const int hp = g_spq[0].hp, row = g_spq[0].row;
     memmove(&g_spq[0], &g_spq[1], sizeof g_spq[0] * (size_t)(g_spq_n - 1)); --g_spq_n; g_spq_t = GetTickCount();
@@ -6026,10 +6050,10 @@ static void AgDrillFace(uint64_t a);  // aggro.h, user #14147: Stand still + agg
 #include "player_log.h"  // human #122228: inputs + player actions timeline ([Record] PlayerLog)
 #include "aggro.h"  // user #13787: Boss aggro on me / Reset boss position
 #include "group_ai.h"  // [GroupAI]: capped + staggered group attack turns (MaxMeleeAttackers, StaggerMs, outer ring); includes reactions.h (types)
-#include "probe_log.h"  // observe-only GEST / CURSE / BUFF research logs ([Debug] GestLog, CurseLog, BuffLog)
+#include "dev_ini.h"    // d154: developer-only switches (Nioh3Training_dev.ini, never shipped)
+#include "probe_log.h"  // observe-only GEST / CURSE / BUFF research logs (dev ini [Debug] GestLog, CurseLog, BuffLog)
 #include "pick_log.h"  // observe-only PICK log of regular-enemy behaviour code / action changes ([Debug] PickLog)
 #include "reactions.h"  // [Reactions]: enemies punish openings (heal, items, ninjutsu, weapon switch, bow aim); port of CE Nioh3_Reactions_v7
-#include "observe.h"     // [Observe]: logging-only enemy move / travel / make-up statistics (TODO 1.12)
 #include "encounter_cfg.h"   // [Encounter] / [Roles] Lean* / [Spawns]: config + pure helpers only (DESIGN 8.8-8.11, TODO 3.18 / 3.19 / 1.17 / 5.6)
 #include "ki_regen.h"   // [KiRegen]: regen-rate buff for ALL human enemies (bosses + our elites included); user 2026-12-05 22:31, simplified 2026-12-07
 #include "squad_rules.h"  // [SquadRules]: DESIGN 10.4 tag-team rules (hold / forced moves), every rule off by default
@@ -6044,7 +6068,7 @@ static volatile LONG g_pst_atk_ok;  // defined below with the HP damage hook (te
 #include "readpunish.h" // [ReadPunish] regular enemies answer a pattern read: yokai + guard-less soldiers dodge, other regulars counter (bosses keep deflect/evade)
 #include "realm_probe.h"  // [observe] Tokoyo area (yokai pool) flips + the actions around them
 #include "pulse.h"   // purple screen-edge pulse overlay
-#include "secondwind.h"  // [SecondWind]: HP < 35 % countdown -> curse + full heal + gesture tell, once per encounter
+#include "secondwind.h"  // [SecondWind]: HP < 35 % countdown -> curse + full heal, 50 % per pack (d154)
 #include "deflect.h"    // [Deflect] probe: force one enemy through guard 2061 -> 116x (the player's deflect chain) and log what it does (df run/hold/off)
 #include "elite.h"   // [Spawns] EliteCamps (default 0) / EliteDryRun (1) + commands elite / ec: human bosses as barless elite spawns (DESIGN 9)
 #include "adds.h"   // [Spawns] CompositionAdds (default 0) + AddsDryRun (default 1): adds next to small yokai pockets (TODO 1.17, DESIGN 8.8)
@@ -7447,7 +7471,6 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { ReTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_re_on = 0; Log("REPEAT tick exception: off"); }
     __try { PrTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_pr_on = 0; g_pr_bonus = 0; Log("PRESSURE tick exception: off"); }  // [Pressure]
     __try { CampWatchTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cp_watch = 0; }
-    __try { ObsTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_obs_enable = 0; Log("OBSERVE tick exception %08lX - off", GetExceptionCode()); }  // [Observe]
     __try { SpQueueTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SPAWNQ tick exception %08lX", GetExceptionCode()); g_spq_n = 0; }
     __try { ElTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_el_camps = 0; g_elq_n = 0; g_sp_abs = 0; g_sp_done = AdDone; Log("ELITE tick exception %08lX - off", GetExceptionCode()); }
     __try { AdTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_ec_adds = 0; g_adq_n = 0; g_sp_abs = 0; Log("ADDS tick exception %08lX - off", GetExceptionCode()); }  // [Spawns] CompositionAdds
@@ -7567,7 +7590,6 @@ static DWORD WINAPI Worker(LPVOID x) {
         GaLoadIni(ini); GaInstall();  // [GroupAI] group attack turns (off unless Enable = 1)
         AqLoadIni(ini);  // [AggMeter] log-only aggression numbers
         RxLoadIni(ini);  // [Reactions] opening punishes (off unless Enable = 1; no hook, runs in the pump)
-        ObsLoadIni(ini);  // [Observe] logging only (off unless Enable = 1)
         EcLoadIni(ini);  // [Encounter] [Roles] (used by squad rules: fight membership, role lean) [Spawns]
         AdLoadIni(ini); ElLoadIni(ini);  // [Spawns] CompositionAdds / AddsDryRun: composition adds (off by default; dry run logs only)
         KrLoadIni(ini);  // [KiRegen] regen-rate buff for all human enemies, bosses included (on by default, user 2026-12-05 22:31 / simplified 2026-12-07)
@@ -7695,8 +7717,8 @@ static DWORD WINAPI Worker(LPVOID x) {
         BtInstall(ini);  // TASK #154225: [BossTree] edited boss behaviour trees + chr -> tree log probe, default off (not hooked)
         EaInstall(GetPrivateProfileIntA("BossAI", "AttackRecoveryPct", 100, ini));  // TASK #153400 lever 4: boss 'may decide' frame row+0xEA x pct/100 (48008D / 4800D4 / 4801CC)
         TmrInstall(GetPrivateProfileIntA("BossAI", "AttackCooldownPct", 100, ini));  // TASK #153194: same knob scales the AI timers algo+0x1098[12] (SetTimer 8DCA20 / SetTimerRandom 35F158), bosses only
-        g_cfg_picklog = GetPrivateProfileIntA("Debug", "PickLog", 1, ini); Log("PickLog %d (observe-only regular-enemy behaviour-code / action log, PICK lines)", g_cfg_picklog);
-        TnLoadIni(ini); SwLoadIni(ini); g_ga_rage_pct = SwRagePct; g_cfg_gestlog = GetPrivateProfileIntA("Debug", "GestLog", 1, ini); g_cfg_curselog = GetPrivateProfileIntA("Debug", "CurseLog", 1, ini); g_cfg_bufflog = GetPrivateProfileIntA("Debug", "BuffLog", 1, ini);
+        g_cfg_picklog = DevIniInt("Debug", "PickLog", 0); Log("dev ini %s; PickLog %d (observe-only regular-enemy behaviour-code / action log, PICK lines)", DevIniPresent() ? "present" : "absent (developer probes off)", g_cfg_picklog);  // d154: dev ini only
+        SwLoadIni(ini); g_ga_rage_pct = SwRagePct; g_cfg_gestlog = DevIniInt("Debug", "GestLog", 0); g_cfg_curselog = DevIniInt("Debug", "CurseLog", 0); g_cfg_bufflog = DevIniInt("Debug", "BuffLog", 0);  // d154: dev ini only
         Log("GestLog %d CurseLog %d BuffLog %d (observe-only: GEST gesture slot changes, CURSE effect-kind mask per enemy, BUFF ApplyBuff rows)", g_cfg_gestlog, g_cfg_curselog, g_cfg_bufflog); ProbeInstall();
         g_cfg_actlog = GetPrivateProfileIntA("Summon", "ActionLog", 1, ini); Log("ActionLog %d (#9508 boss current-action id log + Nioh3Training_actions.tsv)", g_cfg_actlog);
         if (g_cfg_actlog) Log("AIDEC on with ActionLog (#177453 timers + AI decision, #177454 attack the AI picks): plan, req, attack, timers atk/recast/1554/1930/1938/1558/1568/1DB8/192C. Not the ACTLOG move-start line.");
@@ -7752,9 +7774,14 @@ static DWORD WINAPI Worker(LPVOID x) {
     HookDeathBlowCond();
     HookPump();
     char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\Nioh3Training.cmd", g_dir);
+    DeleteFileA(p);   // d102: commands left over from an earlier run were executed on the title screen (player at 0,0,0) and wiped by the first level load
     for (;;) {
         Sleep(100);
         if (g_have) continue;
+        {   // d102: the file waits (and is kept) until a mission is loaded: a real player with a sane Ki bar
+            float kc = 0, km = 0; int ok = 0; __try { const uint64_t pl = PlayerChar(); float pp[4] = {0, 0, 0, 0}; ok = pl && RxPlayerKi(pl, &kc, &km) && km > 0 && km < 1000000.f && PlayerPos(pp) && (fabsf(pp[0]) + fabsf(pp[1]) + fabsf(pp[2])) > 10.f; }   /* the title screen has a player too: Ki sane, position 0,0,0 */ __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
+            if (!ok) continue;
+        }
         HANDLE h = CreateFileA(p, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, OPEN_EXISTING, 0, 0);
         if (h == INVALID_HANDLE_VALUE) continue;
         DWORD r = 0; char buf[4095]; ReadFile(h, buf, sizeof buf - 1, &r, 0); CloseHandle(h);
@@ -7775,6 +7802,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID x) {
         LogStart();  // #184508: file writes off the game threads
         GrInit(B, Log);  // after g_dir: Log() needs the folder (#99090)
         Log("Nioh3Training probe loaded, base %p", (void*)B);
+        ClInstall();
         CreateThread(0, 0, Worker, 0, 0, 0);
     } else if (reason == DLL_PROCESS_DETACH) {
         LogFlushAtDetach();

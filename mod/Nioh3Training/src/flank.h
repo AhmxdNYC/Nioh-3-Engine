@@ -83,13 +83,14 @@ static int FkWants(float angle, float slot, int distCm, int errDeg, int minCm, i
 static void FkPoint(float px, float pz, float angDeg, float rCm, float* ox, float* oz) { const float a = angDeg * 0.0174532925f; *ox = px + sinf(a) * rCm; *oz = pz + cosf(a) * rCm; }
 #ifndef RX_PURE_ONLY
 static int ElFindChr(uint32_t chr);   // elite.h (later in the unit)
+static int g_fk_motion = 1080;   /* d152 [Flank] MoveMotion */
 static int g_fk_on, g_fk_log = 1, g_fk_move, g_fk_step = 2000, g_fk_busymin = 2, g_fk_err = 40, g_fk_min = 450, g_fk_max = 1500, g_fk_ring = 350, g_fk_magnets = 1, g_fk_nlog;
 static struct { uint64_t chr, lastT, winT, pauseT; int steps; float err0; int sector; } g_fk[FK_MAX * 3];
 static volatile LONG g_fk_n_plan, g_fk_n_move, g_fk_n_fault;
 static void FkLog(const char* fmt, ...) { if (!g_fk_log || g_fk_nlog >= 1200) return; ++g_fk_nlog; char m[400]; va_list ap; va_start(ap, fmt); vsnprintf(m, sizeof m, fmt, ap); va_end(ap); Log("FLANK %s", m); }
 static void FkLoadIni(const char* ini) {
     g_fk_on = GetPrivateProfileIntA("Flank", "Enable", 0, ini) != 0; g_fk_log = GetPrivateProfileIntA("Flank", "Log", 1, ini) != 0;
-    g_fk_move = (int)GetPrivateProfileIntA("Flank", "MoveId", 0, ini); g_fk_step = EcClamp((int)GetPrivateProfileIntA("Flank", "StepMs", 2000, ini), 200, 5000); g_fk_busymin = EcClamp((int)GetPrivateProfileIntA("Flank", "BusyMin", 2, ini), 0, 6);
+    g_fk_move = (int)GetPrivateProfileIntA("Flank", "MoveId", 0, ini); g_fk_motion = (int)GetPrivateProfileIntA("Flank", "MoveMotion", 1080, ini); g_fk_step = EcClamp((int)GetPrivateProfileIntA("Flank", "StepMs", 2000, ini), 200, 5000); g_fk_busymin = EcClamp((int)GetPrivateProfileIntA("Flank", "BusyMin", 2, ini), 0, 6);
     g_fk_err = EcClamp((int)GetPrivateProfileIntA("Flank", "ErrDeg", 40, ini), 15, 120); g_fk_min = EcClamp((int)GetPrivateProfileIntA("Flank", "MinCm", 450, ini), 100, 2000);
     g_fk_max = EcClamp((int)GetPrivateProfileIntA("Flank", "MaxCm", 1500, ini), 300, 4000); g_fk_ring = EcClamp((int)GetPrivateProfileIntA("Flank", "RingCm", 350, ini), 150, 1500);
     Log("FLANK ini: Enable %d, MoveId 0x%X (%s), step %d ms, move when > %d deg off its slot, %d..%d cm from you, ring %d cm", g_fk_on, g_fk_move, g_fk_move ? "forces it" : "LOG ONLY", g_fk_step, g_fk_err, g_fk_min, g_fk_max, g_fk_ring);
@@ -106,6 +107,23 @@ static __attribute__((noinline)) void FkTurnTo(uint64_t a, float tx, float tz) {
     const float yaw = atan2f(dx, dz) * 57.2957795f;
     __attribute__((aligned(16))) float m[16];
     __try { ((void* (*)(float*, float))(B + Grva(0x5ECE50)))(m, yaw * 0.0174532925f); memcpy((void*)(a + 0x120), m, sizeof m); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_fk_n_fault); }
+}
+// d152 (2026-12-19 test pass): MoveId is a FILE-LOCAL row id. 0x4E54 is the side-step (motion 1080) only in the katana file it was found in
+// (TF2a); FLANK forced it on every enemy, so other files played whatever their row 4E54 is - on the sword ninja the held bow-aim loop (motion 5215:
+// the "bow aimed like a gun", 18:46:35 log), on a crow file a crow move. Now the row is looked up in the enemy's own table first (ctrl+E8 -> node
+// +30 = table, lookup at +1E8 / count +1F0, row at node +20, motion row +20, item flag row +1D bit 0) and forced only when its motion is
+// [Flank] MoveMotion (1080; 0 = no check) and it is no item row. One log line per table that is skipped.
+static int FkRowOk(uint64_t ctrl, uint32_t id) {
+    if (g_fk_motion <= 0) return 1;
+    uint64_t node = 0, desc = 0, look = 0, nd = 0, rw = 0; uint32_t n = 0, v = 0; uint16_t mo = 0; uint8_t f1d = 0;
+    if (!Rd64(ctrl + 0xE8, &node) || !node || !Rd64(node + 0x30, &desc) || !desc) return 0;
+    if (!Rd64(desc + 0x1E8, &look) || !look || !RxRd32(desc + 0x1F0, &n) || n > 4000) return 0;
+    for (uint32_t i = 0; i < n; ++i) { uint64_t x = 0; if (Rd64(look + (uint64_t)i * 8, &x) && x && RxRd32(x, &v) && (v & 0xFFFF) == (id & 0xFFFF)) { nd = x; break; } }
+    int ok = 0;
+    if (nd && Rd64(nd + 0x20, &rw) && rw && RxRd16(rw + 0x20, &mo)) { __try { f1d = *(volatile uint8_t*)(rw + 0x1D); } __except (EXCEPTION_EXECUTE_HANDLER) { f1d = 1; } ok = mo == (uint16_t)g_fk_motion && !(f1d & 1); }
+    static uint64_t seen[64]; static int ns; int dup = 0; for (int i = 0; i < ns; ++i) dup |= seen[i] == desc;
+    if (!dup && ns < 64) { seen[ns++] = desc; Log("FLANK table %p: row 0x%X %s (motion %u, +1D %02X) -> %s", (void*)desc, id, nd ? "found" : "missing", (unsigned)mo, f1d, ok ? "flank steps allowed" : "this enemy type is never flank-forced"); }
+    return ok;
 }
 static __attribute__((noinline)) int FkForce(uint64_t c, uint32_t id) {
     const uint64_t ctrl = RxCtrl(c); if (!ctrl || !id) return 0; int ok = 1;
@@ -210,6 +228,7 @@ static void FkTick(void) {
         InterlockedIncrement(&g_fk_n_plan);
         if (!g_fk_move) { FkLog("plan: enemy %p at %.0f deg, %d cm -> slot %.0f deg (point %.0f %.0f), %d enemies (LOG ONLY, MoveId 0)", (void*)ch[i], ang[i], dist[i], slot[i], tx, tz, n); continue; }
         if (FrcOwned(ch[i], FRC_PRI_FLANK, now32)) { FkLog("plan: enemy %p: skipped (a higher-priority system already owns this enemy)", (void*)ch[i]); continue; }
+        { const uint64_t ct0 = RxCtrl(ch[i]); if (!ct0 || !FkRowOk(ct0, (uint32_t)g_fk_move)) continue; }   // d152: only where the row is the side-step
         FkTurnTo(ch[i], tx, tz); const int ok = FkForce(ch[i], (uint32_t)g_fk_move); if (ok) { InterlockedIncrement(&g_fk_n_move); FrcClaim(ch[i], FRC_PRI_FLANK, now32); }
         FkLog("move: enemy %p at %.0f deg, %d cm -> slot %.0f deg: turned, forced 0x%X%s", (void*)ch[i], ang[i], dist[i], slot[i], g_fk_move, ok ? "" : " FAULTED");
     }
@@ -224,6 +243,7 @@ static void FkTry(uint32_t id) {
     if (!best) { Log("CMD fk try 0x%X: no free enemy 2.5..%d m away", id, g_fk_max / 100); return; }
     float ex[4]; __try { memcpy(ex, (void*)(best + 0x110), 16); } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     const float a = FkAngle(pp[0], pp[2], ex[0], ex[2]) + 60.0f; float tx, tz; FkPoint(pp[0], pp[2], a, 350.0f, &tx, &tz);
+    { const uint64_t ct0 = RxCtrl(best); if (ct0) (void)FkRowOk(ct0, id); }   // probe command: any id may be tried; the table line only reports what that row is
     FkTurnTo(best, tx, tz); const int ok = FkForce(best, id);
     Log("CMD fk try 0x%X: enemy %p at %d cm turned toward a point 60 deg round you, forced%s - WATCH what it does", id, (void*)best, bd, ok ? "" : " FAULTED");
 }

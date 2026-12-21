@@ -7,7 +7,7 @@
 // handling is then expected to perform a genuine deflect (spark, recoil, Ki). Every attempt is logged and followed for 700 ms:
 // "SUCCESS" when the enemy reaches motion 2090-2099, otherwise what it did instead (raise dropped / blocked 2064 / hit reaction).
 // [Deflect] Enable 0, ChancePct 50, LeadFrames 4, RangeCm 350, CooldownMs 2500, RaiseIdx 0, PlayerFile 0xC36664C0, Log 1.
-// Native 1 (default, the real deflect), WindowFrames 19, Fake 0 (fallback), FakeWindowMs 300, PlayerKiDamage 250, PlayerRecoilAct 0x2723, PlayerMotionMin/Max 2000/4999, DeflectIdx -1.
+// Native 1 (default, the real deflect), WindowFrames 19, FakeWindowMs 300 (soft deflect of guard-only bosses; the Fake fallback switch was removed d154), PlayerKiDamage 250, PlayerRecoilAct 0x2723, PlayerMotionMin/Max 2000/4999, DeflectIdx -1.
 // Console: da <on|chance|lead|range|cd|raise|log|native|win|fake|fakewin|kidmg|recoil|dvar|mmin|mmax|ev|evtest|evlearn|evlead|evback|reset> <v>.
 // 2026-12-08 PERFECT EVADE (evade_ai.h, user design): a human boss on a NINJA-weapon move file (no raise acts: ninja sword, dual ninja swords, hatchets, talons,
 // kusarigama, splitstaves, tonfas) answers the same pattern read with a last-moment DODGE (his own dodge act, no Ki) instead of a deflect. [Evade] Enable 1, LeadFrames 6, BackPct 60.
@@ -121,7 +121,7 @@ static void DaReadText(const DrRead* rd, char* o, size_t n) {
 static int g_da_softhit = 165;
 // g_ev_defhit: first-hit frame ASSUMED for a player attack act whose file has no hit-frame data (ninja weapons); only the perfect evade uses it, never the deflect
 static int g_ev_on = 1, g_ev_lead = 6, g_ev_back = 60, g_ev_defhit = 16; static volatile LONG g_ev_n_try, g_ev_n_ok, g_ev_n_miss;   // [Evade] Enable / LeadFrames / BackPct
-static int g_da_fake = 0, g_da_fakewin = 300, g_da_kidmg = 500, g_da_recoil = 0x2723;
+static int g_da_fakewin = 300, g_da_kidmg = 500, g_da_recoil = 0x2723;
 static int g_da_on, g_da_chance = 100, g_da_lead = 4, g_da_range = 350, g_da_cd = 0, g_da_raise = 0, g_da_log = 1, g_da_nlog;
 static uint32_t g_da_pfile = 0xC36664C0u, g_da_rng = 0x5EED1234u;
 static struct { uint32_t act; ULONGLONG t0; int fh, fired, guess; uint32_t file; uint16_t mo; DrRead rd; } g_da_p;   // the player's current act
@@ -143,7 +143,7 @@ static void DaLoadIni(const char* ini) {
     g_da_pfile = (uint32_t)GetPrivateProfileIntA("Deflect", "PlayerFile", (int)0xC36664C0u, ini);
     g_da_follow = EcClamp((int)GetPrivateProfileIntA("Deflect", "FollowMs", 2000, ini), 0, 10000);
     g_da_native = GetPrivateProfileIntA("Deflect", "Native", 1, ini) != 0; g_da_winframes = EcClamp((int)GetPrivateProfileIntA("Deflect", "WindowFrames", 19, ini), 1, 60);
-    g_da_fake = GetPrivateProfileIntA("Deflect", "Fake", 0, ini) != 0; g_da_fakewin = EcClamp((int)GetPrivateProfileIntA("Deflect", "FakeWindowMs", 300, ini), 50, 1000);
+    g_da_fakewin = EcClamp((int)GetPrivateProfileIntA("Deflect", "FakeWindowMs", 300, ini), 50, 1000);
     g_da_kidmg = EcClamp((int)GetPrivateProfileIntA("Deflect", "PlayerKiDamage", 500, ini), 0, 2000); g_da_recoil = (int)GetPrivateProfileIntA("Deflect", "PlayerRecoilAct", 0x2723, ini);
     g_da_mmin = (int)GetPrivateProfileIntA("Deflect", "PlayerMotionMin", 2000, ini); g_da_mmax = (int)GetPrivateProfileIntA("Deflect", "PlayerMotionMax", 4999, ini);
     g_da_dvar = (int)GetPrivateProfileIntA("Deflect", "DeflectIdx", -1, ini); if (g_da_dvar < -1 || g_da_dvar > 4) g_da_dvar = -1;
@@ -153,7 +153,7 @@ static void DaLoadIni(const char* ini) {
     g_ev_on = GetPrivateProfileIntA("Evade", "Enable", 1, ini) != 0; g_ev_lead = EcClamp((int)GetPrivateProfileIntA("Evade", "LeadFrames", 6, ini), 0, 15); g_ev_back = EcClamp((int)GetPrivateProfileIntA("Evade", "BackPct", 60, ini), 0, 100); g_ev_defhit = EcClamp((int)GetPrivateProfileIntA("Evade", "DefaultHitFrame", 16, ini), 0, 60);
     Log("EVADE ai ini: Enable %d (ninja-weapon files: %d, dodge acts from the move sheet), lead %d frames (the hit lands that far into the dodge), back dodge %d%% (else a side dodge); same pattern read / range / cooldown / chance as [Deflect]", g_ev_on, EV_NFILES, g_ev_lead, g_ev_back);
     Log("DEFLECT ai ini: Native %d (writes the game's deflect window ctrl+0x%X = 1 / +0x%X = %d frames on the forced raise)", g_da_native, DA_WIN_ELAPSED, DA_WIN_LEFT, g_da_winframes);
-    Log("DEFLECT ai ini: Fake %d (window %d ms), player Ki damage %d, player recoil act 0x%X (0 = none), answers player motions %d..%d only, deflect variant %d (-1 = match raise)", g_da_fake, g_da_fakewin, g_da_kidmg, g_da_recoil, g_da_mmin, g_da_mmax, g_da_dvar);
+    Log("DEFLECT ai ini: soft-deflect window %d ms, player Ki damage %d, player recoil act 0x%X (0 = none), answers player motions %d..%d only, deflect variant %d (-1 = match raise)", g_da_fakewin, g_da_kidmg, g_da_recoil, g_da_mmin, g_da_mmax, g_da_dvar);
 }
 static int DaOnCooldown(uint64_t c, ULONGLONG now) { for (int i = 0; i < 16; ++i) if (g_da_cd_tab[i].chr == c && now - g_da_cd_tab[i].t < (ULONGLONG)g_da_cd) return 1; return 0; }
 static void DaSetCooldown(uint64_t c, ULONGLONG now) { int o = 0; for (int i = 0; i < 16; ++i) { if (g_da_cd_tab[i].chr == c) { o = i; break; } if (g_da_cd_tab[i].t < g_da_cd_tab[o].t) o = i; } g_da_cd_tab[o].chr = c; g_da_cd_tab[o].t = now; }
@@ -205,7 +205,7 @@ static void DaWatch(ULONGLONG now) {
             DaLog("  +%llu ms enemy %p act 0x%X -> 0x%X motion %u (%s) | enemy Ki %.0f, player Ki %.0f", (unsigned long long)(now - g_da_w.t), (void*)g_da_w.chr, g_da_w.lastAct, id, mo, PrKind(mo), PrKi(g_da_w.chr), PrKi(PlayerChar()));
             const uint16_t prevMo = g_da_w.lastMo; g_da_w.lastAct = id; g_da_w.lastMo = mo;
             if (DaIsRaiseMotion(mo)) g_da_w.sawRaise = 1;
-            if (!g_da_w.ev && (g_da_fake || g_da_w.soft) && DaShouldFake(g_da_w.soft && prevMo == 2061 ? 2080u : prevMo, mo, now - g_da_w.t, g_da_fakewin)) { DaFake(now); g_da_w.stage = 0; return; }
+            if (!g_da_w.ev && g_da_w.soft && DaShouldFake(g_da_w.soft && prevMo == 2061 ? 2080u : prevMo, mo, now - g_da_w.t, g_da_fakewin)) { DaFake(now); g_da_w.stage = 0; return; }
             if (g_da_w.ev && EvIsDodgeMotion(mo)) { InterlockedIncrement(&g_ev_n_ok); DaLog("EVADE: enemy %p is dodging (act 0x%X motion %u) %llu ms after the dodge was forced | enemy Ki %.0f", (void*)g_da_w.chr, id, mo, (unsigned long long)(now - g_da_w.t), PrKi(g_da_w.chr));
                 if (g_da_follow > 0) { g_da_w.stage = 2; g_da_w.tOk = now; g_da_w.pAct = 0xFFFFFFFFu; g_da_w.kiE0 = PrKi(g_da_w.chr); g_da_w.kiP0 = PrKi(PlayerChar()); } else g_da_w.stage = 0;
                 return; }
@@ -334,13 +334,13 @@ static void DaCmd(const char* key, int v) {
     else if (!strcmp(key, "rotwin")) g_da_rc.rotWinMs = EcClamp(v, 1000, 30000); else if (!strcmp(key, "cycle")) g_da_rc.maxCycle = EcClamp(v, 0, DR_MAXCYC);
     else if (!strcmp(key, "follow")) g_da_follow = EcClamp(v, 0, 10000);
     else if (!strcmp(key, "native")) g_da_native = v != 0; else if (!strcmp(key, "win")) g_da_winframes = EcClamp(v, 1, 60);
-    else if (!strcmp(key, "fake")) g_da_fake = v != 0; else if (!strcmp(key, "fakewin")) g_da_fakewin = EcClamp(v, 50, 1000); else if (!strcmp(key, "kidmg")) g_da_kidmg = EcClamp(v, 0, 2000); else if (!strcmp(key, "recoil")) g_da_recoil = v < 0 ? 0 : v;
+    else if (!strcmp(key, "fakewin")) g_da_fakewin = EcClamp(v, 50, 1000); else if (!strcmp(key, "kidmg")) g_da_kidmg = EcClamp(v, 0, 2000); else if (!strcmp(key, "recoil")) g_da_recoil = v < 0 ? 0 : v;
     else if (!strcmp(key, "ev")) g_ev_on = v != 0; else if (!strcmp(key, "evtest")) g_ev_test = v != 0; else if (!strcmp(key, "evlearn")) g_ev_learn = v != 0; else if (!strcmp(key, "evdef")) g_ev_defhit = EcClamp(v, 0, 60); else if (!strcmp(key, "evlead")) g_ev_lead = EcClamp(v, 0, 15); else if (!strcmp(key, "evback")) g_ev_back = EcClamp(v, 0, 100);
     else if (!strcmp(key, "dvar")) g_da_dvar = v < -1 || v > 4 ? -1 : v; else if (!strcmp(key, "mmin")) g_da_mmin = v; else if (!strcmp(key, "mmax")) g_da_mmax = v;
     else if (!strcmp(key, "reset")) { DrClear(&g_da_hist); g_da_n_read = g_da_n_noread = 0; g_da_n_skip = g_da_n_native = g_da_n_fake = g_da_n_try = g_da_n_roll_no = g_da_n_force = g_da_n_ok = g_da_n_miss = g_da_n_nofile = g_da_n_fault = 0; g_ev_n_try = g_ev_n_ok = g_ev_n_miss = 0; g_da_nlog = 0; memset(g_da_cd_tab, 0, sizeof g_da_cd_tab); memset(&g_da_w, 0, sizeof g_da_w); }
-    else { Log("CMD da: unknown key '%s' (on chance lead range cd raise log follow read boss obs rep repwin rotwin cycle native win fake fakewin kidmg recoil dvar mmin mmax ev evtest evlead evback reset)", key); return; }
-    Log("CMD da %s %d -> on %d, chance %d%%, lead %d, range %d, cd %d, raise %d, read %d (rep %d/%d ms, rot 2..%d/%d ms, obs %d), boss only %d, native %d (%d frames), fake %d (win %d, player Ki -%d, recoil 0x%X, dvar %d, motions %d..%d) | reads %ld, unread attacks %ld, native %ld, no answer %ld, FAKE %ld, tries %ld, roll no %ld, forced %ld, SUCCESS %ld, no deflect %ld, no-raise files %ld, faults %ld | EVADE on %d (test rows %d), lead %d, back %d%%: tries %ld, dodging %ld, missed %ld",
-        key, v, g_da_on, g_da_chance, g_da_lead, g_da_range, g_da_cd, g_da_raise, g_da_read, g_da_rc.repeatMin, g_da_rc.repeatWinMs, g_da_rc.maxCycle, g_da_rc.rotWinMs, g_da_obs, g_da_bossonly, g_da_native, g_da_winframes, g_da_fake, g_da_fakewin, g_da_kidmg, (unsigned)g_da_recoil, g_da_dvar, g_da_mmin, g_da_mmax, g_da_n_read, g_da_n_noread, g_da_n_native, g_da_n_skip, g_da_n_fake, g_da_n_try, g_da_n_roll_no, g_da_n_force, g_da_n_ok, g_da_n_miss, g_da_n_nofile, g_da_n_fault, g_ev_on, g_ev_test, g_ev_lead, g_ev_back, g_ev_n_try, g_ev_n_ok, g_ev_n_miss);
+    else { Log("CMD da: unknown key '%s' (on chance lead range cd raise log follow read boss obs rep repwin rotwin cycle native win fakewin kidmg recoil dvar mmin mmax ev evtest evlead evback reset)", key); return; }
+    Log("CMD da %s %d -> on %d, chance %d%%, lead %d, range %d, cd %d, raise %d, read %d (rep %d/%d ms, rot 2..%d/%d ms, obs %d), boss only %d, native %d (%d frames), soft deflect (win %d, player Ki -%d, recoil 0x%X, dvar %d, motions %d..%d) | reads %ld, unread attacks %ld, native %ld, no answer %ld, FAKE %ld, tries %ld, roll no %ld, forced %ld, SUCCESS %ld, no deflect %ld, no-raise files %ld, faults %ld | EVADE on %d (test rows %d), lead %d, back %d%%: tries %ld, dodging %ld, missed %ld",
+        key, v, g_da_on, g_da_chance, g_da_lead, g_da_range, g_da_cd, g_da_raise, g_da_read, g_da_rc.repeatMin, g_da_rc.repeatWinMs, g_da_rc.maxCycle, g_da_rc.rotWinMs, g_da_obs, g_da_bossonly, g_da_native, g_da_winframes, g_da_fakewin, g_da_kidmg, (unsigned)g_da_recoil, g_da_dvar, g_da_mmin, g_da_mmax, g_da_n_read, g_da_n_noread, g_da_n_native, g_da_n_skip, g_da_n_fake, g_da_n_try, g_da_n_roll_no, g_da_n_force, g_da_n_ok, g_da_n_miss, g_da_n_nofile, g_da_n_fault, g_ev_on, g_ev_test, g_ev_lead, g_ev_back, g_ev_n_try, g_ev_n_ok, g_ev_n_miss);
 }
 #endif
 #endif

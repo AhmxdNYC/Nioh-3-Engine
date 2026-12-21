@@ -173,7 +173,24 @@ static uint32_t g_rep_chain[MV_REP_MAX][MV_SEQ_MAX]; static int g_rep_nchain[MV_
 static int g_rep_phase[MV_REP_MAX];                  // sequence mode: 0 ended / gap, 1 head requested, 2 chain playing, 3 own follow-up
 static uint32_t g_rep_cur[MV_REP_MAX];               // last action seen while the sequence runs (log once per action)
 #ifndef MV_FORCE
-#define MV_FORCE(st, id) ((void (*)(uint64_t, uint64_t, uint64_t, float))(B + Grva(0x66C4A8)))((st), (uint64_t)(id), 0, 0.0f)
+// d118 FORCEAUDIT (user 2026-12-18 13:08: a ninja threw a bomb and a kunai appeared at once with no throw animation; enemies cancel animations): every forced move is logged with the action it
+// interrupts, how far into it the enemy was (frame counter ctrl+78) and the source line that forced it, so the next log names the system that cuts a move short.
+static int (*g_mv_veto)(uint64_t st, uint32_t id);
+// d132 FORCEBLEND (offline RE 2026-12-18, game 6B223E95): SetActionID 70D0F0(st, id, mode, float) stores mode at st+0x33C and the float at st+0x340 and clears
+// st+0x260 (the transition record that caused the change). The action starter 18A8A4 blends from the record (+44 = blend frames, +45 = curve, mapped by
+// A64B00: 0->2 1->1 2->3 3->4 5->5, 4 / >5 = none) and calls 690118 (blended start); a forced request uses (mode, float) instead, but only when mode != 0 and
+// the float > 0 (A52AE4 / 1C4871A). Mode 0 and 0.0 (what MV_FORCE passed until d131) take the else branch 68ED30 = the new move starts with NO blend: the pose
+// snaps to frame 0 (the jerky / instant transitions of every forced move: ported ninja moves, punishes, reactions). The game's own forced calls pass mode 2
+// (5F858D: mode 2, 3.0). Native enemy transitions use curve 0 (mode 2) with 4..12 frames. [ForceBlend] Frames (default 8, 0 = old snap), Mode (default 2).
+static float g_mv_blendF = 8.0f; static int g_mv_blendMode = 2;   // d119 WEAPONCHECK: ninjaclip.h sets it; non-zero = do not force this row now (a ninja with its gun out)
+static __attribute__((noinline)) void MvForceNative(uint64_t st, uint64_t id, const char* fn, int ln) {
+    if (g_mv_veto && g_mv_veto(st, (uint32_t)id)) return;
+    static int n; if (n < 3000) { ++n; uint32_t cur = ActIdOf(st); float fr = -1; __try { fr = *(volatile float*)(st + 0x78); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        Log("FORCEAUDIT ctrl %p act 0x%X (frame %.0f) -> 0x%X from %s:%d (blend mode %d, %.0f frames)", (void*)st, cur, fr, (unsigned)id, fn, ln, g_mv_blendMode, g_mv_blendF); }
+    if (g_mv_blendF > 0.0f && g_mv_blendMode > 0) ((void (*)(uint64_t, uint64_t, uint64_t, float))(B + Grva(0x66C4A8)))(st, id, (uint64_t)g_mv_blendMode, g_mv_blendF);
+    else ((void (*)(uint64_t, uint64_t, uint64_t, float))(B + Grva(0x66C4A8)))(st, id, 0, 0.0f);
+}
+#define MV_FORCE(st, id) MvForceNative((st), (uint64_t)(id), __FILE__, __LINE__)
 #endif
 // user #14546: runs right before the sequence head is forced (training.c: aggro.h AgSeqFace, a Stand-still boss with aggro ON turns to the player)
 #ifndef MV_PREFORCE

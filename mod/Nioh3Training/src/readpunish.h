@@ -71,11 +71,11 @@ static void RpnEnemyMo(uint64_t c, uint32_t* act, uint16_t* mo) { const uint64_t
 // ---- MAGE PROD (2026-12-14, user: a human mage buffed himself then held back and idled the whole fight; mages normally shoot or summon). A human ranged-role enemy (mages A2356ED4 / A2975C9B,
 // any SQF_HUMAN + SQF_RANGEDROLE file) that is in range, free (neutral, not busy / reacting) and has not attacked for MageIdleMs is forced into a learned attack for its distance
 // (RxChooseMove: the ranged / summon moves seen in this session's learning table). Cooldown per enemy. No learned move for that distance = nothing happens (logged). Bosses never.
-static int g_mg_on = 1, g_mg_idle = 2500, g_mg_cd = 5000, g_mg_range = 2500, g_mg_reach = 2500, g_mg_log = 1; static volatile LONG g_mg_nforce, g_mg_nnone, g_mg_nlog;
+static int g_mg_on = 0, g_mg_idle = 2500, g_mg_cd = 5000, g_mg_range = 2500, g_mg_reach = 2500, g_mg_log = 1; static volatile LONG g_mg_nforce, g_mg_nnone, g_mg_nlog;
 static struct { uint64_t chr; ULONGLONG freeSince, lastForce; } g_mg_s[24]; static uint32_t g_mg_rng;
 #define MGLOG(...) do { if (g_mg_log && InterlockedIncrement(&g_mg_nlog) <= 80) Log(__VA_ARGS__); } while (0)
 static void MgLoadIni(const char* ini) {
-    g_mg_on = GetPrivateProfileIntA("MageProd", "Enable", 1, ini) != 0; g_mg_idle = EcClamp((int)GetPrivateProfileIntA("MageProd", "IdleMs", 2500, ini), 500, 20000);
+    g_mg_on = GetPrivateProfileIntA("MageProd", "Enable", 0, ini) != 0;   /* d154: off by default (user 2026-12-21: it never found a move for real mages) */ g_mg_idle = EcClamp((int)GetPrivateProfileIntA("MageProd", "IdleMs", 2500, ini), 500, 20000);
     g_mg_cd = EcClamp((int)GetPrivateProfileIntA("MageProd", "CooldownMs", 5000, ini), 1000, 60000); g_mg_range = EcClamp((int)GetPrivateProfileIntA("MageProd", "RangeCm", 2500, ini), 300, 6000);
     g_mg_reach = EcClamp((int)GetPrivateProfileIntA("MageProd", "ReachCm", 2500, ini), 300, 6000); g_mg_log = GetPrivateProfileIntA("MageProd", "Log", 1, ini) != 0; memset(g_mg_s, 0, sizeof g_mg_s);
     Log("MAGEPROD ini: Enable %d - a free human ranged enemy (mage) idle for %d ms within %d cm is forced into a learned attack for its distance (cooldown %d ms, reach %d cm)", g_mg_on, g_mg_idle, g_mg_range, g_mg_cd, g_mg_reach);

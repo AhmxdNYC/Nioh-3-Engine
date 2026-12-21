@@ -5,7 +5,7 @@
 #define RM_N 64
 static struct { uint64_t chr; uint32_t act[6]; DWORD t[6]; int n; int flag; int kiOut; DWORD kiT, kiRecT; int kiRecFlag; float km; } g_rm[RM_N]; static volatile LONG g_rm_kilog;
 static volatile LONG g_rm_flip; static int g_rm_pflag = -1; static DWORD g_rm_last; static volatile LONG g_rm_log;
-static __attribute__((noinline)) int RmFlag(uint64_t c) { int r = -1; __try { r = ((uint8_t (*)(uint64_t))(B + 0x22D2138))(c) & 1; } __except (EXCEPTION_EXECUTE_HANDLER) { r = -1; } return r; }
+static __attribute__((noinline)) int RmFlag(uint64_t c) { int r = -1; __try { r = ((uint8_t (*)(uint64_t))(B + Gv(0x22D2138)))(c) & 1; } __except (EXCEPTION_EXECUTE_HANDLER) { r = -1; } return r; }
 static void RmDump(uint64_t pl, const char* why, uint64_t who, DWORD now) {
     Log("REALM %s (chr %p)", why, (void*)who);
     for (int i = 0; i < RM_N; ++i) { if (!g_rm[i].chr) continue; const int d = RxDist(g_rm[i].chr, pl); if (d < 0 || d > 4000) continue;

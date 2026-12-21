@@ -31,7 +31,7 @@ static void PrSpeedTick(uint64_t pl) {
 
 // ---- GEST + CURSE share the character walk
 #define PB_SLOTS 64
-static struct { uint64_t chr; int g, r, seen; float dh[16]; int dn; DWORD dlast; uint32_t mask; int cseen; DWORD clast; DWORD taunt; } g_pbs[PB_SLOTS];
+static struct { uint64_t chr; int g, r, seen; float dh[16]; int dn; DWORD dlast; uint32_t mask; int cseen; DWORD clast; } g_pbs[PB_SLOTS];
 static int g_pb_next, g_pb_cfirst; static DWORD g_pb_glast;
 typedef uint8_t (*PrEffFn)(uint64_t, uint32_t, void*);
 static __attribute__((noinline)) uint32_t PrEffMask(uint64_t c, uint32_t vals[29]) {
@@ -70,46 +70,10 @@ static __attribute__((noinline)) void PbPortCheck(void) {
 }
 
 
-// ---- ENEMY TAUNT (user 2026-12-16): when the player runs away, a chasing enemy that is too far to attack anyway performs one of the gestures the
-// player uses. RE (v3.00.01, offline): every character's controller ctrl = [[chr+0x3B0]+8] has ctrl+0xA00 = gesture REQUESTED and ctrl+0x9FC = gesture
-// performing; the controller tick (0x6B8DB9 region) moves a non-zero request into 9FC for ANY character (the 0xFD99 sound only for the player).
-// The player's equipped gesture ids are the 9 dwords at [[0x4EEB660]] + 0x22134 (input handler 0x182834..0x1828B4). Whether an ordinary enemy's
-// action machine plays a motion for 9FC is NOT proven: the GEST E lines after a TAUNT line show it. Never taken from an enemy that wants to attack.
-static int g_tn_on = 1, g_tn_minCm = 700, g_tn_maxCm = 2600, g_tn_runSpeed = 300, g_tn_runMs = 2500, g_tn_chance = 60, g_tn_cdMs = 9000, g_tn_enemyCdMs = 20000;
-static uint32_t g_tn_ids[24]; static int g_tn_n, g_tn_pick; static DWORD g_tn_runStart, g_tn_lastAny, g_tn_loadT; static uint32_t g_tn_rng = 0x9E3779B9u; static volatile LONG g_tn_cnt;
-static uint32_t TnRand(void) { g_tn_rng ^= g_tn_rng << 13; g_tn_rng ^= g_tn_rng >> 17; g_tn_rng ^= g_tn_rng << 5; return g_tn_rng; }
-static void TnAdd(uint32_t id) { if (!id) return; for (int i = 0; i < g_tn_n; ++i) if (g_tn_ids[i] == id) return; if (g_tn_n < 24) { g_tn_ids[g_tn_n++] = id; Log("TAUNT: gesture id 0x%X added (%d known)", id, g_tn_n); } }
-static void TnLoadIni(const char* ini) {
-    g_tn_on = GetPrivateProfileIntA("EnemyTaunt", "Enable", 1, ini); g_tn_minCm = GetPrivateProfileIntA("EnemyTaunt", "MinDistCm", 700, ini); g_tn_maxCm = GetPrivateProfileIntA("EnemyTaunt", "MaxDistCm", 2600, ini);
-    g_tn_runSpeed = GetPrivateProfileIntA("EnemyTaunt", "RunSpeedCmS", 300, ini); g_tn_runMs = GetPrivateProfileIntA("EnemyTaunt", "RunMs", 2500, ini); g_tn_chance = GetPrivateProfileIntA("EnemyTaunt", "ChancePct", 60, ini);
-    g_tn_cdMs = GetPrivateProfileIntA("EnemyTaunt", "CooldownMs", 9000, ini); g_tn_enemyCdMs = GetPrivateProfileIntA("EnemyTaunt", "EnemyCooldownMs", 20000, ini);
-    char b[256]; GetPrivateProfileStringA("EnemyTaunt", "Gestures", "0xDEFF,0x1726,0x69DB,0x2744,0xB808,0x4395,0xD26E,0x2279", b, sizeof b, ini);
-    g_tn_n = 0; for (char* p = b; *p;) { char* e; unsigned long v = strtoul(p, &e, 0); if (e == p) { ++p; continue; } TnAdd((uint32_t)v); p = e; }
-    Log("TAUNT ini: Enable %d, gestures %d, enemy %d..%d cm away, player run >= %d cm/s for %d ms, chance %d%%, cooldown %d ms (all) / %d ms (per enemy)", g_tn_on, g_tn_n, g_tn_minCm, g_tn_maxCm, g_tn_runSpeed, g_tn_runMs, g_tn_chance, g_tn_cdMs, g_tn_enemyCdMs);
-}
-// the player's own equipped gesture ids (9 slots), read from the input handler's table; 0 / garbage ignored
-static void TnReadEquipped(void) {
-    DWORD now = GetTickCount(); if (now - g_tn_loadT < 15000) return; g_tn_loadT = now; if (g_gr_port == 0) return;
-    __try { uint64_t g = *(uint64_t*)(B + 0x4EEB660); if (g > 0x10000 && !(g & 3)) for (int i = 0; i < 9; ++i) { uint32_t v = *(volatile uint32_t*)(g + 0x22134 + i * 4); if (v > 0 && v < 0x10000) TnAdd(v); } } __except (EXCEPTION_EXECUTE_HANDLER) {}
-}
-static void TnTick(uint64_t c, uint64_t ctrl, uint64_t brain, float d, DWORD now, int g, int r, DWORD* lastTaunt) {
-    if (!g_tn_on || !g_tn_n) return;
-    const float ps = PbPlayerSpeed();
-    if (ps >= (float)g_tn_runSpeed) { if (!g_tn_runStart) g_tn_runStart = now; } else if (ps < (float)g_tn_runSpeed * 0.5f) g_tn_runStart = 0;
-    if (!g_tn_runStart || now - g_tn_runStart < (DWORD)g_tn_runMs) return;
-    if (d < (float)g_tn_minCm || d > (float)g_tn_maxCm || g || r) return;
-    if (now - g_tn_lastAny < (DWORD)g_tn_cdMs || now - *lastTaunt < (DWORD)g_tn_enemyCdMs) return;
-    if (brain) { uint8_t want = 0; __try { want = *(volatile uint8_t*)(brain + OFF_WANT); } __except (EXCEPTION_EXECUTE_HANDLER) {} if (want) return; }   // wants to attack: never held back
-    *lastTaunt = now; g_tn_lastAny = now;
-    if ((int)(TnRand() % 100u) >= g_tn_chance) return;
-    const uint32_t id = g_tn_ids[(g_tn_pick++ + (int)(TnRand() % 3u)) % g_tn_n];
-    __try { *(volatile uint32_t*)(ctrl + 0xA00) = id; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
-    InterlockedIncrement(&g_tn_cnt);
-    if (g_tn_cnt <= 400) Log("TAUNT chr %p d %.0f player run %.0f cm/s for %lu ms: requested gesture 0x%X (ctrl+0xA00)", (void*)c, d, ps, (unsigned long)(now - g_tn_runStart), id);
-}
+// (d154: the EnemyTaunt feature - a running-away player gets taunted by gestures - was removed by the user 2026-12-21; GEST lines stay.)
 
 static void ProbeLogTick(void) {
-    PbPortCheck(); TnReadEquipped();
+    PbPortCheck();
     if (!g_cfg_gestlog && !g_cfg_curselog) return;
     uint64_t pl = PlayerChar(); if (!pl) return;
     PrSpeedTick(pl);
@@ -132,8 +96,6 @@ static void ProbeLogTick(void) {
             int g = 0, r = 0; if (!PrRdI(ctrl + 0x9FC, &g) || !PrRdI(ctrl + 0xA00, &r)) continue;
             const int changed = (g_pbs[i].seen ? (g != g_pbs[i].g || r != g_pbs[i].r) : (g || r));
             const int pg = g_pbs[i].g, pr = g_pbs[i].r; g_pbs[i].g = g; g_pbs[i].r = r; g_pbs[i].seen = 1;
-            if (isP && g) TnAdd((uint32_t)g);
-            if (!isP) TnTick(c, ctrl, brain, d, now, g, r, &g_pbs[i].taunt);
             if (changed && g_pb_gest < 4000) {
                 InterlockedIncrement(&g_pb_gest);
                 uint32_t act = ((uint32_t (*)(uint64_t))(B + Grva(0x358528)))(ctrl);

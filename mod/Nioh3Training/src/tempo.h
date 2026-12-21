@@ -19,6 +19,7 @@ static inline int TpPassiveLevel(uint32_t idleMs, int afterMs, int stepMs, int m
     return l > maxLevel ? maxLevel : l;
 }
 #ifndef RX_PURE_ONLY
+static int g_tp_solo = 1, g_tp_soloMax = 2, g_tp_soloPct = 60, g_tp_soloLullMs = 300;   // d92: small-fight boost
 static int g_tp_on, g_tp_lull = 1, g_tp_pas = 1, g_tp_lullMs = 600, g_tp_lullPct = 60, g_tp_pasAfter = 4000, g_tp_pasStep = 2000, g_tp_pasMax = 3, g_tp_pasPct = 20, g_tp_range = 1200;
 static volatile LONG g_tp_ext;   // current extra attack-speed percent for every engaged enemy (written by TpTick, read by the countdown hook)
 static ULONGLONG g_tp_lullSince, g_tp_engSince, g_tp_active; static uint32_t g_tp_act = 0xFFFFFFFFu;
@@ -31,6 +32,11 @@ static void TpLoadIni(const char* ini) {
     g_tp_pasAfter = (int)GetPrivateProfileIntA("Tempo", "PassiveAfterMs", 4000, ini); g_tp_pasStep = (int)GetPrivateProfileIntA("Tempo", "PassiveStepMs", 2000, ini);
     g_tp_pasMax = (int)GetPrivateProfileIntA("Tempo", "PassiveMaxLevel", 3, ini); g_tp_pasPct = (int)GetPrivateProfileIntA("Tempo", "PassivePctPerLevel", 20, ini);
     g_tp_range = (int)GetPrivateProfileIntA("Tempo", "RangeCm", 1200, ini);
+    g_tp_solo = GetPrivateProfileIntA("Tempo", "Solo", 1, ini) != 0; g_tp_soloMax = (int)GetPrivateProfileIntA("Tempo", "SoloMax", 2, ini);
+    g_tp_soloPct = (int)GetPrivateProfileIntA("Tempo", "SoloPct", 60, ini); g_tp_soloLullMs = (int)GetPrivateProfileIntA("Tempo", "SoloLullMs", 300, ini);
+    if (g_tp_soloMax < 1) g_tp_soloMax = 1; if (g_tp_soloMax > 4) g_tp_soloMax = 4; if (g_tp_soloPct < 0) g_tp_soloPct = 0; if (g_tp_soloPct > 150) g_tp_soloPct = 150;
+    if (g_tp_soloLullMs < 150) g_tp_soloLullMs = 150; if (g_tp_soloLullMs > 2000) g_tp_soloLullMs = 2000;
+    Log("TEMPO solo boost: %s (%d or fewer enemies in range: +%d%% attack speed, lull breaker after %d ms instead of the normal wait; still capped by [Pressure] AggMax)", g_tp_solo ? "ON" : "off", g_tp_soloMax, g_tp_soloPct, g_tp_soloLullMs);
     if (g_tp_lullMs < 200) g_tp_lullMs = 200; if (g_tp_lullPct < 0) g_tp_lullPct = 0; if (g_tp_lullPct > 200) g_tp_lullPct = 200;
     if (g_tp_pasAfter < 1500) g_tp_pasAfter = 1500; if (g_tp_pasStep < 500) g_tp_pasStep = 500; if (g_tp_pasMax < 0) g_tp_pasMax = 0; if (g_tp_pasMax > 6) g_tp_pasMax = 6;
     if (g_tp_pasPct < 0) g_tp_pasPct = 0; if (g_tp_pasPct > 100) g_tp_pasPct = 100; if (g_tp_range < 300) g_tp_range = 300; if (g_tp_range > 3000) g_tp_range = 3000;
@@ -60,12 +66,14 @@ static __attribute__((noinline)) void TpTick(void) {
                 if ((file && DaFirstHitM(file, a, mo) >= 0) || ((int)mo >= 2100 && (int)mo < 5000)) g_tp_active = now; } } }
     for (int i = 0; i < PR_N; ++i) if (g_pr[i].chr && g_pr[i].s.lastHit > g_tp_active) g_tp_active = g_pr[i].s.lastHit;
     int ext = 0;
+    const int soloFight = g_tp_solo && n <= g_tp_soloMax;   // 1v1 / 1v2: nobody else to take the turn, so the lull is the whole downtime
+    const int lullMs = soloFight && g_tp_soloLullMs < g_tp_lullMs ? g_tp_soloLullMs : g_tp_lullMs;
     if (g_tp_lull) {
-        if (anyBusy) { if (g_tp_lullSince && now - g_tp_lullSince >= (ULONGLONG)g_tp_lullMs) { g_tp_lullMsSum += now - g_tp_lullSince; } g_tp_lullSince = 0; }
+        if (anyBusy) { if (g_tp_lullSince && now - g_tp_lullSince >= (ULONGLONG)lullMs) { g_tp_lullMsSum += now - g_tp_lullSince; } g_tp_lullSince = 0; }
         else if (!g_tp_lullSince) g_tp_lullSince = now;
         const uint32_t lm = g_tp_lullSince ? (uint32_t)(now - g_tp_lullSince) : 0;
-        const int lp = TpLullPct(lm, g_tp_lullMs, g_tp_lullPct);
-        if (lp > 0 && lm - (uint32_t)0 >= (uint32_t)g_tp_lullMs && lm < (uint32_t)g_tp_lullMs + 60) { InterlockedIncrement(&g_tp_nlull);
+        const int lp = TpLullPct(lm, lullMs, g_tp_lullPct);
+        if (lp > 0 && lm - (uint32_t)0 >= (uint32_t)lullMs && lm < (uint32_t)lullMs + 60) { InterlockedIncrement(&g_tp_nlull);
             if (InterlockedIncrement(&g_tp_nprobe) <= 60) { char b[200]; int o = 0; for (int k = 0; k < n && k < 8 && o < 180; ++k) o += snprintf(b + o, sizeof b - o, " %dcm/%s", pd[k], ps[k] == RX_ST_FREE ? "free" : ps[k] == RX_ST_TAIL ? "tail" : ps[k] == RX_ST_REACT ? "react" : "busy"); Log("TEMPO lull probe: %d engaged, nobody attacking for %u ms:%s", n, (unsigned)lm, b); } }
         ext += lp;
     }
@@ -76,6 +84,7 @@ static __attribute__((noinline)) void TpTick(void) {
         if (lvl > g_tp_maxLvl) g_tp_maxLvl = lvl;
         g_tp_lvl = lvl; ext += lvl * g_tp_pasPct;
     }
+    if (soloFight) ext += g_tp_soloPct;
     g_tp_ext = ext;
     if (now - g_tp_sumT >= 30000) { if (g_tp_sumT && (g_tp_nlull || g_tp_maxLvl)) Log("TEMPO 30 s: lulls long enough to boost %ld (%.1f s total), highest passivity level %d", g_tp_nlull, (double)g_tp_lullMsSum / 1000.0, g_tp_maxLvl); g_tp_sumT = now; g_tp_nlull = 0; g_tp_lullMsSum = 0; g_tp_maxLvl = 0; }
 }

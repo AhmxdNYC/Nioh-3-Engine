@@ -40,6 +40,7 @@ static void KrPrune(const uint64_t* live, int nlive) {
     }
     g_kr_n = k;
 }
+static int DaIsBoss(uint64_t c);   /* deflect_ai.h, included later: boss bar, or one of our elite spawns */
 static void KrTick(void) {
     if (!g_kr_enable) return;
     const DWORD now = GetTickCount();
@@ -53,6 +54,7 @@ static void KrTick(void) {
         const int f = RxFileOf(c, RxRow(RxCtrl(c)), now);
         const int hum = f >= 0 && f < RX_NFILES && (kSqFlags[f] & SQF_HUMAN) != 0;
         if (!hum) continue;   // yokai: left alone, this buff is humans only per the user's note
+        if (DaIsBoss(c)) continue;   // d85 (user 21:19): regular humans only - no bosses, no elites (ours or native)
         live[nlive++] = c;
         uint64_t st = 0; float cur = 0, km = 0; int dead = 0;
         if (!Rd64(c + 0x3A0, &st) || !st) continue;
@@ -79,5 +81,5 @@ static void KrTick(void) {
 static void KrLoadIni(const char* ini) {
     g_kr_enable = GetPrivateProfileIntA("KiRegen", "Enable", 1, ini) != 0;
     g_kr_pct = EcClamp((int)GetPrivateProfileIntA("KiRegen", "KiRegenPct", 25, ini), 0, 200);
-    Log("KIREGEN ini: Enable %d, KiRegenPct %d%% (all human enemies, bosses included - yokai untouched)", g_kr_enable, g_kr_pct);
+    Log("KIREGEN ini: Enable %d, KiRegenPct %d%% (regular human enemies only: bosses and elites excluded, yokai untouched)", g_kr_enable, g_kr_pct);
 }

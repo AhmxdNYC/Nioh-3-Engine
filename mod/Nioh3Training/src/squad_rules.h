@@ -58,11 +58,21 @@ static int SqMotionKind(int motion, int* dir) {
     return SQ_MK_NONE;
 }
 enum { SQ_B_GRAB = 0, SQ_B_RANGED = 1, SQ_B_HEAVY = 2, SQ_B_DELAY = 3 };
+// 2026-12-17: the ninja firearm chain (motion 63C4 raise -> 75BE aim hold -> 75B0 fire) is a scripted sequence of the ninja AI. The data tagged its first
+// row as a heavy/grab (hit window 273..278), so squad rules forced the raise alone (splitstaff R18, log 10:45:32) and the actor then held the aim
+// pose (arms raised) until killed. These rows are never forced by squad rules; the natural AI still uses them (the parked ninja port watched them: archive/ninja_skillmod_2026-12-19).
+static const struct { uint32_t file; uint16_t id; } kSqNoForce[] = { {0x5D68E0A7u, 0x1735}, {0x5BFA6B6Eu, 0x4E49}, {0xF7B7E2E0u, 0x4E48}, {0x46B51A4Cu, 0x4E60}, {0x5CF0AF7Eu, 0x4E3A}, {0xBA51B11Bu, 0x4E4B} };
 static int SqList(int b, int f, const SqMove** out) {
     if (f < 0 || f >= RX_NFILES) { *out = 0; return 0; }
     const uint16_t* off = b == SQ_B_GRAB ? kSqGRABOff : b == SQ_B_RANGED ? kSqRANGEDOff : b == SQ_B_HEAVY ? kSqHEAVYOff : kSqDELAYOff;
     const SqMove* m = b == SQ_B_GRAB ? kSqGRAB : b == SQ_B_RANGED ? kSqRANGED : b == SQ_B_HEAVY ? kSqHEAVY : kSqDELAY;
-    *out = m + off[f]; return off[f + 1] - off[f];
+    const SqMove* a = m + off[f]; const int n = off[f + 1] - off[f];
+    int hit = 0; const uint32_t fk = kRxFileKey[f];
+    for (int j = 0; j < (int)(sizeof kSqNoForce / sizeof kSqNoForce[0]) && !hit; ++j) if (kSqNoForce[j].file == fk) for (int i = 0; i < n; ++i) if (a[i].id == kSqNoForce[j].id) hit = 1;
+    if (!hit) { *out = a; return n; }
+    static SqMove buf[4][16]; static int bi; SqMove* o = buf[bi++ & 3]; int k = 0;   // game-thread only; a few small copies without the firearm raise
+    for (int i = 0; i < n && k < 16; ++i) { int skip = 0; for (int j = 0; j < (int)(sizeof kSqNoForce / sizeof kSqNoForce[0]); ++j) if (kSqNoForce[j].file == fk && kSqNoForce[j].id == a[i].id) skip = 1; if (!skip) o[k++] = a[i]; }
+    *out = o; return k;
 }
 static int SqHas(int b, int f) { const SqMove* m; return SqList(b, f, &m) > 0; }
 static const SqMove* SqFind(int b, int f, uint32_t id) { const SqMove* m; const int n = SqList(b, f, &m); for (int i = 0; i < n; ++i) if (m[i].id == id) return &m[i]; return 0; }
@@ -610,14 +620,10 @@ static void SqLoadIni(const char* ini) {
 }
 // --- Mod menu (EngineFix AI tab, mod 2) / command 'sq what value' ------------------------------------------------------------
 // what: 0 Enable, 1 Log, 2..19 rule switches (2 + index in kSqKey), 20..37 chances (20 + index), 40..57 cooldowns ms (40 + index)
-// read-only: 60..77 fired per rule, 80 holds issued, 81 forced moves, 82 no fitting move, 83 faults, 84 ready, 85 rules on, 86 Observe Enable (switch, set by observe.h),
+// read-only: 60..77 fired per rule, 80 holds issued, 81 forced moves, 82 no fitting move, 83 faults, 84 ready, 85 rules on, 86 unused (was the removed [Observe] switch, d154),
 // 87 live fight size, 88 role lean %, 89 lean rolls honoured, 90 lean rolls skipped (TODO 3.18 / 3.19).  Set(80, 0) resets.
-// extension hook (observe.h registers what 86 = [Observe] Enable; it is included after this file)
-static int (*g_sq_xget)(int what);
-static int (*g_sq_xset)(int what, int value, int persist);
 N3T_API int Nioh3Training_SquadGet(int what) {
     int kind, idx;
-    if (what == 86 && g_sq_xget) return g_sq_xget(what);
     if (what == 0) return g_sq_enable;
     if (what == 1) return g_sq_log;
     if (SqWhat(what, &kind, &idx)) return kind == 0 ? g_sq_on[idx] : kind == 1 ? g_sq_ch[idx] : kind == 2 ? g_sq_cd[idx] : (int)g_sq_n_fire[idx];
@@ -628,7 +634,7 @@ N3T_API int Nioh3Training_SquadGet(int what) {
 }
 N3T_API int Nioh3Training_SquadSet(int what, int value, int persist) {
     char key[64] = "", v[16]; int* var = 0, lo = 0, hi = 1, flip = 0, kind, idx;
-    if (what == 86) return g_sq_xset ? g_sq_xset(what, value, persist) : -1;
+    if (what == 86) return -1;   // d154: [Observe] removed
     if (what == 80 && value == 0) { for (int r = 0; r < SQ_RN; ++r) g_sq_n_fire[r] = 0; g_sq_n_hold = g_sq_n_force = g_sq_n_nomove = g_sq_n_fault = 0; g_sq_n_lean_yes = g_sq_n_lean_no = 0; return 0; }
     if (what == 0) { var = &g_sq_enable; snprintf(key, sizeof key, "Enable"); flip = 1; }
     else if (what == 1) { var = &g_sq_log; snprintf(key, sizeof key, "Log"); flip = 1; }

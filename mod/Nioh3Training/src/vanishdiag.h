@@ -70,7 +70,7 @@ static void DlDetour(uint64_t mgr, uint64_t actor) {
 }
 static void DlInstall(void) {
     static int done; if (done) return; done = 1;
-    uint8_t* site = (uint8_t*)(B + 0x158CD8); static const uint8_t pro[14] = {0x48, 0x85, 0xD2, 0x0F, 0x84, 0xC2, 0x00, 0x00, 0x00, 0x48, 0x89, 0x5C, 0x24, 0x08};
+    uint8_t* site = (uint8_t*)(B + Gv(0x158CD8)); static const uint8_t pro[14] = {0x48, 0x85, 0xD2, 0x0F, 0x84, 0xC2, 0x00, 0x00, 0x00, 0x48, 0x89, 0x5C, 0x24, 0x08};
     if (memcmp(site, pro, 14)) { Log("DELETE hook: prologue at 158CD8 differs (other game build), not hooked"); return; }
     uint8_t* tr = (uint8_t*)VirtualAlloc(0, 128, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE); if (!tr) { Log("DELETE hook: trampoline allocation failed"); return; }
     int p = 0; const uint8_t a[] = {0x48, 0x85, 0xD2, 0x75, 0x0E}; memcpy(tr + p, a, sizeof a); p += (int)sizeof a;   /* test rdx,rdx; jne L1 */

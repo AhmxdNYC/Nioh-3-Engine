@@ -8,6 +8,14 @@
 static int fails;
 #define CK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); ++fails; } } while (0)
 int main(void) {
+    // d152 adds kind: human adds with enough humans (or a lone human); yokai adds only for an all-yokai group (an unknown-type member blocks them)
+    CK(ElAddsKind(0, 0, 0, 2, 1) == 0);
+    CK(ElAddsKind(3, 2, 1, 2, 1) == 1 && ElAddsKind(1, 1, 0, 2, 1) == 1);
+    CK(ElAddsKind(3, 0, 3, 2, 1) == 2 && ElAddsKind(1, 0, 1, 2, 1) == 2);
+    CK(ElAddsKind(3, 0, 2, 2, 1) == 0);   // 22:06 log case: an unknown-type (possibly human) enemy in the group -> no yokai adds
+    CK(ElAddsKind(2, 1, 1, 2, 1) == 0);   // mixed group with 1 human: neither (user 2026-12-13)
+    CK(ElAddsKind(3, 0, 3, 2, 0) == 0);   // YokaiAdds off
+    CK(ElFileHumanExtra(0xF18404FBu) && !ElFileHumanExtra(0x0D57172Fu));
     // generated roster: unique non-zero ids, names set, never Kunimatsu / Kajiwara, at least 5 field bosses, Fuma (not a human boss row) absent
     int nf = 0;
     for (int i = 0; i < EL_N; ++i) {
@@ -35,7 +43,7 @@ int main(void) {
     // picks: field-only never returns a non-field row; all reaches every row; deterministic by r
     int seen_nf = 0; unsigned char hit[EL_N] = {0};
     for (uint32_t r = 0; r < 5000; ++r) { const int a = ElPick(r, 0), b = ElPick(r, 1); if (!ElFieldOk(a)) seen_nf = 1; CK(a >= 0 && a < EL_N && b >= 0 && b < EL_N); hit[b] = 1; }
-    CK(!seen_nf); int all = 1; for (int i = 0; i < EL_N; ++i) all &= hit[i]; CK(all);
+    CK(!seen_nf); int all = 1, dn = 1; for (int i = 0; i < EL_N; ++i) { if (SpawnDenied(kEl[i].chr)) dn &= !hit[i]; else all &= hit[i]; } CK(all); CK(dn);   // d147: SpawnDenied rows (user list) are never picked; every other row is
     CK(ElPick(7, 0) == ElPick(7, 0));
     // command arg: 1..N row, 0 random, > 1000 raw id (with / without a roster row), garbage rejected
     int row;

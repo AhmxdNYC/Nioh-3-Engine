@@ -84,7 +84,10 @@ static inline int n3kb_classify(uintptr_t base) {
     unsigned i;
     if (!base || dos->e_magic != IMAGE_DOS_SIGNATURE) return N3KB_UNKNOWN;
     nt = (const IMAGE_NT_HEADERS64*)(base + dos->e_lfanew);
-    if (nt->Signature != IMAGE_NT_SIGNATURE || nt->FileHeader.TimeDateStamp != N3KB_STAMP) return N3KB_UNKNOWN;
+    if (nt->Signature != IMAGE_NT_SIGNATURE) return N3KB_UNKNOWN;
+    /* 2026-12-18: the Steam patch on top of v3.00.01 (stamp 6B223E95, SizeOfImage 0x567B000) is the same code family; the Training mod translates its addresses (port_v3b_gen.h) */
+    if (nt->FileHeader.TimeDateStamp == 0x6B223E95u && nt->OptionalHeader.SizeOfImage == 0x567B000u) return N3KB_STEAM;
+    if (nt->FileHeader.TimeDateStamp != N3KB_STAMP) return N3KB_UNKNOWN;
     if (nt->OptionalHeader.SizeOfImage == N3KB_SIZE_STEAM) return N3KB_STEAM;
     if (nt->OptionalHeader.SizeOfImage != N3KB_SIZE_STRIPPED || nt->FileHeader.NumberOfSections != 7) return N3KB_UNKNOWN;
     sh = IMAGE_FIRST_SECTION(nt);

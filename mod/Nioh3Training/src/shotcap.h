@@ -8,13 +8,13 @@ static void* g_sc_orig[6]; static volatile LONG g_sc_n; static struct { uint32_t
 static const char* const kScName[6] = {"CreateShotObject", "CreateShotObjectRoot", "CreateShotObjectAndCopyTarget", "CreateShotObjectRootAndCopyTarget", "CreateShotObjectBurnTokoyoArea", "CreateShotObjectIgnoreCreateFromShot"};
 static __attribute__((noinline)) void ScLog(int which, uint64_t ctx) {
     __try {
-        uint64_t cur = 0; if (!Rd64(B + 0x48EBA28, &cur) || !cur) return;   /* the script's current character */
+        uint64_t cur = 0; if (!Rd64(B + Gv(0x48EBA28), &cur) || !cur) return;   /* the script's current character */
         const uint64_t pl = PlayerChar(); const int tm = ActorTeam(cur); static volatile LONG rawn; if (cur == pl || tm == 0) { if (InterlockedIncrement(&rawn) <= 25) Log("SHOTCAP (player-side, first 25 only) %s cur %p team %d", kScName[which], (void*)cur, tm); return; }
         __attribute__((aligned(16))) uint8_t buf[0x200]; memset(buf, 0, sizeof buf);
-        ((void* (*)(void*, uint64_t))(B + 0x63244))(buf, ctx);
-        uint32_t idx = 0; const int id = (int)((uint32_t (*)(void*, uint32_t*))(B + 0x63290))(buf, &idx);
-        idx = 1; const int bone = (int)((uint32_t (*)(void*, uint32_t*))(B + 0x63290))(buf, &idx);
-        float f[5]; for (uint32_t q = 0; q < 5; ++q) { idx = 2 + q; f[q] = ((float (*)(void*, uint32_t*))(B + 0x49A440))(buf, &idx); }
+        ((void* (*)(void*, uint64_t))(B + Gv(0x63244)))(buf, ctx);
+        uint32_t idx = 0; const int id = (int)((uint32_t (*)(void*, uint32_t*))(B + Gv(0x63290)))(buf, &idx);
+        idx = 1; const int bone = (int)((uint32_t (*)(void*, uint32_t*))(B + Gv(0x63290)))(buf, &idx);
+        float f[5]; for (uint32_t q = 0; q < 5; ++q) { idx = 2 + q; f[q] = ((float (*)(void*, uint32_t*))(B + Gv(0x49A440)))(buf, &idx); }
         const DWORD now = GetTickCount(); const int fi = RxFileOf(cur, RxRow(RxCtrl(cur)), now); const uint32_t key = (fi >= 0 && fi < RX_NFILES) ? kRxFileKey[fi] : 0u;
         int seen = 0; for (int k = 0; k < g_sc_ns && k < 400; ++k) if (g_sc_seen[k].file == key && g_sc_seen[k].which == (uint32_t)which && g_sc_seen[k].id == id && g_sc_seen[k].bone == bone) { seen = 1; break; }
         if (seen && which != 4) return;
@@ -33,7 +33,7 @@ static void ScInstall(void) {
     static const uint8_t p12[12] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x10, 0x48, 0x89, 0x78, 0x18, 0x55};
     void* det[6] = {(void*)ScDet0, (void*)ScDet1, (void*)ScDet2, (void*)ScDet3, (void*)ScDet4, (void*)ScDet5}; int ok = 0;
     for (int i = 0; i < 6; ++i) {
-        uint8_t* site = (uint8_t*)(B + rva[i]); const int n = len[i];
+        uint8_t* site = (uint8_t*)(B + Gv(rva[i])); const int n = len[i];
         if (memcmp(site, n == 15 ? p15 : p12, (size_t)n)) { Log("SHOTCAP: prologue of %s differs (other build), not hooked", kScName[i]); continue; }
         uint8_t* tr = (uint8_t*)VirtualAlloc(0, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE); if (!tr) continue;
         memcpy(tr, site, (size_t)n); const uint8_t j[] = {0xFF, 0x25, 0, 0, 0, 0}; const uint64_t back = (uint64_t)site + (uint64_t)n; memcpy(tr + n, j, 6); memcpy(tr + n + 6, &back, 8);

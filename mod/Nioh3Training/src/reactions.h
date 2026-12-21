@@ -334,7 +334,11 @@ static int RxFileOf(uint64_t chr, uint64_t r0, DWORD now) {
             for (int j = 0; j < kRxHash[hi_].n; ++j) { uint16_t* v = &votes[kRxHashFile[kRxHash[hi_].first + j]]; if (*v < 0xFFFF) ++*v; }
         }
     }
-    const int f = RxBestFile(votes, rows);
+    int f = RxBestFile(votes, rows);
+    // d89: after a grapple / ki-out the enemy's live rows move into the shared CP_HUMAN_COMMON block, the vote flips to that file and Pressure /
+    // Reactions then force one of ITS moves (0x8E0A on a spear soldier = another weapon's animation, 22:40:04). A model keeps its weapon file: once
+    // a specific file was resolved for this character, a later COMMON result is ignored.
+    { const int prev = g_rx_chr[s].file; if (prev >= 0 && f >= 0 && f != prev && kRxFileKey[f] == 0x95A50CA1u && kRxFileKey[prev] != 0x95A50CA1u) f = prev; }
     g_rx_chr[s].file = f; g_rx_chr[s].lo = lo; g_rx_chr[s].hi = hi;
     if (f < 0) InterlockedIncrement(&g_rx_n_nofile);
     return f;

@@ -23,6 +23,8 @@ static int g_gr_known = 1;
 // PORT_V3.md). Only entries that were checked against the new disassembly are listed; every other RVA reads 0 on this build (feature off).
 #define GR_PORT_STAMP 0x6B1FC343u
 #define GR_PORT_SIZE 0x567A000u
+#define GR_PORT2_STAMP 0x6B223E95u   // Steam patch of 2026-12-18 on top of v3.00.01: same code, ~15% of the RVAs moved (port_v3b_gen.h)
+#define GR_PORT2_SIZE 0x567B000u
 static int g_gr_port;
 #include "port_table_gen.h"
 // struct field offsets that moved in v3.00.01 (found by aligning ~80 old/new function pairs, PORT_V3.md). Used by the observe-only logs; the
@@ -41,7 +43,10 @@ static int g_gr_port;
 #define OFF_MODE        (g_gr_port ? 0x1430 : 0x1420)       // brain: selector mode
 #define OFF_FORM        (g_gr_port ? 0x194C : 0x191C)       // brain: form (best-effort)
 #define OFF_PHASE       (g_gr_port ? 0x1078 : 0x1060)       // brain: phase (best-effort)
-static uint32_t GrPortLookup(uint32_t rva) { for (size_t i = 0; i < sizeof k_grport / sizeof k_grport[0]; ++i) if (k_grport[i].o == rva) return k_grport[i].n; return 0; }
+#include "port_v3b_gen.h"
+static int g_gr_port2;   // 6B223E95: every v3.00.01 RVA goes through k_grv3b first
+static inline uint32_t Gv(uint32_t rva) { if (g_gr_port2) for (size_t i = 0; i < sizeof k_grv3b / sizeof k_grv3b[0]; ++i) if (k_grv3b[i].o == rva) return k_grv3b[i].n; return rva; }
+static uint32_t GrPortLookup(uint32_t rva) { for (size_t i = 0; i < sizeof k_grport / sizeof k_grport[0]; ++i) if (k_grport[i].o == rva) return Gv(k_grport[i].n); return 0; }
 static uintptr_t g_gr_base;
 static uint32_t g_gr_hi;
 static void (*g_gr_log)(const char*, ...);
@@ -170,8 +175,9 @@ static void GrInit(uintptr_t base, void (*log)(const char*, ...)) {
     {
         const int kind = n3kb_classify(base);
         g_gr_known = kind != N3KB_UNKNOWN && GR_BUILD_TIMESTAMP == N3KB_STAMP && GR_BUILD_SIZE_OF_IMAGE == N3KB_SIZE_STEAM;
-        g_gr_port = nt->FileHeader.TimeDateStamp == GR_PORT_STAMP && nt->OptionalHeader.SizeOfImage == GR_PORT_SIZE;
-        if (g_gr_port && log) log("PORTED BUILD v3.00.01: %d translated addresses, every other game address off", (int)(sizeof k_grport / sizeof k_grport[0]));
+        g_gr_port2 = nt->FileHeader.TimeDateStamp == GR_PORT2_STAMP && nt->OptionalHeader.SizeOfImage == GR_PORT2_SIZE;
+        g_gr_port = g_gr_port2 || (nt->FileHeader.TimeDateStamp == GR_PORT_STAMP && nt->OptionalHeader.SizeOfImage == GR_PORT_SIZE);
+        if (g_gr_port && log) log("PORTED BUILD %s: %d translated addresses, every other game address off", g_gr_port2 ? "v3.00.01+patch 6B223E95" : "v3.00.01", (int)(sizeof k_grport / sizeof k_grport[0]));
         if (kind == N3KB_STRIPPED && log) log("known-stripped: v2.02 code without the Steam DRM wrapper (SizeOfImage 0x%X)", (unsigned)nt->OptionalHeader.SizeOfImage);
     }
 }
