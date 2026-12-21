@@ -1,0 +1,11 @@
+@echo off
+rem machine-local MSVC x64 shim (git-ignored): puts cl, ml64, link, rc on PATH for the module build scripts.
+where cl >nul 2>nul && where ml64 >nul 2>nul && where rc >nul 2>nul && exit /b 0
+set "VSW=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+if not exist "%VSW%" (echo ERROR: Visual Studio not found & exit /b 1)
+set "VSDIR="
+for /f "usebackq delims=" %%i in (`"%VSW%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSDIR=%%i"
+if not defined VSDIR (echo ERROR: Visual Studio C++ x64 tools not installed & exit /b 1)
+call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" >nul
+where cl >nul 2>nul || (echo ERROR: vcvars64 did not set up cl & exit /b 1)
+exit /b 0

@@ -134,10 +134,6 @@ static bool UiFillRowNavTools(UiAdd& add, const int* it, int i, bool sel, const 
         const int v = CantDieGet();
         add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Infinite health: %s   A / Left / Right", mk, CantDieName(v));
     }
-    else if (it[i] == kItAiMaster) {  // AI overhaul
-        const int v = AiMasterGet();
-        add(sel ? cWhite : v < 0 ? cDim : v ? cGreen : cGray, sel, "%s Enemy AI overhaul: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF (stock)");
-    }
     else if (it[i] == kItBif) {  // human 2026-12-15
         const int v = BifGet();
         add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Beyond Infinity timing: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
@@ -218,8 +214,6 @@ static bool UiFillFooterTraining(char* footer, size_t nf, int item) {
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: the boss keeps you as its target and walks up to you, then does the repeating move at you. Works in both stances (Stand still: it walks up when you are out of range (5 m), then drills). Saved.");
     } else if (item == kItCantDie) {  // user #14150
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Training and Boss Matches: ON refills your health. CAN'T DIE: hits take HP but you never die (Shift + 9). OFF allows damage; Training and arena Boss Matches retry in place after defeat. Saved.");
-    } else if (item == kItAiMaster) {  // AI overhaul
-        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "On: all enemy AI changes and extra spawns run (group attack turns, punishes, flanking, boss deflect, extra enemies, elite camps, Ki regen, second wind). Off: stock game, no extra spawns. Applies at once; enemies already added stay until you reload or rest. Offline play. Saved.");
     } else if (item == kItBif) {  // human 2026-12-15
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: a panel for Beyond Infinity (fists): one bar per timed press. Your press is marked on it (green = good, red = bad, early / late), the dark green zone is the window you have found so far (it is remembered) and the grey tick is where the next part starts. Pad presses need Controller features ON. OFF by default. Saved.");
     } else if (item == kItCwFloor || item == kItCwLayout || item == kItCwGo) {  // human 2026-12-18

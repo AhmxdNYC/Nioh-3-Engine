@@ -107,7 +107,7 @@ int main(void) {
     }
 
     // 10. exclusions: every listed never-touch / boss file exists in the link data; the categories land where expected
-    assert(RxExclInit() == 53);
+    assert(RxExclInit() == 57);   // every listed boss / never-touch key except Saoirse 7880FF77, whose file is not in this link data
     assert(RxExcl(FileOf("CE81267D")) == RX_EX_NEVER && RxExcl(FileOf("52D75C87")) == RX_EX_NEVER);   // Scampuss, Sudama
     assert(RxExcl(FileOf("A4DE8500")) == RX_EX_BOSS && RxExcl(FileOf("0DF39322")) == RX_EX_BOSS);     // Onryoki, Gozuki
     assert(RxExcl(spear) == RX_EX_NONE && RxExcl(FileOf("4D7175D7")) == RX_EX_NONE && RxExcl(-1) == RX_EX_NONE);  // soldier, Jailer

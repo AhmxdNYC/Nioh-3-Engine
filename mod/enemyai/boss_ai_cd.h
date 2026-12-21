@@ -92,7 +92,7 @@ static void AcdTrampoline(uint8_t* tr, uint64_t site) {
 // (mov [rsp+8],rbx; mov [rsp+10],rsi; push rdi; sub rsp,20 = 15 bytes, no relative operand) is copied to a trampoline.
 static const uint8_t kAtkPrologue[15] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20};
 #define ATK_TR_SIZE 29
-#define ATK_OFF_TIMER OFF_TIMER
+#define ATK_OFF_TIMER 0xF9C
 static float AtkScaleDt(float dt, int pct) { return pct == 100 || pct <= 0 ? dt : dt * 100.0f / (float)pct; }
 static void AtkTrampoline(uint8_t* tr, uint64_t site) {
     memcpy(tr, kAtkPrologue, sizeof kAtkPrologue);
@@ -244,8 +244,8 @@ static int AcdInstall(int pct_ini, int scope) {
 // +0x148, and the want-to-attack byte +0x3B5. Events: role change, timer expiry (turn ready), want 0->1 (turn granted), want 1->0 with a
 // reload (attack used) or with the timer reset to +0x14C and no reload (cancelled by Groupthink: another enemy on the same target swinging).
 // Nothing is written to the game; the timer is not scaled unless AttackCooldownPct != 100.
-#define GT_OFF_ROLE OFF_ROLE
-#define GT_OFF_WANT OFF_WANT
+#define GT_OFF_ROLE 0x1AA4
+#define GT_OFF_WANT 0x3B5
 #define GT_OFF_CANCEL 0x14C
 #define GT_SLOTS 24
 typedef struct { int role, timer, want, rate1, rate2, rate3, cancel; } GtRead;

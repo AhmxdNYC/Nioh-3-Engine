@@ -268,7 +268,7 @@ static int g_rx_enable = 0, g_rx_solo = 60, g_rx_duo = 40, g_rx_group = 35, g_rx
            g_rx_scd = 2500, g_rx_guard = 1, g_rx_wait = 500, g_rx_reach = 300, g_rx_tol = 150, g_rx_engaged = 1500, g_rx_learn = 1,
            g_rx_log = 0, g_rx_key = 0, g_rx_trig = RX_T_ALL, g_rx_bosses = 1, g_rx_ddelay = 350, g_rx_dpct = 60, g_rx_lowki = 15, g_rx_kiarmed = 1;
 static volatile LONG g_rx_ready = 0;  // set by RxLoadIni (after the game code is decrypted)
-// counters (menu / log)
+// counters (settings ABI / log)
 static volatile LONG g_rx_n_open, g_rx_n_roll, g_rx_n_fire, g_rx_n_learned, g_rx_n_close, g_rx_n_far, g_rx_n_none, g_rx_n_wait,
                      g_rx_n_giveup, g_rx_n_squad, g_rx_n_samples, g_rx_n_fault, g_rx_n_nofile, g_rx_last_eng, g_rx_last_ch;
 static RxLearnTab g_rx_lt;
@@ -519,12 +519,12 @@ static void RxTick(void) {
 }
 
 static int RxClampI(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
-// --- Mod menu (EngineFix "AI Behaviour" tab, Reactions rows) --------------------------------------------------------------
+// --- Settings ABI (console command "rx", CE tables; the F10 menu has only the [AiMaster] switch) ----------------------------
 // what (settings, append-only): 0 Enable, 1 ChanceSolo, 2 ChanceDuo, 3 ChanceGroup, 4 DelayMs, 5 RangeCm, 6 EnemyCooldownMs,
 //   7 SquadCooldownMs, 8 Guard (0 off, 1 strict, 2 relaxed), 9 WaitMs, 10 MeleeReachCm, 11 LearnToleranceCm, 12 EngagedCm,
 //   13 Learn, 14 Log, 15 TestKey, 16 Triggers (bit mask), 17 Bosses (enemies with a boss health bar may punish; yokai field /
 //   story bosses never), 18 DodgeDelayMs, 19 DodgeChancePct (trigger bit 128)
-// (LowKiPct, trigger bit 256, is ini-only: no menu index.)
+// (LowKiPct, trigger bit 256, is ini-only: no settings index.)
 // read-only: 20 ready (1 loaded, 0 not yet), 21 openings, 22 roll said no, 23 forced, 24 forced learned move, 25 forced close poke,
 //   26 skipped too far, 27 no free enemy / no move, 28 had to wait, 29 gave up (still busy), 30 squad cooldown, 31 learned moves
 //   stored, 32 engaged at last opening, 33 chance used at last opening, 34 files not found, 35 faults.   Set(21, 0) resets counters.
@@ -578,9 +578,9 @@ N3T_API int Nioh3Training_ReactSet(int what, int value, int persist) {
     if (persist) {
         char ini[MAX_PATH], v[16];
         TrIniPath(ini); snprintf(v, sizeof v, "%d", value);
-        if (!WritePrivateProfileStringA("Reactions", kRxKey[what], v, ini)) Log("REACT menu: saving %s FAILED (error %lu)", kRxKey[what], GetLastError());
+        if (!WritePrivateProfileStringA("Reactions", kRxKey[what], v, ini)) Log("REACT set: saving %s FAILED (error %lu)", kRxKey[what], GetLastError());
     }
-    Log("REACT menu: %s = %d%s", kRxKey[what], value, persist ? " (saved)" : "");
+    Log("REACT set: %s = %d%s", kRxKey[what], value, persist ? " (saved)" : "");
     return value;
 }
 #endif  // RX_PURE_ONLY

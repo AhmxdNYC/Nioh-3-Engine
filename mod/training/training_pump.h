@@ -80,7 +80,7 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { NativeSlotsTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
     __try { KiBreakTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
     __try { MvTick(); ActLogTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // #9508 boss action-id logger (read only)  // #7290 passive Ki-break finisher log (read only), before BossTick
-    __try { PickLogTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_picklog = 0; } __try { CurseDiagTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("CURSEDIAG faulted"); } __try { RealmTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_gr_port = g_gr_port; Log("REALM probe faulted"); } __try { SwTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_sw_on = 0; Log("SECONDWIND: faulted, off"); } __try { ProbeLogTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_gestlog = 0; g_cfg_curselog = 0; }  // observe-only gesture / curse log  // observe-only move-pick log  // #9508 boss action-id logger (read only)  // #7290 passive Ki-break finisher log (read only), before BossTick
+    __try { PickLogTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_picklog = 0; } __try { CurseDiagTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_cursediag = 0; Log("CURSEDIAG faulted, off"); } __try { RealmTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_realmlog = 0; Log("REALM probe faulted, off"); } __try { SwTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_sw_on = 0; Log("SECONDWIND: faulted, off"); } __try { ProbeLogTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_gestlog = 0; g_cfg_curselog = 0; }  // observe-only gesture / curse log  // observe-only move-pick log  // #9508 boss action-id logger (read only)  // #7290 passive Ki-break finisher log (read only), before BossTick
     __try { AbTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_ab = 0; }  // pc2 #23565
     __try { AmTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_am = 0; Log("AUTOMOVES tick exception %08lX, off", GetExceptionCode()); }  // pc2 #23907
     __try { TrSessionCtxTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // session.mode / training.active / beat ctx keys (report_ctx_game.h)
@@ -127,7 +127,7 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { CampWatchTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cp_watch = 0; }
     __try { SpQueueTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SPAWNQ tick exception %08lX", GetExceptionCode()); g_spq_n = 0; }
     __try { ElTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_el_camps = 0; g_elq_n = 0; g_sp_abs = 0; g_sp_done = AdDone; Log("ELITE tick exception %08lX - off", GetExceptionCode()); }
-    __try { AdTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_ec_adds = 0; g_adq_n = 0; g_sp_abs = 0; Log("ADDS tick exception %08lX - off", GetExceptionCode()); }  // [Spawns] CompositionAdds
+    __try { AiMasterWatch(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_am_ready = 0; Log("AIMASTER watch exception: the F10 Enemy AI checkbox applies at the next start"); }
     __try { KrTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_kr_n_fault); Log("KIREGEN tick exception %08lX", GetExceptionCode()); }  // [KiRegen]
     return o_pump(c, d, r8, r9);
 }
@@ -392,7 +392,6 @@ static void TrDumpImage(void) {
     if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) { Log("DUMPEXE: %s exists, skipped", path); return; }
     HANDLE h = CreateFileA(path, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) { Log("DUMPEXE: cannot create %s", path); return; }
-    static uint8_t zeros[0x10000];
     uint64_t bad = 0;
     for (uint32_t off = 0; off < end; off += 0x10000) {
         const uint32_t n = (end - off) < 0x10000u ? (end - off) : 0x10000u;
@@ -415,7 +414,7 @@ static void WkAiOverhaulIni(char* ini) {
         AqLoadIni(ini);  // [AggMeter] log-only aggression numbers
         RxLoadIni(ini);  // [Reactions] opening punishes (off unless Enable = 1; no hook, runs in the pump)
         EcLoadIni(ini);  // [Encounter] [Roles] (used by squad rules: fight membership, role lean) [Spawns]
-        AdLoadIni(ini); ElLoadIni(ini);  // [Spawns] CompositionAdds / AddsDryRun: composition adds (off by default; dry run logs only)
+        ElLoadIni(ini);  // [Spawns] every spawn rule: elites, field human / yokai adds, ninja squads, base bosses + reinforcements, BaseHold (elite.h)
         KrLoadIni(ini);  // [KiRegen] regen-rate buff for all human enemies, bosses included (on by default, user 2026-12-05 22:31 / simplified 2026-12-07)
         FrcLoadIni(ini);  // [ForceLock] shared per-enemy priority lock: deflect > punish > squad > pressure > flank (2026-12-07)
         FkLoadIni(ini); PrLoadIni(ini); ReLoadIni(ini); TpLoadIni(ini); RpnLoadIni(ini); DaLoadIni(ini);  // [Pressure] combo pressure (off unless Enable = 1)
@@ -427,9 +426,10 @@ static void WkAiOverhaulIni(char* ini) {
         g_cfg_spawnverify = GetPrivateProfileIntA("Summon", "SpawnVerify", 1, ini); g_cfg_fn_summon = GetPrivateProfileIntA("Summon", "FightNowSummon", 1, ini); g_cfg_fn_arena = GetPrivateProfileIntA("Summon", "FightNowArena", 1, ini); g_cfg_tr_dist = GetPrivateProfileIntA("Summon", "Distance", 300, ini);
         g_cfg_picklog = DevIniInt("Debug", "PickLog", 0); Log("dev ini %s; PickLog %d (observe-only regular-enemy behaviour-code / action log, PICK lines)", DevIniPresent() ? "present" : "absent (developer probes off)", g_cfg_picklog);  // d154: dev ini only
         SwLoadIni(ini); g_ga_rage_pct = SwRagePct; g_cfg_gestlog = DevIniInt("Debug", "GestLog", 0); g_cfg_curselog = DevIniInt("Debug", "CurseLog", 0); g_cfg_bufflog = DevIniInt("Debug", "BuffLog", 0);  // d154: dev ini only
-        Log("GestLog %d CurseLog %d BuffLog %d (observe-only: GEST gesture slot changes, CURSE effect-kind mask per enemy, BUFF ApplyBuff rows)", g_cfg_gestlog, g_cfg_curselog, g_cfg_bufflog); ProbeInstall();
+        g_cfg_realmlog = DevIniInt("Debug", "RealmLog", 0); g_cfg_cursediag = DevIniInt("Debug", "CurseDiag", 0); g_cfg_vanishdiag = DevIniInt("Debug", "VanishDiag", 0);
+        Log("GestLog %d CurseLog %d BuffLog %d RealmLog %d CurseDiag %d VanishDiag %d (dev ini, observe-only: GEST gesture slot changes, CURSE effect-kind mask per enemy, BUFF ApplyBuff rows, REALM pool flips, CURSEDIAG state words, VANISH snapshots + DELETE stacks)", g_cfg_gestlog, g_cfg_curselog, g_cfg_bufflog, g_cfg_realmlog, g_cfg_cursediag, g_cfg_vanishdiag); ProbeInstall();
     g_mv_audit = DevIniInt("Debug", "ForceAudit", 0);  // d118 FORCEAUDIT log of every forced move (developer-only)
-    if (n3kb_classify(B) == N3KB_UNKNOWN && !g_gr_port) { AiMasterApply(0); Log("AI overhaul: game build not checked for the AI (stamp unknown): every AI feature and extra spawn OFF"); }
+    if (n3kb_classify(B) == N3KB_UNKNOWN && !g_gr_port) { AiMasterLock(); Log("AI overhaul: game build not checked for the AI (stamp unknown): every AI feature and extra spawn OFF"); }
 }
 static DWORD WINAPI Worker(LPVOID x) {
     {   // TASK #142228 (human #142225): the updater never rewrites an ini, so carry changed/added shipped defaults in before any setting is read

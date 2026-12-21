@@ -1,16 +1,8 @@
-// elite.h - human bosses as barless "elite" spawns in the open world (2026-12-04; DESIGN 9, TODO Phase 4). CODE ONLY, not yet run in game.
-// The id fix of 2026-12-04: Load::Character takes the placement key64 / boss CHARACTER id (Fuma Kotaro = 826751), not the census char_id. Boss
-// character ids come from the arena table (elites_gen.h, tools_ce/gen_elites_header.py: DESIGN 9.3 Tier A list, Kunimatsu / Kajiwara never).
-// An elite is Training's plain spawn path (SpStartPlain: Load::Character + CreateDynamic with a FREE owner, team + aware fixes, tracking,
-// despawn / kill commands) with NO boss bar, NO boss mode, NO BGM, NO boss hold and NO infinite health, plus an optional HP scale after it exists.
-//   command   elite <n|chr> [dist] [angle] [hp%]   n = 1..EL_N roster row (0 = random from [Spawns] EliteSet), > 1000 = a character id
-//             ec <on> [dry] [chance] [hp]          live switch for camp elites (not saved), clears the per-camp visit state
-//             eliteclear                           forget pending HP scales
-//   camps     [Spawns] EliteCamps = 1 (default 0), EliteDryRun = 1 (default; logs "ELITE camp ... would add"), EliteChancePct 30, EliteHpPct 100,
-//             EliteSet 0 = field bosses only / 1 = the whole roster, EliteMinRecords 3, window EliteMinM..EliteMaxM (25..70 m), EliteResetS 120.
-//             A camp = a row of enemy_camps.tsv (centre in cm, >= EliteMinRecords placement records). It fires once per visit when the player enters the
-//             window AND at least 2 live enemies stand within 30 m of the centre (the data holds coordinates only, so the live check keeps another
-//             area's camp with the same x / z from firing). One elite per camp visit, on the far side of the enemies from the player, chance rolled once.
+// elite.h - every spawn rule of the AI overhaul (DESIGN_VISION section 9): elite bosses (barless human bosses), field human / yokai adds,
+// ninja squads, base bosses + reinforcements, BaseHold (a base is conquered only after our extras are dead too), mission-reload hold and the
+// load-cover re-roll. All spawns use Training's plain spawn path (SpStartPlain: no boss bar, no boss mode, no BGM, no infinite health).
+//   commands  elite <n|chr> [dist] [angle] [hp%] | ec <on> [dry] [chance] [hp] | ep ... | eb <pct> [max] [hold] | esee <m> <s> | eliteclear
+//   test      dev ini [Spawns] TestForceChr / TestForceCamp: that camp always spawns that boss (developer only)
 #ifndef ELITE_H
 #define ELITE_H
 #include "spawndeny.h"
@@ -91,7 +83,6 @@ static uint32_t ElBaseAddType(const uint32_t* ty, int nty, int k) { int n = 0; w
 #define EL_NNINJA 8
 static const uint32_t kElNinja[EL_NNINJA] = {12014, 226987, 952527, 931704, 168877, 268122, 317568, 646459};
 static int ElIsNinja(uint32_t k) { for (int i = 0; i < EL_NNINJA; ++i) if (kElNinja[i] == k) return 1; return 0; }
-static int ElIsSwordNinja(uint32_t k) { return k == 12014 || k == 226987 || k == 952527; }
 static int ElRole(uint32_t k) { return ElIsNinja(k) ? 1 : ElRoleOf(k); }
 #define ElAddCapType 2
 static int ElPickAdd(const uint32_t* keep, int nk, int* cnt, int* ccnt) {
@@ -148,12 +139,15 @@ static const uint32_t kElHumanFileExtra[] = {0xF18404FBu, 0x19C1FE61u, 0x37F8A93
 static int ElFileHumanExtra(uint32_t key) { for (unsigned i = 0; i < sizeof kElHumanFileExtra / sizeof kElHumanFileExtra[0]; ++i) if (kElHumanFileExtra[i] == key) return 1; return 0; }
 #ifndef RX_PURE_ONLY
 // ---- game side ----
-static int g_el_tfChr, g_el_tfCamp = -1;   // d70 TEST OVERRIDE (user 16:55): [Spawns] TestForceChr / TestForceCamp - that camp always spawns exactly that boss (roll, human gate, one-boss-per-group, wait-for-humans all skipped); 0 = off
+static int g_el_tfChr, g_el_tfCamp = -1;   // d70 TEST OVERRIDE, dev ini only: [Spawns] TestForceChr / TestForceCamp - that camp always spawns exactly that boss (roll, human gate, one-boss-per-group, wait-for-humans all skipped); 0 = off
 static int g_el_camps, g_el_dry = 1, g_el_chance = 30, g_el_hp = 100, g_el_set, g_el_minrec = 3, g_el_min = 2500, g_el_max = 7000, g_el_reset = 120000;
 static struct { uint8_t st; ULONGLONG lastLive; uint8_t bxReg, hasPrev, defLog; int prev; ULONGLONG lastAdd; } g_elc[EL_NCAMP];   // bxReg: BaseHold group-id already sampled for this engagement (2026-12-07)
 static struct { uint32_t h; int pct; DWORD t0; int row; } g_ehp[8];
 static struct { uint32_t chr; float p[3], yaw; int camp, hp, add; } g_elqa[16];   // add = 1: a base reinforcement of the base's own enemy type (not a boss)
 static int g_elq_n;
+// the spawn queue may hold only one group's event at a time (no two groups' spawns interleave). A group's own human / yokai adds and its elite boss
+// are one event: the boss joins its adds in the queue (before 2026-12-21 a queued add silently dropped the boss roll that followed it).
+static int ElQueueFor(int owner, int extra) { if (g_elq_n + extra > 16) return 0; for (int i = 0; i < g_elq_n; ++i) if (g_elqa[i].camp != owner) return 0; return 1; }
 // ---- ground trail (user 2026-12-16 14:53: adds spawned in awkward spots, clipped Gaki doing a climb animation): the spawn spot used the group's mean height at a computed X/Z, i.e. any point,
 // off the navmesh or inside rock. Spots now snap to a position the player or a live enemy actually stood on (known walkable, correct height).
 #define EL_TRAIL_N 3000
@@ -190,9 +184,8 @@ static int ElBossNear(float x, float z, ULONGLONG now, ULONGLONG win) { for (int
 // EliteBaseCooldownS = after any base queues its bosses, no OTHER base re-rolls for this long, so camps near each other
 // (same observed case: camps 198/252/238/255/260 all within the 25-70 m window at once) don't all fire together.
 static int g_el_basetier1 = 70, g_el_basecd = 45000; static ULONGLONG g_el_basecd_until;
-static int g_el_ninjabonus = 15;   // [Spawns] HumanAddNinjaBonusPct (user 2026-12-15): OBSOLETE since d137 (read and logged only; NinjaSquadPct replaces it: a lone ninja is never added)
-static int g_el_ninjasq = 50, g_el_ninjasq3 = 35, g_el_ninjaswd = 0, g_el_nnatw = 1;   // d137 [Spawns] NinjaSquadPct (share of successful human add rolls / human base reinforcements that are a ninja squad),
-                                                                        // NinjaSquad3Pct (chance the squad is 3 when the group allows 3 adds), NinjaSwordPct (share of sword ninjas while SkillMod integration has moves)
+static int g_el_ninjasq = 50, g_el_ninjasq3 = 35, g_el_nnatw = 1;   // d137 [Spawns] NinjaSquadPct (share of successful human add rolls / human base reinforcements that are a ninja squad),
+                                                                  // NinjaSquad3Pct (chance the squad is 3 when the group allows 3 adds), NinjaNativeWeight (extra weight of area-native ninja types)
 static int g_el_minhum = 2, g_el_pminhum = 2, g_el_lasthum, g_el_lastyok;   /* d152: g_el_lastyok = positive yokai (SQF_YOKAI) counted by the last ElCampLive */   // [Spawns] EliteBaseMinHumans / ElitePocketMinHumans (user 2026-12-07): human bosses only where >= N live humans stand; g_el_lasthum = humans counted by the last ElCampLive
 // 2026-12-08 (user 11:01: "define human spawn... I'm worried spawns are too small an area"): a spawn = one kElCamp cluster = a greedy 25 m-radius group of
 // >= 3 placement records (tools_ce/gen_elites_header.py, centre = mean of its records, coordinates are CENTIMETRES). Its live / human count is every live enemy
@@ -222,7 +215,7 @@ static int ElNBases(void) { int n = 0; for (int i = 0; i < EL_NCAMP; ++i) n += k
 static int ElNField(void) { int n = 0; for (int i = 0; i < EL_N; ++i) n += ElFieldOk(i); return n; }
 static void ElLoadIni(const char* ini) {
     g_el_camps = GetPrivateProfileIntA("Spawns", "EliteCamps", 0, ini) != 0;
-    g_el_tfChr = (int)GetPrivateProfileIntA("Spawns", "TestForceChr", 0, ini); g_el_tfCamp = (int)GetPrivateProfileIntA("Spawns", "TestForceCamp", -1, ini); if (g_el_tfChr) Log("ELITE TEST OVERRIDE ON: camp %d always spawns chr %d (TestForceChr / TestForceCamp)", g_el_tfCamp, g_el_tfChr);
+    g_el_tfChr = DevIniInt("Spawns", "TestForceChr", 0); g_el_tfCamp = DevIniInt("Spawns", "TestForceCamp", -1); if (g_el_tfChr) Log("ELITE TEST OVERRIDE ON: camp %d always spawns chr %d (TestForceChr / TestForceCamp)", g_el_tfCamp, g_el_tfChr);
     g_el_dry = GetPrivateProfileIntA("Spawns", "EliteDryRun", 1, ini) != 0;
     g_el_chance = EcClamp((int)GetPrivateProfileIntA("Spawns", "EliteChancePct", 30, ini), 0, 100);
     g_el_hp = EcClamp((int)GetPrivateProfileIntA("Spawns", "EliteHpPct", 100, ini), 1, 1000);
@@ -249,9 +242,9 @@ static void ElLoadIni(const char* ini) {
         g_el_bases ? "ON" : "off", g_el_basemin, g_el_basemax, g_el_basepct, g_el_basetier1, g_el_basecd / 1000, g_el_pockets ? "ON" : "off", g_el_p2, g_el_p3, g_el_p4, g_el_second, g_el_pairsum, g_el_cd / 1000, ElNBases(), EL_NPOCKET);
     g_el_ha = GetPrivateProfileIntA("Spawns", "HumanAdds", 1, ini) != 0; g_el_ha2 = EcClamp((int)GetPrivateProfileIntA("Spawns", "HumanAddChance2", 50, ini), 0, 100); g_el_ha3 = EcClamp((int)GetPrivateProfileIntA("Spawns", "HumanAddChance3", 40, ini), 0, 100);
     g_mr_on = GetPrivateProfileIntA("Spawns", "MissionReloadHold", 1, ini) != 0; g_mr_ms = EcClamp((int)GetPrivateProfileIntA("Spawns", "MissionReloadHoldMs", 6000, ini), 500, 30000);
-    g_el_ya = GetPrivateProfileIntA("Spawns", "YokaiAdds", 1, ini) != 0; g_el_ninjabonus = EcClamp((int)GetPrivateProfileIntA("Spawns", "HumanAddNinjaBonusPct", 15, ini), 0, 100); g_el_ninjasq = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaSquadPct", 50, ini), 0, 100); g_el_ninjasq3 = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaSquad3Pct", 35, ini), 0, 100); g_el_ninjaswd = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaSwordPct", 0, ini), 0, 100); g_el_nnatw = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaNativeWeight", 1, ini), 1, 10); g_el_ha4 = EcClamp((int)GetPrivateProfileIntA("Spawns", "HumanAddChance4", 30, ini), 0, 100); g_el_hamax = EcClamp((int)GetPrivateProfileIntA("Spawns", "HumanAddMax", 3, ini), 1, 6);
+    g_el_ya = GetPrivateProfileIntA("Spawns", "YokaiAdds", 1, ini) != 0; g_el_ninjasq = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaSquadPct", 50, ini), 0, 100); g_el_ninjasq3 = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaSquad3Pct", 35, ini), 0, 100); g_el_nnatw = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaNativeWeight", 1, ini), 1, 10); g_el_ha4 = EcClamp((int)GetPrivateProfileIntA("Spawns", "HumanAddChance4", 30, ini), 0, 100); g_el_hamax = EcClamp((int)GetPrivateProfileIntA("Spawns", "HumanAddMax", 3, ini), 1, 6);
     Log("ELITE human adds: %s, group of 2 / 3 / 4+ rolls %d / %d / %d%%, 1-%d role-balanced add(s) of the area's native human types", g_el_ha ? "ON" : "off", g_el_ha2, g_el_ha3, g_el_ha4, g_el_hamax);
-    Log("ELITE ninja squads (d137): %d%% of human adds / human base reinforcements are a ninja squad of 2 (3: %d%% when the group allows 3), never a lone ninja; all 8 ninja types rotate (recent types 1/4 weight, natives x%d); sword ninjas forced %d%% while SkillMod moves are live (HumanAddNinjaBonusPct %d is obsolete)", g_el_ninjasq, g_el_ninjasq3, g_el_nnatw, g_el_ninjaswd, g_el_ninjabonus);
+    Log("ELITE ninja squads (d137): %d%% of human adds / human base reinforcements are a ninja squad of 2 (3: %d%% when the group allows 3), never a lone ninja; all 8 ninja types rotate (recent types 1/4 weight, natives x%d)", g_el_ninjasq, g_el_ninjasq3, g_el_nnatw);
     g_el_rng ^= (uint32_t)GetTickCount() * 2654435761u;
     Log("ELITE ini: EliteCamps %d, DryRun %d, chance %d%%, HP %d%%, set %s, camps >= %d records, window %d-%d m, count radius %d m, reset %d s | roster %d (%d field), %d camps%s", g_el_camps, g_el_dry,
         g_el_chance, g_el_hp, g_el_set ? "all" : "field", g_el_minrec, g_el_min / 100, g_el_max / 100, g_el_countr / 100, g_el_reset / 1000, EL_N, ElNField(), EL_NCAMP,
@@ -532,18 +525,15 @@ static void ElSetBase(int pct, int mx, int hold) {
 // skirmisher, mages = ranged). Count 1 / 2 / 3 by group size (live >= 3 / >= 5), cap HumanAddMax. One decision per group (own ring, like the one-boss rule).
 static int ElKindOf(uint32_t k) { for (int q = 0; q < EL_NKIND; ++q) if (kElKindKey[q] == k) return kElKindVal[q]; return DlcKind(k); }   // 0 yokai, 1 human, 2 excluded (unknown = excluded)
 static int ElTypeOk(uint32_t t, int human) { if (SpawnDenied(t)) return 0; const int kd = ElKindOf(t); return human ? kd == 1 : kd == 0; }
-// d137: one ninja type for a squad slot. Candidates = kElNinja that pass ElTypeOk (kind 1, not SpawnDenied); types native to the area (nat[]) weigh 3, others 1, so the area keeps
-// its flavour but every area can get ninjas. While SkillMod integration has sword moves live (g_skm_live), NinjaSwordPct of the slots take a SWORD ninja (the only ninja with the
-// ported moves). avoid = the type already taken for this squad (a mixed pair is preferred, a repeat is accepted when nothing else qualifies). 0 = no ninja type is allowed.
+// d137 / d138 (user 2026-12-18 21:29 "a good variety of ninjas, not just sword"): one ninja type for a squad slot. Candidates = kElNinja that pass ElTypeOk
+// (kind 1, not SpawnDenied); a type picked in the last 6 ninja picks weighs 1 against 4, area-native types weigh NinjaNativeWeight (1 = no bias), so squads
+// rotate through all 8 ninja types. avoid = the type already taken for this squad (a mixed pair is preferred, a repeat is accepted when nothing else qualifies).
 static int ElTypeOk(uint32_t t, int human);
-// d138 (user 21:29 "a good variety of ninjas, not just sword"): NinjaSwordPct default 0 (no sword bias), natives weigh NinjaNativeWeight (default 1 = no bias),
-// and a type picked in the last 6 ninja picks weighs 1 against 4 for the others, so squads rotate through all 8 ninja types.
 static uint32_t g_el_nrecent[6]; static int g_el_nrecent_i;
 static uint32_t ElNinjaPick(const uint32_t* nat, int nn, uint32_t avoid) {
     uint32_t c[EL_NNINJA]; int w[EL_NNINJA], n = 0, tot = 0;
-    const int sword = 0 && (int)(ElRnd() % 100u) < g_el_ninjaswd;   // parked 2026-12-19: was g_skm_live (SkillMod ninja port, archive/ninja_skillmod_2026-12-19)
-    for (int pass = 0; pass < 3 && !n; ++pass)   // pass 0: sword-only (when asked) and not avoid; pass 1: any but avoid; pass 2: anything allowed
-        for (int i = 0; i < EL_NNINJA; ++i) { const uint32_t t = kElNinja[i]; if (!ElTypeOk(t, 1)) continue; if (pass == 0 && sword && !ElIsSwordNinja(t)) continue; if (pass < 2 && t == avoid) continue;
+    for (int pass = 0; pass < 2 && !n; ++pass)   // pass 0: any but avoid; pass 1: anything allowed
+        for (int i = 0; i < EL_NNINJA; ++i) { const uint32_t t = kElNinja[i]; if (!ElTypeOk(t, 1)) continue; if (pass == 0 && t == avoid) continue;
             int nat_ = 0, rec = 0; for (int j = 0; j < nn; ++j) nat_ |= nat[j] == t; for (int j = 0; j < 6; ++j) rec |= g_el_nrecent[j] == t;
             c[n] = t; w[n] = (rec ? 1 : 4) * (nat_ ? g_el_nnatw : 1); tot += w[n]; ++n; }
     if (!n) return 0;
@@ -579,6 +569,7 @@ static void ElHumanAdds(int owner, int live, int hum, int yok, float mx, float m
     const int pct = ElSizePct(live, g_el_ha2, g_el_ha3, g_el_ha4); const int roll = (int)(ElRnd() % 100u);
     if (roll >= pct) { ElLog("%s adds %d: %d live, %d human(s): roll %d >= %d%% -> none", human ? "human" : "yokai", owner, live, hum, roll, pct); return; }
     int n = 1 + (live >= 3) + (live >= 5); if (n > g_el_hamax) n = g_el_hamax; if (g_elq_n + n > 12) n = 12 - g_elq_n; if (n <= 0) return;
+    if (!ElQueueFor(owner, n)) { ElLog("%s adds %d: roll %d < %d%% but another group's spawns are still queued -> none", human ? "human" : "yokai", owner, roll, pct); return; }
     uint32_t pool[64]; int np = ElHumPool(mx, mz, pool, 64, human);
     // d137 ninja squad: NinjaSquadPct of the successful HUMAN rolls are 2 ninjas (3 when the group allows 3 adds, NinjaSquad3Pct), never 1; the other adds of the event are
     // role-balanced non-ninja types. Ninjas are taken out of the normal pool, so a lone ninja can never be added. A pool of ninjas only = always a squad.
@@ -606,7 +597,7 @@ static void ElTick(void) {
     ElHpTick(); BxTick();
     if (!g_el_camps) return;
     // spawn pump: one elite at a time, after the test queue, the adds queue and Training's own spawn / watch are idle
-    if (g_elq_n && g_el_cur_camp < 0 && !g_sp.active && !g_watch && !g_spq_n && !g_adq_n && g_ad_cur_pk < 0 && !MrHold(GetTickCount64())) {
+    if (g_elq_n && g_el_cur_camp < 0 && !g_sp.active && !g_watch && !g_spq_n && !MrHold(GetTickCount64())) {
         g_el_cur_camp = g_elqa[0].camp; g_el_cur_hp = g_elqa[0].hp; g_el_cur_add = g_elqa[0].add; g_el_cur_chr = g_elqa[0].chr; g_el_cur_row = g_elqa[0].add ? -1 : ElFindChr(g_elqa[0].chr);
         memcpy(g_sp_at, g_elqa[0].p, 12); g_sp_at[3] = 1.0f; g_sp_abs_yaw = g_elqa[0].yaw; g_sp_abs = 1; g_sp_done = ElDone;
         const uint32_t chr = g_elqa[0].chr;
@@ -726,7 +717,11 @@ static void ElTick(void) {
         const int nadd = (isBase && !cdSkip) ? ElBaseAddCount(live, g_el_baseadd, g_el_baseaddmax) : 0;
         if (cdSkip) ElLog("camp %d (%s, BASE): %d live -> 0 reinforcement(s) (base cooldown: skipping adds too, not just the boss)", c, kElCamp[c].stem, live);
         if (nadd) ElLog("camp %d (%s, BASE): %d live -> %d reinforcement(s) of the base's own types (%u %u %u ...)%s", c, kElCamp[c].stem, live, nadd, kElBaseTy[c][0], kElBaseTy[c][1], kElBaseTy[c][2], g_el_dry ? " (DRY RUN)" : "");
-        if (g_el_dry || g_elq_n) continue;
+        if (g_el_dry) continue;
+        if (!ElQueueFor(c, nr + nadd + 3)) {   // another group's spawns are still queued: bases wait (re-armed, decided again next tick), field groups lose this boss roll
+            if (isBase) g_elc[c].st = AD_ST_IDLE;
+            ElLog("camp %d (%s%s): spawn queue busy with another group -> %s", c, kElCamp[c].stem, isBase ? ", BASE" : "", isBase ? "retry next tick" : "no boss this visit");
+            continue; }
         g_elc[c].lastAdd = now;
         // fallback only: the early-engagement registration above (bxReg) normally already did this while the garrison
         // was fuller. Re-register here too only if that somehow never fired (e.g. BaseHold switched on mid-engagement).
@@ -788,7 +783,8 @@ static void ElTick(void) {
         InterlockedIncrement(&g_el_n_would);
         for (int k = 0; k < nr; ++k)
             ElLog("pocket %d (size %d, %d live): %.1f m away -> %s %d/%d %s (chr %u, tier %d) at HP %d%%", q, size, live, d / 100.0f, g_el_dry ? "DRY RUN, would add" : "adding", k + 1, nr, kEl[rows[k]].name, kEl[rows[k]].chr, ElTier(rows[k]), g_el_hp);
-        if (g_el_dry || g_elq_n) continue;
+        if (g_el_dry) continue;
+        if (!ElQueueFor(EL_NCAMP + q, nr)) { ElLog("pocket %d: spawn queue busy with another group -> no boss this visit", q); continue; }
         g_el_cd_until = now + (ULONGLONG)g_el_cd; ElBossNote(mx, mz, now);
         for (int k = 0; k < nr; ++k) {
             float ox, oz; ElSpotAng(mx, mz, pp[0], pp[2], 600.0f, nr == 1 ? 0.0f : -50.0f + 100.0f * (float)k / (float)(nr - 1), &ox, &oz);

@@ -333,7 +333,7 @@ static void GaLoadIni(const char* ini) {
         g_ga_enable, g_ga_max, (int)g_ga_ring, (int)g_ga_outer, g_ga_stag_ms, g_ga_lift, g_ga_log, g_ga_leave, g_ga_max_hum, g_ga_rangedexempt, g_ga_grabexempt, g_ga_grab_cm, g_ga_yasha, g_ga_all, g_ga_hum, g_ga_yok, nl, g_ga_nboost);
 }
 
-// The veto hook is installed once Enable is on (at start or from the menu); the countdown hook once LiftRoles is on or a type
+// The veto hook is installed once Enable is on (at start or by the console); the countdown hook once LiftRoles is on or a type
 // is sped up (GaNeedTick).
 // Turning a setting off later leaves the hook in place and passes everything to the native code.
 static volatile LONG g_ga_tick_hooked = 0;
@@ -364,7 +364,7 @@ static void GaInstall(void) {
     if (GaNeedTick()) GaInstallTick();
 }
 
-// --- Mod menu (EngineFix "AI Behaviour" tab) -------------------------------------------------------------------------
+// --- Settings ABI (console command "ga", CE tables; the F10 menu has only the [AiMaster] switch) -------------------------
 // what: 0 Enable, 1 MaxMeleeAttackers, 2 MeleeRingCm, 3 OuterRingCm, 4 StaggerMs, 5 LiftRoles, 6 Log, 7 LeaveAlone,
 //       8 AggressionYasha (percent, 100 = stock), 9 unused (was SwarmerPairs, removed d154), 10 MaxMeleeAttackersHuman (0 = off, 1-8)   (settings, append-only)
 //       11 AggressionAll, 12 AggressionHuman, 13 AggressionYokai (percent, 100 = stock; general attack rate)
@@ -425,9 +425,9 @@ N3T_API int Nioh3Training_GroupAiSet(int what, int value, int persist) {
     if (persist) {
         char ini[MAX_PATH], v[16];
         TrIniPath(ini); snprintf(v, sizeof v, "%d", value);
-        if (!WritePrivateProfileStringA("GroupAI", kGaKey[what], v, ini)) Log("GROUPAI menu: saving %s FAILED (error %lu)", kGaKey[what], GetLastError());
+        if (!WritePrivateProfileStringA("GroupAI", kGaKey[what], v, ini)) Log("GROUPAI set: saving %s FAILED (error %lu)", kGaKey[what], GetLastError());
     }
-    Log("GROUPAI menu: %s = %d%s", kGaKey[what], value, persist ? " (saved)" : "");
+    Log("GROUPAI set: %s = %d%s", kGaKey[what], value, persist ? " (saved)" : "");
     return value;
 }
 

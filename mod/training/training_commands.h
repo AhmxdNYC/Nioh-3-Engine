@@ -25,7 +25,6 @@ static void PhaseTick(void) {
     }
     if (now - g_ms.t0 > g_ms.window) { Log("PHASE window of %lu ms over", g_ms.window); g_ms.active = 0; }
 }
-static void SwPlaySe(uint32_t id);  // secondwind.h (AI overhaul)
 // ---- spawn queue (2026-12-03, TEST.md / later goons): 'spawnq charId [dist] [angle]' lines are started one at a time, each after the
 // previous one has loaded and appeared (Training spawns one character at a time: g_sp). Uses the plain 'spawn' path (no boss bar).
 static void ElSee(int rm, int secs);   // elite.h
@@ -67,7 +66,6 @@ static void SpQueueTick(void) {
 N3T_API int Nioh3Training_GroupAiSet(int what, int value, int persist);
 N3T_API int Nioh3Training_ReactSet(int what, int value, int persist);
 N3T_API int Nioh3Training_SquadSet(int what, int value, int persist);
-static void AdSetLive(int on, int dry, int chance, int count);   // adds.h (included below)
 static uint32_t ElResolveCmd(long long v, int* row);   // elite.h glue below
 static void ElSetLive(int on, int dry, int chance, int hp);   // elite.h
 static void ElSetRules(int pockets, int bases, int bmin, int bmax, int p2, int p3, int p4, int second);   // elite.h
@@ -130,8 +128,6 @@ static __attribute__((noinline)) void Exec(char* line) {
             g_spq[g_spq_n].id = id; g_spq[g_spq_n].dist = d; g_spq[g_spq_n].ang = ang; g_spq[g_spq_n].hp = hp; g_spq[g_spq_n].row = row; ++g_spq_n;
             Log("CMD elite chr %u (%s) dist %.0f angle %.0f hp %d%% queued (%d)", id, row >= 0 ? "roster" : "not on the roster", d, ang, hp ? hp : 100, g_spq_n);
         } else if (!strcmp(op, "ep")) { ElSetRules((int)a[0], n >= 3 ? (int)a[1] : -1, n >= 4 ? (int)a[2] : 0, n >= 5 ? (int)a[3] : 0, n >= 6 ? (int)a[4] : -1, n >= 7 ? (int)a[5] : -1, n >= 8 ? (int)a[6] : -1, n >= 9 ? (int)a[7] : -1);
-        } else if (!strcmp(op, "playse")) {   // playse <id>: play one game 2D sound effect (id decimal or 0x hex) - for the second wind cue test (tools_ce/Nioh3_SoundTest.lua)
-            SwPlaySe((uint32_t)a[0]); Log("CMD playse %llu (0x%llX)", a[0], a[0]);
         } else if (!strcmp(op, "gtu")) { GtuSet(n >= 2 ? (int)a[0] : 1);
         } else if (!strcmp(op, "gt")) { GtSet(n >= 2 ? (int)a[0] : 0, n >= 3 ? (int)a[1] : -1, n >= 4 ? (int)a[2] : -1);   // gt <holdMs|0> [rangeCm] [cdMs]: grab test (squad_rules.h)
         } else if (!strcmp(op, "eb")) { ElSetBase((int)a[0], n >= 3 ? (int)a[1] : -1, n >= 4 ? (int)a[2] : -1);   // eb <pct> [max] [hold]: base reinforcements + conquest hold
@@ -171,8 +167,6 @@ static __attribute__((noinline)) void Exec(char* line) {
             if (n >= 2 && a[0] >= 5) g_cp_radius = (float)a[0] * 100.0f; CampScan("command");
         } else if (!strcmp(op, "mark")) {  // mark <id>: writes a MARK line so the test kit (Nioh3_Test_v1.ct) can cut the log per scenario
             Log("MARK %s", line + 4 + (line[4] == ' '));
-        } else if (!strcmp(op, "ad")) {  // ad <0|1> [dry 0|1]: live CompositionAdds / AddsDryRun for a test (not saved; default dry 1)
-            AdSetLive((int)a[0], n >= 3 ? (int)a[1] : 1, n >= 4 ? (int)a[2] : -1, n >= 5 ? (int)a[3] : -1);   // ad <on> [dry] [chance%] [count%]
         } else if (!strcmp(op, "campwatch")) {  // campwatch <0|1> [radiusM]: log placements appearing / disappearing near you every 500 ms
             g_cp_watch = (int)a[0]; if (n >= 3 && a[1] >= 5) g_cp_radius = (float)a[1] * 100.0f; g_cp_nseen = 0;
             Log("CMD campwatch %d radius %.0f m", g_cp_watch, g_cp_radius / 100.0f);

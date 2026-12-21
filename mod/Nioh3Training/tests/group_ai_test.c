@@ -32,7 +32,8 @@ static void Log(const char* fmt, ...) { (void)fmt; ++g_logs; }
 #define NCH 6
 static uint8_t chr[NCH][0xAC00];
 static uint8_t comp[NCH][0x100];
-static uint64_t tgt[NCH];          // each character's target
+static uint64_t tgt[NCH];          // each character's target (a real object: GaDist2 reads its position)
+static uint8_t elsewhere[2][0x200]; // targets that are not the player
 static int attacking[NCH];         // state 0x11
 static int st42[NCH], excl[NCH];
 static uint64_t nodes[NCH + 1][3]; // {next, pad, character}; nodes[NCH] = list head (sentinel)
@@ -87,14 +88,14 @@ static void World(void) {
     for (int i = 0; i < NCH; ++i) {
         *(int32_t*)(chr[i] + 0xAB84) = -1;
         *(uint64_t*)(chr[i] + 0x3B0) = (uint64_t)comp[i];
-        tgt[i] = 0x7777;  // everyone targets the player
+        tgt[i] = (uint64_t)chr[0];  // everyone targets the player
         nodes[i][2] = (uint64_t)chr[i];
         nodes[i][0] = (uint64_t)nodes[i + 1];
         Pos(i, 300.0f + 50.0f * i, 0);
     }
     nodes[NCH][0] = (uint64_t)nodes[0];  // head -> first; last -> head
     listbox = (uint64_t)nodes[NCH];
-    player = (uint64_t)chr[0]; tgt[0] = 0x1111; Pos(0, 0, 0);  // chr 0 is the player (different target)
+    player = (uint64_t)chr[0]; tgt[0] = (uint64_t)elsewhere[0]; Pos(0, 0, 0);  // chr 0 is the player (different target)
     g_ga_enable = 1; g_ga_max = 2; g_ga_ring = 700; g_ga_outer = 800; g_ga_stag_ms = 400; g_ga_lift = 0;
     g_ga_last_t = 0; g_ga_last_chr = 0; veto_native_calls = 0; g_ga_leave = 1; NoTypes();
     o_ga_veto = f_native_veto; o_ga_tick = f_native_tick;
@@ -128,7 +129,7 @@ int main(void) {
     // 7. the asking enemy is beyond the outer ring: never vetoed, not stamped
     g_fake_now += 500; World(); attacking[1] = attacking[2] = 1; Pos(4, 1000, 0); assert(Ask(4) == 0 && g_ga_last_chr == 0);
     // 8. a different target does not count
-    g_fake_now += 500; World(); attacking[1] = attacking[2] = 1; tgt[2] = 0x9999; assert(Ask(3) == 0);
+    g_fake_now += 500; World(); attacking[1] = attacking[2] = 1; tgt[2] = (uint64_t)elsewhere[1]; assert(Ask(3) == 0);
     // 9. bool 0 and Enable 0 go to the native function
     World(); assert(h_ga_veto((uint64_t)chr[1], 0) == 0 && veto_native_calls == 1);
     g_ga_enable = 0; assert(Ask(1) == 1 && veto_native_calls == 2);
@@ -159,7 +160,7 @@ int main(void) {
     const int yasha = RxFileByKey(0x30B3D498u), yasha2 = RxFileByKey(0x284A4AFDu), spear = RxFileByKey(0xEEB022BCu);
     const int scampuss = RxFileByKey(0x67E2408Au), gozuki = RxFileByKey(0x0DF39322u);
     assert(yasha >= 0 && yasha2 >= 0 && spear >= 0 && scampuss >= 0 && gozuki >= 0);
-    assert(RxExclInit() == 53);   // every listed exclusion key is in the link data (10 never-touch + 43 boss keys)
+    assert(RxExclInit() == 57);   // every listed never-touch / boss key except Saoirse 7880FF77, whose file is not in this link data
     // 13. class / info / pack / lookup
     assert(GaClassFor(RX_EX_NEVER, 0) == GA_C_NEVER && GaClassFor(RX_EX_NEVER, 1) == GA_C_NEVER);
     assert(GaClassFor(RX_EX_BOSS, 1) == GA_C_BOSSFIGHT && GaClassFor(RX_EX_BOSS, 0) == GA_C_REG);   // regular Gozuki placement

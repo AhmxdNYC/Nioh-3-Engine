@@ -2,6 +2,7 @@
 // mission reload, no Despawn call of ours). The game's delete path is not ported to v3.00.01, so instead of guessing the cause this keeps a 1 s ring of snapshots (actor 0..0xFFF, actor 0xA800..0xAFFF, state [actor+0x3A0] 0x3000..0x38FF)
 // of every mod-spawned team-1 actor and, when one leaves the actor table with HP > 0, logs the dwords that were stable for ~0.3 s and then changed in the last frames ("late flips") + the last HP samples. No game writes.
 #pragma once
+static int g_cfg_vanishdiag;   // dev ini [Debug] VanishDiag (developer only, default 0): snapshots + the actor-delete hook
 #define VD_N 6
 #define VD_RING 32
 #define VD_R1 0x1000
@@ -85,6 +86,7 @@ static void DlInstall(void) {
     Log("DELETE hook installed at image 158CD8 (actor delete funnel): deletes of tracked spawns log their call stack");
 }
 static void VdTick(void) {
+    if (!g_cfg_vanishdiag) return;
     DlInstall();
     static DWORD last; const DWORD now = GetTickCount(); if (now - last < 33) return; last = now; VdWatchTick(now);
     uint64_t cur[1024]; int nc = -1;

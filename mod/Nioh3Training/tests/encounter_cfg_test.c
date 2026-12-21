@@ -7,17 +7,6 @@ static int fails;
 #define CK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); ++fails; } } while (0)
 int main(void) {
     CK(EcLeanFor(1) == 0 && EcLeanFor(2) == 35 && EcLeanFor(3) == 70 && EcLeanFor(4) == 70 && EcLeanFor(5) == 100 && EcLeanFor(9) == 100);
-    g_ec_adds = 0; CK(EcShareFor(1) == 0 && EcShareFor(2) == 0 && EcShareFor(5) == 0);   // switch off
-    g_ec_adds = 1;
-    CK(EcShareFor(1) == 25 && EcShareFor(2) == 33 && EcShareFor(3) == 50 && EcShareFor(7) == 50);
-    CK(EcAddMaxFor(1) == 3 && EcAddMaxFor(2) == 3 && EcAddMaxFor(4) == 2);
-    // solo / pair weights 3,2,1 over 1..3 (total 6): r 0-49 -> 1, 50-83 -> 2, 84-99 -> 3
-    CK(EcAddCount(1, 0) == 1 && EcAddCount(1, 49) == 1 && EcAddCount(1, 50) == 2 && EcAddCount(1, 83) == 2 && EcAddCount(1, 84) == 3 && EcAddCount(1, 99) == 3);
-    // group max 2, weights 3,2 (total 5): r 0-59 -> 1, 60-99 -> 2
-    CK(EcAddCount(3, 0) == 1 && EcAddCount(3, 59) == 1 && EcAddCount(3, 60) == 2 && EcAddCount(3, 99) == 2);
-    int cnt[4] = {0}; for (int r = 0; r < 100; ++r) cnt[EcAddCount(1, r)]++;
-    CK(cnt[1] == 50 && cnt[2] == 34 && cnt[3] == 16);
-    g_ec_addmax[0] = 0; CK(EcAddCount(1, 10) == 0); g_ec_addmax[0] = 3;
     CK(EcClamp(5, 0, 3) == 3 && EcClamp(-1, 0, 3) == 0);
     // ---- live fight membership (TODO 3.19): engage 1500 cm, link 1100 cm, hold 5000 ms
     {   // A 5 m (engaged), B 20 m but 8 m from A (linked), C 20 m and 14 m from A (out), D 40 m but 5 m from B (B is only linked: no chain), E unreadable

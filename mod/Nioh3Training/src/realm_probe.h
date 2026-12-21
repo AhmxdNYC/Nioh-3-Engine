@@ -2,6 +2,7 @@
 // RE (v3.00.01): script fn Player::IsEnterTokoyo = 0x262ADE8 -> 0x22D2138(chr): [chr+0x3A0]+0x2DC0 container, map lookup (0x18779C) true = "inside a Tokoyo area".
 // It works for any character, so every enemy is polled too. On every flip we log the flipping character and the last actions of every enemy within 40 m (what created the pool).
 #pragma once
+static int g_cfg_realmlog, g_cfg_cursediag;   // dev ini [Debug] RealmLog / CurseDiag (developer only, default 0)
 #define RM_N 64
 static struct { uint64_t chr; uint32_t act[6]; DWORD t[6]; int n; int flag; int kiOut; DWORD kiT, kiRecT; int kiRecFlag; float km; } g_rm[RM_N]; static volatile LONG g_rm_kilog;
 static volatile LONG g_rm_flip; static int g_rm_pflag = -1; static DWORD g_rm_last; static volatile LONG g_rm_log;
@@ -14,7 +15,7 @@ static void RmDump(uint64_t pl, const char* why, uint64_t who, DWORD now) {
         Log("REALM   enemy %p file %d key %08X dist %d cm realm-flag %d recent acts (age:act):%s", (void*)g_rm[i].chr, fi, (fi >= 0 && fi < RX_NFILES) ? kRxFileKey[fi] : 0u, d, g_rm[i].flag, b); }
 }
 static void RealmTick(void) {
-    if (!g_gr_port) return; const DWORD now = GetTickCount(); if (now - g_rm_last < 50) return; g_rm_last = now;
+    if (!g_cfg_realmlog || !g_gr_port) return; const DWORD now = GetTickCount(); if (now - g_rm_last < 50) return; g_rm_last = now;
     const uint64_t pl = PlayerChar(); if (!pl) return;
     uint64_t list[RX_LIST_GUARD]; const int n = RxList(list, RX_LIST_GUARD); int flips = 0; uint64_t flipper = 0; const char* why = 0;
     const int pf = RmFlag(pl); if (pf >= 0 && pf != g_rm_pflag) { if (g_rm_pflag >= 0) { why = pf ? "PLAYER entered a pool" : "PLAYER left a pool"; flips = 1; flipper = pl; } g_rm_pflag = pf; }
@@ -51,7 +52,7 @@ static __attribute__((noinline)) int CdRead(uint64_t c, uint32_t* a, uint32_t* b
     __try { uint64_t st = 0; if (!Rd64(c + 0x3A0, &st) || !st) return 0; memcpy(a, (void*)(st + 0x3100), 48 * 4); memcpy(b, (void*)(st + 0x3760), 40 * 4); *cared = *(volatile uint32_t*)(st + 0x3768 + 0x4C); return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 static void CurseDiagTick(void) {
-    if (!g_gr_port) return; const DWORD now = GetTickCount(); if (now - g_cd_last < 50) return; g_cd_last = now;
+    if (!g_cfg_cursediag || !g_gr_port) return; const DWORD now = GetTickCount(); if (now - g_cd_last < 50) return; g_cd_last = now;
     const uint64_t pl = PlayerChar(); if (!pl) return;
     uint64_t list[RX_LIST_GUARD]; const int n = RxList(list, RX_LIST_GUARD);
     for (int i = 0; i < n; ++i) {

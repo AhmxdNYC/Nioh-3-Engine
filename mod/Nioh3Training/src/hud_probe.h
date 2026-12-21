@@ -111,7 +111,7 @@ static void HpDropStacks(void) {   // hx: remove candidates that live in a threa
                 ResumeThread(th); }
             CloseHandle(th); }
         CloseHandle(sn); }
-    { MEMORY_BASIC_INFORMATION m; int x; if (VirtualQuery(&x, &m, sizeof m)) bases[nb < 1024 ? nb++ : nb] = (uint64_t)m.AllocationBase; }
+    { MEMORY_BASIC_INFORMATION m; int x = 0; if (VirtualQuery(&x, &m, sizeof m)) bases[nb < 1024 ? nb++ : nb] = (uint64_t)m.AllocationBase; }
     int k = 0;
     for (int i = 0; i < g_hp_n; ++i) { MEMORY_BASIC_INFORMATION m; int st = 0; if (VirtualQuery((void*)g_hp_c[i], &m, sizeof m)) for (int j = 0; j < nb; ++j) if ((uint64_t)m.AllocationBase == bases[j]) { st = 1; break; }
         if (!st) { if (g_hp_meta) g_hp_meta[k] = g_hp_meta[i]; g_hp_c[k++] = g_hp_c[i]; } }

@@ -6,18 +6,6 @@
 // human 2026-12-15: Player Training Tools row 'Beyond Infinity timing' (Nioh3Training_BifGet/Set, [BeyondInfinity] On, default OFF): a panel
 // with one timing bar per press of the fists martial art Beyond Infinity (4 timed presses = the perfect finisher).
 constexpr int kItBif = 0xF4205;
-// AI overhaul (2026-12-21): the one Enemy AI overhaul switch ([AiMaster] Enable, Nioh3Training_AiMasterGet / _AiMasterSet). It was the
-// EngineFix 'AI Behaviour' tab before the 2.0.28 merge; that menu has no tab of its own for one Training row, so it lives on Training's Player tab.
-constexpr int kItAiMaster = 0xF4210;
-int AiMasterGet() { using G = int (*)(); const auto g = (G)TrainingExport("Nioh3Training_AiMasterGet"); return g ? g() : -1; }
-void AiMasterToggle(int dir) {  // A flips, Right = ON, Left = OFF
-    using S = int (*)(int, int);
-    const auto set = (S)TrainingExport("Nioh3Training_AiMasterSet");
-    if (!set) { snprintf(g_msg, sizeof g_msg, "Needs a Nioh3Training with the AI overhaul."); return; }
-    const int v = set(dir > 0 ? 1 : dir < 0 ? 0 : -1, 1);
-    Log("Training menu: Enemy AI overhaul -> %d", v);
-    snprintf(g_msg, sizeof g_msg, "%s", v < 0 ? "Could not change the AI switch." : v ? "Enemy AI overhaul ON. Saved." : "Enemy AI overhaul OFF: stock enemies, no extra spawns. Saved.");
-}
 int BifGet() { using G = int (*)(); const auto g = (G)TrainingExport("Nioh3Training_BifGet"); return g ? g() : -1; }
 void BifToggle(int dir) {
     using S = int (*)(int);

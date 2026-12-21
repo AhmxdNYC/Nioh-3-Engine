@@ -5,7 +5,7 @@
 //   ew [2 bag]                  Extra weapon slots probe (extra_weapons_game.h): log slots / style / in-hand bytes / ring; '2 bag' = equip that bag weapon into the put-away slot
 //   spawn charId [dist] [owner]  load the character's resources (Load::Character native) then CreateDynamic next to the player
 //   spawnq charId [dist] [angle] queued plain spawn (one after another), angle in degrees from the camera direction; spawnclear
-//   ga|rx|sq what value         live [GroupAI] / [Reactions] / [SquadRules] setting (menu ABI numbers), not saved (TEST.md)
+//   ga|rx|sq what value         live [GroupAI] / [Reactions] / [SquadRules] setting (settings ABI numbers: group_ai.h / reactions.h / squad_rules.h), not saved
 //   dyn a0 a4 a5 a6 [fwd]       native CharacterCreateDynamic 1C0C5E0(a0, &{player+fwd}, yaw, a4, a5, a6)
 //   act id                      ActivatePlacement 1180740(id, 0, 0, 0)
 //   lchr id                     Load::Character native A42A7C(loader, id) using the loader captured by the trace hook
@@ -95,7 +95,7 @@
 #include "probe_log.h"  // observe-only GEST / CURSE / BUFF research logs (dev ini [Debug] GestLog, CurseLog, BuffLog)
 #include "pick_log.h"  // observe-only PICK log of regular-enemy behaviour code / action changes ([Debug] PickLog)
 #include "reactions.h"  // [Reactions]: enemies punish openings (heal, items, ninjutsu, weapon switch, bow aim); port of CE Nioh3_Reactions_v7
-#include "encounter_cfg.h"   // [Encounter] / [Roles] Lean* / [Spawns]: config + pure helpers only (DESIGN 8.8-8.11, TODO 3.18 / 3.19 / 1.17 / 5.6)
+#include "encounter_cfg.h"   // [Encounter] fight membership / [Roles] Lean*: used by the squad rules
 #include "ki_regen.h"   // [KiRegen]: regen-rate buff for ALL human enemies (bosses + our elites included); user 2026-12-05 22:31, simplified 2026-12-07
 #include "squad_rules.h"  // [SquadRules]: DESIGN 10.4 tag-team rules (hold / forced moves), every rule off by default
 static volatile LONG g_pst_atk_ok;  // defined below with the HP damage hook (tentative definition: pressure.h needs it)
@@ -111,9 +111,9 @@ static volatile LONG g_pst_atk_ok;  // defined below with the HP damage hook (te
 #include "pulse.h"   // purple screen-edge pulse overlay
 #include "secondwind.h"  // [SecondWind]: HP < 35 % countdown -> curse + full heal, 50 % per pack (d154)
 #include "deflect.h"    // [Deflect] probe: force one enemy through guard 2061 -> 116x (the player's deflect chain) and log what it does (df run/hold/off)
-#include "elite.h"   // [Spawns] EliteCamps (default 0) / EliteDryRun (1) + commands elite / ec: human bosses as barless elite spawns (DESIGN 9)
-#include "adds.h"   // [Spawns] CompositionAdds (default 0) + AddsDryRun (default 1): adds next to small yokai pockets (TODO 1.17, DESIGN 8.8)
-#include "ai_master.h"   // [AiMaster] Enable: ONE switch for every AI feature incl. spawns (F10 AI tab checkbox, user 2026-12-07)
+#include "elite.h"   // [Spawns] every spawn rule: elites, field human / yokai adds, ninja squads, base bosses + reinforcements, BaseHold (DESIGN_VISION 9)
+#include "adds.h"   // spawn helpers for elite.h: add-pocket data, per-visit state, our-spawn ring, mission-reload hold
+#include "ai_master.h"   // [AiMaster] Enable: ONE switch for every AI feature incl. spawns (F10 Enemy AI tab checkbox, applied live)
 static uint32_t ElResolveCmd(long long v, int* row) { return ElResolve(v, ElRnd(), g_el_set, row); }   // command `elite`: roster row / random / raw character id
 #include "../../training/training_nofinisher.h"  // no-finisher / HP damage / AI-off / stagger hooks and NfTick
 #include "../../training/training_debug.h"  // debug shots + freeze thread, menu pause thread

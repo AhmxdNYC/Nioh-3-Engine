@@ -169,16 +169,16 @@ static uint32_t SqCancelPick(int f, uint32_t rnd) {
 }
 // the wind-up window of a heavy move at frame fr: at least 8 frames in, at least 10 frames before the first hit (the cancel must be readable)
 static int SqInWindup(float fr, int firstHit) { return firstHit >= 60 && fr >= 8.0f && fr <= (float)(firstHit - 10); }
-// rules: index = position in this table (menu ABI and counters), key = INI key. 2026-12-08: 16 rules, all with live code. Deleted (user, golden rule = non-stop aggression):
+// rules: index = position in this table (settings ABI and counters), key = INI key. 2026-12-08: 16 rules, all with live code. Deleted (user, golden rule = non-stop aggression):
 // 15 HeavyFeint, 19 AntiKite, 21 CrossFire, 25 AllyDown, 34 HuntingPack, 38 BeastFrenzy, 39 TunnelVision, 41 ChaseLane (never fired in any test) and the hold rules removed
-// 2026-12-05 (10 BowSpacing, 11 Finisher, 32 BigOneRoom, 35 HoldHimDown, 42 FlankFair). Indices were renumbered: the F10 slider rows (parked, #if 0) and the CE tables must follow kSqKey.
+// 2026-12-05 (10 BowSpacing, 11 Finisher, 32 BigOneRoom, 35 HoldHimDown, 42 FlankFair). Indices were renumbered: the CE tables must follow kSqKey.
 enum { SQ_R9, SQ_R12, SQ_R13, SQ_R17, SQ_R20, SQ_R22, SQ_R33, SQ_R49, SQ_R18, SQ_R24, SQ_R2, SQ_R16, SQ_R23, SQ_R28, SQ_R36, SQ_R27, SQ_RN };
 static const char* const kSqKey[SQ_RN] = {"WhiffPunish", "LandingPunish", "ReadTheRoll", "AntiTurtle", "BlockAndGrab", "ProtectArcher", "UseTheBeast", "HealGrab",
     "PokeToHeavy", "FeintAndGrab", "DontEatCharge", "BreakTheLoop", "TagOut", "WoundedRetreat", "MageBehindWall", "OffAngle"};
 static const int kSqRuleNo[SQ_RN] = {9, 12, 13, 17, 20, 22, 33, 49, 18, 24, 2, 16, 23, 28, 36, 27};
 static const int kSqDefChance[SQ_RN] = {30, 20, 25, 30, 25, 35, 25, 40, 25, 20, 30, 25, 25, 20, 30, 25};
 static const int kSqDefCd[SQ_RN] = {6000, 5000, 8000, 8000, 6000, 6000, 6000, 15000, 9000, 12000, 7000, 9000, 8000, 12000, 6000, 9000};
-// menu / command ABI: what -> (kind, rule index). kinds 0 switch, 1 chance, 2 cooldown ms, 3 fired. Rules 0..17: 2/20/40/60 + index (original
+// settings / command ABI: what -> (kind, rule index). kinds 0 switch, 1 chance, 2 cooldown ms, 3 fired. Rules 0..17: 2/20/40/60 + index (original
 // layout, the F10 rows use it); rules 18+: 100 / 120 / 140 / 160 + (index - 18).
 static int SqWhat(int what, int* kind, int* idx) {
     static const int base[4] = {2, 20, 40, 60}, ext[4] = {100, 120, 140, 160};
@@ -618,7 +618,7 @@ static void SqLoadIni(const char* ini) {
         g_sq_enable, g_sq_log, on, SQ_RN, g_sq_react, g_sq_turtle, g_sq_lanegap,
         g_sq_enable && !g_ga_enable ? " - WARNING: [GroupAI] Enable = 0 (the grab-active count is not fed)" : "");
 }
-// --- Mod menu (EngineFix AI tab, mod 2) / command 'sq what value' ------------------------------------------------------------
+// --- Settings ABI (console command 'sq what value', CE tables; the F10 menu has only the [AiMaster] switch) -------------------
 // what: 0 Enable, 1 Log, 2..19 rule switches (2 + index in kSqKey), 20..37 chances (20 + index), 40..57 cooldowns ms (40 + index)
 // read-only: 60..77 fired per rule, 80 holds issued, 81 forced moves, 82 no fitting move, 83 faults, 84 ready, 85 rules on, 86 unused (was the removed [Observe] switch, d154),
 // 87 live fight size, 88 role lean %, 89 lean rolls honoured, 90 lean rolls skipped (TODO 3.18 / 3.19).  Set(80, 0) resets.
@@ -647,9 +647,9 @@ N3T_API int Nioh3Training_SquadSet(int what, int value, int persist) {
     if (what == 0) { InterlockedExchange(&g_ga_hold_on, *var); if (*var && g_ga_enable) GaInstallTick(); }
     if (persist) {
         char ini[MAX_PATH]; TrIniPath(ini); snprintf(v, sizeof v, "%d", *var);
-        if (!WritePrivateProfileStringA("SquadRules", key, v, ini)) Log("SQUAD menu: saving %s FAILED (error %lu)", key, GetLastError());
+        if (!WritePrivateProfileStringA("SquadRules", key, v, ini)) Log("SQUAD set: saving %s FAILED (error %lu)", key, GetLastError());
     }
-    Log("SQUAD menu: %s = %d%s", key, *var, persist ? " (saved)" : "");
+    Log("SQUAD set: %s = %d%s", key, *var, persist ? " (saved)" : "");
     return *var;
 }
 #endif  // RX_PURE_ONLY
