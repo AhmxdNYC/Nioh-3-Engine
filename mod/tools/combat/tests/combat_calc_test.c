@@ -66,6 +66,10 @@ int main(void) {
     CHECK(N3CbOwnerMay("", 0, 10, "BossRush") && N3CbOwnerMay("BossRush", 1000, 1500, "BossRush"));
     CHECK(!N3CbOwnerMay("BossRush", 1000, 1500, "Other") && N3CbOwnerMay("BossRush", 1000, 1000 + N3RUSH_LEASE_MS, "Other"));
 
+    {   // the boss list stays while it is asked for: the stamp can be 1 ms ahead of the tick that reads it, and the clock wraps after 49 days
+        CHECK(N3CbAskedLately(1000, 1000 | 1, 5000) && N3CbAskedLately(1016, 1001, 5000) && N3CbAskedLately(6000, 1001, 5000));
+        CHECK(!N3CbAskedLately(6001, 1001, 5000) && !N3CbAskedLately(1000, 0, 5000) && N3CbAskedLately(5, 0xFFFFFFFFu, 5000));
+    }
     {   // the boss list merge: no 0 actor, no duplicate actor, never past max
         N3CbBoss l[3]; int n = 0;
         n = N3CbBlAdd(l, n, 3, 0xA0, 1); n = N3CbBlAdd(l, n, 3, 0, 2); n = N3CbBlAdd(l, n, 3, 0xA0, 3); n = N3CbBlAdd(l, n, 3, 0xB0, 4);

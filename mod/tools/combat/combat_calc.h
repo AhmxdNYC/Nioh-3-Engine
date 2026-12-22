@@ -117,6 +117,9 @@ static inline int N3CbOwnerMay(const char* cur, uint64_t lease, uint64_t now, co
     if (!cur || !cur[0] || !lease || now < lease || now - lease >= N3RUSH_LEASE_MS) return 1;
     return want && !strcmp(cur, want);
 }
+// was the boss list asked for within the last ms? at = GetTickCount() | 1, 0 = never. Two frames can share one (even) tick, then at is 1 ms ahead of now:
+// the difference is signed, or the list would be emptied while somebody uses it
+static inline int N3CbAskedLately(uint32_t now, uint32_t at, uint32_t ms) { return at && (int32_t)(now - at) < (int32_t)ms; }
 // boss list merge (combat_bosses.h): add one boss unless its actor is already in, 0, or the list is full; returns the new count
 static inline int N3CbBlAdd(N3CbBoss* l, int n, int max, uint64_t actor, uint32_t chr) {
     if (!actor || n >= max) return n;
