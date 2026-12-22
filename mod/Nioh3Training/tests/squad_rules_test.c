@@ -91,7 +91,7 @@ int main(void) {
     assert(kSqRuleNo[SQ_R27] == 27 && !strcmp(kSqKey[SQ_R27], "OffAngle") && kSqDefChance[SQ_R27] == 25 && kSqDefCd[SQ_R27] == 9000);
     assert(SqInWindup(30, 90) && !SqInWindup(5, 90) && !SqInWindup(85, 90) && !SqInWindup(30, 40));
     { int with = 0; for (int f = 0; f < RX_NFILES; ++f) { const uint32_t id = SqCancelPick(f, 12345u); if (id) ++with; else assert(kCnOff[f + 1] == kCnOff[f]); }
-      assert(with == 38 && SqCancelPick(-1, 1) == 0); }
+      assert(with == 39 && SqCancelPick(-1, 1) == 0); }
     // observe aggregation
     // 42 flank: player at origin facing +z; enemy behind (-z) is flanking, in front / side is not
     assert(SqIsBehind(0, 0, 0, 1, 0, -300, 100) && SqIsBehind(0, 0, 0, 1, 200, -100, 100));

@@ -3,6 +3,9 @@
 // distinct fault site (access violation, illegal instruction, stack overflow, heap corruption, fail-fast): module+offset, read/write + address, registers
 // and the return-address candidates on the stack. The LAST CRASH line in the log before a session ends is the crash. Capped at 40 distinct sites.
 static volatile LONG g_cl_n; static uint64_t g_cl_seen[64]; static uint64_t g_cl_asi, g_cl_asiEnd, g_cl_exe, g_cl_exeEnd; static PVOID g_cl_veh;
+// last forced move (RxForce, reactions.h): printed with every CRASH? line so a crash after one can be traced to it
+#define CL_HAS_LASTFORCE 1
+static struct { DWORD t; void* chr; uint32_t id; unsigned from; const char* site; } g_cl_lf;
 static const char* ClWhere(uint64_t a, char* buf, size_t n) {
     if (a >= g_cl_exe && a < g_cl_exeEnd) { snprintf(buf, n, "Nioh3.exe+0x%llX", (unsigned long long)(a - g_cl_exe)); return buf; }
     if (a >= g_cl_asi && a < g_cl_asiEnd) { snprintf(buf, n, "Nioh3Training.asi+0x%llX", (unsigned long long)(a - g_cl_asi)); return buf; }
@@ -23,6 +26,7 @@ static LONG WINAPI ClVeh(EXCEPTION_POINTERS* ep) {
     char st[900]; int n = 0; st[0] = 0;
     __try { const uint64_t* sp = (const uint64_t*)c->Rsp; int found = 0; for (int q = 0; q < 160 && found < 14; ++q) { const uint64_t v = sp[q]; if ((v >= g_cl_exe && v < g_cl_exeEnd) || (v >= g_cl_asi && v < g_cl_asiEnd)) { char t[80]; ClWhere(v, t, sizeof t); n += snprintf(st + n, sizeof st - n, " %s", t); ++found; } } } __except (EXCEPTION_EXECUTE_HANDLER) {}
     Log("CRASH? stack candidates:%s", st);
+    if (g_cl_lf.t) Log("CRASH? last forced move %lu ms earlier: 0x%X into %p out of motion %u (%s)", (unsigned long)(GetTickCount() - g_cl_lf.t), g_cl_lf.id, g_cl_lf.chr, g_cl_lf.from, g_cl_lf.site);
     Sleep(120);   // let the log writer thread flush before the process goes down
     return EXCEPTION_CONTINUE_SEARCH;
 }

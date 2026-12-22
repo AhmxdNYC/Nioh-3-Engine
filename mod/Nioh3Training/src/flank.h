@@ -125,11 +125,7 @@ static int FkRowOk(uint64_t ctrl, uint32_t id) {
     if (!dup && ns < 64) { seen[ns++] = desc; Log("FLANK table %p: row 0x%X %s (motion %u, +1D %02X) -> %s", (void*)desc, id, nd ? "found" : "missing", (unsigned)mo, f1d, ok ? "flank steps allowed" : "this enemy type is never flank-forced"); }
     return ok;
 }
-static __attribute__((noinline)) int FkForce(uint64_t c, uint32_t id) {
-    const uint64_t ctrl = RxCtrl(c); if (!ctrl || !id) return 0; int ok = 1;
-    __try { MV_PREFORCE(ctrl); MV_FORCE(ctrl, id); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; InterlockedIncrement(&g_fk_n_fault); }
-    return ok;
-}
+static __attribute__((noinline)) int FkForce(uint64_t c, uint32_t id) { return RxForce(c, id, "flank", &g_fk_n_fault); }
 // ---- fk goto: PROBE of the game's own "go to this position" message (SetAlgoTargetPosition body, FINDINGS 2026-12-05 17:50). Placed enemies only (needs the placement wrapper = entry).
 static __attribute__((unused)) int FkProto(uint64_t rva, const char* hex) { const uint8_t* f = (const uint8_t*)(B + Grva((uint32_t)rva)); for (int i = 0; hex[i] && hex[i + 1]; i += 2) { char t[3] = {hex[i], hex[i + 1], 0}; if (f[i / 2] != (uint8_t)strtoul(t, 0, 16)) return 0; } return 1; }
 static uint64_t FkEntryOf(uint64_t actor) {   // placement registry [[0x45B9E40]+0x48]: 16-byte entries (id, wrapper); wrapper[0] = actor

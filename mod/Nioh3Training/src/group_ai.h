@@ -94,6 +94,7 @@ static void GaSetPct(int f, int pct) {
 static int GaPctOfFile(int f) { return f >= 0 && f < RX_NFILES && g_ga_pct[f] ? g_ga_pct[f] : 100; }
 // General attack rate: effective countdown percent = all x class x type / 10^4 (each 100 = stock), clamped. Pure, unit tested.
 static int g_ga_all = 100, g_ga_hum = 100, g_ga_yok = 100;
+static int g_ga_yboss = 100;   // [GroupAI] AggressionYokaiBoss (user 2026-12-22): attack countdown speed of a yokai boss in his own fight. The ONLY thing the mod does to him: no forced move, no turn cap, no heat
 static int GaEffPct(int all, int cls, int type) {
     long long v = (long long)all * cls * type / 10000;
     return v < GA_PCT_LO ? GA_PCT_LO : v > GA_PCT_HI ? GA_PCT_HI : (int)v;
@@ -278,7 +279,7 @@ static float GaScaleDt(float dt, int pct) { return pct == 100 ? dt : dt * (float
 static uint64_t h_ga_tick(uint64_t brain, float dt) {
     if (g_ga_enable) {
         const int info = GaLookup(g_ga_tb, brain);
-        if (GaLeftAlone(info)) return o_ga_tick(brain, dt);
+        if (GaLeftAlone(info)) return o_ga_tick(brain, GaInfoClass(info) == GA_C_BOSSFIGHT ? GaScaleDt(dt, g_ga_yboss) : dt);
         if (GaHeld(brain, GetTickCount64())) {   // squad rule HOLD: the countdown stands still and any want is cancelled
             const uint64_t r = o_ga_tick(brain, 0.0f); GaCancelWant(brain); InterlockedIncrement(&g_ga_n_held); return r;
         }
@@ -328,6 +329,7 @@ static void GaLoadIni(const char* ini) {
     g_ga_all = GaClampPct((int)GetPrivateProfileIntA("GroupAI", "AggressionAll", 100, ini));
     g_ga_hum = GaClampPct((int)GetPrivateProfileIntA("GroupAI", "AggressionHuman", 100, ini));
     g_ga_yok = GaClampPct((int)GetPrivateProfileIntA("GroupAI", "AggressionYokai", 100, ini));
+    g_ga_yboss = GaClampPct((int)GetPrivateProfileIntA("GroupAI", "AggressionYokaiBoss", 100, ini)); Log("GROUPAI yokai bosses in their own fight: attack countdown %d%%, nothing else is touched", g_ga_yboss);
     InterlockedExchange(&g_ga_ready, 1);
     Log("GROUPAI ini: Enable %d, MaxMeleeAttackers %d, MeleeRingCm %d, OuterRingCm %d, StaggerMs %d, LiftRoles %d, Log %d, LeaveAlone %d, MaxMeleeAttackersHuman %d, RangedExemptFromCap %d, GrabExemptFromCap %d, GrabExemptRangeCm %d, AggressionYasha %d%%, All/Human/Yokai %d/%d/%d%%, Aggression list %d entries; %d AI files sped up",
         g_ga_enable, g_ga_max, (int)g_ga_ring, (int)g_ga_outer, g_ga_stag_ms, g_ga_lift, g_ga_log, g_ga_leave, g_ga_max_hum, g_ga_rangedexempt, g_ga_grabexempt, g_ga_grab_cm, g_ga_yasha, g_ga_all, g_ga_hum, g_ga_yok, nl, g_ga_nboost);
@@ -455,7 +457,7 @@ static void GaTypeTick(void) {
         const uint64_t brain = RxBrain(c); if (!brain) continue;
         int hasBar = 0; for (int j = 0; j < nbar; ++j) if (bar[j] == c) hasBar = 1;
         const int f = RxFileOf(c, RxRow(RxCtrl(c)), now);
-        const uint16_t info = GaInfo(f, GaClassFor(RxExcl(f), hasBar), hasBar);
+        const uint16_t info = GaInfo(f, GaClassFor(RxHandsOffFile(f) ? RX_EX_NEVER : RxExcl(f), hasBar), hasBar)   /* mages / alchemists: native AI, no cap / stagger / hold / speed-up */;
         const int64_t eb = GaPack(brain, info), ec = GaPack(c, info);
         if (!eb || !ec) continue;
         InterlockedExchange64(&g_ga_tb[k], eb); InterlockedExchange64(&g_ga_tc[k], ec); ++k;

@@ -33,13 +33,16 @@ static void OwnerReserve(uint32_t id) {
     }
     g_own_resv[slot].id = id; g_own_resv[slot].t = now;
 }
+// 2026-12-22: the handle's top digit is not always 1 (seen live: 0x1000...., 0x2000...., 0x3000CC15). Testing only N3_DYN_HANDLE called such an owner free while its
+// actor lived, and two enemies got one handle (log 08:21:14: Saito Fuku and a ninja, both 0x3000CC15).
+static int OwnerDynAlive(uint32_t id) { for (uint32_t d = 1; d <= 4; ++d) if (ActorByHandle(d << 28 | id)) return 1; return 0; }
 struct TrOwnerSkip { int needFree; };
 static int TrOwnerSkipFn(uint32_t id, void* ctx) {
     const int needFree = ((const struct TrOwnerSkip*)ctx)->needFree;
     if (id == g_arena_placement) return 1;
     if (TrOwnerTakenByTool(id)) return 1;  // 2.0.28: a boss another module registered with the Bosses tool holds this owner
     if (needFree && OwnerReserved(id, GetTickCount())) return 1;  // AI overhaul: an owner handed to a plain spawn a moment ago (see OwnerReserved)
-    return (needFree || (g_owner_resv && id == g_owner_resv)) && N3OwnerBusy(id, g_owner_resv, needFree, ActorByHandle(N3_DYN_HANDLE(id)) != 0);
+    return (needFree || (g_owner_resv && id == g_owner_resv)) && N3OwnerBusy(id, g_owner_resv, needFree, OwnerDynAlive(id));
 }
 static uint32_t PickOwnerEx(int needFree) {  // a registered placement with a live actor (not the player): enemy records first, then any live registered actor; 1 = the player (team fix below keeps the boss hostile)
     if (g_force_owner) return g_force_owner;
@@ -394,7 +397,7 @@ static void SpawnTick(void) {
     }
     uint32_t owner = g_sp.owner ? g_sp.owner : (g_sp_freeowner && !g_sp.boss) ? PickOwnerEx(1) : PickOwner();
     if (g_sp_freeowner && !g_sp.boss && !g_sp.owner) OwnerReserve(owner);  // see OwnerReserved: the next spawn must not get the same owner while this actor is still being built
-    if (g_sp_freeowner && !g_sp.boss && owner && ActorByHandle(N3_DYN_HANDLE(owner)))
+    if (g_sp_freeowner && !g_sp.boss && owner && OwnerDynAlive(owner))
         Log("SPAWNQ WARNING owner %u already has a live dynamic actor (CreateDynamic keeps one actor per owner, #153920): this spawn returns that enemy instead of a new one", owner);
     if (owner <= 1 && g_sp.boss && g_cfg_ownwait > 0 && !g_sp.tOwn) g_sp.tOwn = GetTickCount();
     if (owner <= 1 && g_sp.boss && g_sp.tOwn && GetTickCount() - g_sp.tOwn < (DWORD)g_cfg_ownwait) return;  // summon: keep retrying the owner pick

@@ -10,7 +10,7 @@ static int fails;
 int main(void) {
     // raise acts (same ids as the player's own raise in the TD8 log)
     EQ(DaRaiseAct(0xC36664C0u, 0), 0x639A); EQ(DaRaiseAct(0xC36664C0u, 4), 0x639E);
-    EQ(DaRaiseAct(0x656A530Bu, 0), 0x4E3B);   // field katana soldier: no raise acts, soft (fake) deflect via its guard start
+    EQ(DaRaiseAct(0x656A530Bu, 0), 0);           // field katana soldier: no raise acts, fake deflect dropped (readpunish answers with dodge -> poke)
     EQ(DaRaiseAct(0x18F31CD3u, 0), 0);            // CP_HUMAN_COMMON file with no guard data: cannot deflect
     EQ(DaRaiseAct(0x7922CF24u, 4), 0x61D3);       // nagigama has no 2084 -> falls back to its first raise
     EQ(DaRaiseAct(0xC36664C0u, 9), 0x639A);       // out-of-range variant -> first
@@ -32,21 +32,9 @@ int main(void) {
     EQ(DaCanGuard(2093, 0), 0);                  // deflecting
     EQ(DaCanGuard(4100, 1), 0);                  // mid attack
     EQ(DaIsDeflectMotion(2090), 1); EQ(DaIsDeflectMotion(2094), 1); EQ(DaIsDeflectMotion(2064), 0); EQ(DaIsRaiseMotion(2084), 1); EQ(DaIsRaiseMotion(2061), 0);
-    // fake deflect (TDF1-4 log: forced raise 0x639A / 0x639E held, then the hit gave motion 2064 at +47..+235 ms, 19/19 times)
-    EQ(DaDeflectActOf(0x639A), 0x639F); EQ(DaDeflectActOf(0x639E), 0x63A3); EQ(DaDeflectActOf(0), 0);   // player TD8: 0x639A -> 0x639F (2090), 0x639E -> 0x63A3 (2094)
-    EQ(DaShouldFake(2080, 2064, 47, 300), 1); EQ(DaShouldFake(2084, 2064, 94, 300), 1); EQ(DaShouldFake(2080, 2064, 235, 300), 1);
-    EQ(DaShouldFake(2080, 2064, 301, 300), 0);    // too late: not our raise any more
-    EQ(DaShouldFake(2080, 2020, 282, 300), 0);    // TDF2 13:41:08: raise ran out into a dodge -> nothing to fake
-    EQ(DaShouldFake(2061, 2064, 100, 300), 0);    // block from his own held guard -> leave it
-    EQ(DaShouldFake(2080, 2063, 100, 300), 1); EQ(DaShouldFake(2080, 2065, 100, 300), 1);
-    EQ((int)DaKiAfter(1038.0f, 250), 788); EQ((int)DaKiAfter(100.0f, 250), 0); EQ((int)DaKiAfter(500.0f, 0), 500);
     // crash 2026-12-05 13:53: martial art 0x6309 (motion 5110) must never be answered; plain stance attacks are
     EQ(DaPlayerMoveAllowed(5110, 2000, 4999), 0); EQ(DaPlayerMoveAllowed(4100, 2000, 4999), 1); EQ(DaPlayerMoveAllowed(2100, 2000, 4999), 1); EQ(DaPlayerMoveAllowed(3100, 2000, 4999), 1);
     EQ(DaPlayerMoveAllowed(1076, 2000, 4999), 0); EQ(DaPlayerMoveAllowed(14000, 2000, 4999), 0);
-    // deflect variants (raise family 0x639A..0x639E -> deflects 0x639F..0x63A3)
-    EQ(DaDeflectVariant(0xC36664C0u, 0x639A, -1), 0x639F); EQ(DaDeflectVariant(0xC36664C0u, 0x639E, -1), 0x63A3);
-    EQ(DaDeflectVariant(0xC36664C0u, 0x639A, 2), 0x63A1); EQ(DaDeflectVariant(0xC36664C0u, 0x639A, 4), 0x63A3);
-    EQ(DaDeflectVariant(0x12345678u, 0x639A, 3), 0x639F);   // unknown file -> follow the raise
     // native window (TDS1 diff: player raise ctrl+0xEC0 = 1.0, +0xEC4 = 19.0; TDP1 poke 0x419800003F800000 gave 5/5 real deflects)
     { float e, l; union { float f; uint32_t u; } a, b; DaWindowValues(19, &e, &l); a.f = e; b.f = l; EQ(a.u, 0x3F800000u); EQ(b.u, 0x41980000u); DaWindowValues(0, &e, &l); EQ((int)l, 1); }
     EQ(DA_WIN_ELAPSED, 0xEC0); EQ(DA_WIN_LEFT, 0xEC4);

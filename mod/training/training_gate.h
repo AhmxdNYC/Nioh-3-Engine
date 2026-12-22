@@ -192,6 +192,7 @@ N3T_API int Nioh3Training_SummonSlot(int slot, uint32_t mission) {
     if (slot == -1) slot = SlotFree();
     if (slot < 0 || slot >= N3T_SLOTS || !mission || g_rq_op || g_sp.active) return 0;
     if (g_slot_native[slot] && SlotAlive(slot)) return 0;
+    if (!SlotAlive(slot) && g_nsp >= MAXSP) SpCompact();
     if (!SlotAlive(slot) && g_nsp >= MAXSP) { Log("MENU summon slot %c refused: %d spawned actors tracked (remove all summoned bosses first)", 'A' + slot, g_nsp); return 0; }
     g_rq_slot = slot; g_rq_mission = mission; g_rq_chr = 0; InterlockedExchange(&g_rq_op, 1); return 1;
 }
@@ -201,6 +202,7 @@ N3T_API int Nioh3Training_SummonSlotChr(int slot, uint32_t chr) {
     if (slot == -1) slot = SlotFree();
     if (slot < 0 || slot >= N3T_SLOTS || !chr || g_rq_op || g_sp.active) return 0;
     if (g_slot_native[slot] && SlotAlive(slot)) return 0;
+    if (!SlotAlive(slot) && g_nsp >= MAXSP) SpCompact();
     if (!SlotAlive(slot) && g_nsp >= MAXSP) { Log("MENU summon slot %c refused: %d spawned actors tracked (remove all summoned bosses first)", 'A' + slot, g_nsp); return 0; }
     g_rq_slot = slot; g_rq_mission = 0; g_rq_chr = chr; InterlockedExchange(&g_rq_op, 1); return 1;
 }

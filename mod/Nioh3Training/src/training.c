@@ -106,7 +106,8 @@ static volatile LONG g_pst_atk_ok;  // defined below with the HP damage hook (te
 #include "deflect_ai.h" // [Deflect] enemy deflect hook: force the enemy's guard RAISE just before the player's hit lands (default OFF)
 #include "repeat_esc.h" // [Repeat] repetition escalation: the player repeats himself -> enemies attack faster (needs [Pressure]; default OFF)
 #include "tempo.h"     // [Tempo] lull breaker + passivity punisher (2026-12-13; rides on the combo-pressure attack-speed hook, needs [Pressure] + [GroupAI])
-#include "readpunish.h" // [ReadPunish] regular enemies answer a pattern read: yokai + guard-less soldiers dodge, other regulars counter (bosses keep deflect/evade)
+#include "readpunish.h" // [ReadPunish] enemies answer a pattern read with a quick dodge into a fast poke (bosses with a deflect / evade keep those)
+#include "breakout.h"   // [Pressure] an enemy you keep hitting dodges out or pokes back in the gaps of your combo
 #include "realm_probe.h"  // [observe] Tokoyo area (yokai pool) flips + the actions around them
 #include "pulse.h"   // purple screen-edge pulse overlay
 #include "secondwind.h"  // [SecondWind]: HP < 35 % countdown -> curse + full heal, 50 % per pack (d154)

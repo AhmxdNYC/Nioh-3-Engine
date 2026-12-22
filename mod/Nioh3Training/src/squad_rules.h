@@ -284,6 +284,7 @@ static int SqGrabActive(void) {
     return n;
 }
 static int SqForce(uint64_t c, int bucket, int r, uint64_t now) {
+    if (RxHandsOff(c)) return 0;
     const DWORD now32 = (DWORD)now;
     if (!SqFree(c, now32)) return 0;
     if (bucket == SQ_B_GRAB && g_ga_grabcap > 0 && SqGrabActive() >= g_ga_grabcap) { SqLogf("R%d enemy %p: grab refused (grab cap %d: another enemy is already grabbing)", kSqRuleNo[r], (void*)c, g_ga_grabcap); return 0; }
@@ -297,23 +298,22 @@ static int SqForce(uint64_t c, int bucket, int r, uint64_t now) {
     if (!id && bucket == -2 && d <= g_rx_reach) id = RxChooseMove(&g_rx_lt, f, d, g_rx_reach, g_rx_tol, &g_sq_rng, &why);
     if (!id) { InterlockedIncrement(&g_sq_n_nomove); SqLogf("R%d enemy %p at %d cm: no fitting move (bucket %d, file %08X)", kSqRuleNo[r], (void*)c, d, bucket, f >= 0 ? kRxFileKey[f] : 0); return 0; }
     if (FrcOwned(c, FRC_PRI_SQUAD, now32)) { SqLogf("R%d enemy %p at %d cm: skipped (deflect/punish already owns this enemy)", kSqRuleNo[r], (void*)c, d); return 0; }
-    int ok = 1;
-    MV_PREFORCE(ctrl);
-    __try { MV_FORCE(ctrl, id); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; InterlockedIncrement(&g_sq_n_fault); }
+    uint16_t from = 0; RxRd16(row + 0x20, &from);   // the motion the enemy is forced out of (crash diagnosis)
+    const int ok = RxForce(c, id, kSqKey[r], &g_sq_n_fault);
     if (ok) FrcClaim(c, FRC_PRI_SQUAD, now32);
     const int s = RxSlot(c, now32); g_rx_chr[s].lastFire = now32 ? now32 : 1;
     g_sq_last_force = now; g_sq_last[r] = now;
     if (ok) { InterlockedIncrement(&g_sq_n_force); InterlockedIncrement(&g_sq_n_fire[r]); if (bucket == SQ_B_GRAB) g_gr_until = now + 2500; }
-    SqLogf("R%d %s: enemy %p at %d cm forced 0x%X (bucket %d) from file %08X%s", kSqRuleNo[r], kSqKey[r], (void*)c, d, id, bucket, f >= 0 ? kRxFileKey[f] : 0, ok ? "" : " FAULTED");
+    SqLogf("R%d %s: enemy %p at %d cm forced 0x%X (bucket %d) from file %08X, out of motion %u%s", kSqRuleNo[r], kSqKey[r], (void*)c, d, id, bucket, f >= 0 ? kRxFileKey[f] : 0, from, ok ? "" : " FAULTED");
     return ok;
 }
 // force one specific move id (rule 15b cancel); same guards as SqForce
 static int SqForceId(uint64_t c, uint32_t id, int r, uint64_t now) {
+    if (RxHandsOff(c)) return 0;
     const DWORD now32 = (DWORD)now; const uint64_t ctrl = RxCtrl(c); if (!ctrl || !id) return 0;
     if (g_sq_last_force && now - g_sq_last_force < (uint64_t)g_sq_lanegap) return 0;
     if (FrcOwned(c, FRC_PRI_SQUAD, now32)) { SqLogf("R%d enemy %p: skipped (deflect/punish already owns this enemy)", kSqRuleNo[r], (void*)c); return 0; }
-    int ok = 1; MV_PREFORCE(ctrl);
-    __try { MV_FORCE(ctrl, id); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; InterlockedIncrement(&g_sq_n_fault); }
+    const int ok = RxForce(c, id, kSqKey[r], &g_sq_n_fault);
     if (ok) FrcClaim(c, FRC_PRI_SQUAD, now32);
     const int s = RxSlot(c, now32); g_rx_chr[s].lastFire = now32 ? now32 : 1;
     g_sq_last_force = now; g_sq_last[r] = now;

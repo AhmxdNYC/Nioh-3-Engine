@@ -100,6 +100,9 @@ static int RxBestFile(const uint16_t* votes, int rows) {
     return best;
 }
 // Neutral guard. motion = row +0x20; mode 0 off, 1 strict, 2 relaxed; known/last from RxBusyLast; frame = [ctrl+0x78]
+// ENGINE-RUN STATES (crash 2026-12-21 21:43): motion 9000-9199 holds acts the game enters and leaves by itself (no transition leads there). A forced move into
+// Hijikata's 0x697 (motion 9100) was followed 3 ms later by a game crash (Nioh3.exe+0xA219D, null object). Never force an enemy while it is in one.
+static int RxEngineMotion(int motion) { return motion >= 9000 && motion < 9200; }
 static int RxState(int motion, int mode, int known, int last, float frame) {
     if (motion >= RX_REACT_MOTION) return RX_ST_REACT;
     if (mode == 0 || !known) return RX_ST_FREE;
@@ -176,6 +179,10 @@ static const uint32_t kRxBossKeys[] = {
     0x248ADFC8u, 0x123CE4CCu, 0x22A9D51Fu, 0xCAD87F9Du,       /* CE_SORANAKI_* (Death Veil) */
     0x5EB7FA06u, 0xE5D7F891u, 0xFA5FBD42u, 0x00A4B656u, 0xD19BBCBFu, 0xD747D6FBu,   /* yokai forms of human bosses */
 };
+// HANDS OFF (user 2026-12-21): alchemists and Onmyo mages are great adds with their own AI, and forcing their moves tested badly. Their move files are
+// never forced, held or re-timed by anything in this mod (they still count as engaged enemies). A2356ED4 / A2975C9B mages, 45D2ACC0 Alchemist, A204F078 Alchemist Soldier.
+static int RxHandsOffKey(uint32_t k) { return k == 0xA2356ED4u || k == 0xA2975C9Bu || k == 0x45D2ACC0u || k == 0xA204F078u; }
+static int RxHandsOffFile(int f) { return f >= 0 && f < RX_NFILES && RxHandsOffKey(kRxFileKey[f]); }
 static uint8_t g_rx_excl[RX_NFILES];
 static int RxExclInit(void) {  // returns how many listed keys were found in the link data (all of them on game v2.02)
     int n = 0;
@@ -345,6 +352,26 @@ static int RxFileOf(uint64_t chr, uint64_t r0, DWORD now) {
 }
 static uint64_t g_rx_bar[8]; static int g_rx_nbar;   // actors with a boss health bar this tick (KbCollect)
 static int RxHasBossBar(uint64_t c) { for (int i = 0; i < g_rx_nbar; ++i) if (g_rx_bar[i] == c) return 1; return 0; }
+static int RxHandsOff(uint64_t c) {   // every forced-move site asks this first
+    const uint64_t ct = RxCtrl(c), r = ct ? RxRow(ct) : 0; uint16_t motion = 0;
+    if (!ct) return 0;
+    if (r && RxRd16(r + 0x20, &motion) && RxEngineMotion(motion)) return 1;
+    return RxHandsOffFile(RxFileOf(c, r, GetTickCount()));
+}
+// THE ONLY CALL OF MV_FORCE in this mod (tests/force_sites_test.c enforces it). Every forced move goes through here, so a new crash guard is added once.
+// Refuses: engine-run animation or hands-off file, an enemy that is no longer live (pressure keeps pointers across ticks).
+static int RxForce(uint64_t c, uint32_t id, const char* site, volatile LONG* fault) {
+    const uint64_t ctrl = RxCtrl(c); if (!ctrl || !id || RxHandsOff(c) || !RxAliveEnemy(c, 0)) return 0;
+    uint16_t from = 0; const uint64_t row = RxRow(ctrl); if (row) RxRd16(row + 0x20, &from);
+#ifdef CL_HAS_LASTFORCE
+    g_cl_lf.chr = (void*)c; g_cl_lf.id = id; g_cl_lf.from = from; g_cl_lf.site = site; g_cl_lf.t = GetTickCount();
+#else
+    (void)site;
+#endif
+    int ok = 1;
+    __try { MV_PREFORCE(ctrl); MV_FORCE(ctrl, id); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; if (fault) InterlockedIncrement(fault); }
+    return ok;
+}
 static int RxSkip(uint64_t c, DWORD now) { return RxSkipFor(RxExcl(RxFileOf(c, RxRow(RxCtrl(c)), now)), RxHasBossBar(c), g_rx_bosses); }
 static int RxStateOf(uint64_t chr, DWORD now) {
     const uint64_t ctrl = RxCtrl(chr), r = RxRow(ctrl); uint16_t motion = 0, id = 0; float fr = 0;
@@ -437,13 +464,12 @@ static int RxFire(uint64_t c, int d, int st, DWORD now, const char* why) {
         if (g_rx_log && g_rx_nlog++ < 2000) Log("REACT %s: enemy %p at %d cm, no move (%s, file %08X)", why, (void*)c, d, how == RX_MV_FAR ? "too far, nothing learned for this distance" : how == RX_MV_NOFILE ? "move file not found" : "no pool pokes", f >= 0 ? kRxFileKey[f] : 0);
         return 0;
     }
+    if (RxHandsOff(c)) return 0;
     if (FrcOwned(c, FRC_PRI_PUNISH, now)) {
         if (g_rx_log && g_rx_nlog++ < 2000) Log("REACT %s: enemy %p at %d cm, skipped (deflect already owns this enemy)", why, (void*)c, d);
         return 0;
     }
-    int ok = 1;
-    MV_PREFORCE(ctrl);
-    __try { MV_FORCE(ctrl, id); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; InterlockedIncrement(&g_rx_n_fault); }
+    const int ok = RxForce(c, id, "react", &g_rx_n_fault);
     if (ok) FrcClaim(c, FRC_PRI_PUNISH, now);
     const int s = RxSlot(c, now); g_rx_chr[s].lastFire = now ? now : 1; g_rx_last_squad = now ? now : 1;
     if (ok) { InterlockedIncrement(&g_rx_n_fire); InterlockedIncrement(how == RX_MV_LEARNED ? &g_rx_n_learned : &g_rx_n_close); }

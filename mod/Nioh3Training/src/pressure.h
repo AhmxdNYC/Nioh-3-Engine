@@ -2,8 +2,7 @@
 // The longer you string hits on ONE enemy (human bosses included) the 'hotter' it gets. Heat escalates with the hits of the current string and
 // decays slowly, so strings that follow each other keep the heat up. A hot enemy
 //   1. is faster to attack      (its GroupAI countdown runs x(100 + AggPerHeat * heat)%, capped at AggMax; this enemy only),
-//   2. gets out of trouble      (the moment it leaves its hit reaction while you are late / dropped the string: a forced step-out
-//                                (its own dodge / stance step, cancel data of rule 15b / 16) or a quick reversal poke),
+//   2. gets out of trouble      (in a gap of your string it dodges out or pokes first: breakout.h, 2026-12-22),
 //   3. raises every punish / squad-rule chance by BonusPerHeat points for as long as it is hot (global, so the whole squad reads it).
 // 'Advantage frames' = the enemy is actionable again (no longer in a hit reaction) while heat > 0 and the last hit was < GapMs ago:
 // any gap in your string, however small, is the window it uses. A string that never leaves a gap never gives it one, so spam
@@ -67,7 +66,7 @@ static int PrSlotFind(uint64_t chr) { for (int i = 0; i < PR_N; ++i) if (g_pr[i]
 static int g_pr_capheat = 3, g_pr_capplus = 1, g_pr_guar = 4, g_pr_guarcd = 1200;   // 2026-12-07 heat extras: +CapPlus attackers at heat >= CapHeat; a step-out/reversal is certain at heat >= GuaranteeHeat (cooldown GuaranteeCdMs)
 static int g_pr_grp = 1, g_pr_grpcm = 1200, g_pr_grpheat; static volatile LONG g_pr_n_grp;   // 2026-12-07 group-wide heat: every engaged enemy near you uses the highest heat of the fight (the one you hit is in hit-stun and cannot attack)
 static int g_pr_stagcut = 0, g_pr_stagmin = 40, g_pr_kihot = 0, g_pr_kihotmax = 40;   // 2026-12-15 [Pressure] StaggerCutPerHeat / StaggerMinPct (shorter stagger while hot), KiRegenPerHeat / KiRegenHotMax (extra human Ki regen while hot)
-static int g_pr_baseheat = 0;   // 2026-12-08 [Pressure] BaseHeat: a floor under every enemy's heat, with or without a hit yet - "heat level N is the default for everyone", not something you have to earn by stringing hits. Only moves the aggression% (PrAggFor) and the group-wide chance bonus / cap bump (PrTick's maxHeat); it does NOT make an untouched enemy do a step-out/reversal (PrOpportunity only fires for an enemy that was actually hit and just left a hit reaction - there is no such moment for one that was never hit).
+static int g_pr_baseheat = 0;   // 2026-12-08 [Pressure] BaseHeat: a floor under every enemy's heat, with or without a hit yet - "heat level N is the default for everyone", not something you have to earn by stringing hits. Only moves the aggression% (PrAggFor) and the group-wide chance bonus / cap bump (PrTick's maxHeat); it does NOT make an untouched enemy do a step-out/reversal (breakout.h only looks at an enemy you have actually been hitting).
 static int PrSkip(uint64_t c, DWORD now32);
 static int TpAggNow(void);   // tempo.h (2026-12-13): lull breaker + passivity punisher extra attack-speed percent
 static int ReAggNow(void);   // repeat_esc.h (2026-12-12): extra attack-speed percent while the player repeats himself
@@ -154,50 +153,23 @@ static __attribute__((noinline)) void PrOnHit(uint64_t hp, int raw, uint64_t hit
     PrHitPure(&g_pr[k].s, &g_pr_c, now); ++g_pr[k].n; InterlockedIncrement(&g_pr_n_hits);
     if (g_pr[k].s.heat != before) PrLog("enemy %p: %d hits in this string, heat %d -> %d (aggression x%d%%)", (void*)v, g_pr[k].s.hits, before, g_pr[k].s.heat, PrAggPct(g_pr[k].s.heat, g_pr_agg, g_pr_aggmax));
 }
-static __attribute__((noinline)) int PrForceId(uint64_t c, uint32_t id) {
-    const uint64_t ctrl = RxCtrl(c); if (!ctrl || !id) return 0;
-    int ok = 1; MV_PREFORCE(ctrl);
-    __try { MV_FORCE(ctrl, id); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
-    return ok;
-}
-// the enemy is actionable while the string has a hole: step out or hit back
-static void PrOpportunity(int k, uint64_t me, uint64_t now) {
-    const uint64_t c = g_pr[k].chr; const DWORD now32 = (DWORD)now; const int heat = g_pr[k].s.heat;
-    InterlockedIncrement(&g_pr_n_opp);
-    const int guar = g_pr_guar > 0 && heat >= g_pr_guar;
-    if (g_pr[k].cdT && now - g_pr[k].cdT < (uint64_t)(guar && g_pr_guarcd < g_pr_cd ? g_pr_guarcd : g_pr_cd)) return;
-    if ((int)(RxRand(&g_pr_rng) % 100u) >= PrChance(heat, g_pr_esc0, g_pr_esc, 95) && !guar) return;
-    const uint64_t ctrl = RxCtrl(c), row = RxRow(ctrl); if (!ctrl || !row) return;
-    if (FrcOwned(c, FRC_PRI_PRESSURE, now32)) { PrLog("enemy %p heat %d: skipped (deflect/punish/squad already owns this enemy)", (void*)c, heat); return; }
-    const int f = RxFileOf(c, row, now32), d = RxDist(c, me);
-    if (d < 0 || d > g_pr_reach) return;
-    uint32_t id = 0; int esc = (int)(RxRand(&g_pr_rng) % 100u) < g_pr_escshare;
-    for (int pass = 0; pass < 2 && !id; ++pass, esc = !esc) {
-        if (esc) id = SqCancelPick(f, RxRand(&g_pr_rng));
-        else { int why = 0; id = RxChooseMove(&g_rx_lt, f, d, g_rx_reach, g_rx_tol, &g_pr_rng, &why); }
-        if (!id) continue;
-        const int ok = PrForceId(c, id); g_pr[k].cdT = now;
-        if (ok) FrcClaim(c, FRC_PRI_PRESSURE, now32);
-        InterlockedIncrement(esc ? &g_pr_n_esc : &g_pr_n_rev);
-        PrLog("enemy %p heat %d at %d cm: %s 0x%X from file %08X%s", (void*)c, heat, d, esc ? "STEP OUT" : "REVERSAL", id, f >= 0 ? kRxFileKey[f] : 0, ok ? "" : " FAULTED");
-        return;
-    }
-    InterlockedIncrement(&g_pr_n_none); PrLog("enemy %p heat %d at %d cm: no step-out / reversal move in file %08X", (void*)c, heat, d, f >= 0 ? kRxFileKey[f] : 0);
-}
+static __attribute__((noinline)) int PrForceId(uint64_t c, uint32_t id) { return RxForce(c, id, "pressure", 0); }
+// the answers themselves (which window, dodge or poke, the poke after the dodge): breakout.h
+static void BkPlayerTick(uint64_t me, DWORD now32); static void BkEnemy(int k, uint64_t me, uint64_t now, int react, int stunEnd); static void BkLoadIni(const char* ini);
 static void PrTick(void) {
     if (g_pr_hitlog) PrTrace();   // deflect research: move trace while the hit log is on (independent of Enable)
     if (!g_pr_on) { g_pr_bonus = 0; InterlockedExchange(&g_ga_heat_cap, 0); return; }
-    static ULONGLONG last; const ULONGLONG now = GetTickCount64(); if (now - last < 40) return; last = now;
+    static ULONGLONG last; const ULONGLONG now = GetTickCount64(); if (now - last < 15) return; last = now;   // 15 ms = one frame: a gap in a combo is only a few frames long
     if (!g_pr_rng) g_pr_rng = (uint32_t)now ^ 0x51ED270Bu;
     const uint64_t me = PlayerChar(); if (!me) return;
-    const DWORD now32 = (DWORD)now; int maxHeat = 0;
+    const DWORD now32 = (DWORD)now; int maxHeat = 0; BkPlayerTick(me, now32);
     for (int i = 0; i < PR_N; ++i) {
         if (!g_pr[i].chr) continue;
         const uint64_t c = g_pr[i].chr;
         if (!RxAliveEnemy(c, me) || now - g_pr[i].seenT > 60000) { memset(&g_pr[i], 0, sizeof g_pr[i]); continue; }
         PrDecayPure(&g_pr[i].s, &g_pr_c, now);
         const int react = RxStateOf(c, now32) == RX_ST_REACT;
-        if (g_pr[i].wasReact && !react && g_pr[i].s.heat > 0 && now - g_pr[i].s.lastHit <= (uint64_t)g_pr_c.gap + 400) PrOpportunity(i, me, now);
+        BkEnemy(i, me, now, react, g_pr[i].wasReact && !react);
         g_pr[i].wasReact = react;
         const int d = RxDist(c, me); if (d >= 0 && d <= 1500 && g_pr[i].s.heat > maxHeat) maxHeat = g_pr[i].s.heat;
     }
@@ -233,7 +205,7 @@ static void PrLoadIni(const char* ini) {
     if (g_pr_cd < 0) g_pr_cd = 0; if (g_pr_bpt < 0) g_pr_bpt = 0; if (g_pr_bcap < 0) g_pr_bcap = 0; if (g_pr_bcap > 60) g_pr_bcap = 60; if (g_pr_reach < 300) g_pr_reach = 300;
     Log("PRESSURE ini: Enable %d, Bosses %d, string gap %d ms, heat from %d hits (+1 per %d, max %d, -1 per %d ms after %d ms without a hit) | aggression +%d%% per heat (max %d%%) | escape %d%% +%d%% per heat (%d%% step-out, rest reversal, %d ms cooldown, reach %d cm) | punish / rule chance +%d points per heat (max %d) | BaseHeat %d (floor under aggression %% and chance bonus for every engaged enemy, hit or not)%s",
         g_pr_on, g_pr_boss, g_pr_c.gap, g_pr_c.start, g_pr_c.step, g_pr_c.maxHeat, g_pr_c.decayMs, g_pr_c.hold, g_pr_agg, g_pr_aggmax, g_pr_esc0, g_pr_esc, g_pr_escshare, g_pr_cd, g_pr_reach, g_pr_bpt, g_pr_bcap, g_pr_baseheat, g_pr_on ? "" : " - off");
-    PrApply();
+    BkLoadIni(ini); PrApply();
 }
 // command: pr <key> <value>; keys: on boss log hitlog tracecm gap start step max decay agg aggmax esc0 esc share cd bpt bcap reach base reset
 static void PrCmd(const char* key, int v) {

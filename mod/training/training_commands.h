@@ -33,17 +33,27 @@ static struct { uint32_t id; float dist, ang; int hp, row; } g_spq[SPQ_MAX]; sta
 // d114 (2026-12-18 12:42 "nothing spawning"): at 282974 / 239128 the game's ground snap found no floor under the spawn point and put every ninja 1900 cm BELOW the player (y 8325 against 10225); it then fell out of
 // the world. A plain spawn that lands more than 600 cm under the player within 3 s is deleted and made again at another angle / closer (up to 5 tries).
 static struct { int want, inRetry, tries, hp, row; uint32_t id; float dist, ang, rd, ra; DWORD t; uint64_t chk; DWORD chkT; } g_sprt;
+// 2026-12-21 (crash 19:40:49): an under-floor actor was deleted one tick after it appeared, right after hazard recovery had moved it (native delete 2BF7E8 -> Nioh3.exe+0x262665).
+// It now gets SP_SETTLE_MS before the delete; no other spawn starts meanwhile (g_sp_settle, also read by elite.h), or it would no longer be the newest and stay under the floor.
+enum { SP_SETTLE_MS = 600 };
+static int g_sp_settle;
 static __attribute__((noinline)) int SpRdY(uint64_t a, float* y) { __try { *y = *(volatile float*)(a + 0x114); return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
+static int ElRetry(uint32_t h, float y);   // elite.h
 static void SpFallCheck(void) {
+    g_sp_settle = 0;
     if (g_nsp <= 0 || g_sp.boss) return; const DWORD now = GetTickCount(); const uint64_t a = g_sp_actor[g_nsp - 1]; if (!a) return;
-    if (a != g_sprt.chk) { g_sprt.chk = a; g_sprt.chkT = now; return; }
+    if (a != g_sprt.chk) { g_sprt.chk = a; g_sprt.chkT = now; g_sp_settle = g_sprt.id != 0; return; }
     if (now - g_sprt.chkT > 3000 || g_sprt.want || g_sprt.id == 0) return;
     float pp[4]; float ay = 0; if (!PlayerPos(pp) || !SpRdY(a, &ay)) return;
     if (ay > pp[1] - 600.f) return;
     if (g_sprt.tries >= 5) { g_sprt.chkT = 0; Log("SPAWN placement: %p is %.0f cm below the player and 5 retries are used up - left as is", (void*)a, pp[1] - ay); return; }
+    if (now - g_sprt.chkT < SP_SETTLE_MS) { g_sp_settle = 1; return; }
+    const int er = ElRetry(g_sp_handle[g_nsp - 1], ay);
+    if (er < 0) { g_sprt.chkT = 0; return; }
+    if (er > 0) { Log("SPAWN placement: %p appeared %.0f cm below the player - deleting it, back into the camp queue", (void*)a, pp[1] - ay); Despawn(g_nsp - 1); g_sprt.chkT = 0; return; }
     Log("SPAWN placement: %p appeared %.0f cm below the player (no ground under the spawn point) - deleting it, retry %d", (void*)a, pp[1] - ay, g_sprt.tries + 1);
     Despawn(g_nsp - 1);
-    const int k = ++g_sprt.tries; g_sprt.rd = k >= 4 ? g_sprt.dist * 0.5f : g_sprt.dist; g_sprt.ra = g_sprt.ang + (k <= 3 ? 90.f * k : (k == 4 ? 0.f : 180.f));
+    const int k = ++g_sprt.tries; const float d0 = g_sprt.dist > 0.f ? g_sprt.dist : 750.f; g_sprt.rd = k >= 4 ? d0 * 0.5f : d0;  /* camp spawns come in with dist 0 (absolute spot): a retry at 0 would land on the player */ g_sprt.ra = g_sprt.ang + (k <= 3 ? 90.f * k : (k == 4 ? 0.f : 180.f));
     g_sprt.want = 1; g_sprt.t = now; g_sprt.chkT = 0;
 }
 static void SpStartPlain(uint32_t id, float dist, float ang, int hp, int row) {
@@ -57,6 +67,7 @@ static void SpStartPlain(uint32_t id, float dist, float ang, int hp, int row) {
 }
 static void SpQueueTick(void) {
     SpFallCheck();
+    if (g_sp_settle) return;
     if (g_sprt.want && !g_sp.active && !g_watch && GetTickCount() - g_sprt.t > 400) { g_sprt.want = 0; g_sprt.inRetry = 1; Log("SPAWN placement: retry %d for %u at dist %.0f angle %.0f", g_sprt.tries, g_sprt.id, g_sprt.rd, g_sprt.ra); SpStartPlain(g_sprt.id, g_sprt.rd, g_sprt.ra, g_sprt.hp, g_sprt.row); return; }
     if (!g_spq_n || g_sp.active || g_watch || GetTickCount() - g_spq_t < 300) return;
     const uint32_t id = g_spq[0].id; const float d = g_spq[0].dist, a = g_spq[0].ang; const int hp = g_spq[0].hp, row = g_spq[0].row;

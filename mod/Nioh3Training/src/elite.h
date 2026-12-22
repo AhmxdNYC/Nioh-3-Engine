@@ -69,6 +69,61 @@ static int ElTierSetOk(const int* t, int n, int maxSum) {
     return 0;
 }
 // base reinforcements (user 2026-12-05: bigger bases): pct percent of the live enemy count, at least 1, at most max (and 12 = queue room)
+// 2026-12-21 (user: one base had too many adds): base camps within 40 m are ONE base with one shared allowance until the next load:
+// EL_CL_BOSS human bosses and EL_CL_ADDS reinforcements. The entry also expires once the player has been away for the camp reset time.
+#define EL_NCL 16
+#define EL_CL_R 4000.0f
+#define EL_CL_BOSS 2
+#define EL_CL_ADDS 5
+typedef struct { float x, z; int boss, adds; uint64_t seen; } ElCluster;   // seen == 0: free slot
+static ElCluster g_el_cl[EL_NCL];
+static ElCluster* ElClusterAt(float x, float z, uint64_t now) {
+    int old = 0;
+    for (int i = 0; i < EL_NCL; ++i) { ElCluster* c = &g_el_cl[i]; const float dx = c->x - x, dz = c->z - z; if (c->seen && dx * dx + dz * dz <= EL_CL_R * EL_CL_R) return c; if (c->seen < g_el_cl[old].seen) old = i; }
+    ElCluster* c = &g_el_cl[old]; c->x = x; c->z = z; c->boss = c->adds = 0; c->seen = now ? now : 1; return c;
+}
+// 2026-12-21 (user: never more than 3 bosses within 100 m, however many spawns are there): every boss the mod adds is noted with its group's position
+// until the next load (or the player has been away for the camp reset time). A new group gets only the room left around itself AND around every noted
+// boss within 100 m, so no circle of 100 m around a boss ever holds more than EL_BS_MAX. The game's own bosses are not counted.
+#define EL_BS_N 64
+#define EL_BS_MAX 3
+#define EL_BS_R 10000.0f
+typedef struct { float x, z; uint64_t seen; } ElBossSpot;   // seen == 0: free slot
+static ElBossSpot g_el_bs[EL_BS_N];
+static int ElBossCount(float x, float z) { int n = 0; for (int i = 0; i < EL_BS_N; ++i) { if (!g_el_bs[i].seen) continue; const float dx = g_el_bs[i].x - x, dz = g_el_bs[i].z - z; if (dx * dx + dz * dz <= EL_BS_R * EL_BS_R) ++n; } return n; }
+static int ElBossRoom(float x, float z) {
+    int room = EL_BS_MAX - ElBossCount(x, z);
+    for (int i = 0; i < EL_BS_N; ++i) { if (!g_el_bs[i].seen) continue; const float dx = g_el_bs[i].x - x, dz = g_el_bs[i].z - z; if (dx * dx + dz * dz > EL_BS_R * EL_BS_R) continue;
+        const int r = EL_BS_MAX - ElBossCount(g_el_bs[i].x, g_el_bs[i].z); if (r < room) room = r; }
+    return room > 0 ? room : 0;
+}
+static void ElBossAdd(float x, float z, uint64_t now) { int old = 0; for (int i = 0; i < EL_BS_N; ++i) { if (!g_el_bs[i].seen) { old = i; break; } if (g_el_bs[i].seen < g_el_bs[old].seen) old = i; }
+    g_el_bs[old].x = x; g_el_bs[old].z = z; g_el_bs[old].seen = now ? now : 1; }
+static void ElBossTick(float px, float pz, uint64_t now, uint64_t reset) {
+    for (int i = 0; i < EL_BS_N; ++i) { ElBossSpot* b = &g_el_bs[i]; if (!b->seen) continue; const float dx = b->x - px, dz = b->z - pz;
+        if (dx * dx + dz * dz <= 15000.0f * 15000.0f) b->seen = now ? now : 1; else if (now - b->seen > reset) b->seen = 0; }
+}
+static void ElClusterTick(float px, float pz, float range, uint64_t now, uint64_t reset) {
+    for (int i = 0; i < EL_NCL; ++i) { ElCluster* c = &g_el_cl[i]; if (!c->seen) continue; const float dx = c->x - px, dz = c->z - pz;
+        if (dx * dx + dz * dz <= range * range) c->seen = now ? now : 1; else if (now - c->seen > reset) c->seen = 0; }
+}
+// yokai the generated table marks human (2026-12-21: CE_SEAKID_00, CE_YOUKI_POWER_00, CE_ENKI_00, CE_ITSUMADE_00 were added to a human base)
+static int ElKindFixYokai(uint32_t k) { return k == 12014u || k == 999088u || k == 109203u || k == 433499u; }
+// nearest known-walkable sample to a planned spot: same level (15 m), never within 4 m of the player. -1 = none within 40 m.
+static int ElNearSample(const float (*s)[3], int n, float x, float z, float my, float px, float pz, float* dist2) {
+    int bi = -1; float bd = 1e30f;
+    for (int i = 0; i < n; ++i) { const float dx = s[i][0] - x, dz = s[i][2] - z, dd = dx * dx + dz * dz, ex = s[i][0] - px, ez = s[i][2] - pz;
+        if (dd < bd && fabsf(s[i][1] - my) < 1500.0f && ex * ex + ez * ez >= 400.0f * 400.0f) { bd = dd; bi = i; } }
+    if (dist2) *dist2 = bd;
+    return bi >= 0 && bd <= 4000.0f * 4000.0f ? bi : -1;
+}
+// the floor of a group: the height a third of the way up its fighters' heights; spawns stand from EL_FL_DOWN below to EL_FL_UP above it
+#define EL_FL_DOWN 350.0f
+#define EL_FL_UP 200.0f
+static int ElLowThird(float* y, int n, float* out) { if (n <= 0) return 0; for (int i = 1; i < n; ++i) { const float v = y[i]; int k = i; while (k > 0 && y[k - 1] > v) { y[k] = y[k - 1]; --k; } y[k] = v; } *out = y[(n - 1) / 3]; return 1; }
+static int ElRoom(int want, int cap, int used) { const int r = cap - used; return r <= 0 ? 0 : want < r ? want : r; }
+static int ElFieldAddCount(int live, int extra, int max) { if (live < 1) return 0; const int n = 2 + (live >= 5) + (extra != 0 && live >= 3); return n > max ? max : n; }   // field adds (user 2026-12-22): groups of 1-4 get 2, 5+ get 3; extra = the yokai bonus add, groups of 3+ only
+static int ElAddPct(int size, int p2, int p3, int p4, int p5) { return size >= 5 ? p5 : size < 1 ? 0 : size <= 2 ? p2 : size == 3 ? p3 : p4; }   // add chance for a group of 1-2 / 3 / 4 / 5+
 static int ElBaseAddCount(int live, int pct, int max) { if (live < 1 || pct <= 0 || max <= 0) return 0; int n = (live * pct + 99) / 100; if (n < 1) n = 1; if (n > max) n = max; return n > 12 ? 12 : n; }
 // the k-th reinforcement uses the base's own types round-robin (0 = the base has none); types are key64, 0 ends the list
 static uint32_t ElBaseAddType(const uint32_t* ty, int nty, int k) { int n = 0; while (n < nty && ty[n]) ++n; return n ? ty[k % n] : 0; }
@@ -83,7 +138,15 @@ static uint32_t ElBaseAddType(const uint32_t* ty, int nty, int k) { int n = 0; w
 #define EL_NNINJA 8
 static const uint32_t kElNinja[EL_NNINJA] = {12014, 226987, 952527, 931704, 168877, 268122, 317568, 646459};
 static int ElIsNinja(uint32_t k) { for (int i = 0; i < EL_NNINJA; ++i) if (kElNinja[i] == k) return 1; return 0; }
-static int ElRole(uint32_t k) { return ElIsNinja(k) ? 1 : ElRoleOf(k); }
+// CASTERS (user 2026-12-21): alchemists and Onmyo mages are second only to ninjas among the human adds. CasterPct of the human add events take ONE of them.
+// Mages = the 14 keys spawned in TMN1 (move files A2356ED4 / A2975C9B); alchemists are DLC types and only come where the area has them (assets).
+#define EL_NMAGE 14
+static const uint32_t kElMage[EL_NMAGE] = {626769, 835188, 477936, 183178, 60140, 416882, 188177, 936488, 192469, 742079, 225591, 573959, 474184, 505864};
+static const uint32_t kElAlch[4] = {240622, 841488, 798417, 916093};
+static int ElIsMage(uint32_t k) { for (int i = 0; i < EL_NMAGE; ++i) if (kElMage[i] == k) return 1; return 0; }
+static int ElIsAlch(uint32_t k) { for (int i = 0; i < 4; ++i) if (kElAlch[i] == k) return 1; return 0; }
+static int ElIsCaster(uint32_t k) { return ElIsMage(k) || ElIsAlch(k); }
+static int ElRole(uint32_t k) { return ElIsNinja(k) ? 1 : ElIsCaster(k) ? 2 : ElRoleOf(k); }
 #define ElAddCapType 2
 static int ElPickAdd(const uint32_t* keep, int nk, int* cnt, int* ccnt) {
     int best = -1, bc = 0, bt = 0;
@@ -125,55 +188,127 @@ static void ElSpotAng(float cx, float cz, float px, float pz, float r, float ang
     float dx = cx - px, dz = cz - pz; float l = sqrtf(dx * dx + dz * dz); if (l < 1.0f) { dx = 1.0f; dz = 0.0f; l = 1.0f; }
     const float a = atan2f(dx, dz) + angDeg * 0.0174532925f; *ox = cx + sinf(a) * r; *oz = cz + cosf(a) * r;
 }
-// d152 (user 2026-12-19 22:06: "why are yokai mixing with human spawns? that wasn't in our rules"; log 22:05-22:06): the yokai-add test was
-// "no human counted", but 110 of 374 move files carry neither SQF_HUMAN nor SQF_YOKAI (unknown) - e.g. the DLC Rebel Member / Kamakura Warrior
-// file F18404FB - so a group of such humans counted as "0 humans" and got yokai adds next to soldiers. Now: human adds as before (enough humans);
-// yokai adds only when EVERY counted enemy is a positive yokai (SQF_YOKAI), one unknown or human = no yokai adds. Return 0 none, 1 human, 2 yokai.
-static int ElAddsKind(int live, int hum, int yok, int minHum, int yokaiAddsOn) {
+// 2026-12-21 (user: "nothing should be blocking our spawn adds"): every group gets an add kind. Return 0 none, 1 human, 2 yokai.
+// Any identified human = human adds (a lone soldier among yokai too); else any identified yokai = yokai adds (d152: human groups never get yokai;
+// an unidentified enemy no longer blocks them); a group of only unidentified enemies (farmers, crows) = human adds. Only YokaiAdds=0 returns 0 for yokai.
+static int ElAddsKind(int live, int hum, int yok, int yokaiAddsOn) {
     if (live < 1) return 0;
-    if (hum >= minHum || (live == 1 && hum == 1)) return 1;
-    return (yokaiAddsOn && hum == 0 && yok == live) ? 2 : 0;
+    if (hum >= 1 || yok < 1) return 1;
+    return yokaiAddsOn ? 2 : 0;
 }
 // move files the census left 'unknown' but whose regular enemies are HUMAN (DLC_ENEMIES.md, 2026-12-16 census): counted as humans by the camp count
 static const uint32_t kElHumanFileExtra[] = {0xF18404FBu, 0x19C1FE61u, 0x37F8A93Fu, 0x45D2ACC0u, 0x6857325Bu};
 static int ElFileHumanExtra(uint32_t key) { for (unsigned i = 0; i < sizeof kElHumanFileExtra / sizeof kElHumanFileExtra[0]; ++i) if (kElHumanFileExtra[i] == key) return 1; return 0; }
+#include "hud_count.h"   // the base label counts our spawns
+#include "scatter.h"     // where a spawn stands
+#include "harmless_gen.h" // crows, corpses, villagers: no fighters
+// who counts in a group (2026-12-22): only an actor whose move file is known and is a fighter's. Not counted: animals, corpses, villagers, spirits, NPC yokai, body parts,
+// every move file without one attack that is neither human nor yokai, and an actor whose file is not read yet (key 0: he counts as soon as it is)
+static int ElNotEnemy(uint32_t key, unsigned sqflags) {
+    if (!key) return 1;
+    for (unsigned i = 0; i < sizeof kElAmbient / sizeof *kElAmbient; ++i) if (kElAmbient[i] == key) return 1;
+    if (sqflags & 3u) return 0;   // a human or yokai fighter
+    for (unsigned i = 0; i < sizeof kElNoAtk / sizeof *kElNoAtk; ++i) if (kElNoAtk[i] == key) return 1;
+    return 0;
+}
 #ifndef RX_PURE_ONLY
 // ---- game side ----
 static int g_el_tfChr, g_el_tfCamp = -1;   // d70 TEST OVERRIDE, dev ini only: [Spawns] TestForceChr / TestForceCamp - that camp always spawns exactly that boss (roll, human gate, one-boss-per-group, wait-for-humans all skipped); 0 = off
 static int g_el_camps, g_el_dry = 1, g_el_chance = 30, g_el_hp = 100, g_el_set, g_el_minrec = 3, g_el_min = 2500, g_el_max = 7000, g_el_reset = 120000;
 static struct { uint8_t st; ULONGLONG lastLive; uint8_t bxReg, hasPrev, defLog; int prev; ULONGLONG lastAdd; } g_elc[EL_NCAMP];   // bxReg: BaseHold group-id already sampled for this engagement (2026-12-07)
 static struct { uint32_t h; int pct; DWORD t0; int row; } g_ehp[8];
-static struct { uint32_t chr; float p[3], yaw; int camp, hp, add; } g_elqa[16];   // add = 1: a base reinforcement of the base's own enemy type (not a boss)
+#define EL_QMAX 48
+static struct { uint32_t chr; float p[3], yaw; int camp, hp, add; } g_elqa[EL_QMAX];   // add = 1: a base reinforcement of the base's own enemy type (not a boss)
 static int g_elq_n;
 // the spawn queue may hold only one group's event at a time (no two groups' spawns interleave). A group's own human / yokai adds and its elite boss
 // are one event: the boss joins its adds in the queue (before 2026-12-21 a queued add silently dropped the boss roll that followed it).
-static int ElQueueFor(int owner, int extra) { if (g_elq_n + extra > 16) return 0; for (int i = 0; i < g_elq_n; ++i) if (g_elqa[i].camp != owner) return 0; return 1; }
+static int ElQueueFor(int owner, int extra) { (void)owner; return g_elq_n + extra <= EL_QMAX; }   // 2026-12-21: another group's queued spawns no longer block (every entry carries its own camp)
 // ---- ground trail (user 2026-12-16 14:53: adds spawned in awkward spots, clipped Gaki doing a climb animation): the spawn spot used the group's mean height at a computed X/Z, i.e. any point,
 // off the navmesh or inside rock. Spots now snap to a position the player or a live enemy actually stood on (known walkable, correct height).
 #define EL_TRAIL_N 3000
 static float g_trl[EL_TRAIL_N][3]; static int g_trl_n, g_trl_w; static DWORD g_trl_t, g_trl_tp; static float g_trl_lastp[3];
 static void ElTrailAdd(float x, float y, float z) { g_trl[g_trl_w][0] = x; g_trl[g_trl_w][1] = y; g_trl[g_trl_w][2] = z; g_trl_w = (g_trl_w + 1) % EL_TRAIL_N; if (g_trl_n < EL_TRAIL_N) ++g_trl_n; }
+// 2026-12-21 (ground check): a sample counts only if its height held still (<= EL_STILL_DY), so a jumping, launched or falling actor never becomes a spawn point.
+#define EL_STILL_DY 40.0f
+static float g_trl_pp[3], g_trl_py[2]; static int g_trl_pn;
+static struct { uint64_t c; float y; } g_trl_en[RX_LIST_GUARD];
+static int ElStill(float y, float prev) { return fabsf(y - prev) <= EL_STILL_DY; }
+static int ElKeyIn(uint32_t key, const uint32_t* k, int n) { for (int i = 0; i < n; ++i) if (k[i] == key) return 1; return 0; }
+static uint32_t ElFileKeyOf(uint64_t c) { const uint64_t ct = RxCtrl(c), rw = ct ? RxRow(ct) : 0; const int f = rw ? RxFileOf(c, rw, (DWORD)GetTickCount64()) : -1; return f >= 0 && f < RX_NFILES ? kRxFileKey[f] : 0; }
+static int ElFighter(uint64_t c) { const uint32_t k = ElFileKeyOf(c); return k && !ElKeyIn(k, kElNoAtk, (int)(sizeof kElNoAtk / sizeof *kElNoAtk)); }   // unknown move file: not proven, no
+static int ElAmbient(uint64_t c) { const uint32_t k = ElFileKeyOf(c); const int f = k ? RxFileByKey(k) : -1; return ElNotEnemy(k, f >= 0 && f < RX_NFILES ? (unsigned)kSqFlags[f] : 0u); }
 static void ElTrailTick(void) {
     const DWORD now = GetTickCount(); if (now - g_trl_t < 250) return; g_trl_t = now;
-    const uint64_t pl = PlayerChar(); if (!pl) { g_trl_n = 0; g_trl_w = 0; return; }
+    const uint64_t pl = PlayerChar(); if (!pl) { g_trl_n = 0; g_trl_w = 0; g_trl_pn = 0; return; }
     float p[3]; int ok = 1; for (int q = 0; q < 3; ++q) ok &= RxRdF(pl + 0x110 + 4 * q, &p[q]); if (!ok) return;
-    { const float dx = p[0] - g_trl_lastp[0], dz = p[2] - g_trl_lastp[2]; if (g_trl_n == 0 || dx * dx + dz * dz > 120.0f * 120.0f) { ElTrailAdd(p[0], p[1], p[2]); memcpy(g_trl_lastp, p, sizeof p); } }
+    memcpy(g_trl_pp, p, sizeof p);
+    const int still = g_trl_pn >= 2 && ElStill(p[1], g_trl_py[0]) && ElStill(p[1], g_trl_py[1]);   // three samples over 500 ms
+    g_trl_py[1] = g_trl_py[0]; g_trl_py[0] = p[1]; if (g_trl_pn < 2) ++g_trl_pn;
+    if (still) { const float dx = p[0] - g_trl_lastp[0], dz = p[2] - g_trl_lastp[2]; if (g_trl_n == 0 || dx * dx + dz * dz > 120.0f * 120.0f) { ElTrailAdd(p[0], p[1], p[2]); memcpy(g_trl_lastp, p, sizeof p); } }
     if (now - g_trl_tp < 1000) return; g_trl_tp = now;
     uint64_t list[RX_LIST_GUARD]; const int n = RxList(list, RX_LIST_GUARD);
     for (int i = 0; i < n; ++i) { const uint64_t c = list[i]; if (!RxAliveEnemy(c, pl)) continue; float q3[3]; int o2 = 1; for (int q = 0; q < 3; ++q) o2 &= RxRdF(c + 0x110 + 4 * q, &q3[q]); if (!o2) continue;
+        const int held = g_trl_en[i].c == c && ElStill(q3[1], g_trl_en[i].y); g_trl_en[i].c = c; g_trl_en[i].y = q3[1]; if (!held) continue;   // same enemy, same height 1 s apart
+        if (!ElFighter(c)) continue;   // a crow on a roof is no proof that a soldier can stand there
         const float dx = q3[0] - p[0], dz = q3[2] - p[2]; if (dx * dx + dz * dz > 6000.0f * 6000.0f) continue; ElTrailAdd(q3[0], q3[1], q3[2]); }
 }
-// snap a planned spawn spot to the nearest known-walkable sample: (ox,oz) become the sample's X/Z, the return value is its height; unchanged (returns my) when nothing is near
+// snap a planned spawn spot to the nearest known-walkable sample: (ox,oz) become the sample's X/Z, the return value is its height. Looks within 15 m, then 40 m,
+// never within 4 m of the player; unchanged (returns my) when nothing is near. g_el_snapped says which.
+static int g_el_snapped;
 static float ElSnap(float* ox, float* oz, float my) {
-    int bi = -1; float bd = 1e30f;
-    for (int i = 0; i < g_trl_n; ++i) { const float dx = g_trl[i][0] - *ox, dz = g_trl[i][2] - *oz, dd = dx * dx + dz * dz; if (dd < bd && fabsf(g_trl[i][1] - my) < 1500.0f) { bd = dd; bi = i; } }
-    if (bi < 0 || bd > 1500.0f * 1500.0f) { static int nl; if (nl++ < 40) Log("ELITE spawn spot %.0f %.0f: no walkable sample within 15 m (%d samples), spot unchanged", *ox, *oz, g_trl_n); return my; }
+    float bd = 0; const int bi = ElNearSample((const float (*)[3])g_trl, g_trl_n, *ox, *oz, my, g_trl_pp[0], g_trl_pp[2], &bd);
+    g_el_snapped = bi >= 0;
+    if (!g_el_snapped) { static int nl; if (nl++ < 40) Log("ELITE spawn spot %.0f %.0f: no walkable sample within 40 m (%d samples), held until one exists", *ox, *oz, g_trl_n); return my; }
     static int nl2; if (nl2++ < 80) Log("ELITE spawn spot %.0f %.0f snapped to walkable %.0f %.0f (%.1f m), height %.0f -> %.0f", *ox, *oz, g_trl[bi][0], g_trl[bi][2], sqrtf(bd) / 100.0f, my, g_trl[bi][1]);
     *ox = g_trl[bi][0]; *oz = g_trl[bi][2]; return g_trl[bi][1];
 }
+// final spot of a queued spawn, picked when it is really spawned: apart from every living enemy and every spot used since the last load (scatter.h)
+#define EL_USED_N 48
+static float g_el_used[EL_USED_N][3]; static int g_el_usedn;
+static void ElUsed(const float p[3]) { if (g_el_usedn == EL_USED_N) { memmove(g_el_used, g_el_used + 1, sizeof g_el_used[0] * (EL_USED_N - 1)); --g_el_usedn; } memcpy(g_el_used[g_el_usedn++], p, 12); }
+static uint32_t ElRnd(void);
+static int g_el_plfail; static ULONGLONG g_el_plnext;   // failed placements in a row / next try
+// the floor the group's own fighters stand on around (x, z): the lower third of their heights (archers on towers and roofs do not set it), within 25 m, else 40 m
+static __attribute__((noinline)) int ElFloor(float x, float z, float* fl) {
+    const uint64_t pl = PlayerChar(); if (!pl) return 0; uint64_t list[RX_LIST_GUARD]; const int n = RxList(list, RX_LIST_GUARD); float y1[64], y2[64]; int n1 = 0, n2 = 0;
+    for (int i = 0; i < n; ++i) { const uint64_t c = list[i]; if (!RxAliveEnemy(c, pl)) continue; const int tm = ActorTeam(c); if (tm == ActorTeam(pl) || tm == 2) continue;
+        int ours = 0; for (int q = 0; q < g_ours_n && !ours; ++q) ours = g_ours_h[q] && ActorByHandle(g_ours_h[q]) == c; if (ours || !ElFighter(c)) continue;
+        float q3[3]; int ok = 1; for (int q = 0; q < 3; ++q) ok &= RxRdF(c + 0x110 + 4 * q, &q3[q]); if (!ok) continue;
+        const float dx = q3[0] - x, dz = q3[2] - z, dd = dx * dx + dz * dz; if (dd <= 2500.0f * 2500.0f && n1 < 64) y1[n1++] = q3[1]; if (dd <= 4000.0f * 4000.0f && n2 < 64) y2[n2++] = q3[1]; }
+    return ElLowThird(n1 ? y1 : y2, n1 ? n1 : n2, fl);
+}
+static void ElBand(const float p[3], float* lo, float* hi, float* fl) { if (!ElFloor(p[0], p[2], fl)) *fl = p[1]; *lo = *fl - EL_FL_DOWN; *hi = *fl + EL_FL_UP; }
+// can this queued spawn be placed now? a sample on the right floor within 40 m
+static int ElReady(const float p[3]) {
+    if (!g_sc_on) return ElNearSample((const float (*)[3])g_trl, g_trl_n, p[0], p[2], p[1], g_trl_pp[0], g_trl_pp[2], 0) >= 0;
+    float lo, hi, fl; ElBand(p, &lo, &hi, &fl);
+    for (int i = 0; i < g_trl_n; ++i) if (g_trl[i][1] >= lo && g_trl[i][1] <= hi && ScD2(g_trl[i], p) <= 2500.0f * 2500.0f) return 1;
+    return 0;
+}
+static __attribute__((noinline)) int ElPlace(float p[3]) {   // 0 = no good spot yet: the spawn stays in the queue
+    static float busy[EL_USED_N + RX_LIST_GUARD][3]; int nb = 0; const uint64_t pl = PlayerChar();
+    ScInstall();
+    if (!g_sc_on || !pl) { p[1] = ElSnap(&p[0], &p[2], p[1]); return 1; }
+    float lo, hi, fl; ElBand(p, &lo, &hi, &fl); const float want[3] = {p[0], fl, p[2]};
+    memcpy(busy, g_el_used, sizeof g_el_used[0] * (size_t)g_el_usedn); nb = g_el_usedn;
+    uint64_t list[RX_LIST_GUARD]; const int n = RxList(list, RX_LIST_GUARD);
+    for (int i = 0; i < n; ++i) { if (!RxAliveEnemy(list[i], pl)) continue; float q[3]; int ok = 1; for (int k = 0; k < 3; ++k) ok &= RxRdF(list[i] + 0x110 + 4 * k, &q[k]); if (ok) memcpy(busy[nb++], q, 12); }
+    LARGE_INTEGER qf, q0, q1; QueryPerformanceFrequency(&qf); QueryPerformanceCounter(&q0);
+    float o[3]; const LONG r0 = g_sc_rays; const float gap = g_el_plfail >= 10 ? 150.0f : SC_GAP;   // 5 s without a spot: closer together is fine, on top of each other never
+    const int r = ScPick(g_sc_fn ? ScGameRay : 0, (const float (*)[3])g_trl, g_trl_n, (const float (*)[3])busy, nb, g_trl_pp, want, gap, lo, hi, ElRnd(), o);
+    QueryPerformanceCounter(&q1);
+    if (!r) { if (g_el_plfail++ % 20 == 0 && InterlockedIncrement(&g_sc_nlog) <= 400) Log("SCATTER no free spot near %.0f %.0f on the floor at %.0f (%d samples): waiting", p[0], p[2], fl, g_trl_n); return 0; }
+    g_el_plfail = 0; memcpy(p, o, 12);
+    float nn = 1e9f; for (int i = 0; i < nb; ++i) { const float d = sqrtf(ScD2(p, busy[i])); if (d < nn) nn = d; }
+    if (InterlockedIncrement(&g_sc_nlog) <= 400) Log("SCATTER spot %.0f %.0f %.0f: %s, floor %.0f (%+.1f m), %.1f m from the plan, nearest enemy or spawn %.1f m (%ld line tests, %.1f ms)", p[0], p[1], p[2],
+        r == 2 ? "tested ground" : "known sample", fl, (p[1] - fl) / 100.0f, sqrtf(ScD2(p, want)) / 100.0f, nn > 1e8f ? -1.0f : nn / 100.0f, (long)(g_sc_rays - r0), (double)(q1.QuadPart - q0.QuadPart) * 1000.0 / (double)qf.QuadPart);
+    ElUsed(p); return 1;
+}
+// a spot the game could not ground: forget every sample within 3 m of it
+static void ElForget(float x, float z) { for (int i = 0; i < g_trl_n; ++i) { const float dx = g_trl[i][0] - x, dz = g_trl[i][2] - z; if (dx * dx + dz * dz <= 300.0f * 300.0f) g_trl[i][1] = 1e9f; } }
 static int g_el_bases = 1, g_el_basemin = 2, g_el_basemax = 2, g_el_basepct = 100, g_el_basearea = 2, g_el_pockets, g_el_p2 = 30, g_el_p3 = 25, g_el_p4 = 20, g_el_second = 10, g_el_pairsum = 4, g_el_third = 30, g_el_cd = 90000;
 static ULONGLONG g_el_cd_until;
-static int g_el_ya = 1, g_el_ha = 1, g_el_ha2 = 50, g_el_ha3 = 40, g_el_ha4 = 30, g_el_hamax = 3, g_el_ha_ring_n; static float g_el_ha_p[16][2]; static ULONGLONG g_el_ha_t[16];
+static int g_el_ya = 1, g_el_ha = 1, g_el_ha2 = 50, g_el_ha3 = 40, g_el_ha4 = 30, g_el_hamax = 3, g_el_caster = 50, g_el_ha_ring_n; static float g_el_ha_p[16][2]; static ULONGLONG g_el_ha_t[16];
 // one boss per group (user 2026-12-12 20:10): a camp roll and a pocket roll can cover the same group; whichever adds a boss first notes where, the other skips within 40 m
 static float g_el_bp[16][2]; static ULONGLONG g_el_bt[16]; static int g_el_bn;
 static void ElBossNote(float x, float z, ULONGLONG now) { const int i = g_el_bn++ & 15; g_el_bp[i][0] = x; g_el_bp[i][1] = z; g_el_bt[i] = now; }
@@ -201,6 +336,7 @@ static int g_el_countr = 3000; static float g_el_ppx, g_el_ppz;   // player xz, 
 // (all 41 Hazama placements lie in x 23322..31254, z 32334..41162 cm; no other mission has a placement within 80 m of that box).
 #define EL_INRIFT(x, z) ((x) > 15300.0f && (x) < 39300.0f && (z) > 24300.0f && (z) < 49100.0f)
 static uint64_t g_el_oursp[64]; static int g_el_oursn;
+static int g_el_yp2 = 50, g_el_yp3 = 40, g_el_yp4 = 30, g_el_yp5 = 30, g_el_ha5 = 30, g_el_yextra = 0, g_el_ybase = 50;   // 2026-12-22 (user: "yokai need a slight buff"): YokaiAddChance2/3/4, YokaiAddExtraPct, YokaiBaseAddsPct
 static int g_el_baseadd = 50, g_el_baseaddmax = 6;   // [Spawns] BaseAddsPct / BaseAddsMax: reinforcements = pct % of the live enemies of a base, own types
 static uint32_t g_eaw_id[4]; static void* g_eamgr;
 static int g_bx_on;   // [Spawns] BaseHold: the base's conquest waits for our bosses / reinforcements (hooks the game's group-dead check)
@@ -210,7 +346,7 @@ static uint32_t g_el_rng = 0x9E3779B9u;
 static volatile LONG g_el_n_would, g_el_n_spawned, g_el_n_refused;
 static ULONGLONG g_el_t;
 static uint32_t ElRnd(void) { g_el_rng ^= g_el_rng << 13; g_el_rng ^= g_el_rng >> 17; g_el_rng ^= g_el_rng << 5; return ElMix(g_el_rng); }
-static void ElLog(const char* fmt, ...) { if (g_el_nlog >= 800) return; ++g_el_nlog; char m[400]; va_list ap; va_start(ap, fmt); vsnprintf(m, sizeof m, fmt, ap); va_end(ap); Log("ELITE %s", m); }
+static void ElLog(const char* fmt, ...) { if (g_el_nlog >= 6000) return; ++g_el_nlog; char m[400]; va_list ap; va_start(ap, fmt); vsnprintf(m, sizeof m, fmt, ap); va_end(ap); Log("ELITE %s", m); }
 static int ElNBases(void) { int n = 0; for (int i = 0; i < EL_NCAMP; ++i) n += kElCamp[i].area >= g_el_basearea; return n; }
 static int ElNField(void) { int n = 0; for (int i = 0; i < EL_N; ++i) n += ElFieldOk(i); return n; }
 static void ElLoadIni(const char* ini) {
@@ -231,7 +367,7 @@ static void ElLoadIni(const char* ini) {
     g_el_basecd = EcClamp((int)GetPrivateProfileIntA("Spawns", "EliteBaseCooldownS", 45, ini), 0, 3600) * 1000;
     g_el_countr = EcClamp((int)GetPrivateProfileIntA("Spawns", "EliteCountM", 30, ini), 15, 100) * 100;
     g_el_baseadd = EcClamp((int)GetPrivateProfileIntA("Spawns", "BaseAddsPct", 50, ini), 0, 300); g_el_baseaddmax = EcClamp((int)GetPrivateProfileIntA("Spawns", "BaseAddsMax", 6, ini), 0, 12);
-    g_bx_on = GetPrivateProfileIntA("Spawns", "BaseHold", 0, ini) != 0;
+    g_bx_on = GetPrivateProfileIntA("Spawns", "BaseHold", 0, ini) != 0; g_hc_on = GetPrivateProfileIntA("Spawns", "HudCount", 1, ini) != 0; g_sc_on = GetPrivateProfileIntA("Spawns", "Scatter", 1, ini) != 0;
     { char wb[96]; GetPrivateProfileStringA("Spawns", "BaseHoldWatch", "0", wb, sizeof wb, ini); unsigned a_[4] = {0, 0, 0, 0}; sscanf(wb, "%u,%u,%u,%u", &a_[0], &a_[1], &a_[2], &a_[3]); for (int q = 0; q < 4; ++q) g_eaw_id[q] = a_[q]; }
     g_el_minhum = EcClamp((int)GetPrivateProfileIntA("Spawns", "EliteBaseMinHumans", 2, ini), 0, 8); g_el_pminhum = EcClamp((int)GetPrivateProfileIntA("Spawns", "ElitePocketMinHumans", 2, ini), 0, 8);
     g_el_pockets = GetPrivateProfileIntA("Spawns", "ElitePockets", 0, ini) != 0;
@@ -242,8 +378,13 @@ static void ElLoadIni(const char* ini) {
         g_el_bases ? "ON" : "off", g_el_basemin, g_el_basemax, g_el_basepct, g_el_basetier1, g_el_basecd / 1000, g_el_pockets ? "ON" : "off", g_el_p2, g_el_p3, g_el_p4, g_el_second, g_el_pairsum, g_el_cd / 1000, ElNBases(), EL_NPOCKET);
     g_el_ha = GetPrivateProfileIntA("Spawns", "HumanAdds", 1, ini) != 0; g_el_ha2 = EcClamp((int)GetPrivateProfileIntA("Spawns", "HumanAddChance2", 50, ini), 0, 100); g_el_ha3 = EcClamp((int)GetPrivateProfileIntA("Spawns", "HumanAddChance3", 40, ini), 0, 100);
     g_mr_on = GetPrivateProfileIntA("Spawns", "MissionReloadHold", 1, ini) != 0; g_mr_ms = EcClamp((int)GetPrivateProfileIntA("Spawns", "MissionReloadHoldMs", 6000, ini), 500, 30000);
+    g_el_caster = EcClamp((int)GetPrivateProfileIntA("Spawns", "CasterPct", 50, ini), 0, 100);
+    g_el_yp2 = EcClamp((int)GetPrivateProfileIntA("Spawns", "YokaiAddChance2", 50, ini), 0, 100); g_el_yp3 = EcClamp((int)GetPrivateProfileIntA("Spawns", "YokaiAddChance3", 40, ini), 0, 100); g_el_yp4 = EcClamp((int)GetPrivateProfileIntA("Spawns", "YokaiAddChance4", 30, ini), 0, 100);
+    g_el_yp5 = EcClamp((int)GetPrivateProfileIntA("Spawns", "YokaiAddChance5", g_el_yp4, ini), 0, 100); g_el_ha5 = EcClamp((int)GetPrivateProfileIntA("Spawns", "HumanAddChance5", 30, ini), 0, 100);
+    g_el_yextra = EcClamp((int)GetPrivateProfileIntA("Spawns", "YokaiAddExtraPct", 0, ini), 0, 100); g_el_ybase = EcClamp((int)GetPrivateProfileIntA("Spawns", "YokaiBaseAddsPct", 50, ini), 0, 300);
+    Log("ELITE yokai adds: group of 1-2 / 3 / 4 / 5+ rolls %d / %d / %d / %d%%, one more add %d%% of the time (groups of 3+), yokai bases reinforce with %d%%", g_el_yp2, g_el_yp3, g_el_yp4, g_el_yp5, g_el_yextra, g_el_ybase);
     g_el_ya = GetPrivateProfileIntA("Spawns", "YokaiAdds", 1, ini) != 0; g_el_ninjasq = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaSquadPct", 50, ini), 0, 100); g_el_ninjasq3 = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaSquad3Pct", 35, ini), 0, 100); g_el_nnatw = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaNativeWeight", 1, ini), 1, 10); g_el_ha4 = EcClamp((int)GetPrivateProfileIntA("Spawns", "HumanAddChance4", 30, ini), 0, 100); g_el_hamax = EcClamp((int)GetPrivateProfileIntA("Spawns", "HumanAddMax", 3, ini), 1, 6);
-    Log("ELITE human adds: %s, group of 2 / 3 / 4+ rolls %d / %d / %d%%, 1-%d role-balanced add(s) of the area's native human types", g_el_ha ? "ON" : "off", g_el_ha2, g_el_ha3, g_el_ha4, g_el_hamax);
+    Log("ELITE human adds: %s, group of 1-2 / 3 / 4 / 5+ rolls %d / %d / %d / %d%%, 2-%d role-balanced adds of the area's native human types", g_el_ha ? "ON" : "off", g_el_ha2, g_el_ha3, g_el_ha4, g_el_ha5, g_el_hamax);
     Log("ELITE ninja squads (d137): %d%% of human adds / human base reinforcements are a ninja squad of 2 (3: %d%% when the group allows 3), never a lone ninja; all 8 ninja types rotate (recent types 1/4 weight, natives x%d)", g_el_ninjasq, g_el_ninjasq3, g_el_nnatw);
     g_el_rng ^= (uint32_t)GetTickCount() * 2654435761u;
     Log("ELITE ini: EliteCamps %d, DryRun %d, chance %d%%, HP %d%%, set %s, camps >= %d records, window %d-%d m, count radius %d m, reset %d s | roster %d (%d field), %d camps%s", g_el_camps, g_el_dry,
@@ -381,7 +522,7 @@ static void BxReleaseAd(void) {   // called from BxTick: extras all dead -> let 
             if (a) memcpy(xyz, (void*)(a + 0x110), 16); if (pl) memcpy(pp, (void*)(pl + 0x110), 16); const float dx = xyz[0] - pp[0], dz = xyz[2] - pp[2]; const int dist = (int)(sqrtf(dx * dx + dz * dz) / 100.0f);
             if (al && dist <= 80) near_ = 1;
             if (dolog) ElLog("AREADONE waiting: camp %d extra %u actor %p alive %d (ai-alive %d, hp %llu/%llu) at %.0f %.0f %.0f (%d m from you)", g_bx[i].camp - 1, g_bx[i].h[k], (void*)a, al, (int)(a && RxAliveEnemy(a, pl)), (unsigned long long)hc_, (unsigned long long)hm_, xyz[0], xyz[1], xyz[2], dist); }
-        if ((!near_ && now0 - g_adp_t0 > 60000) || now0 - g_adp_t0 > 600000) { ElLog("AREADONE fail-safe: %s: releasing the veto", near_ ? "10 minutes waiting" : "60 s waiting, no live extra within 80 m of you"); for (int i = 0; i < BX_N; ++i) { g_bx[i].alive = 0; g_bx[i].n = 0; } }
+        if ((!near_ && now0 - g_adp_t0 > 60000) || now0 - g_adp_t0 > 600000) { ElLog("AREADONE fail-safe: %s: releasing the veto", near_ ? "10 minutes waiting" : "60 s waiting, no live extra within 80 m of you"); for (int i = 0; i < BX_N; ++i) { g_bx[i].alive = 0; g_bx[i].n = 0; } HcDropLive(); }
         else return; }
     { const uint8_t* gs_ = GameState(); if (gs_ && gs_[2]) { g_adp_rel = 0; return; } }   // 2026-12-12: never perform the held conquer while a load cover (rest / death / warp) is up; the 1.5 s timer restarts after it drops
     const ULONGLONG now = GetTickCount64(); if (!g_adp_rel) { g_adp_rel = now; return; }
@@ -447,7 +588,26 @@ static void BxRegister(int camp, float cx, float cz) {   // a base visit starts:
 }
 static void BxAdd(int camp, uint32_t h) {
     if (!g_bx_on || !h || camp < 0 || camp >= EL_NCAMP) return;
-    for (int i = 0; i < BX_N; ++i) if (g_bx[i].camp == camp + 1) { if (g_bx[i].n < BX_H) g_bx[i].h[g_bx[i].n++] = h; g_bx[i].alive = 1; return; }
+    for (int i = 0; i < BX_N; ++i) if (g_bx[i].camp == camp + 1) { if (g_bx[i].n < BX_H) g_bx[i].h[g_bx[i].n++] = h; g_bx[i].alive = 1; HcAddRaw(h, camp, HcAreaAt((float)kElCamp[camp].cx, (float)kElCamp[camp].cz), GetTickCount64()); return; }
+}
+static int HcPending(uint32_t area) { int n = 0;
+    for (int q = 0; q < g_elq_n + (g_el_cur_camp >= 0); ++q) { const int c = q < g_elq_n ? g_elqa[q].camp : g_el_cur_camp;
+        for (int i = 0; i < HC_N; ++i) if (g_hc[i].h && g_hc[i].camp == c && g_hc[i].area == area) { ++n; break; } }
+    return n; }
+static void HcTick(void) {   // every 150 ms: follow our base spawns; the label is refreshed at once for a kill, and 600 ms after the last new spawn
+    static ULONGLONG last, chg; const ULONGLONG now = GetTickCount64(); if (now - last < 150) return; last = now;
+    if (g_bx_on && PlayerChar()) HcInstall();   // once, in the world: before the first label is built
+    if (!g_hc_ok) return;
+    { const uint8_t* gs = GameState(); if (gs && gs[2]) { HcClear(); return; } }   // rest / death / warp: the natives come back, ours are gone
+    const uint64_t pl = PlayerChar(); if (!pl) return;
+    for (int i = 0; i < HC_N; ++i) { HcSpawn* s = &g_hc[i]; if (!s->h || s->st == HC_DEAD || s->st == HC_GONE) continue;
+        const uint64_t a = ActorByHandle(s->h); const int ns = HcNext(s->st, a != 0, a && BxExtraAlive(a, pl), now - s->t0);
+        if (!s->area && ns == HC_ALIVE) s->area = HcAreaAt((float)kElCamp[s->camp].cx, (float)kElCamp[s->camp].cz);
+        if (ns == s->st) continue;
+        if (ns == HC_ALIVE) chg = now;
+        HCLOG("HUDCOUNT spawn 0x%X (camp %d, area %u): %s", s->h, s->camp, s->area, ns == HC_ALIVE ? "in" : ns == HC_DEAD ? "killed" : "gone, no longer counted"); s->st = (uint8_t)ns; }
+    if (!g_hc_sa) return; int k, t; HcSum(g_hc_sa, &k, &t);
+    if ((k != g_hc_sk) || (t != g_hc_st && now - chg >= 600)) InterlockedExchange(&g_hc_want, (LONG)g_hc_sa);   // done by the game's own area update (hud_count.h)
 }
 static void BxTick(void) {   // every 500 ms: is any extra of a tracked base still alive?
     if (!g_bx_on || GetTickCount64() - g_bx_t < 500) return; g_bx_t = GetTickCount64();
@@ -465,17 +625,40 @@ static void BxTick(void) {   // every 500 ms: is any extra of a tracked base sti
     const uint64_t pl = PlayerChar(); if (!pl) return;
     for (int i = 0; i < BX_N; ++i) {
         if (!g_bx[i].n) continue; int any = 0;
+        for (int q = 0; q < g_elq_n && !any; ++q) if (g_elqa[q].camp == g_bx[i].camp - 1) any = 1;   // still queued (or queued again after an under-floor spawn): the base is not cleared
+        if (g_el_cur_camp == g_bx[i].camp - 1) any = 1;   // being spawned right now
         for (int k = 0; k < g_bx[i].n && !any; ++k) { const uint64_t a = ActorByHandle(g_bx[i].h[k]); if (a && BxExtraAlive(a, pl)) any = 1; }
         const int was = (int)g_bx[i].alive, now = any;
         if (was != now) ElLog("BaseHold: camp %d extras %s (%d tracked), held answers so far %ld", g_bx[i].camp - 1, now ? "alive: conquest waits" : "all dead: conquest released", g_bx[i].n, (long)g_bx_n_held);
         InterlockedExchange(&g_bx[i].alive, now);
     }
 }
+// the last camp spawn (boss or add), so an under-floor one can go back into the queue and be tracked like any other (ElDone: base hold, boss registration, HP, "ours")
+static struct { uint32_t h, chr; int camp, hp, add; float p[3], yaw; } g_el_last;
+static uint32_t g_el_rt_chr; static int g_el_rt_camp = -1, g_el_rt_n; static DWORD g_el_rt_t;
+// training_commands.h SpFallCheck: h is under the floor at height y. 1 = queued again at another walkable spot (delete h), 0 = not a camp spawn, -1 = leave it where it is
+static int ElRetry(uint32_t h, float y) {
+    if (!h || h != g_el_last.h) return 0;
+    if (y > g_el_last.p[1] - 600.0f) return -1;   // it is at the height we asked for: lower ground, not a hole
+    const DWORD now = GetTickCount();
+    g_el_rt_n = (g_el_rt_camp == g_el_last.camp && g_el_rt_chr == g_el_last.chr && now - g_el_rt_t < 10000) ? g_el_rt_n + 1 : 1;
+    g_el_rt_camp = g_el_last.camp; g_el_rt_chr = g_el_last.chr; g_el_rt_t = now;
+    ElForget(g_el_last.p[0], g_el_last.p[2]);
+    float ox = g_el_last.p[0], oz = g_el_last.p[2]; const float ny = ElSnap(&ox, &oz, g_el_last.p[1]);
+    if (g_el_rt_n > 4 || !g_el_snapped) { ElLog("camp %d chr %u under the floor: %s, left as is", g_el_last.camp, g_el_last.chr, g_el_snapped ? "4 retries used up" : "no other walkable spot"); return -1; }
+    if (g_elq_n >= EL_QMAX) g_elq_n = EL_QMAX - 1;
+    memmove(&g_elqa[1], &g_elqa[0], sizeof g_elqa[0] * (size_t)g_elq_n); ++g_elq_n;   // front of the queue
+    g_elqa[0].chr = g_el_last.chr; g_elqa[0].p[0] = ox; g_elqa[0].p[1] = ny; g_elqa[0].p[2] = oz; g_elqa[0].yaw = g_el_last.yaw; g_elqa[0].camp = g_el_last.camp; g_elqa[0].hp = g_el_last.hp; g_elqa[0].add = g_el_last.add;
+    HcDrop(h); g_el_last.h = 0;
+    ElLog("camp %d chr %u under the floor: retry %d at %.0f %.0f %.0f", g_el_rt_camp, g_el_rt_chr, g_el_rt_n, ox, ny, oz);
+    return 1;
+}
 static void ElDone(uint32_t h, uint32_t owner) {   // camp elite: result of our absolute spawn
     InterlockedIncrement(h ? &g_el_n_spawned : &g_el_n_refused);
     ElLog("camp %d %s (chr %u) -> 0x%X owner %u%s", g_el_cur_camp, g_el_cur_add ? "reinforcement" : g_el_cur_row >= 0 ? kEl[g_el_cur_row].name : "?", g_el_cur_chr, h, owner, h ? "" : " (refused / gave up)");
     if (h && !g_el_cur_add) ElSpawned(h, g_el_cur_hp, g_el_cur_row);   // a reinforcement is a plain enemy: no boss registration, stock HP
     if (h) { BxAdd(g_el_cur_camp, h); AdNoteOurs(h); }
+    g_el_last.h = h; g_el_last.chr = g_el_cur_chr; g_el_last.camp = g_el_cur_camp; g_el_last.hp = g_el_cur_hp; g_el_last.add = g_el_cur_add; memcpy(g_el_last.p, g_sp_at, 12); g_el_last.yaw = g_sp_abs_yaw;
     g_el_cur_camp = -1; g_sp_done = AdDone;
 }
 // live enemies within radius cm of (cx, cz): count, mean y, mean x / z
@@ -486,6 +669,7 @@ static __attribute__((noinline)) int ElCampLive(int cx, int cz, int radius, floa
         const uint64_t c = list[i]; if (!RxAliveEnemy(c, pl)) continue;
         { const int tm = ActorTeam(c); if (tm == ActorTeam(pl) || tm == 2) continue; }   // friendly NPCs (team 0 = the player's team) and neutrals (team 2) never count (user 2026-12-08; hostile enemies are team 1, FINDINGS 12:50)
         { int ours = 0; for (int q = 0; q < g_el_oursn; ++q) if (g_el_oursp[q] == c) { ours = 1; break; } if (ours) continue; }   // our own spawns never count
+        if (ElAmbient(c)) continue;   // 2026-12-22: crows, corpses and villagers are team 1 too; they inflated the count and pulled the mean height up to the roofs
         float xyz[4];
         __try { memcpy(xyz, (void*)(c + 0x110), 16); } __except (EXCEPTION_EXECUTE_HANDLER) { continue; }
         const float dx = xyz[0] - (float)cx, dz = xyz[2] - (float)cz;
@@ -504,7 +688,7 @@ static __attribute__((noinline)) int ElCampLive(int cx, int cz, int radius, floa
 }
 static void ElSetLive(int on, int dry, int chance, int hp) {
     g_el_camps = on != 0; g_el_dry = dry != 0; if (chance >= 0) g_el_chance = EcClamp(chance, 0, 100); if (hp > 0) g_el_hp = EcClamp(hp, 1, 1000);
-    memset(g_elc, 0, sizeof g_elc); memset(g_elp, 0, sizeof g_elp); g_elq_n = 0; g_el_cd_until = 0; g_el_basecd_until = 0; g_el_cur_camp = -1;
+    memset(g_elc, 0, sizeof g_elc); memset(g_elp, 0, sizeof g_elp); memset(g_el_cl, 0, sizeof g_el_cl); memset(g_el_bs, 0, sizeof g_el_bs); g_el_usedn = 0; g_el_plfail = 0; g_elq_n = 0; g_el_cd_until = 0; g_el_basecd_until = 0; g_el_cur_camp = -1;
     Log("CMD ec: EliteCamps %d, DryRun %d, chance %d%%, HP %d%% (camp state cleared)", g_el_camps, g_el_dry, g_el_chance, g_el_hp);
 }
 // ep <pockets 0|1> [bases 0|1] [baseMin] [baseMax] [p2] [p3] [p4] [second%]: live elite rules (not saved)
@@ -520,10 +704,10 @@ static void ElSetBase(int pct, int mx, int hold) {
     Log("CMD eb: base reinforcements %d%% of live enemies (max %d), BaseHold %d (hook %ld, held answers %ld)", g_el_baseadd, g_el_baseaddmax, g_bx_on, (long)g_bx_hooked, (long)g_bx_n_held);
 }
 // ---- field human adds (user 2026-12-12 20:11): EVERY non-base spawn (the game's "camp" or our "pocket", same thing) with >= ElitePocketMinHumans live humans rolls for role-balanced
-// human adds by group size 2 / 3 / 4+ (HumanAddChance2/3/4 = 50/40/30). Types = the human types native to the area (human add types of the add pockets within 150 m +
+// human adds by group size 1-2 / 3 / 4 / 5+ (HumanAddChance2/3/4/5). Types = the human types native to the area (human add types of the add pockets within 150 m +
 // human own-types of the bases within 600 m), picked with the base-reinforcement role balancer (ElPickAdd: <= 2 of a type, least-represented role class first; ninjas =
-// skirmisher, mages = ranged). Count 1 / 2 / 3 by group size (live >= 3 / >= 5), cap HumanAddMax. One decision per group (own ring, like the one-boss rule).
-static int ElKindOf(uint32_t k) { for (int q = 0; q < EL_NKIND; ++q) if (kElKindKey[q] == k) return kElKindVal[q]; return DlcKind(k); }   // 0 yokai, 1 human, 2 excluded (unknown = excluded)
+// skirmisher, mages = ranged). Count 2, or 3 for a group of 5+ (2026-12-22), cap HumanAddMax. One decision per group (own ring, like the one-boss rule).
+static int ElKindOf(uint32_t k) { if (ElKindFixYokai(k)) return 0; for (int q = 0; q < EL_NKIND; ++q) if (kElKindKey[q] == k) return kElKindVal[q]; return DlcKind(k); }   // 0 yokai, 1 human, 2 excluded (unknown = excluded)
 static int ElTypeOk(uint32_t t, int human) { if (SpawnDenied(t)) return 0; const int kd = ElKindOf(t); return human ? kd == 1 : kd == 0; }
 // d137 / d138 (user 2026-12-18 21:29 "a good variety of ninjas, not just sword"): one ninja type for a squad slot. Candidates = kElNinja that pass ElTypeOk
 // (kind 1, not SpawnDenied); a type picked in the last 6 ninja picks weighs 1 against 4, area-native types weigh NinjaNativeWeight (1 = no bias), so squads
@@ -560,24 +744,37 @@ static int ElHumPool(float x, float z, uint32_t* out, int cap, int human) {   //
     }
     return n;
 }
+// one caster for an add event: an alchemist native to the area half the time when there is one, else a mage (area-native mages weigh 3 against 1)
+static uint32_t ElCasterPick(const uint32_t* nat, int nn) {
+    uint32_t al[4]; int na = 0; for (int i = 0; i < nn && na < 4; ++i) if (ElIsAlch(nat[i]) && ElTypeOk(nat[i], 1)) al[na++] = nat[i];
+    if (na && ElRnd() % 100u < 50u) return al[ElRnd() % (uint32_t)na];
+    uint32_t c[EL_NMAGE]; int w[EL_NMAGE], n = 0, tot = 0;
+    for (int i = 0; i < EL_NMAGE; ++i) { const uint32_t t = kElMage[i]; if (!ElTypeOk(t, 1)) continue; int nv = 0; for (int j = 0; j < nn; ++j) nv |= nat[j] == t; c[n] = t; w[n] = nv ? 3 : 1; tot += w[n]; ++n; }
+    if (!n) return na ? al[0] : 0;
+    int r = (int)(ElRnd() % (uint32_t)tot); for (int i = 0; i < n; ++i) { if (r < w[i]) return c[i]; r -= w[i]; }
+    return c[n - 1];
+}
 static void ElHumanAdds(int owner, int live, int hum, int yok, float mx, float my, float mz, const float* pp, ULONGLONG now) {
-    const int kind = ElAddsKind(live, hum, yok, g_el_pminhum, g_el_ya); const int human = kind == 1;
-    if (g_el_ha && !g_el_dry && live >= 1 && !kind && hum == 0 && g_el_ya) { static int nm; if (nm < 60) { ++nm; ElLog("adds %d: %d live, 0 human(s), only %d positive yokai -> no yokai adds (an unknown-type enemy may be human, d152)", owner, live, yok); } }   // a lone human soldier gets human adds   // 2026-12-13: a group with fewer than ElitePocketMinHumans humans is a YOKAI group: same roll, same counts, yokai types (replaces the data-driven composition adds)
-    if (!g_el_ha || g_el_dry || !kind) return;   // d152: ElAddsKind (yokai adds only for an all-yokai group)   // yokai adds only for groups with NO humans at all; a mixed group with 1 human gets neither (user 2026-12-13 19:39)
+    const int kind = ElAddsKind(live, hum, yok, g_el_ya); const int human = kind == 1;
+    if (!g_el_ha || g_el_dry || !kind) return;
     for (int i = 0; i < 16; ++i) if (g_el_ha_t[i] && now - g_el_ha_t[i] < (ULONGLONG)g_el_reset) { const float dx = g_el_ha_p[i][0] - mx, dz = g_el_ha_p[i][1] - mz; if (dx * dx + dz * dz < 4000.0f * 4000.0f) return; }   // this group was already decided (camp or pocket)
     { const int i = g_el_ha_ring_n++ & 15; g_el_ha_p[i][0] = mx; g_el_ha_p[i][1] = mz; g_el_ha_t[i] = now; }
-    const int pct = ElSizePct(live, g_el_ha2, g_el_ha3, g_el_ha4); const int roll = (int)(ElRnd() % 100u);
+    const int pct = human ? ElAddPct(live, g_el_ha2, g_el_ha3, g_el_ha4, g_el_ha5) : ElAddPct(live, g_el_yp2, g_el_yp3, g_el_yp4, g_el_yp5); const int roll = (int)(ElRnd() % 100u);
     if (roll >= pct) { ElLog("%s adds %d: %d live, %d human(s): roll %d >= %d%% -> none", human ? "human" : "yokai", owner, live, hum, roll, pct); return; }
-    int n = 1 + (live >= 3) + (live >= 5); if (n > g_el_hamax) n = g_el_hamax; if (g_elq_n + n > 12) n = 12 - g_elq_n; if (n <= 0) return;
+    int n = ElFieldAddCount(live, !human && (int)(ElRnd() % 100u) < g_el_yextra, g_el_hamax); if (g_elq_n + n > EL_QMAX) n = EL_QMAX - g_elq_n; if (n <= 0) return;
     if (!ElQueueFor(owner, n)) { ElLog("%s adds %d: roll %d < %d%% but another group's spawns are still queued -> none", human ? "human" : "yokai", owner, roll, pct); return; }
     uint32_t pool[64]; int np = ElHumPool(mx, mz, pool, 64, human);
     // d137 ninja squad: NinjaSquadPct of the successful HUMAN rolls are 2 ninjas (3 when the group allows 3 adds, NinjaSquad3Pct), never 1; the other adds of the event are
     // role-balanced non-ninja types. Ninjas are taken out of the normal pool, so a lone ninja can never be added. A pool of ninjas only = always a squad.
-    uint32_t nat[EL_NNINJA]; int nn = 0, nsq = 0;
-    if (human) { int m = 0; for (int i = 0; i < np; ++i) { if (ElIsNinja(pool[i])) { if (nn < EL_NNINJA) nat[nn++] = pool[i]; } else pool[m++] = pool[i]; } np = m;
+    uint32_t nat[EL_NNINJA], cnat[32], caster = 0; int nn = 0, nc = 0, nsq = 0;
+    if (human) { int m = 0; for (int i = 0; i < np; ++i) { if (ElIsNinja(pool[i])) { if (nn < EL_NNINJA) nat[nn++] = pool[i]; } else if (ElIsCaster(pool[i])) { if (nc < 32) cnat[nc++] = pool[i]; } else pool[m++] = pool[i]; } np = m;
         const int sq = g_el_ninjasq > 0 && ((int)(ElRnd() % 100u) < g_el_ninjasq || np == 0);
-        if (sq && g_elq_n + 2 <= 12) { nsq = (n >= 3 && (int)(ElRnd() % 100u) < g_el_ninjasq3) ? 3 : 2; if (n < nsq) n = nsq; if (g_elq_n + n > 12) n = 12 - g_elq_n; if (n < nsq) nsq = n; } }
-    if (!np && !nsq) { ElLog("%s adds %d: %d live, %d human(s): roll %d < %d%% but no %s type is native to this area -> none", human ? "human" : "yokai", owner, live, hum, roll, pct, human ? "human" : "yokai"); return; }
+        if (sq && g_elq_n + 2 <= EL_QMAX) { nsq = (n >= 3 && (int)(ElRnd() % 100u) < g_el_ninjasq3) ? 3 : 2; if (n < nsq) n = nsq; if (g_elq_n + n > EL_QMAX) n = EL_QMAX - g_elq_n; if (n < nsq) nsq = n; } }
+    if (human && g_el_caster > 0 && ((int)(ElRnd() % 100u) < g_el_caster || (!np && !nsq))) {
+        if (n <= nsq && n < g_el_hamax && live >= 3 && g_elq_n + n < EL_QMAX) ++n;   // the ninja squad filled the event: a group of 3+ gets the caster on top
+        if (n > nsq) caster = ElCasterPick(cnat, nc);
+    }
+    if (!np && !nsq && !caster) { ElLog("%s adds %d: %d live, %d human(s): roll %d < %d%% but no %s type is native to this area -> none", human ? "human" : "yokai", owner, live, hum, roll, pct, human ? "human" : "yokai"); return; }
     for (int i = np - 1; i > 0; --i) { const int j = (int)(ElRnd() % (uint32_t)(i + 1)); const uint32_t t = pool[i]; pool[i] = pool[j]; pool[j] = t; }   // random order = variety among equally balanced picks
     int cnt[64] = {0}, cls[3] = {0, 0, 0}; if (ElRnd() % 100u < 50u) cls[0] = 1;   // half the time the first add fills the gap (mage) instead of another melee
     if (nsq) cls[1] += nsq;   // the squad already fills the skirmisher role
@@ -586,18 +783,26 @@ static void ElHumanAdds(int owner, int live, int hum, int yok, float mx, float m
     for (int k = 0; k < n; ++k) {
         uint32_t ty = 0;
         if (k < nsq) { ty = ElNinjaPick(nat, nn, sqPrev); sqPrev = ty; if (!ty) { ElLog("human adds %d: ninja squad slot %d/%d: no ninja type allowed -> squad dropped", owner, k + 1, nsq); if (k == 0) { nsq = 0; if (!np) return; } else break; } }
-        if (!ty) { const int pi = np ? ElPickAdd(pool, np, cnt, cls) : -1; if (pi < 0) break; ty = pool[pi]; }
+        if (!ty && caster && k == nsq) { ty = caster; ++cls[2]; }
+        if (!ty) { const int pi = np ? ElPickAdd(pool, np, cnt, cls) : -1; if (!np) break; ty = pool[pi >= 0 ? pi : (int)(ElRnd() % (uint32_t)np)]; }   // every type at the cap: repeat one rather than drop the add
         float ox, oz; ElSpotAng(mx, mz, pp[0], pp[2], 850.0f, n == 1 ? 0.0f : -70.0f + 140.0f * (float)k / (float)(n - 1), &ox, &oz);
         ElLog("%s adds %d: add %d/%d = type %u, role class %d (0 melee, 1 skirmisher, 2 ranged)%s", human ? "human" : "yokai", owner, k + 1, n, ty, ElRole(ty), k < nsq ? " - NINJA SQUAD" : "");
         g_elqa[g_elq_n].chr = ty; g_elqa[g_elq_n].p[1] = ElSnap(&ox, &oz, my); g_elqa[g_elq_n].p[0] = ox; g_elqa[g_elq_n].p[2] = oz; g_elqa[g_elq_n].camp = owner; g_elqa[g_elq_n].hp = 0; g_elqa[g_elq_n].add = 1;
         g_elqa[g_elq_n].yaw = atan2f(pp[0] - ox, pp[2] - oz) * 57.2957795f; ++g_elq_n;
     }
 }
+static int g_sp_settle;  // training_commands.h: a fresh under-floor spawn is waiting to be deleted
 static void ElTick(void) {
-    ElHpTick(); BxTick();
+    ElHpTick(); BxTick(); HcTick();
     if (!g_el_camps) return;
     // spawn pump: one elite at a time, after the test queue, the adds queue and Training's own spawn / watch are idle
-    if (g_elq_n && g_el_cur_camp < 0 && !g_sp.active && !g_watch && !g_spq_n && !MrHold(GetTickCount64())) {
+    int qi = -1;   // 2026-12-21: a spot with no walkable sample within 40 m is not spawned yet: it waits in the queue until you have been near it
+    if (g_elq_n && g_el_cur_camp < 0 && !g_sp.active && !g_watch && !g_spq_n && !g_sp_settle && !MrHold(GetTickCount64()))
+        if (GetTickCount64() >= g_el_plnext) { g_el_plnext = GetTickCount64() + 100; for (int q = 0; q < g_elq_n && qi < 0; ++q) if (ElReady(g_elqa[q].p)) qi = q; }
+    if (qi >= 0 && !ElPlace(g_elqa[qi].p)) {   // no free spot: to the back of the queue, next try in half a second
+        __typeof__(g_elqa[0]) t_ = g_elqa[qi]; memmove(&g_elqa[qi], &g_elqa[qi + 1], sizeof g_elqa[0] * (size_t)(g_elq_n - 1 - qi)); g_elqa[g_elq_n - 1] = t_; g_el_plnext = GetTickCount64() + 500; qi = -1; }
+    if (qi >= 0) {
+        if (qi) { __typeof__(g_elqa[0]) t_ = g_elqa[qi]; memmove(&g_elqa[1], &g_elqa[0], sizeof g_elqa[0] * (size_t)qi); g_elqa[0] = t_; }
         g_el_cur_camp = g_elqa[0].camp; g_el_cur_hp = g_elqa[0].hp; g_el_cur_add = g_elqa[0].add; g_el_cur_chr = g_elqa[0].chr; g_el_cur_row = g_elqa[0].add ? -1 : ElFindChr(g_elqa[0].chr);
         memcpy(g_sp_at, g_elqa[0].p, 12); g_sp_at[3] = 1.0f; g_sp_abs_yaw = g_elqa[0].yaw; g_sp_abs = 1; g_sp_done = ElDone;
         const uint32_t chr = g_elqa[0].chr;
@@ -606,13 +811,18 @@ static void ElTick(void) {
     }
     const ULONGLONG now = GetTickCount64(); if (now - g_el_t < 500) return; g_el_t = now;
     MrPoll(now);
+    {   // a held spawn whose spot you have left far behind (150 m) is dropped, so it cannot fill the queue or keep its base unconquered
+        float hp_[4] = {0, 0, 0, 0}; if (g_elq_n && PlayerChar() && PlayerPos(hp_)) { int w_ = 0;
+            for (int q = 0; q < g_elq_n; ++q) { const float dx = g_elqa[q].p[0] - hp_[0], dz = g_elqa[q].p[2] - hp_[2];
+                if (dx * dx + dz * dz > 15000.0f * 15000.0f) { ElLog("held spawn chr %u dropped: you are over 150 m away", g_elqa[q].chr); continue; } g_elqa[w_++] = g_elqa[q]; }
+            g_elq_n = w_; } }
     // shrine rest / death / warp / reload = the load cover (GameState[2]) rises: same signal adds.h uses. Without this, camp/base/pocket
     // per-visit state ("done") only re-armed via the live-count-jump heuristic below, which a normal rest/reload does not reliably trigger
     // (natives can trickle back over several ticks instead of jumping by >= 3 in one 500 ms tick) - so reinforcements / elite bosses
     // never came back after a rest even though the native enemies did (user 2026-12-07 22:40: "kill, rest, no more than the original").
     {   static int gsPrev = 0; const uint8_t* gs = GameState(); const int cover = gs && gs[2] ? 1 : 0;
         if (cover && !gsPrev) { int live = 0; for (int c = 0; c < EL_NCAMP; ++c) if (g_elc[c].st != AD_ST_IDLE) ++live; for (int q = 0; q < EL_NPOCKET; ++q) if (g_elp[q].st != AD_ST_IDLE) ++live;
-            memset(g_elc, 0, sizeof g_elc); memset(g_elp, 0, sizeof g_elp); g_elq_n = 0; g_el_cur_camp = -1; g_sp_abs = 0; memset(g_el_bt, 0, sizeof g_el_bt); memset(g_el_ha_t, 0, sizeof g_el_ha_t);
+            memset(g_elc, 0, sizeof g_elc); memset(g_elp, 0, sizeof g_elp); memset(g_el_cl, 0, sizeof g_el_cl); memset(g_el_bs, 0, sizeof g_el_bs); g_el_usedn = 0; g_el_plfail = 0; g_elq_n = 0; g_el_cur_camp = -1; g_sp_abs = 0; memset(g_el_bt, 0, sizeof g_el_bt); memset(g_el_ha_t, 0, sizeof g_el_ha_t);
             ElLog("LOAD COVER up (rest / death / warp / reload): %d camp/pocket state(s) cleared, queue dropped - camps and pockets roll again after the load", live); }
         gsPrev = cover; if (cover) return; }
     if (MrHold(now)) return;
@@ -630,8 +840,9 @@ static void ElTick(void) {
             if (bc >= 0) { float a = 0, b = 0, d2 = 0; const int lv = ElCampLive(kElCamp[bc].cx, kElCamp[bc].cz, g_el_countr, &a, &b, &d2);
                 ElLog("heartbeat: player %.0f %.0f %.0f, nearest camp %d (%s) %.1f m away, %d live enemies within %d m of it (our own spawns excluded), window %d-%d m", pp[0], pp[1], pp[2], bc, kElCamp[bc].stem, bd / 100.0f, lv, g_el_countr / 100, g_el_min / 100, g_el_max / 100); } }
     }
+    ElClusterTick(pp[0], pp[2], (float)g_el_max, now, (uint64_t)g_el_reset); ElBossTick(pp[0], pp[2], now, (uint64_t)g_el_reset);
     for (int c = 0; c < EL_NCAMP; ++c) {
-        if (kElCamp[c].records < g_el_minrec) continue;
+        const int small = kElCamp[c].records < g_el_minrec;   // 2026-12-21: too small for a human boss, but it still rolls adds
         const float dx = (float)kElCamp[c].cx - pp[0], dz = (float)kElCamp[c].cz - pp[2]; const int d = (int)sqrtf(dx * dx + dz * dz);
         if (d > g_el_max + 4000 && g_elc[c].st == AD_ST_IDLE) continue;   // far away and nothing to track
         float my = 0, mx = 0, mz = 0; const int live = d <= g_el_max + 4000 ? ElCampLive(kElCamp[c].cx, kElCamp[c].cz, g_el_countr, &my, &mx, &mz) : 0;
@@ -639,6 +850,8 @@ static void ElTick(void) {
         const int isLive = live >= 1;   // 2026-12-14: a lone enemy (1v1) is a group too: it rolls adds at the size-2 chance (it never gets an elite: that needs >= 2 humans)
         const int isBase = g_el_bases && kElCamp[c].area >= g_el_basearea;
         if (isLive) g_elc[c].lastLive = now;
+        int inBase = 0;   // a small camp within 40 m of a base is part of that base: the base's allowance covers it (same rule as pockets)
+        if (!isBase && g_el_bases) for (int c2 = 0; c2 < EL_NCAMP && !inBase; ++c2) if (kElCamp[c2].area >= g_el_basearea) { const float bx = (float)(kElCamp[c2].cx - kElCamp[c].cx), bz = (float)(kElCamp[c2].cz - kElCamp[c].cz); inBase = bx * bx + bz * bz < EL_CL_R * EL_CL_R; }
         // user 2026-12-07 (TE2 recall, 14:20:36): recalling a base reloads the area (our extras are pruned, 'load started') and the natives come
         // back, but the camp's one-shot visit state stayed 'done' so the revived base never got new bosses / reinforcements. Re-arm a camp whose live
         // count jumps by >= 3 (to >= 4) between two ticks with no spawn of ours in the last 20 s: recall / manual respawn / any native repopulation.
@@ -664,7 +877,8 @@ static void ElTick(void) {
         if (isBase && isLive && g_bx_on && !g_elc[c].bxReg) { BxRegister(c, mx, mz); g_elc[c].bxReg = 1; }
         int go = 0; const int tfc = g_el_tfChr && g_el_tfCamp == c;   /* d83 TEST: the forced camp ignores the 25 m pop-in rule and re-arms the moment the camp unloads (shrine save / reload), not after the 120 s reset */
         const int st = AdDecide(g_elc[c].st, isLive, d, tfc ? 0 : g_el_min, g_el_max, 0, now, g_elc[c].lastLive, tfc ? 0 : g_el_reset, &go);
-        if (st == AD_ST_CLOSE && g_elc[c].st != AD_ST_CLOSE) ElLog("camp %d (%s): first seen %.1f m away, closer than %d m: skipped this visit (no pop-in)", c, kElCamp[c].stem, d / 100.0f, g_el_min / 100);
+        if (st == AD_ST_CLOSE && g_elc[c].st != AD_ST_CLOSE) { ElLog("camp %d (%s): first seen %.1f m away, closer than %d m: no boss this visit; adds still roll", c, kElCamp[c].stem, d / 100.0f, g_el_min / 100);
+            if (!isBase && !inBase) ElHumanAdds(c, live, hum, yok, mx, my, mz, pp, now); }
         if (st == AD_ST_IDLE && g_elc[c].st != AD_ST_IDLE) { ElLog("camp %d (%s) reset", c, kElCamp[c].stem); g_elc[c].bxReg = 0; g_elc[c].defLog = 0; }
         g_elc[c].st = (uint8_t)st;
         if (!go) continue;
@@ -685,7 +899,10 @@ static void ElTick(void) {
               if (!g_elc[c].defLog) { g_elc[c].defLog = 1; ElLog("camp %d (%s%s): %d live, %d human(s) (need %d)%s at %.1f m -> waiting (humans still loading in / base cooldown), decision by %d m", c, kElCamp[c].stem, isBase ? ", BASE" : "", live, hum, need, cdNow ? ", base cooldown running" : "", d / 100.0f, (g_el_min + 1500) / 100); }
               continue; } }
         g_elc[c].defLog = 0;   // user 2026-12-12 20:08: every non-base spawn (camp or pocket) rolls by group size 2 / 3 / 4+ = EliteChance2/3/4
+        if (inBase && !forced) continue;
         if (!isBase && !forced) ElHumanAdds(c, live, hum, yok, mx, my, mz, pp, now);
+        if (small && !isBase && !forced) continue;
+        if (small && isBase) continue;
         if (!isBase && !forced && ElBossNear(mx, mz, now, (ULONGLONG)g_el_reset)) { ElLog("camp %d (%s): a boss was already added to this group (camp or pocket roll) -> one boss per group", c, kElCamp[c].stem); continue; }
         const int pct = isBase ? g_el_basepct : ElSizePct(live < 2 ? 2 : live, g_el_p2, g_el_p3, g_el_p4); const int roll = (int)(ElRnd() % 100u);
         if (!forced && roll >= pct) { ElLog("camp %d (%s%s): %d live, %.1f m away -> no elite this visit (roll %d >= %d%%)", c, kElCamp[c].stem, isBase ? ", BASE" : "", live, d / 100.0f, roll, pct); continue; }
@@ -705,6 +922,9 @@ static void ElTick(void) {
             if (isBase) { nr = ElBaseCount(ElRnd(), g_el_basemin > 2 ? 2 : g_el_basemin, g_el_basemax > 2 ? 2 : g_el_basemax); if (nr >= 2) { rows[1] = ElBaseSecondRow(&g_el_rng, g_el_set, rows[0], g_el_basetier1); nr = 2;
                   for (int t = 0; t < 16; ++t) { const int tt[2] = {ElTier(rows[0]), ElTier(rows[1])}; if (rows[1] != rows[0] && ElTierSetOk(tt, 2, g_el_pairsum)) break; rows[1] = ElPickDistinct(&g_el_rng, g_el_set, rows, 1); if (t == 15) nr = 1; } } else nr = 1; }
         }
+        ElCluster* cl = isBase && !forced ? ElClusterAt((float)kElCamp[c].cx, (float)kElCamp[c].cz, now) : 0;
+        if (cl) nr = ElRoom(nr, EL_CL_BOSS, cl->boss);
+        if (nr && !forced) { const int br = ElBossRoom(mx, mz); if (nr > br) { ElLog("camp %d: boss cap (%d within 100 m) -> %d of %d boss(es)", c, EL_BS_MAX, br, nr); nr = br; } }
         if (nr) InterlockedIncrement(&g_el_n_would);
         for (int k = 0; k < nr; ++k)
             ElLog("camp %d (%s, %d records, %d base records%s): %d live enemies at %.0f %.0f %.0f, %.1f m away -> %s %d/%d %s (chr %u) at HP %d%%", c, kElCamp[c].stem, kElCamp[c].records, kElCamp[c].area, isBase ? ", BASE" : "",
@@ -714,8 +934,10 @@ static void ElTick(void) {
         // skipped for being on cooldown (two adjacent bases' adds landing seconds apart, stacking on each other's
         // native defenders). Tie nadd to the same eligibility as the boss add (nr>0) so only one base's worth of
         // density lands in a shared area within EliteBaseCooldownS, instead of every nearby base piling on independently.
-        const int nadd = (isBase && !cdSkip) ? ElBaseAddCount(live, g_el_baseadd, g_el_baseaddmax) : 0;
-        if (cdSkip) ElLog("camp %d (%s, BASE): %d live -> 0 reinforcement(s) (base cooldown: skipping adds too, not just the boss)", c, kElCamp[c].stem, live);
+        const int room = cl ? ElRoom(99, EL_CL_ADDS, cl->adds) : 99;   // what is left of this base's reinforcement allowance
+        int nadd = isBase ? ElBaseAddCount(live, !hum && yok ? g_el_ybase : g_el_baseadd, g_el_baseaddmax) : 0;   // 2026-12-21: the base cooldown only holds back bosses
+        if (nadd > room) nadd = room;
+        if (cl && (cl->boss || cl->adds)) ElLog("camp %d (BASE): same base as an earlier camp (%d boss(es), %d reinforcement(s) already) -> %d boss(es), %d reinforcement(s) here", c, cl->boss, cl->adds, nr, nadd);
         if (nadd) ElLog("camp %d (%s, BASE): %d live -> %d reinforcement(s) of the base's own types (%u %u %u ...)%s", c, kElCamp[c].stem, live, nadd, kElBaseTy[c][0], kElBaseTy[c][1], kElBaseTy[c][2], g_el_dry ? " (DRY RUN)" : "");
         if (g_el_dry) continue;
         if (!ElQueueFor(c, nr + nadd + 3)) {   // another group's spawns are still queued: bases wait (re-armed, decided again next tick), field groups lose this boss roll
@@ -727,7 +949,8 @@ static void ElTick(void) {
         // was fuller. Re-register here too only if that somehow never fired (e.g. BaseHold switched on mid-engagement).
         if (isBase && g_bx_on && !g_elc[c].bxReg) { BxRegister(c, mx, mz); g_elc[c].bxReg = 1; }
         if (!isBase && nr) ElBossNote(mx, mz, now);
-        if (isBase && (nr || nadd)) g_el_basecd_until = now + (ULONGLONG)g_el_basecd;   // this base just added bosses: nearby bases hold off for EliteBaseCooldownS
+        for (int k = 0; k < nr && !forced; ++k) ElBossAdd(mx, mz, now);
+        if (isBase && nr) g_el_basecd_until = now + (ULONGLONG)g_el_basecd;   // this base just added bosses: nearby bases hold off for EliteBaseCooldownS
         for (int k = 0; k < nr; ++k) {
             float ox, oz; ElSpotAng(mx, mz, pp[0], pp[2], 600.0f, nr == 1 ? 0.0f : -40.0f + 80.0f * (float)k / (float)(nr - 1), &ox, &oz);
             g_elqa[g_elq_n].chr = kEl[rows[k]].chr; g_elqa[g_elq_n].p[1] = ElSnap(&ox, &oz, my); g_elqa[g_elq_n].p[0] = ox; g_elqa[g_elq_n].p[2] = oz; g_elqa[g_elq_n].camp = c; g_elqa[g_elq_n].hp = g_el_hp; g_elqa[g_elq_n].add = 0;
@@ -737,25 +960,38 @@ static void ElTick(void) {
         // d137 ninja squad for human bases: NinjaSquadPct of the reinforcement events start with 2 ninjas (3: NinjaSquad3Pct when 3+ reinforcements); ninjas never come alone,
         // so the role balancer below no longer takes ninja types. A base whose only human types are ninjas always gets the squad.
         int nadd2 = nadd, nbsq = 0, bnn = 0, bnon = 0; uint32_t bnat[EL_NNINJA], bprev = 0;
-        if (nadd && hum >= g_el_minhum && g_el_ninjasq > 0) {
+        const int wantH = ElAddsKind(live, hum, yok, 1) == 1;
+        if (nadd && wantH && g_el_ninjasq > 0) {
             for (int t = 0; t < EL_BASETY && kElBaseTy[c][t]; ++t) { const uint32_t b_ = kElBaseTy[c][t]; if (ElIsNinja(b_)) { if (bnn < EL_NNINJA) bnat[bnn++] = b_; } else if (ElKindOf(b_) == 1) ++bnon; }
-            if ((int)(ElRnd() % 100u) < g_el_ninjasq || (bnn && !bnon)) { nbsq = (nadd >= 3 && (int)(ElRnd() % 100u) < g_el_ninjasq3) ? 3 : 2; if (g_elq_n + nbsq > 16) nbsq = 0; else if (nadd2 < nbsq) nadd2 = nbsq; }
+            if ((int)(ElRnd() % 100u) < g_el_ninjasq || (bnn && !bnon)) { nbsq = (nadd >= 3 && (int)(ElRnd() % 100u) < g_el_ninjasq3) ? 3 : 2; if (g_elq_n + nbsq > EL_QMAX) nbsq = 0; else if (nadd2 < nbsq) nadd2 = nbsq; }
+            if (nbsq > room) nbsq = room >= 2 ? room : 0;   // never a lone ninja
             if (nbsq) ElLog("camp %d (BASE): ninja squad of %d (%d native ninja type(s), %d other human type(s)), %d reinforcement(s) in all", c, nbsq, bnn, bnon, nadd2);
         }
-        for (int k = 0; k < nadd2 && g_elq_n < 16; ++k) {   // reinforcements: fanned +-70 deg on the far side, a little further out than the bosses, stock HP
-            // user 2026-12-07: a base with < EliteBaseMinHumans live humans (yokai-only or exactly one human) draws NO human reinforcement types.
-           
+        uint32_t bcas = 0;
+        if (nadd && wantH && g_el_caster > 0 && (int)(ElRnd() % 100u) < g_el_caster) {
+            uint32_t area[64]; const int na = ElHumPool(mx, mz, area, 64, 1);
+            if (nadd2 <= nbsq && live >= 3) ++nadd2;
+            if (nadd2 > room) nadd2 = room;
+            if (nadd2 > nbsq) bcas = ElCasterPick(area, na);
+        }
+        if (nadd2 > room) nadd2 = room;
+        if (cl) cl->boss += nr;
+        for (int k = 0; k < nadd2 && g_elq_n < EL_QMAX; ++k) {   // reinforcements: fanned +-70 deg on the far side, a little further out than the bosses, stock HP
             uint32_t ty = 0;
             if (k < nbsq) { ty = ElNinjaPick(bnat, bnn, bprev); bprev = ty; if (!ty && k > 0) break; }
-            if (!ty) { uint32_t keep[EL_BASETY]; int nk = 0, nh = 0, ny = 0;
-                for (int t = 0; t < EL_BASETY && kElBaseTy[c][t]; ++t) { const int kd_ = ElKindOf(kElBaseTy[c][t]); if (kd_ == 2) continue; if (hum >= g_el_minhum && ElIsNinja(kElBaseTy[c][t])) continue; const int isH = kd_ == 1; if (hum < g_el_minhum && isH) { ++nh; continue; } if (hum >= g_el_minhum && !isH) { ++ny; continue; }   /* 2026-12-15 (user): a base with >= 2 live humans reinforces with HUMAN types only, never yokai */ keep[nk++] = kElBaseTy[c][t]; }
-                if (k == 0) ElLog("camp %d (BASE): reinforcement types %d kept, %d human type(s) dropped, %d yokai type(s) dropped (%d humans live, need %d)", c, nk, nh, ny, hum, g_el_minhum);
-                { const int pi = nk ? ElPickAdd(keep, nk, addCnt, addCls) : -1; ty = pi >= 0 ? keep[pi] : 0; } }
-            if (!ty) { ElLog("camp %d (BASE): add %d/%d skipped (every type already at the cap of %d)", c, k + 1, nadd2, ElAddCapType); break; }
+            if (!ty && bcas && k == nbsq) { ty = bcas; ++addCls[2]; }
+            if (!ty) { uint32_t keep[64]; int nk = 0, nh = 0, ny = 0;
+                for (int t = 0; t < EL_BASETY && kElBaseTy[c][t]; ++t) { const uint32_t b_ = kElBaseTy[c][t]; const int kd_ = ElKindOf(b_); if (kd_ == 2 || SpawnDenied(b_) || (wantH && (ElIsNinja(b_) || ElIsCaster(b_)))) continue;
+                    const int isH = kd_ == 1; if (isH != wantH) { if (isH) ++nh; else ++ny; continue; } keep[nk++] = b_; }
+                if (!nk) { uint32_t area[64]; const int na = ElHumPool(mx, mz, area, 64, wantH); for (int t = 0; t < na; ++t) if (!(wantH && (ElIsNinja(area[t]) || ElIsCaster(area[t])))) keep[nk++] = area[t]; }   // the base has none of the wanted kind: the area's
+                if (k == 0) ElLog("camp %d (BASE): reinforcement types %d kept (%s), %d human and %d yokai base type(s) not used (%d humans live)", c, nk, wantH ? "human" : "yokai", nh, ny, hum);
+                if (nk) { const int pi = ElPickAdd(keep, nk < EL_BASETY ? nk : EL_BASETY, addCnt, addCls); ty = keep[pi >= 0 ? pi : (int)(ElRnd() % (uint32_t)nk)]; } }
+            if (!ty) { ElLog("camp %d (BASE): add %d/%d skipped (no spawnable type here)", c, k + 1, nadd2); break; }
             ElLog("camp %d (BASE): add %d/%d = type %u, role class %d (0 melee, 1 skirmisher, 2 ranged)%s", c, k + 1, nadd2, ty, ElRole(ty), k < nbsq ? " - NINJA SQUAD" : "");
             float ox, oz; ElSpotAng(mx, mz, pp[0], pp[2], 850.0f, nadd2 == 1 ? 0.0f : -70.0f + 140.0f * (float)k / (float)(nadd2 - 1), &ox, &oz);
             g_elqa[g_elq_n].chr = ty; g_elqa[g_elq_n].p[1] = ElSnap(&ox, &oz, my); g_elqa[g_elq_n].p[0] = ox; g_elqa[g_elq_n].p[2] = oz; g_elqa[g_elq_n].camp = c; g_elqa[g_elq_n].hp = 0; g_elqa[g_elq_n].add = 1;
             g_elqa[g_elq_n].yaw = atan2f(pp[0] - ox, pp[2] - oz) * 57.2957795f; ++g_elq_n;
+            if (cl) ++cl->adds;
         }
     }
     // host pockets (group-size roll). Same window / visit logic as camps; one roll per visit, a global cooldown after a pocket boss.
@@ -766,11 +1002,13 @@ static void ElTick(void) {
         const int phum = g_el_lasthum, pyok = g_el_lastyok;
         const int isLive = live >= 1; if (isLive) g_elp[q].lastLive = now;
         int go = 0; const int st = AdDecide(g_elp[q].st, isLive, d, g_el_min, g_el_max, 0, now, g_elp[q].lastLive, g_el_reset, &go);
+        const int closeNow = st == AD_ST_CLOSE && g_elp[q].st != AD_ST_CLOSE;
         g_elp[q].st = (uint8_t)st;
-        if (!go) continue;
+        if (!go && !(closeNow && live > 0)) continue;
         { int nb = 0; for (int c2 = 0; c2 < EL_NCAMP; ++c2) if (kElCamp[c2].area >= 2) { const float bx = (float)kElCamp[c2].cx - (float)kElPocket[q].cx, bz = (float)kElCamp[c2].cz - (float)kElPocket[q].cz; if (bx * bx + bz * bz < 4000.0f * 4000.0f) { nb = 1; break; } }
           if (nb) { ElLog("pocket %d (size %d): a base is within 40 m -> the base's own elite / BaseHold path handles this area, no pocket elite", q, kElPocket[q].size); continue; } }   // 2026-12-12: a pocket elite is not tracked by BaseHold, so none may stand inside a base
         if (live > 0) ElHumanAdds(EL_NCAMP + q, live, phum, pyok, mx, my, mz, pp, now);   // human or yokai adds, by the group's makeup
+        if (!go) continue;   // first seen close: adds only
         if (phum < g_el_pminhum) { ElLog("pocket %d (size %d, %d live): only %d human(s) (< %d) -> no human boss for a yokai pocket", q, kElPocket[q].size, live, phum, g_el_pminhum); continue; }
         if (live > 0 && ElBossNear(mx, mz, now, (ULONGLONG)g_el_reset)) { ElLog("pocket %d (size %d): a boss was already added to this group (camp or pocket roll) -> one boss per group", q, kElPocket[q].size); continue; }
         if (now < g_el_cd_until) { ElLog("pocket %d (size %d): cooldown, no roll", q, kElPocket[q].size); continue; }
@@ -780,12 +1018,15 @@ static void ElTick(void) {
         if ((int)(ElRnd() % 100u) < g_el_second) { for (int t = 0; t < 12; ++t) { const int r2 = ElPickDistinct(&g_el_rng, g_el_set, rows, 1); if (ElPairOk(rows[0], r2, g_el_pairsum) && r2 != rows[0]) { const int tt[2] = {ElTier(rows[0]), ElTier(r2)}; if (ElTierSetOk(tt, 2, g_el_pairsum)) { rows[nr++] = r2; break; } } } }
         // third elite (user 2026-12-12: three tier-1 elites are fine): only after a second one and only when all three are tier 1; a tier 2 / 3 elite never gets a third
         if (nr == 2 && ElTier(rows[0]) == 1 && ElTier(rows[1]) == 1 && (int)(ElRnd() % 100u) < g_el_third) { for (int t = 0; t < 16; ++t) { const int r3 = ElPickDistinct(&g_el_rng, g_el_set, rows, 2); const int tt[3] = {1, 1, ElTier(r3)}; if (r3 != rows[0] && r3 != rows[1] && ElTierSetOk(tt, 3, g_el_pairsum)) { rows[nr++] = r3; break; } } }
+        { const int br = ElBossRoom(mx, mz); if (nr > br) { ElLog("pocket %d: boss cap (%d within 100 m) -> %d of %d boss(es)", q, EL_BS_MAX, br, nr); nr = br; } }
+        if (!nr) continue;
         InterlockedIncrement(&g_el_n_would);
         for (int k = 0; k < nr; ++k)
             ElLog("pocket %d (size %d, %d live): %.1f m away -> %s %d/%d %s (chr %u, tier %d) at HP %d%%", q, size, live, d / 100.0f, g_el_dry ? "DRY RUN, would add" : "adding", k + 1, nr, kEl[rows[k]].name, kEl[rows[k]].chr, ElTier(rows[k]), g_el_hp);
         if (g_el_dry) continue;
         if (!ElQueueFor(EL_NCAMP + q, nr)) { ElLog("pocket %d: spawn queue busy with another group -> no boss this visit", q); continue; }
         g_el_cd_until = now + (ULONGLONG)g_el_cd; ElBossNote(mx, mz, now);
+        for (int k = 0; k < nr; ++k) ElBossAdd(mx, mz, now);
         for (int k = 0; k < nr; ++k) {
             float ox, oz; ElSpotAng(mx, mz, pp[0], pp[2], 600.0f, nr == 1 ? 0.0f : -50.0f + 100.0f * (float)k / (float)(nr - 1), &ox, &oz);
             g_elqa[g_elq_n].chr = kEl[rows[k]].chr; g_elqa[g_elq_n].p[1] = ElSnap(&ox, &oz, my); g_elqa[g_elq_n].p[0] = ox; g_elqa[g_elq_n].p[2] = oz; g_elqa[g_elq_n].camp = EL_NCAMP + q; g_elqa[g_elq_n].hp = g_el_hp; g_elqa[g_elq_n].add = 0;

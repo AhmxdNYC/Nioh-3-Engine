@@ -9,12 +9,16 @@ static int fails;
 #define CK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); ++fails; } } while (0)
 int main(void) {
     // d152 adds kind: human adds with enough humans (or a lone human); yokai adds only for an all-yokai group (an unknown-type member blocks them)
-    CK(ElAddsKind(0, 0, 0, 2, 1) == 0);
-    CK(ElAddsKind(3, 2, 1, 2, 1) == 1 && ElAddsKind(1, 1, 0, 2, 1) == 1);
-    CK(ElAddsKind(3, 0, 3, 2, 1) == 2 && ElAddsKind(1, 0, 1, 2, 1) == 2);
-    CK(ElAddsKind(3, 0, 2, 2, 1) == 0);   // 22:06 log case: an unknown-type (possibly human) enemy in the group -> no yokai adds
-    CK(ElAddsKind(2, 1, 1, 2, 1) == 0);   // mixed group with 1 human: neither (user 2026-12-13)
-    CK(ElAddsKind(3, 0, 3, 2, 0) == 0);   // YokaiAdds off
+    CK(ElAddsKind(0, 0, 0, 1) == 0);
+    CK(ElAddsKind(3, 2, 1, 1) == 1 && ElAddsKind(1, 1, 0, 1) == 1);
+    CK(ElAddsKind(3, 0, 3, 1) == 2 && ElAddsKind(1, 0, 1, 1) == 2);
+    CK(ElAddsKind(3, 0, 2, 1) == 2);   // an unidentified enemy no longer blocks yokai adds (2026-12-21)
+    CK(ElAddsKind(2, 1, 1, 1) == 1);   // one human among yokai: human adds
+    CK(ElAddsKind(3, 0, 0, 1) == 1);   // only unidentified enemies: human adds
+    CK(ElAddsKind(3, 0, 3, 0) == 0);   // YokaiAdds off
+    CK(SpawnDenied(26273) && SpawnDenied(26280));   // mermaids
+    for (int i = 0; i < EL_NMAGE; ++i) CK(ElRole(kElMage[i]) == 2 && !SpawnDenied(kElMage[i]));
+    CK(ElIsCaster(240622) && ElIsCaster(798417) && !ElIsCaster(12014) && !ElIsNinja(626769));
     CK(ElFileHumanExtra(0xF18404FBu) && !ElFileHumanExtra(0x0D57172Fu));
     // generated roster: unique non-zero ids, names set, never Kunimatsu / Kajiwara, at least 5 field bosses, Fuma (not a human boss row) absent
     int nf = 0;
@@ -60,7 +64,43 @@ int main(void) {
     { int nb = 0; for (int i = 0; i < EL_NCAMP; ++i) { const int has = kElBaseTy[i][0] != 0; CK(has == (kElCamp[i].area >= 2)); nb += has;
           for (int k = 0; k < EL_BASETY; ++k) CK(kElBaseTy[i][k] < 0x10000000); }
       CK(nb == 64);
+      CK(ElFieldAddCount(0, 1, 3) == 0 && ElFieldAddCount(1, 0, 3) == 2 && ElFieldAddCount(2, 1, 3) == 2 && ElFieldAddCount(3, 0, 3) == 2 && ElFieldAddCount(4, 1, 3) == 3 && ElFieldAddCount(5, 0, 3) == 3 && ElFieldAddCount(9, 1, 3) == 3);   // 2 adds up to a group of 4, 3 from 5
+      CK(ElAddPct(0, 50, 51, 52, 30) == 0 && ElAddPct(1, 50, 51, 52, 30) == 50 && ElAddPct(2, 50, 51, 52, 30) == 50 && ElAddPct(3, 50, 51, 52, 30) == 51 && ElAddPct(4, 50, 51, 52, 30) == 52 && ElAddPct(5, 50, 51, 52, 30) == 30 && ElAddPct(12, 50, 51, 52, 30) == 30);
+      CK(ElNotEnemy(0x0D57172Fu, 0) && ElNotEnemy(0xCE576129u, 0) && ElNotEnemy(0x04DD9527u, 0) && ElNotEnemy(0x3C67F836u, 64) && ElNotEnemy(0x67E2408Au, 2) && ElNotEnemy(0xE0F6BB53u, 1) && ElNotEnemy(0, 0));   // corpses, crows, Scampuss, a named NPC, not read yet
+      CK(!ElNotEnemy(0xF18404FBu, 1) && !ElNotEnemy(0xF18404FBu, 0) && !ElNotEnemy(0x95A50CA1u, 0x45) && !ElNotEnemy(0x9BCFDDF3u, 5) && !ElNotEnemy(0x251C8923u, 0x12) && !ElNotEnemy(0x4CFC2E99u, 0));   // real fighters, also in the shared human files and an unnamed one with attacks
       CK(ElBaseAddCount(0, 50, 6) == 0 && ElBaseAddCount(1, 50, 6) == 1 && ElBaseAddCount(4, 50, 6) == 2 && ElBaseAddCount(5, 50, 6) == 3 && ElBaseAddCount(20, 50, 6) == 6 && ElBaseAddCount(20, 300, 12) == 12 && ElBaseAddCount(20, 300, 99) == 12);
+      { memset(g_el_cl, 0, sizeof g_el_cl);   // one base = camps within 40 m: shared allowance (the 21:54 playtest's three camps)
+        ElCluster* a = ElClusterAt(276691, 228966, 1000); a->boss += 2; a->adds += 2;
+        CK(ElClusterAt(277794, 226874, 2000) == a && ElClusterAt(275075, 229268, 2000) == a && ElClusterAt(314733, 240157, 2000) != a);
+        CK(ElRoom(2, EL_CL_BOSS, a->boss) == 0 && ElRoom(5, EL_CL_ADDS, a->adds) == 3 && ElRoom(1, EL_CL_ADDS, 0) == 1 && ElRoom(5, EL_CL_ADDS, 9) == 0);
+        ElClusterTick(276691, 228966, 7000, 5000, 120000); CK(a->seen == 5000);
+        ElClusterTick(0, 0, 7000, 200000, 120000); CK(a->seen == 0); }
+      { memset(g_el_bs, 0, sizeof g_el_bs);   // never more than 3 added bosses within 100 m
+        CK(ElBossRoom(0, 0) == 3); ElBossAdd(0, 0, 1000); ElBossAdd(0, 0, 1000);
+        CK(ElBossRoom(5000, 0) == 1 && ElBossRoom(10100, 0) == 3);
+        ElBossAdd(9000, 0, 1000); CK(ElBossRoom(0, 0) == 0 && ElBossRoom(9000, 0) == 0);
+        CK(ElBossRoom(18000, 0) == 0);   /* the spot at 90 m already has 3 around it */
+        CK(ElBossRoom(19100, 0) == 3 && ElBossRoom(30000, 0) == 3);
+        ElBossTick(0, 0, 5000, 120000); CK(g_el_bs[0].seen == 5000);
+        ElBossTick(90000, 0, 200000, 120000); CK(ElBossRoom(0, 0) == 3); }
+      { // the base label counts our spawns (hud_count.h)
+        CK(HcNext(HC_NEW, 1, 0, 100) == HC_NEW && HcNext(HC_NEW, 1, 1, 100) == HC_ALIVE && HcNext(HC_ALIVE, 1, 0, 9) == HC_DEAD && HcNext(HC_ALIVE, 0, 0, 9) == HC_GONE);
+        CK(HcNext(HC_DEAD, 0, 0, 9) == HC_DEAD && HcNext(HC_DEAD, 1, 1, 9) == HC_DEAD && HcNext(HC_NEW, 0, 0, 20000) == HC_GONE && HcNext(HC_ALIVE, 1, 1, 99999) == HC_ALIVE);
+        memset(g_hc, 0, sizeof g_hc); int k, t; for (int i = 0; i < 6; ++i) HcAddRaw(100 + i, 192, 58033, 1); HcAddRaw(100, 192, 58033, 1); HcAddRaw(200, 5, 777, 1);
+        HcSum(58033, &k, &t); CK(k == 0 && t == 0);   /* not in the world yet */
+        for (int i = 0; i < HC_N; ++i) if (g_hc[i].h) g_hc[i].st = HC_ALIVE;
+        HcSum(58033, &k, &t); CK(k == 0 && t == 6); uint32_t a = 0, b = 11; HcMerge(&a, &b, k, t, 0); CK(a == 0 && b == 17);   /* the user's 0/11 -> 0/17 */
+        { float y[7] = {10331, 9808, 10317, 9831, 10177, 9832, 9830}, f = 0; CK(ElLowThird(y, 7, &f) && f == 9831); float z[2] = {10300, 9800}; CK(ElLowThird(z, 2, &f) && f == 9800); CK(!ElLowThird(z, 0, &f)); }
+        g_hc[0].st = HC_DEAD; HcAddRaw(100, 192, 58033, 1); { int c = 0; for (int i = 0; i < HC_N; ++i) c += g_hc[i].h == 100; CK(c == 2); } HcDrop(100); HcSum(58033, &k, &t); CK(k == 1); HcDrop(101); HcSum(58033, &k, &t); CK(k == 1 && t == 5);
+        a = 11; b = 11; HcMerge(&a, &b, 5, 5, 1); CK(a == 16 && b == 17);   /* one still queued: not complete */
+        a = 11; b = 11; HcMerge(&a, &b, 5, 5, 0); CK(a == 16 && b == 16); a = 0; b = 0; HcMerge(&a, &b, 0, 4, 0); CK(a == 0 && b == 0);
+        HcDropLive(); HcSum(58033, &k, &t); CK(k == 1 && t == 1); memset(g_hc, 0, sizeof g_hc); }
+      CK(ElKindFixYokai(12014) && ElKindFixYokai(999088) && ElKindFixYokai(109203) && ElKindFixYokai(433499) && !ElKindFixYokai(151933));
+      { static const float s[3][3] = {{0, 100, 0}, {3000, 100, 0}, {9000, 5000, 0}}; float d2 = 0;   // ground samples
+        CK(ElNearSample(s, 3, 2500, 0, 100, 20000, 0, &d2) == 1 && d2 == 250000.0f);
+        CK(ElNearSample(s, 3, 2500, 0, 100, 3000, 0, 0) == 0);        /* the sample under the player is not used */
+        CK(ElNearSample(s, 3, 9000, 0, 100, 20000, 0, 0) == -1);      /* other height, and the rest over 40 m away */
+        CK(ElNearSample(s, 0, 0, 0, 0, 0, 0, 0) == -1); }
       CK(ElBaseAddCount(7, 0, 6) == 0 && ElBaseAddCount(7, 50, 0) == 0);
       const uint32_t ty[3] = {11, 22, 0}; CK(ElBaseAddType(ty, 3, 0) == 11 && ElBaseAddType(ty, 3, 1) == 22 && ElBaseAddType(ty, 3, 2) == 11 && ElBaseAddType(ty, 3, 5) == 22);
       const uint32_t none[2] = {0, 0}; CK(ElBaseAddType(none, 2, 0) == 0); }

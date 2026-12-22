@@ -4,7 +4,7 @@ static void FwdVec(float yawDeg, float* dx, float* dz) {
     float y = yawDeg * 0.01745329252f, s = sinf(y), c = cosf(y);
     switch (g_fwdmode) { case 1: *dx = c; *dz = s; break; case 2: *dx = -s; *dz = c; break; case 3: *dx = c; *dz = -s; break; default: *dx = s; *dz = c; }
 }
-#define MAXSP 32
+#define MAXSP 64
 static void PoolAdd(uint32_t chr);
 static uint64_t g_sp_actor[MAXSP]; static uint32_t g_sp_handle[MAXSP]; static int g_nsp;
 // bridge 12666: per-actor identity for multi-boss Training. g_sp_chr[i] = character id of g_sp_actor[i]; slots A/B = the menu's two summon slots
@@ -34,6 +34,14 @@ static void SlotNew(int s);  // per-boss defaults for a boss that just took slot
 static uint64_t g_snap[1024]; static int g_nsnap; static DWORD g_watch_t0; static int g_watch; static uint32_t g_watch_id;
 static int InSnap(uint64_t a) { for (int i = 0; i < g_nsnap; ++i) if (g_snap[i] == a) return 1; return 0; }
 static int InSp(uint64_t a) { for (int i = 0; i < g_nsp; ++i) if (g_sp_actor[i] == a) return 1; return 0; }
+// Despawned / pruned actors leave holes, and g_nsp only ever grew: after MAXSP cumulative spawns nothing new was tracked (no aggro retarget, fall check or
+// prune) until a game restart. Close the holes when full. Order is kept, so g_nsp - 1 is still the newest.
+static void SpCompact(void) {
+    int k = 0;
+    for (int i = 0; i < g_nsp; ++i) if (g_sp_actor[i]) { g_sp_actor[k] = g_sp_actor[i]; g_sp_handle[k] = g_sp_handle[i]; g_sp_chr[k] = g_sp_chr[i]; ++k; }
+    for (int i = k; i < g_nsp; ++i) { g_sp_actor[i] = 0; g_sp_handle[i] = 0; g_sp_chr[i] = 0; }
+    g_nsp = k;
+}
 static int g_dump_pending, g_dump_full; static uint32_t g_dump_owner;
 // bridge 4650: log-only diagnostics for "no live registered actor to own the boss" (passive boss)
 static __attribute__((noinline)) void DumpWords(const char* tag, uint64_t a, uint32_t owner, int bytes) {
@@ -187,6 +195,7 @@ static int SlotIdleDefault(void); static int IhIdleStance(void); static uint32_t
 static float g_slot_sp[N3T_SLOTS][4]; static int g_slot_sp_ok[N3T_SLOTS];  // user #13787: where the boss in each slot appeared ('Reset boss position', aggro.h)
 static __attribute__((noinline)) void WatchTick(void) {  // after CreateDynamic: collect actors that were not in the pre-spawn snapshot
     if (!g_watch) return;
+    if (g_nsp >= MAXSP) SpCompact();
     uint64_t cur[1024]; int n = Actors(cur, 1024);
     for (int i = 0; i < n; ++i) if (!InSnap(cur[i]) && !InSp(cur[i]) && *(uint32_t*)(cur[i] + 4) == g_watch_id && g_nsp < MAXSP) {
         float xyz[4] = {0}; memcpy(xyz, (void*)(cur[i] + 0x110), 16);

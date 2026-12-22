@@ -3,7 +3,7 @@
 // deals CurseDamagePct % damage, and stays cursed (a grapple / burst / crit must not nullify it: the suppress bits are cleared every GuardMs). For
 // DodgeWindowMs after the curse his first dodge answer to a player attack within 6 m is forced (DodgePct). Purple screen-edge pulse as the tell; silent,
 // no gesture (user 2026-12-16 / 12-18). d154 (user 2026-12-21): 50 % PER PACK. When the first enemy of a pack drops below HpPct, the pack (live enemies
-// within PackCm of him with no decision yet) rolls once (PackChancePct). Won: one random pack member is chosen and gets it when HIS HP drops below HpPct.
+// within PackCm of him with no decision yet) rolls once (PackChancePct). Won: the enemy that triggered the roll gets it (he is already below HpPct).
 // v3.00.01 RE (CURSE.md): present = bit k in the cared-kinds container at [chr+0x3A0]+0x3768 (flag byte +0x4A, dwords +0x4C) AND NOT the suppress bit in the dwords at
 // [chr+0x3A0]+0x2DC0+0x350 (= +0x3110). HP object [chr+0x3A0]+0x38 (cur +0x58 / max +0x50 as ActorHp; setter 0x66C188 -> 0x6F8728). UNPROVEN in game.
 #pragma once
@@ -13,7 +13,7 @@ static int g_sw_packPct = 50;   /* d154: [SecondWind] PackChancePct - chance per
 static int g_sw_on = 1, g_sw_hp = 35, g_sw_countMs = 5000, g_sw_winMs = 1900, g_sw_encCm = 4500, g_sw_resetMs = 15000, g_sw_rage = 300, g_sw_dodgePct = 100, g_sw_packCm = 3000;
 static int g_sw_guardMs = 1, g_sw_zeroCnt = 1; static volatile LONG g_sw_guardRun, g_sw_guardFix, g_sw_guardCnt, g_sw_guardLog;
 #define SW_N 48
-static struct { uint64_t chr; int st; DWORD t0, tArm; uint32_t pAct; int dodged; DWORD absent; DWORD noEff, rearmT; int hold; DWORD farT, flapT0; int flapN; } g_sw[SW_N];   // st: 0 none, 1 counting, 2 armed (dodge window), 3 cursed, 4 pack decided: not this one, 5 chosen by a won pack roll: waits for HpPct
+static struct { uint64_t chr; int st; DWORD t0, tArm; uint32_t pAct; int dodged; DWORD absent; DWORD noEff, rearmT; int hold; DWORD farT, flapT0; int flapN; } g_sw[SW_N];   // st: 0 none, 1 counting, 2 armed (dodge window), 3 cursed, 4 pack decided: not this one, 5 chosen by a won pack roll: starts below HpPct
 static DWORD g_sw_last; static volatile LONG g_sw_cnt, g_sw_dodges; static uint32_t g_sw_rng = 0xC0FFEE11u; static int g_sw_hpbad; static volatile LONG g_sw_reasserts;
 static void SwLoadIni(const char* ini) {
     g_sw_on = GetPrivateProfileIntA("SecondWind", "Enable", 1, ini) != 0; g_sw_guardMs = GetPrivateProfileIntA("SecondWind", "GuardMs", 1, ini); if (g_sw_guardMs < 0) g_sw_guardMs = 0; if (g_sw_guardMs > 20) g_sw_guardMs = 20; g_sw_zeroCnt = GetPrivateProfileIntA("SecondWind", "GuardZeroCounter", 1, ini) != 0; g_sw_hp = GetPrivateProfileIntA("SecondWind", "HpPct", 35, ini);
@@ -24,7 +24,7 @@ static void SwLoadIni(const char* ini) {
     g_sw_rage = GetPrivateProfileIntA("SecondWind", "RageAggressionPct", 300, ini); g_sw_dmgPct = GetPrivateProfileIntA("SecondWind", "CurseDamagePct", 125, ini); if (g_sw_dmgPct < 100) g_sw_dmgPct = 100; if (g_sw_dmgPct > 400) g_sw_dmgPct = 400;
     g_sw_dodgePct = GetPrivateProfileIntA("SecondWind", "DodgePct", 100, ini);
     g_ga_hold_on = 1; g_pu_on = GetPrivateProfileIntA("SecondWind", "Pulse", 1, ini) != 0; g_pu_ms = GetPrivateProfileIntA("SecondWind", "PulseMs", 1100, ini); if (g_pu_ms < 200) g_pu_ms = 200; if (g_pu_ms > 4000) g_pu_ms = 4000;
-    Log("SECONDWIND ini: Enable %d, trigger HP < %d %%, countdown %d ms, dodge window %d ms (dodge %d %%), rage aggression %d %%, damage %d %%, pack = live enemies within %d cm of the first one below the threshold, %d %% per pack (one random member of a won pack gets it when his HP drops below the threshold)", g_sw_on, g_sw_hp, g_sw_countMs, g_sw_winMs, g_sw_dodgePct, g_sw_rage, g_sw_dmgPct, g_sw_packCm, g_sw_packPct);
+    Log("SECONDWIND ini: Enable %d, trigger HP < %d %%, countdown %d ms, dodge window %d ms (dodge %d %%), rage aggression %d %%, damage %d %%, pack = live enemies within %d cm of the first one below the threshold, %d %% per pack (a won roll goes to the enemy that triggered it)", g_sw_on, g_sw_hp, g_sw_countMs, g_sw_winMs, g_sw_dodgePct, g_sw_rage, g_sw_dmgPct, g_sw_packCm, g_sw_packPct);
 }
 static int SwFind(uint64_t c, int make) {
     int free_ = -1; for (int i = 0; i < SW_N; ++i) { if (g_sw[i].chr == c) return i; if (free_ < 0 && !g_sw[i].chr) free_ = i; }
@@ -156,10 +156,9 @@ static void SwTick(void) {
             k = SwFind(c, 1); if (k < 0) continue;
             uint64_t mem[16]; int pm = 0; mem[pm++] = c;
             for (int j = 0; j < n && pm < 16; ++j) { const uint64_t o = list[j]; if (o == c || !RxAliveEnemy(o, pl) || SwFind(o, 0) >= 0 || DaIsBoss(o) || RxSkip(o, now)) continue; const int dd = RxDist(o, c); if (dd >= 0 && dd <= g_sw_packCm) mem[pm++] = o; }
-            const int won = g_sw_testwin || (int)(SwRand() % 100u) < g_sw_packPct; const int pick = won ? (int)(SwRand() % (uint32_t)pm) : -1;
+            const int won = g_sw_testwin || (int)(SwRand() % 100u) < g_sw_packPct; const int pick = won ? 0 : -1;   /* the one being fought: a random bystander was rarely ever brought below HpPct (2026-12-21 log: 1 curse from 5 won rolls) */
             for (int q = 0; q < pm; ++q) { const int kk = q == 0 ? k : SwFind(mem[q], 1); if (kk >= 0) g_sw[kk].st = q == pick ? 5 : 4; }
-            Log("SECONDWIND pack roll (%d %%%s): enemy %p HP %llu / %llu below %d %%, pack of %d -> %s", g_sw_packPct, g_sw_testwin ? ", TEST: always won" : "", (void*)c, cur, mx, g_sw_hp, pm, won ? (pick == 0 ? "WON, he is the one" : "WON, another pack member is the one (gets it below the threshold)") : "no second wind for this pack");
-            if (won && pick > 0) Log("SECONDWIND pack roll: chosen enemy %p", (void*)mem[pick]);
+            Log("SECONDWIND pack roll (%d %%%s): enemy %p HP %llu / %llu below %d %%, pack of %d -> %s", g_sw_packPct, g_sw_testwin ? ", TEST: always won" : "", (void*)c, cur, mx, g_sw_hp, pm, won ? "WON, he gets it" : "no second wind for this pack");
         }
         if (k >= 0 && g_sw[k].st == 5) {   /* chosen by a won pack roll: starts when his own HP is below the threshold */
             if (cur == 0) { g_sw[k].chr = 0; g_sw[k].st = 0; continue; }
@@ -189,7 +188,7 @@ static void SwTick(void) {
                 if (pAtk > 0 && pAct != g_sw[k].pAct && d >= 0 && d <= 600) {
                     g_sw[k].dodged = 1; const int f = RxFileOf(c, RxRow(RxCtrl(c)), now);
                     if ((int)(SwRand() % 100u) < g_sw_dodgePct && f >= 0) {
-                        const uint32_t id = SqCancelPick(f, SwRand()); int ok = 0;
+                        uint32_t id = RpnDodgePick(c, f, SwRand()); if (!id) id = SqCancelPick(f, SwRand()); int ok = 0;   // 2026-12-22: his own dodge from the full list first
                         if (id) { const uint64_t ctrl = RxCtrl(c); if (ctrl) { __try { *(volatile uint32_t*)(ctrl + 0xA00) = 0; *(volatile uint32_t*)(ctrl + 0x9FC) = 0; } __except (EXCEPTION_EXECUTE_HANDLER) {} } const uint64_t br = RxBrain(c); if (br) GaHoldSet(br, 0, (uint64_t)GetTickCount64()); ok = RpnForce(c, id); if (ok) FrcClaim(c, FRC_PRI_PUNISH, now); }
                         InterlockedIncrement(&g_sw_dodges);
                         Log("SECONDWIND DODGE: player attack 0x%X at %d cm in the dodge window -> step 0x%X %s", pAct, d, id, ok ? "forced" : id ? "FAULTED" : "- no step in his file");

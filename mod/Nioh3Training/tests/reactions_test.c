@@ -52,6 +52,7 @@ int main(void) {
     }
 
     // 6. neutral guard
+    assert(RxEngineMotion(9100) && RxEngineMotion(9000) && RxEngineMotion(9199) && !RxEngineMotion(8999) && !RxEngineMotion(9200) && !RxEngineMotion(3300) && !RxEngineMotion(1080));
     assert(RxState(30000, 1, 1, 40, 10.0f) == RX_ST_REACT);   // hit reaction: never
     assert(RxState(4100, 0, 1, 40, 10.0f) == RX_ST_FREE);     // guard off
     assert(RxState(4100, 1, 0, -1, 0.0f) == RX_ST_FREE);      // not an attack (idle / move): free
