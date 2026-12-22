@@ -1946,6 +1946,7 @@
       "orig": "E8 EF 22 41 00",
       "kind": "check",
       "callee": "0x226D0D8",
+      "callee_pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 40 32 F6 E8 ?? ?? ?? ?? 84 C0 40 0F B6 DE BF 01 00 00 00 0F 45 DF E8 ?? ?? ?? ?? 48 8B 74 24 38 84 C0 0F B6 CB 48 8B 5C 24 30 0F 45 CF 8A C1 48 83 C4 20 5F C3",
       "pattern": "44 38 6F 7D 0F 85 ?? ?? ?? ?? E8 ?? ?? ?? ??",
       "offset": 10,
       "what": "SkipBootNotice: boot sequencer state 4 -> GfxSettingsTooHeavy 1FE3D38 (true = queue the Yes/No 'reset all settings to the defaults?' warning); bootnotice.cpp answers 0 (= No) while the switch is on"

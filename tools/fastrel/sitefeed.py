@@ -20,6 +20,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "release"))
+import forge_app as app  # noqa: E402
+
 NEWS_MAX = 240
 LIVE_STABLE2 = "https://nioh3-mod-feedback.vercel.app/updates/stable2.json"
 
@@ -67,6 +70,14 @@ def build(raw: bytes, sums: dict, version: str, news: str, sl=None) -> bytes:
     have = {f["name"] for f in d["files"]}
     for rel in sorted(set(sl.SOURCES) - have):
         d["files"].append({"name": rel, "sha256": "", "url": f"{base_url}/{sl.asset_name(rel)}"})
+    exe = next((f for f in d["files"] if f["name"] == app.WINDOWS), None)
+    if exe and app.new():  # about 60 MB each: no PC loads the app of the other system. Nothing on Linux unpacks the archive after an update (the
+        d["files"] = [f for f in d["files"] if f["name"] != app.TARBALL]  # app there updates itself), and updaters skip a file for another "os";
+        exe["os"] = "windows"                                             # those up to 2.0.28 do not read that and take it as before
+    elif exe:
+        exe.pop("os", None)
+        if app.TARBALL in sums and all(f["name"] != app.TARBALL for f in d["files"]):  # back from the new app
+            d["files"].append({"name": app.TARBALL, "sha256": "", "url": f"{base_url}/{app.TARBALL}"})
     if was_sorted:
         d["files"].sort(key=lambda f: f["name"])
     for f in d["files"]:

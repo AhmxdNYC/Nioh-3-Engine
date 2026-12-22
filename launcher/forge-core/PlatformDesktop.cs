@@ -55,15 +55,21 @@ namespace Shrine {
                 : Found(ForgeCommand.Of("xdg-open", target));
         }
 
+        // A message of its own (ForgePlatform.Tell). notify-send reads its text as markup.
+        internal IList<ForgeCommand> Tell(string title, string text) {
+            return Found(ForgeCommand.Of("zenity", "--error", "--no-markup", "--title=" + title, "--text=" + text), ForgeCommand.Of("kdialog", "--title", title, "--error", text),
+                ForgeCommand.Of("notify-send", "--urgency=critical", "--", title, text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;")));
+        }
+
         // file:///... with everything escaped, the comma too: dbus-send separates the texts of a list with it.
         internal static string Address(string path) { return "file://" + string.Join("/", path.Split('/').Select(Uri.EscapeDataString).ToArray()).Replace(",", "%2C"); }
 
         // The entry in the list of programs, as the Start menu shortcut on Windows. GNOME looks for the program under the name as it is
-        // written here, and a % is written %%: so such a program is started by env.
+        // written here, and a % is written %%: so such a program is started by env. %F: files dropped on the entry.
         internal static string MenuEntry(string exe, string icon) {
             var quoted = new StringBuilder();
             foreach (char c in exe) quoted.Append(c == '\\' ? "\\\\\\\\" : c == '"' || c == '`' || c == '$' ? "\\\\" + c : c == '%' ? "%%" : c.ToString());
-            return "[Desktop Entry]\nType=Application\nName=Nioh 3 Mod Forge\nComment=Mod Manager, Settings & Hotkeys\nExec=" + (exe.IndexOf('%') >= 0 ? "env " : "") + "\"" + quoted + "\"\nIcon=" + icon.Replace("\\", "\\\\") + "\nTerminal=false\nCategories=Game;\n";
+            return "[Desktop Entry]\nType=Application\nName=Nioh 3 Mod Forge\nComment=Mod Manager, Settings & Hotkeys\nExec=" + (exe.IndexOf('%') >= 0 ? "env " : "") + "\"" + quoted + "\" -- %F\nIcon=" + icon.Replace("\\", "\\\\") + "\nTerminal=false\nCategories=Game;\n";
         }
 
         internal const string MenuFile = "nioh3-mod-forge.desktop";

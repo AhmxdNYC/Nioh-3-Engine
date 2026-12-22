@@ -24,9 +24,9 @@ TOOL = ROOT / "mod/tools/gamestate"
 SITES = dict(re.findall(r'\{"(\w+)", "([0-9A-F? ]+)"\}', (TOOL / "gamestate_sites.h").read_text(encoding="utf-8")))
 NAMES = ["main", "stop", "frame", "menu_a", "menu_b", "control", "control2", "block_set", "block_add", "block_gate", "block_gate_old"]
 LAYOUT = {"3.00.02": (0x590, 0x618), "3.00.01": (0x590, 0x618), "2.02": (0x588, 0x610)}
-# our name -> the entry of Engine Fix's rvas.json that reads the same thing today (key = its 2.02 address)
-EF = {"menu_a": 0x5A37D4, "menu_b": 0xD63C0, "block_set": 0x3AA368, "block_add": 0x9EA884, "block_gate": 0x438617, "control2": 0x23AB184,
-      "->main": 0x4759910, "->control": 0x45BBD58, "->menu_a": 0x45C84A8}
+# our name -> the entry of Engine Fix's rvas.json that reads the same thing today (key = its 2.02 address). The menu and its reads of the
+# getters, the key block and the control flag left Engine Fix with the Menu tool.
+EF = {"->main": 0x4759910}
 check = ab.check
 
 

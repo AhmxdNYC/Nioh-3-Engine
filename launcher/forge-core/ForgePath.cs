@@ -25,6 +25,10 @@ namespace Shrine {
             return (rel ?? "").Replace(Windows ? '/' : '\\', Path.DirectorySeparatorChar);
         }
 
+        // A name in the game folder as the player reads it: Rel and what is saved have "\" on Linux too.
+        public static string Shown(string rel) { return Shown(rel, Windows); }
+        internal static string Shown(string rel, bool windows) { return windows ? rel : (rel ?? "").Replace('\\', '/'); }
+
         // A real folder and a name below it -> the real path; on Linux the way it is really written there, when it exists.
         public static string Join(string dir, string rel) {
             string clean = Native(rel).TrimStart(Path.DirectorySeparatorChar);
@@ -123,7 +127,26 @@ namespace Shrine {
         // A folder as the game writes it ("Z:\home\me\Mods") -> the folder on this system; null = a Wine drive that cannot be looked up from here.
         public static string FromGame(string folder) {
             if (Windows || string.IsNullOrEmpty(folder)) return folder;
-            return folder.StartsWith("Z:\\", StringComparison.OrdinalIgnoreCase) ? "/" + folder.Substring(3).Replace('\\', '/') : null;
+            return FromZ(folder);
+        }
+        internal static string FromZ(string path) { return path.StartsWith("Z:\\", StringComparison.OrdinalIgnoreCase) ? "/" + path.Substring(3).Replace('\\', '/') : null; }
+
+        // Where a path really is: Steam's folder is often reached through a link (~/.steam/steam), and Linux itself names the real one.
+        public static string Real(string path) {
+            string full = Path.GetFullPath(path);
+#if NET
+            if (Windows) return full;
+            string at = "/";
+            try {
+                foreach (string part in full.Split(Slashes, StringSplitOptions.RemoveEmptyEntries)) {
+                    at = Path.Combine(at, part);
+                    var link = Directory.ResolveLinkTarget(at, true);
+                    if (link != null) at = Real(link.FullName);
+                }
+                return at;
+            } catch (IOException) { } catch (UnauthorizedAccessException) { }
+#endif
+            return full;
         }
         public static string ToGame(string folder) { return Windows ? folder : "Z:" + folder.Replace('/', '\\'); }
     }

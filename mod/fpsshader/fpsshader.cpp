@@ -13,6 +13,7 @@
 #include <cstdio>
 #include "../n3engine/src/core_api.h"
 #include "../shared/start_line.h"
+#include "../shared/loader_ctx.h"
 #include "../common/logprev.h"
 #include "../shared/abi/n3svc.h"
 #include "../shared/abi/sections_abi.h"
@@ -85,8 +86,10 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     si.flag = g_flag;
     si.log = &Log;
     si.ini = g_ini;
-    if (!on) return 7;  // loaded only to put the files back (LoadWhenOff=1): nothing starts, no settings rows
+    const auto ready = [&] { if (NIOH3_CORE_HAS_V4(api) && api->ctx_set) api->ctx_set(N3CTX_LOADER_READY "FpsShaders", 1); };
+    if (!on) return ready(), 7;  // loaded only to put the files back (LoadWhenOff=1): nothing starts, no settings rows
     fsswap::Start(si);
+    ready();  // the files are in place, the Pso tool has the swaps
     char st[700];
     fsswap::StatusLine(st, sizeof st);
     if (st[0])

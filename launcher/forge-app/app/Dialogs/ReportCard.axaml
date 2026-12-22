@@ -1,0 +1,34 @@
+<d:Card xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="using:Shrine" xmlns:app="using:Forge.App" xmlns:d="using:Forge.App.Dialogs" x:Class="Forge.App.Dialogs.ReportCard" x:DataType="s:ReportForm">
+  <Border Classes="card" Width="560" Margin="0,8" Padding="18,14">
+    <Grid RowDefinitions="*,Auto">
+      <ScrollViewer>
+        <StackPanel>
+          <TextBlock Classes="title" Text="{Binding Title}"/>
+          <TextBlock Classes="why" Text="{Binding Why}" Margin="0,4,0,10"/>
+          <StackPanel IsEnabled="{Binding CanClose}">
+            <TextBlock Classes="label" Text="What is it about?" Margin="0,0,0,4"/>
+            <ComboBox Name="About" ItemsSource="{Binding Categories}" SelectedItem="{Binding Category}" HorizontalAlignment="Stretch" AutomationProperties.Name="What is it about?"/>
+            <TextBlock Classes="label" Text="What went wrong? (what you did, what you expected, what happened)" Margin="0,10,0,4"/>
+            <TextBox Name="Problem" Text="{Binding Text}" MaxLength="{x:Static s:ReportForm.MaxText}" AcceptsReturn="True" TextWrapping="Wrap" Height="112" VerticalContentAlignment="Top" Padding="8,6" FontSize="{StaticResource fontControl}" AutomationProperties.Name="What went wrong?"/>
+            <TextBlock Name="Count" Text="{Binding CountText}" Foreground="{StaticResource textFaint}" FontSize="{StaticResource fontTiny}" HorizontalAlignment="Right" Margin="0,2,0,0"/>
+            <TextBlock Classes="label" Text="Contact (optional, only if you want a reply: Discord or Nexus name)" Margin="0,0,0,4"/>
+            <TextBox Name="Contact" Text="{Binding Contact}" MaxLength="{x:Static s:ReportForm.MaxContact}" Padding="8,5" FontSize="{StaticResource fontControl}" AutomationProperties.Name="Contact"/>
+            <CheckBox Name="Share" IsChecked="{Binding Share}" Margin="0,10,0,0" AutomationProperties.Name="{Binding ShareText}">
+              <TextBlock Text="{Binding ShareText}" FontSize="{StaticResource fontNote}" TextWrapping="Wrap"/>
+            </CheckBox>
+          </StackPanel>
+          <ScrollViewer MaxHeight="76" Margin="0,8,0,0" Focusable="False">
+            <TextBlock Name="Included" Classes="why" Text="{Binding IncludedText}"/>
+          </ScrollViewer>
+        </StackPanel>
+      </ScrollViewer>
+      <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+        <TextBlock Name="Status" Text="{Binding StatusText}" Foreground="{Binding StatusTone, Converter={x:Static app:Look.MenuTone}}" FontSize="{StaticResource fontControl}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0" AutomationProperties.LiveSetting="Polite"/>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Name="Done" Content="Close" Padding="14,6" IsEnabled="{Binding CanClose}" Click="Cancel"/>
+          <Button Name="Send" Theme="{StaticResource PrimaryButton}" Content="{Binding SendText}" Padding="20,6" FontSize="{StaticResource fontButton}" Command="{Binding Send}" IsEnabled="{Binding CanSend}"/>
+        </StackPanel>
+      </Grid>
+    </Grid>
+  </Border>
+</d:Card>

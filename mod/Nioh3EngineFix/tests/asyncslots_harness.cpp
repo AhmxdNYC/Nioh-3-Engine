@@ -1,20 +1,24 @@
-// asyncslots_harness.cpp - offline proof of the AS caves (src/asyncslots.asm) against the ORIGINAL v2.02 AsyncSlotGetCtx
-// 52BE1C..52BE3D read from re\Nioh3.dump.exe. Not a game test. Built and run by tests/run_asyncslots_harness.py.
+// asyncslots_harness.cpp - offline proof of the AS caves (../perf/asyncslots.asm) against the ORIGINAL AsyncSlotGetCtx and the
+// original slot-4 producer of one game image. Not a game test. Built and run by tests/run_asyncslots_harness.py:
+//     asyncslots_harness <dump> <AsyncSlotGetCtx address> <slot-4 producer address, 0 = not inlined on this version> (hex)
 //
-// The 34 original bytes are copied into an executable region (short branches only, no RIP-relative operand: position
-// independent). A producer is emulated by a stub `call <target>; jmp LandA` run from a full random register state
+// caveAs0, 1, 3, 4, 5: the 34 original bytes are copied into an executable region (short branches only, no RIP-relative operand:
+// position independent). A producer is emulated by a stub `call <target>; jmp LandA` run from a full random register state
 // (tests/drawprep_harness.asm RunCave): target = the original function, or the near trampoline -> caveAsK -> resume at +6.
 // Claim proven for every case: running the cave path on a slot-scheduler image with mask M and switch state (enable, and_on,
 // and_off) leaves EXACTLY the same 16 GPRs + xmm0-15 as the original function on the same image with mask M & and_X
 // (X = on when enabled, else off): the cave only narrows the slot mask, nothing else. Plus: rax equals the model
 // (bit set && idx >= 0 ? ctx[idx] : NULL), the scheduler image is untouched, and the per-site counter counts each call once.
-// Cases: 1.2M random (mask, 17C indices incl. negative, ctx pointers, slot 0..12, switch values incl. all-ones = stock),
-// every cave entry caveAs0..5.
+// Cases: 1.2M random (mask, 17C indices incl. negative, ctx pointers, slot 0..12, switch values incl. all-ones = stock).
+// caveAs2: the slot-4 producer has the function inlined as `test byte [rbx+1CCh],10h; je`, so this cave is jumped to, not called,
+// and reads rbx. Same claim against those 7 original bytes: same exit of the `je`, same registers but rax (the runner checks
+// that the game's code does not read it after the site).
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <random>
 #include <vector>
@@ -37,7 +41,7 @@ void caveAs3();
 void caveAs4();
 void caveAs5();
 extern volatile uint32_t as_enable, as_and_on, as_and_off;
-extern uint64_t as_resume;
+extern uint64_t as_resume, as2_resume;
 extern volatile uint32_t as_calls[8];
 }
 
@@ -75,18 +79,24 @@ static void CallStub(uint8_t* p, const uint8_t* to) {
     JmpAbs(p + 5, (const void*)&LandA);
 }
 
-constexpr uint32_t kGetCtx = 0x52BE1C;
 static const uint8_t kGetCtxBytes[] = {0x8B, 0x81, 0xCC, 0x01, 0x00, 0x00, 0x0F, 0xA3, 0xD0, 0x72, 0x03, 0x33, 0xC0, 0xC3, 0x8B, 0xC2, 0x48,
                                        0x63, 0x94, 0x81, 0x7C, 0x01, 0x00, 0x00, 0x85, 0xD2, 0x78, 0xEF, 0x48, 0x8B, 0x44, 0xD1, 0x10, 0xC3};
+static const uint8_t kSlot4Bytes[] = {0xF6, 0x83, 0xCC, 0x01, 0x00, 0x00, 0x10};
+constexpr int kCalled[] = {0, 1, 3, 4, 5};  // the caves a producer calls; 2 is the inlined slot-4 one
 
 int main(int argc, char** argv) {
-    const char* dumpPath = argc > 1 ? argv[1] : "re\\Nioh3.dump.exe";
-    if (!LoadDump(dumpPath) || g_img.size() < kGetCtx + 0x40) {
+    if (argc != 4) {
+        printf("usage: asyncslots_harness <dump> <AsyncSlotGetCtx> <slot-4 producer or 0> (hex)\n");
+        return 2;
+    }
+    const char* dumpPath = argv[1];
+    const size_t kGetCtx = strtoul(argv[2], nullptr, 16), slot4 = strtoul(argv[3], nullptr, 16);
+    if (!LoadDump(dumpPath) || g_img.size() < kGetCtx + 0x40 || g_img.size() < slot4 + 0x40) {
         printf("cannot read dump %s\n", dumpPath);
         return 2;
     }
     if (memcmp(&g_img[kGetCtx], kGetCtxBytes, sizeof(kGetCtxBytes)) != 0) {
-        printf("dump 52BE1C != asyncslots.cpp kGetCtxBytes\n");
+        printf("dump %zX != asyncslots.cpp kGetCtxBytes\n", kGetCtx);
         return 2;
     }
     uint8_t* x = (uint8_t*)VirtualAlloc(nullptr, 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
@@ -107,11 +117,21 @@ int main(int argc, char** argv) {
     }
     FlushInstructionCache(GetCurrentProcess(), x, 0x1000);
     as_resume = (uint64_t)(uintptr_t)(fn + 6);
+    // slot-4 producer: the 7 original bytes, then the game's `je` (rebuilt short): LandA = slot there, LandB = no slot
+    uint8_t* refInl = x + 0x500;
+    memcpy(refInl, &g_img[slot4], 7);
+    as2_resume = (uint64_t)(uintptr_t)(refInl + 7);
+    refInl[7] = 0x74; refInl[8] = 14;
+    JmpAbs(JmpAbs(refInl + 9, (const void*)&LandA), (const void*)&LandB);
+    if (slot4 && memcmp(refInl, kSlot4Bytes, sizeof(kSlot4Bytes)) != 0) {
+        printf("dump %zX != asyncslots.cpp kAs4Test\n", slot4);
+        return 2;
+    }
 
     // two scheduler images (A: the cave's input, B: the original's input with the narrowed mask), 0x200 bytes + guards
     alignas(16) static uint8_t schedA[0x400], schedB[0x400], snapA[0x400];
     const long long kCases = 1200000;
-    long long ctxHits = 0, nulls = 0, masked = 0;
+    long long ctxHits = 0, nulls = 0, masked = 0, inlined = 0, inlSync = 0;
     for (long long c = 0; c < kCases; ++c) {
         for (auto& b : schedA) b = (uint8_t)rng();
         uint8_t* sa = schedA + 0x100;  // sched pointer (rcx)
@@ -128,7 +148,7 @@ int main(int argc, char** argv) {
         if (c % 5 == 0) aon = 0xFFFFFFFFu;
         if (c % 6 == 0) aoff = 0xFFFFFFFFu;
         if (c % 13 == 0) aoff = ~(1u << slot);
-        const int k = (int)(c % 6);
+        const int k = kCalled[c % 5];
         memcpy(schedB, schedA, sizeof schedA);
         const uint32_t narrowed = mask & (en ? aon : aoff);
         memcpy(schedB + 0x100 + 0x1CC, &narrowed, 4);
@@ -139,6 +159,32 @@ int main(int argc, char** argv) {
         for (auto& xr : in.x)
             for (auto& b : xr) b = (uint8_t)rng();
         in.g[RDX] = (in.g[RDX] & ~0xFFFFFFFFull) | slot;  // edx = slot (the code reads edx only); upper half random
+        if (slot4) {  // the inlined slot-4 producer, same images
+            Regs i2 = in;
+            as_enable = en;
+            as_and_on = aon;
+            as_and_off = aoff;
+            const uint32_t n0 = as_calls[2];
+            i2.g[RBX] = (uint64_t)(uintptr_t)sa;
+            h_in = i2;
+            RunCave(tramp[2]);
+            const uint32_t landCave = h_land;
+            const Regs o2 = h_out;
+            if (as_calls[2] != n0 + 1) Fail("slot 4: site counter not +1", c);
+            if (memcmp(schedA, snapA, sizeof schedA) != 0) Fail("slot 4: scheduler image written", c);
+            i2.g[RBX] = (uint64_t)(uintptr_t)(schedB + 0x100);
+            h_in = i2;
+            RunCave(refInl);
+            Regs o1 = h_out;
+            if (h_land != ((narrowed >> 4 & 1u) ? 1u : 2u)) Fail("slot 4: reference stub wrong", c);
+            if (landCave != h_land) Fail("slot 4: exit != original(mask & and)", c);
+            if (o2.g[RBX] != (uint64_t)(uintptr_t)sa) Fail("slot 4: rbx changed", c);
+            o1.g[RBX] = o2.g[RBX];
+            o1.g[RAX] = o2.g[RAX];
+            if (memcmp(o1.g, o2.g, sizeof o1.g) != 0 || memcmp(o1.x, o2.x, sizeof o1.x) != 0) Fail("slot 4: a register but rax changed", c);
+            ++inlined;
+            inlSync += h_land == 2;
+        }
         // cave path on A
         as_enable = en;
         as_and_on = aon;
@@ -198,8 +244,10 @@ int main(int argc, char** argv) {
             if (memcmp(o1.g, o2.g, sizeof o1.g) != 0 || memcmp(o1.x, o2.x, sizeof o1.x) != 0) Fail("all-ones mask: cave != original", c);
         }
     }
-    printf("AS caves: %lld cases (context returned %lld, NULL %lld, NULL because the switch masked the slot %lld), 6 entries\n",
+    printf("AS caves: %lld cases (context returned %lld, NULL %lld, NULL because the switch masked the slot %lld), 5 entries\n",
            kCases, ctxHits, nulls, masked);
+    if (slot4) printf("AS slot-4 cave: %lld cases (%lld without the slot)\n", inlined, inlSync);
+    else printf("AS slot-4 cave: not used on this version (a call there, not the inlined test)\n");
     if (g_fail) {
         printf("FAILED (%d)\n", g_fail);
         return 1;

@@ -116,6 +116,11 @@ class Decide(unittest.TestCase):
         nb, _ = pk.decide("Mods/A/a.ini", b"[A]\r\nX=1\r\n", {"Mods/A/a.ini": p}, set(), None, None)
         self.assertEqual(nb, b"[A]\r\nX=2\r\n")
 
+    def test_shipped_ini_beside_the_mod_needs_no_rebuild(self):
+        p = self.src("a.ini", b"[A]\nX=2\n")
+        name = "Mods/A/a.ini.default"
+        self.assertEqual(pk.decide(name, b"[A]\nX=1\n", {name: p}, set(), None, None)[0], b"[A]\nX=2\n")
+
     def test_keep_list_and_forge(self):
         self.assertIsNone(pk.decide("SaveSlots-after-exit.pyz", b"x", {}, {"Nioh3EngineFix"}, None, None)[0])
         ual = pk.asi_loader()  # the ASI loader comes from the pin, not from the previous zip
@@ -263,6 +268,9 @@ class LayoutDelta(unittest.TestCase):
         self.assertEqual(drop, {"Mods/DarkRealm/Nioh3DarkRealm.dll", "Mods/PlayerLog/Nioh3PlayerLog.dll"})
         add, _ = pk.layout_delta("combined", old, self.sl(src), src, {"tools/trips"})
         self.assertEqual(set(add), {"Mods/Tools/PlayerLog/Nioh3PlayerLog.dll"}, "the combined zip leaves player .ini files out")
+        src["Mods/A/Nioh3A.ini.default"] = src["Mods/A/Nioh3A.ini"]  # new in an unbuilt mod: text, and not the player's
+        add, _ = pk.layout_delta("combined", old, self.sl(src), src, {"tools/trips"})
+        self.assertIn("Mods/A/Nioh3A.ini.default", add)
 
     def test_new_built_member_needs_its_module_rebuilt(self):
         src = {"Mods/Tools/Trips/Nioh3Trips.dll": fr.ROOT / "mod/tools/trips/build.bat"}
@@ -369,6 +377,26 @@ class SiteFeed(unittest.TestCase):
         self.assertEqual(d["files"][0]["sha256"], "a" * 64)
         self.assertTrue(out.endswith(b"\r\n") and b"\r\n  \"" in out)
         sf.updater_validate()(d)
+
+    def test_no_pc_loads_the_mod_forge_of_the_other_system(self):
+        exe, tgz = "Nioh3ModForge.exe", "Nioh3-Mod-Forge-Linux.tar.gz"
+        raw = json.loads(self.RAW)
+        raw["files"] += [{"name": n, "sha256": "0" * 64, "url": raw["files"][0]["url"].replace("Nioh3EngineFix.dll", n)} for n in (tgz, exe)]
+        sums = {n: "a" * 64 for n in ("Nioh3EngineFix.dll", exe, tgz)}
+
+        def feed(app, before):
+            with mock.patch.dict(os.environ, {"N3_FORGE_APP": app}):
+                d = json.loads(sf.build(json.dumps(before, indent=2).encode(), sums, "2.0.28", "2.0.28: fix", sl=self.SL))
+            sf.updater_validate()(d)
+            return d, {f["name"]: f.get("os") for f in d["files"]}
+        d, got = feed("old", raw)
+        self.assertEqual(got, {"Performance/EngineFix/Nioh3EngineFix.dll": None, exe: None, tgz: None})
+        d, got = feed("new", raw)
+        self.assertEqual(got, {"Performance/EngineFix/Nioh3EngineFix.dll": None, exe: "windows"})
+        self.assertEqual(feed("new", d)[1], got)
+        d, got = feed("old", d)  # and back
+        self.assertEqual(got, {"Performance/EngineFix/Nioh3EngineFix.dll": None, exe: None, tgz: None})
+        self.assertTrue(all("/v2.0.28/" in f["url"] and f["sha256"] == "a" * 64 for f in d["files"]))
 
     def test_news_over_240_refused(self):
         with self.assertRaises(SystemExit):

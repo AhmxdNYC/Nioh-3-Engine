@@ -20,7 +20,7 @@ cmd = (f'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICO
        f'/link kernel32.lib user32.lib winhttp.lib bcrypt.lib version.lib advapi32.lib')
 stub = OUT / "stub.dll"
 (OUT / "stub.cpp").write_text('extern "C" __declspec(dllexport) int Stub() { return 1; }\n')
-cmd += f'\nif errorlevel 1 exit /b 1\ncl /nologo /LD /MT "{OUT / "stub.cpp"}" /Fo"{OUT / "stub.obj"}" /Fe"{stub}"'
+cmd += f' || exit /b 1\ncl /nologo /LD /MT "{OUT / "stub.cpp"}" /Fo"{OUT / "stub.obj"}" /Fe"{stub}"'
 batch = OUT / "build.cmd"
 batch.write_text('@echo off\n' + (f'call "{setup}" >nul\n' if setup else '') + cmd + '\nexit /b %errorlevel%\n')
 r = subprocess.run(["cmd.exe", "/d", "/c", str(batch)], capture_output=True, text=True)

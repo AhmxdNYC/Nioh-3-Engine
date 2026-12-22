@@ -14,15 +14,17 @@ BossRematch sites.cpp / EngineFix patch resolver): scan the executable sections 
 overlapping matches counted.
   FOUND    unique match at the v2.02 place (and, for patches, the original bytes are there)
   MOVED    unique match at another place: the mod follows it (new RVA printed); for patches the orig bytes must be there too
+           (distances aside, which the pattern leaves open) and a call must go to the function it is meant to go to
   MISSING  no match: the mod turns that feature off (and writes its "skipped, pattern not found" Report line)
   AMBIG    2+ matches: the mod refuses to guess and turns the feature off, like MISSING
-  BYTES    EngineFix patch: pattern found but the bytes at the site are not `orig`; BossRematch native: head bytes differ
+  BYTES    EngineFix patch: pattern found but the bytes at the site are not `orig`, or the call goes somewhere else;
+           EngineFix dep: found, but not the exact code; BossRematch native: head bytes differ
            -> the patch / hook is skipped
   NOPAT    rvas.json kind "none": no pattern exists, the address works on v2.02 only (0 on every other build)
   FIXED    raw base+RVA use from tools/check_fixed_rvas.py (no pattern at all): listed, cannot be followed
-  (EngineFix deps are read at their v2.02 RVA only, so a moved dep is BYTES: its group stays off until deps are re-derived.)
+  (EngineFix deps are found like patcher.cpp LocateDep does: by their own pattern, or through the instruction that reads them.)
 --simulate-patch shifts .text by 16 bytes as a self-test; BossRematch natives then show BYTES because the simulated shift does
-not relocate the native table's pointers (a real game patch does), so read natives from a real new dump only.
+not relocate the native table's pointers or the calls across the cut (a real game patch does), so read natives from a real new dump only.
 Tables: mod/<mod>/rvas.json (every mod that has one), EngineFix patches.json sites + deps, BossRematch sites.json.
 
 Exit 0 = PASS: on the dump every entry is FOUND (a v2.02 dump must give that); on a new build exit 1 lists what moved or is
@@ -185,56 +187,110 @@ def check_rvas(img, mod, iat):
     return out
 
 
+def fnv1a(b):
+    h = 0x811C9DC5
+    for x in b:
+        h = ((h ^ x) * 0x01000193) & 0xFFFFFFFF
+    return h
+
+
+def hexbytes(t):
+    return bytes(int(x, 16) for x in t.split())
+
+
+def dep_ok(img, d, at):
+    """the exact code of a dep at `at`"""
+    if "bytes" in d:
+        return img.b[at:at + len(d["bytes"].split())] == hexbytes(d["bytes"])
+    return fnv1a(img.b[at:at + int(d["len"])]) == num(d["fnv1a"])
+
+
+def locate_dep(img, d, deps):
+    """patcher.cpp LocateDep: (state, place). By the dep's own pattern, or through the instruction at `anchor` in another dep."""
+    if d.get("pattern"):
+        st, hit = classify(scan(img, d["pattern"]), num(d["rva"]) - d.get("poff", 0))
+        return st, None if hit is None else hit + d.get("poff", 0)
+    if d.get("anchor"):
+        for e in deps:
+            off = num(d["anchor"]) - num(e["rva"])
+            size = len(e["bytes"].split()) if "bytes" in e else int(e["len"])
+            if e["group"] != d["group"] or not e.get("pattern") or not 0 <= off < size:
+                continue
+            st, at = locate_dep(img, e, deps)
+            if at is None:
+                return st, None
+            at += off
+            to = at + d["insn_len"] + struct.unpack_from("<i", img.b, at + d["disp_off"])[0]
+            return ("FOUND" if to == num(d["rva"]) else "MOVED"), to
+    return "MISSING", None
+
+
+def expected_callee(img, s, deps):
+    """patcher.cpp ExpectedCallee: the function this call goes to, by the group's own dep or the site's callee_pattern"""
+    for d in deps:
+        if d["group"] == s["group"] and num(d["rva"]) == num(s["callee"]) and d.get("pattern"):
+            at = locate_dep(img, d, deps)[1]
+            if at is not None:
+                return at
+    hits = scan(img, s["callee_pattern"]) if s.get("callee_pattern") else []
+    return hits[0] if len(hits) == 1 else None
+
+
+def known_stamp():
+    """the game version patches.json was written for (mod/shared/known_build.h)"""
+    return num(re.search(r"#define N3KB_STAMP (0x[0-9A-Fa-f]+)", (ROOT / "mod" / "shared" / "known_build.h").read_text()).group(1))
+
+
 def check_patches(img):
     doc = json.loads((ROOT / "mod" / "Nioh3EngineFix" / "patches.json").read_text())
+    deps, known = doc.get("deps", []), img.stamp == known_stamp()
     out = []
     for s in doc["sites"]:
         rva = num(s["rva"])
         r = {"mod": "EF", "table": "patches.json", "id": s["id"], "kind": s["kind"], "rva": rva, "used_in": s["group"]}
-        if s["kind"] == "vptr":  # aligned .rdata pointer = image base + vtarget, the only one
-            want = struct.pack("<Q", img.base + num(s["vtarget"]))
-            pos, found = 0, []
-            while True:
-                pos = img.b.find(want, pos)
-                if pos < 0:
-                    break
-                if pos % 8 == 0:
-                    found.append(pos)
-                pos += 1
-            st, hit = classify(found, rva)
+        off = s.get("offset", 0)
+        if s["kind"] == "vptr":  # the only aligned pointer to the function, which is found by its pattern
+            st, fn = classify(scan(img, s["pattern"]), num(s["vtarget"]) - off)
+            hit = None
+            if fn is not None:
+                want = struct.pack("<Q", img.base + fn + off)
+                pos, found = 0, []
+                while True:
+                    pos = img.b.find(want, pos)
+                    if pos < 0:
+                        break
+                    if pos % 8 == 0:
+                        found.append(pos)
+                    pos += 1
+                st, hit = classify(found, rva)
             r["state"], r["new"] = st, hit
             out.append(r)
             continue
-        off = s.get("offset", 0)
         st, hit = classify(scan(img, s["pattern"]), rva - off)
         new = hit + off if hit is not None else None
-        if new is not None and "orig" in s:
-            orig = bytes(int(x, 16) for x in s["orig"].split())
-            if img.b[new:new + len(orig)] != orig:
-                st = "BYTES"
+        if new is not None and "orig" in s:  # the pattern's wildcards inside the site are distances: checked by `callee` below
+            wild = [t.startswith("?") for t in s["pattern"].split()]
+            for k, x in enumerate(hexbytes(s["orig"])):
+                if img.b[new + k] != x and not (off + k < len(wild) and wild[off + k]):
+                    st = "BYTES"
         if new is not None and s.get("callee") and st in ("FOUND", "MOVED"):
             at = new + s.get("call_at", 0)
-            if img.b[at] == 0xE8 and at + 5 + struct.unpack_from("<i", img.b, at + 1)[0] != num(s["callee"]) and st == "FOUND":
-                st = "MOVED"  # call still there, callee moved
+            if img.b[at] in (0xE8, 0xE9):
+                goes = at + 5 + struct.unpack_from("<i", img.b, at + 1)[0]
+                if goes != num(s["callee"]):
+                    want = expected_callee(img, s, deps)
+                    st = "MOVED" if goes == want else "BYTES"
+                    if st == "BYTES":
+                        r["used_in"] += " (goes to %X, expected %s)" % (goes, "not found" if want is None else "%X" % want)
         r["state"], r["new"] = st, new
         out.append(r)
-    for i, d in enumerate(doc.get("deps", [])):  # original code a cave reproduces: fixed rva, exact bytes or FNV-1a
-        a = num(d["rva"])
-        r = {"mod": "EF", "table": "patches.json deps", "id": "dep%d:%s" % (i, d["group"]), "kind": "dep", "rva": a,
+    for i, d in enumerate(deps):  # original code a cave reproduces
+        r = {"mod": "EF", "table": "patches.json deps", "id": "dep%d:%s" % (i, d["group"]), "kind": "dep", "rva": num(d["rva"]),
              "used_in": d["group"]}
-        if "bytes" in d:
-            want = d["bytes"]
-            here = bytes(int(x, 16) for x in want.split()) == img.b[a:a + len(want.split())]
-            st, hit = ("FOUND", a) if here else ("BYTES", None)  # dllmain DepsOk reads only the v2.02 place: never followed
-            if not here:
-                elsewhere = scan(img, want)
-                r["used_in"] += " (deps read at the v2.02 RVA only; %s)" % (
-                    "found once at %X" % elsewhere[0] if len(elsewhere) == 1 else "%d matches elsewhere" % len(elsewhere))
-        else:
-            h = 0x811C9DC5
-            for x in img.b[a:a + int(d["len"])]:
-                h = ((h ^ x) * 0x01000193) & 0xFFFFFFFF
-            st, hit = ("FOUND", a) if h == num(d["fnv1a"]) else ("BYTES", None)
+        st, hit = locate_dep(img, d, deps)
+        # as DepsOk: the exact code on the known build; on another one the pattern decides, it leaves only distances open
+        if hit is not None and (known or not d.get("pattern")) and not dep_ok(img, d, hit):
+            st = "BYTES"
         r["state"], r["new"] = st, hit
         out.append(r)
     return out
@@ -421,6 +477,7 @@ def main():
         b = bytearray(dump_b)
         b[cut:hi] = bytes([0xCC]) * 16 + bytes(b[cut:hi - 16])
         img = Image(bytes(b))
+        img.stamp = 0  # not the known build any more
         print("SIMULATED PATCH: 16 bytes inserted at .text+0x1C70140 (RVA %X)" % cut)
     print("dump %s: sha %s stamp %08X SizeOfImage %X (v2.02 = 6AA7C106/52FB000)" % (
         a.dump, hashlib.sha256(dump_b).hexdigest()[:8], img.stamp, img.size))

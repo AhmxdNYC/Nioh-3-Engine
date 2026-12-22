@@ -1,6 +1,6 @@
 name: mod-downloads-badge
 # Publishes shields.io endpoint JSONs on the 'badges' branch: real mod downloads
-# (installer + full/combined zips), player reports solved, crashes solved.
+# (installer + full/combined/linux zips), player reports solved, crashes solved.
 # Test/junk reports (crash-test label, 'test'/'ignore' titles, not_planned) are excluded.
 on:
   schedule:
@@ -26,7 +26,7 @@ jobs:
         run: |
           gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --paginate \
             --jq '.[].assets[] | "\(.name)\t\(.download_count)"' > assets.tsv
-          total=$(grep -E $'^(Nioh3-Setup(-Linux)?\.(exe|pyz)|Nioh3-.*-(combined|full-install)\.zip|Nioh3(BossRematch|EngineFix)-[0-9.]+(-beta)?\.zip)\t' assets.tsv \
+          total=$(grep -E $'^(Nioh3-Setup(-Linux)?\.(exe|pyz)|Nioh3-.*-(combined|full-install|linux)\.zip|Nioh3(BossRematch|EngineFix)-[0-9.]+(-beta)?\.zip)\t' assets.tsv \
             | awk -F'\t' '{s+=$2} END{print s+0}')
           echo "mod downloads: $total"
           mkdir out

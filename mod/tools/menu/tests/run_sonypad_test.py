@@ -7,6 +7,9 @@ r"""run_sonypad_test.py - SonyPad offline tests (the menu's sonypad.cpp, GitHub 
    layout sonypad_core.h uses (buttons at +0, sticks and triggers at +4..+9).
 2. Builds tests/sonypad_test.cpp (MSVC, asserts on) and runs it: sonypad_core::Filter blank / latch / pass cases.
 3. sonypad.cpp compiles on its own with /W4 and no warnings.
+4. tests/sonypad_install_test.cpp on each dump, every address by pattern: Start() changes the four bytes of that call's target and nothing
+   else, puts the page's protection back, writes nothing over changed code, and leaves 2.02 alone. (Engine Fix's install goldens held this
+   write while the menu was part of it.)
 Must end ALL PASSED.
 """
 import os
@@ -46,7 +49,9 @@ OLD_BEFORE, OLD_AFTER = bytes.fromhex("8B 4F E0 49 8D 57 08"), bytes.fromhex("85
 # the pad reader's copy into ScePadData: mov [rdi],eax (buttons), then source byte +18h.. -> mov [rdi+4..9],cl
 WRITER = "89 07 4C 8B 44 24 50" + "".join(" 49 8B 80 ?? ?? 00 00 0F B6 48 %02X 88 4F %02X" % p
                                          for p in ((0x18, 4), (0x19, 5), (0x1A, 6), (0x1B, 7), (0x1D, 9), (0x1C, 8)))
-for d in dumps(sys.argv[1:]):
+images = list(dumps(sys.argv[1:]))
+want = []
+for d in images:
     v, site, callee = d.version, d.grva(SITE), d.grva(CALLEE)
     check(d.site("SNY1") == site, "%s: SNY1's pattern gives %X, sonypad.cpp patches %X" % (v, d.site("SNY1"), site))
     if v == "3.00.02":  # patches.json rva / orig / callee are this version's
@@ -61,6 +66,7 @@ for d in dumps(sys.argv[1:]):
     check(d[site - len(before):site] == before, v + ": kBefore differs from the dump")
     check(d[site + 5:site + 5 + len(after)] == after, v + ": kAfter differs from the dump")
     check(d[callee:callee + len(arr("kCalleeHead"))] == arr("kCalleeHead"), v + ": kCalleeHead differs from the dump")
+    want.append((d, "none" if v == "2.02" else "%X" % site))
     writers = d.find(WRITER)
     check(len(writers) == 1, "%s: the game code that fills ScePadData (buttons +0, bytes +4..+9): %s, want one place" % (v, [hex(w) for w in writers]))
     print("%s: pad read call %X -> ScePadReadState %X, its only caller; ScePadData filled at %s" % (v, site, callee, " ".join("%X" % w for w in writers)))
@@ -69,11 +75,13 @@ for d in dumps(sys.argv[1:]):
 setup = next((p for p in (pathlib.Path(os.environ["N3_MSVC_SETUP"]) if os.environ.get("N3_MSVC_SETUP") else None, REPO / "tools/msvc/setup_x64.bat")
               if p and p.exists()), None)
 batch = OUT / "build.cmd"
-batch.write_text("@echo off\n" + (f'call "{setup}" >nul\nif errorlevel 1 exit /b 1\n' if setup else "") +
+batch.write_text("@echo off\n" + (f'call "{setup}" >nul || exit /b 1\n' if setup else "") +
                  f'cl /nologo /Od /MT /EHsc /std:c++17 /W4 /WX /permissive- /UNDEBUG "{ROOT / "tests" / "sonypad_test.cpp"}" '
                  f'/Fo"{OUT}\\\\" /Fe"{OUT / "sonypad_test.exe"}" || exit /b 1\n'
                  f'cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /WX /permissive- /DNDEBUG /DUNICODE /D_UNICODE '
-                 f'"{ROOT / "sonypad.cpp"}" /Fo"{OUT / "sonypad.obj"}" || exit /b 1\n')
+                 f'"{ROOT / "sonypad.cpp"}" /Fo"{OUT / "sonypad.obj"}" || exit /b 1\n'
+                 f'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /WX /permissive- /DUNICODE /D_UNICODE "{ROOT / "tests" / "sonypad_install_test.cpp"}" '
+                 f'"{ROOT / "menu_gamerva.cpp"}" "{OUT / "sonypad.obj"}" /Fo"{OUT}\\\\" /Fe"{OUT / "sonypad_install_test.exe"}" || exit /b 1\n')
 r = subprocess.run(["cmd.exe", "/d", "/c", str(batch)], capture_output=True, text=True)
 if not check(r.returncode == 0, "build failed"):
     print(r.stdout[-4000:], r.stderr[-2000:])
@@ -81,6 +89,10 @@ else:
     r = subprocess.run([str(OUT / "sonypad_test.exe")], capture_output=True, text=True, timeout=30)
     print(r.stdout.strip())
     check(r.returncode == 0 and "ALL OK" in r.stdout, "sonypad_test failed")
+    for d, site in want:
+        r = subprocess.run([str(OUT / "sonypad_install_test.exe"), str(d.path), site], capture_output=True, text=True, timeout=120)
+        print(d.version + " install: " + r.stdout.strip())
+        check(r.returncode == 0, d.version + ": sonypad_install_test failed")
 
 if fails:
     print("FAILED:")

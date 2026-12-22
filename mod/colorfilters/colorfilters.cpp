@@ -11,6 +11,7 @@
 #include <cstring>
 #include "../n3engine/src/core_api.h"
 #include "../shared/start_line.h"
+#include "../shared/loader_ctx.h"
 #include "../shared/abi/colorfilters_abi.h"
 #include "../shared/abi/pso_abi.h"
 #include "../shared/page_kit.h"
@@ -212,6 +213,7 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     }
     if (HANDLE h = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(h);
     cflook::Start(api, &SvcCurrent, &Log);  // the drawer: arms on the Pso tool when [Look] Live = 1 or the look is on
+    if (NIOH3_CORE_HAS_V4(api) && api->ctx_set) api->ctx_set(N3CTX_LOADER_READY "ColorFilters", 1);  // it sees every pipeline from the first on
     return 7;
 }
 

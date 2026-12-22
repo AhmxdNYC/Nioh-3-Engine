@@ -8,7 +8,7 @@ namespace Shrine {
     static partial class Verify {
         static void PackTests(string temp) {
             string top = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(FindRepoFile("launcher/forge-core/default_packs.ini"))));
-            var manifests = Directory.GetDirectories(Path.Combine(top, "mod")).Select(d => Path.Combine(d, "manifest.ini")).Where(File.Exists)
+            var manifests = Directory.GetDirectories(Path.Combine(top, "mod")).Concat(Directory.GetDirectories(Path.Combine(top, "mod", "tools"))).Select(d => Path.Combine(d, "manifest.ini")).Where(File.Exists)
                 .Select(File.ReadAllText).ToList();
             var real = new FakeGame(temp, "packs-real");
             var bare = new FakeGame(temp, "packs-bare");  // no manifests: an install that lost them

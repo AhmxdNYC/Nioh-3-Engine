@@ -203,16 +203,6 @@ def dir_of_stem(stem: str) -> Optional[str]:
     return next((m.dir for m in SHIPPED if m.stem == (stem or "").lower()), None)
 
 
-# The menu's settings have their own file whichever DLL runs the menu: the same place as in mod/shared/menu_ini.h, also where no
-# Menu module is known.
-MENU_STEM, MENU_DIR = "nioh3menu", "Mods/Tools/Menu"
-
-
-def ini_dir_of_stem(stem: str) -> Optional[str]:
-    """The folder a module's ini is in, or None."""
-    return dir_of_stem(stem) or (MENU_DIR if (stem or "").lower() == MENU_STEM else None)
-
-
 def area_of(mod: str) -> Optional[str]:
     """Report area of a module by its name or file name (areas()), or None."""
     return _areas.get((mod or "").lower())

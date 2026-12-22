@@ -22,6 +22,7 @@ cl %CF% /LD /DNEEDS /Fe"%OUT%\needs_missing.dll" /Fo"%OUT%\obj\n.obj" refuse.cpp
 copy /y ..\..\bin\Nioh3Engine.asi "%OUT%\" >nul || exit /b 1
 copy /y ..\..\bin\Common\Core.dll "%OUT%\" >nul || exit /b 1
 copy /y ..\..\build\stub_mod.dll "%OUT%\" >nul || exit /b 1
+copy /y ..\..\build\stub_gate.dll "%OUT%\" >nul || exit /b 1
 copy /y "%~1" "%OUT%\ual10.dll" >nul || exit /b 1
 del /q "%OUT%\*.lib" "%OUT%\*.exp" 2>nul
 exit /b 0

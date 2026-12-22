@@ -351,14 +351,10 @@ namespace Shrine {
             DeleteProfile(root, profile);
         }
 
-        public static ProfileApplyResult Apply(ModProfile profile, Library library, SettingsStore settings) {
-            if (profile == null) throw new IOException("Choose a profile.");
-            if (library == null || settings == null) throw new IOException("Choose the game folder first.");
-
-            int modsChanged = 0, settingsWritten = 0, skipped = 0;
-            var currentMods = library.Read();
+        // The mods by the names a profile has for them.
+        static Dictionary<string, Mod> ByKey(IEnumerable<Mod> mods) {
             var byKey = new Dictionary<string, Mod>(StringComparer.OrdinalIgnoreCase);
-            foreach (var m in currentMods) {
+            foreach (var m in mods) {
                 if (m.IsModule && !byKey.ContainsKey(m.ModuleKey)) byKey[m.ModuleKey] = m;
                 else {
                     string legacyKey = LegacyAsiToModuleKey(m.Name);
@@ -366,20 +362,65 @@ namespace Shrine {
                     if (!byKey.ContainsKey(m.Name)) byKey[m.Name] = m;
                 }
             }
-
-            foreach (var m in currentMods.Where(m => m.IsFeature)) {
+            foreach (var m in mods.Where(m => m.IsFeature)) {
                 string old = Library.BeforeMove(m.Name);  // a profile from before it had a module of its own
                 if (old != null && !byKey.ContainsKey(old)) byKey[old] = m;
             }
+            return byKey;
+        }
+
+        static List<SettingItem> RowsOf(SettingsStore settings) {
+            return settings.Categories.SelectMany(c => c.Items).Where(i => i.Kind != SettingKind.Manual && !string.IsNullOrEmpty(i.IniPath)).ToList();
+        }
+
+        static bool SameValue(string a, string b) { return SameName((a ?? "").Trim(), (b ?? "").Trim()); }
+
+        // Would this profile change a switch or a setting that is not at its default, and that no profile has as it is now?
+        public static bool Overwrites(ModProfile profile, Library library, SettingsStore settings) {
+            if (profile == null || library == null || settings == null) return false;
+            var byKey = ByKey(library.Read());
+            var rows = RowsOf(settings);
+            Func<ModProfile, Dictionary<Mod, bool>> switches = delegate(ModProfile p) {
+                var found = new Dictionary<Mod, bool>();
+                foreach (var kv in p.Modules) { Mod m; if (byKey.TryGetValue(kv.Key, out m)) found[m] = kv.Value; }
+                return found;
+            };
+            Func<ModProfile, Dictionary<SettingItem, string>> values = delegate(ModProfile p) {
+                var found = new Dictionary<SettingItem, string>();
+                foreach (var s in p.Settings) {
+                    if (string.IsNullOrWhiteSpace(s.ModBase) || string.IsNullOrWhiteSpace(s.Section) || string.IsNullOrWhiteSpace(s.Key)) continue;
+                    var row = RowOf(s, settings.IniOf(s.ModBase, s.Section, s.Key), rows);
+                    if (row != null) found[row] = s.Value;
+                }
+                return found;
+            };
+            var mods = switches(profile).Where(kv => !kv.Key.Conflict && kv.Key.Enabled != kv.Value && kv.Key.Enabled != OnByDefault(kv.Key)).Select(kv => kv.Key).ToList();
+            var items = values(profile).Where(kv => kv.Key.IsModified && !SameValue(kv.Key.Value, kv.Value)).Select(kv => kv.Key).ToList();
+            if (mods.Count == 0 && items.Count == 0) return false;
+            return !ListAll(library.Root).Any(delegate(ModProfile p) {
+                var on = switches(p);
+                var has = values(p);
+                return mods.All(m => on.ContainsKey(m) && on[m] == m.Enabled) && items.All(i => has.ContainsKey(i) && SameValue(has[i], i.Value));
+            });
+        }
+        static bool OnByDefault(Mod m) { return m.IsFeature ? m.FeatureDefault : m.IsModule && !m.OptIn; }
+
+        public static ProfileApplyResult Apply(ModProfile profile, Library library, SettingsStore settings) {
+            if (profile == null) throw new IOException("Choose a profile.");
+            if (library == null || settings == null) throw new IOException("Choose the game folder first.");
+
+            int modsChanged = 0, settingsWritten = 0, skipped = 0;
+            var currentMods = library.Read();
+            var byKey = ByKey(currentMods);
 
             // First where everything goes, and whether it can be written. Nothing is changed yet.
-            var rows = settings.Categories.SelectMany(c => c.Items).Where(i => i.Kind != SettingKind.Manual && !string.IsNullOrEmpty(i.IniPath)).ToList();
+            var rows = RowsOf(settings);
             var byFile = new Dictionary<string, List<KeyValuePair<ProfileIniSetting, SettingItem>>>(StringComparer.OrdinalIgnoreCase);
             foreach (var s in profile.Settings) {
                 if (string.IsNullOrWhiteSpace(s.ModBase) || string.IsNullOrWhiteSpace(s.Section) || string.IsNullOrWhiteSpace(s.Key)) continue;
                 string own = settings.IniOf(s.ModBase, s.Section, s.Key);
                 var row = RowOf(s, own, rows);
-                if (row == null && (!string.IsNullOrEmpty(s.Id) || ModCatalog.IniDirOfStem(s.ModBase) == null && !File.Exists(own))) { skipped++; continue; }  // that mod is not installed
+                if (row == null && (!string.IsNullOrEmpty(s.Id) || ModCatalog.DirOfStem(s.ModBase) == null && !File.Exists(own))) { skipped++; continue; }  // that mod is not installed
                 string file = row != null ? row.IniPath : own;
                 if (!byFile.ContainsKey(file)) byFile[file] = new List<KeyValuePair<ProfileIniSetting, SettingItem>>();
                 byFile[file].Add(new KeyValuePair<ProfileIniSetting, SettingItem>(s, row));
@@ -439,12 +480,12 @@ namespace Shrine {
             }
             var fit = rows.Where(r => SameName(r.Section, s.Section) && SameName(r.Key, s.Key) && SameName(Path.GetFileNameWithoutExtension(r.IniPath), s.ModBase)).ToList();
             var here = fit.FirstOrDefault(r => ForgePath.Same(r.IniPath, own));
-            if (here != null || ModCatalog.IniDirOfStem(s.ModBase) != null) return here;
+            if (here != null || ModCatalog.DirOfStem(s.ModBase) != null) return here;
             return fit.Count == 1 ? fit[0] : null;
         }
 
         static void WriteFile(string root, string file, List<KeyValuePair<ProfileIniSetting, SettingItem>> settings) {
-            foreach (var kv in settings) if (kv.Value != null) SettingsStore.RememberDefault(root, kv.Value);
+            foreach (var kv in settings) if (kv.Value != null) SettingsStore.RememberDefault(root, kv.Value, kv.Key.Value);
             var yaml = settings.Where(kv => kv.Value != null && kv.Value.IsSkillModYaml).ToList();
             if (yaml.Count > 0) SkillModYaml.WriteAtomic(root, file, yaml[0].Value.YamlFallbackPath, yaml.Select(kv => Tuple.Create(kv.Value.YamlPathKey, kv.Key.Value ?? "")).ToList());
             else IniFile.WriteAtomic(root, file, settings.Select(kv => new IniEdit { Section = kv.Key.Section, Key = kv.Key.Key, Value = kv.Key.Value ?? "" }).ToList());

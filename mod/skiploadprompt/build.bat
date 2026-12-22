@@ -4,11 +4,10 @@ setlocal
 cd /d "%~dp0"
 set QG_BUILD_NOWAIT=1
 if exist "%~dp0..\..\tools\msvc\setup_x64.bat" (
-    call "%~dp0..\..\tools\msvc\setup_x64.bat"
+    call "%~dp0..\..\tools\msvc\setup_x64.bat" || exit /b 1
 ) else (
-    call "tools\msvc\setup_x64.bat"
+    call "tools\msvc\setup_x64.bat" || exit /b 1
 )
-if errorlevel 1 exit /b 1
 if not exist build mkdir build
 rem its ini, its row in every state, and the whole mod with a stand-in Trips tool: present, older, missing, late
 cl /nologo /EHsc /std:c++17 /W4 /WX /DUNICODE /D_UNICODE /Fobuild\slp_test.obj /Febuild\slp_test.exe tests\slp_test.cpp || exit /b 1

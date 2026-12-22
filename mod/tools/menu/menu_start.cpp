@@ -7,6 +7,7 @@
 #include "sonypad.h"
 #include "../../shared/ef_ctx_keys.h"
 #include "controller_features_ini.h"
+#include "inputlog.h"
 #include "menu.h"
 #include "menu/game_note.h"
 #include "menu_overlay.h"
@@ -24,7 +25,7 @@ const char* g_version;
 // For the Reports tool: the input ring, and whether the menu is open (its freeze lines ask for that; no key = nobody can say).
 void TellReports() {
     static int last = -1;
-    reports::RegisterInput();
+    reports::RegisterInput(inputlog::kReader.writeTail);
     const int open = menu::IsOpen() ? 1 : 0;
     if (open == last || !NIOH3_CORE_HAS_V4(g_core) || !g_core->ctx_set) return;
     g_core->ctx_set(N3CTX_EF_MENU_OPEN, last = open);

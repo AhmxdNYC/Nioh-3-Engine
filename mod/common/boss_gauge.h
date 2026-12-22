@@ -4,7 +4,7 @@
 // boss_gauge_calc.h. RE notes: training_spawn.h comments (bridge 4768 / 4801 / 4942 / 5437 / 5479 / 12666, GitHub #23 / #94).
 // Needs B, Grva / GrFn / GrRd64 / Rd64 (common/gamerva.h, common/mod_base.h), Actors (common/game_readers.h).
 // Every address goes through Grva (any build): 45C84A8 HUD root, 4745348 actor manager, 300F44 element lookup, 5D1D8C element show,
-// 1CEC2E0 HUD show, 1CEE8C8 row clear (no unique pattern: skipped where it is not found), 1D115D4 ShowBossGauge, 1C208BC HideBossGauge.
+// 1CEC2E0 HUD show, 1CEE8C8 row clear (skipped where it is not found), 1D115D4 ShowBossGauge, 1C208BC HideBossGauge.
 #pragma once
 #include <stdint.h>
 #include <string.h>

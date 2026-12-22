@@ -16,22 +16,19 @@ if not exist build\libdeflate mkdir build\libdeflate
 where py >nul 2>nul && py -I tools\gen_rvas.py --check || exit /b 1
 set "CF=/nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE"
 cl %CF% /Fobuild\ streaming.cpp st_gamerva.cpp bootio.cpp loadmem.cpp loadstats.cpp zinflate.cpp ^
-    readhook.cpp readprobe.cpp readfix.cpp prefetch.cpp
-if errorlevel 1 exit /b 1
+    readhook.cpp readprobe.cpp readfix.cpp prefetch.cpp || exit /b 1
 cl /nologo /c /O2 /MT /GS /Gy /Gw /std:c11 /W3 /DNDEBUG /Fobuild\libdeflate\ ^
     ..\common\third_party\libdeflate\lib\deflate_decompress.c ^
     ..\common\third_party\libdeflate\lib\zlib_decompress.c ^
     ..\common\third_party\libdeflate\lib\adler32.c ^
     ..\common\third_party\libdeflate\lib\utils.c ^
-    ..\common\third_party\libdeflate\lib\x86\cpu_features.c
-if errorlevel 1 exit /b 1
+    ..\common\third_party\libdeflate\lib\x86\cpu_features.c || exit /b 1
 link /nologo /DLL /OUT:build\Nioh3Streaming.dll /PDB:build\Nioh3Streaming.pdb /DEBUG:FULL /OPT:REF /OPT:ICF ^
     build\streaming.obj build\st_gamerva.obj build\bootio.obj build\loadmem.obj build\loadstats.obj build\zinflate.obj ^
     build\readhook.obj build\readprobe.obj build\readfix.obj build\prefetch.obj ^
     build\libdeflate\deflate_decompress.obj build\libdeflate\zlib_decompress.obj build\libdeflate\adler32.obj ^
     build\libdeflate\utils.obj build\libdeflate\cpu_features.obj ^
-    kernel32.lib user32.lib advapi32.lib psapi.lib version.lib
-if errorlevel 1 exit /b 1
+    kernel32.lib user32.lib advapi32.lib psapi.lib version.lib || exit /b 1
 echo built %~dp0build\Nioh3Streaming.dll
 
 rem ---- offline tests (no game) ----

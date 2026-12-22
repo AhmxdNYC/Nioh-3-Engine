@@ -117,7 +117,11 @@ class Image:
         return self._found["imports"]
 
 
-RVAS = {int(e["rva"], 16): e for e in json.loads((EF / "rvas.json").read_text(encoding="utf-8"))["rvas"]}
+# every mod's table, Engine Fix's own rows first: code that moved to another mod took its rows along
+RVAS = {}
+for _t in [EF / "rvas.json", *sorted((REPO / "mod").glob("*/rvas.json")), *sorted((REPO / "mod" / "tools").glob("*/rvas.json"))]:
+    for _e in json.loads(_t.read_text(encoding="utf-8"))["rvas"]:
+        RVAS.setdefault(int(_e["rva"], 16), _e)
 SITES = {s["id"]: s for s in json.loads((EF / "patches.json").read_text(encoding="utf-8"))["sites"]}
 
 

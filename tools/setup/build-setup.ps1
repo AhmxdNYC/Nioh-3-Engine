@@ -9,6 +9,7 @@ Set-Location $PSScriptRoot
 $repo = (Resolve-Path ..\..).Path
 & py -3 -I "$repo/release/full_install_zip.py" check $Zip
 if ($LASTEXITCODE -ne 0) { throw 'Payload is not a complete full-install zip' }
+if ($Zip -like '*-linux.zip') { throw 'REFUSED: this zip is for Linux; the Setup for Windows needs the full-install zip' }
 if (!$Python) {
     $Python = Join-Path $PSScriptRoot '.venv-build/Scripts/python.exe'
     if (!(Test-Path -LiteralPath $Python)) {

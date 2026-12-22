@@ -54,6 +54,7 @@ class LaunchConfig:
     method: str = "steam"
     argv: List[str] = field(default_factory=list)
     cwd: str = ""
+    args: List[str] = field(default_factory=list)  # arguments without a program: the first of argv is always the program
 
 
 def _is_path(prog: str) -> bool:
@@ -81,6 +82,9 @@ def parse(data) -> LaunchConfig:
     argv = data.get("argv")
     if isinstance(argv, list) and all(isinstance(a, str) for a in argv):
         cfg.argv = [_clip(a) for a in argv[:MAX_ARGS]]
+    args = data.get("args")
+    if not cfg.argv and isinstance(args, list) and all(isinstance(a, str) for a in args):
+        cfg.args = [_clip(a) for a in args[:MAX_ARGS]]
     cfg.cwd = _clip(data.get("cwd"))
     return cfg
 
@@ -101,7 +105,10 @@ def save(settings_file: str, cfg: LaunchConfig) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"method": cfg.method, "argv": list(cfg.argv), "cwd": cfg.cwd}, f)
+        data = {"method": cfg.method, "argv": list(cfg.argv), "cwd": cfg.cwd}
+        if cfg.args and not cfg.argv:
+            data["args"] = list(cfg.args)
+        json.dump(data, f)
     os.replace(tmp, path)
 
 
@@ -302,7 +309,11 @@ def from_fields(method: str, program: str, args: str, cwd: str) -> LaunchConfig:
     """Build a config from the UI fields (program box + arguments line + working folder)."""
     m = (method or "").strip().lower()
     cfg = LaunchConfig(method=m if m in METHODS else "steam")
-    cfg.argv = [_clip(a) for a in split_command(_clip(program), _clip(args))][:MAX_ARGS + 1]
+    words = [_clip(a) for a in split_command(_clip(program), _clip(args))][:MAX_ARGS + 1]
+    if split_command(_clip(program), ""):
+        cfg.argv = words
+    else:
+        cfg.args = words
     cfg.cwd = _clip((cwd or "").strip())
     return cfg
 
@@ -312,7 +323,7 @@ def to_fields(cfg: LaunchConfig) -> dict:
     return {
         "method": cfg.method,
         "program": cfg.argv[0] if cfg.argv else "",
-        "args": " ".join(shlex.quote(a) for a in cfg.argv[1:]),
+        "args": " ".join(shlex.quote(a) for a in (cfg.argv[1:] or cfg.args)),
         "cwd": cfg.cwd,
         "ok": validate(cfg) is None,
         "status": describe(cfg),

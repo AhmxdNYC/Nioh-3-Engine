@@ -315,7 +315,8 @@ def build_jobs(mods, affected, suites, changed, full, launcher) -> list:
         owner = s.get("module")
         watch = s.get("watch", [])
         always = s.get("always", False)
-        on = full or always or (owner in affected) or any(f.startswith(tuple(watch)) for f in changed) or (s.get("menu") and menu_changed)
+        also = [a for a in s.get("also", []) if a in affected]  # its own files are in another module's folder, or it reads that one's sources
+        on = full or always or (owner in affected) or also or any(f.startswith(tuple(watch)) for f in changed) or (s.get("menu") and menu_changed)
         if s.get("when") == "launcher" and not launcher:
             on = False
         if not on:
@@ -330,6 +331,7 @@ def build_jobs(mods, affected, suites, changed, full, launcher) -> list:
             continue
         cmd = [PY if c == "{py}" else c for c in s["cmd"]]
         after = [f"build:{owner}"] if owner in affected and s.get("after_build", True) else []
+        after += [f"build:{a}" for a in also]
         after += [f"build:{a}" for a in (sorted(mods) if s.get("all_built") else s.get("after_builds", [])) if a in built]
         jobs.append(Job(s["id"], cmd, ROOT / s.get("cwd", "."), after=after, est=est.get(s["id"], s.get("est", 30)),
                         timeout=s.get("timeout", 1800), skipcheck=s.get("pattern", False), shell=s.get("shell", False)))

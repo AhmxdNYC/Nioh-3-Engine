@@ -162,9 +162,18 @@ bool SetPlace(int id, const char* raw) {
 }
 char g_configReply[256] = "";
 int g_configReplyRow = -1;
+const char* g_configRefused = nullptr;  // the key of the last refused change (AnswerRefused in remote.h)
 void LogItem(int id);
-void ApplyConfigValue(int index) {
-    if (index < 0 || index >= kConfigN) return;
+bool ApplyMenuLive(const char* key, const char* label, const std::string& v);  // below
+bool RefuseConfig(const setting_ui::Def& d, const std::string& v) {
+    snprintf(g_configReply, sizeof(g_configReply), "The menu cannot change %s while the game runs.", d.key);
+    g_configRefused = d.key;
+    MLOG("[%s] %s = %s refused: no live setting has that name", d.section, d.key, v.c_str());
+    return false;
+}
+// false = nothing here takes this setting: nothing was changed, the log and g_configReply say so.
+bool ApplyConfigValue(int index) {
+    if (index < 0 || index >= kConfigN) return false;
     const auto& d = kConfigSettings[index];
     const auto& v = g_configValues.values[(size_t)index].text;
     g_configReplyRow = index;
@@ -175,69 +184,84 @@ void ApplyConfigValue(int index) {
         else if (!strcmp(d.key, "StartupPopup")) o.popup = atoi(v.c_str());
         else if (!strcmp(d.key, "StartupPopupSeconds")) o.popupSeconds = (float)atof(v.c_str());
         else if (!strcmp(d.key, "StartupPopupDelay")) o.popupDelay = (float)atof(v.c_str());
+        else return RefuseConfig(d, v);
         snprintf(g_configReply, sizeof(g_configReply), "Overlay value applies now; save to keep it.");
-    } else if (d.apply == setting_ui::Apply::MenuLive) {
-        if (!strcmp(d.key, "ButtonStyle")) {
-            g_btnStyleIni = pad_family::ParseStyle(v.c_str());  // UO #10: Auto or an override
-            RefreshButtonStyle();
-            snprintf(g_configReply, sizeof(g_configReply), "Button style applies now. Save to keep it.");
-        } else if (!strcmp(d.key, "ControllerDisplay")) {
-            padviz::g_on = atoi(v.c_str()) ? 1 : 0;
-            snprintf(g_configReply, sizeof(g_configReply), padviz::g_on ? "Controller display on (top-left). Save to keep it." : "Controller display off. Save to keep it.");
-        } else if (!strcmp(d.key, "ControllerDisplaySize")) {
-            padviz::g_size100 = std::clamp((int)std::lround(atof(v.c_str()) * 100.0), 50, 400);
-            snprintf(g_configReply, sizeof(g_configReply), "Controller display size applies now. Save to keep it.");
-        } else if (!strcmp(d.key, "ControllerDisplayX") || !strcmp(d.key, "ControllerDisplayY")) {
-            const int pv = std::clamp((int)std::lround(atof(v.c_str())), -100, 100);
-            (d.key[17] == 'X' ? padviz::g_posX : padviz::g_posY) = pv;
-            snprintf(g_configReply, sizeof(g_configReply), "Controller display position applies now. Save to keep it.");
-        } else if (!strcmp(d.key, "ControllerDisplayPressColor")) {
-            padviz::g_pressRGB = padviz::PressColor(v.c_str());
-            snprintf(g_configReply, sizeof(g_configReply), "Pressed-button colour applies now. Save to keep it.");
-        } else if (!strcmp(d.key, "InputDisplay")) {
-            inputhist::g_on = atoi(v.c_str()) ? 1 : 0;
-            snprintf(g_configReply, sizeof(g_configReply), inputhist::g_on ? "Input display on. Save to keep it." : "Input display off. Save to keep it.");
-        } else if (!strcmp(d.key, "InputDisplaySide")) {
-            inputhist::g_side = _stricmp(v.c_str(), "Right") == 0 ? 1 : 0;
-            snprintf(g_configReply, sizeof(g_configReply), "Input display side applies now. Save to keep it.");
-        } else if (!strcmp(d.key, "InputDisplayRows")) {
-            inputhist::g_rows = std::clamp((int)std::lround(atof(v.c_str())), inputhist::kMinRows, inputhist::kMaxRows);
-            snprintf(g_configReply, sizeof(g_configReply), "Input display rows apply now. Save to keep it.");
-        } else if (!strcmp(d.key, "PadDebug")) {  // #97559 catalog row for the #97485 debug lines
-            paddebug::g_store.blocked.store(0u, std::memory_order_relaxed);  // no stale reason from before the toggle
-            paddebug::g_on = atoi(v.c_str()) ? 1 : 0;
-            snprintf(g_configReply, sizeof(g_configReply), paddebug::g_on ? "Pad debug on (Input display page). Save to keep it." : "Pad debug off. Save to keep it.");
-        } else if (!strcmp(d.key, "HideGameHud")) {
-            hudhide::g_want = atoi(v.c_str()) ? 1 : 0;
-            snprintf(g_configReply, sizeof(g_configReply), hudhide::g_bad ? "Hide game HUD is not available on this game version." : hudhide::g_want ? "Game HUD hidden. Save to keep it." : "Game HUD shown. Save to keep it.");
-        } else if (hudhide::ElemIndex(d.key) >= 0) {  // #44877
-            const int on = atoi(v.c_str()) ? 1 : 0;
-            hudhide::g_elemOn[hudhide::ElemIndex(d.key)] = on;
-            snprintf(g_configReply, sizeof(g_configReply), (hudhide::g_idsBad || !hudhide::ElementAvailable(hudhide::ElemIndex(d.key))) ? "Per-element HUD hide is not available on this game version." : on ? "%s hidden. Save to keep it." : "%s shown. Save to keep it.", d.label + (strncmp(d.label, "Hide ", 5) ? 0 : 5));
-        } else if (!strcmp(d.key, "GameMenuRepeat")) {  // #137071
-            g_cfg.gmRepeat = atoi(v.c_str()) ? 1 : 0;
-            snprintf(g_configReply, sizeof(g_configReply), g_cfg.gmRepeat ? "Held buttons repeat in game menus now. Save to keep it." : "Game menu hold-repeat off. Save to keep it.");
-        } else if (!strcmp(d.key, "HideOverlaysInGameMenus")) {  // human #156704
-            g_cfg.ovMenuHide = atoi(v.c_str()) ? 1 : 0;
-            snprintf(g_configReply, sizeof(g_configReply), g_cfg.ovMenuHide ? "Mod overlays hide while a game menu is open. Save to keep it." : "Mod overlays stay on in game menus. Save to keep it.");
-        } else if (!strcmp(d.key, "GameMenuRepeatSpeed")) {
-            g_cfg.gmRepeatSpeed = !_stricmp(v.c_str(), "Slow") ? 0 : !_stricmp(v.c_str(), "Fast") ? 2 : 1;
-            snprintf(g_configReply, sizeof(g_configReply), "Game menu repeat speed %s applies now. Save to keep it.", menurepeat::SpeedName(g_cfg.gmRepeatSpeed));
-        } else if (!strcmp(d.key, "ControllerDisplayOpacity")) {
-            padviz::g_opacity100 = std::clamp((int)std::lround(atof(v.c_str()) * 100.0), 20, 100);
-            snprintf(g_configReply, sizeof(g_configReply), "Controller display opacity applies now. Save to keep it.");
-        } else {
-            g_cfg.scale = (float)atof(v.c_str());
-            snprintf(g_configReply, sizeof(g_configReply), "Menu text size applies now; 0 = auto. Save to keep it.");
-        }
+    } else if (d.apply == setting_ui::Apply::MenuLive && !ApplyMenuLive(d.key, d.label, v)) {
+        return RefuseConfig(d, v);
     }
     g_dirty = true;
     MLOG("[%s] %s requested %s - %s", d.section, d.key, v.c_str(), g_configReply);
+    return true;
 }
 
-void ChangeConfig(int index, int dir) {
-    if (index < 0 || index >= kConfigN || !g_configValues.Change(kConfigSettings, (size_t)index, dir)) return;
-    ApplyConfigValue(index);
+bool ApplyMenuLive(const char* key, const char* label, const std::string& v) {
+    if (!strcmp(key, "ButtonStyle")) {
+        g_btnStyleIni = pad_family::ParseStyle(v.c_str());  // UO #10: Auto or an override
+        RefreshButtonStyle();
+        snprintf(g_configReply, sizeof(g_configReply), "Button style applies now. Save to keep it.");
+    } else if (!strcmp(key, "ControllerDisplay")) {
+        padviz::g_on = atoi(v.c_str()) ? 1 : 0;
+        snprintf(g_configReply, sizeof(g_configReply), padviz::g_on ? "Controller display on (top-left). Save to keep it." : "Controller display off. Save to keep it.");
+    } else if (!strcmp(key, "ControllerDisplaySize")) {
+        padviz::g_size100 = std::clamp((int)std::lround(atof(v.c_str()) * 100.0), 50, 400);
+        snprintf(g_configReply, sizeof(g_configReply), "Controller display size applies now. Save to keep it.");
+    } else if (!strcmp(key, "ControllerDisplayX") || !strcmp(key, "ControllerDisplayY")) {
+        const int pv = std::clamp((int)std::lround(atof(v.c_str())), -100, 100);
+        (key[17] == 'X' ? padviz::g_posX : padviz::g_posY) = pv;
+        snprintf(g_configReply, sizeof(g_configReply), "Controller display position applies now. Save to keep it.");
+    } else if (!strcmp(key, "ControllerDisplayPressColor")) {
+        padviz::g_pressRGB = padviz::PressColor(v.c_str());
+        snprintf(g_configReply, sizeof(g_configReply), "Pressed-button colour applies now. Save to keep it.");
+    } else if (!strcmp(key, "InputDisplay")) {
+        inputhist::g_on = atoi(v.c_str()) ? 1 : 0;
+        snprintf(g_configReply, sizeof(g_configReply), inputhist::g_on ? "Input display on. Save to keep it." : "Input display off. Save to keep it.");
+    } else if (!strcmp(key, "InputDisplaySide")) {
+        inputhist::g_side = _stricmp(v.c_str(), "Right") == 0 ? 1 : 0;
+        snprintf(g_configReply, sizeof(g_configReply), "Input display side applies now. Save to keep it.");
+    } else if (!strcmp(key, "InputDisplayRows")) {
+        inputhist::g_rows = std::clamp((int)std::lround(atof(v.c_str())), inputhist::kMinRows, inputhist::kMaxRows);
+        snprintf(g_configReply, sizeof(g_configReply), "Input display rows apply now. Save to keep it.");
+    } else if (!strcmp(key, "PadDebug")) {  // #97559 catalog row for the #97485 debug lines
+        paddebug::g_store.blocked.store(0u, std::memory_order_relaxed);  // no stale reason from before the toggle
+        paddebug::g_on = atoi(v.c_str()) ? 1 : 0;
+        snprintf(g_configReply, sizeof(g_configReply), paddebug::g_on ? "Pad debug on (Input display page). Save to keep it." : "Pad debug off. Save to keep it.");
+    } else if (!strcmp(key, "HideGameHud")) {
+        hudhide::g_want = atoi(v.c_str()) ? 1 : 0;
+        snprintf(g_configReply, sizeof(g_configReply), hudhide::g_bad ? "Hide game HUD is not available on this game version." : hudhide::g_want ? "Game HUD hidden. Save to keep it." : "Game HUD shown. Save to keep it.");
+    } else if (hudhide::ElemIndex(key) >= 0) {  // #44877
+        const int on = atoi(v.c_str()) ? 1 : 0;
+        hudhide::g_elemOn[hudhide::ElemIndex(key)] = on;
+        snprintf(g_configReply, sizeof(g_configReply), (hudhide::g_idsBad || !hudhide::ElementAvailable(hudhide::ElemIndex(key))) ? "Per-element HUD hide is not available on this game version." : on ? "%s hidden. Save to keep it." : "%s shown. Save to keep it.", label + (strncmp(label, "Hide ", 5) ? 0 : 5));
+    } else if (!strcmp(key, "GameMenuRepeat")) {  // #137071
+        g_cfg.gmRepeat = atoi(v.c_str()) ? 1 : 0;
+        snprintf(g_configReply, sizeof(g_configReply), g_cfg.gmRepeat ? "Held buttons repeat in game menus now. Save to keep it." : "Game menu hold-repeat off. Save to keep it.");
+    } else if (!strcmp(key, "HideOverlaysInGameMenus")) {  // human #156704
+        g_cfg.ovMenuHide = atoi(v.c_str()) ? 1 : 0;
+        snprintf(g_configReply, sizeof(g_configReply), g_cfg.ovMenuHide ? "Mod overlays hide while a game menu is open. Save to keep it." : "Mod overlays stay on in game menus. Save to keep it.");
+    } else if (!strcmp(key, "GameMenuRepeatSpeed")) {
+        g_cfg.gmRepeatSpeed = !_stricmp(v.c_str(), "Slow") ? 0 : !_stricmp(v.c_str(), "Fast") ? 2 : 1;
+        snprintf(g_configReply, sizeof(g_configReply), "Game menu repeat speed %s applies now. Save to keep it.", menurepeat::SpeedName(g_cfg.gmRepeatSpeed));
+    } else if (!strcmp(key, "ControllerDisplayOpacity")) {
+        padviz::g_opacity100 = std::clamp((int)std::lround(atof(v.c_str()) * 100.0), 20, 100);
+        snprintf(g_configReply, sizeof(g_configReply), "Controller display opacity applies now. Save to keep it.");
+    } else if (!strcmp(key, "FreezeGame")) {
+        g_cfg.freezeGame = atoi(v.c_str()) ? 1 : 0;
+        snprintf(g_configReply, sizeof(g_configReply), g_cfg.freezeGame ? "The game stands still while the menu is open. Save to keep it." : "The game runs on while the menu is open. Save to keep it.");
+    } else if (!strcmp(key, "Scale")) {
+        g_cfg.scale = (float)atof(v.c_str());
+        snprintf(g_configReply, sizeof(g_configReply), "Menu text size applies now; 0 = auto. Save to keep it.");
+    } else {
+        return false;  // never someone else's setting
+    }
+    return true;
+}
+bool ChangeConfig(int index, int dir) {  // false = not changed: no such row, no other value, or refused
+    if (index < 0 || index >= kConfigN) return false;
+    const auto was = g_configValues.values[(size_t)index];
+    if (!g_configValues.Change(kConfigSettings, (size_t)index, dir)) return false;
+    if (ApplyConfigValue(index)) return true;
+    g_configValues.values[(size_t)index] = was;
+    return false;
 }
 
 // Camera Customization: CamKi's own page now ("page.CamKi", kCamKiTabRow; 2.0.28 audit #6). EngineFix keeps no camera code.

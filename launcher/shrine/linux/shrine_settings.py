@@ -11,6 +11,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import time
 from typing import Callable, Dict, List, Optional, Tuple
 import uuid
@@ -885,7 +886,8 @@ class SettingsStore:
                 comments = []
                 continue
             if line[0] in (";", "#"):
-                comments.append(line[1:].strip())
+                if not re.fullmatch(r"type:\s*(number|switch|text)", line[1:].strip(), re.I):  # for Mod Forge, not for the reader
+                    comments.append(line[1:].strip())
                 continue
             if line[0] == "[" and "]" in line:
                 sec, comments = line[1:line.index("]")].strip(), []
@@ -1090,6 +1092,8 @@ class SettingsStore:
         for i in cats:
             if is_ef and cats[i].id.partition(":")[2] in MENU_GROUPS:
                 cats[i].group = "Mod Menu"
+                own = cats[i].id.partition(":")[2]
+                cats[i].items.sort(key=lambda item: item.section != own)  # the rows that came from another page go after its own
         for i in sorted(cats, key=lambda i: (cats[i].group != group, i)):
             if cats[i].items:
                 self.categories.append(cats[i])

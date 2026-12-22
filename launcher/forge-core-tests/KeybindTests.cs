@@ -12,18 +12,31 @@ namespace Shrine {
             KeybindStore store = null;
             string ini = null;
             Func<string, KeybindEntry> pad = text => {
-                g.Put("Mods/Tools/Menu/Nioh3Menu.ini", "[Menu]\r\nKey=F10\r\n" + text);
+                g.Menu("[Menu]\r\nKey=F10\r\n" + text);
                 var settings = new SettingsStore(g.Dir);
                 ini = settings.IniOf("Nioh3EngineFix", "Menu", "Key");
                 store = new KeybindStore(g.Dir);
                 store.Reload(new Library(g.Dir), settings);
-                var rows = store.Entries.Where(e => e.Id.StartsWith("EngineFix:Menu.")).ToList();
+                var rows = store.Entries.Where(e => e.Id.StartsWith("Menu:Menu.")).ToList();
                 Check(string.Join(",", rows.Select(e => e.Key).ToArray()) == "Key,HoldButton,KeyTripleTap" && rows[1].Label == "Open Mod Menu (controller)"
                     && rows[2].Label == "Open Mod Menu (second keyboard key)" && rows[2].DisplayKey == "Esc \u00d73", "mod menu keys: F10, then the controller, then Escape (" + text.Trim().Replace("\r\n", ", ") + ")");
                 return rows[1];
             };
             string kb, c;
             var p = pad("");
+            var own = store.Entries.Where(e => e.Id.StartsWith("Menu:Menu.")).ToList();
+            Check(own.Count == 3 && own.All(e => e.ModKey == "Menu" && e.ModDisplayName == "Mod Menu" && e.IsModEnabled && e.IniPath == g.At("Mods/Tools/Menu/Nioh3Menu.ini"))
+                && !store.Entries.Any(e => e.Id.StartsWith("EngineFix:") || e.ModKey == "EngineFix"), "a fresh install has the menu's keys under the menu's own ids, and Engine Fix has none");
+            string efBefore = "[Menu]\r\nKey=F7\r\n";  // not the menu's file any more: neither read nor written
+            g.Put("Performance/EngineFix/Nioh3EngineFix.ini", efBefore);
+            pad("");
+            store.RebindKeyboard(store.Entries.First(e => e.Id == "Menu:Menu.Key"), 0x77, false, false, false);
+            store.RebindGamepad(store.Entries.First(e => e.Id == "Menu:Menu.HoldButton"), "L3+R3");
+            store.RebindKeyboard(store.Entries.First(e => e.Id == "Menu:Menu.KeyTripleTap"), 0, false, false, false);
+            var now = IniFile.Read(g.At("Mods/Tools/Menu/Nioh3Menu.ini"))["Menu"];
+            Check(now["Key"] == "F8" && now["HoldButton"] == "L3+R3" && now["KeyTripleTap"] == "None" && g.Get("Performance/EngineFix/Nioh3EngineFix.ini") == efBefore
+                && !File.Exists(g.At("Nioh3Menu.ini")), "all three are written to Nioh3Menu.ini and to no other file: " + string.Join(", ", now.Select(x => x.Key + "=" + x.Value).ToArray()));
+            p = pad("");
             Check(p.DisplayKey == "Start \u00d73" && p.RawValue == "Start" && p.Help == "Press Start 3 times quickly on the controller to open or close the mod menu.", "the controller row says to press Start 3 times");
             Check(store.MenuKeys(out kb, out c) == "F10 or Start \u00d73", "the menu keys in short: F10 or Start \u00d73, never Escape");
             p = pad("Gesture=hold\r\n");
@@ -47,7 +60,7 @@ namespace Shrine {
                 var g = new FakeGame(temp, "key-rules");
                 g.Put("Nioh3Engine.asi", "ENGINE");
                 foreach (string name in new[] { "EngineFix", "BossRematch", "Training", "StyleMeter" }) g.Module(name);
-                g.Put("Mods/Tools/Menu/Nioh3Menu.ini", "[Menu]\r\nKey=F10\r\nKeyTripleTap=Escape\r\nFrameGenToggle=120\r\n");
+                g.Menu("[Menu]\r\nKey=F10\r\nKeyTripleTap=Escape\r\nFrameGenToggle=120\r\n");
                 g.Put("Mods/BossRematch/Nioh3BossRematch.ini", "[Menu]\r\nHotkey=F7\r\n");
                 g.Put("Mods/Training/Nioh3Training.ini", "[Debug]\r\nFreezeKey=120\r\n");
                 g.Put("Mods/StyleMeter/manifest.ini", "[Mod]\r\nName=StyleMeter\r\nDisplayName=Style Meter\r\nDll=Nioh3StyleMeter.dll\r\nIni=Nioh3StyleMeter.ini\r\n\r\n[Row]\r\nType=key\r\nLabel=Toggle key\r\nSection=StyleMeter\r\nKey=ToggleKey\r\nDefault=117\r\n");
@@ -67,8 +80,8 @@ namespace Shrine {
 
                 const int F1 = 0x70, F12 = 0x7B, F13 = 0x7C, F24 = 0x87, Insert = 0x2D, Pause = 0x13, Esc = 0x1B, Mouse4 = 5, LeftAlt = 0xA4, Num0 = 0x60, Delete = 0x2E, Semicolon = 0xBA;
                 var kinds = new[] {  // the row, the keys it takes, the keys it refuses
-                    Tuple.Create("EngineFix:Menu.KeyTripleTap", new[] { Esc }, new[] { F1, Insert, (int)'A', 0x0D, Mouse4, LeftAlt }),
-                    Tuple.Create("EngineFix:Menu.Key", new[] { F1, F12, Insert, 0x24, 0x23, 0x21, 0x22, Pause, 0x91 }, new[] { F13, Delete, Num0, (int)'A', (int)'1', Esc, Mouse4 }),
+                    Tuple.Create("Menu:Menu.KeyTripleTap", new[] { Esc }, new[] { F1, Insert, (int)'A', 0x0D, Mouse4, LeftAlt }),
+                    Tuple.Create("Menu:Menu.Key", new[] { F1, F12, Insert, 0x24, 0x23, 0x21, 0x22, Pause, 0x91 }, new[] { F13, Delete, Num0, (int)'A', (int)'1', Esc, Mouse4 }),
                     Tuple.Create("BossRematch:Menu.Hotkey", new[] { F1, F12, F13, F24 }, new[] { Insert, Pause, (int)'A', Esc, 0 }),
                     Tuple.Create("Training:", new[] { F1, (int)'A', (int)'1', Num0, Semicolon, Mouse4 }, new[] { LeftAlt }),
                     Tuple.Create("ManifestKey:", new[] { F1, F12, (int)'0', (int)'9', Insert, Delete, 0x24, 0x23, 0x21, 0x22 }, new[] { F13, Pause, (int)'A', Num0, Esc, Mouse4 }),

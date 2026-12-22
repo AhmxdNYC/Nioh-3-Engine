@@ -11,7 +11,7 @@ setup = REPO / "tools/msvc/setup_x64.bat"
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     out = pathlib.Path(tmp)
     batch = out / "build.cmd"
-    batch.write_text("@echo off\n" + (f'call "{setup}" >nul\nif errorlevel 1 exit /b 1\n' if setup.exists() else "") +
+    batch.write_text("@echo off\n" + (f'call "{setup}" >nul || exit /b 1\n' if setup.exists() else "") +
                      f'cl /nologo /EHsc /std:c++17 /W4 /WX /permissive- /DUNICODE /D_UNICODE "{HERE / "max_latency_test.cpp"}" '
                      f'/Fo"{out}\\\\" /Fe"{out / "t.exe"}"\nexit /b %errorlevel%\n')
     r = subprocess.run(["cmd.exe", "/d", "/c", str(batch)], capture_output=True, text=True)

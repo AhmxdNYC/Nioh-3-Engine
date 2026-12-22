@@ -19,7 +19,7 @@ namespace Shrine {
     // They talk through <program>.update: one line with how far it is, then a text for the player.
     public static class SelfUpdate {
         public const string Argument = "--finish-update";
-        const long Largest = 400L * 1024 * 1024;
+        internal const long Largest = 400L * 1024 * 1024;
         const string Ready = "ready", Placed = "placed", Up = "started", Failed = "failed";
         const int Step = 200, ReadyWait = 60000, CloseWait = 120000, StartWait = 120000, FileWait = 20000;  // milliseconds
 
@@ -49,7 +49,7 @@ namespace Shrine {
             request.UserAgent = "Nioh3-Mod-Forge";
             request.Timeout = 15000;
             request.ReadWriteTimeout = 30000;
-            using (var answer = (HttpWebResponse)request.GetResponse())
+            using (var answer = ForgeNet.Answer(request))
             using (var from = answer.GetResponseStream()) return Save(from, exe, update.AppAssetSize, update.AppAssetDigest, ForgePath.Windows);
         }
 

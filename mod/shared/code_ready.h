@@ -1,5 +1,5 @@
 // code_ready.h - is the game's code unpacked yet? The start rule of Streaming, Frame Pacing, Diagnostics, Boss Rush, Carnage Select,
-// Soul Cores and Boss Rematch (tests/_code_ready.py).
+// Soul Cores, Boss Rematch and the menu (tests/_code_ready.py).
 // The Steam wrapper unpacks .text after our DLLs load, and after gamerva::Verify() an address that was not found stays lost for the
 // session. So a mod looks at several spots spread over the code and starts when it has seen all of them. Header only, no game call.
 #pragma once

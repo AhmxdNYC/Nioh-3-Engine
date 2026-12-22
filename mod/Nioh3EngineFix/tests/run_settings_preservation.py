@@ -86,9 +86,9 @@ def full_check(setup, skip_build=False):
     script = out / 'build-test.cmd'
     lines = ['@echo off', 'setlocal', f'cd /d "{ROOT}"']
     if setup:
-        lines += [f'call "{Path(setup).resolve()}"', 'if errorlevel 1 exit /b 1']
-    if not skip_build:
-        lines += [f'call "{menu_src.DIR / "build.bat"}"', 'if errorlevel 1 exit /b 1']  # full path: NoDefaultCurrentDirectoryInExePath=1 hides cwd
+        lines += [f'call "{Path(setup).resolve()}" || exit /b 1']
+    if not skip_build or not all(Path(o.strip('"')).is_file() for o in dll_link_objects()):  # a small run after a change in Engine Fix alone builds no menu
+        lines += [f'call "{menu_src.DIR / "build.bat"}" || exit /b 1']  # full path: NoDefaultCurrentDirectoryInExePath=1 hides cwd
     # build.bat uses setlocal; initialize the compiler again for this command.
     if setup:
         lines += [f'call "{Path(setup).resolve()}"']

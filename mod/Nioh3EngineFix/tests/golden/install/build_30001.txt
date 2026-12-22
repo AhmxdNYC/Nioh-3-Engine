@@ -3,9 +3,7 @@
 # made by py -I mod/Nioh3EngineFix/tests/golden_ef.py regen; do not edit
 
 ## install, in order
-call   core.ctx_set ef.cfg.controller_features = 1
 call   core.ctx_set ef.boot = 1
-thread
 log    [info][core] Nioh3EngineFix <version> (built <date>) - native port of the live-tested Nioh 3 engine patches
 log    [warn][core] Nioh3EngineFix (no version: manifest.ini missing) started, on
 log    [warn][crash] the Reports tool is missing: an abort() in this module leaves no crash report
@@ -17,6 +15,8 @@ log    [info][core]   auto W3_TimeoutMs = 1 (native Windows: Wine: pump poll 3 m
 log    [info][core]   auto W6 = 1 (native Windows: present-wait spin -> WaitOnAddress; Wine: power goes to the GPU; Windows PC2 -0.2..-0.5 cores, no hitches (#124475/#124575))
 log    [info][fps]   auto GF = 0 (native Windows: Wine: removes ~0.6 core of fence spin; Windows: +0.38 pct fps, below the keep bar)
 log    [info][fps]   auto MQ = 0 (native Windows: Wine: bit-exact, CPU power only; Windows: no fps gain measured)
+call   core.ctx_set ef.boot = 1
+thread
 log    [info][fps] RD = -1 (auto): 8 physical cores (16 logical, cap 4) -> RD 0
 log    [info][fps] FewCoresOnly = 1: 8 physical cores (16 logical, cap 4) -> many cores, gated waits stay stock | AW 1->1 AX 1->0 PD 1->0 LW 2->1
 thread
@@ -24,7 +24,6 @@ log    [info][core] Nioh3.exe at <img+0>: TimeDateStamp 6B1FC343 SizeOfImage 567
 log    [info][core] game version note: Nioh 3 is out of date (3.00.01): fixes run where this version supports them
 log    [info][core] exe variant: TimeDateStamp 6B1FC343 / SizeOfImage 90677248 (other image size (new game build)); known is 6B223E95 / 90681344
 log    [info][core] other game build: each patch / feature is installed only when its addresses are found by byte pattern and its own bytes match (DLC2 layout: 3.00.01 or later)
-thread
 thread
 thread
 log    [info][load] PJ: PJ = 1 (journal + title-screen prewarm), journal folder <dir>\mod\Nioh3EngineFix_pj, max 64 MB / 32768 PSOs, quiet 3000 ms, title gate G+58Ah once the device exists (by pattern); PJH = 1 (hand-over ON, keep <= 4096)
@@ -38,6 +37,7 @@ log    [info][stream] POOLOPT: enabled (MeshletCap=4, PoolConsolidate=0 [workers
 log    [info][fps] GPUUP auto-cap migration (v1.9.19): ini unchanged (was 0)
 log    [info][fps] GPUUP: enabled ([Patches] GpuUploadHeap = 1, MaxMB = auto)
 thread
+call   core.ctx_set loader.ready.EngineFix = 1
 phase  wait round
 phase  wait round
 phase  code readable
@@ -57,7 +57,7 @@ log    [info][stream] POOLOPT: boot install complete (4 hook(s) active; SizeWork
 call   core.ctx_set ef.boot.worker_cap = 0
 call   core.ctx_set ef.boot = 2
 log    [info][core] code is decrypted (200 ms after start)
-log    [info][core] game RVAs (rvas.json, 333 entries): 333 resolved by pattern on this build (0 with a hook on them, 0 imports by name), 0 missing, 0 without a pattern (known build only) [0 ms]
+log    [info][core] game RVAs (rvas.json, 211 entries): 211 resolved by pattern on this build (0 with a hook on them, 0 imports by name), 0 missing, 0 without a pattern (known build only) [0 ms]
 log    [info][core] resolving sites:
 log    [info][fps]   W1   OK at RVA 35E114
 log    [info][core]   W2a  OK at RVA 46F15B
@@ -440,16 +440,24 @@ log    [info][fps] F1: applied (1 site(s), <n> attempt(s))
 write  +9BBDA 7 bytes E8 {caveWakeGate} 66 90  [WK/WK]
 log    [info][core]   WK   RVA 9BBDA    patched: as written
 log    [info][core] WK: applied (1 site(s), <n> attempt(s))
+write  +9AD5A 6 bytes 90 E8 {caveMW}  [MW/MWR]
+write  +9FED31 7 bytes 90 90 E8 {caveMWWake}  [MW/MWW]
 log    [info][fps] MW install diagnostics: <counts>
 log    [info][fps] MW thread lifetime: <counts>
-log    [warn][fps] MW: not installed after 200 attempts; no writes retained
-log    [warn][fps] MW: SKIPPED
-log    [warn][fps] MW: skipped, stock retained (paired meshlet completion wait/wake; startup-only; no job work skipped)
+log    [info][core]   MWR  RVA 9AD5A    patched: as written
+log    [info][core]   MWW  RVA 9FED31   patched: as written
+log    [info][fps] MW: applied (2 site(s), <n> attempt(s))
+log    [info][fps] MW: ON (paired meshlet completion wait/wake; startup-only; no job work skipped)
+write  +38723B 6 bytes 90 E8 {caveAJ}  [AW/AJR]
+write  +1B6D9A8 6 bytes 90 E8 {caveAR}  [AW/ARR]
+write  +1C71310 5 bytes E8 {caveAWWake}  [AW/AWW]
 log    [info][stream] AW install diagnostics: <counts>
 log    [info][stream] AW thread lifetime: <counts>
-log    [warn][stream] AW: not installed after 200 attempts; no writes retained
-log    [warn][stream] AW: SKIPPED
-log    [warn][stream] AW: skipped, stock retained (paired KIDS task wait/wake: LLCulling join 3EB38 + ReqMap 4A4F1C; startup-only; no work skipped)
+log    [info][core]   AJR  RVA 38723B   patched: as written
+log    [info][core]   ARR  RVA 1B6D9A8  patched: as written
+log    [info][core]   AWW  RVA 1C71310  patched: as written
+log    [info][stream] AW: applied (3 site(s), <n> attempt(s))
+log    [info][stream] AW: ON (paired KIDS task wait/wake: LLCulling join 3EB38 + ReqMap 4A4F1C; startup-only; no work skipped)
 write  +2B97848 8 bytes E9 {caveHapSleep} 0F 1F 00  [HV/HV]
 log    [info][fps]   HV   RVA 2B97848  patched: as written
 log    [info][fps] HV: applied (1 site(s), <n> attempt(s))
@@ -917,15 +925,6 @@ log    [info][fps] PCM: graphics-PSO lookup memo installed at PsoGetOrCreateGfx 
 write  +118599 5 bytes E8 {near8+0}
 log    [info][fps] CBU: table wrapper at 118E19: CBN ON, CBT ON, stats off (every 10 s), record 0 calls after 60 s
 thread
-thread
-log    [info][menu] MENU: other game build - menu freeze (game paused while the menu is open): game addresses found by pattern
-log    [info][menu] MENU: other game build - overlay prompt title / loading signal: game addresses found by pattern
-log    [info][menu] MENU: other game build - XInputGetState slot fallback: game addresses found by pattern
-log    [info][menu] MENU: pause hint source Both
-log    [info][menu] MENU: frame generation: status only; change it in the game's Options
-log    [info][menu] MENU: enabled - key F10, controller triple-tap Start (window 900 ms, gap 300 ms, swallow 1), scale auto, pause hint on
-thread
-log    [info][menu] MENU: Shrine live-reload bridge active (event + .shrine-reload watcher)
 log    [info][menu] MENU: other game build - frame generation / upscaler rows: game addresses found by pattern
 thread
 thread
@@ -948,7 +947,6 @@ log    [info][fps] IATS: CreateEventA slot RVA 3BEF5C8 -> <fn:CreateEventA> is n
 log    [info][fps] IATS: AcquireSRWLockExclusive slot RVA 3BEF618 -> <fn:RtlAcquireSRWLockExclusive> is not loader code, left alone
 log    [info][fps] IATS: GetSystemInfo slot RVA 3BEF6C0 -> <fn:GetSystemInfo> is not loader code, left alone
 log    [info][fps] IATS: 7 wanted kernel32 imports found, 0 pointed into the ASI loader, 0 restored, 0 not restored
-log    [warn][menu] PADGUARD: pad map guard #96: 8 of 9 call sites guarded (1 inlined/non-call on this build, skipped)
 write  +4E4B52 5 bytes E9 {near9+0}
 write  +4E4BEA 9 bytes E9 {near9+40} 90 90 90 90
 write  +4E519D 9 bytes E9 {near9+80} 90 90 90 90
@@ -965,6 +963,8 @@ write  +2158EB 10 bytes E9 {near9+300} 90 90 90 90 90
 write  +4E466E 9 bytes E9 {near9+340} 90 90 90 90
 write  +4E49F0 9 bytes E9 {near9+380} 90 90 90 90
 write  +4E4A76 5 bytes E9 {near9+3C0}
+write  +1B94017 12 bytes #f8b5caeb36ec {near9+E00}
+write  +4E3FAA 10 bytes E9 {near9+D80} 90 90 90 90 90
 write  +215CB5 12 bytes E9 {near9+800} CC..
 write  +216521 12 bytes E9 {near9+A00} CC..
 write  +215C9E 9 bytes E9 {near9+C00} 90 90 90 90
@@ -973,10 +973,9 @@ log    [warn][menu] PADGUARD: pad map guard installed at +215CB5 (#96: a pad mis
 log    [warn][menu] PADGUARD: pad map guard installed at +216521 (#115: a pad missing from the pad state map reads as no input for that frame instead of crashing)
 log    [info][menu] PADGUARD: null-node guard installed at +215C9E (#96 map lookup, #167794: a pad state map node freed by a rehash on another thread reads as no input for that frame instead of crashing)
 log    [info][menu] PADGUARD: null-node guard installed at +21650A (#115 map lookup, #167794: a pad state map node freed by a rehash on another thread reads as no input for that frame instead of crashing)
+log    [warn][menu] PADGUARD: inlined pad map lookup guarded at +4E3FAA (#96, ninth caller: a pad missing from the pad map or a null node is passed over for that frame instead of crashing)
 thread
 log    [info][menu] PADGUARD: installed at 16 of 16 pad list walks (found by pattern) - 4E4B52 4E4BEA 4E519D 4E5234 4E532A 4E53AD 4E54AD 214F0C 4E3F4B 2150B1 2151E0 215857 2158EB 4E466E 4E49F0 4E4A76; unwind NOT registered - [General] PadListGuard = 1 (#79/#55: a null link ends that walk for the frame instead of crashing)
-write  +1B58C90 8 bytes #d9c349293c49 {own function}
-log    [info][menu] SonyPad: installed (PadPollDevices 1B58C91 -> ScePadReadState B92AB0): while the mod menu is open a PlayStation pad read through the game's HID path is hidden from the game like the XInput pad (GitHub #223)
 write  +320C32 5 bytes E8 {own function}
 write  +320C3E 5 bytes E8 {own function}
 write  +13E3034 5 bytes E9 {own function}
@@ -992,10 +991,10 @@ thread
 log    [warn][crash] MOTIONGUARD: installed (found by pattern) - root-motion track +4D3550 on, motion key list +69728E on - [General] MotionGuard = 1 (#143/#144: missing or freed motion data reads as 'no motion data' instead of crashing)
 write  +31ABC 8 bytes #3ab038eb3fe8
 log    [info][crash] RESINFOGUARD: installed at +31ABC (found by pattern) - a resource header whose sizes do not add up is rejected instead of closing the game (#145) - [General] ResInfoGuard = 1
-write  +20540A4 7 bytes E9 {near12+0} 90 90
-write  +1FF6E8F 7 bytes E9 {near12+60} 90 90
-write  +2077CDC 7 bytes E9 {near12+C0} 90 90
-write  +205EFBC 7 bytes E9 {near12+120} 90 90
+write  +20540A4 7 bytes E9 {near11+0} 90 90
+write  +1FF6E8F 7 bytes E9 {near11+60} 90 90
+write  +2077CDC 7 bytes E9 {near11+C0} 90 90
+write  +205EFBC 7 bytes E9 {near11+120} 90 90
 log    [info][core] COREGUARD: installed at 4 of 4 places (list +20540A4): a soul core the game has no data for is skipped instead of crashing (#307)
 write  +58AE96 5 bytes E8 {cpp:Guard}
 log    [warn][crash] BANNERGUARD: installed at +58AE96 (found by pattern) - an area banner whose area is missing (id 0 after a pause closed it) skips its text instead of crashing at +3A0130 (#213) - [General] BannerGuard = 1
@@ -1016,15 +1015,10 @@ write  +32C030 16 bytes #ffe4e73d1770 {own function}
 log    [warn][menu] HOLDKEYGAP: installed at +32C034 (found by pattern) - [General] HoldKeyGap = 3 (a move key between two uneven frames is tested instead of skipped; max gap 4.0 frames)
 log    [info][core] auto MaxFrameLatency = 0 (native Windows)
 log    [warn][core] PRESENT: the Present tool is missing or too old (Mods\Tools\Present) - FrameWarp, MaxFrameLatency, the tick governor (TG) and the GPU-queue features do nothing this session; every other fix works
-call   core.svc_publish efstatus v1 EngineFix
-log    [info][meters] OSD: other game build - engine readouts on (addresses found by pattern)
-log    [info][meters] OSD: FpsCounter=1 FrameTime=1 SpeedFactor=1 StartupPopup=1 Position=0 Scale=1.00 Offset=0,0 (px at 1080p)
-log    [warn][meters] OSD: Present tool missing (Mods\Tools\Present) - no menu and no overlay this session
-thread
-log    [warn][menu] MENU: disabled: the Present tool is missing
+log    [warn][core] TOOLS: the Menu tool is missing or too old: no startup popup and no version note about Engine Fix
 thread
 thread
-log    [warn][core] done: 61 group(s) applied, 2 skipped. Patches live until the game exits (nothing is written to disk).
+log    [info][core] done: 63 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 call   core.ctx_set ef.boot = 3
 
 ## memory near the game (caves): number, size, hash
@@ -1037,13 +1031,12 @@ call   core.ctx_set ef.boot = 3
 6 1000 B82E4E8E
 7 1000 629FB0AD
 8 1000 AE7C628A
-9 1000 99C1AFD2
-10 1000 15FA58FB
-11 1000 10EDCA4E
-12 1000 07618112
-13 1000 986A7A1E
-14 1000 6AD50969
-15 1000 F2AD9B49
+9 1000 C919FBDF
+10 1000 C0B8332A
+11 1000 07618112
+12 1000 986A7A1E
+13 1000 6AD50969
+14 1000 F2AD9B49
 
 ## pages whose protection is not what it was
 

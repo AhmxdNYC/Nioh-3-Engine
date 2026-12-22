@@ -506,7 +506,7 @@ namespace Shrine {
             if (!ConfirmEndGame("Mod Forge still sees Nioh 3 running (" + who + ").\n\nEnd Nioh 3 now? Unsaved progress in the game is lost."))
                 return;
             ActivityLog.Record(library != null ? library.Root : null, "END_GAME", who);
-            int[] left = LiveBridge.EndGame(pids, 5000);
+            int[] left = LiveBridge.EndGame(pids, 5000, library != null ? library.Root : null);
             if (left.Length > 0 || LiveBridge.IsGameRunning()) {
                 ForgeAudio.Play(ForgeSound.Warn);
                 OfferEndGame("updating mod files", resume);

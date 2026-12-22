@@ -1,46 +1,30 @@
-"""run_w1b_rpa_harness.py - W1B / RPA caves (../perf/drawprep.asm) against the original v2.02 bytes from re\\Nioh3.dump.exe.
-Not a game test.
+"""run_w1b_rpa_harness.py - W1B / RPA caves (../perf/drawprep.asm) against the original bytes of every 3.00 game image that is there
+(_gamedump.py: NIOH3_DUMP_30002, NIOH3_DUMP_30001, else the usual folders; none = "SKIP: dumps not found"). Not a game test.
 
-    py -I tests/run_w1b_rpa_harness.py              all checks, must end ALL PASSED
-    py -I tests/run_w1b_rpa_harness.py --derive     print the RPA copy ranges (tools/gen_rpa_copy.py reads them)
+    py -I tests/run_w1b_rpa_harness.py [dump ...]            all checks, each image must end ALL PASSED
+    py -I tests/run_w1b_rpa_harness.py --derive [dump]       print the RPA copy ranges (tools/gen_rpa_copy.py reads them)
 
-Assembles the real ../perf/drawprep.asm and tests/drawprep_harness.asm (RunCave), builds tests/w1b_rpa_harness.cpp (MSVC: cl on
-PATH, ..\\..\\tools\\msvc\\setup_x64.bat, or the same file in the main checkout of a git worktree) into build/w1btest.
+2.02 has these functions at other addresses and is left out. See w1b_rpa_harness.cpp.
 """
-import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
+import contextlib
 import pathlib
-import subprocess
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-OUT = ROOT / "build" / "w1btest"
-OUT.mkdir(parents=True, exist_ok=True)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from _gamedump import dumps
+from _harness import build_and_run_caves
 
-
-def find_setup():
-    cand = [ROOT.parent.parent / "tools" / "msvc" / "setup_x64.bat"]
-    try:  # a worktree: the portable toolchain lives in the main checkout (tools/ is git-ignored)
-        common = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--git-common-dir"], capture_output=True, text=True).stdout.strip()
-        if common:
-            cand.append((ROOT / common).resolve().parent / "tools" / "msvc" / "setup_x64.bat")
-    except OSError:
-        pass
-    for c in cand:
-        if c.exists():
-            return c
-    return None
-
-
-setup = find_setup()
-pre = ('call "%s" >nul && ' % setup) if setup else ""
-cmd = pre + (
-    'ml64 /nologo /c /W3 /Fo"{o}\\drawprep_caves.obj" "{s}\\..\\..\\perf\\drawprep.asm" >nul && '
-    'ml64 /nologo /c /W3 /Fo"{o}\\drawprep_harness_asm.obj" "{t}\\drawprep_harness.asm" >nul && '
-    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /D_CRT_SECURE_NO_WARNINGS "{t}\\w1b_rpa_harness.cpp" "{o}\\drawprep_caves.obj" '
-    '"{o}\\drawprep_harness_asm.obj" /Fo"{o}\\\\" /Fe"{o}\\w1b_rpa_harness.exe" /link kernel32.lib'
-).format(o=OUT, s=EfSrc(ROOT), t=ROOT / "tests")
-r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
-if r.returncode:
-    print(r.stdout[-4000:], r.stderr[-2000:])
-    sys.exit("compile failed")
-sys.exit(subprocess.run([str(OUT / "w1b_rpa_harness.exe")] + sys.argv[1:]).returncode)
+derive = "--derive" in sys.argv
+with contextlib.redirect_stdout(sys.stderr if derive else sys.stdout):  # --derive: only the ranges on stdout
+    found = dumps([a for a in sys.argv[1:] if a != "--derive"])
+images = [i for i in found if i.version != "2.02"]
+if found and not images:
+    print("SKIP: dumps not found for 3.00 (only 2.02 is here)", file=sys.stderr if derive else sys.stdout)
+if derive and not images:
+    sys.exit("FAILED: --derive needs a 3.00 dump")
+bad = 0
+for img in images[:1] if derive else images:
+    if not derive:
+        print(f"{img.version}:")
+    bad += build_and_run_caves("w1b_rpa_harness", "w1btest", "drawprep", [str(img.path)] + ["--derive"] * derive) != 0
+sys.exit(1 if bad else 0)

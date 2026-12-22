@@ -9,6 +9,7 @@
 // in menu_tabbar_test (g_cfg.rememberPos = 1 there).
 static const int g_testRememberOff = (menu::g_cfg.rememberPos = 0, 0);
 #include <cstdlib>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -208,6 +209,7 @@ static int ServiceEntries() {  // 0 = right
     core.version = NIOH3_CORE_API_VERSION;
     core.size = sizeof core;
     core.svc_publish = KeepService;
+    core.svc_get = [](const char*, uint32_t, uint32_t*) -> const void* { return nullptr; };  // nobody has the names yet
     CHECK(toolsvc::PublishNow(&core) && g_svcOverlay && g_svcMenu);
     for (const auto* p = (void* const*)&g_svcOverlay->layer_set; p < (void* const*)(g_svcOverlay + 1); ++p) CHECK(*p != nullptr);
     for (const auto* p = (void* const*)&g_svcMenu->game_menu_gate; p < (void* const*)(g_svcMenu + 1); ++p) CHECK(*p != nullptr);
@@ -234,6 +236,79 @@ static int ServiceEntries() {  // 0 = right
     g_noticeIs = 1;
     CHECK(g_svcOverlay->notice_done() == 1);
     g_overlay = nullptr;
+    return 0;
+}
+
+// Every live value behind the [Menu] rows, by ini key.
+static std::map<std::string, std::string> LiveMenu() {
+    using namespace menu;
+    std::map<std::string, std::string> m = {
+        {"Scale", std::to_string(g_cfg.scale)}, {"FreezeGame", std::to_string(g_cfg.freezeGame)}, {"PauseHint", std::to_string(g_cfg.pauseHint)},
+        {"GameMenuRepeat", std::to_string(g_cfg.gmRepeat)}, {"GameMenuRepeatSpeed", std::to_string(g_cfg.gmRepeatSpeed)},
+        {"HideOverlaysInGameMenus", std::to_string(g_cfg.ovMenuHide)}, {"ButtonStyle", std::to_string((int)g_btnStyleIni)},
+        {"ControllerDisplay", std::to_string(padviz::g_on)}, {"ControllerDisplaySize", std::to_string(padviz::g_size100)},
+        {"ControllerDisplayX", std::to_string(padviz::g_posX)}, {"ControllerDisplayY", std::to_string(padviz::g_posY)},
+        {"ControllerDisplayOpacity", std::to_string(padviz::g_opacity100)}, {"ControllerDisplayPressColor", std::to_string(padviz::g_pressRGB)},
+        {"InputDisplay", std::to_string(inputhist::g_on)}, {"InputDisplaySide", std::to_string(inputhist::g_side)},
+        {"InputDisplayRows", std::to_string(inputhist::g_rows)}, {"PadDebug", std::to_string(paddebug::g_on)}, {"HideGameHud", std::to_string(hudhide::g_want)},
+        // no row sets these while the game runs
+        {"-layout", std::to_string(g_cfg.layout)}, {"-key", std::to_string(g_cfg.vk)}, {"-gesture", std::to_string(g_cfg.gesture)},
+        {"-taps", std::to_string(g_cfg.tapWindowMs) + "," + std::to_string(g_cfg.tapGapMs) + "," + std::to_string(g_cfg.swallowTaps)},
+        {"-hold", std::to_string(g_cfg.holdMask) + "," + std::to_string(g_cfg.holdMs)}, {"-esc", std::to_string(g_cfg.escDik)}, {"-pauseSrc", std::to_string(g_cfg.pauseSrc)},
+        {"-panel", std::to_string(g_cfg.panelCols) + "," + std::to_string(g_cfg.panelDock) + "," + std::to_string(g_cfg.panelPosX) + "," + std::to_string(g_cfg.panelPosY)},
+        {"-look", std::to_string(g_cfg.look) + "," + std::to_string(g_cfg.lookHeightPct) + "," + std::to_string(g_cfg.lookPosY)}};
+    for (int i = 0; i < kConfigN; ++i) {
+        const int e = hudhide::ElemIndex(kConfigSettings[i].key);
+        if (e >= 0) m[kConfigSettings[i].key] = std::to_string(hudhide::g_elemOn[e]);
+    }
+    return m;
+}
+// 'menu set <key> 0|1' for every [Menu] row: its own value changes and no other. In the game 'FreezeGame 1' set the text size to 1, and the menu
+// was 640 instead of 1408 pixels wide at 2560x1440 from then on.
+static int MenuSetRows() {
+    using namespace menu;
+    const float width = ComputePanelLayout(2560, 1440).w;
+    int set = 0;
+    for (int i = 0; i < kConfigN; ++i) {
+        const auto& d = kConfigSettings[i];
+        if (strcmp(d.section, "Menu")) continue;
+        const auto was = g_configValues.values[(size_t)i];
+        const int hint = g_cfg.pauseHint;
+        const bool live = d.apply == setting_ui::Apply::MenuLive && d.kind == setting_ui::Kind::Choice;
+        const int now = atoi(was.text.c_str()) ? 1 : 0;
+        for (const int value : {1 - now, now}) {
+            const auto before = LiveMenu();
+            RemoteReq q{};
+            snprintf(q.key, sizeof q.key, "%s", d.key); q.set = 1; q.value = value;
+            RunRemote(q);
+            const auto after = LiveMenu();
+            for (const auto& v : after) {
+                const bool changed = before.at(v.first) != v.second;
+                if (changed && v.first != d.key) printf("  'menu set %s %d' changed %s: %s -> %s\n", d.key, value, v.first.c_str(), before.at(v.first).c_str(), v.second.c_str());
+                CHECK(!changed || v.first == d.key);
+            }
+            if (live && value != now) { ++set; CHECK(q.rc == 0 && before.at(d.key) != after.at(d.key)); }
+            if (live && value == now) CHECK(q.rc == 0);
+        }
+        CHECK(ComputePanelLayout(2560, 1440).w == width);
+        g_configValues.values[(size_t)i] = was;
+        if (d.apply == setting_ui::Apply::MenuLive) ApplyConfigValue(i);
+        g_cfg.pauseHint = hint;
+    }
+    CHECK(set >= 20);
+    {   // a setting the menu has no code for: refused and said, nothing changes
+        const auto before = LiveMenu();
+        CHECK(!ApplyMenuLive("NoSuchSetting", "x", "1") && LiveMenu() == before);
+        const setting_ui::Def d = {"Menu", "NoSuchSetting", "x", "0", setting_ui::Kind::Choice, 0, 0, 0, "0|1", setting_ui::Apply::MenuLive, "", -1, 2, false, ""};
+        g_dirty = false;
+        CHECK(!RefuseConfig(d, "1") && strstr(g_configReply, "NoSuchSetting") && !g_dirty);
+        RemoteReq q{};
+        AnswerRefused(q);  // the pipe hears an error
+        CHECK(q.rc == -1 && !strncmp(q.reply, "'NoSuchSetting' refused: ", 25));
+        q = {};
+        AnswerRefused(q);  // once
+        CHECK(q.rc == 0 && !q.reply[0]);
+    }
     return 0;
 }
 
@@ -1219,6 +1294,7 @@ int main() {
         fclose(f);
       }
     }
+    if (MenuSetRows()) return 1;
     puts("ALL PASSED: real settings pages, legacy order, back priority, paging, keys and pad isolation");
     return 0;
 }

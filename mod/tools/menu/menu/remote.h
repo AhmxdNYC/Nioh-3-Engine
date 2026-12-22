@@ -17,6 +17,13 @@ void NormKey(const char* s, char* out, size_t n) {  // drop parentheses / spaces
         if (*s != '(' && *s != ')' && *s != ' ') out[k++] = (char)toupper((unsigned char)*s);
     out[k] = 0;
 }
+// The answer of a request whose setting the menu refused to change: an error, never the old value as if it were done.
+static void AnswerRefused(RemoteReq& q) {
+    if (!g_configRefused) return;
+    q.rc = -1;
+    snprintf(q.reply, sizeof(q.reply), "'%s' refused: %s", g_configRefused, g_configReply);
+    g_configRefused = nullptr;
+}
 int FindItem(const char* key) {
     char want[48], have[48];
     NormKey(key, want, sizeof(want));
@@ -146,7 +153,9 @@ void RunRemote(RemoteReq& q) {
 }
 void ProcessRemote() {
     if (InterlockedCompareExchange(&g_remState, 2, 1) != 1) return;
+    g_configRefused = nullptr;
     if (!RemotePlace(g_rem)) RunRemote(g_rem);
+    AnswerRefused(g_rem);
     InterlockedExchange(&g_remState, 3);
 }
 // Settings of other mods that answer "<Key> = <value>", as the menu's own settings do (RemoteConfigRow): tools and scripts read that text.

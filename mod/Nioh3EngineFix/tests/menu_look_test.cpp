@@ -703,7 +703,7 @@ int main() {
             CHECK(in);
         }
     CHECK(Click(N3MU_HIT_TAB, optPack) && g_pages.page == pSettings && Settle() && Click(N3MU_HIT_TAB, look::kSubTabId + 1) && g_pages.page == pSCpu);
-    if (realoutfits::On()) realoutfits::Run();
+    if (realoutfits::On()) realoutfits::Run(ex);
     // a hosted page: a click on a row walks its cursor there and presses it
     CHECK(OpenTabDest(kRematchRow, "test"));
     Pump();

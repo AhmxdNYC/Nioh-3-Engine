@@ -4,7 +4,9 @@ r"""test_no_testkit.py - Engine Fix keeps nothing of the test helpers that live 
 
   1. no source of Engine Fix (build.bat, src/, the feature folders it compiles) includes, names or looks up TestKit, its files or
      its settings; its ini, catalog and shipped defaults have none of its keys;
-  2. the settings that stayed (KeepRunningUnfocused, SkipBootNotice) are still there with their stock values;
+  2. the settings that stayed (KeepRunningUnfocused, SkipBootNotice, ReBarNotice) are still there with their stock values, and
+     TestKit's ini tells whoever runs it hands-free to set them: Engine Fix does not guess it from TestKit's keys
+     (bootnotice_harness.cpp: SkipBootNotice = -1 is off, whatever else the ini says);
   3. the write part of menustate is only reached through menu_remote_svc.h (menu_remote_svc_test.cpp proves it inert).
 Must end ALL PASSED.
 """
@@ -54,8 +56,11 @@ check(not re.search(r"\b(vpad|tour)\.(cpp|obj)\b|testkit", build + text(ROOT / "
 ini = text(ROOT / "Nioh3EngineFix.ini")
 for k in keys:
     check(not re.search(r"^;?\s*%s\s*=" % k, ini, re.M), "Nioh3EngineFix.ini has %s" % k)
-for k, v in (("KeepRunningUnfocused", "0"), ("SkipBootNotice", "-1")):
+for k, v in (("KeepRunningUnfocused", "0"), ("SkipBootNotice", "-1"), ("ReBarNotice", "1")):
     check(re.search(r"^%s = %s\s*$" % (k, v), ini, re.M), "Nioh3EngineFix.ini: %s = %s is gone" % (k, v))
+head = text(KIT / "Nioh3TestKit.ini").split("[Debug]\n", 1)[0]
+for want in ("[Debug] SkipBootNotice = 1", "[General] ReBarNotice = 0", "[Debug] KeepRunningUnfocused = 1"):
+    check(want in head, "Nioh3TestKit.ini no longer says what a hands-free run needs in Nioh3EngineFix.ini: %s" % want)
 
 for p in sorted(srcs):
     if p.name in ("menu_remote_svc.h", "menu.cpp", "menu.h", "present.h", "remote.h"):

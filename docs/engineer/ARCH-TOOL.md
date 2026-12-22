@@ -63,10 +63,10 @@ name, so moving code is not new and losing a declaration is.
   `main`, `master`, the first that shares history; then the upstream branch, then the newest `v*` tag. Name another one with
   `--base ref` or `ARCH_BASE`.
 - `watch` and the red bar in the window compare with your last commit.
-- The pre-commit hook compares what is staged with `HEAD`, and refuses a commit that adds a problem. During a merge
-  it also compares with every branch being merged, so only a problem made by joining them is refused.
+- The pre-commit hook compares what is staged with `HEAD`, and refuses a commit while any link has a problem, new or not. A fix
+  can be committed when it leaves none. During a merge it also compares with every branch being merged, to say which problems are new.
 - `fastrel` compares with its own `--base` and prints the added links and the number of older problems in its summary, also when everything passes. Its `guard:arch` job
-  fails on a problem that was added since that base; older ones are counted in its output and still fail a plain `check`.
+  is a plain `check`: it fails on every problem, whenever it was added.
 
 ## When the user has to be asked
 

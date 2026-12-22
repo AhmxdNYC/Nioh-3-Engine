@@ -100,6 +100,20 @@ struct Provider {
     }
 };
 
+// Another program has the file open and lets nobody else in: for ms, or until Release().
+struct Hold {
+    HANDLE f, t = nullptr;
+    explicit Hold(const wchar_t* path, DWORD ms = 0) : f(CreateFileW(path, GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr)) {
+        if (ms) t = CreateThread(nullptr, 0, [](void* p) -> DWORD { Hold* h = static_cast<Hold*>(p); Sleep(h->ms_); CloseHandle(h->f); return 0; }, (ms_ = ms, this), 0, nullptr);
+    }
+    void Release() {
+        if (t) { WaitForSingleObject(t, INFINITE); CloseHandle(t); }
+        else CloseHandle(f);
+        t = nullptr;
+    }
+    bool Held() const { return f != INVALID_HANDLE_VALUE; }
+    DWORD ms_ = 0;
+};
 // ---- every other key of the ini (ef_rows_catalog.cpp)
 static std::string g_tuned;  // what reached the live setter
 static bool Tuning(const char* k, const char* v, char* reply, size_t n) {
@@ -156,6 +170,20 @@ int main(int argc, char** argv) {
     CHECK(p.t->status(&s, sizeof s) == N3SEC_OK && s.save == N3SEC_SAVE_UNSAVED);
     CHECK(p.Save() == N3SEC_SAVE_OK && Ini("Patches", "P12") == "1" && Ini("Patches", "VRR") == "(none)" && Ini("Other", "X") == "1");
     CHECK(g_log.find("MENU: Keep 3 more pool threads (P12) -> ON  * restart") != std::string::npos);
+    {   // another program holds the ini while the menu saves: the save waits for it
+        p.Press("P12", 0);
+        Hold h1(g_ini.c_str(), 600);
+        CHECK(h1.Held() && p.Save() == N3SEC_SAVE_OK);
+        h1.Release();
+        CHECK(Ini("Patches", "P12") == "0" && Ini("Other", "X") == "1");
+        // longer than a save tries: it says so, and the next close writes it with no new press
+        p.Press("P12", 0);
+        Hold h2(g_ini.c_str());
+        CHECK(h2.Held() && p.Save() == N3SEC_SAVE_FAILED);
+        h2.Release();
+        CHECK(Ini("Patches", "P12") == "0");
+        CHECK(p.Save() == N3SEC_SAVE_OK && Ini("Patches", "P12") == "1" && Ini("Other", "X") == "1");
+    }
     p.Press("P12", 0);  // and back again without a save in between: nothing to write
     p.Press("P12", 0);
     Touch(g_ini.c_str(), "");

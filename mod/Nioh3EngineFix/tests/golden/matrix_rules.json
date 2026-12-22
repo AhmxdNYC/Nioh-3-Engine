@@ -60,10 +60,6 @@
    ]
   },
   "General.ControllerFeatures": {
-   "own": [
-    "call:core.ctx_set",
-    "write:+1B59F10"
-   ],
    "dependants": {
     "group:HV": "the controller part owns HV",
     "write:HV/HV": "the controller part owns HV",
@@ -101,12 +97,18 @@
   "General.PadListGuard": {
    "own": [
     "threads",
+    "write:+1B95297",
     "write:+214F0C",
     "write:+2150B1",
     "write:+2151E0",
     "write:+215857",
     "write:+2158EB",
+    "write:+215C9E",
+    "write:+215CB5",
+    "write:+21650A",
+    "write:+216521",
     "write:+4E3F4B",
+    "write:+4E3FAA",
     "write:+4E466E",
     "write:+4E49F0",
     "write:+4E4A76",
@@ -136,11 +138,6 @@
   "General.ResInfoGuard": {
    "own": [
     "write:+31ABC"
-   ]
-  },
-  "Menu.Enabled": {
-   "own": [
-    "threads"
    ]
   },
   "Patches.AABB": {

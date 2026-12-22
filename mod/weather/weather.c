@@ -90,6 +90,27 @@ static int WxEnvEvent(void) {
     return N3EventScene();  // common/scene_read.h (fails closed)
 }
 
+// One read-only line per stage with the sky values of the game itself, before a choice of ours is written (user #22942; was Training's "PRACTICE env" line).
+static __attribute__((noinline)) void WxLogSky(uint64_t S) {
+    static const uint32_t off[16] = {0xB0, 0xAC, 0x7C, 0x80, 0x84, 0x88, 0x8C, 0x90, 0x98, 0x15C8, 0xB4, 0xB8, 0xC0, 0xC4, 0xCC, 0x174};
+    float f[16] = {0}, storm = -1.0f;
+    __try {
+        for (int i = 0; i < 16; ++i) f[i] = *(volatile float*)(S + off[i]);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        Log("WEATHER: sky of this stage (S %p) not readable", (void*)S);
+        return;
+    }
+    uint64_t w = 0, bits = 0;
+    if (GrRd64(Grva(0x4757710), &w) && w && Rd64(w + 0x2C, &bits)) memcpy(&storm, &bits, 4);
+    const int m = f[0] >= 0.0f && f[0] < 1.0f ? (int)(f[0] * 1440.0f + 0.5f) : -1;
+    int32_t step = 0;
+    memcpy(&step, &f[15], 4);
+    Log("WEATHER: sky of this stage (read-only): S %p SkylightDateTime +B0 %.4f (%02d:%02d) MonthDay +AC %.2f | Cloudy %.3f Temp %.1f Humid %.3f Precip %.3f "
+        "Fog %.3f Haze %.3f SkyClearly %.3f RainDrop %.3f | Lon %.3f Lat %.3f North %.1f MoonAge %.2f TimeSpanPerDay %g AutoStep %d | storm weight %.3f",
+        (void*)S, f[0], m < 0 ? -1 : m / 60, m < 0 ? -1 : m % 60, f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11], f[12], f[13], f[14],
+        step, storm);
+}
+
 static __attribute__((noinline)) void WxField1(uint64_t S, uint32_t off, PstEnvField* e, int on, float want, const char* name) {
     volatile float* p = (volatile float*)(S + off);
     __try {
@@ -130,6 +151,7 @@ static __attribute__((noinline)) void WxApplyAll(uint64_t S) {
     if (S != g_wx_S) {
         if (g_wx_S && InterlockedIncrement(&g_wx_logs) <= 60)
             Log("WEATHER: RenderConfig S %p -> %p", (void*)g_wx_S, (void*)S);
+        if (InterlockedIncrement(&g_wx_logs) <= 60) WxLogSky(S);
         g_wx_S = S;
         memset(&g_wx_fTod, 0, sizeof g_wx_fTod);
         memset(g_wx_fWx, 0, sizeof g_wx_fWx);

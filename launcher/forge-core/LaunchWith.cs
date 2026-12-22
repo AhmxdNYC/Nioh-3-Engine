@@ -52,6 +52,8 @@ namespace Shrine {
                         s.CustomPath = (string)argv[0];
                         s.CustomArgs = LinuxLaunch.Join(argv.Skip(1).Cast<string>());
                     }
+                    var alone = dict.TryGetValue("args", out v) ? v as object[] : null;
+                    if (s.CustomPath.Length == 0 && alone != null && alone.All(a => a is string)) s.CustomArgs = LinuxLaunch.Join(alone.Cast<string>());
                     s.CustomWorkDir = Str(dict, "cwd");
                     return s;
                 }
@@ -72,7 +74,13 @@ namespace Shrine {
 
         public string ToJson() { return ToJson(!ForgePath.Windows); }
         internal string ToJson(bool linux) {
-            if (linux) return new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "method", GameLauncher.MethodId(Method) }, { "argv", LinuxLaunch.Words(this) }, { "cwd", CustomWorkDir ?? "" } });
+            if (linux) {
+                var words = LinuxLaunch.Words(this);
+                bool alone = words.Count > 0 && LinuxLaunch.Program(this).Length == 0;  // the first of "argv" is the program: arguments without one are kept apart
+                var file = new Dictionary<string, object> { { "method", GameLauncher.MethodId(Method) }, { "argv", alone ? new List<string>() : words }, { "cwd", CustomWorkDir ?? "" } };
+                if (alone) file["args"] = words;
+                return new JavaScriptSerializer().Serialize(file);
+            }
             return new JavaScriptSerializer().Serialize(new Dictionary<string, object> {
                 { "method", GameLauncher.MethodId(Method) },
                 { "directArgs", DirectArgs ?? "" },
@@ -88,7 +96,7 @@ namespace Shrine {
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try {
-                File.WriteAllText(temp, ToJson(), new UTF8Encoding(false));
+                AtomicIo.WriteBeside(temp, path, ToJson());
                 AtomicIo.PutInPlace(temp, path);
             } finally {
                 if (File.Exists(temp)) File.Delete(temp);
@@ -98,6 +106,8 @@ namespace Shrine {
 
     public sealed class LaunchPlan {
         public ProcessStartInfo StartInfo;
+        public IList<string> Words;           // Linux, a program of its own: it and its arguments
+        public IList<string> Variables = new string[0];  // what it finds set besides: NAME=value
         public IList<ForgeCommand> Commands;  // Steam: the ways to ask it; null for a program of its own
         public string Error;
         public string Note;                   // something in the command was left out, or null
@@ -230,6 +240,7 @@ namespace Shrine {
             if (StartHook != null) { StartHook(plan.StartInfo); return null; }
             try {
                 if (plan.Commands != null) ForgePlatform.Run(plan.Commands, "Steam was not found.");
+                else if (plan.Words != null) OwnSession.Start(plan);
                 else using (Process.Start(plan.StartInfo)) { }
                 return null;
             } catch (Exception error) {

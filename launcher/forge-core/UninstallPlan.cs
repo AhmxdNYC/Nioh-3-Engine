@@ -59,7 +59,7 @@ namespace Shrine {
         internal UninstallPlan Run() {
             if (string.IsNullOrEmpty(root) || !File.Exists(ForgePath.Join(root, "Nioh3.exe"))) { plan.Blocked = "Choose the game folder first."; return plan; }
             if (lay.MissingMods != null) {
-                plan.Blocked = "The Mods folder " + lay.MissingMods + " is not there. Connect that drive, or delete the ModsFolder line in Nioh3Engine\\Nioh3Engine.ini. Then open this page again.";
+                plan.Blocked = "The Mods folder " + (ForgePath.FromGame(lay.MissingMods) ?? lay.MissingMods) + ForgePath.Shown(" is not there. Connect that drive, or delete the ModsFolder line in Nioh3Engine\\Nioh3Engine.ini. Then open this page again.");
                 return plan;
             }
             plan.Areas.Add(Path.GetFullPath(root));
@@ -253,7 +253,7 @@ namespace Shrine {
                     if (nowX != origX) Place(rdx0, rdx, origX, Originals, "outfits were built into it", 0);
                 }
             } else if (st.OrigRdbSha256.Length == 0 && (File.Exists(rdb0) && nowB != origB || File.Exists(rdx0) && nowX != origX))
-                doubt = "Mod Forge cannot tell if the game's outfit files (package\\root.rdb, root.rdx) are the original ones: its notes about them are gone. " + Verify;
+                doubt = ForgePath.Shown("Mod Forge cannot tell if the game's outfit files (package\\root.rdb, root.rdx) are the original ones: its notes about them are gone. ") + Verify;
             foreach (string f in baked) if (gameX && gameB || origGood) Goes(Path.Combine(dir, f), Outfits);
             foreach (string f in new[] { rdb0, rdx0, statePath }) Goes(f, Programs);
             foreach (string f in new[] { rdb + ".original", rdx + ".original" }) if (File.Exists(f)) Stays(f, Others, "a backup another outfit tool made");

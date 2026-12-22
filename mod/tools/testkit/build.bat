@@ -7,10 +7,8 @@ where cl >nul 2>nul || (echo cl not found: run the MSVC setup first & exit /b 1)
 if not exist build mkdir build
 where py >nul 2>nul || (echo py not found: the checks need Python & exit /b 1)
 py -I tools\gen_rvas.py --check || exit /b 1
-cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /WX /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ testkit.cpp vpad.cpp tour.cpp tk_gamerva.cpp
-if errorlevel 1 exit /b 1
-link /nologo /DLL /OUT:build\Nioh3TestKit.dll /OPT:REF /OPT:ICF build\testkit.obj build\vpad.obj build\tour.obj build\tk_gamerva.obj kernel32.lib user32.lib psapi.lib
-if errorlevel 1 exit /b 1
+cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /WX /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ testkit.cpp vpad.cpp tour.cpp tk_gamerva.cpp || exit /b 1
+link /nologo /DLL /OUT:build\Nioh3TestKit.dll /OPT:REF /OPT:ICF build\testkit.obj build\vpad.obj build\tour.obj build\tk_gamerva.obj kernel32.lib user32.lib psapi.lib || exit /b 1
 copy /y Nioh3TestKit.ini build\Nioh3TestKit.ini >nul || exit /b 1
 echo built %~dp0build\Nioh3TestKit.dll
 

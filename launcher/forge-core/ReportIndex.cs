@@ -32,6 +32,7 @@ namespace Shrine {
     public sealed class IndexSource {
         public string Path, Text, Mtime, Kind;
         public long Size, Trimmed;
+        public bool Listed;  // named in the index, its lines are not counted
         List<string> lines;
         public IndexSource(string path, string text, long size = -1, string mtime = "", long trimmed = 0, string kind = "") {
             Path = (path ?? "").Replace('\\', '/');
@@ -1057,6 +1058,7 @@ namespace Shrine {
             foreach (var s in sources) {
                 var e = new JObj();
                 e["path"] = s.Path; e["kind"] = s.Kind; e["mod"] = s.Mod; e["size"] = s.Size; e["mtime"] = s.Mtime; e["lines"] = s.Lines.Count; e["trimmed_bytes"] = s.Trimmed;
+                if (s.Listed) { files.Add(e); continue; }
                 if (s.Kind == "log" || s.Kind == "events" || s.Kind == "activity" || (s.Kind == "snapshot" && !hasLogs)) {  // crash reports: listed, not scanned
                     int errs = 0, warns = 0;
                     var st = new List<JObj>();

@@ -7,14 +7,14 @@ namespace Shrine {
         // Tools (Mods/Tools): one with [Feature] switches is a group with those switches, one without is not shown. The tool with switches here
         // has the place and the settings file of the in-game menu, whatever its name is.
         static void ToolTests(string temp) {
-            var g = new FakeGame(temp, "tools");
+            var g = new FakeGame(temp, "tool-modules");
             g.Put("Nioh3Engine.asi", "ENGINE");
             g.Module("EngineFix");
             g.Put("Performance/EngineFix/Nioh3EngineFix.ini", "[ExtraPerf]\r\nPreset=8\r\n");
             g.Put(ModCatalog.MenuDir + "/Nioh3Menu.ini", "[Menu]\r\nGlow=0\r\n[Overlay]\r\nFpsCounter=0\r\n");
             var alone = new Library(g.Dir).Read();
             var plain = new SettingsStore(g.Dir);
-            Check(alone.All(m => !m.IsFeature) && plain.Categories.First(c => c.Items.Any(i => i.Key == "FpsCounter")).Group == "Mod Menu", "the menu's settings have their own heading, also while Engine Fix runs the menu");
+            Check(alone.All(m => !m.IsFeature) && plain.Categories.First(c => c.Items.Any(i => i.Key == "FpsCounter")).Group == "Mod Menu", "the menu's settings have their own heading, also without the menu itself");
 
             string tool = "[Mod]\r\nName=Lantern\r\nDll=Lantern.dll\r\nTool=1\r\nDisplayName=Lantern & Overlay\r\nIni=Nioh3Menu.ini\r\nLog=Lantern.log\r\nReportLogLines=3\r\n"
                 + "[Feature]\r\nId=Glow\r\nDisplayName=Glow in the dark\r\nSection=Menu\r\nKey=Glow\r\nDefault=0\r\nLive=1\r\nCategory=HUD & Meters\r\n"
@@ -63,10 +63,12 @@ namespace Shrine {
             Func<string, string> head = key => ef.First(c => c.Items.Any(i => i.Key == key)).Group;
             Check(new[] { "StartupPopup", "StartupPopupSeconds", "StartupPopupDelay", "ControllerFeatures" }.All(k => head(k) == "Mod Menu") && head("ReBarNotice") == "Engine Fix"
                 && ef.SkipWhile(c => c.Group == "Engine Fix").Count() == 2 && ef.Skip(ef.Count - 2).All(c => c.Group == "Mod Menu"), "every row of the menu is there, in one piece after Engine Fix's");
+            var menuRows = ef.Last().Items.Select(i => i.Section).ToList();
+            Check(menuRows[0] == "Menu" && menuRows.SkipWhile(x => x == "Menu").Count() == 4 && menuRows.SkipWhile(x => x == "Menu").All(x => x == "General"), "the menu's page opens on its own rows; the ones from General follow");
             Check(ModFacts.SettingsOf(store, lib.Read().First(m => m.Name == "Feature/Lantern/Fps")) == fps, "a switch of the tool leads to its settings");
             var keys = new KeybindStore(g.Dir);
             keys.Reload(lib, store);
-            var open = keys.Entries.First(e => e.Id == "EngineFix:Menu.Key");
+            var open = keys.Entries.First(e => e.Id == "Menu:Menu.Key");
             Check(open.ModKey == "Lantern" && open.ModDisplayName == "Mod Menu" && open.IsModEnabled, "the menu's key is the tool's");
 
             // ---- a profile from before, while the game runs
@@ -88,7 +90,7 @@ namespace Shrine {
             g.Put("Mods/Tools/Quiet/Quiet.log", "quiet tool\r\n");
             g.Put("Mods/Loud/Loud.dll", "DLL");
             g.Put("Mods/Loud/manifest.ini", "[Mod]\r\nName=Loud\r\nDll=Loud.dll\r\nLogIn=root\r\nReportFile=Loud-notes.txt\r\n");
-            g.Put("Loud.log", "loud root log\r\n");
+            g.Put("Loud.log", "loud game log\r\n");
             g.Put("Loud-notes.txt", "loud notes\r\n");
             g.Put("Mods/Sly/Sly.dll", "DLL");
             g.Put("Mods/Sly/manifest.ini", "[Mod]\r\nName=Sly\r\nDll=Sly.dll\r\nLog=../../secret.txt\r\n");
@@ -96,7 +98,12 @@ namespace Shrine {
             g.Put("Nioh3EngineFix.log", "engine fix log\r\n");
             string report = ReportSender.BuildSnapshot(g.Dir, lib, null, null, null);
             Check(report.Contains("line four") && report.Contains("line two") && !report.Contains("line one") && !report.Contains(Path.GetFileName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) + Path.DirectorySeparatorChar + "x"), "a report has the newest lines of the tool's log, without private names");
-            Check(new[] { "quiet tool", "loud root log", "loud notes", "engine fix log" }.All(report.Contains) && !report.Contains("not a log of it"), "and of every module's log its manifest names, never a file elsewhere");
+            Check(ReportSender.SourceLine(false, new ReportSender.Origin()) == "Source: Mod Forge Linux - Report a problem window" && report.Contains(ReportSender.SourceLine(ForgePath.Windows, new ReportSender.Origin())), "a report says which Mod Forge made it");
+            string state = Path.Combine(temp, "report-state");
+            report = ReportSender.BuildSnapshot(g.Dir, lib, null, null, null, new ReportSender.Origin { Settings = Path.Combine(state, "folder.txt") }, null) + report;
+            Check(report.Contains(" in " + ReportSender.Short(Path.Combine(state, "crashes")) + ", newest 3)"), "and where its crash logs are");
+            Check(ReportSender.Short(Path.Combine(state, "crashes"), state + Path.DirectorySeparatorChar, "$HOME") == "$HOME" + Path.DirectorySeparatorChar + "crashes" && ReportSender.Short(state + "2", state, "$HOME") == state + "2", "without the name of the player");
+            Check(new[] { "quiet tool", "loud game log", "loud notes", "engine fix log" }.All(report.Contains) && !report.Contains("not a log of it"), "and of every module's log its manifest names, never a file elsewhere");
         }
     }
 }

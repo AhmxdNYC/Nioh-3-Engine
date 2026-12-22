@@ -6,7 +6,7 @@
 
 **BETA, not fully tested yet.** Only a light in-game test of the new arena spawn has passed. The tested version is **1.3.3** (on the Releases page). Read "What is tested" before you use it on a save you care about.
 
-A separate add-on for **Nioh 3 (Steam, version 2.02)**. It adds an overlay menu that lists the bosses you have beaten and lets you fight them again. It also has an optional boss-fight logger for modders.
+A separate add-on for **Nioh 3 (Steam, 3.00.01 or later, and 2.02)**. It adds an overlay menu that lists the bosses you have beaten and lets you fight them again. It also has an optional boss-fight logger for modders.
 
 It is **single-player, offline only**. It works with or without Nioh3EngineFix, and it needs no other mod.
 

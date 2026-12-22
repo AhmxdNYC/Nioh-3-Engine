@@ -65,7 +65,7 @@ namespace Shrine {
                 });
                 string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 try {
-                    File.WriteAllText(temp, json, new UTF8Encoding(false));
+                    AtomicIo.WriteBeside(temp, path, json);
                     AtomicIo.PutInPlace(temp, path);
                 } finally {
                     if (File.Exists(temp)) File.Delete(temp);

@@ -15,11 +15,13 @@
 #include "../../common/logprev.h"
 #include "../../common/reports_client.h"
 #include "../../shared/abi/n3svc.h"
+#include "../../shared/code_ready.h"
 #include "../../shared/ef_ctx_keys.h"
 #include "../../shared/gamerva.h"
 #include "../../shared/known_build.h"
 #include "../../shared/loader_ctx.h"
 #include "../../shared/n3abort.h"
+#include "../../shared/plugins_wait.h"
 #include "../../shared/start_line.h"
 #include "controller_features_ini.h"
 #include "menu_start.h"
@@ -58,10 +60,12 @@ bool WaitFor(F ready, DWORD ms) {
         if (GetTickCount64() - t0 >= ms) return false;
     }
 }
-// SteamStub decrypts .text after this DLL is loaded: wait until code the title screen check reads is there (by pattern, any build).
-bool Decrypted() {
-    static const char kTopMode[] = "48 8B 15 ?? ?? ?? ?? 33 C0 48 85 D2 74 1C 4C 8B 42 08 4C 39 02 74 13 49 8B 50 F8 48 85 D2 74 0A 48 8B 01 48 39 42 08 0F 94 C0 C3";
-    return g_core->sig_scan(kTopMode) != 0;
+// SteamStub decrypts .text after this DLL is loaded: wait until all of it is there (shared/code_ready.h). After Verify a miss is final.
+codeready::Result WaitDecrypted() {
+    const codeready::Result r = codeready::Wait([](const char* s) { return g_core->sig_scan(s) != 0; },
+                                                [] { return (uint32_t)GetTickCount(); }, [](uint32_t ms) { Sleep(ms); });
+    gamerva::g_missWhy = r.Why();
+    return r;
 }
 
 // Log lines about the title screen's state, for reports. It writes nothing and decides nothing.
@@ -81,9 +85,17 @@ DWORD WINAPI TitleWatch(void* known) {
 DWORD WINAPI Worker(void*) {
     const bool known = n3kb_classify(reinterpret_cast<uintptr_t>(g_base)) != N3KB_UNKNOWN;
     gamerva::Init(reinterpret_cast<uintptr_t>(g_base), known, &Log);
-    if (!WaitFor(Decrypted, 60000)) Log("the title screen's code was not found within 60 s: parts that need game addresses may stay off");
+    const DWORD t0 = GetTickCount();
+    const codeready::Result code = WaitDecrypted();
+    const unsigned long ms = GetTickCount() - t0;
+    if (code.All()) Log("code is decrypted (%lu ms)", ms);
+    else
+        Log("code did not reach the expected state within %lu ms (%d of %d check spots found: %s) - starting anyway, parts that need game addresses may "
+            "stay off", ms, code.found, codeready::kSpotN, code.Why());
     gamerva::Verify();
-    // the other tools' services are there once the loader is done
+    // the other tools' services are there once the loader is done; before that it may wait minutes for plugins to start
+    N3PluginsWait plugins(g_core, kOwner);
+    while (plugins.Pending()) Sleep(100);
     if (!WaitFor([] { return g_core->ctx_get(N3CTX_LOADER_DONE, 0) != 0; }, 60000)) Log("the loader was not done within 60 s: starting anyway");
     menustart::StartInfo si;
     si.core = g_core;

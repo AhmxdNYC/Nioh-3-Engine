@@ -3,17 +3,16 @@
 # made by py -I mod/Nioh3EngineFix/tests/golden_ef.py regen; do not edit
 
 ## install, in order
-call   core.ctx_set ef.cfg.controller_features = 1
 call   core.ctx_set ef.boot = 1
-thread
 log    [info][core] Nioh3EngineFix <version> (built <date>) - native port of the live-tested Nioh 3 engine patches
 log    [warn][core] Nioh3EngineFix (no version: manifest.ini missing) started, on
 log    [warn][crash] the Reports tool is missing: an abort() in this module leaves no crash report
 log    [info][core] OS: native Windows; ini keys set to -1 (auto) resolve by OS:
 log    [info][core]   auto W3_TimeoutMs = 1 (native Windows: Wine: pump poll 3 ms instead of 1 (notes/cpu-hotspots-ally.md row 4); Windows keeps 1)
+call   core.ctx_set ef.boot = 1
+thread
 thread
 log    [info][core] Nioh3.exe at <img+0>: TimeDateStamp 6B223E95 SizeOfImage 567B000 -> known build (3.00.02)
-thread
 thread
 thread
 log    [info][load] PJ: PJ = 1 (journal + title-screen prewarm), journal folder <dir>\mod\Nioh3EngineFix_pj, max 64 MB / 32768 PSOs, quiet 3000 ms, title gate G+58Ah; PJH = 1 (hand-over ON, keep <= 4096)
@@ -29,6 +28,7 @@ log    [info][stream] POOLOPT: enabled (MeshletCap=4, PoolConsolidate=1 [workers
 log    [info][fps] GPUUP: enabled ([Patches] GpuUploadHeap = 1, MaxMB = auto)
 write  +3BF0E18 8 bytes {own function}
 log    [info][fps] GPUUP: D3D12CreateDevice IAT hooked via PE import scan (RVA 0x3BF0E18, import from Nioh3EngineFix.asi)
+call   core.ctx_set loader.ready.EngineFix = 1
 phase  wait round
 phase  wait round
 phase  code readable
@@ -56,7 +56,7 @@ log    [info][stream] POOLOPT: boot install complete (6 hook(s) active; SizeWork
 call   core.ctx_set ef.boot.worker_cap = 6
 call   core.ctx_set ef.boot = 2
 log    [info][core] code is decrypted (200 ms after start)
-log    [warn][core] game RVAs (rvas.json, 333 entries): 332 resolved by pattern on this build (0 with a hook on them, 0 imports by name), 1 missing: 1A82298, 0 without a pattern (known build only) [0 ms]
+log    [info][core] game RVAs (rvas.json, 211 entries): 211 resolved by pattern on this build (0 with a hook on them, 0 imports by name), 0 missing, 0 without a pattern (known build only) [0 ms]
 log    [info][core] resolving sites:
 log    [info][fps]   W1   OK at RVA 35E114
 log    [info][core]   W2a  OK at RVA 46F15B
@@ -949,13 +949,13 @@ write  +117DC8 5 bytes E8 {near8+0}
 write  +117F18 5 bytes E8 {near8+20}
 log    [info][fps] SRT: SRV table reuse installed at 118648 + 118798 (switch ON, stats off every 10 s)
 thread
-log    [warn][fps] CBU: SynFlushCbvTables / SynUploadCbvTable / ShaderVisibleDescRingAlloc differ from v2.02/DLC2 (another mod?) - not installed
+write  +118599 5 bytes E8 {near9+0}
+write  +11883E 5 bytes E8 {near9+20}
+write  +654562 5 bytes E8 {near9+40}
+log    [info][stream] CBU: CBS streaming copy installed at 118F4D + 495AF2 (switch ON)
+log    [info][fps] CBU: CBF staging ring installed (switch ON, DIRECT prologue); rings are made at the first table call after the game queue is known
+log    [info][fps] CBU: table wrapper at 118E19: CBN ON, CBT ON, stats off (every 10 s), record 0 calls after 60 s
 thread
-log    [info][menu] MENU: pause hint source Both
-log    [info][menu] MENU: frame generation: status only; change it in the game's Options
-log    [info][menu] MENU: enabled - key F10, controller triple-tap Start (window 900 ms, gap 300 ms, swallow 1), scale auto, pause hint on
-thread
-log    [info][menu] MENU: Shrine live-reload bridge active (event + .shrine-reload watcher)
 thread
 thread
 call   core.ctx_set pso.allow_proxy_lists = 0
@@ -977,28 +977,35 @@ log    [info][fps] IATS: CreateEventA slot RVA 3BF05C8 -> <fn:CreateEventA> is n
 log    [info][fps] IATS: AcquireSRWLockExclusive slot RVA 3BF0618 -> <fn:RtlAcquireSRWLockExclusive> is not loader code, left alone
 log    [info][fps] IATS: GetSystemInfo slot RVA 3BF06C0 -> <fn:GetSystemInfo> is not loader code, left alone
 log    [info][fps] IATS: 7 wanted kernel32 imports found, 0 pointed into the ASI loader, 0 restored, 0 not restored
-log    [warn][menu] PADGUARD: pad map guard #96 not installed (at() bytes or its pad calls differ - another patch or build)
-log    [warn][menu] PADGUARD: pad map guard #115 not installed (at() bytes or its pad calls differ - another patch or build)
-write  +4E4B52 5 bytes E9 {near9+0}
-write  +4E4BEA 9 bytes E9 {near9+40} 90 90 90 90
-write  +4E519D 9 bytes E9 {near9+80} 90 90 90 90
-write  +4E5234 10 bytes E9 {near9+C0} 90 90 90 90 90
-write  +4E532A 10 bytes E9 {near9+100} 90 90 90 90 90
-write  +4E53AD 10 bytes E9 {near9+140} 90 90 90 90 90
-write  +4E54AD 10 bytes E9 {near9+180} 90 90 90 90 90
-write  +214F0C 6 bytes E9 {near9+1C0} 90
-write  +4E3F4B 5 bytes E9 {near9+200}
-write  +2150B1 9 bytes E9 {near9+240} 90 90 90 90
-write  +2151E0 9 bytes E9 {near9+280} 90 90 90 90
-write  +215857 10 bytes E9 {near9+2C0} 90 90 90 90 90
-write  +2158EB 10 bytes E9 {near9+300} 90 90 90 90 90
-write  +4E466E 9 bytes E9 {near9+340} 90 90 90 90
-write  +4E49F0 9 bytes E9 {near9+380} 90 90 90 90
-write  +4E4A76 5 bytes E9 {near9+3C0}
+write  +4E4B52 5 bytes E9 {near10+0}
+write  +4E4BEA 9 bytes E9 {near10+40} 90 90 90 90
+write  +4E519D 9 bytes E9 {near10+80} 90 90 90 90
+write  +4E5234 10 bytes E9 {near10+C0} 90 90 90 90 90
+write  +4E532A 10 bytes E9 {near10+100} 90 90 90 90 90
+write  +4E53AD 10 bytes E9 {near10+140} 90 90 90 90 90
+write  +4E54AD 10 bytes E9 {near10+180} 90 90 90 90 90
+write  +214F0C 6 bytes E9 {near10+1C0} 90
+write  +4E3F4B 5 bytes E9 {near10+200}
+write  +2150B1 9 bytes E9 {near10+240} 90 90 90 90
+write  +2151E0 9 bytes E9 {near10+280} 90 90 90 90
+write  +215857 10 bytes E9 {near10+2C0} 90 90 90 90 90
+write  +2158EB 10 bytes E9 {near10+300} 90 90 90 90 90
+write  +4E466E 9 bytes E9 {near10+340} 90 90 90 90
+write  +4E49F0 9 bytes E9 {near10+380} 90 90 90 90
+write  +4E4A76 5 bytes E9 {near10+3C0}
+write  +1B95297 12 bytes #31b2d45e34b5 {near10+E00}
+write  +4E3FAA 10 bytes E9 {near10+D80} 90 90 90 90 90
+write  +215CB5 12 bytes E9 {near10+800} CC..
+write  +216521 12 bytes E9 {near10+A00} CC..
+write  +215C9E 9 bytes E9 {near10+C00} 90 90 90 90
+write  +21650A 9 bytes E9 {near10+C80} 90 90 90 90
+log    [warn][menu] PADGUARD: pad map guard installed at +215CB5 (#96: a pad missing from the pad map reads as no input for that frame instead of crashing)
+log    [warn][menu] PADGUARD: pad map guard installed at +216521 (#115: a pad missing from the pad state map reads as no input for that frame instead of crashing)
+log    [info][menu] PADGUARD: null-node guard installed at +215C9E (#96 map lookup, #167794: a pad state map node freed by a rehash on another thread reads as no input for that frame instead of crashing)
+log    [info][menu] PADGUARD: null-node guard installed at +21650A (#115 map lookup, #167794: a pad state map node freed by a rehash on another thread reads as no input for that frame instead of crashing)
+log    [warn][menu] PADGUARD: inlined pad map lookup guarded at +4E3FAA (#96, ninth caller: a pad missing from the pad map or a null node is passed over for that frame instead of crashing)
 thread
 log    [info][menu] PADGUARD: installed at 16 of 16 pad list walks (v2.02) - 4E4B52 4E4BEA 4E519D 4E5234 4E532A 4E53AD 4E54AD 214F0C 4E3F4B 2150B1 2151E0 215857 2158EB 4E466E 4E49F0 4E4A76; unwind NOT registered - [General] PadListGuard = 1 (#79/#55: a null link ends that walk for the frame instead of crashing)
-write  +1B59F10 8 bytes #d9c349293c49 {own function}
-log    [info][menu] SonyPad: installed (PadPollDevices 1B59F11 -> ScePadReadState B92AB0): while the mod menu is open a PlayStation pad read through the game's HID path is hidden from the game like the XInput pad (GitHub #223)
 write  +320C32 5 bytes E8 {own function}
 write  +320C3E 5 bytes E8 {own function}
 write  +13E42B4 5 bytes E9 {own function}
@@ -1040,11 +1047,8 @@ write  +32C030 16 bytes #ffe4e73d1770 {own function}
 log    [warn][menu] HOLDKEYGAP: installed at +32C034 (known build) - [General] HoldKeyGap = 3 (a move key between two uneven frames is tested instead of skipped; max gap 4.0 frames)
 log    [info][core] auto MaxFrameLatency = 0 (native Windows)
 log    [warn][core] PRESENT: the Present tool is missing or too old (Mods\Tools\Present) - FrameWarp, MaxFrameLatency, the tick governor (TG) and the GPU-queue features do nothing this session; every other fix works
-call   core.svc_publish efstatus v1 EngineFix
-log    [info][meters] OSD: FpsCounter=1 FrameTime=1 SpeedFactor=1 StartupPopup=1 Position=0 Scale=1.00 Offset=0,0 (px at 1080p)
-log    [warn][meters] OSD: Present tool missing (Mods\Tools\Present) - no menu and no overlay this session
-thread
-log    [warn][menu] MENU: disabled: the Present tool is missing
+log    [warn][core] PRESENT: CbvMirror / SceneBufMirror / CBF / TileBatch are off for this session - the Present tool is missing
+log    [warn][core] TOOLS: the Menu tool is missing or too old: no startup popup and no version note about Engine Fix
 thread
 log    [warn][core] done: 78 group(s) applied, 1 skipped. Patches live until the game exits (nothing is written to disk).
 call   core.ctx_set ef.boot = 3
@@ -1059,8 +1063,8 @@ call   core.ctx_set ef.boot = 3
 6 1000 B82E4E8E
 7 1000 629FB0AD
 8 1000 9FD132B7
-9 1000 2E5B22E5
-10 1000 15FA58FB
+9 1000 EC8011F8
+10 1000 6C39DBB6
 11 1000 600C4875
 12 1000 629FB0AD
 13 1000 9EA5182C

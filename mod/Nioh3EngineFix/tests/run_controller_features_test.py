@@ -32,7 +32,7 @@ for path, head in (('soulcores/forms_steer.inc', 'void** FbXInputSlot() {'),  # 
                    ('boss_rematch/ui.cpp', 'void** FindXInputSlot() {'),
                    ('menu.cpp', 'bool InstallPadHook() {'), ('menu.cpp', 'void LoadOwnXInput() {')):
     assert 'if (!ControllerFeaturesOn()) return' in body(path, head), (path, head)
-main = (MOD / 'Nioh3EngineFix/src/dllmain.cpp').read_text(encoding='utf-8', errors='replace')
+main = (MOD / 'Nioh3EngineFix/src/dllmain.cpp').read_text(encoding='utf-8', errors='replace') + (MOD / 'Nioh3EngineFix/src/ef_guards.cpp').read_text(encoding='utf-8', errors='replace')
 for call in ('unfocused::Start(ui)', 'holdkeygap::Start(hki)'): assert 'if (ControllerFeaturesOn()) ' + call in main, call
 dg = (MOD / 'diagnostics/diagnostics.cpp').read_text(encoding='utf-8', errors='replace')  # PadLatency lives there
 assert 0 < dg.index('if (!ControllerFeaturesOn()) {') < dg.index('padlat::Start(li)')

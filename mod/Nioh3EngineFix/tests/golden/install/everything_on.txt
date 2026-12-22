@@ -3,17 +3,16 @@
 # made by py -I mod/Nioh3EngineFix/tests/golden_ef.py regen; do not edit
 
 ## install, in order
-call   core.ctx_set ef.cfg.controller_features = 1
 call   core.ctx_set ef.boot = 1
-thread
 log    [info][core] Nioh3EngineFix <version> (built <date>) - native port of the live-tested Nioh 3 engine patches
 log    [warn][core] Nioh3EngineFix (no version: manifest.ini missing) started, on
 log    [warn][crash] the Reports tool is missing: an abort() in this module leaves no crash report
 log    [info][core] OS: native Windows; ini keys set to -1 (auto) resolve by OS:
 log    [info][core]   auto W3_TimeoutMs = 1 (native Windows: Wine: pump poll 3 ms instead of 1 (notes/cpu-hotspots-ally.md row 4); Windows keeps 1)
+call   core.ctx_set ef.boot = 1
+thread
 thread
 log    [info][core] Nioh3.exe at <img+0>: TimeDateStamp 6B223E95 SizeOfImage 567B000 -> known build (3.00.02)
-thread
 thread
 thread
 log    [info][load] PJ: PJ = 1 (journal + title-screen prewarm), journal folder <dir>\mod\Nioh3EngineFix_pj, max 64 MB / 32768 PSOs, quiet 3000 ms, title gate G+58Ah; PJH = 1 (hand-over ON, keep <= 4096)
@@ -28,6 +27,7 @@ log    [info][stream] POOLOPT: enabled (MeshletCap=4, PoolConsolidate=1 [workers
 log    [info][fps] GPUUP: enabled ([Patches] GpuUploadHeap = 1, MaxMB = auto)
 write  +3BF0E18 8 bytes {own function}
 log    [info][fps] GPUUP: D3D12CreateDevice IAT hooked via PE import scan (RVA 0x3BF0E18, import from Nioh3EngineFix.asi)
+call   core.ctx_set loader.ready.EngineFix = 1
 phase  wait round
 phase  wait round
 phase  code readable
@@ -55,7 +55,7 @@ log    [info][stream] POOLOPT: boot install complete (6 hook(s) active; SizeWork
 call   core.ctx_set ef.boot.worker_cap = 8
 call   core.ctx_set ef.boot = 2
 log    [info][core] code is decrypted (200 ms after start)
-log    [warn][core] game RVAs (rvas.json, 333 entries): 332 resolved by pattern on this build (0 with a hook on them, 0 imports by name), 1 missing: 1A82298, 0 without a pattern (known build only) [0 ms]
+log    [info][core] game RVAs (rvas.json, 211 entries): 211 resolved by pattern on this build (0 with a hook on them, 0 imports by name), 0 missing, 0 without a pattern (known build only) [0 ms]
 log    [info][core] resolving sites:
 log    [info][fps]   W1   OK at RVA 35E114
 log    [info][core]   W2a  OK at RVA 46F15B
@@ -938,13 +938,13 @@ write  +117DC8 5 bytes E8 {near8+0}
 write  +117F18 5 bytes E8 {near8+20}
 log    [info][fps] SRT: SRV table reuse installed at 118648 + 118798 (switch ON, stats off every 10 s)
 thread
-log    [warn][fps] CBU: SynFlushCbvTables / SynUploadCbvTable / ShaderVisibleDescRingAlloc differ from v2.02/DLC2 (another mod?) - not installed
+write  +118599 5 bytes E8 {near9+0}
+write  +11883E 5 bytes E8 {near9+20}
+write  +654562 5 bytes E8 {near9+40}
+log    [info][stream] CBU: CBS streaming copy installed at 118F4D + 495AF2 (switch ON)
+log    [info][fps] CBU: CBF staging ring installed (switch ON, DIRECT prologue); rings are made at the first table call after the game queue is known
+log    [info][fps] CBU: table wrapper at 118E19: CBN ON, CBT ON, stats off (every 10 s), record 0 calls after 60 s
 thread
-log    [info][menu] MENU: pause hint source Both
-log    [info][menu] MENU: frame generation: status only; change it in the game's Options
-log    [info][menu] MENU: enabled - key F10, controller triple-tap Start (window 900 ms, gap 300 ms, swallow 1), scale auto, pause hint on
-thread
-log    [info][menu] MENU: Shrine live-reload bridge active (event + .shrine-reload watcher)
 thread
 thread
 call   core.ctx_set pso.allow_proxy_lists = 0
@@ -966,28 +966,35 @@ log    [info][fps] IATS: CreateEventA slot RVA 3BF05C8 -> <fn:CreateEventA> is n
 log    [info][fps] IATS: AcquireSRWLockExclusive slot RVA 3BF0618 -> <fn:RtlAcquireSRWLockExclusive> is not loader code, left alone
 log    [info][fps] IATS: GetSystemInfo slot RVA 3BF06C0 -> <fn:GetSystemInfo> is not loader code, left alone
 log    [info][fps] IATS: 7 wanted kernel32 imports found, 0 pointed into the ASI loader, 0 restored, 0 not restored
-log    [warn][menu] PADGUARD: pad map guard #96 not installed (at() bytes or its pad calls differ - another patch or build)
-log    [warn][menu] PADGUARD: pad map guard #115 not installed (at() bytes or its pad calls differ - another patch or build)
-write  +4E4B52 5 bytes E9 {near9+0}
-write  +4E4BEA 9 bytes E9 {near9+40} 90 90 90 90
-write  +4E519D 9 bytes E9 {near9+80} 90 90 90 90
-write  +4E5234 10 bytes E9 {near9+C0} 90 90 90 90 90
-write  +4E532A 10 bytes E9 {near9+100} 90 90 90 90 90
-write  +4E53AD 10 bytes E9 {near9+140} 90 90 90 90 90
-write  +4E54AD 10 bytes E9 {near9+180} 90 90 90 90 90
-write  +214F0C 6 bytes E9 {near9+1C0} 90
-write  +4E3F4B 5 bytes E9 {near9+200}
-write  +2150B1 9 bytes E9 {near9+240} 90 90 90 90
-write  +2151E0 9 bytes E9 {near9+280} 90 90 90 90
-write  +215857 10 bytes E9 {near9+2C0} 90 90 90 90 90
-write  +2158EB 10 bytes E9 {near9+300} 90 90 90 90 90
-write  +4E466E 9 bytes E9 {near9+340} 90 90 90 90
-write  +4E49F0 9 bytes E9 {near9+380} 90 90 90 90
-write  +4E4A76 5 bytes E9 {near9+3C0}
+write  +4E4B52 5 bytes E9 {near10+0}
+write  +4E4BEA 9 bytes E9 {near10+40} 90 90 90 90
+write  +4E519D 9 bytes E9 {near10+80} 90 90 90 90
+write  +4E5234 10 bytes E9 {near10+C0} 90 90 90 90 90
+write  +4E532A 10 bytes E9 {near10+100} 90 90 90 90 90
+write  +4E53AD 10 bytes E9 {near10+140} 90 90 90 90 90
+write  +4E54AD 10 bytes E9 {near10+180} 90 90 90 90 90
+write  +214F0C 6 bytes E9 {near10+1C0} 90
+write  +4E3F4B 5 bytes E9 {near10+200}
+write  +2150B1 9 bytes E9 {near10+240} 90 90 90 90
+write  +2151E0 9 bytes E9 {near10+280} 90 90 90 90
+write  +215857 10 bytes E9 {near10+2C0} 90 90 90 90 90
+write  +2158EB 10 bytes E9 {near10+300} 90 90 90 90 90
+write  +4E466E 9 bytes E9 {near10+340} 90 90 90 90
+write  +4E49F0 9 bytes E9 {near10+380} 90 90 90 90
+write  +4E4A76 5 bytes E9 {near10+3C0}
+write  +1B95297 12 bytes #31b2d45e34b5 {near10+E00}
+write  +4E3FAA 10 bytes E9 {near10+D80} 90 90 90 90 90
+write  +215CB5 12 bytes E9 {near10+800} CC..
+write  +216521 12 bytes E9 {near10+A00} CC..
+write  +215C9E 9 bytes E9 {near10+C00} 90 90 90 90
+write  +21650A 9 bytes E9 {near10+C80} 90 90 90 90
+log    [warn][menu] PADGUARD: pad map guard installed at +215CB5 (#96: a pad missing from the pad map reads as no input for that frame instead of crashing)
+log    [warn][menu] PADGUARD: pad map guard installed at +216521 (#115: a pad missing from the pad state map reads as no input for that frame instead of crashing)
+log    [info][menu] PADGUARD: null-node guard installed at +215C9E (#96 map lookup, #167794: a pad state map node freed by a rehash on another thread reads as no input for that frame instead of crashing)
+log    [info][menu] PADGUARD: null-node guard installed at +21650A (#115 map lookup, #167794: a pad state map node freed by a rehash on another thread reads as no input for that frame instead of crashing)
+log    [warn][menu] PADGUARD: inlined pad map lookup guarded at +4E3FAA (#96, ninth caller: a pad missing from the pad map or a null node is passed over for that frame instead of crashing)
 thread
 log    [info][menu] PADGUARD: installed at 16 of 16 pad list walks (v2.02) - 4E4B52 4E4BEA 4E519D 4E5234 4E532A 4E53AD 4E54AD 214F0C 4E3F4B 2150B1 2151E0 215857 2158EB 4E466E 4E49F0 4E4A76; unwind NOT registered - [General] PadListGuard = 1 (#79/#55: a null link ends that walk for the frame instead of crashing)
-write  +1B59F10 8 bytes #d9c349293c49 {own function}
-log    [info][menu] SonyPad: installed (PadPollDevices 1B59F11 -> ScePadReadState B92AB0): while the mod menu is open a PlayStation pad read through the game's HID path is hidden from the game like the XInput pad (GitHub #223)
 write  +320C32 5 bytes E8 {own function}
 write  +320C3E 5 bytes E8 {own function}
 write  +13E42B4 5 bytes E9 {own function}
@@ -1029,11 +1036,8 @@ write  +32C030 16 bytes #ffe4e73d1770 {own function}
 log    [warn][menu] HOLDKEYGAP: installed at +32C034 (known build) - [General] HoldKeyGap = 3 (a move key between two uneven frames is tested instead of skipped; max gap 4.0 frames)
 log    [info][core] auto MaxFrameLatency = 0 (native Windows)
 log    [warn][core] PRESENT: the Present tool is missing or too old (Mods\Tools\Present) - FrameWarp, MaxFrameLatency, the tick governor (TG) and the GPU-queue features do nothing this session; every other fix works
-call   core.svc_publish efstatus v1 EngineFix
-log    [info][meters] OSD: FpsCounter=1 FrameTime=1 SpeedFactor=1 StartupPopup=1 Position=0 Scale=1.00 Offset=0,0 (px at 1080p)
-log    [warn][meters] OSD: Present tool missing (Mods\Tools\Present) - no menu and no overlay this session
-thread
-log    [warn][menu] MENU: disabled: the Present tool is missing
+log    [warn][core] PRESENT: CbvMirror / SceneBufMirror / CBF / TileBatch are off for this session - the Present tool is missing
+log    [warn][core] TOOLS: the Menu tool is missing or too old: no startup popup and no version note about Engine Fix
 thread
 log    [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 call   core.ctx_set ef.boot = 3
@@ -1048,8 +1052,8 @@ call   core.ctx_set ef.boot = 3
 6 1000 B82E4E8E
 7 1000 629FB0AD
 8 1000 9FD132B7
-9 1000 2E5B22E5
-10 1000 15FA58FB
+9 1000 EC8011F8
+10 1000 6C39DBB6
 11 1000 600C4875
 12 1000 629FB0AD
 13 1000 9EA5182C
@@ -1248,47 +1252,23 @@ x1_iat = img+3BF0C50
 x1_pmgr = img+48EC9F0
 
 ## settings read
-Nioh3EngineFix.ini [Debug] AssetLog = "0"
-Nioh3EngineFix.ini [Debug] BindFlushProbe = "0"
 Nioh3EngineFix.ini [Debug] BossLog = 0
-Nioh3EngineFix.ini [Debug] DirtyCommitProbe = "0"
-Nioh3EngineFix.ini [Debug] FnProbe = "0"
-Nioh3EngineFix.ini [Debug] FnProbeArgs = "8"
-Nioh3EngineFix.ini [Debug] FnProbeList = ""
-Nioh3EngineFix.ini [Debug] FnProbeReportSec = "30"
-Nioh3EngineFix.ini [Debug] FnProbeSample = "16"
-Nioh3EngineFix.ini [Debug] GIProbe = "0"
-Nioh3EngineFix.ini [Debug] GIProbeEvery = "300"
-Nioh3EngineFix.ini [Debug] GIProbeFrames = "30"
+Nioh3EngineFix.ini [Debug] GIProbe = 0
+Nioh3EngineFix.ini [Debug] GIProbeEvery = 300
+Nioh3EngineFix.ini [Debug] GIProbeFrames = 30
 Nioh3EngineFix.ini [Debug] GridFast = 0
 Nioh3EngineFix.ini [Debug] GridProbe = 0
-Nioh3EngineFix.ini [Debug] HitchLog = "1"
-Nioh3EngineFix.ini [Debug] HitchLogMs = "100"
 Nioh3EngineFix.ini [Debug] InvLog = 0
 Nioh3EngineFix.ini [Debug] KeepRunningUnfocused = 0
-Nioh3EngineFix.ini [Debug] LiveCtl = "0"
-Nioh3EngineFix.ini [Debug] LiveCtlFile = ""
-Nioh3EngineFix.ini [Debug] OctreeProbe = "0"
-Nioh3EngineFix.ini [Debug] PadLatency = "0"
-Nioh3EngineFix.ini [Debug] PadLatencyReportSec = "30"
-Nioh3EngineFix.ini [Debug] PostPrepProbe = "0"
-Nioh3EngineFix.ini [Debug] PresentModeLog = "1"
 Nioh3EngineFix.ini [Debug] RematchLog = 0
 Nioh3EngineFix.ini [Debug] ResetLog = 1
-Nioh3EngineFix.ini [Debug] SaveSnapProbe = "0"
 Nioh3EngineFix.ini [Debug] SkipBootNotice = -1
-Nioh3EngineFix.ini [Debug] SkipClear = "0,0,0,0"
-Nioh3EngineFix.ini [Debug] SkipClearMode = "0"
-Nioh3EngineFix.ini [Debug] SkipDebugString = "1"
+Nioh3EngineFix.ini [Debug] SkipDebugString = 1
 Nioh3EngineFix.ini [Debug] SkipFx = 0
-Nioh3EngineFix.ini [Debug] SkipFxFile = "Nioh3EngineFix_skip.ini"
-Nioh3EngineFix.ini [Debug] SkipMarker = ""
-Nioh3EngineFix.ini [Debug] SkipPSO = ""
-Nioh3EngineFix.ini [Debug] StreamPumpProbe = "0"
 Nioh3EngineFix.ini [Debug] UiQuadMirror = 0
-Nioh3EngineFix.ini [ExtraPerf] Enabled = "1"
+Nioh3EngineFix.ini [ExtraPerf] Enabled = 1
 Nioh3EngineFix.ini [ExtraPerf] ParticleAmount = "100"
-Nioh3EngineFix.ini [ExtraPerf] ParticleLive = "0"
+Nioh3EngineFix.ini [ExtraPerf] ParticleLive = 0
 Nioh3EngineFix.ini [ExtraPerf] ParticleSize = "100"
 Nioh3EngineFix.ini [ExtraPerf] ParticleVisibility = "100"
 Nioh3EngineFix.ini [ExtraPerf] Preset = 0
@@ -1311,39 +1291,31 @@ Nioh3EngineFix.ini [ExtraPerf] XSHD = "0"
 Nioh3EngineFix.ini [ExtraPerf] XSHF = "0"
 Nioh3EngineFix.ini [ExtraPerf] XSSR = "0"
 Nioh3EngineFix.ini [ExtraPerf] XTER = "0"
-Nioh3EngineFix.ini [General] AiApproachReal = "1"
 Nioh3EngineFix.ini [General] AiChainGuard = 1
-Nioh3EngineFix.ini [General] AiClock120 = "1"
-Nioh3EngineFix.ini [General] AiStepReal = "1"
 Nioh3EngineFix.ini [General] AssertGuard = 1
-Nioh3EngineFix.ini [General] AutoContinueLoad = "0"
 Nioh3EngineFix.ini [General] BannerGuard = 1
-Nioh3EngineFix.ini [General] CBN = ""
-Nioh3EngineFix.ini [General] DecryptWaitSeconds = "60"
+Nioh3EngineFix.ini [General] DecryptWaitSeconds = 60
 Nioh3EngineFix.ini [General] DeviceResetGuard = 1
-Nioh3EngineFix.ini [General] Enabled = "1"
-Nioh3EngineFix.ini [General] FullRate120 = "1"
+Nioh3EngineFix.ini [General] Enabled = 1
 Nioh3EngineFix.ini [General] HoldKeyGap = 3
-Nioh3EngineFix.ini [General] Log = "1"
+Nioh3EngineFix.ini [General] Log = 1
 Nioh3EngineFix.ini [General] MotionGuard = 1
-Nioh3EngineFix.ini [General] P1E7 = ""
-Nioh3EngineFix.ini [General] PadListGuard = "1"
+Nioh3EngineFix.ini [General] PadListGuard = 1
 Nioh3EngineFix.ini [General] PadMapLock = 1
 Nioh3EngineFix.ini [General] ReBarNotice = 1
 Nioh3EngineFix.ini [General] ResInfoGuard = 1
 Nioh3EngineFix.ini [GpuOpt] AllowProxyLists = 0
 Nioh3EngineFix.ini [GpuOpt] AnyCaller = 0
 Nioh3EngineFix.ini [GpuOpt] Barriers = 1
-Nioh3EngineFix.ini [GpuOpt] CbvMirror = "0"
-Nioh3EngineFix.ini [GpuOpt] CbvMirrorAllSites = "0"
-Nioh3EngineFix.ini [GpuOpt] CbvMirrorComputeCopy = "1"
-Nioh3EngineFix.ini [GpuOpt] CbvMirrorMB = "128"
-Nioh3EngineFix.ini [GpuOpt] CbvMirrorQueue = "0"
-Nioh3EngineFix.ini [GpuOpt] CbvMirrorSites = "1"
+Nioh3EngineFix.ini [GpuOpt] CbvMirror = 0
+Nioh3EngineFix.ini [GpuOpt] CbvMirrorAllSites = 0
+Nioh3EngineFix.ini [GpuOpt] CbvMirrorComputeCopy = 1
+Nioh3EngineFix.ini [GpuOpt] CbvMirrorMB = 128
+Nioh3EngineFix.ini [GpuOpt] CbvMirrorQueue = 0
+Nioh3EngineFix.ini [GpuOpt] CbvMirrorSites = 1
 Nioh3EngineFix.ini [GpuOpt] DeferThreads = "SynergisticDispatcher"
 Nioh3EngineFix.ini [GpuOpt] DropDuplicateUav = 1
 Nioh3EngineFix.ini [GpuOpt] DropUndoPairs = 0
-Nioh3EngineFix.ini [GpuOpt] FrameOverlap = "0"
 Nioh3EngineFix.ini [GpuOpt] InstallDelaySec = 20
 Nioh3EngineFix.ini [GpuOpt] MaxBatch = 64
 Nioh3EngineFix.ini [GpuOpt] MergeAcrossBinds = 1
@@ -1351,7 +1323,7 @@ Nioh3EngineFix.ini [GpuOpt] R1 = 0
 Nioh3EngineFix.ini [GpuOpt] R2a = 0
 Nioh3EngineFix.ini [GpuOpt] R2b = 0
 Nioh3EngineFix.ini [GpuOpt] SceneBufMirror = 0
-Nioh3EngineFix.ini [GpuOpt] SceneBufMirrorQueue = "1"
+Nioh3EngineFix.ini [GpuOpt] SceneBufMirrorQueue = 1
 Nioh3EngineFix.ini [GpuOpt] TileBatch = 0
 Nioh3EngineFix.ini [GpuOpt] TraceDelaySec = 30
 Nioh3EngineFix.ini [GpuOpt] TraceRecords = 0
@@ -1366,47 +1338,34 @@ Nioh3EngineFix.ini [Latency] FrameWarpMaxDeg = "12.0"
 Nioh3EngineFix.ini [Latency] FrameWarpPredict = 1
 Nioh3EngineFix.ini [Latency] FrameWarpUiSplit = 1
 Nioh3EngineFix.ini [Latency] MaxFrameLatency = -1
-Nioh3EngineFix.ini [Latency] VrrPresent = "0"
-Nioh3EngineFix.ini [Memory] LM = "0"
-Nioh3EngineFix.ini [Memory] LM_BudgetUs = "1000"
-Nioh3EngineFix.ini [Memory] LM_Force = "0"
-Nioh3EngineFix.ini [Memory] LM_MinKB = "256"
-Nioh3EngineFix.ini [Memory] LM_PeriodMs = "1000"
-Nioh3EngineFix.ini [Memory] LM_SliceMB = "128"
-Nioh3EngineFix.ini [Menu] CBN = ""
-Nioh3EngineFix.ini [Menu] FrameGenToggle = "0"
-Nioh3EngineFix.ini [Menu] P1E7 = ""
-Nioh3EngineFix.ini [Menu] PauseHintFlags = "58B 58C"
+Nioh3EngineFix.ini [Menu] FrameGenToggle = 0
 Nioh3EngineFix.ini [Patches] AABB = "1"
-Nioh3EngineFix.ini [Patches] AQ = "0"
-Nioh3EngineFix.ini [Patches] AQThreads = "4"
 Nioh3EngineFix.ini [Patches] AS = "1"
-Nioh3EngineFix.ini [Patches] AS0 = "1"
+Nioh3EngineFix.ini [Patches] AS0 = 1
 Nioh3EngineFix.ini [Patches] AW = 1
 Nioh3EngineFix.ini [Patches] AWDefaultV = 9
 Nioh3EngineFix.ini [Patches] AX = 1
 Nioh3EngineFix.ini [Patches] B = "1"
 Nioh3EngineFix.ini [Patches] BPO = "1"
-Nioh3EngineFix.ini [Patches] C419 = "1"
-Nioh3EngineFix.ini [Patches] CBF = "1"
-Nioh3EngineFix.ini [Patches] CBN = "1"
-Nioh3EngineFix.ini [Patches] CBS = "1"
-Nioh3EngineFix.ini [Patches] CBT = "1"
+Nioh3EngineFix.ini [Patches] C419 = 1
+Nioh3EngineFix.ini [Patches] CBF = 1
+Nioh3EngineFix.ini [Patches] CBN = 1
+Nioh3EngineFix.ini [Patches] CBS = 1
+Nioh3EngineFix.ini [Patches] CBT = 1
 Nioh3EngineFix.ini [Patches] CLDR = "1"
 Nioh3EngineFix.ini [Patches] CP = "1"
 Nioh3EngineFix.ini [Patches] CpuFixDefaultV = 9
-Nioh3EngineFix.ini [Patches] CpuStats = "1"
+Nioh3EngineFix.ini [Patches] CpuStats = 1
 Nioh3EngineFix.ini [Patches] DL = "1"
 Nioh3EngineFix.ini [Patches] DQ = "1"
 Nioh3EngineFix.ini [Patches] DS = "1"
 Nioh3EngineFix.ini [Patches] DSDefaultV = 9
-Nioh3EngineFix.ini [Patches] DXB = "1"
+Nioh3EngineFix.ini [Patches] DXB = 1
 Nioh3EngineFix.ini [Patches] E1 = "1"
 Nioh3EngineFix.ini [Patches] ED = "1"
-Nioh3EngineFix.ini [Patches] EP = "-1"
-Nioh3EngineFix.ini [Patches] ESM1 = "1"
+Nioh3EngineFix.ini [Patches] ESM1 = 1
 Nioh3EngineFix.ini [Patches] FG = "1"
-Nioh3EngineFix.ini [Patches] FGC = "1"
+Nioh3EngineFix.ini [Patches] FGC = 1
 Nioh3EngineFix.ini [Patches] FGOnWine = "1"
 Nioh3EngineFix.ini [Patches] FOGT = "1"
 Nioh3EngineFix.ini [Patches] FPC = "1"
@@ -1415,110 +1374,91 @@ Nioh3EngineFix.ini [Patches] FWP_SleepUs = 100
 Nioh3EngineFix.ini [Patches] FWP_SpinUs = 200
 Nioh3EngineFix.ini [Patches] FewCoreOptDefaultV = 9
 Nioh3EngineFix.ini [Patches] FewCoresOnly = 0
-Nioh3EngineFix.ini [Patches] FgAsync = "0"
+Nioh3EngineFix.ini [Patches] FgAsync = 0
 Nioh3EngineFix.ini [Patches] FgQueue = "1"
-Nioh3EngineFix.ini [Patches] FgUiWait = "1"
-Nioh3EngineFix.ini [Patches] FileLinger = "0"
-Nioh3EngineFix.ini [Patches] FileLingerFree = "24"
-Nioh3EngineFix.ini [Patches] FileLingerMax = "32"
+Nioh3EngineFix.ini [Patches] FgUiWait = 1
 Nioh3EngineFix.ini [Patches] GF = "1"
-Nioh3EngineFix.ini [Patches] GIMerge = "1"
-Nioh3EngineFix.ini [Patches] GIMergeQualify = "60"
-Nioh3EngineFix.ini [Patches] GL1 = "1"
-Nioh3EngineFix.ini [Patches] GpuUploadHeap = "1"
+Nioh3EngineFix.ini [Patches] GIMerge = 1
+Nioh3EngineFix.ini [Patches] GIMergeQualify = 60
+Nioh3EngineFix.ini [Patches] GL1 = 1
+Nioh3EngineFix.ini [Patches] GpuUploadHeap = 1
 Nioh3EngineFix.ini [Patches] HV = 1
 Nioh3EngineFix.ini [Patches] HoldKeyGapDefaultV = 9
-Nioh3EngineFix.ini [Patches] HybridPin = "1"
+Nioh3EngineFix.ini [Patches] HybridPin = 1
 Nioh3EngineFix.ini [Patches] IK = "1"
-Nioh3EngineFix.ini [Patches] Inflate = "0"
 Nioh3EngineFix.ini [Patches] J1 = "1"
-Nioh3EngineFix.ini [Patches] J2 = "1"
+Nioh3EngineFix.ini [Patches] J2 = 1
 Nioh3EngineFix.ini [Patches] KidstsCap = 1
 Nioh3EngineFix.ini [Patches] L1 = "1"
 Nioh3EngineFix.ini [Patches] L1OnWine = "1"
-Nioh3EngineFix.ini [Patches] LC = "1"
+Nioh3EngineFix.ini [Patches] LC = 1
 Nioh3EngineFix.ini [Patches] LK = "1"
 Nioh3EngineFix.ini [Patches] LPVR = "1"
-Nioh3EngineFix.ini [Patches] LRL = "1"
-Nioh3EngineFix.ini [Patches] LW = "2"
-Nioh3EngineFix.ini [Patches] LoadOnlyCpuFixes = "0"
+Nioh3EngineFix.ini [Patches] LRL = 1
+Nioh3EngineFix.ini [Patches] LW = 2
+Nioh3EngineFix.ini [Patches] LoadOnlyCpuFixes = 0
 Nioh3EngineFix.ini [Patches] M1 = "1"
 Nioh3EngineFix.ini [Patches] M2 = "1"
 Nioh3EngineFix.ini [Patches] M2S = 0
 Nioh3EngineFix.ini [Patches] MA = "1"
-Nioh3EngineFix.ini [Patches] MLM = "1"
-Nioh3EngineFix.ini [Patches] MPCS = "1"
+Nioh3EngineFix.ini [Patches] MLM = 1
+Nioh3EngineFix.ini [Patches] MPCS = 1
 Nioh3EngineFix.ini [Patches] MQ = "1"
 Nioh3EngineFix.ini [Patches] MW = 1
 Nioh3EngineFix.ini [Patches] MWDefaultV = 9
-Nioh3EngineFix.ini [Patches] MeshletCap = "4"
-Nioh3EngineFix.ini [Patches] NS = "1"
-Nioh3EngineFix.ini [Patches] OBJN = "1"
-Nioh3EngineFix.ini [Patches] OPF = "1"
+Nioh3EngineFix.ini [Patches] MeshletCap = 4
+Nioh3EngineFix.ini [Patches] NS = 1
+Nioh3EngineFix.ini [Patches] OBJN = 1
+Nioh3EngineFix.ini [Patches] OPF = 1
 Nioh3EngineFix.ini [Patches] P12 = "1"
 Nioh3EngineFix.ini [Patches] P1E7 = "1"
 Nioh3EngineFix.ini [Patches] PCM = "1"
 Nioh3EngineFix.ini [Patches] PD = 1
-Nioh3EngineFix.ini [Patches] PF = "0"
-Nioh3EngineFix.ini [Patches] PFG = "1"
-Nioh3EngineFix.ini [Patches] PFLeadMB = "768"
-Nioh3EngineFix.ini [Patches] PFMatchPct = "50"
-Nioh3EngineFix.ini [Patches] PFThreads = "4"
-Nioh3EngineFix.ini [Patches] PFTraces = "4"
-Nioh3EngineFix.ini [Patches] PJ = "1"
+Nioh3EngineFix.ini [Patches] PFG = 1
+Nioh3EngineFix.ini [Patches] PJ = 1
 Nioh3EngineFix.ini [Patches] PJH = "1"
-Nioh3EngineFix.ini [Patches] PJ_KeepMax = "4096"
-Nioh3EngineFix.ini [Patches] PJ_MaxMB = "64"
-Nioh3EngineFix.ini [Patches] PJ_QuietMs = "3000"
-Nioh3EngineFix.ini [Patches] PL = "1"
+Nioh3EngineFix.ini [Patches] PJ_KeepMax = 4096
+Nioh3EngineFix.ini [Patches] PJ_MaxMB = 64
+Nioh3EngineFix.ini [Patches] PJ_QuietMs = 3000
+Nioh3EngineFix.ini [Patches] PL = 1
 Nioh3EngineFix.ini [Patches] PLDefaultV = 9
-Nioh3EngineFix.ini [Patches] PL_MaxMB = "1024"
+Nioh3EngineFix.ini [Patches] PL_MaxMB = 1024
 Nioh3EngineFix.ini [Patches] PP = "1"
 Nioh3EngineFix.ini [Patches] PT1 = "1"
 Nioh3EngineFix.ini [Patches] PTS = 1
 Nioh3EngineFix.ini [Patches] PerfDefaultV = 9
-Nioh3EngineFix.ini [Patches] PollFix = "1"
-Nioh3EngineFix.ini [Patches] PoolConsolidate = "1"
-Nioh3EngineFix.ini [Patches] PrioFix = "1"
+Nioh3EngineFix.ini [Patches] PoolConsolidate = 1
+Nioh3EngineFix.ini [Patches] PrioFix = 1
 Nioh3EngineFix.ini [Patches] R1 = 1
-Nioh3EngineFix.ini [Patches] RC = "2"
-Nioh3EngineFix.ini [Patches] RCKB = "64"
-Nioh3EngineFix.ini [Patches] RCMB = "64"
-Nioh3EngineFix.ini [Patches] RCMaxReadKB = "64"
 Nioh3EngineFix.ini [Patches] RD = 1
 Nioh3EngineFix.ini [Patches] RPA = "1"
-Nioh3EngineFix.ini [Patches] RTP = "0"
-Nioh3EngineFix.ini [Patches] RWb = "1"
+Nioh3EngineFix.ini [Patches] RWb = 1
 Nioh3EngineFix.ini [Patches] RedFlagCleanV = 9
 Nioh3EngineFix.ini [Patches] S1 = "1"
-Nioh3EngineFix.ini [Patches] SFA = "1"
-Nioh3EngineFix.ini [Patches] SFB = "1"
-Nioh3EngineFix.ini [Patches] SH = "0"
+Nioh3EngineFix.ini [Patches] SFA = 1
+Nioh3EngineFix.ini [Patches] SFB = 1
 Nioh3EngineFix.ini [Patches] SKYR = "1"
 Nioh3EngineFix.ini [Patches] SPF = "1"
-Nioh3EngineFix.ini [Patches] SPR = "1"
-Nioh3EngineFix.ini [Patches] SR = "-1"
+Nioh3EngineFix.ini [Patches] SPR = 1
 Nioh3EngineFix.ini [Patches] SRT = 1
 Nioh3EngineFix.ini [Patches] SpinCutDefaultV = 9
 Nioh3EngineFix.ini [Patches] TG = "1"
 Nioh3EngineFix.ini [Patches] TGDefaultV = 9
-Nioh3EngineFix.ini [Patches] TR = "0"
 Nioh3EngineFix.ini [Patches] TS = "1"
-Nioh3EngineFix.ini [Patches] TSM = "1"
-Nioh3EngineFix.ini [Patches] TSQ = "1"
-Nioh3EngineFix.ini [Patches] TSY = "0"
-Nioh3EngineFix.ini [Patches] UTM = "1"
+Nioh3EngineFix.ini [Patches] TSM = 1
+Nioh3EngineFix.ini [Patches] TSQ = 1
+Nioh3EngineFix.ini [Patches] UTM = 1
 Nioh3EngineFix.ini [Patches] VRR = "1"
-Nioh3EngineFix.ini [Patches] VRROnline = "1"
+Nioh3EngineFix.ini [Patches] VRROnline = 1
 Nioh3EngineFix.ini [Patches] VSMA = "1"
 Nioh3EngineFix.ini [Patches] VrrOnlineSaveFixV = 9
-Nioh3EngineFix.ini [Patches] W1 = "1"
+Nioh3EngineFix.ini [Patches] W1 = 1
 Nioh3EngineFix.ini [Patches] W1B = "1"
-Nioh3EngineFix.ini [Patches] W2 = "1"
+Nioh3EngineFix.ini [Patches] W2 = 1
 Nioh3EngineFix.ini [Patches] W3 = "1"
 Nioh3EngineFix.ini [Patches] W3WineSleep = "1"
 Nioh3EngineFix.ini [Patches] W6 = "1"
-Nioh3EngineFix.ini [Patches] WF = "1"
+Nioh3EngineFix.ini [Patches] WF = 1
 Nioh3EngineFix.ini [Patches] WG = "1"
 Nioh3EngineFix.ini [Patches] WK = "1"
 Nioh3EngineFix.ini [Patches] WL = "1"
@@ -1542,213 +1482,82 @@ Nioh3EngineFix.ini [Perf] VrsLayouts = 7
 Nioh3EngineFix.ini [Perf] VrsRate = 0
 Nioh3EngineFix.ini [Perf] VrsSkipSkinned = 1
 Nioh3EngineFix.ini [Perf] VrsWideExclude = 0
-Nioh3EngineFix.ini [Profiler] Backend = "0"
-Nioh3EngineFix.ini [Profiler] BackendDelaySec = "20"
-Nioh3EngineFix.ini [Profiler] BackendSampleUs = "1000"
-Nioh3EngineFix.ini [Profiler] BackendSec = "30"
-Nioh3EngineFix.ini [Profiler] CbvRecord = "0"
-Nioh3EngineFix.ini [Profiler] CbvRecordDelaySec = "60"
-Nioh3EngineFix.ini [Profiler] CbvStats = "0"
-Nioh3EngineFix.ini [Profiler] CbvStatsSec = "10"
+Nioh3EngineFix.ini [Profiler] CbvRecord = 0
+Nioh3EngineFix.ini [Profiler] CbvStats = 0
+Nioh3EngineFix.ini [Profiler] CbvStatsSec = 10
 Nioh3EngineFix.ini [Profiler] FgStamp = 0
-Nioh3EngineFix.ini [Profiler] Focus = "0"
-Nioh3EngineFix.ini [Profiler] GPUProf = "0"
-Nioh3EngineFix.ini [Profiler] GPUProf2_AB = "1"
-Nioh3EngineFix.ini [Profiler] GPUProf2_MaxStamps = "8192"
-Nioh3EngineFix.ini [Profiler] GPUProf2_MinRun = "4"
-Nioh3EngineFix.ini [Profiler] GPUProf2_SampleEvery = "8"
-Nioh3EngineFix.ini [Profiler] GPUProf2_Top = "40"
-Nioh3EngineFix.ini [Profiler] GPUProf_Markers = "0"
-Nioh3EngineFix.ini [Profiler] GPUProf_MaxMarkers = "2048"
-Nioh3EngineFix.ini [Profiler] GPUProf_Top = "30"
-Nioh3EngineFix.ini [Profiler] GQ = "0"
-Nioh3EngineFix.ini [Profiler] GQ_Top = "5"
-Nioh3EngineFix.ini [Profiler] IntervalUs = "1000"
-Nioh3EngineFix.ini [Profiler] JT = "0"
-Nioh3EngineFix.ini [Profiler] JT_ReportSec = "30"
-Nioh3EngineFix.ini [Profiler] JT_Thread = "KIDSTaskScheduler0"
-Nioh3EngineFix.ini [Profiler] JT_Top = "6"
-Nioh3EngineFix.ini [Profiler] LoadGates = "0"
-Nioh3EngineFix.ini [Profiler] LoadStats = "0"
-Nioh3EngineFix.ini [Profiler] MemStats = "0"
-Nioh3EngineFix.ini [Profiler] MeshletProbe = "0"
-Nioh3EngineFix.ini [Profiler] MeshletProbe_Barriers = "1"
-Nioh3EngineFix.ini [Profiler] MeshletProbe_Dump = "0"
-Nioh3EngineFix.ini [Profiler] MeshletProbe_Stats = "1"
-Nioh3EngineFix.ini [Profiler] MeshletProbe_Top = "40"
-Nioh3EngineFix.ini [Profiler] MpcCheck = "0"
-Nioh3EngineFix.ini [Profiler] MpcCheckMaxMB = "64"
-Nioh3EngineFix.ini [Profiler] ReadProbe = "0"
-Nioh3EngineFix.ini [Profiler] ReplayProf = "0"
-Nioh3EngineFix.ini [Profiler] ReplayProfApi = "1"
-Nioh3EngineFix.ini [Profiler] ReplayProfDelaySec = "45"
-Nioh3EngineFix.ini [Profiler] ReplayProfSec = "10"
-Nioh3EngineFix.ini [Profiler] ReplayProfTop = "30"
-Nioh3EngineFix.ini [Profiler] ReplayProfTopApi = "25"
-Nioh3EngineFix.ini [Profiler] ReportSec = "30"
-Nioh3EngineFix.ini [Profiler] SP = "0"
-Nioh3EngineFix.ini [Profiler] SceneBufProbe = "0"
+Nioh3EngineFix.ini [Profiler] SceneBufProbe = 0
 Nioh3EngineFix.ini [Profiler] SrtStats = 0
 Nioh3EngineFix.ini [Profiler] SrtStatsSec = 10
-Nioh3EngineFix.ini [Profiler] StackBytes = "2048"
-Nioh3EngineFix.ini [Profiler] StartDelaySec = "20"
-Nioh3EngineFix.ini [Profiler] ThreadState = "0"
-Nioh3EngineFix.ini [Profiler] ThreadStateDelaySec = "20"
-Nioh3EngineFix.ini [Profiler] ThreadStateSec = "30"
-Nioh3EngineFix.ini [Profiler] ThreadStateTop = "14"
-Nioh3EngineFix.ini [Profiler] ThreadStateUs = "100000"
 Nioh3EngineFix.ini [Profiler] TileStats = 0
-Nioh3EngineFix.ini [Profiler] TopN = "25"
-Nioh3EngineFix.ini [Profiler] VSForceSysUpload = "0"
-Nioh3EngineFix.ini [Profiler] Workers = "1"
 Nioh3EngineFix.ini [Rematch] Enable = 0
-Nioh3EngineFix.ini [Report] SteamKeyboard = 1
-Nioh3EngineFix.ini [ShaderHot] Enabled = "0"
-Nioh3EngineFix.ini [ShaderHot] Folder = "Nioh3EngineFix_hot"
-Nioh3EngineFix.ini [ShaderSwap] DumpMode = "0"
-Nioh3EngineFix.ini [ShaderSwap] Enabled = "0"
-Nioh3EngineFix.ini [ShaderSwap] Folder = "Nioh3EngineFix_shaders"
-Nioh3EngineFix.ini [ShaderSwap] LogAll = "0"
 Nioh3EngineFix.ini [Tuning] AS_Slots = "0"
-Nioh3EngineFix.ini [Tuning] BPO_Mask = "7"
-Nioh3EngineFix.ini [Tuning] BPO_TableBits = "14"
-Nioh3EngineFix.ini [Tuning] CBF_Queue = "0"
-Nioh3EngineFix.ini [Tuning] CBS_Fence = "1"
+Nioh3EngineFix.ini [Tuning] BPO_Mask = 7
+Nioh3EngineFix.ini [Tuning] BPO_TableBits = 14
+Nioh3EngineFix.ini [Tuning] CBF_Queue = 0
+Nioh3EngineFix.ini [Tuning] CBS_Fence = 1
 Nioh3EngineFix.ini [Tuning] CLDR_V = "0.5"
-Nioh3EngineFix.ini [Tuning] DQ_QuantumUs = "200"
+Nioh3EngineFix.ini [Tuning] DQ_QuantumUs = 200
 Nioh3EngineFix.ini [Tuning] DS_AdaptiveWake = 0
 Nioh3EngineFix.ini [Tuning] DS_DqMarginUs = 80
-Nioh3EngineFix.ini [Tuning] DS_MarginUs = "150"
+Nioh3EngineFix.ini [Tuning] DS_MarginUs = 150
 Nioh3EngineFix.ini [Tuning] DXB_ClearBatch = -1
 Nioh3EngineFix.ini [Tuning] DXB_ClearState = -1
 Nioh3EngineFix.ini [Tuning] DXB_CopyBatch = -1
 Nioh3EngineFix.ini [Tuning] DXB_RtBatch = -1
 Nioh3EngineFix.ini [Tuning] DXB_UavBatch = -1
-Nioh3EngineFix.ini [Tuning] E1_N = "2"
+Nioh3EngineFix.ini [Tuning] E1_N = 2
 Nioh3EngineFix.ini [Tuning] FOGT_V = "0.5"
-Nioh3EngineFix.ini [Tuning] FO_Pct = "25"
 Nioh3EngineFix.ini [Tuning] FewCores_MaxCpus = 4
 Nioh3EngineFix.ini [Tuning] FgSpinTrim_FloorUs = 200
 Nioh3EngineFix.ini [Tuning] FgSpinTrim_GuardUs = 150
-Nioh3EngineFix.ini [Tuning] GF_TimeoutMs = "100"
+Nioh3EngineFix.ini [Tuning] GF_TimeoutMs = 100
 Nioh3EngineFix.ini [Tuning] GpuUpAutoCapV = 9
-Nioh3EngineFix.ini [Tuning] GpuUploadHeap_MaxMB = "0"
-Nioh3EngineFix.ini [Tuning] HybridPin_SingleCCD = "0"
-Nioh3EngineFix.ini [Tuning] IK_PadWaitCapMs = "0"
-Nioh3EngineFix.ini [Tuning] KL_Div = "0"
-Nioh3EngineFix.ini [Tuning] L1_MarginUs = "1000"
-Nioh3EngineFix.ini [Tuning] L1_MinSleepUs = "500"
-Nioh3EngineFix.ini [Tuning] LPVR_N = "2"
+Nioh3EngineFix.ini [Tuning] GpuUploadHeap_MaxMB = 0
+Nioh3EngineFix.ini [Tuning] HybridPin_SingleCCD = 0
+Nioh3EngineFix.ini [Tuning] IK_PadWaitCapMs = 0
+Nioh3EngineFix.ini [Tuning] KL_Div = 0
+Nioh3EngineFix.ini [Tuning] L1_MarginUs = 1000
+Nioh3EngineFix.ini [Tuning] L1_MinSleepUs = 500
+Nioh3EngineFix.ini [Tuning] LPVR_N = 2
 Nioh3EngineFix.ini [Tuning] NS_Pauses = 8
 Nioh3EngineFix.ini [Tuning] NS_YieldEvery = 32
-Nioh3EngineFix.ini [Tuning] PP_Period = "4"
+Nioh3EngineFix.ini [Tuning] PP_Period = 4
 Nioh3EngineFix.ini [Tuning] PoolConsolidate_BgWorkers = 3
 Nioh3EngineFix.ini [Tuning] PoolConsolidate_Workers = 4
 Nioh3EngineFix.ini [Tuning] R1_TimeoutMs = "2"
-Nioh3EngineFix.ini [Tuning] RTP_Level = "1"
 Nioh3EngineFix.ini [Tuning] SKYR_V = "4.0"
-Nioh3EngineFix.ini [Tuning] TG_Floor = "30"
-Nioh3EngineFix.ini [Tuning] TG_RatioPct = "125"
-Nioh3EngineFix.ini [Tuning] VSMA_First = "0"
-Nioh3EngineFix.ini [Tuning] VSMA_Front = "2"
-Nioh3EngineFix.ini [Tuning] VSMA_K = "2"
-Nioh3EngineFix.ini [Tuning] W3_TimeoutMs = "-1"
-Nioh3EngineFix.ini [Tuning] W6_SpinUs = "50"
-Nioh3EngineFix.ini [Tuning] W6_TimeoutMs = "1"
-Nioh3EngineFix.ini [Tuning] WG_MaxPending = "1"
-Nioh3EngineFix.ini [Tuning] WG_WindowUs = "2000"
+Nioh3EngineFix.ini [Tuning] TG_Floor = 30
+Nioh3EngineFix.ini [Tuning] TG_RatioPct = 125
+Nioh3EngineFix.ini [Tuning] VSMA_First = 0
+Nioh3EngineFix.ini [Tuning] VSMA_Front = 2
+Nioh3EngineFix.ini [Tuning] VSMA_K = 2
+Nioh3EngineFix.ini [Tuning] W3_TimeoutMs = -1
+Nioh3EngineFix.ini [Tuning] W6_SpinUs = 50
+Nioh3EngineFix.ini [Tuning] W6_TimeoutMs = 1
+Nioh3EngineFix.ini [Tuning] WG_MaxPending = 1
+Nioh3EngineFix.ini [Tuning] WG_WindowUs = 2000
 Nioh3EngineFix.ini [VRR] DtSmooth = 3
 Nioh3EngineFix.ini [VRR] GovFpsFix = 0
 Nioh3EngineFix.ini [VRR] GovTrace = 1
 Nioh3EngineFix.ini [VRR] HitStopFix = "1"
 Nioh3EngineFix.ini [VRR] HoldWindowFix = 0
-Nioh3EngineFix.ini [VRR] Max120 = "120"
-Nioh3EngineFix.ini [VRR] Max30 = "30"
-Nioh3EngineFix.ini [VRR] Max60 = "60"
-Nioh3EngineFix.ini [VRR] MaxFps = "120"
-Nioh3EngineFix.ini [VRR] MenuQuantize = "0"
-Nioh3EngineFix.ini [VRR] Min120 = "48"
-Nioh3EngineFix.ini [VRR] Min30 = "20"
-Nioh3EngineFix.ini [VRR] Min60 = "24"
+Nioh3EngineFix.ini [VRR] Max120 = 120
+Nioh3EngineFix.ini [VRR] Max30 = 30
+Nioh3EngineFix.ini [VRR] Max60 = 60
+Nioh3EngineFix.ini [VRR] MaxFps = 120
+Nioh3EngineFix.ini [VRR] MenuQuantize = 0
+Nioh3EngineFix.ini [VRR] Min120 = 48
+Nioh3EngineFix.ini [VRR] Min30 = 20
+Nioh3EngineFix.ini [VRR] Min60 = 24
 Nioh3EngineFix.ini [VRR] StockSites = ""
-Nioh3EngineFix.ini [VRR] Tier120 = "1"
-Nioh3EngineFix.ini [VRR] Tier120Floor = "90"
-Nioh3EngineFix.ini [VRR] Tier120FloorHoldMs = "2000"
-Nioh3EngineFix.ini [VRR] Tier120FloorProbeS = "30"
-Nioh3EngineFix.ini [VRR] Tier30 = "1"
-Nioh3EngineFix.ini [VRR] Tier60 = "1"
+Nioh3EngineFix.ini [VRR] Tier120 = 1
+Nioh3EngineFix.ini [VRR] Tier120Floor = 90
+Nioh3EngineFix.ini [VRR] Tier120FloorHoldMs = 2000
+Nioh3EngineFix.ini [VRR] Tier120FloorProbeS = 30
+Nioh3EngineFix.ini [VRR] Tier30 = 1
+Nioh3EngineFix.ini [VRR] Tier60 = 1
 Nioh3EngineFix.ini [VRR] TimeEffectArm = 0
 Nioh3EngineFix.ini []  = ""
-Nioh3Menu.ini [General] ControllerFeatures = "1"
-Nioh3Menu.ini [General] StartupPopup = 1
-Nioh3Menu.ini [General] StartupPopupDelay = ""
-Nioh3Menu.ini [General] StartupPopupSeconds = ""
-Nioh3Menu.ini [Menu] ButtonStyle = "Auto"
-Nioh3Menu.ini [Menu] ButtonStyleMigrated = ""
-Nioh3Menu.ini [Menu] ControllerDisplay = "0"
-Nioh3Menu.ini [Menu] ControllerDisplayOpacity = "0.8"
-Nioh3Menu.ini [Menu] ControllerDisplayPressColor = "White"
-Nioh3Menu.ini [Menu] ControllerDisplaySize = "1.0"
-Nioh3Menu.ini [Menu] ControllerDisplayX = "0"
-Nioh3Menu.ini [Menu] ControllerDisplayY = "0"
-Nioh3Menu.ini [Menu] Enabled = "1"
-Nioh3Menu.ini [Menu] FreezeGame = "1"
-Nioh3Menu.ini [Menu] GameMenuRepeat = "1"
-Nioh3Menu.ini [Menu] GameMenuRepeatSpeed = "Normal"
-Nioh3Menu.ini [Menu] Gesture = "TripleTap"
-Nioh3Menu.ini [Menu] HideGameHud = "0"
-Nioh3Menu.ini [Menu] HideHudAmrita = "0"
-Nioh3Menu.ini [Menu] HideHudBossBar = "0"
-Nioh3Menu.ini [Menu] HideHudEnemyBars = "0"
-Nioh3Menu.ini [Menu] HideHudGuardian = "0"
-Nioh3Menu.ini [Menu] HideHudIds = ""
-Nioh3Menu.ini [Menu] HideHudItems = "0"
-Nioh3Menu.ini [Menu] HideHudLockOn = "0"
-Nioh3Menu.ini [Menu] HideHudMinimap = "0"
-Nioh3Menu.ini [Menu] HideHudMoney = "0"
-Nioh3Menu.ini [Menu] HideHudPlayerBars = "0"
-Nioh3Menu.ini [Menu] HideHudSoulCores = "0"
-Nioh3Menu.ini [Menu] HideHudStance = "0"
-Nioh3Menu.ini [Menu] HideHudStyle = "0"
-Nioh3Menu.ini [Menu] HideHudWeapons = "0"
-Nioh3Menu.ini [Menu] HideOverlaysInGameMenus = "1"
-Nioh3Menu.ini [Menu] HoldButton = "Start"
-Nioh3Menu.ini [Menu] HoldSeconds = "5"
-Nioh3Menu.ini [Menu] InputDisplay = "0"
-Nioh3Menu.ini [Menu] InputDisplayRows = "20"
-Nioh3Menu.ini [Menu] InputDisplaySide = "Left"
-Nioh3Menu.ini [Menu] Key = "F10"
-Nioh3Menu.ini [Menu] KeyTripleTap = "Escape"
-Nioh3Menu.ini [Menu] Layout = "0"
-Nioh3Menu.ini [Menu] Look = "New"
-Nioh3Menu.ini [Menu] LookHeight = 88
-Nioh3Menu.ini [Menu] LookOffsetY = 50
-Nioh3Menu.ini [Menu] OverlayKey = "F11"
-Nioh3Menu.ini [Menu] OverlayPad = 1
-Nioh3Menu.ini [Menu] OverlayPromptShown = 0
-Nioh3Menu.ini [Menu] PadDebug = "0"
-Nioh3Menu.ini [Menu] PanelDock = "Right"
-Nioh3Menu.ini [Menu] PanelHeight = 66
-Nioh3Menu.ini [Menu] PanelOffsetX = 0
-Nioh3Menu.ini [Menu] PanelOffsetY = 0
-Nioh3Menu.ini [Menu] PanelWidth = 84
-Nioh3Menu.ini [Menu] PauseHint = "2"
-Nioh3Menu.ini [Menu] PauseHintSource = "Both"
-Nioh3Menu.ini [Menu] RememberPosition = 1
-Nioh3Menu.ini [Menu] Scale = "0"
-Nioh3Menu.ini [Menu] SwallowTaps = "1"
-Nioh3Menu.ini [Menu] TabHidden = ""
-Nioh3Menu.ini [Menu] TabOrder = ""
-Nioh3Menu.ini [Menu] TapGapMs = "300"
-Nioh3Menu.ini [Menu] TapWindowMs = "900"
-Nioh3Menu.ini [Overlay] Brightness = "1.0"
-Nioh3Menu.ini [Overlay] FpsCounter = 1
-Nioh3Menu.ini [Overlay] FrameTime = 1
-Nioh3Menu.ini [Overlay] OffsetX = -99999
-Nioh3Menu.ini [Overlay] OffsetY = -99999
-Nioh3Menu.ini [Overlay] Position = "TopLeft"
-Nioh3Menu.ini [Overlay] Scale = "1.0"
-Nioh3Menu.ini [Overlay] SpeedFactor = 1
-Nioh3Menu.ini [Perf] InputHistCache = 1
 manifest.ini [Mod] Name = ""
 manifest.ini [Mod] Version = ""

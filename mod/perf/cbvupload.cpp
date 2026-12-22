@@ -6,6 +6,7 @@
 #include "../shared/gamerva.h"
 #include <tlhelp32.h>
 #include "../shared/codepatch.h"
+#include "../shared/codehash_calc.h"
 #include <emmintrin.h>
 
 #include <cstdint>
@@ -27,16 +28,15 @@ constexpr uint32_t kUpload = 0x118E28;
 constexpr uint32_t kGfxCopy = 0x118F4D;   // SynUploadCbvTable: call Memcpy B94250 (ring <- shadow, declared size)
 constexpr uint32_t kCsCopy = 0x495AF2;    // CmdListUploadComputeCbvTable 4959EC: same call
 constexpr uint32_t kMemcpy = 0xB94250;
-struct Region {
-    uint32_t rva, len, fnv;
-};
+using codehash::Region;
 // whole functions whose behaviour the wrapper depends on (call sites included, checked before any write; both v2.02 and DLC2)
-constexpr Region kFlushFnV202 = {0x118DA8, 0x80, 0x73769803};    // SynFlushCbvTables (v2.02 118DA8)
-constexpr Region kFlushFnDlc2 = {0x118DA8, 0x80, 0x5ADEFD2B};    // SynFlushCbvTables (DLC2 118528)
-constexpr Region kUploadFnV202 = {0x118E28, 0x297, 0xBAE85B33};  // SynUploadCbvTable (v2.02 118E28)
-constexpr Region kUploadFnDlc2 = {0x118E28, 0x685, 0xF5755969};  // SynUploadCbvTable (DLC2 1185B0; inlines desc-ring alloc + submit/wait)
-constexpr Region kCsFnV202 = {0x4959EC, 0x26D, 0x7AF941FF};      // CmdListUploadComputeCbvTable (v2.02 4959EC)
-constexpr Region kCsFnDlc2 = {0x4959EC, 0x26D, 0x57B36C1C};      // CmdListUploadComputeCbvTable (DLC2 65445C)
+constexpr Region kFlushFn = {0x118DA8, 0x80, 0xEDA9C1E1, {0x72}};  // SynFlushCbvTables (v2.02 118DA8, DLC2 118528)
+constexpr Region kUploadFnV202 = {0x118E28, 0x297, 0xDF86F462, {0x1C, 0xC1, 0xDF, 0xEB, 0xF3, 0x126, 0x1AE, 0x1CE, 0x1DA, 0x1E2, 0x204, 0x27F}};  // SynUploadCbvTable
+// the same on DLC2 (1185B0; inlines desc-ring alloc + submit/wait)
+constexpr Region kUploadFnDlc2 = {0x118E28, 0x685, 0xE5BC12CD, {0x17, 0xD9, 0x11F, 0x12A, 0x141, 0x171, 0x17C, 0x193, 0x1F4,
+                                                                0x28F, 0x3FE, 0x409, 0x420, 0x44B, 0x456, 0x46D, 0x4C8, 0x66D}};
+// CmdListUploadComputeCbvTable (v2.02 4959EC, DLC2 65445C)
+constexpr Region kCsFn = {0x4959EC, 0x26D, 0x7DC7677B, {0x1F, 0xAB, 0xC9, 0xD5, 0xDD, 0x107, 0x18C, 0x1AC, 0x1B8, 0x1C0, 0x1E3, 0x24E}};
 constexpr Region kDescFn = {0x1192B0, 0xB4, 0x2542B674};         // ShaderVisibleDescRingAlloc (v2.02 1192B0 / DLC2 118E20; identical bytes)
 
 // ---- SynCtx layout (S, notes\renderer\01b-replay-handlers.md 0.1, 06-resources.md 1.3) ----
@@ -698,16 +698,9 @@ namespace {
 
 // AllocNear / FrozenWriteBytes: mod/shared/codepatch.h (rewrite M5 F1).
 
-// #194914: through Grva like every other game address; not found on this build (0) = mismatch (every expected hash is nonzero)
-uint32_t Fnv(uintptr_t base, const Region& r) {
-    uint32_t h = 0x811C9DC5u;
-    if (!Grva(r.rva)) return 0;
-    const uint8_t* p = (const uint8_t*)(base + Grva(r.rva));
-    for (uint32_t i = 0; i < r.len; ++i) h = (h ^ p[i]) * 0x01000193u;
-    return h;
-}
-bool FnvOk(uintptr_t base, const Region& a, const Region& b) {
-    return Fnv(base, a) == a.fnv || Fnv(base, b) == b.fnv;
+// #194914: through Grva like every other game address; not found on this build (0) = not the known code
+bool Known(uintptr_t base, const Region& r) {
+    return Grva(r.rva) && codehash::Is((const uint8_t*)(base + Grva(r.rva)), r);
 }
 
 // target of the E8 rel32 at `site`, 0 when the site is not found on this build or is not an E8 call (#194914)
@@ -799,11 +792,10 @@ int Key(const wchar_t* sec, const wchar_t* k, int def, const wchar_t* ini) { ret
 // [Patches] SRT = 0 / 1 / 2 and [Profiler] SrtStats = 0 / 1: both SynFlushSrvTables call sites -> SrtCall. Independent of CBS / CBN / CBT.
 void StartSrt(const StartInfo& info, int srt, int stats) {
     const uintptr_t b = info.base;
-    constexpr Region kSrvRegionV202 = {0x118C10, 0x198, 0x43630B68};  // SynFlushSrvTables (v2.02 118C10)
-    constexpr Region kSrvRegionDlc2 = {0x118C10, 0x198, 0x1406B9DE};  // SynFlushSrvTables (DLC2 118390)
-    if (!FnvOk(b, kSrvRegionV202, kSrvRegionDlc2) || Fnv(b, kDescFn) != kDescFn.fnv || !CallsTo(b, kSrvSite1, kSrvFn) ||
+    constexpr Region kSrvRegion = {0x118C10, 0x198, 0x8BECB27B, {0x93, 0xB5, 0xC2, 0xCA, 0xED}};  // SynFlushSrvTables (DLC2 118390)
+    if (!Known(b, kSrvRegion) || !Known(b, kDescFn) || !CallsTo(b, kSrvSite1, kSrvFn) ||
         !CallsTo(b, kSrvSite2, kSrvFn)) {
-        g_log("SRT: SynFlushSrvTables 118C10 / its call sites 118648 + 118798 / 1192B0 differ from v2.02/DLC2 (another mod or build?) - not installed");
+        g_log("SRT: SynFlushSrvTables 118C10 / its call sites 118648 + 118798 / 1192B0 are not the game code I know - not installed");
         PSkip_Off("EngineFix", "SRT", srt ? "SRT" : "SrtStats");  // #163749
         return;
     }
@@ -1033,11 +1025,11 @@ void Start(const StartInfo& info) {
     if (!cbs && !cbn && !cbt && !stats && rec <= 0 && !Key(L"Patches", L"CBF", 0, ini)) return;
     const uintptr_t b = info.base;
     bool wantCbs = cbs == 1 || cbs == 2, wantCbn = cbn == 1 || cbn == 2, wantCbt = cbt == 1 || cbt == 2;
-    const bool fnOk = FnvOk(b, kFlushFnV202, kFlushFnDlc2) && FnvOk(b, kUploadFnV202, kUploadFnDlc2) && Fnv(b, kDescFn) == kDescFn.fnv &&
+    const bool fnOk = Known(b, kFlushFn) && (Known(b, kUploadFnV202) || Known(b, kUploadFnDlc2)) && Known(b, kDescFn) &&
                       CallsTo(b, kTblSite, kUpload) && CallsTo(b, kGfxCopy, kMemcpy);
-    const bool csOk = FnvOk(b, kCsFnV202, kCsFnDlc2) && CallsTo(b, kCsCopy, kMemcpy);
+    const bool csOk = Known(b, kCsFn) && CallsTo(b, kCsCopy, kMemcpy);
     if (!fnOk) {
-        g_log("CBU: SynFlushCbvTables / SynUploadCbvTable / ShaderVisibleDescRingAlloc differ from v2.02/DLC2 (another mod?) - not installed");
+        g_log("CBU: SynFlushCbvTables / SynUploadCbvTable / ShaderVisibleDescRingAlloc are not the game code I know - not installed");
         PSkip_Off("EngineFix", "CBU", cbn ? "CBN" : cbt ? "CBT" : cbs ? "CBS" : Key(L"Patches", L"CBF", 0, ini) ? "CBF" : stats ? "CbvStats" : "CbvRecord");  // #163749
         return;
     }

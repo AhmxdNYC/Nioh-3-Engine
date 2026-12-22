@@ -16,6 +16,7 @@
 #include "../shared/start_line.h"
 #include "../common/logprev.h"
 #include "../shared/fp_ctx_keys.h"
+#include "../shared/loader_ctx.h"
 #include "../shared/abi/n3svc.h"
 #include "../shared/abi/ktgl_abi.h"
 #include "../shared/abi/present_abi.h"
@@ -42,6 +43,7 @@
 #include "fullrate120.h"
 #include "groupthink120.h"
 #include "../shared/n3abort.h"
+#include "../shared/plugins_wait.h"
 
 namespace {
 
@@ -123,6 +125,8 @@ void StartAll() {
         Log("code did not reach the expected state within %lu ms (%d of %d check spots found: %s) - starting anyway, each feature checks its bytes",
             ms, code.found, codeready::kSpotN, code.Why());
     gamerva::Verify();
+    N3PluginsWait plugins(g_core, "FramePacing");  // they check the game's own code while they start
+    while (plugins.Pending()) Sleep(5);
     if (!On()) {
         Log("turned off in Mod Forge before the start - nothing installed");
         return;
@@ -360,7 +364,11 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
               : "Present tool not loaded (Mods\\Tools\\Present) - VrrPresent and the present-mode log are inactive this session");
     }
     if (HANDLE h = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr)) CloseHandle(h);
-    if (NIOH3_CORE_HAS_V4(api) && api->ctx_set) api->ctx_set(N3CTX_FP_VRR_READY, 1);
+    if (NIOH3_CORE_HAS_V4(api) && api->ctx_set) {
+        api->ctx_set(N3CTX_FP_VRR_READY, 1);
+        // Nothing of ours has to be in before the game starts, but Engine Fix (Order= after us) looks for the key above once, while it starts
+        api->ctx_set(N3CTX_LOADER_READY "FramePacing", 1);
+    }
     return 7;
 }
 

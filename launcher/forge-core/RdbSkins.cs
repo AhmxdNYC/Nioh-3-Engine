@@ -200,7 +200,7 @@ namespace Shrine {
 
         static string SafeSubdir(string baseDir, string rel) {
             if (string.IsNullOrWhiteSpace(rel)) return null;
-            string full = Path.GetFullPath(Path.Combine(baseDir, rel.Replace('/', Path.DirectorySeparatorChar)));
+            string full = Path.GetFullPath(ForgePath.Join(baseDir, rel));
             string b = Path.GetFullPath(baseDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             if (!full.StartsWith(b, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(full) || AtomicIo.IsLink(full)) return null;
             return full;
@@ -666,7 +666,7 @@ namespace Shrine {
             if (!Directory.Exists(pkgDir) || !File.Exists(rdbPath) || !File.Exists(rdxPath)) {
                 var all = ReadAll(root);
                 if (!forceVanilla && all.Any(s => s.Enabled))
-                    throw new IOException("Nioh 3 package\\root.rdb / root.rdx not found. Select the full Nioh 3 installation folder.");
+                    throw new IOException(ForgePath.Shown("Nioh 3 package\\root.rdb / root.rdx not found. Select the full Nioh 3 installation folder."));
                 return;
             }
 
@@ -795,7 +795,7 @@ namespace Shrine {
                     // Loose-file outfit mod -> compile clean native PDRK0000/IDRK0000 .fdata directly!
                     var looseReps = BuildLooseSkinFdata(sk, skinDir, pkgDir, dstFdata, fdataIdx, neededVanilla, rdxByIndex, h => lookPlan.Bakes(sk.Slug, h));
                     if (looseReps.Count == 0 && !ActiveLooseFiles(skinDir, sk).Keys.Any(h => neededVanilla != null && neededVanilla.ContainsKey(h)))
-                        throw new IOException("None of \"" + sk.DisplayName + "\"'s asset hashes matched package\\root.rdb.");
+                        throw new IOException("None of \"" + sk.DisplayName + ForgePath.Shown("\"'s asset hashes matched package\\root.rdb."));
                     foreach (var rep in looseReps)
                         replacements[rep.NameHash] = rep;
                 }
@@ -1377,7 +1377,7 @@ namespace Shrine {
         }
 
         static byte[] BuildRebuiltRdb(byte[] origRdb, Dictionary<uint, RdbReplacement> replacements) {
-            if (origRdb.Length < 32) throw new IOException("package\\root.rdb is truncated.");
+            if (origRdb.Length < 32) throw new IOException(ForgePath.Shown("package\\root.rdb is truncated."));
             uint hdrSize = BitConverter.ToUInt32(origRdb, 8);
             using (var ms = new MemoryStream(origRdb.Length + 65536))
             using (var bw = new BinaryWriter(ms)) {

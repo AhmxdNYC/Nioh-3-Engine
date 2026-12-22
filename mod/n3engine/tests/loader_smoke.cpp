@@ -10,11 +10,14 @@
 #include <string.h>
 #include <algorithm>
 #include <string>
+#include <thread>
 #include <vector>
 #include "../src/core_api.h"
+#include "../src/startgate.h"
 #include "../../shared/abi/modules_abi.h"
 #include "../../shared/n3manifest.h"
 #include "../../shared/n3modlist.h"
+#include "../../shared/plugins_wait.h"
 
 static const N3ModuleInfo* ModRow(const N3ModulesApi* m, const char* name) {
     for (int i = 0; m && i < m->count(); ++i) { const N3ModuleInfo* r = m->get(i, sizeof *r); if (r && !strcmp(r->name, name)) return r; }
@@ -88,6 +91,10 @@ static void TickFault(void*) { volatile int* z = nullptr; *z = 1; }
 static int RunTools(const std::wstring& root, const std::wstring& log);
 static int RunFaults(const std::wstring& root, const std::wstring& log, const std::wstring& stub, bool reports);
 
+static int RunGate(const std::wstring& root, const std::wstring& log, const std::wstring& stub, const std::string& what);
+static int RunPluginsWait();
+static int RunTell(const std::wstring& root, const std::wstring& log, const std::wstring& stub, const std::string& how);
+
 static bool PutFile(const std::wstring& path, const std::string& text) {
     FILE* f = nullptr;
     if (_wfopen_s(&f, path.c_str(), L"wb") || !f) return false;
@@ -140,10 +147,12 @@ static std::string RunLoader(const std::wstring& root, const std::wstring& log) 
 }
 // "order": the shipped manifests (mod\\<dir>\\manifest.ini, run from mod\\n3engine) next to the stubs give the load order of n3modlist.h kMods
 // and the on / off state each manifest asks for (DefaultOn=, LiveToggle=). A shipped mod that is not in kMods fails: run tools/gen_mods.py.
-static int RunOrder(const std::wstring& root, const std::wstring& log) {
+// With a plugin DLL ("order <plugin.dll>") the plugin is switched on: the mods with BeforeGame=1 load first, in their order (so Diagnostics and
+// FramePacing are in front of Engine Fix, which looks for them once), then the plugin, then the others in theirs.
+static int RunOrder(const std::wstring& root, const std::wstring& log, const std::wstring& plugin) {
     const std::wstring ini = root + L"\\Nioh3Engine.ini";
     std::vector<std::wstring> put;
-    std::vector<std::string> offByDefault, live;  // names
+    std::vector<std::string> offByDefault, live, early;  // names
     int bad = 0;
     WIN32_FIND_DATAW fd;
     HANDLE h = FindFirstFileW(L"..\\*", &fd);
@@ -161,12 +170,34 @@ static int RunOrder(const std::wstring& root, const std::wstring& log) {
         if (dir.empty()) { printf("FAIL order: %s is not in n3modlist.h kMods\n", m.name.c_str()); ++bad; continue; }
         if (!m.defaultOn) offByDefault.push_back(m.name);
         if (m.liveToggle) live.push_back(m.name);
+        if (m.beforeGame) early.push_back(m.name);
         if (!PutFile(root + L"\\" + dir + L"manifest.ini", text)) { MakeDirs(root + L"\\" + dir); if (!PutFile(root + L"\\" + dir + L"manifest.ini", text)) { puts("FAIL order staging"); ++bad; } }
         put.push_back(root + L"\\" + dir + L"manifest.ini");
     } while (FindNextFileW(h, &fd));
     FindClose(h);
     if (put.size() != (size_t)kN) { printf("FAIL order: %zu of our modules have a manifest\n", put.size()); ++bad; }
-    const std::string s = RunLoader(root, log), got = LoadedOrder(s), want = KnownOrder();
+    std::string want = KnownOrder();
+    HANDLE gm = nullptr;
+    if (!plugin.empty()) {
+        CreateDirectoryW((root + L"\\plugins").c_str(), nullptr);
+        gm = CreateMutexA(nullptr, TRUE, "Nioh3_Mutex");
+        if (!gm || !CopyFileW(plugin.c_str(), (root + L"\\plugins\\APlug.dll").c_str(), FALSE)) { puts("FAIL order: plugin staging"); ++bad; }
+        want.clear();
+        for (const bool first : {true, false})
+            for (auto& k : kMods) if ((std::count(early.begin(), early.end(), Narrow(k.name)) > 0) == first) want += (want.empty() ? "" : " ") + Narrow(k.name);
+        for (const char* n : {"Diagnostics", "FramePacing"})
+            if (want.find(n) > want.find("EngineFix")) { printf("FAIL order: %s must be in front of EngineFix with a plugin on\n", n); ++bad; }
+    }
+    const std::string s = RunLoader(root, log), got = LoadedOrder(s);
+    if (!plugin.empty()) {
+        const size_t p = s.find("APlug.dll: nioh3_plugin_initialize true");
+        for (auto& k : kMods) {
+            const std::string n = Narrow(k.name);
+            const bool first = std::count(early.begin(), early.end(), n) > 0;
+            if (p == std::string::npos || (s.find("Loader: " + n + " ") < p) != first) { printf("FAIL order: %s must be %s the plugin\n", n.c_str(), first ? "before" : "after"); ++bad; }
+        }
+        CloseHandle(gm);
+    }
     if (got != want) { printf("FAIL order:\n  want %s\n  got  %s\n", want.c_str(), got.c_str()); ++bad; }
     for (auto& k : kMods) {
         const std::string n = Narrow(k.name);
@@ -187,7 +218,7 @@ static int RunOrder(const std::wstring& root, const std::wstring& log) {
     }
     for (auto& p : put) DeleteFileW(p.c_str());
     if (bad) { printf("--- log ---\n%s", s.c_str()); return 1; }
-    printf("loader_smoke order OK (%zu manifests)\n", put.size());
+    printf("loader_smoke order%s OK (%zu manifests)\n", plugin.empty() ? "" : " with a plugin", put.size());
     return 0;
 }
 // "drop": made-up mods, one folder each and no source edit. Performance\\ is scanned like Mods\\, Order= puts a mod between two of ours,
@@ -292,10 +323,13 @@ int main(int argc, char** argv) {
     std::wstring root = dir, log = root + L"\\Nioh3Engine.log";
     DeleteFileW(log.c_str());
     if (argc > 1 && strcmp(argv[1], "tools") == 0) return RunTools(root, log);
+    if (argc > 1 && strcmp(argv[1], "pwait") == 0) return RunPluginsWait();
+    if (argc > 3 && strcmp(argv[1], "gate") == 0) return RunGate(root, log, Wide(argv[2]), argv[3]);
     if (argc > 3 && strcmp(argv[1], "faults") == 0) return RunFaults(root, log, Wide(argv[2]), strcmp(argv[3], "reports") == 0);
+    if (argc > 3 && strcmp(argv[1], "tell") == 0) return RunTell(root, log, Wide(argv[2]), argv[3]);
     if (argc > 1 && strcmp(argv[1], "busy") == 0) return RunBusy(root, log);
     if (argc > 2 && strcmp(argv[1], "stage") == 0) return Stage(root, Wide(argv[2]));
-    if (argc > 1 && strcmp(argv[1], "order") == 0) return RunOrder(root, log);
+    if (argc > 1 && strcmp(argv[1], "order") == 0) return RunOrder(root, log, argc > 2 ? Wide(argv[2]) : L"");
     if (argc > 1 && strcmp(argv[1], "drop") == 0) return RunDrop(root, log, argc > 2 ? Wide(argv[2]) : L"");
     // "off <n>" (rule 13: turning a mod off never affects another): module n of kMods is off, every other staged one still loads.
     const int offN = argc > 2 && strcmp(argv[1], "off") == 0 ? atoi(argv[2]) : -1;
@@ -930,4 +964,297 @@ static int RunFaults(const std::wstring& root, const std::wstring& log, const st
     if (bad) { printf("--- log ---\n%s", s.c_str()); return 1; }
     printf("loader_smoke faults OK (%s)\n", reports ? "Reports there" : "no Reports");
     return 0;
+}
+
+// ---- "tell <stub_fault.dll> <case>" ---- a tool with Tell= in its manifest that cannot run: one message box, unless the player has
+// switched off everything it does. user32's MessageBoxW is patched in this process, so no box is ever on the screen.
+static volatile long g_boxes;
+static std::wstring g_boxText, g_boxTitle;
+static void (*g_boxOpen)();  // what goes on while the box is open
+static int WINAPI FakeBox(HWND, const wchar_t* text, const wchar_t* title, UINT) {
+    if (InterlockedIncrement(&g_boxes) == 1) { g_boxText = text; g_boxTitle = title; }
+    if (g_boxOpen) g_boxOpen();
+    return IDOK;
+}
+static bool PatchBox() {
+    const HMODULE u = LoadLibraryW(L"user32.dll");
+    auto* const p = u ? (unsigned char*)GetProcAddress(u, "MessageBoxW") : nullptr;
+    DWORD old = 0;
+    if (!p || !VirtualProtect(p, 12, PAGE_EXECUTE_READWRITE, &old)) return false;
+    const auto to = (uint64_t)&FakeBox;
+    p[0] = 0x48; p[1] = 0xB8; memcpy(p + 2, &to, 8); p[10] = 0xFF; p[11] = 0xE0;  // mov rax, to; jmp rax
+    VirtualProtect(p, 12, old, &old);
+    return FlushInstructionCache(GetCurrentProcess(), p, 12) != 0;
+}
+static int RunTell(const std::wstring& root, const std::wstring& log, const std::wstring& stub, const std::string& how) {
+    struct Case { const char* how; const char* dll; int file; const char* ini; int boxes; const wchar_t* says; };  // file: 0 none, 1 the stub, 2 no DLL at all
+    static const Case kCases[] = {
+        {"missing", "Teller", 0, nullptr, 1, L"This file is missing or could not be loaded:\nMods\\Tools\\Teller\\Teller.dll"},
+        {"broken", "Teller", 2, "[Menu]\nEnabled=1\n", 1, L"This file is missing or could not be loaded:\nMods\\Tools\\Teller\\Teller.dll"},
+        {"dllfault", "DllFault", 1, "[Menu]\nEnabled=0\n", 1, L"This file is missing or could not be loaded:\n"},  // Hud.Counter is absent = on
+        {"initfault", "InitFault", 1, "[Menu]\nEnabled=0\n[Hud]\nCounter=2\n", 1, L"This file could not start:\nMods\\Tools\\Teller\\InitFault.dll"},
+        {"refuse", "InitRefuse", 1, nullptr, 1, L"This file could not start:\n"},
+        {"off", "Teller", 0, "[Menu]\nEnabled=0\n[Hud]\nCounter=0\n", 0, L""},
+        {"fine", "Teller", 1, nullptr, 0, L""},
+        {"silent", "Teller", 0, nullptr, 0, L""}};  // no Tell= in the manifest: the log line only
+    const Case* c = nullptr;
+    for (const Case& k : kCases) if (how == k.how) c = &k;
+    const std::wstring dir = root + L"\\Mods\\Tools\\Teller\\", dll = dir + Wide(c ? c->dll : "") + L".dll";
+    MakeDirs(dir);
+    const std::string tell = how == "silent" ? "" : "Tell=The thing is gone.\nTellWhen=Menu.Enabled, Hud.Counter\n";
+    // a second broken tool: still one box
+    MakeDirs(root + L"\\Mods\\Tools\\Zeller\\");
+    if (!c || !PatchBox() || !PutFile(dir + L"manifest.ini", std::string("[Mod]\nName=Teller\nTool=1\nIni=t.ini\nDll=") + c->dll + ".dll\n" + tell) ||
+        (c->file == 1 && !CopyFileW(stub.c_str(), dll.c_str(), FALSE)) || (c->file == 2 && !PutFile(dll, "not a DLL")) ||
+        (c->ini && !PutFile(dir + L"t.ini", c->ini)) ||
+        (how == "missing" && !PutFile(root + L"\\Mods\\Tools\\Zeller\\manifest.ini", "[Mod]\nName=Zeller\nTool=1\nDll=z.dll\nTell=Second.\n"))) { puts("FAIL tell staging"); return 1; }
+    const std::string s = RunLoader(root, log);
+    for (int i = 0; i < 100 && g_boxes < c->boxes; ++i) Sleep(50);
+    Sleep(200);  // one box too many would be there by now
+    int bad = 0;
+    if (g_boxes != c->boxes) { printf("FAIL tell %s: %ld boxes, not %d\n", c->how, g_boxes, c->boxes); ++bad; }
+    else if (c->boxes && (g_boxTitle != L"Nioh 3 mods" || g_boxText.rfind(L"The thing is gone.\n\n", 0) || g_boxText.find(c->says) == std::wstring::npos ||
+                          g_boxText.find(L"Nioh3-Setup.exe or Mod Forge") == std::wstring::npos)) { printf("FAIL tell %s: the box says '%ls'\n", c->how, g_boxText.c_str()); ++bad; }
+    if ((s.find("no message to the player") != std::string::npos) != (how == "off") || s.find("CamKi loaded + init (7)") == std::string::npos) { printf("FAIL tell %s: log\n", c->how); ++bad; }
+    if (bad) { printf("--- log ---\n%s", s.c_str()); return 1; }
+    printf("loader_smoke tell %s OK\n", c->how);
+    return 0;
+}
+// ---- "pwait" ---- the wait of a mod that loads before the plugins (shared/plugins_wait.h), against a made-up Core
+static int64_t g_pwKey;
+static bool g_pwHas;
+static std::string g_pwLog;
+static int RunPluginsWait() {
+    Nioh3CoreApi a = {};
+    a.version = 4;
+    a.size = sizeof a;
+    a.ctx_get = [](const char* k, int64_t def) -> int64_t { return g_pwHas && !strcmp(k, "loader.plugins.through") ? g_pwKey : def; };
+    a.log = [](const char* tag, int level, const char* fmt, ...) {
+        char b[256];
+        va_list v;
+        va_start(v, fmt);
+        vsnprintf(b, sizeof b, fmt, v);
+        va_end(v);
+        g_pwLog += std::to_string(level) + " " + tag + ": " + b + "\n";
+    };
+    int bad = 0;
+    auto run = [&](const char* name, bool has, int64_t key, const Nioh3CoreApi* api, ULONGLONG limit, DWORD least, DWORD most, const char* line) {
+        g_pwHas = has, g_pwKey = key, g_pwLog.clear();
+        N3PluginsWait w(api, "Me", limit);
+        const ULONGLONG t0 = GetTickCount64();
+        while (w.Pending()) { Sleep(5); if (GetTickCount64() - t0 > 300) g_pwKey = 1; }
+        const DWORD ms = (DWORD)(GetTickCount64() - t0);
+        for (int i = 0; i < 3; ++i) if (w.Pending()) { printf("FAIL pwait %s: pending again\n", name); ++bad; }
+        const bool one = *line ? g_pwLog.find(line) == 0 && g_pwLog.find('\n') == g_pwLog.size() - 1 : g_pwLog.empty();
+        if (ms < least || ms > most || !one) { printf("FAIL pwait %s: %lu ms, log '%s'\n", name, ms, g_pwLog.c_str()); ++bad; }
+    };
+    const std::string warn = std::to_string(N3_LOG_WARN) + " Me: the plugins in plugins\\ are not through", info = std::to_string(N3_LOG_INFO) + " Me: the rest of its start waited";
+    run("no such key (an older loader)", false, 0, &a, 5000, 0, 100, "");
+    run("through already", true, 1, &a, 5000, 0, 100, "");
+    run("through after a while", true, 0, &a, 5000, 250, 2000, info.c_str());
+    run("time limit", true, 0, &a, 100, 90, 290, warn.c_str());
+    run("no Core", true, 0, nullptr, 5000, 0, 100, "");
+    Nioh3CoreApi v3 = a;
+    v3.version = 3;
+    run("a Core without keys", true, 0, &v3, 5000, 0, 100, "");
+    const struct { const wchar_t* text; DWORD ms; } delays[] = {{L"", 0}, {L"0", 0}, {L"-5", 0}, {L"x", 0}, {L"30x", 0}, {L"3000", 3000}, {L"60001", 60000}, {L"99999999999999", 60000}};
+    for (const auto& d : delays) if (startgate::DelayFrom(d.text) != d.ms) { printf("FAIL pwait: a test delay of '%ls' is %lu ms\n", d.text, startgate::DelayFrom(d.text)); ++bad; }
+    if (bad) return 1;
+    puts("loader_smoke pwait OK");
+    return 0;
+}
+
+// ---- "gate <stub_gate.dll> <case>" ---- this program is the game: it calls InitializeASI on its main thread, as the ASI loader does, and what
+// it finds when that returns is what the real game would find (n3engine/src/startgate.h). One case per run.
+// The box of a broken tool, in the cases "box": it stays open until the game's main began (5 s at most), and the loader's thread, which opens
+// it on a thread of its own, is kept back for as long. So whatever the loader still has to do for the game after the box shows here.
+static volatile long g_mainBegan, g_boxShut, g_boxSawMain, g_boxPluginsThrough;
+static void BoxOpen() {
+    if (g_boxes > 1) return;
+    const ULONGLONG t0 = GetTickCount64();
+    const auto get = (Nioh3Core_GetApi_t)GetProcAddress(GetModuleHandleW(L"Core.dll"), "Nioh3Core_GetApi");
+    g_boxPluginsThrough = (long)get(4)->ctx_get("loader.plugins.through", 0);
+    while (!g_mainBegan && GetTickCount64() - t0 < 5000) Sleep(5);
+    g_boxSawMain = g_mainBegan;
+    InterlockedExchange(&g_boxShut, 1);
+}
+static HANDLE WINAPI ThreadAndItsBox(LPSECURITY_ATTRIBUTES sa, SIZE_T stack, LPTHREAD_START_ROUTINE fn, LPVOID arg, DWORD flags, LPDWORD id) {
+    const long before = g_boxes;
+    const HANDLE h = CreateThread(sa, stack, fn, arg, flags, id);
+    for (int i = 0; i < 100 && g_boxes == before; ++i) Sleep(5);
+    while (g_boxes != before && !g_boxShut) Sleep(5);
+    return h;
+}
+static bool PatchCreateThread(HMODULE m) {  // in the import table of m
+    auto* const b = (unsigned char*)m;
+    const auto* const nt = (IMAGE_NT_HEADERS*)(b + ((IMAGE_DOS_HEADER*)b)->e_lfanew);
+    void* const real = (void*)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "CreateThread");
+    for (auto* d = (IMAGE_IMPORT_DESCRIPTOR*)(b + nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress); d->Name; ++d)
+        for (auto** at = (void**)(b + d->FirstThunk); *at; ++at) {
+            DWORD old = 0;
+            if (*at != real || !VirtualProtect(at, sizeof *at, PAGE_READWRITE, &old)) continue;
+            *at = (void*)&ThreadAndItsBox;
+            return VirtualProtect(at, sizeof *at, old, &old) != 0;
+        }
+    return false;
+}
+extern "C" __declspec(dllexport) volatile LONG g_laterPlace = 0;  // the game code that a "*Later*" mod patches and a "*Slow*" plugin looks at
+static int RunGate(const std::wstring& root, const std::wstring& log, const std::wstring& stub, const std::string& what) {
+    // mods: "+" = BeforeGame=1, "!" = a drop-in plugin, "X:Y" = X has Uses=Y, "?" = "+", but there only after the loader looked. least / most: ms until the game's main. ready: every "+" mod named
+    // *Ready was ready by then. order: parts of log lines, each there once and in this order. saw: what the plugin found at g_laterPlace.
+    struct Case { const char *name, *mods; DWORD limit, least, most; bool ready; const char *line, *never, *order = nullptr, *saw = nullptr, *delay = nullptr; };
+    const Case cases[] = {
+        {"slow", "GateASlow +GateReady", 10000, 3000, 9000, true, "ms for our mods; ready: GateReady", nullptr},
+        {"never", "+GateNever +GateReady", 2000, 2000, 6000, true, "ms without GateNever (loaded, but has not said it is ready); ready: GateReady (time limit)", nullptr},
+        {"loading", "GateASlow +GateReady", 1000, 1000, 2900, false, "ms without GateReady (not loaded yet) (time limit)", nullptr},
+        {"off", "+GateOffReady GateASlow +GateReady", 10000, 3000, 9000, true, "ms for our mods; ready: GateReady", "did not start"},
+        {"missing", "+GateGone GateASlow +GateReady", 10000, 3000, 9000, true, "ms for our mods; ready: GateReady", "did not start"},
+        {"crash", "+GateCrash +GateRefuse GateASlow +GateReady", 10000, 3000, 9000, true, "did not start: GateCrash, GateRefuse", nullptr},
+        {"tool", "+GateToolReady GateASlow", 10000, 200, 2900, false, "ms for our mods; ready: GateToolReady", nullptr},
+        {"none", "GateASlow GateReady", 10000, 0, 2500, false, "no mod asks for time before the game", nullptr},
+        // Until the early part went before the plugins, this case wanted the opposite: the game not held at all, because every mod waited for the
+        // plugins, the plugins for the game's mutex and the mutex for the game's main. Now the mod is ready before the main, and the plugin still loads.
+        {"plugins", "!APlug +GateReady", 10000, 200, 2900, true, "ms for our mods; ready: GateReady", nullptr, "GateReady loaded + init (7)|plugins: 1 found, init before our other modules|plugins: 1 of 1 loaded"},
+        {"plugslow", "!APlug +GateSlowReady", 10000, 3000, 9000, true, "ms for our mods; ready: GateSlowReady", nullptr, "GateSlowReady loaded + init (7)|plugins: 1 found|plugins: 1 of 1 loaded"},
+        {"plugrefuse", "!ARefuse +GateSlowReady", 10000, 3000, 9000, true, "ms for our mods; ready: GateSlowReady", nullptr, "GateSlowReady loaded + init (7)|plugins: 1 found|plugins: 0 of 1 loaded|CamKi loaded"},
+        {"plugcrash", "!ACrash +GateSlowReady", 10000, 3000, 9000, true, "ms for our mods; ready: GateSlowReady", nullptr, "GateSlowReady loaded + init (7)|plugins: 1 found|plugins: 0 of 1 loaded|CamKi loaded"},
+        {"order", "!APlug GateToolA GateToolB:GateToolA GateToolC GateAFirst:GateToolC +GateBReady:GateToolB +GateCReady GateZLast", 10000, 200, 2900, true, "ready: GateBReady, GateCReady", nullptr,
+         "tool GateToolA loaded|tool GateToolB loaded|GateBReady loaded|GateCReady loaded|plugins: 1 found|plugins: 1 of 1 loaded|tool GateToolC loaded|GateAFirst loaded|GateZLast loaded|Loader: done:"},
+        // the switch goes off while a mod before it starts: the main has counted on it, the loader runs it only to put things back (LoadWhenOff=1)
+        {"flip", "+GateASlowReady +GateFlip", 10000, 3000, 6000, true, "did not start: GateFlip", "has not said it is ready", "only to put back what it changed"},
+        // what a mod patches later waits for the plugins, however they end; without one on, or with their own loader there, it waits for nothing
+        {"later", "!ASlow +GateLaterReady", 10000, 200, 2900, true, "ms for our mods", nullptr, "GateLaterReady loaded|plugins: 1 found|plugins: 1 of 1 loaded|the rest of its start waited", "stock"},
+        {"laternone", "+GateLaterReady", 10000, 200, 2900, true, "ms for our mods", "the rest of its start waited"},
+        {"lateroff", "!AOff +GateLaterReady", 10000, 200, 2900, true, "ms for our mods", "the rest of its start waited", "AOff.dll off"},
+        {"laterhost", "!ASlow +GateLaterReady", 10000, 200, 2900, true, "ms for our mods", "the rest of its start waited", "dinput8.dll is NIOH3-Plugin-Loader"},
+        {"laterrefuse", "!ASlowRefuse +GateLaterReady", 10000, 200, 2900, true, "ms for our mods", nullptr, "plugins: 0 of 1 loaded|the rest of its start waited", "stock"},
+        {"latercrash", "!ASlowCrash +GateLaterReady", 10000, 200, 2900, true, "ms for our mods", nullptr, "plugins: 0 of 1 loaded|the rest of its start waited", "stock"},
+        {"latermutex", "!ASlow +GateLaterReady", 10000, 200, 2900, true, "ms for our mods", nullptr, "game mutex not seen|the rest of its start waited"},
+        {"laterlimit", "!ASlow +GateLaterReady", 10000, 200, 2900, true, "ms for our mods", "the rest of its start waited", "going on without waiting for them|plugins: 1 of 1 loaded", "changed"},
+        // NIOH3_TEST_GATE_DELAY_MS: a slow start made on purpose; with the time limit at 1 ms besides, what the game did before it waited for us
+        {"delay", "GateAFirst +GateReady", 10000, 3000, 6000, true, "ms for our mods; ready: GateReady", nullptr, "a test delay of 3000 ms is active (NIOH3_TEST_GATE_DELAY_MS), before GateReady|GateAFirst loaded|GateReady loaded", nullptr, "3000"},
+        {"delayplug", "!APlug GateToolA GateAFirst +GateReady:GateToolA", 10000, 3000, 6000, true, "ms for our mods; ready: GateReady", nullptr,
+         "a test delay of 3000 ms is active|tool GateToolA loaded|GateReady loaded|plugins: 1 found|plugins: 1 of 1 loaded|GateAFirst loaded", nullptr, "3000"},
+        {"delaylimit", "+GateReady", 1000, 1000, 2500, false, "ms without GateReady (not loaded yet) (time limit)", nullptr, "a test delay of 3000 ms is active|GateReady loaded", nullptr, "3000"},
+        {"delaynowait", "+GateReady", 1, 0, 500, false, "ms without GateReady (not loaded yet) (time limit)", nullptr, "a test delay of 3000 ms is active|GateReady loaded", nullptr, "3000"},
+        {"delaynone", "GateReady", 10000, 0, 1500, false, "no mod asks for time before the game", nullptr, "a test delay of 2000 ms is active", nullptr, "2000"},
+        {"delayjunk", "+GateReady", 10000, 200, 2500, true, "ms for our mods; ready: GateReady", nullptr, nullptr, nullptr, "3000x"},
+        // the Menu tool is gone, so the loader opens a message box: by then nothing of the game may still wait for the loader, the main or a plugin.
+        // The main counts on GateLate, which the loader does not know: only the word that no more mods come lets it go.
+        {"box", "GateToolGone GateASlow ?GateLate", 10000, 500, 4000, false, "ms for our mods; did not start: GateLate", nullptr, "tool GateToolGone cannot run: the player is told|GateASlow loaded"},
+        {"boxplug", "!ASlow GateToolGone +GateReady:GateToolGone GateZLast", 10000, 200, 4500, true, "ms for our mods; ready: GateReady", nullptr,
+         "tool GateToolGone cannot run: the player is told|GateReady loaded|plugins: 1 of 1 loaded|GateZLast loaded"},
+        {"lock", "+GateReady", 10000, 0, 5000, false, "under the loader lock", nullptr},
+        {"nocall", "+GateReady", 10000, 0, 0, false, "did not call InitializeASI, so the game did not wait", nullptr},
+    };
+    const Case* c = nullptr;
+    for (const Case& x : cases) if (what == x.name) c = &x;
+    if (!c) { printf("FAIL gate: no case %s\n", what.c_str()); return 1; }
+    const std::wstring ini = root + L"\\Nioh3Engine.ini";
+    std::vector<std::wstring> dirs;
+    std::vector<std::string> readies;
+    HMODULE asi = nullptr;
+    if (what.rfind("box", 0) == 0 && !PatchBox()) { puts("FAIL gate: MessageBoxW not patched"); return 1; }  // no box may ever be on the screen
+    bool ok = true;
+    int order = 0;
+    for (const char* p = c->mods; *p;) {
+        const char* e = strchr(p, ' ');
+        std::string n(p, e ? (size_t)(e - p) : strlen(p));
+        p += n.size() + (e ? 1 : 0);
+        const bool late = n[0] == '?', wait = late || n[0] == '+';
+        if (late) {
+            asi = LoadLibraryW((root + L"\\Nioh3Engine.asi").c_str());
+            Sleep(1500);  // GateASlow takes 3 s: the loader has its list
+        }
+        if (n[0] == '!') {
+            MakeDirs(root + L"\\plugins\\");
+            const std::wstring plug = stub.substr(0, stub.find_last_of(L"\\/") + 1) + L"stub_plugin.dll";
+            ok = ok && CopyFileW(plug.c_str(), (root + L"\\plugins\\" + Wide(n.substr(1)) + L".dll").c_str(), FALSE);
+            if (n.find("Off") != std::string::npos) WritePrivateProfileStringW(L"Plugins", Wide(n.substr(1)).c_str(), L"0", ini.c_str());
+            if (what == "laterhost") ok = ok && CopyFileW(plug.c_str(), (root + L"\\dinput8.dll").c_str(), FALSE) && LoadLibraryW((root + L"\\dinput8.dll").c_str());
+            continue;
+        }
+        if (wait) n.erase(0, 1);
+        std::string keys = wait ? "BeforeGame=1\n" : "";
+        if (const size_t at = n.find(':'); at != std::string::npos) keys += "Uses=" + n.substr(at + 1) + "\n", n.erase(at);
+        if (n == "GateToolGone") keys += "Tell=The thing is gone.\n";
+        if (n == "GateFlip") keys += "LoadWhenOff=1\n";
+        if (wait && c->ready && n.find("Ready") != std::string::npos && n.find("Off") == std::string::npos) readies.push_back("loader.ready." + n);
+        const bool tool = n.find("Tool") != std::string::npos;
+        const std::wstring dir = root + (tool ? L"\\Mods\\Tools\\" : L"\\Mods\\") + Wide(n) + L"\\";
+        MakeDirs(dir);
+        dirs.push_back(dir);
+        ok = ok && PutFile(dir + L"manifest.ini", "[Mod]\nName=" + n + "\nDll=" + n + ".dll\n" + (tool ? "Tool=1\n" : "Order=" + std::to_string(++order) + "\n") + keys);
+        if (n != "GateGone" && n != "GateToolGone") ok = ok && CopyFileW(stub.c_str(), (dir + Wide(n) + L".dll").c_str(), FALSE);
+        if (n.find("Off") != std::string::npos) WritePrivateProfileStringW(L"Mods", Wide(n).c_str(), L"0", ini.c_str());
+    }
+    SetEnvironmentVariableA("NIOH3_TEST_GATE_LIMIT_MS", std::to_string(c->limit).c_str());
+    if (what.rfind("box", 0) == 0) g_boxOpen = &BoxOpen;
+    if (ok && !asi) asi = LoadLibraryW((root + L"\\Nioh3Engine.asi").c_str());
+    if (g_boxOpen && (!asi || !PatchCreateThread(asi))) { puts("FAIL gate: CreateThread not patched"); return 1; }
+    const auto init = asi ? (void (*)())GetProcAddress(asi, "InitializeASI") : nullptr;
+    if (!init) { puts("FAIL gate staging"); return 1; }
+    using LockFn = LONG(NTAPI*)(ULONG, ULONG*, ULONG_PTR*);
+    using UnlockFn = LONG(NTAPI*)(ULONG, ULONG_PTR);
+    ULONG_PTR cookie = 0;
+    if (what == "lock") ((LockFn)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "LdrLockLoaderLock"))(0, nullptr, &cookie);
+    if (c->delay) SetEnvironmentVariableA("NIOH3_TEST_GATE_DELAY_MS", c->delay);
+    if (what == "latermutex") SetEnvironmentVariableA("NIOH3_TEST_MUTEX_LIMIT_MS", "2000");
+    if (what == "laterlimit") SetEnvironmentVariableA("NIOH3_TEST_LATER_LIMIT_MS", "1000");
+    std::thread flip;
+    if (what == "flip") flip = std::thread([&] { Sleep(1500); WritePrivateProfileStringW(L"Mods", L"GateFlip", L"0", ini.c_str()); });
+    const ULONGLONG t0 = GetTickCount64();
+    if (what != "nocall") init();
+    const DWORD ms = (DWORD)(GetTickCount64() - t0);
+    InterlockedExchange(&g_mainBegan, 1);
+    // ---- the game's main starts here
+    const HMODULE core = what == "lock" ? nullptr : GetModuleHandleW(L"Core.dll");
+    const auto get = core ? (Nioh3Core_GetApi_t)GetProcAddress(core, "Nioh3Core_GetApi") : nullptr;
+    const Nioh3CoreApi* a = get ? get(4) : nullptr;
+    bool ready = a != nullptr;
+    for (const auto& k : readies) ready = ready && a->ctx_get(k.c_str(), 0) == 1;
+    if (what == "lock") ((UnlockFn)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "LdrUnlockLoaderLock"))(0, cookie);
+    HANDLE gm = what == "latermutex" ? nullptr : CreateMutexA(nullptr, TRUE, "Nioh3_Mutex");
+    std::string s;
+    if (what == "delaynone" || what == "delaynowait") {  // nobody waits, so the slow start shows only here
+        Sleep(1000);
+        if (ReadAll(log.c_str()).find(" loaded + init") != std::string::npos) { puts("FAIL gate: the loader did not sleep"); return 1; }
+    }
+    for (int i = 0; i < 1200 && s.find("Loader: done:") == std::string::npos; ++i) { Sleep(50); s = ReadAll(log.c_str()); }
+    int bad = 0;
+    if (strstr(c->mods, "Later")) {
+        for (int i = 0; i < 100 && !g_laterPlace; ++i) Sleep(20);
+        if (!g_laterPlace) { printf("FAIL gate %s: the later patch never came\n", c->name); ++bad; }
+        Sleep(50);
+        s = ReadAll(log.c_str());
+        const std::string saw = c->saw ? ReadAll((root + L"\\plugins\\" + Wide(std::string(c->mods + 1, strchr(c->mods, ' '))) + L".dll-saw.txt").c_str()) : "";
+        if (c->saw && saw != c->saw) { printf("FAIL gate %s: the plugin saw '%s', not '%s'\n", c->name, saw.c_str(), c->saw); ++bad; }
+    }
+    auto count = [&](const char* w) { int n = 0; for (size_t k = 0; (k = s.find(w, k)) != std::string::npos; k += strlen(w)) ++n; return n; };
+    if (ms < c->least || ms > c->most) { printf("FAIL gate %s: the game's main began after %lu ms, not %lu .. %lu\n", c->name, ms, c->least, c->most); ++bad; }
+    if (c->ready && !ready) { printf("FAIL gate %s: the game's main began before its mods were ready\n", c->name); ++bad; }
+    if (count("] Loader: start: ") != 1) { printf("FAIL gate %s: %d start lines, not one\n", c->name, count("] Loader: start: ")); ++bad; }
+    if (!strstr(s.c_str(), c->line)) { printf("FAIL gate %s: missing '%s'\n", c->name, c->line); ++bad; }
+    if (c->never && strstr(s.c_str(), c->never)) { printf("FAIL gate %s: '%s'\n", c->name, c->never); ++bad; }
+    size_t at = 0;
+    for (const char* p = c->order; p && *p;) {
+        const char* e = strchr(p, '|');
+        const std::string part = e ? std::string(p, e) : p;
+        p = e ? e + 1 : p + strlen(p);
+        const size_t here = s.find(part);
+        if (count(part.c_str()) != 1 || here < at) { printf("FAIL gate %s: '%s' is there %d times, or too early\n", c->name, part.c_str(), count(part.c_str())); ++bad; }
+        if (here != std::string::npos) at = here;
+    }
+    if (flip.joinable()) flip.join();
+    if (g_boxOpen && (g_boxes != 1 || !g_boxSawMain || g_boxPluginsThrough != 1)) {
+        printf("FAIL gate %s: %ld boxes; the game's main began while it was open: %ld; plugins through: %ld\n", c->name, g_boxes, g_boxSawMain, g_boxPluginsThrough);
+        ++bad;
+    }
+    const bool slow = c->delay && what != "delayjunk";
+    if (count("test delay") != (slow ? 1 : 0)) { printf("FAIL gate %s: a line about a test delay is there %d times\n", c->name, count("test delay")); ++bad; }
+    if (!count("Loader: done:") || !count("CamKi loaded + init (7)")) { printf("FAIL gate %s: the other mods did not load\n", c->name); ++bad; }
+    if (bad) printf("--- log ---\n%s", s.c_str());
+    else printf("loader_smoke gate %s OK (main after %lu ms)\n", c->name, ms);
+    if (gm) CloseHandle(gm);
+    return bad != 0;
 }

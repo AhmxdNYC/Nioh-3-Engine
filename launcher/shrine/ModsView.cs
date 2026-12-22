@@ -426,7 +426,7 @@ namespace Shrine {
 
         public void ToggleAllMods() {
             if (library == null) return;
-            var mods = library.Read().Where(m => !m.Conflict).ToList();
+            var mods = library.BulkMods();
             if (mods.Count == 0) {
                 Say("No mods to toggle.");
                 return;

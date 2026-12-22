@@ -23,7 +23,7 @@ Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
 live vrs 0 7 0 1 1 0 calls 0
 == help
 Off = game look. Effect visuals = cheaper clouds, GI and shadows. Optimized = also coarser fog, no AO or blur. Extreme = lower render size. Extreme HQ = full size, cheaper GI, fog, clouds and reflections.|Handheld Balanced = sharp native res + VRS 70. Handheld Performance = 0.7x res + VRS 70. Handheld 60 = 0.6x res + RenderDistance 0.70 + VRS 70. Restart after a change.
-Left/Right: Off, then 1 (weakest) to 6 (most fps, softest). 1-2 world surfaces only, 3 whole frame 2x2 with characters sharp, 4 the tested World shading, 5 2x2 on everything, 6 4x4 on everything. A: Off / 4.|Default 2 (integrated GPUs and handhelds: 4). Saved when the menu closes; applies at the next launch. Requires hardware variable-rate shading.
+Left/Right: Off, then 1 (weakest) to 6 (most fps, softest). 1-2 world surfaces only, 3 whole frame 2x2 with characters sharp, 4 the tested World shading, 5 2x2 on everything, 6 4x4 on everything. A: Off, and back to the strength before it.|Default 2 (integrated GPUs and handhelds: 4). Saved when the menu closes; applies at the next launch. Requires hardware variable-rate shading.
 Fewer ray-march steps for the volumetric clouds (game: up to 256 per pixel).|Simpler cloud edges for lower GPU cost. Applies now.
 Coarser fog light grid than the game's lowest (LIGHT = 80x32); 'off' = VOLUMETRIC LIGHTEST.|Softer god rays and fog lighting; off disables volumetric fog. Applies now.
 The bounce-light / reflection gathers run at this share of the GI setting's resolution.|Softer indirect light and reflections for higher GPU headroom. Applies now.
@@ -61,7 +61,7 @@ EXPERIMENT. Drops read->read superset barriers.|Experimental: check for visual a
 1: Preset|(XPRE)|game (all off)|98A3AA|SR|0
 0: Preset|(XPRE)|preset 1|B0D98A|SR|1
 -1: Preset|(XPRE)|game (all off)|98A3AA|SR|0
-live vrs 0 7 0 1 1 70 calls 4
+live vrs 0 7 0 0 0 0 calls 4
 == saved
 [ExtraPerf] ParticleAmount = 100
 [ExtraPerf] ParticleSize = 100
@@ -88,14 +88,14 @@ live vrs 0 7 0 1 1 70 calls 4
 [GpuOpt] R2a = 0
 [GpuOpt] R2b = 0
 [Perf] VrsCeiling = 0
-[Perf] VrsKeepCharacters = 1
+[Perf] VrsKeepCharacters = 0
 [Perf] VrsLayouts = 7
 [Perf] VrsRate = 0
-[Perf] VrsSkipSkinned = 1
-[Perf] VrsWideExclude = 70
+[Perf] VrsSkipSkinned = 0
+[Perf] VrsWideExclude = 0
 
 == press VRS
-0: World shading strength|(VRS)|4 2x2 (next launch)|B0D98A|SR|1
+0: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
 0: World shading strength|(VRS)|Off (next launch)|98A3AA|SR|0
 1: World shading strength|(VRS)|1 Selective medium (next launch)|B0D98A|SR|1
 1: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
@@ -1577,7 +1577,7 @@ Batch GPU barriers|(GPU)|ON|B0D98A|R|1
 Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
 Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
 Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
-live vrs 0 7 0 1 1 70 calls 21
+live vrs 0 7 0 0 0 0 calls 21
 == saved
 [ExtraPerf] ParticleAmount = 100
 [ExtraPerf] ParticleSize = 80
@@ -1604,11 +1604,11 @@ live vrs 0 7 0 1 1 70 calls 21
 [GpuOpt] R2a = 1
 [GpuOpt] R2b = 1
 [Perf] VrsCeiling = 0
-[Perf] VrsKeepCharacters = 1
+[Perf] VrsKeepCharacters = 0
 [Perf] VrsLayouts = 7
 [Perf] VrsRate = 0
-[Perf] VrsSkipSkinned = 1
-[Perf] VrsWideExclude = 70
+[Perf] VrsSkipSkinned = 0
+[Perf] VrsWideExclude = 0
 
 == preset
 Preset|(XPRE)|preset 1|B0D98A|SR|1
@@ -1632,7 +1632,7 @@ Batch GPU barriers|(GPU)|ON|B0D98A|R|1
 Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
 Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
 Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
-live vrs 0 7 0 1 1 70 calls 21
+live vrs 0 7 0 0 0 0 calls 21
 == saved
 [ExtraPerf] ParticleAmount = 75
 [ExtraPerf] ParticleSize = 80
@@ -1659,11 +1659,11 @@ live vrs 0 7 0 1 1 70 calls 21
 [GpuOpt] R2a = 1
 [GpuOpt] R2b = 1
 [Perf] VrsCeiling = 0
-[Perf] VrsKeepCharacters = 1
+[Perf] VrsKeepCharacters = 0
 [Perf] VrsLayouts = 7
 [Perf] VrsRate = 0
-[Perf] VrsSkipSkinned = 1
-[Perf] VrsWideExclude = 70
+[Perf] VrsSkipSkinned = 0
+[Perf] VrsWideExclude = 0
 
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 == by hand
@@ -1688,7 +1688,7 @@ Batch GPU barriers|(GPU)|ON|B0D98A|R|1
 Cheaper barriers A (Proton)|(R2a)|ON|B0D98A|R|1
 Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
 Drop read->read barriers|(R1 gpu)|ON|67B5E5|R|1
-live vrs 0 7 0 1 1 70 calls 23
+live vrs 0 7 0 0 0 0 calls 23
 == saved
 [ExtraPerf] ParticleAmount = 100
 [ExtraPerf] ParticleSize = 80
@@ -1715,11 +1715,11 @@ live vrs 0 7 0 1 1 70 calls 23
 [GpuOpt] R2a = 1
 [GpuOpt] R2b = 1
 [Perf] VrsCeiling = 0
-[Perf] VrsKeepCharacters = 1
+[Perf] VrsKeepCharacters = 0
 [Perf] VrsLayouts = 7
 [Perf] VrsRate = 0
-[Perf] VrsSkipSkinned = 1
-[Perf] VrsWideExclude = 70
+[Perf] VrsSkipSkinned = 0
+[Perf] VrsWideExclude = 0
 
 == remote
 0: Preset|(XPRE)|game (all off)|98A3AA|SR|0
@@ -1733,15 +1733,15 @@ live vrs 0 7 0 1 1 70 calls 23
 100: Preset|(XPRE)|preset 8|B0D98A|SR|8
 -1: Preset|(XPRE)|game (all off)|98A3AA|SR|0
 0: World shading strength|(VRS)|Off (next launch)|98A3AA|SR|0
-1: World shading strength|(VRS)|4 2x2 (next launch)|B0D98A|SR|1
-2: World shading strength|(VRS)|4 2x2 (next launch)|B0D98A|SR|1
-5: World shading strength|(VRS)|4 2x2 (next launch)|B0D98A|SR|1
-12: World shading strength|(VRS)|4 2x2 (next launch)|B0D98A|SR|1
-40: World shading strength|(VRS)|4 2x2 (next launch)|B0D98A|SR|1
-62: World shading strength|(VRS)|4 2x2 (next launch)|B0D98A|SR|1
-77: World shading strength|(VRS)|4 2x2 (next launch)|B0D98A|SR|1
-100: World shading strength|(VRS)|4 2x2 (next launch)|B0D98A|SR|1
--1: World shading strength|(VRS)|4 2x2 (next launch)|B0D98A|SR|1
+1: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
+2: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
+5: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
+12: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
+40: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
+62: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
+77: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
+100: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
+-1: World shading strength|(VRS)|2 Selective high (next launch)|B0D98A|SR|1
 0: Cloud quality|(XCLD)|game|98A3AA|SR|0
 1: Cloud quality|(XCLD)|level one|B8C4CE|SR|1
 2: Cloud quality|(XCLD)|level two|B8C4CE|SR|2
@@ -1957,8 +1957,12 @@ live vrs 0 7 0 1 1 70 calls 23
 [GpuOpt] R1 = 1
 [GpuOpt] R2a = 1
 [GpuOpt] R2b = 1
-[Perf] VrsCeiling = 1
-[Perf] VrsWideExclude = 70
+[Perf] VrsCeiling = 3
+[Perf] VrsKeepCharacters = 0
+[Perf] VrsLayouts = 7
+[Perf] VrsRate = 0
+[Perf] VrsSkipSkinned = 0
+[Perf] VrsWideExclude = 0
 
 == reset
 Preset|(XPRE)|game (all off)|98A3AA|SR|0
@@ -2148,7 +2152,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 70 calls 0
+live vrs 0 7 0 1 1 0 calls 0
 == XGI=4
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2171,7 +2175,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 70 calls 0
+live vrs 0 7 0 1 1 0 calls 0
 == XPRT=9
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2194,7 +2198,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 70 calls 0
+live vrs 0 7 0 1 1 0 calls 0
 == RenderDistance=0.72
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2217,7 +2221,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 70 calls 0
+live vrs 0 7 0 1 1 0 calls 0
 == RenderDistance=x
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2240,7 +2244,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 70 calls 0
+live vrs 0 7 0 1 1 0 calls 0
 == ParticleAmount=50
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2263,7 +2267,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 70 calls 0
+live vrs 0 7 0 1 1 0 calls 0
 == ParticleVisibility=20
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2286,7 +2290,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 70 calls 0
+live vrs 0 7 0 1 1 0 calls 0
 == ParticleSize=61
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2309,7 +2313,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 70 calls 0
+live vrs 0 7 0 1 1 0 calls 0
 == SkipRenewFilter=1
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2332,7 +2336,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 70 calls 0
+live vrs 0 7 0 1 1 0 calls 0
 == XSHARP=3
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2355,7 +2359,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 70 calls 0
+live vrs 0 7 0 1 1 0 calls 0
 == Barriers=1
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2378,7 +2382,7 @@ Batch GPU barriers|(GPU)|ON|B0D98A|R|1
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 70 calls 0
+live vrs 0 7 0 1 1 0 calls 0
 == Barriers=2
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2401,7 +2405,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 70 calls 0
+live vrs 0 7 0 1 1 0 calls 0
 == R2b=1
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2424,7 +2428,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 70 calls 0
+live vrs 0 7 0 1 1 0 calls 0
 == VrsCeiling=3
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|1 Selective medium (live)|B0D98A|SR|1
@@ -2447,7 +2451,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 3 7 0 1 1 70 calls 0
+live vrs 3 7 0 1 1 0 calls 0
 == VrsLayouts=5
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Custom (live)|B0D98A|SR|1
@@ -2470,7 +2474,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 3 5 0 1 1 70 calls 0
+live vrs 3 5 0 1 1 0 calls 0
 == VrsRate=2
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Custom (live)|B0D98A|SR|1
@@ -2493,7 +2497,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 3 5 2 1 1 70 calls 0
+live vrs 3 5 2 1 1 0 calls 0
 == VrsKeepCharacters=0
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Custom (live)|B0D98A|SR|1
@@ -2516,7 +2520,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 3 5 2 1 0 70 calls 0
+live vrs 3 5 2 1 0 0 calls 0
 == VrsWideExclude=70
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Custom (live)|B0D98A|SR|1

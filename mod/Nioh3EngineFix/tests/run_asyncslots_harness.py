@@ -1,46 +1,42 @@
-"""run_asyncslots_harness.py - AS caves (../perf/asyncslots.asm) against the original v2.02 AsyncSlotGetCtx from re\\Nioh3.dump.exe.
-Not a game test.
+"""run_asyncslots_harness.py - AS caves (../perf/asyncslots.asm) against the game's own AsyncSlotGetCtx and slot-4 producer, on every
+game image that is there (_gamedump.py). Not a game test. Each image must end ALL PASSED.
 
-    py -I tests/run_asyncslots_harness.py [dump]     must end ALL PASSED
+    py -I tests/run_asyncslots_harness.py [dump ...]
 
-Assembles the real ../perf/asyncslots.asm and tests/drawprep_harness.asm (RunCave / LandA), builds tests/asyncslots_harness.cpp
-(MSVC: cl on PATH, ..\\..\\tools\\msvc\\setup_x64.bat, or the same file in the main checkout of a git worktree) into
-build/astest and runs it.
+See asyncslots_harness.cpp. Here: the place where the cave goes back into the game, and that the game does not read rax (the slot-4
+cave changes it) after the slot-4 producer's test.
 """
-import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 import pathlib
-import subprocess
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-OUT = ROOT / "build" / "astest"
-OUT.mkdir(parents=True, exist_ok=True)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from _gamedump import dumps, matches
+from _harness import build_and_run_caves
 
 
-def find_setup():
-    cand = [ROOT.parent.parent / "tools" / "msvc" / "setup_x64.bat"]
-    try:  # a worktree: the portable toolchain lives in the main checkout (tools/ is git-ignored)
-        common = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--git-common-dir"], capture_output=True, text=True).stdout.strip()
-        if common:
-            cand.append((ROOT / common).resolve().parent / "tools" / "msvc" / "setup_x64.bat")
-    except OSError:
-        pass
-    for c in cand:
-        if c.exists():
-            return c
-    return None
+def rax_is_free(img, site):
+    """test (7 B); je TAKEN (6 B): the next instruction loads rax, and TAKEN leads to one that does, without reading it before"""
+    je = site + 7
+    taken = je + 6 + img.i32(je + 2)
+    if not matches(img[je:je + 13], "0F 84 ?? ?? ?? ?? 48 63 83 8C 01 00 00"):  # movsxd rax,[rbx+18Ch]
+        return False
+    if not matches(img[taken:taken + 8], "45 33 F6 E9 ?? ?? ?? ??"):  # xor r14d,r14d; jmp
+        return False
+    back = img.callee(taken + 3)
+    return matches(img[back:back + 11], "4C 8B 4D 88 48 8D 85 ?? ?? ?? ??")  # mov r9,[rbp-78h]; lea rax,[rbp+..]
 
 
-setup = find_setup()
-pre = ('call "%s" >nul && ' % setup) if setup else ""
-cmd = pre + (
-    'ml64 /nologo /c /W3 /Fo"{o}\\asyncslots_caves.obj" "{s}\\..\\..\\perf\\asyncslots.asm" >nul && '
-    'ml64 /nologo /c /W3 /Fo"{o}\\drawprep_harness_asm.obj" "{t}\\drawprep_harness.asm" >nul && '
-    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 "{t}\\asyncslots_harness.cpp" "{o}\\asyncslots_caves.obj" '
-    '"{o}\\drawprep_harness_asm.obj" /Fo"{o}\\\\" /Fe"{o}\\asyncslots_harness.exe" /link kernel32.lib'
-).format(o=OUT, s=EfSrc(ROOT), t=ROOT / "tests")
-r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
-if r.returncode:
-    print(r.stdout[-4000:], r.stderr[-2000:])
-    sys.exit("compile failed")
-sys.exit(subprocess.run([str(OUT / "asyncslots_harness.exe")] + sys.argv[1:]).returncode)
+bad = 0
+for img in dumps(sys.argv[1:]):
+    ctx, slot4 = img.grva(0x52BE1C), img.grva(0x14906E)
+    if img.grva(0x52BE22) != ctx + 6:
+        bad += 1
+        print(f"FAIL {img.version}: the caves go back to {img.grva(0x52BE22):X}, not to {ctx + 6:X}")
+    if img.callee(slot4) == ctx:
+        slot4 = 0  # asyncslots.cpp installs no slot-4 cave there
+    elif not rax_is_free(img, slot4):
+        bad += 1
+        print(f"FAIL {img.version}: the code after the slot-4 producer {slot4:X} is not the known one: is rax free there?")
+    print(f"{img.version}: AsyncSlotGetCtx {ctx:X}, slot-4 producer {slot4:X}")
+    bad += build_and_run_caves("asyncslots_harness", "astest", "asyncslots", [str(img.path), f"{ctx:X}", f"{slot4:X}"]) != 0
+sys.exit(1 if bad else 0)

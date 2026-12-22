@@ -126,6 +126,36 @@ namespace Shrine {
             } catch (Exception ex) { return "(read failed: " + ex.Message + ")"; }
         }
 
+        // The system, for a report: Windows as .NET names it; Linux "Bazzite, kernel 6.17.7, Proton 10.0-2". No PC name, no user name.
+        public static string Os(string root) {
+            if (ForgePath.Windows) return Environment.OSVersion.ToString();
+            return LinuxOs("/etc/os-release", "/proc/sys/kernel/osrelease", root, Environment.GetEnvironmentVariable);
+        }
+
+        public static string LinuxOs(string releaseFile, string kernelFile, string root, Func<string, string> env) {
+            string distro = "", like = "", kernel = "", proton = "";
+            foreach (string l in SmallLines(releaseFile))
+                if (l.StartsWith("PRETTY_NAME=", StringComparison.Ordinal)) distro = OsWord(l.Substring(12).Trim().Trim('"', '\''));
+                else if (l.StartsWith("ID_LIKE=", StringComparison.Ordinal)) like = OsWord(l.Substring(8).Trim().Trim('"', '\''));
+            // On Bazzite the account is often called "bazzite" too, and that name leaves every report: then what the system is built on.
+            if (ForgeScrub.Text(distro) != distro) distro = like == "" || ForgeScrub.Text(like) != like ? "" : "Linux like " + like;
+            kernel = OsWord(SmallLines(kernelFile).FirstOrDefault());
+            try {  // <library>/steamapps/common/Nioh3 -> <library>/steamapps/compatdata/<game>/version, written by the Proton that ran it last
+                string apps = string.IsNullOrEmpty(root) ? null : Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(root).TrimEnd('/', '\\')));
+                if (!string.IsNullOrEmpty(apps)) proton = OsWord(SmallLines(Path.Combine(apps, "compatdata", SteamAppId, "version")).FirstOrDefault());
+            } catch { }
+            if (proton == "") proton = OsWord(((env("STEAM_COMPAT_TOOL_PATHS") ?? "").Split(':')[0]).TrimEnd('/').Split('/').Last());
+            if (proton == "") proton = OsWord(env("PROTON_VERSION"));
+            if (proton != "" && proton.IndexOf("proton", StringComparison.OrdinalIgnoreCase) < 0) proton = "Proton " + proton;
+            return (distro != "" ? distro : "Linux") + (kernel != "" ? ", kernel " + kernel : "") + (proton != "" ? ", " + proton : "");
+        }
+
+        const string SteamAppId = "3681010";
+        static string OsWord(string s) { s = Regex.Replace(s ?? "", @"[^\x20-\x7E]", "").Trim(); return s.Length > 60 ? s.Substring(0, 60) : s; }
+        static string[] SmallLines(string file) {
+            try { return File.Exists(file) && new FileInfo(file).Length < 64 * 1024 ? File.ReadAllLines(file) : new string[0]; } catch { return new string[0]; }
+        }
+
         public static string Layout(string root) {
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return "no game folder chosen";
             var parts = new List<string>();
@@ -146,20 +176,21 @@ namespace Shrine {
             return string.Join("; ", parts.ToArray());
         }
 
-        // version of a mod file: FileVersion, else the nearest manifest.ini Version=, else PE build date
+        // version of a mod: Version= of its manifest.ini, else FileVersion and PE build date of its file
         public static string ModVersion(string root, Mod m) {
             try {
-                string f = m.SourceFile;
-                if (string.IsNullOrEmpty(f) && !string.IsNullOrEmpty(m.Name)) f = EngineLayout.At(root, m.Name.Replace('/', '\\'));
-                if (string.IsNullOrEmpty(f)) return "";
-                if (Directory.Exists(f)) {
-                    string man = Path.Combine(f, "manifest.ini");
-                    if (File.Exists(man)) {
-                        foreach (string l in File.ReadAllLines(man)) {
-                            var mm = Regex.Match(l, @"(?i)^\s*version\s*=\s*(.+)$");
-                            if (mm.Success) return "v" + mm.Groups[1].Value.Trim();
-                        }
+                string rel = string.IsNullOrEmpty(m.SourceFile) ? m.Name : m.SourceFile;   // a name in the game folder ("Mods/X/X.dll")
+                if (string.IsNullOrEmpty(rel) || string.IsNullOrEmpty(root)) return "";
+                string f = EngineLayout.At(root, rel);
+                string folder = Directory.Exists(f) ? f : m.IsModule ? Path.GetDirectoryName(f) : null;
+                string man = folder == null ? null : ForgePath.Join(folder, "manifest.ini");
+                if (man != null && File.Exists(man)) {
+                    foreach (string l in File.ReadAllLines(man)) {
+                        var mm = Regex.Match(l, @"(?i)^\s*version\s*=\s*(.+)$");
+                        if (mm.Success) return "v" + mm.Groups[1].Value.Trim();
                     }
+                }
+                if (Directory.Exists(f)) {
                     var dll = ForgePath.Files(f, "*.dll").FirstOrDefault();
                     if (dll == null) return "";
                     f = dll;
@@ -752,6 +783,12 @@ namespace Shrine {
             return m.Success ? snap.Substring(0, m.Index) : (snap ?? "");
         }
 
+        // The same for a crash log of Mod Forge: without the activity lines it quotes (they are in activity/).
+        static string CrashHead(string text) {
+            int at = text.IndexOf("--- Recent Activity Log ---", StringComparison.Ordinal);
+            return at < 0 ? text : text.Substring(0, at);
+        }
+
         sealed class Entry { public string Name, Text; public long Size = -1, Trimmed; public string Mtime = "", Kind = ""; public bool Index; }
 
         // Build the bundle. snapshot = the report text. playerText = what the player typed (REPORT_INDEX.json player_text).
@@ -785,23 +822,33 @@ namespace Shrine {
             }
             if (!withIndex) {
                 // preview only: sizes as built (the index adds well under indexRoom)
-            } else if (b.Zip.LongLength + indexRoom > maxZip) {
-                b.Zip = BuildMinimal(snapshot, b.Manifest + "\r\nbundle cut to the report text only: still over " + (maxZip / (1024 * 1024)) + " MB\r\n");
             } else {
+                // still too big with every log cut: only the report text, its index and the summary go along, made from everything that was read
+                bool textOnly = b.Zip.LongLength + indexRoom > maxZip;
+                string limit = (maxZip / (1024 * 1024)) + " MB";
                 try {
                     var srcs = new List<IndexSource>();
                     foreach (var e in entries.Where(x => x.Index))
-                        srcs.Add(new IndexSource(e.Name, e.Name == "report.txt" ? SnapshotHead(e.Text) : e.Text, e.Size, e.Mtime, e.Trimmed, e.Kind));
+                        srcs.Add(new IndexSource(e.Name, e.Name == "report.txt" ? SnapshotHead(e.Text) : e.Name.StartsWith("crashes/mod-forge/", StringComparison.Ordinal) ? CrashHead(e.Text) : e.Text, e.Size, e.Mtime, e.Trimmed, e.Kind) {
+                            Listed = e.Name == "report.txt" });  // it tells of errors that the logs beside it count already
                     var meta = new Dictionary<string, string> {
-                        { "forge_version", UpdateChecker.ForgeAppVersion }, { "via", "modforge" }, { "made_utc", Iso(DateTime.UtcNow) },
+                        { "forge_version", UpdateChecker.ForgeAppVersion }, { "via", ReportSender.Via }, { "made_utc", Iso(DateTime.UtcNow) },
                         { "player_text", ForgeScrub.Text(playerText ?? "") },
-                        { "limit_note", b.Cut ? "whole logs made a zip over " + (maxZip / (1024 * 1024)) + " MB, so logs were cut to head + tail (see logs.tsv)" : "" } };
+                        { "limit_note", textOnly ? "the files made a zip over " + limit + ", so only the report text is in it; the files named here are on the player's PC"
+                            : b.Cut ? "whole logs made a zip over " + limit + ", so logs were cut to head + tail (see logs.tsv)" : "" } };
+                    if (!ForgePath.Windows) meta["os"] = ForgeScrub.Text(GameFacts.Os(root));  // whole: the index cuts the line of the report text
                     var idx = ReportIndex.Build(srcs, meta, CatalogDefaults(), b.TreePaths);
                     b.IndexJson = ReportIndex.ToJson(idx);
                     b.SummaryMd = ReportIndex.RenderSummary(idx);
                 } catch (Exception ex) {
                     b.SummaryMd = "# Report summary\n\n- (index failed: " + ex.GetType().Name + ": " + ex.Message + ")\n";
                     b.IndexJson = "{\"schema\": " + ReportIndex.Schema + ", \"error\": \"index failed\"}\n";
+                }
+                if (textOnly) {
+                    int start = b.SummaryMd.IndexOf("\n- ", StringComparison.Ordinal) + 1;
+                    b.SummaryMd = b.SummaryMd.Insert(start, "- TOO BIG: the files made a zip over " + limit + ", so only the report text is in it; the files named here are on the player's PC\n");
+                    entries = entries.Where(e => e.Name == "report.txt" || e.Name == "manifest.txt").ToList();
+                    entries.First(e => e.Name == "manifest.txt").Text += "\r\nbundle cut to the report text and its summary: still over " + limit + "\r\n";
                 }
                 b.Zip = WriteZip(entries, b.SummaryMd, b.IndexJson);
             }
@@ -945,7 +992,10 @@ namespace Shrine {
                     foreach (string f in ForgePath.Files(cd, "shrine-crash-*.log").OrderByDescending(x => x, StringComparer.OrdinalIgnoreCase).Take(20)) {
                         if (AtomicIo.IsLink(f)) continue;
                         long size, inc;
-                        addText("crashes/mod-forge/" + Path.GetFileName(f), ReadLog(f, 64 * 1024, 64 * 1024, out size, out inc));
+                        DateTime mt = File.GetLastWriteTimeUtc(f);
+                        var e = addText("crashes/mod-forge/" + Path.GetFileName(f), ReadLog(f, 64 * 1024, 64 * 1024, out size, out inc));
+                        e.Index = true; e.Size = size; e.Mtime = Iso(mt); e.Trimmed = size - inc;
+                        logsTsv.Append(e.Name).Append('\t').Append(size).Append('\t').Append(e.Mtime).Append('\t').Append(inc).Append('\t').Append(size - inc).Append("\r\n");
                         b.CrashLogs++;
                     }
                 }
@@ -967,24 +1017,24 @@ namespace Shrine {
             b.LogsTsv = logsTsv.ToString();
             tsvEntry.Text = ForgeScrub.Text(b.LogsTsv);
             var man = new StringBuilder();
-            man.AppendLine("Nioh 3 Mod Forge report bundle");
-            man.AppendLine("Mod Forge " + UpdateChecker.ForgeAppVersion + ", made " + DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " UTC");
-            man.AppendLine("SUMMARY.md      start here: versions, mods, likely area, top errors with file:line, where to look");
-            man.AppendLine("REPORT_INDEX.json  the same as data (schema: tools/triage/schema.md in the mod repo)");
-            man.AppendLine("report.txt      the report text (same as the JSON snapshot)");
-            man.AppendLine("logs.tsv        every log / crash file: path in this zip, size, modified (UTC), bytes included, bytes cut");
-            man.AppendLine("tree.tsv        " + b.TreeFiles + " files under the game folder: path, size, modified (UTC), sha256 (" + b.Hashed + " hashed; the game's own package files have no hash)");
-            man.AppendLine("dumps.tsv       " + b.Dumps + " crash dump names and sizes (never their contents)");
-            man.AppendLine("configs/        " + b.Configs + " config files (.ini .yaml .json .toml .cfg .lua) + Mod Forge state (InstallId / bypass keys removed)");
-            man.AppendLine("logs/           " + b.Logs + " logs and *.skipped.txt (game root, Mods\\<mod>\\, Performance\\<mod>\\ ...), "
+            man.Line("Nioh 3 Mod Forge report bundle");
+            man.Line("Mod Forge " + UpdateChecker.ForgeAppVersion + ", made " + DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " UTC");
+            man.Line("SUMMARY.md      start here: versions, mods, likely area, top errors with file:line, where to look");
+            man.Line("REPORT_INDEX.json  the same as data (schema: tools/triage/schema.md in the mod repo)");
+            man.Line("report.txt      the report text (same as the JSON snapshot)");
+            man.Line("logs.tsv        every log / crash file: path in this zip, size, modified (UTC), bytes included, bytes cut");
+            man.Line("tree.tsv        " + b.TreeFiles + " files under the game folder: path, size, modified (UTC), sha256 (" + b.Hashed + " hashed; the game's own package files have no hash)");
+            man.Line("dumps.tsv       " + b.Dumps + " crash dump names and sizes (never their contents)");
+            man.Line("configs/        " + b.Configs + " config files (.ini .yaml .json .toml .cfg .lua) + Mod Forge state (InstallId / bypass keys removed)");
+            man.Line("logs/           " + b.Logs + " logs and *.skipped.txt (game root, Mods\\<mod>\\, Performance\\<mod>\\ ...), "
                 + (logHead < 0 ? "whole" : b.TrimmedLogs + " cut to the first " + logHead / 1024 + " KB + last " + logTail / 1024 + " KB to fit the 10 MB upload limit"));
-            man.AppendLine("                " + PlayerLogName + " (+ .old): the Player Log (always on; button presses, actions, fps on one timeline), always its newest "
+            man.Line("                " + PlayerLogName + " (+ .old): the Player Log (always on; button presses, actions, fps on one timeline), always its newest "
                 + PlayerLogTail[attempt] / 1024 + " KB (.old " + PlayerLogTail[attempt] / 2048 + " KB); REPORT_INDEX tags its lines [playerlog]");
-            man.AppendLine("crashes/        " + b.CrashLogs + " crash reports (game + Mod Forge)");
-            man.AppendLine("activity/       Mod Forge activity log (UTC)");
-            man.AppendLine("Privacy: profile path -> %USERPROFILE%, other user folders -> <user>, user/PC names -> <user>/<pc>, Steam ids -> <steamid>.");
-            foreach (string n in notes.Take(200)) man.AppendLine("note: " + n);
-            if (notes.Count > 200) man.AppendLine("note: ... " + (notes.Count - 200) + " more");
+            man.Line("crashes/        " + b.CrashLogs + " crash reports (game + Mod Forge)");
+            man.Line("activity/       Mod Forge activity log (UTC)");
+            man.Line("Privacy: names of user folders and accounts -> <user>, PC name -> <pc>, mail addresses -> <mail>, Steam ids -> <steamid>.");
+            foreach (string n in notes.Take(200)) man.Line("note: " + n);
+            if (notes.Count > 200) man.Line("note: ... " + (notes.Count - 200) + " more");
             b.Manifest = man.ToString();
             manEntry.Text = ForgeScrub.Text(b.Manifest);
             return b;
@@ -999,17 +1049,6 @@ namespace Shrine {
         public static bool IsLogName(string name) {
             return name.EndsWith(".log", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".skipped.txt", StringComparison.OrdinalIgnoreCase)
                 || name.EndsWith(".log.old", StringComparison.OrdinalIgnoreCase);
-        }
-
-        static byte[] BuildMinimal(string snapshot, string manifest) {
-            var ms = new MemoryStream();
-            using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true)) {
-                foreach (var kv in new[] { Tuple.Create("report.txt", snapshot), Tuple.Create("manifest.txt", manifest) }) {
-                    var e = zip.CreateEntry(kv.Item1, CompressionLevel.Optimal);
-                    using (var w = new StreamWriter(e.Open(), new UTF8Encoding(false))) w.Write(ForgeScrub.Text(kv.Item2 ?? ""));
-                }
-            }
-            return ms.ToArray();
         }
     }
 }

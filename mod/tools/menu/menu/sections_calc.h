@@ -246,11 +246,20 @@ inline bool Status(const N3SectionProvider* p, N3SectionStatus& s) {
 // close. A BUSY answer asks again next frame, also when the menu is open again or the owner was switched off meanwhile.
 struct Commit {
     bool wasOpen = false, due = false;
+    uint32_t save = N3SEC_SAVE_IDLE, error = 0;  // the last answer about saving
     void Frame(const N3SectionProvider* p, bool open) {
         if (wasOpen && !open) due = true;
         wasOpen = open;
         if (!due) return;
         due = ValidTable(p) && N3_SECTIONS_HAS(p, commit) && p->commit && p->commit() == N3SEC_BUSY;
+        if (!due && ValidTable(p) && N3_SECTIONS_HAS(p, status) && p->status) save = N3SEC_SAVE_RUNNING;  // until it says how that went
+    }
+    // N3SEC_SAVE_* now. A busy provider keeps its last answer: "busy" must not read as "nothing to save".
+    uint32_t Save(const N3SectionProvider* p) {
+        N3SectionStatus s{};
+        if (!ValidTable(p) || !N3_SECTIONS_HAS(p, status) || !p->status) save = N3SEC_SAVE_IDLE;
+        else if (Status(p, s)) save = s.save, error = s.save_error;
+        return save;
     }
 };
 

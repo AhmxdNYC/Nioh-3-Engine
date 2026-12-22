@@ -10,9 +10,9 @@ ROWS = ' '.join(f'"{p}"' for p in sorted((ROOT / 'src').glob('ef_rows*.cpp')))  
 src = ROOT / "tests/menu_tabbar_test.cpp"
 exe = OUT / "menu_tabbar_test.exe"
 batch = OUT / "menu_tabbar_build.cmd"
-batch.write_text('@echo off\n' + (f'call "{setup}" >nul\nif errorlevel 1 exit /b 1\n' if setup else '') +
+batch.write_text('@echo off\n' + (f'call "{setup}" >nul || exit /b 1\n' if setup else '') +
     # 2.0.28: stand-in Nioh3Training / Nioh3StyleMeter / Nioh3ExtraWeapons / Nioh3BossRush / Core (v4 service registry) DLLs next to the exe (own tabs, Page Providers)
-    ''.join(f'cl /nologo /LD /MT /W4 /std:c11 "{ROOT / "tests" / (f + ".c")}" /Fo"{OUT}\\\\" /Fe"{OUT / (f + ".dll")}"\nif errorlevel 1 exit /b 1\n'
+    ''.join(f'cl /nologo /LD /MT /W4 /std:c11 "{ROOT / "tests" / (f + ".c")}" /Fo"{OUT}\\\\" /Fe"{OUT / (f + ".dll")}" || exit /b 1\n'
             for f in ("fake_training", "fake_stylemeter", "fake_extraweapons", "fake_bossrush", "fake_carnage", "fake_outfits", "fake_soulcores", "fake_framemeter", "fake_colorfilters", "fake_camki", "fake_section", "fake_streaming", "fake_fpsshaders", "fake_framepacing", "fake_skiploadprompt", "fake_diagnostics", "fake_training_pages", "fake_core")) +
     f'cl /nologo /O2 /MT /Gy /EHsc /std:c++17 {menu_src.CL} /W4 /permissive- /DUNICODE /D_UNICODE "{src}" {ROWS} /Fo"{OUT}\\\\" /Fe"{exe}" /link /OPT:REF kernel32.lib user32.lib\nexit /b %errorlevel%\n')
 r = subprocess.run(["cmd.exe", "/d", "/c", str(batch)], capture_output=True, text=True)

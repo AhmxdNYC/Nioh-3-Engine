@@ -49,7 +49,7 @@ namespace Shrine {
         public bool AutoFixLoader { get { return prefs.AutoFixLoader; } }
         public bool SoundEnabled { get { return prefs.SoundEnabled; } }
         public bool AutoUpdateOnStartup { get { return prefs.AutoUpdateOnStartup; } }
-        public bool LaunchWithGame { get { return prefs.LaunchWithGame; } }
+        public bool LaunchWithGame { get { return prefs.LaunchWithGame && (library == null || LaunchGuard.ReadGameLaunchSetting(library.Root, true)); } }
         public bool ShareDiagnosticData { get { return prefs.ShareDiagnosticData; } }
         CrashRecord pendingCrash;
 
@@ -114,7 +114,7 @@ namespace Shrine {
             prefs.LaunchWithGame = enabled;
             prefs.Save(settingsPath);
             if (library != null)
-                LaunchGuard.SyncGameLaunchSetting(library.Root, enabled, typeof(Desktop).Assembly.Location);
+                LaunchGuard.SetGameLaunchSetting(library.Root, enabled);
             SyncPrefButtons();
             ForgeAudio.Play(enabled ? ForgeSound.ToggleOn : ForgeSound.ToggleOff);
             ActivityLog.Record(library != null ? library.Root : null, "PREF_LAUNCH_WITH_GAME", enabled ? "ON" : "OFF");
@@ -194,7 +194,7 @@ namespace Shrine {
             var toolsSnd = Find<Button>("ToolsSoundBtn");
             if (toolsSnd != null) { toolsSnd.Content = prefs.SoundEnabled ? "On" : "Off"; StyleToggleButton(toolsSnd, prefs.SoundEnabled); }
             var toolsLaunch = Find<Button>("ToolsLaunchWithGameBtn");
-            if (toolsLaunch != null) { toolsLaunch.Content = prefs.LaunchWithGame ? "On" : "Off"; StyleToggleButton(toolsLaunch, prefs.LaunchWithGame); }
+            if (toolsLaunch != null) { toolsLaunch.Content = LaunchWithGame ? "On" : "Off"; StyleToggleButton(toolsLaunch, LaunchWithGame); }
             var toolsUpd = Find<Button>("ToolsAutoUpdateBtn");
             if (toolsUpd != null) { toolsUpd.Content = prefs.AutoUpdateOnStartup ? "On" : "Off"; StyleToggleButton(toolsUpd, prefs.AutoUpdateOnStartup); }
             var toolsShare = Find<Button>("ToolsDataSharingBtn");
@@ -333,7 +333,7 @@ namespace Shrine {
             Find<Button>("ToolsAutoFixBtn").Click += delegate { SetAutoFixLoader(!prefs.AutoFixLoader); };
             Find<Button>("ToolsSoundBtn").Click += delegate { SetSoundEnabled(!prefs.SoundEnabled); };
             var launchBtn = Find<Button>("ToolsLaunchWithGameBtn");
-            if (launchBtn != null) launchBtn.Click += delegate { SetLaunchWithGame(!prefs.LaunchWithGame); };
+            if (launchBtn != null) launchBtn.Click += delegate { SetLaunchWithGame(!LaunchWithGame); };
             Find<Button>("ToolsAutoUpdateBtn").Click += delegate { SetAutoUpdateOnStartup(!prefs.AutoUpdateOnStartup); };
             Find<Button>("ToolsDataSharingBtn").Click += delegate { SetShareDiagnosticData(!prefs.ShareDiagnosticData); };
             Find<Button>("CrashReportBtn").Click += delegate { Run(ReportCrash); };
@@ -525,6 +525,7 @@ namespace Shrine {
 
         public void Select(string path, bool persist) {
             var candidate = new Library(EngineLayout.FindGame(path) ?? path);  // picking Nioh3Engine\ means the game above it
+            LegacyAsiRepair.Run(candidate.Root);
             RdbSkins.OpenFolder(candidate.Root);
             candidate.Read();
             names.Bind(candidate.Root);
@@ -540,7 +541,7 @@ namespace Shrine {
                 }
             }
             library = candidate;
-            LaunchGuard.SyncGameLaunchSetting(candidate.Root, prefs.LaunchWithGame, typeof(Desktop).Assembly.Location);
+            LaunchGuard.WriteForgePath(candidate.Root, typeof(Desktop).Assembly.Location);
             lastLiveBadgeState = -1;
             lastConnectedRoot = null;
             settingsStore = new SettingsStore(candidate.Root);

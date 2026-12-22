@@ -150,12 +150,12 @@ _Generated from `mod/Nioh3EngineFix/Nioh3EngineFix.ini` + `release/profiles.json
 | `CBS` | `0` |  | streaming copy (forward, full 64-byte lines, non-temporal stores) instead of memcpy; one sfence per table |
 | `CBN` | `1` | kept: skip byte-identical per-draw constant uploads (same command list): pc2 CPU-bound on its slow chipset PCIe link +15.6 % (CBU1 #1609, ABBA... | a slot whose bytes equal its previous upload in the same command list is not uploaded again (the old block stays |
 | `CBT` | `1` | kept: with CBN: reuse the stage's CBV table of the same list when nothing changed; pc2 on its slow chipset PCIe link: CBN+CBT +15.9 % (CBU1 #16... | with CBN, a stage whose slots all were no-ops binds its previous CBV table of the same list instead of a new copy. |
-| `CBF` | `0` |  | CBF (1.7.60-cbu2, v2.02 only, TEST ONLY, default 0; live Tuning.CBF = 0/1, Tuning.CBF_QUEUE = 0/1, or Tuning.CBMODE bits 32 / 64): |
-| `VSMA` | `0` |  | VSMA (1.7.49, v2.02 only, code sites at launch; live menu row "Fewer shadow tile redraws"): the virtual shadow map renders one |
+| `CBF` | `0` |  | CBF (1.7.60-cbu2, any game version, TEST ONLY, default 0; live Tuning.CBF = 0/1, Tuning.CBF_QUEUE = 0/1, or Tuning.CBMODE bits 32 / 64): |
+| `VSMA` | `0` |  | VSMA (1.7.49, code sites at launch; live menu row "Fewer shadow tile redraws"): the virtual shadow map renders one |
 | `LPVR` | `0` |  | LPVUpdateFrequency = LPVR_N (game 1). SKYR: SkylightAmbientUpdateFreq = SKYR_V (game 1). FOGT: |
-| `SKYR` | `0` |  | Engine update-rate knobs (1.7.49, v2.02 only; one live menu row each; notes\same-look-package.md). Each writes one field of |
-| `FOGT` | `0` |  | Engine update-rate knobs (1.7.49, v2.02 only; one live menu row each; notes\same-look-package.md). Each writes one field of |
-| `CLDR` | `0` |  | Engine update-rate knobs (1.7.49, v2.02 only; one live menu row each; notes\same-look-package.md). Each writes one field of |
+| `SKYR` | `0` |  | Engine update-rate knobs (1.7.49; one live menu row each; notes\same-look-package.md). Each writes one field of |
+| `FOGT` | `0` |  | Engine update-rate knobs (1.7.49; one live menu row each; notes\same-look-package.md). Each writes one field of |
+| `CLDR` | `0` |  | Engine update-rate knobs (1.7.49; one live menu row each; notes\same-look-package.md). Each writes one field of |
 | `SPR` | `0` |  | times the runtime graphics-PSO creates and the upload-heap dedicated fallbacks. One |
 | `PJ` | `0` |  | PSO journal + title-screen prewarm against first-use PSO hitches (notes\stutter.md 3.1). |
 | `PJ_MaxMB` | `64` |  | journal file size cap in MB (4-512); when full nothing new is journaled (delete the folder to start over). |
@@ -190,7 +190,7 @@ _Generated from `mod/Nioh3EngineFix/Nioh3EngineFix.ini` + `release/profiles.json
 
 | key | shipped | evidence | what it does (ini comment) |
 |---|---|---|---|
-| `Enabled` | `1` |  | 1 installs the hooks (v2.02 only; with every level 0 they pass the game's values through), 0 installs nothing. |
+| `Enabled` | `1` |  | 1 installs the hooks (with every level 0 they pass the game's values through), 0 installs nothing. |
 | `Preset` | `0` |  | 0 = use the keys below, 1 = Performance, 2 = Potato, 3 = Risky / max speed (#66661: every key at its strongest |
 | `XCLD` | `0` |  | 0 game (<= 256), 1 = 128, 2 = 64, 3 = 32 |
 | `XFOG` | `0` |  | 0 game (LIGHT 80x32 .. HIGH 160x64), 1 = 64x24, 2 = 48x16, 3 = off (the game's VOLUMETRIC LIGHTEST) |
@@ -345,9 +345,9 @@ _Generated from `mod/Nioh3EngineFix/Nioh3EngineFix.ini` + `release/profiles.json
 | `MeshletProbe_Barriers` | `1` |  | 1 = timestamps before and after every barrier call (barrier column = the flush itself; the wait for the |
 | `MpcCheck` | `0` |  | MPCS self-check - DIAGNOSTIC, needs GPUProf = 2 and [GpuOpt] Barriers = 0; run it with MPCS = 0. In the stats |
 | `MpcCheckMaxMB` | `64` |  | MpcCheck (1.7.47): MPCS self-check - DIAGNOSTIC, needs GPUProf = 2 and [GpuOpt] Barriers = 0; run it with MPCS = 0. In the stats |
-| `JT` | `0` |  | job-timing / logic-join probe - MEASUREMENT ONLY (v2.02; 5 code sites written only when 1, nothing otherwise). |
-| `JT_Thread` | `KIDSTaskScheduler0` |  | JT (1.7.40): job-timing / logic-join probe - MEASUREMENT ONLY (v2.02; 5 code sites written only when 1, nothing otherwise). |
-| `JT_Top` | `6` |  | JT (1.7.40): job-timing / logic-join probe - MEASUREMENT ONLY (v2.02; 5 code sites written only when 1, nothing otherwise). |
+| `JT` | `0` |  | job-timing / logic-join probe - MEASUREMENT ONLY (5 code sites written only when 1, nothing otherwise). |
+| `JT_Thread` | `KIDSTaskScheduler0` |  | JT (1.7.40): job-timing / logic-join probe - MEASUREMENT ONLY (5 code sites written only when 1, nothing otherwise). |
+| `JT_Top` | `6` |  | JT (1.7.40): job-timing / logic-join probe - MEASUREMENT ONLY (5 code sites written only when 1, nothing otherwise). |
 | `SP` | `0` |  | in-process sampling profiler - MEASUREMENT ONLY, never changes the game. Samples the game's main thread ([App]Game) |
 | `IntervalUs` | `1000` |  | JT_ReportSec = 30   (not set here: the default is the [Profiler] ReportSec value; 5-600 s window length for the "JT:" log lines) |
 | `Workers` | `1` |  | JT_ReportSec = 30   (not set here: the default is the [Profiler] ReportSec value; 5-600 s window length for the "JT:" log lines) |

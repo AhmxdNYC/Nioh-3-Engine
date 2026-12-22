@@ -11,6 +11,7 @@ source tree and not about the mod, is in an optional ship.ini beside it (never s
   IniInDll=1                          its settings file is built into the DLL, which writes it (default: it must be in [Data])
   [Data]
   Nioh3X_list.tsv=Other/file.tsv      one more shipped file = its source, from mod/
+  Nioh3X.ini.default=X/Nioh3X.ini     its settings file once more, as shipped: Mod Forge reads the shipped values and "; Type:" lines there
   [Built]
   helpers/x.pyz=build/helpers/x.pyz   one more file its build.bat makes = its place, from the mod's folder; may be in one folder of its own
 
@@ -95,6 +96,10 @@ def read_module(manifest, repo):
             need(FILE.fullmatch(name) and name.lower() != "manifest.ini", f"ship.ini [Data] {name}: not a plain file name")
             need((repo / "mod" / source).is_file(), f"ship.ini [Data] {name}: no file mod/{source}")
             data[name] = repo / "mod" / source
+        for name in [n for n in data if n.lower().endswith(".ini.default")]:  # the settings file as shipped (Mod Forge reads it): never another file
+            ini = name[:-len(".default")]
+            real = manifest.with_name(ini) if ship.get("iniindll") == "1" and ini == keys.get("ini") else data.get(ini)
+            need(data[name] == real, f"ship.ini [Data] {name}: has to be made from the source of {ini}")
         for name, source in (cp["Built"].items() if "Built" in cp else ()):  # not there before the build: stage_layout2.gate() refuses a package without it
             need(SUBFILE.fullmatch(name) and name.lower() != "manifest.ini" and not name.lower().endswith(".ini"), f"ship.ini [Built] {name}: not a plain file name")
             need(source.startswith(("build/", "bin/")) and ".." not in source, f"ship.ini [Built] {name}: {source} is not in build/ or bin/")
@@ -102,7 +107,7 @@ def read_module(manifest, repo):
             data[name] = manifest.parent / source
     # A settings file beside the manifest that nobody packages: the player would run on built-in defaults and never see the file.
     inis = {p.name for p in manifest.parent.glob("*.ini")} - {"manifest.ini", "ship.ini"}
-    packed = {p.name for p in data.values() if p.parent == manifest.parent}
+    packed = {p.name for n, p in data.items() if p.parent == manifest.parent and not n.lower().endswith(".ini.default")}
     if ship.get("iniindll") == "1":
         own = keys.get("ini", "")
         need(own in inis and own not in packed, f"ship.ini IniInDll=1, but {own or 'Ini='} is {'packaged too' if own in packed else 'not in this folder'}")

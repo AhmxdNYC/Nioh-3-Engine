@@ -13,11 +13,12 @@ from pathlib import Path
 MOD = Path(__file__).resolve().parents[2]
 CC = [sys.executable, "-m", "ziglang"]
 RUSH = MOD / "bossrush"
-# name: (Boss Rush's test, the other module's side or None, arguments, a line that shows the part that needs the other module ran)
+# name: (the test: a name in Boss Rush's tests, or a path; the other module's side or None, arguments, a line that shows the part that needs the other module ran)
 CASES = {
     "rush_presets": ("boss_rush_test.cpp", None, [MOD / "Nioh3BossRematch/Nioh3BossRematch_bosses.tsv"], r"^preset .+ \([1-9]\d*\): \w+="),
     "rush_phases": ("rush_phases_test.cpp", MOD / "tools/combat/tests/rush_step_seam.c", [], r"^phases tier 2: "),
     "rush_style": ("rush_style_test.cpp", MOD / "stylemeter/tests/grade_run_seam.c", [], r"^rush_style: "),
+    "boot_copies": (MOD / "Nioh3EngineFix/tests/boot_copies_test.cpp", MOD / "streaming/tests/boot_seam.cpp", [], r"^orders: 80$"),
 }
 
 
@@ -32,7 +33,7 @@ def one(name, tmp):
     exe, objs = tmp / f"{name}.exe", []
     if other:
         objs = [tmp / f"{name}_seam.o"]
-        rc, out = run([*CC, "cc", "-O1", "-UNDEBUG", "-c", other, "-o", objs[0]])
+        rc, out = run([*CC, "c++" if other.suffix == ".cpp" else "cc", "-O1", "-UNDEBUG", "-c", other, "-o", objs[0]])
         if rc:
             return f"{other.relative_to(MOD)} did not build\n{out}", ""
     rc, out = run([*CC, "c++", "-std=c++17", "-O1", "-UNDEBUG", "-I", MOD, RUSH / "tests" / test, *objs, "-o", exe])

@@ -1,0 +1,25 @@
+<d:Card xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="using:Shrine" xmlns:app="using:Forge.App" xmlns:d="using:Forge.App.Dialogs" x:Class="Forge.App.Dialogs.PackCard" x:DataType="s:ForgePackQuestion">
+  <Border Classes="card" Width="480" Height="520">
+    <Grid RowDefinitions="Auto,*,Auto">
+      <StackPanel Margin="0,0,0,12">
+        <TextBlock Classes="title" Text="{Binding Title}"/>
+        <TextBlock Classes="why" Text="{Binding Why}" Margin="0,4,0,10"/>
+        <TextBlock Classes="label" Text="Pack name" Margin="0,0,0,4"/>
+        <TextBox Name="PackName" MaxLength="{Binding MaxLength}" Padding="9,6" Text="{Binding Name, Mode=OneTime}" AutomationProperties.Name="Pack name" TextChanged="Typed"/>
+        <TextBlock Name="Wrong" Classes="wrong" IsVisible="False" Margin="0,6,0,0"/>
+      </StackPanel>
+      <Border Grid.Row="1" Background="{StaticResource panelDeep}" BorderBrush="{StaticResource edgeFaint}" BorderThickness="1" CornerRadius="{StaticResource radiusButton}">
+        <ScrollViewer>
+          <StackPanel Name="Choices" Margin="8,4"/>
+        </ScrollViewer>
+      </Border>
+      <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" Margin="0,12,0,0">
+        <Button Theme="{StaticResource DangerButton}" Content="Ungroup pack" IsVisible="{Binding CanUngroup}" Padding="12,6" FontSize="{StaticResource fontNote}" Click="Ungroup" ToolTip.Tip="{Binding UngroupTip}"/>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+          <Button Content="Cancel" Padding="14,6" FontSize="{StaticResource fontControl}" Click="Cancel"/>
+          <Button Theme="{StaticResource PrimaryButton}" Content="{Binding Yes}" Padding="16,6" FontSize="{StaticResource fontControl}" Click="Accept"/>
+        </StackPanel>
+      </Grid>
+    </Grid>
+  </Border>
+</d:Card>

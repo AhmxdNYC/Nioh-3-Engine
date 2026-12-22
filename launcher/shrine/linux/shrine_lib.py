@@ -164,7 +164,7 @@ def combo_lines(mod, mods) -> List[dict]:
 # The guard tools/fastrel/tests/test_manifest_keys.py fails when this, n3manifest.h and Library.cs differ.
 MANIFEST_KNOWN_KEYS = {
     "mod": {"name", "version", "dll", "displayname", "description", "tab", "ini", "iniin", "internal", "category", "pack", "subpack", "tool", "uses", "requires", "combo",
-            "order", "livetoggle", "loadwhenoff", "loadfirst", "overlay", "defaulton", "reportarea", "inipollms", "profilegroup",
+            "order", "livetoggle", "loadwhenoff", "loadfirst", "beforegame", "tell", "tellwhen", "overlay", "defaulton", "reportarea", "inipollms", "profilegroup",
             "log", "login", "reportfile", "reportloglines", "reportini"},
     "feature": {"id", "displayname", "description", "category", "pack", "subpack", "section", "key", "default", "onvalue", "offvalue", "live", "ini", "iniin"},
     "row": {"type", "label", "section", "key", "default", "min", "max", "step", "items", "help"},
@@ -1131,7 +1131,7 @@ def own_ini(root: str, ini_name: str) -> str:
     engine in an old layout. The settings, the hotkeys and the switches on the mod cards all ask here."""
     stem = os.path.splitext(ini_name)[0]
     root_path = _named(root, ini_name) or forge_layout.at(root, ini_name)
-    sub = mod_catalog.ini_dir_of_stem(stem)
+    sub = mod_catalog.dir_of_stem(stem)
     if sub:
         mod_dir = forge_layout.at(root, sub)
         there = os.path.isdir(mod_dir)

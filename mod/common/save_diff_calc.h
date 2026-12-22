@@ -79,6 +79,15 @@ inline std::vector<std::wstring> Pick(const std::vector<std::wstring>& base, boo
     return out;
 }
 
+// A save that failed for good keeps its keys: the next one writes them too, unless it has a newer value for the same key.
+inline void AddUnsaved(std::vector<std::wstring>& job, const std::vector<std::wstring>& left) {
+    for (size_t i = 0; i + 2 < left.size(); i += 3)
+        if (Find(job, left[i], left[i + 1]) < 0) job.insert(job.end(), left.begin() + (long)i, left.begin() + (long)(i + 3));
+}
+// Another program (a virus scanner, a backup, an editor) can hold the ini for a moment: that often a save tries, with a pause.
+inline constexpr int kSaveTries = 12;
+inline constexpr unsigned long kSavePauseMs = 250;
+
 // A live reload moved in-memory state from `before` to `after`: those moves are the file's, not the player's.
 // Every key whose value changed (or appeared) between the two becomes the baseline value.
 inline void Absorb(std::vector<std::wstring>& base, const std::vector<std::wstring>& before, const std::vector<std::wstring>& after) {

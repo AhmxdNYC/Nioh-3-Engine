@@ -304,10 +304,9 @@ inline uint32_t SaveNow(uint32_t* err = nullptr) {
     uint32_t worst = N3SEC_SAVE_IDLE;
     const auto rank = [](uint32_t s) { return s == N3SEC_SAVE_RUNNING ? 4 : s == N3SEC_SAVE_FAILED ? 3 : s == N3SEC_SAVE_UNSAVED ? 2 : s == N3SEC_SAVE_OK ? 1 : 0; };
     for (int s = 0; s < kSlotN; ++s) {
-        N3SectionStatus st{};
-        if (!SvcOf(s) || !seccalc::Status(Table(s), st) || rank(st.save) <= rank(worst)) continue;
-        worst = st.save;
-        if (err) *err = st.save_error;
+        if (!SvcOf(s) || rank(g_commit[s].Save(Table(s))) <= rank(worst)) continue;
+        worst = g_commit[s].save;
+        if (err) *err = g_commit[s].error;
     }
     return worst;
 }

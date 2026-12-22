@@ -17,39 +17,32 @@ if not exist "%ROOT%Nioh3.exe" (
 )
 
 if not "%NIOH3_RESTORE_SKIP_RUNNING_CHECK%"=="1" (
-  tasklist /FI "IMAGENAME eq Nioh3.exe" /FO CSV /NH 2>nul | findstr /I /C:"Nioh3.exe" >nul
-  if not errorlevel 1 (
+  tasklist /FI "IMAGENAME eq Nioh3.exe" /FO CSV /NH 2>nul | findstr /I /C:"Nioh3.exe" >nul && (
     echo Close Nioh 3 first. Nothing was changed. Saves were not touched.
     if not "%~2"=="--yes" pause
     exit /b 2
   )
 )
 
-if /I not "%~2"=="--yes" (
-  echo This turns the mod back on.
-  echo Saves and ini settings stay as they are.
-  echo.
-  choice /C YN /N /M "Turn the mod on now? Y or N: "
-  if errorlevel 2 (
-    echo Cancelled. Nothing was changed.
-    exit /b 0
-  )
+if /I "%~2"=="--yes" goto :confirmed
+echo This turns the mod back on.
+echo Saves and ini settings stay as they are.
+echo.
+choice /C YN /N /M "Turn the mod on now? Y or N: "
+if not "%ERRORLEVEL%"=="1" (
+  echo Cancelled. Nothing was changed.
+  exit /b 0
 )
+:confirmed
 
 set "MOVED=0"
-call :back dinput8.dll
-if errorlevel 1 exit /b 1
+call :back dinput8.dll || exit /b 1
 rem Layout 2 (rewrite): the one loader .asi; the module DLLs in Mods\ and Performance\ load only through it.
-call :back Nioh3Engine.asi
-if errorlevel 1 exit /b 1
-call :back Nioh3EngineFix.asi
-if errorlevel 1 exit /b 1
-call :back Nioh3BossRematch.asi
-if errorlevel 1 exit /b 1
-call :back Nioh3Training.asi
-if errorlevel 1 exit /b 1
-call :back Nioh3CamKiProbe.asi
-if errorlevel 1 exit /b 1
+call :back Nioh3Engine.asi || exit /b 1
+call :back Nioh3EngineFix.asi || exit /b 1
+call :back Nioh3BossRematch.asi || exit /b 1
+call :back Nioh3Training.asi || exit /b 1
+call :back Nioh3CamKiProbe.asi || exit /b 1
 if "%MOVED%"=="0" (
   echo No parked mod files were found. Nothing was changed.
   if not "%~2"=="--yes" pause
@@ -66,8 +59,7 @@ if exist "%ROOT%%~1" (
   echo Left %~1.mod-off because %~1 is already there.
   exit /b 1
 )
-ren "%ROOT%%~1.mod-off" "%~1"
-if errorlevel 1 (
+ren "%ROOT%%~1.mod-off" "%~1" || (
   echo Could not rename %~1.mod-off. Close the game and try again.
   exit /b 1
 )

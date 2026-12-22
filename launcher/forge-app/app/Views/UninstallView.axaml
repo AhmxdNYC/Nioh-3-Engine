@@ -1,0 +1,90 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="using:Shrine" xmlns:app="using:Forge.App" x:Class="Forge.App.Views.UninstallView" x:DataType="s:UninstallPage">
+  <UserControl.Styles>
+    <!-- One of the two ways: a button with a round mark -->
+    <Style Selector="Button.way">
+      <Setter Property="Padding" Value="13,10"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="VerticalAlignment" Value="Stretch"/>
+      <Setter Property="VerticalContentAlignment" Value="Top"/>
+      <Setter Property="Background" Value="{StaticResource panel}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource edgeFaint}"/>
+    </Style>
+    <Style Selector="Button.way.on"><Setter Property="BorderBrush" Value="{StaticResource accent}"/></Style>
+  </UserControl.Styles>
+
+  <Panel>
+    <Grid Name="Asks" RowDefinitions="Auto,Auto,Auto,*" IsVisible="{Binding DoneText, Converter={x:Static ObjectConverters.IsNull}}">
+      <Grid ColumnDefinitions="*,Auto" Margin="6,14,0,10">
+        <TextBlock Text="{Binding Title}" FontSize="{StaticResource fontPage}" FontWeight="Bold"/>
+        <Button Name="Go" Grid.Column="1" Theme="{StaticResource DangerButton}" Content="Uninstall..." Command="{Binding Start}" IsEnabled="{Binding CanUninstall}" Padding="20,8" VerticalAlignment="Center"/>
+      </Grid>
+      <ItemsControl Grid.Row="1" ItemsSource="{Binding Options}" Margin="0,0,2,8">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" ColumnSpacing="10"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="s:UninstallOption">
+            <Button Classes="way" Classes.on="{Binding Selected}" Command="{Binding Pick}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Help}">
+              <Grid ColumnDefinitions="Auto,*">
+                <Panel Width="16" Height="16" VerticalAlignment="Top" Margin="0,2,12,0">
+                  <Ellipse Stroke="{StaticResource edgeStrong}" StrokeThickness="1.5"/>
+                  <Ellipse Name="Mark" Width="8" Height="8" Fill="{StaticResource accent}" IsVisible="{Binding Selected}"/>
+                </Panel>
+                <StackPanel Grid.Column="1">
+                  <TextBlock Classes="name" Text="{Binding Name}"/>
+                  <TextBlock Classes="note" Text="{Binding Help}" Margin="0,3,0,0"/>
+                </StackPanel>
+              </Grid>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <StackPanel Grid.Row="2">
+        <Border Name="Notice" Classes="banner" IsVisible="{Binding NoticeText, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Polite"><TextBlock Text="{Binding NoticeText}" TextWrapping="Wrap"/></Border>
+        <Border Name="Blocked" Classes="banner warn" IsVisible="{Binding BlockedText, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Polite">
+          <StackPanel>
+            <TextBlock Text="{Binding BlockedText}" Foreground="{StaticResource warnText}" TextWrapping="Wrap"/>
+            <Button Name="Verified" Content="I verified the game files in Steam" Command="{Binding ConfirmSteam}" IsVisible="{Binding CanConfirmSteam}" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+          </StackPanel>
+        </Border>
+        <TextBlock Name="Nothing" Classes="note" Text="{Binding EmptyText}" IsVisible="{Binding EmptyText, Converter={x:Static ObjectConverters.IsNotNull}}" FontSize="{StaticResource fontBase}" Margin="6,4,0,8"/>
+        <StackPanel Name="Working" IsVisible="{Binding BusyText, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="6,2,0,8" AutomationProperties.LiveSetting="Polite">
+          <TextBlock Text="{Binding BusyText}" TextWrapping="Wrap"/>
+          <ProgressBar IsIndeterminate="{Binding #Working.IsVisible}" Height="2" MinHeight="2" Margin="0,5,0,0" Foreground="{StaticResource accent}" Background="{StaticResource edgeFaint}"/>
+        </StackPanel>
+      </StackPanel>
+      <ScrollViewer Name="Scroll" Grid.Row="3" Margin="0,0,0,8">
+        <ItemsControl Name="List" ItemsSource="{Binding Groups}" Margin="0,0,14,0">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="s:UninstallGroup">
+              <StackPanel Margin="0,6,0,12">
+                <DockPanel Margin="8,0,8,5">
+                  <TextBlock DockPanel.Dock="Right" Classes="note" Text="{Binding Detail}" VerticalAlignment="Center"/>
+                  <TextBlock Classes="name" Text="{Binding Title}" Foreground="{Binding Tone, Converter={x:Static app:Look.MenuTone}}"/>
+                </DockPanel>
+                <Border Height="1" Background="{StaticResource titleLine}" Margin="0,0,0,3"/>
+                <ItemsControl ItemsSource="{Binding Rows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="s:UninstallRow">
+                      <Border Classes="line" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Detail}">
+                        <Grid ColumnDefinitions="2*,3*">
+                          <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontSize="{StaticResource fontControl}" Margin="0,0,12,0"/>
+                          <TextBlock Grid.Column="1" Classes="note" Text="{Binding Detail}" VerticalAlignment="Center"/>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- The mods are gone, and Mod Forge has nothing left to do -->
+    <StackPanel Name="Done" IsVisible="{Binding DoneText, Converter={x:Static ObjectConverters.IsNotNull}}" MaxWidth="620" VerticalAlignment="Center">
+      <TextBlock Text="{Binding DoneText}" FontSize="{StaticResource fontInput}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"/>
+      <Button Name="Leave" Theme="{StaticResource PrimaryButton}" Content="Close Mod Forge" Command="{Binding Close}" Padding="20,9" HorizontalAlignment="Center" Margin="0,24,0,0"/>
+    </StackPanel>
+  </Panel>
+</UserControl>

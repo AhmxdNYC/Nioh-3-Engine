@@ -62,7 +62,9 @@ namespace Shrine {
         }
 
         // What the player can press here: "F1–F12, Insert, or Home".
-        public string KeysText { get { return KeyMap.Describe(Keys) + (SupportsModifiers ? " (optionally with Ctrl, Shift, or Alt)" : ""); } }
+        public string KeysText { get { return KeyMap.Describe(Keys) + (SupportsModifiers ? " (optionally with Ctrl, Shift, or Alt)" : TakesModifier(0xA2) ? ", also Ctrl, Shift or Alt alone" : ""); } }
+        // Ctrl, Shift or Alt as a key of its own: only a mod that names them reads that.
+        public bool TakesModifier(int vk) { return vk >= 0xA0 && vk <= 0xA5 && Keys != null && !SupportsModifiers && Takes(vk); }
         public bool Takes(int vk) { return vk <= 0 ? !NeverOff : Keys == null || Array.IndexOf(Keys, vk) >= 0; }
 
         // Names for the page itself: a search for one of these shows every row.
@@ -489,23 +491,19 @@ namespace Shrine {
 
             var coveredInis = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            // 1. Engine Fix, and the mod menu: in Engine Fix's ini, or a module with its own (SettingsStore.IniOf)
+            // 1. The mod menu: a tool with its own ini. Engine Fix has no key.
             string efIni = settingsStore.ResolveModuleIni("Nioh3EngineFix");
-            string menuIni = settingsStore.IniOf("Nioh3EngineFix", "Menu", "Key");
-            bool efExists = File.Exists(efIni) || isModOn("EngineFix", "Nioh3EngineFix.asi");
-            bool efOn = isModOn("EngineFix", "Nioh3EngineFix.asi");
-            bool ownMenu = !menuIni.Equals(efIni, StringComparison.OrdinalIgnoreCase);
-            var menuTool = ownMenu ? Library.ShownTools(Root).FirstOrDefault(t => ForgePath.Same(EngineLayout.At(Root, t.Dir), Path.GetDirectoryName(menuIni))) : null;
-            bool menuDll = menuTool != null || (ownMenu && File.Exists(Path.ChangeExtension(menuIni, ".dll")));
-            bool efRunsMenu = !ownMenu || (!menuDll && ModCatalog.DirOfStem(ModCatalog.MenuStem) == null);  // no Menu module: Engine Fix runs the menu
-            string menuMod = efRunsMenu ? "EngineFix" : menuTool != null ? menuTool.Name : "Menu", menuName = SettingsStore.MenuHeading;
-            bool menuOn = efRunsMenu ? efOn : menuDll && engineAsiOn;
+            if (File.Exists(efIni)) coveredInis.Add(Path.GetFullPath(efIni));
+            string menuIni = settingsStore.ResolveModuleIni(ModCatalog.MenuStem);
+            var menuTool = Library.ShownTools(Root).FirstOrDefault(t => ForgePath.Same(EngineLayout.At(Root, t.Dir), Path.GetDirectoryName(menuIni)));
+            bool menuDll = menuTool != null || File.Exists(Path.ChangeExtension(menuIni, ".dll"));
+            string menuMod = menuTool != null ? menuTool.Name : "Menu", menuName = SettingsStore.MenuHeading;
+            bool menuOn = menuDll && engineAsiOn;
             bool menuEnabled = readIni(menuIni, "Menu", "Enabled", "1") != "0";
-            if (efExists) coveredInis.Add(Path.GetFullPath(efIni));
-            if (efRunsMenu ? efExists : menuDll || File.Exists(menuIni)) {
+            if (menuDll || File.Exists(menuIni)) {
                 coveredInis.Add(Path.GetFullPath(menuIni));
                 AddEntry(new KeybindEntry {
-                    Id = "EngineFix:Menu.Key", ModKey = menuMod, ModDisplayName = menuName,
+                    Id = "Menu:Menu.Key", ModKey = menuMod, ModDisplayName = menuName,
                     IsModEnabled = menuOn, IsFeatureEnabled = menuEnabled, Priority = 1,
                     Label = "Open in-game Mod Menu", Help = "Opens and closes the main in-game overlay menu.",
                     IniPath = menuIni, IniDisplay = RelPath(menuIni), Section = "Menu", Key = "Key",
@@ -514,7 +512,7 @@ namespace Shrine {
                     Format = KeybindFormat.KeyName, Keys = KeyMap.MenuKeys, NeedsEngineSignal = false
                 });
                 AddEntry(new KeybindEntry {
-                    Id = "EngineFix:Menu.HoldButton", ModKey = menuMod, ModDisplayName = menuName,
+                    Id = "Menu:Menu.HoldButton", ModKey = menuMod, ModDisplayName = menuName,
                     IsModEnabled = menuOn, IsFeatureEnabled = menuEnabled, Priority = 1,
                     Label = "Open Mod Menu (controller)", MenuGesture = readIni(menuIni, "Menu", "Gesture", "TripleTap"),  // ParseEntry writes the help
                     IniPath = menuIni, IniDisplay = RelPath(menuIni), Section = "Menu", Key = "HoldButton",
@@ -522,7 +520,7 @@ namespace Shrine {
                     Format = KeybindFormat.Gamepad, NeedsEngineSignal = false
                 });
                 AddEntry(new KeybindEntry {
-                    Id = "EngineFix:Menu.KeyTripleTap", ModKey = menuMod, ModDisplayName = menuName,
+                    Id = "Menu:Menu.KeyTripleTap", ModKey = menuMod, ModDisplayName = menuName,
                     IsModEnabled = menuOn, IsFeatureEnabled = menuEnabled, Priority = 1,
                     Label = "Open Mod Menu (second keyboard key)", Help = "Press 3 times quickly to open or close the mod menu.",
                     IniPath = menuIni, IniDisplay = RelPath(menuIni), Section = "Menu", Key = "KeyTripleTap",
@@ -1041,8 +1039,8 @@ namespace Shrine {
 
         // How the mod menu opens in the game: "F10 or Start \u00d73". null when the menu is not installed. The Escape key is never named here.
         public string MenuKeys(out string keyboard, out string pad) {
-            var kb = Entries.FirstOrDefault(e => e.Id == "EngineFix:Menu.Key");
-            var c = Entries.FirstOrDefault(e => e.Id == "EngineFix:Menu.HoldButton");
+            var kb = Entries.FirstOrDefault(e => e.Id == "Menu:Menu.Key");
+            var c = Entries.FirstOrDefault(e => e.Id == "Menu:Menu.HoldButton");
             keyboard = kb != null && kb.CanonicalKey.Length > 0 ? kb.DisplayKey : null;
             pad = c != null && c.CanonicalKey.Length > 0 ? c.DisplayKey : null;
             if (kb == null) return null;
@@ -1361,10 +1359,8 @@ namespace Shrine {
                 text = "general:" + nl + "  menu_key: " + newValue + nl;
             }
 
-            bool hadTrailing = text.EndsWith("\n", StringComparison.Ordinal) || text.EndsWith("\r", StringComparison.Ordinal);
-            var lines = new List<string>(text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None));
-            if (hadTrailing && lines.Count > 0 && lines[lines.Count - 1].Length == 0)
-                lines.RemoveAt(lines.Count - 1);
+            List<string> ends;
+            var lines = IniFile.SplitLines(text, out ends);
 
             bool inGeneral = false;
             int generalLine = -1;
@@ -1390,11 +1386,11 @@ namespace Shrine {
                 }
             }
             if (!replaced) {
-                if (generalLine >= 0) lines.Insert(generalLine + 1, "  menu_key: " + newValue);
+                if (generalLine >= 0) { lines.Insert(generalLine + 1, "  menu_key: " + newValue); ends.Insert(generalLine + 1, nl); }
                 else { lines.Add("general:"); lines.Add("  menu_key: " + newValue); }
             }
 
-            byte[] payload = AtomicIo.EncodeText(string.Join(nl, lines.ToArray()) + nl, enc);
+            byte[] payload = AtomicIo.EncodeText(IniFile.JoinLines(lines, ends, nl), enc);
             AtomicIo.WriteBytesAtomic(Root, fullTarget, payload, "SkillMod.yaml is a link. It was left alone.");
         }
 

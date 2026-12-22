@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 
 namespace Shrine {
     // "Launch with" on Linux: Steam, or a command of the player (Faugus, Lutris, Heroic, a script). It runs without a shell in between.
@@ -93,7 +96,7 @@ namespace Shrine {
             if (words.Count > MaxWords) { plan.Error = "Too many arguments."; return plan; }
             if (words.Any(w => w.Length > GameLauncher.MaxFieldLength || w.IndexOfAny(new[] { '\0', '\r', '\n' }) >= 0)) { plan.Error = "The command can't contain line breaks or control characters."; return plan; }
             var run = Take(words, env);
-            if (run.Count == 0 || run[0].Trim().Length == 0) { plan.Error = "Pick the program to launch with first (Tools > Launch with > Custom program)."; return plan; }
+            if (Program(s).Length == 0 || run.Count == 0 || run[0].Trim().Length == 0) { plan.Error = "Pick the program to launch with first (Tools > Launch with > Custom program)."; return plan; }
             string program = run[0], cwd = Home((s.CustomWorkDir ?? "").Trim());
             if (Own.Contains(ForgePath.Name(program).ToLowerInvariant())) { plan.Error = "That is Mod Forge itself. Pick the launcher that starts Nioh 3 instead."; return plan; }
             if (program.IndexOf('/') >= 0 || program[0] == '~') {
@@ -114,15 +117,21 @@ namespace Shrine {
             env[DllVariable] = MergeOverride(have);
             plan.StartInfo = new ProcessStartInfo(program, ForgePath.CommandLine(run.Skip(1))) { UseShellExecute = false, WorkingDirectory = cwd };
             foreach (var pair in env) plan.StartInfo.EnvironmentVariables[pair.Key] = pair.Value;
+            plan.Variables = env.Select(p => p.Key + "=" + Join(new[] { p.Value })).ToList();
+            plan.Words = new[] { program }.Concat(run.Skip(1)).ToList();
             plan.Description = ForgePath.Name(program);
             if (words.Any(IsSteamWord)) plan.Note = "%command% is only for Steam launch options; removed.";
             return plan;
         }
 
+        internal static string Program(LaunchSettings s) {
+            string program = (s.CustomPath ?? "").Trim();
+            return program.Length >= 2 && program[0] == program[program.Length - 1] && (program[0] == '"' || program[0] == '\'') ? program.Substring(1, program.Length - 2).Trim() : program;
+        }
+
         // The command as the file keeps it: the program and its arguments, one text each.
         internal static List<string> Words(LaunchSettings s) {
-            string program = (s.CustomPath ?? "").Trim();
-            if (program.Length >= 2 && program[0] == program[program.Length - 1] && (program[0] == '"' || program[0] == '\'')) program = program.Substring(1, program.Length - 2).Trim();
+            string program = Program(s);
             var words = Split(s.CustomArgs);
             if (program.Length > 0) words.Insert(0, program);
             return words;
@@ -136,5 +145,69 @@ namespace Shrine {
             if (line.Contains("heroic")) return "Heroic: program heroic, arguments --no-gui --no-sandbox \"heroic://launch/...\". If Heroic is already open it may start the game with its own environment, so also add WINEDLLOVERRIDES=dinput8=n,b to the game's environment variables in Heroic.";
             return "Any launcher that starts Nioh 3 through Wine or Proton works. Words like NAME=value are set as environment variables, %command% isn't needed, and WINEDLLOVERRIDES gets dinput8=n,b for the mods.";
         }
+    }
+
+    // Starts a program in a session of its own, with nothing to read and its output thrown away: closing Mod Forge or the terminal it was
+    // started from does not end it, and it writes nothing there. As linux/shrine_launch.py. The system's own call does it (posix_spawn): it
+    // needs no other program, and says when the program cannot be started.
+    static class OwnSession {
+        const short DefaultSignals = 0x04, SignalMask = 0x08, NewSession = 0x80;
+        const int ReadOnly = 0, WriteOnly = 1, Room = 1024;  // more than any system needs for these
+
+        [DllImport("libc")] static extern int posix_spawnp(out int pid, string file, IntPtr actions, IntPtr attributes, IntPtr[] args, IntPtr[] env);
+        [DllImport("libc")] static extern int posix_spawn_file_actions_init(IntPtr actions);
+        [DllImport("libc")] static extern int posix_spawn_file_actions_addopen(IntPtr actions, int file, string path, int how, uint rights);
+        [DllImport("libc")] static extern int posix_spawn_file_actions_addchdir_np(IntPtr actions, string folder);
+        [DllImport("libc")] static extern int posix_spawn_file_actions_destroy(IntPtr actions);
+        [DllImport("libc")] static extern int posix_spawnattr_init(IntPtr attributes);
+        [DllImport("libc")] static extern int posix_spawnattr_setflags(IntPtr attributes, short flags);
+        [DllImport("libc")] static extern int posix_spawnattr_setsigdefault(IntPtr attributes, IntPtr signals);
+        [DllImport("libc")] static extern int posix_spawnattr_setsigmask(IntPtr attributes, IntPtr signals);
+        [DllImport("libc")] static extern int posix_spawnattr_destroy(IntPtr attributes);
+        [DllImport("libc")] static extern int sigemptyset(IntPtr signals);
+        [DllImport("libc")] static extern int sigfillset(IntPtr signals);
+        [DllImport("libc")] static extern int waitpid(int pid, IntPtr status, int how);
+
+        internal static void Start(LaunchPlan plan) {
+            int pid;
+            try { pid = Spawn(plan.StartInfo.WorkingDirectory, plan.Words, plan.StartInfo.EnvironmentVariables); }
+            catch (EntryPointNotFoundException) { using (Process.Start(plan.StartInfo)) { } return; }  // a system too old for it: started as any program
+            catch (DllNotFoundException) { using (Process.Start(plan.StartInfo)) { } return; }
+            new Thread(delegate() { waitpid(pid, IntPtr.Zero, 0); }) { IsBackground = true, Name = "Launched program" }.Start();  // or it stays in the list of processes when it has ended
+        }
+
+        static int Spawn(string folder, IList<string> words, System.Collections.Specialized.StringDictionary env) {
+            var texts = new List<IntPtr>();
+            Func<IEnumerable<string>, IntPtr[]> list = all => {
+                var made = all.Select(t => Marshal.StringToHGlobalAnsi(t)).ToList();
+                texts.AddRange(made);
+                made.Add(IntPtr.Zero);
+                return made.ToArray();
+            };
+            IntPtr actions = Marshal.AllocHGlobal(Room), attributes = Marshal.AllocHGlobal(Room), signals = Marshal.AllocHGlobal(Room);
+            bool hasActions = false, hasAttributes = false;
+            try {
+                Need(posix_spawn_file_actions_init(actions));
+                hasActions = true;
+                for (int file = 0; file <= 2; file++) Need(posix_spawn_file_actions_addopen(actions, file, "/dev/null", file == 0 ? ReadOnly : WriteOnly, 0));
+                if (!string.IsNullOrEmpty(folder)) Need(posix_spawn_file_actions_addchdir_np(actions, folder));
+                Need(posix_spawnattr_init(attributes));
+                hasAttributes = true;
+                Need(posix_spawnattr_setflags(attributes, (short)(DefaultSignals | SignalMask | NewSession)));
+                sigfillset(signals);  // .NET ignores some; a program inherits that
+                Need(posix_spawnattr_setsigdefault(attributes, signals));
+                sigemptyset(signals);
+                Need(posix_spawnattr_setsigmask(attributes, signals));
+                int pid;
+                Need(posix_spawnp(out pid, words[0], actions, attributes, list(words), list(env.Cast<System.Collections.DictionaryEntry>().Select(e => e.Key + "=" + e.Value))));
+                return pid;
+            } finally {
+                if (hasActions) posix_spawn_file_actions_destroy(actions);
+                if (hasAttributes) posix_spawnattr_destroy(attributes);
+                foreach (var room in texts.Concat(new[] { actions, attributes, signals })) Marshal.FreeHGlobal(room);
+            }
+        }
+
+        static void Need(int error) { if (error != 0) throw new Win32Exception(error); }
     }
 }

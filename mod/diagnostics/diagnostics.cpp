@@ -44,6 +44,7 @@
 #include "vfxstats.h"
 #include "../shared/start_line.h"
 #include "../shared/n3abort.h"
+#include "../shared/plugins_wait.h"
 
 namespace {
 
@@ -78,6 +79,13 @@ codeready::Result WaitDecrypted() {
 // Someone feeds (EngineFix): start after its own installs, as before the split - the freeze log's counters exist then, and the
 // replay profiler wraps the token table last.
 void WaitForFeed() {
+    // Our probes patch game code, which the drop-in plugins look at while they start. The feed's own installs wait for them too, so the time
+    // limits below count from there.
+    N3PluginsWait plugins(dg::Core(), "Diagnostics");
+    while (plugins.Pending()) {
+        dg::LogFlush();
+        Sleep(50);
+    }
     const DWORD t0 = GetTickCount();
     DWORD tFed = 0;
     for (;; Sleep(50)) {
@@ -329,6 +337,9 @@ void FindPaths() {
 
 }  // namespace
 
+static void SayReady(const Nioh3CoreApi* api) {  // to the loader (shared/loader_ctx.h)
+    if (NIOH3_CORE_HAS_V4(api) && api->ctx_set) api->ctx_set(N3CTX_LOADER_READY "Diagnostics", 1);
+}
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     dg::BindCore(api);
     g_base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
@@ -337,7 +348,7 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     N3Abort_Install(api, "Diagnostics", dg::LogOwn);
     if (NIOH3_CORE_HAS_V3(api) && api->mod_flag) g_flag = api->mod_flag("Diagnostics");
     PublishRows(api);
-    if (!On()) return 7;
+    if (!On()) return SayReady(api), 7;
     Log("DIAGNOSTICS: Nioh3Diagnostics.dll started (settings: Nioh3Diagnostics.ini)");
     if (const char* why = dg::HoldGameState()) {
         char line[256];
@@ -350,6 +361,7 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     dg::Connect(g_ini, g_flag);
     memstats::Boot(g_base, g_ini, &Log);
     if (HANDLE h = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr)) CloseHandle(h);
+    SayReady(api);  // the profilers' hooks are with the tools; Engine Fix (Order= after us) looks for them once, while it starts
     return 7;
 }
 

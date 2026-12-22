@@ -19,7 +19,7 @@ setup = next((p for p in (REPO / "tools/msvc/setup_x64.bat",
 source = ROOT / "tests/padviz_harness.cpp"
 exe = OUT / "padviz_harness.exe"
 batch = OUT / "build.cmd"
-batch.write_text('@echo off\n' + (f'call "{setup}" >nul\nif errorlevel 1 exit /b 1\n' if setup else '')
+batch.write_text('@echo off\n' + (f'call "{setup}" >nul || exit /b 1\n' if setup else '')
     + f'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- "{source}" /Fo"{OUT}\\\\" /Fe"{exe}"\nexit /b %errorlevel%\n')
 r = subprocess.run(["cmd.exe", "/d", "/c", str(batch)], capture_output=True, text=True)
 warnings = [l for l in r.stdout.splitlines() if "warning" in l]
@@ -33,7 +33,7 @@ if r.returncode or "ALL PASSED" not in r.stdout:
 # GPU path: the real shaders / root signature / atlas upload drawn offscreen (default adapter, WARP fallback)
 gpu_exe = OUT / "padviz_gpu_test.exe"
 gpu_batch = OUT / "build_gpu.cmd"
-gpu_batch.write_text('@echo off\n' + (f'call "{setup}" >nul\nif errorlevel 1 exit /b 1\n' if setup else '')
+gpu_batch.write_text('@echo off\n' + (f'call "{setup}" >nul || exit /b 1\n' if setup else '')
     + f'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- "{ROOT / "tests/padviz_gpu_test.cpp"}" /Fo"{OUT}\\\\" /Fe"{gpu_exe}"\n'
     + 'exit /b %errorlevel%\n')
 r = subprocess.run(["cmd.exe", "/d", "/c", str(gpu_batch)], capture_output=True, text=True)

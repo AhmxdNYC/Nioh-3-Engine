@@ -68,7 +68,9 @@ int BigHelp(uint32_t key, N3SectionHelp* o, uint32_t) {
 std::string g_setTo;
 int BigSet(uint32_t, const char* raw, char*, uint32_t) { g_setTo = raw; return N3SEC_OK; }
 int BigCommit() { ++g_commits; return g_commitBusy-- > 0 ? N3SEC_BUSY : N3SEC_OK; }
-int BigStatus(N3SectionStatus* o, uint32_t) { o->save = N3SEC_SAVE_OK; o->line_n = 99; std::snprintf(o->line[0].text, sizeof o->line[0].text, "GPU: ok"); return N3SEC_OK; }
+uint32_t g_saveIs = N3SEC_SAVE_OK;
+int g_statusBusy = 0;
+int BigStatus(N3SectionStatus* o, uint32_t) { if (g_statusBusy) return N3SEC_BUSY; o->save = g_saveIs; o->line_n = 99; std::snprintf(o->line[0].text, sizeof o->line[0].text, "GPU: ok"); return N3SEC_OK; }
 const N3SectionProvider kBig = {N3_SVC_HDR(N3SectionProvider, N3_SECTIONS_VERSION), "BigMod", "EngineFix.Cpu", N3SEC_CAP_LARGE, 0, BigCount, BigRow,
                                 Change, nullptr, BigRev, BigHelp, nullptr, BigSet, BigCommit, BigStatus, "Big mod"};
 // a provider built with the v2 header: a 64-byte table, 752-byte rows and nothing else
@@ -240,6 +242,17 @@ void V3() {
     k.Frame(&kBig, false);
     k.Frame(&kBig, false);
     CHECK(g_commits == 4 && !k.due);
+    // what the menu says about saving: a provider that is busy for a moment keeps its last answer, a save just asked for is running
+    g_statusBusy = 1;
+    CHECK(k.Save(&kBig) == N3SEC_SAVE_RUNNING);
+    g_statusBusy = 0;
+    g_saveIs = N3SEC_SAVE_UNSAVED;
+    CHECK(k.Save(&kBig) == N3SEC_SAVE_UNSAVED);
+    g_statusBusy = 1;
+    CHECK(k.Save(&kBig) == N3SEC_SAVE_UNSAVED);
+    g_statusBusy = 0;
+    g_saveIs = N3SEC_SAVE_OK;
+    CHECK(k.Save(&kBig) == N3SEC_SAVE_OK && k.Save(nullptr) == N3SEC_SAVE_IDLE);
 
     // a provider from before v3: its 752-byte rows, 48 at most, and none of the new questions
     const auto* old = reinterpret_cast<const N3SectionProvider*>(&kV2);

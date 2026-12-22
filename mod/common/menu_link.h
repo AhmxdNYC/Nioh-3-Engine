@@ -188,12 +188,6 @@ inline bool AnyDown() {
     const N3MenuStateApi* m = Input();
     return m && m->any_down() != 0;
 }
-// The newest maxN input edges as JSON objects, oldest first; bytes written, 0 = none or no menu.
-inline int InputTail(char* out, int cap, int maxN) {
-    if (out && cap > 0) out[0] = 0;
-    const N3MenuStateApi* m = Input();
-    return m ? m->input_tail(out, cap, maxN, nullptr) : 0;
-}
 // menustate v4: a menu item by its key, as a menu press does it. Waits up to timeoutMs for the next frame. 0 = done, < 0 = not done,
 // reply says why. A write holds the menu's write lease for its own length: only for what a tester switched on.
 inline int Remote(const char* key, int set, int value, char* reply, size_t n, unsigned timeoutMs) {

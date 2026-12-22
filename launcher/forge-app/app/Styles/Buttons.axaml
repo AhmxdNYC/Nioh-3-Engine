@@ -1,0 +1,313 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:v="using:Forge.App.Views">
+  <Styles.Resources>
+    <!-- The gold ring for keyboard users. A mouse click never shows it. -->
+    <FocusAdornerTemplate x:Key="FocusRing">
+      <Rectangle AdornerLayer.IsClipEnabled="False" Margin="-3" RadiusX="{StaticResource radiusMenuValue}" RadiusY="{StaticResource radiusMenuValue}" Stroke="{StaticResource accent}" StrokeThickness="1.5"/>
+    </FocusAdornerTemplate>
+    <FocusAdornerTemplate x:Key="FocusRingPill">
+      <Rectangle AdornerLayer.IsClipEnabled="False" Margin="-3" RadiusX="{StaticResource radiusRoundValue}" RadiusY="{StaticResource radiusRoundValue}" Stroke="{StaticResource accent}" StrokeThickness="1.5"/>
+    </FocusAdornerTemplate>
+
+    <ControlTheme x:Key="{x:Type Button}" TargetType="Button">
+      <Setter Property="FocusAdorner" Value="{StaticResource FocusRing}"/>
+      <Setter Property="Foreground" Value="{StaticResource text}"/>
+      <Setter Property="Background" Value="{StaticResource panelRaised}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource edgeSoft}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="{StaticResource radiusButton}"/>
+      <Setter Property="Padding" Value="12,7"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FontSize" Value="{StaticResource fontButton}"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover /template/ Border#chrome">
+        <Setter Property="Background" Value="{StaticResource edgeSoft}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource edgeStrong}"/>
+      </Style>
+      <Style Selector="^:pressed /template/ Border#chrome">
+        <Setter Property="Background" Value="{StaticResource panel}"/>
+        <Setter Property="RenderTransform" Value="translateY(1px)"/>
+      </Style>
+      <Style Selector="^:disabled /template/ Border#chrome">
+        <Setter Property="Opacity" Value="0.4"/>
+      </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Foreground" Value="{StaticResource accentInk}"/>
+      <Setter Property="Background" Value="{StaticResource accent}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource accentBright}"/>
+      <Setter Property="Padding" Value="20,8"/>
+      <Setter Property="FontSize" Value="{StaticResource fontLabel}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Style Selector="^:pointerover /template/ Border#chrome">
+        <Setter Property="Background" Value="{StaticResource accentHover}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource accentLight}"/>
+      </Style>
+      <Style Selector="^:pressed /template/ Border#chrome">
+        <Setter Property="Background" Value="{StaticResource accentPressed}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource accentPressedEdge}"/>
+      </Style>
+    </ControlTheme>
+
+    <!-- One of a few choices side by side, in a Border.tabs -->
+    <ControlTheme x:Key="TabButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Foreground" Value="{StaticResource textDim}"/>
+      <Setter Property="Background" Value="{StaticResource clear}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="8,2"/>
+      <Setter Property="FontSize" Value="{StaticResource fontSmall}"/>
+      <Style Selector="^.on">
+        <Setter Property="Foreground" Value="{StaticResource text}"/>
+        <Setter Property="Background" Value="{StaticResource edgeSoft}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+      </Style>
+    </ControlTheme>
+
+    <!-- Small buttons in a row of the Settings and the Hotkeys page -->
+    <ControlTheme x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Padding" Value="9,4"/>
+      <Setter Property="FontSize" Value="{StaticResource fontNote}"/>
+      <Setter Property="Foreground" Value="{StaticResource textMuted}"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </ControlTheme>
+    <!-- A link in a line of text -->
+    <ControlTheme x:Key="LinkButton" TargetType="Button">
+      <Setter Property="FocusAdorner" Value="{StaticResource FocusRing}"/>
+      <Setter Property="Foreground" Value="{StaticResource accent}"/>
+      <Setter Property="FontSize" Value="{StaticResource fontNote}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{StaticResource clear}"><ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"/></Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover"><Setter Property="Foreground" Value="{StaticResource accentLight}"/></Style>
+    </ControlTheme>
+    <!-- One section of a long page. Class "on" = on screen. -->
+    <ControlTheme x:Key="SectionButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Padding" Value="10,4"/>
+      <Setter Property="Margin" Value="0,0,6,6"/>
+      <Setter Property="FontSize" Value="{StaticResource fontNote}"/>
+      <Setter Property="Background" Value="{StaticResource panel}"/>
+      <Setter Property="Foreground" Value="{StaticResource textMuted}"/>
+      <Style Selector="^.on">
+        <Setter Property="Background" Value="{StaticResource accentBg}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource accent}"/>
+        <Setter Property="Foreground" Value="{StaticResource text}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+      </Style>
+    </ControlTheme>
+
+    <!-- For things that cannot be undone -->
+    <ControlTheme x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Foreground" Value="{StaticResource errorTextDelete}"/>
+      <Setter Property="Background" Value="{StaticResource errorBgDelete}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource errorEdgeDelete}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Style Selector="^:pointerover /template/ Border#chrome">
+        <Setter Property="Background" Value="{StaticResource errorEdgeButton}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource errorText}"/>
+      </Style>
+    </ControlTheme>
+
+    <!-- Toolbar buttons: Install mod, More, Expand all -->
+    <ControlTheme x:Key="BarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="{StaticResource toast}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource barButtonEdge}"/>
+      <Setter Property="CornerRadius" Value="{StaticResource radiusTag}"/>
+      <Setter Property="Height" Value="43"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="FontSize" Value="{StaticResource fontMod}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Style Selector="^:pointerover /template/ Border#chrome">
+        <Setter Property="Background" Value="{StaticResource barHover}"/>
+        <Setter Property="BorderBrush" Value="{Binding $parent[Button].BorderBrush}"/>
+      </Style>
+      <Style Selector="^:pressed /template/ Border#chrome">
+        <Setter Property="Background" Value="{StaticResource barPressed}"/>
+        <Setter Property="RenderTransform" Value="none"/>
+      </Style>
+    </ControlTheme>
+
+    <!-- Sidebar entries. Class "on" = the page or list on screen. -->
+    <ControlTheme x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Foreground" Value="{StaticResource textBar}"/>
+      <Setter Property="Background" Value="{StaticResource clear}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource clear}"/>
+      <Setter Property="Padding" Value="14,0,9,0"/>
+      <Setter Property="Height" Value="37"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="FontSize" Value="{StaticResource fontMod}"/>
+      <Style Selector="^:pointerover /template/ Border#chrome">
+        <Setter Property="Background" Value="{StaticResource edgeFaint}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource clear}"/>
+      </Style>
+      <Style Selector="^:pressed /template/ Border#chrome">
+        <Setter Property="RenderTransform" Value="none"/>
+      </Style>
+      <Style Selector="^.on">
+        <Setter Property="Height" Value="40"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Style Selector="^ /template/ Border#chrome, ^:pointerover /template/ Border#chrome, ^:pressed /template/ Border#chrome">
+          <Setter Property="BorderBrush" Value="{StaticResource launchEdgeHover}"/>
+          <Setter Property="Background">
+            <LinearGradientBrush StartPoint="0%,50%" EndPoint="100%,50%">
+              <GradientStop Color="{StaticResource launchEdgeTopColor}" Offset="0"/>
+              <GradientStop Color="{StaticResource launchEdgeBottomColor}" Offset="1"/>
+            </LinearGradientBrush>
+          </Setter>
+        </Style>
+      </Style>
+      <Style Selector="^.small">
+        <Setter Property="Height" Value="32"/>
+        <Setter Property="FontSize" Value="{StaticResource fontPack}"/>
+        <Setter Property="Padding" Value="54,0,9,0"/>
+      </Style>
+    </ControlTheme>
+
+    <!-- The sliding switch. Class "on" = on. -->
+    <ControlTheme x:Key="SwitchButton" TargetType="Button">
+      <Setter Property="v:Clicks.Switch" Value="True"/>
+      <Setter Property="FocusAdorner" Value="{StaticResource FocusRingPill}"/>
+      <Setter Property="Width" Value="50"/>
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="track" CornerRadius="{StaticResource radiusSwitch}" Background="{StaticResource switchOff}" BorderBrush="{StaticResource menuEdge}" BorderThickness="1">
+            <Border Name="thumb" Width="19" Height="19" CornerRadius="{StaticResource radiusThumb}" Background="{StaticResource textMuted}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2.5,0"/>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^.on /template/ Border#track">
+        <Setter Property="Background" Value="{StaticResource switchOn}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource switchOn}"/>
+      </Style>
+      <Style Selector="^.on /template/ Border#thumb">
+        <Setter Property="Background" Value="{StaticResource white}"/>
+        <Setter Property="HorizontalAlignment" Value="Right"/>
+      </Style>
+      <Style Selector="^:pointerover /template/ Border#track">
+        <Setter Property="BorderBrush" Value="{StaticResource disabled}"/>
+      </Style>
+      <Style Selector="^:disabled /template/ Border#track">
+        <Setter Property="Opacity" Value="0.4"/>
+      </Style>
+    </ControlTheme>
+
+    <!-- A warning tag that takes the player to the problem -->
+    <ControlTheme x:Key="WarnButton" TargetType="Button">
+      <Setter Property="FocusAdorner" Value="{StaticResource FocusRingPill}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel Background="{StaticResource clear}">
+            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
+            <Border Name="edge" BorderBrush="{StaticResource accent}" BorderThickness="1" CornerRadius="{StaticResource radiusCard}" Opacity="0" IsHitTestVisible="False"/>
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover /template/ Border#edge">
+        <Setter Property="Opacity" Value="1"/>
+      </Style>
+    </ControlTheme>
+
+    <!-- A line in the More menu -->
+    <ControlTheme x:Key="MenuRow" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="{StaticResource clear}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="13,5"/>
+      <Setter Property="FontSize" Value="{StaticResource fontBase}"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+      <Style Selector="^:pointerover /template/ Border#chrome, ^:focus-visible /template/ Border#chrome">
+        <Setter Property="Background" Value="{StaticResource menuHover}"/>
+      </Style>
+      <Style Selector="^:pressed /template/ Border#chrome">
+        <Setter Property="RenderTransform" Value="none"/>
+      </Style>
+    </ControlTheme>
+
+    <!-- The three dots at the end of a row -->
+    <ControlTheme x:Key="DotsButton" TargetType="Button">
+      <Setter Property="v:Clicks.Says" Value="Menu"/>
+      <Setter Property="FocusAdorner" Value="{StaticResource FocusRing}"/>
+      <Setter Property="Width" Value="42"/>
+      <Setter Property="Height" Value="34"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="chrome" Background="{StaticResource clear}" CornerRadius="{StaticResource radiusButton}">
+            <StackPanel Orientation="Horizontal" Spacing="4.5" HorizontalAlignment="Center" VerticalAlignment="Center">
+              <Ellipse Width="4.5" Height="4.5" Fill="{StaticResource textBar}"/>
+              <Ellipse Width="4.5" Height="4.5" Fill="{StaticResource textBar}"/>
+              <Ellipse Width="4.5" Height="4.5" Fill="{StaticResource textBar}"/>
+            </StackPanel>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover /template/ Border#chrome">
+        <Setter Property="Background" Value="{StaticResource menuHover}"/>
+      </Style>
+    </ControlTheme>
+
+    <!-- The arrow that opens and closes a group. Class "open" points it down. -->
+    <ControlTheme x:Key="ArrowButton" TargetType="Button">
+      <Setter Property="FocusAdorner" Value="{StaticResource FocusRing}"/>
+      <Setter Property="Width" Value="34"/>
+      <Setter Property="Height" Value="34"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{StaticResource clear}">
+            <Path Name="arrow" Data="M0,0 L7.5,7.5 L0,15" Stroke="{StaticResource text}" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round"
+                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^.open /template/ Path#arrow">
+        <Setter Property="RenderTransform" Value="rotate(90deg)"/>
+      </Style>
+      <Style Selector="^:pointerover /template/ Path#arrow">
+        <Setter Property="Stroke" Value="{StaticResource accent}"/>
+      </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="CaptionButton" TargetType="Button">
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Width" Value="56"/>
+      <Setter Property="Background" Value="{StaticResource hoverMid}"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel Background="{StaticResource clear}">
+            <Border Name="chrome" Background="{TemplateBinding Background}" Opacity="0"/>
+            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover /template/ Border#chrome">
+        <Setter Property="Opacity" Value="1"/>
+      </Style>
+    </ControlTheme>
+  </Styles.Resources>
+
+  <!-- One icon in the icon picker. Class "on" = the one the mod has. -->
+  <Style Selector="Button.glyph.on">
+    <Setter Property="Background" Value="{StaticResource edgeSoft}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource accent}"/>
+  </Style>
+</Styles>

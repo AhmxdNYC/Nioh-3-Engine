@@ -9,8 +9,8 @@ out.mkdir(parents=True, exist_ok=True)
 setup = next((p for p in (repo / "tools/msvc/setup_x64.bat",
     pathlib.Path(r"tools\msvc\setup_x64.bat")) if p.exists()), None)
 batch = out / "build.cmd"
-batch.write_text('@echo off\n' + (f'call "{setup}"\nif errorlevel 1 exit /b 1\n' if setup else '') +
+batch.write_text('@echo off\n' + (f'call "{setup}" || exit /b 1\n' if setup else '') +
     f'cl /nologo /EHsc /std:c++17 /W4 /Fe:"{out / "test.exe"}" '
-    f'/Fo:"{out / "test.obj"}" "{root / "tests/titlegate_test.cpp"}"\n'
-    'if errorlevel 1 exit /b 1\n' + f'"{out / "test.exe"}"\nexit /b %errorlevel%\n')
+    f'/Fo:"{out / "test.obj"}" "{root / "tests/titlegate_test.cpp"}" || exit /b 1\n'
+    f'"{out / "test.exe"}"\nexit /b %errorlevel%\n')
 subprocess.run(["cmd.exe", "/d", "/c", str(batch)], check=True)

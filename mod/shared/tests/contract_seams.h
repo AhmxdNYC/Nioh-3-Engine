@@ -15,6 +15,8 @@ int CombatRushStep(const N3RushCfg* cfg, uint64_t ms, int hpPct, int* kind);
 int CombatRushSpeedStock(const N3RushCfg* cfg);  // 1 = this config never changes the boss speed
 // Style Meter (stylemeter/tests/grade_run_seam.c): the service's grade_run with the default [StyleMeter] Result* settings.
 int StyleMeterGradeRun(const N3SmRunGradeIn* in, N3SmRunGradeOut* out);
+// Streaming (streaming/tests/boot_seam.cpp): 1 = its hooks go in now, with this ef.boot value and every mod loaded.
+int StreamingHooksMayStart(int64_t efBoot);
 #ifdef __cplusplus
 }
 #endif

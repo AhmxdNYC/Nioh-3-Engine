@@ -4,6 +4,7 @@
 #include <intrin.h>
 
 #include "../shared/freeze_guard.h"
+#include "../shared/pattern_skip.h"
 
 namespace fwarp {
 namespace {
@@ -163,6 +164,7 @@ void TryInstallPrepareHook() {
     uint8_t live[16] = {};
     if (!Rd(target, live, sizeof(live)) || std::memcmp(live, kSig, sizeof(kSig)) != 0) {
         FLOG("ffxDispatch (0x18DFDF4) bytes mismatch - Prepare capture skipped");
+        PSkip_Off("EngineFix", "FrameWarp Prepare capture", "FrameWarpCapturePrepare");
         return;
     }
     if (!g_hookPage) g_hookPage = AllocNearExe(target, 4096);

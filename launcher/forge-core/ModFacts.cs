@@ -63,6 +63,30 @@ namespace Shrine {
             return own.Count > 0 ? own : page.Items;
         }
 
+        // Every file of a mod on the disk, as a path below the game folder: a module's and an outfit's folder, a file with its settings.
+        internal static List<string> FilesOf(Library library, Mod item) {
+            var found = new List<string>();
+            if (library == null || item == null || item.IsFeature) return found;  // a switch of another mod has none
+            try {
+                string slug = item.IsSkin ? RdbSkins.TryParseSlug(item.Name) : null, folder = null;
+                if (slug != null) folder = EngineLayout.At(library.Root, RdbSkins.SkinsFolder, slug);
+                else if (item.IsModule && !string.IsNullOrEmpty(item.SourceFile) && EngineLayout.Rel(library.Root, EngineLayout.At(library.Root, item.SourceFile)).Split('\\', '/').Length > 2)
+                    folder = Path.GetDirectoryName(EngineLayout.At(library.Root, item.SourceFile));
+                if (folder != null) AddFiles(folder, found, true);
+                else {
+                    string on = EngineLayout.At(library.Root, item.IsModule && !string.IsNullOrEmpty(item.SourceFile) ? item.SourceFile : item.Name);
+                    foreach (string file in new[] { on, on + Library.Parked, library.CompanionConfigPath(item) }) if (file != null && File.Exists(file)) found.Add(file);
+                }
+            } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            return found.Select(p => EngineLayout.Rel(library.Root, p)).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        static void AddFiles(string folder, List<string> found, bool top) {
+            if (!Directory.Exists(folder) || AtomicIo.IsLink(folder) || (!top && File.Exists(Path.Combine(folder, Library.ManifestFile)))) return;  // a folder with a manifest of its own is another mod
+            found.AddRange(Directory.GetFiles(folder));
+            foreach (string sub in Directory.GetDirectories(folder)) AddFiles(sub, found, false);
+        }
+
         internal static string SizeText(Library library, Mod item) {
             if (library == null || item == null || item.IsFeature) return "";
             if (item.IsSkin && item.Bytes > 0) {
@@ -115,10 +139,11 @@ namespace Shrine {
         }
 
         // Two copies of one mod.
+        internal static bool IsTwoCopies(Mod mod) {
+            return !string.IsNullOrEmpty(mod.SourceFile) && !string.IsNullOrEmpty(mod.ClashWith) && !mod.SourceFile.Equals(mod.ClashWith, StringComparison.OrdinalIgnoreCase);
+        }
         internal static string ClashTitle(Mod mod) {
-            if (!string.IsNullOrEmpty(mod.SourceFile) && !string.IsNullOrEmpty(mod.ClashWith)
-                && !mod.SourceFile.Equals(mod.ClashWith, StringComparison.OrdinalIgnoreCase))
-                return mod.SourceFile + " and " + mod.ClashWith;
+            if (IsTwoCopies(mod)) return mod.SourceFile + " and " + mod.ClashWith;
             return mod.Name + " is a link";
         }
 

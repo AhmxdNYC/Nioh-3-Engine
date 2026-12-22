@@ -1,5 +1,6 @@
 import copy
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -232,6 +233,20 @@ class UpdaterTests(unittest.TestCase):
         self.assertEqual(u.main(["--manifest", "http://example.com/x", "--no-pause"]), 1)
         self.net.assert_not_called()
         self.assertFalse((self.root / "nioh3-update-backups").exists())
+
+    def test_a_file_for_the_other_system_is_not_loaded(self):
+        for linux, other in ((False, "linux"), (True, "windows")):
+            m = copy.deepcopy(self.manifest)
+            m["files"][0]["os"] = other
+            skipped, asked = m["files"][0], []
+            with patch.object(u, "on_linux", lambda: linux), patch.object(
+                    u, "fetch", side_effect=lambda url, limit=0: json.dumps(m).encode() if "json" in url else asked.append(url) or self.fetch(url)):
+                self.assertFalse(u.for_this_system(skipped))
+                self.assertTrue(u.for_this_system({"name": "x"}) and u.for_this_system({"os": "linux" if linux else "windows"}))
+                self.install()
+            self.assertNotIn(skipped["url"], asked)
+        if os.name == "nt":
+            self.assertFalse(u.on_linux())
 
     def test_new_files_removed_on_rollback(self):
         result = self.install()
@@ -515,6 +530,18 @@ class Layout2UpdateTests(unittest.TestCase):
         self.assertEqual((self.root / "Mods/BossRematch/Nioh3BossRematch.ini").read_bytes(), b"CHANGED IN GAME")
         self.assertEqual((self.root / "Mods/BossRematch/Nioh3BossRematch.dll").read_bytes(), b"br3")
         self.assertEqual((self.root / "Mods/DpsMeter/manifest.ini").read_bytes(), b"NEW MANIFEST")
+
+    def test_shipped_ini_is_replaced_and_the_player_ini_stays(self):
+        rel = "Mods/Training/Nioh3Training.ini"
+        here = getattr(self, "mods", self.root / "Mods") / "Training/Nioh3Training.ini"
+        self.assertFalse(u.layout.is_player_ini(rel + ".default"))
+        for shipped in (b"[A]\nX=1\n", b"[A]\nX=2\n"):
+            self.FILES = dict(self.FILES, **{rel: shipped, rel + ".default": shipped})
+            self.manifest["files"] = [{"name": n, "sha256": u.digest(d), "url": "https://updates.example/" + n}
+                                      for n, d in self.FILES.items()]
+            u.update(self.root, self.url, progress=lambda *_: None)
+            self.assertEqual(here.with_name(here.name + ".default").read_bytes(), shipped)
+        self.assertEqual(here.read_bytes(), b"[A]\nX=1\n")
 
     def test_schema2_refuses_unknown_path_and_updater_self(self):
         for bad in ("Mods/Evil/x.dll", "../Nioh3.exe", "Nioh3Updater.exe", "Nioh3EngineFix.asi"):

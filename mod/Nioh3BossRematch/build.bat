@@ -10,7 +10,7 @@ if "%QG_BUILD_NOWAIT%"=="1" goto :qgdone
 if not exist "%UO_ROOT%\tools\harness\quiet.py" goto :qgdone
 where py >nul 2>nul || goto :qgdone
 py -I "%UO_ROOT%\tools\harness\quiet.py" wait-lock
-if errorlevel 11 (echo ERROR: an fps measurement still holds the measuring lock - build not started & exit /b 11)
+if not "%ERRORLEVEL%"=="0" (echo ERROR: an fps measurement still holds the measuring lock, or the lock check itself failed - build not started & exit /b %ERRORLEVEL%)
 :qgdone
 where cl >nul 2>nul && goto :have
 if exist "%~dp0..\..\tools\msvc\setup_x64.bat" ( call "%~dp0..\..\tools\msvc\setup_x64.bat" & goto :have )
@@ -28,8 +28,7 @@ if not exist bin mkdir bin
 rem warn-only: hard-coded game addresses (base + fixed RVA) that are not found by byte pattern (tools\check_fixed_rvas.py)
 set "PYX=py -I"
 where py >nul 2>nul || set "PYX=python -I"
-%PYX% "%~dp0..\..\tools\check_fixed_rvas.py" > build\fixed_rvas.txt 2>&1
-if errorlevel 1 echo WARNING: fixed game RVAs not found by pattern - see build\fixed_rvas.txt and notes\aob-audit.md
+%PYX% "%~dp0..\..\tools\check_fixed_rvas.py" > build\fixed_rvas.txt 2>&1 || echo WARNING: fixed game RVAs not found by pattern - see build\fixed_rvas.txt and notes\aob-audit.md
 rem S25: the soul-core forms, their sites, overlay and keys live in Nioh3SoulCores.dll (mod\soulcores); none are compiled here.
 rem #187093 incremental: cl / link run through ..\shared\clinc.py (rerun only when out of date; NIOH3_FULL_BUILD=1 = all).
 rem #187125 feature gate: boss_rematch TUs may include only boss_rematch, mod\common, mod\shared + ..\shared\feature_deps.json.
@@ -73,7 +72,7 @@ build\fresh_mission_test.exe || exit /b 1
 rem 2.0.28: hosted menu bridge provider (menu\menu_bridge_impl.h attach / queue / worker / close / stale / cover / hosted test; pure logic, offline)
 cl /nologo /EHsc /std:c++17 /W4 /WX /DUNICODE /D_UNICODE /Fobuild\menu_bridge_harness.obj /Febuild\menu_bridge_harness.exe tests\menu_bridge_harness.cpp /link kernel32.lib user32.lib gdi32.lib >build\menu_bridge_harness.txt 2>&1 || (type build\menu_bridge_harness.txt & exit /b 1)
 build\menu_bridge_harness.exe || exit /b 1
-copy /y Nioh3BossRematch.ini bin\ >nul
-copy /y Nioh3BossRematch_bosses.tsv bin\ >nul
+copy /y Nioh3BossRematch.ini bin\ >nul || exit /b 1
+copy /y Nioh3BossRematch_bosses.tsv bin\ >nul || exit /b 1
 echo built %~dp0bin\Nioh3BossRematch.asi
 endlocal

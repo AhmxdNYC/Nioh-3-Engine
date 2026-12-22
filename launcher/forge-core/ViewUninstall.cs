@@ -63,10 +63,7 @@ namespace Shrine {
         public bool CanUninstall { get { return BusyText == null && DoneText == null && plan != null && plan.Blocked == null && !plan.Nothing; } }
 
         string Folder {
-            get {
-                string exe = ForgePlatform.ExePath();
-                return root ?? Session.Root ?? EngineLayout.FindGame(string.IsNullOrEmpty(exe) ? null : Path.GetDirectoryName(exe));
-            }
+            get { return root ?? Session.Root ?? EngineLayout.FindGameOf(ForgePlatform.ExePath()); }
         }
 
         public void Refresh() { Read(false); }

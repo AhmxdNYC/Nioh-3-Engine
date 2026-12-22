@@ -196,6 +196,9 @@ namespace Shrine {
                 }
             }
 
+            if (EngineLayout.TwoModsFolders(root))
+                report.Items.Add(new HealthCheckItem { Severity = HealthSeverity.Warn, Title = "Two Mods folders", Detail = EngineLayout.TwoModsText });
+
             // 4. Installed mods & clashes
             var mods = library != null ? library.Read() : new List<Mod>();
             report.TotalMods = mods.Count;
@@ -339,25 +342,25 @@ namespace Shrine {
 
             var report = RunHealthCheck(root, library, keybinds);
             var sb = new StringBuilder();
-            sb.AppendLine("Nioh 3 Mod Forge — Support & Health Report");
-            sb.AppendLine("Generated (UTC): " + DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
-            sb.AppendLine("Detected Patch:  " + report.DetectedPatch);
-            sb.AppendLine("Mods Enabled:    " + report.EnabledMods + " / " + report.TotalMods);
-            sb.AppendLine();
-            sb.AppendLine("--- Health Checks ---");
+            sb.Line("Nioh 3 Mod Forge — Support & Health Report");
+            sb.Line("Generated (UTC): " + DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+            sb.Line("Detected Patch:  " + report.DetectedPatch);
+            sb.Line("Mods Enabled:    " + report.EnabledMods + " / " + report.TotalMods);
+            sb.Line();
+            sb.Line("--- Health Checks ---");
             foreach (var it in report.Items)
-                sb.AppendLine("[" + it.Severity.ToString().ToUpperInvariant() + "] " + it.Title + " — " + it.Detail);
+                sb.Line("[" + it.Severity.ToString().ToUpperInvariant() + "] " + it.Title + " — " + it.Detail);
             if (library != null) {
-                sb.AppendLine();
-                sb.AppendLine("--- Installed Mods ---");
+                sb.Line();
+                sb.Line("--- Installed Mods ---");
                 foreach (var m in library.Read())
-                    sb.AppendLine((m.Enabled ? "[ON]  " : "[OFF] ") + m.Name + " (" + m.Bytes + " bytes)");
+                    sb.Line((m.Enabled ? "[ON]  " : "[OFF] ") + m.Name + " (" + m.Bytes + " bytes)");
             }
             if (keybinds != null && keybinds.Conflicts.Count > 0) {
-                sb.AppendLine();
-                sb.AppendLine("--- Active Shortcut Conflicts ---");
+                sb.Line();
+                sb.Line("--- Active Shortcut Conflicts ---");
                 foreach (var c in keybinds.Conflicts)
-                    sb.AppendLine("[" + c.DisplayKey + "] " + string.Join(" <-> ", c.Entries.Select(e => e.ModDisplayName + ":" + e.Label).ToArray()));
+                    sb.Line("[" + c.DisplayKey + "] " + string.Join(" <-> ", c.Entries.Select(e => e.ModDisplayName + ":" + e.Label).ToArray()));
             }
 
             var filesToPack = new List<string>();
@@ -425,34 +428,34 @@ namespace Shrine {
             ForgeScrub.Game = root ?? "";
             var report = RunHealthCheck(root, library, keybinds);
             var sb = new StringBuilder();
-            sb.AppendLine("### Environment");
-            sb.AppendLine("- **Game Patch:** " + report.DetectedPatch);
-            sb.AppendLine("- **Mods Enabled:** " + report.EnabledMods + " / " + report.TotalMods);
-            sb.AppendLine("- **Health Summary:** " + report.WarningCount + " warning(s), " + report.ErrorCount + " error(s)");
+            sb.Line("### Environment");
+            sb.Line("- **Game Patch:** " + report.DetectedPatch);
+            sb.Line("- **Mods Enabled:** " + report.EnabledMods + " / " + report.TotalMods);
+            sb.Line("- **Health Summary:** " + report.WarningCount + " warning(s), " + report.ErrorCount + " error(s)");
             if (!string.IsNullOrEmpty(zipFileName))
-                sb.AppendLine("- **Support Zip:** `" + zipFileName + "` *(drag-and-drop the zip file here)*");
+                sb.Line("- **Support Zip:** `" + zipFileName + "` *(drag-and-drop the zip file here)*");
             if (library != null) {
                 var enabled = library.Read().Where(m => m.Enabled).Select(m => m.Name).ToList();
                 if (enabled.Count > 0) {
-                    sb.AppendLine();
-                    sb.AppendLine("### Active Mods (" + enabled.Count + ")");
-                    sb.AppendLine(string.Join(", ", enabled.Take(25).ToArray()));
+                    sb.Line();
+                    sb.Line("### Active Mods (" + enabled.Count + ")");
+                    sb.Line(string.Join(", ", enabled.Take(25).ToArray()));
                 }
             }
             var issues = report.Items.Where(i => i.Severity != HealthSeverity.Ok).ToList();
             if (issues.Count > 0) {
-                sb.AppendLine();
-                sb.AppendLine("### Detected Warnings / Issues");
+                sb.Line();
+                sb.Line("### Detected Warnings / Issues");
                 foreach (var it in issues)
-                    sb.AppendLine("- **[" + it.Severity.ToString().ToUpperInvariant() + "] " + it.Title + ":** " + it.Detail);
+                    sb.Line("- **[" + it.Severity.ToString().ToUpperInvariant() + "] " + it.Title + ":** " + it.Detail);
             }
             var recent = ActivityLog.ReadRecent(root, 12);
             if (recent.Count > 0) {
-                sb.AppendLine();
-                sb.AppendLine("### Recent Mod Forge Activity");
-                sb.AppendLine("```");
-                foreach (string line in recent) sb.AppendLine(line);
-                sb.AppendLine("```");
+                sb.Line();
+                sb.Line("### Recent Mod Forge Activity");
+                sb.Line("```");
+                foreach (string line in recent) sb.Line(line);
+                sb.Line("```");
             }
             return ScrubSensitiveText(sb.ToString());
         }
@@ -612,42 +615,43 @@ namespace Shrine {
 
             string nowIso = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
             var sb = new StringBuilder();
-            sb.AppendLine("Nioh 3 Emergency Freeze / Slow-Load Report (Mod Forge)");
-            sb.AppendLine("======================================================");
-            sb.AppendLine("time:      " + nowIso + " (local)");
-            sb.AppendLine("launch:    " + (launchState ?? "unknown"));
-            sb.AppendLine("process:   " + (procSummary ?? "unknown"));
-            sb.AppendLine("Nioh3.exe: " + exeVer);
-            sb.AppendLine("OS:        " + Environment.OSVersion + " (" + Environment.ProcessorCount + " logical CPUs)");
-            sb.AppendLine();
-            sb.AppendLine("-- process timeline --");
-            if (timeline != null) foreach (string t in timeline) sb.AppendLine("  " + t);
-            sb.AppendLine();
-            sb.AppendLine("-- installed mods --");
+            sb.Line("Nioh 3 Emergency Freeze / Slow-Load Report (Mod Forge)");
+            sb.Line("======================================================");
+            sb.Line("time:      " + nowIso + " (local)");
+            sb.Line("note:      " + (userNote ?? "").Replace("\r", "").Replace('\n', ' '));  // also here: this file is all there is when it cannot be sent
+            sb.Line("launch:    " + (launchState ?? "unknown"));
+            sb.Line("process:   " + (procSummary ?? "unknown"));
+            sb.Line("Nioh3.exe: " + exeVer);
+            sb.Line("OS:        " + GameFacts.Os(root) + " (" + Environment.ProcessorCount + " logical CPUs)");
+            sb.Line();
+            sb.Line("-- process timeline --");
+            if (timeline != null) foreach (string t in timeline) sb.Line("  " + t);
+            sb.Line();
+            sb.Line("-- installed mods --");
             if (library != null) {
                 foreach (var m in library.Read())
-                    sb.AppendLine("  [" + (m.Enabled ? "ON " : "OFF") + "] " + m.Name + " (" + m.Bytes + " B)");
+                    sb.Line("  [" + (m.Enabled ? "ON " : "OFF") + "] " + m.Name + " (" + m.Bytes + " B)");
             }
             if (loadedMods != null && loadedMods.Count > 0) {
-                sb.AppendLine();
-                sb.AppendLine("-- loaded game-dir / proxy modules --");
-                foreach (string lm in loadedMods) sb.AppendLine("  " + lm);
+                sb.Line();
+                sb.Line("-- loaded game-dir / proxy modules --");
+                foreach (string lm in loadedMods) sb.Line("  " + lm);
             }
-            sb.AppendLine();
+            sb.Line();
             sb.Append(ownInis);  // before the logs: a report that is too long loses its end
-            sb.AppendLine("-- Nioh3EngineFix-heartbeat.txt --");
-            sb.AppendLine(hbLog);
-            sb.AppendLine();
-            sb.AppendLine("-- " + LaunchTracker.RelTo(root, efPath) + " --");
-            sb.AppendLine(efLog);
-            sb.AppendLine();
+            sb.Line("-- Nioh3EngineFix-heartbeat.txt --");
+            sb.Line(hbLog);
+            sb.Line();
+            sb.Line("-- " + LaunchTracker.RelTo(root, efPath) + " --");
+            sb.Line(efLog);
+            sb.Line();
             foreach (var ml in modLogs) {
-                sb.AppendLine("-- " + ml.Item1 + " --");
-                sb.AppendLine(ml.Item2);
-                sb.AppendLine();
+                sb.Line("-- " + ml.Item1 + " --");
+                sb.Line(ml.Item2);
+                sb.Line();
             }
-            sb.AppendLine("-- Nioh3EngineFix-crash-latest.txt --");
-            sb.AppendLine(crashLatest);
+            sb.Line("-- Nioh3EngineFix-crash-latest.txt --");
+            sb.Line(crashLatest);
 
             string snapshot = ScrubSensitiveText(sb.ToString());
             if (snapshot.Length > 214000)
@@ -694,14 +698,14 @@ namespace Shrine {
             var files = ModCatalog.Shipped.OrderBy(m => m.Name == "EngineFix" ? 0 : 1).Select(m => m.Dir).Concat(new[] { ModCatalog.MenuDir })
                 .Distinct(StringComparer.OrdinalIgnoreCase).Select(d => EngineLayout.At(root, d))
                 .Where(d => Directory.Exists(d) && !AtomicIo.IsLink(d)).SelectMany(d => ForgePath.Files(d, "Nioh3*.ini").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
-                .Concat(EngineLayout.TopFiles(root, "Nioh3*.ini").Where(f => ModCatalog.IniDirOfStem(Path.GetFileNameWithoutExtension(f)) != null));
+                .Concat(EngineLayout.TopFiles(root, "Nioh3*.ini").Where(f => ModCatalog.DirOfStem(Path.GetFileNameWithoutExtension(f)) != null));
             var sb = new StringBuilder();
             foreach (string f in files.Where(f => !AtomicIo.IsLink(f))) {
                 try {
                     var active = File.ReadAllText(f, Encoding.UTF8).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l[0] != ';' && l[0] != '#');
                     string text = ForgeScrub.DropSecrets(string.Join("\n", active.ToArray())).Replace("\n", "\r\n");
                     if (sb.Length + text.Length > 40000) text = "(left out: too long; it is in the logs bundle)";
-                    sb.AppendLine("-- " + LaunchTracker.RelTo(root, f) + " (active keys) --").AppendLine(text).AppendLine();
+                    sb.Line("-- " + LaunchTracker.RelTo(root, f) + " (active keys) --").Line(text).Line();
                 } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
             return sb.ToString();
@@ -718,7 +722,7 @@ namespace Shrine {
                 byte[] bytes = new UTF8Encoding(false).GetBytes(jsonBody);
                 req.ContentLength = bytes.Length;
                 using (var s = req.GetRequestStream()) s.Write(bytes, 0, bytes.Length);
-                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var resp = ForgeNet.Answer(req))
                 using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) {
                     serverReply = sr.ReadToEnd();
                     return (int)resp.StatusCode >= 200 && (int)resp.StatusCode < 300;

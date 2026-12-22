@@ -198,12 +198,7 @@ namespace Shrine {
             var m = ShippedByStem(stem);
             return m != null ? m.Dir : null;
         }
-        // The folder a module's ini is in. The menu's settings have their own file whichever DLL runs the menu: the same place as in
-        // mod/shared/menu_ini.h, also where no Menu module is known.
-        public const string MenuStem = "Nioh3Menu", MenuDir = "Mods/Tools/Menu";
-        public static string IniDirOfStem(string stem) {
-            return DirOfStem(stem) ?? (MenuStem.Equals(stem, StringComparison.OrdinalIgnoreCase) ? MenuDir : null);
-        }
+        public const string MenuStem = "Nioh3Menu", MenuDir = "Mods/Tools/Menu";  // the in-game menu, as mod/shared/menu_ini.h has it
         public static bool IsOurStem(string stem) { return DirOfStem(stem) != null; }
 
         public static IEnumerable<string> InProfileGroup(string group) {

@@ -2,8 +2,8 @@ r"""gen_rvas.py (Nioh3Training) - the pattern table behind Grva() (src/common/ga
 
     py tools/gen_rvas.py DUMP          # add patterns for every new fixed RVA the sources use (needs capstone + numpy)
     py tools/gen_rvas.py DUMP --all    # re-derive every entry
-    py -I tools/gen_rvas.py --check    # exit 1 if rvas_gen.h is stale or a fixed RVA of Training is not in rvas.json
-    py -I tools/gen_rvas.py            # rvas.json -> src/common/rvas_gen.h only
+    py -I tools/gen_rvas.py --check    # exit 1 if rvas_gen.h is stale, a fixed RVA of Training is not in rvas.json or a row has no user
+    py -I tools/gen_rvas.py            # drop rows no source uses, rvas.json -> src/common/rvas_gen.h
 
 Same derivation as mod/Nioh3EngineFix/tools/gen_rvas.py (which this script runs with Training's paths and a C renderer);
 DUMP = decrypted image of the game (file offset == RVA), e.g. Nioh3.dump.bin.

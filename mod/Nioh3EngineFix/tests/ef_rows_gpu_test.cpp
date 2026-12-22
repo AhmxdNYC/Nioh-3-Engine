@@ -10,6 +10,7 @@
 #include "../../perf/fwarp.h"
 #include "../src/ef_fgstate.h"
 #include "../src/ef_rows.h"
+#include "../../perf/vrs_menu.h"
 #include "ef_rows_gpu_scenario.h"
 #include "max_latency_fake.h"
 
@@ -164,6 +165,56 @@ int main(int argc, char** argv) {
     p.Press("RenderDistance", -1);
     p.Save();
     CHECK(Ini("ExtraPerf", "RenderDistance") == "0.95" && Ini("ExtraPerf", "Preset") == "(none)");
+
+    // ---- World shading: A turns it off and brings the same strength back, from a press and from "menu set"; Off outlives a restart and
+    // the strength before it too, as far as the ini tells (vrsmenu::StrengthBeforeOff)
+    const auto strength = [&] { return std::string(p.Item("VRS").v2.value).substr(0, 3); };
+    const auto restart = [&](const std::string& ini) {
+        if (!ini.empty()) std::ofstream(g_ini.c_str(), std::ios::binary) << ini;
+        GetPrivateProfileStringA(nullptr, nullptr, nullptr, nullptr, 0, Narrow(g_ini).c_str());
+        efrows::VrsStart();
+    };
+    const char* const want[] = {"Off", "1 S", "2 S", "3 2", "4 2", "5 4", "6 4"}, * const after[] = {"", "2 S", "2 S", "3 2", "4 2", "3 2", "4 2"};
+    for (int remote = 0; remote < 2; ++remote) {
+        const auto off = [&] { remote ? p.Remote("VRS", 0) : p.Press("VRS", 0); };
+        const auto on = [&] { remote ? p.Remote("VRS", 1) : p.Press("VRS", 0); };
+        restart(kGpuIni);  // off at the start, never on: the shipped default
+        CHECK(strength() == "Off");
+        on();
+        CHECK(strength() == "2 S");
+        for (int s = 1; s <= vrsmenu::kStrengthTop; ++s) {
+            for (int k = 0; k < 7; ++k) p.Press("VRS", -1);
+            for (int k = 0; k < s; ++k) p.Press("VRS", 1);
+            off();
+            CHECK(strength() == "Off");
+            on();
+            CHECK(strength() == want[s]);
+            off();
+            p.Save();
+            CHECK(Ini("Perf", "VrsCeiling") == "0");
+            restart("");
+            CHECK(strength() == "Off");
+            on();
+            CHECK(strength() == after[s]);
+            p.Save();
+            restart("");
+            CHECK(strength() == after[s]);  // every key of it was saved
+        }
+        for (int k = 0; k < 7; ++k) p.Press("VRS", -1);  // Left past 1 is Off too
+        on();
+        CHECK(strength() == "1 S");
+    }
+    restart(kGpuIni);  // a Handheld preset shades with its own 4: left again, A still gives the player's
+    p.Press("VRS", 0);
+    p.Press("VRS", 0);
+    efrows::VrsForPreset(extraperf::kPresetHandheldBalanced);
+    CHECK(strength() == "4 2");
+    efrows::VrsForPreset(0);
+    CHECK(strength() == "Off");
+    p.Save();
+    restart("");
+    p.Press("VRS", 0);
+    CHECK(strength() == "2 S");
     printf(g_fail ? "FAILED %d\n" : "ef_rows_gpu: ALL PASSED\n", g_fail);
     return g_fail != 0;
 }

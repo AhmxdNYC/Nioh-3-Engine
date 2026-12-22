@@ -19,6 +19,7 @@ namespace Shrine {
         Dictionary<string, List<SkinOverlapInfo>> overlaps = NoOverlaps();
         Dictionary<string, List<ModProblem>> problems = new Dictionary<string, List<ModProblem>>(StringComparer.OrdinalIgnoreCase);
         int loaderNotices;   // problems with the loader files, not with one mod
+        readonly List<string> clashing = new List<string>(), clashes = new List<string>();  // mods with two copies; these, the loader files and mods for an older game
         int readCount;       // which reading the details of a row belong to
         string readState;
         readonly HashSet<string> hiddenNotices = new HashSet<string>();
@@ -63,6 +64,8 @@ namespace Shrine {
         public IList<ModNotice> Notices { get; private set; }
         public bool ShowNotices { get { return filter == "attention" && Notices.Count > 0; } }
         public IList<ModGroup> Groups { get; private set; }
+        public string ClashingMods { get { return clashing.Count == 0 ? null : string.Join("; ", clashing.ToArray()); } }
+        public string ClashText { get { return clashes.Count == 0 ? null : string.Join("; ", clashes.ToArray()); } }  // said at the launch button
         public bool CanPlay { get { return Ready; } }
         public string PlayTip { get; private set; }
         public bool CanInstall { get { return Ready && BusyText == null; } }
@@ -71,6 +74,8 @@ namespace Shrine {
         public string ToggleAllTip { get; private set; }
         public bool CanExpand { get; private set; }
         public string ExpandAllText { get; private set; }
+        public bool CanShowDetails { get; private set; }
+        public string AllDetailsText { get; private set; }
         public bool ShowDropBox { get; private set; }
         public string MenuKeyText { get; private set; }    // the key of the menu in the game ("F10 or Start ×3"); null when it is not installed
         public string MenuKeyTip { get; private set; }
@@ -134,6 +139,7 @@ namespace Shrine {
             compat = new CompatReport();
             overlaps = NoOverlaps();
             categories = new List<Category>();
+            IList<Clash> loaderClashes = new Clash[0];
             if (library != null) {
                 string twoLoaders = Session.Prefs.AutoFixLoader && !LiveBridge.IsGameRunning() ? ParkSecondLoader(library) : null;
                 compat = ModCompat.InspectAll(library.Root, mods);
@@ -147,11 +153,18 @@ namespace Shrine {
                 }
                 if (twoLoaders != null) FixNote = string.IsNullOrEmpty(FixNote) ? twoLoaders : twoLoaders + " " + FixNote;
                 AddCompatNotices(notices);
-                AddLoaderClashes(library, notices);
+                loaderClashes = ClashReport.Read(library.Root).ToList();
+                AddLoaderClashes(loaderClashes, notices);
             }
             foreach (Mod mod in mods.Where(m => m.Conflict))
                 notices.Add(new ModNotice { Title = ModFacts.ClashTitle(mod), Text = "Both copies are in the folder. Turn one off, or launch anyway." });
             Notices = notices;
+            clashing.Clear();
+            clashing.AddRange(mods.Where(m => m.Conflict).Select(m => ModFacts.IsTwoCopies(m) ? Cut(Session.Shown(m)) + " (two copies)" : Cut(ModFacts.ClashTitle(m))));
+            clashes.Clear();
+            clashes.AddRange(clashing);
+            clashes.AddRange(loaderClashes.Select(c => c.Left + " / " + c.Right));  // why is in the notice
+            if (compat.EnabledOutdated.Count > 0) clashes.Add("May need an update: " + string.Join(", ", compat.EnabledOutdated.Select(x => Cut(Session.Names.Shown(x.ModName))).ToArray()));
             Session.SyncKeybinds();  // before the problems, so key conflicts are up to date
             readState = library != null ? State() : null;
             problems = new Dictionary<string, List<ModProblem>>(StringComparer.OrdinalIgnoreCase);
@@ -168,6 +181,9 @@ namespace Shrine {
                 Host.Say("Could not read library layout. " + error.Message, null);
             }
         }
+
+        // One long name must not push the others out of sight at the launch button.
+        static string Cut(string name) { return name.Length <= 48 ? name : name.Substring(0, 47).TrimEnd() + "\u2026"; }
 
         // Two Ultimate ASI Loaders (e.g. dinput8.dll + winmm.dll) load every .asi twice: keep dinput8.dll, park the rest.
         static string ParkSecondLoader(Library library) {
@@ -210,8 +226,8 @@ namespace Shrine {
             }
         }
 
-        void AddLoaderClashes(Library library, List<ModNotice> notices) {
-            foreach (Clash clash in ClashReport.Read(library.Root)) {
+        void AddLoaderClashes(IList<Clash> found, List<ModNotice> notices) {
+            foreach (Clash clash in found) {
                 // the notice above, with its button, already says it
                 if (compat.DuplicateLoaders.Count > 0 && clash.Why != null && clash.Why.IndexOf("Two ASI loaders", StringComparison.OrdinalIgnoreCase) >= 0) continue;
                 loaderNotices++;
@@ -273,7 +289,7 @@ namespace Shrine {
         static bool Active(Mod m) { return m.Enabled && !m.Conflict; }
 
         bool Passes(Mod m) {
-            return Session.Names.Matches(m.Name, search, m.DisplayName)
+            return Session.Names.Matches(m.Name, search, m.DisplayName, m.PackName)
                 && (filter == "on" ? Active(m) : filter == "off" ? !m.Enabled && !m.Conflict : filter != "attention" || problems.ContainsKey(m.Name));
         }
 
@@ -310,6 +326,8 @@ namespace Shrine {
             ToggleAllTip = anyOn ? "Turn off all " + active + " enabled mods in one click" : "Turn on all " + usable.Count + " mods in one click";
             CanExpand = groups.Count > 0 && categories != null;
             ExpandAllText = CanExpand && groups.All(g => IsOpen(g.Key)) ? "Collapse all" : "Expand all";
+            CanShowDetails = passing.Count > 0;
+            AllDetailsText = CanShowDetails && AllDetailsShown ? "Hide details" : "Show details";
             // The drop box is under the closed list. With a group open the space is for its mods; dropping works anywhere.
             ShowDropBox = Ready && (categories == null || (!viewForcesOpen && !groups.Any(g => IsOpen(g.Key))));
         }

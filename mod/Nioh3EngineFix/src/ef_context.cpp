@@ -43,6 +43,10 @@ const Nioh3CoreApi* Core() {
 void Set(const char* key, int64_t v) {
     if (const Nioh3CoreApi* c = Core()) c->ctx_set(key, v);
 }
+int64_t ReadKey(const char* key, int64_t def) {
+    const Nioh3CoreApi* c = Core();
+    return c && c->ctx_get ? c->ctx_get(key, def) : def;
+}
 // For the Reports tool's freeze lines: the pipeline boot list.
 void PublishForReports(const Nioh3CoreApi* c) {
     static int64_t lastBoot = 0;

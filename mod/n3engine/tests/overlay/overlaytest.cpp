@@ -1,7 +1,7 @@
 // overlaytest.cpp - proves mod/n3engine/src/overlay.h with the real ASI loader, the real Nioh3Engine.asi + Core.dll and a stand-in
 // game (standin.cpp). Runs on Windows and under Proton / Wine; console only, no internet, no game needed.
 //   overlaytest.exe [--dialogs]     one PASS / FAIL line per case, also in results.txt. Exit code = number of failures.
-// Beside it: standin.exe, otherloader.dll, stub_mod.dll, Nioh3Engine.asi, Core.dll, ual10.dll (the loader we ship), and optionally
+// Beside it: standin.exe, otherloader.dll, stub_mod.dll, stub_gate.dll, Nioh3Engine.asi, Core.dll, ual10.dll (the loader we ship), and optionally
 // more loaders as ual_*.dll for comparison (their results are INFO lines). Everything is made in .\work and removed at the end.
 #define _CRT_SECURE_NO_WARNINGS
 #include <windows.h>
@@ -313,6 +313,14 @@ static void Suite() {
         Seen s; std::string why; const bool ran = RunGame(g, kAll, s);
         Is(s, "package\\root.rdb", &kRdb, why); Is(s, kNew, &kFd, why); Is(s, "package\\0x00000001.fdata", &theirs, why);
         Check(ran && why.empty() && Has(g.Log(), "was already replaced by", why) && Read(g.root / "update" / "package" / "root.rdb") == idx, n, why);
+    });
+    Case("the game's own main waits for a mod with BeforeGame=1, also when a slow mod loads before it", [](const std::string& n) {
+        Game g("gate"); Full(g);
+        for (const char* m : {"GateASlow", "GateReady"}) { g.Mod(m, m[4] == 'A' ? 20 : 21, false); fs::copy_file(g_here / "stub_gate.dll", g.mods / m / (std::string(m) + ".dll"), fs::copy_options::overwrite_existing); }
+        Put(g.mods / "GateReady" / "manifest.ini", Read(g.mods / "GateReady" / "manifest.ini") + "BeforeGame=1\n");
+        Seen s; std::string why; const bool ran = RunGame(g, kAll, s);
+        if (g_mainMs < 3300) why += "the game's main began " + std::to_string((int)g_mainMs) + " ms after the process; ";
+        Check(ran && Active(g, s, why) && Has(g.Log(), "ms for our mods; ready: GateReady", why), n, why);
     });
     Case("a dinput8.dll of another mod without the functions: original files, clear log line, the other mods run", [](const std::string& n) {
         Game g("other"); Full(g); Put(g.mods / "Skins" / "overlay" / "overlay-status.txt", "active\tpackage\t2\tan earlier start\n"); fs::copy_file(g_here / "otherloader.dll", g.root / "dinput8.dll", fs::copy_options::overwrite_existing);

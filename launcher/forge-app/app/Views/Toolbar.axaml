@@ -1,0 +1,109 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="using:Shrine" xmlns:app="using:Forge.App" xmlns:v="using:Forge.App.Views" x:Class="Forge.App.Views.Toolbar" x:DataType="app:Screens">
+  <UserControl.Styles>
+    <Style Selector="TextBox.search">
+      <Setter Property="Height" Value="43"/>
+      <Setter Property="MaxLength" Value="80"/>
+      <Setter Property="Padding" Value="17,0,6,0"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="FontSize" Value="{StaticResource fontInput}"/>
+      <Setter Property="Background" Value="{StaticResource field}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource fieldEdge}"/>
+      <Setter Property="InnerLeftContent">
+        <Template><app:LineIcon Data="{StaticResource IconSearch}" Width="21" Height="21" Line="2" Margin="0,0,14,0"/></Template>
+      </Setter>
+    </Style>
+  </UserControl.Styles>
+  <Border Background="{StaticResource bar}" BorderBrush="{StaticResource barLine}" BorderThickness="0,0,0,1">
+    <StackPanel>
+    <Grid Margin="14,0" Height="71" ColumnDefinitions="248,*,131,233">
+      <Button Name="Install" Theme="{StaticResource BarButton}" Margin="0,0,24,0" Command="{Binding Shell.Install}" IsEnabled="{Binding Shell.CanInstall}" AutomationProperties.Name="Install mod"
+              ToolTip.Tip="{Binding Shell.InstallTip}" ToolTip.ShowOnDisabled="True">
+        <StackPanel Orientation="Horizontal">
+          <app:LineIcon Data="{StaticResource IconInstall}" Width="24" Height="23" Line="2" Foreground="{StaticResource text}" Margin="0,0,14,0"/>
+          <TextBlock Text="Install mod" FontSize="{StaticResource fontTitle}" VerticalAlignment="Center"/>
+        </StackPanel>
+      </Button>
+
+      <Panel Name="Searches" Grid.Column="1" Margin="0,0,19,0">
+        <TextBox Name="Search" Classes="search" PlaceholderText="Search mods (Ctrl+F)" Text="{Binding Mods.Search}" IsVisible="{Binding Shell.Page, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:ForgeLink.Mods}}"
+                 KeyDown="SearchKeyDown" AutomationProperties.Name="Search mods" ToolTip.Tip="Search by mod name or nickname"/>
+        <TextBox Name="SettingsSearch" Classes="search" PlaceholderText="Search settings (Ctrl+F)" Text="{Binding Settings.Search}" IsVisible="{Binding Shell.Page, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:ForgeLink.Settings}}"
+                 KeyDown="SearchKeyDown" AutomationProperties.Name="Search settings" ToolTip.Tip="Search by setting name, section, or key"/>
+        <TextBox Name="HotkeysSearch" Classes="search" PlaceholderText="Search hotkeys (Ctrl+F)" Text="{Binding Hotkeys.Search}" IsVisible="{Binding Shell.Page, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:ForgeLink.Hotkeys}}"
+                 KeyDown="SearchKeyDown" AutomationProperties.Name="Search hotkeys" ToolTip.Tip="Search by mod, action, key name, or 'conflict'"/>
+      </Panel>
+
+      <Button Name="More" Grid.Column="2" Theme="{StaticResource BarButton}" FontWeight="Normal" AutomationProperties.Name="More">
+        <Button.Flyout>
+          <Flyout Placement="BottomEdgeAlignedLeft" VerticalOffset="6" FlyoutPresenterTheme="{StaticResource MoreMenuFrame}" PlacementConstraintAdjustment="SlideX" Opening="MoreOpening" Closed="MoreClosed">
+            <ScrollViewer Name="MoreList">
+              <StackPanel Button.Click="MenuRowClicked">
+                <ItemsControl Name="MoreItems">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="s:ForgeMenuItem">
+                      <Panel>
+                        <Border IsVisible="{Binding IsLine}" Height="1" Background="{StaticResource menuLine}" Margin="8,5"/>
+                        <Button IsVisible="{Binding !IsLine}" Theme="{StaticResource MenuRow}" Command="{Binding Run, Converter={x:Static app:Look.Run}}" IsEnabled="{Binding Enabled}" ToolTip.Tip="{Binding Tip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{Binding Text}">
+                          <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                              <TextBlock Text="{Binding Text}" Foreground="{Binding Tone, Converter={x:Static app:Look.MenuTone}}"/>
+                              <TextBlock Text="{Binding Value}" IsVisible="{Binding Value, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{Binding DetailTone, Converter={x:Static app:Look.ValueTone}}" Margin="6,0,0,0"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,1,0,0" IsVisible="{Binding Detail, Converter={x:Static ObjectConverters.IsNotNull}}">
+                              <Border IsVisible="{Binding DetailTone, Converter={x:Static app:Look.NeedsAttention}}" Width="6" Height="6" CornerRadius="{StaticResource radiusDot}" Background="{StaticResource warn}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                              <TextBlock Text="{Binding Detail}" Foreground="{StaticResource textWhy}" FontSize="{StaticResource fontSmall}" MaxWidth="265" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                          </StackPanel>
+                        </Button>
+                      </Panel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel IsVisible="{Binding Shell.GameVersions.Count}">
+                  <Border Height="1" Background="{StaticResource menuLine}" Margin="8,5"/>
+                  <TextBlock Text="{Binding Shell.GameVersionsTitle}" Foreground="{StaticResource textDim}" FontSize="{StaticResource fontSmall}" Margin="13,4,6,5"/>
+                  <ItemsControl ItemsSource="{Binding Shell.GameVersions}" Margin="13,0,6,5">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="5" MaxWidth="280" HorizontalAlignment="Left"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="s:GameVersion">
+                        <Border Classes="pill version" Classes.mine="{Binding Good}" HorizontalAlignment="Left" Margin="0,0,0,4" ToolTip.Tip="{Binding Tip}">
+                          <TextBlock Text="{Binding Text}"/>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+          </Flyout>
+        </Button.Flyout>
+        <StackPanel Orientation="Horizontal">
+          <Ellipse Width="4" Height="4" Fill="{StaticResource text}"/>
+          <Ellipse Width="4" Height="4" Fill="{StaticResource text}" Margin="4,0"/>
+          <Ellipse Width="4" Height="4" Fill="{StaticResource text}"/>
+          <TextBlock Text="More" FontSize="{StaticResource fontMore}" Margin="14,0,9,1" VerticalAlignment="Center"/>
+          <Path Data="M0,0 L5.5,5.5 L11,0" Stroke="{StaticResource text}" StrokeThickness="1.8" VerticalAlignment="Center" Margin="0,2,0,0"/>
+        </StackPanel>
+      </Button>
+
+      <Button Name="Launch" Grid.Column="3" Theme="{StaticResource PrimaryButton}" Height="43" HorizontalAlignment="Stretch" Margin="22,0,0,0" Padding="0" FontSize="{StaticResource fontTitle}"
+              Command="{Binding Shell.Launch}" IsEnabled="{Binding Shell.CanLaunch}" ToolTip.Tip="{Binding Shell.LaunchTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{Binding Shell.LaunchText}">
+        <StackPanel Orientation="Horizontal">
+          <Path Data="M0,0 L13,7.5 L0,15 Z" Fill="{StaticResource accentInk}" Margin="0,2,17,0" VerticalAlignment="Center"/>
+          <TextBlock Text="{Binding Shell.LaunchText}" VerticalAlignment="Center"/>
+        </StackPanel>
+      </Button>
+    </Grid>
+
+    <!-- What clashes, right under the launch button: at most two lines, all of it on the page it leads to -->
+    <Button Name="Clashes" IsVisible="{Binding Shell.ClashText, Converter={x:Static ObjectConverters.IsNotNull}}" Command="{Binding Shell.ShowClashes}" Background="{StaticResource warnBg}" BorderBrush="{StaticResource warnEdge}"
+            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="14,0,14,10" Padding="12,6" ToolTip.Tip="Show these under Needs attention" AutomationProperties.Name="{Binding Shell.ClashText, StringFormat='Clashes: {0}'}" AutomationProperties.LiveSetting="Polite">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <app:LineIcon Data="{StaticResource IconWarn}" Width="18" Height="18" Foreground="{StaticResource warnText}" Margin="0,0,10,0"/>
+        <TextBlock Name="ClashText" Grid.Column="1" Text="{Binding Shell.ClashText, StringFormat='Clashes: {0}'}" Foreground="{StaticResource warnText}" FontSize="{StaticResource fontFooter}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="2" Text="Show" Foreground="{StaticResource text}" FontSize="{StaticResource fontFooter}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="14,0,0,0"/>
+      </Grid>
+    </Button>
+    </StackPanel>
+  </Border>
+</UserControl>

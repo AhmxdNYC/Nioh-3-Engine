@@ -14,7 +14,7 @@ mod_root = Path(__file__).resolve().parents[2]
 src = Path(__file__).resolve().parents[1] / 'src'
 ROOTS = ['Nioh3Training_FightNow', 'Nioh3Training_FightNowChr', 'Nioh3Training_Summon']
 EXCLUDED = {
-    0x1CEE8C8: 'rvas.json "none" (v2.02 only): GaugeForceHide skips just that call when Grva is 0',
+    0x1CEE8C8: 'the row clear is optional: GaugeForceHide skips just that call when Grva is 0',
     0x31E0B2: 'CellCapSet byte-checks it (memcmp) before any write',
     0x31E0BB: 'CellCapSet byte-checks it (memcmp) before any write',
 }

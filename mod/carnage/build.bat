@@ -10,7 +10,7 @@ if "%QG_BUILD_NOWAIT%"=="1" goto :qgdone
 if not exist "%UO_ROOT%\tools\harness\quiet.py" goto :qgdone
 where py >nul 2>nul || goto :qgdone
 py -I "%UO_ROOT%\tools\harness\quiet.py" wait-lock
-if errorlevel 11 (echo ERROR: an fps measurement still holds the measuring lock - build not started & exit /b 11)
+if not "%ERRORLEVEL%"=="0" (echo ERROR: an fps measurement still holds the measuring lock, or the lock check itself failed - build not started & exit /b %ERRORLEVEL%)
 :qgdone
 where cl >nul 2>nul && goto :have
 if exist "%~dp0..\..\tools\msvc\setup_x64.bat" ( call "%~dp0..\..\tools\msvc\setup_x64.bat" & goto :have )

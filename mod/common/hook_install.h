@@ -10,7 +10,7 @@
 #include "../shared/freeze_guard.h"  // N3PageOpen / N3PageClose: every patch in the C mods
 #define HOOK_MIN_RVA 0x1000u
 
-// what = the rva argument as written (e.g. "Grva(0x2B4A45)"): its first hex number is the v2.02 rva = the GrVerify Report line (deduplicated)
+// what = the rva argument as written (e.g. "Grva(0x2B4A3C)"): its first hex number is the v2.02 rva = the GrVerify Report line (deduplicated)
 static int HookRvaOk(uintptr_t rva, const char* what) {
     if (rva >= HOOK_MIN_RVA) return 1;
     const char* x = what ? strstr(what, "0x") : 0;

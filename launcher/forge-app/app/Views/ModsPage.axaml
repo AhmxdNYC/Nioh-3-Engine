@@ -1,0 +1,241 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="using:Shrine" xmlns:app="using:Forge.App" xmlns:v="using:Forge.App.Views" x:Class="Forge.App.Views.ModsPage" x:DataType="s:ModsPage">
+  <UserControl.Styles>
+    <!-- A line lights up under the mouse and ends in a hairline: short under an open group, full width at the end of it. -->
+    <Style Selector="Panel.line"><Setter Property="Background" Value="{StaticResource clear}"/></Style>
+    <Style Selector="Panel.line:pointerover"><Setter Property="Background" Value="{StaticResource rowHover}"/></Style>
+    <Style Selector="Border.hair">
+      <Setter Property="Height" Value="1"/>
+      <Setter Property="Background" Value="{StaticResource groupLine}"/>
+      <Setter Property="VerticalAlignment" Value="Bottom"/>
+      <Setter Property="IsHitTestVisible" Value="False"/>
+    </Style>
+    <Style Selector="Border.hair.open"><Setter Property="Margin" Value="131,0,0,0"/></Style>
+    <!-- The line down the left of an open group, with a short arm to each mod. It stops at the last one. -->
+    <Style Selector="Border.tree">
+      <Setter Property="Width" Value="1"/>
+      <Setter Property="Background" Value="{StaticResource treeLine}"/>
+      <Setter Property="HorizontalAlignment" Value="Left"/>
+      <Setter Property="Margin" Value="87,-3"/>
+      <Setter Property="IsHitTestVisible" Value="False"/>
+    </Style>
+    <Style Selector="Border.arm">
+      <Setter Property="Width" Value="22"/>
+      <Setter Property="Height" Value="1"/>
+      <Setter Property="Background" Value="{StaticResource treeLine}"/>
+      <Setter Property="HorizontalAlignment" Value="Left"/>
+      <Setter Property="VerticalAlignment" Value="Top"/>
+      <Setter Property="Margin" Value="87,22,0,0"/>
+      <Setter Property="IsHitTestVisible" Value="False"/>
+    </Style>
+    <Style Selector="ItemsControl.parts > ContentPresenter:nth-last-child(1) ItemsControl.mods > ContentPresenter:nth-last-child(1) Border.tree">
+      <Setter Property="VerticalAlignment" Value="Top"/>
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="Margin" Value="87,-3,0,0"/>
+    </Style>
+    <Style Selector="ItemsControl.parts > ContentPresenter:nth-last-child(1) ItemsControl.mods > ContentPresenter:nth-last-child(1) Border.hair.open"><Setter Property="Margin" Value="0"/></Style>
+    <Style Selector="ItemsControl.parts > ContentPresenter:nth-last-child(1) Panel.part.shut Border.tree">
+      <Setter Property="VerticalAlignment" Value="Top"/>
+      <Setter Property="Height" Value="23"/>
+      <Setter Property="Margin" Value="87,-3,0,0"/>
+    </Style>
+    <Style Selector="ItemsControl.parts > ContentPresenter:nth-last-child(1) Panel.part.shut Border.hair.open"><Setter Property="Margin" Value="0"/></Style>
+    <Style Selector="TextBlock.mod"><Setter Property="Foreground" Value="{StaticResource textModOff}"/></Style>
+    <Style Selector="TextBlock.mod.on"><Setter Property="Foreground" Value="{StaticResource textMod}"/></Style>
+    <Style Selector="TextBlock.combo"><Setter Property="Foreground" Value="{StaticResource textFaint}"/></Style>
+    <Style Selector="TextBlock.combo.lit"><Setter Property="Foreground" Value="{StaticResource accentLight}"/></Style>
+    <Style Selector="Path.combo"><Setter Property="Fill" Value="{StaticResource textFaint}"/></Style>
+    <Style Selector="Path.combo.lit"><Setter Property="Fill" Value="{StaticResource accentLight}"/></Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,Auto,*">
+    <Border BorderBrush="{StaticResource titleLine}" BorderThickness="0,0,0,1" Height="106">
+      <Grid ColumnDefinitions="*,Auto,Auto">
+        <StackPanel VerticalAlignment="Center" Margin="6,0,0,0">
+          <TextBlock Name="Title" Text="{Binding Title}" FontSize="{StaticResource fontHero}" FontWeight="Bold" LineHeight="48" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Name="Count" Text="{Binding CountText}" Foreground="{StaticResource textCount}" FontSize="{StaticResource fontCount}" Margin="1,2,0,0"/>
+        </StackPanel>
+        <Button Name="AllDetails" Grid.Column="1" Theme="{StaticResource BarButton}" Width="148" Height="42" Padding="0" Background="{StaticResource expandBg}" BorderBrush="{StaticResource expandEdge}" ToolTip.Tip="The details of every mod in the list"
+                VerticalAlignment="Center" Margin="12,6,0,0" Command="{Binding ShowAllDetails}" IsEnabled="{Binding CanShowDetails}" Content="{Binding AllDetailsText}" AutomationProperties.Name="{Binding AllDetailsText}"/>
+        <Button Name="ExpandAll" Grid.Column="2" Theme="{StaticResource BarButton}" Width="164" Height="42" Background="{StaticResource expandBg}" BorderBrush="{StaticResource expandEdge}"
+                VerticalAlignment="Center" Margin="12,6,0,0" Command="{Binding ExpandAll}" IsEnabled="{Binding CanExpand}" AutomationProperties.Name="{Binding ExpandAllText}">
+          <StackPanel Orientation="Horizontal">
+            <app:LineIcon Data="{StaticResource IconLayers}" Width="23" Height="21" Margin="0,0,13,0"/>
+            <TextBlock Text="{Binding ExpandAllText}" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+      </Grid>
+    </Border>
+
+    <StackPanel Grid.Row="1">
+    <v:ImportNoteView Name="ImportNote" DataContext="{Binding $parent[Window].((app:Screens)DataContext).Import, FallbackValue={x:Null}}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" Done="ImportNoteDone"/>
+    <ItemsControl Name="Notices" ItemsSource="{Binding Notices}" IsVisible="{Binding ShowNotices}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="s:ModNotice">
+          <Border Background="{StaticResource panel}" BorderBrush="{StaticResource edge}" BorderThickness="1" CornerRadius="{StaticResource radiusPanel}" Padding="14,11" Margin="0,10,0,0">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+              <Border Width="28" Height="28" CornerRadius="{StaticResource radiusRound}" Background="{StaticResource warnBgIcon}" Margin="0,0,12,0" VerticalAlignment="Center">
+                <TextBlock Text="!" Foreground="{StaticResource accentLight}" FontSize="{StaticResource fontFooter}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="{StaticResource fontButton}" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Text}" Foreground="{StaticResource textWhy}" FontSize="{StaticResource fontNote}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+              </StackPanel>
+              <Button Grid.Column="2" Content="{Binding ButtonText}" Command="{Binding Run, Converter={x:Static app:Look.Run}}" IsVisible="{Binding Run, Converter={x:Static ObjectConverters.IsNotNull}}" Padding="{StaticResource spaceButton}" FontSize="{StaticResource fontNote}"
+                      Background="{StaticResource clear}" BorderBrush="{StaticResource accentLine}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+              <Button Grid.Column="3" Content="Not now" Command="{Binding Dismiss, Converter={x:Static app:Look.Run}}" IsVisible="{Binding Dismiss, Converter={x:Static ObjectConverters.IsNotNull}}" Padding="{StaticResource spaceButton}" FontSize="{StaticResource fontNote}" VerticalAlignment="Center" Margin="8,0,0,0"
+                      ToolTip.Tip="Hide this until you launch the game or open Mod Forge again"/>
+            </Grid>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    </StackPanel>
+
+    <ScrollViewer Name="Library" Grid.Row="2">
+      <StackPanel>
+        <TextBlock Name="EmptyNote" Text="{Binding EmptyText}" IsVisible="{Binding EmptyText, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="6,22,0,0"
+                   FontSize="{StaticResource fontInput}" Foreground="{StaticResource textCount}" TextWrapping="Wrap"/>
+        <Button Name="ChooseFolder" Theme="{StaticResource PrimaryButton}" Content="Choose game folder..." Click="ChooseClicked" IsVisible="{Binding !Ready}" HorizontalAlignment="Left" Margin="6,16,0,0" Padding="18,9"
+                ToolTip.Tip="Pick the folder that has Nioh3.exe"/>
+        <ItemsControl Name="Groups" v:Same.Items="{Binding Groups}">
+          <ItemsControl.ItemTemplate>
+            <!-- A GROUP -->
+            <DataTemplate x:DataType="s:ModGroup">
+              <StackPanel>
+                <Panel Classes="line drop drag" IsVisible="{Binding Category, Converter={x:Static ObjectConverters.IsNotNull}}" Cursor="Hand" Tapped="LineTapped" DoubleTapped="LineTapped">
+                  <Panel.ContextFlyout><v:EntryMenu/></Panel.ContextFlyout>
+                  <Grid ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="65,Auto">
+                    <Button Theme="{StaticResource ArrowButton}" Classes.open="{Binding Open}" Command="{Binding Flip}" IsEnabled="{Binding CanOpen}" Margin="8,0,0,0" AutomationProperties.Name="{Binding ArrowText}" v:Clicks.Says="{Binding ArrowText}"/>
+                    <app:LineIcon Grid.Column="1" Data="{Binding Icon, Converter={x:Static app:Look.Icon}}" Width="37" Height="35" Margin="26,0"/>
+                    <!-- The tag goes below the name when it does not fit beside it -->
+                    <WrapPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,0,3">
+                      <TextBlock Text="{Binding Name}" FontSize="{StaticResource fontGroup}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip.Tip="{Binding Help}"/>
+                      <Border Name="GroupTag" Classes="pill" Classes.warn="{Binding BadgeTone, Converter={x:Static app:Look.NeedsAttention}}" IsVisible="{Binding Badge, Converter={x:Static ObjectConverters.IsNotNull}}" ToolTip.Tip="{Binding BadgeTip}">
+                        <TextBlock Text="{Binding Badge}"/>
+                      </Border>
+                    </WrapPanel>
+                    <TextBlock Name="NotShown" Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="2" Classes="note warn" Text="{Binding NotShownReason}" IsVisible="{Binding NotShownReason, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,-3,12,11"/>
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="8,0,2,0">
+                      <TextBlock Text="{Binding ActiveText}" FontSize="{StaticResource fontTitle}" Foreground="{StaticResource textBar}" VerticalAlignment="Center"/>
+                      <Border Classes="divider" Margin="28,0,18,0" IsVisible="{Binding Warning, Converter={x:Static ObjectConverters.IsNull}}"/>
+                      <StackPanel Orientation="Horizontal" IsVisible="{Binding Warning, Converter={x:Static ObjectConverters.IsNotNull}}">
+                        <Border Classes="divider" Margin="24,0,21,0"/>
+                        <Button Theme="{StaticResource WarnButton}" Command="{Binding Warning.Go, Converter={x:Static app:Look.Run}}" ToolTip.Tip="{Binding Warning.Tip}" AutomationProperties.Name="{Binding Warning.Text}" v:Clicks.Says="Warning">
+                          <Border Background="{StaticResource warnBgTag}" BorderBrush="{StaticResource warnEdgeTag}" BorderThickness="1" CornerRadius="{StaticResource radiusTag}" Padding="10,0" Height="29">
+                            <StackPanel Orientation="Horizontal">
+                              <Path Data="M8,0 L16,14.5 H0 Z M7.2,5 H8.8 V9.6 H7.2 Z M7.2,11 H8.8 V12.6 H7.2 Z" Fill="{StaticResource warnTag}" Width="17" Height="15" Stretch="Uniform" Margin="0,0,11,0" VerticalAlignment="Center"/>
+                              <TextBlock Text="{Binding Warning.Text}" Foreground="{StaticResource warnTag}" FontSize="{StaticResource fontWarning}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                          </Border>
+                        </Button>
+                        <Border Classes="divider" Margin="21,0,18,0"/>
+                      </StackPanel>
+                      <Button Theme="{StaticResource DotsButton}" ToolTip.Tip="{Binding Name, StringFormat='More for {0}'}" AutomationProperties.Name="{Binding Name, StringFormat='More for {0}'}">
+                        <Button.Flyout><v:EntryMenu Placement="BottomEdgeAlignedLeft"/></Button.Flyout>
+                      </Button>
+                    </StackPanel>
+                  </Grid>
+                  <Border Classes="hair" Classes.open="{Binding Open}"/>
+                </Panel>
+
+                <ItemsControl Classes="parts" v:Same.Items="{Binding Parts}" IsVisible="{Binding Open}">
+                  <ItemsControl.ItemTemplate>
+                    <!-- A PART OF A PACK -->
+                    <DataTemplate x:DataType="s:ModPart">
+                      <StackPanel>
+                        <Panel Classes="line part" Classes.shut="{Binding !Open}" Cursor="Hand" Tapped="LineTapped" DoubleTapped="LineTapped" IsVisible="{Binding Name, Converter={x:Static ObjectConverters.IsNotNull}}">
+                          <Panel.ContextFlyout><v:EntryMenu/></Panel.ContextFlyout>
+                          <Grid Height="38" ColumnDefinitions="*,Auto">
+                            <Button Theme="{StaticResource WarnButton}" Command="{Binding Flip}" v:Clicks.Says="Part" HorizontalAlignment="Left" Margin="131,0,0,0" AutomationProperties.Name="{Binding Name}">
+                              <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding Name}" FontSize="{StaticResource fontPack}" FontWeight="SemiBold" Foreground="{StaticResource packTitle}" Margin="0,0,10,0"/>
+                                <Panel VerticalAlignment="Center">
+                                  <Path IsVisible="{Binding Open}" Data="M0,0 L4,4 L8,0" Stroke="{StaticResource packTitle}" StrokeThickness="1.5"/>
+                                  <Path IsVisible="{Binding !Open}" Data="M0,0 L4,4 L0,8" Stroke="{StaticResource packTitle}" StrokeThickness="1.5"/>
+                                </Panel>
+                              </StackPanel>
+                            </Button>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,2,0">
+                              <TextBlock Text="{Binding ActiveText}" Foreground="{StaticResource textCount}" VerticalAlignment="Center"/>
+                              <Border Classes="divider" Margin="28,0,18,0"/>
+                              <Button Theme="{StaticResource DotsButton}" ToolTip.Tip="{Binding Name, StringFormat='More for {0}'}" AutomationProperties.Name="{Binding Name, StringFormat='More for {0}'}">
+                                <Button.Flyout><v:EntryMenu Placement="BottomEdgeAlignedLeft"/></Button.Flyout>
+                              </Button>
+                            </StackPanel>
+                          </Grid>
+                          <Border Classes="hair open"/>
+                          <Border Classes="tree"/>
+                        </Panel>
+
+                        <ItemsControl Classes="mods" v:Same.Items="{Binding Rows}" IsVisible="{Binding Open}">
+                          <ItemsControl.ItemTemplate>
+                            <!-- A MOD -->
+                            <DataTemplate x:DataType="s:ModRow">
+                              <Panel Classes="line drop">
+                                <StackPanel>
+                                  <Grid Classes="drag" Height="45" ColumnDefinitions="*,Auto" Background="{StaticResource clear}" Cursor="Hand" Tapped="LineTapped" DoubleTapped="LineTapped">
+                                    <Grid.ContextFlyout><v:EntryMenu/></Grid.ContextFlyout>
+                                    <StackPanel Orientation="Horizontal" Margin="131,0,0,0">
+                                      <TextBlock Classes="mod" Classes.on="{Binding On}" Text="{Binding Name}" FontSize="{StaticResource fontMod}" VerticalAlignment="Center" Margin="0,0,0,2" ToolTip.Tip="{Binding Tip}"/>
+                                      <ItemsControl ItemsSource="{Binding Problems}" VerticalAlignment="Center">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                          <DataTemplate x:DataType="s:ModProblem">
+                                            <Button Theme="{StaticResource WarnButton}" Command="{Binding Go, Converter={x:Static app:Look.Run}}" v:Clicks.Says="Warning" ToolTip.Tip="{Binding Tip}" Margin="8,0,0,0" AutomationProperties.Name="{Binding Text}">
+                                              <Border Background="{StaticResource edgeFaint}" CornerRadius="{StaticResource radiusMenu}" Padding="8,2,9,2">
+                                                <StackPanel Orientation="Horizontal">
+                                                  <Border Width="6" Height="6" CornerRadius="{StaticResource radiusDot}" Background="{StaticResource warn}" Margin="0,1,6,0" VerticalAlignment="Center"/>
+                                                  <TextBlock Text="{Binding Text}" Foreground="{StaticResource textSoft}" FontSize="{StaticResource fontTiny}" FontWeight="Medium"/>
+                                                </StackPanel>
+                                              </Border>
+                                            </Button>
+                                          </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                      </ItemsControl>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,2,0">
+                                      <Button Classes="switch" Theme="{StaticResource SwitchButton}" Classes.on="{Binding On}" IsVisible="{Binding CanSwitch}" Command="{Binding Toggle}" VerticalAlignment="Center"
+                                              AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding SwitchText}"/>
+                                      <Border IsVisible="{Binding Conflict}" Background="{StaticResource warnBg}" BorderBrush="{StaticResource warnEdge}" BorderThickness="1" CornerRadius="{StaticResource radiusButton}"
+                                              Padding="10,3,10,4" VerticalAlignment="Center" Opacity="0.4">
+                                        <TextBlock Text="{Binding SwitchText}" Foreground="{StaticResource warnText}" FontSize="{StaticResource fontButton}"/>
+                                      </Border>
+                                      <Border Classes="divider" Margin="39,0,18,0"/>
+                                      <Button Theme="{StaticResource DotsButton}" ToolTip.Tip="{Binding Name, StringFormat='More for {0}'}" AutomationProperties.Name="{Binding Name, StringFormat='More for {0}'}">
+                                        <Button.Flyout><v:EntryMenu Placement="BottomEdgeAlignedLeft"/></Button.Flyout>
+                                      </Button>
+                                    </StackPanel>
+                                  </Grid>
+                                  <v:ModDetailsView DataContext="{Binding Details}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="131,0,24,14"/>
+                                </StackPanel>
+                                <Border Classes="hair open"/>
+                                <Border Classes="tree"/>
+                                <Border Classes="arm"/>
+                                <v:Glow BorderThickness="1.5" CornerRadius="{StaticResource radiusCard}"
+                                        Margin="117,1,0,2" IsHitTestVisible="False"/>
+                              </Panel>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- Drop box: under the closed groups. Files can be dropped anywhere on the window. -->
+        <Panel Name="DropBox" Cursor="Hand" Tapped="DropBoxTapped" Height="148" Margin="0,50,0,24" IsVisible="{Binding ShowDropBox}">
+          <Rectangle Fill="{StaticResource background}" RadiusX="{StaticResource radiusCardValue}" RadiusY="{StaticResource radiusCardValue}" Stroke="{StaticResource dropEdge}" StrokeThickness="1" StrokeDashArray="6,4"/>
+          <StackPanel VerticalAlignment="Center">
+            <app:LineIcon Data="{StaticResource IconInstall}" Width="40" Height="37" Line="2.4" Foreground="{StaticResource text}"/>
+            <TextBlock Text="Drag &amp; drop mod files here to install" Foreground="{StaticResource textDrop}" FontSize="{StaticResource fontDrop}" HorizontalAlignment="Center" Margin="0,11,0,0"/>
+            <TextBlock Text="or click Install mod above" Foreground="{StaticResource textDrop}" FontSize="{StaticResource fontHint}" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+          </StackPanel>
+        </Panel>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

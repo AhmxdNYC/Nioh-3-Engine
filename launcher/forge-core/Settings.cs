@@ -97,6 +97,9 @@ namespace Shrine {
         public double Lo;
         public double Hi;
         public double Step;
+        public bool KindGuessed;           // from its value alone: nobody says that it is a number, so any text may be right
+        public string ShippedValue, ShippedType;  // what the mod's own .ini.default says (SettingKinds.cs); null: nothing
+        public bool LoGuessed, HiGuessed;  // nobody states this end of the range: a value may be beyond it
         public List<SettingChoice> Choices = new List<SettingChoice>();
         public ApplyMode Apply;
         public string ApplyNote;
@@ -107,6 +110,14 @@ namespace Shrine {
         public bool IsSkillModYaml;
         public string YamlPathKey;
         public string YamlFallbackPath;
+
+        // A guessed end of the range moves out to a value beyond it, by whole steps. A stated one stays.
+        internal void Reach(double value) {
+            if (double.IsNaN(value) || Math.Abs(value) > 1e12) return;
+            double step = Step > 0 ? Step : 1;
+            if (LoGuessed && value < Lo) Lo = Math.Round(Math.Floor(value / step) * step, 6);
+            if (HiGuessed && value > Hi) Hi = Math.Round(Math.Ceiling(value / step) * step, 6);
+        }
 
         public bool IsToggleOn() {
             string cur = (Value ?? "").Trim();
@@ -215,7 +226,7 @@ namespace Shrine {
         // the engine in an old layout. Library uses it for the switches on the mod cards.
         public static string OwnIni(string root, string iniName) {
             string stem = Path.GetFileNameWithoutExtension(iniName), rootPath = EngineLayout.At(root, iniName);
-            string subRel = ModCatalog.IniDirOfStem(stem);
+            string subRel = ModCatalog.DirOfStem(stem);
             if (subRel != null) {
                 string modDir = EngineLayout.At(root, subRel);
                 string modPath = Path.Combine(modDir, iniName);
@@ -277,6 +288,7 @@ namespace Shrine {
         public void Reload() {
             Categories.Clear();
             movedKeys.Clear();
+            featurePages.Clear();
             var iniCache = new Dictionary<string, Dictionary<string, Dictionary<string, string>>>(StringComparer.OrdinalIgnoreCase);
             Func<string, string, string, string, string> readVal = (iniPath, sec, key, defVal) => {
                 Dictionary<string, Dictionary<string, string>> parsed;
@@ -561,6 +573,10 @@ namespace Shrine {
 
             if (isEngineFix) foreach (var cat in catMap.Values.Where(c => MenuGroups.Contains(c.Id.Substring(modKey.Length + 1)))) {
                 cat.Group = MenuHeading;
+                string first = cat.Id.Substring(modKey.Length + 1);  // the rows that came from another page go after its own
+                var rows = cat.Items.OrderBy(i => i.Section.Equals(first, StringComparison.OrdinalIgnoreCase) ? 0 : 1).ToList();
+                cat.Items.Clear();
+                cat.Items.AddRange(rows);
                 var own = cat.Items.FirstOrDefault(i => Path.GetFileNameWithoutExtension(i.IniPath).Equals(ModCatalog.MenuStem, StringComparison.OrdinalIgnoreCase));
                 if (own != null) { cat.IniPath = own.IniPath; cat.IniDisplay = own.IniDisplay; }
             }
@@ -704,7 +720,8 @@ namespace Shrine {
                 bool iniRoot = false;
                 var rows = new List<Dictionary<string, string>>();
                 Dictionary<string, string> curRow = null;
-                int block = 0; // 1 = Mod, 2 = Row
+                int block = 0; // 1 = Mod, 2 = Row, 3 = Feature
+                var features = new List<Dictionary<string, string>>();
                 foreach (string rawLine in text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)) {
                     string line = rawLine.Trim();
                     if (line.Length == 0 || line[0] == ';' || line[0] == '#') continue;
@@ -717,6 +734,10 @@ namespace Shrine {
                             block = 2;
                             curRow = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                             rows.Add(curRow);
+                        } else if (sec.Equals("Feature", StringComparison.OrdinalIgnoreCase)) {
+                            block = 3;
+                            curRow = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                            features.Add(curRow);
                         } else { block = 0; curRow = null; }
                         continue;
                     }
@@ -731,11 +752,11 @@ namespace Shrine {
                         else if (k.Equals("Ini", StringComparison.OrdinalIgnoreCase)) iniName = v;
                         else if (k.Equals("IniIn", StringComparison.OrdinalIgnoreCase)) iniRoot = v.Equals("root", StringComparison.OrdinalIgnoreCase);
                         else if (k.Equals("IniPollMs", StringComparison.OrdinalIgnoreCase) && int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out n)) pollMs = n;
-                    } else if (block == 2 && curRow != null) {
+                    } else if (curRow != null) {
                         curRow[k] = v;
                     }
                 }
-                if (rows.Count == 0) return null;
+                if (rows.Count == 0 && features.Count == 0) return null;
                 var known = ModCatalog.ShippedFind(modName);  // an older manifest of ours does not say it yet
                 string livePoll = PollText(pollMs >= 0 ? pollMs : known != null ? known.IniPollMs : 0);
                 if (string.IsNullOrEmpty(iniName)) iniName = modName + ".ini";
@@ -787,8 +808,9 @@ namespace Shrine {
                     } else if (type.Equals("slider", StringComparison.OrdinalIgnoreCase)) {
                         item.Kind = SettingKind.Number;
                         double lo, hi, step;
-                        double.TryParse(loStr, NumberStyles.Float, CultureInfo.InvariantCulture, out lo);
-                        if (!double.TryParse(hiStr, NumberStyles.Float, CultureInfo.InvariantCulture, out hi)) hi = 100;
+                        item.LoGuessed = !double.TryParse(loStr, NumberStyles.Float, CultureInfo.InvariantCulture, out lo);
+                        item.HiGuessed = !double.TryParse(hiStr, NumberStyles.Float, CultureInfo.InvariantCulture, out hi);
+                        if (item.HiGuessed) hi = 100;
                         if (!double.TryParse(stepStr, NumberStyles.Float, CultureInfo.InvariantCulture, out step) || step <= 0) step = 1;
                         item.Lo = lo; item.Hi = hi; item.Step = step;
                     } else if (type.Equals("list", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(itemsStr)) {
@@ -804,10 +826,33 @@ namespace Shrine {
                     }
                     cat.Items.Add(item);
                 }
+                TakeOwnRows(cat, features);
+                if (rows.Count == 0) featurePages[Path.GetFullPath(iniPath)] = cat;
                 return cat;
             } catch (IOException) { return null; }
             catch (UnauthorizedAccessException) { return null; }
         }
+
+        // A setting that a mod's manifest names as its own ([Feature] Section, Key) and that the catalog has on another mod's page, from
+        // before it was a mod of its own: it moves to the page of the mod, with what the catalog says about it.
+        void TakeOwnRows(SettingCategory cat, List<Dictionary<string, string>> features) {
+            foreach (var f in features) {
+                string section, key, about;
+                if (f.ContainsKey("Ini") || !f.TryGetValue("Section", out section) || !f.TryGetValue("Key", out key)) continue;
+                foreach (var page in Categories.ToList()) {
+                    if (string.IsNullOrEmpty(page.IniPath) || ForgePath.Same(page.IniPath, cat.IniPath)) continue;
+                    var item = page.Items.FirstOrDefault(i => i.Section == section && i.Key == key && !string.IsNullOrEmpty(i.IniPath) && ForgePath.Same(i.IniPath, cat.IniPath));
+                    if (item == null) continue;
+                    if (string.IsNullOrEmpty(item.Help) && f.TryGetValue("Description", out about)) item.Help = about;
+                    page.Items.Remove(item);
+                    if (page.Items.Count == 0) Categories.Remove(page);
+                    if (!cat.Items.Any(i => i.Section == section && i.Key == key)) cat.Items.Add(item);
+                }
+            }
+        }
+
+        // The pages of mods that describe no rows: what else is in the ini is shown there too. By the full path of the ini.
+        readonly Dictionary<string, SettingCategory> featurePages = new Dictionary<string, SettingCategory>(StringComparer.OrdinalIgnoreCase);
 
         static readonly HashSet<string> SkippedThirdPartyInis = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "dinput8.ini", "winmm.ini", "version.ini", "dxgi.ini", "Nioh3Engine.ini",
@@ -931,7 +976,9 @@ namespace Shrine {
             foreach (string filePath in candidateFiles) {
                 try {
                     string full = Path.GetFullPath(filePath);
-                    if (coveredInis.Contains(full)) continue;
+                    SettingCategory own;
+                    if (coveredInis.Contains(full) && !(featurePages.TryGetValue(full, out own) && Categories.Contains(own))) continue;
+                    featurePages.TryGetValue(full, out own);
                     string fileName = Path.GetFileName(full);
                     if (SkippedThirdPartyInis.Contains(fileName)) continue;
                     if (AtomicIo.IsLink(full)) continue;
@@ -947,8 +994,13 @@ namespace Shrine {
                         cat.Name = "Frame Meter";
                         foreach (var it in cat.Items) ApplyFrameMeterNote(it);
                     }
+                    if (cat != null) {
+                        var shown = KeysShownFor(full);  // each setting once
+                        cat.Items.RemoveAll(i => shown.Contains((i.Section ?? "") + "\n" + i.Key));
+                    }
                     if (cat != null && cat.Items.Count > 0) {
-                        discovered.Add(cat);
+                        if (own != null && Categories.Contains(own)) own.Items.AddRange(cat.Items);
+                        else discovered.Add(cat);
                         coveredInis.Add(full);
                     }
                 } catch { }
@@ -1247,6 +1299,8 @@ namespace Shrine {
                     string slotLabel = CleanYamlSlotLabel(comment);
                     if (!string.IsNullOrEmpty(slotLabel)) item.Label = slotLabel;
                     item.Kind = SettingKind.Choice;
+                } else if (SettingKinds.Model(item, null, firstValues) != null) {
+                    DecideKind(item, null, firstValues);
                 } else if (val.Equals("on", StringComparison.OrdinalIgnoreCase) || val.Equals("off", StringComparison.OrdinalIgnoreCase)) {
                     item.Kind = SettingKind.Toggle; item.ToggleTrueRaw = "on"; item.ToggleFalseRaw = "off";
                 } else if (val.Equals("yes", StringComparison.OrdinalIgnoreCase) || val.Equals("no", StringComparison.OrdinalIgnoreCase)) {
@@ -1348,7 +1402,7 @@ namespace Shrine {
             return t.Length >= 6 && punct * 2 >= t.Length;
         }
 
-        static bool LooksLikeKeybindName(string key) {
+        internal static bool LooksLikeKeybindName(string key) {
             if (string.IsNullOrEmpty(key)) return false;
             return key.EndsWith("Key", StringComparison.OrdinalIgnoreCase)
                 || key.EndsWith("Hotkey", StringComparison.OrdinalIgnoreCase)
@@ -1367,9 +1421,22 @@ namespace Shrine {
                 "DR", "Cap", "Limit", "Size", "Width", "Height", "Fps", "Morphs"
             };
             foreach (string sfx in suffixes) {
-                if (key.EndsWith(sfx, StringComparison.OrdinalIgnoreCase)) return true;
+                int at = key.Length - sfx.Length;
+                // "HitMs" and "hitms", but not "SoulCoreForms": there the ending is a part of another word
+                if (key.EndsWith(sfx, StringComparison.OrdinalIgnoreCase) && (at == 0 || !char.IsLower(key[at]) || !char.IsLower(key[at - 1]) || !key.Any(char.IsUpper))) return true;
             }
             return key.IndexOf("OverrideCoreId", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        // The control for a setting that nobody describes. A 0 or 1 of a setting that is a number elsewhere (SettingKinds) keeps the box.
+        static void DecideKind(SettingItem item, string inComment, Dictionary<string, string> known) {
+            string model = SettingKinds.Model(item, inComment, known);
+            ConfigureInferredControl(item, item.Key, model ?? item.Value);
+            if (model == null || item.Kind != SettingKind.Number) return;
+            double now;
+            if (!IsNumber(item.Value, out now)) { item.Kind = SettingKind.Text; return; }
+            if (item.Step > 1) item.Step = 1;
+            item.Reach(now);
         }
 
         static void ConfigureInferredControl(SettingItem item, string key, string rawVal) {
@@ -1407,6 +1474,7 @@ namespace Shrine {
                     return;
                 }
                 item.Kind = SettingKind.Number;
+                item.KindGuessed = item.LoGuessed = item.HiGuessed = true;
                 if (dot >= 0) {
                     if (num >= 0 && num <= 1.0) {
                         item.Lo = 0;
@@ -1493,6 +1561,7 @@ namespace Shrine {
                 string text = IniFile.DecodeBytes(File.ReadAllBytes(iniPath), out enc);
                 string iniDisplay = RelPath(iniPath);
                 var baselineDefaults = IniDefaultsCache.Load(Root);
+                var shipped = ShippedIni.Of(iniPath);
                 var cat = new SettingCategory {
                     Id = "ThirdParty:" + iniDisplay,
                     Name = displayName,
@@ -1513,6 +1582,7 @@ namespace Shrine {
                         pendingComments.Clear();
                         continue;
                     }
+                    if (ShippedIni.TypeOf(line) != null) continue;  // for Mod Forge, not for the reader
                     if (line[0] == ';' || line[0] == '#') {
                         string body = line.Substring(1).Trim();
                         if (includeCommentedDefaults && !string.IsNullOrEmpty(currentSec)) {
@@ -1575,7 +1645,8 @@ namespace Shrine {
                     if (help.Length > 220) help = help.Substring(0, 217).TrimEnd() + "...";
                     pendingComments.Clear();
 
-                    string origDef = IniDefaultsCache.Lookup(baselineDefaults, iniDisplay, currentSec, key, val);
+                    string ours = shipped == null ? null : shipped.Value(currentSec, key);
+                    string origDef = ours ?? IniDefaultsCache.Lookup(baselineDefaults, iniDisplay, currentSec, key, val);
                     var item = new SettingItem {
                         Id = "ThirdParty:" + iniDisplay + ":" + currentSec + "." + key,
                         Source = sourceName,
@@ -1586,13 +1657,20 @@ namespace Shrine {
                         Label = HumanizeIdentifier(key),
                         Help = help,
                         DefaultValue = origDef,
+                        ShippedValue = ours,
+                        ShippedType = shipped == null ? null : shipped.Type(currentSec, key),
                         Value = val,
                         Apply = ApplyMode.NextLaunch,
                         ApplyNote = "Saved to " + iniDisplay,
                         NeedsEngineSignal = false
                     };
-                    ConfigureInferredControl(item, key, val);
                     cat.Items.Add(item);
+                }
+                double number;
+                foreach (var item in cat.Items) {  // now that every line is read: a line that is commented out can say more about a key
+                    var said = commentedDefaults.FirstOrDefault(c => c.Item1.Equals(item.Section, StringComparison.OrdinalIgnoreCase) && c.Item2.Equals(item.Key, StringComparison.OrdinalIgnoreCase)
+                        && IsNumber(c.Item3, out number) && !SettingKinds.IsSwitchWord(c.Item3));
+                    DecideKind(item, said == null ? null : said.Item3, baselineDefaults);
                 }
 
                 // Append commented-out defaults (e.g. cancel.ini `; block=0`, `; enabled_at_start=0`, `; debug=0`)
@@ -1614,7 +1692,7 @@ namespace Shrine {
                         ApplyNote = "Saved to " + iniDisplay,
                         NeedsEngineSignal = false
                     };
-                    ConfigureInferredControl(item, cd.Item2, cd.Item3);
+                    DecideKind(item, null, baselineDefaults);
                     cat.Items.Add(item);
                 }
 
@@ -1646,6 +1724,7 @@ namespace Shrine {
             Encoding enc;
             string text = IniFile.DecodeBytes(File.ReadAllBytes(activeYaml), out enc);
             string targetDisplay = RelPath(userYaml);
+            var firstValues = IniDefaultsCache.Load(Root);
             var cat = new SettingCategory {
                 Id = "SkillMod:SkillMod.yaml",
                 Name = "Nioh 3 Skill Mod",
@@ -1733,7 +1812,9 @@ namespace Shrine {
                     YamlFallbackPath = defYaml
                 };
 
-                if (val.Equals("on", StringComparison.OrdinalIgnoreCase) || val.Equals("off", StringComparison.OrdinalIgnoreCase)) {
+                if (SettingKinds.Model(item, null, firstValues) != null) {
+                    DecideKind(item, null, firstValues);
+                } else if (val.Equals("on", StringComparison.OrdinalIgnoreCase) || val.Equals("off", StringComparison.OrdinalIgnoreCase)) {
                     item.Kind = SettingKind.Toggle;
                     item.ToggleTrueRaw = "on";
                     item.ToggleFalseRaw = "off";
@@ -1789,6 +1870,10 @@ namespace Shrine {
             }
         }
 
+        internal static bool IsNumber(string text, out double value) {
+            return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && !double.IsNaN(value) && !double.IsInfinity(value);
+        }
+
         public static string FormatNumber(SettingItem item, double val) {
             double clamped = Math.Max(item.Lo, Math.Min(item.Hi, val));
             double step = item.Step > 0 ? item.Step : 1;
@@ -1800,8 +1885,11 @@ namespace Shrine {
         }
 
         // The files of other mods do not say what their defaults are: Reset goes back to the value from before Mod Forge's first change.
-        internal static void RememberDefault(string root, SettingItem item) {
+        // Also that it is a number, if it is one: its next value can be 0 or 1.
+        internal static void RememberDefault(string root, SettingItem item, string newValue) {
             if (item.Id == null) return;
+            if (item.Id.StartsWith("ThirdParty:", StringComparison.OrdinalIgnoreCase) || item.Id.StartsWith("Yaml:", StringComparison.OrdinalIgnoreCase) || item.Id.StartsWith("SkillMod:", StringComparison.OrdinalIgnoreCase))
+                SettingKinds.Remember(root, item, newValue);
             if (item.Id.StartsWith("ThirdParty:", StringComparison.OrdinalIgnoreCase)) IniDefaultsCache.RecordIfMissing(root, item.IniDisplay, item.Section, item.Key, item.DefaultValue);
             else if (item.Id.StartsWith("Yaml:", StringComparison.OrdinalIgnoreCase)) IniDefaultsCache.RecordIfMissing(root, item.IniDisplay, "", item.YamlPathKey, item.DefaultValue);
         }
@@ -1811,10 +1899,14 @@ namespace Shrine {
             if (item.Kind == SettingKind.Manual)
                 throw new IOException(item.Label + " is a manual INI setting.");
             string formatted = newValue ?? "";
-            if (item.Kind == SettingKind.Number) {
+            if (item.KindGuessed && (item.Kind == SettingKind.Number || item.Kind == SettingKind.Text)) {
+                // As it was typed: a guessed range or step is no reason to change it. A word makes it a text, as at the next reading.
+                formatted = formatted.Replace("\r", "").Replace("\n", "").Trim();
+            } else if (item.Kind == SettingKind.Number) {
                 double parsed;
                 if (!double.TryParse(formatted, NumberStyles.Float, CultureInfo.InvariantCulture, out parsed))
                     throw new IOException("Invalid numeric value for " + item.Label + ".");
+                item.Reach(parsed);
                 formatted = FormatNumber(item, parsed);
             } else if (item.Kind == SettingKind.Toggle) {
                 string t = formatted.Trim();
@@ -1830,7 +1922,12 @@ namespace Shrine {
                 formatted = formatted.Replace("\r", "").Replace("\n", "").Trim();
             }
 
-            RememberDefault(Root, item);
+            return Write(item, formatted);
+        }
+
+        // Puts a value into the file as it is.
+        SaveOutcome Write(SettingItem item, string formatted) {
+            RememberDefault(Root, item, formatted);
             if (item.IsSkillModYaml) {
                 SkillModYaml.WriteAtomic(Root, item.IniPath, item.YamlFallbackPath, new[] {
                     Tuple.Create(item.YamlPathKey, formatted)
@@ -1841,6 +1938,9 @@ namespace Shrine {
                 });
             }
             item.Value = formatted;
+            double now;
+            if (item.KindGuessed && item.Kind != SettingKind.Toggle) item.Kind = IsNumber(formatted, out now) ? SettingKind.Number : SettingKind.Text;
+            if (item.Kind == SettingKind.Number && IsNumber(formatted, out now)) item.Reach(now);
 
             bool running = LiveBridge.IsGameRunning();
             bool signaled = false;
@@ -1870,7 +1970,7 @@ namespace Shrine {
         public SaveOutcome ResetItem(SettingItem item) {
             if (item == null || item.Kind == SettingKind.Manual)
                 throw new IOException("Cannot reset this setting.");
-            var res = SetValue(item, item.DefaultValue);
+            var res = Write(item, item.DefaultValue ?? "");  // no step, no range and no other word for on or off
             res.Message = item.Label + " reset to default (" + item.DisplayValue() + ").";
             return res;
         }
@@ -1899,6 +1999,7 @@ namespace Shrine {
         }
 
         SaveOutcome ResetItems(SettingCategory category, IList<SettingItem> items, string name) {
+            foreach (var item in items) if (item.Kind != SettingKind.Manual && item.IsModified) RememberDefault(Root, item, item.DefaultValue);
             bool isYaml = items.Any(i => i.IsSkillModYaml);
             if (isYaml) {
                 var yamlEdits = new List<Tuple<string, string>>();

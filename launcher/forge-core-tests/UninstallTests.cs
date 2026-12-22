@@ -12,7 +12,7 @@ namespace Shrine {
         sealed class FakeSystem : UninstallSystem {
             public readonly string Side;
             public string Exe = "", Registry;
-            public List<string> Loaded = new List<string>(), Links = new List<string>(), Later, LaterEmpty;
+            public List<string> Loaded = new List<string>(), Links = new List<string>(), Later, LaterEmpty, Libraries = new List<string>();
             public bool BinWorks = true;
             public int CutAfter = -1;
             public FakeSystem(string side) { Side = side; Directory.CreateDirectory(side); }
@@ -20,6 +20,7 @@ namespace Shrine {
             public string Backups { get { return Path.Combine(Side, "backups"); } }
             internal override string OwnExe() { return Exe; }
             internal override List<string> LoadedFiles() { return Loaded; }
+            internal override List<string> Unpacked() { return Libraries; }
             internal override string StateFolder { get { return Path.Combine(Side, "state"); } }
             internal override string SnapshotFolder { get { return Path.Combine(Side, "state", "snapshots"); } }
             internal override List<string> BackupFolders(string root) { return new List<string> { Backups }; }
@@ -83,6 +84,7 @@ namespace Shrine {
                 put(m.Dir + "/" + m.Stem + ".log", "log");
             }
             put("Mods/Training/Nioh3Training_action_records.tsv", "shipped");
+            put("Mods/Training/Nioh3Training.ini.default", "shipped");
             put("Mods/Tools/MenuUi/Selawik-OFL.txt", "licence");
             put("Mods/Saves/save_helpers/SaveSlots-after-exit.pyz", "helper");
             put("Mods/Outfits/overlay/overlay.txt", "N3OVERLAY\t1\nend\n");
@@ -397,6 +399,8 @@ namespace Shrine {
             sys.BinWorks = false;
             sys.Exe = g.At("Nioh3Engine/Nioh3ModForge.exe");
             sys.Loaded.Add(sys.Exe);
+            string unpacked = Path.Combine(sys.Side, ".net", "Nioh3ModForge");
+            sys.Libraries.Add(unpacked);
             string lnk = Path.Combine(sys.Side, "Programs", "Nioh 3 Mod Forge.lnk");
             Directory.CreateDirectory(Path.GetDirectoryName(lnk));
             File.WriteAllText(lnk, "link");
@@ -407,7 +411,7 @@ namespace Shrine {
             File.WriteAllText(sys.Registry, old.Replace("#time=1\n", "#time=1\n\"dinput8\"=\"native,builtin\"\n") + "later=1\n");
             var end = Uninstall.Run(Uninstall.Plan(g.Dir, UninstallChoice.Everything), false);
             Check(end.Done && end.CloseNow && end.Folders.Count == 1 && end.Text.Contains(end.Folders[0]) && File.Exists(Path.Combine(end.Folders[0], "Nioh3Engine.asi")), "no Recycle Bin: the files stay in a dated folder: " + end.Text.Replace("\n", " "));
-            Check(sys.Later != null && sys.Later.Count == 1 && Directory.GetFiles(sys.Later[0], "*", SearchOption.AllDirectories).Select(f => Path.GetFileName(f)).SequenceEqual(new[] { "Nioh3ModForge.exe" }), "Mod Forge itself is left for after it closed");
+            Check(sys.Later != null && sys.Later.Count == 2 && sys.Later[1] == unpacked && sys.LaterEmpty.Contains(Path.GetDirectoryName(unpacked)) && Directory.GetFiles(sys.Later[0], "*", SearchOption.AllDirectories).Select(f => Path.GetFileName(f)).SequenceEqual(new[] { "Nioh3ModForge.exe" }), "Mod Forge itself and what .NET unpacked for it are left for after it closed");
             Check(!File.Exists(lnk) && File.ReadAllText(sys.Registry) == old + "later=1\n" && !File.Exists(sys.Registry + ".nioh3-setup.bak"), "the shortcut is gone, and Proton's dinput8 line too");
             Directory.Delete(end.Folders[0], true);
             Directory.Delete(sys.Later[0], true);
@@ -505,13 +509,31 @@ namespace Shrine {
             Check(UninstallSystem.DesktopIsOurs("[Desktop Entry]\nExec=sh \"" + ForgePath.Slash(temp) + "Nioh3Engine/x.sh\"\n", temp, null) && !UninstallSystem.DesktopIsOurs("Exec=sh \"/other/shrine.sh\"\n", temp, null), "a desktop entry of another folder stays");
             Check(UninstallSystem.IsOurTarget(Path.Combine(temp, "Nioh3Engine", "Nioh3ModForge.exe"), temp) && !UninstallSystem.IsOurTarget(Path.Combine(temp, "Nioh3.exe"), temp) && !UninstallSystem.IsOurTarget(null, temp), "only shortcuts to our programs in this folder are ours");
 
+            // What .NET unpacks for a program that is one file: ~/.net or %TEMP%\.net, with the folders of other programs.
+            string net = Path.Combine(temp, "a user", ".net"), sep = Path.PathSeparator.ToString(), slash = Path.DirectorySeparatorChar.ToString();
+            string own = Path.Combine(net, "Nioh3ModForge-Linux"), update = own + ".new", theirs = Path.Combine(net, "OtherProgram"), renamed = Path.Combine(net, "forge");
+            foreach (string d in new[] { Path.Combine(own, "BUILD1"), Path.Combine(own, "BUILD2"), Path.Combine(update, "BUILD2"), Path.Combine(theirs, "X"), Path.Combine(renamed, "BUILD2"), Path.Combine(renamed, "X") }) {
+                Directory.CreateDirectory(d);
+                File.WriteAllText(Path.Combine(d, "lib"), "x");
+            }
+            Func<string, string, string, string> unpacked = (searched, exe, chosen) => string.Join("|", UninstallSystem.UnpackedFor(searched, exe, chosen).Select(d => d.Substring(net.Length + 1).Replace('\\', '/')).ToArray());
+            string game = Path.Combine(temp, "game", "Nioh3Engine", "Nioh3ModForge"), run = Path.Combine(game, "Nioh3ModForge-Linux"), here = Path.Combine(own, "BUILD2") + slash;
+            Check(unpacked(here + sep + game + slash, run, null) == "Nioh3ModForge-Linux|Nioh3ModForge-Linux.new", "the folders .NET unpacked Mod Forge into, of every version and of an update: " + unpacked(here + sep + game + slash, run, null));
+            Check(unpacked(Path.Combine(renamed, "BUILD2") + slash, Path.Combine(game, "forge"), null) == "forge/BUILD2", "under another name only the folder of this build");
+            Check(unpacked(Path.Combine(theirs, "X") + slash, run, null) == "" && unpacked(net + slash, run, null) == "" && unpacked(game + slash, run, null) == "" && unpacked(null, run, null) == "" && unpacked(here, null, null) == "" && unpacked("Nioh3ModForge-Linux", run, null) == "",
+                "never the folder of another program, or the one with all of them");
+            string elsewhere = Path.Combine(temp, "chosen", "Nioh3ModForge");
+            Directory.CreateDirectory(Path.Combine(elsewhere, "B"));
+            Check(UninstallSystem.UnpackedFor(Path.Combine(elsewhere, "B"), Path.Combine(game, "Nioh3ModForge.exe"), Path.GetDirectoryName(elsewhere)).SequenceEqual(new[] { elsewhere })
+                && UninstallSystem.UnpackedFor(Path.Combine(elsewhere, "B"), Path.Combine(game, "Nioh3ModForge.exe"), null).Count == 0, "also where the player told .NET to unpack, and without .exe in its name");
+
             // The real helper, on a program that ends at once: it deletes the folder with Mod Forge's files, and only an empty folder.
             string later = Path.Combine(temp, "it's later"), empty = Path.Combine(temp, "empty one"), notEmpty = Path.Combine(temp, "not empty");
             foreach (string d in new[] { later, empty, notEmpty }) Directory.CreateDirectory(d);
             File.WriteAllText(Path.Combine(later, "Nioh3ModForge.exe"), "x");
             File.WriteAllText(Path.Combine(notEmpty, "mine"), "x");
-            var folders = new List<string> { later };
-            var empties = new List<string> { empty, notEmpty };
+            var folders = new List<string> { later, own, update };
+            var empties = new List<string> { empty, notEmpty, net };
             const int nobody = 2147483646;
             var info = ForgePath.Windows ? new System.Diagnostics.ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"" + UninstallSystem.WindowsScript(nobody, folders, empties) + "\"")
                 : new System.Diagnostics.ProcessStartInfo("/bin/sh");
@@ -522,12 +544,14 @@ namespace Shrine {
 #endif
             using (var p = System.Diagnostics.Process.Start(info)) p.WaitForExit(60000);
             Check(!Directory.Exists(later) && !Directory.Exists(empty) && File.Exists(Path.Combine(notEmpty, "mine")), "the helper cleans up after Mod Forge closed");
+            Check(!Directory.Exists(own) && !Directory.Exists(update) && File.Exists(Path.Combine(theirs, "X", "lib")) && File.Exists(Path.Combine(renamed, "X", "lib")), "and leaves what .NET unpacked for other programs");
         }
 
         // For release/tests/test_uninstall.py: uninstalls a game folder that the real installer filled. `side` holds the backups and the bin.
         static int UninstallMadeUpGame(string root, string choice, string side) {
             if (File.Exists(Path.Combine(root, "steam_api64.dll"))) { Note("this looks like the real game"); return 2; }
             LiveBridge.GameRunningOverride = () => false;
+            ForgePlatform.Places = new FakePlaces();  // no folder of this PC
             var sys = new FakeSystem(side);
             Uninstall.Sys = sys;
             var plan = Uninstall.Plan(root, choice == "keep" ? UninstallChoice.KeepSettings : UninstallChoice.Everything);

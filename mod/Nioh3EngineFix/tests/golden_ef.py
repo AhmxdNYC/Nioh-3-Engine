@@ -6,7 +6,8 @@ r"""golden_ef.py - safety net for splitting Engine Fix's dllmain.cpp. Runs the B
 Options: --no-build (regen: use the .asi that is there), --only NAME[,NAME] (some scenarios / fixtures / keys), --jobs 1|2.
 
 install  the real install worker against a decrypted dump mapped at the game's address (golden_host.cpp): every write in order
-         with its address and content, the log around it, threads, cave contents, page protections, switch words
+         with its address and content, the log around it, threads, cave contents, page protections, switch words. A log line that
+         says a feature did not go in fails, regen or check, unless golden/install_off_reasons.json says why it is right
 config   old ini files in; the resolved settings, the migration writes and the rewritten ini out (no dump needed)
 matrix   everything on, then each fix off alone: only what golden/matrix_rules.json declares for that key may change
 
@@ -32,13 +33,14 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 from _harness import msvc_prefix  # noqa: E402
+import golden_off  # noqa: E402
 
 T = ROOT / "tests"
 G = T / "golden"
 OUT = ROOT / "build" / "golden"
 ASI = ROOT / "bin" / "Nioh3EngineFix.asi"
 SHIPPED = ROOT / "Nioh3EngineFix.ini"
-MENU_SHIPPED = ROOT.parent / "tools" / "menu" / "Nioh3Menu.ini"  # the menu code is still in this module, its settings are not
+MENU_SHIPPED = ROOT.parent / "tools" / "menu" / "Nioh3Menu.ini"  # golden_host.cpp publishes what the Menu tool would from it
 CONFIG_OBJ = r"build\ef_config.obj"  # the object that holds efconfig::Load()
 DUMPS = {
     "3.00.02": (os.environ.get("NIOH3_DUMP_30002") or r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe", 90681344),
@@ -509,6 +511,7 @@ def trace(kind, name, ini, dump, args, vars_file):
 
 def part_install(rep, only, jobs):
     vars_file = write_vars("install")
+    reasons = golden_off.load()
 
     def one(name):
         what, ver, make, args = INSTALL[name]
@@ -523,6 +526,8 @@ def part_install(rep, only, jobs):
             if m and m.group(1) != dump[1][:16]:
                 return rep.fail(f"install/{name}", f"{dump[2]} is not the dump this golden was made from")
         rep.golden(path, text)
+        for why in golden_off.complaints(name, text, reasons):  # also while regenerating: a feature that is off by mistake is not recorded quietly
+            rep.fail(f"install/{name}", why)
     each(jobs, [n for n in INSTALL if not only or n in only], one, rep)
 
 

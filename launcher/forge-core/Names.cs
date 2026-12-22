@@ -31,9 +31,12 @@ namespace Shrine {
             return Matches(file, query, null);
         }
 
-        public bool Matches(string file, string query, string fallback) {
+        public bool Matches(string file, string query, string fallback) { return Matches(file, query, fallback, null); }
+
+        // more: other words the player may look for it with, such as the name of its pack.
+        public bool Matches(string file, string query, string fallback, string more) {
             if (string.IsNullOrWhiteSpace(query)) return true;
-            string hay = (file ?? "") + "|" + Shown(file ?? "", fallback) + "|" + (fallback ?? "");
+            string hay = (file ?? "") + "|" + (more ?? "") + "|" + Shown(file ?? "", fallback) + "|" + (fallback ?? "");
             foreach (string word in query.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
                 if (hay.IndexOf(word, StringComparison.OrdinalIgnoreCase) < 0) return false;
             return true;
@@ -93,7 +96,7 @@ namespace Shrine {
             if (title.Length > 0) map[file] = title;
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
             string temp = FilePath + "." + Guid.NewGuid().ToString("N");
-            File.WriteAllText(temp, Write(), new UTF8Encoding(false));
+            AtomicIo.WriteBeside(temp, FilePath, Write());
             try {
                 AtomicIo.PutInPlace(temp, FilePath);
             } finally {

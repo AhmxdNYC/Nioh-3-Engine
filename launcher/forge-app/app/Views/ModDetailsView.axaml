@@ -1,0 +1,79 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="using:Shrine" xmlns:app="using:Forge.App" xmlns:v="using:Forge.App.Views" x:Class="Forge.App.Views.ModDetailsView" x:DataType="s:ModDetails" FontSize="{StaticResource fontSmall}">
+  <StackPanel Spacing="3">
+    <WrapPanel Margin="0,0,0,2">
+      <Button Name="Emblem" Width="32" Height="32" Padding="0" CornerRadius="{StaticResource radiusTag}" Background="{StaticResource toast}" BorderBrush="{StaticResource edgeStrong}" Click="PickIcon" v:Clicks.Says="Change icon"
+              ToolTip.Tip="{Binding IconTip}" AutomationProperties.Name="Change icon">
+        <Panel>
+          <app:LineIcon IsVisible="{Binding !Icon.Length}" Data="{StaticResource IconBox}" Width="18" Height="18" Foreground="{StaticResource textMuted}"/>
+          <TextBlock Text="{Binding Icon}" Foreground="{StaticResource iconEmoji}" FontSize="{StaticResource fontMod}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Panel>
+      </Button>
+      <Border Classes="pill" Margin="8,0,0,0" ToolTip.Tip="{Binding TypeTip}"><TextBlock Text="{Binding TypeText}"/></Border>
+      <Border Classes="pill" Margin="8,0,0,0" IsVisible="{Binding Badge, Converter={x:Static ObjectConverters.IsNotNull}}" ToolTip.Tip="{Binding BadgeTip}"><TextBlock Text="{Binding Badge}" Foreground="{StaticResource warnText}"/></Border>
+      <Button Content="{Binding KeysText}" Click="OpenKeys" IsVisible="{Binding KeysText, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="6,0,0,0" Padding="6,2" CornerRadius="{StaticResource radiusChip}"
+              BorderBrush="{StaticResource edge}" FontSize="{StaticResource fontSmall}" FontWeight="Medium" VerticalAlignment="Center" ToolTip.Tip="{Binding KeysTip}"/>
+      <Button Content="{Binding SettingsText}" Click="OpenSettings" ToolTip.Tip="{Binding SettingsTip}" IsVisible="{Binding SettingsText, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="8,0,0,0" Padding="10,3,10,4"
+              FontSize="{StaticResource fontNote}" VerticalAlignment="Center"/>
+    </WrapPanel>
+    <TextBlock Text="{Binding FileText}" IsVisible="{Binding FileText, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource textDim}" TextWrapping="Wrap"/>
+    <TextBlock Text="{Binding ClashText}" IsVisible="{Binding ClashText, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource textMuted}" FontSize="{StaticResource fontNote}" TextWrapping="Wrap"/>
+    <TextBlock Text="{Binding Description}" IsVisible="{Binding Description, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource textMuted}" FontSize="{StaticResource fontNote}" TextWrapping="Wrap"/>
+    <TextBlock Text="{Binding MetaText}" IsVisible="{Binding MetaText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Foreground="{StaticResource textDim}" TextWrapping="Wrap"/>
+    <ToggleButton Name="FilesFlip" Theme="{StaticResource WarnButton}" IsVisible="{Binding FilesText, Converter={x:Static ObjectConverters.IsNotNull}}" HorizontalAlignment="Left" Margin="0,1" Padding="0" ToolTip.Tip="Every file of this mod, seen from the game folder"
+                  AutomationProperties.Name="Files of this mod">
+      <StackPanel Orientation="Horizontal">
+        <Panel Width="10" VerticalAlignment="Center" Margin="0,0,5,0">
+          <Path IsVisible="{Binding #FilesFlip.IsChecked}" Data="M0,0 L4,4 L8,0" Stroke="{StaticResource textMuted}" StrokeThickness="1.5"/>
+          <Path IsVisible="{Binding !#FilesFlip.IsChecked}" Data="M0,0 L4,4 L0,8" Stroke="{StaticResource textMuted}" StrokeThickness="1.5"/>
+        </Panel>
+        <TextBlock Text="{Binding FilesText}" Foreground="{StaticResource textMuted}" FontSize="{StaticResource fontNote}" FontWeight="SemiBold"/>
+      </StackPanel>
+    </ToggleButton>
+    <Border IsVisible="{Binding #FilesFlip.IsChecked}" Background="{StaticResource field}" BorderBrush="{StaticResource fieldEdge}" BorderThickness="1" CornerRadius="{StaticResource radiusButton}" Margin="0,2,0,4">
+      <Panel IsVisible="{Binding FilesText, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <ScrollViewer Name="FileList" MaxHeight="150" Focusable="True" FocusAdorner="{StaticResource FocusRing}" AutomationProperties.Name="List of the files">
+          <TextBlock Text="{Binding Files, Converter={x:Static app:Look.Lines}}" Foreground="{StaticResource textSoft}" TextWrapping="Wrap" Margin="10,7"/>
+        </ScrollViewer>
+      </Panel>
+    </Border>
+    <ItemsControl ItemsSource="{Binding Combos}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="s:ModCombo">
+          <TextBlock Classes="combo" Classes.lit="{Binding Lit}" Text="{Binding Text}" TextWrapping="Wrap" Margin="0,0,0,2" ToolTip.Tip="{Binding Tip}"/>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <Border Classes="tabs" IsVisible="{Binding Body, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,4,0,3">
+      <StackPanel Orientation="Horizontal">
+        <Button Name="OutfitTab" Theme="{StaticResource TabButton}" Content="Outfit" Padding="10,3" Click="ShowOutfit" ToolTip.Tip="What this outfit replaces and its options"/>
+        <Button Name="BodyTab" Theme="{StaticResource TabButton}" Content="{Binding Body.TabText}" Padding="10,3" Click="ShowBody"
+                ToolTip.Tip="{Binding Body.TabTip}"/>
+      </StackPanel>
+    </Border>
+    <v:OutfitBodyView Name="BodyView" DataContext="{Binding Body}"/>
+    <StackPanel Name="OutfitView" Spacing="3">
+    <TextBlock Text="{Binding Replaces}" IsVisible="{Binding Replaces, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource textBody}" TextWrapping="Wrap" ToolTip.Tip="{Binding ReplacesTip}"/>
+    <ItemsControl ItemsSource="{Binding Options}">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="s:ModOption">
+          <StackPanel Orientation="Horizontal" Margin="0,2,14,0" ToolTip.Tip="{Binding Tip}">
+            <TextBlock Text="{Binding Name}" Foreground="{StaticResource textSoft}" FontSize="{StaticResource fontNote}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <ComboBox ItemsSource="{Binding Values}" SelectedIndex="{Binding Selected, Mode=OneWay}" SelectionChanged="OptionPicked" MinWidth="140" FontSize="{StaticResource fontNote}" AutomationProperties.Name="{Binding Name}"/>
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    </StackPanel>
+    <ItemsControl ItemsSource="{Binding Fixes}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="s:ModFix">
+          <WrapPanel Margin="0,2,0,0">
+            <TextBlock Text="{Binding Text}" Foreground="{StaticResource warnText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <Button Content="{Binding ButtonText}" Command="{Binding Run, Converter={x:Static app:Look.Run}}" Padding="10,3,10,4" FontSize="{StaticResource fontNote}" VerticalAlignment="Center"/>
+          </WrapPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

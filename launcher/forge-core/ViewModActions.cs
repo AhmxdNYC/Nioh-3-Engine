@@ -99,13 +99,14 @@ namespace Shrine {
             Do(BusyWith(list, on ? "Turning on all mods..." : "Turning off all mods..."), delegate {
                 int changed = 0;
                 // explicit states: a Toggle on a list read before an earlier switch took others with it could flip a mod back
-                foreach (var m in Session.Library.Read().Where(m => !m.Conflict))
+                foreach (var m in Session.Library.BulkMods())
                     if (m.Enabled != on && Session.Library.SetEnabled(m, on)) changed++;
+                bool outfitsStay = LiveBridge.IsGameRunning() && list.Any(m => m.IsSkin && m.Enabled != on);
                 Record("TOGGLE_ALL_MODS", (on ? "ALL_ON" : "ALL_OFF") + " count=" + changed);
                 return delegate {
                     Play(on ? ForgeSound.ToggleOn : ForgeSound.ToggleOff);
                     Refresh();
-                    Host.Say((on ? "Enabled " : "Disabled ") + changed + (changed == 1 ? " mod." : " mods."), null);
+                    Host.Say((on ? "Enabled " : "Disabled ") + changed + (changed == 1 ? " mod." : " mods.") + (outfitsStay ? " Outfits stay as they are while Nioh 3 runs." : ""), null);
                     Session.RaiseModsChanged();
                 };
             });
@@ -214,10 +215,32 @@ namespace Shrine {
             Try(Draw);
         }
 
+        // From the launch button: every notice, also those that were put off.
+        public void ShowClashes() {
+            hiddenNotices.Clear();
+            Search = "";
+            SetFilter("attention");
+        }
+
         // Expand all, or Collapse all when every group is open.
         public void ExpandAll() {
             bool open = !Groups.All(g => IsOpen(g.Key));
             foreach (var group in Groups) SetOpen(group.Key, open);
+            Try(Draw);
+        }
+
+        bool AllDetailsShown { get { return passing.All(openDetails.Contains) && Groups.All(g => IsOpen(g.Key) || categories == null) && closedParts.Count == 0; } }
+
+        // The details of every mod in the list at once, with the groups open so that they are seen. Again: all closed; the groups stay.
+        public void ShowAllDetails() {
+            bool open = !AllDetailsShown;
+            if (!open) openDetails.ExceptWith(passing);
+            else {
+                openDetails.UnionWith(passing);
+                closedParts.Clear();
+                foreach (var group in Groups) SetOpen(group.Key, true);
+            }
+            Play(ForgeSound.Tab);
             Try(Draw);
         }
 

@@ -1,0 +1,21 @@
+<d:Card xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="using:Shrine" xmlns:app="using:Forge.App" xmlns:d="using:Forge.App.Dialogs" x:Class="Forge.App.Dialogs.QuestionCard" x:DataType="s:ForgeQuestion">
+  <Border Classes="card" Width="460">
+    <StackPanel>
+      <DockPanel Margin="0,0,0,10">
+        <Border Width="28" Height="28" CornerRadius="{StaticResource radiusRound}" Background="{StaticResource warnBgIcon}" Margin="0,0,12,0" VerticalAlignment="Center">
+          <TextBlock Text="!" Foreground="{StaticResource accentLight}" FontSize="{StaticResource fontFooter}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <TextBlock Classes="title" Text="{Binding Title}" VerticalAlignment="Center"/>
+      </DockPanel>
+      <!-- As long as it needs to be; in a small window a very long one scrolls -->
+      <ScrollViewer Name="Words" MaxHeight="340" Focusable="False" FocusAdorner="{StaticResource FocusRing}" Margin="40,0,0,18" AutomationProperties.Name="{Binding Title}">
+        <TextBlock Classes="body" Text="{Binding Text}"/>
+      </ScrollViewer>
+      <CheckBox Name="Option" Content="{Binding OptionText}" IsChecked="{Binding OptionOn, Mode=OneTime}" IsVisible="{Binding OptionText, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource textMuted}" FontSize="{StaticResource fontNote}" Margin="40,0,0,18"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+        <Button Name="No" Content="{Binding No}" Padding="16,7" Click="Cancel"/>
+        <Button Name="Yes" Content="{Binding Yes}" Padding="16,7" FontSize="{StaticResource fontButton}" Click="YesClicked"/>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</d:Card>

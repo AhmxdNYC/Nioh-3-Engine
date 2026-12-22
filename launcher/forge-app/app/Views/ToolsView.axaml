@@ -1,0 +1,195 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="using:Shrine" xmlns:app="using:Forge.App" xmlns:v="using:Forge.App.Views" x:Class="Forge.App.Views.ToolsView" x:DataType="s:ForgeShell">
+  <UserControl.DataTemplates>
+    <DataTemplate x:DataType="s:LaunchChoice"><TextBlock Text="{Binding Text}"/></DataTemplate>
+  </UserControl.DataTemplates>
+  <UserControl.Styles>
+    <Style Selector="TextBlock.field">
+      <Setter Property="Foreground" Value="{StaticResource textMuted}"/>
+      <Setter Property="FontSize" Value="{StaticResource fontNote}"/>
+      <Setter Property="Margin" Value="0,9,0,4"/>
+    </Style>
+    <Style Selector="Border.part TextBlock.note"><Setter Property="Margin" Value="0,3,0,0"/></Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,Auto,*">
+    <TextBlock Text="Tools" FontSize="{StaticResource fontPage}" FontWeight="Bold" Margin="6,14,0,6"/>
+
+    <!-- Why most of the page is off -->
+    <Border Name="NoGame" Grid.Row="1" Classes="banner warn" IsVisible="{Binding !Tools.CanUseProfiles}">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Classes="note warn" Text="Choose the game folder to use the profiles, the health check and the support tools." VerticalAlignment="Center" Margin="0,0,12,0"/>
+        <Button Name="ChooseGame" Grid.Column="1" Content="Choose game folder..." Command="{Binding ChooseGameFolder}"/>
+      </Grid>
+    </Border>
+
+    <ScrollViewer Name="Scroll" Grid.Row="2" Margin="0,0,0,8">
+      <StackPanel Margin="0,0,14,0">
+        <!-- UPDATES -->
+        <Border Classes="part" Margin="0,4,0,8">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="head" Text="Updates" VerticalAlignment="Center"/>
+            <Button Name="CheckUpdates" Grid.Column="1" Theme="{StaticResource SmallButton}" Content="Check for updates" Click="CheckUpdatesClicked" IsEnabled="{Binding !Updates.Checking}"/>
+          </Grid>
+        </Border>
+        <Border Name="ModUpdate" Classes="row">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+              <TextBlock Classes="name" Text="Nioh 3 Engine Fix &amp; Mod Suite"/>
+              <TextBlock Classes="note" Text="{Binding Updates.ModLine.Text}" Foreground="{Binding Updates.ModLine.Tone, Converter={x:Static app:Look.MenuTone}}" Margin="0,2,0,0"/>
+            </StackPanel>
+            <Button Grid.Column="1" Content="{Binding Updates.ModLine.ButtonText}" Command="{Binding Updates.UpdateMods}" IsEnabled="{Binding Updates.ModLine.CanRun}" IsVisible="{Binding Updates.ModLine.ButtonText, Converter={x:Static ObjectConverters.IsNotNull}}" VerticalAlignment="Center"/>
+          </Grid>
+        </Border>
+        <Border Name="AppUpdate" Classes="row">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+              <TextBlock Classes="name" Text="Nioh 3 Mod Forge"/>
+              <TextBlock Classes="note" Text="{Binding Updates.AppLine.Text}" Foreground="{Binding Updates.AppLine.Tone, Converter={x:Static app:Look.MenuTone}}" Margin="0,2,0,0"/>
+            </StackPanel>
+            <Button Grid.Column="1" Content="{Binding Updates.AppLine.ButtonText}" Command="{Binding Updates.UpdateApp}" IsEnabled="{Binding Updates.AppLine.CanRun}" IsVisible="{Binding Updates.AppLine.ButtonText, Converter={x:Static ObjectConverters.IsNotNull}}" VerticalAlignment="Center"/>
+          </Grid>
+        </Border>
+
+        <!-- LAUNCH WITH -->
+        <Border Classes="part">
+          <StackPanel>
+            <TextBlock Classes="head" Text="Launch with"/>
+            <TextBlock Classes="note" Text="How the Launch Nioh 3 button starts the game"/>
+          </StackPanel>
+        </Border>
+        <Border Name="LaunchWith" Classes="row">
+          <StackPanel DataContext="{Binding Tools.Launch}">
+            <ComboBox Name="Method" ItemsSource="{Binding Methods}" SelectedItem="{Binding Selected}" MinWidth="260" HorizontalAlignment="Left" AutomationProperties.Name="Launch with"/>
+            <StackPanel IsVisible="{Binding ShowDirect}">
+              <TextBlock Classes="field" Text="Extra arguments for Nioh3.exe (optional)"/>
+              <v:ValueBox Name="DirectArgs" Value="{Binding DirectArgs, Mode=TwoWay}" MaxLength="{Binding MaxLength}" AutomationProperties.Name="Extra arguments for Nioh3.exe"/>
+            </StackPanel>
+            <StackPanel IsVisible="{Binding ShowCustom}">
+              <TextBlock Classes="field" Text="{Binding PathLabel}"/>
+              <Grid ColumnDefinitions="*,Auto">
+                <v:ValueBox Name="CustomPath" Value="{Binding CustomPath, Mode=TwoWay}" MaxLength="{Binding MaxLength}" AutomationProperties.Name="{Binding PathLabel}"/>
+                <Button Name="PickProgram" Grid.Column="1" Content="Browse..." Command="{Binding PickProgram}" Margin="8,0,0,0" AutomationProperties.Name="Pick the program"/>
+              </Grid>
+              <TextBlock Classes="field" Text="Arguments (optional)"/>
+              <v:ValueBox Name="CustomArgs" Value="{Binding CustomArgs, Mode=TwoWay}" MaxLength="{Binding MaxLength}" AutomationProperties.Name="Arguments"/>
+              <TextBlock Classes="field" Text="Working folder (optional, defaults to the program's folder)"/>
+              <Grid ColumnDefinitions="*,Auto">
+                <v:ValueBox Name="CustomFolder" Value="{Binding CustomFolder, Mode=TwoWay}" MaxLength="{Binding MaxLength}" AutomationProperties.Name="Working folder"/>
+                <Button Name="PickFolder" Grid.Column="1" Content="Browse..." Command="{Binding PickWorkFolder}" Margin="8,0,0,0" AutomationProperties.Name="Pick the working folder"/>
+              </Grid>
+            </StackPanel>
+            <TextBlock Name="Plan" Classes="note" Text="{Binding Text}" Foreground="{Binding Tone, Converter={x:Static app:Look.MenuTone}}" Margin="0,9,0,0" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock Name="Hint" Classes="note" Text="{Binding Hint}" IsVisible="{Binding Hint, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,5,0,0"/>
+          </StackPanel>
+        </Border>
+
+        <!-- PREFERENCES -->
+        <Border Classes="part"><TextBlock Classes="head" Text="Preferences"/></Border>
+        <ItemsControl Name="Choices" ItemsSource="{Binding Tools.Switches}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="s:ForgeSwitch">
+              <Border Classes="row">
+                <Grid ColumnDefinitions="*,Auto,Auto">
+                  <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+                    <TextBlock Classes="name" Text="{Binding Title}"/>
+                    <TextBlock Classes="note" Text="{Binding Text}" Margin="0,2,0,0"/>
+                  </StackPanel>
+                  <TextBlock Grid.Column="1" Classes="note" Text="{Binding ButtonText}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                  <Button Grid.Column="2" Theme="{StaticResource SwitchButton}" Classes.on="{Binding On}" Command="{Binding Flip}" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding ButtonText}"/>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Border Classes="row">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+              <TextBlock Classes="name" Text="Linux / SteamOS pre-launch wrapper"/>
+              <TextBlock Classes="note" Text="Optional Steam launch option for pre-boot checks on Linux or SteamOS" Margin="0,2,0,0"/>
+            </StackPanel>
+            <Button Name="CopyOption" Grid.Column="1" Content="Copy Steam option" Command="{Binding Tools.CopySteamOption}" VerticalAlignment="Center"/>
+          </Grid>
+        </Border>
+
+        <!-- PROFILES -->
+        <Border Name="ProfilesHead" Classes="part">
+          <StackPanel>
+            <TextBlock Classes="head" Text="Profiles &amp; presets"/>
+            <TextBlock Classes="note" Text="Switch whole mod and settings setups in one click, or share them as a file"/>
+          </StackPanel>
+        </Border>
+        <WrapPanel ItemSpacing="8" LineSpacing="8" Margin="0,0,0,8">
+          <TextBox Name="NewProfile" Width="220" Text="{Binding Tools.NewProfileName}" MaxLength="{Binding Tools.NameLength}" IsEnabled="{Binding Tools.CanUseProfiles}" PlaceholderText="Profile name" AutomationProperties.Name="Name of the new profile"/>
+          <Button Name="SaveProfile" Content="Save current" Command="{Binding Tools.SaveProfile}" IsEnabled="{Binding Tools.CanUseProfiles}" ToolTip.Tip="Keep which mods are on and all their settings as a new profile"/>
+          <Button Name="ImportProfile" Content="Import file" Command="{Binding Tools.ImportProfile}" IsEnabled="{Binding Tools.CanUseProfiles}" ToolTip.Tip="Add a profile somebody shared with you"/>
+          <Button Name="RestoreProfiles" Content="Restore defaults" Command="{Binding Tools.RestoreProfiles}" IsVisible="{Binding Tools.CanRestoreProfiles}" ToolTip.Tip="Restore deleted or edited built-in presets"/>
+        </WrapPanel>
+        <ItemsControl Name="Profiles" v:Same.Items="{Binding Tools.Profiles}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="s:ProfileRow">
+              <Border Classes="row" KeyDown="ProfileKeyDown">
+                <StackPanel>
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+                      <WrapPanel>
+                        <TextBlock Classes="name" Text="{Binding Name}" Margin="0,0,8,0"/>
+                        <Border Classes="pill" ToolTip.Tip="{Binding BadgeTip}"><TextBlock Text="{Binding Badge}"/></Border>
+                      </WrapPanel>
+                      <TextBlock Classes="note" Text="{Binding Text}" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                      <Button Theme="{StaticResource SmallButton}" Foreground="{StaticResource text}" Content="Apply" Command="{Binding Apply}" IsEnabled="{Binding CanUse}" AutomationProperties.Name="{Binding Name, StringFormat='Apply {0}'}"/>
+                      <Button Name="Edit" Theme="{StaticResource SmallButton}" Content="{Binding EditButtonText}" Command="{Binding FlipEdit}" Click="EditClicked" IsEnabled="{Binding CanUse}" AutomationProperties.Name="{Binding Name, StringFormat='Edit {0}'}"/>
+                      <Button Theme="{StaticResource SmallButton}" Content="Export" Command="{Binding Export}" AutomationProperties.Name="{Binding Name, StringFormat='Export {0}'}"/>
+                      <Button Theme="{StaticResource SmallButton}" Foreground="{StaticResource errorText}" Content="Delete" Command="{Binding Delete}" IsEnabled="{Binding CanUse}" ToolTip.Tip="{Binding DeleteTip}" AutomationProperties.Name="{Binding Name, StringFormat='Delete {0}'}"/>
+                    </StackPanel>
+                  </Grid>
+                  <StackPanel Name="Form" IsVisible="{Binding Editing}" Margin="0,4,0,3">
+                    <TextBlock Classes="field" Text="Name"/>
+                    <TextBox Name="EditName" Text="{Binding EditName}" MaxLength="{Binding $parent[v:ToolsView].((s:ForgeShell)DataContext).Tools.NameLength, FallbackValue=48}" AutomationProperties.Name="Name of the profile"/>
+                    <TextBlock Classes="field" Text="Description"/>
+                    <TextBox Name="EditText" Text="{Binding EditText}" MaxLength="{Binding $parent[v:ToolsView].((s:ForgeShell)DataContext).Tools.DescriptionLength, FallbackValue=240}" TextWrapping="Wrap" AutomationProperties.Name="Description of the profile"/>
+                    <CheckBox Name="Overwrite" IsChecked="{Binding EditOverwrites}" Content="{Binding OverwriteText}" HorizontalAlignment="Left" Margin="0,7,0,7"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Button Name="SaveEdit" Content="Save changes" Command="{Binding SaveEdit}" Click="FormClosed"/>
+                      <Button Name="CancelEdit" Content="Cancel" Command="{Binding CancelEdit}" Click="FormClosed"/>
+                    </StackPanel>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- HEALTH AND SUPPORT -->
+        <Border Name="HealthHead" Classes="part">
+          <StackPanel>
+            <TextBlock Classes="head" Text="Health check &amp; support"/>
+            <TextBlock Name="HealthSummary" Classes="note" Text="{Binding Tools.HealthText}" Foreground="{Binding Tools.HealthTone, Converter={x:Static app:Look.MenuTone}}" AutomationProperties.LiveSetting="Polite"/>
+          </StackPanel>
+        </Border>
+        <WrapPanel ItemSpacing="8" LineSpacing="8" Margin="0,0,0,8">
+          <Button Name="CheckHealth" Content="Check again" Command="{Binding Tools.CheckAgain}" IsEnabled="{Binding Tools.CanCheckHealth}"/>
+          <Button Name="Capture" Content="{Binding Tools.CaptureText}" Command="{Binding Tools.Capture}" IsEnabled="{Binding Tools.CanCapture}" Foreground="{StaticResource errorTextCapture}" Background="{StaticResource errorBgCapture}" BorderBrush="{StaticResource errorEdgeCapture}" ToolTip.Tip="Start the game and record 30 seconds when it freezes or does not start. It asks first."/>
+          <Button Name="SupportZip" Content="Create support zip" Command="{Binding Tools.MakeSupportZip}" IsEnabled="{Binding Tools.CanMakeZip}" ToolTip.Tip="Collect the health report, logs, settings and the latest crashes into one file, without your user name"/>
+          <Button Name="Report" Content="Report issue" Command="{Binding Tools.Report}" IsEnabled="{Binding Tools.CanReport}" ToolTip.Tip="Write to the mod team. Nothing is sent before you press Send."/>
+        </WrapPanel>
+        <ItemsControl Name="Health" ItemsSource="{Binding Tools.Health}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="s:HealthRow">
+              <Border Classes="row" Focusable="True" AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding Text}">
+                <StackPanel>
+                  <WrapPanel>
+                    <TextBlock Classes="name" Text="{Binding Title}" Margin="0,0,8,0"/>
+                    <Border Classes="pill" IsVisible="{Binding Badge, Converter={x:Static ObjectConverters.IsNotNull}}"><TextBlock Text="{Binding Badge}" Foreground="{Binding Tone, Converter={x:Static app:Look.MenuTone}}"/></Border>
+                  </WrapPanel>
+                  <TextBlock Classes="note" Text="{Binding Text}" Margin="0,2,0,0"/>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

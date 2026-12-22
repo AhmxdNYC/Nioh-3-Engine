@@ -92,6 +92,38 @@ namespace Shrine {
                 LaunchGuard.LaunchPassthroughOrConfigured(new[] { f.Game.At("Nioh3.exe"), "-a", "b c" }, f.Settings, f.Game.Dir);
                 Check(started != null && started.FileName == f.Game.At("Nioh3.exe") && started.Arguments == "-a \"b c\"", "the command after --launch-game goes through the same start as every other one");
             } finally { GameLauncher.StartHook = hook; }
+
+            // What the game ended with is what Mod Forge ends with, and shrine.sh hears that the game was started (its file goes), but the game not.
+            string waiting = Path.Combine(f.Game.Dir, "nioh3-forge.waiting");
+            string ask = ForgePath.Windows ? "if defined N3_FORGE_WAITING (exit 5) else exit 99" : "[ -z \"$N3_FORGE_WAITING\" ] || exit 5; exit 99";  // 5: the game sees it too
+            string[] game = ForgePath.Windows ? new[] { Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d", "/c", ask } : new[] { "/bin/sh", "-c", ask };
+            var prefs = ForgePrefs.Load(f.Settings);
+            bool check = prefs.AutoUpdateOnStartup;
+            try {
+                GameLauncher.StartHook = null;
+                prefs.AutoUpdateOnStartup = false;
+                prefs.Save(f.Settings);
+                File.WriteAllText(waiting, "");
+                Environment.SetEnvironmentVariable(LaunchGuard.WaitingVariable, waiting);
+                int? code = new ForgeStart { SettingsPath = f.Settings, Root = f.Game.Dir }.RunWithoutWindow(new[] { "--launch-game", "--" }.Concat(game).ToArray());
+                Check(code == 99, "the game's own exit code is passed on, also 99, and the game does not see the file (got " + code + ")");
+                Check(!File.Exists(waiting) && string.IsNullOrEmpty(Environment.GetEnvironmentVariable(LaunchGuard.WaitingVariable)), "shrine.sh hears that the game was started");
+
+                File.WriteAllText(waiting, "");
+                Environment.SetEnvironmentVariable(LaunchGuard.WaitingVariable, waiting);
+                bool broke = false;
+                try { LaunchGuard.LaunchPassthroughOrSteam(new[] { f.Game.At("no such program") }); } catch (System.ComponentModel.Win32Exception) { broke = true; }
+                Check(broke && File.Exists(waiting), "a game that could not be started is left to shrine.sh");
+                File.WriteAllText(waiting, "text");
+                LaunchGuard.StopWaiting();
+                Check(File.Exists(waiting), "a file with something in it is never removed for this");
+            } finally {
+                Environment.SetEnvironmentVariable(LaunchGuard.WaitingVariable, null);
+                GameLauncher.StartHook = hook;
+                prefs.AutoUpdateOnStartup = check;
+                prefs.Save(f.Settings);
+                File.Delete(waiting);
+            }
         }
     }
 }

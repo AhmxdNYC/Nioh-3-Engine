@@ -5,6 +5,7 @@
 #include "../Nioh3EngineFix/src/patch_defaults.h"
 #include "../shared/gamerva.h"
 #include "../shared/codepatch.h"
+#include "../shared/codehash_calc.h"
 #include <tlhelp32.h>
 
 #include <cstdint>
@@ -52,10 +53,10 @@ constexpr uint32_t kPfSite = 0x1E72C6, kPfResume = 0x1E72CD;
 const uint8_t kPfOrig[] = {0x49, 0x8B, 0x04, 0x36, 0x48, 0x85, 0xC0};
 // DLC2 loop head 1C3304 `cmp edi,[r14+18h]; jge 1C3355` + site + body 1C3311..1C335F (r14 = group, rsi stride 8, edi = k)
 const uint8_t kPfLoop[] = {0x41, 0x3B, 0x7E, 0x18, 0x7D, 0x4B, 0x49, 0x8B, 0x04, 0x36, 0x48, 0x85, 0xC0, 0x74, 0x42, 0x48, 0x8B, 0x48,
-                           0x68, 0x48, 0x85, 0xC9, 0x74, 0x39, 0x4C, 0x8B, 0x05, 0x7D, 0x8A, 0x72, 0x04, 0x48, 0x81, 0xC1, 0x08, 0x01,
-                           0x00, 0x00, 0x49, 0x8D, 0x90, 0xE0, 0x74, 0x00, 0x00, 0x4D, 0x8B, 0x80, 0xB0, 0x6E, 0x00, 0x00, 0xE8, 0x77,
-                           0x78, 0xEC, 0xFF, 0x49, 0x8B, 0x0C, 0x36, 0xBA, 0xFF, 0x00, 0x00, 0x00, 0x41, 0xB8, 0x10, 0x00, 0x00, 0x00,
-                           0x48, 0x8B, 0x49, 0x68, 0xE8, 0x27, 0x7A, 0xEC, 0xFF, 0xFF, 0xC7, 0x48, 0x83, 0xC6, 0x08, 0x4D, 0x2B, 0xFD,
+                           0x68, 0x48, 0x85, 0xC9, 0x74, 0x39, 0x4C, 0x8B, 0x05, 0x00, 0x00, 0x00, 0x00, 0x48, 0x81, 0xC1, 0x08, 0x01,
+                           0x00, 0x00, 0x49, 0x8D, 0x90, 0xE0, 0x74, 0x00, 0x00, 0x4D, 0x8B, 0x80, 0xB0, 0x6E, 0x00, 0x00, 0xE8, 0x00,
+                           0x00, 0x00, 0x00, 0x49, 0x8B, 0x0C, 0x36, 0xBA, 0xFF, 0x00, 0x00, 0x00, 0x41, 0xB8, 0x10, 0x00, 0x00, 0x00,
+                           0x48, 0x8B, 0x49, 0x68, 0xE8, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xC7, 0x48, 0x83, 0xC6, 0x08, 0x4D, 0x2B, 0xFD,
                            0x75, 0xA0};
 constexpr uint32_t kPfLoopRva = 0x1E72C0;
 // Not compared, they move with every game build: the address in `mov r8,[rip+..]` and the distances of the two calls
@@ -71,14 +72,16 @@ const uint8_t kW1bOrig[] = {0x33, 0xC9, 0x41, 0x0F, 0xB6, 0x06, 0x41, 0x03, 0xC7
                             0xFF, 0xC1, 0x83, 0x24, 0x83, 0x00, 0x41, 0x3B, 0xCF, 0x72, 0xEC};
 const uint8_t kW1bW1[] = {0x41, 0x0F, 0xB6, 0x06, 0x41, 0x03, 0xC7, 0x48, 0x8D, 0x3C, 0x83,
                           0x44, 0x89, 0xF9, 0x31, 0xC0, 0xF3, 0xAB, 0x0F, 0x1F, 0x40, 0x00};  // patches.json W1 "new"
-constexpr uint32_t kW1bHeadRva = 0x61B1C, kW1bHeadLen = 0x90, kW1bHeadFnv = 0xCC1B26E1;
-constexpr uint32_t kW1bTailRva = 0x61BC2, kW1bTailLen = 0xD5, kW1bTailFnv = 0xE0B951F3;
+constexpr uint32_t kW1bHeadRva = 0x61B1C, kW1bTailRva = 0x61BC2;
+constexpr codehash::Region kW1bHead = {kW1bHeadRva, 0x90, 0x1AE19DFC, {0x2C, 0x8C}};
+constexpr codehash::Region kW1bTail = {kW1bTailRva, 0xD5, 0x8AA85491, {0x64, 0xA2}};
 static_assert(kW1bResume == kW1bSite + 22 && kW1bTailRva == kW1bResume, "W1B resume = the 22-byte site's end = the hashed tail");
 // RPA (1.7.42, DLC2): RenderParamsAssign 283AB0 entry `mov [rsp+8],rbx`; resume 283AB5. The copy ranges in the cave were
 // derived from 283930..28AE4A (helpers + the function), so that whole range must match DLC2 (FNV-1a, patches.json deps RPA).
 constexpr uint32_t kRpaSite = 0x247950, kRpaResume = 0x247955;
 const uint8_t kRpaOrig[] = {0x48, 0x89, 0x5C, 0x24, 0x08};
-constexpr uint32_t kRpaCodeRva = 0x2477D4, kRpaCodeLen = 0x751A, kRpaCodeFnv = 0x2BA3FD0D;
+constexpr uint32_t kRpaCodeRva = 0x2477D4, kRpaCodeLen = 0x751A;
+constexpr codehash::Region kRpaCode = {kRpaCodeRva, kRpaCodeLen, 0x2BA3FD0D};
 constexpr uint32_t kRpaSiteOff = 0x180;  // 0x283AB0 - 0x283930 on DLC2
 static_assert(kRpaResume == kRpaSite + sizeof(kRpaOrig) && kRpaSiteOff + 5 <= kRpaCodeLen,
               "RPA resume = the checked 5-byte site's end, inside the hashed range");
@@ -136,12 +139,8 @@ void Tramp(uint8_t* at, void (*cave)()) {
 
 int Key(const wchar_t* sec, const wchar_t* k, int def, const wchar_t* ini) { return (int)patchdef::SecIniInt(sec, k, def, ini); }
 
-uint32_t Fnv1a(uintptr_t base, uint32_t rva, uint32_t n) {
-    uint32_t h = 0x811C9DC5u;
-    if (!Grva(rva)) return 0;  // #194914: not found = mismatch (every expected hash is nonzero), never a hash of the PE header
-    const uint8_t* p = (const uint8_t*)(base + Grva(rva));
-    for (uint32_t i = 0; i < n; ++i) h = (h ^ p[i]) * 0x01000193u;
-    return h;
+bool Known(uintptr_t base, const codehash::Region& r) {  // #194914: not found = not the known code, never a hash of the PE header
+    return Grva(r.rva) && codehash::Is((const uint8_t*)(base + Grva(r.rva)), r);
 }
 
 // [Patches] DQ / P1E7 / W1B / RPA (0 = off, 1 = on, 2 = installed but switched off) and [Tuning] DQ_QuantumUs (50..1000)
@@ -165,7 +164,7 @@ bool CheckW1b(uintptr_t b, uint32_t& w1bW1) {
     bool ok = true;
     if (Same(b, kW1bSite, kW1bW1, sizeof(kW1bW1))) w1bW1 = 1;
     else if (!Same(b, kW1bSite, kW1bOrig, sizeof(kW1bOrig))) ok = false;
-    if (!ok || Fnv1a(b, kW1bHeadRva, kW1bHeadLen) != kW1bHeadFnv || Fnv1a(b, kW1bTailRva, kW1bTailLen) != kW1bTailFnv ||
+    if (!ok || !Known(b, kW1bHead) || !Known(b, kW1bTail) ||
         !GrvaRel(kW1bTailRva, kW1bSite) || !GrvaRel(kW1bSite, kW1bHeadRva)) {
         g_log("W1B: glyph padding clear 61B1C differs from v2.02 (another mod?) - skipped");
         PSkip_Off("EngineFix", "W1B", "W1B");  // #163749
@@ -175,7 +174,7 @@ bool CheckW1b(uintptr_t b, uint32_t& w1bW1) {
 }
 
 bool CheckRpa(uintptr_t b) {
-    if (!Same(b, kRpaSite, kRpaOrig, sizeof(kRpaOrig)) || Fnv1a(b, kRpaCodeRva, kRpaCodeLen) != kRpaCodeFnv ||
+    if (!Same(b, kRpaSite, kRpaOrig, sizeof(kRpaOrig)) || !Known(b, kRpaCode) ||
         !Grva(kRpaCodeRva) || Grva(kRpaSite) != Grva(kRpaCodeRva) + kRpaSiteOff) {
         g_log("RPA: RenderParamsAssign 283930..28AE49 differs from DLC2 (another mod or a probe?) - skipped");
         PSkip_Off("EngineFix", "RPA", "RPA");  // #163749

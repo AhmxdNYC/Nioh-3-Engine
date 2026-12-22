@@ -29,6 +29,9 @@ _spec = importlib.util.spec_from_file_location("gen_modules", ROOT / "release" /
 gen_modules = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gen_modules)
 
+sys.path.insert(0, str(ROOT / "release"))
+import forge_app  # noqa: E402
+
 M = ROOT / "mod"
 # Built file -> where it comes from in the repo (after each module's build.bat): the loader, then every module by its manifest.ini
 # (+ ship.ini, gen_modules.py). What may ship is install_mod.FILES: gate() refuses a file that is not in it.
@@ -40,8 +43,8 @@ SOURCES = {
 R = ROOT / "release"
 OPTIONAL = {  # shipped when present (built elsewhere or added by the release flow)
     "dinput8.dll": None, "Nioh3Engine.ini": None, "Nioh3Updater.exe": ROOT / "tools/updater/dist/Nioh3Updater.exe",
-    "Nioh3ModForge.exe": ROOT / "launcher/shrine/out/Nioh3ModForge.exe",
-    "Nioh3-Mod-Forge-Linux.tar.gz": ROOT / "release/dist/mod-forge/Nioh3-Mod-Forge-Linux.tar.gz",
+    "Nioh3ModForge.exe": forge_app.windows_exe(),
+    "Nioh3-Mod-Forge-Linux.tar.gz": None if forge_app.new() else ROOT / "release/dist/mod-forge/Nioh3-Mod-Forge-Linux.tar.gz",
     "SaveSlots-after-exit.pyz": ROOT / "tools/saves/dist/SaveSlots-after-exit.pyz",
     "Nioh3 Mod Website.url": R / "Nioh3 Mod Website.url", "Restore Vanilla Game.cmd": R / "Restore Vanilla Game.cmd",
     "Put the mod back.cmd": R / "Put the mod back.cmd", "restore-vanilla.sh": R / "restore-vanilla.sh",

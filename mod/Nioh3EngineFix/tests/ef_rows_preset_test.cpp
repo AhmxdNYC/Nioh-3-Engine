@@ -131,7 +131,7 @@ static std::string OtherShadow(std::string p) {  // the picture after one press 
 static std::string OtherShading(std::string p, const char* act) {  // ... on World shading: off is 0/0, the presets' own is strength 4
     const size_t at = p.find("VRS=") + 4;
     vrsmenu::Values v = p.substr(at) == "0/0" ? vrsmenu::Values{} : vrsmenu::StrengthValues(4);
-    if (!strcmp(act, "shading")) v = v.mode ? vrsmenu::Values{} : vrsmenu::StrengthValues(4);
+    if (!strcmp(act, "shading")) v = v.mode ? vrsmenu::Values{} : vrsmenu::StrengthValues(vrsmenu::kDefaultStrength);  // nothing on before
     else vrsmenu::Step(v, vrsmenu::kRowStrength, strchr(act, '+') ? 1 : -1);
     return p.substr(0, at) + std::to_string(v.mode) + "/" + std::to_string(v.mode == 1 || v.mode == 2 ? v.wide : 0);
 }

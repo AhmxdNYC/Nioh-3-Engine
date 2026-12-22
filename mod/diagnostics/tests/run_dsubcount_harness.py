@@ -1,15 +1,14 @@
 r"""run_dsubcount_harness.py - DSC DrawSubmit counter offline tests (../dsubcount.cpp, #169579). Not a game test.
 
-    py -I tests/run_dsubcount_harness.py [dump ...]    (default: NIOH3_DUMP_30002 and NIOH3_DUMP_30001; skips without them)
+    py -I tests/run_dsubcount_harness.py [dump ...]    (default: every dump _gamedump.py finds; none = SKIP)
 
 1. Builds tests/dsubcount_harness.cpp + ../dsubcount.cpp (MSVC, no warnings) and runs it: the command-stream classifier
    (nothing / only whole 0x3C tokens / anything else), default off, refusal on differing bytes and on an unknown build.
-2. Each dump, both addresses found by their rvas.json pattern: the site is E8 -> DrawSubmit and its only call in the executable
+2. Each dump, both addresses found by their rvas.json pattern (on 2.02 the table's own): the site is E8 -> DrawSubmit and its only call in the executable
    sections, r8 at the call is the material or the null of the cmove (4D 0F 44 Cx), DrawSubmit starts with the bytes checked.
 Must end ALL PASSED.
 """
 import json
-import os
 import pathlib
 import re
 import struct
@@ -17,9 +16,9 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT.parent / "Nioh3EngineFix" / "tests")); from _gamedump import dumps  # noqa: E401,E402
 OUT = ROOT / "build" / "dsubcounttest"
 OUT.mkdir(parents=True, exist_ok=True)
-DUMPS = [pathlib.Path(p) for p in sys.argv[1:] or filter(None, (os.environ.get("NIOH3_DUMP_30002"), os.environ.get("NIOH3_DUMP_30001")))]
 fails = []
 
 
@@ -59,23 +58,23 @@ def code_sections(d):
             yield va, va + vs
 
 
-def find(d, rva):
+def find(d, rva, version):
+    if version == "2.02":
+        return rva  # the table's keys are its addresses; the bytes there are checked below
     e = RVAS[rva]
     rx = re.compile(b"".join(b"." if t == "??" else re.escape(bytes.fromhex(t)) for t in e["pattern"].split()), re.S)
     hits = [m.start() + e.get("offset", 0) for lo, hi in code_sections(d) for m in rx.finditer(d, lo, hi)]
     return hits[0] if check(len(hits) == 1, "%X: %d matches" % (rva, len(hits))) else 0
 
 
-for p in DUMPS:
-    if not check(p.exists(), "no such dump: %s" % p):
-        continue
-    d = p.read_bytes()
-    site, submit = find(d, 0x1EAA5C), find(d, 0x1D2F60)
+for img in dumps(sys.argv[1:]):
+    d = img.data[:]
+    site, submit = find(d, 0x1EAA5C, img.version), find(d, 0x1D2F60, img.version)
     if not site or not submit:
         continue
-    check(len(HEAD) == 29 and d[submit:submit + len(HEAD)] == HEAD, "%s: DrawSubmit head bytes differ" % p.name)
-    check(d[site] == 0xE8 and site + 5 + struct.unpack_from("<i", d, site + 1)[0] == submit, "%s: the site is not E8 -> DrawSubmit" % p.name)
-    check(re.search(rb"\x4D\x0F\x44[\xC0-\xC7]", d[site - 32:site]), "%s: cmove r8, reg (material or null) not before the call" % p.name)
+    check(len(HEAD) == 29 and d[submit:submit + len(HEAD)] == HEAD, "%s: DrawSubmit head bytes differ" % img.version)
+    check(d[site] == 0xE8 and site + 5 + struct.unpack_from("<i", d, site + 1)[0] == submit, "%s: the site is not E8 -> DrawSubmit" % img.version)
+    check(re.search(rb"\x4D\x0F\x44[\xC0-\xC7]", d[site - 32:site]), "%s: cmove r8, reg (material or null) not before the call" % img.version)
     calls = []
     for lo, hi in code_sections(d):
         j = d.find(b"\xE8", lo, hi)
@@ -83,10 +82,8 @@ for p in DUMPS:
             if j + 5 + struct.unpack_from("<i", d, j + 1)[0] == submit:
                 calls.append(j)
             j = d.find(b"\xE8", j + 1, hi)
-    check(calls == [site], "%s: calls of DrawSubmit: %s" % (p.name, [hex(c) for c in calls]))
-    print("%s: site %X, DrawSubmit %X" % (p.name, site, submit))
-if not DUMPS:
-    print("SKIP: dumps not found (set NIOH3_DUMP_30002 / NIOH3_DUMP_30001)")
+    check(calls == [site], "%s: calls of DrawSubmit: %s" % (img.version, [hex(c) for c in calls]))
+    print("%s: site %X, DrawSubmit %X" % (img.version, site, submit))
 
 if fails:
     print("FAILED (%d):" % len(fails))

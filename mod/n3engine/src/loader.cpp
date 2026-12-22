@@ -15,6 +15,8 @@
 #include "startwatch.h"
 #include "loadfault_calc.h"
 #include "overlay.h"
+#include "startgate.h"
+#include "tellbroken_calc.h"
 #include "../../common/engine_paths.h"
 #include "../../shared/single_instance_calc.h"
 #include "../../shared/n3modlist.h"
@@ -609,11 +611,14 @@ static int plugin_init(HMODULE h, const std::wstring& dir, const Nioh3CoreApi* a
 // 5 ms poll (down from 50 ms) shrinks the post-mutex concurrency window before game threads enter hot init (#197852).
 // Note (review #197685): synchronous main-thread CreateMutexA hook remains the architectural follow-up if needed.
 static bool wait_game_mutex() {
-    for (int i = 0; i < 36000; ++i) {
+    wchar_t t[16];
+    const bool test = GetEnvironmentVariableW(L"NIOH3_TEST_MUTEX_LIMIT_MS", t, 16) && _wtoi(t) > 0;  // tests only: do not wait the 3 min
+    const ULONGLONG limit = test ? (ULONGLONG)_wtoi(t) : 180000, t0 = GetTickCount64();  // by the clock: Sleep(5) can take 15 ms
+    do {
         HANDLE m = OpenMutexA(SYNCHRONIZE, FALSE, "Nioh3_Mutex");
         if (m) { CloseHandle(m); return true; }
         Sleep(5);
-    }
+    } while (GetTickCount64() - t0 < limit);
     return false;
 }
 struct Wrapped { HMODULE h; std::wstring dir; std::string name; int row; };
@@ -630,12 +635,19 @@ static void init_wrapped(const Nioh3CoreApi* api, Done&& done) {
         done(w, r == 1 ? nullptr : r < 0 ? "crashed while it started" : started ? "refused to start" : "was not started");
     }
 }
-static void load_plugins(const Nioh3CoreApi* api, const std::wstring& ini) {
+// For the mods that start before the plugins: they hold their later patches back until this is 1 (shared/plugins_wait.h)
+static void plugins_through(const Nioh3CoreApi* api, bool through) {
+    if (NIOH3_CORE_HAS_V4(api) && api->ctx_set) api->ctx_set(N3CTX_LOADER_PLUGINS, through ? 1 : 0);
+}
+struct PluginItem { std::wstring name; int row; };
+// The plugins of plugins\ that are switched on, each with its row in Core's table; empty = nothing for load_plugins to do.
+static std::vector<PluginItem> plan_plugins(const Nioh3CoreApi* api, const std::wstring& ini) {
     const std::wstring dir = g_root + L"plugins";
     std::vector<std::wstring> files;
+    std::vector<PluginItem> on;
     WIN32_FIND_DATAW fd;
     HANDLE f = FindFirstFileW((dir + L"\\*.dll").c_str(), &fd);
-    if (f == INVALID_HANDLE_VALUE) return;
+    if (f == INVALID_HANDLE_VALUE) return on;
     do {
         const size_t n = wcslen(fd.cFileName);
         // FindFirstFile "*.dll" also matches 8.3 aliases of longer names (x.dll.shrine-off); keep real .dll names only
@@ -645,43 +657,52 @@ static void load_plugins(const Nioh3CoreApi* api, const std::wstring& ini) {
         files.push_back(fd.cFileName);
     } while (FindNextFileW(f, &fd));
     FindClose(f);
-    if (files.empty()) return;
+    if (files.empty()) return on;
     std::sort(files.begin(), files.end(), [](const std::wstring& a, const std::wstring& b) { return _wcsicmp(a.c_str(), b.c_str()) < 0; });
     if (const wchar_t* host = foreign_plugin_host()) {
         api->log("Loader", N3_LOG_INFO, "plugins: %s is NIOH3-Plugin-Loader; it loads the %zu plugin(s), not us", narrow(host).c_str(), files.size());
-        return;
+        return on;
     }
-    // TASK #197728 (human #197725: both must run): plugins init BEFORE our modules, so their start-up checks of game code
-    // (AOB / vtable anchors) see the stock bytes; our hooks then chain onto theirs (shared/hookchain.h HcForeignJump, BossRematch
-    // HasSkillSlot). They still get the moment kassent's loader gives them (the game's mutex); only then do ours start.
-    // Only plugins that are on make ours wait (all off or none = no wait, the old start-up exactly).
-    std::vector<std::wstring> on;
     bool readable = false;
     const Switches sw = ReadSwitchesAtStart(ini, L"Plugins", &readable);
     for (auto& name : files) {
         const std::wstring stem = name.substr(0, name.size() - 4);
-        if (!LiveFlagNext(1, sw.Find(stem.c_str()))) {
-            row_state(row_add(N3MOD_KIND_PLUGIN, u8(stem), L"plugins\\" + name, dir + L"\\" + name, nullptr), N3MOD_OFF);
-            api->log("Loader", N3_LOG_INFO, "%s off ([Plugins] %s=0)", narrow(L"plugins\\" + name).c_str(), narrow(stem).c_str());
-        } else {
-            on.push_back(name);
+        const int row = row_add(N3MOD_KIND_PLUGIN, u8(stem), L"plugins\\" + name, dir + L"\\" + name, nullptr);
+        if (LiveFlagNext(1, sw.Find(stem.c_str()))) {
+            on.push_back({name, row});
+            continue;
         }
+        row_state(row, N3MOD_OFF);
+        api->log("Loader", N3_LOG_INFO, "%s off ([Plugins] %s=0)", narrow(L"plugins\\" + name).c_str(), narrow(stem).c_str());
     }
-    if (on.empty()) return;
-    files.swap(on);
+    return on;
+}
+// TASK #197728 (human #197725: both must run): plugins init BEFORE our modules, so their start-up checks of game code
+// (AOB / vtable anchors) see the stock bytes; our hooks then chain onto theirs (shared/hookchain.h HcForeignJump, BossRematch
+// HasSkillSlot). They still get the moment kassent's loader gives them (the game's mutex); only then do ours start.
+// The exception is what the game waits for (BeforeGame=1, load_all "early"): the mutex comes from the game's main, which is held
+// until those are ready, so they and the tools they use are loaded before this. What they
+// patch later, they hold back until this is through (N3CTX_LOADER_PLUGINS).
+// Only plugins that are on make ours wait (all off or none = no wait, the old start-up exactly).
+static void load_plugins(const Nioh3CoreApi* api, const std::vector<PluginItem>& files, bool early) {
+    if (files.empty()) return;
+    const std::wstring dir = g_root + L"plugins";
+    auto none = [&] { for (auto& f : files) row_state(f.row, N3MOD_SKIPPED); };
     const DWORD t0 = GetTickCount();
-    if (!wait_game_mutex()) { api->log("Loader", N3_LOG_WARN, "plugins: game mutex not seen in 3 min, %zu plugin(s) not loaded", files.size()); return; }
+    if (!wait_game_mutex()) { none(); api->log("Loader", N3_LOG_WARN, "plugins: game mutex not seen in 3 min, %zu plugin(s) not loaded", files.size()); return; }
     // an .asi the ASI loader maps after ours (alphabetical) is only visible now: check again before loading anything
     if (const wchar_t* host = foreign_plugin_host()) {
+        none();
         api->log("Loader", N3_LOG_INFO, "plugins: %s is NIOH3-Plugin-Loader; it loads the %zu plugin(s), not us", narrow(host).c_str(), files.size());
         return;
     }
-    api->log("Loader", N3_LOG_INFO, "plugins: %zu found, init before our modules (waited %lu ms for the game mutex)", files.size(), GetTickCount() - t0);
+    api->log("Loader", N3_LOG_INFO, "plugins: %zu found, init before our %smodules (waited %lu ms for the game mutex)", files.size(), early ? "other " : "", GetTickCount() - t0);
     int ok = 0;
-    for (auto& name : files) {
+    for (auto& f : files) {
+        const std::wstring& name = f.name;
+        const int row = f.row;
         const std::string who = narrow(L"plugins\\" + name);
         DWORD err = 0, exc = 0;
-        const int row = row_add(N3MOD_KIND_PLUGIN, u8(name.substr(0, name.size() - 4)), L"plugins\\" + name, dir + L"\\" + name, nullptr);
         row_state(row, N3MOD_LOADING);
         HMODULE h = safe_load_lib((dir + L"\\" + name).c_str(), who.c_str(), &err, &exc);
         if (!h) {
@@ -797,10 +818,27 @@ static void overlay_guarded() {
     __try { overlay_run(); }
     __except (EXCEPTION_EXECUTE_HANDLER) { append_engine_log("ERR", "overlays faulted; the game uses its own files where none is active"); }
 }
+// The game's main waits here until the modules with BeforeGame=1 are ready (startgate.h). The line goes out at once: Core is there by then.
+static void gate_run() {
+    try {
+        int level = N3_LOG_INFO;
+        const std::string line = startgate::Hold(g_root_raw, level);
+        const Nioh3CoreApi* api;
+        { startgate::Lock l; api = startgate::g_s.api; }
+        if (line.empty()) return;
+        if (api) api->log("Loader", level, "%s", line.c_str());
+        else append_engine_log(level == N3_LOG_WARN ? "WRN" : "INF", line.c_str());
+    } catch (...) { append_engine_log("ERR", "start: out of memory or an unexpected error, the game did not wait for the mods"); }
+}
+static void gate_guarded() {
+    __try { gate_run(); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { append_engine_log("ERR", "start: the wait for the mods faulted, the game goes on"); }
+}
 extern "C" __declspec(dllexport) void InitializeASI() {
     if (!g_root_raw[0] || InterlockedExchange(&g_ovl_called, 1)) return;  // an inert duplicate, or called twice
     overlay_guarded();
     if (g_ovl_done) SetEvent(g_ovl_done);
+    gate_guarded();
 }
 static void overlay_log(const Nioh3CoreApi* api) {
     if (g_ovl_done) WaitForSingleObject(g_ovl_done, 2000);  // the ASI loader calls it right after loading us
@@ -823,12 +861,38 @@ static void overlay_log(const Nioh3CoreApi* api) {
 // plan_tools: every manifest in Mods\Tools with its row in Core's table; load_tools runs the ones it kept.
 // The names of all Tool=1 manifests (loaded or not) go to the mod list: a Mods\<same name> folder left by an older layout (2.0.28:
 // Mods\TokoyamiWatch became Mods\Tools\TokoyamiWatch) is then skipped, so the same DLL never runs twice.
-struct ToolItem { std::string name; std::wstring rel, path; int row; bool first; };
+struct ToolItem { std::string name; std::wstring rel, path; int row; bool first; n3m::Manifest m; bool done = false; };
+// A broken tool with Tell= in its manifest: one message box per start, whatever the number of tools.
+static std::wstring g_tell;
+static void tell_later(const Nioh3CoreApi* api, const n3m::Manifest& m, const std::wstring& file, tellbroken::Why why) {
+    if (m.tell.empty() || why == tellbroken::kFine || !g_tell.empty()) return;
+    const std::wstring ini = m.iniRoot ? g_eng + widen(m.ini) : ours(L"Mods\\Tools\\" + widen(m.folder) + L"\\" + widen(m.ini));
+    if (!tellbroken::Wanted(m, [&](const std::string& s, const std::string& k) { return GetPrivateProfileIntW(widen(s).c_str(), widen(k).c_str(), 1, ini.c_str()); })) {
+        api->log("Loader", N3_LOG_INFO, "tool %s cannot run; no message to the player, who has switched it off", m.name.c_str());
+        return;
+    }
+    api->log("Loader", N3_LOG_WARN, "tool %s cannot run: the player is told in a message box", m.name.c_str());
+    g_tell = tellbroken::Text(widen(m.tell), file, why);
+}
+static DWORD WINAPI tell_box(LPVOID) {
+    const HMODULE u = LoadLibraryW(L"user32.dll");
+    const auto box = u ? (decltype(&MessageBoxW))GetProcAddress(u, "MessageBoxW") : nullptr;
+    if (box) box(nullptr, g_tell.c_str(), n3box::kTitle, MB_OK | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
+    return 0;
+}
+static void tell_now() {
+    if (g_tell.empty()) return;
+    if (HANDLE h = CreateThread(nullptr, 0, tell_box, nullptr, 0, nullptr)) CloseHandle(h);  // its own thread: the game goes on
+}
 static std::vector<ToolItem> plan_tools(const Nioh3CoreApi* api) {
     const auto found = scan_manifests(api, L"Mods\\Tools\\");
     std::vector<ToolItem> names;
     if (found.empty()) return names;
-    if (!NIOH3_CORE_HAS_V4(api)) { api->log("Loader", N3_LOG_WARN, "%u tools in Mods\\Tools skipped: Common\\Core.dll is older than v4", (unsigned)found.size()); return names; }
+    if (!NIOH3_CORE_HAS_V4(api)) {
+        api->log("Loader", N3_LOG_WARN, "%u tools in Mods\\Tools skipped: Common\\Core.dll is older than v4", (unsigned)found.size());
+        for (auto& f : found) if (f.m.tool) tell_later(api, f.m, L"Common\\Core.dll", tellbroken::kOldCore);
+        return names;
+    }
     for (auto& f : found) {
         const n3m::Manifest& mf = f.m;
         const std::wstring rel = L"Mods\\Tools\\" + widen(mf.folder) + L"\\" + widen(mf.dll), path = ours(rel);
@@ -838,16 +902,32 @@ static std::vector<ToolItem> plan_tools(const Nioh3CoreApi* api) {
         bool dup = false;
         for (auto& n : names) dup = dup || n3m::Lower(n.name) == n3m::Lower(mf.name);
         if (dup) { skipped(); api->log("Loader", N3_LOG_WARN, "tool %s in Mods\\Tools\\%s skipped: another folder already has that name", mf.name.c_str(), mf.folder.c_str()); continue; }
-        names.push_back({mf.name, rel, path, row, mf.loadFirst});
+        names.push_back({mf.name, rel, path, row, mf.loadFirst, mf});
     }
     return names;
 }
-// first = the LoadFirst=1 ones (right after Core), else the rest
-static void load_tools(const Nioh3CoreApi* api, const std::vector<ToolItem>& tools, bool first) {
-    for (const ToolItem& mf : tools) {
-        if (mf.first != first) continue;
+static bool wants_tool(const std::vector<std::string>& names, const std::string& tool) {
+    for (const auto& n : names) if (n3m::Lower(n) == n3m::Lower(tool)) return true;
+    return false;
+}
+// Adds the tools that the named ones use themselves, until nothing new comes
+static void add_used_tools(const std::vector<ToolItem>& tools, std::vector<std::string>& names) {
+    for (size_t before = 0; before != names.size();) {
+        before = names.size();
+        for (const ToolItem& t : tools)
+            if (wants_tool(names, t.name))
+                for (const auto& u : t.m.uses) if (!wants_tool(names, u)) names.push_back(u);
+    }
+}
+// Loads the tools `pick` wants that did not have their turn yet, in their usual order
+template <class Pick>
+static void load_tools(const Nioh3CoreApi* api, std::vector<ToolItem>& tools, Pick&& pick) {
+    for (ToolItem& mf : tools) {
+        if (mf.done || !pick(mf)) continue;
+        mf.done = true;
+        startgate::Turn turn(mf.name);
         const std::wstring &rel = mf.rel, &path = mf.path;
-        if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) { api->log("Loader", N3_LOG_WARN, "tool %s missing (%s), skipped", mf.name.c_str(), narrow(rel).c_str()); continue; }
+        if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) { api->log("Loader", N3_LOG_WARN, "tool %s missing (%s), skipped", mf.name.c_str(), narrow(rel).c_str()); tell_later(api, mf.m, rel, tellbroken::kNotLoaded); continue; }
         row_state(mf.row, N3MOD_LOADING);
         DWORD err = 0, exc = 0;
         HMODULE h = safe_load_lib(ansi_safe(path).c_str(), mf.name.c_str(), &err, &exc);
@@ -855,16 +935,19 @@ static void load_tools(const Nioh3CoreApi* api, const std::vector<ToolItem>& too
         if (!h) {
             if (exc) api->log("Loader", N3_LOG_ERROR, "tool %s load faulted (0x%08lX)", mf.name.c_str(), exc);
             else api->log("Loader", N3_LOG_ERROR, "tool %s load failed, error %lu", mf.name.c_str(), err);
+            tell_later(api, mf.m, rel, tellbroken::kNotLoaded);
             continue;
         }
         auto init = (Nioh3Mod_Init_t)GetProcAddress(h, "Nioh3Mod_Init");
-        if (!init) { row_state(mf.row, N3MOD_LOADED, 0, h); api->log("Loader", N3_LOG_WARN, "tool %s loaded but has no Nioh3Mod_Init", mf.name.c_str()); continue; }
+        if (!init) { row_state(mf.row, N3MOD_LOADED, 0, h); api->log("Loader", N3_LOG_WARN, "tool %s loaded but has no Nioh3Mod_Init", mf.name.c_str()); tell_later(api, mf.m, rel, tellbroken::kNotStarted); continue; }
         int r = 0;
         DWORD iexc = 0;
         const bool ok = call_mod_init(init, api, mf.name.c_str(), h, &r, &iexc) != 0;
         row_state(mf.row, ok ? N3MOD_LOADED : N3MOD_FAULTED, iexc, h);
+        if (ok) turn.Ran(r);
         if (ok) api->log("Loader", N3_LOG_INFO, "tool %s loaded + init (%d)", mf.name.c_str(), r);
         else api->log("Loader", N3_LOG_ERROR, "tool %s Nioh3Mod_Init faulted (0x%08lX), left loaded", mf.name.c_str(), iexc);
+        tell_later(api, mf.m, rel, tellbroken::AfterInit(ok, r));
     }
 }
 
@@ -895,6 +978,7 @@ static DWORD WINAPI load_all(LPVOID) {
         return 2;
     }
     g_api = api;
+    startgate::Core(api);
     g_row_add = (Nioh3Core_ModuleAdd_t)GetProcAddress(hc, "Nioh3Core_ModuleAdd");
     g_row_state = (Nioh3Core_ModuleState_t)GetProcAddress(hc, "Nioh3Core_ModuleState");
     row_state(row_add(N3MOD_KIND_CORE, "Core", L"Common\\Core.dll", core, nullptr), N3MOD_LOADED, 0, hc);
@@ -910,9 +994,10 @@ static DWORD WINAPI load_all(LPVOID) {
     g_drop = (Nioh3Core_DropModule_t)GetProcAddress(hc, "Nioh3Core_DropModule");
     startwatch::Start(api);
     // Reports before any code that can crash, ours or a plugin's (load_plugins can also wait minutes for the game's mutex)
-    const std::vector<ToolItem> tools = plan_tools(api);
-    load_tools(api, tools, true);
-    load_plugins(api, ini);  // TASK #197728: foreign plugins first (see load_plugins)
+    std::vector<ToolItem> tools = plan_tools(api);
+    load_tools(api, tools, [](const ToolItem& t) { return t.first; });
+    const std::vector<PluginItem> plugins = plan_plugins(api, ini);
+    plugins_through(api, plugins.empty());
     const std::vector<std::wstring> stale = retire_subdir_legacy(api);
     // v3 live on/off: Core's flag per [Mods] name; the loader hands Core every module it loads (Core calls Nioh3Mod_SetEnabled on a flip)
     const bool live = apiv >= 3 && NIOH3_CORE_HAS_V3(api) && api->mod_flag;
@@ -949,20 +1034,20 @@ static DWORD WINAPI load_all(LPVOID) {
         const int o = row_add(kind, it.name, old, g_root + old, nullptr, N3MOD_F_OLD_COPY);
         row_state(o, N3MOD_WAITING, 0, GetModuleHandleW(old.c_str()));
     }
-    load_tools(api, tools, false);  // v4: hidden tools first, so their services exist before any mod's Init
-    for (size_t at = 0; at < order.size(); ++at) {
+    auto load_mod = [&](size_t at) {
         const n3m::LoadItem& it = order[at];
         const int row = rows[at];
         const n3m::Found* const mf = it.found >= 0 ? &found[(size_t)it.found] : nullptr;
         const char* const mn = it.name.c_str();
+        startgate::Turn turn(it.name);
         const std::wstring name = widen(it.name);
         const std::wstring rel = mf ? widen(mf->base + mf->folder + "\\" + mf->m.dll) : std::wstring(kMods[it.known].rel);
         const std::wstring dir = rel.substr(0, rel.find_last_of(L'\\'));  // "Mods\X"
         bool isTool = false;
         for (auto& tn : tools) isTool = isTool || n3m::Lower(tn.name) == n3m::Lower(it.name);
         if ((isTool || it.duplicate) && GetFileAttributesW(ours(rel).c_str()) != INVALID_FILE_ATTRIBUTES) row_state(row, N3MOD_SKIPPED);
-        if (isTool) { api->log("Loader", N3_LOG_WARN, "manifest %s in %s skipped: %s is a tool now (Mods\\Tools); delete the old folder", mn, narrow(dir).c_str(), mn); continue; }
-        if (it.duplicate) { api->log("Loader", N3_LOG_WARN, "manifest %s in %s skipped: another folder already has that name", mn, narrow(dir).c_str()); continue; }
+        if (isTool) { api->log("Loader", N3_LOG_WARN, "manifest %s in %s skipped: %s is a tool now (Mods\\Tools); delete the old folder", mn, narrow(dir).c_str(), mn); return; }
+        if (it.duplicate) { api->log("Loader", N3_LOG_WARN, "manifest %s in %s skipped: another folder already has that name", mn, narrow(dir).c_str()); return; }
         ++total;
         const Switches newer = ReadSwitches(ini, L"Mods");  // the player may have flipped a switch while the mods before it started
         sw.Merge(newer);
@@ -982,13 +1067,13 @@ static DWORD WINAPI load_all(LPVOID) {
         if (!kind) {
             if (GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES) row_state(row, N3MOD_OFF);
             skip(it.name, "is off ([Mods] " + it.name + "=0)");
-            continue;
+            return;
         }
         skip(it.name, "did not load");  // removed again once it loads
         if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
             api->log("Loader", N3_LOG_WARN, "%s missing (%s), skipped", mn, narrow(rel).c_str());
             notLoaded.back().second = "is not installed";
-            continue;
+            return;
         }
         const std::wstring old = legacy_asi_name(rel.c_str());
         if (GetModuleHandleW(old.c_str()) || GetFileAttributesW((g_root + old).c_str()) != INVALID_FILE_ATTRIBUTES) {
@@ -997,12 +1082,12 @@ static DWORD WINAPI load_all(LPVOID) {
             row_state(row, N3MOD_SKIPPED);
             api->log("Loader", N3_LOG_WARN, "%s skipped: old %s in the game folder; delete it", mn, narrow(old).c_str());
             notLoaded.back().second = "was skipped (old " + narrow(old) + " in the game folder)";
-            continue;
+            return;
         }
         if (std::find(stale.begin(), stale.end(), old) != stale.end()) {
             row_state(row, N3MOD_SKIPPED);
             api->log("Loader", N3_LOG_WARN, "%s skipped this launch: its old %s was just moved out (the next launch loads the module)", mn, narrow(old).c_str());
-            continue;
+            return;
         }
         DWORD err = 0, exc = 0;
         row_state(row, N3MOD_LOADING);
@@ -1011,7 +1096,7 @@ static DWORD WINAPI load_all(LPVOID) {
         if (!h) {
             if (exc) api->log("Loader", N3_LOG_ERROR, "%s load faulted (0x%08lX)", mn, exc);
             else api->log("Loader", N3_LOG_ERROR, "%s load failed, error %lu", mn, err);
-            continue;
+            return;
         }
         if (kind != 1 && !note) api->mod_flag(mn);  // off: it reads its Core flag (0) and stays idle
         bool ran = true;
@@ -1022,12 +1107,13 @@ static DWORD WINAPI load_all(LPVOID) {
             g_wrapped.push_back({h, ours(dir), it.name, row});
             if (regmod) regmod(name.c_str(), h);
             notLoaded.back().second = "was not started";
-            continue;  // it counts once it runs
+            return;  // it counts once it runs
         } else if (init) {
             int r = 0;
             DWORD iexc = 0;
             ran = call_mod_init(init, api, mn, h, &r, &iexc) != 0;
             row_state(row, ran ? N3MOD_LOADED : N3MOD_FAULTED, iexc, h);
+            if (ran && kind == 1) turn.Ran(r);  // 2, 3: it is off, so nobody waits for it
             if (!ran) api->log("Loader", N3_LOG_ERROR, "%s Nioh3Mod_Init faulted (0x%08lX), left loaded", mn, iexc);
             else if (kind == 2) api->log("Loader", N3_LOG_INFO, "%s loaded dormant ([Mods] %s=0, live toggle) + init (%d)", mn, mn, r);
             else if (kind == 3) api->log("Loader", N3_LOG_INFO, "%s: its Init ran (%d) only to put back what it changed (LoadWhenOff=1)", mn, r);
@@ -1036,17 +1122,50 @@ static DWORD WINAPI load_all(LPVOID) {
             row_state(row, N3MOD_LOADED, 0, h);
             api->log("Loader", N3_LOG_INFO, "%s loaded (0)", mn);
         }
-        if (!ran) { notLoaded.back().second = "crashed while it started"; continue; }
+        if (!ran) { notLoaded.back().second = "crashed while it started"; return; }
         if (regmod) regmod(name.c_str(), h);  // v3: Core calls its Nioh3Mod_SetEnabled on a live [Mods] flip, now that its Init is done
         notLoaded.pop_back();
-        if (kind == 3) { skip(it.name, "is off ([Mods] " + it.name + "=0)"); continue; }  // to the count and the others it is off
+        if (kind == 3) { skip(it.name, "is off ([Mods] " + it.name + "=0)"); return; }  // to the count and the others it is off
         ++loaded;
         if (mf) ++withManifest;
         loadedNames.push_back(it.name);
+    };
+    const auto isEarly = [&](const n3m::LoadItem& it, bool andOn) {  // BeforeGame=1
+        const n3m::Manifest* const m = it.found >= 0 ? &found[(size_t)it.found].m : nullptr;
+        return m && m->beforeGame && (!andOn || ModOnFromIni(sw.Find(widen(it.name).c_str()), m->defaultOn));
+    };
+    std::string first;  // the module that a test delay goes before: the first early one, or the first mod
+    for (const ToolItem& t : tools) if (first.empty() && !t.done && t.m.beforeGame) first = t.name;
+    for (const auto& it : order) if (first.empty() && isEarly(it, true)) first = it.name;
+    if (first.empty() && !order.empty()) first = order[0].name;
+    startgate::DelayBefore(api, first);
+    // Plugins that are on wait for the game's mutex, which the game's main makes, and that is held until every module with BeforeGame=1 is
+    // ready (startgate.h). So those and the tools they use go first, then the plugins (TASK #197728, see load_plugins), then all the others.
+    const auto all = [](const ToolItem&) { return true; };
+    std::vector<char> early(order.size(), 0);
+    if (!plugins.empty()) {
+        std::vector<std::string> names;  // of tools
+        for (const ToolItem& t : tools) if (t.m.beforeGame) names.push_back(t.name);
+        for (size_t at = 0; at < order.size(); ++at) {
+            early[at] = isEarly(order[at], false);
+            if (!isEarly(order[at], true)) continue;
+            const auto& uses = found[(size_t)order[at].found].m.uses;
+            names.insert(names.end(), uses.begin(), uses.end());
+        }
+        add_used_tools(tools, names);
+        load_tools(api, tools, [&](const ToolItem& t) { return wants_tool(names, t.name); });
+        for (size_t at = 0; at < order.size(); ++at) if (early[at]) load_mod(at);
+        startgate::NoMore();
+        load_plugins(api, plugins, std::count(early.begin(), early.end(), 1) != 0 || !names.empty());
+        plugins_through(api, true);
     }
+    load_tools(api, tools, all);  // v4: hidden tools first, so their services exist before any mod's Init
+    for (size_t at = 0; at < order.size(); ++at) if (!early[at]) load_mod(at);
+    startgate::NoMore();
+    tell_now();  // only now: the game does not wait for our mods any more, and the plugins had their turn. A box must never keep either of them
     // every mod is loaded; before the wrapped plugins, which can wait minutes for the game's mutex
     if (NIOH3_CORE_HAS_V4(api) && api->ctx_set) api->ctx_set(N3CTX_LOADER_DONE, 1);
-    // manifest-wrapped plugins are only known after the manifest scan (plugins\ ones started before our modules, #197728)
+    // manifest-wrapped plugins start last (the plugins\ ones started before our modules but the early ones, #197728)
     init_wrapped(api, [&](const Wrapped& w, const char* why) {
         for (size_t k = notLoaded.size(); k-- > 0;) {
             if (notLoaded[k].first != w.name) continue;
@@ -1071,10 +1190,19 @@ static DWORD WINAPI load_all(LPVOID) {
         if (n3req::Has(loadedNames, c.mod) && n3req::Has(loadedNames, c.partner))
             api->log("Loader", N3_LOG_INFO, "combo: %s + %s: %s", c.mod.c_str(), c.partner.c_str(), c.text.c_str());
     overlay_log(api);
+    if (!InterlockedCompareExchange(&g_ovl_called, 0, 0))
+        api->log("Loader", N3_LOG_INFO, "start: the ASI loader in use did not call InitializeASI, so the game did not wait for our mods");
     retire_duplicate_loaders(api);  // report #303 (the ASI loader has mapped every copy by now)
     startwatch::Stop();
     api->log("Loader", N3_LOG_INFO, "done: %d of %d modules loaded (%d from manifests)", loaded, total, withManifest);
     return 0;
+}
+
+static DWORD WINAPI load_thread(LPVOID x) {
+    const DWORD rc = load_all(x);
+    startgate::NoMore();  // no Core, or nothing to load: nobody waits for what cannot come
+    if (g_api) plugins_through(g_api, true);
+    return rc;
 }
 
 BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) {
@@ -1089,8 +1217,9 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) {
         if (!slash) { g_root_raw[0] = 0; return TRUE; }
         slash[1] = 0;
         g_ovl_done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-        HANDLE t = CreateThread(nullptr, 0, load_all, nullptr, 0, nullptr);
+        HANDLE t = CreateThread(nullptr, 0, load_thread, nullptr, 0, nullptr);
         if (t) CloseHandle(t);
+        else startgate::NoMore();
     }
     return TRUE;
 }

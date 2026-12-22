@@ -1,0 +1,54 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="using:Shrine" x:Class="Forge.App.Views.Banners" x:DataType="s:ForgeShell">
+  <!-- Above every page: Mod Forge had a crash, an update is there -->
+  <StackPanel>
+    <Border Name="CrashBanner" IsVisible="{Binding Crash, Converter={x:Static ObjectConverters.IsNotNull}}" Background="{StaticResource errorBg}" BorderBrush="{StaticResource errorEdge}" BorderThickness="1"
+            CornerRadius="{StaticResource radiusCard}" Padding="{StaticResource spaceBanner}" Margin="0,12,0,0" AutomationProperties.LiveSetting="Polite">
+      <Grid ColumnDefinitions="*,Auto,Auto">
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Text="{Binding Crash.Title}" Foreground="{StaticResource errorTextBanner}" FontWeight="SemiBold" FontSize="{StaticResource fontButton}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Crash.Detail}" Foreground="{StaticResource textMuted}" FontSize="{StaticResource fontNote}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+        </StackPanel>
+        <Button Grid.Column="1" Content="Report Crash" Command="{Binding ReportCrash}" Padding="{StaticResource spaceButton}" FontSize="{StaticResource fontNote}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,8,0"
+                Background="{StaticResource errorBgButton}" BorderBrush="{StaticResource errorEdgeButton}" Foreground="{StaticResource errorTextButton}" ToolTip.Tip="Create a report without private data"/>
+        <Button Grid.Column="2" Content="Dismiss" Command="{Binding DismissCrash}" Padding="{StaticResource spaceButtonSmall}" FontSize="{StaticResource fontNote}" Foreground="{StaticResource textMuted}" VerticalAlignment="Center"/>
+      </Grid>
+    </Border>
+    <Border Name="UpdateBanner" IsVisible="{Binding Updates.Banner, Converter={x:Static ObjectConverters.IsNotNull}}" Background="{StaticResource panel}" BorderBrush="{StaticResource noticeEdge}" BorderThickness="1"
+            CornerRadius="{StaticResource radiusCard}" Padding="{StaticResource spaceBanner}" Margin="0,12,0,0" AutomationProperties.LiveSetting="Polite">
+      <StackPanel>
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+          <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+            <TextBlock Text="{Binding Updates.Banner.Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding Updates.Banner.Reason}" IsVisible="{Binding Updates.Banner.Reason, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" Foreground="{StaticResource warnText}" FontSize="{StaticResource fontControl}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+          </StackPanel>
+          <Button Name="ChangesButton" Grid.Column="1" Content="Changelog" Click="FlipChanges" IsVisible="{Binding Updates.Banner.Changes.Count, FallbackValue=False}" Padding="10,4" FontSize="{StaticResource fontNote}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <Button Grid.Column="2" Theme="{StaticResource PrimaryButton}" Content="{Binding Updates.Banner.ActionText}" Command="{Binding Updates.RunBanner}" IsEnabled="{Binding Updates.Banner.CanRun, FallbackValue=False}" Padding="12,4" FontSize="{StaticResource fontNote}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+          <Button Grid.Column="3" Content="Dismiss" Command="{Binding Updates.Dismiss}" Padding="10,4" FontSize="{StaticResource fontNote}" Foreground="{StaticResource textDim}" VerticalAlignment="Center"/>
+        </Grid>
+        <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0" IsVisible="{Binding Updates.Banner.SecondTitle, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}">
+          <TextBlock Text="{Binding Updates.Banner.SecondTitle}" Foreground="{StaticResource textMuted}" FontSize="{StaticResource fontControl}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"/>
+          <Button Grid.Column="1" Content="{Binding Updates.Banner.SecondActionText}" Command="{Binding Updates.RunSecond}" IsEnabled="{Binding Updates.Banner.CanRunSecond, FallbackValue=False}" Padding="12,4" FontSize="{StaticResource fontNote}" FontWeight="SemiBold"/>
+        </Grid>
+        <ScrollViewer Name="Changes" IsVisible="False" MaxHeight="180" Margin="0,8,0,0">
+          <StackPanel>
+            <ItemsControl ItemsSource="{Binding Updates.Banner.Changes}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String"><TextBlock Text="{Binding StringFormat='• {0}'}" Foreground="{StaticResource textMuted}" FontSize="{StaticResource fontNote}" TextWrapping="Wrap" Margin="4,1,0,1"/></DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </StackPanel>
+    </Border>
+    <!-- The running game is in the way of the update -->
+    <Border Name="BlockedBanner" IsVisible="{Binding Updates.BlockedText, Converter={x:Static ObjectConverters.IsNotNull}}" Background="{StaticResource warnBg}" BorderBrush="{StaticResource warnEdge}" BorderThickness="1"
+            CornerRadius="{StaticResource radiusCard}" Padding="{StaticResource spaceBanner}" Margin="0,12,0,0" AutomationProperties.LiveSetting="Polite">
+      <Grid ColumnDefinitions="*,Auto,Auto">
+        <TextBlock Text="{Binding Updates.BlockedText}" Foreground="{StaticResource warnText}" FontSize="{StaticResource fontControl}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+        <Button Name="EndGame" Grid.Column="1" Theme="{StaticResource DangerButton}" Content="End Nioh 3" Command="{Binding Updates.EndGame}" IsVisible="{Binding Updates.CanEndGame}" ToolTip.Tip="{Binding Updates.EndGameTip}"
+                Padding="12,5" FontSize="{StaticResource fontNote}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+        <Button Name="KeepGame" Grid.Column="2" Content="Not now" Command="{Binding Updates.DismissBlocked}" Padding="12,5" FontSize="{StaticResource fontNote}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+      </Grid>
+    </Border>
+  </StackPanel>
+</UserControl>

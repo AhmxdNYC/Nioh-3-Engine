@@ -1,0 +1,42 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="using:Shrine" x:Class="Forge.App.Views.FoldersView" x:DataType="s:FoldersPage">
+  <Grid RowDefinitions="Auto,*">
+    <Grid ColumnDefinitions="*,Auto,Auto" Margin="6,14,0,8">
+      <StackPanel Margin="0,0,16,0">
+        <TextBlock Text="Folders" FontSize="{StaticResource fontPage}" FontWeight="Bold"/>
+        <TextBlock Name="Summary" Classes="note" Text="{Binding Text}" Margin="1,2,0,0"/>
+      </StackPanel>
+      <Button Name="Browse" Grid.Column="1" Content="Browse files" Command="{Binding BrowseFiles}" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip.Tip="Pick mod files on this PC to add them, instead of dropping them in"/>
+      <Button Name="Again" Grid.Column="2" Content="Refresh" Command="{Binding RefreshNow}" VerticalAlignment="Center" ToolTip.Tip="Look for the folders and files again"/>
+    </Grid>
+    <ScrollViewer Name="Scroll" Grid.Row="1" Margin="0,0,0,8">
+      <ItemsControl Name="Places" ItemsSource="{Binding Groups}" Margin="0,0,14,0">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="s:FolderGroup">
+            <StackPanel>
+              <Border Classes="part"><TextBlock Classes="head" Text="{Binding Name}"/></Border>
+              <ItemsControl ItemsSource="{Binding Rows}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="s:FolderRow">
+                    <Border Classes="row" Focusable="{Binding !CanCopy}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding OpenTip}">
+                      <Grid ColumnDefinitions="*,Auto,Auto">
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+                          <TextBlock Classes="name" Text="{Binding Name}"/>
+                          <TextBlock Classes="note" Text="{Binding Text}" Margin="0,2,0,0"/>
+                          <TextBlock Classes="note" Text="{Binding Path}" IsVisible="{Binding CanCopy}" Foreground="{StaticResource textFaint}" FontSize="{StaticResource fontSmall}" Margin="0,3,0,0"/>
+                          <TextBlock Classes="note warn" Text="{Binding OpenTip}" IsVisible="{Binding !Exists}" Margin="0,3,0,0"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Theme="{StaticResource SmallButton}" Content="{Binding OpenText}" Command="{Binding Open}" IsEnabled="{Binding Exists}" MinWidth="92" ToolTip.Tip="{Binding OpenTip}" ToolTip.ShowOnDisabled="True"
+                                AutomationProperties.Name="{Binding Name, StringFormat='Open {0}'}"/>
+                        <Button Grid.Column="2" Theme="{StaticResource SmallButton}" Content="Copy path" Command="{Binding CopyPath}" IsVisible="{Binding CanCopy}" Margin="6,0,0,0" AutomationProperties.Name="{Binding Name, StringFormat='Copy the path of {0}'}"/>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

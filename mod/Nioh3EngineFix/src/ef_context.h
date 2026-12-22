@@ -10,6 +10,7 @@ namespace efctx {
 
 const Nioh3CoreApi* Core();  // nullptr = no Core v4 (yet)
 void Set(const char* key, int64_t v);
+int64_t ReadKey(const char* key, int64_t def);  // def = nobody has written it, or no Core v4
 DWORD WINAPI Thread(LPVOID);  // writes the keys that change, every 100 ms
 
 }  // namespace efctx

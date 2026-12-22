@@ -88,6 +88,37 @@ namespace Shrine {
             fake(106, "/opt/wine64-preloader|/g/Nioh3/Nioh3.exe|", "Nioh3.exe", "R");
             fake(107, "nioh3.EXE|", "a) b", "S");
             Check(string.Join(",", game.Pids()) == "105,106,107" && game.IsGame(105) && !game.IsGame(103) && !game.IsGame(999), "Linux: the running game is seen under Proton and Wine");
+            // which folder it was started from: the only sign on Linux that a module of that folder is loaded
+            string home = Path.Combine(temp, "proc-one");
+            var alone = new LinuxGameProcess(home);
+            Func<string, string, bool> uses = (cmd, maps) => {
+                string d = Path.Combine(home, "7");
+                Directory.CreateDirectory(d);
+                File.WriteAllText(Path.Combine(d, "cmdline"), cmd.Replace('|', '\0'));
+                File.WriteAllText(Path.Combine(d, "comm"), "Nioh3.exe\n");
+                File.WriteAllText(Path.Combine(d, "stat"), "7 (Nioh3.exe) S 1 1");
+                if (maps == null) File.Delete(Path.Combine(d, "maps")); else File.WriteAllText(Path.Combine(d, "maps"), maps);
+                return alone.Uses("/g/Nioh 3", "/g/Nioh 3/Mods/Outfits/Nioh3Outfits.dll");
+            };
+            const string map = "140000000-140001000 r--p 00000000 08:02 77   ";
+            Check(uses(@"Z:\g\Nioh 3\Nioh3.exe|-x|", null) && uses(@"z:\G\nioh 3\NIOH3.EXE|", null) && uses("/opt/wine64-preloader|/g/Nioh 3/Nioh3.exe|", null), "Linux: a game started from this folder has its modules loaded");
+            Check(!uses(@"Z:\g\Other\Nioh3.exe|", map + "/g/Nioh 3/Nioh3.exe\n") && !uses("/opt/wine64-preloader|/g/Other/Nioh3.exe|", null), "Linux: a game started from another folder does not");
+            Check(uses(@"S:\common\Nioh 3\Nioh3.exe|", "7f00-7f01 rw-p 0 00:00 0\n" + map + "/g/Nioh 3/Nioh3.exe\n") && uses("Nioh3.exe|", map + "/g/Nioh 3/Nioh3.exe\n")
+                && !uses(@"S:\common\Nioh 3\Nioh3.exe|", map + "/g/Other/Nioh3.exe\n") && !uses("Nioh3.exe|", null), "Linux: another drive letter of Proton, or the name alone: the files in memory tell the folder");
+            Directory.Delete(Path.Combine(home, "7"), true);
+            Check(!alone.Uses("/g/Nioh 3", "x") && !new LinuxGameProcess(Path.Combine(temp, "nowhere")).Uses("/g/Nioh 3", "x"), "Linux: no game, or no process list: no module is loaded");
+#if NET
+            if (!ForgePath.Windows) {
+                string real = Path.Combine(temp, "steam-real", "Nioh3"), link = Path.Combine(temp, "steam-link");
+                Directory.CreateDirectory(real);
+                File.WriteAllText(Path.Combine(real, "Nioh3.exe"), "MZ");
+                symlink(Path.Combine(temp, "steam-real"), link);
+                uses(ForgePath.ToGame(Path.Combine(real, "Nioh3.exe")) + "|", null);
+                Check(alone.Uses(Path.Combine(link, "Nioh3"), "x"), "Linux: Steam's folder reached through a link is the same folder");
+            } else
+#endif
+                Note("SKIP Linux: a game folder reached through a link (Windows does not let every player make one)");
+
             var before = ForgePlatform.Game;
             var over = LiveBridge.GameRunningOverride;
             var pids = LiveBridge.GamePidsOverride;
@@ -99,6 +130,100 @@ namespace Shrine {
                 foreach (int pid in new[] { 105, 106, 107 }) Directory.Delete(Path.Combine(proc, pid.ToString()), true);
                 Check(!LiveBridge.IsGameRunning() && !LiveBridge.IsGameRunning(true), "Linux: the core knows that the game has ended");
             } finally { ForgePlatform.Game = before; LiveBridge.GameRunningOverride = over; LiveBridge.GamePidsOverride = pids; }
+        }
+
+        sealed class FakeDisplay : IXDisplay {
+            public List<XWindow> All = new List<XWindow>();
+            public Func<XWindow, bool> OnClose;
+            public bool Closed;
+            public List<XWindow> Windows() { return All; }
+            public bool Close(XWindow w) { return OnClose(w); }
+            public void Dispose() { Closed = true; }
+        }
+
+        // A Windows program is asked through its window, everything else with SIGTERM.
+        static void LinuxCloseTests(string temp) {
+            string proc = Path.Combine(temp, "close-proc");
+            Action<int, string, string> put = (pid, name, text) => {
+                Directory.CreateDirectory(Path.Combine(proc, pid.ToString()));
+                File.WriteAllText(Path.Combine(proc, pid.ToString(), name), text.Replace('|', '\0'), new UTF8Encoding(false));
+            };
+            string big = "STEAM_X=" + new string('a', 9000) + "|";  // more than one read of 8 KB
+            put(50, "cmdline", @"Z:\g\Nioh3.exe|");
+            put(50, "environ", big + "DISPLAY=:7|XAUTHORITY=/no/such/file|");
+            put(50, "status", "Name:\tNioh3.exe\nNSpid:\t50\n");
+            put(51, "cmdline", "/usr/bin/kate|a.exe|");
+            put(51, "environ", "DISPLAY=:7|");
+            put(52, "cmdline", @"Z:\g\Nioh3.exe|");
+            put(52, "environ", "HOME=/x|");
+            put(53, "cmdline", "/p/wine64-preloader|Z:/g/Nioh3.exe|");
+            put(53, "environ", "DISPLAY=:7|XAUTHORITY=/run/xa|");
+            put(53, "status", "NSpid:\t53\t9\n");
+            Directory.CreateDirectory(Path.Combine(proc, "53", "root", "run"));
+            File.WriteAllText(Path.Combine(proc, "53", "root", "run", "xa"), "k");
+
+            var done = new List<string>();
+            var log = new List<string>();
+            FakeDisplay shown = null;
+            string runs = "/x/files/bin/wine64-preloader";
+            Func<string, string, IXDisplay> open = (d, a) => { done.Add("open " + d + " " + (a ?? "-")); return shown; };
+            Func<int, string> ask = pid => {
+                done.Clear();
+                log.Clear();
+                new LinuxClose(proc, path => runs, (d, a) => open(d, a), (p, n) => done.Add("signal " + n + " to " + p), log.Add).Ask(pid);
+                return string.Join(", ", done.Where(x => !x.StartsWith("open")).ToArray());
+            };
+            Func<int, int, string, XWindow> window = (id, pid, type) => new XWindow { Id = new IntPtr(id), Pid = pid, Class = type, Closes = true, Visible = true };
+            Func<XWindow, bool> close = w => { done.Add("close " + w.Id); return true; };
+
+            shown = new FakeDisplay { OnClose = close };
+            shown.All.Add(window(1, 51, "steam_app_3681010 steam_app_3681010"));
+            shown.All.Add(window(2, 50, "steam_app_3681010 steam_app_3681010"));
+            shown.All.Add(new XWindow { Id = new IntPtr(3), Pid = 50, Class = "x", Visible = true });
+            shown.All.Add(new XWindow { Id = new IntPtr(4), Pid = 50, Class = "x", Closes = true });
+            shown.All.Add(new XWindow { Id = new IntPtr(5), Pid = 50, Class = "x", Closes = true, Visible = true, Owned = true });
+            shown.All.Add(window(6, 0, "nioh3.exe nioh3.exe"));
+            string did = ask(50);
+            Check(did == "close 2" && shown.Closed, "Linux: a Windows program is asked through its own window and gets no signal: " + did);
+            Check(done[0] == "open :7 /no/such/file" && log.Count == 1 && log[0].Contains("through its window"), "on the display its own variables name: " + done[0] + " | " + string.Join(" ", log.ToArray()));
+            shown.All.RemoveAll(w => w.Id == new IntPtr(2));
+            Check(ask(50) == "close 4", "a minimised one too");
+
+            shown.All.RemoveAll(w => w.Id == new IntPtr(4));
+            did = ask(50);
+            Check(did == "signal 15 to 50" && log.Count == 1 && log[0].Contains("no window") && log[0].EndsWith("sent SIGTERM"), "without a window of its own it gets SIGTERM, and the log says so: " + did + " | " + string.Join(" ", log.ToArray()));
+            shown.All.Add(window(2, 50, "x"));
+            shown.OnClose = w => false;
+            Check(ask(50) == "signal 15 to 50" && log[0].Contains("was gone"), "also when the window went away meanwhile");
+            shown = null;
+            Check(ask(50) == "signal 15 to 50" && log[0].Contains(":7 cannot be opened"), "and when the display cannot be opened");
+            Check(ask(52) == "signal 15 to 52" && done.Count == 1 && log[0].Contains("no DISPLAY"), "and when it has none");
+            var normal = open;
+            open = (d, a) => { throw new DllNotFoundException("libX11.so.6"); };
+            Check(ask(50) == "signal 15 to 50" && log[0].Contains("libX11 is missing"), "and without libX11");
+            open = normal;
+
+            shown = new FakeDisplay { OnClose = close };
+            shown.All.Add(window(1, 51, "kate kate"));
+            runs = "/usr/bin/python3.12";
+            Check(ask(51) == "signal 15 to 51" && done.Count == 1 && log.Count == 1 && log[0] == "PID 51: sent SIGTERM", "a native program gets SIGTERM first, and the log says so");
+            shown.All.Add(window(7, 50, "x"));
+            Check(ask(50) == "signal 15 to 50" && done.Count == 1 && log.Count == 1, "one that is called Nioh3.exe too, without a search for its window");
+            foreach (string loader in new[] { "/x/bin/wine", "/x/bin/wine64", "/x/.wine64-wrapped (deleted)", "", null }) {
+                runs = loader;
+                Check(ask(50) == "close 7", "Wine's loader, or not known: a Windows program (" + (loader ?? "null") + ")");
+            }
+            runs = "/x/files/bin/wine-preloader";
+
+            shown.All.Add(window(2, 9, "kate kate"));
+            shown.All.Add(window(3, 53, "steam_app_3681010 steam_app_3681010"));
+            shown.All.Add(window(4, 9, "steam_app_3681010 steam_app_3681010"));
+            did = ask(53);
+            Check(did == "close 4", "in a container the window has the PID from inside, and must be the game's by name: " + did);
+            Check(done[0] == "open :7 " + Path.Combine(proc, "53", "root") + "/run/xa", "and the X key file is found there: " + done[0]);
+
+            // the real library is only on Linux with a desktop; without it this must be a plain answer
+            if (ForgePath.Windows) Check(ErrorOf(() => X11Display.Open(":7", null)) != null && ErrorOf(() => X11Display.Open(":7", null)) != null, "no libX11 here: an error that is caught, and no lock is left");
         }
 
         static void LinuxPlacesTests(string temp) {

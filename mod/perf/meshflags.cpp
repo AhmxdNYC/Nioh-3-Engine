@@ -6,6 +6,7 @@
 #include <intrin.h>
 #include <tlhelp32.h>
 #include "../shared/codepatch.h"
+#include "../shared/codehash_calc.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -20,11 +21,10 @@ namespace {
 
 // ---- DLC2 (and v2.02): MeshletUpdateEntryFlags 419A8 (-> DLC2 9CA58..9CC45, 494 bytes, patches.json deps MA) and helper 4A5768 (-> DLC2 385C24..385C3C) ----
 constexpr uint32_t kSite = 0x419A8, kResume = 0x419AD, kLen = 494;
-constexpr uint32_t kFnvStock = 0x25DF1831u;     // DLC2 stock bytes (= the MA deps hash)
-constexpr uint32_t kFnvMa = 0x897D1D13u;        // DLC2 stock + MA's 16 sites 9CA98..9CC2B ("new" bytes of patches.json MA2a..)
-constexpr uint32_t kFnvStockV202 = 0xFD5C39B9u; // v2.02 stock bytes
-constexpr uint32_t kFnvMaV202 = 0x188D0B5Bu;    // v2.02 stock + MA's 16 sites 419E8..41B7B
-constexpr uint32_t kHelper = 0x4A5768, kHelperLen = 0x19, kFnvHelper = 0xAB285DDDu;
+constexpr uint32_t kHelper = 0x4A5768;
+constexpr codehash::Region kStock = {kSite, kLen, 0x4A702F94, {0x18}};  // the call at +17h goes to the helper: checked in Start
+constexpr codehash::Region kMa = {kSite, kLen, 0x24DF7F96, {0x18}};     // stock + MA's 16 sites ("new" bytes of patches.json MA2a..)
+constexpr codehash::Region kHelperFn = {kHelper, 0x19, 0xAB285DDD};
 const uint8_t kProlog[] = {0x48, 0x89, 0x5C, 0x24, 0x08};  // mov [rsp+8],rbx
 // #194914: the stock trampoline returns to the byte-checked site + 5, never to a second lookup of kResume (Grva 0 on another
 // build = the PE header)
@@ -82,12 +82,15 @@ bool Same(uintptr_t base, uint32_t rva, const uint8_t* b, size_t n) {
     return Grva(rva) && memcmp((const void*)(base + Grva(rva)), b, n) == 0;
 }
 
-uint32_t Fnv1a(uintptr_t base, uint32_t rva, uint32_t n) {
-    uint32_t h = 0x811C9DC5u;
-    if (!Grva(rva)) return 0;  // every expected hash is nonzero
-    const uint8_t* p = (const uint8_t*)(base + Grva(rva));
-    for (uint32_t i = 0; i < n; ++i) h = (h ^ p[i]) * 0x01000193u;
-    return h;
+bool Known(uintptr_t base, const codehash::Region& r) {
+    return Grva(r.rva) && codehash::Is((const uint8_t*)(base + Grva(r.rva)), r);
+}
+// the call at +17h of the function goes to the helper (its distance is not part of the hash)
+bool CallsHelper(uintptr_t base) {
+    const uintptr_t at = base + Grva(kSite) + 0x17;
+    int32_t d;
+    memcpy(&d, (const void*)(at + 1), 4);
+    return *(const uint8_t*)at == 0xE8 && at + 5 + (intptr_t)d == base + Grva(kHelper);
 }
 
 }  // namespace
@@ -111,11 +114,9 @@ void Start(const StartInfo& info) {
     const int key = (int)patchdef::SecIniInt(L"Patches", L"C419", 0, info.iniPath);
     if (key != 1 && key != 2) return;
     const uintptr_t b = info.base;
-    const uint32_t h = Fnv1a(b, kSite, kLen);
-    const bool isStock = (h == kFnvStock || h == kFnvStockV202);
-    const bool isMa = (h == kFnvMa || h == kFnvMaV202);
-    if ((!isStock && !isMa) || Fnv1a(b, kHelper, kHelperLen) != kFnvHelper || !Same(b, kSite, kProlog, sizeof(kProlog))) {
-        g_log("C419: MeshletUpdateEntryFlags 419A8..41B95 / 4A5768 differ from DLC2/v2.02 (another mod or a probe?) - skipped");
+    const bool isStock = Known(b, kStock), isMa = Known(b, kMa);
+    if ((!isStock && !isMa) || !Known(b, kHelperFn) || !CallsHelper(b) || !Same(b, kSite, kProlog, sizeof(kProlog))) {
+        g_log("C419: MeshletUpdateEntryFlags 419A8..41B95 / 4A5768 are not the game code I know - skipped");
         PSkip_Off("EngineFix", "C419", "C419");  // #163749
         return;
     }

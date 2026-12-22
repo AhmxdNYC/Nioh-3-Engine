@@ -57,21 +57,16 @@ where py >nul 2>nul && py -I tests\test_dg_ini.py || exit /b 1
 set "CF=/nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE"
 cl %CF% /Fobuild\ diagnostics.cpp dg_feed.cpp dg_log.cpp dg_sink.cpp dg_sites.cpp dg_gamerva.cpp ^
     hitchlog.cpp perfsnap.cpp memstats.cpp dxgidiag.cpp gpuprof.cpp mlprobe.cpp mpccheck.cpp ^
-    jt.cpp sp.cpp fhlinger.cpp fnprobe.cpp livectl.cpp replayprof.cpp assetlog.cpp ossprobe.cpp dsubcount.cpp vfxstats.cpp bkstats.cpp padlat.cpp
-if errorlevel 1 exit /b 1
-ml64 /nologo /c /W3 /Fobuild\jt_caves.obj jt.asm
-if errorlevel 1 exit /b 1
-ml64 /nologo /c /W3 /Fobuild\replayprof_thunks.obj replayprof.asm
-if errorlevel 1 exit /b 1
-ml64 /nologo /c /W3 /Fobuild\ossprobe_thunks.obj ossprobe.asm
-if errorlevel 1 exit /b 1
+    jt.cpp sp.cpp fhlinger.cpp fnprobe.cpp livectl.cpp replayprof.cpp assetlog.cpp ossprobe.cpp dsubcount.cpp vfxstats.cpp bkstats.cpp padlat.cpp || exit /b 1
+ml64 /nologo /c /W3 /Fobuild\jt_caves.obj jt.asm || exit /b 1
+ml64 /nologo /c /W3 /Fobuild\replayprof_thunks.obj replayprof.asm || exit /b 1
+ml64 /nologo /c /W3 /Fobuild\ossprobe_thunks.obj ossprobe.asm || exit /b 1
 link /nologo /DLL /OUT:build\Nioh3Diagnostics.dll /PDB:build\Nioh3Diagnostics.pdb /DEBUG:FULL /OPT:REF /OPT:ICF ^
     build\diagnostics.obj build\dg_feed.obj build\dg_log.obj build\dg_sink.obj build\dg_sites.obj build\dg_gamerva.obj ^
     build\hitchlog.obj build\perfsnap.obj build\memstats.obj build\dxgidiag.obj build\gpuprof.obj build\mlprobe.obj ^
     build\mpccheck.obj build\jt.obj build\jt_caves.obj build\sp.obj build\fhlinger.obj build\fnprobe.obj build\livectl.obj ^
     build\replayprof.obj build\replayprof_thunks.obj build\assetlog.obj build\ossprobe.obj build\ossprobe_thunks.obj build\dsubcount.obj build\vfxstats.obj build\bkstats.obj build\padlat.obj ^
-    kernel32.lib user32.lib psapi.lib dxgi.lib d3d12.lib advapi32.lib version.lib
-if errorlevel 1 exit /b 1
-copy /y Nioh3Diagnostics.ini build\ >nul
+    kernel32.lib user32.lib psapi.lib dxgi.lib d3d12.lib advapi32.lib version.lib || exit /b 1
+copy /y Nioh3Diagnostics.ini build\ >nul || exit /b 1
 echo built %~dp0build\Nioh3Diagnostics.dll
 exit /b 0

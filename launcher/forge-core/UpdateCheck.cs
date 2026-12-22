@@ -340,12 +340,12 @@ namespace Shrine {
 
             string tempZip = Path.Combine(Path.GetTempPath(), "nioh3-mod-update-" + Guid.NewGuid().ToString("N") + ".zip");
             try {
-                var req = ForgeNet.Request(new Uri(downloadUrl));
+                var req = ForgeNet.Request(SelfUpdate.Address(downloadUrl));
                 req.Method = "GET";
                 req.UserAgent = "Nioh3-Mod-Forge";
                 req.Timeout = 15000;
                 req.ReadWriteTimeout = 60000;
-                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var resp = ForgeNet.Answer(req))
                 using (var stream = resp.GetResponseStream())
                 using (var fs = File.Create(tempZip)) {
                     byte[] buf = new byte[32768];
@@ -353,7 +353,7 @@ namespace Shrine {
                     long total = 0;
                     while ((read = stream.Read(buf, 0, buf.Length)) > 0) {
                         total += read;
-                        if (total > 128L * 1024 * 1024) throw new IOException("Mod update archive exceeds 128 MB safety limit.");
+                        if (total > SelfUpdate.Largest) throw new IOException("The mod update is larger than " + SelfUpdate.Largest / 1024 / 1024 + " MB.");
                         fs.Write(buf, 0, read);
                     }
                 }
@@ -534,7 +534,7 @@ namespace Shrine {
                 req.UserAgent = "Nioh3-Mod-Forge";
                 req.Timeout = 4500;
                 req.ReadWriteTimeout = 4500;
-                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var resp = ForgeNet.Answer(req))
                 using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
                     return sr.ReadToEnd();
             } catch {
@@ -580,87 +580,50 @@ namespace Shrine {
             return File.Exists(rootIni) ? new List<string> { l2Ini, rootIni } : new List<string> { l2Ini };
         }
 
-        // Writes [Update] LaunchModForge=1/0 (preserving all other keys/comments)
-        // and records standalone Mod Forge exe path in shrine-forge-path.txt so the mod can find it.
-        public static void SyncGameLaunchSetting(string gameRoot, bool enabled, string exePath) {
+        // The player's switch "Check for updates when launching Nioh 3": [Update] LaunchModForge. With 1, or without the key, the game's menu
+        // starts Mod Forge once at the start of the game (mod/tools/menu/updatecheck.cpp). Only the switch writes it, and only that value:
+        // opening Mod Forge changes no settings file. The ini is made only for a mod that is there.
+        public static void SetGameLaunchSetting(string gameRoot, bool enabled) {
             try {
                 if (string.IsNullOrWhiteSpace(gameRoot) || !Directory.Exists(gameRoot)) return;
                 foreach (string ini in LaunchInis(gameRoot)) {
-                    if (File.Exists(ini) && AtomicIo.IsLink(ini)) continue;
-                    WriteIniKeyAtomic(gameRoot, ini, "Update", "LaunchModForge", enabled ? "1" : "0");
-                }
-                if (!string.IsNullOrWhiteSpace(exePath) && File.Exists(exePath)) {
-                    string fullExe = Path.GetFullPath(exePath);
-                    string tempDir = Path.GetFullPath(Path.GetTempPath());
-                    if (!fullExe.StartsWith(tempDir, StringComparison.OrdinalIgnoreCase)
-                        && fullExe.EndsWith("Nioh3ModForge.exe", StringComparison.OrdinalIgnoreCase)) {
-                        string ptr = EngineLayout.At(gameRoot, "shrine-forge-path.txt");
-                        if (!File.Exists(ptr) || !AtomicIo.IsLink(ptr))
-                            AtomicIo.WriteBytesAtomic(gameRoot, ptr, new UTF8Encoding(false).GetBytes(fullExe + "\r\n"), "Forge path pointer is a link.");
-                    }
+                    if (File.Exists(ini) ? AtomicIo.IsLink(ini) || GameLaunchSetting(ini) == enabled
+                        : !new[] { ".dll", ".asi" }.Any(e => File.Exists(Path.ChangeExtension(ini, e)))) continue;
+                    IniFile.WriteAtomic(gameRoot, ini, new[] { new IniEdit { Section = "Update", Key = "LaunchModForge", Value = enabled ? "1" : "0" } });
                 }
             } catch { }
+        }
+
+        // Where Mod Forge is, for the game's menu, when it is not beside the game (shrine-forge-path.txt). Mod Forge's own file.
+        public static void WriteForgePath(string gameRoot, string exePath) {
+            try {
+                if (string.IsNullOrWhiteSpace(gameRoot) || !Directory.Exists(gameRoot) || string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath)) return;
+                string fullExe = Path.GetFullPath(exePath);
+                string tempDir = Path.GetFullPath(Path.GetTempPath());
+                if (fullExe.StartsWith(tempDir, StringComparison.OrdinalIgnoreCase) || !fullExe.EndsWith("Nioh3ModForge.exe", StringComparison.OrdinalIgnoreCase)) return;
+                string ptr = EngineLayout.At(gameRoot, "shrine-forge-path.txt");
+                if (File.Exists(ptr) && (AtomicIo.IsLink(ptr) || File.ReadAllText(ptr, Encoding.UTF8) == fullExe + "\r\n")) return;
+                AtomicIo.WriteBytesAtomic(gameRoot, ptr, new UTF8Encoding(false).GetBytes(fullExe + "\r\n"), "Forge path pointer is a link.");
+            } catch { }
+        }
+
+        // null: the ini does not say.
+        static bool? GameLaunchSetting(string ini) {
+            Dictionary<string, string> update;
+            string value;
+            if (!IniFile.Read(ini).TryGetValue("Update", out update) || !update.TryGetValue("LaunchModForge", out value)) return null;
+            return value != "0" && !value.Equals("false", StringComparison.OrdinalIgnoreCase);
         }
 
         public static bool ReadGameLaunchSetting(string gameRoot, bool fallback) {
             try {
-                if (string.IsNullOrWhiteSpace(gameRoot)) return fallback;
-                foreach (string ini in LaunchInis(gameRoot)) {
-                    if (!File.Exists(ini) || AtomicIo.IsLink(ini)) continue;
-                    bool inUpdate = false;
-                    foreach (string raw in File.ReadAllLines(ini, Encoding.UTF8)) {
-                        string line = raw.Trim();
-                        if (line.StartsWith("[") && line.EndsWith("]")) {
-                            inUpdate = line.Substring(1, line.Length - 2).Trim().Equals("Update", StringComparison.OrdinalIgnoreCase);
-                            continue;
-                        }
-                        if (!inUpdate) continue;
-                        int eq = line.IndexOf('=');
-                        if (eq <= 0) continue;
-                        string key = line.Substring(0, eq).Trim();
-                        if (key.Equals("LaunchModForge", StringComparison.OrdinalIgnoreCase)) {
-                            string val = line.Substring(eq + 1).Trim();
-                            return val != "0" && !val.Equals("false", StringComparison.OrdinalIgnoreCase);
-                        }
+                if (!string.IsNullOrWhiteSpace(gameRoot))
+                    foreach (string ini in LaunchInis(gameRoot)) {
+                        bool? says = GameLaunchSetting(ini);
+                        if (says != null) return says.Value;
                     }
-                }
             } catch { }
             return fallback;
-        }
-
-        static void WriteIniKeyAtomic(string root, string iniPath, string section, string key, string value) {
-            var lines = File.Exists(iniPath) ? File.ReadAllLines(iniPath, Encoding.UTF8).ToList() : new List<string>();
-            int secIdx = -1, nextSecIdx = lines.Count, keyIdx = -1;
-            for (int i = 0; i < lines.Count; i++) {
-                string t = lines[i].Trim();
-                if (t.StartsWith("[") && t.EndsWith("]")) {
-                    string name = t.Substring(1, t.Length - 2).Trim();
-                    if (secIdx < 0 && name.Equals(section, StringComparison.OrdinalIgnoreCase)) {
-                        secIdx = i;
-                    } else if (secIdx >= 0) {
-                        nextSecIdx = i;
-                        break;
-                    }
-                } else if (secIdx >= 0) {
-                    int eq = t.IndexOf('=');
-                    if (eq > 0 && t.Substring(0, eq).Trim().Equals(key, StringComparison.OrdinalIgnoreCase)) {
-                        keyIdx = i;
-                        break;
-                    }
-                }
-            }
-            string kv = key + "=" + value;
-            if (keyIdx >= 0) lines[keyIdx] = kv;
-            else if (secIdx >= 0) lines.Insert(nextSecIdx, kv);
-            else {
-                if (lines.Count > 0 && !string.IsNullOrWhiteSpace(lines[lines.Count - 1])) lines.Add("");
-                lines.Add("[" + section + "]");
-                lines.Add(kv);
-            }
-            string parent = Path.GetDirectoryName(iniPath);
-            if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-            string text = string.Join("\r\n", lines.ToArray()) + "\r\n";
-            AtomicIo.WriteBytesAtomic(root, iniPath, new UTF8Encoding(false).GetBytes(text), Path.GetFileName(iniPath) + " is a link.");
         }
 
         // Registers "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Nioh 3 Mod Forge.lnk"
@@ -677,7 +640,7 @@ namespace Shrine {
                     return;
                 }
 
-                string programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+                string programs = ForgePlatform.Places.Programs;
                 if (string.IsNullOrEmpty(programs) || !Directory.Exists(programs)) return;
                 string lnkPath = Path.Combine(programs, "Nioh 3 Mod Forge.lnk");
 
@@ -727,14 +690,24 @@ namespace Shrine {
                 }
             } catch { }
             try {
-                string exeDir = ForgePlatform.ExeDir();
-                string near = EngineLayout.FindGame(exeDir);
+                string near = EngineLayout.FindGameOf(ForgePlatform.ExePath());
                 if (near != null) return near;
             } catch { }
             return null;
         }
 
-        public static void LaunchPassthroughOrSteam(string[] passthroughCmd) {
+        // linux/shrine.sh starts the game itself when Mod Forge broke before it did. A number cannot tell it: a crashed game can end with the
+        // same one. So it makes an empty file and names it here, and Mod Forge removes that file once the game runs or a window is open.
+        public const string WaitingVariable = "N3_FORGE_WAITING";
+        public static void StopWaiting() {
+            string file = Environment.GetEnvironmentVariable(WaitingVariable);
+            if (string.IsNullOrEmpty(file)) return;
+            Environment.SetEnvironmentVariable(WaitingVariable, null);
+            try { if (new FileInfo(file).Length == 0) File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { } catch (ArgumentException) { } catch (NotSupportedException) { }
+        }
+
+        // What the game (or Steam's command for it) ended with; 0 when Steam was asked to start it.
+        public static int LaunchPassthroughOrSteam(string[] passthroughCmd) {
             if (passthroughCmd != null && passthroughCmd.Length > 0 && !string.IsNullOrWhiteSpace(passthroughCmd[0])) {
                 string file = passthroughCmd[0];
                 string argStr = ForgePath.CommandLine(passthroughCmd.Skip(1));
@@ -744,26 +717,29 @@ namespace Shrine {
                     WorkingDirectory = ForgePath.Windows ? Path.GetDirectoryName(Path.GetFullPath(file)) ?? Environment.CurrentDirectory : Environment.CurrentDirectory
                 };
                 psi.EnvironmentVariables["NIOH3_FORGE_CHECKED"] = "1";
-                if (GameLauncher.StartHook != null) { GameLauncher.StartHook(psi); return; }
+                psi.EnvironmentVariables.Remove(WaitingVariable);
+                if (GameLauncher.StartHook != null) { GameLauncher.StartHook(psi); StopWaiting(); return 0; }
                 using (var proc = Process.Start(psi)) {
-                    if (proc != null) proc.WaitForExit();
+                    StopWaiting();
+                    if (proc == null) return 0;
+                    proc.WaitForExit();
+                    return proc.ExitCode;
                 }
-                return;
             }
             string wrong = GameLauncher.Start(GameLauncher.Plan(new LaunchSettings(), null));
             if (wrong != null) throw new IOException(wrong);
+            return 0;
         }
 
         // `--launch-game` with no `-- %command%` (e.g. a desktop shortcut): start the game the way Tools > Launch with says.
-        public static void LaunchPassthroughOrConfigured(string[] passthroughCmd, string settingsPath, string gameRoot) {
+        public static int LaunchPassthroughOrConfigured(string[] passthroughCmd, string settingsPath, string gameRoot) {
             if (passthroughCmd != null && passthroughCmd.Length > 0 && !string.IsNullOrWhiteSpace(passthroughCmd[0])) {
-                LaunchPassthroughOrSteam(passthroughCmd);
-                return;
+                return LaunchPassthroughOrSteam(passthroughCmd);
             }
             string err = GameLauncher.Start(GameLauncher.Plan(LaunchSettings.Load(settingsPath), gameRoot));
-            if (err != null) {
-                try { if (Warn != null) Warn("Nioh 3 was not started.\n\n" + err); } catch { }
-            }
+            if (err == null) return 0;
+            try { if (Warn != null) Warn("Nioh 3 was not started.\n\n" + err); } catch { }
+            return 1;
         }
 
         // The new Mod Forge takes the place of this one when this one ends.
@@ -775,8 +751,8 @@ namespace Shrine {
             ActivityLog.Record(gameRoot, wrong == null ? "SELF_UPDATE_STARTED" : "SELF_UPDATE_FAILED", wrong ?? "Forge v" + update.LatestVersion);
         }
 
-        // Returns 0 if game launched or prompt handled, 99 if user clicked "Open Mod Forge"
-        public static int RunLaunchWrapper(string settingsPath, string explicitRoot, string[] args, bool postLaunchPrompt) {
+        // What the game ended with (0: a prompt was handled), or null when the player wants the window. A game can end with every number.
+        public static int? RunLaunchWrapper(string settingsPath, string explicitRoot, string[] args, bool postLaunchPrompt) {
             string[] pass = ExtractPassthroughCommand(args);
             string gameRoot = ResolveGameRoot(explicitRoot, settingsPath, pass);
             var prefs = ForgePrefs.Load(settingsPath);
@@ -803,12 +779,11 @@ namespace Shrine {
             bool forgeUp = dual != null && dual.ForgeUpdate != null && dual.ForgeUpdate.UpdateAvailable;
 
             if (!modUp && !forgeUp) {
-                if (!postLaunchPrompt) LaunchPassthroughOrConfigured(pass, settingsPath, gameRoot);
-                return 0;
+                return postLaunchPrompt ? 0 : LaunchPassthroughOrConfigured(pass, settingsPath, gameRoot);
             }
 
             string choice = AskUpdate != null ? AskUpdate(dual, postLaunchPrompt) : "launch";
-            if (choice == "open") return 99;
+            if (choice == "open") return null;
 
             if (choice == "update") {
                 try {
@@ -820,7 +795,7 @@ namespace Shrine {
                         for (int i = 0; i < 20 && LiveBridge.IsGameRunning(); i++)
                             System.Threading.Thread.Sleep(250);
                         if (LiveBridge.IsGameRunning())
-                            LiveBridge.EndGame(LiveBridge.GetGamePids(), 5000);
+                            LiveBridge.EndGame(LiveBridge.GetGamePids(), 5000, gameRoot);
                         System.Threading.Thread.Sleep(1500);
                     }
                     if (modUp && !LiveBridge.IsGameRunning()) {
@@ -843,8 +818,7 @@ namespace Shrine {
                     }
                     if (forgeUp) UpdateApp(dual.ForgeUpdate, gameRoot, settingsPath);
                 } catch { }
-                LaunchPassthroughOrConfigured(pass, settingsPath, gameRoot);
-                return 0;
+                return LaunchPassthroughOrConfigured(pass, settingsPath, gameRoot);
             }
 
             if (choice == "after-exit" && postLaunchPrompt) {
@@ -857,8 +831,7 @@ namespace Shrine {
                 return 0;
             }
 
-            if (!postLaunchPrompt) LaunchPassthroughOrConfigured(pass, settingsPath, gameRoot);
-            return 0;
+            return postLaunchPrompt ? 0 : LaunchPassthroughOrConfigured(pass, settingsPath, gameRoot);
         }
     }
 }

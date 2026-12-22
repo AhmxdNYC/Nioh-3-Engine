@@ -70,9 +70,15 @@ inline const N3MenuStateApi kMenuState = {
     menuinput::InputTail,
 };
 
-// Both services to Core v4. false = no v4 Core, or another module has one of the names.
+// Both services to Core v4, or none: Core takes nothing back (a table is valid for the session), so both names are looked up first.
+// false = no v4 Core, or another module has one of the names.
 bool PublishNow(const Nioh3CoreApi* c) {
     if (!NIOH3_CORE_HAS_V4(c)) return false;
+    for (const char* name : {N3_OVERLAY_SVC, N3_MENUSTATE_SVC})
+        if (c->svc_get(name, 0, nullptr)) {
+            if (menu::g_log) menu::g_log("TOOLS: another module has published \"%s\": the menu publishes nothing", name);
+            return false;
+        }
     const int a = c->svc_publish(N3_OVERLAY_SVC, N3_OVERLAY_VERSION, &kOverlay, (uint32_t)sizeof kOverlay, "Menu");
     const int b = c->svc_publish(N3_MENUSTATE_SVC, N3_MENUSTATE_VERSION, &kMenuState, (uint32_t)sizeof kMenuState, "Menu");
     if (b) menuremote::PublishLease(c);

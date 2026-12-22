@@ -32,6 +32,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+import _codehash  # noqa: E402
+import _gamedump  # noqa: E402
 import gen_header  # noqa: E402
 
 DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"re\Nioh3.dump.exe")
@@ -250,10 +252,10 @@ def lo_sim(img, by_id, iat, check):
 
 
 def resolve_rvas(img, secs, iat):
-    """v2.02 RVA -> RVA in this dump, from rvas.json (mirrors gamerva.cpp Grva()); an address not found is missing"""
+    """v2.02 RVA -> RVA in this dump, from every mod's rvas.json (mirrors gamerva.cpp Grva()); an address not found is missing"""
     iat_rev = {v.upper(): k for k, v in iat.items()}
     out = {}
-    for e in json.loads((ROOT / "rvas.json").read_text(encoding="utf-8"))["rvas"]:
+    for e in _gamedump.RVAS.values():
         rva = int(e["rva"], 16)
         if e["kind"] == "iat":
             out[rva] = iat_rev.get(e["iat"].upper(), 0)
@@ -659,27 +661,24 @@ def main():
         bad = branch_targets_into(dq_site, sdq["len"])
         check(not bad, "DQ: branch(es) land inside the overwritten range: %s" % bad)
     print("1.7.32 DQ / P1E7: drawprep.cpp byte checks, site RVAs, DS coexistence, branch scan checked")
-    # 1.7.42 W1B / RPA (drawprep.cpp): verify W1B via Grva() (RPA is gated off on DLC2 due to structural rewrite).
-    def fnv(b):
-        h = 0x811C9DC5
-        for x in b:
-            h = ((h ^ x) * 0x01000193) & 0xFFFFFFFF
-        return h
+    # 1.7.42 W1B / RPA (drawprep.cpp): the pieces of code both rely on
+    pieces = {r[0]: r for r in _codehash.regions(dsrc)}
     wr_ok = True
     w1b_site = grva(dval["kW1bSite"])
     wr_ok &= check(w1b_site != 0 and img[w1b_site:w1b_site + len(darr["kW1bOrig"])] == darr["kW1bOrig"],
                    "drawprep.cpp: kW1bOrig @0x%X differs from the dump" % w1b_site)
-    for pre in ("kW1bHead", "kW1bTail"):
-        a, n, h = grva(dval[pre + "Rva"]), dval[pre + "Len"], dval[pre + "Fnv"]
-        wr_ok &= check(a != 0 and fnv(img[a:a + n]) == h, "drawprep.cpp: %s FNV-1a differs from the dump" % pre)
-        wr_ok &= check(any(int(d["rva"], 16) == a and d.get("len") == n and int(d.get("fnv1a", "0"), 16) == h for d in deps),
+    for pre in ("kW1bHead", "kW1bTail", "kRpaCode"):
+        _, rva, n, h, moves = pieces[pre]
+        a = grva(rva)
+        wr_ok &= check(a != 0 and _codehash.code_hash(img[a:a + n], moves) == h, "drawprep.cpp: %s FNV-1a differs from the dump" % pre)
+        wr_ok &= check(any(int(d["rva"], 16) == a and d.get("len") == n for d in deps),
                        "drawprep.cpp: %s range is not a patches.json dep" % pre)
     sw1, sw1b, srpa = by_id.get("W1"), by_id.get("W1B"), by_id.get("RPA")
     wr_ok &= check(bool(sw1 and sw1b and srpa), "1.7.42: W1 / W1B / RPA sites missing in patches.json")
     if sw1 and sw1b:
         wr_ok &= check(darr.get("kW1bW1") == bytes(int(x, 16) for x in sw1["new"].split()), "drawprep.cpp kW1bW1 != patches.json W1 new")
         wr_ok &= check(int(sw1b["rva"], 16) == w1b_site, "W1B RVA != patches.json")
-        wr_ok &= check(grva(dval["kW1bHeadRva"]) + dval["kW1bHeadLen"] == w1b_site and grva(dval["kW1bTailRva"]) == w1b_site + 22,
+        wr_ok &= check(grva(dval["kW1bHeadRva"]) + pieces["kW1bHead"][2] == w1b_site and grva(dval["kW1bTailRva"]) == w1b_site + 22,
                        "W1B head / tail ranges must touch the site")
         bad = [x for x in branch_targets_into(w1b_site, 22) if x not in ("%X->%X" % (w1b_site + 20, w1b_site + 2), "%X->%X" % (w1b_site - 0x73, w1b_site + 0xB))]
         wr_ok &= check(not bad, "W1B: branch(es) land inside an overwritten range: %s" % bad)
@@ -806,8 +805,17 @@ def main():
             i = img.find(b"\xE8", i + 1, sa + sz - 5)
     as_ok &= check(len(callers) == 30, "AS: expected 30 direct callers of AsyncSlotGetCtx 0x%X, found %d" % (gctx, len(callers)))
     for rva, slot in asites:
-        if slot == 4:
-            continue  # ASp4 inlined in DLC2 (VolumetricFogScatterNodeExecute)
+        if slot == 4:  # the game has GetCtx(ctx, 4) inlined here: test of bit 4 in +1CCh, `je`, slot index 4 of the table at +17Ch
+            t = b"\xF6\x83" + struct.pack("<IB", 0x1CC, 1 << slot)
+            as_ok &= check(img[rva:rva + 9] == t + b"\x0F\x84", "AS: slot 4 is not the inlined test at %X" % rva)
+            as_ok &= check(img[rva + 13:rva + 20] == b"\x48\x63\x83" + struct.pack("<I", 0x17C + 4 * slot), "AS: slot 4 reads another table entry")
+            # the byte scan also reads the distance of the `jne rel32` right before the site as code; that is no branch
+            as_ok &= check(img[rva - 6:rva - 4] == b"\x0F\x85", "AS: no jne before slot 4's test")
+            into = [x for x in branch_targets_into(rva, 7) if not rva - 4 <= int(x.split("->")[0], 16) < rva]
+            as_ok &= check(not into, "AS: branch into producer site %X: %s" % (rva, into))
+            as_ok &= check(re.search(r"kAs4Test\[7\] = \{%s\}" % ", ".join("0x%02X" % x for x in t), asrc) is not None
+                           and "test    al, 10h\n    jmp     qword ptr [as2_resume]" in aasm.replace("\r", ""), "AS: caveAs2 is not that test")
+            continue
         pre = img[rva - 0x40:rva]
         want = b"\x33\xD2" if slot == 0 else b"\xBA" + struct.pack("<I", slot)
         as_ok &= check(want in pre, "AS: no edx = %d setup before %X" % (slot, rva))

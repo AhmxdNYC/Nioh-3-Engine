@@ -18,7 +18,10 @@ What changes, what is reused:
   * a zip with no new member is the previous zip, byte for byte (so the Setup payload stays equal and Setup is not rebuilt);
   * a flat asset whose member is unchanged is the previous release's file (hard link, sha from the previous SHA256SUMS.txt, and
     only when that sha equals the previous zip's member sha); a changed one is written and hashed;
-  * both zips are checked against the manifests before anything else is written (stage_layout2.audit): a missing, foreign,
+  * with the new Mod Forge (release/forge_app.py) both zips are for Windows and hold no Linux tarball (Mod Forge up to 2.0.28 takes no
+    zip over 128 MiB: a larger one is refused here), and Nioh3-<version>-linux.zip is made from the full-install zip: the tarball in the
+    place of the exe. The Setup for Linux carries that one;
+  * the zips are checked against the manifests before anything else is written (stage_layout2.audit): a missing, foreign,
     old-layout, test or dump file, a secret or a personal path refuses the package;
   * Nioh3-Setup.exe / Nioh3-Setup-Linux.pyz are rebuilt (in parallel, each with its own clean-folder launch gate) only when the
     full-install zip changed; else the previous files are reused.
@@ -46,7 +49,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-TEXT = (".md", ".ini", ".tsv", ".url", ".sh", ".cmd", ".txt", ".py")
+TEXT = (".md", ".ini", ".ini.default", ".tsv", ".url", ".sh", ".cmd", ".txt", ".py")
 KEEP = {"SaveSlots-after-exit.pyz", "Nioh3Updater.exe"}
 LEGACY_FLAT = (("Nioh3EngineFix.asi", "Performance/EngineFix/Nioh3EngineFix.dll"),
                ("Nioh3BossRematch.asi", "Mods/BossRematch/Nioh3BossRematch.dll"),
@@ -215,11 +218,11 @@ def decide(name: str, old: bytes, sources: dict, rebuilt: set, forge_exe, linux_
     if name.endswith(TEXT):
         p = text_source(name, sources)
         if name == "INSTALL.txt":
-            nb = full_zip_module().INSTALL_TXT.encode()
+            nb = full_zip_module().install_txt().encode()
         elif p is None:
             return None, ""
         else:
-            nb = p.read_bytes()
+            nb = full_zip_module().forge_app.text(name, p.read_bytes())
         if same_text(nb, old):
             return None, ""
         return shipped_eol(nb, old), "text changed"
@@ -374,7 +377,7 @@ def linux_tgz_local_standin(prev_tgz: Path) -> bytes:
 
 
 # ---------------------------------------------------------------- setups
-def build_setups(full_zip: Path, out: Path, python: str = "", incremental=True) -> dict:
+def build_setups(full_zip: Path, out: Path, python: str = "", incremental=True, linux_zip: Path = None) -> dict:
     """Setup exe (PyInstaller) and Linux pyz in parallel; each runs its own clean-folder launch gate"""
     def exe():
         cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tools/setup/build-setup.ps1"),
@@ -392,7 +395,7 @@ def build_setups(full_zip: Path, out: Path, python: str = "", incremental=True) 
     def pyz():
         if (out / "Nioh3-Setup-Linux.pyz").exists():
             (out / "Nioh3-Setup-Linux.pyz").unlink()
-        r = subprocess.run([sys.executable, "-I", str(ROOT / "tools/setup/build_linux.py"), str(full_zip),
+        r = subprocess.run([sys.executable, "-I", str(ROOT / "tools/setup/build_linux.py"), str(linux_zip or full_zip),
                             str(out / "Nioh3-Setup-Linux.pyz")], capture_output=True, text=True, stdin=subprocess.DEVNULL)
         if r.returncode:
             raise SystemExit("Setup pyz build failed:\n" + (r.stdout + r.stderr)[-2000:])
@@ -420,6 +423,16 @@ def stage(prev: Path, prev_version: str, version: str, out: Path, rebuilt: set, 
     if not forge_exe:
         raise SystemExit(f"REFUSED: --forge-exe is required: {FORGE_EXE} is rebuilt for every release (launcher\\shrine\\build.ps1 "
                          "-Verify), never taken from the previous release")
+    app = load_layout().forge_app
+    if app.new():
+        if app.sha(app.built(app.WINDOWS)) != sha_file(Path(forge_exe)):
+            raise SystemExit(f"REFUSED: {forge_exe} is not the {FORGE_EXE} that release/forge_app.py built")
+        if linux_forge == "reuse":
+            raise SystemExit(f"REFUSED: the new Linux Mod Forge is built for every release (--linux-forge {LINUX_TGZ})")
+        more = app.unrecorded((prev / LINUX_TGZ).read_bytes()) if (prev / LINUX_TGZ).is_file() else []
+        if more:
+            raise SystemExit(f"REFUSED: the installer would leave {len(more)} files of the last old Linux Mod Forge behind ({more[0][1]} ...): run "
+                             f"py -I release/forge_app.py record {prev / LINUX_TGZ} and build again")
     if not forge_exe_version_ok(Path(forge_exe), version):
         raise SystemExit(f"REFUSED: {forge_exe} does not carry ForgeAppVersion {version}")
     linux_tgz = None
@@ -441,6 +454,10 @@ def stage(prev: Path, prev_version: str, version: str, out: Path, rebuilt: set, 
             add, drop = layout_delta(kind, [i.filename for i in z.infolist() if not i.is_dir() and i.filename != "SHA256SUMS.txt"],
                                      sl, sources, rebuilt)
             dropped |= drop
+            if app.new():  # Linux has a zip of its own
+                drop = drop | ({LINUX_TGZ} & set(z.namelist()))
+            elif LINUX_TGZ not in z.namelist():  # the release before had the new app
+                add[LINUX_TGZ] = linux_tgz.read_bytes()
             for zi in z.infolist():
                 n = zi.filename
                 if zi.is_dir() or n == "SHA256SUMS.txt" or n in drop:
@@ -460,11 +477,24 @@ def stage(prev: Path, prev_version: str, version: str, out: Path, rebuilt: set, 
         for n, h in sums.items():
             members[n] = (h, new_members.get(n, add.get(n)))
         report["zips"][kind] = {**{n: why[n] for n in new_members}, **{n: "layout: added" for n in add},
-                                **{n: "layout: retired / relocated" for n in drop}}
+                                **{n: "Linux has its own zip" if n == LINUX_TGZ else "layout: retired / relocated" for n in drop}}
         log(f"{nz.name}: {len(sums)} members, {len(new_members)} new" + (f" ({', '.join(sorted(new_members))})" if new_members else
                                                                          "" if add or drop else " (previous zip, byte for byte)")
             + (f"; layout: +{len(add)} ({', '.join(sorted(add))})" if add else "") + (f", -{len(drop)} ({', '.join(sorted(drop))})" if drop else ""))
-    audit([(out / f"Nioh3-{version}-combined.zip", False), (out / f"Nioh3-{version}-full-install.zip", True)], sl)
+    zips = [(out / f"Nioh3-{version}-combined.zip", False), (out / f"Nioh3-{version}-full-install.zip", True)]
+    lz = out / app.linux_zip(version)
+    if app.new():
+        fiz, full = full_zip_module(), zips[1][0]
+        with zipfile.ZipFile(full) as z:
+            swap = {"INSTALL.txt": shipped_eol(fiz.install_txt(linux=True).encode(), z.read("INSTALL.txt"))} if "INSTALL.txt" in z.namelist() else {}
+        log(f"{lz.name}: {len(write_zip_incremental(full, lz, swap, add={LINUX_TGZ: linux_tgz.read_bytes()}, drop={FORGE_EXE}))} members")
+        zips.append((lz, True))
+    audit(zips, sl)
+    for path, _ in zips:
+        with zipfile.ZipFile(path) as z:
+            bad = app.zip_problems(path, z.namelist())
+        if bad:
+            raise SystemExit(f"REFUSED {path.name}: " + "; ".join(bad))
     flat = {sl.asset_name(n): n for n in members}
     flat.update({legacy: n for legacy, n in LEGACY_FLAT})
     gone_flat = {sl.asset_name(n) for n in dropped} - set(flat)  # e.g. Nioh3DarkRealm.dll (PlayerLog's assets keep their names)
@@ -473,7 +503,7 @@ def stage(prev: Path, prev_version: str, version: str, out: Path, rebuilt: set, 
     for pn, ph in prev_sums.items():
         nn = pn.replace(prev_version, version)
         dst = out / nn
-        if pn in gone_flat:
+        if pn in gone_flat or pn in (app.LINUX, app.linux_zip(prev_version)):  # those two: added below by the app that ships
             report.setdefault("flat_dropped", []).append(pn)
             continue
         if nn in (f"Nioh3-{version}-combined.zip", f"Nioh3-{version}-full-install.zip"):
@@ -505,8 +535,9 @@ def stage(prev: Path, prev_version: str, version: str, out: Path, rebuilt: set, 
             if src is None and pn.endswith(TEXT) and (ROOT / "tools" / pn).is_file():
                 src = ROOT / "tools" / pn
             ob = (prev / pn).read_bytes() if src is not None else b""
-            if src is not None and not same_text(src.read_bytes(), ob):
-                put(dst, shipped_eol(src.read_bytes(), ob))
+            nb = app.text(pn, src.read_bytes()) if src is not None else b""
+            if src is not None and not same_text(nb, ob):
+                put(dst, shipped_eol(nb, ob))
                 lines[nn] = sha_file(dst)
                 report["flat_new"].append(nn)
             else:
@@ -520,17 +551,23 @@ def stage(prev: Path, prev_version: str, version: str, out: Path, rebuilt: set, 
         put(out / a, members[n][1])
         lines[a] = members[n][0]
         report["flat_new"].append(a)
+    if app.new():  # the file the new Mod Forge for Linux updates itself from
+        put_file(app.built(app.LINUX), out / app.LINUX)
+        lines[app.LINUX] = sha_file(out / app.LINUX)
+        lines[lz.name] = sha_file(lz)
+        report["flat_new"] += [app.LINUX, lz.name]
+        new_flat += [app.LINUX, lz.name]
     if setups:
         if zips_changed["full-install"]:
             t1 = time.time()
-            lines.update(build_setups(out / f"Nioh3-{version}-full-install.zip", out, python))
+            lines.update(build_setups(out / f"Nioh3-{version}-full-install.zip", out, python, linux_zip=lz if app.new() else None))
             report["setups"] = f"rebuilt in {time.time() - t1:.0f} s"
         else:
             for n in SETUPS:
                 link_or_copy(prev / n, out / n)
                 lines[n] = prev_sums[n]
             report["setups"] = "previous (full-install zip unchanged)"
-    order = [pn.replace(prev_version, version) for pn in prev_sums if pn not in gone_flat] + new_flat
+    order = [pn.replace(prev_version, version) for pn in prev_sums if pn not in gone_flat and pn not in (app.LINUX, app.linux_zip(prev_version))] + new_flat
     nolayout = sorted({sl.asset_name(n) for n in sources} - set(lines))
     if nolayout:
         raise SystemExit(f"layout members with no flat asset: {nolayout}")

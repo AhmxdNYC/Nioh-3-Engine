@@ -7,7 +7,15 @@ static std::wstring Dll() { wchar_t p[MAX_PATH] = L""; return GetEnvironmentVari
 static bool On() { return !Dll().empty(); }
 
 // its files sit beside the running exe (common/engine_paths.h)
+// What the loader says at a game start about the outfits' files (n3engine/src/overlay.h, WriteStatus): the tab offers no outfit that the
+// game does not show.
+static void Shown(const std::wstring& dir, const char* text) {
+    for (const wchar_t* f : {L"Mods", L"Mods\\Outfits", L"Mods\\Outfits\\overlay"}) CreateDirectoryW((dir + f).c_str(), nullptr);
+    CHECK(Write(dir + L"Mods\\Outfits\\overlay\\overlay-status.txt", text));
+}
+static const char* const kInGame = "active\tpackage\t5\tdinput8.dll 10.1.4\nactive\tmasks\t3\tdinput8.dll 10.1.4\n";
 static void Files(const std::wstring& dir) {
+    Shown(dir, kInGame);
     for (const wchar_t* f : {L"Nioh3Outfits.state", L"shrine-skins\\alice\\skin.json"}) DeleteFileW((dir + f).c_str());
     for (const wchar_t* f : {L"shrine-skins", L"shrine-skins\\alice"}) CreateDirectoryW((dir + f).c_str(), nullptr);
     CHECK(Write(dir + L"shrine-outfits.tsv",
@@ -39,8 +47,27 @@ static void Print(const char* what) {
         printf("  %d%s %s | %s | %s\n", r.kind, r.flags & N3MU_F_CHILD ? " in" : "", r.label.c_str(), r.note.c_str(), r.value.c_str());
 }
 
-// menu open, the paint thread running
-static void Run() {
+// On in Mod Forge, but not in the game: both pages say so and offer nothing to wear, and come back when the game shows them.
+static void NotInGame(const std::wstring& dir) {
+    static const char* const kSays = "Not shown in the game, open Mod Forge once";
+    static const struct { const char *text, *why; } kCases[] = {
+        {"off\tpackage\tstale\tpackage\\root.rdb changed. Open Mod Forge once\nactive\tmasks\t3\tx\n", "a game update"},
+        {"off\tpackage\tloader\tno ASI loader with virtual files\n", "mod loader"}, {"empty\n", "not built"}};
+    for (const auto& c : kCases) {
+        Shown(dir, c.text);
+        CHECK(OpenTabDest(kOutfitsTabRow, "test") && Fresh());
+        CHECK(Row(kSays) && !Row("Full sets") && !Row("Alice") && look::g_posted.helpText.find(c.why) != std::string::npos);
+        CHECK(OpenTabDest(kOutfitBodyTabRow, "test") && Fresh());
+        CHECK(Row(kSays) && !Row("Outfit") && !Row("Neck"));
+    }
+    Print("Outfit Body, not in the game:");
+    Shown(dir, kInGame);
+    CHECK(OpenTabDest(kOutfitsTabRow, "test") && Fresh() && !Row(kSays) && Row("Full sets (2)", N3MU_ROW_GROUP) && Row("Alice - Head"));
+    CHECK(OpenTabDest(kOutfitBodyTabRow, "test") && Fresh() && !Row(kSays) && Row("Neck"));
+}
+
+// menu open, the paint thread running; dir = the exe's folder
+static void Run(const std::wstring& dir) {
     CHECK(OpenTabDest(kOutfitsTabRow, "test") && g_rematchPage && Fresh());
     CHECK(!HostWindowed());  // the whole list at once (pages v4 copy_lines)
     Print("Outfits:");
@@ -62,6 +89,7 @@ static void Run() {
     adv = Row("Advanced", N3MU_ROW_GROUP);
     const lookview::Row *bit = Row("Other (bit 7)"), *reset = Row("Reset all");
     CHECK(adv && adv->on && bit && (bit->flags & N3MU_F_CHILD) && reset && !(reset->flags & N3MU_F_CHILD));
+    NotInGame(dir);
     // the mod's worker works right after every press: a tab press in that moment is not lost
     int lost = 0, dead = 0;
     for (int i = 0; i < 200; ++i) {

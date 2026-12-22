@@ -1,6 +1,6 @@
 # Developer setup: toolchain, builds, install, logs, releases
 
-**What this is.** An end-to-end setup guide for a new engineer on the Nioh 3 (Steam, v2.02) ASI mod project.
+**What this is.** An end-to-end setup guide for a new engineer on the Nioh 3 (Steam, 3.00.01 or later) ASI mod project.
 It covers what to install, how each of the four mods is built, where files go in the game folder, how settings
 and logs work, how to put a dev build over a release and roll back, and how releases are packaged.
 **Truth source.** Written against the 1.8.x tree. The public repository now carries the live source, and the mod has
@@ -33,8 +33,8 @@ BossRematch menu bridge header). `mod/settings/` is the settings catalog (sectio
 
 `mod/shared/known_build.h` and `mod/shared/nioh3_version.rc` are.
 
-Every mod refuses to patch an unknown build. The check is the PE timestamp `0x6AA7C106` and `SizeOfImage`
-`0x52FB000` (Steam exe) or `0x52C1000` (Steam wrapper removed); see `mod/shared/known_build.h`.
+Engine Fix knows one build by its PE timestamp `0x6B223E95` and `SizeOfImage` `0x567B000` (Steam 3.00.02) or `0x5642000` (Steam
+wrapper removed); see `mod/shared/known_build.h`. On any other build every address is found by byte pattern or its feature stays off.
 Individual patches also verify their own bytes, so a mismatch skips that patch instead of crashing.
 
 ---
@@ -49,7 +49,7 @@ Individual patches also verify their own bytes, so a mismatch skips that patch i
 | MSVC x64 (`cl`, `link`, `ml64`, `rc`) + Windows SDK | EngineFix, BossRematch, CamKiProbe, and the C++ test harnesses | Visual Studio or Build Tools with the "VC.Tools.x86.x64" component. Everything is built Release x64, `/O2 /MT` (static CRT, so no VC++ redistributable is needed on the player's PC). |
 | Python 3.10+ (`py` launcher) | generators, checks, packaging, installer, most tests | Scripts are run as `py -I script.py` (isolated mode: no `sys.path` pollution). Standard library only for everything in `release/`. |
 | `ziglang` (`pip install --user ziglang`) | `Nioh3Training.asi` only | Training is C and is built with `py -m ziglang cc`. No MSVC needed for it. |
-| Your own copy of the game, v2.02 | live testing, and any step that needs a decrypted dump | See CONTRIBUTING.md for making the decrypted dump from your own install. Never commit it. |
+| Your own copy of the game, 3.00.01 or later | live testing, and any step that needs a decrypted dump | See CONTRIBUTING.md for making the decrypted dump from your own install. Never commit it. |
 
 ### 2.2 Optional
 
@@ -463,12 +463,12 @@ build 4 ASIs  ->  release gates  ->  full-install zip + combined (update) zip + 
 | Step | Script | Notes |
 |---|---|---|
 | Lint / regression | `release/check_release.py` (`--source`, `--full`, `--strict`, `--sc PATH`) | ini lint, source keys against every shipped ini, `profiles.json` against the shipped values, generated tables (ini defaults, patch notes), `MOD_VERSION` vs built ASI, changelog mention, and with `--full` all harnesses. `--source` leaves out what needs a build; `release.py` runs it first. `--sc` checks only the soul-core gate (`Nioh3SoulCores.dll`). |
-| Fresh-install zip | `release/full_install_zip.py build / check / check-tag` | Rule: every GitHub release carries `Nioh3-<ver>-full-install.zip` that installs from scratch (loader, `Nioh3Engine.asi`, `Common/Core.dll`, every module folder, installer, `INSTALL.txt`, `SHA256SUMS.txt`). What belongs in it comes from the manifests (`release/gen_modules.py`); `check` and `check-tag` refuse a missing or foreign file, one left from an old layout, test and dump files, secrets and personal paths (`stage_layout2.audit`). |
+| Fresh-install zip | `release/full_install_zip.py build / check / check-tag` | Rule: every GitHub release carries `Nioh3-<ver>-full-install.zip` that installs from scratch (loader, `Nioh3Engine.asi`, `Common/Core.dll`, every module folder, installer, `INSTALL.txt`, `SHA256SUMS.txt`). What belongs in it comes from the manifests (`release/gen_modules.py`); `check` and `check-tag` refuse a missing or foreign file, one left from an old layout, test and dump files, secrets and personal paths (`stage_layout2.audit`), and a zip over 128 MiB (Mod Forge up to 2.0.28 takes no larger one). With the new Mod Forge (`release/forge_app.py`) this zip and the combined one are for Windows, and `Nioh3-<ver>-linux.zip` is the same install for Linux. |
 | Release files | `tools/fastrel/package.py` (called by `tools/fastrel/release.py`) | The real release path: builds only the changed modules, takes the rest from the previous release, writes all assets and runs the same audit. Publishes only with `release.py --publish`. The player settings files are left out of the update (combined) zip, so unzipping it over the game folder cannot overwrite them. |
 | PDB path scrub | `release/scrub_pdb.py` | Writes a distinct PE copy with PDB pathnames replaced by a bare file name, so no home path ships in an ASI. Refuses a result that still contains path markers. |
 | Publish | `release/publish_github.py --tag vX.Y.Z --notes FILE --dir OUT [--dry-run]` | The only allowed target is the public repository; it refuses any other `--repo`, uploads every file in `SHA256SUMS.txt`, marks it Latest and re-checks the GitHub digests. A bare `gh release create` from a private checkout goes to the wrong repository. |
 | Source export | `tools/export_public.py` | Dry run by default: overlays the mod source onto a worktree of the public branch and gates for binaries, personal paths, newer-in-public files and soul-core code. A separate manual step pushes. |
-| Setup programs | `tools/setup/` (`build-setup.ps1`, `build_linux.py`) | One-click `Nioh3-Setup.exe` / `.pyz` embedding the full-install zip. |
+| Setup programs | `tools/setup/` (`build-setup.ps1`, `build_linux.py`) | One-click `Nioh3-Setup.exe` / `.pyz` embedding the full-install zip (`.pyz` with the new Mod Forge: the `-linux.zip`). |
 
 Per release, also: add a bullet changelog entry (the `MODLOG.md` entry is checked by `check_release.py`), and
 **bump `RELEASE` in `mod/settings/test_catalog.py` to the commit you shipped**, otherwise the catalog guard compares against stale history.
@@ -484,7 +484,7 @@ Never ship: game files, a decrypted dump, unscrubbed ASIs, or save data (see PUB
 2. **Install** Python 3.10+ (with the `py` launcher) and an MSVC x64 toolchain (VC tools + Windows SDK). Open an
    "x64 Native Tools" prompt. Check `cl`, `link`, `ml64`, `rc` and `py -V`.
 3. **Install zig** for Training: `pip install --user ziglang`; check `py -m ziglang version`.
-4. **Confirm your game build**: Steam v2.02 (PE timestamp `0x6AA7C106`). A different build means the mods will do nothing on purpose.
+4. **Confirm your game build**: Steam 3.00.02 (PE timestamp `0x6B223E95`) or 3.00.01. On any other build a mod finds its addresses by byte pattern; what it cannot find stays off and is logged.
 5. **Back up your saves** (`%LOCALAPPDATA%\KoeiTecmo\NIOH3`) by hand, once, before the first run of any mod.
 6. **Build everything** from a clean tree, in this order, and read the first failure rather than the last:
    `mod\Nioh3EngineFix\build.bat`, `mod\Nioh3BossRematch\build.bat`, `mod\Nioh3CamKiProbe\build.bat`, `mod\Nioh3Training\build.bat` (or `build.sh`).
@@ -513,7 +513,7 @@ before you rely on it".
 - **Two source lists for EngineFix** (`build.bat` and `CMakeLists.txt`) must be kept in sync by hand; the bundled GitHub workflow is outdated.
 - **Raw fixed RVAs remain.** `tools/check_fixed_rvas.py` and `tools/fixed_rvas_allow.txt` track them; the audit is documented in the
   private notes `notes/aob-audit.md` and is only warn-only at build time. A game patch will break any site that is not pattern-resolved.
-- **Version coverage is single-build.** v2.02 only. The Steam-wrapper-removed exe is recognised by `known_build.h` but is a secondary path.
+- **Version coverage.** Steam 3.00.02 and 3.00.01; every address is found by byte pattern (docs/BUILDING.md). The Steam-wrapper-removed exe is recognised by `known_build.h` but is a secondary path.
 - **Ini defaults reach existing installs only through the history.** Installers and the updater preserve player ini files; `mod/shared/ini_defaults.h`
   moves a changed default forward once, from tables made of `release/ini_defaults_history.json`. After every release run
   `tools/gen_ini_defaults.py --collect` for its tag; `check_release.py` fails while the public Latest is missing.

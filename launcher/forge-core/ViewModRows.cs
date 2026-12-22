@@ -145,6 +145,8 @@ namespace Shrine {
         public string Description { get; internal set; }
         public string MetaText { get; internal set; }      // file, size, "Live in-game"; may be empty
         public IList<ModCombo> Combos { get; internal set; }
+        public IList<string> Files { get; internal set; }  // every file of the mod, as a path below the game folder
+        public string FilesText { get; internal set; }     // "12 files", or null
         public string Replaces { get; internal set; }      // outfits: which armor to equip, or null
         public string ReplacesTip { get; internal set; }
         public IList<ModOption> Options { get; internal set; }  // outfits: choices the mod ships
@@ -155,6 +157,7 @@ namespace Shrine {
 
         internal ModDetails() {
             Combos = new List<ModCombo>();
+            Files = new List<string>();
             Options = new List<ModOption>();
             Fixes = new List<ModFix>();
         }
@@ -163,7 +166,7 @@ namespace Shrine {
             get {
                 return Drawing + "\u001e" + string.Join("\u001e", new[] { Icon, TypeText, TypeTip, KeysText, SettingsText, SettingsTip, Badge, BadgeTip, FileText, ClashText, Description, MetaText, Replaces }
                     .Concat(Combos.Select(c => c.Text + c.Lit)).Concat(Options.Select(o => o.Name + string.Join("|", o.Values.ToArray()) + o.Selected))
-                    .Concat(Fixes.Select(f => f.Text)).Concat(new[] { Body == null ? "" : Body.Signature }).ToArray());
+                    .Concat(Fixes.Select(f => f.Text)).Concat(Files).Concat(new[] { Body == null ? "" : Body.Signature }).ToArray());
             }
         }
     }

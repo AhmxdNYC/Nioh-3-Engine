@@ -112,8 +112,14 @@ namespace Shrine {
         // Every key press while Capture is not null. vk is the Windows key code, on Linux too; 0 for a key that has none.
         public void PressKey(int vk, bool ctrl, bool shift, bool alt) {
             var entry = Find(listening);
-            if (entry == null || OnlyModifiers.Contains(vk)) return;
+            if (entry == null) return;
+            if (OnlyModifiers.Contains(vk)) {
+                int side = vk == 16 ? 0xA0 : vk == 17 ? 0xA2 : vk == 18 ? 0xA4 : vk;  // without a side: the left one
+                if (entry.TakesModifier(side)) Take(entry, side, false, false, false);
+                return;
+            }
             if (vk == Escape) { Cancel(); return; }
+            if (vk == Backspace) { SetNoKey(entry); return; }
             Take(entry, vk, ctrl, shift, alt);
         }
 
@@ -129,15 +135,22 @@ namespace Shrine {
             if (entry != null) Take(entry, vk, false, false, false);
         }
 
+        // "No key".
+        void SetNoKey(KeybindEntry entry) {
+            string message;
+            try { message = Session.Save(() => Store.RebindKeyboard(entry, 0, false, false, false)).Message; } catch (Exception error) { Refuse(error.Message); return; }
+            Change(ForgeSound.ToggleOff, "KEYBIND_CHANGE", () => entry.Id + " -> " + entry.DisplayKey, () => message);
+        }
+
         void Take(KeybindEntry entry, int vk, bool ctrl, bool shift, bool alt) {
             if (vk <= 0) { Refuse("Unsupported key pressed."); return; }
-            if (vk != Backspace && !entry.Takes(vk)) { Refuse(KeyMap.VkToDisplay(vk) + " does not work here."); return; }  // which ones do: Allowed
+            if (!entry.Takes(vk)) { Refuse(KeyMap.VkToDisplay(vk) + " does not work here."); return; }  // which ones do: Allowed
             string old = entry.DisplayKey, message;
             try {
-                message = Session.Save(() => vk == Backspace ? Store.RebindKeyboard(entry, 0, false, false, false) : Store.RebindKeyboard(entry, vk, ctrl, shift, alt)).Message;
+                message = Session.Save(() => Store.RebindKeyboard(entry, vk, ctrl, shift, alt)).Message;
             } catch (Exception error) { Refuse(error.Message); return; }  // this mod does not take that key: wait for another one
-            Change(vk == Backspace ? ForgeSound.ToggleOff : ForgeSound.Resolve, "KEYBIND_CHANGE", () => entry.Id + " -> " + entry.DisplayKey, delegate {
-                if (vk != Backspace) Mark(entry.Id, old, entry.DisplayKey);
+            Change(ForgeSound.Resolve, "KEYBIND_CHANGE", () => entry.Id + " -> " + entry.DisplayKey, delegate {
+                Mark(entry.Id, old, entry.DisplayKey);
                 return message;
             });
         }
@@ -247,8 +260,8 @@ namespace Shrine {
         // Keys that cannot be pressed while it waits, or mean something else then.
         IList<KeyOffer> OffersOf(KeybindEntry entry) {
             var list = new List<KeyOffer>();
-            foreach (int vk in new[] { Escape, 0xA4, 0xA5, 5, 6 })
-                if (entry.Takes(vk) && (vk != Escape || entry.IsTripleTap)) list.Add(new KeyOffer(this, vk, vk == Escape ? "Use Esc" : KeyMap.VkToDisplay(vk)));
+            foreach (int vk in new[] { Escape, Backspace, 0xA4, 0xA5, 5, 6 })
+                if (entry.Takes(vk) && (vk != Escape || entry.IsTripleTap)) list.Add(new KeyOffer(this, vk, vk == Escape ? "Use Esc" : vk == Backspace ? "Use Backspace" : KeyMap.VkToDisplay(vk)));
             return list;
         }
 

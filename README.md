@@ -4,7 +4,7 @@
 
 > **Warning: this mod has NOT been tested in online co-op.** Use it offline, or at your own risk online. Back up your saves first.
 
-Open-source engine fixes, boss practice add-ons and reverse-engineering research for **Nioh 3 on PC (Steam, game version 2.02)**.
+Open-source engine fixes, boss practice add-ons and reverse-engineering research for **Nioh 3 on PC (Steam, game version 3.00.01 or later)**.
 
 > **Unofficial fan project.** Not affiliated with, endorsed by or supported by Koei Tecmo or Team Ninja.
 > **No game files are included** in this repository or its downloads (no executable, archives, shaders, dumps or saves).
@@ -76,7 +76,7 @@ display** (faint Xbox-style pad, top left), the **input display** (frame counts 
 
 Releases are on the [**Releases**](../../releases) page. The player guide (Windows and Proton / Steam Deck / ROG Ally,
 automatic save backups, uninstall) is [release/USER_GUIDE.md](release/USER_GUIDE.md). In short: close the game,
-extract the zip, run `Install-Mod.cmd --game-dir "<Nioh 3 folder>"` (Windows) or
+extract the full-install zip (on Linux the one that ends in `-linux.zip`, when the release has it), run `Install-Mod.cmd --game-dir "<Nioh 3 folder>"` (Windows) or
 `sh install-mod.sh --game-dir ... --proton-prefix ...` (Linux), and on Proton add the launch option
 `WINEDLLOVERRIDES="dinput8=n,b" %command%`.
 

@@ -33,7 +33,10 @@ for %%t in (sections menu_action_slot menu_remote_svc game_note help_wrap overla
 rem the HUD lookup uses the same scanner as the game; NIOH3_HUD_DUMP = a decrypted image to check too
 cl %TF% /Febuild\hud_patterns_test.exe tests\hud_patterns_test.cpp || exit /b 1
 if defined NIOH3_HUD_DUMP (build\hud_patterns_test.exe "%NIOH3_HUD_DUMP%" || exit /b 1) else (build\hud_patterns_test.exe || exit /b 1)
-rem the DLL alone, with a service name taken, and with a Core that has no services
-cl %TF% /WX /Febuild\menu_dll_test.exe tests\menu_dll_test.cpp || exit /b 1
-for %%m in (alone refused oldcore) do build\menu_dll_test.exe build\Nioh3Menu.dll %%m || exit /b 1
+rem the DLL alone, with a service name taken, with a Core that has no services, and started with every switch on / the menu and the pad off
+cl %TF% /WX /Febuild\menu_dll_test.exe tests\menu_dll_test.cpp xinput.lib || exit /b 1
+rem hooks: with stand-ins for the Present and the Reports tool; fake_core.cpp is the Core.dll the DLL asks
+if not exist build\t\core mkdir build\t\core
+cl %TF% /WX /LD /Febuild\t\core\Core.dll tests\fake_core.cpp || exit /b 1
+for %%m in (alone refused refused2 oldcore start off hooks) do build\menu_dll_test.exe build\Nioh3Menu.dll %%m || exit /b 1
 exit /b 0

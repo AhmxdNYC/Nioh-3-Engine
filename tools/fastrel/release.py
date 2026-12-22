@@ -37,6 +37,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import fastrel  # noqa: E402
+sys.path.insert(0, str(fastrel.ROOT / "release"))
+import forge_app  # noqa: E402
 import package  # noqa: E402
 import sitefeed  # noqa: E402
 import smoke  # noqa: E402
@@ -115,7 +117,9 @@ def wait_live(version: str, limit_s: int = 1500) -> None:
 def linux_mode(forge: dict, ci_ref, bench: bool, publish: bool) -> str:
     """'ci' (Linux CI on --linux-ci-ref), 'reuse' (previous tarball, proven unchanged) or 'standin' (bench only: this tree's sources +
     the previous native binary, built locally; never shippable). Refuses a rebuild without CI outside --bench, and any stand-in that
-    could publish."""
+    could publish. 'new': the new app, built here for both systems (release/forge_app.py)."""
+    if forge_app.new():
+        return "new"
     if forge["linux"] != "rebuild":
         return "reuse"
     if ci_ref:
@@ -155,6 +159,8 @@ def run(o) -> int:
     base = o.base or prev_tag
     if base != prev_tag and not o.bench:
         raise SystemExit(f"--base must be the previous release tag {prev_tag}: reuse is only sound against what it shipped")
+    if forge_app.tried() and o.publish:
+        raise SystemExit("REFUSED: N3_FORGE_APP is only for trials; what ships is APP in release/forge_app.py")
     if o.bench and o.publish:
         raise SystemExit("--bench runs never publish")
     if fastrel.mod_version() != o.version:
@@ -169,6 +175,8 @@ def run(o) -> int:
         raise SystemExit(f"{upd} changed: Nioh3Updater.exe must be rebuilt (tools\\updater\\build-windows.ps1) and passed "
                          "with --updater-exe; the previous one cannot be reused")
     lmode = linux_mode(forge, o.linux_ci_ref, o.bench, o.publish)
+    if lmode == "new":
+        print("Linux Mod Forge: the new app, built here (release/forge_app.py); the plan's line about a tarball is for the old one")
     if lmode == "standin":
         print(f"Linux Mod Forge: LOCAL STAND-IN (bench only, never shippable; would need the Linux CI: {forge['why_linux']})")
     prev = Path(o.prev_dir) if o.prev_dir else work / "prev"
@@ -177,6 +185,10 @@ def run(o) -> int:
     digests = prev_digests(prev_tag)
     prev_sums = package.verify_prev(prev, digests)
     print(f"previous release {prev_tag}: {len(prev_sums)} assets in {prev} match GitHub's digests")
+    if lmode == "new" and forge_app.LINUX not in prev_sums and not o.bench:
+        notes = Path(o.notes or ROOT / f"release/notes-v{o.version}.md")
+        if not notes.is_file() or forge_app.NOTE not in notes.read_text(encoding="utf-8"):
+            raise SystemExit(f"{notes}: the first release with the new Mod Forge needs this line (release/forge_app.py NOTE):\n  {forge_app.NOTE}")
     rid = fastrel.linux_ci_start(o.linux_ci_ref) if lmode == "ci" else None
     env = fastrel.msvc_env()
     if not o.no_shard:
@@ -196,7 +208,7 @@ def run(o) -> int:
 
     def on_done(j):
         if j.id == "forge:build-verify" and j.status in ("PASS", "XPASS"):
-            forge_sha["sha"] = package.sha_file(ROOT / "launcher/shrine/out/Nioh3ModForge.exe")
+            forge_sha["sha"] = package.sha_file(forge_app.windows_exe())
         with lock:
             if j.id in builds:
                 builds.discard(j.id)
@@ -230,9 +242,13 @@ def run(o) -> int:
                 import full_install_zip
                 tgz.write_bytes(full_install_zip.build_linux_mod_forge_tarball())
                 linux = str(tgz)
-            exe = ROOT / "launcher/shrine/out/Nioh3ModForge.exe"  # always this run's build (never the previous release's)
+            if lmode == "new":
+                tgz = work / package.LINUX_TGZ
+                tgz.write_bytes(forge_app.tarball())
+                linux = str(tgz)
+            exe = forge_app.windows_exe()  # always this run's build (never the previous release's)
             if not forge_sha.get("sha") or forge_sha["sha"] != package.sha_file(exe):
-                raise SystemExit("Nioh3ModForge.exe is not the one that passed build.ps1 -Verify in this run")
+                raise SystemExit("Nioh3ModForge.exe is not the one that passed forge:build-verify in this run")
             state["pkg_report"] = package.stage(prev, o.prev_version, o.version, out, set(info["affected"]), exe, linux,
                                                 o.setup_python, prev_sums=prev_sums, updater_exe=o.updater_exe)
             tl.add("package", s)

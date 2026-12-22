@@ -96,6 +96,7 @@ namespace Shrine {
 
             string home = removed[0], journal = Path.Combine(home, JournalFile), lockPath = Path.Combine(root, LockFile);
             bool locked = false;
+            if (plan.Ops.Any(o => o.Do == "move" && Same(o.From, Sys.OwnExe()))) Sys.LoadParts();
             try {
                 try {
                     foreach (string r in removed) Directory.CreateDirectory(r);
@@ -184,9 +185,12 @@ namespace Shrine {
             }
             var busy = EmptyFolders(plan);
             var later = removed.Select(r => r + LaterSuffix).Where(Directory.Exists).ToList();
-            if (later.Count > 0 || busy.Count > 0) {
+            var unpacked = new List<string>();  // in use until Mod Forge has ended; when the program itself stays, so do they
+            if (res.CloseNow) Quiet(() => unpacked = Sys.Unpacked());
+            foreach (string all in unpacked.Select(Path.GetDirectoryName).Where(d => Path.GetFileName(d) == ".net").Distinct(Comparer)) busy.Add(all);  // goes only when it is empty
+            if (later.Count > 0 || busy.Count > 0 || unpacked.Count > 0) {
                 bool started = false;
-                Quiet(() => started = Sys.FinishAfterClose(later, busy));
+                Quiet(() => started = Sys.FinishAfterClose(later.Concat(unpacked).ToList(), busy));
                 if (!started) foreach (string l in later) res.Folders.Add(l);
             }
             int away = plan.Count(UninstallFate.GoesAway), back = plan.Count(UninstallFate.GivenBack);

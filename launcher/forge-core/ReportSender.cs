@@ -12,10 +12,10 @@ namespace Shrine {
     // Mod Forge "Report" = the in-game Report box (mod/tools/reports/src/reportsend.cpp): same JSON body
     // (kind=player, id, ver, via, t, player_text, snapshot, events, input), same endpoint ([Report] ReportUrl, else
     // [Report] Url + /api/report), same X-Nioh3-Install / bypass headers, same local copy (Nioh3Reports\report-*.json)
-    // and the same status lines, so reports land in the same inbox. via = "modforge".
+    // and the same status lines, so reports land in the same inbox. via = "modforge", on Linux "modforge-linux" (tools/triage/schema.md).
     public static class ReportSender {
         public const string DefaultBase = "https://nioh3-mod-feedback.vercel.app";
-        public const string Via = "modforge";
+        public static string Via { get { return ForgePath.Windows ? "modforge" : "modforge-linux"; } }
         public const int TextCap = 1000;               // site player_text limit (in-game kTextCap)
         public const int SnapshotCap = 220 * 1024;     // site MAX_SNAPSHOT
         public const int BodyCap = 256 * 1024;         // site body limit
@@ -56,6 +56,17 @@ namespace Shrine {
             public string Button = "";
             public string Settings;    // settings path (Mod Forge state dir); null = default
             public override string ToString() { return Window + (string.IsNullOrEmpty(Button) ? "" : " (" + Button + ")"); }
+        }
+
+        internal static string SourceLine(bool windows, Origin origin) { return "Source: Mod Forge " + (windows ? "Windows" : "Linux") + " - " + origin; }
+
+        // A folder without the name of the player in it.
+        internal static string Short(string dir) {
+            return ForgePath.Windows ? Short(dir, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "%LOCALAPPDATA%") : Short(dir, Environment.GetEnvironmentVariable("HOME"), "$HOME");
+        }
+        internal static string Short(string dir, string home, string name) {
+            home = (home ?? "").TrimEnd('/', '\\');
+            return home.Length > 0 && dir.Length > home.Length && ForgePath.Same(dir.Substring(0, home.Length), home) && (dir[home.Length] == '/' || dir[home.Length] == '\\') ? name + dir.Substring(home.Length) : dir;
         }
 
         public static string EngineFixIni(string root) {
@@ -149,107 +160,108 @@ namespace Shrine {
             ForgeScrub.Game = root ?? "";
             origin = origin ?? new Origin();
             var sb = new StringBuilder();
-            sb.AppendLine("Nioh 3 Mod Forge report");
-            sb.AppendLine("Mod Forge: " + UpdateChecker.ForgeAppVersion + "   category: " + (category ?? Categories[0]));
-            sb.AppendLine("Source: Mod Forge Windows - " + origin);
-            sb.AppendLine("OS: " + Environment.OSVersion + " (" + (Environment.Is64BitOperatingSystem ? "64-bit" : "32-bit") + ", " + Environment.ProcessorCount + " logical CPUs, .NET " + Environment.Version + ")"
+            sb.Line("Nioh 3 Mod Forge report");
+            sb.Line("Mod Forge: " + UpdateChecker.ForgeAppVersion + "   category: " + (category ?? Categories[0]));
+            sb.Line(SourceLine(ForgePath.Windows, origin));
+            sb.Line("OS: " + GameFacts.Os(root) + " (" + (Environment.Is64BitOperatingSystem ? "64-bit" : "32-bit") + ", " + Environment.ProcessorCount + " logical CPUs, .NET " + Environment.Version + ")"
                 + (Environment.GetEnvironmentVariable("WINEPREFIX") != null ? " under Wine" : ""));
-            sb.AppendLine("Local time: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " (UTC " + DateTime.UtcNow.ToString("HH:mm", CultureInfo.InvariantCulture) + ")");
+            sb.Line("Local time: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " (UTC " + DateTime.UtcNow.ToString("HH:mm", CultureInfo.InvariantCulture) + ")");
             List<Mod> mods = null;
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) {
-                sb.AppendLine("Game folder: not chosen yet");
+                sb.Line("Game folder: not chosen yet");
             } else {
-                sb.AppendLine("Game folder: " + root);
-                sb.AppendLine("Game build: Nioh3.exe " + GameFacts.Build(root));
-                sb.AppendLine("Folder layout: " + GameFacts.Layout(root));
-                sb.AppendLine("Vanilla mode: " + (VanillaLaunch.IsVanillaMode(root) ? "ON" : "off"));
+                sb.Line("Game folder: " + root);
+                sb.Line("Game build: Nioh3.exe " + GameFacts.Build(root));
+                sb.Line("Folder layout: " + GameFacts.Layout(root));
+                if (EngineLayout.TwoModsFolders(root)) sb.Line(EngineLayout.TwoModsText);
+                sb.Line("Vanilla mode: " + (VanillaLaunch.IsVanillaMode(root) ? "ON" : "off"));
             }
             if (!string.IsNullOrEmpty(preview)) {
-                sb.AppendLine();
-                sb.AppendLine("-- included (what the player saw before sending) --");
-                sb.AppendLine(preview);
+                sb.Line();
+                sb.Line("-- included (what the player saw before sending) --");
+                sb.Line(preview);
             }
             try {
                 var ls = LaunchTracker.Load(origin.Settings);
-                sb.AppendLine();
-                sb.AppendLine("-- last launch --");
-                if (ls == null) sb.AppendLine("(no launch from Mod Forge recorded yet)");
+                sb.Line();
+                sb.Line("-- last launch --");
+                if (ls == null) sb.Line("(no launch from Mod Forge recorded yet)");
                 else {
                     if (!string.IsNullOrEmpty(root)) LaunchTracker.Evaluate(root, ls, DateTime.UtcNow);
-                    sb.AppendLine(ls.Summary);
-                    foreach (string d in ls.Details) sb.AppendLine(d);
+                    sb.Line(ls.Summary);
+                    foreach (string d in ls.Details) sb.Line(d);
                 }
-            } catch (Exception ex) { sb.AppendLine("(last launch failed: " + ex.Message + ")"); }
+            } catch (Exception ex) { sb.Line("(last launch failed: " + ex.Message + ")"); }
             if (crash != null) {
-                sb.AppendLine();
-                sb.AppendLine("-- Mod Forge crash (" + crash.TimestampUtc + " UTC, tab " + (crash.ActiveTab ?? "?") + ") --");
-                sb.AppendLine(crash.ExceptionType + ": " + crash.Message);
-                sb.AppendLine(crash.StackTrace ?? "");
+                sb.Line();
+                sb.Line("-- Mod Forge crash (" + crash.TimestampUtc + " UTC, tab " + (crash.ActiveTab ?? "?") + ") --");
+                sb.Line(crash.ExceptionType + ": " + crash.Message);
+                sb.Line(crash.StackTrace ?? "");
             }
             if (library != null && !string.IsNullOrEmpty(root)) {
-                sb.AppendLine();
-                sb.AppendLine("-- health + mods --");
-                try { sb.AppendLine(DiagnosticsBundle.BuildIssueMarkdown(root, library, keybinds, null)); } catch (Exception ex) { sb.AppendLine("(health check failed: " + ex.Message + ")"); }
-                sb.AppendLine("-- installed mods --");
+                sb.Line();
+                sb.Line("-- health + mods --");
+                try { sb.Line(DiagnosticsBundle.BuildIssueMarkdown(root, library, keybinds, null)); } catch (Exception ex) { sb.Line("(health check failed: " + ex.Message + ")"); }
+                sb.Line("-- installed mods --");
                 try {
                     mods = library.Read();
                     foreach (var m in mods) {
                         string v = m.IsSkin || m.IsFeature ? "" : GameFacts.ModVersion(root, m);
-                        sb.AppendLine("  [" + (m.Enabled ? "ON " : "OFF") + "] " + m.Name + (v.Length > 0 ? "  " + v : "") + (m.Conflict ? " (CONFLICT" + (string.IsNullOrEmpty(m.ClashWith) ? "" : " with " + m.ClashWith) + ")" : ""));
+                        sb.Line("  [" + (m.Enabled ? "ON " : "OFF") + "] " + m.Name + (v.Length > 0 ? "  " + v : "") + (m.Conflict ? " (CONFLICT" + (string.IsNullOrEmpty(m.ClashWith) ? "" : " with " + m.ClashWith) + ")" : ""));
                     }
-                } catch (Exception ex) { sb.AppendLine("(mod list failed: " + ex.Message + ")"); }
+                } catch (Exception ex) { sb.Line("(mod list failed: " + ex.Message + ")"); }
                 try {
-                    sb.AppendLine("-- clash / loader state --");
+                    sb.Line("-- clash / loader state --");
                     var comp = ModCompat.InspectAll(root, mods ?? new List<Mod>());
-                    sb.AppendLine("  ASI loaders: " + (comp.AllUalLoaders.Count > 0 ? string.Join(", ", comp.AllUalLoaders.ToArray()) : "none")
+                    sb.Line("  ASI loaders: " + (comp.AllUalLoaders.Count > 0 ? string.Join(", ", comp.AllUalLoaders.ToArray()) : "none")
                         + (string.IsNullOrEmpty(comp.PrimaryLoader) ? "" : "; primary " + comp.PrimaryLoader)
                         + (comp.DuplicateLoaders.Count > 0 ? "; DUPLICATES " + string.Join(", ", comp.DuplicateLoaders.ToArray()) : ""));
                     var clashes = ClashReport.Read(root);
-                    sb.AppendLine("  clashes: " + (clashes.Count == 0 ? "none" : ""));
-                    foreach (var c in clashes) sb.AppendLine("    " + c.Left + " <-> " + c.Right + ": " + c.Why);
-                    foreach (var o in comp.EnabledOutdated) sb.AppendLine("  outdated: " + o.ModName + " - " + o.ShortReason);
-                    foreach (var o in comp.EnabledPrePatch) sb.AppendLine("  built before the game patch: " + o.ModName + " - " + o.ShortReason);
+                    sb.Line("  clashes: " + (clashes.Count == 0 ? "none" : ""));
+                    foreach (var c in clashes) sb.Line("    " + c.Left + " <-> " + c.Right + ": " + c.Why);
+                    foreach (var o in comp.EnabledOutdated) sb.Line("  outdated: " + o.ModName + " - " + o.ShortReason);
+                    foreach (var o in comp.EnabledPrePatch) sb.Line("  built before the game patch: " + o.ModName + " - " + o.ShortReason);
                     foreach (string n in new[] { "dinput8.dll", "winmm.dll", "version.dll", "dxgi.dll", "d3d12.dll" }) {
                         string off = EngineLayout.At(root, n + ".shrine-off");
-                        if (File.Exists(off)) sb.AppendLine("  parked loader: " + n + ".shrine-off");
+                        if (File.Exists(off)) sb.Line("  parked loader: " + n + ".shrine-off");
                     }
-                } catch (Exception ex) { sb.AppendLine("(clash check failed: " + ex.Message + ")"); }
+                } catch (Exception ex) { sb.Line("(clash check failed: " + ex.Message + ")"); }
                 try {
                     var skins = RdbSkins.ReadAll(root);
                     if (skins.Count > 0) {
-                        sb.AppendLine("-- outfits --");
+                        sb.Line("-- outfits --");
                         foreach (var sk in RdbSkins.BakeOrder(skins)) {
-                            sb.AppendLine("  [" + (sk.Enabled ? "ON " : "OFF") + "] " + sk.DisplayName + " (" + sk.Kind + ", " + sk.AssetCount + " assets, masks " + sk.BodyPartMasks.Count
+                            sb.Line("  [" + (sk.Enabled ? "ON " : "OFF") + "] " + sk.DisplayName + " (" + sk.Kind + ", " + sk.AssetCount + " assets, masks " + sk.BodyPartMasks.Count
                                 + (sk.Features.Count > 0 ? ", options " + string.Join("; ", sk.Features.Select(f => f.Name + "=" + (string.IsNullOrEmpty(f.Choice) ? "none" : f.Choice)).ToArray()) : "") + ") "
                                 + ArmorIndex.Summary(sk.AssetHashes));
                         }
                         string op = OutfitOverlay.Problem(root), os = OutfitOverlay.FileOf(root, OutfitOverlay.StatusName);
-                        sb.AppendLine("  overlay: " + (op.Length > 0 ? op : "no problem seen") + "; last game start: " + (File.Exists(os) ? File.ReadAllText(os, Encoding.UTF8).Trim().Replace("\r", "").Replace("\n", " | ").Replace("\t", " ") : "no status"));
+                        sb.Line("  overlay: " + (op.Length > 0 ? op : "no problem seen") + "; last game start: " + (File.Exists(os) ? File.ReadAllText(os, Encoding.UTF8).Trim().Replace("\r", "").Replace("\n", " | ").Replace("\t", " ") : "no status"));
                         var ms = RdbSkins.LastMaskSync;
-                        if (ms != null) sb.AppendLine("  body masks: " + (ms.LayerActive ? ms.RowsChanged + " row(s)" : "no layer") + (ms.Notes.Count > 0 ? "; " + string.Join("; ", ms.Notes.ToArray()) : ""));
-                        sb.AppendLine("  mask layer 31 present: " + BodyPartMasks.LayerPresent(root) + ", still in archive\\ (old way): " + BodyPartMasks.OldLayerPresent(root));
+                        if (ms != null) sb.Line("  body masks: " + (ms.LayerActive ? ms.RowsChanged + " row(s)" : "no layer") + (ms.Notes.Count > 0 ? "; " + string.Join("; ", ms.Notes.ToArray()) : ""));
+                        sb.Line("  mask layer 31 present: " + BodyPartMasks.LayerPresent(root) + ", still in archive\\ (old way): " + BodyPartMasks.OldLayerPresent(root));
                     }
                 } catch { }
             }
             try {
                 var imports = ActivityLog.ReadMatching(root, l => Regex.IsMatch(l, @"\[(DROP|IMPORT_[A-Z]+|MOD_IMPORT|SKIN_IMPORT|OVERLAY_IMPORT)\]"), 40);
-                sb.AppendLine();
-                sb.AppendLine("-- last import attempts (UTC) --");
-                if (imports.Count == 0) sb.AppendLine("(none recorded)");
-                foreach (string l in imports) sb.AppendLine(l);
+                sb.Line();
+                sb.Line("-- last import attempts (UTC) --");
+                if (imports.Count == 0) sb.Line("(none recorded)");
+                foreach (string l in imports) sb.Line(l);
             } catch { }
             try {
                 string cd = Path.Combine(CrashGuard.StateDir(origin.Settings), "crashes");
                 var cl = Directory.Exists(cd) && !AtomicIo.IsLink(cd) ? ForgePath.Files(cd, "shrine-crash-*.log").OrderByDescending(x => x, StringComparer.OrdinalIgnoreCase).ToList() : new List<string>();
-                sb.AppendLine();
-                sb.AppendLine("-- Mod Forge crash logs (" + cl.Count + " in %LOCALAPPDATA%\\Nioh3Shrine\\crashes, newest 3) --");
+                sb.Line();
+                sb.Line("-- Mod Forge crash logs (" + cl.Count + " in " + Short(cd) + ", newest 3) --");
                 foreach (string f in cl.Take(3)) {
-                    sb.AppendLine("[" + Path.GetFileName(f) + "]");
-                    sb.AppendLine(Tail(f, 4000));
+                    sb.Line("[" + Path.GetFileName(f) + "]");
+                    sb.Line(Tail(f, 4000));
                 }
             } catch { }
             if (!string.IsNullOrEmpty(root) && Directory.Exists(root)) {
-                sb.AppendLine();
+                sb.Line();
                 sb.Append(DiagnosticsBundle.OwnInisActive(root));  // before the logs: a report that is too long loses its end
                 string ini = EngineFixIni(root);
                 var files = new List<Tuple<string, int>> {
@@ -276,9 +288,9 @@ namespace Shrine {
                         var all = t.TrimEnd().Split('\n');
                         if (all.Length > lines) t = "...(older lines left out)\r\n" + string.Join("\n", all.Skip(all.Length - lines).ToArray());
                     }
-                    sb.AppendLine();
-                    sb.AppendLine("-- " + RelTo(root, path) + (path.EndsWith(ActivityLog.LogFileName, StringComparison.OrdinalIgnoreCase) ? " (Mod Forge activity, UTC," : " (") + " last part) --");
-                    sb.AppendLine(t);
+                    sb.Line();
+                    sb.Line("-- " + RelTo(root, path) + (path.EndsWith(ActivityLog.LogFileName, StringComparison.OrdinalIgnoreCase) ? " (Mod Forge activity, UTC," : " (") + " last part) --");
+                    sb.Line(t);
                 };
                 // The newest lines of every installed module, tools included. First: a report that is too long loses its end.
                 foreach (var log in Library.ModuleLogs(root)) if (have.Add(Path.GetFullPath(log.Key))) add(log.Key, 6000, log.Value);
@@ -287,7 +299,7 @@ namespace Shrine {
             string snap = Scrub(sb.ToString());
             if (Encoding.UTF8.GetByteCount(snap) > SnapshotCap) {
                 while (Encoding.UTF8.GetByteCount(snap) > SnapshotCap - 64) snap = snap.Substring(0, snap.Length * 9 / 10);
-                snap += "\n...(cut to fit 220 KB)";
+                snap += "\r\n...(cut to fit 220 KB)";
             }
             return snap;
         }
@@ -306,7 +318,7 @@ namespace Shrine {
             var ser = new JavaScriptSerializer { MaxJsonLength = 4 * 1024 * 1024 };
             string json = ser.Serialize(d);
             while (Encoding.UTF8.GetByteCount(json) > BodyCap && snapshot.Length > 1000) {
-                snapshot = snapshot.Substring(0, snapshot.Length * 8 / 10) + "\n...(cut to fit 256 KB)";
+                snapshot = snapshot.Substring(0, snapshot.Length * 8 / 10) + "\r\n...(cut to fit 256 KB)";
                 d["snapshot"] = snapshot;
                 json = ser.Serialize(d);
             }
@@ -331,6 +343,11 @@ namespace Shrine {
 
         // One HTTP POST with one automatic retry: after RetryDelayMs on a transient failure (timeout, connection reset or
         // dropped), at once with TLS 1.3 off on a secure-channel failure (antivirus/proxy HTTPS scanning that mangles 1.3).
+        // Known: when the connection is cut after the site stored the report, the second try leaves a second copy there. Nothing in a
+        // report tells the two apart ("id" is the install's). A report number, made once in Send and the same for both tries, would go in
+        // the header X-Nioh3-Report in Post, beside X-Nioh3-Install: today's site ignores a header it does not know, but answers 400 to
+        // an unknown field in the body (FIELDS in site/feedback-api/report_api.py). The site would need a change to use it: handle()
+        // there gets no headers now, and has to look for the number and answer with the first report's ref instead of storing again.
         // Returns the status (-1 = no HTTP answer; fail = why, in plain words, + the technical detail) and the reply text.
         static int Http(Uri u, string contentType, Dictionary<string, string> headers, byte[] bytes, out string reply, out ForgeNet.Failure fail) {
             int code = HttpOnce(u, contentType, headers, bytes, out reply, out fail);
@@ -360,7 +377,7 @@ namespace Shrine {
                 req.ReadWriteTimeout = 60000;
                 req.ContentLength = bytes.Length;
                 using (var s = req.GetRequestStream()) s.Write(bytes, 0, bytes.Length);
-                using (var resp = (HttpWebResponse)req.GetResponse()) {
+                using (var resp = ForgeNet.Answer(req)) {
                     int code = (int)resp.StatusCode;
                     using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) reply = sr.ReadToEnd();
                     return code;
@@ -442,7 +459,7 @@ namespace Shrine {
                 string dir = EngineLayout.At(root, "Nioh3Reports");
                 if (Directory.Exists(dir) && AtomicIo.IsLink(dir)) return null;
                 Directory.CreateDirectory(dir);
-                string name = jsonCopy != null ? Path.GetFileNameWithoutExtension(jsonCopy) + ".zip" : "report-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-modforge.zip";
+                string name = jsonCopy != null ? Path.GetFileNameWithoutExtension(ForgePath.Name(jsonCopy)) + ".zip" : "report-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-modforge.zip";
                 string path = Path.Combine(dir, name);
                 AtomicIo.WriteBytesAtomic(root, path, zip, "Report bundle path is a link.");
                 // keep the newest 5 bundles only (they can be MBs each)
@@ -468,7 +485,7 @@ namespace Shrine {
             string all = SummaryHeader + "\r\n" + sm + "\r\n\r\n" + (snapshot ?? "");
             if (Encoding.UTF8.GetByteCount(all) > SnapshotCap) {  // the site's cap: the end goes (as in BuildSnapshot)
                 while (Encoding.UTF8.GetByteCount(all) > SnapshotCap - 64) all = all.Substring(0, all.Length * 9 / 10);
-                all += "\n...(cut to fit 220 KB)";
+                all += "\r\n...(cut to fit 220 KB)";
             }
             return all;
         }
@@ -524,7 +541,7 @@ namespace Shrine {
                 if (bundle != null && !r.BundleSent) r.BundleCopy = SaveBundleCopy(root, copy, bundle.Zip);
                 r.Status = "Sent. Thank you!" + (r.Ref.Length > 0 ? " Reference " + r.Ref : "")
                     + (r.BundleSent ? " (+ logs bundle " + SizeText(r.BundleBytes) + ")"
-                        : r.BundleCopy != null ? " (logs bundle saved locally: " + r.BundleCopy + "; " + r.BundleError + ")"
+                        : r.BundleCopy != null ? " (logs bundle saved locally: " + ForgePath.Shown(r.BundleCopy) + "; " + r.BundleError + ")"
                         : r.BundleError.Length > 0 ? " (logs bundle not sent: " + r.BundleError + ")" : "")
                     + (copy != null || string.IsNullOrEmpty(root) ? "" : " (local copy failed)");
             } else {
@@ -532,7 +549,7 @@ namespace Shrine {
                 string why = r.Code == -1 ? "couldn't reach the report site: " + (r.NetReason.Length > 0 ? r.NetReason : "no connection") : r.Code == -2 ? "bad [Report] ReportUrl" : r.Code == -3 ? "report too large"
                     : r.Code == 429 ? "too many reports, try again in a few minutes"
                     : "site answered " + r.Code + (r.Error.Length > 0 ? ": " + r.Error : "");
-                r.Status = "Not sent: " + why + ". " + (copy != null ? "Saved a copy: " + copy : "Copy not saved") + (r.BundleCopy != null ? " (+ logs bundle " + r.BundleCopy + ")" : "");
+                r.Status = "Not sent: " + why + ". " + (copy != null ? "Saved a copy: " + ForgePath.Shown(copy) : "Copy not saved") + (r.BundleCopy != null ? " (+ logs bundle " + ForgePath.Shown(r.BundleCopy) + ")" : "");
             }
             try {
                 ActivityLog.Record(root, "REPORT_SEND", "http=" + r.Code + " ref=" + r.Ref + " bytes=" + Encoding.UTF8.GetByteCount(body) + (copy != null ? " copy=" + copy : "")
@@ -562,7 +579,25 @@ namespace Shrine {
         public static HttpWebRequest Request(Uri u) {
             EnsureTls();
             if (!Allowed(u)) throw new WebException("blocked", new InvalidOperationException("a test run may only reach this PC"), WebExceptionStatus.RequestCanceled, null);
-            return (HttpWebRequest)WebRequest.Create(u);
+            var req = (HttpWebRequest)WebRequest.Create(u);
+            if (testRun) req.AllowAutoRedirect = false;  // Answer follows it: .NET would not ask Allowed
+            return req;
+        }
+
+        // The answer to a request. In a test run every address a redirect leads to has to be allowed too. Otherwise .NET has followed it.
+        public static HttpWebResponse Answer(HttpWebRequest req) {
+            var answer = (HttpWebResponse)req.GetResponse();
+            for (int hops = 0; !req.AllowAutoRedirect && (int)answer.StatusCode / 100 == 3 && !string.IsNullOrEmpty(answer.Headers["Location"]); hops++) {
+                Uri to = new Uri(answer.ResponseUri, answer.Headers["Location"]);
+                answer.Close();
+                if (hops == 10) throw new WebException("too many redirects", WebExceptionStatus.ProtocolError);
+                var next = Request(to);
+                next.UserAgent = req.UserAgent;
+                next.Timeout = req.Timeout;
+                next.ReadWriteTimeout = req.ReadWriteTimeout;
+                answer = (HttpWebResponse)next.GetResponse();
+            }
+            return answer;
         }
 
         // Call before every request (SecurityProtocol is process-wide and other code may have changed it).
@@ -652,8 +687,8 @@ namespace Shrine {
                 f.Status = WebExceptionStatus.UnknownError;
                 f.Reason = sock != null ? SocketReason(sock, out f.Transient) : "unexpected error (" + ex.GetType().Name + ": " + OneLine(ex.Message) + ")";
             } else {
-                f.Status = wex.Status;
-                switch (wex.Status) {
+                f.Status = StatusOf(wex, sock);
+                switch (f.Status) {
                     case WebExceptionStatus.NameResolutionFailure:
                         f.Reason = "DNS lookup failed (no internet, or DNS blocked)"; break;
                     case WebExceptionStatus.ProxyNameResolutionFailure:
@@ -681,7 +716,7 @@ namespace Shrine {
                     case WebExceptionStatus.RequestCanceled:
                         f.Reason = "the request was canceled"; break;
                     default:
-                        f.Reason = "network error (" + wex.Status + ")"; break;
+                        f.Reason = "network error (" + f.Status + ")"; break;
                 }
             }
             var d = new StringBuilder(wex != null ? f.Status.ToString() : "NotWeb");
@@ -693,6 +728,16 @@ namespace Shrine {
             }
             f.Detail = d.Length > 600 ? d.ToString(0, 600) : d.ToString();
             return f;
+        }
+
+        // .NET 10 (the new app) often says UnknownError: what happened is only in the errors inside.
+        static WebExceptionStatus StatusOf(WebException wex, System.Net.Sockets.SocketException sock) {
+            if (wex.Status != WebExceptionStatus.UnknownError) return wex.Status;
+            if (FindInner<System.Security.Authentication.AuthenticationException>(wex) != null) return WebExceptionStatus.SecureChannelFailure;
+            if (FindInner<TimeoutException>(wex) != null) return WebExceptionStatus.Timeout;
+            if (sock == null) return FindInner<IOException>(wex) != null ? WebExceptionStatus.ReceiveFailure : wex.Status;
+            bool reset = sock.SocketErrorCode == System.Net.Sockets.SocketError.ConnectionReset || sock.SocketErrorCode == System.Net.Sockets.SocketError.ConnectionAborted;
+            return reset ? WebExceptionStatus.ReceiveFailure : WebExceptionStatus.ConnectFailure;
         }
 
         static string SocketReason(System.Net.Sockets.SocketException s, out bool transient) {

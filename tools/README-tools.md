@@ -49,8 +49,13 @@ still chain the same call until batch B), claims it in the ledger as `Core.Tick`
   key, no Mods-page row, no Forge card). It calls `Nioh3Mod_Init(core)`. DLLs are never unloaded.
   `LoadFirst=1` is for a tool that has to be there before anything can go wrong (Reports): right after Core, before the plugins and
   the other tools. The modules table is not complete at its Init.
+  `Tell=<what the player loses>`: a tool whose absence the player would otherwise not hear about (Menu). The loader shows one Windows
+  message box per start when the DLL is missing, does not load or its Init says no; `TellWhen=` names the switches that keep it quiet.
   Shipping: run `py -I tools/gen_mods.py --write`. It reads the manifests and writes the installer's and Mod Forge's lists; a
   data file beside the DLL goes in `ship.ini` (repo only, see gen_modules.py). Never edit those lists by hand.
+  A mod with an ini may ship it once more as `<ini>.default` (`ship.ini [Data]`, from the same file). Mod Forge reads the shipped values
+  there, for Reset and for what a setting is: shipped 0 or 1 is a switch. A number that ships as 0 or 1 says so on the line right above
+  its key: `; Type: number` (also `switch`, `text`; right under a `[Section]` line it is for the whole section). `mod/settings/test_ini_types.py` checks ours.
   A developer-only module says `[Ship] Ship=0` in its `ship.ini`: no release list then has it, and a shipped module may not use it.
 - **Init**: publish the table (`svc_publish`), set `svc_watch`. Do not patch yet.
 - **Lazy hooks**: on the first refs > 0 (watcher), resolve each site by byte pattern (`Grva()` / `sig_scan`; no build gates),
@@ -83,6 +88,13 @@ and `Nioh3Mod_SetEnabled` turns everything on and off later: the loader then loa
 - start and state changes only, never a line per frame.
 The commit is refused without it (`test_rules.py log`), and the mod matrix reads each start line in the log the manifest names.
 `LoadWhenOff=1` is for a mod that changes files on disk: off, its Init still runs once per start to put them back.
+`BeforeGame=1` is for a module that must have something in place before the game's own code runs (a device hook, a swapped file). The
+game's main then waits for it, at most 10 s: the module says `ctx_set("loader.ready.<its manifest name>", 1)` once that is in, on every
+path, also when it has nothing to do (`mod/shared/loader_ctx.h`). Before that line it must not wait for anything the game does.
+With a drop-in plugin (`plugins\`) on, such modules and the tools they name in `Uses=` load before the plugins, every other mod after them.
+Plugins check the game's own code while they start, so what such a mod patches later than its ready line waits for them (`mod/shared/plugins_wait.h`).
+To see that wait at work, also in the real game: the environment variable `NIOH3_TEST_GATE_DELAY_MS=3000` makes a slow start (at most 60000,
+one WARN line in the log), and `NIOH3_TEST_GATE_LIMIT_MS=1` besides turns the wait off, so one build shows the start with and without it.
 
 ## 3. Using a tool (a mod)
 

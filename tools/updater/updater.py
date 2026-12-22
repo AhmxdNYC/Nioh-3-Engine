@@ -309,6 +309,22 @@ def validate(m):
     return m
 
 
+def on_linux():
+    """Also as a Windows program in Wine or Proton (update-linux.sh)."""
+    if os.name != "nt":
+        return True
+    try:
+        import ctypes
+        return hasattr(ctypes.WinDLL("ntdll"), "wine_get_version")
+    except OSError:
+        return False
+
+
+def for_this_system(entry):
+    """A file of the list with "os" is for that system only (tools/fastrel/sitefeed.py): "windows" or "linux"."""
+    return entry.get("os") in (None, "linux" if on_linux() else "windows")
+
+
 def game_running():
     if os.name == "nt":
         result = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], check=True,
@@ -545,7 +561,7 @@ def update(root, manifest_url=MANIFEST_URL, progress=print):
         with tempfile.TemporaryDirectory(prefix=".nioh3-update-", dir=inst.engine) as td:
             stage = Path(td)
             changed = []
-            for f in m["files"]:
+            for f in filter(for_this_system, m["files"]):
                 target = inst.regular(f["name"])
                 # Existing player settings are never replaced by release defaults (nor the ones moved in below).
                 # Shipped module manifest.ini files ARE updated when their bytes change.

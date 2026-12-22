@@ -78,5 +78,54 @@ namespace Shrine {
                 .Where(f => Path.GetFileName(f) != "AtomicIo.cs" && System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(f), @"(?<![\w.])File\.Replace\(")).Select(f => Path.GetFileName(f)).ToArray();
             Check(own.Length == 0, "every save goes through AtomicIo.PutInPlace" + (own.Length == 0 ? "" : ": not " + string.Join(", ", own)));
         }
+
+        // A change of one value in each kind of settings file: every other byte stays, and on Linux the rights of the file.
+        static void KeptFileTests(string temp) {
+            Encoding old = Encoding.GetEncoding(28591);  // one byte for each letter, as in a file an old editor saved
+            var g = new FakeGame(temp, "kept");
+            string ini = g.At("Mods/Other/Other.ini"), yaml = g.At("Mods/Other/Other.yaml"), engine = g.At("Nioh3Engine.ini"), cancel = g.At("cancel.ini");
+            g.Put("Mods/Other/Other.dll", "OTHER"); g.Put("cancel.asi", "C"); g.Put("Nioh3Engine.asi", "ENGINE"); g.Put("Common/Core.dll", "CORE");
+            var kinds = new[] {
+                Tuple.Create(ini, "; caf\u00e9\n[O]\r\nA=1 ; f\u00fcr\nB=\u20ac \u00e9\r\nEnd=2", "A=1", "A=5", (Action)(() => IniFile.WriteAtomic(g.Dir, ini, new[] { new IniEdit { Section = "O", Key = "A", Value = "5" } }))),
+                Tuple.Create(yaml, "# caf\u00e9\r\ng:\n  a: 1\r\n  b: \u00e9\n  end: 2", "a: 1", "a: 5", (Action)(() => SkillModYaml.WriteAtomic(g.Dir, yaml, null, new[] { Tuple.Create("g.a", "5") }))),
+                Tuple.Create(engine, "; caf\u00e9\n[Mods]\r\nOther=1 ; f\u00fcr\nZ=1\r\n[Last]\nEnd=2", "Other=1", "Other=0", (Action)(() => { var lib = new Library(g.Dir); lib.SetEnabled(lib.Read().First(m => m.Name.Contains("Other")), false); })),
+                Tuple.Create(cancel, "; caf\u00e9\n[cancel]\r\nenabled_at_start = 0 ; f\u00fcr\nZ=1\r\nEnd=2", "start = 0", "start = 1", (Action)(() => Library.EnableModAtStart(g.Dir, cancel, "cancel")))
+            };
+            foreach (var kind in kinds)
+                foreach (string how in new[] { "UTF-8", "UTF-8 with a BOM", "an old code page", "both mixed" }) {
+                    Func<string, byte[]> bytes = t => how == "an old code page" ? old.GetBytes(t.Replace('\u20ac', 'E')) : how == "both mixed" ? Encoding.UTF8.GetBytes(t).Concat(new byte[] { 0xE9, 0xFC, 0x80, 0xC3 }).ToArray()
+                        : (how == "UTF-8" ? new byte[0] : new byte[] { 0xEF, 0xBB, 0xBF }).Concat(Encoding.UTF8.GetBytes(t)).ToArray();
+                    g.Put(EngineLayout.Rel(g.Dir, kind.Item1).Replace('\\', '/'), "");
+                    File.WriteAllBytes(kind.Item1, bytes(kind.Item2));
+                    kind.Item5();
+                    byte[] now = File.ReadAllBytes(kind.Item1);
+                    Check(now.SequenceEqual(bytes(kind.Item2.Replace(kind.Item3, kind.Item4))), "one value changed, every other byte is as before: " + Path.GetFileName(kind.Item1) + ", " + how);
+                }
+#if NET
+            if (ForgePath.Windows) return;
+            foreach (int mode in new[] { 384, 416, 292, 436 }) {  // 0600, 0640, 0444, 0664
+                string wrong = "";
+                foreach (var kind in kinds) {
+                    File.SetUnixFileMode(kind.Item1, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                    File.WriteAllText(kind.Item1, kind.Item2);
+                    File.SetUnixFileMode(kind.Item1, (UnixFileMode)mode);
+                    kind.Item5();
+                    if ((int)File.GetUnixFileMode(kind.Item1) != mode || !File.ReadAllText(kind.Item1).Contains(kind.Item4)) wrong += " " + Path.GetFileName(kind.Item1) + "=" + Convert.ToString((int)File.GetUnixFileMode(kind.Item1), 8);
+                }
+                Check(wrong == "", "a change keeps the rights of the file: " + Convert.ToString(mode, 8) + wrong);
+            }
+            string settings = Path.Combine(temp, "kept-state", "folder.txt"), prefs = ForgePrefs.PathFor(settings);
+            new ForgePrefs().Save(settings);
+            File.SetUnixFileMode(prefs, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            new ForgePrefs { SoundEnabled = false }.Save(settings);
+            Check(File.GetUnixFileMode(prefs) == (UnixFileMode.UserRead | UnixFileMode.UserWrite) && !ForgePrefs.Load(settings).SoundEnabled, "and those of Mod Forge's own files");
+            File.Delete(ini);
+            File.CreateSymbolicLink(ini, engine);
+            string was = File.ReadAllText(engine);
+            bool refused = false;
+            try { kinds[0].Item5(); } catch (IOException) { refused = true; }
+            Check(refused && File.ReadAllText(engine) == was && AtomicIo.IsLink(ini), "a link is still left alone");
+#endif
+        }
     }
 }

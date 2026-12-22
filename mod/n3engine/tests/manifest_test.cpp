@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string>
 #include "../../shared/n3manifest.h"
+#include "../src/tellbroken_calc.h"
 
 static int g_n = 0, g_bad = 0;
 #define CHECK(c) do { ++g_n; if (!(c)) { ++g_bad; printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
@@ -55,6 +56,9 @@ int main() {
     CHECK(P("[Mod]\nName=Cd\nDll=c.dll\n", m, e) && !m.tool);
     CHECK(P("[Mod]\nName=Rp\nDll=r.dll\nLoadFirst=1\nTool=1\n", m, e) && m.loadFirst && m.ignored.empty());
     CHECK(P("[Mod]\nName=Cd\nDll=c.dll\nLoadFirst=1\n", m, e) && !m.loadFirst && P("[Mod]\nName=Cd\nDll=c.dll\nTool=1\n", m, e) && !m.loadFirst);
+    CHECK(P("[Mod]\nName=Tl\nDll=t.dll\nTool=1\nTell=It is gone.\nTellWhen=Menu.Enabled, Hud.Counter\n", m, e) && m.tell == "It is gone." && m.tellWhen.size() == 2 && m.tellWhen[1].first == "Hud" && m.tellWhen[1].second == "Counter" && m.ignored.empty());
+    CHECK(P("[Mod]\nName=Cd\nDll=c.dll\nTell=x\n", m, e) && m.tell.empty());  // tools only
+    CHECK(P("[Mod]\nName=Tl\nDll=t.dll\nTool=1\nTell=x\nTellWhen=Menu.Enabled,Hud\n", m, e) && m.tellWhen.empty() && m.ignored.size() == 1);
     CHECK(P("[Mod]\nName=BossRush\nDll=b.dll\nUses=Summon, Combat,summon\n", m, e) && m.uses.size() == 2 && m.uses[1] == "Combat" && m.needs.empty());
     CHECK(!P("[Mod]\nName=Br\nDll=b.dll\nUses=Sum mon\n", m, e) && e.find("Uses") != std::string::npos);
 
@@ -154,9 +158,9 @@ int main() {
         CHECK(names(n3m::LoadOrder({mk("Mods\\", "B", "Twin", -1), mk("Mods\\", "C", "twin", -1)}, {})) == "Twin !twin"); }
 
     // the keys that replaced the lists in the loader, Mod Forge and the report index
-    CHECK(P("[Mod]\nName=A\nDll=a.dll\n", m, e) && m.order == -1 && !m.liveToggle && !m.loadWhenOff && m.defaultOn && m.reportArea.empty() && !m.iniPollMs && m.profileGroup.empty());
-    CHECK(P("[Mod]\nName=A\nDll=a.dll\nOrder=60\nLiveToggle=1\nLoadWhenOff=1\nDefaultOn=0\nReportArea=Meters\nIniPollMs=500\nProfileGroup=Gameplay\n", m, e) &&
-          m.order == 60 && m.liveToggle && m.loadWhenOff && !m.defaultOn && m.reportArea == "meters" && m.iniPollMs == 500 && m.profileGroup == "gameplay" && m.ignored.empty());
+    CHECK(P("[Mod]\nName=A\nDll=a.dll\n", m, e) && m.order == -1 && !m.liveToggle && !m.loadWhenOff && !m.beforeGame && m.defaultOn && m.reportArea.empty() && !m.iniPollMs && m.profileGroup.empty());
+    CHECK(P("[Mod]\nName=A\nDll=a.dll\nOrder=60\nLiveToggle=1\nLoadWhenOff=1\nBeforeGame=1\nDefaultOn=0\nReportArea=Meters\nIniPollMs=500\nProfileGroup=Gameplay\n", m, e) &&
+          m.order == 60 && m.liveToggle && m.loadWhenOff && m.beforeGame && !m.defaultOn && m.reportArea == "meters" && m.iniPollMs == 500 && m.profileGroup == "gameplay" && m.ignored.empty());
     CHECK(P("[Mod]\nName=A\nDll=a.dll\nOrder=x\nReportArea=a b\nIniPollMs=-1\nProfileGroup=other\nDefaultOn=1\n", m, e) &&
           m.order == -1 && m.reportArea.empty() && !m.iniPollMs && m.profileGroup.empty() && m.defaultOn && m.ignored.size() == 4);  // bad value: ignored, the mod stays
 
@@ -337,6 +341,28 @@ int main() {
         const bool hok = n3m::Parse(t, hm, he);
         if (!hok) printf("  %s: %s\n", hf, he.c_str());
         CHECK(hok && hm.rows.empty() && hm.ignored.empty() && !hm.hotkeys.empty() && (hm.name == "BossRematch" ? hm.hotkeys.size() == 2 : hm.hotkeys.size() == 13));
+    }
+    // the shipped Menu tool says what the player loses, and its TellWhen= names switches that are in its own ini
+    {
+        auto read = [](const char* f) { std::string s; FILE* fp = nullptr; if (!fopen_s(&fp, f, "rb") && fp) { static char b[65536]; s.assign(b, fread(b, 1, sizeof b, fp)); fclose(fp); } return s; };
+        n3m::Manifest mm; std::string me;
+        CHECK(n3m::Parse(read("..\\tools\\menu\\manifest.ini"), mm, me) && !mm.tell.empty() && mm.tellWhen.size() == 3);
+        const std::string ini = read("..\\tools\\menu\\Nioh3Menu.ini");
+        for (const auto& w : mm.tellWhen) {
+            const size_t s = ini.find("\n[" + w.first + "]"), k = s == std::string::npos ? s : ini.find("\n" + w.second + " =", s);
+            CHECK(k != std::string::npos && ini.find("\n[", s + 1) > k);
+        }
+    }
+    // when the loader tells, and what (tellbroken_calc.h)
+    {
+        using namespace tellbroken;
+        CHECK(AfterInit(true, 1) == kFine && AfterInit(true, -1) == kFine && AfterInit(true, 0) == kNotStarted && AfterInit(false, 1) == kNotStarted);
+        n3m::Manifest w;
+        CHECK(Wanted(w, [](const std::string&, const std::string&) { return 0; }));
+        w.tellWhen = {{"A", "x"}, {"B", "y"}};
+        CHECK(!Wanted(w, [](const std::string&, const std::string&) { return 0; }) && Wanted(w, [](const std::string& s, const std::string&) { return s == "B" ? 1 : 0; }));
+        const std::wstring core = Text(L"Gone.", L"Common\\Core.dll", kOldCore);
+        CHECK(core.rfind(L"Gone.\n\nThis file is from an older version:\nCommon\\Core.dll\n\n", 0) == 0 && core.find(L"Mod Forge.") != std::wstring::npos);
     }
     printf("manifest_test: %d checks, %d failed\n", g_n, g_bad);
     return g_bad ? 1 : 0;

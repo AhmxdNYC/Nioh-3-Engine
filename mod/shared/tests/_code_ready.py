@@ -1,4 +1,4 @@
-r"""_code_ready.py - the checks behind every mod's tests/run_code_ready.py: run() for Frame Pacing and Diagnostics, run_start() for
+r"""_code_ready.py - the checks behind every mod's tests/run_code_ready.py: run() for Frame Pacing, Diagnostics and the menu, run_start() for
 Boss Rush, Carnage Select, Soul Cores and Boss Rematch.
 
 1. The mod's tests/code_ready_test.cpp runs the real wait of the mod's source on a made-up image that is unpacked piece by piece.
@@ -85,7 +85,8 @@ def patterns(files, least):
     return out
 
 
-def run_dumps(name, own_files):
+def run_dumps(name, own_files, least=30):
+    """least: how many patterns of its own the mod surely has, so that a reader that finds none does not pass"""
     if not all(pathlib.Path(p).exists() for p in DUMPS.values()):
         print("check spots on the game dumps: SKIP (dumps not found)")
         return
@@ -95,7 +96,7 @@ def run_dumps(name, own_files):
             and not {"tests", "build", "third_party"} & set(f.relative_to(MOD).parts)]
     every = patterns(code, 7)
     own = patterns([f for f in own_files if f in code], 5)
-    check(len(every) > 1000 and len(own) > 30, "patterns read: %d of all mods, %d of %s" % (len(every), len(own), name))
+    check(len(every) > 1000 and len(own) > least, "patterns read: %d of all mods, %d of %s" % (len(every), len(own), name))
     gt = next(e["pattern"] for e in json.loads((MOD / "framepacing/rvas.json").read_text(encoding="utf-8"))["rvas"] if int(e["rva"], 16) == 0x23D81A3)
     for build, path in DUMPS.items():
         with open(path, "rb") as f:
@@ -109,7 +110,7 @@ def run_dumps(name, own_files):
             at = [h[0] for h in hits]
             places = {p: find(p) for p in own}
             places = {h[0]: p for p, h in places.items() if len(h) == 1}
-            check(len(places) > 30, "%s: only %d places found" % (build, len(places)))
+            check(len(places) > least, "%s: only %d places found" % (build, len(places)))
             check(at[0] < min(places) and max(places) < at[2], "%s: needed %X..%X, spots %X..%X" % (build, min(places), max(places), at[0], at[2]))
             groupthink = find(gt)[0]
             check(groupthink < at[1] < at[2], "%s: the middle spot is not above Group Think's code" % build)

@@ -22,6 +22,8 @@
 //                              other mods (Requires=, Combo=) it counts as off.
 //   DefaultOn=0                optional: off until the player turns it on (default 1 = on). The loader writes [Mods] <Name>=0 once,
 //                              when the key is missing. Mod Forge's pack switches never turn such a mod on.
+//   BeforeGame=1               optional: the game's main waits (10 s at most) until this mod or tool says it is ready (loader_ctx.h
+//                              N3CTX_LOADER_READY): for hooks that must be there before the game creates its device or sizes its pools
 //   Overlay=1                  optional: the mod replaces game files through the ASI loader while it is on (overlay_list_calc.h);
 //                              the list and the files are in its folder, overlay\overlay.txt. Switching it needs a restart.
 //   Category=HUD & Meters      optional: the heading the Mods page and Mod Forge show the mod under. Which mods make up a pack is Mod
@@ -40,6 +42,10 @@
 //   Tool=1                     optional: this is a hidden tool (Mods\Tools\<Folder>\manifest.ini), loaded first and always
 //   LoadFirst=1                a tool that has to be there before anything else runs (Reports): loaded right after Core, before the
 //                              plugins and the other tools. The modules table is not complete at its Init. Ignored without Tool=1.
+//   Tell=The mod menu cannot start.  optional (tools): the first line of a Windows message box the loader shows once per start when the
+//                              tool is installed but its DLL is missing, does not load or cannot start (Init faults or returns 0)
+//   TellWhen=Menu.Enabled,Overlay.FpsCounter  optional, up to 4 Section.Key of the tool's Ini=: no box while every one of them is 0
+//                              (absent = 1): the player has switched off all that is missing
 //   Uses=Combat,Summon         optional, comma list of tools this mod uses when present (it falls back without them)
 //   Combo=BossRush|final style score and rank on the Boss Rush clear card
 //                              optional, repeatable (max 4): a bonus this mod gives when another mod is on too. Not a need
@@ -118,6 +124,9 @@ struct Manifest {
     int order = -1;           // Order=, -1 = not given (LoadOrder below)
     bool loadWhenOff = false;  // LoadWhenOff=1: loaded switched off too, only to undo what it changed on disk
     bool liveToggle = false;  // LiveToggle=1: may be loaded switched off, then turned on live
+    bool beforeGame = false;  // BeforeGame=1: the game waits until it says it is ready (n3engine/src/startgate.h)
+    std::string tell;         // Tell= (tools only), "" = the loader only logs a tool that cannot run
+    std::vector<std::pair<std::string, std::string>> tellWhen;  // TellWhen=: Section, Key
     bool overlay = false;     // Overlay=1: <mod folder>\overlay\overlay.txt names game files it replaces
     bool defaultOn = true;    // DefaultOn=0: a missing [Mods] key means off
     std::string reportArea;   // ReportArea=, lower case ("" = not given)
@@ -418,6 +427,16 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
             else if (k == "order") { int n = 0; if (ParseInt(v, n) && n >= 0 && n <= kMaxOrder) m.order = n; else ignore(line, "bad Order"); }
             else if (k == "loadwhenoff") m.loadWhenOff = (v == "1" || Lower(v) == "true");
             else if (k == "livetoggle") m.liveToggle = (v == "1" || Lower(v) == "true");
+            else if (k == "beforegame") m.beforeGame = (v == "1" || Lower(v) == "true");
+            else if (k == "tell") m.tell = v.substr(0, 200);
+            else if (k == "tellwhen") {
+                m.tellWhen.clear();
+                for (const auto& w : v.empty() ? std::vector<std::string>() : SplitItems(v)) {
+                    const size_t dot = w.find('.');
+                    if (dot == std::string::npos || !dot || dot + 1 == w.size() || w.size() > 128 || m.tellWhen.size() == 4) { m.tellWhen.clear(); ignore(line, "bad TellWhen"); break; }
+                    m.tellWhen.push_back({w.substr(0, dot), w.substr(dot + 1)});
+                }
+            }
             else if (k == "overlay") m.overlay = (v == "1" || Lower(v) == "true");
             else if (k == "defaulton") m.defaultOn = !(v == "0" || Lower(v) == "false");
             else if (k == "reportarea") { if (ValidName(v)) m.reportArea = Lower(v); else ignore(line, "bad ReportArea"); }
@@ -499,6 +518,7 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
     }
     if (!sawMod) return detail::Fail(err, 0, "no [Mod] block");
     m.loadFirst = m.loadFirst && m.tool;
+    if (!m.tool) m.tell.clear();
     if (!ValidName(m.name)) return detail::Fail(err, 0, "Name missing or not letters/digits/_ (max 32)");
     if (!ValidFile(m.dll, ".dll")) return detail::Fail(err, 0, "Dll must be a .dll file name in the mod's folder");
     for (const auto& n : m.needs)

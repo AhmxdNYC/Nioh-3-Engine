@@ -1,7 +1,7 @@
 # Nioh3EngineFix, Menu & Overlay and Nioh3CamKiProbe: feature reference
 
 **What this is.** A per-feature map of `Nioh3EngineFix.asi` (CPU/GPU/loading/pacing patches,
-crash and report plumbing), `Nioh3Menu.dll` (overlay and in-game menu, sections 9 and 10) and `Nioh3CamKiProbe.asi` (a small camera add-on) for Nioh 3, Steam v2.02 only.
+crash and report plumbing), `Nioh3Menu.dll` (overlay and in-game menu, sections 9 and 10) and `Nioh3CamKiProbe.asi` (a small camera add-on) for Nioh 3 (Steam, 3.00.01 or later).
 **Who it is for.** An engineer who needs to find the code for a feature, its ini key, its default and how it hooks the game.
 **Truth source.** The current source tree (release label 1.8.39). Defaults are the ones in
 `mod/Nioh3EngineFix/Nioh3EngineFix.ini`, which match `mod/Nioh3EngineFix/src/menu_shipped_defaults.h` (generated from the
@@ -89,7 +89,7 @@ Background research: [research/frame-timing.md](../../research/frame-timing.md),
 
 ## 3. CPU fixes: main thread, logic thread, workers
 
-All are v2.02 only and give stock output. Most save CPU time with no fps change on a GPU-bound machine; section 14 lists
+All give stock output. Most save CPU time with no fps change on a GPU-bound machine; section 14 lists
 what was actually measured.
 
 ### 3.1 Main thread (`[App]Game`) and render prep

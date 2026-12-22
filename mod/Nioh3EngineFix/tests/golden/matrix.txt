@@ -117,7 +117,6 @@ log - [warn][crash] BANNERGUARD: installed at +58AE96 (v2.02) - an area banner w
 log + [err][crash] BANNERGUARD: off ([General] BannerGuard = 0) - an area banner closed while it starts can still crash the game (+3A0130)
 
 ## General.ControllerFeatures = 0
-call:core.ctx_set  changed
 group:HV  gone
 group:X1  gone
 state:hv_enable  gone
@@ -127,7 +126,6 @@ state:lat_ik  gone
 state:x1_enable  gone
 state:x1_iat  gone
 state:x1_pmgr  gone
-write:+1B59F10  gone
 write:+32C030  gone
 write:HV/HV  gone
 write:X1/X1  gone
@@ -136,7 +134,6 @@ log - [info][fps] HV: installed (haptic stream loop 2975210: 1 ms sleep per pass
 log - [info][menu] X1: applied (1 site(s), <n> attempt(s))
 log - [info][menu] IK: input kick at the logic-frame start (pad-stage wait cap 0 ms); TS probes on
 log + [info][menu] IK: input kick stock (switch off) (pad-stage wait cap 0 ms); TS probes on
-log - [info][menu] SonyPad: installed (PadPollDevices 1B59F11 -> ScePadReadState B92AB0): while the mod menu is open a PlayStation pad read through the game's HID path is hidden from the game like the XInput pad (GitHub #223)
 log - [warn][menu] HOLDKEYGAP: installed at +32C034 (known build) - [General] HoldKeyGap = 3 (a move key between two uneven frames is tested instead of skipped; max gap 4.0 frames)
 log - [info][core] done: 77 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 log + [info][core] done: 75 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
@@ -172,12 +169,18 @@ log + [info][crash] MOTIONGUARD: off ([General] MotionGuard = 0) - the game's mo
 
 ## General.PadListGuard = 0
 threads  changed
+write:+1B95297  gone
 write:+214F0C  gone
 write:+2150B1  gone
 write:+2151E0  gone
 write:+215857  gone
 write:+2158EB  gone
+write:+215C9E  gone
+write:+215CB5  gone
+write:+21650A  gone
+write:+216521  gone
 write:+4E3F4B  gone
+write:+4E3FAA  gone
 write:+4E466E  gone
 write:+4E49F0  gone
 write:+4E4A76  gone
@@ -188,8 +191,11 @@ write:+4E5234  gone
 write:+4E532A  gone
 write:+4E53AD  gone
 write:+4E54AD  gone
-log - [warn][menu] PADGUARD: pad map guard #96 not installed (at() bytes or its pad calls differ - another patch or build)
-log - [warn][menu] PADGUARD: pad map guard #115 not installed (at() bytes or its pad calls differ - another patch or build)
+log - [warn][menu] PADGUARD: pad map guard installed at +215CB5 (#96: a pad missing from the pad map reads as no input for that frame instead of crashing)
+log - [warn][menu] PADGUARD: pad map guard installed at +216521 (#115: a pad missing from the pad state map reads as no input for that frame instead of crashing)
+log - [info][menu] PADGUARD: null-node guard installed at +215C9E (#96 map lookup, #167794: a pad state map node freed by a rehash on another thread reads as no input for that frame instead of crashing)
+log - [info][menu] PADGUARD: null-node guard installed at +21650A (#115 map lookup, #167794: a pad state map node freed by a rehash on another thread reads as no input for that frame instead of crashing)
+log - [warn][menu] PADGUARD: inlined pad map lookup guarded at +4E3FAA (#96, ninth caller: a pad missing from the pad map or a null node is passed over for that frame instead of crashing)
 log - [info][menu] PADGUARD: installed at 16 of 16 pad list walks (v2.02) - 4E4B52 4E4BEA 4E519D 4E5234 4E532A 4E53AD 4E54AD 214F0C 4E3F4B 2150B1 2151E0 215857 2158EB 4E466E 4E49F0 4E4A76; unwind NOT registered - [General] PadListGuard = 1 (#79/
 log + [info][menu] PADGUARD: off ([General] PadListGuard = 0) - the pad list walks are stock
 
@@ -212,15 +218,10 @@ log - [info][crash] RESINFOGUARD: installed at +31ABC (v2.02) - a resource heade
 log + [info][crash] RESINFOGUARD: off ([General] ResInfoGuard = 0) - a bad resource header still hits the game breakpoint
 
 ## Menu.Enabled = 0
-threads  changed
-log - [info][menu] MENU: enabled - key F10, controller triple-tap Start (window 900 ms, gap 300 ms, swallow 1), scale auto, pause hint on
-log - [info][menu] MENU: Shrine live-reload bridge active (event + .shrine-reload watcher)
-log + [info][menu] MENU: off in ini ([Menu] Enabled=0)
-log - [warn][menu] MENU: disabled: the Present tool is missing
+(nothing at install)
 
 ## Overlay.FpsCounter = 0
-log - [info][meters] OSD: FpsCounter=1 FrameTime=1 SpeedFactor=1 StartupPopup=1 Position=0 Scale=1.00 Offset=0,0 (px at 1080p)
-log + [info][meters] OSD: FpsCounter=0 FrameTime=1 SpeedFactor=1 StartupPopup=1 Position=0 Scale=1.00 Offset=0,0 (px at 1080p)
+(nothing at install)
 
 ## Patches.AABB = 0
 group:AABB  gone
@@ -313,16 +314,19 @@ write:+9CA58  gone
 log - [info][core] C419: MeshletUpdateEntryFlags 419A8 -> one CAS per changed entry, none when unchanged (MA body, switch ON)
 
 ## Patches.CBF = 0
-(nothing at install)
+log - [info][fps] CBU: CBF staging ring installed (switch ON, DIRECT prologue); rings are made at the first table call after the game queue is known
+log - [warn][core] PRESENT: CbvMirror / SceneBufMirror / CBF / TileBatch are off for this session - the Present tool is missing
 
 ## Patches.CBN = 0
-(nothing at install)
+log - [info][fps] CBU: table wrapper at 118E19: CBN ON, CBT ON, stats off (every 10 s), record 0 calls after 60 s
+log + [info][fps] CBU: table wrapper at 118E19: CBN -, CBT ON, stats off (every 10 s), record 0 calls after 60 s
 
 ## Patches.CBS = 0
-(nothing at install)
+log - [info][stream] CBU: CBS streaming copy installed at 118F4D + 495AF2 (switch ON)
 
 ## Patches.CBT = 0
-(nothing at install)
+log - [info][fps] CBU: table wrapper at 118E19: CBN ON, CBT ON, stats off (every 10 s), record 0 calls after 60 s
+log + [info][fps] CBU: table wrapper at 118E19: CBN ON, CBT -, stats off (every 10 s), record 0 calls after 60 s
 
 ## Patches.CLDR = 0
 log - [info][fps] RCO: update-rate knobs installed: LPVR ON (LPVUpdateFrequency = 2), SKYR ON (SkylightAmbientUpdateFreq = 4.000), FOGT ON (VolumetricFogTemporalFactor = 0.500), CLDR ON (VolumetricCloudReprojectionBlendWeightCurrentFrame = 0.500
@@ -847,8 +851,6 @@ log + [info][core] done: 76 group(s) applied, 0 skipped. Patches live until the 
 write:+1C73D2D  gone
 log - [info][load] PTS: other game build - present thread entry found by pattern at RVA 1C73D24
 log - [err][crash] PTS: present thread waits for its wake event before the first Present (game start race, crash 1A822CC)
-log - [warn][core] game RVAs (rvas.json, 333 entries): 332 resolved by pattern on this build (0 with a hook on them, 0 imports by name), 1 missing: 1A82298, 0 without a pattern (known build only) [0 ms]
-log + [info][core] game RVAs (rvas.json, 333 entries): 333 resolved by pattern on this build (0 with a hook on them, 0 imports by name), 0 missing, 0 without a pattern (known build only) [0 ms]
 
 ## Patches.PoolConsolidate = 0
 write:+3580528  gone

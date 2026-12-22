@@ -516,7 +516,8 @@
    "offset": -22,
    "used_in": [
     "forms_hits.inc",
-    "sc_game_rvas.h"
+    "sc_game_rvas.h",
+    "sc_sites_gen.h"
    ]
   },
   {
@@ -589,7 +590,8 @@
    "pattern": "41 8B D8 0F 29 74 24 30 8B FA 0F 28 F3 48 8B F1 FF 90 00 01 00 00 48 8B 06 33 C9 48 89 8E 18 01 00 00",
    "offset": -18,
    "used_in": [
-    "forms_probes.inc"
+    "forms_probes.inc",
+    "sc_sites_gen.h"
    ]
   },
   {
@@ -609,6 +611,15 @@
    "used_in": [
     "forms_hide4.inc",
     "sc_game_rvas.h"
+   ]
+  },
+  {
+   "rva": "0x681EB6",
+   "kind": "code",
+   "pattern": "48 85 C9 74 0C 48 81 C1 D0 0B 00 00 E8 ?? ?? ?? ?? 48 83 C4 28 C3",
+   "offset": 12,
+   "used_in": [
+    "forms_api.inc"
    ]
   },
   {
@@ -730,6 +741,15 @@
    "used_in": [
     "forms_hide4.inc",
     "sc_game_rvas.h"
+   ]
+  },
+  {
+   "rva": "0xE462E1",
+   "kind": "code",
+   "pattern": "48 81 C1 D0 0B 00 00 49 8B D7 E8 ?? ?? ?? ?? EB ?? 41 83 BD 40 03 00 00 04",
+   "offset": 10,
+   "used_in": [
+    "forms_api.inc"
    ]
   },
   {
@@ -1040,7 +1060,8 @@
    "pattern": "48 81 EC 90 00 00 00 48 83 39 00 48 8B F2 0F 29 70 E8 48 8B F9 0F 28 F2 0F 84 ?? ?? ?? ?? 48 8D 99 28 01 00 00 48 8B 03",
    "offset": -16,
    "used_in": [
-    "sc_commands.cpp"
+    "sc_commands.cpp",
+    "sc_sites_gen.h"
    ]
   },
   {
@@ -1067,7 +1088,8 @@
     "forms_camera.inc",
     "forms_face.inc",
     "sc_commands.cpp",
-    "sc_game_rvas.h"
+    "sc_game_rvas.h",
+    "sc_sites_gen.h"
    ]
   },
   {
@@ -1168,7 +1190,8 @@
    "addend": 0,
    "what": "mov rbp, qword ptr [rip + 0x465d009]",
    "used_in": [
-    "sc_commands.cpp"
+    "sc_commands.cpp",
+    "sc_sites_gen.h"
    ]
   },
   {

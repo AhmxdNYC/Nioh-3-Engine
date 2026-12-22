@@ -256,7 +256,7 @@ namespace Shrine {
         // fails when these lists, n3manifest.h and linux/shrine_lib.py differ.
         static readonly HashSet<string> KnownModKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "Name", "Version", "Dll", "DisplayName", "Description", "Tab", "Ini", "IniIn", "Internal", "Category", "Pack", "SubPack", "Tool", "Uses", "Requires", "Combo",
-            "Order", "LiveToggle", "LoadWhenOff", "LoadFirst", "Overlay", "DefaultOn", "ReportArea", "IniPollMs", "ProfileGroup",
+            "Order", "LiveToggle", "LoadWhenOff", "LoadFirst", "BeforeGame", "Tell", "TellWhen", "Overlay", "DefaultOn", "ReportArea", "IniPollMs", "ProfileGroup",
             "Log", "LogIn", "ReportFile", "ReportLogLines", "ReportIni" };
         static readonly HashSet<string> KnownRowKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "Type", "Label", "Section", "Key", "Default", "Min", "Max", "Step", "Items", "Help" };
@@ -469,15 +469,15 @@ namespace Shrine {
 
         void WriteCustomPacks(Dictionary<string, List<string>> current) {
             var sb = new StringBuilder();
-            sb.AppendLine("{");
+            sb.Line("{");
             var keys = current.Keys.Where(k => current[k].Count > 0).OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToList();
             for (int i = 0; i < keys.Count; i++) {
                 string k = keys[i];
                 var items = current[k].Select(x => "\"" + x.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"").ToArray();
                 sb.Append("  \"").Append(k.Replace("\\", "\\\\").Replace("\"", "\\\"")).Append("\": [")
-                  .Append(string.Join(", ", items)).Append("]").AppendLine(i + 1 < keys.Count ? "," : "");
+                  .Append(string.Join(", ", items)).Append("]").Line(i + 1 < keys.Count ? "," : "");
             }
-            sb.AppendLine("}");
+            sb.Line("}");
             string path = EngineLayout.At(Root, CustomPacksFile);
             AtomicIo.WriteBytesAtomic(Root, path, new UTF8Encoding(false).GetBytes(sb.ToString()), CustomPacksFile + " is a link.");
         }
@@ -579,7 +579,7 @@ namespace Shrine {
             return num != 0;
         }
 
-        // Is a shipped module switched on and loaded by the game that runs now? Windows lets nobody write to a DLL that is in use.
+        // Is a shipped module switched on and loaded by the game that runs now from this folder?
         internal bool ModuleOn(string key) {
             var m = ModCatalog.ShippedFind(key);
             bool on;
@@ -589,10 +589,7 @@ namespace Shrine {
             var m = ModCatalog.ShippedFind(key);
             if (!ModuleOn(key)) return false;
             string dll = EngineLayout.At(Root, m.Dir, m.Dll);
-            if (!File.Exists(dll) || !LiveBridge.IsGameRunning()) return false;
-            try { using (new FileStream(dll, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) return false; }
-            catch (IOException) { return true; }
-            catch (UnauthorizedAccessException) { return false; }
+            return File.Exists(dll) && LiveBridge.IsGameRunning() && ForgePlatform.Game.Uses(Root, dll);
         }
 
         Dictionary<string, bool> ReadEngineIniMods() {
@@ -651,10 +648,8 @@ namespace Shrine {
             if (string.IsNullOrEmpty(text))
                 return "[Mods]" + nl + key + "=" + val + nl;
 
-            bool hadTrailingNewline = text.EndsWith("\n", StringComparison.Ordinal) || text.EndsWith("\r", StringComparison.Ordinal);
-            var lines = new List<string>(text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None));
-            if (hadTrailingNewline && lines.Count > 0 && lines[lines.Count - 1].Length == 0)
-                lines.RemoveAt(lines.Count - 1);
+            List<string> ends;
+            var lines = IniFile.SplitLines(text, out ends);
 
             bool inMods = false;
             bool sawModsKey = false;
@@ -703,13 +698,14 @@ namespace Shrine {
                     lines[idx] = ReplaceIniLineValue(lines[idx], val);
             } else if (modsHeader >= 0) {
                 lines.Insert(modsInsertAt, key + "=" + val);
+                ends.Insert(modsInsertAt, nl);
             } else {
                 if (lines.Count > 0 && lines[lines.Count - 1].Trim().Length > 0)
                     lines.Add("");
                 lines.Add("[Mods]");
                 lines.Add(key + "=" + val);
             }
-            return string.Join(nl, lines.ToArray()) + nl;
+            return IniFile.JoinLines(lines, ends, nl);
         }
 
         void WriteEngineIniMod(string key, bool enabled) {
@@ -786,11 +782,15 @@ namespace Shrine {
                 throw new IOException("Choose a regular file. Links and folders are protected.");
         }
 
+        // Of two copies the first is the one that is shown. The game loads X.asi, so that has to be it and not X.asi.shrine-off; Linux gives
+        // the files in any order.
+        static IEnumerable<string> InOrder(string folder) { return Directory.EnumerateFiles(folder).OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase); }
+
         public List<Mod> Read() {
             var mods = new SortedDictionary<string, Mod>(StringComparer.OrdinalIgnoreCase);
             bool layout2 = HasLayout2();
             var customPacks = ReadCustomPackMap();
-            foreach (var path in Directory.EnumerateFiles(Root)) {
+            foreach (var path in InOrder(Root)) {
                 var name = Path.GetFileName(path);
                 bool off = name.EndsWith(".asi" + Parked, StringComparison.OrdinalIgnoreCase);
                 if (!off && !name.EndsWith(".asi", StringComparison.OrdinalIgnoreCase)) continue;
@@ -818,7 +818,7 @@ namespace Shrine {
                 });
             }
             // Graphics overlays (ReShade, OptiScaler, Special K, DXVK, RenoDX *.addon64) — active or parked .shrine-off
-            foreach (var path in Directory.EnumerateFiles(Root)) {
+            foreach (var path in InOrder(Root)) {
                 string raw = Path.GetFileName(path);
                 bool off = raw.EndsWith(Parked, StringComparison.OrdinalIgnoreCase);
                 string baseName = off ? raw.Substring(0, raw.Length - Parked.Length) : raw;
@@ -856,7 +856,7 @@ namespace Shrine {
             }
             string plugins = EngineLayout.At(Root, "plugins");
             if (Directory.Exists(plugins) && !IsLink(plugins)) {
-                foreach (var path in Directory.EnumerateFiles(plugins)) {
+                foreach (var path in InOrder(plugins)) {
                     string raw = Path.GetFileName(path);
                     bool off = raw.EndsWith(".dll" + Parked, StringComparison.OrdinalIgnoreCase);
                     if (!off && !raw.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) continue;
@@ -1175,6 +1175,12 @@ namespace Shrine {
             return !mod.Enabled;
         }
 
+        // What "Disable / Enable all mods" switches. Outfits stay as they are while the game runs: it has their files open.
+        public List<Mod> BulkMods() {
+            bool runs = LiveBridge.IsGameRunning();
+            return Read().Where(m => !m.Conflict && !(runs && m.IsSkin)).ToList();
+        }
+
         // The pack switch follows the same Requires rules as one switch (report #304): every member is set first, then each
         // module's requirements (on) or dependents (off) follow, also outside the pack. LastDepChanges lists those extras.
         public int TogglePack(IEnumerable<Mod> packMods, bool targetEnabled) {
@@ -1182,6 +1188,8 @@ namespace Shrine {
             var deps = new List<string>();
             if (packMods == null) { LastDepChanges = deps; return 0; }
             var list = packMods.Where(m => m != null && !m.Conflict).ToList();
+            // before anything else in the pack is switched
+            if (list.Any(m => m.IsSkin && m.Enabled != targetEnabled) && LiveBridge.IsGameRunning()) throw new IOException("Close Nioh 3 before toggling outfit/skin mods.");
             var keys = new List<string>();
             foreach (var mod in list) {
                 if (mod.IsModule) {
@@ -1412,8 +1420,12 @@ namespace Shrine {
         public static void EnableModAtStart(string root, string iniPath, string section) {
             if (string.IsNullOrEmpty(iniPath) || !File.Exists(iniPath) || IsLink(iniPath))
                 throw new IOException("Config file not found.");
-            string[] lines = File.ReadAllLines(iniPath);
-            var outLines = new List<string>(lines.Length + 2);
+            Encoding encoding;
+            string text = AtomicIo.DecodeBytes(File.ReadAllBytes(iniPath), out encoding);
+            string nl = text.IndexOf("\r\n", StringComparison.Ordinal) >= 0 || text.IndexOf('\n') < 0 ? "\r\n" : "\n";
+            List<string> ends;
+            var lines = IniFile.SplitLines(text, out ends);
+            var outLines = new List<string>(lines.Count + 2);
             string curSection = "";
             bool replaced = false;
             int sectionInsertIdx = -1;
@@ -1434,7 +1446,7 @@ namespace Shrine {
                     string k = inner.Substring(0, eq).Trim();
                     bool sectionMatch = string.IsNullOrEmpty(section) || curSection.Equals(section, StringComparison.OrdinalIgnoreCase);
                     if (sectionMatch && k.Equals("enabled_at_start", StringComparison.OrdinalIgnoreCase)) {
-                        outLines.Add("enabled_at_start=1");
+                        outLines.Add(commented ? "enabled_at_start=1" : IniFile.ReplaceLineValue(raw, "1"));
                         replaced = true;
                         continue;
                     }
@@ -1444,12 +1456,13 @@ namespace Shrine {
             if (!replaced) {
                 if (sectionInsertIdx >= 0) {
                     outLines.Insert(sectionInsertIdx, "enabled_at_start=1");
+                    ends.Insert(sectionInsertIdx, nl);
                 } else {
                     if (!string.IsNullOrEmpty(section)) outLines.Add("[" + section + "]");
                     outLines.Add("enabled_at_start=1");
                 }
             }
-            AtomicIo.WriteBytesAtomic(root, iniPath, new UTF8Encoding(false).GetBytes(string.Join(Environment.NewLine, outLines.ToArray()) + Environment.NewLine), Path.GetFileName(iniPath) + " is a link.");
+            AtomicIo.WriteBytesAtomic(root, iniPath, AtomicIo.EncodeText(IniFile.JoinLines(outLines, ends, nl), encoding), Path.GetFileName(iniPath) + " is a link.");
         }
 
         public bool LooksLikeSkinPack(string path) {
@@ -1753,7 +1766,7 @@ namespace Shrine {
                     throw new IOException("All plugins in this pack are already installed (existing files kept).");
 
                 return "Installed " + installedDlls.Count + " plugin" + (installedDlls.Count == 1 ? "" : "s")
-                    + " into plugins\\ (" + string.Join(", ", installedDlls.ToArray()) + "; off until you turn them on"
+                    + ForgePath.Shown(" into plugins\\ (") + string.Join(", ", installedDlls.ToArray()) + "; off until you turn them on"
                     + (copiedSupport > 0 ? ", copied " + copiedSupport + " config/asset item" + (copiedSupport == 1 ? "" : "s") : "") + ").";
             } finally {
                 if (owned != null) DeleteCreated(owned);

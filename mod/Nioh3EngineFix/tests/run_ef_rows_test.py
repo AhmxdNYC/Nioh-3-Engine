@@ -10,13 +10,13 @@ rows = [SRC / "ef_rows.cpp"] + sorted(SRC.glob("ef_rows_*.cpp"))
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     out = pathlib.Path(tmp)
     batch = out / "build.cmd"
-    batch.write_text('@echo off\n' + (f'call "{setup}" >nul\nif errorlevel 1 exit /b 1\n' if setup.exists() else '') +
-                     f'{CL} "{HERE / "ef_rows_calc_test.cpp"}" /Fo"{out}\\\\" /Fe"{out / "calc.exe"}"\nif errorlevel 1 exit /b 1\n' +
+    batch.write_text('@echo off\n' + (f'call "{setup}" >nul || exit /b 1\n' if setup.exists() else '') +
+                     f'{CL} "{HERE / "ef_rows_calc_test.cpp"}" /Fo"{out}\\\\" /Fe"{out / "calc.exe"}" || exit /b 1\n' +
                      f'{CL} "{HERE / "ef_rows_test.cpp"}" ' + ' '.join(f'"{p}"' for p in rows) +
-                     f' /Fo"{out}\\\\" /Fe"{out / "rows.exe"}"\nif errorlevel 1 exit /b 1\n' +
+                     f' /Fo"{out}\\\\" /Fe"{out / "rows.exe"}" || exit /b 1\n' +
                      f'{CL} "{HERE / "ef_rows_gpu_test.cpp"}" ' + ' '.join(f'"{p}"' for p in rows) +
-                     f' /Fo"{out}\\\\" /Fe"{out / "gpu.exe"}"\nif errorlevel 1 exit /b 1\n' +
-                     f'cl /nologo /LD /MT /D_CRT_SECURE_NO_WARNINGS /std:c11 "{HERE / "fake_core.c"}" /Fo"{out}\\\\" /Fe"{out / "fake_core.dll"}"\nif errorlevel 1 exit /b 1\n' +
+                     f' /Fo"{out}\\\\" /Fe"{out / "gpu.exe"}" || exit /b 1\n' +
+                     f'cl /nologo /LD /MT /D_CRT_SECURE_NO_WARNINGS /std:c11 "{HERE / "fake_core.c"}" /Fo"{out}\\\\" /Fe"{out / "fake_core.dll"}" || exit /b 1\n' +
                      f'{CL.replace(" /WX", "").replace(" /D_CRT_SECURE_NO_WARNINGS", "")} /O2 /Gy {menu_src.CL} "{HERE / "ef_rows_remote_test.cpp"}" ' + ' '.join(f'"{p}"' for p in rows) +
                      f' /Fo"{out}\\\\" /Fe"{out / "remote.exe"}" /link /OPT:REF kernel32.lib user32.lib\nexit /b %errorlevel%\n')
     r = subprocess.run(["cmd.exe", "/d", "/c", str(batch)], capture_output=True, text=True)

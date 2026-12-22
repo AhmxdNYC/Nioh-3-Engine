@@ -3,26 +3,26 @@
 # made by py -I mod/Nioh3EngineFix/tests/golden_ef.py regen; do not edit
 
 ## install, in order
-call   core.ctx_set ef.cfg.controller_features = 0
 call   core.ctx_set ef.boot = 1
-thread
 log    [info][core] Nioh3EngineFix <version> (built <date>) - native port of the live-tested Nioh 3 engine patches
 log    [warn][core] Nioh3EngineFix (no version: manifest.ini missing) started, on
 log    [warn][crash] the Reports tool is missing: an abort() in this module leaves no crash report
 log    [info][core] OS: native Windows; ini keys set to -1 (auto) resolve by OS:
 log    [info][core]   auto W3_TimeoutMs = 1 (native Windows: Wine: pump poll 3 ms instead of 1 (notes/cpu-hotspots-ally.md row 4); Windows keeps 1)
+call   core.ctx_set ef.boot = 1
+thread
 thread
 log    [info][core] Nioh3.exe at <img+0>: TimeDateStamp 6B223E95 SizeOfImage 567B000 -> known build (3.00.02)
-thread
 log    [info][load] PSO: nothing in EngineFix needs PSO creation (no GP2 / SkipFx / FGS3 / FrameCap tracking, VRS capture, PJ or particle twins)
 call   core.ctx_set ef.boot.worker_cap = 0
+call   core.ctx_set loader.ready.EngineFix = 1
 phase  wait round
 phase  wait round
 phase  code readable
 call   core.ctx_set ef.boot.worker_cap = 0
 call   core.ctx_set ef.boot = 2
 log    [info][core] code is decrypted (260 ms after start)
-log    [info][core] game RVAs (rvas.json, 333 entries): 333 resolved by pattern on this build (0 with a hook on them, 0 imports by name), 0 missing, 0 without a pattern (known build only) [0 ms]
+log    [info][core] game RVAs (rvas.json, 211 entries): 211 resolved by pattern on this build (0 with a hook on them, 0 imports by name), 0 missing, 0 without a pattern (known build only) [0 ms]
 log    [info][core] resolving sites:
 log    [info][core]   P3a  OK at RVA 31EE3A
 log    [info][core]   P3b  OK at RVA 1E893D
@@ -116,10 +116,6 @@ log    [info][fps] VRR: VRROnline = -1 (auto) - suspended while an online sessio
 thread
 thread
 thread
-log    [info][menu] MENU: pause hint source Both
-log    [info][menu] MENU: frame generation: status only; change it in the game's Options
-log    [info][menu] MENU: off in ini ([Menu] Enabled=0)
-thread
 thread
 call   core.ctx_set pso.allow_proxy_lists = 0
 log    [info][fps] GPUOPT: VRS wide exclude=0x0 (#119730; modes 1/2 only; 0=plain whole frame; bits unknown1 blend2 noDepth4 depthOnly8 forward16 motion32 skinned64 gbuffer128)
@@ -148,10 +144,7 @@ log    [info][menu] HidPollOnChange = 0 (off): game pad HID rescans stay every 5
 log    [info][crash] ASSERTGUARD: off ([General] AssertGuard = 0) - a game assert still hits the game's debug break and closes it
 log    [info][core] auto MaxFrameLatency = 0 (native Windows)
 log    [warn][core] PRESENT: the Present tool is missing or too old (Mods\Tools\Present) - FrameWarp, MaxFrameLatency, the tick governor (TG) and the GPU-queue features do nothing this session; every other fix works
-call   core.svc_publish efstatus v1 EngineFix
-log    [info][meters] OSD: FpsCounter=0 FrameTime=1 SpeedFactor=1 StartupPopup=1 Position=0 Scale=1.00 Offset=0,0 (px at 1080p)
-log    [warn][meters] OSD: Present tool missing (Mods\Tools\Present) - no menu and no overlay this session
-thread
+log    [warn][core] TOOLS: the Menu tool is missing or too old: no startup popup and no version note about Engine Fix
 log    [info][core] RB: [General] ReBarNotice = 0 - Resizable BAR check off
 log    [info][core] done: 7 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 call   core.ctx_set ef.boot = 3

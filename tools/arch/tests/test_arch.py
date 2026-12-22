@@ -441,15 +441,21 @@ class New(Case):
         self.assertEqual(rc, 0)
         self.assertIn("NEW link: Beta -> Alpha", out)
 
-    def test_hook_leaves_an_older_undeclared_lookup(self):
+    def test_hook_refuses_an_older_undeclared_lookup_until_it_is_fixed(self):
         self.r.add(BETA, UNDECLARED)
         self.r.git("add", "-A")
         self.r.commit()
         self.r.add(ALPHA, "int more;\n")
         self.r.git("add", "-A")
         rc, out = self.run_cli("hook")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("1 older problem, not from this commit", out)
+        self.assertIn("UNDECLARED link: Beta -> Alpha", out)
+        self.assertNotIn("NEW UNDECLARED", out)
+        self.r.write(BETA, FILES[BETA])  # the fix itself can be committed
+        self.r.git("add", "-A")
+        rc, out = self.run_cli("hook")
         self.assertEqual(rc, 0, out)
-        self.assertIn("older problem", out)
 
     def conflict(self, side, main):
         """a merge of branch `side` into main that stops on a conflict in shared.h, resolved by hand and staged"""
@@ -468,12 +474,12 @@ class New(Case):
         self.assertIn("<<<<<<<", (self.r.root / "mod/shared/shared.h").read_text(encoding="utf-8"))
         self.r.write("mod/shared/shared.h", "int v = 3;\n")
 
-    def test_hook_accepts_a_merge_that_brings_an_old_problem(self):
+    def test_hook_refuses_a_merge_that_brings_an_old_problem(self):
         self.conflict(lambda: self.r.add(BETA, UNDECLARED), lambda: None)
         self.r.git("add", "-A")
         rc, out = self.run_cli("hook")
-        self.assertEqual(rc, 0, out)
-        self.assertIn("1 older problem not from this commit", out)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("1 older problem, not from this commit", out)
         self.r.add(ALPHA, 'const wchar_t* a = L"Nioh3Beta.ini";\n')  # added while resolving: in neither branch
         self.r.git("add", "-A")
         rc, out = self.run_cli("hook")
@@ -492,14 +498,14 @@ class New(Case):
         self.assertEqual(rc, 1, out)
         self.assertIn("NEW UNDECLARED link: Alpha -> Tee", out)
 
-    def test_hook_leaves_older_problems_of_other_kinds(self):
+    def test_hook_refuses_older_problems_of_other_kinds(self):
         self.r.add(BETA, 'const wchar_t* a = L"Nioh3Alpha.ini";\n')
         self.r.commit()
         self.r.add(ALPHA, "int more;\n")
         self.r.git("add", "-A")
         rc, out = self.run_cli("hook")
-        self.assertEqual(rc, 0)
-        self.assertIn("1 older problem not from this commit", out)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("1 older problem, not from this commit", out)
 
 
 class Watch(Case):

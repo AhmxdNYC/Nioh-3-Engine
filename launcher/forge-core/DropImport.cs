@@ -35,7 +35,7 @@ namespace Shrine {
             ".asi", ".dll", ".ini", ".txt", ".md", ".json", ".yaml", ".yml", ".toml", ".cfg", ".conf", ".xml", ".csv", ".log",
             ".lua", ".py", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".dds", ".tga", ".pdf", ".html", ".htm", ".url",
             ".fx", ".fxh", ".addon", ".addon64", ".g1m", ".g1t", ".g1ts", ".g1a", ".g2a", ".fdata", ".rdb", ".ktid", ".kidsobjdb",
-            ".wav", ".ogg", ".mp3"
+            ".wav", ".ogg", ".mp3", ".default"
         };
         // Copied like anything else; called out so nobody thinks Mod Forge ran them.
         static readonly HashSet<string> ProgramTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
@@ -340,7 +340,7 @@ namespace Shrine {
 
         enum Placed { Added, Updated, Same, Kept, Skipped }
 
-        sealed class MirrorJournal {
+        internal sealed class MirrorJournal {
             public readonly List<string> Created = new List<string>();
             public readonly List<string> CreatedDirs = new List<string>();
             public readonly List<KeyValuePair<string, string>> Moved = new List<KeyValuePair<string, string>>();  // original -> backup
@@ -354,18 +354,44 @@ namespace Shrine {
                 for (int i = CreatedDirs.Count - 1; i >= 0; i--) {
                     try { if (Directory.Exists(CreatedDirs[i]) && !Directory.EnumerateFileSystemEntries(CreatedDirs[i]).Any()) Directory.Delete(CreatedDirs[i]); } catch { }
                 }
+                if (BackupDir != null) DeleteEmpty(BackupDir);
+            }
+
+            // A backup that could not be put back is the only copy: a folder with a file in it stays.
+            static void DeleteEmpty(string dir) {
+                try {
+                    if (!Directory.Exists(dir) || IsLink(dir)) return;
+                    foreach (string sub in Directory.GetDirectories(dir)) DeleteEmpty(sub);
+                    if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
+                } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
         }
 
         // Places every file of a pack under the game folder. Returns the summary sentence; soft notes go to `soft`.
-        // A drop whose mods\ folder holds no module (manifest.ini / .dll) is for the Loose File Loader, which reads <game>\mods itself.
-        bool looseMods;
+        // What a drop has in its mods\ folder: modules (manifest.ini / .dll) are ours and go into Mods; the rest is for the Loose File Loader,
+        // which reads <game>\mods itself. On Windows that is one folder, and the drop is one kind or the other.
+        Func<string, bool> looseMods = rel => false;
+
+        internal static Func<string, bool> LooseFiles(IEnumerable<string> drop, bool perFolder) {
+            Func<string, string> folder = rel => {  // "mods/X/a/b" -> "X", "mods/a" -> ""
+                string[] part = rel.Split('/');
+                return perFolder && part.Length > 2 ? part[1] : "";
+            };
+            Func<string, bool> inMods = rel => rel != null && rel.StartsWith("mods/", StringComparison.OrdinalIgnoreCase);
+            var modules = new HashSet<string>(drop.Where(r => inMods(r) && (r.EndsWith("/" + ManifestFile, StringComparison.OrdinalIgnoreCase) || r.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)))
+                .Select(folder), StringComparer.OrdinalIgnoreCase);
+            return rel => inMods(rel) && !modules.Contains(folder(rel));
+        }
+
+        // Whatever the drop calls the folder: the game asks for exactly these two names, and with both there (Linux) they are different
+        // folders. With one there, ForgePath.Join takes that one.
+        internal static string ModsName(string destRel, bool loose) {
+            return destRel.StartsWith("mods/", StringComparison.OrdinalIgnoreCase) ? (loose ? "mods" : "Mods") + destRel.Substring(4) : destRel;
+        }
 
         string Mirror(string srcBase, List<string> files, string prefix, string label, List<string> soft, List<string> addedSwitchable) {
             var j = new MirrorJournal();
-            looseMods = !files.Select(f => string.IsNullOrEmpty(prefix) ? RelUnder(srcBase, f) : prefix + "/" + RelUnder(srcBase, f))
-                .Any(r => r != null && r.StartsWith("mods/", StringComparison.OrdinalIgnoreCase)
-                    && (r.EndsWith("/" + ManifestFile, StringComparison.OrdinalIgnoreCase) || r.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)));
+            looseMods = LooseFiles(files.Select(f => string.IsNullOrEmpty(prefix) ? RelUnder(srcBase, f) : prefix + "/" + RelUnder(srcBase, f)).ToList(), !ForgePath.Windows);
             j.BackupDir = EngineLayout.At(Root, ImportBackupPrefix + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
             if (Directory.Exists(j.BackupDir)) j.BackupDir += "-" + Guid.NewGuid().ToString("N").Substring(0, 6);
             int added = 0, updated = 0, same = 0, kept = 0;
@@ -453,8 +479,9 @@ namespace Shrine {
                 if (p.EndsWith(".", StringComparison.Ordinal) || p.EndsWith(" ", StringComparison.Ordinal)) return null;
                 if (System.Text.RegularExpressions.Regex.IsMatch(p, @"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return null;
             }
-            string full = Path.GetFullPath(EngineLayout.At(Root, destRel.Replace('/', Path.DirectorySeparatorChar)));
-            if (looseMods && destRel.StartsWith("mods/", StringComparison.OrdinalIgnoreCase)) full = Path.GetFullPath(ForgePath.Join(Root, destRel));
+            bool loose = looseMods(destRel);
+            string rel = ModsName(destRel, loose);
+            string full = Path.GetFullPath(loose ? ForgePath.Join(Root, rel) : EngineLayout.At(Root, rel.Replace('/', Path.DirectorySeparatorChar)));
             if (!EngineLayout.Inside(Root, full)) return null;
             string root = Root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) root = EngineLayout.Of(Root).Mods + Path.DirectorySeparatorChar;

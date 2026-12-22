@@ -14,7 +14,7 @@ if 'snprintf(shown, sizeof(shown), "Auto (%s)", StyleName(menu_style::g_btnStyle
 src = ROOT / "tests/btnstyle_migrate_test.cpp"
 exe = OUT / "btnstyle_migrate_test.exe"
 batch = OUT / "btnstyle_migrate_build.cmd"
-batch.write_text('@echo off\n' + (f'call "{setup}" >nul\nif errorlevel 1 exit /b 1\n' if setup else '') +
+batch.write_text('@echo off\n' + (f'call "{setup}" >nul || exit /b 1\n' if setup else '') +
     f'cl /nologo /O2 /MT /Gy /EHsc /std:c++17 {menu_src.CL} /W4 /permissive- /DUNICODE /D_UNICODE "{src}" /Fo"{OUT}\\\\" /Fe"{exe}" /link /OPT:REF kernel32.lib user32.lib\nexit /b %errorlevel%\n')
 r = subprocess.run(["cmd.exe", "/d", "/c", str(batch)], capture_output=True, text=True)
 if r.returncode:

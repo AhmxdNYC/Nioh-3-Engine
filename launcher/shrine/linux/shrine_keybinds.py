@@ -836,28 +836,22 @@ class KeybindStore:
 
         covered_inis: Set[str] = set()
 
-        # 1. Engine Fix
+        # 1. The mod menu: a tool with its own ini. Engine Fix has no key.
         try:
             ef_ini = settings_store.resolve_module_ini("Nioh3EngineFix")
-            ef_exists = os.path.isfile(ef_ini) or is_mod_on("EngineFix", "Nioh3EngineFix.asi")
-            ef_on = is_mod_on("EngineFix", "Nioh3EngineFix.asi")
-            # the mod menu: in Engine Fix's ini, or a module with its own
-            menu_ini = settings_store.ini_of("Nioh3EngineFix", "Menu", "Key")
-            own_menu = _norm_path(menu_ini) != _norm_path(ef_ini)
-            tool = next((t for t in lib.shown_tools(self.root) if _norm_path(t[1]) == _norm_path(os.path.dirname(menu_ini))), None) if own_menu else None
-            menu_dll = bool(tool) or (own_menu and os.path.isfile(os.path.splitext(menu_ini)[0] + ".dll"))
-            # no Menu module: Engine Fix runs the menu
-            ef_runs_menu = not own_menu or (not menu_dll and mod_catalog.dir_of_stem(mod_catalog.MENU_STEM) is None)
-            menu_mod, menu_name = ("EngineFix" if ef_runs_menu else tool[0] if tool else "Menu"), "Mod Menu"
-            menu_on = ef_on if ef_runs_menu else (menu_dll and engine_asi_on)
-            menu_enabled = read_ini(menu_ini, "Menu", "Enabled", "1") != "0"
-            if ef_exists:
+            if os.path.isfile(ef_ini):
                 covered_inis.add(_norm_path(ef_ini))
-            if ef_exists if ef_runs_menu else (menu_dll or os.path.isfile(menu_ini)):
+            menu_ini = settings_store.resolve_module_ini("Nioh3Menu")
+            tool = next((t for t in lib.shown_tools(self.root) if _norm_path(t[1]) == _norm_path(os.path.dirname(menu_ini))), None)
+            menu_dll = bool(tool) or os.path.isfile(os.path.splitext(menu_ini)[0] + ".dll")
+            menu_mod, menu_name = (tool[0] if tool else "Menu"), "Mod Menu"
+            menu_on = menu_dll and engine_asi_on
+            menu_enabled = read_ini(menu_ini, "Menu", "Enabled", "1") != "0"
+            if menu_dll or os.path.isfile(menu_ini):
                 covered_inis.add(_norm_path(menu_ini))
                 menu_disp = self._rel(menu_ini)
                 self._add_entry(KeybindEntry(
-                    id="EngineFix:Menu.Key", mod_key=menu_mod, mod_display_name=menu_name,
+                    id="Menu:Menu.Key", mod_key=menu_mod, mod_display_name=menu_name,
                     is_mod_enabled=menu_on, is_feature_enabled=menu_enabled, priority=1,
                     label="Open in-game Mod Menu", help="Opens and closes the main in-game overlay menu.",
                     ini_path=menu_ini, ini_display=menu_disp, section="Menu", key="Key",
@@ -865,7 +859,7 @@ class KeybindStore:
                     format=KeybindFormat.KEY_NAME, keys=KeyMap.MENU_KEYS, needs_engine_signal=True,
                 ))
                 self._add_entry(KeybindEntry(
-                    id="EngineFix:Menu.HoldButton", mod_key=menu_mod, mod_display_name=menu_name,
+                    id="Menu:Menu.HoldButton", mod_key=menu_mod, mod_display_name=menu_name,
                     is_mod_enabled=menu_on, is_feature_enabled=menu_enabled, priority=1,
                     label="Open Mod Menu (controller)", help="",  # parse_entry writes it
                     menu_gesture=read_ini(menu_ini, "Menu", "Gesture", "TripleTap"),
@@ -874,7 +868,7 @@ class KeybindStore:
                     format=KeybindFormat.GAMEPAD, needs_engine_signal=False,
                 ))
                 self._add_entry(KeybindEntry(
-                    id="EngineFix:Menu.KeyTripleTap", mod_key=menu_mod, mod_display_name=menu_name,
+                    id="Menu:Menu.KeyTripleTap", mod_key=menu_mod, mod_display_name=menu_name,
                     is_mod_enabled=menu_on, is_feature_enabled=menu_enabled, priority=1,
                     label="Open Mod Menu (second keyboard key)", help="Press 3 times quickly to open or close the mod menu.",
                     ini_path=menu_ini, ini_display=menu_disp, section="Menu", key="KeyTripleTap",

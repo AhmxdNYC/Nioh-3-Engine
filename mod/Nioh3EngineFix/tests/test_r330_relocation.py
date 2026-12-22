@@ -187,7 +187,7 @@ def main():
     doc = json.loads((MOD / "patches.json").read_text(encoding="utf-8"))
     rvas = json.loads((MOD / "rvas.json").read_text(encoding="utf-8"))["rvas"]
     own = {f: json.loads((MOD.parent / m / "rvas.json").read_text(encoding="utf-8"))["rvas"]  # features of a mod with its own table
-           for f, m in (("AiTimer120", "framepacing"), ("GroupTimer120", "framepacing"), ("ReadFix (RC)", "streaming"))}
+           for f, m in (("AiTimer120", "framepacing"), ("GroupTimer120", "framepacing"), ("ReadFix (RC)", "streaming"), ("overlay engine readouts", "tools/menu"))}
     bad_total = 0
     runs = []
     for feat, need in FEATURES.items():
@@ -241,7 +241,7 @@ def main():
     print("%d/%d #330 features resolve on 3.00.01 and 3.00.02; %d explained skips" % (len(runs), len(FEATURES), len(EXPLAINED_SKIPS)))
     # GroupTimer120 writes its call (rvas 0x23D81A3) with one interlocked write: the whole 5 bytes or, when they straddle
     # (3.00.02 +265BE5F was "call write failed"), the rel32 alone (fps120/groupthink120_retarget.h). Both builds must fit one.
-    call = next(e for e in json.loads((MOD / "rvas.json").read_text(encoding="utf-8"))["rvas"] if e["rva"].upper() == "0X23D81A3")
+    call = next(e for e in own["GroupTimer120"] if e["rva"].upper() == "0X23D81A3")
     for name, img in (("3.00.02", new), ("3.00.01", old)):
         a, why = resolve_rva(img, call)
         def fits(x, n):

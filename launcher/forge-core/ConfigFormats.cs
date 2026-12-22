@@ -49,30 +49,35 @@ namespace Shrine {
             if (string.IsNullOrEmpty(path) || !File.Exists(path) || IsLink(path)) return data;
             try {
                 Encoding enc;
-                string text = DecodeBytes(File.ReadAllBytes(path), out enc);
-                string currentSec = "";
-                foreach (string rawLine in text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)) {
-                    string line = rawLine.Trim();
-                    if (line.Length == 0 || line[0] == ';' || line[0] == '#') continue;
-                    if (line[0] == '[') {
-                        int close = line.IndexOf(']');
-                        if (close > 0) currentSec = line.Substring(1, close - 1).Trim();
-                        continue;
-                    }
-                    int eq = line.IndexOf('=');
-                    if (eq <= 0) continue;
-                    string key = line.Substring(0, eq).Trim();
-                    if (key.Length == 0) continue;
-                    string val = StripInlineComment(line.Substring(eq + 1));
-                    Dictionary<string, string> secMap;
-                    if (!data.TryGetValue(currentSec, out secMap)) {
-                        secMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                        data[currentSec] = secMap;
-                    }
-                    if (!secMap.ContainsKey(key)) secMap[key] = val;
-                }
+                return Parse(DecodeBytes(File.ReadAllBytes(path), out enc));
             } catch (IOException) { }
             catch (UnauthorizedAccessException) { }
+            return data;
+        }
+
+        internal static Dictionary<string, Dictionary<string, string>> Parse(string text) {
+            var data = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+            string currentSec = "";
+            foreach (string rawLine in text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)) {
+                string line = rawLine.Trim();
+                if (line.Length == 0 || line[0] == ';' || line[0] == '#') continue;
+                if (line[0] == '[') {
+                    int close = line.IndexOf(']');
+                    if (close > 0) currentSec = line.Substring(1, close - 1).Trim();
+                    continue;
+                }
+                int eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                string key = line.Substring(0, eq).Trim();
+                if (key.Length == 0) continue;
+                string val = StripInlineComment(line.Substring(eq + 1));
+                Dictionary<string, string> secMap;
+                if (!data.TryGetValue(currentSec, out secMap)) {
+                    secMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    data[currentSec] = secMap;
+                }
+                if (!secMap.ContainsKey(key)) secMap[key] = val;
+            }
             return data;
         }
 
@@ -103,10 +108,8 @@ namespace Shrine {
             if (string.IsNullOrEmpty(text))
                 return "[" + section + "]" + nl + key + "=" + value + nl;
 
-            bool hadTrailingNewline = text.EndsWith("\n", StringComparison.Ordinal) || text.EndsWith("\r", StringComparison.Ordinal);
-            var lines = new List<string>(text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None));
-            if (hadTrailingNewline && lines.Count > 0 && lines[lines.Count - 1].Length == 0)
-                lines.RemoveAt(lines.Count - 1);
+            List<string> ends;
+            var lines = SplitLines(text, out ends);
 
             bool inSec = false;
             bool sawKeyInSec = false;
@@ -155,13 +158,37 @@ namespace Shrine {
                     lines[idx] = ReplaceLineValue(lines[idx], value);
             } else if (secHeader >= 0) {
                 lines.Insert(secInsertAt, key + "=" + value);
+                ends.Insert(secInsertAt, nl);
             } else {
                 if (lines.Count > 0 && lines[lines.Count - 1].Trim().Length > 0)
                     lines.Add("");
                 lines.Add("[" + section + "]");
                 lines.Add(key + "=" + value);
             }
-            return string.Join(nl, lines.ToArray()) + nl;
+            return JoinLines(lines, ends, nl);
+        }
+
+        // The lines of a file and what ends each of them ("" for a last line without an end), so that a change leaves the other lines as they are.
+        internal static List<string> SplitLines(string text, out List<string> ends) {
+            var lines = new List<string>();
+            ends = new List<string>();
+            for (int from = 0; from < text.Length;) {
+                int at = text.IndexOfAny(new[] { '\r', '\n' }, from);
+                if (at < 0) at = text.Length;
+                int end = at == text.Length ? 0 : text[at] == '\r' && at + 1 < text.Length && text[at + 1] == '\n' ? 2 : 1;
+                lines.Add(text.Substring(from, at - from));
+                ends.Add(text.Substring(at, end));
+                from = at + end;
+            }
+            return lines;
+        }
+
+        // Lines that came to the end have no `ends` yet: they get nl. A line in the middle always has an end.
+        internal static string JoinLines(List<string> lines, List<string> ends, string nl) {
+            var text = new StringBuilder();
+            for (int i = 0; i < lines.Count; i++)
+                text.Append(lines[i]).Append(i >= ends.Count || (ends[i].Length == 0 && i < lines.Count - 1) ? nl : ends[i]);
+            return text.ToString();
         }
 
         public static void WriteAtomic(string root, string path, IList<IniEdit> edits) {
@@ -217,6 +244,12 @@ namespace Shrine {
             return map.TryGetValue(CacheKey(iniDisplay, section, key), out found) ? found : fallback;
         }
 
+        // A value other than 0, 1 and the words for on and off that a setting had once: a line of its own beside the first value, which the
+        // Linux app (ini_defaults.py) keeps and does not look at.
+        const string Other = "|number";
+        public static string LookupOther(Dictionary<string, string> map, string iniDisplay, string section, string key) { return Lookup(map, iniDisplay, section, key + Other, null); }
+        public static void RecordOther(string root, string iniDisplay, string section, string key, string value) { RecordIfMissing(root, iniDisplay, section, key + Other, value); }
+
         public static void RecordIfMissing(string root, string iniDisplay, string section, string key, string originalDefault) {
             if (string.IsNullOrEmpty(root) || string.IsNullOrEmpty(iniDisplay) || string.IsNullOrEmpty(key)) return;
             try {
@@ -246,10 +279,8 @@ namespace Shrine {
 
         public static string UpdateYamlText(string text, IDictionary<string, string> editsByPath, string nl) {
             if (string.IsNullOrEmpty(text) || editsByPath == null || editsByPath.Count == 0) return text;
-            bool hadTrailingNewline = text.EndsWith("\n", StringComparison.Ordinal) || text.EndsWith("\r", StringComparison.Ordinal);
-            var lines = new List<string>(text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None));
-            if (hadTrailingNewline && lines.Count > 0 && lines[lines.Count - 1].Length == 0)
-                lines.RemoveAt(lines.Count - 1);
+            List<string> ends;
+            var lines = IniFile.SplitLines(text, out ends);
 
             var stack = new List<Tuple<int, string>>();
             for (int i = 0; i < lines.Count; i++) {
@@ -296,7 +327,7 @@ namespace Shrine {
                     lines[i] = prefix + newVal + tail;
                 }
             }
-            return string.Join(nl, lines.ToArray()) + nl;
+            return IniFile.JoinLines(lines, ends, nl);
         }
 
         public static void WriteAtomic(string root, string targetPath, string fallbackPath, IList<Tuple<string, string>> edits) {
@@ -362,9 +393,11 @@ namespace Shrine {
             return pids.Length > 0;
         }
 
-        // Tests: GamePidsOverride replaces the process scan, KillOverride replaces Process.Kill.
+        // Tests: GamePidsOverride replaces the process scan, KillOverride replaces Process.Kill, CloseOverride replaces the request to close.
         public static Func<int[]> GamePidsOverride;
         public static Action<int> KillOverride;
+        internal static Action<int> CloseOverride;
+        internal static int CloseWaitMs = 3000;  // how long the game has to close by itself
         static int lastGamePid;
 
         public sealed class GameProcInfo {
@@ -410,30 +443,48 @@ namespace Shrine {
             return found.ToArray();
         }
 
-        // End Nioh 3: kill only those of `pids` that are the game right now, wait for them, re-check.
-        // Returns the game PIDs still alive afterwards (empty = ended).
-        public static int[] EndGame(int[] pids, int waitMs) {
+        // End Nioh 3: only those of `pids` that are the game right now. They are asked to close first and have
+        // CloseWaitMs for it; only what is still there after that is killed. That gives the game time to finish a save it is writing, but it
+        // is no promise: what Nioh 3 itself does with WM_CLOSE is not known. `root` is for the activity log. Returns the game PIDs still
+        // alive afterwards (empty = ended).
+        public static int[] EndGame(int[] pids, int waitMs, string root) {
             if (pids == null || pids.Length == 0) return GetGamePids();
             var now = new HashSet<int>(GetGamePids());
             var targets = pids.Where(now.Contains).Distinct().ToArray();
-            foreach (int pid in targets) {
+            foreach (int pid in targets) try { AskToClose(pid, root); } catch { }
+            foreach (int pid in StillThere(targets, CloseWaitMs)) {
                 try {
-                    if (KillOverride != null) { KillOverride(pid); continue; }
-                    using (var p = Process.GetProcessById(pid)) {
+                    if (KillOverride != null) KillOverride(pid);
+                    else using (var p = Process.GetProcessById(pid)) {
                         p.Kill();
                         p.WaitForExit(Math.Max(0, waitMs));
                     }
+                    if (root != null) ActivityLog.Record(root, "GAME_CLOSE", "PID " + pid + ": did not close within " + (CloseWaitMs / 1000.0).ToString("0.#", CultureInfo.InvariantCulture) + " s and was ended");
                 } catch { }
             }
+            var left = StillThere(targets, waitMs);
+            lastGamePid = 0;
+            return left;
+        }
+
+        static int[] StillThere(int[] pids, int waitMs) {
             var sw = Stopwatch.StartNew();
             while (true) {
-                var left = GetGamePids().Where(targets.Contains).ToArray();
-                if (left.Length == 0 || sw.ElapsedMilliseconds >= waitMs) {
-                    lastGamePid = 0;
-                    return left;
-                }
+                var left = GetGamePids().Where(pids.Contains).ToArray();
+                if (left.Length == 0 || sw.ElapsedMilliseconds >= waitMs) return left;
                 System.Threading.Thread.Sleep(100);
             }
+        }
+
+        static void AskToClose(int pid, string root) {
+            if (CloseOverride != null) { CloseOverride(pid); return; }
+            if (KillOverride != null) return;  // no test asks a real process
+            if (!ForgePath.Windows) { LinuxClose.Real(text => ActivityLog.Record(root, "GAME_CLOSE", text)).Ask(pid); return; }
+            using (var p = Process.GetProcessById(pid)) p.CloseMainWindow();
+        }
+
+        public static string DidNotEnd(int[] pids) {
+            return "Nioh 3 (" + DescribePids(pids) + ") did not end. Close it from " + (ForgePath.Windows ? "Task Manager" : "your system monitor") + ", then try again.";
         }
 
         public static bool WriteTriggerFile(string root, string engineIniPath, string section, string key) {

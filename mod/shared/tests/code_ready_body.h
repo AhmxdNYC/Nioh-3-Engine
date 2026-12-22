@@ -24,6 +24,9 @@ static void PlantNeeds() {
     Plant(0x40123, kOld[0]);
     Plant(0x60123, kOld[1]);  // = the table's 1334980
     Plant(0x2A0123, kOld[2]);
+#ifdef OLD_SPOT
+    Plant(0x140123, OLD_SPOT);  // the one spot older versions of this mod waited for
+#endif
     for (int i = 0; i < Needed(); ++i) {
         const uint32_t r = kNeed[i];
         if (r == 0x1334980) continue;

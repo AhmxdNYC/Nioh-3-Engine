@@ -1,0 +1,35 @@
+<d:Card xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="using:Shrine" xmlns:app="using:Forge.App" xmlns:d="using:Forge.App.Dialogs" x:Class="Forge.App.Dialogs.IconCard" x:DataType="s:ForgeIconQuestion">
+  <Border Classes="card" Width="392" Padding="12,10">
+    <StackPanel>
+      <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="{StaticResource fontControl}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <Button Grid.Column="1" Content="Clear" Padding="9,3" FontSize="{StaticResource fontSmall}" Foreground="{StaticResource errorText}" Click="Clear" ToolTip.Tip="Remove custom icon from this mod"/>
+      </Grid>
+      <ScrollViewer MaxHeight="306">
+        <ItemsControl ItemsSource="{Binding Groups}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="s:ModIcons+IconGroup">
+              <StackPanel Margin="0,0,0,4">
+                <TextBlock Text="{Binding Title}" Foreground="{StaticResource textDim}" FontSize="{StaticResource fontSmall}" FontWeight="SemiBold" Margin="4,2,2,4"/>
+                <ItemsControl ItemsSource="{Binding Icons}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <Button Classes="glyph" Content="{Binding}" Width="38" Height="34" Padding="0" Margin="3,3,1,1" FontSize="{StaticResource fontMod}" Click="Picked" AutomationProperties.Name="{Binding}"/>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,8,0,0">
+        <TextBlock Text="Own icon:" Foreground="{StaticResource textDim}" FontSize="{StaticResource fontSmall}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <TextBox Name="Own" Grid.Column="1" MaxLength="12" Padding="7,4" Text="{Binding Current, Mode=OneTime}" AutomationProperties.Name="Own icon" ToolTip.Tip="Paste any emoji"/>
+        <Button Grid.Column="2" Content="Use" Padding="10,4" FontSize="{StaticResource fontNote}" Margin="6,0,0,0" Click="Accept"/>
+        <Button Grid.Column="3" Content="Cancel" Padding="10,4" FontSize="{StaticResource fontNote}" Margin="6,0,0,0" Click="Cancel"/>
+      </Grid>
+    </StackPanel>
+  </Border>
+</d:Card>

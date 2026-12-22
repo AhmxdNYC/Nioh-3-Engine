@@ -10,7 +10,6 @@
 #include "../n3engine/src/core_api.h"
 #include "coremod.h"
 #include "../shared/abi/reports_abi.h"
-#include "menu_link.h"
 #include "reports_client.h"
 
 namespace reports {
@@ -31,20 +30,22 @@ const N3ReportsApi* Api() {
     return a;
 }
 
-// Menu steps, for a report when the input ring has nothing or no menu gives it (it records pads, hotkeys and menu choices).
+// Menu steps, for a report when the input ring has nothing (it records pads, hotkeys and menu choices).
 struct Step { SYSTEMTIME at; char dev[8], what[16]; };
 constexpr int kSteps = 200;
 Step g_steps[kSteps];
 int g_stepHead = 0, g_stepCount = 0;
 SRWLOCK g_stepLock = SRWLOCK_INIT;
 
+int (*g_tail)(char* dst, int cap, int maxN);  // RegisterInput
+
 uint32_t Input(void*, char* out, uint32_t cap, uint32_t flags) {
     out[0] = 0;
     const bool crash = (flags & N3RP_WRITE_CRASH) != 0;
     int used = 0;
-    // InputTail stops at the first entry that does not fit, and that would be the newest: ask for fewer until all fit
+    // it stops at the first entry that does not fit, and that would be the newest: ask for fewer until all fit
     for (int n = crash ? 150 : 400; n > 0; n -= 50) {
-        used = menulink::InputTail(out, (int)cap, n);
+        used = g_tail(out, (int)cap, n);
         if (used + 200 < (int)cap) break;
     }
     if (used > 0 || crash) return (uint32_t)used;
@@ -65,11 +66,13 @@ uint32_t Input(void*, char* out, uint32_t cap, uint32_t flags) {
 
 bool Ready() { return Api() != nullptr; }
 
-bool RegisterInput() {
+bool RegisterInput(int (*tail)(char* dst, int cap, int maxN)) {
     static bool done = false;
     if (done) return true;
+    if (!tail) return false;
     const N3ReportsApi* a = Api();
     if (!a) return false;
+    g_tail = tail;
     a->source_set(N3RP_SOURCE_INPUT, &Input, nullptr);
     return done = true;
 }

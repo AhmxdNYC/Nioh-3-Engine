@@ -20,7 +20,7 @@ namespace Shrine {
             Switches = new[] {
                 new ForgeSwitch("AutoFix", "Auto-fix ASI loader & dinput8.dll conflicts", "Automatically converts standalone dinput8.dll proxy mods and resolves ReShade / loader clashes", () => prefs.AutoFixLoader, shell.SetAutoFix),
                 new ForgeSwitch("Sound", "UI sound effects", "Subtle audio feedback when toggling mods, resolving hotkeys, or launching", () => prefs.SoundEnabled, shell.SetSound),
-                new ForgeSwitch("LaunchWithGame", "Check for updates when launching Nioh 3", "Checks for mod and Mod Forge updates when Nioh 3 starts and offers Update & Relaunch", () => prefs.LaunchWithGame, SetLaunchWithGame),
+                new ForgeSwitch("LaunchWithGame", "Check for updates when launching Nioh 3", "Checks for mod and Mod Forge updates when Nioh 3 starts and offers Update & Relaunch", ChecksWithGame, SetLaunchWithGame),
                 new ForgeSwitch("AutoUpdate", "Check for updates on startup", "Checks GitHub releases automatically when you open Nioh 3 Mod Forge", () => prefs.AutoUpdateOnStartup, SetAutoUpdate),
                 new ForgeSwitch("ShareData", "Share diagnostic data in bug & crash reports", "Includes scrubbed logs, mod list, and INI files when clicking Report issue or Report crash", () => prefs.ShareDiagnosticData, SetShareData)
             };
@@ -55,9 +55,12 @@ namespace Shrine {
             DrawSwitches();
         }
 
+        // On only when both say so: this choice, and the settings of the game's menu, where the player may have set 0.
+        bool ChecksWithGame() { return Session.Prefs.LaunchWithGame && (!Session.Ready || LaunchGuard.ReadGameLaunchSetting(Session.Root, true)); }
+
         void SetLaunchWithGame(bool on) {
             Session.Prefs.LaunchWithGame = on;
-            if (Session.Ready) LaunchGuard.SyncGameLaunchSetting(Session.Root, on, ForgePlatform.ExePath());
+            if (Session.Ready) LaunchGuard.SetGameLaunchSetting(Session.Root, on);
             Choose("PREF_LAUNCH_WITH_GAME", on, "Launch with Nioh 3 is On — launching Nioh 3 will automatically check for mod & Mod Forge updates.",
                 "Launch with Nioh 3 is Off — launching Nioh 3 will not open Mod Forge or check for updates.");
         }
@@ -154,6 +157,16 @@ namespace Shrine {
         internal void Apply(ModProfile profile) {
             if (!Session.Ready) return;
             Try(delegate {
+                if (!ProfileStore.Overwrites(profile, Session.Library, Session.Settings)) { ApplyNow(profile); return; }
+                Host.Ask(new ForgeQuestion { Title = "Apply profile", Yes = "Apply",
+                    Text = "Apply \"" + profile.Name + "\"?\n\nIt changes mods or settings of yours that are not saved in any profile. To keep them, cancel and save them as a profile first." },
+                    delegate(ForgeAnswer answer) { if (answer != null && answer.Yes) ApplyNow(profile); });
+            });
+        }
+
+        void ApplyNow(ModProfile profile) {
+            if (!Session.Ready) return;
+            Try(delegate {
                 try {
                     var done = ProfileStore.Apply(profile, Session.Library, Session.Settings);
                     Play(ForgeSound.Resolve);
@@ -174,7 +187,15 @@ namespace Shrine {
             });
         }
 
+        // A preset only hides, and Restore defaults brings it back. What the player made or changed is gone, so that is asked.
         internal void Delete(ProfileRow row) {
+            if (!Session.Ready) return;
+            if (row.Profile.BuiltIn) { DeleteNow(row); return; }
+            Host.Ask(new ForgeQuestion { Title = "Delete profile", Yes = "Delete", Tone = Tone.Danger, Text = "Delete the profile \"" + row.Name + "\"?\n\nIt cannot be brought back. Your mods and settings stay as they are." },
+                delegate(ForgeAnswer answer) { if (answer != null && answer.Yes) DeleteNow(row); });
+        }
+
+        void DeleteNow(ProfileRow row) {
             WithProfiles(delegate {
                 var p = row.Profile;
                 ProfileStore.DeleteProfile(Session.Root, p);
@@ -285,7 +306,7 @@ namespace Shrine {
                 delegate(string note) { if (note != null && CanCapture) StartCapture(note); });
         }
 
-        internal Action CaptureSecond;  // a test does not wait
+        public Action CaptureSecond { get; set; }  // what a second of the capture is; null: a real one. A test does not wait
 
         void StartCapture(string note) {
             capturing = true;
@@ -398,7 +419,8 @@ namespace Shrine {
             else if (now.Method == LaunchMethod.Steam) { Text = "Launch Nioh 3 asks Steam to start the game (" + GameLauncher.SteamUrl + ")."; Tone = Tone.Dim; }
             else {
                 string args = plan.StartInfo.Arguments;
-                Text = "Launch Nioh 3 starts " + plan.StartInfo.FileName + (string.IsNullOrEmpty(args) ? "" : " " + args) + (plan.Note == null ? "" : ". " + plan.Note);
+                Text = "Launch Nioh 3 starts " + plan.StartInfo.FileName + (string.IsNullOrEmpty(args) ? "" : " " + args) + (plan.Note == null ? "" : ". " + plan.Note)
+                    + (plan.Variables.Count == 0 ? "" : "\nIt sets " + string.Join(" ", plan.Variables.ToArray()));
                 Tone = Tone.Good;
             }
             RaiseIfChanged(now.Method, DirectArgs, CustomPath, CustomArgs, CustomFolder, Text, Tone, Hint);

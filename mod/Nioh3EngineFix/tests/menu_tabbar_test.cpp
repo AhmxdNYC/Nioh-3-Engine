@@ -768,11 +768,11 @@ int main() {
       setFlag("FpsShaders",0);for(int id:pageOf(pCfgFirst+g))CHECK(!secs::RowOf(id)&&std::find(owned.begin(),owned.end(),id)==owned.end());setFlag("FpsShaders",1);}
      CHECK(moved==4+2);
      unpub("section.EngineFix.Gpu.FpsShaders");}
-    // Diagnostics owns 51 rows. On every page of both layouts each row stands in its old place; Diagnostics off = exactly those rows are gone.
+    // Diagnostics owns 63 rows (12 came from Engine Fix: the back-end census, the six OSS probes, PadLatency). On every page of both layouts each row stands in its old place; Diagnostics off = exactly those rows are gone.
     {std::vector<std::string> anc;std::vector<int> owned;
      for(int i=0;i<places::kRowN;++i)if(const int id=kSettingRow+i;places::OwnedBy(id,"Diagnostics")){anc.push_back(places::Anchor(id));owned.push_back(id);CHECK(places::DefOf(id)&&places::DefOf(id)->label[0]);}  // the menu keeps only the place; the texts are the owner's
     
-     CHECK(anc.size()==51);
+     CHECK(anc.size()==63);
      std::vector<const char*> ap;for(auto& a:anc)ap.push_back(a.c_str());
      HMODULE d1=load(L"fake_diagnostics.dll",L"Nioh3DiagRows.dll");CHECK(d1);
      using SetFn=void(*)(const char* const*,int);

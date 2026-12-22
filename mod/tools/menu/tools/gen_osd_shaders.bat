@@ -9,5 +9,4 @@ fxc /nologo /Ges /WX /O3 /T ps_5_0 /E ps_main /Vn kOsdPS /Fh build\osd_ps.h ..\.
 >>..\..\overlay\osd_shaders.h echo #pragma once
 type build\osd_vs.h >>..\..\overlay\osd_shaders.h
 type build\osd_ps.h >>..\..\overlay\osd_shaders.h
-powershell -NoProfile -Command "$p = (Resolve-Path '../../overlay/osd_shaders.h').Path; $lines = [IO.File]::ReadAllLines($p); [IO.File]::WriteAllLines($p, ($lines | ForEach-Object { $_.TrimEnd() }))"
-if errorlevel 1 exit /b 1
+powershell -NoProfile -Command "$p = (Resolve-Path '../../overlay/osd_shaders.h').Path; $lines = [IO.File]::ReadAllLines($p); [IO.File]::WriteAllLines($p, ($lines | ForEach-Object { $_.TrimEnd() }))" || exit /b 1

@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:app="using:Forge.App" xmlns:v="using:Forge.App.Views" x:Class="Forge.App.Views.TitleBar">
+  <Border Background="{StaticResource panelDeep}" BorderBrush="{StaticResource barHover}" BorderThickness="0,0,0,1" WindowDecorationProperties.ElementRole="TitleBar">
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Orientation="Horizontal" Margin="21,0,0,0" IsHitTestVisible="False">
+        <Image Name="HeaderLogo" Source="avares://ForgeApp/Assets/shrine.ico" Width="27" Height="27" Margin="0,0,13,0" VerticalAlignment="Center" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+        <TextBlock Text="Nioh 3 Mod Forge" FontSize="{StaticResource fontTitle}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,0,2"/>
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" WindowDecorationProperties.ElementRole="User">
+        <Button Theme="{StaticResource CaptionButton}" Click="Minimize" v:Clicks.Says="Minimize" ToolTip.Tip="Minimize" AutomationProperties.Name="Minimize">
+          <Path Data="M0,0 H14" Stroke="{StaticResource text}" StrokeThickness="1.4"/>
+        </Button>
+        <Button Theme="{StaticResource CaptionButton}" Click="Maximize" v:Clicks.Says="Maximize" ToolTip.Tip="Maximize" AutomationProperties.Name="Maximize">
+          <Path Data="M0.5,0.5 H13.5 V13.5 H0.5 Z" Stroke="{StaticResource text}" StrokeThickness="1.4"/>
+        </Button>
+        <Button Theme="{StaticResource CaptionButton}" Click="Close" v:Clicks.Says="Close" Background="{StaticResource closeButton}" ToolTip.Tip="Close" AutomationProperties.Name="Close">
+          <Path Data="M0,0 L14,14 M14,0 L0,14" Stroke="{StaticResource text}" StrokeThickness="1.5"/>
+        </Button>
+      </StackPanel>
+    </Grid>
+  </Border>
+</UserControl>

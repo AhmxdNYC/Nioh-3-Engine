@@ -154,7 +154,6 @@ inline void WriteChained(uint8_t* at, uintptr_t tableBase, uintptr_t hostBegin, 
 constexpr uint32_t kAtFn = 0x431690;      // unordered_map<uint32, T>::at
 constexpr uint32_t kAtMiss = 0x4316F9;    // its miss path: lea rcx, [rip+msg] ; call 0xB5FB84
 constexpr uint8_t kAtMissLen = 12;
-inline constexpr uint8_t kAtMissOrig[kAtMissLen] = {0x48, 0x8D, 0x0D, 0xDC, 0x62, 0xB9, 0x03, 0xE8, 0xF3, 0x72, 0x9F, 0x00};
 // the pad-walk calls of at() (E8 rel32 to kAtFn); the return address is the call + 5
 inline constexpr uint32_t kAtCalls[] = {0x42FC11, 0x42FD92, 0x4301A2, 0x43028F, 0x430330, 0x4303C2, 0x4304C2, 0x43138F, 0x43866E};
 constexpr int kNumAtCalls = (int)(sizeof(kAtCalls) / sizeof(kAtCalls[0]));
@@ -171,7 +170,6 @@ static_assert(kTable + 12 * (kNumSites + 4) <= kMapCave && kTable + 16 * 12 <= k
 // It gets its own block (cave, return table, scratch, counter, unwind) so the two maps never share a scratch value.
 constexpr uint32_t kAt2Fn = 0x431E6C;     // second unordered_map<uint32, T>::at
 constexpr uint32_t kAt2Miss = 0x431ED5;   // its miss path: lea rcx, [rip+msg] ; call 0xB5FB84
-inline constexpr uint8_t kAt2MissOrig[kAtMissLen] = {0x48, 0x8D, 0x0D, 0x70, 0x5A, 0xB9, 0x03, 0xE8, 0x87, 0x6A, 0x9F, 0x00};
 inline constexpr uint32_t kAt2Calls[] = {0x433B16, 0x433E79, 0x433EFA, 0x19A9246, 0x2978718, 0x2978891, 0x2978924};
 constexpr int kNumAt2Calls = (int)(sizeof(kAt2Calls) / sizeof(kAt2Calls[0]));
 
@@ -222,10 +220,16 @@ inline uintptr_t NullCold(uintptr_t site) {
     return site + kNullLen + (intptr_t)d;
 }
 
+// The instructions of one lookup that read the node: `test node,node` and `cmp key,[node+10h]`.
+struct NodeRead {
+    uint8_t test[3], cmpLen, cmp[4];
+};
+inline constexpr NodeRead kAtNode = {{0x48, 0x85, 0xC0}, 3, {0x3B, 0x48, 0x10}};  // test rax,rax ; cmp ecx,[rax+10h]
+
 // Writes the null-node cave at `out` (kNullBlock bytes). cont = site + kNullLen, cold = the jne target, miss = site + kNullOff,
 // counter = absolute address of its hit counter (rel32 reach). Flags at cont / cold are the original compare's. Returns the
 // code size, 0 when the counter is out of reach.
-inline size_t BuildNull(uint8_t* out, uintptr_t cont, uintptr_t cold, uintptr_t miss, uintptr_t counter) {
+inline size_t BuildNull(uint8_t* out, uintptr_t cont, uintptr_t cold, uintptr_t miss, uintptr_t counter, const NodeRead& r = kAtNode) {
     size_t n = 0;
     auto rel = [&](uintptr_t target, size_t insnEnd) -> bool {
         const intptr_t d = (intptr_t)target - (intptr_t)((uintptr_t)out + insnEnd);
@@ -236,9 +240,9 @@ inline size_t BuildNull(uint8_t* out, uintptr_t cont, uintptr_t cold, uintptr_t 
         return true;
     };
     memset(out, 0xCC, kNullBlock);
-    out[n++] = 0x48, out[n++] = 0x85, out[n++] = 0xC0;  // 0   test rax, rax
-    out[n++] = 0x74, out[n++] = 0x13;                   // 3   jz null (24)
-    out[n++] = 0x3B, out[n++] = 0x48, out[n++] = 0x10;  // 5   cmp ecx, [rax+10h] (original)
+    memcpy(out, r.test, 3), n = 3;                      // 0   test node, node
+    out[n++] = 0x74, out[n++] = (uint8_t)(16 + r.cmpLen);  // 3   jz null (24; one more with a 4-byte cmp, like all below)
+    memcpy(out + n, r.cmp, r.cmpLen), n += r.cmpLen;    // 5   cmp key, [node+10h] (original)
     out[n++] = 0x75, out[n++] = 0x07;                   // 8   jne coldj (17)
     out[n++] = 0x40, out[n++] = 0xFF, out[n++] = 0x25;  // 10  jmp [slotCont] (REX 40: never read as an epilogue)
     rel((uintptr_t)out + kNullSlotCont, n + 4);
@@ -251,7 +255,7 @@ inline size_t BuildNull(uint8_t* out, uintptr_t cont, uintptr_t cold, uintptr_t 
     memcpy(out + kNullSlotCont, &cont, 8);
     memcpy(out + kNullSlotCold, &cold, 8);
     memcpy(out + kNullSlotMiss, &miss, 8);
-    return n;  // 38
+    return n;  // 38 / 39
 }
 
 // rel32 target of the E8 call at `at`

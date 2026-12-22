@@ -33,7 +33,7 @@ caveAs1 PROC
     jmp     asCommon
 caveAs1 ENDP
 ; DLC2 inlined slot-4 producer (38B0AB `test byte [rbx+1CCh], 10h` 7B -> jmp caveAs2; nop2, resume 38B0B2 `je`).
-; rax is dead on both taken (1B6D8C8 -> 38B12C lea rax) and fallthrough (38B0B8 movsxd rax,[rbx+18Ch]) paths.
+; rax is dead on both taken (cold block -> 38B12C lea rax) and fallthrough (38B0B8 movsxd rax,[rbx+18Ch]) paths.
 caveAs2 PROC
     lock inc dword ptr [as_calls+08h]
     mov     eax, dword ptr [rbx+1CCh]

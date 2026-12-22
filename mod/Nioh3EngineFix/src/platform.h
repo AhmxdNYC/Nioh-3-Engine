@@ -14,4 +14,14 @@ inline bool IsWine() {
     return wine;
 }
 
+// Wine's version, null = Windows
+inline const char* WineVersion() {
+    static const char* const version = [] () -> const char* {
+        HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+        auto get = nt ? reinterpret_cast<const char*(__cdecl*)()>(GetProcAddress(nt, "wine_get_version")) : nullptr;
+        return get ? get() : nullptr;
+    }();
+    return version;
+}
+
 }  // namespace platform

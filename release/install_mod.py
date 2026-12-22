@@ -88,8 +88,8 @@ MODULE_DATA = {
     "Streaming": ("manifest.ini", "Nioh3Streaming.ini"),
     "FpsShaders": ("manifest.ini", "Nioh3FpsShaders.ini"),
     "EngineFix": ("manifest.ini", "Nioh3EngineFix.ini"),
-    "SkipLoadPrompt": ("manifest.ini", "Nioh3SkipLoadPrompt.ini"),
-    "SoulCores": ("manifest.ini",),
+    "SkipLoadPrompt": ("manifest.ini", "Nioh3SkipLoadPrompt.ini", "Nioh3SkipLoadPrompt.ini.default"),
+    "SoulCores": ("manifest.ini", "Nioh3SoulCores.ini.default"),
     "BossRematch": ("manifest.ini", "Nioh3BossRematch.ini", "Nioh3BossRematch_bosses.tsv"),
     "BossInsert": ("manifest.ini",),
     "EnemyAI": ("manifest.ini",),
@@ -98,14 +98,15 @@ MODULE_DATA = {
     "DpsMeter": ("manifest.ini",),
     "ExtraWeapons": ("manifest.ini",),
     "ArtsProficiency": ("manifest.ini",),
-    "Training": ("manifest.ini", "Nioh3Training.ini", "Nioh3Training_action_records.tsv", "Nioh3Training_actionsets.tsv",
-                 "Nioh3Training_arenas.tsv", "Nioh3Training_bgm.tsv"),
+    "Training": ("manifest.ini", "Nioh3Training.ini", "Nioh3Training.ini.default", "Nioh3Training_action_records.tsv",
+                 "Nioh3Training_actionsets.tsv", "Nioh3Training_arenas.tsv", "Nioh3Training_bgm.tsv"),
     "CamKi": ("manifest.ini", "Nioh3CamKiProbe.ini"),
     "Jumpscare": ("manifest.ini",),
     "BossRush": ("manifest.ini", "Nioh3BossRush_arenas.tsv", "Nioh3BossRush_bosses.tsv"),
     "Carnage": ("manifest.ini",),
     "Outfits": ("manifest.ini",),
-    "Saves": ("manifest.ini", "Nioh3Saves.ini", "save_helpers/SaveSlots-after-exit.pyz", "save_helpers/SaveSlots-live-title.pyz"),
+    "Saves": ("manifest.ini", "Nioh3Saves.ini", "Nioh3Saves.ini.default", "save_helpers/SaveSlots-after-exit.pyz",
+              "save_helpers/SaveSlots-live-title.pyz"),
     "Bosses": ("manifest.ini", "Nioh3Bosses.tsv", "Nioh3Bosses_catalog.tsv"),
     "Combat": ("manifest.ini", "Nioh3Combat_bosses.tsv"),
     "Frames": ("manifest.ini",),
@@ -230,6 +231,7 @@ def extract_linux_mod_forge(tgz_path: Path, engine: Path) -> Path:
         raise RuntimeError("Nioh3ModForge is a symlink; refusing to extract")
     dest_root.mkdir(parents=True, exist_ok=True)
     resolved_dest = dest_root.resolve()
+    ours, old_files = set(), ""
     with tarfile.open(tgz_path, "r:gz") as tf:
         for member in tf.getmembers():
             if member.issym() or member.islnk() or member.isdev():
@@ -241,6 +243,10 @@ def extract_linux_mod_forge(tgz_path: Path, engine: Path) -> Path:
                 parts = parts[1:]
             if not parts:
                 continue
+            if parts == ["old-files.txt"] and member.isfile():  # for the lines below, not for the player
+                old_files = tf.extractfile(member).read().decode("utf-8")
+                continue
+            ours.add("/".join(parts))
             target = (resolved_dest / Path(*parts)).resolve()
             if not (target == resolved_dest or str(target).startswith(str(resolved_dest) + os.sep)):
                 raise RuntimeError(f"Tar entry escapes Nioh3ModForge: {member.name}")
@@ -250,13 +256,25 @@ def extract_linux_mod_forge(tgz_path: Path, engine: Path) -> Path:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 src = tf.extractfile(member)
                 if src is not None:
-                    data = src.read()
-                    target.write_bytes(data)
-                    if target.suffix in (".sh", ".desktop") or target.name in ("shrine_tk.py", "shrine_web.py", "nioh3-mod-forge"):
+                    part = target.with_name(target.name + ".part")  # Linux refuses to write into a program that runs, but not to replace it
+                    part.write_bytes(src.read())
+                    if target.suffix in (".sh", ".desktop") or target.name in ("shrine_tk.py", "shrine_web.py", "nioh3-mod-forge", "Nioh3ModForge-Linux"):
                         try:
-                            target.chmod(target.stat().st_mode | 0o755)
+                            part.chmod(part.stat().st_mode | 0o755)
                         except OSError:
                             pass
+                    os.replace(part, target)
+    # The new app is one file. What the old one put here goes: only a file whose name and content one of our versions had.
+    for line in old_files.splitlines():
+        digest, _, name = line.partition("  ")
+        path = resolved_dest / name
+        if not name or name in ours or ".." in Path(name).parts or path.is_symlink() or path.parent.resolve() != path.parent or not path.is_file():
+            continue
+        try:
+            if sha(path) == digest:
+                path.unlink()
+        except OSError as err:
+            print(f"Warning: an old Mod Forge file stays: {name}: {err}", file=sys.stderr)
     return dest_root
 
 
@@ -664,7 +682,9 @@ def install(package, game, saves, backups, running=game_running, fresh_ok=False,
             receipt["installed"].append(i)
             receipt.pop("pending", None)
             write_receipt(receipt_path, receipt)
-        if os.name != "nt" and at("Nioh3-Mod-Forge-Linux.tar.gz").is_file():
+        if os.name != "nt" and "Nioh3-Mod-Forge-Linux.tar.gz" not in sums:  # one of an older version may still be there: not that one
+            print("This package has no Mod Forge for Linux. Use Nioh3-Setup-Linux.pyz or the zip that ends in -linux.zip.", flush=True)
+        elif os.name != "nt" and at("Nioh3-Mod-Forge-Linux.tar.gz").is_file():
             try:
                 extract_linux_mod_forge(at("Nioh3-Mod-Forge-Linux.tar.gz"), lay.engine)
             except Exception as err:

@@ -98,8 +98,8 @@ static void GaugeForceHide(const char* why) {
     uint64_t hud = 0; int rowClear = 1; unsigned long code = 0;
     const int r = N3GaugeForceHideHud(&hud, &rowClear, &code);
     if (!r) { Log("GAUGE force hide (%s): no HUD", why); return; }
-    // TASK #194914: 1CEE8C8 has no unique pattern (rvas.json "none": v2.02 only). Elsewhere only the row-vector clear is skipped.
-    if (!rowClear) { static volatile LONG once; if (!InterlockedExchange(&once, 1)) { Log("GAUGE force hide: row clear 1CEE8C8 is v2.02 only, skipped on this build (elements / HUD still hidden)"); PSkip_NoteAddr("Training", 0x1CEE8C8, NULL); } }
+    // TASK #194914: on a build where the pattern of 1CEE8C8 is not found, only the row-vector clear is skipped.
+    if (!rowClear) { static volatile LONG once; if (!InterlockedExchange(&once, 1)) { Log("GAUGE force hide: row clear 1CEE8C8 not found on this build, skipped (elements / HUD still hidden)"); PSkip_NoteAddr("Training", 0x1CEE8C8, NULL); } }
     if (r < 0) { Log("GAUGE force hide exception %08lX (%s)", code, why); return; }
     g_hudHidden = 1; g_elemsHidden = 1;
     Log("GAUGE force hide done (%s), hud %p", why, (void*)hud);

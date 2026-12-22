@@ -37,3 +37,5 @@ tools/msvc/
 # Mod Forge selftest output (launcher/shrine/build.ps1 -Verify); icon-preview.png is a build input and stays tracked
 launcher/shrine/proof/*
 !launcher/shrine/proof/icon-preview.png
+# Mod Forge as built for a release (release/forge_app.py)
+release/dist/forge-app/

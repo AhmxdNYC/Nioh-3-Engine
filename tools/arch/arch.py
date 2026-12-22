@@ -73,9 +73,9 @@ def print_new(root, kinds=None):
 
 
 def hook(root):
-    """pre-commit: what this commit adds, staged files against HEAD. Refused: a problem this commit adds. An older one, of
-    any kind, is only counted: it was there without this commit, and its fix has to be committable. A merge adds only what
-    is in none of the branches it joins; a problem made by joining them is its own."""
+    """pre-commit: what this commit adds, staged files against HEAD. Refused: any problem in what would be committed, also one
+    that was there before or comes with a merged branch. The fix is committable when it leaves none. "New" in a merge is
+    only what is in none of the branches it joins."""
     old_hook = ask.installed_hooks(root)
     if old_hook:
         print("\n".join(ask.text(old_hook)))
@@ -97,10 +97,13 @@ def hook(root):
         added = [x for x in added if x.key in fresh]
     for ln in report.new_lines(added, name, cur):
         print(ln)
-    bad = [x for x in added if x["state"] in PROBLEM]
-    left = len(cur.problems()) - len(bad)
-    if left > 0:
-        print(f"{report.plural(left, 'older problem')} not from this commit (py -I tools/arch/arch.py check)")
+    bad = report.problems(cur, added)
+    keys = {x.key for x in added}
+    older = [x for x in bad if x.key not in keys]
+    if older:
+        print(f"{report.plural(len(older), 'older problem')}, not from this commit. It is refused until there is none left:")
+        for x in older:
+            print("  " + report.message(x))
     return 1 if bad else 0
 
 

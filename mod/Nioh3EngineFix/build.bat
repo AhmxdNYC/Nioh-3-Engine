@@ -11,7 +11,7 @@ if "%QG_BUILD_NOWAIT%"=="1" goto :qgdone
 if not exist "%UO_ROOT%\tools\harness\quiet.py" goto :qgdone
 where py >nul 2>nul || goto :qgdone
 py -I "%UO_ROOT%\tools\harness\quiet.py" wait-lock
-if errorlevel 11 (echo ERROR: an fps measurement still holds the measuring lock - build not started & exit /b 11)
+if not "%ERRORLEVEL%"=="0" (echo ERROR: an fps measurement still holds the measuring lock, or the lock check itself failed - build not started & exit /b %ERRORLEVEL%)
 :qgdone
 
 where cl >nul 2>nul && goto :have
@@ -38,18 +38,13 @@ for /f "usebackq delims=" %%p in (`py -I -S -c "import sys; print(sys.executable
 set "NIOH3_DEPCHECK=%~dp0..\shared\feature_deps.json"
 
 rem regenerate the patch table header from patches.json when Python is available (it is checked in anyway)
-where py >nul 2>nul && py -I tools\gen_header.py
-if errorlevel 1 (echo ERROR: gen_header.py failed & exit /b 1)
-where py >nul 2>nul && py -I tools\generate_menu_defaults.py --check
-if errorlevel 1 (echo ERROR: packaged menu defaults stale & exit /b 1)
-where py >nul 2>nul && py -I tools\generate_flip_keys.py --check
-if errorlevel 1 (echo ERROR: stale-ini flip keys differ from packaged-ini history - run tools\generate_flip_keys.py & exit /b 1)
+where py >nul 2>nul && py -I tools\gen_header.py || (echo ERROR: gen_header.py failed & exit /b 1)
+where py >nul 2>nul && py -I tools\generate_menu_defaults.py --check || (echo ERROR: packaged menu defaults stale & exit /b 1)
+where py >nul 2>nul && py -I tools\generate_flip_keys.py --check || (echo ERROR: stale-ini flip keys differ from packaged-ini history - run tools\generate_flip_keys.py & exit /b 1)
 rem fixed game RVAs: rvas.json -> src\rvas_gen.h must be current; warn about any raw base + RVA left (tools\check_fixed_rvas.py)
-where py >nul 2>nul && py -I tools\gen_rvas.py --check
-if errorlevel 1 echo WARNING: rvas.json / rvas_gen.h out of date - run tools\gen_rvas.py with a decrypted dump
+where py >nul 2>nul && py -I tools\gen_rvas.py --check || echo WARNING: rvas.json / rvas_gen.h out of date - run tools\gen_rvas.py with a decrypted dump
 if not exist build mkdir build
-where py >nul 2>nul && py -I ..\..\tools\check_fixed_rvas.py > build\fixed_rvas.txt 2>&1
-if errorlevel 1 echo WARNING: raw fixed game RVAs left - see build\fixed_rvas.txt
+where py >nul 2>nul && py -I ..\..\tools\check_fixed_rvas.py > build\fixed_rvas.txt 2>&1 || echo WARNING: raw fixed game RVAs left - see build\fixed_rvas.txt
 
 if not exist build mkdir build
 if not exist bin mkdir bin
@@ -90,6 +85,8 @@ build\vrr_start_test.exe || exit /b 1
 rem The profilers' line into the log opens in either order of Publish (loader thread) and LogReady (worker) (src/diag_feed.cpp; no game).
 %INC% cl /nologo /EHsc /std:c++17 /W4 /WX /Febuild\diag_feed_test.exe /Fobuild\diag_feed_test.obj tests\diag_feed_test.cpp || exit /b 1
 for %%o in (publish ready race) do build\diag_feed_test.exe %%o || exit /b 1
+%INC% cl /nologo /EHsc /std:c++17 /W4 /WX /Febuild\ef_early_test.exe /Fobuild\ef_early_test.obj tests\ef_early_test.cpp || exit /b 1
+build\ef_early_test.exe || exit /b 1
 rem Training / Soul Cores state as ctx keys (shared/session_ctx.h, 2.0.28 layers audit; no game).
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\session_ctx_test.exe /Fobuild\session_ctx_test.obj tests\session_ctx_test.cpp || exit /b 1
 build\session_ctx_test.exe || exit /b 1
@@ -197,11 +194,19 @@ rem the fixes, one file per topic (mod\shared\ef_feature.h), and their ordered l
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_features.obj src\ef_features.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_patch.obj src\ef_patch.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_install.obj src\ef_install.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_fewcores.obj src\ef_fewcores.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_config.obj src\ef_config.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_context.obj src\ef_context.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_stats.obj src\ef_stats.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_live.obj src\ef_live.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_runtime.obj src\ef_runtime.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_start.obj src\ef_start.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_rowvalues.obj src\ef_rowvalues.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_game.obj src\ef_game.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_notices.obj src\ef_notices.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_guards.obj src\ef_guards.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_early.obj src\ef_early.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\bootwait.obj src\bootwait.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\vrr.obj ..\perf\vrr.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\framewaits.obj ..\perf\framewaits.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\fgopts.obj ..\perf\fgopts.cpp || exit /b 1
@@ -450,7 +455,7 @@ rem what a profiler may read (Probe tool feed, diag_feed.cpp)
    /MERGE:wldata=.data /MERGE:pfdata=.data /MERGE:sprdata=.data /MERGE:xdata=.data /MERGE:gldata=.data ^
    /MERGE:bpodata=.data /MERGE:fgdata=.data /MERGE:fwpdata=.data /MERGE:hvdata=.data /MERGE:scheddata=.data ^
    /MERGE:ssdata=.data /MERGE:kmdata=.data ^
- build\ef_present.obj build\ef_patch.obj build\ef_config.obj build\ef_context.obj build\ef_stats.obj build\ef_live.obj build\wcmem.obj build\dxbinstall.obj build\sprtiming.obj build\samelookinstall.obj build\resetlog.obj build\pso_client.obj build\pso_ptcl.obj build\vrs_capture.obj build\uimirror.obj build\gamerva.obj build\nioh3_version.res build\reports_client.obj build\bootnotice.obj build\padguard.obj build\padmaplock.obj build\aichainguard.obj build\charhelp.obj build\motionguard.obj build\resinfoguard.obj build\coreguard.obj build\bannerguard.obj build\hidpoll.obj build\assertguard.obj build\holdkeygap.obj build\tilestats.obj build\dllmain.obj build\gridfast.obj build\kicklimit.obj build\vfxlatch.obj build\ef_install.obj build\ef_features.obj build\vrr.obj build\framewaits.obj build\fgopts.obj build\jobwakes.obj build\kidswaits.obj build\presentwaits.obj build\loaderwaits.obj build\cpucaves.obj build\objopt.obj build\latency.obj build\haptics.obj build\diag_feed.obj build\mpcfile.obj build\mirrorhooks.obj build\ptstart.obj build\loadonly.obj build\patcher.obj build\ef_runtime.obj build\ef_rows_cpu.obj build\ef_rows_fg.obj build\ef_rows_stats.obj build\ef_rows_exp.obj build\ef_rows_gpu.obj build\ef_rows_vrs.obj build\ef_rows.obj build\ef_rows_game.obj build\gpuopt.obj build\vrs_ceiling.obj build\gimerge.obj build\skipfx.obj build\skipfx_ini.obj build\fgstamp.obj build\psojournal.obj build\psojournal_ser.obj build\psojournal_file.obj build\psojournal_pl.obj build\psojournal_prewarm.obj build\psojournal_bootlist.obj build\upmirror.obj build\rebar.obj build\scenemirror.obj build\drawprep.obj build\meshflags.obj build\drawprep_caves.obj build\pmode_caves.obj build\asyncslots.obj build\asyncslots_caves.obj build\psomemo.obj build\cbvupload.obj build\cbvstage.obj build\samelook.obj build\samelook_caves.obj build\extraperf.obj build\extraperf_install.obj build\extraperf_caves.obj build\mpcskip_caves.obj build\caves.obj build\streamspin_caves.obj build\kids_micro.obj build\poolopt.obj build\dxb_pack.obj build\gpu_uploadheap.obj build\fwarp.obj build\gpuopt_thunks.obj build\devresetguard.obj build\devresetguard_caves.obj build\wkgate.obj build\unfocused.obj build\ef_status.obj build\max_latency.obj build\ef_fgstate.obj build\ef_rows_catalog.obj build\gpuopt_barriers.obj build\gpuopt_trace.obj build\gpuopt_status.obj build\dxb_batches.obj build\fwarp_pose.obj build\fwarp_prepare.obj build\fwarp_shaders.obj build\fwarp_fgoff.obj build\fwarp_fgcopy.obj build\fwarp_fgdraw.obj build\fwarp_stats.obj kernel32.lib user32.lib shell32.lib winhttp.lib advapi32.lib bcrypt.lib version.lib || exit /b 1
-copy /y Nioh3EngineFix.ini bin\ >nul
+ build\ef_present.obj build\ef_patch.obj build\ef_config.obj build\ef_context.obj build\ef_stats.obj build\ef_live.obj build\wcmem.obj build\dxbinstall.obj build\sprtiming.obj build\samelookinstall.obj build\resetlog.obj build\pso_client.obj build\pso_ptcl.obj build\vrs_capture.obj build\uimirror.obj build\gamerva.obj build\nioh3_version.res build\reports_client.obj build\bootnotice.obj build\padguard.obj build\padmaplock.obj build\aichainguard.obj build\charhelp.obj build\motionguard.obj build\resinfoguard.obj build\coreguard.obj build\bannerguard.obj build\hidpoll.obj build\assertguard.obj build\holdkeygap.obj build\tilestats.obj build\dllmain.obj build\gridfast.obj build\kicklimit.obj build\vfxlatch.obj build\bootwait.obj build\ef_start.obj build\ef_rowvalues.obj build\ef_game.obj build\ef_early.obj build\ef_guards.obj build\ef_notices.obj build\ef_fewcores.obj build\ef_install.obj build\ef_features.obj build\vrr.obj build\framewaits.obj build\fgopts.obj build\jobwakes.obj build\kidswaits.obj build\presentwaits.obj build\loaderwaits.obj build\cpucaves.obj build\objopt.obj build\latency.obj build\haptics.obj build\diag_feed.obj build\mpcfile.obj build\mirrorhooks.obj build\ptstart.obj build\loadonly.obj build\patcher.obj build\ef_runtime.obj build\ef_rows_cpu.obj build\ef_rows_fg.obj build\ef_rows_stats.obj build\ef_rows_exp.obj build\ef_rows_gpu.obj build\ef_rows_vrs.obj build\ef_rows.obj build\ef_rows_game.obj build\gpuopt.obj build\vrs_ceiling.obj build\gimerge.obj build\skipfx.obj build\skipfx_ini.obj build\fgstamp.obj build\psojournal.obj build\psojournal_ser.obj build\psojournal_file.obj build\psojournal_pl.obj build\psojournal_prewarm.obj build\psojournal_bootlist.obj build\upmirror.obj build\rebar.obj build\scenemirror.obj build\drawprep.obj build\meshflags.obj build\drawprep_caves.obj build\pmode_caves.obj build\asyncslots.obj build\asyncslots_caves.obj build\psomemo.obj build\cbvupload.obj build\cbvstage.obj build\samelook.obj build\samelook_caves.obj build\extraperf.obj build\extraperf_install.obj build\extraperf_caves.obj build\mpcskip_caves.obj build\caves.obj build\streamspin_caves.obj build\kids_micro.obj build\poolopt.obj build\dxb_pack.obj build\gpu_uploadheap.obj build\fwarp.obj build\gpuopt_thunks.obj build\devresetguard.obj build\devresetguard_caves.obj build\wkgate.obj build\unfocused.obj build\ef_status.obj build\max_latency.obj build\ef_fgstate.obj build\ef_rows_catalog.obj build\gpuopt_barriers.obj build\gpuopt_trace.obj build\gpuopt_status.obj build\dxb_batches.obj build\fwarp_pose.obj build\fwarp_prepare.obj build\fwarp_shaders.obj build\fwarp_fgoff.obj build\fwarp_fgcopy.obj build\fwarp_fgdraw.obj build\fwarp_stats.obj kernel32.lib user32.lib shell32.lib winhttp.lib advapi32.lib bcrypt.lib version.lib || exit /b 1
+copy /y Nioh3EngineFix.ini bin\ >nul || exit /b 1
 echo built %~dp0bin\Nioh3EngineFix.asi
 endlocal

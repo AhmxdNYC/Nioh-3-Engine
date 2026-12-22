@@ -22,7 +22,7 @@ shutil.copy(DLL, OUT / "mod")
 shutil.copy(ROOT / "Nioh3FpsShaders.ini", OUT / "mod")
 cmd = OUT / "build.cmd"
 cmd.write_text(
-    '@echo off\ncall "%s" >nul\nif errorlevel 1 exit /b 1\n' % (MOD.parent / "tools/msvc/setup_x64.bat")
+    '@echo off\ncall "%s" >nul || exit /b 1\n' % (MOD.parent / "tools/msvc/setup_x64.bat")
     + 'cl /nologo /Od /EHsc /std:c++17 /W4 /DUNICODE /D_UNICODE "%s" /Fo"%s\\\\" /Fe"%s" /link d3d12.lib d3dcompiler.lib kernel32.lib\nexit /b %%errorlevel%%\n'
     % (ROOT / "tests/fs_harness.cpp", OUT, OUT / "fs_harness.exe"))
 r = subprocess.run(["cmd.exe", "/d", "/c", str(cmd)], capture_output=True, text=True)

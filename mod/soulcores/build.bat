@@ -22,8 +22,7 @@ set CXW=-target x86_64-windows-gnu -mcx16 -fno-exceptions -fms-extensions -Xclan
 set SCX=-O0 -fno-sanitize=all %CXW%
 set CXF=-O2 %CXW%
 set CXC=-target x86_64-windows-gnu -mcx16 -O2 -fms-extensions -Xclang -fasync-exceptions -std=c++17 -Wall -Wno-unused-function -fvisibility=hidden
-py -m ziglang cc -target x86_64-windows-gnu -mcx16 -c -O2 -fms-extensions -Xclang -fasync-exceptions -Wall -Wno-unused-function crouchcancel.c -o build\crouchcancel.o
-if errorlevel 1 exit /b 1
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -c -O2 -fms-extensions -Xclang -fasync-exceptions -Wall -Wno-unused-function crouchcancel.c -o build\crouchcancel.o || exit /b 1
 py -m ziglang c++ %CXC% -c soulcores.cpp -o build\soulcores.o || exit /b 1
 for %%f in (sc_base sc_sites forms sc_commands sc_dlc) do (
     py -m ziglang c++ %SCX% -c %%f.cpp -o build\%%f.o || exit /b 1
@@ -32,8 +31,7 @@ for %%f in (sc_hooks sc_gamerva sc_menu sc_overlay sc_remote) do (
     py -m ziglang c++ %CXF% -c %%f.cpp -o build\%%f.o || exit /b 1
 )
 rem zig windows-gnu does not take --exclude-all-symbols or -static-libstdc++. -fvisibility=hidden plus dllexport keeps the exports.
-py -m ziglang c++ -target x86_64-windows-gnu -mcx16 -shared -O2 build\soulcores.o build\sc_base.o build\sc_sites.o build\sc_hooks.o build\sc_gamerva.o build\forms.o build\sc_commands.o build\sc_menu.o build\sc_overlay.o build\sc_dlc.o build\sc_remote.o build\crouchcancel.o -o build\Nioh3SoulCores.dll -lgdi32 -lmsimg32 -luser32
-if errorlevel 1 exit /b 1
+py -m ziglang c++ -target x86_64-windows-gnu -mcx16 -shared -O2 build\soulcores.o build\sc_base.o build\sc_sites.o build\sc_hooks.o build\sc_gamerva.o build\forms.o build\sc_commands.o build\sc_menu.o build\sc_overlay.o build\sc_dlc.o build\sc_remote.o build\crouchcancel.o -o build\Nioh3SoulCores.dll -lgdi32 -lmsimg32 -luser32 || exit /b 1
 rem the SEH guard, built with the form TUs' flags
 py -m ziglang c++ %SCX% tests\seh_inline_test.cpp -o build\seh_inline_test.exe || exit /b 1
 build\seh_inline_test.exe || exit /b 1

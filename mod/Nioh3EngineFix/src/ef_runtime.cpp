@@ -23,6 +23,8 @@ HMODULE g_self = nullptr;
 FILE* g_log = nullptr;
 bool g_skipOds = false;
 
+std::wstring InstanceName() { return L"Local\\Nioh3EngineFix." + std::to_wstring(GetCurrentProcessId()); }
+
 }  // namespace
 
 void SetSelf(HMODULE self) { g_self = self; }
@@ -73,11 +75,15 @@ std::string OpenLog() {
 }
 
 bool ClaimInstance() {
-    wchar_t mtx[64];
-    swprintf(mtx, 64, L"Local\\Nioh3EngineFix.%lu", GetCurrentProcessId());
-    HANDLE hm = CreateMutexW(nullptr, FALSE, mtx);
+    HANDLE hm = CreateMutexW(nullptr, FALSE, InstanceName().c_str());
     if (hm && GetLastError() == ERROR_ALREADY_EXISTS) { Log("another Nioh3EngineFix instance is already active - this copy does nothing"); return false; }
     return true;
+}
+
+bool AnyCopyRuns() {
+    HANDLE hm = OpenMutexW(SYNCHRONIZE, FALSE, InstanceName().c_str());
+    if (hm) CloseHandle(hm);
+    return hm != nullptr;
 }
 
 }  // namespace efrt

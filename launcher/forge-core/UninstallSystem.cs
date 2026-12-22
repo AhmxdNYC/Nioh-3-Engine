@@ -25,6 +25,36 @@ namespace Shrine {
         }
         internal virtual void AfterStep(int done) { }
 
+        internal virtual void LoadParts() { ProgramParts.Load(); }
+
+        // Mod Forge is one file. Before any of our code runs, .NET unpacks its graphics libraries into <base>/<program>/<build>: base is
+        // ~/.net on Linux and %TEMP%\.net on Windows, or DOTNET_BUNDLE_EXTRACT_BASE_DIR. Other programs have their folders there too.
+        internal virtual List<string> Unpacked() {
+#if NET
+            return UnpackedFor(AppContext.GetData("NATIVE_DLL_SEARCH_DIRECTORIES") as string, OwnExe(), Environment.GetEnvironmentVariable("DOTNET_BUNDLE_EXTRACT_BASE_DIR"));
+#else
+            return new List<string>();
+#endif
+        }
+
+        // searched: where .NET says that it looks for libraries; the folder of this build is one of them. A folder counts only when it has the
+        // name .NET gives it. With it go those of our earlier versions, and of the update: that runs as <program>.new (SelfUpdate).
+        internal static List<string> UnpackedFor(string searched, string exe, string chosen) {
+            var found = new List<string>();
+            string file = string.IsNullOrEmpty(exe) ? "" : Path.GetFileName(exe), name = file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? file.Substring(0, file.Length - 4) : file;
+            if (name.Length == 0) return found;
+            foreach (string dir in (searched ?? "").Split(new[] { Path.PathSeparator }, StringSplitOptions.RemoveEmptyEntries)) {
+                if (!Path.IsPathRooted(dir)) continue;
+                string build = Path.GetFullPath(dir).TrimEnd('/', '\\'), own = Path.GetDirectoryName(build), all = own == null ? null : Path.GetDirectoryName(own);
+                if (all == null || !Uninstall.Comparer.Equals(Path.GetFileName(own), name)) continue;
+                if (Path.GetFileName(all) != ".net" && (string.IsNullOrEmpty(chosen) || !Uninstall.Same(all, chosen))) continue;
+                // Under a name the player gave the program, another program may be there as well.
+                foreach (string d in name.StartsWith("Nioh3ModForge", StringComparison.OrdinalIgnoreCase) ? new[] { own, Path.Combine(all, file + ".new") } : new[] { build })
+                    if (Directory.Exists(d) && !AtomicIo.IsLink(d) && !found.Contains(d, Uninstall.Comparer)) found.Add(d);
+            }
+            return found;
+        }
+
         // ---- places
         internal virtual string StateFolder { get { return ForgePlatform.Places.State; } }
         internal virtual string SnapshotFolder { get { return ForgePlatform.Places.Snapshots; } }
@@ -57,13 +87,11 @@ namespace Shrine {
         // Start menu and desktop entries that start our programs in this game folder.
         internal virtual IEnumerable<string> Shortcuts(string root, string engine) {
             if (!ForgePath.Windows) {
-                string data = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
-                if (string.IsNullOrEmpty(data) || !Path.IsPathRooted(data)) data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share");
-                return MenuEntry(Path.Combine(data, "applications"), root, OwnExe());
+                string menu = ForgePlatform.Places.Programs;
+                return menu == null ? new string[0] : MenuEntry(menu, root, OwnExe());
             }
             var found = new List<string>();
-            foreach (var folder in new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.DesktopDirectory }) {
-                string dir = Environment.GetFolderPath(folder);
+            foreach (string dir in new[] { ForgePlatform.Places.Programs, ForgePlatform.Places.Desktop }) {
                 if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
                 foreach (string f in Directory.GetFiles(dir, "*.lnk")) if (IsOurTarget(LinkTarget(f), root)) found.Add(f);
             }
@@ -122,6 +150,7 @@ namespace Shrine {
 #if NET
             if (!ForgePath.Windows) { info.ArgumentList.Add("-c"); info.ArgumentList.Add(LinuxScript(pid, folders, empty)); }
 #endif
+            if (ForgePlatform.StartHelper != null) return ForgePlatform.StartHelper(info);
             using (var p = Process.Start(info)) return p != null;
         }
 

@@ -29,6 +29,8 @@ namespace Shrine {
             var issue = compat.ForMod(item.Name);
             if (issue != null && !item.Enabled) { d.Badge = issue.Badge; d.BadgeTip = issue.Detail; }
             bool showFile = Session.Names.HasCustom(item.Name) || !string.Equals(row.Name, item.Name, StringComparison.OrdinalIgnoreCase);
+            d.Files = ModFacts.FilesOf(Session.Library, item).Select(ForgePath.Shown).ToList();
+            d.FilesText = d.Files.Count == 0 ? null : d.Files.Count + (d.Files.Count == 1 ? " file" : " files");
             if (item.Conflict) {
                 d.FileText = showFile ? item.Name : null;
                 d.ClashText = ModFacts.ClashTitle(item);

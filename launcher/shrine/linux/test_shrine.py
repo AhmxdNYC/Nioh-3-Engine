@@ -216,9 +216,9 @@ class B5ForgeCatalog(unittest.TestCase):
         keys.reload(lib.Library(self.game), store)
         by = {e.id: e for e in keys.entries}
         for k in ("Key", "KeyTripleTap", "HoldButton"):
-            self.assertEqual((by["EngineFix:Menu." + k].ini_path, by["EngineFix:Menu." + k].mod_key), (menu_ini, "Menu"))
-        self.assertEqual(by["EngineFix:Menu.Key"].raw_value, "F10")
-        self.assertNotIn("EngineFix:Menu.FrameGenToggle", by)  # no value of it is a key
+            self.assertEqual((by["Menu:Menu." + k].ini_path, by["Menu:Menu." + k].mod_key), (menu_ini, "Menu"))
+        self.assertEqual(by["Menu:Menu.Key"].raw_value, "F10")
+        self.assertNotIn("Menu:Menu.FrameGenToggle", by)  # no value of it is a key
         smod.set_game_running_override(lambda: True)
         live = next(i for i in self.items(store).values() if i.section == "Overlay" and i.live and i.kind == "toggle")
         store.set_value(live, "0" if live.value != "0" else "1")
@@ -1467,6 +1467,14 @@ class SettingsTab(unittest.TestCase):
         smod.set_game_running_override(None)
         shutil.rmtree(self.tmp, ignore_errors=True)
 
+    def test_type_line_for_mod_forge_is_no_help_text(self):
+        ini = os.path.join(self.game, "Mods", "Training", "Nioh3Training.ini")
+        text = b"[Practice]\r\n; Which weather.\r\n; Type: number\r\nWeather=0\r\n"
+        write(ini, text)
+        write(ini + ".default", text)
+        items = [i for c in smod.SettingsStore(self.game).categories for i in c.items if i.key == "Weather"]
+        self.assertEqual([(i.help, i.value) for i in items], [("Which weather.", "0")])  # and once: the .default is no second ini
+
     def test_catalog_layout2_atomic_ini_and_live_trigger(self):
         store = smod.SettingsStore(self.game)
         self.assertGreaterEqual(len(store.categories), 16)
@@ -1490,6 +1498,9 @@ class SettingsTab(unittest.TestCase):
         heads = [c.group for c in store.categories if c.id.startswith("Nioh3EngineFix:")]
         self.assertEqual([c.id for c in store.categories if c.group == "Mod Menu"], ["Nioh3EngineFix:Overlay", "Nioh3EngineFix:Menu"])
         self.assertEqual(heads, sorted(heads))
+        rows = [i.section for c in store.categories if c.id == "Nioh3EngineFix:Menu" for i in c.items]
+        self.assertEqual(rows, sorted(rows, reverse=True))  # the menu's own rows, then the 4 from General
+        self.assertEqual((rows[0], rows.count("General")), ("Menu", 4))
         where = {i.key: c.group for c in store.categories if c.id.startswith("Nioh3EngineFix:") for i in c.items}
         self.assertEqual({where[k] for k in ("StartupPopup", "StartupPopupSeconds", "StartupPopupDelay", "ControllerFeatures")}, {"Mod Menu"})
         self.assertEqual((where["HoldKeyGap"], where["ReBarNotice"]), ("Engine Fix", "Engine Fix"))
@@ -1600,10 +1611,13 @@ class KeybindsTab(unittest.TestCase):
         self.ef_ini = os.path.join(self.game, "Performance/EngineFix/Nioh3EngineFix.ini")
         self.br_ini = os.path.join(self.game, "Mods/BossRematch/Nioh3BossRematch.ini")
         self.tr_ini = os.path.join(self.game, "Mods/Training/Nioh3Training.ini")
-        write(
-            self.ef_ini,
-            b"; EF header\n[Menu]\nEnabled=1\nKey=F10 ; keep ef\nKeyTripleTap=Escape\nFrameGenToggle=0\nHoldButton=Start\n",
-        )
+        write(self.ef_ini, b"; EF header\n[ExtraPerf]\nPreset=8\n")
+        # the menu as a fresh install has it: its DLL, the manifest we ship and its settings file
+        self.menu_ini = os.path.join(self.game, "Mods/Tools/Menu/Nioh3Menu.ini")
+        os.makedirs(os.path.dirname(self.menu_ini))
+        write(self.menu_ini[:-4] + ".dll", b"MENU")
+        write(os.path.join(os.path.dirname(self.menu_ini), "manifest.ini"), (REPO / "mod" / "tools" / "menu" / "manifest.ini").read_bytes())
+        write(self.menu_ini, b"; menu header\n[Menu]\nEnabled=1\nKey=F10 ; keep menu\nKeyTripleTap=Escape\nFrameGenToggle=0\nHoldButton=Start\n")
         write(self.br_ini, b"[Menu]\nOverlay=1\nHotkey=F7\nPadGesture=1\n")
         write(
             self.tr_ini,
@@ -1638,14 +1652,14 @@ class KeybindsTab(unittest.TestCase):
 
         L, S, K = self._load()
         by_id = {e.id: e for e in K.entries}
-        self.assertEqual(by_id["EngineFix:Menu.Key"].canonical_key, "KB:F10")
+        self.assertEqual(by_id["Menu:Menu.Key"].canonical_key, "KB:F10")
         self.assertEqual(by_id["ManifestKey:StyleMeter:StyleMeter.ToggleKey"].canonical_key, "KB:F10")
         self.assertEqual(by_id["OptiScaler:Menu.FGShortcutKey"].canonical_key, "KB:HOME")
         self.assertEqual(by_id["OptiScaler:Menu.FGShortcutKey"].display_key, "Home (auto)")
         self.assertEqual(by_id["ReShade:INPUT.KeyOverlay"].canonical_key, "KB:HOME")
-        self.assertGreater(by_id["EngineFix:Menu.Key"].conflict_group, 0)
+        self.assertGreater(by_id["Menu:Menu.Key"].conflict_group, 0)
         self.assertEqual(
-            by_id["EngineFix:Menu.Key"].conflict_group,
+            by_id["Menu:Menu.Key"].conflict_group,
             by_id["ManifestKey:StyleMeter:StyleMeter.ToggleKey"].conflict_group,
         )
         self.assertGreater(by_id["OptiScaler:Menu.FGShortcutKey"].conflict_group, 0)
@@ -1654,7 +1668,7 @@ class KeybindsTab(unittest.TestCase):
             by_id["ReShade:INPUT.KeyOverlay"].conflict_group,
         )
         # Triple-tap Escape must not conflict with single-press Escape
-        self.assertEqual(by_id["EngineFix:Menu.KeyTripleTap"].canonical_key, "KB:TRIPLE+ESCAPE")
+        self.assertEqual(by_id["Menu:Menu.KeyTripleTap"].canonical_key, "KB:TRIPLE+ESCAPE")
         # Practice keys respect BossHotkeysShift=1
         self.assertTrue(by_id["Training:Practice.BossKeyStill"].shift)
         self.assertEqual(by_id["Training:Practice.BossKeyStill"].canonical_key, "KB:SHIFT+1")
@@ -1666,7 +1680,7 @@ class KeybindsTab(unittest.TestCase):
         K.reload(L, S)
         by_id = {e.id: e for e in K.entries}
         self.assertFalse(by_id["ManifestKey:StyleMeter:StyleMeter.ToggleKey"].is_mod_enabled)
-        self.assertEqual(by_id["EngineFix:Menu.Key"].conflict_group, 0)
+        self.assertEqual(by_id["Menu:Menu.Key"].conflict_group, 0)
         self.assertEqual(len(K.conflicts), 1)  # Only Home conflict remains
 
     def test_reshade_tuple_rebind_and_modifiers(self):
@@ -1850,14 +1864,15 @@ class KeybindsTab(unittest.TestCase):
         L2, S2, K2 = self._load()
         self.assertEqual(len(K2.conflicts), 0)
         by_id = {e.id: e for e in K2.entries}
-        self.assertEqual(by_id["EngineFix:Menu.Key"].canonical_key, "KB:F10")
+        self.assertEqual(by_id["Menu:Menu.Key"].canonical_key, "KB:F10")
         self.assertEqual(by_id["Training:Debug.FreezeKey"].canonical_key, "KB:F9")
         self.assertNotEqual(by_id["Nioh3fps:nioh3fps.ToggleKey"].canonical_key, "KB:F10")
         self.assertNotEqual(by_id["Nioh3fps:nioh3fps.MarkerKey"].canonical_key, "KB:F9")
         self.assertNotEqual(by_id["ManifestKey:StyleMeter:StyleMeter.ToggleKey"].canonical_key, "KB:F10")
-        # EngineFix comment preserved
-        with open(self.ef_ini, "r", encoding="utf-8") as f:
-            self.assertIn("; EF header", f.read())
+        # comments preserved
+        for path, comment in ((self.ef_ini, "; EF header"), (self.menu_ini, "; menu header"), (self.menu_ini, "; keep menu")):
+            with open(path, "r", encoding="utf-8") as f:
+                self.assertIn(comment, f.read())
 
     def test_third_party_discovery_and_fail_soft_guards(self):
         # 1. Valid 3rd-party .asi with companion .ini (preserves case, ignores non-key names)
@@ -1883,12 +1898,12 @@ class KeybindsTab(unittest.TestCase):
         self.assertFalse(any(e.mod_key == "HugeMod.asi" for e in K.entries))
         self.assertFalse(any(e.mod_key == "NoIniMod.asi" for e in K.entries))
 
-        ef_key = next(e for e in K.entries if e.id == "EngineFix:Menu.Key")
+        ef_key = next(e for e in K.entries if e.id == "Menu:Menu.Key")
         with self.assertRaises(lib.ShrineError):
             K.rebind_keyboard(ef_key, ord("A"))
 
         # Gamepad rebind on EngineFix HoldButton
-        ef_pad = next(e for e in K.entries if e.id == "EngineFix:Menu.HoldButton")
+        ef_pad = next(e for e in K.entries if e.id == "Menu:Menu.HoldButton")
         K.rebind_gamepad(ef_pad, "L3+R3")
         self.assertEqual(ef_pad.canonical_key, "PAD:L3+R3")
         with open(os.path.join(self.game, "Mods", "Tools", "Menu", "Nioh3Menu.ini"), "r", encoding="utf-8") as f:
@@ -1914,23 +1929,44 @@ class KeybindsTab(unittest.TestCase):
             for vk in (0x25, 0x26, 0x27, 0x28):
                 refused(e, vk)
         for vk in (0x70, 0x2D, ord("A")):
-            refused(by["EngineFix:Menu.KeyTripleTap"], vk)
+            refused(by["Menu:Menu.KeyTripleTap"], vk)
         for vk in (0, 0x2D, ord("A")):  # Boss Rematch reads "None" and any other name as F7
             refused(by["BossRematch:Menu.Hotkey"], vk)
         style = next(e for e in rows if e.id.startswith("ManifestKey:"))
         for vk in (ord("A"), 0x13):
             refused(style, vk)
         K.rebind_keyboard(style, ord("5"))
-        K.rebind_keyboard(by["EngineFix:Menu.KeyTripleTap"], 0x1B)
+        K.rebind_keyboard(by["Menu:Menu.KeyTripleTap"], 0x1B)
         K.rebind_keyboard(by["BossRematch:Menu.Hotkey"], 0x77)
         self.assertEqual(by["BossRematch:Menu.Hotkey"].display_key, "F8")
+
+    def test_menu_keys_are_the_menus_own(self):
+        """A fresh install: its own ids, written to Nioh3Menu.ini and to no other file (KeybindTests.cs MenuKeyTests)"""
+        before = b"[Menu]\nKey=F7\n"  # not the menu's file any more: neither read nor written
+        write(self.ef_ini, before)
+        _, _, K = self._load()
+        self.assertFalse([e.id for e in K.entries if e.id.startswith("EngineFix:") or e.mod_key == "EngineFix"])
+        by = {e.id: e for e in K.entries if e.id.startswith("Menu:Menu.")}
+        self.assertEqual(set(by), {"Menu:Menu.Key", "Menu:Menu.HoldButton", "Menu:Menu.KeyTripleTap"})
+        for e in by.values():
+            self.assertEqual((e.mod_key, e.mod_display_name, e.is_mod_enabled), ("Menu", "Mod Menu", True))
+            self.assertTrue(os.path.samefile(e.ini_path, self.menu_ini))
+        self.assertEqual(by["Menu:Menu.Key"].raw_value, "F10")
+        K.rebind_keyboard(by["Menu:Menu.Key"], 0x77)
+        K.rebind_gamepad(by["Menu:Menu.HoldButton"], "L3+R3")
+        K.rebind_keyboard(by["Menu:Menu.KeyTripleTap"], 0)
+        now = smod.read_ini(self.menu_ini)["menu"]
+        self.assertEqual((now["key"], now["holdbutton"], now["keytripletap"]), ("F8", "L3+R3", "None"))
+        with open(self.ef_ini, "rb") as f:
+            self.assertEqual(f.read(), before)
+        self.assertFalse(os.path.exists(os.path.join(self.game, "Nioh3Menu.ini")))
 
     def test_menu_rows_name_the_controller_gesture(self):
         def rows(gesture, button):
             os.makedirs(os.path.join(self.game, "Mods/Tools/Menu"), exist_ok=True)
             write(os.path.join(self.game, "Mods/Tools/Menu/Nioh3Menu.ini"), ("[Menu]\nKey=F10\n" + gesture + button).encode("utf-8"))
             _, _, K = self._load()
-            menu = [e for e in K.entries if e.id.startswith("EngineFix:Menu.")]
+            menu = [e for e in K.entries if e.id.startswith("Menu:Menu.")]
             self.assertEqual([e.key for e in menu], ["Key", "HoldButton", "KeyTripleTap"])
             self.assertEqual([e.label for e in menu], ["Open in-game Mod Menu", "Open Mod Menu (controller)", "Open Mod Menu (second keyboard key)"])
             self.assertEqual(menu[2].display_key, "Esc ×3")
@@ -2508,7 +2544,7 @@ class OutfitSkinTests(Base):
         self.assertEqual(group_of_menu(), "Mod Menu")
         keys = shrine_keybinds.KeybindStore(self.game)
         keys.reload(library, shrine_settings.SettingsStore(self.game))
-        key = next(e for e in keys.entries if e.id == "EngineFix:Menu.Key")
+        key = next(e for e in keys.entries if e.id == "Menu:Menu.Key")
         self.assertEqual((key.mod_key, key.mod_display_name, key.is_mod_enabled), ("Lantern", "Mod Menu", True))
         snap = shrine_report.build_snapshot(self.game)
         self.assertIn("two\nthree\nfour", snap)
@@ -2992,6 +3028,12 @@ class LaunchWithTests(Base):
         self.assertTrue(f["ok"])
         self.assertEqual(lm.from_fields(f["method"], f["program"], f["args"], f["cwd"]).argv, cfg.argv)
         self.assertIn("doesn't need to be open", f["note"])
+        # Arguments without a program stay arguments (launcher/forge-core/LaunchWith.cs reads and writes the same file).
+        lm.save(self.settings, lm.from_fields("custom", "", "A=1 'x y'", ""))
+        with open(lm.config_path(self.settings), encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh), {"method": "custom", "argv": [], "cwd": "", "args": ["A=1", "x y"]})
+        f = lm.to_fields(lm.load(self.settings))
+        self.assertEqual((f["program"], f["args"], f["ok"]), ("", "A=1 'x y'", False))
         with self.assertRaises(lib.ShrineError):
             lm.from_fields("custom", self.prog, "--x 'open", "")
         write(lm.config_path(self.settings), b"{not json")

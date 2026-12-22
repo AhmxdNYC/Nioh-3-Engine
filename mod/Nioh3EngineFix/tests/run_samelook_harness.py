@@ -103,7 +103,7 @@ else:
 
 
 src = (EfSrc(ROOT))
-dm = (src / "dllmain.cpp").read_text(encoding="utf-8")
+dm = "".join((src / f).read_text(encoding="utf-8") for f in ("dllmain.cpp", "ef_start.cpp"))  # ef_start.cpp: the start list
 groups = {g["group"]: g["resolve"] for g in __import__("json").loads((ROOT / "patches.json").read_text(encoding="utf-8"))["groups"]}  # M3 D-F1: group conditions live in patches.json
 check(groups.get("VSMA") == "samelook::VsmaIni() != 0", "patches.json groups: VSMA = samelook::VsmaIni() != 0")
 check((groups.get("RCO") or "").startswith("samelook::RcoIni() != 0"), "patches.json groups: RCO = samelook::RcoIni() != 0 ...")

@@ -28,7 +28,7 @@ def main():
     setup = Path(args.setup).resolve() if args.setup else ROOT.parents[1] / 'tools/msvc/setup_x64.bat'
     lines = ['@echo off', 'setlocal', f'cd /d "{ROOT}"']
     if not args.skip_build:
-        lines += [f'call "{menu_src.DIR / "build.bat"}"', 'if errorlevel 1 exit /b 1']
+        lines += [f'call "{menu_src.DIR / "build.bat"}" || exit /b 1']
     lines += [f'if exist "{setup}" call "{setup}"',
               'set "TEST_OBJECTS=' + ' '.join(dll_link_objects()) + '"',
               'cl /nologo /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ' + menu_src.CL + ' '

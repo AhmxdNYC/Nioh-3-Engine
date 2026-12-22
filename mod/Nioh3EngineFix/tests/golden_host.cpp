@@ -27,6 +27,7 @@
 #include <string>
 #include <vector>
 #include "../../n3engine/src/core_api.h"
+#include "../../shared/ef_ctx_keys.h"
 #include "../../shared/fp_ctx_keys.h"
 
 namespace {
@@ -857,6 +858,10 @@ int wmain(int argc, wchar_t** argv) {
     g_synthetic = g_dump.empty();
     if (_wfopen_s(&g_out, out.c_str(), L"wb") || !g_out) return 2;
     g_ctx[N3CTX_FP_VRR_READY] = 1;
+    // the Menu tool starts before Engine Fix and publishes its [General] ControllerFeatures (tools/menu/menu_main.cpp)
+    const std::wstring menuIni = g_dir + L"\\game\\Mods\\Tools\\Menu\\Nioh3Menu.ini";
+    if (GetFileAttributesW(menuIni.c_str()) != INVALID_FILE_ATTRIBUTES)
+        g_ctx[N3CTX_EF_CTLFEAT] = GetPrivateProfileIntW(L"General", L"ControllerFeatures", 1, menuIni.c_str()) != 0;
     MapImage();
     g_asiName = g_asi.substr(g_asi.find_last_of(L'\\') + 1);
     using Reg = LONG(NTAPI*)(ULONG, void (CALLBACK*)(ULONG, const NotifyData*, PVOID), PVOID, PVOID*);

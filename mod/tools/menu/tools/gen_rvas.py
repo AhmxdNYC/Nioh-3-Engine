@@ -1,8 +1,8 @@
 r"""gen_rvas.py (Nioh3Menu) - the pattern table behind Grva() (shared/gamerva.h): rvas.json -> rvas_gen.h (2.0.28).
 
     py tools/gen_rvas.py DUMP          # add patterns for every new fixed RVA the sources use (needs capstone + numpy)
-    py -I tools/gen_rvas.py --check    # exit 1 if rvas_gen.h is stale or a fixed RVA of the menu is not in rvas.json
-    py -I tools/gen_rvas.py            # rvas.json -> rvas_gen.h only
+    py -I tools/gen_rvas.py --check    # exit 1 if rvas_gen.h is stale, a fixed RVA of the menu is not in rvas.json or a row has no user
+    py -I tools/gen_rvas.py            # drop rows no source uses, rvas.json -> rvas_gen.h
     py -I tools/gen_rvas.py --seed     # one-time: start rvas.json from EngineFix's entries for the RVAs these sources use
 
 Same derivation and table (with the per-file kUses for gamerva::SitesOk) as mod/Nioh3EngineFix/tools/gen_rvas.py, which this

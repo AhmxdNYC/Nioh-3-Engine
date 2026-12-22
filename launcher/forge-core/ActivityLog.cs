@@ -35,12 +35,12 @@ namespace Shrine {
                 string cleanDetail = ForgeScrub.Text(DiagnosticsBundle.ScrubSensitiveText((detail ?? "").Replace("\r", " ").Replace("\n", " ").Trim()));
                 if (cleanDetail.Length > 500) cleanDetail = cleanDetail.Substring(0, 500) + "...";
                 string stamp = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-                string line = stamp + " [" + cleanAction + "] " + cleanDetail + Environment.NewLine;
+                string line = stamp + " [" + cleanAction + "] " + cleanDetail + "\r\n";
 
                 lock (Gate) {
                     if (RateLimitOn && !Allowed(cleanAction + "|" + cleanDetail)) { dropped++; return; }
                     if (dropped > 0) {
-                        line = stamp + " [LOG_THROTTLED] " + dropped + " lines dropped" + Environment.NewLine + line;
+                        line = stamp + " [LOG_THROTTLED] " + dropped + " lines dropped" + "\r\n" + line;
                         dropped = 0;
                     }
                     if (File.Exists(path) && new FileInfo(path).Length >= MaxBytes) {
@@ -127,29 +127,29 @@ namespace Shrine {
             if (ex == null) return null;
             string utc = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
             string typeName = ex.GetType().FullName ?? ex.GetType().Name;
-            string msg = DiagnosticsBundle.ScrubSensitiveText(ex.Message ?? "");
-            string stack = DiagnosticsBundle.ScrubSensitiveText(ex.ToString());
+            string msg = DiagnosticsBundle.ScrubSensitiveText(WindowsLines.Of(ex.Message));
+            string stack = DiagnosticsBundle.ScrubSensitiveText(WindowsLines.Of(ex.ToString()));
             string dir = StateDir(settingsPath);
             string crashDir = Path.Combine(dir, "crashes");
             string logName = "shrine-crash-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".log";
             string crashLogPath = Path.Combine(crashDir, logName);
 
             var sb = new StringBuilder();
-            sb.AppendLine("Nioh 3 Mod Forge — Unhandled Exception Crash Report");
-            sb.AppendLine("UTC Time:   " + utc);
-            sb.AppendLine("OS:         " + Environment.OSVersion);
-            sb.AppendLine(".NET CLR:   " + Environment.Version);
-            sb.AppendLine("Active Tab: " + (activeTab ?? "unknown"));
-            sb.AppendLine("Exception:  " + typeName);
-            sb.AppendLine("Message:    " + msg);
-            sb.AppendLine();
-            sb.AppendLine("--- Stack Trace ---");
-            sb.AppendLine(stack);
+            sb.Line("Nioh 3 Mod Forge — Unhandled Exception Crash Report");
+            sb.Line("UTC Time:   " + utc);
+            sb.Line("OS:         " + GameFacts.Os(gameRoot));
+            sb.Line(".NET CLR:   " + Environment.Version);
+            sb.Line("Active Tab: " + (activeTab ?? "unknown"));
+            sb.Line("Exception:  " + typeName);
+            sb.Line("Message:    " + msg);
+            sb.Line();
+            sb.Line("--- Stack Trace ---");
+            sb.Line(stack);
             var recent = ActivityLog.ReadRecent(gameRoot, 25);
             if (recent.Count > 0) {
-                sb.AppendLine();
-                sb.AppendLine("--- Recent Activity Log ---");
-                foreach (string line in recent) sb.AppendLine(line);
+                sb.Line();
+                sb.Line("--- Recent Activity Log ---");
+                foreach (string line in recent) sb.Line(line);
             }
             string reportText = DiagnosticsBundle.ScrubSensitiveText(sb.ToString());
 

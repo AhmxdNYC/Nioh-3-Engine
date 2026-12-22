@@ -36,6 +36,7 @@
 #include "readprobe.h"
 #include "zinflate.h"
 #include "../shared/n3abort.h"
+#include "../shared/plugins_wait.h"
 
 namespace {
 
@@ -71,6 +72,13 @@ void Log(const char* fmt, ...) {
 
 int64_t Ctx(const char* key, int64_t def) { return NIOH3_CORE_HAS_V4(g_core) && g_core->ctx_get ? g_core->ctx_get(key, def) : def; }
 
+// to the loader: the game may start (shared/loader_ctx.h)
+void SayReady() {
+    static bool said;
+    if (!said && NIOH3_CORE_HAS_V4(g_core) && g_core->ctx_set) g_core->ctx_set(N3CTX_LOADER_READY "Streaming", 1);
+    said = true;
+}
+
 // ---- boot -------------------------------------------------------------------------------------------------------------------
 // From our load until the game's code is unpacked: TSY and SH must land before the game sizes its thread pools and opens its
 // archives. Returns once the code is ready (or never came). `cap` keeps following EngineFix's worker cap in WaitForEngineFix.
@@ -93,9 +101,11 @@ void WaitForCode(const ioctx::Ctx& io, stboot::WorkerCap& cap) {
         if (spots && !first) first = now ? now : 1;
         ready = stboot::CodeReady(spots, stgame::kCheckSpots, first ? now - first : 0);
         if (ready || now - t0 > 60000) break;
+        SayReady();  // tried once, and this loop writes what the packed code still hides
         Sleep(pending && now - t0 < 2000 ? 0 : 20);
     }
     boot();
+    SayReady();
     if (pending) bootio::BootGiveUp(io, cfg);
     if (ready) Sleep(200);  // let the unpacker finish whatever it does after the last byte
     Log(ready ? "code is decrypted (%lu ms after start)" : "code did not reach the expected state within %lu ms - starting anyway, each site is still verified",
@@ -103,11 +113,17 @@ void WaitForCode(const ioctx::Ctx& io, stboot::WorkerCap& cap) {
 }
 
 void WaitForEngineFix(const ioctx::Ctx& io, stboot::WorkerCap& cap) {
-    const DWORD t0 = GetTickCount();
+    N3PluginsWait plugins(g_core, "Streaming");  // they check the game's own code while they start, and EngineFix's own patches wait for them too
+    DWORD t0 = GetTickCount();
     for (;;) {
         const bool loaderDone = Ctx(N3CTX_LOADER_DONE, 0) != 0;  // first: EngineFix sets ef.boot while it is being loaded
         const int64_t boot = Ctx(N3CTX_EF_BOOT, N3EF_BOOT_NONE);
         if (cap.Update(boot, Ctx(N3CTX_EF_WORKER_CAP, 0))) bootio::WcSettled(io, cap.cap, cap.final);
+        if (plugins.Pending()) {
+            Sleep(20);
+            t0 = GetTickCount();  // EngineFix's time counts from when it may go on
+            continue;
+        }
         const DWORD ms = GetTickCount() - t0;
         switch (stboot::HooksMayStart(boot, loaderDone, ms)) {
             case stboot::Go::kWait: break;
@@ -229,6 +245,7 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     if (!probe || !probe->part_add(&kReportPart, "Streaming"))
         Log("Probe tool not loaded (Mods\\Tools\\Probe) - reports do not list these settings, freeze lines show no load queues this session");
     if (HANDLE h = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr)) CloseHandle(h);
+    else SayReady();
     return 7;
 }
 

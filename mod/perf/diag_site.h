@@ -1,6 +1,7 @@
 // diag_site.h - EngineFix's call sites for a profiler: the Probe tool's sink (shared/abi/probe_abi.h), which Nioh3Diagnostics.dll
 // sets when it is there. EngineFix never looks that DLL up and runs the same without it: every call here is then one test.
-// Bind once, from Nioh3Mod_Init (the loader starts Diagnostics before EngineFix, so the sink is there by then).
+// Bind from Nioh3Mod_Init (the loader starts Diagnostics before EngineFix, so the sink is there by then), and before a question on
+// another thread that may be ahead of it (ef_early.cpp). Every call finds the same sink.
 #pragma once
 #include <windows.h>
 #include <cstddef>

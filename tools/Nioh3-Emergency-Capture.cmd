@@ -2,8 +2,9 @@
 setlocal
 title Nioh 3 Emergency Freeze / Slow-Load Capture
 powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([ScriptBlock]::Create(((Get-Content -LiteralPath '%~f0' -Raw) -split ('###PS'+'_'+'START###'), 2)[1])) %*"
+set "RC=%ERRORLEVEL%"
 if not "%~1"=="--dry-run" ( echo. & pause )
-exit /b %errorlevel%
+exit /b %RC%
 
 ###PS_START###
 $ErrorActionPreference = 'Continue'

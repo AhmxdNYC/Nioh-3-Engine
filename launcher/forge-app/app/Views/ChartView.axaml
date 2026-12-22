@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="using:Shrine" xmlns:v="using:Forge.App.Views" x:Class="Forge.App.Views.ChartView" x:DataType="s:ChartView">
+  <Grid RowDefinitions="Auto,*">
+    <Grid ColumnDefinitions="*,Auto,Auto">
+      <v:Tabs Name="Names" Items="{Binding Pictures}"/>
+      <StackPanel Name="Zooms" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top" Margin="8,0,0,0" Button.Click="ZoomClicked">
+        <Button Theme="{StaticResource SectionButton}" Classes="on" Content="Fit" Tag="0"/>
+        <Button Theme="{StaticResource SectionButton}" Content="100%" Tag="100"/>
+        <Button Theme="{StaticResource SectionButton}" Content="125%" Tag="125"/>
+        <Button Theme="{StaticResource SectionButton}" Content="150%" Tag="150"/>
+      </StackPanel>
+      <Button Grid.Column="2" Theme="{StaticResource SectionButton}" Content="Open file" Command="{Binding OpenFile}" ToolTip.Tip="{Binding FilePath}" VerticalAlignment="Top" Margin="4,0,0,0"/>
+    </Grid>
+    <Border Grid.Row="1" Background="{StaticResource panelDeep}" BorderBrush="{StaticResource edge}" BorderThickness="1" CornerRadius="{StaticResource radiusCard}" Padding="8" Margin="0,4,0,12" VerticalAlignment="Top">
+      <Panel>
+        <ScrollViewer Name="Scroll" HorizontalScrollBarVisibility="Disabled"><Image Name="Picture" StretchDirection="Both"/></ScrollViewer>
+        <TextBlock Name="Wrong" Foreground="{StaticResource errorTextSetting}" TextWrapping="Wrap" Margin="8"/>
+      </Panel>
+    </Border>
+  </Grid>
+</UserControl>

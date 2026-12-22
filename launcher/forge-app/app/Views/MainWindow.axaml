@@ -1,0 +1,47 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="using:Shrine" xmlns:app="using:Forge.App" xmlns:v="using:Forge.App.Views" xmlns:d="using:Forge.App.Dialogs"
+        x:Class="Forge.App.Views.MainWindow" x:DataType="app:Screens"
+        Title="Nioh 3 Mod Forge" Icon="avares://ForgeApp/Assets/shrine.ico"
+        Width="1200" Height="800" MinWidth="1000" MinHeight="640"
+        Background="{StaticResource background}" Foreground="{StaticResource text}"
+        FontFamily="{StaticResource ForgeFont}" FontSize="{StaticResource fontBase}"
+        WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
+        ExtendClientAreaToDecorationsHint="True" WindowDecorations="BorderOnly">
+  <Grid RowDefinitions="40,Auto,*,Auto">
+    <v:TitleBar/>
+    <!-- After an uninstall only its page is left -->
+    <v:Toolbar Name="Bar" Grid.Row="1" IsEnabled="{Binding !IsUninstalling}" IsVisible="{Binding Shell.Uninstaller.DoneText, Converter={x:Static ObjectConverters.IsNull}}"/>
+
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*">
+      <v:Sidebar Name="Side" Width="275" IsEnabled="{Binding !IsUninstalling}" IsVisible="{Binding Shell.Uninstaller.DoneText, Converter={x:Static ObjectConverters.IsNull}}"/>
+      <Grid Name="Pages" Grid.Column="1" Margin="30,0,22,0" RowDefinitions="Auto,*">
+        <Panel IsVisible="{Binding !IsUninstalling}"><v:Banners Name="Notes" DataContext="{Binding Shell}"/></Panel>
+        <v:ModsPage Name="Page" Grid.Row="1" DataContext="{Binding Mods}" IsVisible="{Binding $parent[Window].((app:Screens)DataContext).Shell.Page, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:ForgeLink.Mods}}"/>
+        <v:SettingsPage Name="SettingsView" Grid.Row="1" DataContext="{Binding Settings}" IsVisible="{Binding $parent[Window].((app:Screens)DataContext).Shell.Page, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:ForgeLink.Settings}}"/>
+        <v:HotkeysPage Name="HotkeysView" Grid.Row="1" DataContext="{Binding Hotkeys}" IsVisible="{Binding $parent[Window].((app:Screens)DataContext).Shell.Page, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:ForgeLink.Hotkeys}}"/>
+        <v:UninstallView Name="UninstallPage" Grid.Row="1" DataContext="{Binding Shell.Uninstaller}" IsVisible="{Binding $parent[Window].((app:Screens)DataContext).Shell.Page, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:ForgeLink.Uninstall}}"/>
+        <v:SavesView Name="SavesPage" Grid.Row="1" DataContext="{Binding Shell.Saves}" IsVisible="{Binding $parent[Window].((app:Screens)DataContext).Shell.Page, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:ForgeLink.Saves}}"/>
+        <v:FoldersView Name="FoldersPage" Grid.Row="1" DataContext="{Binding Shell.Folders}" IsVisible="{Binding $parent[Window].((app:Screens)DataContext).Shell.Page, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:ForgeLink.Folders}}"/>
+        <v:ToolsView Name="ToolsPage" Grid.Row="1" DataContext="{Binding Shell}" IsVisible="{Binding $parent[Window].((app:Screens)DataContext).Shell.Page, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:ForgeLink.Tools}}"/>
+      </Grid>
+    </Grid>
+
+    <!-- Where a dragged mod would land -->
+    <Panel Grid.Row="2" IsHitTestVisible="False" ClipToBounds="True">
+      <Border Name="DropMark" IsVisible="False" Height="2" Background="{StaticResource accent}" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+    </Panel>
+    <!-- Files are held over the window -->
+    <Border Name="DropSign" Grid.Row="2" IsVisible="False" IsHitTestVisible="False" Background="{StaticResource dropVeil}">
+      <Panel Margin="30">
+        <Rectangle RadiusX="{StaticResource radiusPanelValue}" RadiusY="{StaticResource radiusPanelValue}" Stroke="{StaticResource accent}" StrokeThickness="1.5" StrokeDashArray="6,4"/>
+        <StackPanel VerticalAlignment="Center">
+          <app:LineIcon Data="{StaticResource IconInstall}" Width="46" Height="43" Line="2.6" Foreground="{StaticResource accent}"/>
+          <TextBlock Text="Release to install" Foreground="{StaticResource accent}" FontSize="{StaticResource fontOverlay}" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+        </StackPanel>
+      </Panel>
+    </Border>
+
+    <v:Footer Name="Foot" Grid.Row="3" IsEnabled="{Binding !IsUninstalling}" IsVisible="{Binding Shell.Uninstaller.DoneText, Converter={x:Static ObjectConverters.IsNull}}"/>
+    <!-- Questions. The title bar stays free, so the window can always be moved and closed. -->
+    <d:DialogLayer Name="Layer" Grid.Row="1" Grid.RowSpan="3"/>
+  </Grid>
+</Window>

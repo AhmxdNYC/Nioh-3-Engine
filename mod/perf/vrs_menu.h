@@ -65,6 +65,11 @@ constexpr int kDefaultStrength = 2;
 inline bool DefaultStrengthFlip(int ceiling, int wide, bool presetWantsWorldShading, int uma) {
     return uma == 0 && ceiling == 0 && wide == 0 && !presetWantsWorldShading;
 }
+// The strength an ini that says Off had before. Off writes only VrsCeiling = 0 over the strength's own values, so the mask still tells
+// 3 (or 5) from 4 (or 6); the weaker one is taken, never a softer picture than the player had. 1 leaves what a new ini has: the default.
+inline int StrengthBeforeOff(int wide) {
+    return wide == kWideKeepCharacters ? 3 : wide == kWideSharpChars ? 4 : kDefaultStrength;
+}
 // Mode 0 is Off whatever else is held; -1 = Custom (no strength matches exactly).
 inline int StrengthOf(const Values& v) {
     if (v.mode == 0) return 0;

@@ -49,6 +49,7 @@ m = json.loads(updater.fetch(MURL, 65536))
 if expect and m["version"] != expect:
     print(f"manifest says {m['version']}, not {expect}: nothing was tested")
     sys.exit(1)
+m["files"] = [f for f in m["files"] if getattr(updater, "for_this_system", lambda f: True)(f)]
 bad = [f["name"] for f in m["files"] if sha_or_none(Path(game) / f["name"]) != kept.get(f["name"], f["sha256"])]
 bad += [n for n, h in kept.items() if n not in {f["name"] for f in m["files"]} and sha_or_none(Path(game) / n) != h]
 print(f"version {m['version']}: {len(m['files']) - len(bad)}/{len(m['files'])} installed files match the manifest "

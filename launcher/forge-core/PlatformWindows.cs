@@ -45,6 +45,13 @@ namespace Shrine {
             return true;
         }
 
+        // Windows lets nobody write to a DLL that is in use.
+        public bool Uses(string root, string dll) {
+            try { using (new FileStream(dll, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) return false; }
+            catch (IOException) { return true; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
         // Alive / image path via a limited-access handle (works for elevated games where MainModule throws).
         // Returns false when the PID is gone or has exited; exePath is null when the image name is not readable.
         static bool ProbePid(int pid, out string exePath) {
@@ -98,6 +105,7 @@ namespace Shrine {
         }
         public string State { get { return Local("Nioh3Shrine"); } }
         public string Programs { get { return Environment.GetFolderPath(Environment.SpecialFolder.Programs); } }
+        public string Desktop { get { return Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory); } }
         public string Snapshots { get { return Local("Nioh3Shrine", "snapshots"); } }
         public IEnumerable<string> GameFolders() {
             yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam", "steamapps", "common", "Nioh3");

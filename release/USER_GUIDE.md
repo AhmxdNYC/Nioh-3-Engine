@@ -108,7 +108,7 @@ Handhelds and APUs (ROG Ally, Steam Deck) share memory with the processor; this 
 
 ## Mod menu and overlay
 - Open: **F10**, **Esc three times**, or **triple-tap Start** on a pad. D-pad/stick to move, Left/Right to change, A to
-  toggle, B (or triple-tap Start) to close. The game ignores the pad while the menu is open.
+  toggle, B or Y to close. The game ignores the pad while the menu is open.
 - Every live fix can be switched on/off; rows marked `* restart` apply on the next launch. **Save to ini** keeps choices.
 - Top-left overlay: fps, frame-generation fps, frame time and game speed (1.00x = real time). Turn off with
   `[Overlay] FpsCounter = 0`; startup popup with `[General] StartupPopup = 0` (both in `Nioh3Menu.ini`).

@@ -34,3 +34,28 @@ def build_and_run(name: str, out: str) -> int:
     if r.returncode:
         sys.exit("compile failed")
     return subprocess.run([str(exe)]).returncode
+
+
+def build_and_run_caves(name: str, out: str, asm: str, args: list[str]) -> int:
+    """tests/<name>.cpp with the real ../perf/<asm>.asm and drawprep_harness.asm (RunCave). A crash returns 1, with a line that says
+    so: as an exit code it is negative for cmd, which a test for '1 or more' takes for a pass."""
+    od = ROOT / "build" / out
+    od.mkdir(parents=True, exist_ok=True)
+    exe = od / (name + ".exe")
+    objs = []
+    cmd = msvc_prefix()
+    for src in (ROOT.parent / "perf" / (asm + ".asm"), ROOT / "tests" / "drawprep_harness.asm"):
+        objs.append(od / (src.stem + "_asm.obj"))
+        cmd += f'ml64 /nologo /c /W3 /Fo"{objs[-1]}" "{src}" && '
+    cmd += f'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 "{ROOT / "tests" / (name + ".cpp")}" ' + " ".join(f'"{o}"' for o in objs)
+    cmd += f' /Fo"{od}\\\\" /Fe"{exe}" /link kernel32.lib'
+    r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
+    if r.returncode:
+        print(r.stdout[-6000:], r.stderr[-2000:])
+        sys.exit("compile failed")
+    sys.stdout.flush()
+    rc = subprocess.run([str(exe)] + args).returncode & 0xFFFFFFFF
+    if rc >= 0x80000000:
+        print(f"FAILED: {name} CRASHED ({rc:08X})")
+        return 1
+    return rc

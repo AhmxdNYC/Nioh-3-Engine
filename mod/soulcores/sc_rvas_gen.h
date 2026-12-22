@@ -69,7 +69,7 @@ constexpr Def kDefs[] = {
     {0x406668, kCode, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8B 59 20 8B F2 48 8B F9 4C 8B 5B 08 4C 8B 53 10 4D 2B D3 49 C1 FA 03 E8 ?? ?? ?? ?? 33 D2 8B C0 49 F7 F2 45 33 C0 48 8B CA 41 8B E8 4D 85 D2 74 5B 4C 63 CA 43 8B 04 CB 3B C6 75 28 48 63 C1 41 8B 44 C3 04 48 8B 17", 0, 0x0, 0, 0, 0, ""},  // forms_face.inc
     {0x485A70, kCode, "E8 ?? ?? ?? ?? 48 8B 8E A0 03 00 00 48 83 C1 38 E8 ?? ?? ?? ?? 48 8B 8E", 0, 0x0, 0, 0, 0, ""},  // forms_face.inc
     {0x48E97C, kCode, "40 53 48 83 EC 20 83 21 00 48 8B D9 83 61 04 00 83 61 0C 00", 0, 0x0, 0, 0, 0, ""},  // forms_hits.inc, sc_game_rvas.h
-    {0x4CE90C, kCode, "48 81 EC 38 04 00 00 0F 29 70 A8 0F 29 78 98 44 0F 29 40 88 44 0F 29 88 78 FF FF FF 44 0F 29 90 68 FF FF FF 44 0F 29 98 58 FF FF FF 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 C0 02 00 00", -22, 0x0, 0, 0, 0, ""},  // forms_hits.inc, sc_game_rvas.h
+    {0x4CE90C, kCode, "48 81 EC 38 04 00 00 0F 29 70 A8 0F 29 78 98 44 0F 29 40 88 44 0F 29 88 78 FF FF FF 44 0F 29 90 68 FF FF FF 44 0F 29 98 58 FF FF FF 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 C0 02 00 00", -22, 0x0, 0, 0, 0, ""},  // forms_hits.inc, sc_game_rvas.h, sc_sites_gen.h
     {0x4CFA64, kCode, "48 83 3D ?? ?? ?? ?? 00 0F 85 ?? ?? ?? ?? 33 C0 C3 CC CC CC 48 89 5C 24 08 57 48 83", 0, 0x0, 0, 0, 0, ""},  // forms_camera.inc
     {0x567568, kCode, "48 8B C4 48 89 58 08 48 89 70 10 57 48 83 EC 50 80 B9 08 01", 0, 0x0, 0, 0, 0, ""},  // forms_body.inc
     {0x56778C, kCode, "F3 0F 11 B6 A8 03 00 00 48 8B 5C 24", 0, 0x0, 0, 0, 0, ""},  // forms_body.inc
@@ -77,9 +77,10 @@ constexpr Def kDefs[] = {
     {0x603782, kCode, "E8 ?? ?? ?? ?? 44 39 A6 94 AB 00 00 75 07 44 88", 0, 0x0, 0, 0, 0, ""},  // forms_face.inc
     {0x669AB8, kCode, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 30 41 8A E8 48 8B FA 48 8B", 0, 0x0, 0, 0, 0, ""},  // forms_face.inc, sc_game_rvas.h
     {0x66AB6A, kCode, "E8 ?? ?? ?? ?? 44 8B CB 4C 8B C6 49 8B D6 48 8B CF E8 ?? ??", 0, 0x0, 0, 0, 0, ""},  // forms_face.inc
-    {0x66C4A8, kCode, "41 8B D8 0F 29 74 24 30 8B FA 0F 28 F3 48 8B F1 FF 90 00 01 00 00 48 8B 06 33 C9 48 89 8E 18 01 00 00", -18, 0x0, 0, 0, 0, ""},  // forms_probes.inc
+    {0x66C4A8, kCode, "41 8B D8 0F 29 74 24 30 8B FA 0F 28 F3 48 8B F1 FF 90 00 01 00 00 48 8B 06 33 C9 48 89 8E 18 01 00 00", -18, 0x0, 0, 0, 0, ""},  // forms_probes.inc, sc_sites_gen.h
     {0x681044, kCode, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 40 48 8B F1 48 8B FA 48 83 C1 10 E8 ?? ??", 0, 0x0, 0, 0, 0, ""},  // forms_api.inc
     {0x681E9C, kCode, "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 0C 48 81 C1 D0 0B 00 00 E8 ??", 0, 0x0, 0, 0, 0, ""},  // forms_hide4.inc, sc_game_rvas.h
+    {0x681EB6, kCode, "48 85 C9 74 0C 48 81 C1 D0 0B 00 00 E8 ?? ?? ?? ?? 48 83 C4 28 C3", 12, 0x0, 0, 0, 0, ""},  // forms_api.inc
     {0x70EEA8, kCode, "41 B9 D7 40 00 00 83 F9 02 74 61 83", 0, 0x0, 0, 0, 0, ""},  // forms_air.inc
     {0x74C128, kCode, "85 D2 0F 84 ?? ?? ?? ?? 48 8B C4 48 89 58 08 48 89 70 18 89 50 10 57 48 83 EC 30 8B", 0, 0x0, 0, 0, 0, ""},  // forms_probes.inc
     {0x74C27F, kCode, "E8 ?? ?? ?? ?? 48 85 C0 74 2A 8B 78", 0, 0x0, 0, 0, 0, ""},  // forms.cpp
@@ -93,6 +94,7 @@ constexpr Def kDefs[] = {
     {0x903088, kCode, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 55 41 56 41 57 48 83 EC 50 4C 8B F1", 0, 0x0, 0, 0, 0, ""},  // forms_face.inc
     {0x916FAC, kCode, "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 83 B8 94 AB 00 00 00 75 17 48", 0, 0x0, 0, 0, 0, ""},  // sc_commands.cpp
     {0xA550E8, kCode, "48 89 5C 24 10 57 48 83 EC 20 80 B9 E5 09 00 00", 0, 0x0, 0, 0, 0, ""},  // forms_hide4.inc, sc_game_rvas.h
+    {0xE462E1, kCode, "48 81 C1 D0 0B 00 00 49 8B D7 E8 ?? ?? ?? ?? EB ?? 41 83 BD 40 03 00 00 04", 10, 0x0, 0, 0, 0, ""},  // forms_api.inc
     {0xFC1A20, kCode, "48 83 EC 28 45 8A D0 4C 8B C9 48 81 FA 81 00 00", 0, 0x0, 0, 0, 0, ""},  // forms_probes.inc
     {0xFDE6A2, kCode, "49 8B 50 10 48 85 D2 74 3D 4C 8B 4A", 0, 0x0, 0, 0, 0, ""},  // forms_body.inc
     {0x10C46A5, kCode, "E8 ?? ?? ?? ?? 4C 8B 65 80 0F B7 47 64 48 8D 4D", 0, 0x0, 0, 0, 0, ""},  // forms_face.inc
@@ -126,16 +128,16 @@ constexpr Def kDefs[] = {
     {0x23A910B, kCode, "E8 ?? ?? ?? ?? 48 85 C0 74 15 48 8B 80 A0 03 00 00 48 85 C0 74 09 83 78 48 01 0F 94 44 24 20 48 8D 54 24 20 48 8D 4C 24 30 E8 ?? ?? ?? ?? 0F B7 9C 24 3C 01", 0, 0x0, 0, 0, 0, ""},  // forms_camera.inc
     {0x23C419E, kCode, "E8 ?? ?? ?? ?? 0F B7 44 24 34 48 8D", 0, 0x0, 0, 0, 0, ""},  // forms_face.inc
     {0x23C41FC, kCode, "E8 ?? ?? ?? ?? 41 BB 3D 00 00 00 49", 0, 0x0, 0, 0, 0, ""},  // forms_face.inc
-    {0x2916C5C, kCode, "48 81 EC 90 00 00 00 48 83 39 00 48 8B F2 0F 29 70 E8 48 8B F9 0F 28 F2 0F 84 ?? ?? ?? ?? 48 8D 99 28 01 00 00 48 8B 03", -16, 0x0, 0, 0, 0, ""},  // sc_commands.cpp
+    {0x2916C5C, kCode, "48 81 EC 90 00 00 00 48 83 39 00 48 8B F2 0F 29 70 E8 48 8B F9 0F 28 F2 0F 84 ?? ?? ?? ?? 48 8D 99 28 01 00 00 48 8B 03", -16, 0x0, 0, 0, 0, ""},  // sc_commands.cpp, sc_sites_gen.h
     {0x29667D8, kCode, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 08 48 8B 80 38 96 3F 00 C3 C3 CC CC CC 40 53 48 83 EC 20 48 8B", 0, 0x0, 0, 0, 0, ""},  // forms_api.inc
-    {0x45B9E30, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 8B 80 58 02 00 00 C3 CC 48 8B C1 C3", 0, 0x465AC, 3, 7, 0, ""},  // forms_api.inc, forms_camera.inc, forms_face.inc, sc_commands.cpp, sc_game_rvas.h
+    {0x45B9E30, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 8B 80 58 02 00 00 C3 CC 48 8B C1 C3", 0, 0x465AC, 3, 7, 0, ""},  // forms_api.inc, forms_camera.inc, forms_face.inc, sc_commands.cpp, sc_game_rvas.h, sc_sites
     {0x45B9E38, kGlobal, "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 89 73 10 8B 53 14 85 D2", 0, 0x91313, 3, 7, 0, ""},  // forms_hits.inc, sc_game_rvas.h
     {0x45B9E50, kGlobal, "4C 8B 3D ?? ?? ?? ?? 48 8B CF F3 44", 0, 0x84A09, 3, 7, 0, ""},  // forms_air.inc
     {0x45B9E60, kGlobal, "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 85 C0 74 73 44 38 A0", 0, 0xA030E, 3, 7, 0, ""},  // forms_api.inc, forms_camera.inc, sc_game_rvas.h
     {0x45BA228, kGlobal, "4C 8B 05 ?? ?? ?? ?? 8B F0 49 83 B8 A0 00 00 00 00 75 2D 49 8B C8 E8 ?? ?? ?? ?? 4C 8B 05 ?? ?? ?? ?? 49 8B C8 E8 ?? ?? ?? ?? 84 C0 74 12 E8 ?? ?? ?? ?? 48 85 C0 74 08 48 8B C8 E8 ?? ?? ?? ?? 49 8B 80 A0 00 00 00 48 63 5C 24 24", 0, 0x91078, 3, 7, 0, ""},  // sc_commands.cpp
     {0x45C6F38, kGlobal, "4C 39 3D ?? ?? ?? ?? 0F 84 ?? ?? ?? ?? 4D 85 C9 0F 84 ?? ??", 0, 0x2B5F63, 3, 7, 0, ""},  // forms_hits.inc
     {0x47452E0, kGlobal, "48 8B 0D ?? ?? ?? ?? 45 33 C0 48 81 C1 48 59 00 00 48 8B D0 E8 ?? ?? ?? ?? 4C 8B F0", 0, 0xAE41E, 3, 7, 0, ""},  // forms_hide4.inc
-    {0x4751530, kGlobal, "48 8B 2D ?? ?? ?? ?? 45 33 DB 45 8A", 0, 0xF4520, 3, 7, 0, ""},  // sc_commands.cpp
+    {0x4751530, kGlobal, "48 8B 2D ?? ?? ?? ?? 45 33 DB 45 8A", 0, 0xF4520, 3, 7, 0, ""},  // sc_commands.cpp, sc_sites_gen.h
     {0x4751860, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 8B 08 80 B9 88 73 00 00 00 75 1B 8A", 0, 0x85AAE, 3, 7, 0, ""},  // sc_commands.cpp, sc_game_rvas.h
 };
 constexpr int kCount = (int)(sizeof(kDefs) / sizeof(kDefs[0]));

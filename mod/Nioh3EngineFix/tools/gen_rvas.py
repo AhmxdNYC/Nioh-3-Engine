@@ -2,8 +2,8 @@ r"""gen_rvas.py - the pattern table behind Grva() (src/gamerva.h): rvas.json -> 
 
     py tools/gen_rvas.py DUMP          # add patterns for every new fixed RVA the sources use (needs capstone + numpy)
     py tools/gen_rvas.py DUMP --all    # re-derive every entry
-    py -I tools/gen_rvas.py --check    # exit 1 if rvas_gen.h is stale or a fixed RVA of EngineFix is not in rvas.json
-    py -I tools/gen_rvas.py            # rvas.json -> src/rvas_gen.h only
+    py -I tools/gen_rvas.py --check    # exit 1 if rvas_gen.h is stale, a fixed RVA of EngineFix is not in rvas.json or a row has no user
+    py -I tools/gen_rvas.py            # drop rows no source uses, rvas.json -> src/rvas_gen.h
 
 DUMP = decrypted image of the running game (file offset == RVA; the on-disk exe keeps .text encrypted). The RVA list comes
 from tools/check_fixed_rvas.py (every base + fixed RVA in mod/Nioh3EngineFix/src, Grva-wrapped or not); profiling label
@@ -19,6 +19,7 @@ MOD = pathlib.Path(__file__).resolve().parent.parent
 ROOT = MOD.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import check_fixed_rvas  # noqa: E402
+import rva_rows  # noqa: E402
 
 MODNAME = MOD.name  # Nioh3EngineFix; mod/Nioh3Training/tools/gen_rvas.py reuses this module with MOD/JSON/HDR/MODNAME/render replaced
 JSON = MOD / "rvas.json"
@@ -26,6 +27,10 @@ HDR = MOD / "src" / "rvas_gen.h"
 SKIP = ("replayprof_names.h",)
 # #anybuild: the table carries kUses (gamerva::SitesOk per source file). Every mod that reuses this module gets it; Training (a C table) turns it off.
 PER_FILE = True
+
+
+def folder():
+    return MOD.relative_to(ROOT / "mod").as_posix()
 
 
 def wanted(keys=()):
@@ -147,6 +152,7 @@ def main():
         if missing:
             print("NOT in rvas.json (run tools/gen_rvas.py DUMP): " + " ".join("%X" % r for r in missing))
             bad = 1
+        bad |= rva_rows.report(folder(), have)
         if not HDR.exists() or HDR.read_text() != render(doc):
             print("src/rvas_gen.h is out of date (run tools/gen_rvas.py)")
             bad = 1
@@ -156,11 +162,11 @@ def main():
         todo = sorted(want) if "--all" in a else sorted(set(want) - set(have))
         for r, e in derive(args[0], todo, doc).items():
             have[r] = dict({"rva": "0x%X" % r}, **e)
+    left, _ = rva_rows.unused(folder(), have)  # their code moved to another mod
+    have = {r: e for r, e in have.items() if r not in left}
     for r, e in have.items():
         if r in want:
             e["used_in"] = sorted(want[r])
-        elif PER_FILE:
-            e.pop("used_in", None)  # #anybuild: no live source uses it any more (kUses must not name a file for it)
     doc["rvas"] = [have[r] for r in sorted(have)]
     JSON.write_text(json.dumps(doc, indent=1) + "\n")
     HDR.write_text(render(doc))

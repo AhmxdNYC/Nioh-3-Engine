@@ -1,6 +1,7 @@
 """End-to-end tests for shipping Nioh 3 Mod Forge in install_mod.py, full_install_zip.py, setup.py, and updater.py."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -69,6 +70,24 @@ class ModForgeShippingTests(unittest.TestCase):
             self.assertEqual((game / "Nioh3ModForge.exe").read_bytes(), forge_exe)
             receipt = json.loads((backup / "receipt.json").read_text(encoding="utf-8"))
             self.assertEqual(receipt["preserved_proxy"]["name"], "cancel.asi")
+
+    @unittest.skipIf(os.name == "nt", "only the Linux installer unpacks it")
+    def test_a_package_without_the_linux_forge_leaves_the_installed_one(self):
+        """The full-install zip for Windows has none (forge_app.py): the tarball of an older version in the game folder is not unpacked again."""
+        with tempfile.TemporaryDirectory() as td:
+            pkg, game, saves = (Path(td) / n for n in ("pkg", "game", "saves"))
+            for d in (pkg, game / "Nioh3ModForge" / "linux", saves):
+                d.mkdir(parents=True)
+            (game / "Nioh3.exe").write_bytes(b"MZ")
+            (game / "Nioh3-Mod-Forge-Linux.tar.gz").write_bytes(full_install_zip.build_linux_mod_forge_tarball())
+            (game / "Nioh3ModForge/linux/shrine.sh").write_bytes(b"newer")
+            files = {"Nioh3Engine.asi": b"loader", "Common/Core.dll": b"core", "Performance/EngineFix/Nioh3EngineFix.dll": b"fix", "Nioh3ModForge.exe": b"MZ"}
+            for name, data in files.items():
+                (pkg / name).parent.mkdir(parents=True, exist_ok=True)
+                (pkg / name).write_bytes(data)
+            (pkg / "SHA256SUMS.txt").write_text("".join(f"{sha(d)}  {n}\n" for n, d in files.items()), encoding="utf-8")
+            install_mod.install(pkg, game, saves, Path(td) / "backups", running=lambda: False, fresh_ok=True)
+            self.assertEqual((game / "Nioh3ModForge/linux/shrine.sh").read_bytes(), b"newer")
 
     # (the v1.9 updater "extras" test is gone: tools/updater/updater.py has no manifest "extras" handling any more, so it only
     # changed the EngineFix file and asserted changed == 2 against behaviour that no longer exists)

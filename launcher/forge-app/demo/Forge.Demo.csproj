@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- For the demo switch, the tests and the pictures: a made-up game folder for the real core. No package, no Avalonia. -->
+  <PropertyGroup><RuntimeIdentifiers>win-x64;linux-x64</RuntimeIdentifiers></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../forge-core/ForgeCore.csproj" /></ItemGroup>
+</Project>

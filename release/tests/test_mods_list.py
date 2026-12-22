@@ -22,9 +22,9 @@ class ModsList(unittest.TestCase):
             out = Path(tmp)
             (out / "game").mkdir()
             (out / "run.cmd").write_text(
-                "@echo off\n" + (f'call "{setup}" >nul\nif errorlevel 1 exit /b 1\n' if setup.is_file() else "") +
+                "@echo off\n" + (f'call "{setup}" >nul || exit /b 1\n' if setup.is_file() else "") +
                 f'cl /nologo /O2 /MT /EHsc /std:c++17 /permissive- /W4 /D_CRT_SECURE_NO_WARNINGS {menu_src.CL} "{HERE / "mods_list_test.cpp"}" '
-                f'/Fo"{out}\\\\" /Fe"{out / "t.exe"}" /link kernel32.lib user32.lib\nif errorlevel 1 exit /b 1\n'
+                f'/Fo"{out}\\\\" /Fe"{out / "t.exe"}" /link kernel32.lib user32.lib || exit /b 1\n'
                 f'"{out / "t.exe"}" "{out / "game"}"\n', encoding="ascii")
             r = subprocess.run(["cmd.exe", "/d", "/c", str(out / "run.cmd")], capture_output=True, text=True, timeout=300)
         self.assertEqual(r.returncode, 0, r.stdout[-4000:] + r.stderr[-1000:])

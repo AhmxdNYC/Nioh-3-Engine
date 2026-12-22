@@ -161,6 +161,23 @@ class GenModules(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "IniInDll=1"):
             gen.modules(self.repo)
 
+    def test_a_mod_may_ship_its_settings_file_as_default(self):
+        """<ini>.default lies beside the mod for Mod Forge; it is always the same file as the settings the mod starts with"""
+        self.put("mod/dropmod/DropMod.ini", "[A]\n")
+        self.put("mod/dropmod/Other.txt", "[B]\n")
+        packed, note = "DropMod.ini=dropmod/DropMod.ini\n", "DropMod.ini.default=dropmod/DropMod.ini\n"
+        self.drop(MANIFEST + "Ini=DropMod.ini\n", ship="[Data]\n" + packed + note)
+        got = gen.sources(self.repo)
+        self.assertEqual(got["Mods/DropMod/DropMod.ini.default"], got["Mods/DropMod/DropMod.ini"])
+        self.drop(MANIFEST + "Ini=DropMod.ini\n", ship="[Ship]\nIniInDll=1\n[Data]\n" + note)  # the DLL writes the ini
+        got = gen.sources(self.repo)
+        self.assertIn("Mods/DropMod/DropMod.ini.default", got)
+        self.assertNotIn("Mods/DropMod/DropMod.ini", got)
+        self.drop(MANIFEST + "Ini=DropMod.ini\n",
+                  ship="[Data]\n" + packed + "DropMod.ini.default=dropmod/Other.txt\n")
+        with self.assertRaises(ValueError):
+            gen.modules(self.repo)
+
     def test_a_file_the_build_makes_ships_from_its_own_folder(self):
         self.drop(ship="[Built]\nhelpers/x.pyz=build/helpers/x.pyz\n")
         self.assertEqual(gen.sources(self.repo)["Mods/DropMod/helpers/x.pyz"], self.repo / "mod/dropmod/build/helpers/x.pyz")  # listed before it is built

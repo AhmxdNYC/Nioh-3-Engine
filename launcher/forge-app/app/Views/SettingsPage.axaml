@@ -1,0 +1,166 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="using:Shrine" xmlns:app="using:Forge.App" xmlns:v="using:Forge.App.Views" x:Class="Forge.App.Views.SettingsPage" x:DataType="s:SettingsPage">
+  <UserControl.Resources>
+    <v:Kinds x:Key="SettingValue">
+      <DataTemplate x:Key="Toggle" x:DataType="s:SettingRow">
+        <Button Theme="{StaticResource SwitchButton}" Classes.on="{Binding On}" Command="{Binding Toggle}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding On, StringFormat='On: {0}'}"/>
+      </DataTemplate>
+      <DataTemplate x:Key="Choice" x:DataType="s:SettingRow">
+        <v:ChoiceBox Width="190" Choices="{Binding Values}" Chosen="{Binding Selected, Mode=OneWay}" Picked="ChoicePicked" AutomationProperties.Name="{Binding Name}"/>
+      </DataTemplate>
+      <DataTemplate x:Key="Number" x:DataType="s:SettingRow">
+        <StackPanel Orientation="Horizontal">
+          <v:ValueBox Width="66" TextAlignment="Right" FontWeight="SemiBold" Value="{Binding Text, Mode=OneWay}" Save="{Binding SetText}" Classes.wrong="{Binding ErrorText, Converter={x:Static ObjectConverters.IsNotNull}}"
+                      AutomationProperties.Name="{Binding Name}" ToolTip.Tip="Type a new value and press Enter or click away to save"/>
+          <Button Theme="{StaticResource SmallButton}" Classes="step" Content="−" Command="{Binding StepBy}" v:Clicks.Says="" AutomationProperties.Name="{Binding Name, StringFormat='Less {0}'}"><Button.CommandParameter><x:Int32>-1</x:Int32></Button.CommandParameter></Button>
+          <v:ValueSlider Width="128" Margin="6,0" Minimum="{Binding Min}" Maximum="{Binding Max}" TickFrequency="{Binding Step}" SmallChange="{Binding Step}" LargeChange="{Binding Step}" IsSnapToTickEnabled="True"
+                         Value="{Binding Number, Mode=OneWay}" Moved="SliderMoved" LetGo="SliderLetGo" AutomationProperties.Name="{Binding Name}"/>
+          <Button Theme="{StaticResource SmallButton}" Classes="step plus" Content="+" Command="{Binding StepBy}" v:Clicks.Says="" AutomationProperties.Name="{Binding Name, StringFormat='More {0}'}"><Button.CommandParameter><x:Int32>1</x:Int32></Button.CommandParameter></Button>
+        </StackPanel>
+      </DataTemplate>
+      <DataTemplate x:Key="Text" x:DataType="s:SettingRow">
+        <v:ValueBox Width="190" Value="{Binding Text, Mode=OneWay}" Save="{Binding SetText}" Classes.wrong="{Binding ErrorText, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{Binding TextTip}"/>
+      </DataTemplate>
+      <DataTemplate x:Key="Manual" x:DataType="s:SettingRow">
+        <TextBlock Text="{Binding Text}" Foreground="{StaticResource textDim}" FontSize="{StaticResource fontControl}" MaxWidth="220" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding TextTip}"/>
+      </DataTemplate>
+    </v:Kinds>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="v|LongList TextBox"><Setter Property="Padding" Value="8,4"/></Style>
+    <Style Selector="TextBox.wrong /template/ Border#chrome"><Setter Property="BorderBrush" Value="{StaticResource errorTextSetting}"/></Style>
+    <Style Selector="Button.step">
+      <Setter Property="Width" Value="28"/>
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="Margin" Value="8,0,0,0"/>
+      <Setter Property="Padding" Value="0,0,0,1"/>
+      <Setter Property="FontSize" Value="{StaticResource fontInput}"/>
+      <Setter Property="Foreground" Value="{StaticResource textSoft}"/>
+    </Style>
+    <Style Selector="Button.entry">
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="Padding" Value="10,0,8,0"/>
+      <Setter Property="FontSize" Value="{StaticResource fontButton}"/>
+      <Setter Property="Margin" Value="0,0,0,2"/>
+    </Style>
+    <Style Selector="Button.entry.here"><Setter Property="Foreground" Value="{StaticResource text}"/></Style>
+    <Style Selector="Button.entry.on"><Setter Property="Height" Value="32"/></Style>
+    <Style Selector="Button.entry.page"><Setter Property="Margin" Value="15,0,0,2"/></Style>
+    <Style Selector="Path.arrow.open"><Setter Property="RenderTransform" Value="rotate(90deg)"/></Style>
+    <Style Selector="Button.step.plus"><Setter Property="Margin" Value="0"/></Style>
+    <Style Selector="v|SettingsPage.narrow Slider"><Setter Property="IsVisible" Value="False"/></Style>
+    <Style Selector="v|SettingsPage.narrow Button.step"><Setter Property="Margin" Value="6,0,0,0"/></Style>
+    <!-- Changed settings have a gold edge -->
+    <Style Selector="Border.mark"><Setter Property="Background" Value="{StaticResource clear}"/></Style>
+    <Style Selector="Border.mark.on"><Setter Property="Background" Value="{StaticResource accent}"/></Style>
+    <!-- They do nothing in the game now -->
+    <Style Selector="v|LongList ContentPresenter.dim Border.row"><Setter Property="Opacity" Value="0.55"/></Style>
+    <Style Selector="v|LongList.told Panel.why"><Setter Property="IsVisible" Value="False"/></Style>
+    <Style Selector="StackPanel.dim"><Setter Property="Opacity" Value="0.55"/></Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,*">
+    <Border BorderBrush="{StaticResource titleLine}" BorderThickness="0,0,0,1" Padding="6,14,0,12" Margin="0,0,0,12">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+        <StackPanel>
+          <TextBlock Text="Settings" FontSize="{StaticResource fontPage}" FontWeight="Bold"/>
+          <TextBlock Name="Count" Text="{Binding CountText}" Foreground="{StaticResource textCount}" FontSize="{StaticResource fontBase}" Margin="1,1,0,0"/>
+        </StackPanel>
+        <Button Name="Advanced" Grid.Column="1" Classes.on="{Binding Advanced}" Command="{Binding SetAdvanced}" CommandParameter="{Binding !Advanced}" Content="{Binding AdvancedText}" VerticalAlignment="Center" ToolTip.Tip="Show or hide advanced settings" AutomationProperties.Name="Advanced settings"/>
+        <Button Name="Reset" Grid.Column="2" Content="{Binding ResetText}" IsEnabled="{Binding CanReset}" Command="{Binding Reset}" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip.Tip="{Binding ResetTip}"/>
+        <Button Name="ResetPage" Grid.Column="3" Content="Reset page" IsVisible="{Binding CanResetPage}" Command="{Binding ResetPage}" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip.Tip="Reset every setting of this page to default, also the advanced ones"/>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="1" ColumnDefinitions="224,16,*">
+      <Border Background="{StaticResource panelDeep}" BorderBrush="{StaticResource edgeFaint}" BorderThickness="1" CornerRadius="{StaticResource radiusPanel}" Margin="0,0,0,12">
+        <ScrollViewer>
+          <ItemsControl Name="PageNav" v:Same.Items="{Binding Nav}" Margin="8">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="s:SettingsNav">
+                <StackPanel>
+                  <Button Theme="{StaticResource NavButton}" Classes="entry" Classes.on="{Binding Selected}" Classes.here="{Binding HasSelected}" Command="{Binding Pick}" AutomationProperties.Name="{Binding Name}">
+                    <Grid ColumnDefinitions="15,*,Auto">
+                      <Path Classes="arrow" Classes.open="{Binding Open}" IsVisible="{Binding HasPages}" Data="M0,0 L4,4 L0,8" Stroke="{StaticResource textDim}" StrokeThickness="1.5" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="2" Text="{Binding Count}" Foreground="{StaticResource textDim}" FontSize="{StaticResource fontSmall}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                    </Grid>
+                  </Button>
+                  <ItemsControl v:Same.Items="{Binding Pages}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="s:SettingsNav">
+                        <Button Theme="{StaticResource NavButton}" Classes="entry page" Classes.on="{Binding Selected}" Command="{Binding Pick}" AutomationProperties.Name="{Binding Name}">
+                          <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Text="{Binding Count}" Foreground="{StaticResource textDim}" FontSize="{StaticResource fontSmall}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                          </Grid>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Border>
+
+      <Grid Grid.Column="2" RowDefinitions="Auto,Auto,*">
+        <Border BorderBrush="{StaticResource edgeFaint}" BorderThickness="0,0,0,1" Padding="2,2,2,8" Margin="0,0,0,10">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Name="Title" Text="{Binding Title}" FontWeight="SemiBold" FontSize="{StaticResource fontFooter}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            <Panel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0">
+              <Button Name="OpenFile" Theme="{StaticResource LinkButton}" Foreground="{StaticResource textDim}" Content="{Binding IniText}" IsVisible="{Binding CanOpenFile}" Command="{Binding OpenFile}" ToolTip.Tip="Open this file" AutomationProperties.Name="Open the settings file"/>
+              <TextBlock Text="{Binding IniText}" IsVisible="{Binding !CanOpenFile}" Foreground="{StaticResource textDim}" FontSize="{StaticResource fontNote}"/>
+            </Panel>
+          </Grid>
+        </Border>
+        <StackPanel Grid.Row="1">
+          <TextBlock Name="Note" Classes="note warn" Text="{Binding OffNote}" IsVisible="{Binding OffNote, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="4,0,4,10"/>
+          <TextBlock Name="EmptyNote" Text="{Binding EmptyText}" IsVisible="{Binding EmptyText, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource textCount}" TextWrapping="Wrap" Margin="4,8"/>
+          <v:Tabs Name="Sections" Items="{Binding Sections}" Margin="0,0,0,4"/>
+        </StackPanel>
+        <v:ChartView Grid.Row="2" DataContext="{Binding Chart}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+
+        <v:LongList Name="List" Grid.Row="2" IsVisible="{Binding Chart, Converter={x:Static ObjectConverters.IsNull}}">
+          <v:LongList.ItemTemplate>
+            <v:FreshRows>
+              <DataTemplate x:DataType="s:SettingsGroup">
+                <StackPanel Margin="2,8,2,6">
+                  <TextBlock Text="{Binding Title}" Foreground="{Binding Tone, Converter={x:Static app:Look.MenuTone}}" FontSize="{StaticResource fontControl}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <Panel Classes="why"><TextBlock Classes="note warn" Text="{Binding OffNote}" IsVisible="{Binding OffNote, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,3,0,0"/></Panel>
+                </StackPanel>
+              </DataTemplate>
+              <DataTemplate x:DataType="s:SettingRow">
+                <Panel>
+                  <Border Classes="row" ToolTip.Tip="{Binding Tip}">
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                      <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                        <StackPanel Classes.dim="{Binding !CanChange}">
+                          <WrapPanel>
+                            <TextBlock Classes="name" Text="{Binding Name}"/>
+                            <Border Classes="pill" Classes.live="{Binding TagTone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:Tone.Good}}" IsVisible="{Binding TagText, Converter={x:Static ObjectConverters.IsNotNull}}" ToolTip.Tip="{Binding TagTip}" Margin="8,0,0,0"><TextBlock Text="{Binding TagText}"/></Border>
+                            <Border Classes="pill" IsVisible="{Binding IsAdvanced}" ToolTip.Tip="{Binding AdvancedTip}" Margin="8,0,0,0"><TextBlock Text="Advanced"/></Border>
+                          </WrapPanel>
+                          <TextBlock Classes="note" Text="{Binding Help}" IsVisible="{Binding Help, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,3,0,0"/>
+                        </StackPanel>
+                        <WrapPanel>
+                          <TextBlock Classes="note warn" Text="{Binding WhyNot}" IsVisible="{Binding WhyNot, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,3,8,0"/>
+                          <Button Theme="{StaticResource LinkButton}" Margin="0,3,0,0" Content="{Binding LinkText}" Command="{Binding FollowLink}" IsVisible="{Binding LinkText, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.Name="{Binding Name, StringFormat='Hotkey of {0}'}"/>
+                        </WrapPanel>
+                        <TextBlock Classes="note wrong" Text="{Binding ErrorText}" IsVisible="{Binding ErrorText, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,3,0,0" AutomationProperties.LiveSetting="Assertive"/>
+                      </StackPanel>
+                      <v:ByKind Grid.Column="1" Of="{StaticResource SettingValue}" Kind="{Binding Kind}" VerticalAlignment="Center"/>
+                      <Button Grid.Column="2" Theme="{StaticResource SmallButton}" Content="Reset" Command="{Binding Reset}" IsVisible="{Binding CanReset}" Margin="8,0,0,0" ToolTip.Tip="{Binding ResetTip}" AutomationProperties.Name="{Binding Name, StringFormat='Reset {0}'}"/>
+                    </Grid>
+                  </Border>
+                  <Border Classes="mark" Classes.on="{Binding CanReset}" Width="3" HorizontalAlignment="Left" Margin="0,8,0,14" CornerRadius="{StaticResource radiusHair}" IsHitTestVisible="False"/>
+                  <v:Glow BorderThickness="1.5" CornerRadius="{StaticResource radiusCard}" Margin="0,0,0,6" IsHitTestVisible="False"/>
+                </Panel>
+              </DataTemplate>
+            </v:FreshRows>
+          </v:LongList.ItemTemplate>
+        </v:LongList>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

@@ -12,12 +12,8 @@
    "n3engine/src/core_api.h"
   ],
   "crash_guards": [
-   "input/inputlog.h",
-   "n3engine/src/core_api.h",
    "nioh3enginefix/src/patcher.h",
-   "nioh3enginefix/src/patches_gen.h",
-   "common/shellopen.h",
-   "overlay/osd.h"
+   "nioh3enginefix/src/patches_gen.h"
   ],
   "input": [
    "perf/gpuopt_hooks.h",
@@ -84,11 +80,7 @@
    "perf/vrs_limits.h",
    "perf/vrs_menu.h",
    "practice/practice_stats.h",
-   "settings/model.h",
-   "settings/store.h"
-  ],
-  "overlay": [
-   "n3engine/src/core_api.h"
+   "settings/model.h"
   ],
   "perf": [
    "n3engine/src/core_api.h",

@@ -16,9 +16,9 @@ for source in (ROOT / "tests/menu_harness.cpp", REPO / "mod/Nioh3BossRematch/tes
     cmd = (f'cl /nologo /O2 /MT /Gy /EHsc /std:c++17 {menu_src.CL} /W4 /permissive- /DUNICODE /D_UNICODE '
         f'"{source}" {ROWS if source.stem == "menu_harness" else ""} /Fo"{OUT}\\\\" /Fe"{exe}" /link /OPT:REF kernel32.lib user32.lib')
     batch = OUT / (source.stem + "_build.cmd")
-    core = (f'cl /nologo /LD /MT /W4 /D_CRT_SECURE_NO_WARNINGS /std:c11 "{ROOT / "tests/fake_core.c"}" /Fo"{OUT}\\\\" /Fe"{OUT / "fake_core.dll"}"\nif errorlevel 1 exit /b 1\n'
+    core = (f'cl /nologo /LD /MT /W4 /D_CRT_SECURE_NO_WARNINGS /std:c11 "{ROOT / "tests/fake_core.c"}" /Fo"{OUT}\\\\" /Fe"{OUT / "fake_core.dll"}" || exit /b 1\n'
             if source.stem == "menu_harness" else '')  # stand-in Core.dll: Boss Rematch's Page Provider is published in it
-    batch.write_text('@echo off\n' + (f'call "{setup}" >nul\nif errorlevel 1 exit /b 1\n' if setup else '')
+    batch.write_text('@echo off\n' + (f'call "{setup}" >nul || exit /b 1\n' if setup else '')
         + core + cmd + '\nexit /b %errorlevel%\n')
     result = subprocess.run(["cmd.exe", "/d", "/c", str(batch)], capture_output=True, text=True)
     warnings = [line for line in result.stdout.splitlines() if "warning" in line]

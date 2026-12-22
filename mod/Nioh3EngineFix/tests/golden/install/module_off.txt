@@ -3,9 +3,7 @@
 # made by py -I mod/Nioh3EngineFix/tests/golden_ef.py regen; do not edit
 
 ## install, in order
-call   core.ctx_set ef.cfg.controller_features = 1
 call   core.ctx_set ef.boot = 1
-thread
 log    [info][core] Nioh3EngineFix <version> (built <date>) - native port of the live-tested Nioh 3 engine patches
 log    [warn][core] Nioh3EngineFix (no version: manifest.ini missing) started, on
 log    [warn][crash] the Reports tool is missing: an abort() in this module leaves no crash report
@@ -17,7 +15,9 @@ log    [info][core]   auto W3_TimeoutMs = 1 (native Windows: Wine: pump poll 3 m
 log    [info][core]   auto W6 = 1 (native Windows: present-wait spin -> WaitOnAddress; Wine: power goes to the GPU; Windows PC2 -0.2..-0.5 cores, no hitches (#124475/#124575))
 log    [info][fps]   auto GF = 0 (native Windows: Wine: removes ~0.6 core of fence spin; Windows: +0.38 pct fps, below the keep bar)
 log    [info][fps]   auto MQ = 0 (native Windows: Wine: bit-exact, CPU power only; Windows: no fps gain measured)
+thread
 log    [info][core] disabled in ini ([General] Enabled=0)
+call   core.ctx_set loader.ready.EngineFix = 1
 call   core.ctx_set ef.boot = 3
 
 ## memory near the game (caves): number, size, hash

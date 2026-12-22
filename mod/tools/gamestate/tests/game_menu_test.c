@@ -98,7 +98,11 @@ int main(void) {
         CHECK(N3GmRead(&m, N3GS_GATE_PAD, 1000, &why) == -1 && !why);
         CHECK(N3GmRead(&m, N3GS_GATE_PAD, 200000, &why) == -1 && !why);  // still encrypted: not an error
         g_capsNow = ALL_CAPS;
-        CHECK(N3GmRead(&m, N3GS_GATE_PAD, 200016, &why) == -1 && why && strstr(why, "no samples"));
+        CHECK(N3GmRead(&m, N3GS_GATE_PAD, 200016, &why) == -1 && !why);  // the title screen: the game has no tick there yet, however long
+        m.tick = 1;
+        CHECK(N3GmRead(&m, N3GS_GATE_PAD, 900000, &why) == -1 && !why);
+        m.tick = -1;
+        CHECK(N3GmRead(&m, N3GS_GATE_PAD, 900016, &why) == -1 && why && strstr(why, "no samples"));
         memset(&m, 0, sizeof m); m.api = &kTool;
         g_have = 1; memset(&g_state, 0, sizeof g_state);
         g_capsNow = ALL_CAPS & ~N3GS_CAP_CONTROL;

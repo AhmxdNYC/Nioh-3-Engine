@@ -1,0 +1,89 @@
+{
+ "_comment": "golden_off.py: log lines of an install golden that say a feature is off, and why that is right. 'line' = a piece of the log line, 'in' = the scenarios. A line without a reason fails, a reason without its line too.",
+ "reasons": [
+  {
+   "line": "PSO: the Pso tool is not loaded",
+   "in": [
+    "default",
+    "build_30001",
+    "unknown_build",
+    "few_cores",
+    "alone",
+    "wine",
+    "loadonly",
+    "everything_on",
+    "alternatives"
+   ],
+   "why": "The test starts Engine Fix without the separate Pso tool, whose features these are."
+  },
+  {
+   "line": "FewCoresOnly = 1: 8 physical cores",
+   "in": [
+    "default",
+    "build_30001",
+    "unknown_build",
+    "alone",
+    "wine",
+    "loadonly"
+   ],
+   "why": "The setting is meant to do this: on a PC with many cores the gated waits stay as the game has them."
+  },
+  {
+   "line": "MPCS: NOT installed - shader_dx12",
+   "in": [
+    "everything_on",
+    "alternatives"
+   ],
+   "why": "Needs a shader file of the separate shader mod, which the test does not install. Off by default."
+  },
+  {
+   "line": "FWP: AW = 2 (AWK) already changed the same place",
+   "in": [
+    "alternatives"
+   ],
+   "why": "AW = 2 and FWP exclude each other; this scenario asks for both to see that FWP gives way."
+  },
+  {
+   "line": "FWP: NOT installed (RenderWaitForFrame",
+   "in": [
+    "alternatives"
+   ],
+   "why": "Follows from AW = 2, see the line above it."
+  },
+  {
+   "line": "FWP: SKIPPED",
+   "in": [
+    "alternatives"
+   ],
+   "why": "Follows from AW = 2, see the line above it."
+  },
+  {
+   "line": "FgUiWait: NOT installed (needs [Patches] FgAsync = 0",
+   "in": [
+    "alternatives"
+   ],
+   "why": "FgAsync and FgUiWait exclude each other; this scenario runs FgAsync."
+  },
+  {
+   "line": "applied, 1 skipped.",
+   "in": [
+    "alternatives"
+   ],
+   "why": "The one skipped group is FWP, which gives way to AW = 2."
+  },
+  {
+   "line": "GPUUP: Wine/Proton detected - boot hook skipped",
+   "in": [
+    "wine"
+   ],
+   "why": "Under Wine / Proton the graphics layer places these buffers itself, so Engine Fix leaves them alone on purpose."
+  },
+  {
+   "line": "Resizable BAR check skipped",
+   "in": [
+    "wine"
+   ],
+   "why": "Under Wine / Proton the graphics layer places these buffers itself, so Engine Fix leaves them alone on purpose."
+  }
+ ]
+}

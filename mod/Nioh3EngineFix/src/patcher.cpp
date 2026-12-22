@@ -398,19 +398,4 @@ static bool DepsOkLive(uint8_t* base, const char* group, bool known, LogFn log) 
     return true;
 }
 
-Sentinels DecryptSentinels(const gen::Site* sites, int n, LogFn log) {
-    Sentinels s;
-    for (int i = 0, k = 0; i < n && k < 4; ++i) {
-        const char* id = sites[i].id;
-        if (!strcmp(id, "W1") || !strcmp(id, "P1") || !strcmp(id, "L1") || !strcmp(id, "P3g")) s.site[k++] = &sites[i];
-    }
-    s.patOk = s.site[0] && s.site[0]->pattern && ParsePattern(s.site[0]->pattern, s.pat);
-    if (!s.patOk)
-        log("decrypt wait: sentinel %s - an unknown build can only wait for DecryptWait",
-            s.site[0] ? "pattern does not parse" : "site missing from the site table");
-    for (int k = 0; k < 4; ++k)
-        if (!s.site[k]) { log("decrypt wait: only %d of 4 sentinel sites in the site table", k); break; }
-    return s;
-}
-
 }  // namespace patcher
