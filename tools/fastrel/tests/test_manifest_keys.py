@@ -1,9 +1,10 @@
 r"""test_manifest_keys.py - the manifest.ini keys are the same everywhere (fastrel guard guard:manifest_keys).
 
-mod/shared/n3manifest.h (the loader and the in-game menu) is the source. Mod Forge for Windows (launcher/shrine/Library.cs) and for
+mod/shared/n3manifest.h (the loader and the in-game menu) is the source. Mod Forge for Windows (launcher/forge-core/Library.cs) and for
 Linux (launcher/shrine/linux/shrine_lib.py) list the same keys, to log a key they do not know; a key missing there is reported as
 "not known to this Mod Forge version" for a mod we ship. Compared: the [Block] names each side accepts and the keys of each block,
-without case. There is no exemption: a side that does not use a key still lists it.
+without case. It also fails when one of our manifests names a pack (Pack=, SubPack=).
+There is no exemption: a side that does not use a key still lists it.
 
 Every list is read from the code that acts on it, and a list this file can no longer find is a failure, never a pass.
 Run: py -I tools/fastrel/tests/test_manifest_keys.py   (compares the real files, then checks that added and removed keys are caught)
@@ -15,7 +16,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-HEADER, WINDOWS, LINUX = "mod/shared/n3manifest.h", "launcher/shrine/Library.cs", "launcher/shrine/linux/shrine_lib.py"
+HEADER, WINDOWS, LINUX = "mod/shared/n3manifest.h", "launcher/forge-core/Library.cs", "launcher/shrine/linux/shrine_lib.py"
 
 
 def unique(names, where):
@@ -121,6 +122,15 @@ def repeated(text):
     return out
 
 
+def names_a_pack(text):
+    """Pack= / SubPack= in a manifest of ours: Mod Forge and the player make the packs, a mod gives only its Category=."""
+    return [k.capitalize() for k in re.findall(r"^[ \t]*((?:sub)?pack)[ \t]*=", text, re.M | re.I)]
+
+
+def ours():
+    return [f for f in sorted((ROOT / "mod").rglob("manifest*.ini")) if "build" not in f.parts]
+
+
 class ManifestKeys(unittest.TestCase):
     def setUp(self):
         self.h, self.w, self.l = real()
@@ -184,6 +194,10 @@ class ManifestKeys(unittest.TestCase):
     def test_a_key_given_twice(self):
         self.assertEqual(repeated("[Mod]\nName=A\nUses=Reports\nUses=Probe\n[Row]\nKey=a\n[Row]\nKey=b\nCombo=x\nCombo=y\n; Key=c\n"), ["[Mod] uses"])
 
+    def test_a_mod_does_not_name_its_pack(self):
+        self.assertEqual(names_a_pack("[Mod]\nPack=A\nCategory=B\n[Feature]\n subpack = C\nPackage=1\n; Pack=old\n"), ["Pack", "Subpack"])
+        self.assertGreater(len(ours()), 20)
+
     def test_a_list_that_is_not_found_or_not_used_fails(self):
         self.assertTrue(problems(self.h.replace('k == "', 'key_is("'), self.w, self.l))
         self.assertTrue(problems(self.h, self.w.replace("KnownRowKeys", "RowNames"), self.l))
@@ -193,8 +207,9 @@ class ManifestKeys(unittest.TestCase):
 
 if __name__ == "__main__":
     bad = problems(*real())
-    bad += [f"{f.relative_to(ROOT).as_posix()}: given twice: {k}" for f in sorted((ROOT / "mod").rglob("manifest.ini")) if "build" not in f.parts
-            for k in repeated(f.read_text(encoding="utf-8-sig"))]
+    bad += [f"{f.relative_to(ROOT).as_posix()}: given twice: {k}" for f in ours() for k in repeated(f.read_text(encoding="utf-8-sig"))]
+    bad += [f"{f.relative_to(ROOT).as_posix()}: {k}= is not for our mods: use Category= (packs: launcher/forge-core/default_packs.ini)"
+            for f in ours() for k in names_a_pack(f.read_text(encoding="utf-8-sig"))]
     for ln in bad:
         print("FAIL " + ln)
     if bad:

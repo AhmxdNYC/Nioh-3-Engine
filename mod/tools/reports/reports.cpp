@@ -14,12 +14,13 @@
 #include <string>
 #include "../../n3engine/src/core_api.h"
 #include "../../common/engine_paths.h"
-#include "../../common/logprev_calc.h"
+#include "../../common/logprev.h"
 #include "../../shared/abi/modules_abi.h"
 #include "../../shared/abi/present_abi.h"
 #include "../../shared/abi/probe_abi.h"
 #include "../../shared/abi/reports_abi.h"
 #include "../../shared/known_build.h"
+#include "../../shared/start_line.h"
 #include "src/crashreport.h"
 #include "src/crashupload.h"
 #include "src/scrub.h"
@@ -149,8 +150,7 @@ void FolderOf(wchar_t* path) {  // keeps the trailing backslash
 }
 void OpenLog() {
     const std::wstring path = std::wstring(g_dir) + L"Nioh3Reports.log";
-    MoveFileExW(path.c_str(), logprev::PrevPath(path).c_str(), MOVEFILE_REPLACE_EXISTING);
-    g_log = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    g_log = logprev::Open(path, FILE_SHARE_READ | FILE_SHARE_DELETE);
 }
 void ReadVersion() {  // of this suite: the one in our own manifest, as the loader read it
     const auto* t = Service<N3ModulesApi>(N3_MODULES_SVC, 1);
@@ -164,9 +164,10 @@ void ReadVersion() {  // of this suite: the one in our own manifest, as the load
 }  // namespace
 
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    if (!NIOH3_CORE_HAS_V4(api) || g_core) return 0;
+    if (!NIOH3_CORE_HAS_V4(api)) return N3_CANNOT_WORK(api, "Core is too old (version 4 needed)");
+    if (g_core) return N3_CANNOT_WORK(api, "already started");
     g_core = api;
-    if (!GetModuleFileNameW(g_self, g_dir, MAX_PATH * 2)) return 0;
+    if (!GetModuleFileNameW(g_self, g_dir, MAX_PATH * 2)) return N3_CANNOT_WORK(api, "its own folder cannot be read");
     FolderOf(g_dir);
     swprintf(g_ini, MAX_PATH * 2, L"%sNioh3Reports.ini", g_dir);
     if (N3P_EngineExeW(g_root, MAX_PATH * 2)) FolderOf(g_root);
@@ -174,6 +175,7 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     setlocale(LC_CTYPE, ".UTF8");  // of this DLL alone: %ls fails on a folder or name outside ASCII without it
     scrub::Fill(scrub::Mine(), g_root);  // before the first line is kept
     OpenLog();
+    N3_START_LOG(Log, api);
     ReadVersion();
     sections::Start();
     N3ReportSection perf = {sizeof perf, 10, "Reports", "performance (last ~10 s)", &PerfText, nullptr};

@@ -306,8 +306,10 @@ static DWORD WINAPI TpWorker(LPVOID p) {
     Log("ready: caps 0x%02X, host %s", g_tp_api.caps, g_th_on ? "Training" : "none (the tool ticks itself)");
     return 0;
 }
+#include "../../shared/start_line.h"
 __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "Trips");
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "Trips", Log);
     g_core = api;
     if (NIOH3_CORE_HAS_V4(api) && api->svc_publish) {
         g_tp_api.caps = 0;  // filled by the worker once the game code is checked; users read caps on each call

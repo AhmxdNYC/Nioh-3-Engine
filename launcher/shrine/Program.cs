@@ -36,6 +36,7 @@ namespace Shrine {
         }
 
         static int RealMain(string[] args) {
+            UpdatePrompt.Install();
             string shot = Value(args, "--shot");
             string log = Value(args, "--log");
             string root = Value(args, "--root");
@@ -76,21 +77,11 @@ namespace Shrine {
                 desktop.Capture(shot);
                 return 0;
             }
-            if (settings == null)
-                settings = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nioh3Shrine", "game-folder.txt");
-
-            // v2.0.6: clean stale old .asi copies at every start (also the automatic one at game boot)
-            try {
-                string repairRoot = root;
-                if (string.IsNullOrEmpty(repairRoot) && File.Exists(settings)) repairRoot = File.ReadAllText(settings).Trim();
-                LegacyAsiRepair.Run(repairRoot);
-                if (!Has(args, "--selftest")) RdbSkins.RefreshBodyMasksIfStale(repairRoot);
-            } catch { }
-            if (Has(args, "--launch-game") || Has(args, "--check-update-prompt")) {
-                bool postPrompt = Has(args, "--check-update-prompt");
-                int rc = LaunchGuard.RunLaunchWrapper(settings, root, args, postPrompt);
-                if (rc != 99) return rc;
-            }
+            var start = ForgeStart.Of(args);
+            settings = start.SettingsPath;
+            start.Repair();  // also when the game starts Mod Forge
+            int? ended = start.RunWithoutWindow(args);
+            if (ended != null) return ended.Value;
 
             Desktop liveDesktop = null;
             AppDomain.CurrentDomain.UnhandledException += delegate(object s, UnhandledExceptionEventArgs ev) {
@@ -108,7 +99,8 @@ namespace Shrine {
                 ev.SetObserved();
             };
 
-            var interactive = new Application();
+            var interactive = Application.Current ?? new Application();  // the update prompt has made one when it was shown
+            interactive.ShutdownMode = ShutdownMode.OnLastWindowClose;
             interactive.DispatcherUnhandledException += delegate(object s, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs ev) {
                 if (liveDesktop != null) {
                     liveDesktop.HandleCaughtCrash(ev.Exception);

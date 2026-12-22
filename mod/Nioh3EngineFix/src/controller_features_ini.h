@@ -1,6 +1,6 @@
 // controller_features_ini.h - the ini side of [General] ControllerFeatures (meaning and history: mod/controller_features.h).
 // The setting is Menu & Overlay's: it is read and saved in Nioh3Menu.ini (shared/menu_ini.h). Until Nioh3Menu.dll does it, Engine
-// Fix publishes the session value for every other mod (dllmain.cpp efctx::PublishControllerFeatures). Built into the publisher only:
+// Fix publishes the session value for every other mod (ef_context.cpp efctx::PublishControllerFeatures). Built into the publisher only:
 //   ControllerFeaturesIni / ControllerFeaturesSaved / ControllerFeaturesSave, and a ControllerFeaturesOn that reads the ini once.
 #pragma once
 #define N3_CONTROLLER_FEATURES_OWNER
@@ -16,8 +16,12 @@ static __inline int ControllerFeaturesSave(int on) {
     char p[MAX_PATH + 32];
     return ControllerFeaturesIni(p, sizeof p) && WritePrivateProfileStringA("General", "ControllerFeatures", on ? "1" : "0", p);
 }
-// What this session runs with: read once, never changes until the game restarts.
+// What this session runs with: read once, never changes until the game restarts. In C++ all files of the module share the one value.
+#ifdef __cplusplus
+inline int ControllerFeaturesOn(void) {
+#else
 static __inline int ControllerFeaturesOn(void) {
+#endif
     static volatile LONG state;  // 0 = not read yet, 1 = off, 2 = on
     LONG s = state;
     if (!s) { s = ControllerFeaturesSaved() ? 2 : 1; InterlockedExchange(&state, s); }

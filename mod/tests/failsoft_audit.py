@@ -34,7 +34,7 @@ NOT_A_SITE = [  # keep only live entries: the audit fails on an entry that match
     ("style_meter/style_meter_game.h", "STYLE PURIFY", "consequence of the KIFLAG hook miss, which writes the line"),
     ("framepacing/frameoverlap.cpp", "bytes differ", "FO verify loop; its 'not installed (byte / table check failed)' exit writes the one FO line"),
     ("overlay/osd/draw_ctx.h", "D3D12SerializeRootSignature not found", "d3d12.dll export, not a game byte pattern"),
-    ("perf/fwarp.cpp", "ffxDispatch (0x18DFDF4) bytes mismatch", "optional diagnostic Prepare capture hook (off by default); Mode B FrameWarp works without it"),
+    ("perf/fwarp_prepare.cpp", "ffxDispatch (0x18DFDF4) bytes mismatch", "optional diagnostic Prepare capture hook (off by default); Mode B FrameWarp works without it"),
 ]
 
 

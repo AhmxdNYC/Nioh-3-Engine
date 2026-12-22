@@ -23,6 +23,58 @@
 
 namespace catsec {
 
+// One write to an ini from a save thread. Another program or thread may have the file open this moment (Mod Forge, a virus scanner,
+// another save): asked again for up to half a second. 0 = written, else the last error.
+template <class Write>
+inline DWORD WriteWaiting(Write&& write) {
+    for (int i = 0;; ++i) {
+        if (write()) return 0;
+        const DWORD e = GetLastError();
+        if (i >= 25 || (e != ERROR_SHARING_VIOLATION && e != ERROR_LOCK_VIOLATION && e != ERROR_ACCESS_DENIED)) return e ? e : ERROR_WRITE_FAULT;
+        Sleep(20);
+    }
+}
+
+// The file's text of many rows: GetPrivateProfileString opens the file for every key, which takes seconds for a big catalog while a
+// virus scanner looks on. One read per section here, with the same rules: the first key of that name, no quotes around a value.
+class SectionText {
+  public:
+    explicit SectionText(const std::wstring& ini) : ini_(ini) {}
+    std::wstring Get(const std::wstring& section, const std::wstring& key, const std::wstring& missing) {
+        size_t s = 0;
+        while (s < read_.size() && read_[s].first != section) ++s;
+        if (s == read_.size()) read_.push_back({section, Lines(section)});
+        for (const auto& kv : read_[s].second)
+            if (!lstrcmpiW(kv.first.c_str(), key.c_str())) return kv.second;
+        return missing;
+    }
+
+  private:
+    using Pairs = std::vector<std::pair<std::wstring, std::wstring>>;
+    static std::wstring Trim(const std::wstring& t) {
+        const size_t a = t.find_first_not_of(L" \t"), b = t.find_last_not_of(L" \t");
+        return a == std::wstring::npos ? L"" : t.substr(a, b - a + 1);
+    }
+    Pairs Lines(const std::wstring& section) const {
+        Pairs out;
+        std::wstring b(4096, L'\0');
+        DWORD n = 0;
+        while (!ini_.empty() && (n = GetPrivateProfileSectionW(section.c_str(), b.data(), (DWORD)b.size(), ini_.c_str())) == b.size() - 2 && b.size() < 1u << 20)
+            b.resize(b.size() * 2);
+        for (const wchar_t* p = b.c_str(); n && *p; p += wcslen(p) + 1) {
+            const std::wstring line = p;
+            const size_t eq = line.find(L'=');
+            if (eq == std::wstring::npos || Trim(line)[0] == L';') continue;
+            std::wstring v = Trim(line.substr(eq + 1));
+            if (v.size() > 1 && (v[0] == L'"' || v[0] == L'\'') && v.back() == v[0]) v = v.substr(1, v.size() - 2);
+            out.push_back({Trim(line.substr(0, eq)), v.substr(0, 255)});
+        }
+        return out;
+    }
+    const std::wstring& ini_;
+    std::vector<std::pair<std::wstring, Pairs>> read_;
+};
+
 class Section {
   public:
     void Init(const setting_ui::Def* defs, int n, const wchar_t* ini) {
@@ -41,6 +93,8 @@ class Section {
     const std::wstring& Ini() const { return ini_; }
     // Before the section is published: presses are saved when the menu closes, not one by one.
     void SaveOnClose(bool on) { late_ = on; }
+    // Before the section is published: only Reload() reads the file again, so no menu call ever does file work for a big catalog.
+    void ReloadOnly(bool on) { reloadOnly_ = on; }
     // The value now (the ini or the row's shipped default), for the DLL's own start code.
     std::string Value(const char* section, const char* key) { return Get(value_, section, key); }
     // The value the game started with.
@@ -105,6 +159,43 @@ class Section {
         MaybeReloadLocked();
         ReleaseSRWLockExclusive(&lock_);
     }
+    // The mod's own thread: read every row again now. The file is read before the lock is taken.
+    void Reload() {
+        std::vector<std::string> now;
+        SectionText file(ini_);
+        for (int i = 0; i < n_; ++i) now.push_back(FromFile(file, defs_[i]));
+        AcquireSRWLockExclusive(&lock_);
+        for (size_t i = 0; i < now.size(); ++i) Take(i, std::move(now[i]));
+        ReleaseSRWLockExclusive(&lock_);
+    }
+    // By a row's key: its value now, and whether a press on it waits for the next save.
+    std::string Now(uint32_t key) {
+        AcquireSRWLockShared(&lock_);
+        std::string v = key && key <= (uint32_t)n_ ? value_[key - 1] : "";
+        ReleaseSRWLockShared(&lock_);
+        return v;
+    }
+    bool Unsaved(uint32_t key) {
+        AcquireSRWLockShared(&lock_);
+        const bool u = key && key <= (uint32_t)n_ && unsaved_[key - 1];
+        ReleaseSRWLockShared(&lock_);
+        return u;
+    }
+    // The same setting changed in a row of the mod's own, which applies and saves it: this row only shows the value. running = the
+    // game goes by it now, so no restart is needed for it.
+    void Follow(uint32_t key, const std::string& v, bool running) {
+        AcquireSRWLockExclusive(&lock_);
+        if (key && key <= (uint32_t)n_) {
+            value_[key - 1] = v;
+            if (running) launch_[key - 1] = v;
+            unsaved_[key - 1] = 0;
+            ++rev_;
+            bool left = false;
+            for (char u : unsaved_) left |= u != 0;
+            if (!left && save_ == N3SEC_SAVE_UNSAVED) save_ = N3SEC_SAVE_IDLE;
+        }
+        ReleaseSRWLockExclusive(&lock_);
+    }
     int Reset(char* note, uint32_t cap) {
         int changed = 0;
         for (int i = 0; i < n_; ++i)
@@ -156,9 +247,10 @@ class Section {
         for (size_t k = 0; k < job->rows.size(); ++k) {
             const setting_ui::Def& d = s.defs_[job->rows[k].first];
             if (s.Read(d, L"\x01") == job->rows[k].second) continue;  // the file has it already
-            if (s.Write(d, job->rows[k].second)) continue;
-            ok[k] = 0;
-            if (!err) err = GetLastError();
+            if (const DWORD e = WriteWaiting([&] { return s.Write(d, job->rows[k].second); })) {
+                ok[k] = 0;
+                if (!err) err = e;
+            }
         }
         AcquireSRWLockExclusive(&s.lock_);
         bool left = false;
@@ -216,18 +308,24 @@ class Section {
     std::string Read(const setting_ui::Def& d, const wchar_t* missing) const {
         wchar_t b[256];
         GetPrivateProfileStringW(Wide(d.section).c_str(), Wide(d.key).c_str(), missing, b, 256, ini_.c_str());
+        return Ascii(b);
+    }
+    static std::string Ascii(const std::wstring& w) {
         std::string v;
-        for (const wchar_t* p = b; *p; ++p) v += *p < 128 ? (char)*p : '?';
+        for (wchar_t c : w) v += c < 128 ? (char)c : '?';
         return v;
     }
+    static std::string FromFile(SectionText& file, const setting_ui::Def& d) {
+        return Ascii(file.Get(Wide(d.section), Wide(d.key), Wide(d.initial)));
+    }
     void ReadAllLocked() {
-        for (int i = 0; i < n_; ++i) {
-            if (unsaved_[(size_t)i]) continue;
-            std::string v = Read(defs_[i], Wide(defs_[i].initial).c_str());
-            if (v == value_[(size_t)i]) continue;
-            value_[(size_t)i] = std::move(v);
-            ++rev_;
-        }
+        SectionText file(ini_);
+        for (int i = 0; i < n_; ++i) Take((size_t)i, FromFile(file, defs_[i]));
+    }
+    void Take(size_t i, std::string&& v) {  // the file's value; an unsaved press keeps the player's
+        if (unsaved_[i] || v == value_[i]) return;
+        value_[i] = std::move(v);
+        ++rev_;
     }
     bool Write(const setting_ui::Def& d, const std::string& v) {
         return WritePrivateProfileStringW(Wide(d.section).c_str(), Wide(d.key).c_str(), Wide(v.c_str()).c_str(), ini_.c_str()) != 0;
@@ -239,7 +337,7 @@ class Section {
     }
     void MaybeReloadLocked() {
         const ULONGLONG now = GetTickCount64();
-        if (now - checked_ < 500) return;
+        if (reloadOnly_ || now - checked_ < 500) return;
         checked_ = now;
         const ULONGLONG t = WriteTime();
         if (t != mtime_) {
@@ -253,7 +351,7 @@ class Section {
     std::wstring ini_;
     std::vector<std::string> value_, launch_;
     std::vector<char> unsaved_;  // pressed since the last save (SaveOnClose)
-    bool late_ = false;
+    bool late_ = false, reloadOnly_ = false;
     uint32_t save_ = N3SEC_SAVE_IDLE, saveError_ = 0;
     uint64_t rev_ = 0;
     ULONGLONG mtime_ = 0, checked_ = 0;

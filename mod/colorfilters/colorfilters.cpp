@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstring>
 #include "../n3engine/src/core_api.h"
+#include "../shared/start_line.h"
 #include "../shared/abi/colorfilters_abi.h"
 #include "../shared/abi/pso_abi.h"
 #include "../shared/page_kit.h"
@@ -185,7 +186,8 @@ DWORD WINAPI Watch(void*) {
 }  // namespace
 
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "ColorFilters");
+    N3_START_CORE(api);
+    N3Abort_Install(api, "ColorFilters", NULL);
     g_core = api;
     HMODULE self = nullptr;
     if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,

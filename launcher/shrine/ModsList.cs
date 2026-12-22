@@ -192,7 +192,7 @@ namespace Shrine {
                 var button = new Button { Content = line, Style = (Style)Window.Resources["NavButton"], Height = 32, FontSize = Theme.FontPack, Padding = new Thickness(54, 0, 9, 0),
                     Tag = name.Equals(modsCategory, StringComparison.OrdinalIgnoreCase) ? "on" : null };
                 System.Windows.Automation.AutomationProperties.SetName(button, name);
-                SetHelp(button, HelpFor(name));
+                SetHelp(button, ModFacts.HelpFor(name));
                 button.Click += delegate { SetModsCategory(name); };
                 nav.Children.Add(DropTarget(button, name, null, null, false));
             }
@@ -288,9 +288,9 @@ namespace Shrine {
             var title = new TextBlock { Text = group.Name, FontSize = Theme.FontGroup, FontWeight = FontWeights.SemiBold, Foreground = Brush(Theme.Text), TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 3) };
             bool outfits = group.PackId == Library.PackSlug(Library.OutfitPack);
-            SetHelp(title, outfits ? HelpFor(Arrangement.DefaultSkins)
-                : group.PackId == "pack:engine-fix" || group.PackId == "pack:side-mods" ? HelpFor(group.PackId)
-                : HelpFor(group.PackId != null ? Arrangement.DefaultPacks : group.Category));
+            SetHelp(title, outfits ? ModFacts.HelpFor(Arrangement.DefaultSkins)
+                : group.PackId == "pack:engine-fix" || group.PackId == "pack:side-mods" ? ModFacts.HelpFor(group.PackId)
+                : ModFacts.HelpFor(group.PackId != null ? Arrangement.DefaultPacks : group.Category));
             line.Children.Add(title);
             if (outfits) line.Children.Add(Pill("Auto addresses", Theme.TextMuted, Theme.PanelRaised, "Mod Forge converts each outfit's addresses for you. Just drop it in."));
             line.LastChildFill = false;
@@ -399,7 +399,7 @@ namespace Shrine {
             var list = new List<Problem>();
             Action details = delegate { RevealDetails(item.Name); };
             if (item.Conflict) {
-                list.Add(new Problem { Text = "Two copies", Tip = ClashTitle(item) + ". Both copies are in the folder. Click to open this mod's details.", Go = details });
+                list.Add(new Problem { Text = "Two copies", Tip = ModFacts.ClashTitle(item) + ". Both copies are in the folder. Click to open this mod's details.", Go = details });
                 return list;
             }
             if (!item.Enabled) return list;
@@ -576,7 +576,7 @@ namespace Shrine {
             AddItem(menu, openDetails.Contains(item.Name) ? "Hide details" : item.IsSkin ? "Outfit options and details" : "Details",
                 delegate { ShowModDetails(item.Name, !openDetails.Contains(item.Name)); });
             var settings = FindSettingCategoryObjForMod(item);
-            if (settings != null) AddItem(menu, "Settings (" + OwnRows(settings, item).Count + ")", delegate { OpenModSettings(settings); });
+            if (settings != null) AddItem(menu, "Settings (" + ModFacts.OwnRows(settings, item).Count + ")", delegate { OpenModSettings(settings); });
             var keys = KeybindsForMod(item);
             if (keys.Count > 0) AddItem(menu, "Hotkeys (" + string.Join(", ", keys.Take(2).Select(k => k.DisplayKey).Distinct().ToArray()) + (keys.Count > 2 ? " +" + (keys.Count - 2) : "") + ")",
                 delegate { ForgeAudio.Play(ForgeSound.Tab); SwitchTab("keybinds"); });

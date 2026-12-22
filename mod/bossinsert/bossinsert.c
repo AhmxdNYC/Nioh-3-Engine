@@ -24,6 +24,7 @@ static int InSp(uint64_t a) { (void)a; return 0; }  // boss_hud_read.h: no Pictu
 #include "../shared/pattern_skip.h"
 #include "../shared/n3modules.h"
 #include "../n3engine/src/core_api.h"
+#include "../shared/start_line.h"
 #include "../shared/livegate.h"  // [Mods] BossInsert, live
 #include "../shared/abi/n3svc.h"
 #include "../shared/abi/bosses_abi.h"
@@ -86,7 +87,8 @@ __declspec(dllexport) int Nioh3BossInsert_InsertAt(uint32_t mission, float x, fl
 __declspec(dllexport) uint64_t Nioh3BossInsert_InsertActor(void) { return BiInsertActor(); }
 
 __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "BossInsert");
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "BossInsert", Log);
     g_core = NIOH3_CORE_HAS_V4(api) ? api : NULL;
     lg_bind(g_core, "BossInsert");
     { HANDLE t = CreateThread(0, 0, BiReadyThread, 0, 0, 0); if (t) CloseHandle(t); }

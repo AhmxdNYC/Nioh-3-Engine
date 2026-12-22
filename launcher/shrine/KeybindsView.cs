@@ -128,7 +128,7 @@ namespace Shrine {
                 return;
             }
 
-            int vk = KeyMap.WpfKeyToVk(key);
+            int vk = WpfKeyToVk(key);
             if (vk <= 0) {
                 RefreshKeybinds();
                 Say("Unsupported key pressed.");
@@ -149,6 +149,16 @@ namespace Shrine {
                 UpdateLiveBadge();
                 Say(res.Message);
             });
+        }
+
+        static int WpfKeyToVk(Key key) {
+            if (key == Key.System || key == Key.None
+                || key == Key.LeftCtrl || key == Key.RightCtrl
+                || key == Key.LeftShift || key == Key.RightShift
+                || key == Key.LeftAlt || key == Key.RightAlt
+                || key == Key.LWin || key == Key.RWin)
+                return 0;
+            return KeyInterop.VirtualKeyFromKey(key);
         }
 
         void StartCapturingKeybind(KeybindEntry target) {
@@ -535,8 +545,8 @@ namespace Shrine {
                         FontSize = Theme.FontNote,
                         Margin = new Thickness(6, 0, 0, 0),
                         Foreground = Brush(Theme.TextMuted),
-                        Visibility = active ? Visibility.Visible : Visibility.Hidden,
-                        IsEnabled = active,
+                        Visibility = active && !entry.NeverOff ? Visibility.Visible : Visibility.Hidden,
+                        IsEnabled = active && !entry.NeverOff,
                         ToolTip = "Turn off / unbind this shortcut"
                     };
                     offBtn.Click += delegate {

@@ -1,4 +1,4 @@
-"""Where our files live, for the Linux Mod Forge (same rules as launcher/shrine/EngineLayout.cs, detection in engine_layout.py).
+"""Where our files live, for the Linux Mod Forge (same rules as launcher/forge-core/EngineLayout.cs, detection in engine_layout.py).
 
 Mod Forge keeps talking about "Mods/X/X.dll" or "shrine-names.json" below the game folder in the classic and the tidy layout
 (names in profiles, rules and logs stay the same): at() turns such a name into the real path, rel() a real path into the name.

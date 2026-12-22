@@ -14,7 +14,21 @@ int main() {
     assert(LoaderCoreVersion(3, 90, 80, 104) == 0);  // claims v3 but too short: refused
     assert(LoaderCoreVersion(2, 80, 80, 104) == 2 && LoaderCoreVersion(2, 79, 80, 104) == 0 && LoaderCoreVersion(1, 200, 80, 104) == 0);
     // [Mods] value -> flag
-    assert(LiveFlagFromIni(0) == 0 && LiveFlagFromIni(1) == 1 && LiveFlagFromIni(5) == 1 && LiveFlagFromIni(-1) == 1);
+    // no value in this read (locked, missing, half written) = as it was; a value decides, anything but 0 is on
+    for (long was : {0L, 1L}) {
+        assert(LiveFlagNext(was, nullptr) == was && LiveFlagNext(was, L"") == was && LiveFlagNext(was, L"0") == 0);
+        assert(LiveFlagNext(was, L"1") == 1 && LiveFlagNext(was, L"5") == 1 && LiveFlagNext(was, L"-1") == 1);
+    }
+    Switches a, b;
+    a.Parse(L"");
+    assert(a.empty() && !a.Find(L"Dorm"));
+    a.Parse(L"; Dorm=1\0Dorm = 0 \0dorm=1\0half\0=x\0Q=\"1\"\0Empty=\0");
+    assert(!a.empty() && !wcscmp(a.Find(L"DORM"), L"0") && !wcscmp(a.Find(L"q"), L"1") && !wcscmp(a.Find(L"Empty"), L"") && !a.Find(L"half") && !a.Find(L"; Dorm"));
+    b.Parse(L"DORM=1\0New=0\0");
+    a.Merge(b);
+    assert(!wcscmp(a.Find(L"Dorm"), L"1") && !wcscmp(a.Find(L"New"), L"0") && !wcscmp(a.Find(L"Q"), L"1"));  // a key the newer read lacks stays
+    a.Merge(Switches());
+    assert(!wcscmp(a.Find(L"Dorm"), L"1"));
     // load kind: on = normal; off = skip, except a mod whose manifest says LiveToggle=1 with a v3 Core = dormant
     assert(LoaderLoadKind(true, false, false, false) == 1 && LoaderLoadKind(true, true, true, true) == 1);
     assert(LoaderLoadKind(false, true, false, true) == 2 && LoaderLoadKind(false, true, false, false) == 0 && LoaderLoadKind(false, false, false, true) == 0);

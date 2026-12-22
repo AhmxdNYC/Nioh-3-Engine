@@ -18,9 +18,10 @@ struct ModTable {
     static const wchar_t* Keep(const wchar_t* s) { return s && *s ? (new std::wstring(s))->c_str() : L""; }
 
     // the new entry's index, -1 = refused (no name, full, or a caller built for another entry)
-    int add(const N3ModuleInfo* in) {
-        const int i = n.load(std::memory_order_relaxed);
-        if (!in || in->size != sizeof(N3ModuleInfo) || !in->name || !*in->name || i >= kMax) return -1;
+    int add(const N3ModuleInfo* in) { return put(Copy(in)); }
+    // The two halves of add: Copy reads the caller's texts, so it runs before the writers' lock is taken. nullptr = refused.
+    static N3ModuleInfo* Copy(const N3ModuleInfo* in) {
+        if (!in || in->size != sizeof(N3ModuleInfo) || !in->name || !*in->name) return nullptr;
         N3ModuleInfo* r = new N3ModuleInfo(*in);
         r->name = Keep(in->name);
         r->version = Keep(in->version);
@@ -30,6 +31,11 @@ struct ModTable {
         r->log = Keep(in->log);
         r->report_file = Keep(in->report_file);
         r->file = Keep(in->file);
+        return r;
+    }
+    int put(N3ModuleInfo* r) {
+        const int i = n.load(std::memory_order_relaxed);
+        if (!r || i >= kMax) return -1;  // full: the copy is lost, at most a few texts
         rows[i] = r;
         n.store(i + 1, std::memory_order_release);
         return i;

@@ -45,6 +45,7 @@ struct InstallCtx {
     // One all-or-nothing group: every site found, its deps checked, prep() true, then one write. want = false: nothing happens.
     std::function<bool(const char* group, bool want, const std::function<bool()>& prep)> group;
     std::function<bool(const char* group, const std::function<bool()>& prep)> on;  // want = the group's patches.json condition
+    std::function<void(const char* group, bool (*write)())> own;                    // like on, but the group has its own writer
     std::function<patcher::Item*(const char* id)> item;                            // null = no such site
     // hand-picked sites, or a group with its own checks: the caller decides ok (allFound, depsOk)
     std::function<bool(const char* name, std::vector<patcher::Item*> sites, bool ok)> run;
@@ -64,6 +65,9 @@ struct InstallCtx {
     int physCores = 0, fewCoresMax = 0;     // physical cores of this PC, [Tuning] FewCores_MaxCpus
     bool framePacingReady = false;          // Nioh3FramePacing said so (N3CTX_FP_VRR_READY)
     int64_t (*lastPresent)() = nullptr;     // QPC of the newest Present, 0 = none yet
+    void (*connectedPadsText)(char* out, int cap) = nullptr;     // the connected gamepads by name, or "none"
+    size_t (*gpuRemovedText)(char* out, size_t cap) = nullptr;  // why the game's device is gone (Reports tool); 0 and "" = nothing known
+    bool (*rwbCave)() = nullptr;  // writes RWb's cave (loading/loadonly.cpp)
 };
 
 inline uintptr_t Callee(const uint8_t* a) { return (uintptr_t)(a + 5 + *(const int32_t*)(a + 1)); }  // E8 / E9 rel32 at a

@@ -3,30 +3,7 @@
 // tests/golden/ef_rows_remote_<page>.txt, written by the same run over the menu before that page's rows moved.
 // D: int Run(const RemoteCmd&, std::string& reply)   void Save()   void Gone()  (nothing of the page found in the game)
 #pragma once
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
 #include <string>
-
-// The line as the pipe's owner (TestKit) reads it, refusals word for word: what reaches the menu is a name and a number.
-struct RemoteCmd {
-    bool set = false;
-    char key[48] = {};
-    int value = 0;
-    const char* refused = nullptr;
-};
-inline RemoteCmd ParseRemote(const char* line) {
-    RemoteCmd c;
-    char verb[8] = {}, v[16] = {}, more[2] = {};
-    const int n = sscanf_s(line, "menu %7s %47s %15s %1s", verb, (unsigned)sizeof verb, c.key, (unsigned)sizeof c.key, v, (unsigned)sizeof v, more, (unsigned)sizeof more);
-    c.set = !strcmp(verb, "set");
-    if (n != (c.set ? 3 : 2)) { c.refused = "usage: menu get <KEY> | menu set <KEY> <value|on|off>"; return c; }
-    if (!c.set) return c;
-    char* e = nullptr;
-    c.value = !strcmp(v, "on") ? 1 : !strcmp(v, "off") ? 0 : (int)strtol(v, &e, 10);
-    if (e && (e == v || *e)) c.refused = "menu set value must be an integer or on/off";
-    return c;
-}
 
 struct RemoteRow {
     const char* name;       // what the player of the pipe types
@@ -143,36 +120,40 @@ inline std::string RemoteIni(const std::wstring& ini, const char* s, const char*
     GetPrivateProfileStringA(s, k, "(none)", b, sizeof b, file.c_str());
     return b;
 }
+struct RemoteCmd {  // "menu get <key>" / "menu set <key> <value>" as the pipe hands it on (its own tests: tools/testkit)
+    std::string key;
+    bool set;
+    int value;
+};
 template <class D>
 std::string RemotePage(D& d, const std::wstring& ini, const RemoteRow* rows, size_t n) {
     std::string out;
-    auto run = [&](const std::string& line) {
-        const RemoteCmd c = ParseRemote(line.c_str());
-        out += line + ": ";
-        if (c.refused) { out += std::string("refused, ") + c.refused + "\n"; return; }
+    auto run = [&](const std::string& name, const char* v) {  // v = nullptr: get
+        out += (v ? "menu set " : "menu get ") + name + (v ? std::string(" ") + v : "") + ": ";
         std::string reply;
-        const int rc = d.Run(c, reply);
+        const int rc = d.Run({name, v != nullptr, !v ? 0 : !strcmp(v, "on") ? 1 : atoi(v)}, reply);
         out += std::string(rc ? "refused, " : "ok, ") + reply;
     };
     for (size_t i = 0; i < n; ++i) {
         const std::string name = rows[i].name;
-        run("menu get " + name);
+        if (name[0] == '(') continue;  // the pipe has no name for it
+        run(name, nullptr);
         out += "\n";
         for (const char* v : {"on", "off", "0", "1", "2", "3", "5", "6", "12", "16", "31", "40", "99", "-1", "-7", "1", "0"}) {
             if (Brief(rows[i]) && strchr("356149", v[0]) && strcmp(v, "1")) continue;
-            run("menu set " + name + " " + v);
+            run(name, v);
             d.Save();
             for (const auto& k : rows[i].ini)
                 if (k[0]) out += std::string(" | [") + k[0] + "] " + k[1] + " = " + RemoteIni(ini, k[0], k[1]);
             out += "\n";
         }
-        for (const char* v : {"abc", "1x", ""}) run("menu set " + name + " " + v);
     }
-    run("menu set NoSuchRow 1");
+    run("NoSuchRow", "1");
     out += "\n";
     d.Gone();
     for (size_t i = 0; i < n; ++i) {
-        run("menu set " + std::string(rows[i].name) + " 1");
+        if (rows[i].name[0] == '(') continue;
+        run(rows[i].name, "1");
         out += "\n";
     }
     return out;

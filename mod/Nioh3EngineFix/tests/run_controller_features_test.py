@@ -34,7 +34,8 @@ for path, head in (('soulcores/forms_steer.inc', 'void** FbXInputSlot() {'),  # 
     assert 'if (!ControllerFeaturesOn()) return' in body(path, head), (path, head)
 main = (MOD / 'Nioh3EngineFix/src/dllmain.cpp').read_text(encoding='utf-8', errors='replace')
 for call in ('unfocused::Start(ui)', 'padlat::Start(li)', 'sonypad::Start(spi)', 'holdkeygap::Start(hki)'): assert 'if (ControllerFeaturesOn()) ' + call in main, call
-assert 'if (!ControllerFeaturesOn()) c.hv = 0;' in main and 'lc.controllerFeatures = ControllerFeaturesOn();' in main
+assert 'lc.controllerFeatures = ControllerFeaturesOn();' in (MOD / 'Nioh3EngineFix/src/ef_config.cpp').read_text(encoding='utf-8')
+assert 'if (!c.controllerFeatures) set.hv = 0;' in (MOD / 'perf/haptics.cpp').read_text(encoding='utf-8')
 assert 'if (!c.controllerFeatures) set.x1 = 0;' in (MOD / 'perf/cpucaves.cpp').read_text(encoding='utf-8')
 assert 'if (!c.controllerFeatures) set.ik = 0;' in (MOD / 'perf/latency.cpp').read_text(encoding='utf-8')
 print(f'PASS controller_features: ini rules, {n} direct reads, 4 hooks, 4 modules, 3 patches')

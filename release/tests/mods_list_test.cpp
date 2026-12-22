@@ -67,11 +67,11 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(ours == sizeof kMods / sizeof *kMods && Row("DropMod") < 0 && Row("DropPerf") < 0);
 
     CHECK(Put(root + L"Mods\\DropMod\\manifest.ini",
-              "[Mod]\r\nName=DropMod\r\nVersion=1.2\r\nDll=DropMod.dll\r\nDisplayName=Dropped Mod\r\nTab=Dropped\r\nPack=Engine Fix Side Mods\r\n"
-              "SubPack=HUD & Meters\r\nOrder=145\r\nLiveToggle=1\r\nReportArea=meters\r\nIniPollMs=500\r\nIni=DropMod.ini\r\n"
+              "[Mod]\r\nName=DropMod\r\nVersion=1.2\r\nDll=DropMod.dll\r\nDisplayName=Dropped Mod\r\nTab=Dropped\r\n"
+              "Category=HUD & Meters\r\nOrder=145\r\nLiveToggle=1\r\nReportArea=meters\r\nIniPollMs=500\r\nIni=DropMod.ini\r\n"
               "[Row]\r\nType=toggle\r\nLabel=Glow\r\nSection=Drop\r\nKey=Glow\r\nDefault=1\r\n"));
     CHECK(Put(root + L"Performance\\DropPerf\\manifest.ini",
-              "[Mod]\r\nName=DropPerf\r\nDll=DropPerf.dll\r\nDisplayName=Dropped Speedup\r\nPack=Nioh 3 Engine Fix\r\nOrder=65\r\n"));
+              "[Mod]\r\nName=DropPerf\r\nDll=DropPerf.dll\r\nDisplayName=Dropped Speedup\r\nPack=Old Pack\r\nSubPack=Old Part\r\nOrder=65\r\n"));
     CHECK(Put(root + L"Mods\\Broken\\manifest.ini", "[Mod]\r\nName=\r\n"));
     modtabs::Load();
     modtabs::ReadOn();
@@ -80,7 +80,7 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(a >= 0 && b >= 0);
     if (a >= 0 && b >= 0) {
         CHECK(modtabs::g_disp[a] == "Dropped Mod" && modtabs::g_vers[a] == "1.2" && modtabs::g_mods[a].group == "HUD & Meters");
-        CHECK(modtabs::g_disp[b] == "Dropped Speedup" && modtabs::g_mods[b].group == "Nioh 3 Engine Fix");
+        CHECK(modtabs::g_disp[b] == "Dropped Speedup" && modtabs::g_mods[b].group == "Installed Mods");  // Pack= is nothing to the menu
         CHECK(modtabs::g_on[a] == 0 && modtabs::g_on[b] == 1);
     }
     const auto tab = std::find_if(modtabs::g_tabs.begin(), modtabs::g_tabs.end(), [](const modtabs::Tab& t) { return t.m.name == "DropMod"; });
@@ -108,6 +108,18 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(DeleteFileW((root + L"Mods\\DropMod\\manifest.ini").c_str()));
     modtabs::Load();
     CHECK(modtabs::g_names.size() == ours + 1 && Row("DropMod") < 0 && Row("DropPerf") >= 0);
+    // a folder name in any language; more than 64 mods
+    const std::wstring odd = root + L"Mods\\\x30B5\x30E0 \x00E9\x043C\\";
+    CHECK(Put(odd + L"manifest.ini", "[Mod]\r\nName=Samurai\r\nDll=Samurai.dll\r\nIni=Samurai.ini\r\nTab=Samurai\r\n[Row]\r\nType=toggle\r\nLabel=Glow\r\nSection=S\r\nKey=Glow\r\nDefault=1\r\n"));
+    modtabs::Load();
+    const auto st = std::find_if(modtabs::g_tabs.begin(), modtabs::g_tabs.end(), [](const modtabs::Tab& t) { return t.m.name == "Samurai"; });
+    CHECK(st != modtabs::g_tabs.end() && modtabs::ResolveManifestIni(root, st->m) == odd + L"Samurai.ini");
+    for (int i = 0; i < 70; ++i) {
+        const std::string n = "Many" + std::to_string(i);
+        CHECK(Put(root + L"Mods\\" + std::wstring(n.begin(), n.end()) + L"\\manifest.ini", ("[Mod]\r\nName=" + n + "\r\nDll=" + n + ".dll\r\n").c_str()));
+    }
+    modtabs::Load();
+    CHECK(modtabs::g_names.size() == kModsOnMax && std::any_of(modtabs::g_facts.begin(), modtabs::g_facts.end(), [](const modtabs::Fact& f) { return f.name == "Many69"; }));  // the page draws 40 rows; the menu knows every mod
     printf("mods_list_test: %s\n", g_fail ? "FAIL" : "OK");
     return g_fail != 0;
 }

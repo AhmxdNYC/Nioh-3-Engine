@@ -21,7 +21,7 @@
    "pattern": "48 83 EC 28 48 8B 49 08 48 85 C9 74 0A 48 8B 49 20 FF 15 ??",
    "offset": 0,
    "used_in": [
-    "dllmain.cpp"
+    "kidswaits.cpp"
    ]
   },
   {
@@ -30,7 +30,7 @@
    "pattern": "48 8B 0B 44 8A F8 88 44 24 78 4D 8B",
    "offset": 0,
    "used_in": [
-    "dllmain.cpp"
+    "jobwakes.cpp"
    ]
   },
   {
@@ -49,7 +49,7 @@
    "pattern": "44 0F B6 C8 4D 8B C5 48 85 C9 0F 85 ?? ?? ?? ??",
    "offset": 0,
    "used_in": [
-    "dllmain.cpp"
+    "jobwakes.cpp"
    ]
   },
   {
@@ -76,7 +76,7 @@
    "pattern": "44 8B CA 45 8B D8 33 D2 33 C0 F0 0F",
    "offset": 0,
    "used_in": [
-    "dllmain.cpp"
+    "kidswaits.cpp"
    ]
   },
   {
@@ -621,7 +621,7 @@
    "pattern": "48 8B 0B 44 8A F0 88 44 24 78 45 8B",
    "offset": 0,
    "used_in": [
-    "dllmain.cpp"
+    "jobwakes.cpp"
    ]
   },
   {
@@ -1513,7 +1513,7 @@
    "pattern": "48 8B 97 C8 01 00 00 33 C0 F0 0F B1",
    "offset": 0,
    "used_in": [
-    "dllmain.cpp"
+    "kidswaits.cpp"
    ]
   },
   {
@@ -1781,7 +1781,7 @@
    "pattern": "40 53 48 83 EC 20 41 8B D8 48 85 C9 74 21 BA E9 FA B3 37 41",
    "offset": 0,
    "used_in": [
-    "dllmain.cpp"
+    "samelookinstall.cpp"
    ]
   },
   {
@@ -1960,7 +1960,7 @@
    "pattern": "4C 8B C2 48 8B D1 4D 85 C0 74 12 48 85 C9 74 0D 48 8B 01 48 8B 08 48 8B 01 48 FF 60 40 B8 06 00",
    "offset": 0,
    "used_in": [
-    "fwarp.cpp"
+    "fwarp_prepare.cpp"
    ]
   },
   {
@@ -2120,7 +2120,7 @@
    "pattern": "48 8B 4B 10 83 CA FF FF 15 ?? ?? ?? ?? 8B 43 28 39 43 24 0F",
    "offset": 0,
    "used_in": [
-    "dllmain.cpp"
+    "kidswaits.cpp"
    ]
   },
   {
@@ -2136,6 +2136,7 @@
    "offset": 0,
    "used_in": [
     "dllmain.cpp",
+    "ef_stats.cpp",
     "pts_seed.h",
     "ptstart.cpp",
     "ptstart.h"
@@ -2234,7 +2235,7 @@
    "pattern": "E8 ?? ?? ?? ?? 84 C0 0F 85 ?? ?? ?? ?? 44 88 64 24 40 4C 39",
    "offset": 0,
    "used_in": [
-    "dllmain.cpp"
+    "haptics.cpp"
    ]
   },
   {
@@ -2676,9 +2677,10 @@
     "bkstats.cpp",
     "cpucaves.cpp",
     "dllmain.cpp",
-    "fwarp.cpp",
+    "fwarp_fgcopy.cpp",
     "gpu_uploadheap.cpp",
-    "rebar.cpp"
+    "rebar.cpp",
+    "resetlog.cpp"
    ]
   },
   {
@@ -2708,7 +2710,7 @@
    "addend": 0,
    "what": "mov dword ptr [rip + 0x35a188c], edi",
    "used_in": [
-    "dllmain.cpp"
+    "resetlog.cpp"
    ]
   },
   {
@@ -2772,10 +2774,10 @@
    "what": "mov ecx, dword ptr [rip + 0x4622d82]",
    "used_in": [
     "addresses.h",
-    "dllmain.cpp",
     "ef_fgstate.cpp",
     "fwarp.cpp",
     "osd.cpp",
+    "resetlog.cpp",
     "stats.h"
    ]
   },
@@ -2802,7 +2804,8 @@
    "what": "lea rcx, [rip + 0x459719d]",
    "used_in": [
     "asyncslots.cpp",
-    "dllmain.cpp"
+    "dllmain.cpp",
+    "ef_stats.cpp"
    ]
   },
   {
@@ -2929,7 +2932,7 @@
    "addend": 0,
    "what": "mov rax, qword ptr [rip + 0x46747c7]",
    "used_in": [
-    "fwarp.cpp"
+    "fwarp_pose.cpp"
    ]
   },
   {
@@ -2946,7 +2949,7 @@
     "ef_present.cpp",
     "engine_stopflags.h",
     "freeze.h",
-    "fwarp.cpp",
+    "fwarp_pose.cpp",
     "loadonly.cpp",
     "menu.cpp",
     "poolopt.cpp",

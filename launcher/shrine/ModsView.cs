@@ -518,7 +518,7 @@ namespace Shrine {
             }
             foreach (Mod mod in mods.Where(item => item.Conflict)) {
                 warningCount++;
-                warnings.Children.Add(Seal(ClashTitle(mod), "Both copies are in the folder. Turn one off, or launch anyway."));
+                warnings.Children.Add(Seal(ModFacts.ClashTitle(mod), "Both copies are in the folder. Turn one off, or launch anyway."));
             }
             // Keep keybinds in sync before drawing, so conflicts are up to date.
             if (ready && keybindStore != null && settingsStore != null) {
@@ -597,18 +597,12 @@ namespace Shrine {
         // The in-game menu is not a mod with a card: the More menu says which key opens it, when it is installed.
         void ShowMenuChip() {
             var chip = Find<Button>("MenuChip");
-            Func<string, KeybindEntry> menuEntry = key => keybindStore == null || keybindStore.Entries == null ? null
-                : keybindStore.Entries.FirstOrDefault(e => e != null && e.Id == "EngineFix:Menu." + key);
-            chip.Visibility = menuEntry("Key") != null ? Visibility.Visible : Visibility.Collapsed;
-            if (chip.Visibility != Visibility.Visible) return;
-            string kbKey = "F10";
-            string padKey = "Start \u00d73";
-            var menuKb = menuEntry("Key");
-            if (menuKb.IsActive && !string.IsNullOrWhiteSpace(menuKb.DisplayKey)) kbKey = menuKb.DisplayKey;
-            var menuPad = menuEntry("HoldButton");
-            if (menuPad != null && menuPad.IsActive && !string.IsNullOrWhiteSpace(menuPad.DisplayKey) && !menuPad.DisplayKey.Equals("Start", StringComparison.OrdinalIgnoreCase)) padKey = menuPad.DisplayKey;
-            Find<TextBlock>("MenuChipKey").Text = kbKey + " or " + padKey;
-            chip.ToolTip = "Press " + kbKey + " in the game (" + padKey + " on a controller) to change your mods while you play. Click for its settings; change the key in Hotkeys.";
+            string kbKey = null, padKey = null, both = keybindStore == null ? null : keybindStore.MenuKeys(out kbKey, out padKey);
+            chip.Visibility = both != null ? Visibility.Visible : Visibility.Collapsed;
+            if (both == null) return;
+            Find<TextBlock>("MenuChipKey").Text = both;
+            string how = kbKey != null && padKey != null ? kbKey + " in the game (" + padKey + " on a controller)" : kbKey != null ? kbKey + " in the game" : padKey != null ? padKey + " on the controller in the game" : null;
+            chip.ToolTip = (how == null ? "No key opens the menu in the game: pick one in Hotkeys, " : "Press " + how + " ") + "to change your mods while you play. Click for its settings; change the key in Hotkeys.";
         }
 
         void OpenMenuSettings() {
@@ -797,116 +791,16 @@ namespace Shrine {
             dlg.ShowDialog();
         }
 
-        SettingCategory FindSettingCategoryObjForMod(Mod item) {
-            if (settingsStore == null || item == null) return null;
-            if (item.IsFeature) {
-                if (!string.IsNullOrEmpty(item.ParentModuleKey) && !string.IsNullOrEmpty(item.FeatureSection)) {
-                    string exactId = item.ParentModuleKey + ":" + item.FeatureSection;
-                    var exact = settingsStore.Categories.FirstOrDefault(c => c.Id.Equals(exactId, StringComparison.OrdinalIgnoreCase));
-                    if (exact != null) return exact;
-                }
-                if (!string.IsNullOrEmpty(item.ParentModuleKey)) {
-                    var byManifest = settingsStore.Categories.FirstOrDefault(c => c.Id.Equals("Manifest:" + item.ParentModuleKey, StringComparison.OrdinalIgnoreCase));
-                    if (byManifest != null) return byManifest;
-                }
-                if (!string.IsNullOrEmpty(item.FeatureIniPath)) {
-                    string iniName = Path.GetFileName(item.FeatureIniPath);
-                    var byIniFile = settingsStore.Categories.FirstOrDefault(c => !string.IsNullOrEmpty(c.IniPath) && Path.GetFileName(c.IniPath).Equals(iniName, StringComparison.OrdinalIgnoreCase));
-                    if (byIniFile != null) return byIniFile;
-                }
-                return null;
-            }
-            string stem = Path.GetFileNameWithoutExtension(item.Name.Replace('/', '\\'));
-            string key = item.ModuleKey ?? stem;
-            if (string.IsNullOrEmpty(stem)) return null;
-            if (item.IsOverlay && !string.IsNullOrEmpty(item.DisplayName)) {
-                if (item.DisplayName.Equals("ReShade", StringComparison.OrdinalIgnoreCase))
-                    return settingsStore.Categories.FirstOrDefault(c => !string.IsNullOrEmpty(c.IniPath) && Path.GetFileName(c.IniPath).Equals("ReShade.ini", StringComparison.OrdinalIgnoreCase));
-                if (item.DisplayName.Equals("OptiScaler", StringComparison.OrdinalIgnoreCase))
-                    return settingsStore.Categories.FirstOrDefault(c => !string.IsNullOrEmpty(c.IniPath) && Path.GetFileName(c.IniPath).Equals("OptiScaler.ini", StringComparison.OrdinalIgnoreCase));
-            }
-            if (stem.Equals("Nioh3SkillMod", StringComparison.OrdinalIgnoreCase))
-                return settingsStore.Categories.FirstOrDefault(c => c.Id == "SkillMod:SkillMod.yaml");
-            stem = IniStem(item);
-            // Its own pages come before the manifest rows of other mods that share its
-            // ini; last, the page of another mod that shows its rows (Streaming's are on Engine Fix's pages).
-            Func<string, bool> isIts = ini => !string.IsNullOrEmpty(ini) && Path.GetFileNameWithoutExtension(ini).Equals(stem, StringComparison.OrdinalIgnoreCase);
-            return settingsStore.Categories.FirstOrDefault(c => isIts(c.IniPath) && !c.Id.StartsWith("Manifest:", StringComparison.Ordinal))
-                ?? settingsStore.Categories.FirstOrDefault(c => c.Id.Equals("Manifest:" + key, StringComparison.OrdinalIgnoreCase))
-                ?? settingsStore.Categories.FirstOrDefault(c => isIts(c.IniPath))
-                ?? settingsStore.Categories.FirstOrDefault(c => c.Items.Any(it => isIts(it.IniPath)));
-        }
-
-        // The name of a mod's settings file, without extension: its DLL's ("Performance/Streaming" -> Nioh3Streaming).
-        static string IniStem(Mod item) {
-            var m = ModCatalog.ShippedFind(item.ModuleKey);
-            return m != null ? m.Stem : Path.GetFileNameWithoutExtension(item.Name.Replace('/', '\\'));
-        }
-
-        // The rows of `page` that are this mod's own: all of them, or the few it has on another mod's page.
-        static List<SettingItem> OwnRows(SettingCategory page, Mod item) {
-            string stem = IniStem(item);
-            var own = page.Items.Where(it => !string.IsNullOrEmpty(it.IniPath) && Path.GetFileNameWithoutExtension(it.IniPath).Equals(stem, StringComparison.OrdinalIgnoreCase)).ToList();
-            return own.Count > 0 ? own : page.Items;
-        }
+        SettingCategory FindSettingCategoryObjForMod(Mod item) { return ModFacts.SettingsOf(settingsStore, item); }
 
         internal string FindSettingCategoryForMod(Mod item) {
             var cat = FindSettingCategoryObjForMod(item);
             return cat != null ? cat.Id : null;
         }
 
-        string ModFileSizeText(Mod item) {
-            if (library == null || item == null || item.IsFeature) return "";
-            if (item.IsSkin && item.Bytes > 0) {
-                if (item.Bytes >= 1048576) return (item.Bytes / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture) + " MB";
-                return Math.Max(1, item.Bytes / 1024) + " KB";
-            }
-            try {
-                string rel = item.Name.Replace('/', '\\');
-                string onPath = EngineLayout.At(library.Root, rel);
-                string offPath = onPath + Library.Parked;
-                string actual = File.Exists(onPath) ? onPath : (File.Exists(offPath) ? offPath : null);
-                if (actual == null && item.IsModule && !string.IsNullOrEmpty(item.SourceFile)) {
-                    string mp = EngineLayout.At(library.Root, item.SourceFile.Replace('/', '\\'));
-                    if (File.Exists(mp)) actual = mp;
-                }
-                if (actual == null) return "";
-                long bytes = new FileInfo(actual).Length;
-                if (bytes >= 1048576) return (bytes / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture) + " MB";
-                return Math.Max(1, bytes / 1024) + " KB";
-            } catch { return ""; }
-        }
-
-        List<KeybindEntry> KeybindsForMod(Mod item) {
-            var list = new List<KeybindEntry>();
-            if (keybindStore == null || item == null) return list;
-            string stem = Path.GetFileNameWithoutExtension(item.Name.Replace('/', '\\'));
-            foreach (var e in keybindStore.Entries) {
-                if (!e.IsActive) continue;
-                bool match = string.Equals(e.ModKey, item.Name, StringComparison.OrdinalIgnoreCase)
-                    || (item.IsOverlay && !string.IsNullOrEmpty(item.DisplayName) && string.Equals(e.ModKey, item.DisplayName, StringComparison.OrdinalIgnoreCase))
-                    || (!string.IsNullOrEmpty(item.ModuleKey) && string.Equals(e.ModKey, item.ModuleKey, StringComparison.OrdinalIgnoreCase))
-                    || (!string.IsNullOrEmpty(stem) && !string.IsNullOrEmpty(e.IniPath)
-                        && Path.GetFileNameWithoutExtension(e.IniPath).Equals(stem, StringComparison.OrdinalIgnoreCase));
-                if (match) list.Add(e);
-            }
-            return list;
-        }
+        List<KeybindEntry> KeybindsForMod(Mod item) { return ModFacts.KeysOf(keybindStore, item); }
 
         List<Mod> currentMods = new List<Mod>();  // the list the rows were built from (mod combos read the other mods' state)
-
-        // Small hover text: what a category holds, or what one of our packs does.
-        internal static string HelpFor(string name) {
-            switch (name) {
-                case "pack:engine-fix": return "Makes Nioh 3 run better: fewer stutters, freezes and crashes, faster loading, and up to 120 FPS.";
-                case "pack:side-mods": return "Optional extras: boss rematch, training, damage and style meters, weather, camera and more. Turn on only what you want.";
-                case Arrangement.DefaultSkins: return "Mods that change how outfits look. Drop in outfit mods as .zip, .rar, .7z or a folder. Addresses are converted for you automatically.";
-                case Arrangement.DefaultPacks: return "Several mods grouped into one card, like our Nioh 3 fixes and extras. Click + Mod Pack to make your own.";
-                case Arrangement.DefaultOverlays: return "Mods that change the picture. Supports ReShade, OptiScaler and RenoDX (.dll, .addon64).";
-                case Arrangement.Ungrouped: return "Everything else. Supports .asi mods and plugins.";
-                default: return "Your own category. Drag mods here to sort them.";
-            }
-        }
 
         void SetHelp(FrameworkElement on, string text) {
             on.ToolTip = text;
@@ -955,7 +849,7 @@ namespace Shrine {
                 }
                 SettingCategory settingCat = FindSettingCategoryObjForMod(item);
                 if (settingCat != null) {
-                    var own = OwnRows(settingCat, item);
+                    var own = ModFacts.OwnRows(settingCat, item);
                     var gearBtn = new Button { Content = "Settings (" + own.Count + ")", Padding = new Thickness(10, 3, 10, 4), Margin = new Thickness(8, 0, 0, 0), FontSize = Theme.FontNote, VerticalAlignment = VerticalAlignment.Center,
                         ToolTip = "Open " + own.Count + " settings for " + shown + " (" + (own.Count > 0 ? own[0].IniDisplay : settingCat.IniDisplay) + ")" };
                     gearBtn.Click += delegate { OpenModSettings(settingCat); };
@@ -967,7 +861,7 @@ namespace Shrine {
                 // Clean metadata subtitle (real filename as its own TextBlock + file size + status)
                 bool showRealName = names.HasCustom(item.Name)
                     || !string.Equals(shown, item.Name, StringComparison.OrdinalIgnoreCase);
-                string sizeStr = ModFileSizeText(item);
+                string sizeStr = ModFacts.SizeText(library, item);
                 if (item.Conflict) {
                     if (showRealName) {
                         text.Children.Add(new TextBlock {
@@ -978,7 +872,7 @@ namespace Shrine {
                         });
                     }
                     text.Children.Add(new TextBlock {
-                        Text = ClashTitle(item),
+                        Text = ModFacts.ClashTitle(item),
                         Foreground = Brush(Theme.WarnText),
                         FontSize = Theme.FontNote,
                         Margin = new Thickness(0, 3, 0, 0)
@@ -1281,13 +1175,6 @@ namespace Shrine {
                 });
             };
             return target;
-        }
-
-        static string ClashTitle(Mod mod) {
-            if (!string.IsNullOrEmpty(mod.SourceFile) && !string.IsNullOrEmpty(mod.ClashWith)
-                && !mod.SourceFile.Equals(mod.ClashWith, StringComparison.OrdinalIgnoreCase))
-                return mod.SourceFile + " and " + mod.ClashWith;
-            return mod.Name + " is a link";
         }
 
         FrameworkElement Seal(string title, string why) {

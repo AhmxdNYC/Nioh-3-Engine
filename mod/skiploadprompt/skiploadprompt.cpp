@@ -14,7 +14,9 @@
 #include "../shared/abi/sections_abi.h"
 #include "../shared/abi/trips_abi.h"
 #include "../shared/n3abort.h"
+#include "../shared/start_line.h"
 #include "../common/catsec.h"
+#include "../common/logprev.h"
 #include "slp_catalog_gen.h"  // its row (mod/settings/catalog.json "owner": "SkipLoadPrompt"; generate_catalog.py)
 #include "slp_row_calc.h"
 
@@ -142,7 +144,6 @@ DWORD WINAPI Worker(void*) {
 }  // namespace
 
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "SkipLoadPrompt");
     g_core = api;
     wchar_t dir[MAX_PATH] = L"", path[MAX_PATH];
     HMODULE self = nullptr;
@@ -151,7 +152,9 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
         GetModuleFileNameW(self, dir, MAX_PATH);
     if (wchar_t* s = wcsrchr(dir, L'\\')) s[1] = 0;
     _snwprintf_s(path, MAX_PATH, _TRUNCATE, L"%sNioh3SkipLoadPrompt.log", dir);
-    g_logFile = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    g_logFile = logprev::Open(path);
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "SkipLoadPrompt", Log);
     _snwprintf_s(path, MAX_PATH, _TRUNCATE, L"%sNioh3SkipLoadPrompt.ini", dir);
     if (NIOH3_CORE_HAS_V3(api) && api->mod_flag) g_flag = api->mod_flag("SkipLoadPrompt");
     g_rows.Init(ownercat::kRows, ownercat::kRowN, path);

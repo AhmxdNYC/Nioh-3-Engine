@@ -4,6 +4,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "../../n3engine/src/core_api.h"
+#include "../../shared/start_line.h"
 #include "../../shared/abi/n3svc.h"
 #include "../../shared/n3abort.h"
 #include "mu_layout.h"
@@ -37,10 +38,11 @@ static int32_t Paint(const N3MenuView* view, N3MenuPicture* out) {
 static const N3MenuUiApi g_api = {N3_SVC_HDR(N3MenuUiApi, N3_MENUUI_VERSION), Paint};
 
 __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
+    N3_START_CORE(api);
+    N3Abort_Install(api, "MenuUi", NULL);
     int ok;
-    N3Abort_Install(api, "MenuUi");
     g_core = api;
-    if (!NIOH3_CORE_HAS_V4(api) || !api->svc_publish) return 0;
+    if (!NIOH3_CORE_HAS_V4(api) || !api->svc_publish) return N3_CANNOT_WORK(api, "this Core.dll is too old for tools (version 4 needed)");
     ok = api->svc_publish(N3_MENUUI_SVC, N3_MENUUI_VERSION, &g_api, (uint32_t)sizeof g_api, "MenuUi");
     Log(ok ? N3_LOG_INFO : N3_LOG_WARN, ok ? "published menuui" : "menuui REFUSED", N3_MENUUI_VERSION);
     return ok ? 7 : 0;

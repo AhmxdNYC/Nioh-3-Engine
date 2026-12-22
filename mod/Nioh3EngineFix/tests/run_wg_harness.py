@@ -2,7 +2,7 @@
 
     py -I tests/run_wg_harness.py [--negative]
 
-Extracts the real WG source from src/dllmain.cpp (the state structs/globals, WgIndex, WgWake, WgSleep) into
+Extracts the real WG source from ../perf/jobwakes.cpp (the state structs/globals, WgIndex, WgWake, WgSleep) into
 build/wgtest/*.inc, compiles tests/wg_harness.cpp with MSVC (same toolchain lookup as build.bat: cl on PATH or
 ..\\..\\tools\\msvc\\setup_x64.bat) and runs it. The harness models the engine's job pools with the v2.02 layout (slot =
 workers + i*458h, [slot] = WorkerThread with +8 event and +10h bit0, [slot+440h] = pool, [pool+34h] = id), 8 workers,
@@ -18,7 +18,7 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SRC = (EfSrc(ROOT) / "dllmain.cpp").read_text(encoding="utf-8").splitlines()
+SRC = (EfSrc(ROOT) / "jobwakes.cpp").read_text(encoding="utf-8").splitlines()
 OUT = ROOT / "build" / "wgtest"
 OUT.mkdir(parents=True, exist_ok=True)
 
@@ -31,7 +31,7 @@ def find(pat):
 
 
 g0, g1 = find(r"^constexpr LONG kWgWaiting"), find(r"^volatile LONG64 g_wgSkipped")
-e0, e1 = find(r"^// ---- WG \(1\.6\.0\): wake gate\. Worker slot"), find(r"^// ---- HV \(#165354\): called from")
+e0, e1 = find(r"^// ---- WG \(1\.6\.0\): wake gate\. Worker slot"), find(r"^// ---- the fixes -")
 glob = "\n".join(SRC[g0:g1 + 1]) + "\n"
 ext = "\n".join(SRC[e0:e1]) + "\n"
 if "--negative" in sys.argv:

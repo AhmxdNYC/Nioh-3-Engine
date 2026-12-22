@@ -6,8 +6,8 @@ Both must be found by byte pattern on every dump, as the function the game itsel
     port (7948502b1) to 2.0.28 Boss Rematch read that one on 3.00.x, so 'cleared' was wrong there.
   * request = the function that asks for the mission's record and is called with the start point in r8.
 
-The real resolver (boss_rematch/sites.cpp) runs on the dumps, and Engine Fix's table must name the same 'cleared' function. The hook
-prologue length must end on an instruction. Needs no dump: the generated headers match sites.json.
+The real resolver (boss_rematch/sites.cpp) runs on the dumps. The hook prologue length must end on an instruction. (TestKit's tour asks
+the same 'cleared' function; its own test proves it by the same two facts.) Needs no dump: the generated headers match sites.json.
     py -I mod/Nioh3BossRematch/tests/test_older_build_sites.py     (dumps: NIOH3_DUMP_30002 / _30001 / _202; skips what is not here)
 """
 import json
@@ -91,7 +91,6 @@ def main():
                     clear = img.one(s["pattern"], s["name"])
                 calls = {img.callee(a) for a in range(clear, clear + 0x80)}
                 check(fn in calls, f"{img.version}: the game's SetMissionClearFlag does not ask {fn:X}")
-                check(img.grva(0x702B64) == fn, f"{img.version}: Engine Fix's rvas.json 702B64 is {img.grva(0x702B64):X}, not {fn:X}")
             fn = got.get("fn:" + REQUEST, (0, 0))[0]
             if fn:
                 body = bytes(img.data[fn:fn + 0x60])

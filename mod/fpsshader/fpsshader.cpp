@@ -12,6 +12,8 @@
 #include <cstdarg>
 #include <cstdio>
 #include "../n3engine/src/core_api.h"
+#include "../shared/start_line.h"
+#include "../common/logprev.h"
 #include "../shared/abi/n3svc.h"
 #include "../shared/abi/sections_abi.h"
 #include "../common/catsec.h"
@@ -59,7 +61,6 @@ DWORD WINAPI StatsThread(void*) {  // a line a minute while ShaderSwap / ShaderH
 }  // namespace
 
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "FpsShaders");
     g_core = api;
     wchar_t dir[MAX_PATH] = L"", logPath[MAX_PATH];
     HMODULE self = nullptr;
@@ -69,7 +70,9 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     if (wchar_t* s = wcsrchr(dir, L'\\')) s[1] = 0;
     _snwprintf_s(g_ini, MAX_PATH, _TRUNCATE, L"%sNioh3FpsShaders.ini", dir);
     _snwprintf_s(logPath, MAX_PATH, _TRUNCATE, L"%sNioh3FpsShaders.log", dir);
-    g_logFile = CreateFileW(logPath, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    g_logFile = logprev::Open(logPath);  // the previous session stays as -prev
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "FpsShaders", Log);
     if (NIOH3_CORE_HAS_V3(api) && api->mod_flag) g_flag = api->mod_flag("FpsShaders");
     const bool on = !g_flag || *g_flag != 0;
     Log("Nioh3FpsShaders.dll started (Core v%u, %s), settings %ls", api ? api->version : 0u, on ? "on" : "off in [Mods]", g_ini);

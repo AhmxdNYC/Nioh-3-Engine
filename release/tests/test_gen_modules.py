@@ -2,6 +2,7 @@
 py release/tests/test_gen_modules.py"""
 import importlib.util
 from pathlib import Path
+import re
 import shutil
 import sys
 import tempfile
@@ -19,7 +20,7 @@ def load(name, path):
     return mod
 
 
-MANIFEST = ("[Mod]\nName=DropMod\nDll=DropMod.dll\nDisplayName=Dropped Mod\nPack=Engine Fix Side Mods\nSubPack=HUD & Meters\nOrder=145\n"
+MANIFEST = ("[Mod]\nName=DropMod\nDll=DropMod.dll\nDisplayName=Dropped Mod\nCategory=HUD & Meters\nOrder=145\n"
             "DefaultOn=0\nReportArea=meters\nIniPollMs=500\nProfileGroup=gameplay\n")
 
 
@@ -35,6 +36,7 @@ class GenModules(unittest.TestCase):
             for f in p.parent.glob("*.ini"):
                 if f.is_file():
                     self.put(f.relative_to(gen.ROOT).as_posix(), f.read_bytes())
+        self.put(gen.PACKS, (gen.ROOT / gen.PACKS).read_bytes())
         for p in [*(gen.ROOT / "mod").glob("**/build.bat"), *(gen.ROOT / "mod").glob("*/manifest.hold.ini")]:
             self.put(p.relative_to(gen.ROOT).as_posix(), p.read_bytes())
         for src in gen.sources().values():
@@ -76,7 +78,23 @@ class GenModules(unittest.TestCase):
         self.assertEqual((d.dir, d.display_name, d.default_on, d.report_area, d.ini_poll_ms), ("Mods/DropMod", "Dropped Mod", False, "meters", 500))
         self.assertIn('{L"DropMod", L"Mods\\\\DropMod\\\\DropMod.dll"},', (self.repo / "mod/shared/n3modlist.h").read_text(encoding="utf-8"))
         self.assertIn("| DropMod | ", (self.repo / "docs/BUILDING.md").read_text(encoding="utf-8"))
-        self.assertIn('Name = "DropMod"', (self.repo / "launcher/shrine/ModCatalog.cs").read_text(encoding="utf-8"))
+        self.assertEqual((d.category, cat.default_pack_of("DropMod")), ("HUD & Meters", ""))  # in no pack, and nobody asks for a line there
+        self.assertIn('Name = "DropMod"', (self.repo / "launcher/forge-core/ModCatalog.cs").read_text(encoding="utf-8"))
+
+    def test_the_default_packs(self):
+        packs = dict(gen.default_packs(gen.modules(self.repo), self.repo))
+        self.assertEqual(list(packs), ["Nioh 3 Engine Fix", "Engine Fix Side Mods"])
+        self.assertIn("EngineFix/GameMenuRepeat", packs["Engine Fix Side Mods"])
+        for text, why in (("[A]\nNobody\n", "Nobody is no shipped mod"), ("[A]\nEngineFix/Nothing\n", "EngineFix/Nothing is no shipped"),
+                          ("[A]\nGameState\n", "GameState is no shipped mod"), ("[A]\nWeather\n[B]\nweather\n", "weather is there twice"),
+                          ("Weather\n", "above the first"), ("[A]\n[a]\n", "given twice"), ("[]\n", "no usable name")):
+            self.put(gen.PACKS, text)
+            with self.assertRaisesRegex(ValueError, why):
+                gen.run(False, self.repo)
+        self.put(gen.PACKS, "")  # no mod has to be in a pack
+        gen.run(True, self.repo)
+        cat = load("cat_nopacks", self.repo / "launcher/shrine/linux/mod_catalog.py")
+        self.assertEqual((cat.DEFAULT_PACKS, cat.default_pack_of("Weather")), ({}, ""))
 
     def test_a_module_that_does_not_ship_is_in_no_list(self):
         """ship.ini Ship=0, for any module: no list names it, the gate refuses its files; its manifest is still checked."""

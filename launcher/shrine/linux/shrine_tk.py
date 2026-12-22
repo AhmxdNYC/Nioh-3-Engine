@@ -525,6 +525,13 @@ class ShrineApp:
         self.zone_hint.configure(text=hint)
 
     # ---- actions -----------------------------------------------------------
+    def _from_thread(self, action: Callable[[], None]) -> None:
+        """Runs action on the window's thread. The app may be closed by now: then nobody is there to tell."""
+        try:
+            self.root.after(0, action)
+        except (RuntimeError, tk.TclError):
+            pass
+
     def _say(self, text: str):
         self.status.configure(text=text)
 
@@ -1076,10 +1083,8 @@ class ShrineApp:
         tk.Label(top, text=f"{entry.mod_display_name} · [{entry.section}] {entry.key}  (current: {entry.display_key})",
                  bg=PANEL, fg=ASH, font=self.f_small).pack(anchor="w", padx=18)
 
-        if entry.format == keybinds_mod.KeybindFormat.SKILL_MOD_YAML:
-            prompt_txt = "Press F1–F12 (optionally with Ctrl, Shift, or Alt)…"
-        elif entry.restrict_to_engine_keys and not entry.is_triple_tap:
-            prompt_txt = "Press F1–F12, Insert, Home, End, Page Up, Page Down, Pause, or Scroll Lock…"
+        if entry.keys is not None:
+            prompt_txt = f"Press {entry.keys_text}…"
         elif entry.supports_modifiers:
             prompt_txt = "Press any key (Ctrl / Shift / Alt combinations supported)…"
         else:
@@ -1093,7 +1098,7 @@ class ShrineApp:
 
         allow_standalone_mod = (
             not entry.supports_modifiers
-            and not entry.restrict_to_engine_keys
+            and entry.keys is None
             and entry.format == keybinds_mod.KeybindFormat.KEY_NAME
         )
 
@@ -1123,7 +1128,7 @@ class ShrineApp:
             return "break"
 
         top.bind("<KeyPress>", on_key)
-        if not entry.restrict_to_engine_keys and entry.format != keybinds_mod.KeybindFormat.SKILL_MOD_YAML:
+        if entry.keys is None:
             top.bind("<Button-8>", lambda _e: commit(0x05))
             top.bind("<Button-9>", lambda _e: commit(0x06))
 
@@ -1714,7 +1719,7 @@ class ShrineApp:
                 pv = report_mod.prepare(root_dir, self.library, "", origin, self.settings)["preview"]
             except Exception as e:  # noqa: BLE001
                 pv = "Included: system + game build, mods, last launch, activity log, crash logs, file list, configs and logs (preview failed: " + str(e) + ")"
-            self.root.after(0, lambda: prepared(pv))
+            self._from_thread(lambda: prepared(pv))
         threading.Thread(target=prep, daemon=True).start()
 
         def done(res: dict) -> None:
@@ -1745,7 +1750,7 @@ class ShrineApp:
                     res = report_mod.send(*args)
                 except Exception as e:  # noqa: BLE001
                     res = {"ok": False, "status": "Not sent: " + str(e)}
-                self.root.after(0, lambda: done(res))
+                self._from_thread(lambda: done(res))
             threading.Thread(target=work, daemon=True).start()
         InkButton(bar, "Send", send, primary=True, font=self.f_body).pack(side="right")
         InkButton(bar, "Close", top.destroy, font=self.f_body).pack(side="right", padx=8)

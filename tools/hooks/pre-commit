@@ -5,6 +5,7 @@
 #   private  player data (Steam id, user folder, mail address, token) in a file being committed
 #   vendor   a graphics vendor id compared without "vendor-fact: <reason>"
 #   calc     a *_calc.h without a test
+#   log      a mod without a log (mod/shared/start_line.h)
 # Install once per clone: sh tools/hooks/install.sh. A branch without a check, or a commit it does not concern, is left alone.
 top=$(git rev-parse --show-toplevel) || exit 0
 if command -v py >/dev/null 2>&1; then python="py"; else python="python3"; fi
@@ -33,6 +34,6 @@ elif [ $code -eq 1 ]; then
   run "undeclared link between mods, commit refused. Declare it in the manifest (Combo= / Uses=) or go through Core." tools/fastrel/tests/test_links.py
 fi
 if [ $code -eq 1 ]; then
-  run "a rule check failed, commit refused (what each one wants: top of $rules)." $rules --staged vendor calc
+  run "a rule check failed, commit refused (what each one wants: top of $rules)." $rules --staged vendor calc log
 fi
 exit $bad

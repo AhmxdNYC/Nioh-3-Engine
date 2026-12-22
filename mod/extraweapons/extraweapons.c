@@ -51,6 +51,7 @@ static void DrForceNative(uint64_t ctrl, uint32_t id) { ((void (*)(uint64_t, uin
 
 #include "extra_weapons_game.h"
 #include "../n3engine/src/core_api.h"
+#include "../shared/start_line.h"
 #include "../shared/abi/n3svc.h"
 #include "ew_pages.h"  // "page.ExtraWeapons": Weapon slots in the Extra Weapons' own tab (Page Provider)
 #include "../shared/n3abort.h"
@@ -93,7 +94,8 @@ __declspec(dllexport) int Nioh3ExtraWeapons_EwName(int itemId, char* out, int ca
 __declspec(dllexport) void Nioh3ExtraWeapons_Cmd(int mode, long long arg) { EwCmd(mode, arg); }
 
 __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
-    N3Abort_Install(api, "ExtraWeapons");
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "ExtraWeapons", Log);
     {   // own ini
         char ini[MAX_PATH]; OwnIniPath((const void*)&EwCoreTick, "Nioh3ExtraWeapons.ini", ini);
         // WaitInModTrips is new: its first value is what Extra Weapons always did with Training (wait during a mod trip), written once

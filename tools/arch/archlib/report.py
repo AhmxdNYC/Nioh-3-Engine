@@ -151,7 +151,7 @@ def explain(cur, k):
     out = []
     mine = [x for x in cur.links if x["from"] == k and x["kind"] != "manifest"]
     users = [x for x in cur.links if x["to"] == k and x["kind"] != "manifest" and x["from"] in cur.modules]
-    role = {"core": "the core loader", "tool": "a tool: hidden, always loaded, has no switch", "mod": "a mod" + (f" in the pack {m['pack']}" if m["pack"] else "")}[m["role"]]
+    role = {"core": "the core loader", "tool": "a tool: hidden, always loaded, has no switch", "mod": "a mod" + (f" ({m['category']})" if m["category"] else "")}[m["role"]]
     out.append((f"{m['title']} ({k})", [(f"{role}; source in {m['folder']}" + (f", manifest {m['manifest']}" if m["manifest"] else ", no manifest.ini"), None)]
                 + ([(m["about"], None)] if m["about"] else [])))
 

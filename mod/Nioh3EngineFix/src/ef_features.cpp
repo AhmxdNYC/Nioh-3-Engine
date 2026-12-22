@@ -14,16 +14,17 @@ namespace {
 // VRR first and VRRStart after TG, W3 R1 L1 F1 WK in this order, L1 before DS, AW before AX, W6 before the CPU fixes, LW before
 // MLM / TSQ / TSM / UTM, IK before TS, WS / WK / LK before WF / J2 / NS. Later in dllmain: DQ after DS, LoadOnly after W6 and GF.
 const ef::Feature* const kOrder[] = {
-    &vrr::kVRR, &framewaits::kW3, &framewaits::kR1, &framewaits::kW3Wine, &framewaits::kL1, &framewaits::kF1, &jobwakes::kWK, &kidswaits::kRD,
+    &wcmem::kW1, &wcmem::kW2, &vrr::kVRR, &framewaits::kW3, &framewaits::kR1, &framewaits::kW3Wine, &framewaits::kL1, &framewaits::kF1, &jobwakes::kWK, &kidswaits::kRD,
     &kidswaits::kMW, &kidswaits::kAW, &kidswaits::kAX, &kidswaits::kPD, &haptics::kHV, &kidswaits::kFWP, &fgopts::kFGC,
     &presentwaits::kW6, &cpucaves::kB, &cpucaves::kPP, &cpucaves::kFPC, &cpucaves::kAABB, &cpucaves::kM1, &cpucaves::kM2,
     &cpucaves::kM2S, &cpucaves::kJ1, &cpucaves::kX1, &cpucaves::kE1, &cpucaves::kS1, &fgopts::kFGQ, &fgopts::kFGA,
     &fgopts::kFGU, &jobwakes::kRWb, &cpucaves::kESM1, &cpucaves::kGL1, &loaderwaits::kLC, &loaderwaits::kLW,
     &loaderwaits::kMLM, &loaderwaits::kTSQ, &loaderwaits::kTSM, &loaderwaits::kUTM, &objopt::kSFA, &objopt::kSFB,
-    &objopt::kLRL, &objopt::kOBJN, &objopt::kOPF, &latency::kIK, &latency::kTS, &jobwakes::kWS, &jobwakes::kWG,
+    &objopt::kLRL, &objopt::kOBJN, &objopt::kOPF, &dxbinstall::kDXB, &sprtiming::kSPR, &latency::kIK, &latency::kTS, &jobwakes::kWS, &jobwakes::kWG,
     &jobwakes::kED, &presentwaits::kGF, &presentwaits::kWL, &framewaits::kDS, &objopt::kLK, &objopt::kMA, &jobwakes::kWF,
     &jobwakes::kJ2, &jobwakes::kNS, &jobwakes::kPFG, &objopt::kBPO, &cpucaves::kCP, &cpucaves::kDL, &cpucaves::kSPF,
-    &cpucaves::kMQ, &cpucaves::kMPCS, &cpucaves::kPT1, &vrr::kTG, &vrr::kVRRStart,
+    &cpucaves::kMQ, &cpucaves::kMPCS, &samelookinstall::kVSMA, &samelookinstall::kRCO, &samelookinstall::kXPERF, &cpucaves::kPT1,
+    &vrr::kTG, &resetlog::kRS, &vrr::kVRRStart,
 };
 constexpr int kCount = (int)(sizeof kOrder / sizeof kOrder[0]);
 int g_next = 0;  // the install worker is the only caller of InstallTo

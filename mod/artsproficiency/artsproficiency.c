@@ -28,6 +28,7 @@ static int InSp(uint64_t a) { (void)a; return 0; }  // boss_hud_read.h: no spawn
 #include "../common/ap_tracker.h"
 static int GateMenuOpen(void) { return MtMenuOpen(); }
 #include "ap_panel_game.h"
+#include "../shared/start_line.h"
 #include "../shared/n3abort.h"
 
 // Core tick (game thread, every frame while the Mods page has the mod on). The tracker runs only while the panel is on.
@@ -54,7 +55,8 @@ __declspec(dllexport) int Nioh3ArtsProficiency_InfoGet(void) { return ApInfoGet(
 __declspec(dllexport) int Nioh3ArtsProficiency_InfoSet(int on) { return ApInfoSet(on); }
 
 __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
-    N3Abort_Install(api, "ArtsProficiency");
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "ArtsProficiency", Log);
     {   // own ini
         char ini[MAX_PATH]; OwnIniPath((const void*)&ApCoreTick, "Nioh3ArtsProficiency.ini", ini);
         ApLoadIni(ini); ApPanelLoadIni(ini);

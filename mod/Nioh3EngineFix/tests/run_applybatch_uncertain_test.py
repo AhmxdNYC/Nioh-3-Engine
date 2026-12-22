@@ -3,7 +3,7 @@ change 7). Not a game test.
 
     py -I tests/run_applybatch_uncertain_test.py [--source DLLMAIN_CPP]   -> "APPLYBATCH UNCERTAIN: ALL OK"
 
-Cuts struct MWInstallDiag and ApplyBatch out of src/dllmain.cpp (or --source, e.g. the pre-fix file) into
+Cuts struct MWInstallDiag and ApplyBatch out of src/ef_patch.cpp (or --source, e.g. the pre-fix file) into
 tests/applybatch_uncertain_test.cpp (stub writers that fail with the publication uncertain or not), builds it into
 build/abutest and runs it.
 """
@@ -17,7 +17,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from _harness import ROOT, msvc_prefix  # noqa: E402
 
 ap = argparse.ArgumentParser(description=__doc__)
-ap.add_argument("--source", type=pathlib.Path, default=EfSrc(ROOT) / "dllmain.cpp")
+ap.add_argument("--source", type=pathlib.Path, default=EfSrc(ROOT) / "ef_patch.cpp")
 a = ap.parse_args()
 
 

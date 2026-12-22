@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <stdint.h>
 #include "../../n3engine/src/core_api.h"
+#include "../../shared/start_line.h"
 #include "../../shared/abi/probe_abi.h"
 #include "probe_calc.h"
 #include "../../shared/n3abort.h"
@@ -47,9 +48,11 @@ static const N3ProbePart* Part(int32_t i) { return i >= 0 && i < N3_PROBE_PARTS 
 static const N3ProbeApi kApi = {N3_SVC_HDR(N3ProbeApi, N3_PROBE_VERSION), 0, 0, FeedSet, SinkSet, Feed, Sink, PartAdd, Part};
 
 __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "Probe");
+    N3_START_CORE(api);
+    N3Abort_Install(api, "Probe", NULL);
     g_core = api;
-    if (!NIOH3_CORE_HAS_V4(api) || !api->svc_publish(N3_PROBE_SVC, N3_PROBE_VERSION, &kApi, (uint32_t)sizeof kApi, "Probe")) return 0;
+    if (!NIOH3_CORE_HAS_V4(api) || !api->svc_publish) return N3_CANNOT_WORK(api, "this Core.dll is too old for tools (version 4 needed)");
+    if (!api->svc_publish(N3_PROBE_SVC, N3_PROBE_VERSION, &kApi, (uint32_t)sizeof kApi, "Probe")) return N3_CANNOT_WORK(api, "another module already holds the probe service");
     return 7;
 }
 

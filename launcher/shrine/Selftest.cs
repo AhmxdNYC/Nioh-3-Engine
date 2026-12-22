@@ -14,12 +14,11 @@ using System.Windows.Controls;
 using System.Windows.Input;
 
 namespace Shrine {
-    static class Verify {
+    // The checks that draw windows, and the logic checks not moved to launcher/forge-core-tests yet.
+    static partial class Verify {
         // Folders of made-up players, joined when the test runs: written out, they would sit in the shipped exe like a real one.
         static readonly string Home = "C:\\Users\\", HomeD = "D:\\Users\\";
-        static int fails;
         static string shotDir;  // where the proof pictures go (the --shot file's folder)
-        static readonly List<string> lines = new List<string>();
 
         public static int Run(Application app, string shot, string log) {
             Environment.SetEnvironmentVariable("N3_NO_REAL_SEND", "1");   // the copies of Mod Forge started below may not reach the internet either (ForgeNet)
@@ -34,7 +33,10 @@ namespace Shrine {
                 Note("temp " + temp);
                 Note("live Steam folder is not opened");
                 Directory.CreateDirectory(temp);
-                Files(temp);
+                string coreTemp = Path.Combine(temp, "core");
+                Directory.CreateDirectory(coreTemp);
+                foreach (var group in CoreGroups) if (fails == 0) group(coreTemp);
+                if (fails == 0) Files(temp);
                 if (fails == 0) Layout2Tests(temp);
                 if (fails == 0) SettingsTests(temp);
                 if (fails == 0) Ui(temp, shot);
@@ -65,28 +67,6 @@ namespace Shrine {
                 WriteLog(log);
             }
             return fails == 0 ? 0 : 1;
-        }
-
-        static int PassCount() {
-            return lines.Count(line => line.StartsWith("PASS ", StringComparison.Ordinal));
-        }
-
-        static void Note(string text) { lines.Add(text); Console.WriteLine(text); }
-        static void Pass(string name) { Note("PASS " + name); }
-        static void Fail(string name) { fails++; Note("FAIL " + name); }
-        static void Check(bool cond, string name) { if (cond) Pass(name); else Fail(name); }
-
-        // ---- Audit batch B5: one catalog, shipped Reset defaults, Training settings, fresh toggles, live signal + labels ----
-        static string FindRepoFile(string rel) {
-            foreach (string start in new[] { Path.GetDirectoryName(typeof(Verify).Assembly.Location), Environment.CurrentDirectory }) {
-                string dir = start;
-                for (int i = 0; i < 6 && !string.IsNullOrEmpty(dir); i++) {
-                    string cand = Path.Combine(dir, rel);
-                    if (File.Exists(cand)) return cand;
-                    dir = Path.GetDirectoryName(dir);
-                }
-            }
-            return null;
         }
 
         // Settings that left Engine Fix's ini for their own module's: every reader and writer follows the catalog's owner.
@@ -178,7 +158,7 @@ namespace Shrine {
                 kb.Reload(lib, store);
                 Func<string, KeybindEntry> key = k => kb.Entries.First(e => e.Id == "EngineFix:Menu." + k);
                 Check(key("Key").IniPath == menuIni && key("Key").RawValue == "F10" && key("Key").IsModEnabled && key("HoldButton").IniPath == menuIni && key("KeyTripleTap").IniPath == menuIni
-                    && key("FrameGenToggle").RawValue == "120" && key("FrameGenToggle").ModKey == "EngineFix", "hotkeys follow the menu to its ini; the frame generation key stays with Engine Fix");
+                    && kb.Entries.All(e => e.Key != "FrameGenToggle"), "hotkeys follow the menu to its ini; FrameGenToggle is no key");
                 kb.RebindKeyboard(key("Key"), 0x77, false, false, false);
                 ProfileStore.Apply(ProfileStore.GetBuiltInProfiles().First(p => p.Id == "builtin:handheld60"), lib, store);
                 LaunchGuard.SyncGameLaunchSetting(dir, true, null);
@@ -2399,8 +2379,8 @@ namespace Shrine {
                     && none.Any(l => l.Label == "Nioh 3 save folder" && l.Path == fakeSave),
                     "Folders: with no game folder, game rows are not found and Mod Forge rows still resolve");
 
-                var dirCmd = ForgeFolders.ExplorerCommand(ef + "\\", false);
-                var fileCmd = ForgeFolders.ExplorerCommand(Path.Combine(ef, "Nioh3EngineFix.ini"), true);
+                var dirCmd = ForgeFolders.ShowCommands(ef + "\\", false)[0].Start;
+                var fileCmd = ForgeFolders.ShowCommands(Path.Combine(ef, "Nioh3EngineFix.ini"), true)[0].Start;
                 Check(dirCmd.FileName.EndsWith("explorer.exe", StringComparison.OrdinalIgnoreCase) && dirCmd.Arguments == "\"" + ef + "\""
                     && fileCmd.Arguments == "/select,\"" + Path.Combine(ef, "Nioh3EngineFix.ini") + "\"",
                     "Folders: explorer.exe opens folders by path and files with /select,");
@@ -2979,9 +2959,8 @@ namespace Shrine {
             var skillKb = kbReset.Entries.First(e => e.Id == "Nioh3SkillMod:general.menu_key");
             var bossKb = kbReset.Entries.First(e => e.Id == "BossRematch:Menu.Hotkey");
             kbReset.DisableEntry(skillKb);
-            kbReset.DisableEntry(bossKb);
-            Check(!skillKb.IsActive && skillKb.DisplayKey == "Off" && !bossKb.IsActive && bossKb.DisplayKey == "Off",
-                "DisableEntry turns off both YAML and INI keybinds cleanly");
+            kbReset.RebindKeyboard(bossKb, 0x77, false, false, false);
+            Check(!skillKb.IsActive && skillKb.DisplayKey == "Off", "DisableEntry turns off a YAML keybind cleanly (an INI one: forge-core-tests)");
             kbReset.ResetMod(bossKb.ModDisplayName);
             Check(bossKb.IsActive && bossKb.DisplayKey == "F7" && !skillKb.IsActive,
                 "ResetMod resets only that mod's keybinds back to default");
@@ -3619,9 +3598,9 @@ namespace Shrine {
             depMod("Performance", "EngineFix", null);
             depMod("Mods", "Training", null);
             depMod("Mods", "BossRematch", null);
-            depMod("Mods", "StyleMeter", "[Mod]\r\nName=StyleMeter\r\nDll=Nioh3StyleMeter.dll\r\nRequires=Training\r\nPack=Engine Fix Side Mods\r\nSubPack=HUD & Meters\r\n");
-            depMod("Mods", "DpsMeter", "[Mod]\r\nName=DpsMeter\r\nDll=Nioh3DpsMeter.dll\r\nRequires=Training\r\nPack=Engine Fix Side Mods\r\nSubPack=HUD & Meters\r\n");
-            depMod("Mods", "ExtraWeapons", "[Mod]\r\nName=ExtraWeapons\r\nDll=Nioh3ExtraWeapons.dll\r\nRequires=Training\r\nPack=Engine Fix Side Mods\r\nSubPack=Combat & Gameplay\r\n");
+            depMod("Mods", "StyleMeter", "[Mod]\r\nName=StyleMeter\r\nDll=Nioh3StyleMeter.dll\r\nRequires=Training\r\nCategory=HUD & Meters\r\n");
+            depMod("Mods", "DpsMeter", "[Mod]\r\nName=DpsMeter\r\nDll=Nioh3DpsMeter.dll\r\nRequires=Training\r\nCategory=HUD & Meters\r\n");
+            depMod("Mods", "ExtraWeapons", "[Mod]\r\nName=ExtraWeapons\r\nDll=Nioh3ExtraWeapons.dll\r\nRequires=Training\r\nCategory=Combat & Gameplay\r\n");
             depMod("Mods", "Ghostly", "[Mod]\r\nName=Ghostly\r\nDll=Nioh3Ghostly.dll\r\nRequires=Ghost\r\n");
             depMod("Mods", "EnemyAI", null);
             File.WriteAllText(Path.Combine(depGame, "Nioh3Engine.ini"), "[Mods]\r\nGhostly=0\r\n");
@@ -3680,17 +3659,17 @@ namespace Shrine {
             // report #304 UX: Settings of a mod that is off (or whose requirement is off) say so; same ini keys as in game
             File.WriteAllText(Path.Combine(depGame, "Nioh3Engine.ini"), "[Mods]\r\nGhostly=0\r\nTraining=0\r\nStyleMeter=1\r\nDpsMeter=0\r\n");
             var offMods = depLib.Read();
-            string smNote = Desktop.ModuleOffNote(new SettingCategory { Id = "Manifest:StyleMeter" }, offMods);
-            string dpsNote = Desktop.ModuleOffNote(new SettingCategory { Id = "Manifest:DpsMeter" }, offMods);
-            string trNote = Desktop.ModuleOffNote(new SettingCategory { Id = "Training:Practice", IniPath = "Nioh3Training.ini" }, offMods);
-            string efNote = Desktop.ModuleOffNote(new SettingCategory { Id = "Overlay:Fps" }, offMods);
+            string smNote = ModFacts.OffNote(new SettingCategory { Id = "Manifest:StyleMeter" }, offMods);
+            string dpsNote = ModFacts.OffNote(new SettingCategory { Id = "Manifest:DpsMeter" }, offMods);
+            string trNote = ModFacts.OffNote(new SettingCategory { Id = "Training:Practice", IniPath = "Nioh3Training.ini" }, offMods);
+            string efNote = ModFacts.OffNote(new SettingCategory { Id = "Overlay:Fps" }, offMods);
             Check(smNote != null && smNote.StartsWith("Style Meter needs Training & Practice Suite, which is off")
                 && dpsNote != null && dpsNote.StartsWith("DPS Meter is off") && trNote != null && trNote.StartsWith("Training & Practice Suite is off")
-                && efNote == null && Desktop.ModuleOffNote(new SettingCategory { Id = "Manifest:BossRematch" }, offMods) == null,
+                && efNote == null && ModFacts.OffNote(new SettingCategory { Id = "Manifest:BossRematch" }, offMods) == null,
                 "Settings pages of a mod that is off, or needs a mod that is off, carry a note ('" + smNote + "')");
 
             // B11: Jumpscare is opt-in only: a pack switch turned on skips it, turned off still turns it off
-            depMod("Mods", "Jumpscare", "[Mod]\r\nName=Jumpscare\r\nDll=Nioh3Jumpscare.dll\r\nPack=Engine Fix Side Mods\r\nSubPack=Combat & Gameplay\r\n");
+            depMod("Mods", "Jumpscare", "[Mod]\r\nName=Jumpscare\r\nDll=Nioh3Jumpscare.dll\r\nCategory=Combat & Gameplay\r\n");
             File.WriteAllText(Path.Combine(depGame, "Nioh3Engine.ini"), "[Mods]\r\nGhostly=0\r\nJumpscare=0\r\nTraining=0\r\nBossRematch=0\r\n");
             depLib.TogglePack(depLib.Read().Where(m => m.SubPackId == "subpack:combat"), true);
             bool jsAfterOn = depOn("Jumpscare"), trAfterOn = depOn("Training");
@@ -3826,18 +3805,18 @@ namespace Shrine {
                 + "Combo=Training|Training trips from Boss Matches; Return gate opens Training\r\n"));
             cbMod("Mods", "Training", "Nioh3Training.dll", null);
             cbMod("Mods", "BossRush", "Nioh3BossRush.dll", shippedManifest0("bossrush",
-                "[Mod]\r\nName=BossRush\r\nDisplayName=Boss Rush\r\nDll=Nioh3BossRush.dll\r\nPack=Engine Fix Side Mods\r\nSubPack=Combat & Gameplay\r\n"));
+                "[Mod]\r\nName=BossRush\r\nDisplayName=Boss Rush\r\nDll=Nioh3BossRush.dll\r\nCategory=Combat & Gameplay\r\n"));
             // the shipped manifests themselves (repo checkout next to the build), else the same Combo= lines
             Func<string, string, string> shippedManifest = shippedManifest0;
             cbMod("Mods", "StyleMeter", "Nioh3StyleMeter.dll", shippedManifest("stylemeter",
-                "[Mod]\r\nName=StyleMeter\r\nDisplayName=Style Meter\r\nDll=Nioh3StyleMeter.dll\r\nPack=Engine Fix Side Mods\r\nSubPack=HUD & Meters\r\n"
+                "[Mod]\r\nName=StyleMeter\r\nDisplayName=Style Meter\r\nDll=Nioh3StyleMeter.dll\r\nCategory=HUD & Meters\r\n"
                 + "Combo=BossRematch|rank card after each boss fight\r\nCombo=BossRush|final style score and rank on the Boss Rush clear card\r\n"
                 + "Combo=SoulCores|Soul core points for the forms Soul Cores starts\r\n"));
             cbMod("Mods", "CamKi", "Nioh3CamKiProbe.dll", shippedManifest("Nioh3CamKiProbe",
-                "[Mod]\r\nName=CamKi\r\nDisplayName=Camera Customization\r\nDll=Nioh3CamKiProbe.dll\r\nPack=Engine Fix Side Mods\r\nSubPack=QoL & Visuals\r\n"
+                "[Mod]\r\nName=CamKi\r\nDisplayName=Camera Customization\r\nDll=Nioh3CamKiProbe.dll\r\nCategory=QoL & Visuals\r\n"
                 + "Combo=SoulCores|camera follows big soul core forms\r\n"));
             cbMod("Mods", "SoulCores", "Nioh3SoulCores.dll", null);
-            cbMod("Mods", "DpsMeter", "Nioh3DpsMeter.dll", "[Mod]\r\nName=DpsMeter\r\nDisplayName=DPS Meter\r\nDll=Nioh3DpsMeter.dll\r\nPack=Engine Fix Side Mods\r\nSubPack=HUD & Meters\r\n");
+            cbMod("Mods", "DpsMeter", "Nioh3DpsMeter.dll", "[Mod]\r\nName=DpsMeter\r\nDisplayName=DPS Meter\r\nDll=Nioh3DpsMeter.dll\r\nCategory=HUD & Meters\r\n");
             cbMod("Mods", "Lonely", "Lonely.dll", "[Mod]\r\nName=Lonely\r\nDll=Lonely.dll\r\nCombo=NotInstalled|never shown\r\n");
             File.WriteAllText(Path.Combine(cbGame, "Nioh3Engine.ini"), "[Mods]\r\nTraining=0\r\n");
             var cbLib = new Library(cbGame);
@@ -4304,13 +4283,13 @@ namespace Shrine {
             Directory.CreateDirectory(Path.GetDirectoryName(menuIni));
             File.WriteAllText(menuIni, "[Menu]\r\n; keep comment\r\nGameMenuRepeat=1\r\nControllerDisplay=0\r\n", new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(efDir, "manifest.ini"),
-                "[Mod]\r\nName=EngineFix\r\nDisplayName=Nioh 3 Engine Fix\r\nDll=Nioh3EngineFix.dll\r\nIni=Nioh3EngineFix.ini\r\nIniIn=mod\r\nPack=Nioh 3 Engine Fix\r\n"
-                + "[Feature]\r\nId=GameMenuRepeat\r\nDisplayName=Game Menu Hold & Stick Scroll\r\nDescription=Hold D-pad and left stick in menus\r\nPack=Engine Fix Side Mods\r\nSubPack=QoL & Visuals\r\nIni=Nioh3Menu.ini\r\nIniIn=root\r\nSection=Menu\r\nKey=GameMenuRepeat\r\nDefault=1\r\nLive=1\r\n"
-                + "[Feature]\r\nId=ControllerDisplay\r\nDisplayName=Controller Overlay\r\nDescription=Live controller overlay\r\nPack=Engine Fix Side Mods\r\nSubPack=HUD & Meters\r\nIni=Nioh3Menu.ini\r\nIniIn=root\r\nSection=Menu\r\nKey=ControllerDisplay\r\nDefault=0\r\nLive=1\r\n",
+                "[Mod]\r\nName=EngineFix\r\nDisplayName=Nioh 3 Engine Fix\r\nDll=Nioh3EngineFix.dll\r\nIni=Nioh3EngineFix.ini\r\nIniIn=mod\r\n"
+                + "[Feature]\r\nId=GameMenuRepeat\r\nDisplayName=Game Menu Hold & Stick Scroll\r\nDescription=Hold D-pad and left stick in menus\r\nCategory=QoL & Visuals\r\nIni=Nioh3Menu.ini\r\nIniIn=root\r\nSection=Menu\r\nKey=GameMenuRepeat\r\nDefault=1\r\nLive=1\r\n"
+                + "[Feature]\r\nId=ControllerDisplay\r\nDisplayName=Controller Overlay\r\nDescription=Live controller overlay\r\nCategory=HUD & Meters\r\nIni=Nioh3Menu.ini\r\nIniIn=root\r\nSection=Menu\r\nKey=ControllerDisplay\r\nDefault=0\r\nLive=1\r\n",
                 new UTF8Encoding(false));
             File.WriteAllBytes(Path.Combine(camDir, "Nioh3CamKiProbe.dll"), Encoding.ASCII.GetBytes("CAM-DLL"));
             File.WriteAllText(Path.Combine(camDir, "manifest.ini"),
-                "[Mod]\r\nName=CamKi\r\nDisplayName=Camera Customization\r\nDescription=Custom camera controls\r\nDll=Nioh3CamKiProbe.dll\r\nPack=Engine Fix Side Mods\r\nSubPack=QoL & Visuals\r\n",
+                "[Mod]\r\nName=CamKi\r\nDisplayName=Camera Customization\r\nDescription=Custom camera controls\r\nDll=Nioh3CamKiProbe.dll\r\nCategory=QoL & Visuals\r\n",
                 new UTF8Encoding(false));
             File.WriteAllBytes(Path.Combine(customDir, "AudioTweak.dll"), Encoding.ASCII.GetBytes("AUD-DLL"));
             File.WriteAllText(Path.Combine(customDir, "manifest.ini"),

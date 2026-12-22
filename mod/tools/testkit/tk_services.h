@@ -15,7 +15,7 @@ inline const Nioh3CoreApi* g_core = nullptr;  // v4 table, set once by Nioh3Mod_
 
 // ---- GameState: menu, pause, loading ----
 inline const N3GameStateApi* GameState() {
-    return static_cast<const N3GameStateApi*>(N3SvcGet(g_core, N3_GAMESTATE_SVC, N3_GAMESTATE_VERSION));
+    return static_cast<const N3GameStateApi*>(N3SvcGet(g_core, N3_GAMESTATE_SVC, 1));
 }
 inline bool HaveGameState() { return GameState() != nullptr; }
 // from now on the tool samples once per frame. Counts before the tool publishes too.
@@ -48,7 +48,7 @@ inline int MenuRepeatGate() {
 }
 
 // ---- Probe: the profiler's measuring windows (sink) and the log that player reports carry (feed) ----
-inline const N3ProbeApi* Probe() { return static_cast<const N3ProbeApi*>(N3SvcGet(g_core, N3_PROBE_SVC, N3_PROBE_VERSION)); }
+inline const N3ProbeApi* Probe() { return static_cast<const N3ProbeApi*>(N3SvcGet(g_core, N3_PROBE_SVC, 1)); }
 inline const N3ProbeSink* Sink() {
     const auto* p = Probe();
     return p && p->sink ? p->sink() : nullptr;

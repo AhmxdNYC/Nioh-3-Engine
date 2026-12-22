@@ -3,7 +3,7 @@
 // (Nioh3EngineFix >= 1.7.41) hooks no boss site, and the only site both may touch (the per-frame call, used by its debug Tour) is
 // chained by hooks.cpp whichever loads first (the Tour refuses to install over us; logged by both).
 #include "../common/engine_paths.h"  // our own files: engine root / Mods folder in either layout
-#include "log_keep.h"
+#include "../common/logprev.h"
 #include "common/addon.h"
 #include "../shared/gamerva.h"
 #include "common/rvas_gen.h"
@@ -22,6 +22,7 @@
 #include <string>
 #include "../common/n3logtag.h"  // 2.0.28: [mod][level][area] log line tags
 #include "../shared/n3modules.h"  // N3ModA/W: module .dll first, then the layout-1 root .asi (TASK #197037)
+#include "../shared/start_line.h"
 
 extern "C" __declspec(dllexport) const char* Nioh3BossRematch_Version() { return ADDON_VERSION; }
 
@@ -228,13 +229,8 @@ void Boot() {
     swprintf_s(mx, L"Local\\Nioh3BossRematch.%lu", GetCurrentProcessId());
     HANDLE m = CreateMutexW(nullptr, TRUE, mx);
     if (!m || GetLastError() == ERROR_ALREADY_EXISTS) return;  // a second copy (renamed ASI): the first one owns every site
-    // #139042: keep the previous run as .old, so a crash log survives the next launch (two sweep crashes lost theirs).
-    // #146370: never wipe the previous run when .old or the log is held (log_keep.h).
-    wchar_t keepNote[MAX_PATH + 96] = {};
-    const DWORD logDisp = LogKeepPrevious(g_logPath, keepNote, _countof(keepNote));
-    g_logFile = CreateFileW(g_logPath, GENERIC_WRITE, FILE_SHARE_READ, nullptr, logDisp, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (g_logFile != INVALID_HANDLE_VALUE && logDisp == OPEN_ALWAYS) SetFilePointer(g_logFile, 0, nullptr, FILE_END);
-    if (keepNote[0]) Log("LogKeep: %ls", keepNote);
+    // #139042: the previous session stays as Nioh3BossRematch-prev.log, so a crash log survives the next launch
+    g_logFile = logprev::Open(g_logPath, FILE_SHARE_READ);
     {   // TASK #142228 (human #142225): the updater never rewrites an ini, so carry changed/added shipped defaults in before any setting is read
         const int n = IniDefaultsApply(g_ini, kIniDefaults, INI_DEFAULTS_N, INI_DEFAULTS_REV,
             [](const wchar_t* sec, const wchar_t* key, const wchar_t* from, const wchar_t* to, const char* why) {
@@ -261,6 +257,8 @@ void Boot() {
     if (buildKind != N3KB_UNKNOWN && !g_img.knownBuild) Log("known-build (DLC2, kind=%d): resolving sites/RVAs by pattern scan", buildKind);
     Log("Nioh3BossRematch %s (separate add-on; boss logger + rematch). Game %ls, TimeDateStamp 0x%08X, SizeOfImage 0x%X: %s.",
         ADDON_VERSION, en, g_img.timestamp, g_img.sizeOfImage, g_img.knownBuild ? "known build v2.02 (fast path)" : (buildKind != N3KB_UNKNOWN ? "known build DLC2 (pattern scan)" : "UNKNOWN build - every site by pattern scan"));
+    N3_START_LOG(Log, nullptr);  // loaded = on: the loader does not load it while it is off
+    N3Abort_Install(nullptr, "BossRematch", Log);
     if (HANDLE t = CreateThread(nullptr, 0, Init, nullptr, 0, nullptr)) CloseHandle(t);
 }
 
@@ -271,7 +269,6 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(h);
         addon::g_self = h;
-        N3Abort_Install(nullptr, "BossRematch");
         addon::Boot();
     }
     return TRUE;

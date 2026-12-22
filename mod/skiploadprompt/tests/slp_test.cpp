@@ -44,11 +44,13 @@ static bool Within(int ms, F&& f) {
 }
 
 int main(int argc, char** argv) {
-    wchar_t dir[MAX_PATH], ini[MAX_PATH], log[MAX_PATH];
+    wchar_t dir[MAX_PATH], ini[MAX_PATH], log[MAX_PATH], prev[MAX_PATH], man[MAX_PATH];
     GetModuleFileNameW(nullptr, dir, MAX_PATH);
     *(wcsrchr(dir, L'\\') + 1) = 0;
     swprintf_s(ini, L"%lsNioh3SkipLoadPrompt.ini", dir);
     swprintf_s(log, L"%lsNioh3SkipLoadPrompt.log", dir);
+    swprintf_s(prev, L"%lsNioh3SkipLoadPrompt-prev.log", dir);
+    swprintf_s(man, L"%lsmanifest.ini", dir);  // the start line takes the mod's name and version from it
     if (argc < 2) {  // each case is a process of its own: the mod starts once
         int bad = 0;
         for (const char* c : {"normal", "savedon", "missing", "older", "late", "off", "nocore"}) {
@@ -57,10 +59,14 @@ int main(int argc, char** argv) {
         }
         DeleteFileW(ini);
         DeleteFileW(log);
+        CHECK(DeleteFileW(prev));  // the log of the session before was kept
+        DeleteFileW(man);
+        bad += g_fail != 0;
         std::printf(bad ? "slp_test: %d case(s) FAILED\n" : "slp_test: OK\n", bad);
         return bad ? 1 : 0;
     }
     const std::string c = argv[1];
+    CHECK(CopyFileW(L"manifest.ini", man, FALSE));
     SetFileAttributesW(ini, FILE_ATTRIBUTE_NORMAL);
     CHECK(CopyFileW(L"Nioh3SkipLoadPrompt.ini", ini, FALSE));
     SetFileAttributesW(ini, FILE_ATTRIBUTE_NORMAL);
@@ -145,6 +151,7 @@ int main(int argc, char** argv) {
             ReadFile(f, text, sizeof text - 1, &n, nullptr);
             CloseHandle(f);
         }
+        CHECK(strstr(text, "SkipLoadPrompt 1.0 started, on"));
         CHECK(strstr(text, "the Trips tool (Mods\\Tools\\Trips) is missing or older than this mod"));
     } else if (c == "late") {
         WritePrivateProfileStringW(L"General", L"AutoContinueLoad", L"1", ini);

@@ -32,6 +32,7 @@
 #include "../shared/pst_ids.h"  // PS_TIME_OF_DAY / PS_WEATHER (the PracticeStat ids it answers)
 #include "../shared/livegate.h"  // [Mods] Weather, live
 #include "../common/env_weather.h"  // time of day / weather presets, sky field writes (shared with Training)
+#include "../shared/start_line.h"
 #include "../shared/n3abort.h"
 
 typedef void (*WxEnvFn)(uint64_t);
@@ -309,7 +310,8 @@ __declspec(dllexport) int Nioh3Weather_Set(int what, int value, int persist) {
 }
 
 __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
-    N3Abort_Install(api, "Weather");
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "Weather", Log);
     lg_bind((const Nioh3CoreApi*)api, "Weather");
     return 7;
 }

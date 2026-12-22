@@ -43,7 +43,7 @@ def source_checks():
     assert 'job->ini = g_ini;' in menu
     assert 'g_ini = h.iniPath ? h.iniPath : L"";' in menu
     assert 'WritePrivateProfileStringW' in menu and 'fgstate::Read(Host().base)' in rows
-    assert 'expGroup("FGC", true' in dll
+    assert 'c.group("FGC", true' in (ROOT.parent / 'perf/fgopts.cpp').read_text(encoding='utf-8')
     assert {g["group"]: g["resolve"] for g in __import__("json").loads((ROOT / "patches.json").read_text(encoding="utf-8"))["groups"]}.get("FGP") == "false"  # M3 D-F1: group manifest
     # No direct file I/O remains in the menu; profile writes are mod-INI only.
     # Exception (#45507 'Reverse Mods' row): namespace reversemods renames the loader and .asi files to *.mod-off.

@@ -100,6 +100,13 @@ struct Provider {
     }
 };
 
+// ---- every other key of the ini (ef_rows_catalog.cpp)
+static std::string g_tuned;  // what reached the live setter
+static bool Tuning(const char* k, const char* v, char* reply, size_t n) {
+    g_tuned += std::string(k) + "=" + v + ";";
+    snprintf(reply, n, "%s = %s", k, v);
+    return strcmp(k, "KL_Div") != 0;
+}
 static void Touch(const wchar_t* path, const char* text) { std::ofstream(path, std::ios::binary) << text; }
 
 int main(int argc, char** argv) {
@@ -111,6 +118,7 @@ int main(int argc, char** argv) {
     h.log = LogTo;
     h.iniPath = g_ini.c_str();
     h.knownBuild = true;
+    h.tuning = Tuning;
     h.vrrEnable = &g_m.vrr;
     h.vrrUserEnable = &g_m.vrrUser;
     h.vrrOnlineState = &g_m.online;
@@ -163,6 +171,41 @@ int main(int argc, char** argv) {
     N3SectionHelp help;
     CHECK(p.t->help(r.v2.key, &help, sizeof help) == N3SEC_OK && strstr(help.what, "[General] HoldKeyGap: "));
     CHECK(p.t->help(p.Item("VRR").v2.key, &help, sizeof help) == N3SEC_OK && !strncmp(help.what, "Game speed stays real", 21));
+
+    // ---- the other catalog rows: live ones reach their fix at once, a row of ours for the same setting moves along
+    {
+        char note[256];
+        const auto key = [&](const char* a) { return p.Get(a).v2.key; };
+        const auto val = [&](const char* a) { return std::string(p.Get(a).v2.value); };
+        const auto set = [&](const char* a, const char* v) { return p.t->set(key(a), v, note, sizeof note) == N3SEC_OK; };
+        CHECK(set("Patches.CBS", "1") && g_tuned == "CBS=1;" && !strcmp(note, "CBS = 1") && val("Patches.CBS") == "1  * changed");
+        CHECK(set("Patches.CBS", "2") && g_tuned == "CBS=1;CBS=0;");  // 2 = off now, not installed from the next start
+        CHECK(set("Tuning.KL_Div", "3") && !strcmp(note, "Live setter unavailable; save for the next launch."));
+        CHECK(set("Tuning.SKYR_V", "4.5") && g_tuned.find("SKYR_V=4.5;") != std::string::npos && Ini("Tuning", "SKYR_V") == "(none)");
+        CHECK(set("Tuning.TG_Floor", "32") && !strcmp(note, "Next launch: save to ini, then restart the game.") && (p.Get("Tuning.TG_Floor").v2.flags & N3SEC_ROW_RESTART));
+        CHECK(!set("Patches.CBS", "7") && p.t->change(key("Debug.SkipFx"), 1, nullptr, 0) == N3SEC_BAD_ARG);  // no such value; ini only
+        const uint32_t hs = g_m.hitStop;
+        CHECK(set("VRR.HitStopFix", hs ? "0" : "1") && g_m.hitStop == !hs && std::string(note) == (hs ? "Hit slow-mo fix off now. Save to keep it." : "Hit slow-mo fix on now. Save to keep it."));
+        CHECK(val("VRR.HitStopFix") == (hs ? "OFF" : "ON") && !strcmp(p.Item("HitStopFix").raw, hs ? "0" : "1"));
+        p.Press("HitStopFix", 0);
+        CHECK(val("VRR.HitStopFix") == (hs ? "ON" : "OFF"));
+        if (p.Item("P12").raw[0] == '1') p.Press("P12", 0);
+        CHECK(set("Patches.P12", "1") && !strcmp(p.Item("P12").raw, "0"));  // the last press counts: here the catalog's row
+        CHECK(p.Save() == N3SEC_SAVE_OK && Ini("Patches", "CBS") == "2" && Ini("Tuning", "SKYR_V") == "4.5" && Ini("Tuning", "TG_Floor") == "32" && Ini("Patches", "P12") == "1");
+        CHECK(set("Patches.P12", "0") && p.Press("P12", 0) && val("Patches.P12") == "ON" && p.Save() == N3SEC_SAVE_OK && Ini("Patches", "P12") == "1");  // here ours
+        p.Press("P12", 0);
+        // the shipped ini's default, also where the catalog's own differs
+        CHECK(set("Patches.E1", "0") && p.t->change(key("Patches.E1"), N3SEC_DIR_RESET, nullptr, 0) == N3SEC_OK && val("Patches.E1").substr(0, 2) == "ON");
+        p.Save();
+        // an edit of the file while the game runs: shown, marked for a restart, a live one applied once
+        g_tuned.clear();
+        Touch(g_ini.c_str(), "[Tuning]\r\nSKYR_V=6\r\nTG_Floor=40\r\n[Patches]\r\nWorkerCap=9\r\n");
+        Touch((std::wstring(tmp.begin(), tmp.end()) + L"\\.shrine-reload").c_str(), "first");
+        for (int i = 0; i < 200 && g_tuned.find("SKYR_V") == std::string::npos; ++i) Sleep(20);
+        CHECK(g_tuned.find("SKYR_V=6;") != std::string::npos && g_tuned.find("SKYR_V", g_tuned.find("SKYR_V") + 1) == std::string::npos);
+        CHECK(val("Tuning.TG_Floor") == "40  * restart to apply" && val("Patches.WorkerCap") == "9  * restart to apply" && val("Tuning.SKYR_V") == "6  * changed");
+        Sleep(600);  // the watch thread is done with it
+    }
 
     // ---- Mod Forge writes the file while the game runs
     const std::wstring dir = std::wstring(tmp.begin(), tmp.end());

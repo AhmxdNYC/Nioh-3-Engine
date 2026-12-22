@@ -11,6 +11,8 @@
 #include "hookreg.h"
 #include "sigscan.h"
 #include "liveflag_calc.h"
+#include "switches.h"
+#include "logfile.h"
 #include <vector>
 #include <mutex>
 #include "../../common/engine_paths.h"
@@ -22,9 +24,9 @@
 #include <set>
 
 static HookRegistry g_hooks;
-static std::mutex g_logm, g_scanm;
+static std::mutex g_scanm;
 static std::map<std::string, uintptr_t> g_scan;
-static wchar_t g_logpath[MAX_PATH];
+static LogFile g_log;
 static std::mutex g_aream;
 static std::map<std::string, int> g_areas;  // log name -> n3lt area, from the manifests (Nioh3Core_NoteArea); guarded by g_aream
 
@@ -46,34 +48,9 @@ extern "C" __declspec(dllexport) void Nioh3Core_NoteArea(const char* name, const
     g_areas.insert({mod, id});
 }
 
-// Lines the file did not take yet, oldest first (guarded by g_logm). They go in before the next line, or within 500 ms from LiveWatcher:
-// "Loader: done:" may be the last line of a start.
-static std::string g_unsaved;
-static unsigned g_dropped = 0;  // lines that found it full
-constexpr size_t kUnsavedMax = 64 * 1024;
-static void LiveStartWatcher();
-// With g_logm held. true = nothing is left. An antivirus scan or a reader holding the file makes the open or the write fail: 2 ms between tries.
-static bool SaveLines(int tries) {
-    while (!g_unsaved.empty() && g_logpath[0]) {
-        HANDLE f = CreateFileW(g_logpath, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-        DWORD n = 0;
-        if (f != INVALID_HANDLE_VALUE) {
-            if (!WriteFile(f, g_unsaved.data(), (DWORD)g_unsaved.size(), &n, nullptr)) n = 0;
-            CloseHandle(f);
-        }
-        g_unsaved.erase(0, n);
-        if (g_unsaved.empty() && g_dropped) {
-            char s[96];
-            _snprintf_s(s, sizeof s, _TRUNCATE, "[core][warn][core] Core: %u lines lost here, the log file was busy for too long\r\n", g_dropped);
-            g_unsaved = s;
-            g_dropped = 0;
-            continue;
-        }
-        if (g_unsaved.empty() || --tries <= 0) break;
-        if (!n) Sleep(2);
-    }
-    return g_unsaved.empty();
-}
+// Whoever is about to end the process with TerminateProcess calls this first: the last lines are then in the file. Waits at most
+// about `ms` for a file that does not take them.
+extern "C" __declspec(dllexport) int Nioh3Core_LogSync(uint32_t ms) { return g_log.Sync(ms) ? 1 : 0; }
 // 2.0.28 log tags (../../common/n3logtag.h): "[HH:MM:SS.mmm] [mod][level][area] Tag: msg". mod = the caller's tag without
 // "Nioh3", lower case (loader, core, stylemeter ...); level = the caller's; area from the "Tag: msg" text, else ReportArea= of its manifest.
 // The "Tag: " text stays in the message (Mod Forge reads "] Loader: ").
@@ -94,17 +71,7 @@ static void core_log(const char* tag, int level, const char* fmt, ...) {
     std::string line = std::string(at) + tags + body;
     for (size_t i = 0; (i = line.find('\n', i)) != std::string::npos; i += 2) line.insert(i, 1, '\r');  // as a text file
     line += "\r\n";
-    bool saved;
-    {
-        std::lock_guard<std::mutex> g(g_logm);
-        if (!g_logpath[0]) return;
-        // the first line that finds the file busy waits up to ~100 ms, the ones after it do not wait again
-        const int tries = g_unsaved.empty() ? 50 : 1;
-        if (g_dropped || g_unsaved.size() + line.size() > kUnsavedMax) ++g_dropped;
-        else g_unsaved += line;
-        saved = SaveLines(tries);
-    }
-    if (!saved) LiveStartWatcher();  // outside g_logm: it may log
+    g_log.Put(line.data(), line.size());
 }
 
 static int core_ini_int(const wchar_t* ini, const char* sec, const char* key, int def) {
@@ -148,8 +115,10 @@ static uintptr_t sig_scan_range_seh(const uint8_t* p, size_t n, const int* pat, 
 // One scan per pattern per session; result (hit or 0) cached.
 static uintptr_t core_sig_scan(const char* pat) {
     if (!pat) return 0;
+    const std::string key(pat);  // read before the lock: a bad pointer must not leave it held (n3svc::Text)
+    pat = key.c_str();
     std::lock_guard<std::mutex> g(g_scanm);
-    auto it = g_scan.find(pat);
+    auto it = g_scan.find(key);
     if (it != g_scan.end()) return it->second;
     std::vector<int> v;
     uintptr_t hit = 0;
@@ -196,15 +165,17 @@ static void* core_module(const wchar_t* base) { return (void*)N3ModW(base); }
 // ---- v3 live on/off (flag per [Mods] name, one watcher thread) ----
 // Flags are created on first use and never freed (callers cache the pointer). The watcher re-reads [Mods] when mods_changed() is
 // called (the Mods page) or Nioh3Engine.ini's write time changes (Mod Forge, 500 ms poll), sets the flags and calls the optional
-// Nioh3Mod_SetEnabled(on) of each registered module whose flag flipped.
-struct LiveFlag { std::string key; std::wstring wname; volatile long* v; };
-struct LiveMod { std::wstring name; HMODULE h; };
+// Nioh3Mod_SetEnabled(on) of each registered module whose flag is not what the module was last told. A flag changes only when the ini
+// says so in words: a file that is locked, missing or half written, and a key that is gone, leave it as it was (liveflag_calc.h).
+struct LiveFlag { std::string key; std::wstring wname; volatile long* v; long first; };  // first: when it was made (what a module starts with)
+struct LiveMod { std::wstring name; HMODULE h; long told; };  // told: -1 = its flag is not known yet
 static std::mutex g_livem;
 static std::vector<LiveFlag> g_flags;  // guarded by g_livem
 static std::vector<LiveMod> g_livemods;  // guarded by g_livem
 static volatile long g_gen;
 static HANDLE g_live_ev;
 static volatile long g_live_thr;
+static volatile long g_live_due;  // a flag was made while the ini gave no answer
 static std::wstring EngineIniPath() {
     wchar_t p[MAX_PATH];
     DWORD n = N3P_EngineExeW(p, MAX_PATH);
@@ -214,57 +185,89 @@ static std::wstring EngineIniPath() {
     return std::wstring(p) + L"Nioh3Engine.ini";
 }
 static std::string LowerA(const char* s) { std::string r(s ? s : ""); for (auto& c : r) c = (char)tolower((unsigned char)c); return r; }
-static long ReadModsFlag(const std::wstring& ini, const std::wstring& name) {
-    return LiveFlagFromIni((int)GetPrivateProfileIntW(L"Mods", name.c_str(), 1, ini.c_str()));
-}
 static unsigned long long IniStamp(const std::wstring& ini) {
     WIN32_FILE_ATTRIBUTE_DATA d;
     if (ini.empty() || !GetFileAttributesExW(ini.c_str(), GetFileExInfoStandard, &d)) return 0;
     return ((unsigned long long)d.ftLastWriteTime.dwHighDateTime << 32) | d.ftLastWriteTime.dwLowDateTime;
 }
-static void CallSetEnabled(HMODULE h, const std::wstring& name, int on) {
-    auto f = (Nioh3Mod_SetEnabled_t)GetProcAddress(h, "Nioh3Mod_SetEnabled");
-    if (!f) return;
-    __try { f(on); } __except (EXCEPTION_EXECUTE_HANDLER) {
-        core_log("Core", N3_LOG_ERROR, "%ls Nioh3Mod_SetEnabled(%d) faulted (0x%08lX)", name.c_str(), on, GetExceptionCode());
-    }
+static std::string U8(const std::wstring& w) {
+    const int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), nullptr, 0, nullptr, nullptr);
+    std::string s(n > 0 ? (size_t)n : 0, '\0');
+    if (n > 0) WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), &s[0], n, nullptr, nullptr);
+    return s;
 }
-// Re-read every known flag; returns the number that flipped. Module callbacks run outside the lock.
-static int LiveRescan(const char* why) {
-    const std::wstring ini = EngineIniPath();
+static bool IniHeld(const std::wstring& ini) {
+    HANDLE f = CreateFileW(ini.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (f != INVALID_HANDLE_VALUE) { CloseHandle(f); return false; }
+    return GetLastError() != ERROR_FILE_NOT_FOUND && GetLastError() != ERROR_PATH_NOT_FOUND;
+}
+static DWORD CallSetEnabledSeh(Nioh3Mod_SetEnabled_t f, int on) {
+    __try { f(on); } __except (EXCEPTION_EXECUTE_HANDLER) { return GetExceptionCode(); }
+    return 0;
+}
+static void CallSetEnabled(HMODULE h, const std::wstring& name, int on) {
+    const auto f = (Nioh3Mod_SetEnabled_t)GetProcAddress(h, "Nioh3Mod_SetEnabled");
+    const DWORD exc = f ? CallSetEnabledSeh(f, on) : 0;
+    if (exc) core_log("Core", N3_LOG_ERROR, "%s Nioh3Mod_SetEnabled(%d) faulted (0x%08lX)", U8(name).c_str(), on, exc);
+}
+static LiveFlag* FlagOf(const wchar_t* name) {  // under g_livem
+    for (auto& f : g_flags) if (!_wcsicmp(f.wname.c_str(), name)) return &f;
+    return nullptr;
+}
+// Re-read every known flag. false = the ini gave no answer (nothing changed): ask again.
+static bool LiveRescan(const std::wstring& ini, const char* why) {
+    const Switches now = ReadSwitches(ini, L"Mods");
+    if (now.empty()) return false;
     std::vector<std::pair<std::wstring, int>> flipped;
     {
         std::lock_guard<std::mutex> g(g_livem);
         for (auto& f : g_flags) {
-            const long v = ReadModsFlag(ini, f.wname);
+            const long v = LiveFlagNext(*f.v, now.Find(f.wname.c_str()));
             if (InterlockedExchange(f.v, v) != v) flipped.push_back({f.wname, (int)v});
         }
     }
-    if (flipped.empty()) return 0;
-    InterlockedIncrement(&g_gen);
-    for (auto& fl : flipped) {
-        core_log("Core", N3_LOG_INFO, "live: [Mods] %ls=%d (%s)", fl.first.c_str(), fl.second, why);
-        std::vector<HMODULE> hs;
-        {
-            std::lock_guard<std::mutex> g(g_livem);
-            for (auto& m : g_livemods) if (!_wcsicmp(m.name.c_str(), fl.first.c_str())) hs.push_back(m.h);
+    if (!flipped.empty()) InterlockedIncrement(&g_gen);
+    for (auto& fl : flipped) core_log("Core", N3_LOG_INFO, "live: [Mods] %s=%d (%s)", U8(fl.first).c_str(), fl.second, why);
+    return true;
+}
+// Every registered module hears of its flag when that is not what it was last told. Module callbacks run outside the lock.
+static void LiveTell() {
+    std::vector<LiveMod> tell;
+    {
+        std::lock_guard<std::mutex> g(g_livem);
+        for (auto& m : g_livemods) {
+            const LiveFlag* f = FlagOf(m.name.c_str());
+            const long v = f ? *f->v : -1, was = m.told;
+            if (v == was) continue;
+            m.told = v;
+            if (was >= 0) tell.push_back(m);
         }
-        for (HMODULE h : hs) CallSetEnabled(h, fl.first, fl.second);
     }
-    return (int)flipped.size();
+    for (auto& m : tell) CallSetEnabled(m.h, m.name, (int)m.told);
 }
 static DWORD WINAPI LiveWatcher(LPVOID) {
     const std::wstring ini = EngineIniPath();
-    unsigned long long seen = IniStamp(ini);
+    unsigned long long seen = 0, tried = 0;
+    const char* why = nullptr;  // set while a read is due
+    unsigned tries = 0, wait = 0;  // of that read without an answer; rounds until the next
     for (;;) {
         const DWORD w = WaitForSingleObject(g_live_ev, 500);
-        {
-            std::lock_guard<std::mutex> g(g_logm);
-            SaveLines(1);
+        const unsigned long long now = IniStamp(ini);  // before the read: a write after it is a new stamp
+        if (InterlockedExchange(&g_live_due, 0) && !why) why = "Nioh3Engine.ini is readable again";
+        if (w == WAIT_OBJECT_0) why = "mods_changed", wait = 0;
+        else if (now && now != seen) why = why ? why : "Nioh3Engine.ini changed on disk", wait = now != tried ? 0 : wait;
+        tried = now;
+        if (why && !wait--) {
+            if (LiveRescan(ini, why)) {
+                seen = now;
+                why = nullptr;
+                tries = wait = 0;
+            } else {  // no answer: again in 0.5 s while another program holds the file; else less and less often, up to every 30 s
+                wait = IniHeld(ini) ? 0 : (1u << (tries < 6 ? tries++ : 6)) - 1;
+                if (wait > 60) wait = 60;
+            }
         }
-        const unsigned long long now = IniStamp(ini);
-        if (w == WAIT_OBJECT_0) { seen = now; LiveRescan("mods_changed"); continue; }
-        if (now != seen) { seen = now; LiveRescan("Nioh3Engine.ini changed on disk"); }
+        LiveTell();
     }
 }
 static void LiveStartWatcher() {
@@ -274,23 +277,49 @@ static void LiveStartWatcher() {
     if (t) CloseHandle(t);
     else core_log("Core", N3_LOG_ERROR, "live: watcher thread failed (%lu); [Mods] changes apply at the next start", GetLastError());
 }
+// The flag of this name; made with the value `made()` gives when there is none yet. nullptr = not a name.
+template <class Made>
+static volatile long* FlagFor(const char* name, Made&& made, bool* isNew) {
+    *isNew = false;
+    if (!name || !*name) return nullptr;
+    const std::string key = LowerA(name);
+    wchar_t w[128];
+    if (!MultiByteToWideChar(CP_UTF8, 0, key.c_str(), -1, w, 128)) return nullptr;
+    std::lock_guard<std::mutex> g(g_livem);
+    for (auto& f : g_flags) if (f.key == key) return f.v;
+    if (!MultiByteToWideChar(CP_UTF8, 0, name, -1, w, 128)) return nullptr;
+    const long v = made(w);
+    volatile long* out = new long(v);
+    g_flags.push_back({key, w, out, v});
+    *isNew = true;
+    return out;
+}
 static volatile long* core_mod_flag(const char* name) {
     static volatile long none = 1;
-    if (!name || !*name) return &none;
-    const std::string key = LowerA(name);
-    volatile long* out = nullptr;
-    {
+    bool isNew = false;
+    const n3svc::Text n(name);
+    volatile long* f = FlagFor(n, [](const wchar_t* w) {
+        const Switches now = ReadSwitches(EngineIniPath(), L"Mods");
+        if (now.empty()) InterlockedExchange(&g_live_due, 1);
+        return LiveFlagNext(1, now.Find(w));
+    }, &isNew);
+    if (f) LiveStartWatcher();
+    return f ? f : &none;
+}
+// Loader only, before it loads a mod (or leaves it out): what it took the switch for, DefaultOn= included. So Core and the loader agree
+// also when the ini could not be read or written, and every mod's switch is watched, not only those somebody asked for.
+extern "C" __declspec(dllexport) void Nioh3Core_NoteSwitch(const char* name, int on) {
+    bool isNew = false;
+    const n3svc::Text n(name);
+    const long v = on ? 1 : 0;
+    volatile long* f = FlagFor(n, [&](const wchar_t*) { return v; }, &isNew);
+    if (!f) return;
+    if (!isNew) {  // a plugin asked before
         std::lock_guard<std::mutex> g(g_livem);
-        for (auto& f : g_flags) if (f.key == key) { out = f.v; break; }
-        if (!out) {
-            wchar_t w[128];
-            if (!MultiByteToWideChar(CP_UTF8, 0, name, -1, w, 128)) return &none;
-            out = new long(ReadModsFlag(EngineIniPath(), w));
-            g_flags.push_back({key, w, out});
-        }
+        for (auto& e : g_flags) if (e.v == f) e.first = v;
+        InterlockedExchange(f, v);
     }
     LiveStartWatcher();
-    return out;
 }
 static void core_mods_changed(void) {
     LiveStartWatcher();
@@ -309,7 +338,9 @@ static n3svc::CtxStore g_ctx;      // guarded by g_ctxm
 static uint32_t SvcHdrRead(const void* t, uint32_t* ver) {
     __try { *ver = ((const uint32_t*)t)[1]; return ((const uint32_t*)t)[0]; } __except (EXCEPTION_EXECUTE_HANDLER) { *ver = 0; return 0; }
 }
-static int core_svc_publish(const char* name, uint32_t version, const void* table, uint32_t size, const char* owner) {
+// Every text a caller hands in goes through n3svc::Text before a lock is taken, and results are written after it is free.
+static int core_svc_publish(const char* rawName, uint32_t version, const void* table, uint32_t size, const char* rawOwner) {
+    const n3svc::Text name(rawName), owner(rawOwner);
     uint32_t hv = 0, hs = table ? SvcHdrRead(table, &hv) : 0;
     int r;
     std::string prev;
@@ -319,18 +350,25 @@ static int core_svc_publish(const char* name, uint32_t version, const void* tabl
         if (r == n3svc::kPubTaken) { const char* o = g_svc.owner(name); prev = o ? o : "?"; }
     }
     if (r == n3svc::kPubOk)
-        core_log("Core", N3_LOG_INFO, "service '%s' v%u (%u bytes) published by %s", name, version, size, owner);
+        core_log("Core", N3_LOG_INFO, "service '%s' v%u (%u bytes) published by %s", (const char*)name, version, size, (const char*)owner);
     else if (r == n3svc::kPubTaken)
-        core_log("Core", N3_LOG_WARN, "service '%s' from %s refused: %s already publishes it", name ? name : "?", owner ? owner : "?",
+        core_log("Core", N3_LOG_WARN, "service '%s' from %s refused: %s already publishes it", name ? (const char*)name : "?", owner ? (const char*)owner : "?",
                  prev.c_str());
     else if (r != n3svc::kPubSame)
-        core_log("Core", N3_LOG_WARN, "service '%s' from %s refused (%d: bad args / size %u / header %u v%u)", name ? name : "?",
-                 owner ? owner : "?", r, size, hs, hv);
+        core_log("Core", N3_LOG_WARN, "service '%s' from %s refused (%d: bad args / size %u / header %u v%u)", name ? (const char*)name : "?",
+                 owner ? (const char*)owner : "?", r, size, hs, hv);
     return r > 0 ? 1 : 0;
 }
-static const void* core_svc_get(const char* name, uint32_t minv, uint32_t* size_out) {
-    std::lock_guard<std::mutex> g(g_svcm);
-    return g_svc.get(name, minv, size_out);
+static const void* core_svc_get(const char* rawName, uint32_t minv, uint32_t* size_out) {
+    const n3svc::Text name(rawName);
+    uint32_t size = 0;
+    const void* t;
+    {
+        std::lock_guard<std::mutex> g(g_svcm);
+        t = g_svc.get(name, minv, &size);
+    }
+    if (size_out) *size_out = size;
+    return t;
 }
 static void SvcNotify(const char* name, const n3svc::Watcher& w, int refs) {
     if (!w.cb) return;
@@ -349,7 +387,8 @@ static void SvcTell(const char* name) {  // the watcher gets the current total, 
         SvcNotify(name, w, refs);
     }
 }
-static int SvcRef(const char* name, const char* user, bool add) {
+static int SvcRef(const char* rawName, const char* rawUser, bool add) {
+    const n3svc::Text name(rawName), user(rawUser);
     bool ch = false;
     n3svc::Watcher w;
     int r;
@@ -358,46 +397,49 @@ static int SvcRef(const char* name, const char* user, bool add) {
         r = add ? g_svc.acquire(name, user, &ch, &w) : g_svc.release(name, user, &ch, &w);
     }
     if (ch) {
-        core_log("Core", N3_LOG_DEBUG, "service '%s' %s by %s -> %d", name, add ? "acquired" : "released", user, r);
+        core_log("Core", N3_LOG_DEBUG, "service '%s' %s by %s -> %d", (const char*)name, add ? "acquired" : "released", (const char*)user, r);
         SvcTell(name);
     }
     return r;
 }
 static int core_svc_acquire(const char* name, const char* user) { return SvcRef(name, user, true); }
 static int core_svc_release(const char* name, const char* user) { return SvcRef(name, user, false); }
-static int core_svc_refs(const char* name) {
+static int core_svc_refs(const char* rawName) {
+    const n3svc::Text name(rawName);
     std::lock_guard<std::mutex> g(g_svcm);
     return g_svc.refs(name);
 }
-static int core_svc_watch(const char* name, void (*cb)(void*, int), void* ctx, const char* owner) {
+static int core_svc_watch(const char* rawName, void (*cb)(void*, int), void* ctx, const char* rawOwner) {
+    const n3svc::Text name(rawName), owner(rawOwner);
     int now = 0, r;
     {
         std::lock_guard<std::mutex> g(g_svcm);
         r = g_svc.watch(name, cb, ctx, owner, &now);
     }
     if (!r) {
-        core_log("Core", N3_LOG_WARN, "service '%s' watcher from %s refused", name ? name : "?", owner ? owner : "?");
+        core_log("Core", N3_LOG_WARN, "service '%s' watcher from %s refused", name ? (const char*)name : "?", owner ? (const char*)owner : "?");
         return 0;
     }
     SvcTell(name);
     return 1;
 }
 
-static int core_hook_claim(uintptr_t site, uint32_t len, const char* owner) {
+static int core_hook_claim(uintptr_t site, uint32_t len, const char* rawOwner) {
+    const n3svc::Text owner(rawOwner);
     std::string other;
     int r;
     {
         std::lock_guard<std::mutex> g(g_ledm);
         r = g_ledger.claim(site, len, owner, &other);
-        if (r == 1) g_ownerNames.insert(owner);
+        if (r == 1) g_ownerNames.insert((const char*)owner);
     }
     const uintptr_t base = core_game_base();
     const unsigned long long rva = site >= base ? (unsigned long long)(site - base) : 0ull;
-    if (r == 1) core_log("Core", N3_LOG_DEBUG, "hook site +%llX (%u bytes) owned by %s", rva, len, owner);
+    if (r == 1) core_log("Core", N3_LOG_DEBUG, "hook site +%llX (%u bytes) owned by %s", rva, len, (const char*)owner);
     else if (r == 0)
         core_log("Core", N3_LOG_WARN, "hook site +%llX (%u bytes): %s refused, %s already owns it (use its service)", rva, len,
-                 owner, other.c_str());
-    else core_log("Core", N3_LOG_WARN, "hook_claim bad args (site %p, len %u, owner %s)", (void*)site, len, owner ? owner : "?");
+                 (const char*)owner, other.c_str());
+    else core_log("Core", N3_LOG_WARN, "hook_claim bad args (site %p, len %u, owner %s)", (void*)site, len, owner ? (const char*)owner : "?");
     return r == 1 ? 1 : 0;
 }
 static const char* core_hook_owner(uintptr_t addr) {
@@ -516,14 +558,15 @@ static DWORD WINAPI TickInstaller(LPVOID) {
         core_log("Core", N3_LOG_WARN, "tick: pump call not found (%d pattern matches): ticks are off, not on this game version", m);
     return 0;
 }
-static int core_tick_add(int order, void (*fn)(void*), void* ctx, volatile long* gate, const char* owner) {
+static int core_tick_add(int order, void (*fn)(void*), void* ctx, volatile long* gate, const char* rawOwner) {
+    const n3svc::Text owner(rawOwner);
     int h;
     {
         std::lock_guard<std::mutex> g(g_tickm);
         h = g_ticks.add(order, fn, ctx, gate, owner);
         if (h) TickRebuild();
     }
-    core_log("Core", h ? N3_LOG_INFO : N3_LOG_WARN, "tick: %s order %d -> handle %d", owner ? owner : "?", order, h);
+    core_log("Core", h ? N3_LOG_INFO : N3_LOG_WARN, "tick: %s order %d -> handle %d", owner ? (const char*)owner : "?", order, h);
     if (h && !InterlockedExchange(&g_tick_install, 1)) {
         HANDLE t = CreateThread(nullptr, 0, TickInstaller, nullptr, 0, nullptr);
         if (t) CloseHandle(t);
@@ -542,20 +585,59 @@ static void core_tick_remove(int handle) {
 }
 static int core_tick_state(void) { return (int)g_tick_state; }
 
-static void core_ctx_set(const char* key, int64_t v) {
+static void core_ctx_set(const char* rawKey, int64_t v) {
+    const n3svc::Text key(rawKey);
     bool ok;
     { std::lock_guard<std::mutex> g(g_ctxm); ok = g_ctx.set(key, v); }
-    if (!ok) core_log("Core", N3_LOG_WARN, "ctx_set: bad key '%s'", key ? key : "(null)");
+    if (!ok) core_log("Core", N3_LOG_WARN, "ctx_set: bad key '%s'", key ? (const char*)key : "(null)");
 }
-static int64_t core_ctx_get(const char* key, int64_t def) {
+static int64_t core_ctx_get(const char* rawKey, int64_t def) {
+    const n3svc::Text key(rawKey);
     std::lock_guard<std::mutex> g(g_ctxm);
     return g_ctx.get(key, def);
 }
 
+static void DropModule(const char* name, const n3svc::Image& img) {
+    std::vector<std::string> changed;
+    int ticks;
+    {
+        std::lock_guard<std::mutex> g(g_svcm);
+        g_svc.drop(name, img, &changed);
+    }
+    {
+        std::lock_guard<std::mutex> g(g_tickm);
+        ticks = g_ticks.drop(name, img);
+        if (ticks) TickRebuild();
+    }
+    std::string list;
+    for (auto& n : changed) {
+        list += (list.empty() ? "" : ", ") + n;
+        SvcTell(n.c_str());
+    }
+    if (ticks || !changed.empty())
+        core_log("Core", N3_LOG_WARN, "%s crashed while it started: its services and ticks are taken back (%s; %d ticks)", name ? name : "?",
+                 list.empty() ? "no service" : list.c_str(), ticks);
+}
 extern "C" __declspec(dllexport) void Nioh3Core_RegisterModule(const wchar_t* name, void* module) {
     if (!name || !module) return;
+    const std::wstring n(name);
     std::lock_guard<std::mutex> g(g_livem);
-    g_livemods.push_back({name, (HMODULE)module});
+    const LiveFlag* f = FlagOf(n.c_str());
+    g_livemods.push_back({n, (HMODULE)module, f ? f->first : -1});  // a flip while its Init ran is told by the watcher
+}
+// Loader only: this module's Init faulted. It stays in memory (hooks it already placed may run), but nobody gets a service of its half
+// finished start any more, its ticks stop and the services it used are let go.
+// Left as they are: its hook callbacks and hook claims (its code may already be in those hooks), its shared values, and a service it used
+// under another name than its own.
+extern "C" __declspec(dllexport) void Nioh3Core_DropModule(const char* rawName, void* module) {
+    const n3svc::Text name(rawName);
+    n3svc::Image img;
+    __try {
+        const auto* b = (const uint8_t*)module;
+        const auto* nt = b ? (const IMAGE_NT_HEADERS*)(b + ((const IMAGE_DOS_HEADER*)b)->e_lfanew) : nullptr;
+        if (nt) { img.lo = (uintptr_t)b; img.hi = img.lo + nt->OptionalHeader.SizeOfImage; }
+    } __except (EXCEPTION_EXECUTE_HANDLER) { img = {}; }
+    DropModule(name, img);
 }
 
 // ---- service "modules" (shared/abi/modules_abi.h): every mod and tool of this install, kept up to date by the loader ----
@@ -565,8 +647,9 @@ static int32_t ModTableCount(void) { return g_modtable.count(); }
 static const N3ModuleInfo* ModTableGet(int32_t i, uint32_t need) { return g_modtable.get(i, need); }
 static const N3ModulesApi g_modules_api = {N3_SVC_HDR(N3ModulesApi, N3_MODULES_VERSION), ModTableCount, ModTableGet};
 extern "C" __declspec(dllexport) int Nioh3Core_ModuleAdd(const N3ModuleInfo* entry) {
+    N3ModuleInfo* const e = n3svc::ModTable::Copy(entry);
     std::lock_guard<std::mutex> g(g_mtm);
-    return g_modtable.add(entry);
+    return g_modtable.put(e);
 }
 extern "C" __declspec(dllexport) void Nioh3Core_ModuleState(int index, int state, uint32_t code, void* image) {
     std::lock_guard<std::mutex> g(g_mtm);
@@ -598,7 +681,7 @@ static const Nioh3CoreApi g_api2 = {NIOH3_CORE_API_V2,     (uint32_t)NIOH3_CORE_
                                     nullptr,               nullptr};
 
 extern "C" __declspec(dllexport) const Nioh3CoreApi* Nioh3Core_GetApi(uint32_t want) {
-    // %ls in a log line: this DLL's own (static) C runtime converts to UTF-8, so a line with a non-ASCII folder is not dropped
+    // %ls in a module's log line: this DLL's own (static) C runtime converts to UTF-8, so a line with a non-ASCII folder is not dropped
     static const char* const loc = setlocale(LC_CTYPE, ".UTF8");
     (void)loc;
     const uint32_t t = CoreTableFor(want, NIOH3_CORE_API_VERSION);
@@ -613,16 +696,20 @@ extern "C" __declspec(dllexport) const Nioh3CoreApi* Nioh3Core_GetApi(uint32_t w
     return t == 3 ? &g_api3 : t == 2 ? &g_api2 : nullptr;
 }
 
-BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) {
+BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID ending) {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(h);
         // <engine root>\Nioh3Engine.log: next to the exe (classic) or in Nioh3Engine\ (tidy)
-        DWORD n = N3P_EngineExeW(g_logpath, MAX_PATH);
-        wchar_t* s = wcsrchr(g_logpath, L'\\');
-        if (n && n < MAX_PATH && s && (size_t)(s - g_logpath) + 17 < MAX_PATH)
-            wcscpy_s(s + 1, MAX_PATH - (size_t)(s + 1 - g_logpath), L"Nioh3Engine.log");
+        wchar_t log[MAX_PATH];
+        DWORD n = N3P_EngineExeW(log, MAX_PATH);
+        wchar_t* s = wcsrchr(log, L'\\');
+        if (n && n < MAX_PATH && s && (size_t)(s - log) + 17 < MAX_PATH)
+            wcscpy_s(s + 1, MAX_PATH - (size_t)(s + 1 - log), L"Nioh3Engine.log");
         else
-            g_logpath[0] = 0;
+            log[0] = 0;
+        g_log.Init(log);
+    } else if (reason == DLL_PROCESS_DETACH && ending) {  // the game ends (not FreeLibrary)
+        g_log.AtExit();
     }
     return TRUE;
 }

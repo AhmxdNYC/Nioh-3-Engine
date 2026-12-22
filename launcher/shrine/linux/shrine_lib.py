@@ -1,6 +1,6 @@
 """Shrine file rules for the Linux launcher.
 
-Same behavior as launcher/shrine/Library.cs (Windows WPF build). Constants come
+Same behavior as launcher/forge-core/Library.cs (Windows WPF build). Constants come
 from launcher/shrine/rules.json so both launchers share one set of rules.
 
 The filename is the switch: Foo.asi is on, Foo.asi.shrine-off is off. Toggling is
@@ -161,10 +161,10 @@ def combo_lines(mod, mods) -> List[dict]:
 # Anything else is from a newer release: skipped and logged (MANIFEST_KEY_IGNORED), never a reason to hide the mod.
 # The guard tools/fastrel/tests/test_manifest_keys.py fails when this, n3manifest.h and Library.cs differ.
 MANIFEST_KNOWN_KEYS = {
-    "mod": {"name", "version", "dll", "displayname", "description", "tab", "ini", "iniin", "internal", "pack", "subpack", "tool", "uses", "requires", "combo",
+    "mod": {"name", "version", "dll", "displayname", "description", "tab", "ini", "iniin", "internal", "category", "pack", "subpack", "tool", "uses", "requires", "combo",
             "order", "livetoggle", "loadwhenoff", "loadfirst", "defaulton", "reportarea", "inipollms", "profilegroup",
             "log", "login", "reportfile", "reportloglines", "reportini"},
-    "feature": {"id", "displayname", "description", "pack", "subpack", "section", "key", "default", "onvalue", "offvalue", "live", "ini", "iniin"},
+    "feature": {"id", "displayname", "description", "category", "pack", "subpack", "section", "key", "default", "onvalue", "offvalue", "live", "ini", "iniin"},
     "row": {"type", "label", "section", "key", "default", "min", "max", "step", "items", "help"},
     "hotkey": {"kind", "label", "section", "key", "default", "pad", "when", "shift", "help"},
 }
@@ -1209,7 +1209,7 @@ class Library:
     def _read_manifest_info(mod_dir: str) -> dict:
         info = {
             "name": "", "display": "", "desc": "", "dll": "", "ini": "",
-            "ini_root": False, "pack": "", "subpack": "", "internal": False,
+            "ini_root": False, "pack_hint": "", "category": "", "internal": False,
             "features": [], "exists": False, "requires": [], "combos": [], "ignored": [],
             "said": {},  # the ModInfo fields this manifest gives (order, default_on, report_area, ini_poll_ms, profile_group)
         }
@@ -1241,7 +1241,7 @@ class Library:
                 elif sec == "feature":
                     sec_kind = 2
                     cur_feat = {
-                        "id": "", "display": "", "desc": "", "pack": "", "subpack": "",
+                        "id": "", "display": "", "desc": "", "pack_hint": "", "category": "",
                         "section": "", "key": "", "ini": "", "ini_root": False,
                         "on_value": "1", "off_value": "0",
                         "default": False, "live": False,
@@ -1272,9 +1272,9 @@ class Library:
                 elif kl == "iniin":
                     info["ini_root"] = v.lower() == "root"
                 elif kl == "pack":
-                    info["pack"] = _clean_display_name(v)
-                elif kl == "subpack":
-                    info["subpack"] = _clean_display_name(v)
+                    info["pack_hint"] = _clean_display_name(v)  # an older mod by someone else (ours have none)
+                elif kl in ("category", "subpack"):
+                    info["category"] = _clean_display_name(v)
                 elif kl == "internal":
                     info["internal"] = v.lower() in ("1", "true", "yes")
                 elif kl == "order" and v.isdigit() and int(v) < 10000:
@@ -1301,9 +1301,9 @@ class Library:
                 elif kl == "description":
                     cur_feat["desc"] = re.sub(r"\s+", " ", v)[:200].strip()
                 elif kl == "pack":
-                    cur_feat["pack"] = _clean_display_name(v)
-                elif kl == "subpack":
-                    cur_feat["subpack"] = _clean_display_name(v)
+                    cur_feat["pack_hint"] = _clean_display_name(v)
+                elif kl in ("category", "subpack"):
+                    cur_feat["category"] = _clean_display_name(v)
                 elif kl == "section":
                     cur_feat["section"] = v
                 elif kl == "key":
@@ -1708,7 +1708,7 @@ class Library:
                     enabled = ini_mods.get(klow, default_on)
                     if mf["exists"]:
                         installed.append(known._replace(name=mod_key, dll=os.path.basename(dll_path), dir=f"{group}/{folder}", display_name=m_display,
-                                                        description=mod_desc, pack=mf["pack"], sub_pack=mf["subpack"], **mf["said"]))
+                                                        description=mod_desc, category=mf["category"], **mf["said"]))
                     try:
                         size = os.lstat(dll_path).st_size
                     except OSError:
@@ -1717,19 +1717,11 @@ class Library:
                     if mkey in custom_packs:
                         pack_name = custom_packs[mkey]
                         pack_id = _pack_slug(pack_name)
-                    elif mf["pack"]:
-                        pack_name, pack_id = mf["pack"], _pack_slug(mf["pack"])
-                        if mf["subpack"]:
-                            sub_pack_name = mf["subpack"]
-                            sub_pack_id = _subpack_slug(mf["subpack"])
-                    elif group.lower() == "performance":
-                        pack_name, pack_id = "Nioh 3 Engine Fix", "pack:engine-fix"
-                    elif group.lower() == "mods" and known.pack:
-                        pack_name, pack_id = known.pack, _pack_slug(known.pack)
-                        if known.sub_pack:
-                            sub_pack_id, sub_pack_name = _subpack_slug(known.sub_pack), known.sub_pack
                     else:
-                        pack_name, pack_id = "", ""
+                        pack_name = mod_catalog.default_pack_of(mod_key) or mf["pack_hint"]
+                        pack_id = _pack_slug(pack_name)
+                        sub_pack_name = mf["category"] or known.category
+                        sub_pack_id = _subpack_slug(sub_pack_name)
                     mod = Mod(
                         name=mod_name,
                         enabled=enabled,
@@ -1767,9 +1759,9 @@ class Library:
                             f_pack_id = _pack_slug(f_pack_name)
                             f_sub_name, f_sub_id = "", ""
                         else:
-                            f_pack_name = feat["pack"] or pack_name
+                            f_pack_name = mod_catalog.default_pack_of(f"{mod_key}/{feat['id']}") or feat["pack_hint"] or pack_name
                             f_pack_id = _pack_slug(f_pack_name) if f_pack_name else ""
-                            f_sub_name = feat["subpack"] or sub_pack_name
+                            f_sub_name = feat["category"] or sub_pack_name
                             f_sub_id = _subpack_slug(f_sub_name) if f_sub_name else ""
                         mods[fkey] = Mod(
                             name=fname,

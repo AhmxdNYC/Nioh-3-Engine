@@ -22,7 +22,9 @@
 //                              other mods (Requires=, Combo=) it counts as off.
 //   DefaultOn=0                optional: off until the player turns it on (default 1 = on). The loader writes [Mods] <Name>=0 once,
 //                              when the key is missing. Mod Forge's pack switches never turn such a mod on.
-//   Pack= / SubPack=           optional category: the Mods page and Mod Forge group the mod under it
+//   Category=HUD & Meters      optional: the heading the Mods page and Mod Forge show the mod under. Which mods make up a pack is Mod
+//                              Forge's own list (launcher/forge-core/default_packs.ini) and the player's choice, never the mod's.
+//                              Pack= / SubPack= of older mods by others are accepted and not used here.
 //   ReportArea=meters          optional: the report group its log lines and settings go to (core, stream, fps, meters, rush, training,
 //                              outfit, load, update; default = core for ours, 'thirdparty' when nothing says so)
 //   IniPollMs=1000             optional: the mod re-reads its own ini about this often, so Mod Forge says a change needs no restart
@@ -61,7 +63,9 @@
 //   Shift=Practice.BossHotkeysShift  optional Section.Key: the combo needs Shift while that value is not 0 (absent = 1)
 //   Help=One line of help      optional
 // A bad [Hotkey] block is dropped (listed in ignored), never a reason to skip the mod.
-// A bad manifest is reported with a reason and skipped by the caller; nothing here throws on bad input.
+// A bad manifest is reported with a reason and skipped by the caller; nothing here throws on bad input. Bad is only what leaves the mod
+// itself unclear (Name, Dll, Ini, Requires ...). A slip elsewhere costs that one thing: a line that is no key=value is ignored, a bad
+// [Row] or [Feature] block is dropped, a tab or other control character counts as a space; each is listed in Manifest::ignored.
 // Forward compatible: an unknown key, or a whole unknown [Block], is ignored and listed in Manifest::ignored (the loader and the
 // menu log it), never a reason to skip the mod, so a key a newer release adds can never hide an older menu's tab.
 // A new key: add it to Mod Forge's lists too (launcher/shrine/Library.cs, linux/shrine_lib.py); guard:manifest_keys fails until then.
@@ -84,7 +88,7 @@ struct Row {
 };
 
 struct Feature {
-    std::string id, display, desc, pack, subpack, section, key, ini;
+    std::string id, display, desc, category, section, key, ini;
     std::string onValue = "1", offValue = "0";
     bool iniRoot = false;
     bool def = false;
@@ -104,7 +108,7 @@ struct ComboDecl {
 };
 
 struct Manifest {
-    std::string name, display, desc, version, dll, tab, ini, pack, subpack;
+    std::string name, display, desc, version, dll, tab, ini, category;
     bool iniRoot = false;
     bool internal = false;  // Mod Forge internal helper flag (hidden from main Mods list)
     bool tool = false;      // Tool=1: a hidden tool in Mods\Tools\<Folder>\ (tools/README-tools.md): always loaded, no [Mods] key
@@ -307,7 +311,7 @@ inline bool BuildRow(const RowDraft& d, Row& r, std::string& err) {
     return true;
 }
 struct FeatureDraft {
-    std::string id, display, desc, pack, subpack, section, key, def, live, ini, iniIn, onVal, offVal;
+    std::string id, display, desc, category, section, key, def, live, ini, iniIn, onVal, offVal;
     int line = 0;
 };
 inline bool BuildFeature(const FeatureDraft& d, Feature& f, std::string& err) {
@@ -318,8 +322,7 @@ inline bool BuildFeature(const FeatureDraft& d, Feature& f, std::string& err) {
     f.id = d.id;
     f.display = d.display.empty() ? d.id : d.display.substr(0, 64);
     f.desc = d.desc.substr(0, 200);
-    f.pack = d.pack.substr(0, 48);
-    f.subpack = d.subpack.substr(0, 48);
+    f.category = d.category.substr(0, 48);
     f.section = d.section;
     f.key = d.key;
     if (!d.ini.empty()) {
@@ -364,22 +367,22 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
         a = e + 1;
         ln = Trim(ln);
         if (ln.empty() || ln[0] == ';' || ln[0] == '#') { if (e == text.size()) break; continue; }
-        if (!PrintableLine(ln)) return detail::Fail(err, line, "control character");
+        if (!PrintableLine(ln)) {
+            for (char& c : ln) if ((unsigned char)c < ' ') c = ' ';
+            ignore(line, "control character, taken as a space");
+        }
         if (ln[0] == '[') {
             const std::string s = Lower(ln);
             if (s == "[mod]") {
                 if (sawMod) return detail::Fail(err, line, "second [Mod] block");
                 sawMod = true; sec = kModSec;
             } else if (s == "[row]") {
-                if (!sawMod) return detail::Fail(err, line, "[Row] before [Mod]");
-                if (drafts.size() >= kMaxRows) return detail::Fail(err, line, "more than 48 rows");
-                drafts.push_back({}); drafts.back().line = line; sec = kRowSec;
+                if (drafts.size() >= kMaxRows) { ignore(line, "more than 48 rows"); sec = kOtherSec; }
+                else { drafts.push_back({}); drafts.back().line = line; sec = kRowSec; }
             } else if (s == "[feature]") {
-                if (!sawMod) return detail::Fail(err, line, "[Feature] before [Mod]");
-                if (featDrafts.size() >= kMaxFeatures) return detail::Fail(err, line, "more than 48 features");
-                featDrafts.push_back({}); featDrafts.back().line = line; sec = kFeatSec;
+                if (featDrafts.size() >= kMaxFeatures) { ignore(line, "more than 48 features"); sec = kOtherSec; }
+                else { featDrafts.push_back({}); featDrafts.back().line = line; sec = kFeatSec; }
             } else if (s == "[hotkey]") {
-                if (!sawMod) return detail::Fail(err, line, "[Hotkey] before [Mod]");
                 if (hkDrafts.size() >= kMaxHotkeys) { ignore(line, "more than 32 hotkeys"); sec = kOtherSec; }
                 else { hkDrafts.push_back({}); hkDrafts.back().line = line; sec = kHotSec; }
             } else { ignore(line, "unknown block " + ln); sec = kOtherSec; }  // its keys are skipped too
@@ -388,7 +391,11 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
         }
         if (sec == kOtherSec) { if (e == text.size()) break; continue; }  // inside an unknown block: skipped whole
         const size_t eq = ln.find('=');
-        if (eq == std::string::npos || sec == kNone) return detail::Fail(err, line, "expected key=value inside [Mod], [Row] or [Feature]");
+        if (eq == std::string::npos || sec == kNone) {
+            ignore(line, "expected key=value inside [Mod], [Row] or [Feature]");
+            if (e == text.size()) break;
+            continue;
+        }
         const std::string k = Lower(Trim(ln.substr(0, eq))), v = Trim(ln.substr(eq + 1));
         if (sec == kModSec) {
             if (k == "name") m.name = v;
@@ -400,8 +407,8 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
             else if (k == "ini") m.ini = v;
             else if (k == "iniin") iniIn = Lower(v);
             else if (k == "internal") m.internal = (v == "1" || Lower(v) == "true");
-            else if (k == "pack") m.pack = v.substr(0, 48);
-            else if (k == "subpack") m.subpack = v.substr(0, 48);
+            else if (k == "category") m.category = v.substr(0, 48);
+            else if (k == "pack" || k == "subpack") {}
             else if (k == "tool") m.tool = (v == "1" || Lower(v) == "true");
             else if (k == "loadfirst") m.loadFirst = (v == "1" || Lower(v) == "true");
             // a bad value of these is ignored like an unknown key, never a reason to skip the mod
@@ -472,8 +479,8 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
             if (k == "id") d.id = v;
             else if (k == "displayname") d.display = v;
             else if (k == "description") d.desc = v;
-            else if (k == "pack") d.pack = v;
-            else if (k == "subpack") d.subpack = v;
+            else if (k == "category") d.category = v;
+            else if (k == "pack" || k == "subpack") {}
             else if (k == "section") d.section = v;
             else if (k == "key") d.key = v;
             else if (k == "default") d.def = v;
@@ -504,14 +511,19 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
     else return detail::Fail(err, 0, "IniIn must be root or mod");
     if (m.display.empty()) m.display = m.tab.empty() ? m.name : m.tab;
     if (m.tab.empty()) m.tab = m.name;
+    auto drop = [&](const char* block, const std::string& why) {  // why starts with "line N: "
+        if (m.ignored.size() < kMaxIgnored) m.ignored.push_back(why + ": this [" + block + "] is left out");
+    };
     for (const auto& d : drafts) {
         Row r;
-        if (!detail::BuildRow(d, r, err)) return false;
-        m.rows.push_back(r);
+        std::string why;
+        if (detail::BuildRow(d, r, why)) m.rows.push_back(r);
+        else drop("Row", why);
     }
     for (const auto& d : featDrafts) {
         Feature f;
-        if (!detail::BuildFeature(d, f, err)) return false;
+        std::string why;
+        if (!detail::BuildFeature(d, f, why)) { drop("Feature", why); continue; }
         if (f.ini.empty()) { f.ini = m.ini; f.iniRoot = m.iniRoot; }
         m.features.push_back(f);
     }

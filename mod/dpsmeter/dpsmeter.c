@@ -76,6 +76,7 @@ static uint64_t DpsAttacker(uint64_t hit) { return g_cb && g_cb->attacker && hit
 static int GateMenuOpen(void) { return 0; }  // Training's gate menu: not ours
 
 #include "dps_meter_game.h"
+#include "../shared/start_line.h"
 #include "../shared/n3abort.h"
 
 static void DpsHpObs(void* ctx, N3CbHpHit* h) { (void)ctx; DpsHpEvent(h->hp, h->raw, h->hit); }
@@ -108,7 +109,8 @@ __declspec(dllexport) void Nioh3Mod_SetEnabled(int on) {
     DpsNeedUpdate();
 }
 __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "DpsMeter");
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "DpsMeter", Log);
     g_core = api;
     const int bound = lg_bind(api, "DpsMeter");
     g_cb = (const N3CombatApi*)N3SvcGet(api, N3_COMBAT_SVC, 1);

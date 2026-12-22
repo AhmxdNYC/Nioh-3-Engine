@@ -36,6 +36,7 @@
 #include "perfsnap.h"
 #include "replayprof.h"
 #include "sp.h"
+#include "../shared/start_line.h"
 #include "../shared/n3abort.h"
 
 namespace {
@@ -307,10 +308,11 @@ void FindPaths() {
 }  // namespace
 
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "Diagnostics");
     dg::BindCore(api);
     g_base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     FindPaths();
+    N3_START_LOG(dg::LogOwn, api);
+    N3Abort_Install(api, "Diagnostics", dg::LogOwn);
     if (NIOH3_CORE_HAS_V3(api) && api->mod_flag) g_flag = api->mod_flag("Diagnostics");
     PublishRows(api);
     if (!On()) return 7;

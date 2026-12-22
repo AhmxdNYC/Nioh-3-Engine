@@ -12,6 +12,7 @@
 #include <cstring>
 
 #include "../n3engine/src/core_api.h"
+#include "../shared/start_line.h"
 #include "../shared/abi/n3svc.h"
 #include "../shared/abi/probe_abi.h"
 #include "../shared/abi/sections_abi.h"
@@ -23,7 +24,7 @@
 #include "../shared/pattern_skip.h"
 #include "../shared/st_ctx_keys.h"
 #include "../common/catsec.h"
-#include "../common/logprev_calc.h"
+#include "../common/logprev.h"
 #include "st_catalog_gen.h"  // Streaming's rows (mod/settings/catalog.json "owner": "Streaming"; generate_catalog.py)
 #include "st_boot_calc.h"
 #include "st_gamerva.h"
@@ -203,17 +204,17 @@ void OpenFiles() {
     _snwprintf_s(g_ini, _TRUNCATE, L"%sNioh3Streaming.ini", path);
     // the previous session's log stays as Nioh3Streaming-prev.log (a hang leaves its load lines for the next report)
     const std::wstring log = std::wstring(path) + L"Nioh3Streaming.log";
-    MoveFileExW(log.c_str(), logprev::PrevPath(log).c_str(), MOVEFILE_REPLACE_EXISTING);
-    g_logFile = CreateFileW(log.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    g_logFile = logprev::Open(log);
 }
 
 }  // namespace
 
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "Streaming");
     g_core = api;
     g_base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     OpenFiles();
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "Streaming", Log);
     if (NIOH3_CORE_HAS_V3(api) && api->mod_flag) g_flag = api->mod_flag("Streaming");
     Log("Nioh3Streaming.dll started (Core v%u)", api ? api->version : 0u);
     Log("settings file %ls", g_ini);

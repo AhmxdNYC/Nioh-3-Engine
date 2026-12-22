@@ -1,6 +1,7 @@
 // abort_test.c - shared/n3abort.h through a fake Core and a fake Reports: abort(), a bad CRT argument and (C++) a pure virtual call
 // reach submit() with a place in the code, then the process ends with the runtime's own code. Without Reports, and with a handler
-// of somebody else, nothing is installed. Each end runs in a child process. C (zig modules) and C++ (/MT modules): abort_test.cpp.
+// of somebody else, nothing is installed; that is said once, in the module's own log, or in Core's when it has none. Each end runs in a child process. C (zig modules) and C++ (/MT modules): abort_test.cpp.
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include "../../../shared/n3abort.h"
@@ -26,9 +27,24 @@ static const void* FakeGet(const char* name, uint32_t min, uint32_t* size) {
     return &g_rp;
 }
 static int g_logs;
+static int Says(const char* fmt, va_list ap) {
+    char b[300];
+    vsnprintf(b, sizeof b, fmt, ap);
+    return strstr(b, "Reports tool is missing") != NULL;
+}
 static void FakeLog(const char* tag, int level, const char* fmt, ...) {
-    if (!strcmp(tag, "Test") && level == N3_LOG_INFO && strstr(fmt, "Reports tool is missing")) ++g_logs;
+    va_list ap;
+    va_start(ap, fmt);
+    if (!strcmp(tag, "Test") && level == N3_LOG_INFO && Says(fmt, ap)) ++g_logs;
     else g_logs = 100;
+    va_end(ap);
+}
+static int g_own;
+static void OwnLog(const char* fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    g_own += Says(fmt, ap) ? 1 : 100;
+    va_end(ap);
 }
 static void Theirs(int sig) { (void)sig; ExitProcess(77); }
 
@@ -46,15 +62,19 @@ static int Child(const char* mode) {
 #endif
     if (!strcmp(mode, "none")) {
         g_have = 0;
-        return N3Abort_Install(&core, "Test") ? 1 : signal(SIGABRT, SIG_DFL) != SIG_DFL ? 2 : g_logs == 1 ? 40 : 5;  // said once
+        return N3Abort_Install(&core, "Test", NULL) ? 1 : signal(SIGABRT, SIG_DFL) != SIG_DFL ? 2 : g_logs == 1 ? 40 : 5;  // said once
+    }
+    if (!strcmp(mode, "own")) {  // a module with a log of its own: there, and not in Core's
+        g_have = 0;
+        return N3Abort_Install(&core, "Test", OwnLog) ? 1 : g_own == 1 && !g_logs ? 40 : 5;
     }
     if (!strcmp(mode, "old")) {  // a Reports from before submit() existed in its table
         g_rp.hdr.size = (uint32_t)offsetof(N3ReportsApi, submit);
-        return N3Abort_Install(&core, "Test") ? 1 : 40;
+        return N3Abort_Install(&core, "Test", NULL) ? 1 : 40;
     }
-    if (!strcmp(mode, "nocore")) return N3Abort_Install(NULL, "Test") ? 1 : 40;
+    if (!strcmp(mode, "nocore")) return N3Abort_Install(NULL, "Test", NULL) ? 1 : 40;
     if (!strcmp(mode, "theirs")) signal(SIGABRT, Theirs);
-    if (!N3Abort_Install(&core, "Test")) return 3;
+    if (!N3Abort_Install(&core, "Test", NULL)) return 3;
     if (g_logs) return 6;  // nothing to say while Reports is there
     if (!strcmp(mode, "abort") || !strcmp(mode, "theirs")) abort();
     if (!strcmp(mode, "param")) {
@@ -105,6 +125,7 @@ int main(int argc, char** argv) {
     CHECK(Run(self, "param", out, sizeof out) == 0xC000000Du);
     CHECK(!strcmp(out, "Test|CRT invalid parameter handler|1|8000"));
     CHECK(Run(self, "none", out, sizeof out) == 40 && !out[0]);    // no Reports: the runtime keeps its own behaviour
+    CHECK(Run(self, "own", out, sizeof out) == 40 && !out[0]);
     CHECK(Run(self, "old", out, sizeof out) == 40 && !out[0]);
     CHECK(Run(self, "nocore", out, sizeof out) == 40 && !out[0]);
     CHECK(Run(self, "theirs", out, sizeof out) == 77 && !out[0]);  // somebody else's handler stays

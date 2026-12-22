@@ -2,7 +2,7 @@
 without reading megabytes of raw logs. Pure logic, stdlib only: no file system, no network (callers hand in the texts).
 
 Used by the Linux Mod Forge (shrine_report.py, inside the report zip), by tools/triage/triage.py (also to rebuild an index
-for old reports that have none) and mirrored line for line by launcher/shrine/ReportIndex.cs (Windows Mod Forge). The rule
+for old reports that have none) and mirrored line for line by launcher/forge-core/ReportIndex.cs (Windows Mod Forge). The rule
 tables below are the single source: test_report_index.py checks the C# copy carries the same entries.
 
 Inputs are Source items: the path inside the report ("logs/Mods/Jumpscare/Nioh3Jumpscare.log"), its text (already

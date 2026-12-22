@@ -33,6 +33,7 @@
 #include "../shared/pattern_skip.h"
 #include "jumpscare_game.h"
 #include "jumpscare_roster_gen.h"
+#include "../shared/start_line.h"
 #include "../shared/n3abort.h"
 
 static char g_js_ini[MAX_PATH];
@@ -143,7 +144,8 @@ static DWORD WINAPI JsWorker(LPVOID p) {
 }
 
 __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
-    N3Abort_Install(api, "Jumpscare");
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "Jumpscare", Log);
     (void)api;
     return 7;
 }

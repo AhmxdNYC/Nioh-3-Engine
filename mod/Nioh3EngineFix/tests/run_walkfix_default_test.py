@@ -1,18 +1,18 @@
 """Offline: v1.8.19 walk-fix defaults (#106691). KidstsCap defaults to 1 everywhere (code, shipped ini, menu
-defaults; FileLoadPrio is Frame Pacing's, mod/framepacing/tests/test_fp_ini.py) and the one-time WalkFixDefaultV migration (copied verbatim from dllmain.cpp LoadConfig) flips a shipped 0 once,
+defaults; FileLoadPrio is Frame Pacing's, mod/framepacing/tests/test_fp_ini.py) and the one-time WalkFixDefaultV migration (copied verbatim from ef_config.cpp) flips a shipped 0 once,
 keeps a later manual 0, leaves other values alone, and runs before KidstsCap is read. No game needed."""
 import pathlib, re, subprocess, sys, tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
 fail = []
-dm = (ROOT / "src/dllmain.cpp").read_text(encoding="utf-8-sig")
+dm = (ROOT / "src/ef_config.cpp").read_text(encoding="utf-8-sig")
 md = (ROOT / "src/menu_shipped_defaults.h").read_text(encoding="utf-8-sig")
 ini = (ROOT / "Nioh3EngineFix.ini").read_text(encoding="utf-8-sig")
 m = re.search(r'\n(    if \(I\(L"Patches", L"WalkFixDefaultV", 0\) < 1\) \{.*?\n    \})\n', dm, re.S)
-if not m: sys.exit("FAIL: WalkFixDefaultV migration block not found in dllmain.cpp")
+if not m: sys.exit("FAIL: WalkFixDefaultV migration block not found in ef_config.cpp")
 block = m.group(1)
 if not (m.start() < dm.find('I(L"Patches", L"KidstsCap", 1)')): fail.append("migration must run before KidstsCap is read (default 1)")
-if dm.find('I(L"Patches", L"KidstsCap", 1)') < 0: fail.append("dllmain KidstsCap default must be 1")
+if dm.find('I(L"Patches", L"KidstsCap", 1)') < 0: fail.append("ef_config KidstsCap default must be 1")
 for k in ("KidstsCap",):
     if '{"Patches", "%s", "1"}' % k not in md: fail.append("menu_shipped_defaults %s must be 1" % k)
     if not re.search(r'(?m)^%s = 1\s*$' % k, ini): fail.append("shipped ini %s must be 1" % k)

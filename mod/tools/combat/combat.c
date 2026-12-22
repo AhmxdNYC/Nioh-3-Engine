@@ -26,6 +26,7 @@
 #include "../../shared/pattern_skip.h"
 #include "../../shared/n3modules.h"
 #include "../../n3engine/src/core_api.h"
+#include "../../shared/start_line.h"
 #include "../../shared/abi/n3svc.h"
 #include "../../shared/abi/combat_abi.h"
 #include "../../shared/abi/bossrush_abi.h"  // N3CTX_RUSH_MOVE_CANCEL
@@ -144,7 +145,8 @@ static DWORD WINAPI CbReadyThread(LPVOID p) {
 }
 
 __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "Combat");
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "Combat", Log);
     g_core = api;
     g_dc_extra = CbDcTarget;
     { HANDLE t = CreateThread(0, 0, CbReadyThread, 0, 0, 0); if (t) CloseHandle(t); }

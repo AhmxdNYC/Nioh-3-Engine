@@ -14,7 +14,7 @@ The posted snapshot (the JSON `snapshot` that becomes the issue body) begins wit
 Builders:
 - `launcher/shrine/linux/report_index.py` is the reference implementation. It is pure, stdlib only, and the Linux Forge
   and `tools/triage` both use it.
-- `launcher/shrine/ReportIndex.cs` is the Windows Mod Forge port. `test_report_index.py` checks that its tables match.
+- `launcher/forge-core/ReportIndex.cs` is the Windows Mod Forge port. `test_report_index.py` checks that its tables match.
 - `tools/triage/triage.py` rebuilds the index from raw files for old reports that have none, including in-game (mod menu)
   reports and crash issues.
 

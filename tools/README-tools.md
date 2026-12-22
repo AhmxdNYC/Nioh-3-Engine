@@ -65,9 +65,21 @@ still chain the same call until batch B), claims it in the ledger as `Core.Tick`
 A mod is one folder below `mod/` with a `build.bat` and a `manifest.ini` (keys: `mod/shared/n3manifest.h`). No list in Core, Engine
 Fix, Mod Forge, `release/` or the test tools is edited: run `py -I tools/gen_mods.py --write` and commit what it changes
 (`tools/fastrel/tests/test_new_mod.py` proves it with a made-up mod; tools that need "all our mods" ask `tools/modlist.py`). `Order=` places it
-among the others (none = last), `DefaultOn=0` ships it off, `Pack=` / `SubPack=` pick its category, `ReportArea=` its report area,
-`IniPollMs=` says its ini is read again while the game runs. Set `LiveToggle=1` only when `Nioh3Mod_Init` works with the mod off
+among the others (none = last), `DefaultOn=0` ships it off, `Category=` is the heading it is shown under, `ReportArea=` its report area,
+`IniPollMs=` says its ini is read again while the game runs.
+A manifest never says which pack the mod is in (`Pack=` fails `test_manifest_keys.py`): Mod Forge's default grouping is
+`launcher/forge-core/default_packs.ini`, an optional entry there, and the player makes packs of their own. Set `LiveToggle=1` only when `Nioh3Mod_Init` works with the mod off
 and `Nioh3Mod_SetEnabled` turns everything on and off later: the loader then loads it even when it is off.
+**No mod without a log.** Every mod and tool, without exception:
+- the first line of `Nioh3Mod_Init` is `N3_START_LOG(Log, api);` (`mod/shared/start_line.h`). It writes "<Name> <Version> started, on"
+  (or off), from the manifest, so `Version=` is needed. A mod with a log file of its own needs no `Log=` line (default `<Dll>.log`);
+- one without a log file uses `N3_START_CORE(api);`, writes through `api->log` under its own name, and says `Log=Nioh3Engine.log` and
+  `LogIn=root` in its manifest. `Log=none` is refused;
+- when it cannot work it says why, once: a missing tool by name, "not on this game version", or `return N3_CANNOT_WORK(api, "why");`;
+- a log file that starts anew each session is opened with `logprev::Open(path)` (`mod/common/logprev.h`), which keeps the one before as
+  `<name>-prev.log`; emptying it is refused;
+- start and state changes only, never a line per frame.
+The commit is refused without it (`test_rules.py log`), and the mod matrix reads each start line in the log the manifest names.
 `LoadWhenOff=1` is for a mod that changes files on disk: off, its Init still runs once per start to put them back.
 
 ## 3. Using a tool (a mod)
@@ -155,14 +167,14 @@ N3_SVC_ASSERT_HDR(N3CombatApi);
   its manifest as `manifest.hold.ini`; both link guards judge it by that file, with the same rules. Zero tolerance: there is no allow list; declare the link honestly or
   remove it.
 - `tools/fastrel/tests/test_manifest_keys.py` (always-on fastrel guard `guard:manifest_keys`): the manifest.ini blocks and keys that
-  `mod/shared/n3manifest.h` parses, `launcher/shrine/Library.cs` (`Known*Keys`) and `launcher/shrine/linux/shrine_lib.py`
+  `mod/shared/n3manifest.h` parses, `launcher/forge-core/Library.cs` (`Known*Keys`) and `launcher/shrine/linux/shrine_lib.py`
   (`MANIFEST_KNOWN_KEYS`) are the same. A new key goes in all three; one a side does not use is still listed there.
 
 ## 6. TestKit (developers only)
 
 `mod/tools/testkit` -> `Nioh3TestKit.dll`: the automatic tour through the missions (`Tour*`), the virtual pad on the pipe
 `\\.\pipe\nioh3vpad` (`VirtualPad`, `VirtualPadIdleReleaseSec`) and the pad recorder (`InputRecord`). It is not in the player release
-(`ship.ini`: `Ship=0`; `release/tests/test_gen_modules.py`), and with its default ini it does nothing.
+(`ship.ini`: `Ship=0`; `release/tests/test_gen_modules.py`), and with its default ini it does nothing but say so in its log.
 
 - **Install**: run its `build.bat`, then copy `build\Nioh3TestKit.dll`, `manifest.ini` and `Nioh3TestKit.ini` to `Mods\Tools\TestKit\`.
   Remove the folder afterwards.

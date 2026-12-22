@@ -22,8 +22,10 @@ Checked in every case, against "all"
     host does it (a page is opened and must show rows, a section is counted and read);
   * every mod's start-up gets as far: its log holds at least half of its usual start-up lines (what it says may differ);
   * every [Mods] switch still has the value the player gave it (live: cases aside, they flip it themselves);
+  * every module that runs wrote its start line once, with its version and whether it is on, in the log its manifest names (Log=, LogIn=;
+    mod/shared/start_line.h). There is no mod without a log;
   * no new ERR line, no new fault inside one of our DLLs, no tick switched off by Core;
-  * a mod that asked Core for a service that is now gone says so: a line of its own, not in "all", that names the Tool or service.
+  * a mod that asked Core for a service that is now gone says so in the log its manifest names: a line of its own, not in "all", that names the Tool or service.
     The loader must also name what is off or missing.
 Not proven here: see NOT_PROVEN below (printed on every run).
 There is no list of accepted failures. A failure is a bug in a mod, or in this test.
@@ -60,11 +62,38 @@ def load(path, name):
     return m
 
 
+LOGS = {}  # name -> (its log in the game folder, version), from its manifest
+
+
+def log_of(folder, keys):
+    """the log a manifest names, from the game folder (n3manifest.h: Log= default <Dll>.log, LogIn= default the mod's folder)"""
+    return ("" if keys.get("login", "").lower() == "root" else folder + "/") + (keys.get("log") or keys["dll"][:-4] + ".log")
+
+
+def own_lines(name, rel, lines):
+    """what this module wrote in its log: the whole file, or its own lines in Core's log. lines = {file: lines}"""
+    ls = next((v for f, v in lines.items() if f.lower() == rel.lower()), [])
+    return [ln for ln in ls if re.search(rf"\] {name}: ", ln)] if rel.lower() == "nioh3engine.log" else ls
+
+
+def start_problem(name, rel, version, lines, on):
+    """"" when the module wrote its start line there exactly once and it is true"""
+    got = [m for ln in own_lines(name, rel, lines) if (m := re.search(rf"(?:^|\s){name} (.+?) started, (on|off)\b", ln))]
+    if not got:
+        return f"{name} wrote no start line ('{name} {version} started, on') in {rel}, the log its manifest names"
+    if len(got) > 1:
+        return f"{name} wrote its start line {len(got)} times in {rel}"
+    if got[0][1] != version or got[0][2] != ("on" if on else "off"):
+        return f"{name}: its start line says '{got[0][1]} {got[0][2]}', its manifest and switch say '{version} {'on' if on else 'off'}'"
+    return ""
+
+
 def mods_and_tools(layout):
     """name -> its DLL in the game folder, from every module's own manifest.ini (release/gen_modules.py)"""
     sources, found = layout.SOURCES, layout.gen_modules.modules()
     mods = {m.name: f"{m.folder}/{m.dll}" for m in found if not m.tool}
     tools = {m.name: f"{m.folder}/{m.dll}" for m in found if m.tool}
+    LOGS.update({m.name: (log_of(m.folder, m.keys), m.keys.get("version", "")) for m in found})
     left = {r for r in sources if r.endswith(".dll")} ^ {*mods.values(), *tools.values(), "Common/Core.dll"}
     if left or not mods or not tools:
         sys.exit(f"the manifests and the release file list disagree: {sorted(left)}")
@@ -339,6 +368,9 @@ def check(run, base, base2, mods, tools):
             bad.append(f"{n} starts differently: '{a}', with everything present '{b}'")
         if owner_dll(n, mods, tools).lower() not in {m[0].lower() for m in run.rep["module"]}:
             bad.append(f"{n}: its DLL is not in the process at the end")
+    for n in loaded(run):  # a mod loaded switched off says so; one that is not loaded at all is named by the loader
+        if n in LOGS and (p := start_problem(n, *LOGS[n], run.lines, n != c.who or c.kind != "off")):
+            bad.append(p)
     bad += [f"{r[1]}{f' [{r[0]}]' if r[0] else ''}: an entry is missing or answers wrong (code {r[2]}, mm_game.cpp)" for r in run.rep["entry"] if r[2] != "0"]
     ok0 = probes(base)
     for phase in [""] + [f"{w}:{m}" for m in (c.who if c.kind == "live" else ()) for w in ("off", "on")]:
@@ -404,9 +436,7 @@ def silent(run, base, base2, pub0, away, mods, tools):
         if svc in lost and int(got) == 0 and int(refused) and dll.lower() in dll2mod and not svc.startswith(("page.", "section.")):
             need[dll2mod[dll.lower()]].add(svc)
     for user, svcs in sorted(need.items()):
-        stem = owner_dll(user, mods, tools)[:-4].lower()  # its own log, wherever it keeps it
-        own = [ln for f, ls in run.lines.items() if f.rsplit("/", 1)[-1].lower().startswith(stem) for ln in ls]
-        own += [ln for ln in run.log if re.search(rf"\] {user}: |\] Nioh3{user}: |\[{user}\]", ln, re.I)]
+        own = own_lines(user, LOGS[user][0], run.lines)
         new = [ln for ln in own if norm(ln) not in known]
         for s in sorted(svcs):
             words = {s, lost[s]} | ({"summon"} if s == "summon" else set())

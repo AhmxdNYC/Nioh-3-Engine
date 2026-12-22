@@ -10,6 +10,7 @@
 #include "../shared/camki_ini.h"
 #include "../shared/known_build.h"
 #include "../n3engine/src/core_api.h"
+#include "../shared/start_line.h"
 #include "../shared/livegate.h"  // [Mods] CamKi, live
 #include "cam_pages.h"
 #include "cam_post.h"
@@ -134,7 +135,8 @@ extern "C" __declspec(dllexport) int Nioh3CamKiProbeActive(void) {
 // 2.0.28: the Camera Customization page is CamKi's own (page.CamKi, EngineFix hosts the tab) and the Camera effects off hook
 // claims its bytes in Core's hook ledger.
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
-    N3Abort_Install(api, "CamKi");
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "CamKi", Log);
     const Nioh3CoreApi* core = (const Nioh3CoreApi*)api;
     lg_bind(core, "CamKi");
     CamPostSetCore(core);

@@ -14,6 +14,14 @@ static bool Bad(const std::string& t, const char* why) {
     if (ok || e.find(why) == std::string::npos) { printf("  bad-case got ok=%d err='%s' want '%s'\n", ok, e.c_str(), why); return false; }
     return true;
 }
+// A slip: the mod still loads, without the bad row, and the note says what and why.
+static bool Slip(const std::string& t, const char* why) {
+    n3m::Manifest m; std::string e;
+    const bool ok = n3m::Parse(t + "[Row]\nType=toggle\nLabel=Good\nSection=s\nKey=good\nDefault=1\n", m, e);
+    if (ok && m.name == "A" && m.dll == "a.dll" && m.rows.size() == 1 && m.rows[0].label == "Good" && m.ignored.size() == 1 && m.ignored[0].find(why) != std::string::npos) return true;
+    printf("  slip-case got ok=%d err='%s' note='%s' want '%s'\n", ok, e.c_str(), m.ignored.empty() ? "" : m.ignored[0].c_str(), why);
+    return false;
+}
 
 int main() {
     const std::string full =
@@ -25,7 +33,7 @@ int main() {
         "[Row]\nType=key\nLabel=Hotkey\nSection=StyleMeter\nKey=Hotkey\nDefault=0x78\n";
     n3m::Manifest m; std::string e;
     // key Default is decimal only: 0x78 must fail; use 120 (F9)
-    CHECK(!P(full, m, e) && e.find("Default") != std::string::npos);
+    CHECK(P(full, m, e) && m.rows.size() == 3 && m.ignored.size() == 1 && m.ignored[0].find("row Default must be") != std::string::npos);
     std::string ok = full; ok.replace(ok.find("0x78"), 4, "120");
     CHECK(P(ok, m, e));
     CHECK(m.name == "StyleMeter" && m.version == "1.2" && m.dll == "Nioh3StyleMeter.dll" && m.tab == "Style" && m.display == "Style");
@@ -66,7 +74,7 @@ int main() {
 
     // bad input: skipped with a reason, never a crash
     CHECK(Bad("", "no [Mod]"));
-    CHECK(Bad("Name=x\n", "expected key=value"));
+    CHECK(Bad("Name=x\n", "no [Mod]"));
     CHECK(Bad("[Mod]\nName=a b\nDll=a.dll\n", "Name"));
     CHECK(Bad("[Mod]\nName=\nDll=a.dll\n", "Name"));
     CHECK(Bad("[Mod]\nName=ThisNameIsWayTooLongForTheMenuKey_123\nDll=a.dll\n", "Name"));
@@ -87,28 +95,29 @@ int main() {
     {   std::string many = "[Mod]\nName=A\nDll=a.dll\n"; for (int i = 0; i < 40; ++i) many += "K" + std::to_string(i) + "=1\n";
         CHECK(P(many, m, e) && m.ignored.size() == n3m::kMaxIgnored); }
     CHECK(Bad("[Mod]\nName=A\nDll=a.dll\n[Mod]\n", "second [Mod]"));
-    CHECK(Bad("[Row]\n[Mod]\nName=A\nDll=a.dll\n", "[Row] before [Mod]"));
+    CHECK(Slip("[Row]\n[Mod]\nName=A\nDll=a.dll\n", "row Type must be"));
     CHECK(P("[Mod]\nName=A\nDll=a.dll\n[Rows]\n", m, e) && m.ignored.size() == 1);
-    CHECK(Bad("[Mod]\nName=A\nDll=a.dll\nno equals sign\n", "expected key=value"));  // still an error outside unknown blocks
-    CHECK(Bad("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=dial\nLabel=x\nSection=s\nKey=k\nDefault=0\n", "Type"));
-    CHECK(Bad("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=toggle\nSection=s\nKey=k\nDefault=0\n", "Label"));
-    CHECK(Bad("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=toggle\nLabel=x\nKey=k\nDefault=0\n", "Section"));
-    CHECK(Bad("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=toggle\nLabel=x\nSection=s\nKey=k=v\nDefault=0\n", "Section"));
-    CHECK(Bad("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=toggle\nLabel=x\nSection=s\nKey=k\n", "Default"));
-    CHECK(Bad("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=toggle\nLabel=x\nSection=s\nKey=k\nDefault=2\n", "outside"));
-    CHECK(Bad("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=slider\nLabel=x\nSection=s\nKey=k\nDefault=0\nMin=5\nMax=5\n", "Min < Max"));
-    CHECK(Bad("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=slider\nLabel=x\nSection=s\nKey=k\nDefault=0\nMin=0\nMax=10\nStep=0\n", "Step"));
-    CHECK(Bad("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=slider\nLabel=x\nSection=s\nKey=k\nDefault=11\nMin=0\nMax=10\n", "outside"));
-    CHECK(Bad("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=slider\nLabel=x\nSection=s\nKey=k\nDefault=abc\nMin=0\nMax=10\n", "Default"));
-    CHECK(Bad("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=list\nLabel=x\nSection=s\nKey=k\nDefault=0\nItems=One\n", "Items"));
-    CHECK(Bad("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=list\nLabel=x\nSection=s\nKey=k\nDefault=0\nItems=a,,b\n", "item empty"));
-    CHECK(Bad("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=key\nLabel=x\nSection=s\nKey=k\nDefault=65\n", "key Default"));
+    CHECK(Slip("[Mod]\nName=A\nDll=a.dll\nno equals sign\n", "expected key=value"));
+    CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=dial\nLabel=x\nSection=s\nKey=k\nDefault=0\n", "Type"));
+    CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=toggle\nSection=s\nKey=k\nDefault=0\n", "Label"));
+    CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=toggle\nLabel=x\nKey=k\nDefault=0\n", "Section"));
+    CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=toggle\nLabel=x\nSection=s\nKey=k=v\nDefault=0\n", "Section"));
+    CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=toggle\nLabel=x\nSection=s\nKey=k\n", "Default"));
+    CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=toggle\nLabel=x\nSection=s\nKey=k\nDefault=2\n", "outside"));
+    CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=slider\nLabel=x\nSection=s\nKey=k\nDefault=0\nMin=5\nMax=5\n", "Min < Max"));
+    CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=slider\nLabel=x\nSection=s\nKey=k\nDefault=0\nMin=0\nMax=10\nStep=0\n", "Step"));
+    CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=slider\nLabel=x\nSection=s\nKey=k\nDefault=11\nMin=0\nMax=10\n", "outside"));
+    CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=slider\nLabel=x\nSection=s\nKey=k\nDefault=abc\nMin=0\nMax=10\n", "Default"));
+    CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=list\nLabel=x\nSection=s\nKey=k\nDefault=0\nItems=One\n", "Items"));
+    CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=list\nLabel=x\nSection=s\nKey=k\nDefault=0\nItems=a,,b\n", "item empty"));
+    CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=key\nLabel=x\nSection=s\nKey=k\nDefault=65\n", "key Default"));
     CHECK(Bad(std::string("[Mod]\nName=A\0\nDll=a.dll\n", 22), "binary"));
-    CHECK(Bad("[Mod]\nName=A\nDll=a.dll\nTab=x\x01y\n", "control"));
+    CHECK(Slip("[Mod]\nName=A\nDll=a.dll\nTab=x\x01y\n", "control"));
+    CHECK(P("[Mod]\nName=A\nDll=a.dll\nTab=My\tmod\n", m, e) && m.tab == "My mod" && m.ignored.size() == 1);
     CHECK(Bad(std::string(17000, 'x'), "16384"));
     {   std::string many = "[Mod]\nName=A\nDll=a.dll\n";
         for (int i = 0; i < 49; ++i) many += "[Row]\nType=toggle\nLabel=x\nSection=s\nKey=k\nDefault=0\n";
-        CHECK(Bad(many.substr(0, 16384), "")); }  // either too many rows or too large: both are a skip
+        CHECK(P(many, m, e) && m.rows.size() == 48 && m.ignored.size() == 1); }  // one row too many: the first 48 stay
     // a line with no newline at the end still counts
     CHECK(P("[Mod]\nName=A\nDll=a.dll", m, e) && m.dll == "a.dll");
 
@@ -179,7 +188,7 @@ int main() {
         CHECK(P("[Mod]\nName=A\nDll=a.dll\nCombo=B|caf\xC3\xA9\n", m, e) && m.combos.empty());  // ASCII only
         CHECK(P("[Mod]\nName=A\nDll=a.dll\nCombo=B|1\nCombo=B|2\nCombo=B|3\nCombo=B|4\nCombo=B|5\n", m, e) && m.combos.size() == 4 && m.combos[3].text == "4");
         CHECK(P("[Mod]\nName=A\nDll=a.dll\n", m, e) && m.combos.empty());
-        CHECK(!P("[Mod]\nName=A\nDll=a.dll\n[Row]\nCombo=B|x\n", m, e));  // a [Row] needs its own keys; Combo= there is not a combo
+        CHECK(P("[Mod]\nName=A\nDll=a.dll\n[Row]\nCombo=B|x\n", m, e) && m.combos.empty() && m.rows.empty() && !m.ignored.empty());  // a [Row] needs its own keys; Combo= there is not a combo
         CHECK(P("[Mod]\nName=A\nDll=a.dll\n[Feature]\nId=F\nSection=S\nKey=K\nCombo=B|x\n", m, e) && m.combos.empty() && m.ignored.size() == 1); }
 
     // TASK #197455: the shipped DPS Meter manifest (own mod, rows on Nioh3Training.ini [DpsMeter], defaults = DpsLoadIni / shipped ini)
@@ -188,7 +197,7 @@ int main() {
         n3m::Manifest dm; std::string de;
         const bool ok3 = n3m::Parse(t, dm, de);
         if (!ok3) printf("  dpsmeter manifest: %s\n", de.c_str());
-        CHECK(ok3 && dm.name == "DpsMeter" && dm.display == "DPS Meter" && dm.tab == "DPS Meter" && dm.dll == "Nioh3DpsMeter.dll" && !dm.iniRoot && dm.ini == "Nioh3DpsMeter.ini");  // tools batch B: own ini
+        CHECK(ok3 && dm.ignored.empty() && dm.name == "DpsMeter" && dm.display == "DPS Meter" && dm.tab == "DPS Meter" && dm.dll == "Nioh3DpsMeter.dll" && !dm.iniRoot && dm.ini == "Nioh3DpsMeter.ini");  // tools batch B: own ini
         CHECK(dm.rows.size() == 5 && dm.rows[0].key == "TimerSec" && dm.rows[0].hi == 120);  // no "On" row (human 2026-12-19: Mods page)
         bool sec = true; for (auto& r : dm.rows) sec = sec && r.section == "DpsMeter"; CHECK(sec); }
     // TASK #197465: every shipped manifest of the mods split out of Training parses (a 27-char list item once made the
@@ -208,24 +217,24 @@ int main() {
             n3m::Manifest sm; std::string se;
             const bool sok = n3m::Parse(t, sm, se);
             if (!sok) printf("  %s: %s\n", s.path, se.c_str());
-            CHECK(sok && sm.name == s.name && sm.dll == s.dll && sm.rows.size() == s.rows && sm.iniRoot == s.root && sm.ini == s.ini &&
+            CHECK(sok && sm.ignored.empty() && sm.name == s.name && sm.dll == s.dll && sm.rows.size() == s.rows && sm.iniRoot == s.root && sm.ini == s.ini &&
                   sm.internal == s.internal && sm.tool == s.tool);
             CHECK(sok && sm.combos.size() == (sm.name == "StyleMeter" ? 3u : 0u));
         } }
 
-    // Declarative [Feature] blocks + Description/SubPack metadata (EngineFix + CamKi + Weather manifests)
-    {   CHECK(Bad("[Feature]\nId=X\nSection=S\nKey=K\n", "[Feature] before [Mod]"));
-        CHECK(Bad("[Mod]\nName=A\nDll=a.dll\n[Feature]\nId=bad id\nSection=S\nKey=K\n", "feature Id"));
-        CHECK(Bad("[Mod]\nName=A\nDll=a.dll\n[Feature]\nId=Ok\nSection=S\n", "feature Section"));
+    // Declarative [Feature] blocks + Description/Category metadata (EngineFix + CamKi + Weather manifests)
+    {   CHECK(Bad("[Feature]\nId=X\nSection=S\nKey=K\n", "no [Mod] block"));
+        CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Feature]\nId=bad id\nSection=S\nKey=K\n", "feature Id"));
+        CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Feature]\nId=Ok\nSection=S\n", "feature Section"));
         std::string t; FILE* fp = nullptr;
         if (!fopen_s(&fp, "..\\Nioh3EngineFix\\manifest.ini", "rb") && fp) { char b[16384]; size_t k = fread(b, 1, sizeof b, fp); fclose(fp); t.assign(b, k); }
         n3m::Manifest ef; std::string ee;
         const bool eok = n3m::Parse(t, ef, ee);
         if (!eok) printf("  Nioh3EngineFix manifest: %s\n", ee.c_str());
         CHECK(eok && ef.name == "EngineFix" && ef.dll == "Nioh3EngineFix.dll" && ef.ini == "Nioh3EngineFix.ini" && !ef.iniRoot);
-        CHECK(ef.features.size() == 6 && ef.features[0].id == "GameMenuRepeat" && ef.features[0].subpack == "QoL & Visuals" && ef.features[0].def && ef.features[0].live);
-        CHECK(ef.features[3].id == "ParticleAmount" && ef.features[3].subpack == "QoL & Visuals" && ef.features[3].key == "XPRT" && ef.features[3].onValue == "2" && ef.features[3].offValue == "0" && !ef.features[3].def && ef.features[3].live);
-        CHECK(ef.features[4].id == "ControllerDisplay" && ef.features[4].subpack == "HUD & Meters" && !ef.features[4].def);
+        CHECK(ef.features.size() == 6 && ef.features[0].id == "GameMenuRepeat" && ef.features[0].category == "QoL & Visuals" && ef.features[0].def && ef.features[0].live);
+        CHECK(ef.features[3].id == "ParticleAmount" && ef.features[3].category == "QoL & Visuals" && ef.features[3].key == "XPRT" && ef.features[3].onValue == "2" && ef.features[3].offValue == "0" && !ef.features[3].def && ef.features[3].live);
+        CHECK(ef.features[4].id == "ControllerDisplay" && ef.features[4].category == "HUD & Meters" && !ef.features[4].def);
     }
     {   std::string t; FILE* fp = nullptr;  // the prompt switch is a mod of its own: its card writes its own ini, nothing in Engine Fix's
         if (!fopen_s(&fp, "..\\skiploadprompt\\manifest.ini", "rb") && fp) { char b[8000]; size_t k = fread(b, 1, sizeof b, fp); fclose(fp); t.assign(b, k); }
@@ -240,7 +249,7 @@ int main() {
         n3m::Manifest ck; std::string ce;
         const bool cok = n3m::Parse(t, ck, ce);
         if (!cok) printf("  CamKi manifest: %s\n", ce.c_str());
-        CHECK(cok && ck.name == "CamKi" && ck.display == "Camera Customization" && ck.pack == "Engine Fix Side Mods" && ck.subpack == "QoL & Visuals");
+        CHECK(cok && ck.name == "CamKi" && ck.display == "Camera Customization" && ck.category == "QoL & Visuals");
         CHECK(cok && ck.rows.empty() && ck.combos.size() == 1 && ck.combos[0].partner == "SoulCores" && ck.combos[0].text == "camera follows big soul core forms");
     }
     // Jumpscare: own ini next to the dll; on/off is the Mods page entry only (no "Turn on" row, B11), test hotkey off by default
@@ -250,7 +259,7 @@ int main() {
         const bool jok = n3m::Parse(t, js, je);
         if (!jok) printf("  Jumpscare manifest: %s\n", je.c_str());
         CHECK(jok && js.name == "Jumpscare" && js.dll == "Nioh3Jumpscare.dll" && js.ini == "Nioh3Jumpscare.ini" && !js.iniRoot);
-        CHECK(jok && js.pack == "Engine Fix Side Mods" && js.subpack == "Combat & Gameplay" && js.rows.size() == 8);
+        CHECK(jok && js.category == "Combat & Gameplay" && js.rows.size() == 8);
         CHECK(jok && js.rows.size() == 8 && js.rows[0].key == "ChancePct" && js.rows[7].key == "DebugKey" && js.rows[7].def == 0);
         bool jsOnOffRow = false;
         for (auto& r : js.rows) jsOnOffRow = jsOnOffRow || r.key == "Enabled";
@@ -263,7 +272,7 @@ int main() {
         const bool bok = n3m::Parse(t, br, be);
         if (!bok) printf("  BossRush manifest: %s\n", be.c_str());
         CHECK(bok && br.name == "BossRush" && br.dll == "Nioh3BossRush.dll" && br.ini == "Nioh3BossRush.ini" && !br.iniRoot && br.tab == "Boss Rush");
-        CHECK(bok && br.needs.empty() && br.rows.empty() && br.pack == "Engine Fix Side Mods" && br.subpack == "Combat & Gameplay");
+        CHECK(bok && br.needs.empty() && br.rows.empty() && br.category == "Combat & Gameplay");
     }
 
     // 2.0.28 Carnage Select: its own mod (was on Training's Player tab); needs no other mod, no rows (its own tab), no combos
@@ -273,7 +282,7 @@ int main() {
         const bool cok = n3m::Parse(t, cm, ce);
         if (!cok) printf("  Carnage manifest: %s\n", ce.c_str());
         CHECK(cok && cm.name == "Carnage" && cm.dll == "Nioh3Carnage.dll" && cm.ini == "Nioh3Carnage.ini" && !cm.iniRoot && cm.tab == "Carnage Select");
-        CHECK(cok && cm.needs.empty() && cm.rows.empty() && cm.combos.empty() && cm.pack == "Engine Fix Side Mods" && cm.subpack == "Combat & Gameplay");
+        CHECK(cok && cm.needs.empty() && cm.rows.empty() && cm.combos.empty() && cm.category == "Combat & Gameplay");
     }
 
     // 2.0.28 Outfits: its own mod (was two pages of Engine Fix's menu); needs no other mod, no rows (its own tabs), no combos
@@ -283,7 +292,7 @@ int main() {
         const bool ook = n3m::Parse(t, om, oe);
         if (!ook) printf("  Outfits manifest: %s\n", oe.c_str());
         CHECK(ook && om.name == "Outfits" && om.dll == "Nioh3Outfits.dll" && om.tab == "Outfits" && !om.tool);
-        CHECK(ook && om.needs.empty() && om.rows.empty() && om.combos.empty() && om.pack == "Engine Fix Side Mods" && om.subpack == "QoL & Visuals");
+        CHECK(ook && om.needs.empty() && om.rows.empty() && om.combos.empty() && om.category == "QoL & Visuals");
     }
 
     // 2.0.28 Soul Cores (S25): its own mod (the forms were in Boss Rematch); needs no other mod, its settings live on its own tab (no rows)
@@ -293,7 +302,7 @@ int main() {
         const bool sok = n3m::Parse(t, sc, se);
         if (!sok) printf("  SoulCores manifest: %s\n", se.c_str());
         CHECK(sok && sc.name == "SoulCores" && sc.dll == "Nioh3SoulCores.dll" && sc.ini == "Nioh3SoulCores.ini" && !sc.iniRoot && sc.tab == "Soul Cores");
-        CHECK(sok && sc.needs.empty() && sc.rows.empty() && sc.pack == "Engine Fix Side Mods" && sc.subpack == "Combat & Gameplay");
+        CHECK(sok && sc.needs.empty() && sc.rows.empty() && sc.category == "Combat & Gameplay");
     }
 
     // 2.0.28 audit #8: [Hotkey] blocks (EngineFix's Hotkeys page lists them; no tab row), lenient: a bad block is dropped

@@ -1,6 +1,6 @@
 // fm_pages.h - the Frame Meter's settings page as a Page Provider ("page.FrameMeter", shared/abi/pages_abi.h + shared/page_kit.h).
 // Tools batch B, user rule 2: the Frame Meter draws its own page; EngineFix only hosts the tab (HUD & Meters > Frame Meter, the
-// manifest's SubPack). The rows, their order, labels, values and help are 2.0.27's EngineFix "Frame Meter" page (menu/items.h
+// manifest's Category). The rows, their order, labels, values and help are 2.0.27's EngineFix "Frame Meter" page (menu/items.h
 // pOvFrameMeter, draw.h PutMeterLookRows / PutMeterSwitchRows / kPsToggles, actions.h); only the "Saved in Training" texts now name
 // Nioh3FrameMeter.ini. Values go through FmPagesData (the meter's SettingGet / SettingSet) so the offline test runs the real page
 // on a fake table (framemeter/tests/fm_pages_test.c). Pure step rules: fm_settings_calc.h (FmsStep / FmsMaster*).

@@ -1074,7 +1074,7 @@ class _Scan:
             text = self.tree.read(f) if f else ""
             get = lambda n: (re.search(r"^" + n + r"=(.*)$", text, re.M | re.I) or [None, ""])[1].strip()
             out[k] = dict(name=k, title=get("DisplayName") or ("Core loader" if k == self.tl.CORE else k), folder=self.pl["mods"][m].parent.as_posix(), manifest=f,
-                          role="core" if k == self.tl.CORE else "tool" if i.get("tool") else "mod", pack=get("Pack"), about=get("Description"), part_of="")
+                          role="core" if k == self.tl.CORE else "tool" if i.get("tool") else "mod", category=get("Category"), about=get("Description"), part_of="")
         for k in out:  # test_links.py PARTS: one product in several DLLs; the one with a manifest is the mod the player sees
             g = next((g for g in self.tl.PARTS if k.lower() in g), ())
             head = [x for x in out if x.lower() in g and out[x]["manifest"]]

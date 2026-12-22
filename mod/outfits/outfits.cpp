@@ -18,6 +18,8 @@
 #include <cwchar>
 
 #include "of_run.h"
+#include "../shared/start_line.h"
+#include "../common/logprev.h"
 #include "../shared/n3abort.h"
 
 namespace {
@@ -43,7 +45,6 @@ void Log(const char* fmt, ...) {
 }  // namespace
 
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "Outfits");
     wchar_t dir[MAX_PATH] = L"", path[MAX_PATH];
     HMODULE self = nullptr;
     if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
@@ -51,7 +52,9 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
         GetModuleFileNameW(self, dir, MAX_PATH);
     if (wchar_t* s = wcsrchr(dir, L'\\')) s[1] = 0;
     _snwprintf_s(path, MAX_PATH, _TRUNCATE, L"%sNioh3Outfits.log", dir);
-    g_logFile = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    g_logFile = logprev::Open(path);  // the previous session stays as -prev
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "Outfits", Log);
     const int pages = ofrun::Start(api, &Log);
     Log("Nioh3Outfits.dll started (Core v%u, %s), %d of 2 pages published", api ? api->version : 0u, ofrun::On() ? "on" : "off in [Mods]", pages);
     if (!ofrun::g_event) {

@@ -43,6 +43,7 @@ static __attribute__((noinline)) uint32_t ActIdOf(uint64_t ctrl) {
 }
 
 #include "player_log_game.h"
+#include "../shared/start_line.h"
 #include "../shared/n3abort.h"
 
 
@@ -86,7 +87,8 @@ __declspec(dllexport) int Nioh3PlayerLog_Get(void) { return PlayerLogGet(); }
 __declspec(dllexport) int Nioh3PlayerLog_Set(int on) { return PlayerLogSet(on); }
 
 __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
-    N3Abort_Install(api, "PlayerLog");
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "PlayerLog", Log);
     PlLoadOwnIni();  // the EngineFix row reads it before the first tick
     MtStart(api, "PlayerLog", 430, PlCoreTick, 0);  // not gated: a tool, part of logging, always on (no [Mods] row)
     return 7;

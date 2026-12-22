@@ -22,6 +22,7 @@
 #include <unordered_map>
 
 #include "../../n3engine/src/core_api.h"
+#include "../../shared/start_line.h"
 #include "../../shared/abi/pso_abi.h"
 #include "../../common/d3dpso.h"
 #include "../../common/listowner.h"
@@ -1105,9 +1106,10 @@ DWORD WINAPI StatsThread(LPVOID) {  // one line every 60 s while anything is hoo
 }  // namespace
 
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "Pso");
+    N3_START_CORE(api);
+    N3Abort_Install(api, "Pso", NULL);
     g_core = api;
-    if (!NIOH3_CORE_HAS_V4(api) || !api->svc_publish) return 0;
+    if (!NIOH3_CORE_HAS_V4(api) || !api->svc_publish) return N3_CANNOT_WORK(api, "this Core.dll is too old for tools (version 4 needed)");
     const int ok = api->svc_publish(N3_PSO_SVC, N3_PSO_VERSION, &kApi, (uint32_t)sizeof kApi, "Pso");
     LOG("published %s v%d (%s); nothing is hooked until a user registers", N3_PSO_SVC, N3_PSO_VERSION, ok ? "ok" : "REFUSED");
     if (HANDLE h = CreateThread(nullptr, 0, StatsThread, nullptr, 0, nullptr)) CloseHandle(h);

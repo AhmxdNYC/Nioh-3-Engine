@@ -2931,8 +2931,8 @@ constexpr int kNumDeps = sizeof(kDeps) / sizeof(kDeps[0]);
 // Group manifest (patches.json "groups"): X(name, condition). The condition is evaluated in Worker() scope and
 // decides whether the group's sites are resolved at boot. Every site group has exactly one row (checked here).
 #define GEN_FOR_EACH_GROUP(X) \
-    X("W1", cfg.w1 != 0) \
-    X("W2", cfg.w2 != 0) \
+    X("W1", wcmem::set.w1 != 0) \
+    X("W2", wcmem::set.w2 != 0) \
     X("VRR", true) \
     X("VRRMENU", vrr::set.vrr != 0 && vrr::set.menuQuantize != 0) \
     X("VRRHOLD", vrr::set.vrr != 0 && vrr::set.holdWindowFix != 0) \
@@ -2954,25 +2954,25 @@ constexpr int kNumDeps = sizeof(kDeps) / sizeof(kDeps[0]);
     X("E1", cpucaves::set.e1 != 0) \
     X("W6", presentwaits::set.w6 != 0) \
     X("W6W", presentwaits::set.w6 != 0) \
-    X("RD", cfg.rd != 0) \
-    X("MW", cfg.mw != 0) \
-    X("AW", cfg.aw != 0) \
-    X("AWK", cfg.aw == 2) \
-    X("AX", cfg.ax != 0 && cfg.aw != 0) \
-    X("PD", cfg.pd != 0) \
-    X("FWP", cfg.fwp != 0) \
-    X("HV", cfg.hv != 0) \
+    X("RD", kidswaits::set.rd != 0) \
+    X("MW", kidswaits::set.mw != 0) \
+    X("AW", kidswaits::set.aw != 0) \
+    X("AWK", kidswaits::set.aw == 2) \
+    X("AX", kidswaits::set.ax != 0 && kidswaits::set.aw != 0) \
+    X("PD", kidswaits::set.pd != 0) \
+    X("FWP", kidswaits::set.fwp != 0) \
+    X("HV", haptics::set.hv != 0) \
     X("S1", cpucaves::set.s1 != 0) \
-    X("FGQ", cfg.fgq != 0) \
-    X("FGA", cfg.fga != 0) \
-    X("FGU", cfg.fgu != 0 && cfg.fga == 0) \
+    X("FGQ", fgopts::set.fgq != 0) \
+    X("FGA", fgopts::set.fga != 0) \
+    X("FGU", fgopts::set.fgu != 0 && fgopts::set.fga == 0) \
     X("IK", latency::set.ik != 0 || latency::set.ts != 0) \
     X("TS", latency::set.ts != 0) \
-    X("WS", cfg.wakeStats != 0 || cfg.wg != 0) \
-    X("ED", cfg.ed != 0) \
+    X("WS", jobwakes::set.wakeStats != 0 || jobwakes::set.wg != 0) \
+    X("ED", jobwakes::set.ed != 0) \
     X("GF", presentwaits::set.gf != 0) \
     X("WL", presentwaits::set.wl != 0) \
-    X("RS", cfg.rsLog != 0) \
+    X("RS", resetlog::set.rsLog != 0) \
     X("DS", framewaits::set.ds != 0) \
     X("LK", objopt::set.lk != 0) \
     X("MA", objopt::set.ma != 0) \
@@ -2981,7 +2981,7 @@ constexpr int kNumDeps = sizeof(kDeps) / sizeof(kDeps[0]);
     X("MQ", cpucaves::set.mq != 0) \
     X("PT1", cpucaves::set.pt1 != 0) \
     X("SPF", cpucaves::set.spf != 0) \
-    X("RWb", cfg.rwb != 0) \
+    X("RWb", jobwakes::set.rwb != 0) \
     X("ESM1", cpucaves::set.esm1 != 0) \
     X("MPCS", cpucaves::set.mpcs != 0) \
     X("VSMA", samelook::VsmaIni() != 0) \
@@ -2999,18 +2999,18 @@ constexpr int kNumDeps = sizeof(kDeps) / sizeof(kDeps[0]);
     X("DSC", false) \
     X("MLP", false) \
     X("GL1", cpucaves::set.gl1 != 0) \
-    X("LC", cfg.lc != 0) \
-    X("LW", cfg.lw != 0) \
-    X("MLM", cfg.mlm != 0) \
-    X("TSQ", cfg.tsq != 0) \
-    X("TSM", cfg.tsm != 0) \
-    X("UTM", cfg.utm != 0) \
+    X("LC", loaderwaits::set.lc != 0) \
+    X("LW", loaderwaits::set.lw != 0) \
+    X("MLM", loaderwaits::set.mlm != 0) \
+    X("TSQ", loaderwaits::set.tsq != 0) \
+    X("TSM", loaderwaits::set.tsm != 0) \
+    X("UTM", loaderwaits::set.utm != 0) \
     X("SFA", objopt::set.sfa != 0) \
     X("SFB", objopt::set.sfb != 0) \
     X("LRL", objopt::set.lrl != 0) \
     X("OPF", objopt::set.opf != 0) \
     X("OBJN", objopt::set.objn != 0) \
-    X("SPR", cfg.spr != 0) \
+    X("SPR", sprtiming::set.spr != 0) \
     X("BN", false) \
     X("PG", false) \
     X("SBM", false) \
@@ -3019,11 +3019,11 @@ constexpr int kNumDeps = sizeof(kDeps) / sizeof(kDeps[0]);
     X("SNY", false) \
     X("VP", false) \
     X("LO", false) \
-    X("FGC", cfg.fgc != 0 || (g_wineEarly && cfg.fgToggle == 3)) \
-    X("WF", cfg.wf != 0) \
-    X("J2", cfg.j2 != 0) \
-    X("NS", cfg.ns != 0) \
-    X("PFG", cfg.pfg != 0) \
+    X("FGC", fgopts::set.fgc != 0 || (g_wineEarly && fgopts::set.fgToggle == 3)) \
+    X("WF", jobwakes::set.wf != 0) \
+    X("J2", jobwakes::set.j2 != 0) \
+    X("NS", jobwakes::set.ns != 0) \
+    X("PFG", jobwakes::set.pfg != 0) \
     X("FGP", false) \
     X("P12", false) \
     X("WC", false) \

@@ -154,5 +154,12 @@ copy /y build\stub_plugin.dll %SR%\dinput8Proxy.asi >nul
 %SR%\loader_smoke.exe plasi || exit /b 1
 del /q %SR%\dinput8Proxy.asi
 rmdir /s /q %SR%\plugins
+rem odd situations: a locked, missing or half written ini, a read-only log, a mod that hangs or crashes in its Init, folder names in any
+rem language, more than 64 mods, slips in a manifest, bad pointers from a mod
+cl %CF% /LD /Febuild\stub_edge.dll tests\stub_edge.cpp /link kernel32.lib || exit /b 1
+cl %CF% /Febuild\edge_smoke.exe tests\edge_smoke.cpp kernel32.lib || exit /b 1
+if exist build\edge rmdir /s /q build\edge
+build\edge_smoke.exe run all bin build\stub_edge.dll build\edge || exit /b 1
+rmdir /s /q build\edge
 echo built %~dp0bin\Nioh3Engine.asi + bin\Common\Core.dll
 endlocal

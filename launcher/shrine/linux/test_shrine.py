@@ -217,7 +217,7 @@ class B5ForgeCatalog(unittest.TestCase):
         for k in ("Key", "KeyTripleTap", "HoldButton"):
             self.assertEqual((by["EngineFix:Menu." + k].ini_path, by["EngineFix:Menu." + k].mod_key), (menu_ini, "Menu"))
         self.assertEqual(by["EngineFix:Menu.Key"].raw_value, "F10")
-        self.assertEqual((by["EngineFix:Menu.FrameGenToggle"].raw_value, by["EngineFix:Menu.FrameGenToggle"].mod_key), ("120", "EngineFix"))
+        self.assertNotIn("EngineFix:Menu.FrameGenToggle", by)  # no value of it is a key
         smod.set_game_running_override(lambda: True)
         live = next(i for i in self.items(store).values() if i.section == "Overlay" and i.live and i.kind == "toggle")
         store.set_value(live, "0" if live.value != "0" else "1")
@@ -405,7 +405,7 @@ class Rules(Base):
         self.assertEqual(rules["engine_asi"], lib.ENGINE_ASI)
         self.assertEqual(rules["engine_ini"], lib.ENGINE_INI)
         self.assertEqual(tuple(rules["module_dirs"]), lib.MODULE_DIRS)
-        cs_path = os.path.join(os.path.dirname(lib.RULES_PATH), "Library.cs")
+        cs_path = os.path.join(os.path.dirname(lib.RULES_PATH), "..", "forge-core", "Library.cs")
         if os.path.isfile(cs_path):
             with open(cs_path, encoding="utf-8") as f:
                 cs = f.read()
@@ -1803,7 +1803,7 @@ class KeybindsTab(unittest.TestCase):
         self.assertEqual(yentries["KbmUltGsKey"].canonical_key, "KB:M5")
         self.assertEqual(yentries["KbmShrineMenuKey"].canonical_key, "KB:L")
 
-        # Rebind LAlt -> RAlt, M4 -> M5, letter L -> K (all allowed because restrict_to_engine_keys=False)
+        # Rebind LAlt -> RAlt, M4 -> M5, letter L -> K (this mod reads key names)
         K.rebind_keyboard(yentries["KbmYokaiModKey"], 0xA5)  # RAlt
         K.rebind_keyboard(yentries["KbmSlot3Key"], 0x06)     # M5 (clashes with KbmUltGsKey=M5)
         K.rebind_keyboard(yentries["KbmShrineMenuKey"], ord("K"))
@@ -1885,6 +1885,65 @@ class KeybindsTab(unittest.TestCase):
         self.assertEqual(ef_pad.canonical_key, "PAD:L3+R3")
         with open(os.path.join(self.game, "Mods", "Tools", "Menu", "Nioh3Menu.ini"), "r", encoding="utf-8") as f:
             self.assertIn("HoldButton=L3+R3", f.read())
+
+    def test_a_row_takes_only_keys_its_mod_reads(self):
+        """The arrow keys never: a controller layout that sends them would press the key. The same rules as KeyRuleTests in forge-core-tests."""
+        _, _, K = self._load()
+        by = {e.id: e for e in K.entries}
+        rows = [e for e in K.entries if e.editable and e.format != kmod.KeybindFormat.GAMEPAD]
+        self.assertGreater(len(rows), 10)
+        def text(e):  # the menu's ini is made by its first change
+            if not os.path.exists(e.ini_path):
+                return None
+            with open(e.ini_path, encoding="utf-8") as f:
+                return f.read()
+        def refused(e, vk):
+            before = text(e)
+            with self.assertRaises(lib.ShrineError, msg=f"{e.id} took {vk:#x}"):
+                K.rebind_keyboard(e, vk)
+            self.assertEqual(text(e), before)
+        for e in rows:
+            for vk in (0x25, 0x26, 0x27, 0x28):
+                refused(e, vk)
+        for vk in (0x70, 0x2D, ord("A")):
+            refused(by["EngineFix:Menu.KeyTripleTap"], vk)
+        for vk in (0, 0x2D, ord("A")):  # Boss Rematch reads "None" and any other name as F7
+            refused(by["BossRematch:Menu.Hotkey"], vk)
+        style = next(e for e in rows if e.id.startswith("ManifestKey:"))
+        for vk in (ord("A"), 0x13):
+            refused(style, vk)
+        K.rebind_keyboard(style, ord("5"))
+        K.rebind_keyboard(by["EngineFix:Menu.KeyTripleTap"], 0x1B)
+        K.rebind_keyboard(by["BossRematch:Menu.Hotkey"], 0x77)
+        self.assertEqual(by["BossRematch:Menu.Hotkey"].display_key, "F8")
+
+    def test_menu_rows_name_the_controller_gesture(self):
+        def rows(gesture, button):
+            os.makedirs(os.path.join(self.game, "Mods/Tools/Menu"), exist_ok=True)
+            write(os.path.join(self.game, "Mods/Tools/Menu/Nioh3Menu.ini"), ("[Menu]\nKey=F10\n" + gesture + button).encode("utf-8"))
+            _, _, K = self._load()
+            menu = [e for e in K.entries if e.id.startswith("EngineFix:Menu.")]
+            self.assertEqual([e.key for e in menu], ["Key", "HoldButton", "KeyTripleTap"])
+            self.assertEqual([e.label for e in menu], ["Open in-game Mod Menu", "Open Mod Menu (controller)", "Open Mod Menu (second keyboard key)"])
+            self.assertEqual(menu[2].display_key, "Esc ×3")
+            return K, menu[1]
+
+        _, pad = rows("", "")
+        self.assertEqual((pad.display_key, pad.raw_value), ("Start ×3", "Start"))
+        self.assertEqual(pad.help, "Press Start 3 times quickly on the controller to open or close the mod menu.")
+        _, pad = rows("Gesture=hold\n", "")
+        self.assertEqual((pad.display_key, pad.raw_value), ("Hold Start", "Start"))
+        self.assertEqual(pad.help, "Hold Start on the controller to open or close the mod menu.")
+        K, pad = rows("Gesture=TripleTap\n", "HoldButton=Back+Start\n")
+        self.assertEqual(pad.display_key, "Back+Start ×3")
+        K.rebind_gamepad(pad, "L3")
+        self.assertEqual((pad.display_key, pad.canonical_key), ("L3 ×3", "PAD:L3"))
+        self.assertIn("Press L3 3 times", pad.help)
+        with open(pad.ini_path, encoding="utf-8") as f:
+            self.assertIn("HoldButton=L3\n", f.read())
+        K.rebind_gamepad(pad, "None")
+        self.assertEqual(pad.display_key, "Off")
+        self.assertNotIn("3 times", pad.help)
 
     def test_tk_keybinds_tab_badge_banner_search_disabled_and_autoresolve(self):
         try:
@@ -2305,14 +2364,14 @@ class OutfitSkinTests(Base):
         )
         write(
             os.path.join(ef_dir, "manifest.ini"),
-            b"[Mod]\nName=EngineFix\nDisplayName=Nioh 3 Engine Fix\nDll=Nioh3EngineFix.dll\nIni=Nioh3EngineFix.ini\nIniIn=mod\nPack=Nioh 3 Engine Fix\n"
-            b"[Feature]\nId=GameMenuRepeat\nDisplayName=Game Menu Hold & Stick Scroll\nDescription=Hold D-pad\nPack=Engine Fix Side Mods\nSubPack=QoL & Visuals\nSection=Menu\nKey=GameMenuRepeat\nDefault=1\nLive=1\n"
-            b"[Feature]\nId=ControllerDisplay\nDisplayName=Controller Overlay\nPack=Engine Fix Side Mods\nSubPack=HUD & Meters\nSection=Menu\nKey=ControllerDisplay\nDefault=0\nLive=1\n",
+            b"[Mod]\nName=EngineFix\nDisplayName=Nioh 3 Engine Fix\nDll=Nioh3EngineFix.dll\nIni=Nioh3EngineFix.ini\nIniIn=mod\n"
+            b"[Feature]\nId=GameMenuRepeat\nDisplayName=Game Menu Hold & Stick Scroll\nDescription=Hold D-pad\nCategory=QoL & Visuals\nSection=Menu\nKey=GameMenuRepeat\nDefault=1\nLive=1\n"
+            b"[Feature]\nId=ControllerDisplay\nDisplayName=Controller Overlay\nCategory=HUD & Meters\nSection=Menu\nKey=ControllerDisplay\nDefault=0\nLive=1\n",
         )
         write(os.path.join(cam_dir, "Nioh3CamKiProbe.dll"), b"CAMDLL")
         write(
             os.path.join(cam_dir, "manifest.ini"),
-            b"[Mod]\nName=CamKi\nDisplayName=Camera Customization\nDll=Nioh3CamKiProbe.dll\nPack=Engine Fix Side Mods\nSubPack=QoL & Visuals\n",
+            b"[Mod]\nName=CamKi\nDisplayName=Camera Customization\nDll=Nioh3CamKiProbe.dll\nCategory=QoL & Visuals\n",
         )
         write(os.path.join(aud_dir, "AudioTweak.dll"), b"AUDDLL")
         write(
@@ -2773,7 +2832,7 @@ class TidyFolder(Base):
     def test_same_names_as_the_windows_app(self):
         import forge_layout
         import re
-        source = Path(__file__).resolve().parent.parent / "EngineLayout.cs"
+        source = Path(__file__).resolve().parents[2] / "forge-core" / "EngineLayout.cs"
         if not source.is_file():
             self.skipTest("Windows source not here")
         block = re.search(r"OtherStems = new\[\] \{(.*?)\};", source.read_text(encoding="utf-8"), re.S).group(1)
@@ -3883,9 +3942,9 @@ class ModRequiresTests(Base):
         mod("Mods", "Training")
         mod("Mods", "BossRematch")
         mod("Mods", "StyleMeter", "[Mod]\r\nName=StyleMeter\r\nDll=Nioh3StyleMeter.dll\r\nRequires=Training\r\n"
-                                   "Pack=Engine Fix Side Mods\r\nSubPack=HUD & Meters\r\n")
+                                   "Category=HUD & Meters\r\n")
         mod("Mods", "DpsMeter", "[Mod]\r\nName=DpsMeter\r\nDll=Nioh3DpsMeter.dll\r\nRequires=Training\r\n"
-                                 "Pack=Engine Fix Side Mods\r\nSubPack=HUD & Meters\r\n")
+                                 "Category=HUD & Meters\r\n")
         mod("Mods", "Ghostly", "[Mod]\r\nName=Ghostly\r\nDll=Nioh3Ghostly.dll\r\nRequires=Ghost\r\n")
         write(self.g("Nioh3Engine.ini"), b"[Mods]\r\nGhostly=0\r\n")
 
@@ -3924,7 +3983,7 @@ class ModRequiresTests(Base):
         os.makedirs(self.g("Mods/Jumpscare"), exist_ok=True)
         write(self.g("Mods/Jumpscare/Nioh3Jumpscare.dll"), b"DLL-Jumpscare")
         write(self.g("Mods/Jumpscare/manifest.ini"), b"[Mod]\r\nName=Jumpscare\r\nDll=Nioh3Jumpscare.dll\r\n"
-                                                      b"Pack=Engine Fix Side Mods\r\nSubPack=Combat & Gameplay\r\n")
+                                                      b"Category=Combat & Gameplay\r\n")
         write(self.g("Nioh3Engine.ini"), b"[Mods]\r\nGhostly=0\r\nJumpscare=0\r\nTraining=0\r\n")
         self.lib.toggle_pack([x for x in self.lib.read() if x.sub_pack_id == "subpack:combat"], True)
         self.assertTrue(self.m("Training").enabled)

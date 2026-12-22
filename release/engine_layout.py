@@ -1,5 +1,5 @@
 """Where our files live in a Nioh 3 folder. One rule set, three twins: mod/common/engine_paths_calc.h (the DLLs), this file
-(Setup, updater, Linux Mod Forge) and launcher/shrine/EngineLayout.cs; all are checked against
+(Setup, updater, Linux Mod Forge) and launcher/forge-core/EngineLayout.cs; all are checked against
 release/tests/engine_layout_vectors.tsv. Standard library only, reads files, writes nothing.
 
   classic  <game>/Common/Core.dll is a file: everything lies in the game folder (installs up to 2.0.27, an unpacked zip)

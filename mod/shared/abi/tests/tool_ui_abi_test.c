@@ -21,6 +21,8 @@ int main(void) {
     CHECK(!N3_SVC_HAS(&ov, N3OverlayApi, toast) && N3_SVC_HAS(&ov, N3OverlayApi, card));
     ov.hdr.version = 2; ov.hdr.size = (uint32_t)offsetof(N3OverlayApi, tip_allowed);  // version 2: the notice box, no tip_allowed
     CHECK(N3_SVC_HAS(&ov, N3OverlayApi, notice_done) && !N3_SVC_HAS(&ov, N3OverlayApi, tip_allowed));
+    ms.hdr.size = (uint32_t)offsetof(N3MenuStateApi, remote_get), ms.hdr.version = 3;  // a provider built before the test-tool part
+    CHECK(N3_SVC_HAS(&ms, N3MenuStateApi, last_right_stick) && !N3_SVC_HAS(&ms, N3MenuStateApi, remote_get));
     printf(g_fail ? "tool_ui_abi_test: %d FAILED\n" : "tool_ui_abi_test: ok\n", g_fail);
     return g_fail != 0;
 }

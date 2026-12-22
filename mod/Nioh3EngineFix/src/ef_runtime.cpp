@@ -8,7 +8,7 @@
 #include <cstdio>
 
 #include "ef_runtime.h"
-#include "../../common/logprev_calc.h"  // #292: previous session log -> -prev
+#include "../../common/logprev.h"  // #292: previous session log -> -prev
 #include "../../common/n3logtag.h"  // 2.0.28: [mod][level][area] log line tags
 #include "reports_client.h"
 #include "../../shared/ef_feature.h"
@@ -63,18 +63,12 @@ void Log(const char* fmt, ...) {
 
 void SkipDebugString(bool skip) { g_skipOds = skip; }
 
-const char* OpenLog() {
-    const char* prevNote = nullptr;
-    std::wstring lp = SelfPathWithExt(L".log");
-    // #292: keep the previous session's log as <name>-prev.log (like the heartbeat's -prev file). "w" alone wiped it, so a
-    // hang + Alt+F4 left the next report without that session's STALL lines.
-    if (GetFileAttributesW(lp.c_str()) != INVALID_FILE_ATTRIBUTES) {
-        const std::wstring prev = logprev::PrevPath(lp);
-        if (MoveFileExW(lp.c_str(), prev.c_str(), MOVEFILE_REPLACE_EXISTING)) prevNote = "kept as Nioh3EngineFix-prev.log";
-        else if (CopyFileW(lp.c_str(), prev.c_str(), FALSE)) prevNote = "copied to Nioh3EngineFix-prev.log (the old file was busy)";
-        else prevNote = "could not be kept (file busy) - overwritten";
-    }
-    g_log = _wfsopen(lp.c_str(), L"w", _SH_DENYWR);
+std::string OpenLog() {
+    std::string prevNote;
+    const std::wstring lp = SelfPathWithExt(L".log");
+    // #292: the previous session stays as <name>-prev.log, or a hang + Alt+F4 leaves the next report without its STALL lines
+    const DWORD how = logprev::Keep(lp, prevNote);
+    g_log = _wfsopen(lp.c_str(), how == OPEN_ALWAYS ? L"a" : L"w", _SH_DENYWR);
     return prevNote;
 }
 

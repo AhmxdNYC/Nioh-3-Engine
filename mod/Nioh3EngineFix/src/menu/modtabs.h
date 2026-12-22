@@ -32,7 +32,7 @@ struct Tab {
     int chartIdx = 0;                // active PNG chart index when chartTab is true
     std::string subTitle;            // short sub-tab title when a mod has 2+ sub-tabs (e.g. "Options", "SkillConfig", "Charts")
     int groupRank = 4;               // 0=EngineFix, 1=QoL & Visuals, 2=HUD & Meters, 3=Combat & Gameplay, 4=Installed Mods
-    std::string group;               // group label matching Mod Forge pack/sub-pack
+    std::string group;               // group label: the manifest's Category, or the player's own Mod Forge pack
     std::string file;                // that file's name (ini or yaml), for the parser and the notes
     std::string module;              // launcher list name ("Nioh3SkillMod.asi", "plugins/X.dll") for its nickname
     std::string loadNote;            // report #304 UX: "Not loaded: ..." when this mod (or a mod it Requires=) is not running
@@ -42,11 +42,11 @@ struct ModEntry {
     std::string name;      // [Mods] key in Nioh3Engine.ini
     std::string disp;      // human-friendly display name
     std::string ver;       // optional version
-    std::string group;     // section header in Mods page ("QoL & Visuals", "HUD & Meters", "Combat & Gameplay", "Nioh 3 Engine Fix", or custom SubPack/Pack)
+    std::string group;     // section header in Mods page ("QoL & Visuals", "HUD & Meters", "Combat & Gameplay", "Nioh 3 Engine Fix", or a mod's own Category)
     int groupRank = 4;     // 0=QoL, 1=HUD, 2=Combat, 3=EngineFix, 4=Community/Custom
 };
 inline std::vector<Tab> g_tabs;           // user-facing mod settings sub-pages (community first, then manifest mods)
-inline std::vector<ModEntry> g_mods;      // Mods page enable/disable rows (grouped by pack/sub-pack, internal helpers hidden)
+inline std::vector<ModEntry> g_mods;      // Mods page enable/disable rows (grouped by category, internal helpers hidden)
 inline std::vector<std::string> g_names;  // parallel key list (matches g_mods)
 // 2.0.28 audit #8: every manifest's [Hotkey] blocks (built-in modules too), for the Hotkeys page. Built-ins in load order
 // (shared/n3modlist.h), then the others by folder. title = the manifest's Tab (the Hotkeys page group), ini = its settings file.
@@ -157,10 +157,22 @@ inline std::wstring ModsDir() {
 // "Mods\X\X.dll" / "Performance\X\X.dll" / "Nioh3X.ini" (ours) -> its full path in this install
 inline std::wstring OurPath(const std::wstring& rel) { return _wcsnicmp(rel.c_str(), L"Mods\\", 5) == 0 ? ModsDir() + rel.substr(5) : EngineDir() + rel; }
 inline std::wstring EngineIni() { return EngineDir() + L"Nioh3Engine.ini"; }
-inline std::wstring W(const std::string& s) { return std::wstring(s.begin(), s.end()); }
+// Folder and file names between Windows and the manifest text (UTF-8), as the loader has them: any language works.
+inline std::wstring W(const std::string& s) {
+    for (const UINT cp : {(UINT)CP_UTF8, (UINT)CP_ACP}) {  // a manifest saved in the PC's own code page is not valid UTF-8
+        const DWORD f = cp == CP_UTF8 ? MB_ERR_INVALID_CHARS : 0;
+        const int n = MultiByteToWideChar(cp, f, s.c_str(), (int)s.size(), nullptr, 0);
+        if (n <= 0) continue;
+        std::wstring w((size_t)n, L'\0');
+        MultiByteToWideChar(cp, f, s.c_str(), (int)s.size(), &w[0], n);
+        return w;
+    }
+    return std::wstring();
+}
 inline std::string N(const std::wstring& w) {
-    std::string s;
-    for (wchar_t c : w) s.push_back(c > 0 && c < 128 ? (char)c : '?');
+    const int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), nullptr, 0, nullptr, nullptr);
+    std::string s(n > 0 ? (size_t)n : 0, '\0');
+    if (n > 0) WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), &s[0], n, nullptr, nullptr);
     return s;
 }
 // Once, while the game starts: a mod that only starts with the game runs as its switch was then, whatever it says now.
@@ -626,11 +638,11 @@ inline void Load() {
             if (!ReadSmall(OurPath(base) + fd.cFileName + L"\\manifest.ini", text)) continue;
             if (!n3m::Parse(text, f.m, err)) { MLOG("mod tabs: %ls%s\\manifest.ini skipped: %s", base, f.folder.c_str(), err.c_str()); continue; }
             for (const auto& ig : f.m.ignored)  // a key from a newer release: skipped, the tab stays
-                MLOG("mod tabs: %ls%s\\manifest.ini: %s (ignored: not known to this version)", base, f.folder.c_str(), ig.c_str());
+                MLOG("mod tabs: %ls%s\\manifest.ini: %s (ignored)", base, f.folder.c_str(), ig.c_str());
             f.m.folder = f.folder;
             f.base = N(base);
             found.push_back(f);
-        } while (FindNextFileW(h, &fd) && found.size() < 64);
+        } while (FindNextFileW(h, &fd) && found.size() < 1000);
         FindClose(h);
     }
     {   // two folders with one mod name: only the one the loader takes counts (n3m::LoadOrder is the loader's own rule)
@@ -696,7 +708,7 @@ inline void Load() {
             e.name = m.name;
             e.disp = m.display;
             e.ver = m.version;
-            e.group = !m.subpack.empty() ? m.subpack : (!m.pack.empty() ? m.pack : "Installed Mods");
+            e.group = !m.category.empty() ? m.category : "Installed Mods";
             e.groupRank = GroupRankOf(e.group);
             g_mods.push_back(e);
         }
@@ -705,21 +717,20 @@ inline void Load() {
                 if (n3m::Lower(e.name) == n3m::Lower(m.name)) {
                     if (!m.version.empty()) e.ver = m.version;
                     if (!m.display.empty()) e.disp = m.display;
-                    if (!m.subpack.empty()) { e.group = m.subpack; e.groupRank = GroupRankOf(e.group); }
+                    if (!m.category.empty()) { e.group = m.category; e.groupRank = GroupRankOf(e.group); }
                 }
             }
         }
         if (m.rows.empty() || (int)manifestSubTabs.size() >= kModTabMax) continue;
         Tab t;
         t.m = m;
-        t.group = !m.subpack.empty() ? m.subpack : BuiltinGroup(m.name);
-        if (t.group == "Installed Mods" && !m.pack.empty() && n3m::Lower(m.pack) != "engine fix side mods") t.group = m.pack;
+        t.group = !m.category.empty() ? m.category : BuiltinGroup(m.name);
         t.groupRank = GroupRankOf(t.group);
         t.ini = ResolveManifestIni(dir, m);
         t.title = Title(m);
         manifestSubTabs.push_back(t);
     }
-    // Stable sort g_mods by Pack/SubPack rank so Mods page groups match Mod Forge (EngineFix -> QoL -> HUD -> Combat -> Installed)
+    // Stable sort g_mods by category rank so Mods page groups match Mod Forge (EngineFix -> QoL -> HUD -> Combat -> Installed)
     for (size_t i = 1; i < g_mods.size(); ++i) {
         ModEntry cur = g_mods[i];
         size_t j = i;
@@ -731,7 +742,7 @@ inline void Load() {
         g_mods[j] = cur;
     }
     for (const auto& e : g_mods) { g_names.push_back(e.name); g_disp.push_back(e.disp); g_vers.push_back(e.ver); }
-    // Collect community / auto-detected tabs (rank 4) + manifest tabs (ranked by Mod Forge pack/sub-pack),
+    // Collect community / auto-detected tabs (rank 4) + manifest tabs (ranked by category),
     // then stable-sort by groupRank (0=EngineFix, 1=QoL, 2=HUD, 3=Combat, 4=Installed: community first then custom manifests).
     LoadAuto(dir);
     const int autoTabs = (int)g_tabs.size();

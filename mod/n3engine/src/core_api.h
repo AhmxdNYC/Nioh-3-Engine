@@ -102,6 +102,10 @@ typedef int (*Nioh3Mod_Init_t)(const Nioh3CoreApi* api);
 typedef void (*Nioh3Mod_SetEnabled_t)(int on);
 // Core.dll internal export (loader only): the loader hands Core every module it loaded so the watcher can call SetEnabled.
 typedef void (*Nioh3Core_RegisterModule_t)(const wchar_t* name, void* module);
+// Core.dll internal exports (loader only): the state the loader gave a mod's switch, before the mod loads; and a module whose Init
+// faulted, whose services and ticks Core takes back.
+typedef void (*Nioh3Core_NoteSwitch_t)(const char* name, int on);
+typedef void (*Nioh3Core_DropModule_t)(const char* name, void* module);
 // Core.dll internal exports (loader only): fill Core's "modules" service (shared/abi/modules_abi.h). Add copies the entry and returns
 // its index (-1 = refused); State changes an entry's state, fault code and image.
 struct N3ModuleInfo;

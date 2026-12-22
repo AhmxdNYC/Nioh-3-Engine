@@ -7,7 +7,9 @@ source and test), runs tools/gen_mods.py --write and checks that
   * only generated lists changed, and before that the check said they were out of date;
   * every tool that works on "all our mods" sees it: loader, installer, Mod Forge (Windows and Linux), reports, triage, the address check, the
     pattern proof, the new-game-version check, the build planner, the test matrix, the build guide;
-  * the guards that run on every build pass with it, without an entry in any of their lists.
+  * Mod Forge shows it without an entry in launcher/forge-core/default_packs.ini: in no pack, so under "Other mods";
+  * the guards that run on every build pass with it, without an entry in any of their lists;
+  * the same mod without a log is refused, and the message says what to add.
 A new hand-kept list that a tool needs for this fails here. No compiler, no game files. --keep leaves the copy for a look."""
 import json
 import os
@@ -22,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 ENV = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "PYTHONDONTWRITEBYTECODE": "1"}
 FOLDER, NAME, DLL = "zz_dropin", "DropIn", "Nioh3DropIn"
-GENERATED = {"release/install_mod.py", "launcher/shrine/ModCatalog.cs", "launcher/shrine/linux/mod_catalog.py", "docs/BUILDING.md",
+GENERATED = {"release/install_mod.py", "launcher/forge-core/ModCatalog.cs", "launcher/shrine/linux/mod_catalog.py", "docs/BUILDING.md",
              "mod/shared/our_modules_gen.h", "mod/shared/n3modlist.h"}
 GUARDS = [["tools/gen_mods.py"], ["tools/fastrel/tests/test_isolation.py"], ["tools/fastrel/tests/test_links.py"],
           ["tools/fastrel/tests/test_links_unit.py"], ["tools/fastrel/tests/test_abi_lock.py"], ["tools/fastrel/tests/test_rules.py"],
@@ -30,6 +32,11 @@ GUARDS = [["tools/gen_mods.py"], ["tools/fastrel/tests/test_isolation.py"], ["to
           ["mod/n3engine/tests/test_mod_combos.py"], ["mod/n3engine/tests/test_mod_requires.py"],
           ["release/tests/test_gen_modules.py"], ["release/tests/test_stage_layout2.py"],
           [f"mod/{FOLDER}/tools/gen_rvas.py", "--check"]]
+# (what is wrong, file, text, put in its place, what the message must say)
+NO_LOG = [("a mod that writes no start line", "dropin.cpp", "    N3_START_LOG(Log, api);\n", "", "add N3_START_LOG(Log, api);"),
+          ("a mod with Log=none", "manifest.ini", "ReportIni=1\n", "ReportIni=1\nLog=none\n", "a mod must have a log"),
+          ("a mod without a version", "manifest.ini", "Version=1.0.0\n", "", "add Version="),
+          ("a mod that gives up without a word", "dropin.cpp", "    return 7;\n", "    if (!api) return 0;\n    return 7;\n", "N3_CANNOT_WORK")]
 bad = []
 
 
@@ -69,11 +76,13 @@ def drop(top):
     gen = (top / "mod/outfits/tools/gen_rvas.py").read_text(encoding="utf-8").replace("mod/outfits", "mod/" + FOLDER).replace('"outfits"', f'"{FOLDER}"')
     files = {
         "manifest.ini": f"[Mod]\nName={NAME}\nDisplayName=Drop In\nDescription=A made-up mod.\nVersion=1.0.0\nDll={DLL}.dll\nIni={DLL}.ini\n"
-                        "Pack=Engine Fix Side Mods\nSubPack=Combat & Gameplay\nReportArea=rush\nReportIni=1\n",
+                        "Category=Combat & Gameplay\nReportArea=rush\nReportIni=1\n",
         "ship.ini": f"[Data]\n{DLL}.ini={FOLDER}/{DLL}.ini\n",
         f"{DLL}.ini": "[General]\nEnabled = 7\n[DropIn]\nSpeed = 42\n",
         "build.bat": f"@echo off\ncl /nologo /LD dropin.cpp dropin_gamerva.cpp /Febuild\\{DLL}.dll || exit /b 1\n",
-        "dropin.cpp": f'#include "../shared/gamerva.h"\n#include "dropin_calc.h"\nvoid* Place() {{ return (void*)Grva(g_base + {entry["rva"]}); }}\n',
+        "dropin.cpp": f'#include "../shared/gamerva.h"\n#include "../shared/start_line.h"\n#include "dropin_calc.h"\nstatic void Log(const char* fmt, ...);  // {DLL}.log\n'
+                      'extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {\n    N3_START_LOG(Log, api);\n    return 7;\n}\n'
+                      f'void* Place() {{ return (void*)Grva(g_base + {entry["rva"]}); }}\n',
         "dropin_gamerva.cpp": '#include "rvas_gen.h"\n#include "../shared/gamerva_impl.h"\n',
         "dropin_calc.h": "#pragma once\ninline int Twice(int v) { return 2 * v; }\n",
         "tests/dropin_calc_test.cpp": '#include "../dropin_calc.h"\nint main() { return Twice(2) != 4; }\n',
@@ -104,7 +113,16 @@ im = load("release/install_mod.py")
 out["the installer installs it"] = (N, f"Mods/{N}/{D}.dll") in im.MODULES
 out["the installer brings its settings file"] = D + ".ini" in im.MODULE_DATA.get(N, ())
 out["Mod Forge on Linux lists it"] = any(m.name == N for m in load("launcher/shrine/linux/mod_catalog.py").SHIPPED)
-out["Mod Forge on Windows lists it"] = f'Name = "{N}"' in (top / "launcher/shrine/ModCatalog.cs").read_text(encoding="utf-8")
+out["Mod Forge on Windows lists it"] = f'Name = "{N}"' in (top / "launcher/forge-core/ModCatalog.cs").read_text(encoding="utf-8")
+sys.path.insert(0, str(top / "launcher/shrine/linux"))
+import shrine_lib
+game = top / "zz_game"
+for f, b in {"Nioh3.exe": b"MZ", "Nioh3Engine.asi": b"MZ", f"Mods/{N}/{D}.dll": b"MZ", f"Mods/{N}/manifest.ini": (top / "mod" / F / "manifest.ini").read_bytes()}.items():
+    (game / f).parent.mkdir(parents=True, exist_ok=True)
+    (game / f).write_bytes(b)
+cards = [m for m in shrine_lib.Library(str(game)).read() if m.module_key == N]
+out["no pack names it and it still has its card"] = len(cards) == 1 and (cards[0].display_name, cards[0].pack_id, cards[0].sub_pack_id) == ("Drop In", "", "subpack:combat")
+out["it is shown under Other mods"] = [c.name for c in shrine_lib.Library(str(game)).read_categories()[0] if f"Mods/{N}" in c.mods] == ["Uncategorized"]  # its name on screen: Other mods
 out["the loader names it when its folder is gone"] = f'{{L"{N}", L"Mods\\\\{N}\\\\{D}.dll"}}' in (top / "mod/shared/n3modlist.h").read_text(encoding="utf-8")
 out["reports know its DLL"] = f'L"{D}"' in (top / "mod/shared/our_modules_gen.h").read_text(encoding="utf-8")
 out["the build guide lists it"] = f"| {N} |" in (top / "docs/BUILDING.md").read_text(encoding="utf-8")
@@ -148,6 +166,15 @@ def main(argv):
             t = time.time()
             code, out = run(top, *g)
             check(code == 0, f"guard {' '.join(g)} ({time.time() - t:.0f} s)" + ("" if code == 0 else "\n" + out[-2500:]))
+        for what, rel, old, new, says in NO_LOG:
+            p = top / "mod" / FOLDER / rel
+            good = p.read_text(encoding="utf-8")
+            check(old in good, f"the made-up mod still has {old.strip()!r}")
+            p.write_text(good.replace(old, new), encoding="utf-8", newline="\n")
+            code, out = run(top, "tools/fastrel/tests/test_rules.py", "--staged", "log")
+            hit = [ln for ln in out.split("\n") if ln.startswith(f"FAIL log: mod/{FOLDER}: ")]
+            check(code == 1 and len(hit) == 1 and says in hit[0], f"refused: {what}" + ("" if code == 1 and hit else "\n" + out[-1500:]))
+            p.write_text(good, encoding="utf-8", newline="\n")
     finally:
         if "--keep" in argv:
             print("copy:", top)

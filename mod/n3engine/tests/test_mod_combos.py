@@ -1,7 +1,7 @@
 """Mod combos: one source of truth.
 
 Combo=Partner|text in each mod's manifest.ini is the truth. Built-in modules that ship no manifest.ini are listed in three places
-that must agree: mod/shared/n3combo_calc.h Builtin() (loader + in-game menu), launcher/shrine/ModDeps.cs BuiltInCombos (Mod Forge
+that must agree: mod/shared/n3combo_calc.h Builtin() (loader + in-game menu), launcher/forge-core/ModDeps.cs BuiltInCombos (Mod Forge
 Windows) and launcher/shrine/linux/shrine_lib.py BUILTIN_COMBOS (Mod Forge Linux). This checks that the three lists are equal,
 that no module in them ships a manifest.ini (the manifest would win, so the entry would be a second, stale truth), and that every
 combo names real modules (n3modlist.h kMods or a shipped manifest). Run: python -I test_mod_combos.py [repo root].
@@ -51,7 +51,7 @@ def block(text, start, end):
 def main():
     bad = []
     c = re.findall(r"\{" + TRIPLE + r"\}", block(read("mod/shared/n3combo_calc.h"), "Builtin(int* n)", "*n = (int)"))
-    w = re.findall(r"new ComboDef\(" + TRIPLE + r"\)", block(read("launcher/shrine/ModDeps.cs"), "BuiltInCombos =", "};"))
+    w = re.findall(r"new ComboDef\(" + TRIPLE + r"\)", block(read("launcher/forge-core/ModDeps.cs"), "BuiltInCombos =", "};"))
     lx = re.findall(r"\(" + TRIPLE + r"\)", block(read("launcher/shrine/linux/shrine_lib.py"), "BUILTIN_COMBOS:", "\n]"))
     if "*n = (int)" not in read("mod/shared/n3combo_calc.h"):
         bad.append("n3combo_calc.h Builtin(): not found")

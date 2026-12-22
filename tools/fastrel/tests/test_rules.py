@@ -1,7 +1,7 @@
-r"""test_rules.py - user rules 5, 6, 8 and 9, and one freezer at a time, as build checks (docs/handoff-228/USER-RULES.md). Reads tracked files, builds nothing.
+r"""test_rules.py - user rules 5, 6, 8 and 9, "no mod without a log" and one freezer at a time, as build checks (docs/handoff-228/USER-RULES.md). Reads tracked files, builds nothing.
 
     py -I tools\fastrel\tests\test_rules.py              all checks; exit 1 on any hit
-    py -I tools\fastrel\tests\test_rules.py private ...  only the named ones: private, vendor, calc, rva, freeze
+    py -I tools\fastrel\tests\test_rules.py private ...  only the named ones: private, vendor, calc, rva, log, freeze
     ... --staged                                         private and vendor look only at the files being committed (tools/hooks/pre-commit)
 
 private  no player data in any tracked text file: a real Steam id (made-up ones have a run of zeros or 012345678), a user folder
@@ -10,6 +10,8 @@ vendor   shipped mod code that compares a graphics vendor id says why on that li
          or the hardware). Naming a vendor for a log line (return "NVIDIA") is fine.
 calc     every *_calc.h is compiled by a test (reached from a file in a tests/ folder through #include) and stays under CALC_MAX lines.
 rva      no fixed game address in any mod: tools/check_fixed_rvas.py finds nothing that is not resolved by byte pattern.
+log      no mod without a log (mod/shared/start_line.h): every module's manifest gives Version= and a real log, its code writes the start line
+         there, and Nioh3Mod_Init never gives up without saying why. No log is emptied at start (mod/common/logprev.h). The mod matrix proves the same on the running files.
 freeze   shipped code suspends another thread, or changes the protection of a page of the game, only while it holds the guard of
          mod/shared/freeze_guard.h and has checked that it got it. Two modules that suspend threads at the same time can stop each
          other for good; two that unlock one page lock it again under each other (access violation). A helper takes the guard as
@@ -25,6 +27,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tools"))
+import modlist  # noqa: E402
+
 CALC_MAX = 350
 TEXT = re.compile(r"\.(c|cpp|h|hpp|inc|py|cs|ps1|psm1|sh|bat|cmd|md|txt|json|ini|tsv|csv|yml|yaml|xaml|xml|html|css|js|mjs|ts|tsx|url|desktop)$", re.I)
 TESTISH = re.compile(r"(^|/)tests?/|(^|/)test_|_tests?\.|_harness\.|Selftest\.cs$", re.I)
@@ -230,6 +235,83 @@ def check_rva(_files):
     return [l.strip() for l in r.stdout.split("\n") if re.search(r"\b(RAW|UNLST)\b +(literal|const|table|helper)", l)] or [r.stdout[-500:] + r.stderr[-500:]]
 
 
+LOGGED = re.compile(r"\b\w*log\w*\s*\(|\bWRN\(|N3_CANNOT_WORK\(", re.I)
+CORE_LOG = "Nioh3Engine.log"
+
+
+def no_comments(s):
+    return re.sub(r"//[^\n]*|/\*.*?\*/", "", s, flags=re.S)
+
+
+def silent_exits(src):
+    """the lines of Nioh3Mod_Init that leave with "return 0;" and log nothing in that branch"""
+    src, out = no_comments(src), []
+    for m in re.finditer(r"\bNioh3Mod_Init\s*\([^)]*\)\s*\{", src):
+        depth, end = 1, m.end()
+        while end < len(src) and depth:
+            depth += {"{": 1, "}": -1}.get(src[end], 0)
+            end += 1
+        body = src[m.end():end]
+        for r in re.finditer(r"return\s+0\s*;", body):
+            branch = body[:r.start()]
+            ifs = [x.start() for x in re.finditer(r"\bif\s*\(", branch)]
+            before = branch[ifs[-1]:] if ifs else branch
+            # "ok = publish(); Log(ok ...); if (!ok) return 0;": the line above says it
+            above = branch[:ifs[-1]].rstrip().rsplit(";", 2)[-2] if ifs and branch[:ifs[-1]].count(";") > 1 else ""
+            if not LOGGED.search(before) and not LOGGED.search(above):
+                out.append(re.sub(r"\s+", " ", before + r[0])[-110:])
+    return out
+
+
+def log_problems(keys, code, own=""):
+    """what one module lacks; keys = its manifest's [Mod] block (lower case), code = the text of every source of its DLL, own = of the
+    ones in its own folder"""
+    out, code = [], no_comments(code)
+    log = keys.get("log", "")
+    core = log.lower() == CORE_LOG.lower()
+    start, macro = (r"\bN3_START_CORE\s*\(", "N3_START_CORE(api);") if core else (r"\bN3_START_LOG\s*\(", "N3_START_LOG(Log, api);")
+    if not keys.get("version"):
+        out.append("its manifest has no Version=: add Version=1.0")
+    if log.lower() == "none":
+        out.append(f"Log=none: a mod must have a log. With a log file of its own delete the line (or name the file); without one write "
+                   f"Log={CORE_LOG} and LogIn=root and log through Core")
+    elif core and keys.get("login", "").lower() != "root":
+        out.append(f"Log={CORE_LOG} needs LogIn=root")
+    if core:  # a report finds a module's lines in Core's log by this tag
+        out += [f'it logs through Core as "{t}": use its Name={keys.get("name", "")}, or a report misses those lines'
+                for t in sorted(set(re.findall(r'(?:->|\.)log\(\s*"([^"]+)"', no_comments(own)))) if t != keys.get("name")]
+    if not re.search(start, code):
+        out.append(f"it never writes its start line: add {macro} at the top of Nioh3Mod_Init (mod/shared/start_line.h)")
+    out += [f"Nioh3Mod_Init gives up without a word ({x}): use return N3_CANNOT_WORK(api, \"why\");" for x in silent_exits(code)]
+    return out
+
+
+def wiped_logs(src):
+    """statements that open a log file and empty it: the session before (a crash, a hang) is lost at the next start"""
+    out, src = [], no_comments(src) if "CREATE_ALWAYS" in src else ""
+    for m in re.finditer(r"\bCreateFile[AW]\s*\(", src):
+        call = src[m.start():src.find(";", m.end())]
+        before = src[max(0, m.start() - 80):m.start()]
+        if "CREATE_ALWAYS" in call and (re.search(r"(?i)log\w*\s*=\s*(?:::)?$", before) or re.match(r"(?i)[^,]*log", call)):
+            out.append(" ".join(call.split())[:90])
+    return out
+
+
+def check_log(_files):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("fastrel", ROOT / "tools/fastrel/fastrel.py")
+    fr = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fr)
+    out, bats = [], fr.modules()
+    for m in modlist.mods():
+        src = {p.relative_to(ROOT).as_posix() for p in m.path.rglob("*")}
+        src |= set(fr.module_inputs(m.folder, bats[m.folder])) if m.folder in bats else set()
+        src = [f for f in sorted(src) if re.search(r"\.(c|cpp|h|inc)$", f) and "/tests/" not in f and "/build/" not in f and f != "mod/shared/start_line.h"]
+        out += [f"mod/{m.folder}: {x}" for x in log_problems(m.keys, "\n".join(read(f) for f in src), "\n".join(read(f) for f in src if f.startswith(f"mod/{m.folder}/")))]
+        out += [f"{f}: this wipes the log of the session before: open it with logprev::Open(path) (mod/common/logprev.h): {x}" for f in src for x in wiped_logs(read(f))]
+    return sorted(set(out))
+
+
 def unit():
     real = "7656119" + "8123456789"
     bs = "\\"
@@ -243,6 +325,18 @@ def unit():
         (vendor_hits("if (v == 0x10DE) fast(); // vendor-fact:"), 1), (vendor_hits('case 0x10DE: return "NVIDIA";'), 0),
         (vendor_hits('if (strstr(name, "Radeon")) x();'), 1), (vendor_hits("// vendor == 0x1002"), 0),
         (vendor_hits('if (!strcmp(op, "hidegauge")) GaugeForceHide("cmd");'), 0),
+        (log_problems({"version": "1.0"}, "int Nioh3Mod_Init(const void* api) {\n N3_START_LOG(Log, api);\n return 7;\n}"), 0),
+        (log_problems({}, "int Nioh3Mod_Init(const void* api) { return 7; } // N3_START_LOG(Log, api);"), 2),
+        (log_problems({"version": "1", "log": "none"}, "N3_START_CORE(api);"), 2),
+        (log_problems({"version": "1", "log": "Nioh3Engine.log", "login": "root"}, "N3_START_CORE(api);"), 0),
+        (log_problems({"version": "1", "log": "Nioh3Engine.log"}, "N3_START_LOG(Log, api);"), 2),
+        (log_problems({"name": "A", "version": "1", "log": "Nioh3Engine.log", "login": "root"}, "N3_START_CORE(api);", 'c->log("A", 1, "x"); c->log("B", 1, "x"); // c->log("C"'), 1),
+        (wiped_logs("g_logFile = CreateFileW(p, GENERIC_WRITE, 0,\n 0, CREATE_ALWAYS, 0, 0);"), 1), (wiped_logs("h = CreateFileW(logPath.c_str(), GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0);"), 1),
+        (wiped_logs("h = CreateFileW(tmp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0); g_logFile = logprev::Open(p);"), 0),
+        (silent_exits("int Nioh3Mod_Init(const void* api) {\n N3_START_CORE(api);\n if (!api) return 0;\n return 7;\n}"), 1),
+        (silent_exits("int Nioh3Mod_Init(const void* api) {\n if (!api) return N3_CANNOT_WORK(api, \"x\");\n return 7;\n}"), 0),
+        (silent_exits("int Nioh3Mod_Init(const void* api) {\n if (!api) { Log(\"no\"); return 0; }\n return 7;\n}"), 0),
+        (silent_exits("int Nioh3Mod_Init(const void* api) {\n int a = 1;\n Log(a ? \"y\" : \"n\");\n if (!a) return 0;\n return 7;\n}"), 0),
         (untested({"mod/a/a_calc.h": "", "mod/a/tests/t.cpp": '#include "../a_calc.h"'}), 0),
         (untested({"mod/a/a_calc.h": "", "mod/a/a.h": '#include "a_calc.h"', "mod/a/tests/t.cpp": '#include "../a.h"'}), 0),
         (untested({"mod/a/a_calc.h": "", "mod/a/a.cpp": '#include "a_calc.h"', "mod/a/tests/t.cpp": "// a_calc.h"}), 1),
@@ -277,7 +371,7 @@ def unit():
     return [f"unit case {i}: {len(got)} hits, want {n}" for i, (got, n) in enumerate(want, 1) if len(got) != n]
 
 
-CHECKS = {"private": check_private, "vendor": check_vendor, "calc": check_calc, "rva": check_rva, "freeze": check_freeze}
+CHECKS = {"private": check_private, "vendor": check_vendor, "calc": check_calc, "rva": check_rva, "log": check_log, "freeze": check_freeze}
 
 
 def main(argv):

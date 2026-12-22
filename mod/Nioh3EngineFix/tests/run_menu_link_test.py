@@ -6,7 +6,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
 OUT = ROOT / "build" / "menulinktest"
 OUT.mkdir(parents=True, exist_ok=True)
-for f in ("mod/perf/fwarp.cpp", "mod/perf/rebar.cpp", "mod/tools/reports/src/heartbeat.cpp"):
+FWARP = sorted(p.relative_to(REPO).as_posix() for p in (REPO / "mod/perf").glob("fwarp*.*"))
+for f in (*FWARP, "mod/perf/rebar.cpp", "mod/tools/reports/src/heartbeat.cpp"):
     code = re.sub(r"//[^\n]*", "", (REPO / f).read_text(encoding="utf-8"))
     bad = re.findall(r"\bmenu::\w+|\bosd::(?:ShowNotice|NoticeDone)\b|namespace menu\b|#include \"[^\"]*\bmenu\.h\"", code)
     if bad:

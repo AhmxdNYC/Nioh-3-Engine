@@ -1,6 +1,6 @@
 """ReportIndex.cs (Windows Mod Forge) vs report_index.py / area_rules.py (the reference).
 
-TableParity runs everywhere: it reads the C# tables out of launcher/shrine/ReportIndex.cs and compares them with area_rules.py.
+TableParity runs everywhere: it reads the C# tables out of launcher/forge-core/ReportIndex.cs and compares them with area_rules.py.
 BuildParity runs on Windows when csc.exe (.NET Framework 4) is present: it builds tests/reportindex_cli.cs + ReportIndex.cs,
 runs both builders over one fixture (the sample() of test_report_index.py) and compares the indexes.
 
@@ -21,8 +21,8 @@ import area_rules as ar  # noqa: E402
 import report_index as ri  # noqa: E402
 import test_report_index as tri  # noqa: E402
 
-CS = os.path.join(HERE, "..", "ReportIndex.cs")
-CATALOG = os.path.join(HERE, "..", "ModCatalog.cs")
+CS = os.path.join(HERE, "..", "..", "forge-core", "ReportIndex.cs")
+CATALOG = os.path.join(HERE, "..", "..", "forge-core", "ModCatalog.cs")
 CLI = os.path.join(HERE, "..", "tests", "reportindex_cli.cs")
 FX = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Microsoft.NET", "Framework64", "v4.0.30319")
 CSC = os.path.join(FX, "csc.exe")

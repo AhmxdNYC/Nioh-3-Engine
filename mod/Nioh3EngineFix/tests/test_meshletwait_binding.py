@@ -15,7 +15,7 @@ def dump_path():
 
 def source_text():
     """every source file of the module: the wiring checked here may move out of dllmain.cpp"""
-    return '\n'.join(p.read_text(encoding='utf-8') for p in sorted((ROOT / 'src').rglob('*.cpp')))
+    return '\n'.join(p.read_text(encoding='utf-8') for d in (ROOT / 'src', ROOT.parent / 'perf') for p in sorted(d.rglob('*.cpp')))
 
 
 class Binding(unittest.TestCase):

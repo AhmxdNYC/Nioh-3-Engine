@@ -197,11 +197,16 @@ def work_text(path: str):
     return p.read_text(encoding="utf-8", errors="replace") if p.is_file() else None
 
 
+def is_forge_source(f: str) -> bool:
+    """a file of the Windows Mod Forge or the library under it"""
+    return f.startswith(("launcher/shrine/", "launcher/forge-core/")) and not f.startswith("launcher/shrine/linux/")
+
+
 def forge_plan(changed, full_why="", base="", old_text=None, new_text=None) -> dict:
     """windows: 'rebuild' | 'reuse'; linux: 'rebuild' (needs the Linux CI run) | 'reuse' (previous release's tarball)"""
     old_text = old_text or (lambda p: base_text(base, p))
     new_text = new_text or work_text
-    win = [f for f in changed if f.startswith("launcher/shrine/") and not f.startswith("launcher/shrine/linux/")]
+    win = [f for f in changed if is_forge_source(f)]
     lin = [f for f in changed if f.startswith(LINUX_NATIVE_INPUTS)]
     stamps = [f for f in lin if f in VERSION_STAMPS and stamp_only(f, old_text(f), new_text(f))]
     real = [f for f in lin if f not in stamps]
@@ -268,7 +273,7 @@ def plan(base: str, full: bool, files=None, forge=False):
         full_why = full_why or "--full"
     if full_why:
         affected = set(mods)
-    launcher = forge or full_why or any(f.startswith("launcher/shrine/") and not f.startswith("launcher/shrine/linux/") for f in changed)
+    launcher = forge or full_why or any(is_forge_source(f) for f in changed)
     jobs = build_jobs(mods, affected, suites, changed, bool(full_why), bool(launcher))
     forge = forge_plan(changed, full_why, base)
     return dict(base=base, changed=changed, affected=sorted(affected), reasons=reasons, full=full_why, unmapped=unmapped,

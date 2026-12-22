@@ -18,8 +18,8 @@ std::wstring SelfPathWithExt(const wchar_t* ext);
 void Log(const char* fmt, ...);
 void SkipDebugString(bool skip);  // 1.7.45 [Debug] SkipDebugString: no OutputDebugStringA unless a debugger listens
 
-// Opens Nioh3EngineFix.log and keeps the previous session's as -prev. Returns what happened to that one, null = there was none.
-const char* OpenLog();
+// Opens Nioh3EngineFix.log and keeps the previous session's as -prev. Returns a line for the log when that needed a detour, else "".
+std::string OpenLog();
 
 // false = another copy of Engine Fix already runs in this process (e.g. both an ASI loader and Nioh3ModLoader present)
 bool ClaimInstance();

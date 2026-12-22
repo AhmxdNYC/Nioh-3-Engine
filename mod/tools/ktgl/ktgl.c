@@ -6,6 +6,7 @@
 #include <windows.h>
 #include <stdint.h>
 #include "../../n3engine/src/core_api.h"
+#include "../../shared/start_line.h"
 #include "../../shared/abi/n3svc.h"
 #include "../../shared/abi/ktgl_abi.h"
 #include "ktgl_calc.h"
@@ -37,9 +38,10 @@ static int32_t KtStarted(void) { return (int32_t)g_latest; }
 static const N3KtglApi g_api = {N3_SVC_HDR(N3KtglApi, N3_KTGL_VERSION), 185u, 0u, KtStart, KtStarted};
 
 __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "Ktgl");
+    N3_START_CORE(api);
+    N3Abort_Install(api, "Ktgl", NULL);
     g_core = api;
-    if (!NIOH3_CORE_HAS_V4(api) || !api->svc_publish) return 0;
+    if (!NIOH3_CORE_HAS_V4(api) || !api->svc_publish) return N3_CANNOT_WORK(api, "this Core.dll is too old for tools (version 4 needed)");
     const int ok = api->svc_publish(N3_KTGL_SVC, N3_KTGL_VERSION, &g_api, (uint32_t)sizeof g_api, "Ktgl");
     if (api->log) api->log("Ktgl", N3_LOG_INFO, "published %s v%d (%s)", N3_KTGL_SVC, N3_KTGL_VERSION, ok ? "ok" : "REFUSED");
     return ok ? 7 : 0;

@@ -27,6 +27,7 @@ static void TrRegisterCombat(const N3CombatApi* t) {
     Log("Combat tool: %d of %d Training users registered (HP / Ki damage, speed, Boss Rush targets, boss Ki bar)", ok, want);
 }
 #include "../n3engine/src/core_api.h"
+#include "../shared/start_line.h"
 static volatile LONG g_dr_lock;
 static volatile LONG g_dr_ready;
 static int g_dr_ini_done;
@@ -475,7 +476,6 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID x) {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(h);
         InitializeCriticalSection(&g_logcs);
-        N3Abort_Install(NULL, "Training");
         B = (uintptr_t)GetModuleHandleA(0);
         // Layout 2: g_dir is this module's folder (Mods\Training\ in Layout 2, game root in Layout 1);
         // g_game_dir stays the game exe folder (for AsScan package/data and root fallback).
@@ -487,6 +487,8 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID x) {
         LogStart();  // #184508: file writes off the game threads
         GrInit(B, Log);  // after g_dir: Log() needs the folder (#99090)
         Log("Nioh3Training probe loaded, base %p", (void*)B);
+        N3_START_LOG(Log, NULL);  // loaded = on: the loader does not load it while it is off
+        N3Abort_Install(NULL, "Training", Log);
         g_dr_t0 = GetTickCount();
         DrPublish();  // often misses here; the worker and the pump retry for 60 s
         CreateThread(0, 0, Worker, 0, 0, 0);

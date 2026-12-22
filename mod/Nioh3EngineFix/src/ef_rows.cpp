@@ -15,8 +15,7 @@
 #include <cmath>
 #include <cstdlib>
 #include "../../common/catsec.h"
-#include "ef_catalog_gen.h"
-#include "ef_rows.h"
+#include "ef_rows_catalog.h"
 #include "../../common/coremod.h"
 #include "../../common/shrine_live.h"
 #include "menu_shipped_defaults.h"
@@ -31,9 +30,11 @@ SRWLOCK g_lock = SRWLOCK_INIT;
 RowHost g_host;
 std::wstring g_ini;
 std::vector<const Row*> g_rows;
-catsec::Section g_catalog;  // rows whose text is the catalog's (ef_catalog_gen.h)
 Sink g_base;                // the values before the first press since the last save
 Sink g_resetOnly;           // rows that cannot be used now, put back to their default: only the ini gets it
+Sink g_told;                // what the catalog's rows for the same settings show
+std::vector<uint32_t> g_twin;  // per row: the catalog's row for the same setting, 0 = none
+uint32_t g_shown = 0;       // our rows at the last count: the catalog's come after them
 bool g_dirty = false;
 bool g_saving = false;
 std::atomic<uint32_t> g_save{N3SEC_SAVE_IDLE}, g_saveError{0};
@@ -91,45 +92,68 @@ void BeforeEdit() {
     g_dirty = true;
     if (g_save != N3SEC_SAVE_RUNNING) g_save = N3SEC_SAVE_UNSAVED;
 }
+uint32_t Twin(const std::wstring& section, const std::wstring& key) {
+    for (size_t n = 0; n < g_rows.size(); ++n)
+        if (g_twin[n] && key == Wide(g_rows[n]->key) && section == Wide(g_rows[n]->section)) return g_twin[n];
+    return 0;
+}
+std::string Ascii(const std::wstring& w) {
+    std::string s;
+    for (wchar_t c : w) s += c < 128 ? (char)c : '?';
+    return s;
+}
+// Rows of ours that moved: the catalog's row for the same setting shows it too; that of the row just set in any case (it may hold an
+// unsaved press of its own). The lock is held.
+void TellCatalog(const Row* set = nullptr) {
+    Sink now = Collect();
+    for (size_t i = 0; i + 2 < now.size(); i += 3) {
+        const long t = savediff::Find(g_told, now[i], now[i + 1]);
+        const bool same = t >= 0 && g_told[(size_t)t + 2] == now[i + 2];
+        if (same && !(set && now[i + 1] == Wide(set->key) && now[i] == Wide(set->section))) continue;
+        if (const uint32_t twin = Twin(now[i], now[i + 1])) catalog::Follow(twin, Ascii(now[i + 2]), true);
+    }
+    g_told = std::move(now);
+}
 void LogRow(const Row& r) { ROWLOG("%s%s%s -> %s", r.w.label, r.w.tech[0] ? " " : "", r.w.tech, NowOf(r).value.s); }
 
 // ---- the callbacks (the lock is only tried: a busy lock = ask again)
 int Count(uint32_t* n) {
     if (!n) return N3SEC_BAD_ARG;
     uint32_t cat = 0;
-    if (const int r = g_catalog.Count(&cat)) return r;
+    if (const int r = catalog::Count(&cat)) return r;
     Lock l;
     if (!l.ok) return N3SEC_BUSY;
-    *n = cat;
-    for (const Row* r : g_rows) *n += Shown(*r) ? 1 : 0;
+    g_shown = 0;
+    for (const Row* r : g_rows) g_shown += Shown(*r) ? 1 : 0;
+    *n = g_shown + cat;
     return N3SEC_OK;
 }
 int RowAt(uint32_t i, N3SectionRow* o, uint32_t bytes) {
     if (!o || bytes < N3SECTIONS_ROW_V1_SIZE) return N3SEC_BAD_ARG;
+    uint32_t shown = 0;
     {
         Lock l;
         if (!l.ok) return N3SEC_BUSY;
+        shown = g_shown;
+        const uint32_t own = i;
         for (const Row* r : g_rows) {
+            if (own >= shown) break;
             if (!Shown(*r) || i--) continue;
             Fill(r->w, NowOf(*r), o, bytes);
             if (const char* why = Missing(*r, true)) snprintf(o->what, sizeof o->what, "%s", why);
             return N3SEC_OK;
         }
     }
-    const int res = g_catalog.Row(i, o, bytes);
+    if (i < shown) return N3SEC_NO_ROW;
+    const int res = catalog::Row(i - shown, o, bytes);
     if (res == N3SEC_OK) o->key += kCatalogKey;
-    return res;
-}
-// The answer to a changed catalog row: all of them count from the next start.
-int Said(int res, char* note, uint32_t cap) {
-    if (res == N3SEC_OK && note && cap && !note[0]) snprintf(note, cap, "Next launch: save to ini, then restart the game.");
     return res;
 }
 int Change(uint32_t key, int32_t dir, char* note, uint32_t cap) {
     if (note && cap) note[0] = 0;
-    if (key > kCatalogKey) return Said(g_catalog.Change(key - kCatalogKey, dir, note, cap), note, cap);
     Lock l;
     if (!l.ok) return N3SEC_BUSY;
+    if (key > kCatalogKey) return catalog::Change(key - kCatalogKey, dir, note, cap);
     const Row* r = Find(key);
     if (!r) return N3SEC_NO_ROW;
     if (r->w.info) return N3SEC_BAD_ARG;
@@ -142,18 +166,20 @@ int Change(uint32_t key, int32_t dir, char* note, uint32_t cap) {
     }
     if (dir == N3SEC_DIR_RESET) {
         r->reset(*r, Parse(*r, Wide(shipped_defaults::Get(r->section, r->key, "0")).c_str()));
+        TellCatalog(r);
         return N3SEC_OK;
     }
     if (r->press) r->press(*r, dir);
     else r->set(*r, r->next(*r, r->now(*r).raw, dir));
+    TellCatalog(r);
     LogRow(*r);
     return N3SEC_OK;
 }
 int SetRaw(uint32_t key, const char* raw, char* note, uint32_t cap) {
     if (note && cap) note[0] = 0;
-    if (key > kCatalogKey) return Said(g_catalog.SetRaw(key - kCatalogKey, raw, note, cap), note, cap);
     Lock l;
     if (!l.ok) return N3SEC_BUSY;
+    if (key > kCatalogKey) return catalog::SetRaw(key - kCatalogKey, raw, note, cap);
     const Row* r = Find(key);
     if (!r) return N3SEC_NO_ROW;
     if (r->w.info) return N3SEC_BAD_ARG;
@@ -162,6 +188,7 @@ int SetRaw(uint32_t key, const char* raw, char* note, uint32_t cap) {
     if (!Whole(raw, v)) return N3SEC_BAD_ARG;
     BeforeEdit();
     r->set(*r, v);
+    TellCatalog(r);
     LogRow(*r);
     return N3SEC_OK;
 }
@@ -176,12 +203,15 @@ int Reset(char* note, uint32_t cap) {
     }
     for (uint32_t k : keys)
         if (Change(k, N3SEC_DIR_RESET, nullptr, 0) == N3SEC_OK) ++n;
-    g_catalog.Reset(nullptr, 0);
-    if (note && cap) snprintf(note, cap, "Restored %u settings.", n + (uint32_t)eficat::kRowN);
+    uint32_t cat = 0;
+    catalog::Count(&cat);
+    for (uint32_t k = 1; k <= cat; ++k)
+        if (Change(kCatalogKey + k, N3SEC_DIR_RESET, nullptr, 0) == N3SEC_OK) ++n;
+    if (note && cap) snprintf(note, cap, "Restored %u settings.", n);
     return N3SEC_OK;
 }
 int Help(uint32_t key, N3SectionHelp* o, uint32_t bytes) {
-    if (key > kCatalogKey) return g_catalog.Help(key - kCatalogKey, o, bytes);
+    if (key > kCatalogKey) return catalog::Help(key - kCatalogKey, o, bytes);
     if (!o || bytes < (uint32_t)sizeof *o) return N3SEC_BAD_ARG;
     Lock l;
     if (!l.ok) return N3SEC_BUSY;
@@ -193,7 +223,7 @@ int Help(uint32_t key, N3SectionHelp* o, uint32_t bytes) {
     return N3SEC_OK;
 }
 int Choice(uint32_t key, uint32_t i, char* raw, uint32_t rc, char* shown, uint32_t sc) {
-    return key > kCatalogKey ? g_catalog.Choice(key - kCatalogKey, i, raw, rc, shown, sc) : N3SEC_BAD_ARG;
+    return key > kCatalogKey ? catalog::Choice(key - kCatalogKey, i, raw, rc, shown, sc) : N3SEC_BAD_ARG;
 }
 
 struct Job {
@@ -210,8 +240,8 @@ DWORD WINAPI SaveThread(void* p) {
         wchar_t cur[256];
         GetPrivateProfileStringW(s, k, kAbsent, cur, 256, job->ini.c_str());
         if (!wcscmp(cur, v)) ++same;
-        else if (WritePrivateProfileStringW(s, k, v, job->ini.c_str())) ++wrote;
-        else if (!err) err = GetLastError();
+        else if (const DWORD e = catsec::WriteWaiting([&] { return WritePrivateProfileStringW(s, k, v, job->ini.c_str()); }); !e) ++wrote;
+        else if (!err) err = e;
     }
     WritePrivateProfileStringW(nullptr, nullptr, nullptr, job->ini.c_str());
     if (err) ROWLOG("save: %zu of %zu keys written, first error %lu", wrote, job->keys.size() / 3, err);
@@ -220,17 +250,29 @@ DWORD WINAPI SaveThread(void* p) {
     for (size_t i = 0; i + 2 < job->keys.size() && !err; i += 3)  // our own write is no news
         for (size_t n = 0; n < g_rows.size(); ++n)
             if (job->keys[i] == Wide(g_rows[n]->section) && job->keys[i + 1] == Wide(g_rows[n]->key)) g_seen[n] = job->keys[i + 2];
+    std::string v;
+    for (size_t i = 0; i + 2 < job->keys.size() && !err; i += 3)  // keys written along (a level sets Preset = 0) and defaults of rows that cannot be used
+        if (const uint32_t twin = Twin(job->keys[i], job->keys[i + 1]); twin && !catalog::Unsaved(twin, v) && v != Ascii(job->keys[i + 2]))
+            catalog::Follow(twin, Ascii(job->keys[i + 2]), false);
     g_saveError = err;
     g_save = err ? N3SEC_SAVE_FAILED : g_dirty ? N3SEC_SAVE_UNSAVED : N3SEC_SAVE_OK;
     ReleaseSRWLockExclusive(&g_lock);
     delete job;
     return 0;
 }
+int CommitCatalog() {
+    std::string v;
+    for (size_t n = 0; n < g_rows.size(); ++n)  // our own write is no news
+        if (g_twin[n] && catalog::Unsaved(g_twin[n], v)) g_seen[n] = Wide(v.c_str());
+    return catalog::Commit();
+}
 int Commit() {
-    if (const int r = g_catalog.Commit()) return r;
     Lock l;
     if (!l.ok || g_save == N3SEC_SAVE_RUNNING) return N3SEC_BUSY;
-    if (!g_dirty || g_ini.empty()) return N3SEC_OK;
+    N3SectionStatus cat{};
+    if (catalog::Status(&cat, sizeof cat) || cat.save == N3SEC_SAVE_RUNNING) return N3SEC_BUSY;  // one writer of the file at a time
+    if (g_ini.empty()) return N3SEC_OK;
+    if (!g_dirty) return CommitCatalog();
     Job* job = new Job{g_ini, {}};
     g_saving = true;
     job->keys = savediff::Pick(g_base, true, Collect(), kSaveGroups, sizeof kSaveGroups / sizeof kSaveGroups[0]);
@@ -244,15 +286,15 @@ int Commit() {
         g_dirty = false;
         g_resetOnly.clear();
         CloseHandle(t);
-        return N3SEC_OK;
+        return cat.save == N3SEC_SAVE_UNSAVED || cat.save == N3SEC_SAVE_FAILED ? N3SEC_BUSY : N3SEC_OK;  // the catalog's rows after this
     }
     g_saveError = GetLastError();
     g_save = N3SEC_SAVE_FAILED;
     delete job;
-    return N3SEC_OK;  // still unsaved: the next close tries again
+    return CommitCatalog();  // ours are still unsaved: the next close tries again
 }
 int Status(N3SectionStatus* o, uint32_t bytes) {
-    if (const int r = g_catalog.Status(o, bytes)) return r;
+    if (const int r = catalog::Status(o, bytes)) return r;
     const uint32_t mine = g_save;
     auto rank = [](uint32_t s) { return s == N3SEC_SAVE_RUNNING ? 4 : s == N3SEC_SAVE_FAILED ? 3 : s == N3SEC_SAVE_UNSAVED ? 2 : s == N3SEC_SAVE_OK ? 1 : 0; };
     if (rank(mine) >= rank(o->save)) {
@@ -269,6 +311,7 @@ const N3SectionProvider kTable = {N3_SVC_HDR(N3SectionProvider, N3_SECTIONS_VERS
 // ---- Mod Forge edits
 void TakeFile() {  // watch thread
     GetPrivateProfileStringW(nullptr, nullptr, nullptr, nullptr, 0, g_ini.c_str());  // drop the cached view
+    catalog::TakeFile();  // all reading comes first: once a change shows, nobody holds the file
     std::vector<std::wstring> now;
     for (const Row* r : g_rows) now.push_back(IniText(r->section, r->key));  // g_rows never changes after Start
     AcquireSRWLockExclusive(&g_lock);  // short: the menu asks again next frame
@@ -285,6 +328,7 @@ void TakeFile() {  // watch thread
         ROWLOG("Shrine live: [%s] %s -> %ls", r.section, r.key, now[i].c_str());
     }
     if (g_dirty) savediff::Absorb(g_base, before, Collect());  // these moves are the file's, not the player's
+    TellCatalog();
     ReleaseSRWLockExclusive(&g_lock);
 }
 DWORD WINAPI WatchThread(void*) {
@@ -316,6 +360,17 @@ void Thread(LPTHREAD_START_ROUTINE fn) {
 }  // namespace
 
 const RowHost& Host() { return g_host; }
+bool SetTwin(const char* section, const char* key, int v) {
+    for (const Row* r : g_rows) {
+        if (strcmp(r->section, section) || strcmp(r->key, key)) continue;
+        if (!Shown(*r) || Missing(*r)) return false;
+        BeforeEdit();
+        r->set(*r, v);
+        TellCatalog(r);
+        return true;
+    }
+    return false;
+}
 bool Saving() { return g_saving; }
 const wchar_t* IniPath() { return g_ini.c_str(); }
 void PutText(Sink& out, const char* section, const char* key, const std::wstring& v) {
@@ -350,8 +405,9 @@ void Start(const RowHost& host) {
     for (const Page& p : pages)
         for (int i = 0; i < p.n; ++i) g_rows.push_back(&p.rows[i]);
     for (const Row* r : g_rows) g_seen.push_back(IniText(r->section, r->key));
-    g_catalog.SaveOnClose(true);
-    g_catalog.Init(eficat::kRows, eficat::kRowN, g_ini.c_str());
+    catalog::Start(g_ini.c_str());
+    for (const Row* r : g_rows) g_twin.push_back(catalog::Find(r->section, r->key));
+    g_told = Collect();
     Thread(PublishThread);
     Thread(WatchThread);
 }

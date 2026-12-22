@@ -430,7 +430,7 @@ int PageRowsBody(int* out, bool selectable) {
         add(kBackRow);
         return n;
     }
-    if (g_pages.page == pModsList) {  // Unified Mods hub: live Mod Settings sub-menus first, then grouped Pack/SubPack toggles
+    if (g_pages.page == pModsList) {  // Unified Mods hub: live Mod Settings sub-menus first, then the switches grouped by category
         if (look::Active()) {
             look::AddModsRows(add);
             add(kBackRow);
@@ -580,7 +580,7 @@ int PageRowsBody(int* out, bool selectable) {
             return n;
         }
         // pRetiredCamera: CamKi draws its own Camera Customization page now (kCamKiTabRow, "page.CamKi", audit #6); no rows here
-        // Root order matches Mod Forge's pack/sub-pack split (one mod = one tab, zero duplicates):
+        // Root order matches Mod Forge's categories (one mod = one tab, zero duplicates):
         // 1. Nioh 3 Engine Fix (Optimizations, Display Overlays)
         // 2. QoL & Visuals (Camera Customization, Weather & Sky, ...)
         // 3. HUD & Meters (Style Meter, DPS Meter, ...)

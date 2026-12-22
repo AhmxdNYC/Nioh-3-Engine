@@ -28,6 +28,28 @@ inline std::string Lower(const char* s) {
 }
 constexpr size_t kMaxName = 47;
 
+// A caller's text, copied before any lock is taken: a bad pointer then faults in the caller with every lock free. Longer than any
+// name may be, so a too long one is still refused by NameOk.
+class Text {
+public:
+    explicit Text(const char* s) : p_(s ? b_ : nullptr) {
+        size_t n = 0;
+        for (; s && n < sizeof b_ - 1 && s[n]; ++n) b_[n] = s[n];
+        b_[n] = 0;
+    }
+    Text(const Text&) = delete;
+    Text& operator=(const Text&) = delete;
+    operator const char*() const { return p_; }
+private:
+    char b_[128];
+    const char* p_;
+};
+// Part of the image of one module.
+struct Image {
+    uintptr_t lo = 0, hi = 0;
+    bool has(const void* p) const { return (uintptr_t)p >= lo && (uintptr_t)p < hi; }
+};
+
 // ---------------------------------------------------------------- services
 enum PublishResult {
     kPubOk = 1,          // published
@@ -122,6 +144,26 @@ public:
         *w = s.watch;
         *refs = (int)s.users.size();
         return true;
+    }
+    // A module whose Init faulted: what it published and watched is taken back (nobody may get a half-ready table, and another module
+    // may publish the name), and it uses nothing any more. out: every name that changed; the caller tells their watchers.
+    void drop(const char* owner, const Image& img, std::vector<std::string>* out) {
+        const std::string me = Lower(owner);
+        for (auto& kv : svc_) {
+            Service& s = kv.second;
+            bool hit = s.users.erase(me) != 0;
+            if (s.table && (img.has(s.table) || Lower(s.owner.c_str()) == me)) {
+                s.table = nullptr;
+                s.version = s.size = 0;
+                s.owner.clear();
+                hit = true;
+            }
+            if (s.watch.cb && (img.has((const void*)s.watch.cb) || Lower(s.watchOwner.c_str()) == me)) {
+                s.watch = Watcher();
+                s.watchOwner.clear();
+            }
+            if (hit && out) out->push_back(kv.first);
+        }
     }
     size_t count() const {
         size_t n = 0;
@@ -227,6 +269,12 @@ public:
         for (size_t i = 0; i < v_.size(); ++i)
             if (v_[i].handle == handle) { v_.erase(v_.begin() + (ptrdiff_t)i); return true; }
         return false;
+    }
+    int drop(const char* owner, const Image& img) {  // a module whose Init faulted
+        const std::string me = Lower(owner);
+        const size_t before = v_.size();
+        v_.erase(std::remove_if(v_.begin(), v_.end(), [&](const TickSub& s) { return img.has((const void*)s.fn) || Lower(s.owner.c_str()) == me; }), v_.end());
+        return (int)(before - v_.size());
     }
     const std::vector<TickSub>& ordered() const { return v_; }
 

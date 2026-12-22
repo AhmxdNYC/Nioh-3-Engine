@@ -62,9 +62,7 @@ struct OwnedKey {
     const char* key;
     int slot;
 };
-constexpr int kAnySlot = -2;  // the row is a section's, whichever one has a row with that anchor
 inline const OwnedKey kOwnedKeys[] = {
-    {"General", "HoldKeyGap", kAnySlot},
 #ifdef N3_SECTIONS_TEST_OWNED
     N3_SECTIONS_TEST_OWNED  // menu_tabbar_test: a key its fake section owns
 #endif
@@ -125,7 +123,7 @@ inline int CatalogOwnerSlot(int i) {
             if (ModOf(s) && !strcmp(ModOf(s), own)) return s;
     const auto& d = kConfigSettings[i];
     for (const OwnedKey* o = kOwnedKeys; o->section; ++o)
-        if (!strcmp(o->section, d.section) && !strcmp(o->key, d.key)) return o->slot == kAnySlot ? SlotWith(d.section, d.key) : o->slot;
+        if (!strcmp(o->section, d.section) && !strcmp(o->key, d.key)) return o->slot;
     return own && own[0] ? kSlotN : -1;  // an owner this host has no slot for: still not EngineFix's (no row)
 }
 

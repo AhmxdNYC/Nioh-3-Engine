@@ -57,7 +57,7 @@ mc = menu_src.all_text()
 pcm_default = re.search(r'\{"Patches", "PCM", "(\d)"\}', src("menu_shipped_defaults.h")).group(1)
 check("..\\perf\\psomemo.cpp" in bb and "build\\psomemo.obj" in bb, "build.bat compiles + links psomemo")
 check("../perf/psomemo.cpp" in cm, "CMakeLists has psomemo.cpp")
-check("psomemo::Start(" in dm and "psomemo::StatusLine" in dm and "kExpPCM" in dm and {g["group"]: g["resolve"] for g in __import__("json").loads((ROOT / "patches.json").read_text(encoding="utf-8"))["groups"]}.get("PCM") == "false",
+check("psomemo::Start(" in dm and "psomemo::StatusLine" in src("ef_stats.cpp") and "kExpPCM" in dm and {g["group"]: g["resolve"] for g in __import__("json").loads((ROOT / "patches.json").read_text(encoding="utf-8"))["groups"]}.get("PCM") == "false",
       "dllmain starts PM, logs it, wires the row, keeps group PCM out of the batch")
 check("kExpPCM" in mh and "kXPCM" in mc and 'L"PCM"' in mc and "(PCM)" in mc, "menu row PM")
 check("\nPCM = " + pcm_default in ini, "ini documents PCM = " + pcm_default + " (shipped default)")

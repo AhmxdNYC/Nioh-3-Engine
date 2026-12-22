@@ -190,6 +190,7 @@ static __attribute__((noinline)) uint32_t ActIdOf(uint64_t ctrl) { uint64_t p = 
 // ---- Ki-break grapple (+GrapplePts): the KiBreakTick rule (training_ki_break.h) on every listed boss ----
 static int KbState(uint64_t ai, uint32_t id) { return ((uint8_t (*)(uint64_t, uint32_t))GrFn(0x4893B8))(ai, id) ? 1 : 0; }
 #include "../common/kb_grapple_calc.h"
+#include "../shared/start_line.h"
 #include "../shared/n3abort.h"
 static void SmGrappleTick(void) {
     static struct { uint64_t a; KbGrState g; DWORD seen; } k[4];
@@ -291,7 +292,8 @@ __declspec(dllexport) void Nioh3Mod_SetEnabled(int on) {
     SmNeedUpdate();
 }
 __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "StyleMeter");
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "StyleMeter", Log);
     g_core = api;
     {
         const SmPagesData d = {Nioh3Training_ScoreBosses, Nioh3Training_ScoreBoss, Nioh3Training_ScoreText, Nioh3Training_ScoreShowCard,

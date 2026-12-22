@@ -53,16 +53,11 @@ for d in ("stylemeter", "dpsmeter", "framemeter"):
     check("meterhost" not in b and "-DN3_MH_" not in b, "%s/build.bat: no meter host linked in" % d)
 
 # where the code puts the log against what the manifest says (n3manifest.h: default = the DLL's name, in the mod's folder)
-def mod_block(path):
-    keys = {}
-    for ln in path.read_text(encoding="utf-8-sig").split("[Row]")[0].split("[Feature]")[0].split("[Hotkey]")[0].splitlines():
-        k, eq, v = ln.strip().partition("=")
-        if eq and not ln.lstrip().startswith((";", "#")):
-            keys[k.strip().lower()] = v.strip()
-    return keys
+sys.path.insert(0, str(MOD.parent / "tools"))
+from modlist import mod_keys  # noqa: E402
 
 for man in [*MOD.glob("*/manifest.ini"), *MOD.glob("tools/*/manifest.ini")]:
-    keys, rel = mod_block(man), man.relative_to(MOD).as_posix()
+    keys, rel = mod_keys(man), man.relative_to(MOD).as_posix()
     srcs = [r for r, dll in DLL.items() if keys.get("dll") == dll + ".dll"]
     for r in srcs:
         s = (MOD / r).read_text(encoding="utf-8", errors="replace")
@@ -70,12 +65,10 @@ for man in [*MOD.glob("*/manifest.ini"), *MOD.glob("tools/*/manifest.ini")]:
         if r == "soulcores/crouchcancel.c" or "g_dir, sizeof g_dir" not in s:
             continue  # same DLL as soulcores.cpp; a module that gets g_dir elsewhere keeps the default
         check((keys.get("login", "mod").lower() == "root") == root, "%s: LogIn=%s, but %s writes its log in the %s folder" % (rel, keys.get("login", "mod"), r, "engine" if root else "mod's own"))
-    if srcs:
-        check(keys.get("log", "").lower() != "none", rel + ": Log=none, but it writes a log")
-    else:
+    if not srcs:
         src = "".join(p.read_text(encoding="utf-8", errors="replace") for p in man.parent.rglob("*") if p.suffix in (".c", ".cpp", ".h") and "tests" not in p.parts)
-        if keys.get("log", "").lower() == "none":
-            check(keys["dll"][:-4] + ".log" not in src, rel + ": Log=none, but its code names " + keys["dll"][:-4] + ".log")
+        if keys.get("log", "").lower() == "nioh3engine.log":  # it logs through Core
+            check(keys["dll"][:-4] + ".log" not in src, rel + ": Log=Nioh3Engine.log, but its code names " + keys["dll"][:-4] + ".log")
 
 for line in bad:
     print("FAIL", line)

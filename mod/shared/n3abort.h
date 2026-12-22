@@ -1,9 +1,10 @@
 /* n3abort.h - abort(), a bad C runtime argument and a pure virtual call in one of our modules become a crash report. C and C++.
  * Such an end raises no exception, and its handlers belong to the C runtime it happens in: every DLL built with /MT has its own, the
- * zig ones share ucrtbase.dll with whoever else uses it. So each module calls this once, first thing in Nioh3Mod_Init:
- *     N3Abort_Install(api, "Training");     api: Core's table, or NULL = found by itself
+ * zig ones share ucrtbase.dll with whoever else uses it. So each module calls this once, right after its start line (start_line.h):
+ *     N3Abort_Install(api, "Training", Log);     api: Core's table, or NULL = found by itself
+ *     N3Abort_Install(api, "Present", NULL);     a module without a log file of its own (manifest Log=Nioh3Engine.log): Core's log
  * The handler hands its place in the code to the Reports tool ("reports", shared/abi/reports_abi.h), waits for the report and ends the
- * process as the runtime would have. Without Reports nothing is installed (one log line), and a handler somebody set before us stays.
+ * process as the runtime would have. Without Reports nothing is installed (one line in the module's own log), and a handler somebody set before us stays.
  * Include from one file per module. Test: mod/tools/reports/tests/abort_test.c. */
 #ifndef N3_ABORT_H
 #define N3_ABORT_H
@@ -17,6 +18,8 @@
 
 static const N3ReportsApi* g_n3abort_reports;
 static const char* g_n3abort_module;
+typedef void (*N3AbortLog)(const char* fmt, ...);
+static int (*g_n3abort_log_sync)(uint32_t ms);  /* Core's log writer: brings the last lines into the file; NULL with an older Core */
 
 static inline void N3Abort_End(const char* reason, UINT code) {
     static volatile LONG once;
@@ -34,6 +37,7 @@ static inline void N3Abort_End(const char* reason, UINT code) {
     r.reason = reason;
     r.context = &ctx;
     g_n3abort_reports->submit(&r);
+    if (g_n3abort_log_sync) g_n3abort_log_sync(200);
     TerminateProcess(GetCurrentProcess(), code);
 }
 static inline void __cdecl N3Abort_OnAbort(int sig) { (void)sig; N3Abort_End("abort() / SIGABRT (CRT abort path)", 3); }
@@ -46,7 +50,7 @@ static inline void __cdecl N3Abort_OnPurecall(void) { N3Abort_End("CRT pure virt
 #endif
 
 /* 1 = this module's handlers report, 0 = no Reports tool */
-static inline int N3Abort_Install(const void* core, const char* module) {
+static inline int N3Abort_Install(const void* core, const char* module, N3AbortLog log) {
     const Nioh3CoreApi* api = (const Nioh3CoreApi*)core;
     const N3ReportsApi* rp;
     uint32_t size = 0;
@@ -58,11 +62,17 @@ static inline int N3Abort_Install(const void* core, const char* module) {
     if (!NIOH3_CORE_HAS_V4(api) || !api->svc_get) return 0;
     rp = (const N3ReportsApi*)api->svc_get(N3_REPORTS_SVC, 1, &size);
     if (!rp || size < offsetof(N3ReportsApi, submit) + sizeof rp->submit || !rp->submit) {
-        if (api->log) api->log(module, N3_LOG_INFO, "the Reports tool is missing: an abort() in this module leaves no crash report");
+        static const char why[] = "the Reports tool is missing: an abort() in this module leaves no crash report";
+        if (log) log("%s", why);
+        else if (api->log) api->log(module, N3_LOG_INFO, "%s", why);
         return 0;
     }
     g_n3abort_reports = rp;
     g_n3abort_module = module;
+    {   /* looked up now: in an abort() somebody may hold the loader lock */
+        const HMODULE h = GetModuleHandleW(L"Core.dll");
+        if (h) g_n3abort_log_sync = (int (*)(uint32_t))(void*)GetProcAddress(h, "Nioh3Core_LogSync");
+    }
     {
         void(__cdecl * old)(int) = signal(SIGABRT, N3Abort_OnAbort);
         if (old != SIG_DFL && old != SIG_ERR) signal(SIGABRT, old);

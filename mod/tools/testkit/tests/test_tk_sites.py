@@ -5,9 +5,11 @@ r"""test_tk_sites.py - TestKit's game addresses on the dumps of 3.00.02, 3.00.01
 1. Every pattern of rvas.json matches exactly once (3.00.x; the full proof with disassembly is suite anybuild:tools/testkit:patterns).
 2. The three save-write calls and the pad-active call go to the functions the code expects.
 3. The function heads tour.cpp checks before it calls anything are there.
-4. The game imports the file functions the tour's save guard replaces, and XInputGetState, by a name the code looks up.
-5. The sources name no other mod and look up no other module's DLL.
-Skips 1-4 (exit 0) without the dumps. Must end ALL PASSED.
+4. "Is this mission cleared" is the function the game's own SetMissionClearFlag asks: record byte +38h, bit 0, 30 and more callers. A
+   look-alike with the same start returns byte +21h (a menu value, 2 callers). On 2.02 it is that function or none, never the look-alike.
+5. The game imports the file functions the tour's save guard replaces, and XInputGetState, by a name the code looks up.
+6. The sources name no other mod and look up no other module's DLL.
+Skips 1-5 (exit 0) without the dumps. Must end ALL PASSED.
 """
 import pathlib
 import re
@@ -42,6 +44,28 @@ def heads():
         check(len(want[0]) == int(n) and (len(want) == 2) == (int(nalt) > 0), "head of %s: length" % fn)
         out.append((const(tour, fn), want, int(rip), 0 if glob == "0" else const(tour, glob)))
     return out
+
+
+SET_CLEAR = "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 54 41 56 41 57 48 81 EC B0 00 00 00 8B F9 8B D1 48 8B 0D"  # 3.00.x
+SET_CLEAR_202 = 0x1C1DB88
+
+
+def cleared(ver, img, secs, at, strict):
+    """the one function called by SetMissionClearFlag that returns record +38h bit 0 (movsxd rcx,eax; mov al,[rcx+rdx+38h]; and al,1)"""
+    def callee(a):
+        return a + 5 + struct.unpack_from("<i", img, a + 1)[0] if img[a] == 0xE8 else -1
+    hit = ab.scan(img, secs, SET_CLEAR) if strict else [SET_CLEAR_202]
+    if not check(len(hit) == 1, "%s: SetMissionClearFlag: pattern hits %d" % (ver, len(hit))):
+        return
+    asked = {c for a in range(hit[0], hit[0] + 0x80) if any(lo <= (c := callee(a)) < hi for lo, hi in secs)}
+    real = [c for c in asked if b"\x48\x63\xC8\x8A\x44\x11\x38\x24\x01" in img[c:c + 0xA0]]
+    if not check(len(real) == 1, "%s: SetMissionClearFlag asks %d functions that return record +38h bit 0, not 1" % (ver, len(real))):
+        return
+    n = sum(1 for lo, hi in secs for m in re.finditer(b"\xE8", img[lo:hi - 4]) if callee(lo + m.start()) == real[0])
+    check(n >= 30, "%s: the mission-cleared function %X has only %d callers" % (ver, real[0], n))
+    got = at[const(tour, "kMissionCleared")]
+    check(got == real[0] or (got is None and not strict), "%s: kMissionCleared is %s, the game asks %X" % (ver, got and "%X" % got, real[0]))
+    print("  %s: mission cleared = %X, %d callers%s" % (ver, real[0], n, "" if got else "; not found by TestKit (the tour refuses versions before 3.00.01)"))
 
 
 def imports(img):
@@ -89,6 +113,7 @@ def dump(ver, path, strict):
                 good = p + rip + 4 + struct.unpack_from("<i", img, p + rip)[0] == at[glob]
             nh += good
             check(good or not strict, "%s: the head of %X differs" % (ver, fn))
+        cleared(ver, img, secs, at, strict)
         imp = imports(img)
         guard = re.findall(r'HookImport\("(\w+)"', tour)
         absent = [n for n in guard if ("kernel32", n) not in imp]

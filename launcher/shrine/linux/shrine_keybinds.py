@@ -1,6 +1,6 @@
 """Shrine keybind discovery, conflict detection, rebinding, and auto-resolution (Linux/Proton).
 
-Mirrors launcher/shrine/Keybinds.cs feature-for-feature using Python stdlib only
+Mirrors launcher/forge-core/Keybinds.cs feature-for-feature using Python stdlib only
 (zero external dependencies):
 - Formats: KeyName, VkDecimal, VkHexOrAuto, ReshadeTuple, Gamepad, SkillModYaml.
 - Sources: EngineFix, BossRematch, Training, Manifest Type=key rows, OptiScaler.ini,
@@ -56,9 +56,11 @@ class KeybindEntry:
     format: KeybindFormat = KeybindFormat.KEY_NAME
     requires_shift: bool = False
     is_triple_tap: bool = False
+    menu_gesture: Optional[str] = None  # the mod menu's controller row: [Menu] Gesture, "TripleTap" or "Hold"
     supports_modifiers: bool = False
     editable: bool = True
-    restrict_to_engine_keys: bool = False
+    keys: Optional[Tuple[int, ...]] = None  # the key codes its mod reads; None = every key with a code, see takes()
+    never_off: bool = False  # the mod has no "no key": it takes its default instead
     needs_engine_signal: bool = False
     auto_default_name: str = ""
 
@@ -71,6 +73,28 @@ class KeybindEntry:
     display_key: str = "Off"
     conflict_group: int = 0
     conflicts_with: List[str] = field(default_factory=list)
+
+    @property
+    def keys_text(self) -> str:
+        """What the player can press: "F1–F12, Insert, or Home"."""
+        if self.keys is None:
+            text = "any key except the arrow keys"
+        elif all(k in self.keys for k in KeyMap.F_KEYS):
+            rest = [KeyMap.vk_to_display(k) for k in self.keys if k not in KeyMap.F_KEYS]
+            text = "F1–F12" + "".join(f", {r}" for r in rest[:-1]) + (f", or {rest[-1]}" if rest else "")
+        else:
+            text = " or ".join(KeyMap.vk_to_display(k) for k in self.keys)
+        return text + (" (optionally with Ctrl, Shift, or Alt)" if self.supports_modifiers else "")
+
+    def takes(self, vk: int) -> bool:
+        """The same rules as KeybindEntry.Takes in forge-core/Keybinds.cs: a key goes into an ini only when its mod reads it."""
+        if vk <= 0:
+            return not self.never_off
+        if self.keys is not None:
+            return vk in self.keys
+        if self.format == KeybindFormat.KEY_NAME and vk not in KeyMap.BY_VK:
+            return False  # these mods read a name
+        return not 0x25 <= vk <= 0x28  # a controller layout that sends the arrow keys would press it
 
     @property
     def is_active(self) -> bool:
@@ -242,10 +266,8 @@ class KeyMap:
         "shift_r": 0xA1,
     }
 
-    @classmethod
-    def is_safe_for_engine_name(cls, vk: int) -> bool:
-        d = cls.BY_VK.get(vk)
-        return bool(d and d.safe_for_engine_name)
+    MENU_KEYS: Tuple[int, ...] = tuple(k.vk for k in ALL_KEYS if k.safe_for_engine_name)
+    F_KEYS: Tuple[int, ...] = tuple(range(0x70, 0x7C))
 
     @classmethod
     def vk_to_ini_name(cls, vk: int) -> str:
@@ -256,6 +278,15 @@ class KeyMap:
             return d.name
         return f"0x{vk:02X}"
 
+    # Keys that are only shown. No _KeyDef: a name for them would go into the inis of mods that may not know it.
+    OTHER_KEYS = {
+        0x01: "Left mouse button", 0x02: "Right mouse button", 0x04: "Middle mouse button", 0x10: "Shift", 0x11: "Ctrl", 0x12: "Alt",
+        0x14: "Caps Lock", 0x25: "Left arrow", 0x26: "Up arrow", 0x27: "Right arrow", 0x28: "Down arrow", 0x2C: "Print Screen",
+        0x5B: "Left Windows", 0x5C: "Right Windows", 0x5D: "Menu key", 0x6E: "Num .", 0x90: "Num Lock", 0xBA: ";",
+        0xBC: ",", 0xBE: ".", 0xBF: "/", 0xDB: "[", 0xDC: "\\", 0xDD: "]",
+        0xDE: "'", 0xE2: "< >"
+    }
+
     @classmethod
     def vk_to_display(cls, vk: int) -> str:
         if vk <= 0:
@@ -263,6 +294,8 @@ class KeyMap:
         d = cls.BY_VK.get(vk)
         if d is not None:
             return d.display
+        if vk in cls.OTHER_KEYS:
+            return cls.OTHER_KEYS[vk]
         return f"VK 0x{vk:02X}"
 
     @classmethod
@@ -706,6 +739,8 @@ def parse_entry(entry: KeybindEntry) -> None:
         except ValueError:
             entry.canonical_key = KeyMap.normalize_gamepad(raw)
             entry.display_key = raw if entry.canonical_key else "Off"
+            if entry.menu_gesture is not None:
+                _show_gesture(entry, raw)
         else:
             entry.display_key = KeyMap.format_gamepad_xinput_mask(raw)
             entry.canonical_key = f"PADMASK:{mask:04X}" if mask > 0 else ""
@@ -729,6 +764,16 @@ def parse_entry(entry: KeybindEntry) -> None:
     entry.alt = alt
     entry.canonical_key = KeyMap.build_canonical_keyboard(vk, ctrl, shift, alt, entry.is_triple_tap)
     entry.display_key = KeyMap.build_display_keyboard(vk, ctrl, shift, alt, entry.is_triple_tap, is_auto)
+
+
+def _show_gesture(entry: KeybindEntry, button: str) -> None:
+    """"Start ×3" or "Hold Start": the button and what to do with it. Only shown; the ini keeps the button alone."""
+    if not entry.canonical_key:
+        entry.help = "No controller button opens the mod menu. Pick one here, for example Start."
+        return
+    hold = (entry.menu_gesture or "").strip().lower() == "hold"
+    entry.display_key = f"Hold {button}" if hold else f"{button} ×3"
+    entry.help = (f"Hold {button}" if hold else f"Press {button} 3 times quickly") + " on the controller to open or close the mod menu."
 
 
 class KeybindStore:
@@ -816,35 +861,26 @@ class KeybindStore:
                     label="Open in-game Mod Menu", help="Opens and closes the main in-game overlay menu.",
                     ini_path=menu_ini, ini_display=menu_disp, section="Menu", key="Key",
                     default_value="F10", raw_value=read_ini(menu_ini, "Menu", "Key", "F10"),
-                    format=KeybindFormat.KEY_NAME, restrict_to_engine_keys=True, needs_engine_signal=True,
-                ))
-                self._add_entry(KeybindEntry(
-                    id="EngineFix:Menu.KeyTripleTap", mod_key=menu_mod, mod_display_name=menu_name,
-                    is_mod_enabled=menu_on, is_feature_enabled=menu_enabled, priority=1,
-                    label="Triple-tap Mod Menu key", help="Press 3 times quickly to open or close the mod menu.",
-                    ini_path=menu_ini, ini_display=menu_disp, section="Menu", key="KeyTripleTap",
-                    default_value="Escape", raw_value=read_ini(menu_ini, "Menu", "KeyTripleTap", "Escape"),
-                    format=KeybindFormat.KEY_NAME, is_triple_tap=True, needs_engine_signal=False,
+                    format=KeybindFormat.KEY_NAME, keys=KeyMap.MENU_KEYS, needs_engine_signal=True,
                 ))
                 self._add_entry(KeybindEntry(
                     id="EngineFix:Menu.HoldButton", mod_key=menu_mod, mod_display_name=menu_name,
                     is_mod_enabled=menu_on, is_feature_enabled=menu_enabled, priority=1,
-                    label="Gamepad Mod Menu gesture",
-                    help="Controller button or combo (e.g. Start, Back+Start, L3+R3) for the mod menu.",
+                    label="Open Mod Menu (controller)", help="",  # parse_entry writes it
+                    menu_gesture=read_ini(menu_ini, "Menu", "Gesture", "TripleTap"),
                     ini_path=menu_ini, ini_display=menu_disp, section="Menu", key="HoldButton",
                     default_value="Start", raw_value=read_ini(menu_ini, "Menu", "HoldButton", "Start"),
                     format=KeybindFormat.GAMEPAD, needs_engine_signal=False,
                 ))
-            if ef_exists:
-                ef_disp = self._rel(ef_ini)
                 self._add_entry(KeybindEntry(
-                    id="EngineFix:Menu.FrameGenToggle", mod_key="EngineFix", mod_display_name="Engine Fix",
-                    is_mod_enabled=ef_on, is_feature_enabled=True, priority=1,
-                    label="Toggle Frame Generation", help="Live keyboard shortcut to switch Frame Generation on/off.",
-                    ini_path=ef_ini, ini_display=ef_disp, section="Menu", key="FrameGenToggle",
-                    default_value="0", raw_value=read_ini(ef_ini, "Menu", "FrameGenToggle", "0"),
-                    format=KeybindFormat.VK_DECIMAL, needs_engine_signal=False,
+                    id="EngineFix:Menu.KeyTripleTap", mod_key=menu_mod, mod_display_name=menu_name,
+                    is_mod_enabled=menu_on, is_feature_enabled=menu_enabled, priority=1,
+                    label="Open Mod Menu (second keyboard key)", help="Press 3 times quickly to open or close the mod menu.",
+                    ini_path=menu_ini, ini_display=menu_disp, section="Menu", key="KeyTripleTap",
+                    default_value="Escape", raw_value=read_ini(menu_ini, "Menu", "KeyTripleTap", "Escape"),
+                    format=KeybindFormat.KEY_NAME, keys=(0x1B,), is_triple_tap=True, needs_engine_signal=False,  # Escape or None
                 ))
+            # No row for [Menu] FrameGenToggle: no value of it is a key any more.
         except Exception:
             pass
 
@@ -863,7 +899,7 @@ class KeybindStore:
                     label="Boss Rematch menu hotkey", help="Opens the standalone Boss Rematch overlay when active.",
                     ini_path=br_ini, ini_display=br_disp, section="Menu", key="Hotkey",
                     default_value="F7", raw_value=read_ini(br_ini, "Menu", "Hotkey", "F7"),
-                    format=KeybindFormat.KEY_NAME, restrict_to_engine_keys=True,
+                    format=KeybindFormat.KEY_NAME, keys=KeyMap.F_KEYS, never_off=True,  # it reads "None" as F7
                 ))
                 pad_gest = read_ini(br_ini, "Menu", "PadGesture", "1") != "0"
                 self._add_entry(KeybindEntry(
@@ -969,7 +1005,7 @@ class KeybindStore:
                         ini_path=it.ini_path, ini_display=it.ini_display,
                         section=it.section, key=it.key,
                         default_value=it.default, raw_value=it.value,
-                        format=KeybindFormat.VK_DECIMAL,
+                        format=KeybindFormat.VK_DECIMAL, keys=tuple(int(r) for r, _ in it.choices if int(r) > 0),
                     ))
         except Exception:
             pass
@@ -1057,7 +1093,7 @@ class KeybindStore:
                     ini_path=skill_yaml, ini_display=skill_yaml_display,
                     section="general", key="menu_key",
                     default_value="F5", raw_value=raw_menu_key,
-                    format=KeybindFormat.SKILL_MOD_YAML, supports_modifiers=True, editable=True,
+                    format=KeybindFormat.SKILL_MOD_YAML, keys=KeyMap.F_KEYS, supports_modifiers=True, editable=True,
                 ))
         except Exception:
             pass
@@ -1263,18 +1299,10 @@ class KeybindStore:
             ctrl = False
             alt = False
             shift = bool(entry.requires_shift and vk > 0)
-        if (
-            entry.format == KeybindFormat.KEY_NAME
-            and entry.restrict_to_engine_keys
-            and vk > 0
-            and not entry.is_triple_tap
-            and not KeyMap.is_safe_for_engine_name(vk)
-        ):
-            raise lib.ShrineError(
-                f"{entry.label} supports F1–F12, Insert, Home, End, Page Up, Page Down, Pause, or Scroll Lock."
-            )
-        if entry.format == KeybindFormat.SKILL_MOD_YAML and vk > 0 and not (0x70 <= vk <= 0x7B):
-            raise lib.ShrineError(f"{entry.label} supports F1–F12 (optionally with Ctrl, Shift, or Alt).")
+        if not entry.takes(vk):
+            if vk <= 0:
+                raise lib.ShrineError(f"{entry.label} cannot be turned off here: its mod uses {entry.default_value} when no key is set.")
+            raise lib.ShrineError(f"{entry.label} supports {entry.keys_text}.")
 
         formatted = KeyMap.format_value_for_ini(entry, vk, ctrl, shift, alt)
         self._write_keybind_value(entry, formatted)
@@ -1398,14 +1426,7 @@ class KeybindStore:
                 chosen_vk = 0
                 shift = victim.requires_shift
                 for cand_vk in KeyMap.SAFE_AUTO_RESOLVE_POOL:
-                    if (
-                        victim.format == KeybindFormat.KEY_NAME
-                        and victim.restrict_to_engine_keys
-                        and not victim.is_triple_tap
-                        and not KeyMap.is_safe_for_engine_name(cand_vk)
-                    ):
-                        continue
-                    if victim.format == KeybindFormat.SKILL_MOD_YAML and not (0x70 <= cand_vk <= 0x7B):
+                    if not victim.takes(cand_vk):
                         continue
                     cand_canon = KeyMap.build_canonical_keyboard(cand_vk, False, shift, False, victim.is_triple_tap)
                     if cand_canon.lower() not in used:

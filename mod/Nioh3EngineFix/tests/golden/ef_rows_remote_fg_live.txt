@@ -70,9 +70,6 @@ menu set F1 -1: ok, Frame-gen presenter sleeps (F1) = ON (value 1) | [Patches] F
 menu set F1 -7: ok, Frame-gen presenter sleeps (F1) = ON (value 1) | [Patches] FG = 1
 menu set F1 1: ok, Frame-gen presenter sleeps (F1) = ON (value 1) | [Patches] FG = 1
 menu set F1 0: ok, Frame-gen presenter sleeps (F1) = OFF (value 0) | [Patches] FG = 0
-menu set F1 abc: refused, menu set value must be an integer or on/off
-menu set F1 1x: refused, menu set value must be an integer or on/off
-menu set F1 : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
 menu get FgQueue: ok, Queue 1 more real frame (FgQueue) = OFF  * restart (value 0)
 menu set FgQueue on: ok, Queue 1 more real frame (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
 menu set FgQueue off: ok, Queue 1 more real frame (FgQueue) = OFF  * restart (value 0) | [Patches] FgQueue = 0
@@ -91,48 +88,6 @@ menu set FgQueue -1: ok, Queue 1 more real frame (FgQueue) = ON  * restart (valu
 menu set FgQueue -7: ok, Queue 1 more real frame (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
 menu set FgQueue 1: ok, Queue 1 more real frame (FgQueue) = ON  * restart (value 1) | [Patches] FgQueue = 1
 menu set FgQueue 0: ok, Queue 1 more real frame (FgQueue) = OFF  * restart (value 0) | [Patches] FgQueue = 0
-menu set FgQueue abc: refused, menu set value must be an integer or on/off
-menu set FgQueue 1x: refused, menu set value must be an integer or on/off
-menu set FgQueue : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
-menu get (F1 on Proton): refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
-
-menu set (F1 on Proton) on: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
- | [Patches] FGOnWine = 0
-menu set (F1 on Proton) off: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
- | [Patches] FGOnWine = 0
-menu set (F1 on Proton) 0: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
- | [Patches] FGOnWine = 0
-menu set (F1 on Proton) 1: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
- | [Patches] FGOnWine = 0
-menu set (F1 on Proton) 2: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
- | [Patches] FGOnWine = 0
-menu set (F1 on Proton) 3: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
- | [Patches] FGOnWine = 0
-menu set (F1 on Proton) 5: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
- | [Patches] FGOnWine = 0
-menu set (F1 on Proton) 6: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
- | [Patches] FGOnWine = 0
-menu set (F1 on Proton) 12: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
- | [Patches] FGOnWine = 0
-menu set (F1 on Proton) 16: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
- | [Patches] FGOnWine = 0
-menu set (F1 on Proton) 31: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
- | [Patches] FGOnWine = 0
-menu set (F1 on Proton) 40: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
- | [Patches] FGOnWine = 0
-menu set (F1 on Proton) 99: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
- | [Patches] FGOnWine = 0
-menu set (F1 on Proton) -1: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
- | [Patches] FGOnWine = 0
-menu set (F1 on Proton) -7: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
- | [Patches] FGOnWine = 0
-menu set (F1 on Proton) 1: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
- | [Patches] FGOnWine = 0
-menu set (F1 on Proton) 0: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
- | [Patches] FGOnWine = 0
-menu set (F1 on Proton) abc: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
-menu set (F1 on Proton) 1x: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
-menu set (F1 on Proton) : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
 menu get FG: refused, 'FG' (Frame generation (game setting)) is not settable remotely
 menu set FG on: refused, 'FG' (Frame generation (game setting)) is not settable remotely
 menu set FG off: refused, 'FG' (Frame generation (game setting)) is not settable remotely
@@ -151,9 +106,6 @@ menu set FG -1: refused, 'FG' (Frame generation (game setting)) is not settable 
 menu set FG -7: refused, 'FG' (Frame generation (game setting)) is not settable remotely
 menu set FG 1: refused, 'FG' (Frame generation (game setting)) is not settable remotely
 menu set FG 0: refused, 'FG' (Frame generation (game setting)) is not settable remotely
-menu set FG abc: refused, menu set value must be an integer or on/off
-menu set FG 1x: refused, menu set value must be an integer or on/off
-menu set FG : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
 menu get FWP: refused, 'FWP' is not shown this session
 menu set FWP on: refused, 'FWP' is not shown this session
 menu set FWP off: refused, 'FWP' is not shown this session
@@ -172,13 +124,8 @@ menu set FWP -1: refused, 'FWP' is not shown this session
 menu set FWP -7: refused, 'FWP' is not shown this session
 menu set FWP 1: refused, 'FWP' is not shown this session
 menu set FWP 0: refused, 'FWP' is not shown this session
-menu set FWP abc: refused, menu set value must be an integer or on/off
-menu set FWP 1x: refused, menu set value must be an integer or on/off
-menu set FWP : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
 menu set NoSuchRow 1: refused, no menu item 'NoSuchRow'
 menu set F1 1: refused, 'F1' (Frame-gen presenter sleeps) is hook was not found - see the log
 menu set FgQueue 1: ok, Queue 1 more real frame (FgQueue) = ON  * restart (value 1)
-menu set (F1 on Proton) 1: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
-
 menu set FG 1: refused, 'FG' (Frame generation (game setting)) is not settable remotely
 menu set FWP 1: refused, 'FWP' is not shown this session

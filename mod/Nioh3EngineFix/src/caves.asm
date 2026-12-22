@@ -1339,7 +1339,7 @@ WS_CAVE caveWs4, 4
 WS_CAVE caveWs5, 5
 
 ; WS2 / WS3 (the two wake-one sites) also carry WG (1.6.0): with WG installed (wg_installed) they tail-call
-; WgWake(event, slot) (C++, dllmain.cpp) instead of SetEvent. That is a plain Win64 call in place of a call to
+; WgWake(event, slot) (C++, perf/jobwakes.cpp) instead of SetEvent. That is a plain Win64 call in place of a call to
 ; SetEvent: the same argument register, the same volatile registers clobbered, the callers ignore eax (48C71
 ; `mov al,dil`, 48D0C `mov al,1`). The target's slot is rsi (48BFF..48C0F) / rbx (48CA4..48CAF).
 caveWs2 PROC

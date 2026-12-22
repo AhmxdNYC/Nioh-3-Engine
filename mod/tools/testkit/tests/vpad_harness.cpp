@@ -84,6 +84,13 @@ static void TestParser() {
     CHECK(Parse("pad 1000 0 0 40000 0 0 0").op == Op::Bad, "pad stick out of range");
     CHECK(Parse("pad 1G000 0 0 0 0 0 0").op == Op::Bad && Parse("pad 10000 0 0 0 0 0 0").op == Op::Bad, "pad buttons hex 0..FFFF");
     CHECK(Parse("pad 1000 0 0 0.5 0 0 0").op == Op::Bad, "pad values are integers");
+    for (const char* bad : {"menu set VRR abc", "menu set VRR 1x"}) {
+        c = Parse(bad);
+        CHECK(c.op == Op::Bad && !strcmp(c.text, "menu set value must be an integer or on/off"), "'%s' says why: %s", bad, c.text);
+    }
+    c = Parse("menu set VRR ");
+    CHECK(c.op == Op::Bad && !strcmp(c.text, "usage: menu get <KEY> | menu set <KEY> <value|on|off>"), "menu set without a value: %s", c.text);
+    CHECK(Parse("menu set VRR off").value == 0 && Parse("menu set VRR -7").value == -7, "menu set off / negative");
     c = Parse("menu get MQ");
     CHECK(c.op == Op::MenuGet && !strcmp(c.key, "MQ"), "menu get");
     c = Parse("  log   hello  world \r");

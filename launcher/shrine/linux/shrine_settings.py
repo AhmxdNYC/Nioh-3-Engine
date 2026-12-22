@@ -1,6 +1,6 @@
 """Shrine settings catalog, atomic comment-preserving INI engine, and live-reload bridge (Linux/Proton).
 
-Mirrors launcher/shrine/Settings.cs so Windows WPF and Linux Tk share identical
+Mirrors launcher/forge-core/Settings.cs so Windows WPF and Linux Tk share identical
 Layout-2/Layout-1 INI resolution, catalog metadata, manifest rows, atomic INI
 writes, and mid-game live-reload signaling (.shrine-reload trigger file).
 """

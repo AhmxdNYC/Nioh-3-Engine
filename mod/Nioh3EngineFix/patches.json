@@ -4995,12 +4995,12 @@
   "groups": [
     {
       "group": "W1",
-      "resolve": "cfg.w1 != 0",
+      "resolve": "wcmem::set.w1 != 0",
       "why": ""
     },
     {
       "group": "W2",
-      "resolve": "cfg.w2 != 0",
+      "resolve": "wcmem::set.w2 != 0",
       "why": ""
     },
     {
@@ -5110,42 +5110,42 @@
     },
     {
       "group": "RD",
-      "resolve": "cfg.rd != 0",
+      "resolve": "kidswaits::set.rd != 0",
       "why": ""
     },
     {
       "group": "MW",
-      "resolve": "cfg.mw != 0",
+      "resolve": "kidswaits::set.mw != 0",
       "why": ""
     },
     {
       "group": "AW",
-      "resolve": "cfg.aw != 0",
+      "resolve": "kidswaits::set.aw != 0",
       "why": ""
     },
     {
       "group": "AWK",
-      "resolve": "cfg.aw == 2",
+      "resolve": "kidswaits::set.aw == 2",
       "why": ""
     },
     {
       "group": "AX",
-      "resolve": "cfg.ax != 0 && cfg.aw != 0",
+      "resolve": "kidswaits::set.ax != 0 && kidswaits::set.aw != 0",
       "why": ""
     },
     {
       "group": "PD",
-      "resolve": "cfg.pd != 0",
+      "resolve": "kidswaits::set.pd != 0",
       "why": ""
     },
     {
       "group": "FWP",
-      "resolve": "cfg.fwp != 0",
+      "resolve": "kidswaits::set.fwp != 0",
       "why": ""
     },
     {
       "group": "HV",
-      "resolve": "cfg.hv != 0",
+      "resolve": "haptics::set.hv != 0",
       "why": ""
     },
     {
@@ -5155,17 +5155,17 @@
     },
     {
       "group": "FGQ",
-      "resolve": "cfg.fgq != 0",
+      "resolve": "fgopts::set.fgq != 0",
       "why": ""
     },
     {
       "group": "FGA",
-      "resolve": "cfg.fga != 0",
+      "resolve": "fgopts::set.fga != 0",
       "why": ""
     },
     {
       "group": "FGU",
-      "resolve": "cfg.fgu != 0 && cfg.fga == 0",
+      "resolve": "fgopts::set.fgu != 0 && fgopts::set.fga == 0",
       "why": "#171871: FGU1 was never resolved (no line here) -> \"FGU: SKIPPED\" on the Ally run"
     },
     {
@@ -5180,12 +5180,12 @@
     },
     {
       "group": "WS",
-      "resolve": "cfg.wakeStats != 0 || cfg.wg != 0",
+      "resolve": "jobwakes::set.wakeStats != 0 || jobwakes::set.wg != 0",
       "why": "WG rides the WS sites"
     },
     {
       "group": "ED",
-      "resolve": "cfg.ed != 0",
+      "resolve": "jobwakes::set.ed != 0",
       "why": ""
     },
     {
@@ -5200,7 +5200,7 @@
     },
     {
       "group": "RS",
-      "resolve": "cfg.rsLog != 0",
+      "resolve": "resetlog::set.rsLog != 0",
       "why": ""
     },
     {
@@ -5245,7 +5245,7 @@
     },
     {
       "group": "RWb",
-      "resolve": "cfg.rwb != 0",
+      "resolve": "jobwakes::set.rwb != 0",
       "why": ""
     },
     {
@@ -5335,32 +5335,32 @@
     },
     {
       "group": "LC",
-      "resolve": "cfg.lc != 0",
+      "resolve": "loaderwaits::set.lc != 0",
       "why": ""
     },
     {
       "group": "LW",
-      "resolve": "cfg.lw != 0",
+      "resolve": "loaderwaits::set.lw != 0",
       "why": ""
     },
     {
       "group": "MLM",
-      "resolve": "cfg.mlm != 0",
+      "resolve": "loaderwaits::set.mlm != 0",
       "why": ""
     },
     {
       "group": "TSQ",
-      "resolve": "cfg.tsq != 0",
+      "resolve": "loaderwaits::set.tsq != 0",
       "why": ""
     },
     {
       "group": "TSM",
-      "resolve": "cfg.tsm != 0",
+      "resolve": "loaderwaits::set.tsm != 0",
       "why": ""
     },
     {
       "group": "UTM",
-      "resolve": "cfg.utm != 0",
+      "resolve": "loaderwaits::set.utm != 0",
       "why": ""
     },
     {
@@ -5390,7 +5390,7 @@
     },
     {
       "group": "SPR",
-      "resolve": "cfg.spr != 0",
+      "resolve": "sprtiming::set.spr != 0",
       "why": ""
     },
     {
@@ -5435,27 +5435,27 @@
     },
     {
       "group": "FGC",
-      "resolve": "cfg.fgc != 0 || (g_wineEarly && cfg.fgToggle == 3)",
+      "resolve": "fgopts::set.fgc != 0 || (g_wineEarly && fgopts::set.fgToggle == 3)",
       "why": "1.7.44"
     },
     {
       "group": "WF",
-      "resolve": "cfg.wf != 0",
+      "resolve": "jobwakes::set.wf != 0",
       "why": ""
     },
     {
       "group": "J2",
-      "resolve": "cfg.j2 != 0",
+      "resolve": "jobwakes::set.j2 != 0",
       "why": ""
     },
     {
       "group": "NS",
-      "resolve": "cfg.ns != 0",
+      "resolve": "jobwakes::set.ns != 0",
       "why": ""
     },
     {
       "group": "PFG",
-      "resolve": "cfg.pfg != 0",
+      "resolve": "jobwakes::set.pfg != 0",
       "why": ""
     },
     {

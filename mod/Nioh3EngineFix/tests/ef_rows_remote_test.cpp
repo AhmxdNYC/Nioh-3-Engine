@@ -16,7 +16,7 @@ static long g_online = 0;
 struct Moved {
     int Run(const RemoteCmd& c, std::string& reply) {
         RemoteReq q{};
-        snprintf(q.key, sizeof q.key, "%s", c.key);
+        snprintf(q.key, sizeof q.key, "%s", c.key.c_str());
         q.set = c.set;
         q.value = c.value;
         if (!RemotePlace(q)) RunRemote(q);  // what ProcessRemote does
@@ -66,7 +66,7 @@ int main(int argc, char** argv) {
     if (page == "game") std::ofstream(ini.c_str(), std::ios::binary) << kRemoteIni;
     else if (page == "gpu") std::ofstream(ini.c_str(), std::ios::binary) << kRemoteIni << kGpuIni;
     else cpu.Start(g_rowHost, ini, page.find("live") != std::string::npos);
-    host_fixture::Core();
+    CHECK(host_fixture::Core());
     g_ini = ini;
     g_host.base = g_rowHost.base;
     g_host.knownBuild = g_rowHost.wine = true;

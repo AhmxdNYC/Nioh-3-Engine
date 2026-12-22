@@ -1,5 +1,5 @@
 """Mod Forge (Linux) reports: same JSON body / endpoint / install id as the Windows Mod Forge and the in-game Report box,
-plus the last-launch "what loaded" results and the zip bundle (whole game-folder picture). Mirrors launcher/shrine/ReportSender.cs
+plus the last-launch "what loaded" results and the zip bundle (whole game-folder picture). Mirrors launcher/forge-core/ReportSender.cs
 and ForgeReport.cs; the shared spec is in the commit message of fix/forge-report-logs.
 
 Reads files only; never touches the running game. Everything that leaves the PC goes through scrub().
@@ -32,7 +32,7 @@ import mod_catalog
 import shrine_lib as lib
 import report_index as rindex
 
-FORGE_VERSION = "2.0.28"           # = ForgeAppVersion in launcher/shrine/UpdateCheck.cs
+FORGE_VERSION = "2.0.28"           # = ForgeAppVersion in launcher/forge-core/UpdateCheck.cs
 VIA = "modforge-linux"
 DEFAULT_BASE = "https://nioh3-mod-feedback.vercel.app"
 TEXT_CAP = 1000

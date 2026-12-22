@@ -538,7 +538,7 @@ def main():
     m3 = re.search(r"#define GEN_FOR_EACH_TARGET\(X\) (.*)", hdr)
     fns = re.findall(r"X\((\w+)\)", m3.group(1)) if m3 else []
     check(bool(ents) and bool(m2) and int(m2.group(1)) == len(ents) and fns == ents[1:], "generated target table does not match the Target enum")
-    check("kLastTarget = gen::kTargetCount - 1" in (EfSrc(ROOT) / "dllmain.cpp").read_text(encoding="utf-8"), "dllmain kLastTarget is not derived from gen::kTargetCount")
+    check("kLastTarget = gen::kTargetCount - 1" in (EfSrc(ROOT) / "ef_patch.cpp").read_text(encoding="utf-8"), "ef_patch kLastTarget is not derived from gen::kTargetCount")
     # #171871: a group that expGroup()/run() installs must also be resolved by groupOn(), else its sites are never
     # scanned, allFound() is false and the log only says "<group>: SKIPPED" (FgUiWait probe FGU1 on the Ally run).
     # Rewrite M3: groupOn() is generated from patches.json "groups" (GEN_FOR_EACH_GROUP), so every expGroup("X") group

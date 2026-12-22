@@ -109,9 +109,13 @@ check(groups.get("VSMA") == "samelook::VsmaIni() != 0", "patches.json groups: VS
 check((groups.get("RCO") or "").startswith("samelook::RcoIni() != 0"), "patches.json groups: RCO = samelook::RcoIni() != 0 ...")
 check("GEN_FOR_EACH_GROUP(GEN_GROUP_ON)" in dm, "dllmain resolves groups from the generated manifest")
 for s in ("samelook::Configure(sl)",
-          "samelook::SetVsmaTargets", "samelook::SetRcoInstalled", "samelook::StatusLine", "efrows::kExpVSMA", "efrows::kExpCLDR",
-          "GEN_FOR_EACH_TARGET(GEN_TARGET_FN)"):  # M3 step 1: cave trampoline table is generated from TARGETS
+          "efrows::kExpVSMA", "efrows::kExpCLDR"):
     check(s in dm, "dllmain.cpp lacks: " + s)
+check("samelook::StatusLine" in (src / "ef_stats.cpp").read_text(encoding="utf-8"), "ef_stats.cpp: no same-look line")
+check("GEN_FOR_EACH_TARGET(GEN_TARGET_FN)" in (src / "ef_patch.cpp").read_text(encoding="utf-8"), "the cave trampoline table is not generated from TARGETS")  # M3 step 1
+si = (src / "samelookinstall.cpp").read_text(encoding="utf-8")
+for s in ("samelook::SetVsmaTargets", "samelook::SetRcoInstalled"):
+    check(s in si, "samelookinstall.cpp lacks: " + s)
 gh = (src / "patches_gen.h").read_text(encoding="utf-8")
 for t in ("caveVsmaEntry", "caveVsmaBudget", "caveVsmaBind", "caveRco"):
     check("X(%s)" % t in gh, "patches_gen.h target table lacks " + t)

@@ -13,6 +13,8 @@
 #include <string>
 
 #include "../n3engine/src/core_api.h"
+#include "../shared/start_line.h"
+#include "../common/logprev.h"
 #include "../shared/fp_ctx_keys.h"
 #include "../shared/abi/n3svc.h"
 #include "../shared/abi/ktgl_abi.h"
@@ -327,7 +329,6 @@ bool StartWrapper(Wrapper w) {
 }  // namespace ktgl
 
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "FramePacing");
     g_core = api;
     g_base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     HMODULE self = nullptr;
@@ -338,9 +339,9 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     _snwprintf_s(g_ini, MAX_PATH, _TRUNCATE, L"%sNioh3FramePacing.ini", g_dirW);
     wchar_t logPath[MAX_PATH];
     _snwprintf_s(logPath, MAX_PATH, _TRUNCATE, L"%sNioh3FramePacing.log", g_dirW);
-    // the previous session's log stays as Nioh3FramePacing-prev.log (a hang leaves its lines for the next report)
-    MoveFileExW(logPath, logprev::PrevPath(logPath).c_str(), MOVEFILE_REPLACE_EXISTING);
-    g_logFile = CreateFileW(logPath, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    g_logFile = logprev::Open(logPath);  // the previous session stays as -prev
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "FramePacing", Log);
     if (NIOH3_CORE_HAS_V3(api) && api->mod_flag) g_flag = api->mod_flag("FramePacing");
     Log("Nioh3FramePacing.dll started (Core v%u)", api ? api->version : 0u);
     Log("settings file %ls", g_ini);

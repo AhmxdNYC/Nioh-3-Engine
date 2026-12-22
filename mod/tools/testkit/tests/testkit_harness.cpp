@@ -124,7 +124,7 @@ static void MakeImage() {
     Rel32(At(0x22395AC) + 10, At(0x4757470), At(0x22395AC) + 14);
     Head(0x2239600, {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48, 0x89, 0x70, 0x10, 0x48, 0x89, 0x78, 0x18, 0x4C});
     Head(0x909218, {0x4C, 0x8B, 0x49, 0x08, 0x49, 0xB8, 0x25, 0x23, 0x22, 0x84, 0xE4, 0x9C, 0xF2, 0xCB, 0x33, 0xC9});
-    Head(0x702B64, {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x18, 0x89, 0x50, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48});
+    Head(0x702B64, {0x89, 0x54, 0x24, 0x10, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x4C, 0x8B, 0x59, 0x08, 0x44, 0x8B, 0xD2});
     // a player standing in the field: nothing loads, no warp, no request waits
     SetPtr(0x4759910, g_gameMain);
     SetPtr(0x4745348, g_playerTab);
@@ -360,7 +360,8 @@ int main(int argc, char** argv) {
     g_core.ctx_get = CtxGet;
     g_feed.log = FeedLog;
     g_sink.window_mode = WinMode;
-    if (Is("old-menu")) g_ms.hdr = {(uint32_t)offsetof(N3MenuStateApi, remote_get), 2};
+    if (Is("old-menu")) g_ms.hdr = {(uint32_t)offsetof(N3MenuStateApi, last_right_stick), 2};
+    if (Is("v3-menu")) g_ms.hdr = {(uint32_t)offsetof(N3MenuStateApi, remote_get), 3};  // the lease name is there: only the table is too old
 
     wchar_t dll[MAX_PATH];
     MultiByteToWideChar(CP_ACP, 0, argv[2], -1, dll, MAX_PATH);
@@ -382,7 +383,7 @@ int main(int argc, char** argv) {
         CHECK(rc == 0 && *g_padSlot == padBefore && CodeUntouched() && ImportsUntouched(), "not inert");
         CHECK(!g_ticksAdded && !g_gsRefs && !g_writeRefs && !g_claims, "it used Core");
         const std::string log = ReadText(g_logPath);
-        CHECK(Is("off") ? log.empty() && GetFileAttributesW(g_logPath.c_str()) == INVALID_FILE_ATTRIBUTES : Has(log, "needs a Core with version 4"), "log: %s", log.c_str());
+        CHECK(Has(log, " started, ") && Has(log, Is("off") ? "nothing is switched on" : "needs a Core with version 4"), "log: %s", log.c_str());
         CHECK(Pipe("ping", 40) == "no pipe", "a pipe is there");
         printf(g_fail ? "FAILED\n" : "PASSED\n");
         return g_fail != 0;
@@ -395,7 +396,7 @@ int main(int argc, char** argv) {
     if (!Is("mod-hooked-first")) HookLikeTheMenu();  // where the mod menu hooks: later than the tools, before or after the arming
     InterlockedExchange(&g_tickState, Is("no-tick") ? -1 : 1);
 
-    const bool tourRuns = Is("full") || Is("no-probe") || Is("no-menu") || Is("old-menu") || Is("no-controller") || Is("mod-hooked-first");
+    const bool tourRuns = Is("full") || Is("no-probe") || Is("no-menu") || Is("old-menu") || Is("v3-menu") || Is("no-controller") || Is("mod-hooked-first");
     if (Is("dump")) {
         CHECK(Logged("Tour: installed", 60), "the tour is not in on the real game code");
         const std::string log = ReadText(g_logPath);
@@ -448,7 +449,7 @@ int main(int argc, char** argv) {
         Sleep(30);
         CHECK(g_menuSaw == 0x4000, "a mod that hooks after the tools does not see the virtual pad (%lX)", g_menuSaw);
         PIPE_HAS("release all", "held=0000");
-        const bool menu = !Is("no-menu") && !Is("old-menu");
+        const bool menu = !Is("no-menu") && !Is("old-menu") && !Is("v3-menu");
         if (menu) CHECK(Logged("mod menu connected"), "menu");
         PIPE_HAS("menu get FPS", menu ? "ok FPS is 7" : "err mod menu not available");
         PIPE_HAS("menu set FPS 1", menu ? "ok FPS set 1" : "err mod menu not available");

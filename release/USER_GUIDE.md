@@ -138,8 +138,18 @@ reason. Every 30 s it prints `stats` lines. Send this log with any report.
 - Linux / Steam Deck, game closed: run `sh restore-vanilla.sh` in the game folder; `sh put-mod-back.sh` turns it on again.
 
 ## Uninstall
-Delete `dinput8.dll` (unless another mod needs it), `Nioh3EngineFix.asi`, `.ini`, `.log` (and the `Nioh3EngineFix_pj` folder
-if you used PJ); on Proton also clear the launch option. If you installed the shaders, restore the originals or verify the game files in Steam.
+Close the game, open Mod Forge and choose **More > Uninstall...**. It first shows what goes, what comes back and what stays, and then asks.
+- **Remove our mods, keep my settings**: settings, records and outfits stay in the game folder; a new install uses them again.
+- **Remove everything of ours**: those go too.
+
+Your saves, their backups and mods of other authors are never touched. Original game files that Mod Forge changed (outfits, shaders) are put
+back and checked first. If a saved original is missing, nothing is removed and Mod Forge asks you to run Steam > Nioh 3 > Properties >
+Installed Files > **Verify integrity of game files** first; then try again. The removed files go to the Recycle Bin, or stay in a folder
+`Nioh3 mods removed <date>` in the game folder. `dinput8.dll` stays when another mod needs it. If you typed a launch option for the mod in Steam, clear it yourself.
+If you copied the optional shaders by hand, verify the game files in Steam.
+
+Mod Forge does not start? Run `Nioh3-Setup` again and then uninstall. Or by hand: verify the game files in Steam, then delete
+`Nioh3Engine.asi`, the `Nioh3Engine` folder and, unless another mod needs it, `dinput8.dll`. Your own settings, outfits and any mods of others in `Nioh3Engine` go with that folder.
 
 ## More
 Full option reference: `README-MOD.md` (in the zip). What was measured on which device and why: the project README.

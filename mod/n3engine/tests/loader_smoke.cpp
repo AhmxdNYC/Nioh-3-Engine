@@ -57,6 +57,8 @@ static void WantRows(const std::wstring& root, const WantRow* w, size_t n, int& 
 }
 
 static std::string ReadAll(const wchar_t* p) {
+    if (const HMODULE core = GetModuleHandleW(L"Core.dll"))  // Core writes its log on a thread of its own
+        if (const auto sync = (int (*)(uint32_t))GetProcAddress(core, "Nioh3Core_LogSync")) sync(5000);
     std::string s;
     FILE* f = nullptr;
     // _wfsopen + _SH_DENYNO: _wfopen_s opens with _SH_SECURE (no other writer), so a poll that landed while the loader was
@@ -237,7 +239,7 @@ static int RunDrop(const std::wstring& root, const std::wstring& log, const std:
     return 0;
 }
 
-// "busy": another program holds Nioh3Engine.log. No line may be lost, none may hold the caller up for long, and the last one must come
+// "busy": another program holds Nioh3Engine.log. No line may be lost (that none holds its caller up: edge_smoke "slowlog"), and the last one must come
 // out without a next one ("Loader: done:" is the last line of a start). how 0: the file does not open; 1: it opens but the write fails.
 static int RunBusy(const std::wstring& root, const std::wstring& log) {
     HMODULE core = LoadLibraryW((root + L"\\Common\\Core.dll").c_str());
@@ -250,10 +252,7 @@ static int RunBusy(const std::wstring& root, const std::wstring& log) {
         HANDLE h = CreateFileW(log.c_str(), GENERIC_READ | GENERIC_WRITE, how ? FILE_SHARE_READ | FILE_SHARE_WRITE : 0, nullptr, OPEN_EXISTING, 0, nullptr);
         OVERLAPPED o{};
         if (h == INVALID_HANDLE_VALUE || (how && !LockFileEx(h, LOCKFILE_EXCLUSIVE_LOCK, 0, MAXDWORD, 0, &o))) { puts("FAIL busy: cannot hold the log"); return 1; }
-        const ULONGLONG t0 = GetTickCount64();
         for (int i = 0; i < 20; ++i) a->log("Busy", N3_LOG_INFO, "%d held %d", how, i);
-        const ULONGLONG ms = GetTickCount64() - t0;
-        if (ms > 1500) { printf("FAIL busy: 20 lines held the caller up for %llu ms\n", ms); ++bad; }  // 100 ms each before
         CloseHandle(h);
         std::string s;
         const std::string last = std::to_string(how) + " held 19";
@@ -265,16 +264,17 @@ static int RunBusy(const std::wstring& root, const std::wstring& log) {
     // held for far too long: the memory stays bounded and the log says how many lines are missing
     HANDLE h = CreateFileW(log.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
     const std::string fat(900, 'x');
-    for (int i = 0; i < 200; ++i) a->log("Busy", N3_LOG_INFO, "fat %d %s", i, fat.c_str());
+    for (int i = 0; i < 400; ++i) a->log("Busy", N3_LOG_INFO, "fat %d %s", i, fat.c_str());
     CloseHandle(h);
-    Sleep(1200);
+    std::string s;
+    for (int i = 0; i < 600 && s.find(" lines lost here") == std::string::npos; ++i) { Sleep(50); s = ReadAll(log.c_str()); }
     a->log("Busy", N3_LOG_INFO, "after");
-    const std::string s = ReadAll(log.c_str());
+    for (int i = 0; i < 600 && s.find("Busy: after") == std::string::npos; ++i) { Sleep(50); s = ReadAll(log.c_str()); }
     int kept = 0, lost = 0;
     for (size_t p = 0; (p = s.find("Busy: fat ", p)) != std::string::npos; ++p) ++kept;
     const size_t p = s.find("Core: ", s.rfind("Busy: fat ")), end = s.find("Busy: after");
     if (p != std::string::npos) lost = atoi(s.c_str() + p + 6);
-    if (kept < 40 || kept > 80 || kept + lost != 200 || end == std::string::npos || end < p) { printf("FAIL busy: %d kept + %d named as lost of 200\n", kept, lost); ++bad; }
+    if (kept < 200 || kept > 300 || kept + lost != 400 || end == std::string::npos || end < p) { printf("FAIL busy: %d kept + %d named as lost of 400\n", kept, lost); ++bad; }
     if (!bad) puts("loader_smoke busy OK");
     return bad ? 1 : 0;
 }
@@ -505,7 +505,7 @@ int main(int argc, char** argv) {
                               "DpsMeter loaded + init (7)", "ExtraWeapons loaded + init (7)", "ArtsProficiency loaded + init (7)",
                               "Jumpscare loaded + init (7)", "BossRush loaded + init (7)", "Carnage loaded + init (7)", "Outfits loaded + init (7)"};
     // what this run did not load: BossRematch (never staged) + the old copies of "dbl" / the switched-off Weather of "dormant"
-    const std::string done = Done(kN - 1, kN), doneDbl = Done(kN - 10, kN), doneDormant = Done(kN - 2, kN), doneMf = Done(kN + 2, kN + 5) + " (4 from manifests)";
+    const std::string done = Done(kN - 1, kN), doneDbl = Done(kN - 10, kN), doneDormant = Done(kN - 2, kN), doneMf = Done(kN + 1, kN + 5) + " (3 from manifests)";
     int bad = 0;
     if (offN >= 0) {
         for (int i = 0; i < (int)(sizeof kMods / sizeof *kMods); ++i) {
@@ -672,7 +672,7 @@ int main(int argc, char** argv) {
         if (s.find("combo: Needy + CamKi: both on") == std::string::npos) { puts("FAIL missing the live combo line"); ++bad; }
         if (s.find("combo: Needy + Training") != std::string::npos) { puts("FAIL a combo with a mod that is off was logged"); ++bad; }
         // forward compatible: a key this loader does not know is logged and skipped; Needy still loads (checked above)
-        if (s.find("Needy\\manifest.ini: line 7: unknown [Mod] key futurekey (ignored: not known to this version)") == std::string::npos) { puts("FAIL missing the ignored-key line"); ++bad; }
+        if (s.find("Needy\\manifest.ini: line 7: unknown [Mod] key futurekey (ignored)") == std::string::npos) { puts("FAIL missing the ignored-key line"); ++bad; }
         if (s.find("FrameMeter needs") != std::string::npos && s.find("FrameMeter loaded") == std::string::npos) { puts("FAIL warned for a mod that is off"); ++bad; }
         if (s.find("needs Training") > s.find("done: ")) { puts("FAIL the Requires lines must come before the done line"); ++bad; }
         if (bad) { printf("--- log ---\n%s", s.c_str()); return 1; }

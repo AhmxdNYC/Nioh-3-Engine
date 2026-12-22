@@ -12,6 +12,8 @@
 #include <cstring>
 
 #include "../n3engine/src/core_api.h"
+#include "../shared/start_line.h"
+#include "../common/logprev.h"
 #include "../shared/abi/n3svc.h"
 #include "../shared/abi/present_abi.h"
 #include "../shared/abi/saves_abi.h"
@@ -107,7 +109,6 @@ DWORD WINAPI Worker(void*) {
 }  // namespace
 
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "Saves");
     g_core = api;
     g_base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     wchar_t dir[MAX_PATH] = L"", logPath[MAX_PATH];
@@ -118,7 +119,9 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     if (wchar_t* s = wcsrchr(dir, L'\\')) s[1] = 0;
     _snwprintf_s(g_ini, MAX_PATH, _TRUNCATE, L"%sNioh3Saves.ini", dir);
     _snwprintf_s(logPath, MAX_PATH, _TRUNCATE, L"%sNioh3Saves.log", dir);
-    g_logFile = CreateFileW(logPath, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    g_logFile = logprev::Open(logPath);  // the previous session stays as -prev
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "Saves", Log);
     if (NIOH3_CORE_HAS_V3(api) && api->mod_flag) g_flag = api->mod_flag("Saves");
     Log("Nioh3Saves.dll started (Core v%u)", api ? api->version : 0u);
     savespage::Init(g_flag);

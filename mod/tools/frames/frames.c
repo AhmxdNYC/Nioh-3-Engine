@@ -23,6 +23,7 @@
 #include "../../common/game_readers.h"
 #include "../../shared/pattern_skip.h"
 #include "../../n3engine/src/core_api.h"
+#include "../../shared/start_line.h"
 #include "../../shared/abi/n3svc.h"
 #include "../../shared/abi/frames_abi.h"
 #include "../../shared/abi/bosses_abi.h"
@@ -202,7 +203,8 @@ static void FrFill(void) {
 }
 
 __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "Frames");
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "Frames", Log);
     g_core = api;
     if (!NIOH3_CORE_HAS_V4(api)) { Log("FRAMES: Core v4 is not loaded (old Nioh3Core.dll): the frames service is not published; meters get no frame data"); return 1; }
     const int ok = api->svc_publish(N3_FRAMES_SVC, N3_FRAMES_VERSION, &g_fr_api, sizeof g_fr_api, "Frames");

@@ -29,6 +29,7 @@
 #include "../../shared/freeze_guard.h"
 #include "../../shared/n3abort.h"
 #include "../../shared/pattern_skip.h"
+#include "../../shared/start_line.h"
 #include "../../shared/abi/n3svc.h"
 #include "../../shared/abi/present_abi.h"
 #include "present_calc.h"
@@ -183,10 +184,11 @@ static const N3PresentApi g_api = {N3_SVC_HDR(N3PresentApi, N3_PRESENT_VERSION),
                                    PrNoteDevice, PrForgetDevice, PrNoteResult};
 
 __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "Present");
+    N3_START_CORE(api);
+    N3Abort_Install(api, "Present", NULL);
     g_core = api;
     ClockInit();
-    if (!NIOH3_CORE_HAS_V4(api) || !api->svc_publish) return 0;
+    if (!NIOH3_CORE_HAS_V4(api) || !api->svc_publish) return N3_CANNOT_WORK(api, "this Core.dll is too old for tools (version 4 needed)");
     const int ok = api->svc_publish(N3_PRESENT_SVC, N3_PRESENT_VERSION, &g_api, (uint32_t)sizeof g_api, "Present");
     Log(ok ? N3_LOG_INFO : N3_LOG_WARN, "published %s (%s)", N3_PRESENT_SVC, ok ? "ok" : "REFUSED");
     if (!ok) return 0;

@@ -1,6 +1,7 @@
 // row_host.h - What Engine Fix's start hands to its own menu rows (Nioh3EngineFix/src/ef_rows*.cpp): the live switches, counters and start
 // values of its fixes. Each fix file fills its part (FillRows); the menu does not know any of this.
 #pragma once
+#include <cstddef>
 #include <cstdint>
 
 namespace efrows {
@@ -39,6 +40,7 @@ struct RowHost {
     uint8_t* base = nullptr;                      // Nioh3.exe
     bool knownBuild = false;
     bool wine = false;
+    bool (*tuning)(const char* key, const char* value, char* reply, size_t n) = nullptr;  // sets a [Tuning] value of the running game
     // live switches (nullptr = the fix is not installed this session)
     volatile uint32_t* vrrEnable = nullptr;       // caves.asm vrr_enable (runtime active; 0 while online-suspended)
     volatile uint32_t* vrrUserEnable = nullptr;   // user's saved VRR preference (never clobbered by VRROnline suspension)

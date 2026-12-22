@@ -2,6 +2,7 @@
 #undef NDEBUG
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 #include "../src/svc_calc.h"
 #include "../src/modtable_calc.h"
 
@@ -151,7 +152,29 @@ static void ModTable_() {
     assert(m.count() == ModTable::kMax && m.get(0, 8) == a && !strcmp(a->name, "Alpha"));
 }
 
+// A caller's text is copied whole or cut, never to a length NameOk takes; a module whose Init crashed leaves nothing behind.
+static void CrashedInit() {
+    const std::string big(500, 'x');
+    assert(!(const char*)Text(nullptr) && !strcmp(Text("abc"), "abc") && strlen(Text(big.c_str())) == 127 && !NameOk(Text(big.c_str()), kMaxName));
+    static const uint32_t tbl[8] = {16, 1, 0, 0, 16, 1, 0, 0};
+    Registry r;
+    bool ch = false;
+    Watcher w;
+    int now = 0;
+    assert(r.publish("half", 1, tbl, 16, "Bad", 16, 1) == kPubOk && r.publish("alias", 1, tbl + 1, 16, "OtherName", 16, 1) == kPubOk);
+    assert(r.publish("fine", 1, tbl + 4, 16, "Good", 16, 1) == kPubOk && r.watch("half", Watch, nullptr, "Bad", &now) == 1);
+    assert(r.acquire("fine", "BAD", &ch, &w) == 1 && r.acquire("fine", "Other", &ch, &w) == 2);
+    std::vector<std::string> out;
+    Image img;
+    img.lo = (uintptr_t)tbl, img.hi = (uintptr_t)(tbl + 4);
+    assert(img.has(tbl) && !img.has(tbl + 4));
+    r.drop("bad", img, &out);
+    assert(out.size() == 3 && !r.get("half", 1, nullptr) && !r.get("alias", 1, nullptr) && r.get("fine", 1, nullptr) == tbl + 4 && r.refs("fine") == 1);
+    assert(r.publish("half", 1, tbl + 4, 16, "Next", 16, 1) == kPubOk);
+}
+
 int main() {
+    CrashedInit();
     ModTable_();
     Services();
     Ledger_();

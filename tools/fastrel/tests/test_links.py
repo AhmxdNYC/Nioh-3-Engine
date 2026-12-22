@@ -14,7 +14,7 @@ The caller is the module that owns the file (tools/fastrel/owners.json, as test_
   - caller and target are parts of ONE mod (PARTS below: Engine Fix and the DLLs split out of it, nothing else);
   - the target is a tool (Tool=1 in its manifest) and the caller's manifest lists it in Uses=;
   - the target is a mod and a Combo= line joins the two, on EITHER manifest (Mod Forge and the in-game Mods page show a combo
-    on both cards whichever side declares it: launcher/shrine/ModDeps.cs ModCombos.LinesFor, mod/shared/n3combo_calc.h).
+    on both cards whichever side declares it: launcher/forge-core/ModDeps.cs ModCombos.LinesFor, mod/shared/n3combo_calc.h).
 A module on hold (built and tested, in no release list yet) keeps its manifest as manifest.hold.ini, which the loader, Mod Forge and
 the release lists do not read. Its links are judged by that file as if it were manifest.ini (module_manifests below), so the day
 it is renamed nothing new turns up. A folder with a manifest.ini is not on hold: only that file counts there.

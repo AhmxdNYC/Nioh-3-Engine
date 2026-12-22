@@ -1,5 +1,5 @@
 // Nioh3TestKit.dll - developer tool, never shipped (ship.ini Ship=0; Mods\\Tools\\TestKit). The automatic tour (tour.h), the
-// virtual pad and the pad recorder (vpad.h). All off by default: then this DLL starts no thread, hooks nothing and writes no file.
+// virtual pad and the pad recorder (vpad.h). All off by default: then this DLL starts no thread, hooks nothing and only says so in its log.
 // It names no mod. What it needs comes through services (tk_services.h): GameState (menu / pause / loading), menustate (mod menu items
 // and scripted keys), Probe (profiler windows, a copy of its log lines). Without one, only what needs it is off, and the log says so.
 #define WIN32_LEAN_AND_MEAN
@@ -16,6 +16,8 @@
 #include "../../shared/ef_ctx_keys.h"
 #include "../../shared/gamerva.h"
 #include "../../shared/known_build.h"
+#include "../../shared/start_line.h"
+#include "../../common/logprev.h"
 
 namespace {
 
@@ -43,7 +45,7 @@ void Log(const char* fmt, ...) {
     const int n = snprintf(line, sizeof line, "[%02u:%02u:%02u.%03u] %s\r\n", st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, msg);
     AcquireSRWLockExclusive(&g_logLock);
     if (g_logFile == INVALID_HANDLE_VALUE)
-        g_logFile = CreateFileW(g_logPath, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        g_logFile = logprev::Open(g_logPath);  // the previous session stays as -prev
     DWORD w = 0;
     if (g_logFile != INVALID_HANDLE_VALUE && n > 0) WriteFile(g_logFile, line, (DWORD)n, &w, nullptr);
     if (g_early.empty() ? !tk::FeedLog(msg) : !tk::FeedLog(g_early[0].c_str())) {
@@ -141,7 +143,8 @@ HINSTANCE g_dll = nullptr;
 }  // namespace
 
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    if (!Beside(g_dll, L".ini", g_ini) || !Beside(g_dll, L".log", g_logPath)) return 0;
+    if (!Beside(g_dll, L".ini", g_ini) || !Beside(g_dll, L".log", g_logPath)) return N3_CANNOT_WORK(api, "its own folder cannot be read");
+    N3_START_LOG(Log, api);
     g_pad.log = &Log;
     g_pad.iniPath = g_ini;
     g_pad.version = kVersion;
@@ -151,6 +154,7 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     g_pad.menuRepeatGate = &tk::MenuRepeatGate;
     if (!tour::Mode(g_ini) && !vpad::Wanted(g_pad)) {  // nothing asked for
         vpad::Hook(g_pad);                             // hooks nothing; logs a key whose value is not allowed
+        Log("TestKit: nothing is switched on in Nioh3TestKit.ini - everything off");
         return 0;
     }
     if (!NIOH3_CORE_HAS_V4(api) || !api->game_base()) {
@@ -162,7 +166,7 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     // Before any mod can hook the pad, so the virtual pad sits innermost. It only passes calls on until StartPad.
     vpad::Hook(g_pad);
     HANDLE t = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr);
-    if (!t) return 0;
+    if (!t) return N3_CANNOT_WORK(api, "Windows gave it no thread");
     CloseHandle(t);
     return 7;
 }

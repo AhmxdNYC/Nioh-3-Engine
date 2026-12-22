@@ -36,7 +36,7 @@ class ForgePlan(unittest.TestCase):
 
     def test_version_stamp_only_reuses_linux(self):
         new = REPORT_OLD.replace("2.0.27", "2.0.28").replace("\r\n", "\n")  # other line endings too: still stamp-only
-        f = self.plan([REPORT, "launcher/shrine/UpdateCheck.cs", "mod/Nioh3EngineFix/src/dllmain.cpp"], {REPORT: REPORT_OLD},
+        f = self.plan([REPORT, "launcher/forge-core/UpdateCheck.cs", "mod/Nioh3EngineFix/src/dllmain.cpp"], {REPORT: REPORT_OLD},
                       {REPORT: new})
         self.assertEqual(f["linux"], "reuse")
         self.assertEqual(f["stamps"], [REPORT])

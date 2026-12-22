@@ -1064,7 +1064,7 @@
           <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <DockPanel Grid.Row="0" Margin="0,4,0,12">
-          <Button Name="ResetSection" DockPanel.Dock="Right" Content="Reset section" Padding="@spaceButton@" FontSize="@fontControl@" ToolTip="Reset every setting in this section to default"/>
+          <Button Name="ResetSection" DockPanel.Dock="Right" Content="Reset section" Padding="@spaceButton@" FontSize="@fontControl@" ToolTip="Reset every setting in this section to default, also the advanced ones. It asks first."/>
           <Button Name="ShowExperimental" DockPanel.Dock="Right" Content="Advanced: Off" Padding="@spaceButton@" FontSize="@fontControl@" Margin="0,0,8,0" ToolTip="Show or hide advanced settings"/>
           <TextBlock Name="SettingsCount" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="@textDim@" FontSize="@fontControl@" FontFamily="Consolas" Margin="0,0,16,0"/>
           <TextBlock/>

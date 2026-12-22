@@ -6,12 +6,13 @@ This branch shows where the mod pack is going, so mods can be matched to it. **I
 
 Not in here yet: everything new in the public v2.0.28 (attack names overlay and the other changes). It will be ported into this structure afterwards. Nothing from it is being dropped.
 
-State of this snapshot: Engine Fix builds. The full test run on it is still to come. Not tried in the real game yet.
+State of this snapshot: everything builds. Full test run: 154 passed, 7 failed, none of them a fault found in a mod (3 test problems, fixed after this snapshot; 4 expected). Turning each mod on and off passed. Not tried in the real game yet.
 
 ## Safe to match now
 
 - One folder per mod with its own `manifest.ini`, settings file and log. Look at `mod/weather` (small) or `mod/stylemeter`.
 - Find game code by byte pattern, never by a fixed address or game version.
+- Every mod writes a log with a start line: `mod/shared/start_line.h`. The commit check refuses a mod without one.
 - Read and write only your own settings and files. Keep working when any other mod is off or missing.
 - Shared things come from the tools in `mod/tools`, named in the manifest with `Uses=`.
 - Keep game logic apart from menu and drawing code.
@@ -19,7 +20,7 @@ State of this snapshot: Engine Fix builds. The full test run on it is still to c
 ## Will still change, wait with these
 
 - Menu pages and anything drawn on screen: the menu is about to move into its own module.
-- `mod/Nioh3EngineFix/src/dllmain.cpp`: it is being split into smaller files.
+- `mod/Nioh3EngineFix/src/dllmain.cpp`: it is being split into smaller files (5,069 lines before, 1,265 here).
 
 ## Useful
 

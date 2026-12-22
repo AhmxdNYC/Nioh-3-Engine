@@ -1,6 +1,6 @@
 """Native Koei Tecmo RDB/RDX/.fdata + loose-file (.g1m/.g1t) outfit/skin mod engine (Linux/SteamOS parity).
 
-Mirrors launcher/shrine/RdbSkins.cs:
+Mirrors launcher/forge-core/RdbSkins.cs:
 - Supports Yumia RDB mods (*.yumiamod.json + *.fdata) and loose-file outfit mods
   (nioh3modmanifest.json + common/0xXXXXXXXX.g1m/.g1t + optional *-BodyPartMask.ini).
 - Supports .zip (built-in zipfile), .rar / .7z (bsdtar / tar / 7z / unrar), and folders.

@@ -1,7 +1,7 @@
 """Report #304: one source of truth for mod dependencies.
 
 Requires= in each mod's manifest.ini is the truth. Built-in modules that ship no manifest.ini are listed in three places that
-must agree: mod/shared/n3requires.h (loader + in-game menu), launcher/shrine/ModDeps.cs (Mod Forge Windows) and
+must agree: mod/shared/n3requires.h (loader + in-game menu), launcher/forge-core/ModDeps.cs (Mod Forge Windows) and
 launcher/shrine/linux/shrine_lib.py (Mod Forge Linux). This checks that the three lists are equal, that no module is in them
 while it ships a manifest.ini (the manifest would win, so the list entry would be a second, stale truth), and that every
 required name is a real module (n3modlist.h kMods) or a shipped manifest. Run: python -I test_mod_requires.py [repo root].
@@ -53,7 +53,7 @@ def main():
     c = {}
     for k, v in re.findall(r'\{"(\w+)", "(\w+)"\}', block):
         c.setdefault(k, []).append(v)
-    cs = read("launcher/shrine/ModDeps.cs")
+    cs = read("launcher/forge-core/ModDeps.cs")
     block = cs[cs.index("BuiltInRequires ="):cs.index("};", cs.index("BuiltInRequires ="))]
     w = {k: re.findall(r'"(\w+)"', v) for k, v in re.findall(r'\{ "(\w+)", new\[\] \{ ([^}]*) \} \}', block)}
     py = read("launcher/shrine/linux/shrine_lib.py")

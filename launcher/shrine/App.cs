@@ -533,8 +533,7 @@ namespace Shrine {
                 string temp = settingsPath + "." + Guid.NewGuid().ToString("N");
                 try {
                     File.WriteAllText(temp, candidate.Root);
-                    if (File.Exists(settingsPath)) File.Replace(temp, settingsPath, null);
-                    else File.Move(temp, settingsPath);
+                    AtomicIo.PutInPlace(temp, settingsPath);
                 } finally {
                     if (File.Exists(temp)) File.Delete(temp);
                 }

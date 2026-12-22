@@ -39,7 +39,7 @@ OUT = ROOT / "build" / "golden"
 ASI = ROOT / "bin" / "Nioh3EngineFix.asi"
 SHIPPED = ROOT / "Nioh3EngineFix.ini"
 MENU_SHIPPED = ROOT.parent / "tools" / "menu" / "Nioh3Menu.ini"  # the menu code is still in this module, its settings are not
-CONFIG_OBJ = r"build\dllmain.obj"  # the object that holds LoadConfig()
+CONFIG_OBJ = r"build\ef_config.obj"  # the object that holds efconfig::Load()
 DUMPS = {
     "3.00.02": (os.environ.get("NIOH3_DUMP_30002") or r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe", 90681344),
     "3.00.01": (os.environ.get("NIOH3_DUMP_30001") or r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe", 90677248),
@@ -232,7 +232,7 @@ def build_host():
 def build_config_dll():
     objs, libs, merge = link_objects()
     if CONFIG_OBJ not in objs:
-        raise Bad(f"{CONFIG_OBJ} is not on build.bat's link line: point golden_config.cpp and CONFIG_OBJ at the new home of LoadConfig")
+        raise Bad(f"{CONFIG_OBJ} is not on build.bat's link line: point golden_config.cpp and CONFIG_OBJ at the new home of efconfig::Load")
     objs.remove(CONFIG_OBJ)
     d = OUT / "cfg"
     d.mkdir(parents=True, exist_ok=True)

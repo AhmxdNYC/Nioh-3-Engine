@@ -6,6 +6,7 @@
 // ef_rows_game.cpp   the rows of the Game page (one file per page), ef_rows_cpu.cpp, ef_rows_exp.cpp (experimental switches), ef_rows_fg.cpp,
 //                    ef_rows_gpu.cpp and ef_rows_vrs.cpp (its World shading)
 // ef_rows_stats.cpp  the live numbers under the pages (ef_rows_stats_calc.h: the pure part)
+// ef_rows_catalog.cpp every other key of the ini (the catalog's rows, for the "All config" pages and the fixes without a row of their own)
 // ef_rows_calc.h     texts and steps (pure)
 #pragma once
 #include <string>

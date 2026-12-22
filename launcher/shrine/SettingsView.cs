@@ -41,13 +41,24 @@ namespace Shrine {
         }
 
 
+        bool sectionButtons;  // the page on screen has a button per section
+
+        bool ConfirmReset(ResetPlan plan) {
+            return !ForgeAudio.HeadlessSilent && AskYesNo(plan.Title, plan.Text, "Reset");
+        }
+
         void ResetCurrentSection() {
             if (settingsStore == null) return;
             var cat = settingsStore.Categories.FirstOrDefault(c => c.Id == selectedCategoryId);
             if (cat == null) return;
-            var outcome = settingsStore.ResetCategory(cat);
+            string section;
+            if (!sectionButtons || !selectedSectionByCat.TryGetValue(cat.Id, out section) || section == "__ALL__") section = null;
+            var plan = SettingsStore.PlanReset(cat, section, i => showExperimental || !i.Experimental);
+            if (plan.Items.Count == 0) { Say(plan.NothingText); return; }
+            if (!ConfirmReset(plan)) return;
+            var outcome = settingsStore.Reset(plan);
             ForgeAudio.Play(ForgeSound.ToggleOff);
-            ActivityLog.Record(library != null ? library.Root : null, "SETTING_RESET", cat.Name);
+            ActivityLog.Record(library != null ? library.Root : null, "SETTING_RESET", plan.Name);
             RefreshSettings();
             UpdateLiveBadge();
             Say(outcome.Message);
@@ -332,7 +343,8 @@ namespace Shrine {
                 string sec = string.IsNullOrWhiteSpace(it.Section) ? "General" : it.Section;
                 if (seenSec.Add(sec)) sections.Add(sec);
             }
-            if (sections.Count >= 2 && items.Count > 24) {
+            sectionButtons = sections.Count >= 2 && items.Count > 24;
+            if (sectionButtons) {
                 string activeSec;
                 if (!selectedSectionByCat.TryGetValue(current.Id, out activeSec)
                     || (!activeSec.Equals("__ALL__", StringComparison.Ordinal) && !sections.Any(s => s.Equals(activeSec, StringComparison.OrdinalIgnoreCase)))) {
@@ -395,36 +407,9 @@ namespace Shrine {
             dimRows();
         }
 
-        // The module a settings category belongs to: a manifest's rows, or a page whose rows are all in one module's own ini.
-        static string CategoryModuleKey(SettingCategory cat) {
-            if (cat == null || string.IsNullOrEmpty(cat.Id)) return null;
-            if (cat.Id.StartsWith("Manifest:", StringComparison.Ordinal)) return cat.Id.Substring(9).Split(':')[0];
-            var m = ModCatalog.ShippedByStem(Path.GetFileNameWithoutExtension(cat.IniPath ?? ""));
-            return m != null && cat.Items.All(it => string.Equals(it.IniPath, cat.IniPath, StringComparison.OrdinalIgnoreCase)) ? m.Name : null;
-        }
-
-        // Report #304 UX: null when the category's module is on and has what it Requires=; otherwise one line saying why its
-        // settings do nothing in game. Same ini keys either way (Mod Forge and the in-game menu read and write the same file).
-        public static string ModuleOffNote(SettingCategory cat, List<Mod> mods) {
-            string key = CategoryModuleKey(cat);
-            if (key == null || mods == null) return null;
-            var m = mods.FirstOrDefault(x => x.IsModule && x.ModuleKey.Equals(key, StringComparison.OrdinalIgnoreCase));
-            if (m == null) return null;
-            string shown = ModDeps.Shown(m, key);
-            if (!m.Enabled)
-                return shown + " is off, so these settings do nothing in game. They are saved and apply once you turn " + shown
-                    + " on (Mods tab) and restart the game.";
-            var u = ModDeps.UnmetIn(mods).FirstOrDefault(x => x.Mod == m);
-            if (u != null) {
-                string need = ModDeps.Shown(u.Need, u.NeedKey);
-                return shown + " needs " + need + ", which is " + (u.Need == null ? "not installed" : "off")
-                    + ", so these settings do nothing in game. Turn " + need + " on (Mods tab) and restart the game.";
-            }
-            return null;
-        }
         string ModuleOffNote(SettingCategory cat) {
             if (library == null) return null;
-            try { return ModuleOffNote(cat, library.Read()); } catch { return null; }
+            try { return ModFacts.OffNote(cat, library.Read()); } catch { return null; }
         }
 
         void RenderChartsViewer(StackPanel host, SettingCategory cat) {

@@ -224,6 +224,7 @@ class ForgeState:
                         "id": e.id,
                         "mod_display_name": e.mod_display_name,
                         "label": e.label,
+                        "help": e.help,
                         "display_key": e.display_key,
                         "ini_display": e.ini_display,
                         "is_mod_enabled": e.is_mod_enabled,
@@ -546,7 +547,7 @@ function render(){
   STATE.keybinds.filter(e=>(SHOW_DISABLED||e.is_mod_enabled) && hit(e.mod_display_name,e.label,e.display_key)).forEach(e=>{
     const c=document.createElement('div'); c.className='card';
     if (e.conflict_group) { c.style.background='var(--warn-bg)'; c.style.borderColor='var(--warn-bd)'; }
-    c.innerHTML=`<div><strong>${esc(e.mod_display_name)} — ${esc(e.label)}</strong><div class="muted">${esc(e.ini_display)}${e.is_mod_enabled?'':' — mod is off'}</div></div>`;
+    c.innerHTML=`<div><strong>${esc(e.mod_display_name)} — ${esc(e.label)}</strong><div class="muted">${esc(e.ini_display)}${e.is_mod_enabled?'':' — mod is off'}</div>${e.help?`<div class="muted">${esc(e.help)}</div>`:''}</div>`;
     const act=document.createElement('div'); act.style.cssText='display:flex;gap:6px;align-items:center';
     const cap=document.createElement('span'); cap.className='keycap'; cap.textContent=e.display_key; act.appendChild(cap);
     if (e.editable && e.gamepad!==null){

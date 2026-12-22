@@ -16,9 +16,6 @@ menu set VRR -1: ok, Smoother frame pacing (VRR) = ON (value 1) | [Patches] VRR 
 menu set VRR -7: ok, Smoother frame pacing (VRR) = ON (value 1) | [Patches] VRR = 1
 menu set VRR 1: ok, Smoother frame pacing (VRR) = ON (value 1) | [Patches] VRR = 1
 menu set VRR 0: ok, Smoother frame pacing (VRR) = OFF (value 0) | [Patches] VRR = 0
-menu set VRR abc: refused, menu set value must be an integer or on/off
-menu set VRR 1x: refused, menu set value must be an integer or on/off
-menu set VRR : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
 menu get HitStopFix: ok, HitStopFix = 1
 menu set HitStopFix on: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
 menu set HitStopFix off: ok, HitStopFix = 0 | [VRR] HitStopFix = 0
@@ -37,9 +34,6 @@ menu set HitStopFix -1: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
 menu set HitStopFix -7: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
 menu set HitStopFix 1: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
 menu set HitStopFix 0: ok, HitStopFix = 0 | [VRR] HitStopFix = 0
-menu set HitStopFix abc: refused, menu set value must be an integer or on/off
-menu set HitStopFix 1x: refused, menu set value must be an integer or on/off
-menu set HitStopFix : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
 menu get maxlatency: ok, Frames queued ahead (max latency) = game (?) (value 0)
 menu set maxlatency on: ok, Frames queued ahead (max latency) = game (?) (value 1) | [Latency] MaxFrameLatency = 1
 menu set maxlatency off: ok, Frames queued ahead (max latency) = game (?) (value 0) | [Latency] MaxFrameLatency = -1
@@ -58,9 +52,6 @@ menu set maxlatency -1: ok, Frames queued ahead (max latency) = game (?) (value 
 menu set maxlatency -7: ok, Frames queued ahead (max latency) = game (?) (value 0) | [Latency] MaxFrameLatency = -1
 menu set maxlatency 1: ok, Frames queued ahead (max latency) = game (?) (value 1) | [Latency] MaxFrameLatency = 1
 menu set maxlatency 0: ok, Frames queued ahead (max latency) = game (?) (value 0) | [Latency] MaxFrameLatency = -1
-menu set maxlatency abc: refused, menu set value must be an integer or on/off
-menu set maxlatency 1x: refused, menu set value must be an integer or on/off
-menu set maxlatency : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
 menu get FrameWarp: ok, FrameWarp = 0
 menu set FrameWarp on: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
 menu set FrameWarp off: ok, FrameWarp = 0 | [Latency] FrameWarp = 0
@@ -79,9 +70,6 @@ menu set FrameWarp -1: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
 menu set FrameWarp -7: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
 menu set FrameWarp 1: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
 menu set FrameWarp 0: ok, FrameWarp = 0 | [Latency] FrameWarp = 0
-menu set FrameWarp abc: refused, menu set value must be an integer or on/off
-menu set FrameWarp 1x: refused, menu set value must be an integer or on/off
-menu set FrameWarp : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
 menu get WorkerCap: ok, Job-thread limit (handhelds) (WorkerCap) = off (value 0)
 menu set WorkerCap on: ok, Job-thread limit (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
 menu set WorkerCap off: ok, Job-thread limit (handhelds) (WorkerCap) = off (value 0) | [Patches] WorkerCap = 0
@@ -100,9 +88,6 @@ menu set WorkerCap -1: ok, Job-thread limit (handhelds) (WorkerCap) = off (value
 menu set WorkerCap -7: ok, Job-thread limit (handhelds) (WorkerCap) = off (value 0) | [Patches] WorkerCap = 0
 menu set WorkerCap 1: ok, Job-thread limit (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
 menu set WorkerCap 0: ok, Job-thread limit (handhelds) (WorkerCap) = off (value 0) | [Patches] WorkerCap = 0
-menu set WorkerCap abc: refused, menu set value must be an integer or on/off
-menu set WorkerCap 1x: refused, menu set value must be an integer or on/off
-menu set WorkerCap : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
 menu get P12: ok, Keep 3 more pool threads (P12) = OFF (value 0)
 menu set P12 on: ok, Keep 3 more pool threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
 menu set P12 off: ok, Keep 3 more pool threads (P12) = OFF (value 0) | [Patches] P12 = 0
@@ -121,9 +106,6 @@ menu set P12 -1: ok, Keep 3 more pool threads (P12) = ON  * restart (value 1) | 
 menu set P12 -7: ok, Keep 3 more pool threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
 menu set P12 1: ok, Keep 3 more pool threads (P12) = ON  * restart (value 1) | [Patches] P12 = 1
 menu set P12 0: ok, Keep 3 more pool threads (P12) = OFF (value 0) | [Patches] P12 = 0
-menu set P12 abc: refused, menu set value must be an integer or on/off
-menu set P12 1x: refused, menu set value must be an integer or on/off
-menu set P12 : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
 menu set NoSuchRow 1: refused, no menu item 'NoSuchRow'
 menu set VRR 1: refused, 'VRR' (Smoother frame pacing) is hook was not found - see the log
 menu set HitStopFix 1: ok, HitStopFix = 1

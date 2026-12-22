@@ -34,6 +34,7 @@ static int InSp(uint64_t) { return 0; }  // boss_hud_read.h's Picture Scroll hin
 #include "../common/world_read.h"
 #include "../shared/n3modules.h"
 #include "../n3engine/src/core_api.h"
+#include "../shared/start_line.h"
 #include "../shared/abi/n3svc.h"
 #include "../shared/abi/trips_abi.h"
 #include "../common/gear_gate.h"
@@ -133,9 +134,10 @@ static int32_t RushResultHold(void) { return bossrush::g_rushCardHold.load(); }
 static const N3BossRushSvc g_bossRushSvc = {N3_SVC_HDR(N3BossRushSvc, N3_BOSSRUSH_SVC_VERSION), &RushResultHold};
 
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "BossRush");
     using namespace bossrush;
     g_core = api;
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "BossRush", Log);
     if (NIOH3_CORE_HAS_V3(api) && api->mod_flag) g_on = api->mod_flag("BossRush");
     Log("BossRush: Core v%u%s, [Mods] BossRush %s", api ? api->version : 0u, NIOH3_CORE_HAS_V4(api) ? " (tools)" : " (no tools: a run cannot start)", On() ? "on" : "off");
     if (NIOH3_CORE_HAS_V4(api) && !api->svc_publish(N3_BOSSRUSH_SVC, N3_BOSSRUSH_SVC_VERSION, &g_bossRushSvc, (uint32_t)sizeof g_bossRushSvc, "BossRush"))

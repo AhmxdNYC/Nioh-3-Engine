@@ -158,7 +158,7 @@ Never gated: the pop chain 40B0A, the task wake 40D2F, wake-except 48DEC and the
   wake more (a pending unit older than the window does not gate). The `deps` in patches.json pin every instruction this
   relies on (slot arithmetic, the CAS before each SetEvent, the unused results, the sleep path).
 - *Test on this PC:* `py -I tests\run_wg_harness.py` compiles the real `WgIndex/WgWake/WgSleep` source (extracted from
-  dllmain.cpp) into a model of the pools with the v2.02 layout (8 workers, 3 submitters with bursts, nested submissions,
+  ..\perf\jobwakes.cpp) into a model of the pools with the v2.02 layout (8 workers, 3 submitters with bursts, nested submissions,
   stock model free of lost wake-ups) and an unbounded window: WG off / on with MaxPending 1 and 2, ~2-4 M jobs per run,
   **all complete, ~1.5-2.6 M wakes skipped, pending back to 0**. `--negative` (a gate that ignores the count) stalls
   within a second, so the oracle works. Not run in the game.

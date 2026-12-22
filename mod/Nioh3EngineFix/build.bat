@@ -231,6 +231,11 @@ rem RS display-reset result log ([Debug] ResetLog)
    /Fobuild\dllmain.obj src\dllmain.cpp || exit /b 1
 rem the fixes, one file per topic (mod\shared\ef_feature.h), and their ordered list
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_features.obj src\ef_features.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_patch.obj src\ef_patch.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_config.obj src\ef_config.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_context.obj src\ef_context.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_stats.obj src\ef_stats.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_live.obj src\ef_live.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_runtime.obj src\ef_runtime.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\vrr.obj ..\perf\vrr.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\framewaits.obj ..\perf\framewaits.cpp || exit /b 1
@@ -243,6 +248,11 @@ rem the fixes, one file per topic (mod\shared\ef_feature.h), and their ordered l
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\objopt.obj ..\perf\objopt.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\latency.obj ..\perf\latency.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\haptics.obj ..\perf\haptics.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\wcmem.obj ..\perf\wcmem.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\dxbinstall.obj ..\perf\dxbinstall.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\sprtiming.obj ..\perf\sprtiming.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\samelookinstall.obj ..\perf\samelookinstall.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\resetlog.obj ..\crash_guards\resetlog.cpp || exit /b 1
 rem patch-site primitives (PE walk, AOB scan, near alloc, rel32): patcher.cpp (rewrite M3 step 2)
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\patcher.obj src\patcher.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\updatecheck.obj src\updatecheck.cpp || exit /b 1
@@ -274,9 +284,16 @@ rem Engine Fix's own menu rows as a page section (ef_rows.h; tests\run_ef_rows_t
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_rows_stats.obj src\ef_rows_stats.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_rows_gpu.obj src\ef_rows_gpu.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_rows_vrs.obj src\ef_rows_vrs.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\ef_rows_catalog.obj src\ef_rows_catalog.cpp || exit /b 1
 rem GPU barrier batching (notes\gpu-barriers.md; [GpuOpt] Barriers = 0 by default)
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\gpuopt.obj ..\perf\gpuopt.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
+   /Fobuild\gpuopt_barriers.obj ..\perf\gpuopt_barriers.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
+   /Fobuild\gpuopt_trace.obj ..\perf\gpuopt_trace.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
+   /Fobuild\gpuopt_status.obj ..\perf\gpuopt_status.cpp || exit /b 1
 rem VRS ceiling unit (vrs_ceiling.cpp, rewrite M5 F6: [Perf] Vrs*, live tuning; gpuopt calls it from its slow path)
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\vrs_ceiling.obj ..\perf\vrs_ceiling.cpp || exit /b 1
@@ -426,6 +443,13 @@ if not exist build\fwt mkdir build\fwt
 %INC% cl /nologo /EHsc /std:c++17 /W4 /D_CRT_SECURE_NO_WARNINGS /Febuild\fwarp_test.exe /Fobuild\fwt\ tests\fwarp_test.cpp || exit /b 1
 build\fwarp_test.exe || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\fwarp.obj ..\perf\fwarp.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\fwarp_pose.obj ..\perf\fwarp_pose.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\fwarp_prepare.obj ..\perf\fwarp_prepare.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\fwarp_shaders.obj ..\perf\fwarp_shaders.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\fwarp_fgoff.obj ..\perf\fwarp_fgoff.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\fwarp_fgcopy.obj ..\perf\fwarp_fgcopy.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\fwarp_fgdraw.obj ..\perf\fwarp_fgdraw.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\fwarp_stats.obj ..\perf\fwarp_stats.cpp || exit /b 1
 rem [Latency] MaxFrameLatency (max_latency.h; tests\run_max_latency_test.py)
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\max_latency.obj src\max_latency.cpp || exit /b 1
 rem #185936 few-cores gate for AX/PD (+AW); LW2 ungated #189733
@@ -468,6 +492,8 @@ rem v1.9.17-v1.9.19 CPU/GPU wins + VFX telemetry (poolopt, dxb_pack, gpu_uploadh
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\dxb_pack.obj ..\perf\dxb_pack.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
+   /Fobuild\dxb_batches.obj ..\perf\dxb_batches.cpp || exit /b 1
+%INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\gpu_uploadheap.obj ..\perf\gpu_uploadheap.cpp || exit /b 1
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\vfxstats.obj ..\perf\vfxstats.cpp || exit /b 1
@@ -489,7 +515,7 @@ rem what a profiler may read (Probe tool feed, diag_feed.cpp)
    /MERGE:wldata=.data /MERGE:pfdata=.data /MERGE:sprdata=.data /MERGE:xdata=.data /MERGE:gldata=.data ^
    /MERGE:bpodata=.data /MERGE:fgdata=.data /MERGE:fwpdata=.data /MERGE:hvdata=.data /MERGE:scheddata=.data ^
    /MERGE:ssdata=.data /MERGE:kmdata=.data ^
- build\ef_present.obj build\ossprobe.obj build\ossprobe_thunks.obj build\pso_client.obj build\pso_ptcl.obj build\vrs_capture.obj build\uimirror.obj build\updatecheck.obj build\gamerva.obj build\nioh3_version.res build\inputlog.obj build\reports_client.obj build\steam_text.obj build\bootnotice.obj build\padguard.obj build\padmaplock.obj build\aichainguard.obj build\charhelp.obj build\motionguard.obj build\resinfoguard.obj build\coreguard.obj build\bannerguard.obj build\hidpoll.obj build\assertguard.obj build\holdkeygap.obj build\padlat.obj build\tilestats.obj build\dllmain.obj build\ef_features.obj build\vrr.obj build\framewaits.obj build\fgopts.obj build\jobwakes.obj build\kidswaits.obj build\presentwaits.obj build\loaderwaits.obj build\cpucaves.obj build\objopt.obj build\latency.obj build\haptics.obj build\diag_feed.obj build\mpcfile.obj build\mirrorhooks.obj build\ptstart.obj build\loadonly.obj build\patcher.obj build\osd.obj build\menu.obj build\ef_runtime.obj build\ef_rows_cpu.obj build\ef_rows_fg.obj build\ef_rows_stats.obj build\ef_rows_exp.obj build\ef_rows_gpu.obj build\ef_rows_vrs.obj build\ef_rows.obj build\ef_rows_game.obj build\gpuopt.obj build\vrs_ceiling.obj build\gimerge.obj build\skipfx.obj build\skipfx_ini.obj build\fgstamp.obj build\psojournal.obj build\psojournal_ser.obj build\psojournal_file.obj build\psojournal_pl.obj build\psojournal_prewarm.obj build\psojournal_bootlist.obj build\upmirror.obj build\rebar.obj build\scenemirror.obj build\drawprep.obj build\meshflags.obj build\drawprep_caves.obj build\pmode_caves.obj build\asyncslots.obj build\asyncslots_caves.obj build\psomemo.obj build\bkstats.obj build\cbvupload.obj build\cbvstage.obj build\samelook.obj build\samelook_caves.obj build\extraperf.obj build\extraperf_install.obj build\extraperf_caves.obj build\dsubcount.obj build\mpcskip_caves.obj build\caves.obj build\streamspin_caves.obj build\kids_micro.obj build\poolopt.obj build\dxb_pack.obj build\gpu_uploadheap.obj build\vfxstats.obj build\fwarp.obj build\gpuopt_thunks.obj build\sonypad.obj build\devresetguard.obj build\devresetguard_caves.obj build\wkgate.obj build\unfocused.obj build\ef_overlay.obj build\max_latency.obj build\ef_fgstate.obj kernel32.lib user32.lib shell32.lib winhttp.lib advapi32.lib bcrypt.lib version.lib || exit /b 1
+ build\unfocused.obj build\ef_rows_stats.obj build\ef_present.obj build\ef_rows_catalog.obj build\gpuopt_barriers.obj build\gpuopt_trace.obj build\gpuopt_status.obj build\dxb_batches.obj build\fwarp_pose.obj build\fwarp_prepare.obj build\fwarp_shaders.obj build\fwarp_fgoff.obj build\fwarp_fgcopy.obj build\fwarp_fgdraw.obj build\fwarp_stats.obj build\ef_overlay.obj build\max_latency.obj build\ef_fgstate.obj build\ossprobe.obj build\ossprobe_thunks.obj build\pso_client.obj build\pso_ptcl.obj build\vrs_capture.obj build\uimirror.obj build\updatecheck.obj build\gamerva.obj build\nioh3_version.res build\inputlog.obj build\reports_client.obj build\steam_text.obj build\bootnotice.obj build\padguard.obj build\padmaplock.obj build\aichainguard.obj build\charhelp.obj build\motionguard.obj build\resinfoguard.obj build\coreguard.obj build\bannerguard.obj build\hidpoll.obj build\assertguard.obj build\holdkeygap.obj build\padlat.obj build\tilestats.obj build\dllmain.obj build\ef_features.obj build\ef_patch.obj build\ef_config.obj build\ef_context.obj build\ef_stats.obj build\ef_live.obj build\vrr.obj build\framewaits.obj build\fgopts.obj build\jobwakes.obj build\kidswaits.obj build\presentwaits.obj build\loaderwaits.obj build\cpucaves.obj build\objopt.obj build\latency.obj build\haptics.obj build\wcmem.obj build\dxbinstall.obj build\sprtiming.obj build\samelookinstall.obj build\resetlog.obj build\diag_feed.obj build\mpcfile.obj build\mirrorhooks.obj build\ptstart.obj build\loadonly.obj build\patcher.obj build\osd.obj build\menu.obj build\ef_runtime.obj build\ef_rows_cpu.obj build\ef_rows_fg.obj build\ef_rows_exp.obj build\ef_rows_gpu.obj build\ef_rows_vrs.obj build\ef_rows.obj build\ef_rows_game.obj build\gpuopt.obj build\vrs_ceiling.obj build\gimerge.obj build\skipfx.obj build\skipfx_ini.obj build\fgstamp.obj build\psojournal.obj build\psojournal_ser.obj build\psojournal_file.obj build\psojournal_pl.obj build\psojournal_prewarm.obj build\psojournal_bootlist.obj build\upmirror.obj build\rebar.obj build\scenemirror.obj build\drawprep.obj build\meshflags.obj build\drawprep_caves.obj build\pmode_caves.obj build\asyncslots.obj build\asyncslots_caves.obj build\psomemo.obj build\bkstats.obj build\cbvupload.obj build\cbvstage.obj build\samelook.obj build\samelook_caves.obj build\extraperf.obj build\extraperf_install.obj build\extraperf_caves.obj build\dsubcount.obj build\mpcskip_caves.obj build\caves.obj build\streamspin_caves.obj build\kids_micro.obj build\poolopt.obj build\dxb_pack.obj build\gpu_uploadheap.obj build\vfxstats.obj build\fwarp.obj build\gpuopt_thunks.obj build\sonypad.obj build\devresetguard.obj build\devresetguard_caves.obj build\wkgate.obj kernel32.lib user32.lib shell32.lib winhttp.lib advapi32.lib bcrypt.lib version.lib || exit /b 1
 copy /y Nioh3EngineFix.ini bin\ >nul
 echo built %~dp0bin\Nioh3EngineFix.asi
 endlocal

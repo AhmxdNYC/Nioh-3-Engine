@@ -28,6 +28,7 @@
 #include "../shared/abi/n3svc.h"
 #include "../shared/abi/overlay_abi.h"
 #include "../shared/session_ctx.h"
+#include "../shared/start_line.h"
 #include "../shared/n3abort.h"
 #include "carnage_calc.h"
 
@@ -57,7 +58,8 @@ DWORD WINAPI Worker(LPVOID) {
 }  // namespace carnage
 
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "Carnage");
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "Carnage", Log);
     const int t = MtStart(api, "Carnage", 400, carnage::CarnageTick, 1);  // gated: Core skips the tick while [Mods] Carnage is off
     Log("Carnage: Core v%u, [Mods] Carnage %s, game tick %s", api ? api->version : 0u, MtModOn() ? "on" : "off", t ? "added" : "not added");
     return 7;

@@ -171,6 +171,7 @@ __declspec(dllexport) int Nioh3FrameMeter_SettingSet(int what, int value, int pe
 }
 // ---- its own settings page (tools batch B, user rule 2): "page.FrameMeter", HUD & Meters > Frame Meter ----
 #include "../frame_meter/fm_pages.h"
+#include "../shared/start_line.h"
 #include "../shared/n3abort.h"
 static int FmPageGet(int id) { return Nioh3FrameMeter_SettingGet(id); }
 static int FmPageSet(int id, int v) { return Nioh3FrameMeter_SettingSet(id, v, 1); }
@@ -205,7 +206,8 @@ __declspec(dllexport) void Nioh3Mod_SetEnabled(int on) {
     FmSetOn(on ? 1 : 0);
 }
 __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "FrameMeter");
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "FrameMeter", Log);
     g_core = api;
     const int bound = lg_bind(api, "FrameMeter");
     FmIniPath(g_fm_ini);

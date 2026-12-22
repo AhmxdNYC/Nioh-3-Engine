@@ -29,6 +29,7 @@
 #include "../../shared/n3modules.h"
 #include "../../shared/pattern_skip.h"
 #include "../../n3engine/src/core_api.h"
+#include "../../shared/start_line.h"
 #include "../../shared/abi/n3svc.h"
 #include "bosses_game.h"
 #include "../../shared/n3abort.h"
@@ -322,7 +323,8 @@ static DWORD WINAPI BsWorker(LPVOID p) {
 }
 
 __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "Bosses");
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "Bosses", Log);
     if (NIOH3_CORE_HAS_V4(api)) g_core = api;
     if (g_core) {
         const int a = g_core->svc_publish(N3_BOSSES_SVC, N3_BOSSES_VERSION, &g_bosses_api, (uint32_t)sizeof g_bosses_api, "Bosses");

@@ -16,6 +16,7 @@
 #include "../../common/gamerva.h"
 #include "../../shared/pattern_skip.h"
 #include "../../n3engine/src/core_api.h"
+#include "../../shared/start_line.h"
 #include "../../shared/abi/n3svc.h"
 #include "../../shared/abi/gamestate_abi.h"
 #include "gamestate_calc.h"
@@ -364,9 +365,10 @@ static void ReadSetting(void) {
 }
 
 __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
-    N3Abort_Install(api, "GameState");
+    N3_START_CORE(api);
+    N3Abort_Install(api, "GameState", NULL);
     g_core = api;
-    if (!NIOH3_CORE_HAS_V4(api) || !api->svc_publish || !api->svc_watch || !api->tick_add || !api->game_base || !api->game_base()) return 0;
+    if (!NIOH3_CORE_HAS_V4(api) || !api->svc_publish || !api->svc_watch || !api->tick_add || !api->game_base || !api->game_base()) return N3_CANNOT_WORK(api, "this Core.dll is too old for tools (version 4 needed)");
     GrInit(api->game_base(), GrLog);  // the executable sections, from the PE header only (the code may still be encrypted)
     GsUnknown(&g_out);
     ReadSetting();

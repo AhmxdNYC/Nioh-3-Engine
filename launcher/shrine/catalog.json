@@ -1281,7 +1281,7 @@
       {
         "section": "Menu",
         "key": "KeyTripleTap",
-        "label": "Key triple tap",
+        "label": "Open Mod Menu (second keyboard key, 3 times)",
         "default": "Escape",
         "kind": "choice",
         "lo": 0,

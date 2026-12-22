@@ -1,7 +1,7 @@
 """Area rules: the ONE table of report areas, how log lines map to them, and which settings matter per area.
 
 Data and look-ups only (stdlib, no I/O). Used by report_index.py (Linux Mod Forge + tools/triage), mirrored by
-launcher/shrine/ReportIndex.cs (Windows Mod Forge; test_report_index.py checks the copies agree) and by the log tags
+launcher/forge-core/ReportIndex.cs (Windows Mod Forge; test_report_index.py checks the copies agree) and by the log tags
 written by mod/common/mod_base.h and Core ("[HH:MM:SS.mmm] [mod][level][area] message"). Schema: tools/triage/schema.md.
 
 Mapping order for one line:

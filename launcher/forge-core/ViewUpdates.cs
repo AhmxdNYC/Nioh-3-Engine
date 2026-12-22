@@ -1,0 +1,363 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace Shrine {
+    // Updates of the mods and of Mod Forge itself: looking for them, the banner over a page, the lines on the Tools page, and installing.
+    public sealed class ForgeUpdates : ForgePage {
+        const string AppExe = "Nioh3ModForge.exe";
+        const string ModReleases = "https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest", AppReleases = "https://github.com/AhmxdNYC/Nioh-3-Engine/releases";
+
+        readonly IForgeWindow window;
+        readonly Action refresh;       // all pages: the files of the mods are other ones now
+        UpdateInfo mods, app;
+        string staged;                 // the downloaded new Mod Forge, waiting for a restart
+        bool dismissed, installing, downloading;
+        int[] gamePids = new int[0];   // the game that is in the way of an update
+        Action resume;
+
+        readonly Action<Action> worker;  // runs slow work beside the window's thread
+
+        // The release has a new Nioh3ModForge.exe: only a program that is that file may be replaced by it. The others open the web page.
+        public bool ReplacesItself { get; set; }
+
+        internal ForgeUpdates(ForgeSession session, IForgeWindow window, Action refresh, Action<Action> worker) : base(session, window) {
+            this.worker = worker;
+            this.window = window;
+            this.refresh = refresh;
+            ReplacesItself = ForgePath.Windows && string.Equals(ForgePath.Name(ForgePlatform.ExePath() ?? ""), AppExe, StringComparison.OrdinalIgnoreCase);
+            session.Opened += Draw;
+            Draw();
+        }
+
+        static bool Up(UpdateInfo info) { return info != null && info.UpdateAvailable; }
+        string ModVersion { get { return mods != null ? mods.InstalledVersion : UpdateChecker.DetectInstalledVersion(Session.Root); } }
+        string AppVersion { get { return app != null ? app.InstalledVersion : UpdateChecker.DetectInstalledForgeVersion(); } }
+        bool HasUpdater { get { return ForgePath.Windows && Session.Root != null && UpdaterRun.UpdaterPath(Session.Root) != null; } }
+        bool CanReplace { get { return ReplacesItself && app != null && !string.IsNullOrEmpty(app.ForgeAssetUrl); } }
+
+        // ---- what is on screen
+
+        public bool Checking { get; private set; }
+        public UpdateNote Banner { get; private set; }    // null: nothing to say, or closed by the player
+        public string MenuText { get; private set; }
+        public Tone MenuTone { get { return Up(mods) || Up(app) ? Tone.Accent : Tone.Normal; } }
+        public UpdateLine ModLine { get; private set; }   // the two lines on the Tools page
+        public UpdateLine AppLine { get; private set; }
+        public string BlockedText { get; private set; }   // the game is in the way of the update; null: it is not
+        public bool CanEndGame { get { return gamePids.Length > 0; } }
+        public string EndGameTip { get { return CanEndGame ? "End Nioh 3 (" + LiveBridge.DescribePids(gamePids) + ") so the update can continue" : null; } }
+
+        internal string BannerState { get { return Banner == null ? null : string.Join("\u001f", Banner.Title, Banner.ActionText, Banner.SecondTitle, Banner.SecondActionText, Banner.CanRun, string.Join("\n", Banner.Changes.ToArray())); } }
+
+        void Draw() {
+            bool modUp = Up(mods), appUp = Up(app), ready = !string.IsNullOrEmpty(staged);
+            string installedMods = ModVersion, installedApp = AppVersion;
+            MenuText = Checking ? "Checking..." : modUp && appUp ? "2 Updates" : modUp ? "Update v" + mods.LatestVersion : appUp ? "Update Forge v" + app.LatestVersion : "Check updates";
+            ModLine = new UpdateLine {
+                Text = modUp ? "Update available: v" + mods.LatestVersion + "  (installed: v" + installedMods + ") — preserves your INI settings." : "Installed: v" + installedMods + (mods != null ? "  ·  Up to date" : ""),
+                Tone = modUp ? Tone.Warn : Tone.Dim, ButtonText = !modUp ? null : installing ? "Updating..." : "Update mods (v" + mods.LatestVersion + ")", CanRun = !installing
+            };
+            AppLine = new UpdateLine {
+                Text = appUp ? "Update available: v" + app.LatestVersion + "  (installed: v" + installedApp + ")" + (ready ? " — downloaded & ready to restart" : "") : "Installed: v" + installedApp + (app != null ? "  ·  Up to date" : ""),
+                Tone = appUp ? Tone.Warn : Tone.Dim, ButtonText = !appUp ? null : downloading ? "Downloading..." : ready ? "Restart & update Forge" : "Update Forge (v" + app.LatestVersion + ")", CanRun = !downloading
+            };
+            Banner = null;
+            if ((modUp || appUp) && !dismissed) {
+                var first = modUp ? mods : app;
+                Banner = new UpdateNote {
+                    Title = (modUp ? "Mod Suite" : "Mod Forge") + " update available: v" + first.LatestVersion + "  (installed: v" + first.InstalledVersion + ")",
+                    ActionText = modUp ? (installing ? "Updating..." : HasUpdater ? "Run Updater" : !string.IsNullOrEmpty(mods.ModZipAssetUrl) ? "Update Mods" : "Open Release")
+                        : downloading ? "Downloading..." : ready ? "Restart & Update" : CanReplace ? "Update Forge" : "Open Release",
+                    CanRun = modUp ? !installing : !downloading,
+                    Changes = first.Highlights.Count > 0 ? first.Highlights.ToList() : new List<string> { "See the release page for full details." }
+                };
+                if (modUp && appUp) {
+                    Banner.SecondTitle = "Mod Forge app update also available: v" + app.LatestVersion + "  (installed: v" + app.InstalledVersion + ")";
+                    Banner.SecondActionText = downloading ? "Downloading..." : ready ? "Restart & Update Forge" : CanReplace ? "Update Forge" : "Open Release";
+                    Banner.CanRunSecond = !downloading;
+                }
+            }
+            Tell();
+        }
+
+        // ---- looking for them. Channel: mods, forge or both.
+
+        public void Check(bool asked, string channel) {
+            if (Checking) return;
+            if (asked) {
+                Checking = true;
+                Play(ForgeSound.Tab);
+                window.Say(channel == "mods" ? "Checking GitHub for Mod Suite updates..." : channel == "forge" ? "Checking GitHub for Nioh 3 Mod Forge updates..."
+                    : "Checking GitHub for Mod Suite & Mod Forge updates...", null);
+                Draw();
+            }
+            Checking = true;
+            string root = Session.Root;
+            worker(delegate {
+                DualUpdateStatus found = null;
+                try {
+                    found = channel == "mods" ? new DualUpdateStatus { ModUpdate = UpdateChecker.CheckModUpdates(root) }
+                        : channel == "forge" ? new DualUpdateStatus { ForgeUpdate = UpdateChecker.CheckForgeUpdates() } : UpdateChecker.CheckBoth(root);
+                } catch { }
+                window.Post(delegate {
+                    Checking = false;
+                    if (asked) dismissed = false;
+                    Apply(found, asked, channel);
+                });
+            });
+        }
+
+        // The result of a check.
+        internal void Apply(DualUpdateStatus found, bool asked, string channel) {
+            if (found != null && channel != "forge") mods = found.ModUpdate;
+            if (found != null && channel != "mods") app = found.ForgeUpdate;
+            Draw();
+            if (asked) TellResult(channel);
+            else Try(StartByItself);
+        }
+
+        void TellResult(string channel) {
+            bool aboutMods = channel != "forge", aboutApp = channel != "mods";
+            if (!(aboutMods && mods != null) && !(aboutApp && app != null)) {
+                Play(ForgeSound.Warn);
+                window.Say("Could not reach GitHub releases — check your internet connection.", null);
+                return;
+            }
+            bool modUp = Up(mods), appUp = Up(app);
+            Play(modUp && aboutMods || appUp && aboutApp || modUp && appUp ? ForgeSound.ForgeImport : ForgeSound.ToggleOn);
+            window.Say(modUp && appUp ? "Updates available: Mod Suite v" + mods.LatestVersion + " & Mod Forge v" + app.LatestVersion + "."
+                : modUp && aboutMods ? "Mod Suite update available: v" + mods.LatestVersion + " (installed: v" + mods.InstalledVersion + ")."
+                : appUp && aboutApp ? "Nioh 3 Mod Forge update available: v" + app.LatestVersion + " (installed: v" + app.InstalledVersion + ")."
+                : channel == "mods" ? "Mod Suite is up to date (v" + ModVersion + ")."
+                : channel == "forge" ? "Nioh 3 Mod Forge is up to date (v" + AppVersion + ")."
+                : "Everything is up to date — Mod Suite v" + ModVersion + ", Mod Forge v" + AppVersion + ".", null);
+        }
+
+        // At the start, when the player wants that: download the new Mod Forge, and run the updater of the mods once per version.
+        void StartByItself() {
+            if (ForgeAudio.HeadlessSilent || !Session.Prefs.AutoUpdateOnStartup || LiveBridge.IsGameRunning()) return;
+            if (Up(app) && CanReplace && string.IsNullOrEmpty(staged)) Download(false);
+            if (!Up(mods) || string.Equals(Session.Prefs.LastAutoUpdateTag, mods.LatestVersion, StringComparison.OrdinalIgnoreCase)) return;
+            RememberTag();
+            if (!HasUpdater) return;
+            try { RunUpdater("AUTO_UPDATE_LAUNCH", "Mod v" + mods.LatestVersion + " via Nioh3Updater.exe"); }
+            catch (Exception error) { Record("MOD_UPDATE_RESULT", "Nioh3Updater.exe was not started: " + error.Message); }
+        }
+
+        void RememberTag() {
+            Session.Prefs.LastAutoUpdateTag = mods.LatestVersion;  // the check after the run must not start it again
+            Session.Prefs.Save(Session.SettingsPath);
+        }
+
+        // ---- the buttons
+
+        // The line in the More menu.
+        public void RunMenu() {
+            if (Up(mods) && Up(app)) {
+                dismissed = false;
+                Draw();
+                window.Open(new ForgeLink { Page = ForgeLink.Tools });
+                window.Say("Both Mod Suite and Mod Forge updates are available — choose which to install.", null);
+            } else if (Up(mods)) UpdateMods();
+            else if (Up(app)) UpdateApp();
+            else Check(true, "both");
+        }
+
+        public void RunBanner() { if (Up(mods)) UpdateMods(); else UpdateApp(); }
+        public void RunSecond() { UpdateApp(); }
+        public void Dismiss() { dismissed = true; Draw(); }
+
+        public void UpdateMods() { Try(UpdateModsNow); }
+        void UpdateModsNow() {
+            if (installing) return;
+            Play(ForgeSound.ForgeImport);
+            if (LiveBridge.IsGameRunning()) {
+                Play(ForgeSound.Warn);
+                Block(UpdateMods);
+                return;
+            }
+            Unblock();
+            if (HasUpdater) { RunUpdater("MOD_UPDATE_LAUNCH", "Nioh3Updater.exe"); return; }
+            if (Session.Ready && mods != null && !string.IsNullOrEmpty(mods.ModZipAssetUrl)) { InstallZip(); return; }
+            window.Open(new ForgeLink { Page = ForgeLink.Web, Target = mods != null && !string.IsNullOrEmpty(mods.ReleaseUrl) ? mods.ReleaseUrl : ModReleases });
+            window.Say("Opened Mod Suite release page.", null);
+        }
+
+        void InstallZip() {
+            string root = Session.Root, url = mods.ModZipAssetUrl, version = mods.LatestVersion;
+            installing = true;
+            Draw();
+            window.Say("Downloading & installing Mod Suite v" + version + " (your INI settings will be preserved)...", null);
+            worker(delegate {
+                ModUpdateInstallResult done = null;
+                string error = null;
+                try { done = UpdateChecker.DownloadAndInstallModZip(root, url, version); } catch (Exception e) { error = e.Message; }
+                window.Post(delegate {
+                    installing = false;
+                    if (done == null) {
+                        Play(ForgeSound.Warn);
+                        Draw();
+                        window.Say("Mod update failed: " + (error ?? "unknown error") + ".", null);
+                        return;
+                    }
+                    if (mods != null) { mods.InstalledVersion = version; mods.UpdateAvailable = false; }
+                    ActivityLog.Record(root, "MOD_UPDATE_INSTALLED", done.Message);
+                    Play(ForgeSound.Resolve);
+                    refresh();
+                    Draw();
+                    window.Say(done.Message, null);
+                });
+            });
+        }
+
+        // Nioh3Updater.exe replaces Nioh3ModForge.exe too, which Windows refuses while it runs. So a Mod Forge in the game folder closes
+        // first and is opened again with --after-update; from anywhere else it waits for the updater. How it went goes to the activity log.
+        void RunUpdater(string action, string detail) {
+            string root = Session.Root, exe = ForgePlatform.ExePath(), latest = mods != null ? mods.LatestVersion : null;
+            if (!string.IsNullOrEmpty(latest) && !string.Equals(Session.Prefs.LastAutoUpdateTag, latest, StringComparison.OrdinalIgnoreCase)) RememberTag();
+            Record(action, detail);
+            if (UpdaterRun.RunsFromGameFolder(exe, root)) {
+                Record("MOD_UPDATE_RELAUNCH", "Mod Forge closes while Nioh3Updater.exe runs, then reopens");
+                if (UpdaterRun.StartForRelaunch(root, exe)) window.Close();
+                return;
+            }
+            UpdaterRun.RunAndWait(root, outcome => window.Post(delegate { UpdaterEnded(root, outcome, latest); }));
+            window.Say("Launched Nioh3Updater.exe to update your mod suite.", null);
+        }
+
+        internal void UpdaterEnded(string root, UpdaterOutcome outcome, string latest) {
+            string text = UpdaterRun.Describe(outcome, latest);
+            ActivityLog.Record(root, "MOD_UPDATE_RESULT", text);
+            Play(outcome != null && outcome.Ok ? ForgeSound.Resolve : ForgeSound.Warn);
+            if (Session.Ready && string.Equals(Session.Root, root, StringComparison.OrdinalIgnoreCase)) refresh();
+            window.Say(text, null);
+            if (!ForgeAudio.HeadlessSilent) Check(false, "both");
+        }
+
+        // Opened again by the updater's script: --after-update <when it started, in ticks>.
+        public void AfterRelaunch(string root, long since) {
+            if (string.IsNullOrEmpty(root)) root = Session.Root;
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return;
+            UpdaterEnded(root, UpdaterRun.Read(root, since, int.MinValue), null);
+        }
+
+        public void UpdateApp() {
+            Try(delegate {
+                if (downloading) return;
+                Play(ForgeSound.ForgeImport);
+                if (!string.IsNullOrEmpty(staged) && File.Exists(staged) && Swap()) return;
+                if (CanReplace) { Download(true); return; }
+                window.Open(new ForgeLink { Page = ForgeLink.Web, Target = app != null && !string.IsNullOrEmpty(app.ReleaseUrl) ? app.ReleaseUrl : AppReleases });
+                window.Say("Opened Mod Forge release page.", null);
+            });
+        }
+
+        bool Swap() {
+            if (!UpdateChecker.LaunchSelfUpdateSwap(ForgePlatform.ExePath(), staged, Session.Root)) return false;
+            window.Close();
+            return true;
+        }
+
+        void Download(bool restart) {
+            string url = app.ForgeAssetUrl, version = app.LatestVersion, exe = ForgePlatform.ExePath();
+            downloading = true;
+            Draw();
+            worker(delegate {
+                string file = null, error = null;
+                try { file = UpdateChecker.DownloadSelfUpdate(url, exe); } catch (Exception e) { error = e.Message; }
+                window.Post(delegate {
+                    downloading = false;
+                    if (string.IsNullOrEmpty(file)) {
+                        Play(ForgeSound.Warn);
+                        Draw();
+                        window.Say("Forge download failed: " + (error ?? "unknown error") + ".", null);
+                        return;
+                    }
+                    staged = file;
+                    Play(ForgeSound.ForgeImport);
+                    Record("SELF_UPDATE_STAGED", "Forge v" + version);
+                    Draw();
+                    if (restart) Try(delegate { Swap(); });
+                    else window.Say("Downloaded Nioh 3 Mod Forge v" + version + " — click Restart & Update Forge when ready.", null);
+                });
+            });
+        }
+
+        // ---- the game is running, and that is in the way
+
+        void Block(Action then) {
+            gamePids = LiveBridge.GetGamePids();
+            resume = then;
+            BlockedText = LiveBridge.RunningBlockMessage("updating mod files") + (CanEndGame ? " If the game is closed or stuck, use End Nioh 3." : "");
+            Draw();
+            window.Say(BlockedText, null);
+        }
+
+        void Unblock() {
+            gamePids = new int[0];
+            resume = null;
+            BlockedText = null;
+            Draw();
+        }
+
+        internal void GameChanged(bool runs) { if (!runs && BlockedText != null) Unblock(); }
+
+        // Only ends the game the player was told about, and asks first. Then the update goes on.
+        public void EndGame() {
+            Try(delegate {
+                int[] pids = LiveBridge.GetGamePids().Where(p => gamePids.Contains(p)).ToArray();
+                var then = resume;
+                if (pids.Length == 0) {
+                    Unblock();
+                    if (LiveBridge.IsGameRunning()) window.Say("Nioh 3 changed while you were deciding. Try again.", null);
+                    else if (then != null) then();
+                    return;
+                }
+                string who = LiveBridge.DescribePids(pids);
+                window.Ask(new ForgeQuestion { Title = "End Nioh 3?", Yes = "End Nioh 3", Tone = Tone.Danger,
+                    Text = "Mod Forge still sees Nioh 3 running (" + who + ").\n\nEnd Nioh 3 now? Unsaved progress in the game is lost." },
+                    delegate(ForgeAnswer answer) { if (answer != null && answer.Yes) EndNow(pids, who, then); });
+            });
+        }
+
+        void EndNow(int[] pids, string who, Action then) {
+            Record("END_GAME", who);
+            worker(delegate {
+                int[] left = pids;
+                bool runs = true;
+                try { left = LiveBridge.EndGame(pids, 5000); runs = LiveBridge.IsGameRunning(); } catch { }
+                window.Post(delegate {
+                    if (left.Length > 0 || runs) {
+                        Play(ForgeSound.Warn);
+                        Block(then);
+                        if (left.Length > 0) window.Say("Nioh 3 (" + LiveBridge.DescribePids(left) + ") did not end. Close it from " + (ForgePath.Windows ? "Task Manager" : "your system monitor") + ", then try again.", null);
+                        return;
+                    }
+                    Unblock();
+                    window.Say("Ended Nioh 3 (" + who + ").", null);
+                    if (then != null) then();
+                });
+            });
+        }
+    }
+
+    // What is said over the page when there is an update.
+    public sealed class UpdateNote {
+        public string Title { get; internal set; }
+        public string ActionText { get; internal set; }
+        public bool CanRun { get; internal set; }
+        public IList<string> Changes { get; internal set; }
+        public string SecondTitle { get; internal set; }       // Mod Forge itself too; null: only one update
+        public string SecondActionText { get; internal set; }
+        public bool CanRunSecond { get; internal set; }
+    }
+
+    public sealed class UpdateLine {
+        public string Text { get; internal set; }
+        public Tone Tone { get; internal set; }
+        public string ButtonText { get; internal set; }  // null: no button
+        public bool CanRun { get; internal set; }
+    }
+}

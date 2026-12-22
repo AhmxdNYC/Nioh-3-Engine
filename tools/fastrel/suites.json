@@ -3,7 +3,7 @@
  "suites": [
   {
    "id": "matrix:mods",
-   "protects": "Any mod can be missing or switched off and every other mod still starts and runs, on the real built files.",
+   "protects": "Any mod can be missing or switched off and every other mod still starts and runs, and each one writes its start line in the log its manifest names, on the real built files.",
    "cmd": [
     "{py}",
     "-I",
@@ -114,8 +114,7 @@
    "module": "Nioh3BossRematch",
    "watch": [
     "mod/boss_rematch/sites.cpp",
-    "mod/boss_rematch/common/sites_gen.h",
-    "mod/Nioh3EngineFix/rvas.json"
+    "mod/boss_rematch/common/sites_gen.h"
    ],
    "pattern": true,
    "est": 30
@@ -174,7 +173,7 @@
   },
   {
    "id": "anybuild:tools/testkit:test_tk_sites",
-   "protects": "TestKit blocks the right save calls: the calls, the function starts and the file imports it changes are the expected ones.",
+   "protects": "TestKit blocks the right save calls and asks the game the right question for 'is this mission cleared'; the function starts and file imports are the expected ones.",
    "cmd": [
     "{py}",
     "-I",
@@ -392,7 +391,8 @@
    "watch": [
     "mod/",
     "release/",
-    "launcher/shrine/"
+    "launcher/shrine/",
+    "launcher/forge-core/"
    ],
    "est": 5
   },
@@ -1077,6 +1077,7 @@
     "tools/setup/",
     "tools/updater/",
     "launcher/shrine/",
+    "launcher/forge-core/",
     "mod/n3engine/",
     "mod/settings/"
    ],
@@ -1486,6 +1487,35 @@
    "est": 10
   },
   {
+   "id": "common:logprev_open",
+   "protects": "A mod's log of the session before is still there after the next start, so a report can show what led to a crash or hang.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/common/tests/run_logprev_open.py"
+   ],
+   "watch": [
+    "mod/common/logprev.h",
+    "mod/common/logprev_calc.h",
+    "mod/common/tests/"
+   ],
+   "est": 5
+  },
+  {
+   "id": "shared:start_line",
+   "protects": "Every mod's first log line gives its name, version and whether it is on, taken from its manifest.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/shared/tests/run_start_line.py"
+   ],
+   "watch": [
+    "mod/shared/start_line.h",
+    "mod/shared/tests/"
+   ],
+   "est": 5
+  },
+  {
    "id": "common:log_names_test",
    "protects": "Every mod writes its own log file.",
    "cmd": [
@@ -1553,10 +1583,46 @@
     "release/",
     "tools/",
     "launcher/shrine/",
+    "launcher/forge-core/",
     "docs/BUILDING.md"
    ],
    "timeout": 1200,
    "est": 240
+  },
+  {
+   "id": "release:test_uninstall",
+   "protects": "Installing and then uninstalling leaves the game folder as it was, in every install layout and with other mods around.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "release/tests/test_uninstall.py"
+   ],
+   "watch": [
+    "release/",
+    "launcher/forge-core/",
+    "launcher/forge-core-tests/"
+   ],
+   "timeout": 600,
+   "est": 120
+  },
+  {
+   "id": "forge:core_tests",
+   "protects": "Mod Forge's logic does the same on Windows and Linux: paths, both install layouts, the running game, saves, profiles and vanilla mode.",
+   "cmd": [
+    "dotnet",
+    "run",
+    "--project",
+    "launcher/forge-core-tests",
+    "--disable-build-servers"
+   ],
+   "watch": [
+    "launcher/forge-core/",
+    "launcher/forge-core-tests/",
+    "launcher/shrine/catalog.json",
+    "mod/"
+   ],
+   "timeout": 600,
+   "est": 30
   },
   {
    "id": "triage:test_triage",
@@ -1636,7 +1702,7 @@
   },
   {
    "id": "guard:rules",
-   "protects": "No player data, no unexplained graphics vendor check, no fixed game address and no untested rules file in the repo.",
+   "protects": "No player data, no unexplained graphics vendor check, no fixed game address, no untested rules file and no mod without a log in the repo.",
    "cmd": [
     "{py}",
     "-I",

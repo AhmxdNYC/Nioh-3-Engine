@@ -7,7 +7,7 @@ Every case is its own process with its own copy of the DLL, its ini and its log:
   full             tour to its end with the saves blocked; pad, menu commands and scripted keys; a mod that hooks the pad after the tools
                    sees the virtual pad
   mod-hooked-first the other load order: another mod sits on the pad import already. The pad stays off and the log says why
-  no-gamestate, no-probe, no-menu, old-menu, old-core, tick-refused, no-tick, claimed, no-controller
+  no-gamestate, no-probe, no-menu, old-menu, v3-menu, old-core, tick-refused, no-tick, claimed, no-controller
                    one partner missing or refusing: only what needs it is off, and the log says so
   dump             the tour's save block on the real 3.00.02 code (skips without the dump)
 Must end ALL PASSED.
@@ -22,7 +22,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parents[2]
 DLL = ROOT / "build" / "Nioh3TestKit.dll"
 DUMP = pathlib.Path(r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe")
-CASES = ("off", "full", "mod-hooked-first", "no-gamestate", "no-probe", "no-menu", "old-menu", "old-core", "tick-refused", "no-tick", "claimed",
+CASES = ("off", "full", "mod-hooked-first", "no-gamestate", "no-probe", "no-menu", "old-menu", "v3-menu", "old-core", "tick-refused", "no-tick", "claimed",
          "no-controller", "dump")
 ON = {"Tour": 2, "TourStartDelaySec": 1, "VirtualPad": 1}
 

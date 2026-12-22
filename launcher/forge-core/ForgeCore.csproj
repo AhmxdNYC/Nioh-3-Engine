@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The logic of Mod Forge, without any window code: Windows and Linux. The old Windows app compiles the same .cs files with
+       csc.exe (launcher/shrine/build.ps1), so they stay within C# 5. Json.cs is only for this build. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>ForgeCore</AssemblyName>
+    <RootNamespace>Shrine</RootNamespace>
+    <LangVersion>5</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- a debug file name would put this PC's build folder into the release file -->
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <EmbeddedResource Include="../shrine/proof/icon-preview.png" LogicalName="Shrine.icon.png" />
+    <EmbeddedResource Include="../shrine/catalog.json" LogicalName="Shrine.catalog.json" />
+    <EmbeddedResource Include="../shrine/armor_models.tsv.gz" LogicalName="Shrine.armor_models.tsv.gz" />
+    <InternalsVisibleTo Include="ForgeApp" />
+    <InternalsVisibleTo Include="ForgeCoreTests" />
+  </ItemGroup>
+</Project>

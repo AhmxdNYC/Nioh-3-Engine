@@ -27,6 +27,7 @@ static void (*const ScFileLog)(const char*, ...) = Log;
 #undef N3T_API
 
 #include "../shared/soul_core_api.h"
+#include "../shared/start_line.h"
 #include "../shared/n3abort.h"
 
 // sc_base.cpp addon::Log writes here (one log file per DLL)
@@ -139,7 +140,8 @@ extern "C" __declspec(dllexport) SoulCoresApi* Nioh3SoulCores_GetApi(void) {
 }
 // Core v4: the tab, the swap tick, the form hooks. An older Core (not layout 2): forms + keys + overlay still run; no tab, no swap.
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
-    N3Abort_Install(api, "SoulCores");
+    N3_START_LOG(ScFileLog, api);
+    N3Abort_Install(api, "SoulCores", ScFileLog);
     const Nioh3CoreApi* core = (const Nioh3CoreApi*)api;
     addon::ScSetCore(core);
     if (NIOH3_CORE_HAS_V4(core)) {

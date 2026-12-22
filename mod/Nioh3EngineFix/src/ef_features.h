@@ -15,6 +15,11 @@
 #include "../../shared/ef/objopt.h"
 #include "../../shared/ef/latency.h"
 #include "../../shared/ef/haptics.h"
+#include "../../shared/ef/wcmem.h"
+#include "../../shared/ef/dxbinstall.h"
+#include "../../shared/ef/sprtiming.h"
+#include "../../shared/ef/samelookinstall.h"
+#include "../../shared/ef/resetlog.h"
 
 namespace efrows { struct RowHost; }
 

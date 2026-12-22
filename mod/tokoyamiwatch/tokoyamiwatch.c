@@ -25,6 +25,7 @@
 #include "tokoyami_watch_calc.h"
 static int InSp(uint64_t a) { (void)a; return 0; }  // boss_hud_read.h: no spawns of our own
 #include "../common/boss_hud_read.h"
+#include "../shared/start_line.h"
 #include "../shared/n3abort.h"
 
 static int g_cfg_tklog = 1; static TkWatch g_tk; static volatile LONG g_tk_lines;
@@ -90,7 +91,8 @@ static void TkCoreTick(void* ctx) {
 }
 
 __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
-    N3Abort_Install(api, "TokoyamiWatch");
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "TokoyamiWatch", Log);
     { char ini[MAX_PATH]; TkOwnIni(ini); TkLoadIni(ini); }
     MtStart(api, "TokoyamiWatch", 400, TkCoreTick, 0);  // not gated: a tool, part of logging, always on (no [Mods] row, not tied to Training)
     return 7;

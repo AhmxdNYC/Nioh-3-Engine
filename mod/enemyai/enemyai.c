@@ -7,6 +7,7 @@
 #include <string.h>
 #include <math.h>
 #include "../n3engine/src/core_api.h"
+#include "../shared/start_line.h"
 #include "../shared/abi/n3svc.h"
 #include "../shared/abi/combat_abi.h"  // the boss decide frame ([BossAI] AttackRecoveryPct) lives in the Combat tool
 #include "../shared/livegate.h"  // [Mods] EnemyAI, live
@@ -151,7 +152,8 @@ static DWORD WINAPI EaReadyThread(LPVOID p) {
 }
 
 __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
-    N3Abort_Install(api, "EnemyAI");
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "EnemyAI", Log);
     if (api && NIOH3_CORE_HAS_V4((const Nioh3CoreApi*)api)) g_ea_core = (const Nioh3CoreApi*)api;
     lg_bind(g_ea_core, "EnemyAI");
     { HANDLE t = CreateThread(0, 0, EaReadyThread, 0, 0, 0); if (t) CloseHandle(t); }  // works with Training off: own settings, own tick
