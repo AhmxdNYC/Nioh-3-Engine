@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <string>
 
+#include "../shared/code_ready.h"
 #include "../shared/gamerva.h"
 #include "../shared/n3modules.h"
 #include "../shared/pattern_skip.h"
@@ -66,7 +67,7 @@ inline uint32_t ActCtrlIframeOff() { return g_img.dlc2 ? 0xEA4u : 0xEA0u; }
 uintptr_t Site(const char* name);  // resolved address (0 = not resolved); globals return the variable's address
 bool GroupOk(const char* group, const char** why = nullptr);
 void ResolveAll();
-bool CodeReady();  // the code is decrypted (sentinel patterns match)
+codeready::Result WaitDecrypted(uint32_t giveUpMs = codeready::kGiveUpMs);  // until the game code is decrypted; before ResolveAll
 int SiteIndex(const char* name);
 bool SiteHookedByOther(int i);
 

@@ -58,7 +58,7 @@ static void JsResolveEf(void) {  // the overlay / menustate services (common/ef_
     p_js_modMenu = ef->game_menu_gate; p_js_fade = ef->fade; p_js_fadeAlpha = ef->fade_alpha; p_js_note = ef->note;
     if (said) return;
     said = 1;
-    Log("JUMPSCARE EngineFix: %s; mod menu %s, fade %s, note %s", ef->from_services ? "services" : "not there",
+    Log("JUMPSCARE menu and overlay: %s; mod menu %s, fade %s, note %s", ef->from_services ? "services" : "not there",
         p_js_modMenu ? "on" : "none", p_js_fade && p_js_fadeAlpha ? "on" : "missing (no flash)",
         p_js_note ? "on" : "missing (no text)");
 }

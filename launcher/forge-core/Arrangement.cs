@@ -46,6 +46,12 @@ namespace Shrine {
                     || !titles.Add(group.Name) || group.Mods == null
                     || group.Mods.Any(file => string.IsNullOrWhiteSpace(file) || !assigned.Add(file))))
                 throw new IOException("The saved library layout contains invalid categories.");
+            foreach (var group in groups)
+                for (int i = 0; i < group.Mods.Count; i++) {
+                    if (packs.ContainsKey(group.Mods[i])) continue;
+                    string now = packs.Keys.FirstOrDefault(name => !assigned.Contains(name) && ByName.Equals(Library.BeforeMove(name), group.Mods[i]));
+                    if (now != null && assigned.Add(now)) group.Mods[i] = now;
+                }
             var other = groups.Find(group => ByName.Equals(group.Name, Ungrouped));
             if (other == null) {
                 other = new Category { Name = Ungrouped, Mods = new List<string>() };

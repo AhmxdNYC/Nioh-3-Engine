@@ -33,7 +33,6 @@ int wmain(int argc, wchar_t** argv) {
     WritePrivateProfileStringW(L"Menu", L"TabOrder", L" Outfits | Mods |Outfits", menuIni.c_str());
     WritePrivateProfileStringW(L"Menu", L"TabHidden", L"menu|Hotkeys", menuIni.c_str());
     menu::Host host;
-    host.iniPath = ini.c_str();
     host.menuIniPath = menuIni.c_str();
     host.base = memory.data();
     host.knownBuild = true;

@@ -1,4 +1,4 @@
-// bossrush_provider.h - Boss Rush's Page Provider (shared/abi/pages_abi.h): the service "page.BossRush" the menu host (EngineFix) draws
+// bossrush_provider.h - Boss Rush's Page Provider (shared/abi/pages_abi.h): the service "page.BossRush" the mod menu draws
 // as the Boss Rush tab, in the slot it always had. The same model Boss Rematch's bridge used for this tab (boss_rematch/menu/
 // menu_bridge_impl.h): attach / post queue an action; only the Boss Rush worker runs it (ProviderTick) and publishes the next snapshot.
 // Every callback is try-only (never blocks the host's thread). No cover (Boss Rush draws none: the Trips tool covers its own trips).

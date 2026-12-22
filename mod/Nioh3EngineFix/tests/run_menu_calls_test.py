@@ -27,7 +27,7 @@ def run(cmd):
     return r.stdout
 
 
-for src in (EF / "src" / "diag_feed.cpp", EF / "src" / "reports_client.cpp", MOD / "perf" / "framewaits.cpp", MOD / "input" / "holdkeygap.cpp"):
+for src in (EF / "src" / "diag_feed.cpp", MOD / "common" / "reports_client.cpp", MOD / "perf" / "framewaits.cpp", MOD / "input" / "holdkeygap.cpp"):
     run(f'cl {FLAGS} /O2 /DNDEBUG /c "{src}" /Fo{src.stem}.obj')
     symbols = run(f"dumpbin /nologo /symbols {src.stem}.obj")
     undefined = re.findall(r"\bUNDEF\b.*?\|\s*(\S+)", symbols)
@@ -45,7 +45,7 @@ if bad:
     sys.exit(f"FAILED: dllmain.cpp calls the menu side directly: {sorted(set(bad))}. Ask through common/menu_link.h")
 print("PASS dllmain.cpp: no run-time call into the menu side")
 
-run(f'cl {FLAGS} /O2 {menu_src.CL} "{T / "menu_calls_test.cpp"}" "{MOD / "input" / "inputlog.cpp"}" /Femenu_calls_test.exe user32.lib')
+run(f'cl {FLAGS} /O2 {menu_src.CL} "{T / "menu_calls_test.cpp"}" "{menu_src.DIR / "inputlog.cpp"}" /Femenu_calls_test.exe user32.lib')
 r = subprocess.run([str(OUT / "menu_calls_test.exe")], capture_output=True, text=True, timeout=60)
 print(r.stdout.strip(), r.stderr.strip())
 sys.exit(r.returncode)

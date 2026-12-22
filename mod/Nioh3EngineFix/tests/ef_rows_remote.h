@@ -207,7 +207,8 @@ std::string RowsPage(D& d, const std::wstring& ini, const RemoteRow* rows, size_
             menu::Change(id, *p == 'A' ? 0 : *p == 'R' ? 1 : -1);
             show(p);
         }
-        ResetConfigDefault(DefaultCatalogIndex(id));
+        secs::Reset(secs::MapId(id, false));  // the owner resets its row
+        AfterSection();
         show("reset");
         menu::Change(id, 0);
         show("A");

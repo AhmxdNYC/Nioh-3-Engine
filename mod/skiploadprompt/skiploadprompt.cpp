@@ -2,7 +2,7 @@
 // A mod of its own. It reads and patches no game code: the page's hook is the Trips tool's (tools/trips/trips_tip.h), which has it for
 // its own loading covers, and this mod asks for it through the "trips" service (tip_skip). Off, removed, or no Trips tool: the prompt
 // shows as in the plain game, and the covers of a trip or Fight now still answer it by themselves.
-// Settings: its own Nioh3SkipLoadPrompt.ini ([General] AutoContinueLoad). Its row is a page section EngineFix's menu shows in the place
+// Settings: its own Nioh3SkipLoadPrompt.ini ([General] AutoContinueLoad). Its row is a page section the mod menu shows in the place
 // the row always had. A press applies at once; an edit of the ini by another program (Mod Forge) within half a second.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -162,7 +162,7 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
     if (!Trips()) Log("the Trips tool (Mods\\Tools\\Trips) is missing or older than this mod: the prompt after a load shows as in the plain game");
     if (NIOH3_CORE_HAS_V4(api) && api->svc_publish) {
         const bool row = api->svc_publish("section.EngineFix.Game.SkipLoadPrompt", N3_SECTIONS_VERSION, &kPage, (uint32_t)sizeof kPage, "SkipLoadPrompt") != 0;
-        Log(row ? "its settings row is there for Engine Fix's menu (section.EngineFix.Game.SkipLoadPrompt)" : "could not publish its settings row (section.EngineFix.Game.SkipLoadPrompt)");
+        Log(row ? "its settings row is there for the mod menu (section.EngineFix.Game.SkipLoadPrompt)" : "could not publish its settings row (section.EngineFix.Game.SkipLoadPrompt)");
     }
     Apply();
     if (HANDLE h = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr)) CloseHandle(h);

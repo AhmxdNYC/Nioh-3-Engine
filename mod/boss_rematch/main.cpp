@@ -5,6 +5,7 @@
 #include "../common/engine_paths.h"  // our own files: engine root / Mods folder in either layout
 #include "../common/logprev.h"
 #include "common/addon.h"
+#include "../shared/code_ready.h"
 #include "../shared/gamerva.h"
 #include "common/rvas_gen.h"
 #include "common/sites_gen.h"
@@ -14,6 +15,7 @@
 #include "common/ini_defaults_gen.h"  // TASK #142228: shipped default changes reach an updated ini
 #include "menu/menu_rules_calc.h"  // B8: [General] Enabled moves onto the Mods page
 
+#include <algorithm>
 #include <atomic>
 #include <cstdarg>
 #include <cstdio>
@@ -177,16 +179,14 @@ static __forceinline void InitFeatures(const bool boss, const bool rm, const boo
 }
 DWORD WINAPI Init(void*) {
     const DWORD t0 = GetTickCount();
-    const int waitSec = IniInt(L"General", L"DecryptWaitSeconds", 120);
-    while (!CodeReady()) {
-        if (GetTickCount() - t0 > (DWORD)waitSec * 1000) {
-            Log("code did not reach a known state within %d s - resolving anyway (every site is still pattern-checked)", waitSec);
-            break;
-        }
-        Sleep(g_img.knownBuild ? 20 : 250);
-    }
-    Sleep(200);
-    Log("code ready %lu ms after start", GetTickCount() - t0);
+    // at most 60 s: with nothing unpacked by then, more waiting (the shipped ini says 120) only keeps the menu away longer
+    const int waitSec = std::clamp(IniInt(L"General", L"DecryptWaitSeconds", 120), 1, (int)(codeready::kGiveUpMs / 1000));
+    const codeready::Result code = WaitDecrypted((uint32_t)waitSec * 1000);
+    if (const DWORD ms = GetTickCount() - t0; code.All())
+        Log("code ready %lu ms after start", ms);
+    else
+        Log("code did not reach a known state within %lu ms (%d of %d check spots found: %s) - resolving anyway (every site is still pattern-checked)",
+            ms, code.found, codeready::kSpotN, code.Why());
     ResolveAll();
     {
         const char* lw = nullptr;

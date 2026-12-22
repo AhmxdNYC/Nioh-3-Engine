@@ -14,10 +14,10 @@
 
 namespace catsec {
 
-// EngineFix's menu colors as COLORREF (0x00BBGGRR; the host adds alpha): cGray / cYellow / cDim of menu/items.h
+// the mod menu's colors as COLORREF (0x00BBGGRR; the host adds alpha): cGray / cYellow / cDim of menu/items.h
 constexpr uint32_t kGray = 0x0098A3AAu, kYellow = 0x0067B5E5u, kDim = 0x007A848Au;
 
-// Left / Right step a value (numbers and lists that are not a plain 0|1 switch): EngineFix's IsFlatStepper rule.
+// Left / Right step a value (numbers and lists that are not a plain 0|1 switch): the mod menu's IsFlatStepper rule.
 inline bool Stepper(const setting_ui::Def& d) {
     if (d.kind == setting_ui::Kind::Number) return true;
     return d.kind == setting_ui::Kind::Choice && !(d.choices && !std::strcmp(d.choices, "0|1"));

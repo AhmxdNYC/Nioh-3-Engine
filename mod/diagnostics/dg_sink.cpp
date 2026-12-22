@@ -9,11 +9,13 @@
 #include "dg_feed.h"
 #include "dg_log.h"
 #include "dg_sink.h"
+#include "dsubcount.h"
 #include "dxgidiag.h"
 #include "gpuprof.h"
 #include "hitchlog.h"
 #include "livectl.h"
 #include "memstats.h"
+#include "padlat.h"
 #include "perfsnap.h"
 #include "replayprof.h"
 #include "sp.h"
@@ -65,6 +67,7 @@ void FillSink(const wchar_t* ini) {
     s.pso_map = gp::PsoMapWanted(ini) ? 1 : 0;
     s.live_control = GetPrivateProfileIntW(L"Debug", L"LiveCtl", 0, ini) == 1 ? 1 : 0;
     s.forced_upload = GetPrivateProfileIntW(L"Profiler", L"MemStats", 0, ini) >= 2 ? (int32_t)GetPrivateProfileIntW(L"Profiler", L"VSForceSysUpload", 0, ini) : 0;
+    s.frame_stamps = padlat::Wanted(ini) ? 1 : 0;
     s.list_heads = &gp::g_gqHeads;
     s.barriers = &gp::g_mlpBarriers;
     s.capture_lists = &gp::g_fcCap;
@@ -112,11 +115,28 @@ void OnPresentEvent(void*, int32_t ev, int64_t a, int64_t b) {
     case N3PR_EV_FRAME:
         livectl::OnFrame();
         gp::OnFrame();
+        dsubcount::OnFrame();
         break;
     case N3PR_EV_BACKBUFFER:
         if (g_snapReady) perfsnap::NoteBackBuffer((unsigned)a, (unsigned)b);
         break;
     }
+}
+
+int32_t OnPadFrame(void*, const N3PrFrame* f) {
+    padlat::OnPresent(static_cast<ID3D12CommandQueue*>(f->queue), f->qpc);
+    return 0;
+}
+// [Debug] PadLatency: each game frame with its queue, before Engine Fix's client (10) submits anything
+void ConnectPadLatency(const N3PresentApi* p, volatile long* gate) {
+    N3PrFrameClient c{sizeof c};
+    c.order = 5;
+    c.fn = &OnPadFrame;
+    c.gate = gate;
+    c.stages = N3PR_ST_FRAME;
+    c.flags = N3PR_CF_HOOK;
+    if (p->hdr.version < 3 || p->frame_add(&c, "Diagnostics") <= 0)
+        Log("PadLatency: the Present tool is too old or has no free place - presents are taken from Engine Fix's stamps, no GPU-done timing");
 }
 
 // The trace's call state lives in the hook site's N3PrCallBuf (q[15] is the tool's), zeroed by the site.
@@ -141,12 +161,13 @@ static_assert((int)dxgidiag::Hook == N3PR_M_HOOK && (int)dxgidiag::Queue == N3PR
 void ConnectPresent(const wchar_t* ini, volatile long* gate) {
     const N3PresentApi* p = PresentTool();
     if (!p) {
-        LogMissing("Present tool not loaded (Mods\\Tools\\Present) - no freeze lines, frame times or DXGI call trace this session");
+        LogMissing("Present tool not loaded (Mods\\Tools\\Present) - no freeze lines, frame times, PadLatency presents or DXGI call trace this session");
         return;
     }
     const bool hitch = GetPrivateProfileIntW(L"Debug", L"HitchLog", 1, ini) != 0;  // the freeze log alone is a reason to hook Present
     if (p->observer_add(100, &OnPresentEvent, nullptr, gate, hitch ? 1 : 0, "Diagnostics") <= 0)
         Log("Present tool: frame observer refused - no freeze lines or frame times this session");
+    if (g_sink.frame_stamps) ConnectPadLatency(p, gate);
     if (!dxgidiag::Enabled()) return;
     N3PrTrace t{};
     t.gate = gate;

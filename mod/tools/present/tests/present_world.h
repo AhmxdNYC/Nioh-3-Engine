@@ -272,7 +272,6 @@ static void EfStampAfter(Obj* q) {
     Say("ef fgstamp after");
     ((WaitFnW)q->vt[14])(q, &O_fence, 6);
 }
-static void EfFrame(Obj* q) { Say("ef frame: padlat %s", q->name); }
 static void EfWarpProxy(Obj* q) { Say("ef framewarp proxy, queue %s", q ? q->name : "-"); }
 static void EfWarpBottom(void) { Say("ef framewarp bottom"); }
 static void EfWarpApply(Obj* q, Obj* sc) { Say("ef framewarp apply %s on %s", sc->name, q->name); }

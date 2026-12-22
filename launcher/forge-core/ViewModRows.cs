@@ -54,8 +54,10 @@ namespace Shrine {
         public bool CanOpen { get; internal set; }
         public string ActiveText { get; internal set; }   // "5/7 active", or "Drop mods here"
         public string ArrowText { get; internal set; }    // "Show 7 mods", "Hide mods"
-        public string Badge { get; internal set; }        // "Auto addresses" on the outfits, else null
+        public string Badge { get; internal set; }        // on the outfits: "Auto addresses", or "Not shown in the game" with the reason as its tip; else null
         public string BadgeTip { get; internal set; }
+        public Tone BadgeTone { get; internal set; }      // Normal, or Warn when the badge asks for attention
+        public string NotShownReason { get; internal set; }  // why the outfits are not shown in the game, to show as text (a gamepad has no tooltip); null: all is well
         public ModProblem Warning { get; internal set; }  // "2 warnings", or null
         public IList<ModPart> Parts { get; internal set; }  // only filled while it is open
         public DragUnit Drag { get; internal set; }       // null: stays where it is
@@ -65,7 +67,7 @@ namespace Shrine {
         public IList<ForgeMenuItem> Menu() { return Page.MenuOf(this); }
 
         internal void Settle() {
-            RaiseIfChanged(Name, Icon, Help, Category, Open, CanOpen, ActiveText, ArrowText, Badge, Warning == null ? "" : Warning.Text + Warning.Tip,
+            RaiseIfChanged(Name, Icon, Help, Category, Open, CanOpen, ActiveText, ArrowText, Badge, BadgeTip, BadgeTone, NotShownReason, Warning == null ? "" : Warning.Text + Warning.Tip,
                 string.Join("|", Parts.Select(p => p.Key).ToArray()), Place == null ? "" : Place.File);
         }
     }

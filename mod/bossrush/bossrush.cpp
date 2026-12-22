@@ -1,7 +1,7 @@
 // bossrush.cpp - Nioh3BossRush.dll: Boss Rush as its own mod (tools plan batch E; user rules 2, 12, 13). One translation unit.
 // Every boss of a run is fought in one arena, back to back. What it needs from the game comes from the tools (bossrush_tools.h):
 //   Trips (the arena trip, the in-place swap that brings each boss, the trip gate and label), Bosses (summon checks / plain summon,
-//   boss-mode win and player-death counters), Combat (Rush modifiers, Ki bar tint), EngineFix's overlay / menustate services (the HUD
+//   boss-mode win and player-death counters), Combat (Rush modifiers, Ki bar tint), Menu & Overlay's overlay / menustate services (the HUD
 //   card, the toast line, "a game menu hides overlays"). Boss Rush looks up no other mod (rule 13): with Training and Boss
 // Rematch off or uninstalled it runs the same. The player's assists for the records come as Core ctx keys (shared/assist_ctx.h); its data
 // (catalogue, arena table) ships beside its DLL. The one optional partner is the rule-4 combo: the Style Meter's service for the end
@@ -22,6 +22,7 @@
 #include "../common/engine_paths.h"  // our own files: engine root / Mods folder in either layout
 #include "../common/gamerva.h"
 #include <intrin.h>
+#include "../shared/code_ready.h"
 #include "../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3BossRush"  // its own log (Mods\BossRush\Nioh3BossRush.log)
 #include "../common/mod_base.h"
@@ -103,11 +104,21 @@ void MoveCancelPublish(ULONGLONG now) {
     Log("BossRush: move cancelling %s (ctx rush.move_cancel = %d; [BossRush] MoveCancel, [Mods] BossRush %s)", v ? "on" : "off", v, On() ? "on" : "off");
 }
 DWORD WINAPI Worker(LPVOID) {
-    static const uint32_t kSent[] = {0x4745348, 0x4759910};  // g:PlayerTab, the game manager (world_read.h): decrypted once both resolve
+    // the Steam wrapper unpacks the game's code after we load: wait until all of it is there, an address missed now stays lost
     const DWORD t0 = GetTickCount();
-    int ready = 0;
-    while (!(ready = GrCodeReady(kSent, 2)) && GetTickCount() - t0 < 60000) Sleep(250);
-    Log("BossRush: %s after %lu ms", ready ? "code decrypted" : "decrypt wait gave up", (unsigned long)(GetTickCount() - t0));
+    const codeready::Result code = codeready::Wait(
+        [](const char* s) {
+            GrPat p;
+            const uint8_t* hit = nullptr;
+            return GrParse(s, &p) && GrScan(&p, &hit) == 1;
+        },
+        [] { return (uint32_t)GetTickCount(); }, [](uint32_t ms) { Sleep(ms); });
+    const unsigned long ms = GetTickCount() - t0;
+    if (code.All())
+        Log("BossRush: code decrypted after %lu ms", ms);
+    else
+        Log("BossRush: code did not reach the expected state within %lu ms (%d of %d check spots found: %s) - starting anyway",
+            ms, code.found, codeready::kSpotN, code.Why());
     GrVerify();
     RushCatalogueLoad();
     for (;;) {

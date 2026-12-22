@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
@@ -134,6 +135,43 @@ namespace Shrine {
             return summary;
         }
 
+        // The game writes a slot as ".stage-..." and gives it its name at the end, with its record in it. It knows no other names
+        // (mod/saves/savelib.h, ValidSlotName), so anything else in the folder is a copy that was cut off.
+        static readonly Regex SlotName = new Regex("^[A-Za-z0-9]([A-Za-z0-9 _-]{0,46}[A-Za-z0-9_-])?$", RegexOptions.CultureInvariant);
+        const string SlotRecord = "manifest.json";
+        static bool IsWholeSlot(string dir) {
+            string record = Path.Combine(dir, SlotRecord);
+            return SlotName.IsMatch(Path.GetFileName(dir)) && !AtomicIo.IsLink(dir) && File.Exists(record) && !AtomicIo.IsLink(record);
+        }
+
+        const string NotWhole = " is not complete: its files do not match its record. It was not restored, and your save is unchanged.";
+
+        // Every file of a slot has to be the one in its record, and no other one may be there.
+        static void CheckSlot(InGameLibrarySlot slot, string dir) {
+            bool same = false;
+            try {
+                var record = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(Path.Combine(dir, SlotRecord), Encoding.UTF8)) as Dictionary<string, object>;
+                var tree = record == null || !record.ContainsKey("tree") ? null : record["tree"] as Dictionary<string, object>;
+                var files = tree == null || !tree.ContainsKey("files") ? null : tree["files"] as Dictionary<string, object>;
+                var there = new List<string>();
+                if (files != null) FilesIn(slot.DataPath, "", there);
+                same = files != null && files.Count > 0 && there.Count == files.Count && there.All(rel => IsFile(Path.Combine(slot.DataPath, ForgePath.Native(rel)), files.ContainsKey(rel) ? files[rel] as Dictionary<string, object> : null));
+            } catch (ArgumentException) { } catch (InvalidOperationException) { } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            if (!same) throw new IOException("The save slot \"" + slot.Name + "\"" + NotWhole);
+        }
+
+        static void FilesIn(string dir, string rel, List<string> found) {
+            foreach (string file in Directory.GetFiles(dir)) if (!AtomicIo.IsLink(file)) found.Add(rel + Path.GetFileName(file));
+            foreach (string sub in Directory.GetDirectories(dir)) if (!AtomicIo.IsLink(sub)) FilesIn(sub, rel + Path.GetFileName(sub) + "/", found);
+        }
+
+        static bool IsFile(string path, Dictionary<string, object> record) {
+            if (record == null || new FileInfo(path).Length != Num(record, "size")) return false;
+            using (var sha = SHA256.Create())
+            using (var file = File.OpenRead(path))
+                return BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "").Equals(Str(record, "sha256", ""), StringComparison.OrdinalIgnoreCase);
+        }
+
         public static List<InGameLibrarySlot> ListInGameLibrarySlots() {
             var list = new List<InGameLibrarySlot>();
             string lib = InGameLibraryRoot();
@@ -148,7 +186,7 @@ namespace Shrine {
             } catch { }
             try {
                 foreach (string dir in Directory.EnumerateDirectories(slotsDir).OrderBy(d => d, StringComparer.OrdinalIgnoreCase)) {
-                    if (AtomicIo.IsLink(dir)) continue;
+                    if (!IsWholeSlot(dir)) continue;
                     string name = Path.GetFileName(dir);
                     string dataDir = Path.Combine(dir, "data");
                     if (!Directory.Exists(dataDir) || AtomicIo.IsLink(dataDir)) continue;
@@ -175,6 +213,9 @@ namespace Shrine {
                 throw new IOException("Close Nioh 3 before restoring a save slot.");
             if (!Directory.Exists(slot.DataPath) || AtomicIo.IsLink(slot.DataPath))
                 throw new IOException("Library slot data folder is missing.");
+            string slotDir = Path.GetDirectoryName(Path.GetFullPath(slot.DataPath));
+            if (!IsWholeSlot(slotDir)) throw new IOException("The save slot \"" + slot.Name + "\"" + NotWhole);
+            CheckSlot(slot, slotDir);
 
             // In-game SaveManager stores either the NIOH3 parent (containing Savedata/) or Savedata contents directly
             string srcSavedata = Path.Combine(slot.DataPath, "Savedata");
@@ -190,7 +231,7 @@ namespace Shrine {
             CopyTree(copyFrom, saveRoot, ref count, ref totalBytes);
             try {
                 string actFile = Path.Combine(InGameLibraryRoot(), "active.txt");
-                if (Directory.Exists(InGameLibraryRoot()) && !AtomicIo.IsLink(actFile))
+                if (Directory.Exists(InGameLibraryRoot()) && (!File.Exists(actFile) || !AtomicIo.IsLink(actFile)))
                     File.WriteAllText(actFile, slot.Name, new UTF8Encoding(false));
             } catch { }
             return new SnapshotOutcome {
@@ -281,6 +322,11 @@ namespace Shrine {
             string dataDir = Path.Combine(snap.FolderPath, "Savedata");
             if (!Directory.Exists(dataDir) || AtomicIo.IsLink(dataDir))
                 throw new IOException("Snapshot data folder is missing.");
+            int files = 0;
+            long bytes = 0;
+            DateTime latest = DateTime.MinValue;
+            MeasureTree(dataDir, ref files, ref bytes, ref latest);
+            if (files != snap.FileCount || bytes != snap.TotalBytes) throw new IOException("The backup \"" + snap.Label + "\"" + NotWhole);
 
             string saveRoot = SaveRootOrStop();
             Directory.CreateDirectory(saveRoot);

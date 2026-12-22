@@ -229,6 +229,10 @@ namespace Shrine {
         // The mod menu listens for the reload signal beside its own ini; the other modules re-read theirs, or read it at start only.
         const string ReloadOwner = "Menu";
 
+        // The pages of the mod menu and its overlay have a heading of their own, after Engine Fix's. Their ids stay as they were.
+        public const string MenuHeading = "Mod Menu";
+        static readonly string[] MenuGroups = { "Overlay", "Menu" };
+
         // "Nioh3EngineFix\nPatches\nRC" -> the ini of the module that owns the key now (catalog.json: "owner" of a row, "ownerIniOnly").
         readonly Dictionary<string, string> movedKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         static string MovedKey(string baseName, string section, string key) { return baseName + "\n" + section + "\n" + key; }
@@ -491,6 +495,8 @@ namespace Shrine {
                     bool owned = !string.IsNullOrEmpty(owner);
                     string rowIni = owned ? ResolveModuleIni("Nioh3" + owner) : iniPath;
                     string rowDisplay = owned ? RelPath(rowIni) : iniDisplay;
+                    if (isEngineFix && owner.Equals(ReloadOwner, StringComparison.OrdinalIgnoreCase) && grp < groupNames.Count && !MenuGroups.Contains(groupNames[grp]))
+                        grp = groupNames.IndexOf("Menu");  // the menu's rows on a page of Engine Fix
                     if (owned) movedKeys[MovedKey(modKey, section, key)] = rowIni;
                     if (section.Equals("ExtraPerf", StringComparison.OrdinalIgnoreCase) && key.Equals("Preset", StringComparison.OrdinalIgnoreCase))
                         exp = false;
@@ -553,7 +559,12 @@ namespace Shrine {
                 }
             }
 
-            foreach (int i in catMap.Keys.OrderBy(x => x)) {
+            if (isEngineFix) foreach (var cat in catMap.Values.Where(c => MenuGroups.Contains(c.Id.Substring(modKey.Length + 1)))) {
+                cat.Group = MenuHeading;
+                var own = cat.Items.FirstOrDefault(i => Path.GetFileNameWithoutExtension(i.IniPath).Equals(ModCatalog.MenuStem, StringComparison.OrdinalIgnoreCase));
+                if (own != null) { cat.IniPath = own.IniPath; cat.IniDisplay = own.IniDisplay; }
+            }
+            foreach (int i in catMap.Keys.OrderBy(x => catMap[x].Group == MenuHeading).ThenBy(x => x)) {
                 if (catMap[i].Items.Count > 0) Categories.Add(catMap[i]);
             }
         }

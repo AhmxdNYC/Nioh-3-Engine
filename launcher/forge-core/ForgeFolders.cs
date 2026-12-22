@@ -100,8 +100,8 @@ namespace Shrine {
             Add(list, GroupBackups, "Old mod files (clean install)", "Everything the clean install in Nioh3-Setup moved out of the game folder, by date.",
                 game ? ForgePath.Join(root, EngineLayout.FolderName + "/Backup") : null, false);
             Add(list, GroupBackups, "Loader fix backup", "Loader files saved before Mod Forge fixed an ASI loader clash.", G("shrine-coexist-backup"), false);
-            Add(list, GroupBackups, "Original root.rdb", "Untouched copy of the game's root.rdb, kept while outfit mods are baked in.",
-                G(Path.Combine("package", "root.rdb" + RdbSkins.OrigSuffix)), true);
+            Add(list, GroupGame, "Outfit files for the game (overlay)", "What the game reads instead of its own files while outfits are on. Made by Mod Forge; the game's package folder is not changed.",
+                game ? OutfitOverlay.Dir(root) : null, false);
 
             // Mod Forge
             Add(list, GroupForge, "Mod Forge data folder", "Mod Forge's saved game folder, preferences and state.", state, false);

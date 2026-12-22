@@ -9,12 +9,9 @@
 
 #include "../src/diag_feed.cpp"
 
-bool bkstats::CumWaitsMs(double*) { return false; }
-bool bkstats::LastFrameWaitsMs(double*) { return false; }
-bool bkstats::LastFrameDraws(uint32_t&) { return false; }
-bool vfxstats::ReadSample(Sample&, bool) { return false; }
-uint64_t vfxstats::EmitCalls() { return 0; }
-bool vfxstats::SampleForPerfsnap(uint32_t&, uint32_t&, uint32_t&, uint32_t&, uint32_t&, uint64_t&, uint64_t&) { return false; }
+void kicklimit::Status(int32_t&, int32_t&) {}
+vfxlatch::Counts vfxlatch::Read(bool) { return {}; }
+uint64_t vfxlatch::EmitCalls() { return 0; }
 void pj::GetStats(Stats&) {}
 int psotool::HotGet(const char*) { return -1; }
 bool psotool::HotSet(const char*, int, char*, size_t) { return false; }

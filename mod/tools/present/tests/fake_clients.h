@@ -40,7 +40,6 @@ static int32_t EfStages(void* x, const N3PrFrame* f) {
             if (!(f->flags & N3PR_FF_FG_CONTEXT)) Say("ef framewarp reset");
             break;
         case N3PR_ST_FRAME:
-            EfFrame((Obj*)f->queue);
             Say("ef frame: gpuopt");
             Say("ef frame: gimerge");
             Say("ef frame: samelook");

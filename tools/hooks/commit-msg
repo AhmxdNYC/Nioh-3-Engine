@@ -1,0 +1,18 @@
+#!/bin/sh
+# hook version: 3   (one more for every change to a hook, in both files: an older one in a clone is then noticed)
+# A commit that needs the user's yes is refused until its message has the line "User-approved: <what the user said>":
+#   approval a new Combo= between two mods, or any change to what stops undeclared links (tools/arch/archlib/ask.py), without the user's yes
+# The copy of the check in HEAD decides, not the one being changed. A branch from before this rule is left alone.
+top=$(git rev-parse --show-toplevel) || exit 0
+if command -v py >/dev/null 2>&1; then python="py"; else python="python3"; fi
+ask=tools/arch/archlib/ask.py
+tmp="$(git rev-parse --git-dir)/ask-$$.py"
+trap 'rm -f "$tmp"' EXIT
+if git cat-file -e "HEAD:$ask" 2>/dev/null; then git show "HEAD:$ask" >"$tmp" || exit 1
+elif [ -f "$top/$ask" ]; then cp "$top/$ask" "$tmp" || exit 1
+else exit 0; fi
+"$python" -I -B "$tmp" commit-msg "$top" "$1"
+rc=$?
+case $rc in 0|1) exit $rc ;; esac
+echo "commit-msg: the check for the user's yes crashed (error above), so nothing was checked. Commit refused. Repair what it names; do not skip it." >&2
+exit 1

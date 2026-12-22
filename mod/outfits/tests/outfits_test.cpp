@@ -39,6 +39,30 @@ static void TestParse() {
     CHECK(ParseList(nullptr, o, 8) == 0 && ParseList("", o, 8) == 0);
 }
 
+static void TestShown() {  // made-up overlay-status.txt files
+    struct Case { const char* text; bool outfits, bodies; const char* why; };
+    static const Case k[] = {
+        {"active\tpackage\t5\tdinput8.dll 10.1.4\nactive\tmasks\t3\tdinput8.dll 10.1.4\n", true, true, ""},
+        {"active\tpackage\t5\tdinput8.dll 10.1.4\n", true, true, ""},                      // outfits without body masks
+        {"active\tpackage\t5\tx\r\noff\tmasks\tstale\ty changed\r\n", true, false, "game update"},
+        {"off\tpackage\tstale\tpackage\\root.rdb changed. Open Mod Forge once\nactive\tmasks\t3\tx\n", false, false, "game update"},
+        {"off\tpackage\tloader\tno ASI loader with virtual files", false, false, "mod loader"},
+        {"off\tmasks\tstale\tx\noff\tpackage\tloader\ty\n", false, false, "mod loader"},  // the outfits' own reason counts, in any order
+        {"off\t*\tlist\tline 3\n", false, false, "file list"},
+        {"active\tmasks\t3\tx\n", false, false, "says nothing"},
+        {"empty\n", false, false, "not built"},
+        {"", false, false, "not built"},
+        {nullptr, false, false, "not built"},
+        {"active\t*\nactive\nactivepackage\npackage\tactive\n\x01\xff\n\t\t\t", false, false, "says nothing"},
+        {"ACTIVE\tpackage\nactive\tpackages\nactive\tpackage-with-a-very-long-name\n", false, false, "says nothing"},
+    };
+    for (const Case& c : k) {
+        const Shown s = ParseShown(c.text);
+        CHECK(s.outfits == c.outfits && s.bodies == c.bodies && (c.why[0] ? strstr(s.why, c.why) != nullptr : !s.why[0]));
+        if (g_fail) std::printf("  case %d: %d %d \"%s\"\n", (int)(&c - k), s.outfits, s.bodies, s.why);
+    }
+}
+
 static void TestDecode() {
     // 3.00.02 bytes at 25CB668 (tests/test_outfit_patterns.py checks the same site in both dumps)
     const uint8_t b[39] = {0x48, 0x8b, 0x0d, 0x31, 0x97, 0x8e, 0x02, 0x45, 0x33, 0xc9, 0x8b, 0x97, 0xb4, 0x14, 0x00, 0x00,
@@ -334,6 +358,7 @@ static void TestLayout() {
 
 int main() {
     TestParse();
+    TestShown();
     TestDecode();
     TestWear();
     TestSaved();

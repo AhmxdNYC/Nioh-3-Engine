@@ -49,7 +49,7 @@ static int BifLayerOk(void) {
     static DWORD last; const DWORD now = GetTickCount();
     if (last && now - last < 1000) return 0;
     last = now;
-    p_bifLayerSet = (BifEfLayerSetFn)N3Ef()->layer_set;  // EngineFix overlay service
+    p_bifLayerSet = (BifEfLayerSetFn)N3Ef()->layer_set;  // overlay service
     p_bifLayerHide = (BifEfLayerHideFn)N3Ef()->layer_hide;
     return p_bifLayerSet != 0;
 }
@@ -189,7 +189,7 @@ static LRESULT CALLBACK BifProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(h, msg, wp, lp);
 }
 // user 2026-12-15: the panel must show on OBS. Like the style meter (SmLayerOk, [StyleMeter] DrawInGame), the finished image goes to
-// Nioh3EngineFix, which draws it into the game's own frames (layer 2; EngineFix has 4 layers since this change, older ones 2 -> the
+// the overlay (Menu & Overlay), which draws it into the game's own frames (layer 2; it has 4 layers since this change, older ones 2 -> the
 // call fails and the topmost window is used as before). The layer is hidden after 1 s without a refresh, so it is re-stamped each loop.
 #define BIF_LAYER 2
 static int BifLayerDraw(int x, int y, int w, int h, int refW, int refH) {
@@ -233,8 +233,8 @@ static DWORD WINAPI BifThread(LPVOID p) {
         const LONG v = g_bif_ver;
         if (lay) {  // into the game's frames (OBS Game Capture records it); redrawn every loop (cheap), which also keeps the layer alive
             const int ok = BifLayerDraw(g.x, g.top, ww, wh, cr.right, cr.bottom);
-            if (ok != saidLay) { saidLay = ok; Log(ok ? "BEYOND INFINITY: drawing into the game's frames through Nioh3EngineFix (OBS Game Capture records it)"
-                                                     : "BEYOND INFINITY: Nioh3EngineFix has no free layer (older version) - own window, not recorded by OBS Game Capture"); }
+            if (ok != saidLay) { saidLay = ok; Log(ok ? "BEYOND INFINITY: drawing into the game's frames through the overlay (OBS Game Capture records it)"
+                                                     : "BEYOND INFINITY: the overlay has no free layer (older version) - own window, not recorded by OBS Game Capture"); }
             if (!ok) { layBad = 1; continue; }
             layShown = 1; lastVer = v; continue;
         }

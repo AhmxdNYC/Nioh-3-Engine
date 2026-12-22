@@ -427,7 +427,9 @@
   },
   "Patches.P1E7": {
    "own": [
-    "state:dp_p1e7_enable"
+    "state:dp_p1e7_enable",
+    "state:dp_p1e7_resume",
+    "write:+1C330A"
    ]
   },
   "Patches.PCM": {

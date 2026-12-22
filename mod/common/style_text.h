@@ -1,6 +1,6 @@
 // style_text.h - the Style Meter's text look, shared: its premultiplied pixel 'over', the text coverage-mask composite (shadow + fill),
 // the pop-up font (Georgia heavy italic), its colours and drop shadow, and the gear-rarity gradients (Ethereal red -> orange -> gold).
-// Used by style_meter_draw.h (the meter, its pop-ups) and by Nioh3EngineFix's Boss Rush HUD (overlay/osd/rushhud.h), so both draw
+// Used by style_meter_draw.h (the meter, its pop-ups) and by the overlay's Boss Rush HUD (overlay/osd/rushhud.h), so both draw
 // text the same way. common/ (was shared/style_text.h; rule 12: a Style Meter edit rebuilds only the Style Meter). Plain C, compiles as C++ too. Needs windows.h (GDI) and stdint.h before it.
 #ifndef STYLE_TEXT_H
 #define STYLE_TEXT_H

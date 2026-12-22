@@ -20,6 +20,8 @@ namespace Shrine {
         public string CustomArgs = "";
         public string CustomWorkDir = "";
 
+        public LaunchSettings Copy() { return (LaunchSettings)MemberwiseClone(); }
+
         // Saved next to forge-prefs.json, in Mod Forge's own settings folder (never in Steam or the game folder).
         public static string PathFor(string settingsPath) {
             return Path.Combine(Path.GetDirectoryName(ForgePrefs.PathFor(settingsPath)), "launch-with.json");

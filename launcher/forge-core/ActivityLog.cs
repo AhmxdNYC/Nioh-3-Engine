@@ -20,7 +20,7 @@ namespace Shrine {
             return Path.Combine(fallbackDir, LogFileName);
         }
 
-        internal static bool Stopped;  // after an uninstall: a new line would put a file back into the game folder
+        internal static bool Stopped;  // after an uninstall Mod Forge writes nothing of its own any more: it would put a file back
 
         public static void Record(string root, string action, string detail) {
             if (Stopped) return;

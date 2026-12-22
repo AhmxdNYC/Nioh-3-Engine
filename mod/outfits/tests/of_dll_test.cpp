@@ -168,8 +168,15 @@ static void Start(const char* dll, uint32_t version = NIOH3_CORE_API_VERSION) {
     CHECK(init(&c) == 7);
 }
 static bool Logged(const char* t) { return Read(g_dllLog).find(t) != std::string::npos; }
+static std::string StatusFile() { return Dir() + "\\Mods\\Outfits\\overlay\\overlay-status.txt"; }
+static void Status(const char* t) {  // what the loader writes at a game start
+    for (const char* f : {"\\Mods", "\\Mods\\Outfits", "\\Mods\\Outfits\\overlay"}) CreateDirectoryA((Dir() + f).c_str(), nullptr);
+    Write(StatusFile(), t);
+}
+static const char* const kActive = "active\tpackage\t5\tdinput8.dll 10.1.4\nactive\tmasks\t3\tdinput8.dll 10.1.4\n";
 static void Lists() {  // Alice: head look 500h (item 100h), body look 501h (item 101h)
     Write(Dir() + "\\shrine-outfits.tsv", "outfit\talice\tAlice\tFM\tr\t\t0df9:00000500,2b2f:00000501\tlooks-checked\t\n");
+    Status(kActive);
 }
 
 // ---- scenarios ----
@@ -326,6 +333,7 @@ static void Body(const char* dll) {
     CreateDirectoryA((dir + "\\shrine-skins\\m").c_str(), nullptr);
     Write(dir + "\\shrine-outfit-body.tsv", "v\t1\nregion\thands\tHands\tArms\t00000005\nskin\tm\tAlice\t00000000\t00000000\t00000000\t00000000\n"
                                             "op\tm\t0\taaaa0001\t00000000\t00000000\nrow\t0\taaaa0001\t00000010\t00000010\n");
+    Status(kActive);
     Write(json, "{\"slug\":\"m\",\"note\":\"mine\",\"bodyHide\":5,\"bodyShow\":0}");  // changed in Mod Forge since the last bake
     Start(dll);
     CHECK(Until(12000, [] { return game::Mask(0) == 0x15; }) && game::rebuilds == 1);  // applied by itself once it is safe
@@ -345,17 +353,48 @@ static void Body(const char* dll) {
     CHECK(game::Mask(0) == 0x77 && game::rebuilds == n);
 }
 
+static void Hidden(const char* dll) {  // on in Mod Forge, but this game start could not show them
+    static const char* const kSays = "Not shown in the game, open Mod Forge once";
+    Lists();
+    Write(Dir() + "\\shrine-outfit-body.tsv", "v\t1\nregion\thands\tHands\tArms\t00000005\nskin\tm\tAlice\t00000000\t00000000\t00000000\t00000000\n"
+                                            "op\tm\t0\taaaa0001\t00000000\t00000000\nrow\t0\taaaa0001\t00000010\t00000010\n");
+    Status("off\tpackage\tstale\tpackage\\root.rdb changed. Open Mod Forge once\r\nactive\tmasks\t3\tx\r\n");
+    Start(dll);
+    CHECK(Until(5000, [] { return Logged("1 outfit(s) on in Mod Forge are not shown in the game: the game's files changed (a game update)"); }));
+    Page p = Open(0);
+    CHECK(p.Goto(kSays) && std::string(p.s.v3.v2.footer).find("a game update") != std::string::npos && std::string(p.s.v3.v2.footer).find("Close Nioh 3") != std::string::npos);
+    CHECK(!p.Goto("Alice") && !p.Goto("Original look"));  // nothing to wear, nothing worn
+    Page b = Open(1);
+    CHECK(b.Goto(kSays));
+    DeleteFileA(StatusFile().c_str());  // a new install: nothing was built yet
+    CHECK(p.Goto(kSays) && p.Do(N3PG_ACCEPT) == N3PG_OK && p.Sel().find(kSays) == 0 && std::string(p.s.v3.v2.footer).find("not built") != std::string::npos);
+    DeleteFileA((Dir() + "\\shrine-outfits.tsv").c_str());  // the uninstaller took the list too: the way out is still on the page
+    CHECK(p.Do(N3PG_ACCEPT) == N3PG_OK && p.Goto("No outfits - turn one on in Mod Forge"));
+    CHECK((std::string(p.s.v3.v2.footer) + p.s.v3.v2.toast).find("open Mod Forge once") != std::string::npos);
+    Lists();
+    CHECK(p.Do(N3PG_ACCEPT) == N3PG_OK && p.Goto("Alice (2 pieces)") && b.Do(N3PG_ACCEPT) == N3PG_OK && b.Goto("Hands"));
+    CHECK(Until(5000, [] { return Logged("OUTFITS: ready"); }));
+    CHECK(p.Goto("Alice - Head") && p.Do(N3PG_ACCEPT) == N3PG_OK && Until(8000, [] { return game::Word(0, 0) == 0x100 && game::rebuilds >= 1; }));
+    Frames(800);
+    Status("active\tpackage\t5\tx\noff\tmasks\tloader\tx\n");  // only the body masks are off
+    CHECK(p.Do(N3PG_OPEN) == N3PG_OK && p.Goto("Alice (2 pieces)") && b.Do(N3PG_OPEN) == N3PG_OK && b.Goto(kSays));
+    Status("off\t*\tlist\tx\n");
+    CHECK(p.Do(N3PG_OPEN) == N3PG_OK && p.Goto(kSays) && p.Goto("Original look") && p.Do(N3PG_ACCEPT) == N3PG_OK);  // what is worn can still be taken off
+    CHECK(Until(8000, [] { return !game::Word(0, 0) && !game::Word(1, 0); }));
+}
+
 struct Scenario {
     const char* name;
     void (*run)(const char* dll);
 };
 static const Scenario kAll[] = {{"wear", Wear}, {"refuse", Refuse}, {"partners", Partners}, {"oldcore", OldCore}, {"othergame", OtherGame},
-                                {"othermenus", OtherMenus}, {"offon", OffOn}, {"body", Body}};
+                                {"othermenus", OtherMenus}, {"offon", OffOn}, {"body", Body}, {"hidden", Hidden}};
 
 static HANDLE Spawn(const std::string& here, const char* self, const char* dll, const char* name) {
     const std::string dir = here + "\\ofrun_" + name, exe = dir + "\\Nioh3.exe", mod = dir + "\\Nioh3Outfits.dll";
     CreateDirectoryA(dir.c_str(), nullptr);
-    for (const char* f : {"\\Nioh3Outfits.state", "\\shrine-outfits.tsv", "\\shrine-outfit-body.tsv", "\\shrine-skins\\m\\skin.json"}) DeleteFileA((dir + f).c_str());
+    for (const char* f : {"\\Nioh3Outfits.state", "\\shrine-outfits.tsv", "\\shrine-outfit-body.tsv", "\\shrine-skins\\m\\skin.json",
+                          "\\Mods\\Outfits\\overlay\\overlay-status.txt"}) DeleteFileA((dir + f).c_str());
     CHECK(CopyFileA(self, exe.c_str(), FALSE) && CopyFileA(dll, mod.c_str(), FALSE));
     std::string cmd = "\"" + exe + "\" \"" + mod + "\" " + name;
     STARTUPINFOA si{};

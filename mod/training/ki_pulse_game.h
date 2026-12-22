@@ -4,7 +4,7 @@
 // Controller features can stay OFF.
 //  - KptFeed (FpTick, game thread, FpLock held): the player's Ki window timer K+0x74, Ki st+0xAC and after-time K+0x7C
 //    (K = [actor+0x3A0]+0x98, the frame meter's proven reads #36095 / #36086), once per tick.
-//  - Panel: drawn into the game's frames through Nioh3EngineFix (layer 3) like the style meter / Beyond Infinity, so OBS Game Capture records
+//  - Panel: drawn into the game's frames through the overlay (layer 3) like the style meter / Beyond Infinity, so OBS Game Capture records
 //    it; else a click-through topmost window. [KiPulseTrainer] X / Y = top-left in 1/1000 of the 16:9 picture (default 560 / 420).
 #include "ki_pulse.h"
 #include "ki_pulse_draw.h"
@@ -118,8 +118,8 @@ static DWORD WINAPI KptThread(LPVOID p) {
         if (lay) {
             if (v == lastVer && layShown) { p_bifLayerSet(KPT_LAYER, g.x, g.top, ww, wh, cr.right, cr.bottom, 0, 0, 235.f / 255.f); continue; }  // keep alive
             const int ok = KptLayerDraw(g.x, g.top, ww, wh, cr.right, cr.bottom);
-            if (ok != saidLay) { saidLay = ok; Log(ok ? "KI PULSE TRAINER: drawing into the game's frames through Nioh3EngineFix (OBS Game Capture records it)"
-                                                     : "KI PULSE TRAINER: Nioh3EngineFix has no free layer (older version) - own window"); }
+            if (ok != saidLay) { saidLay = ok; Log(ok ? "KI PULSE TRAINER: drawing into the game's frames through the overlay (OBS Game Capture records it)"
+                                                     : "KI PULSE TRAINER: the overlay has no free layer (older version) - own window"); }
             if (!ok) { layBad = 1; continue; }
             layShown = 1; lastVer = v; continue;
         }

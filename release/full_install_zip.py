@@ -5,7 +5,7 @@ Rule: every GitHub release has Nioh3-<ver>-full-install.zip with the loader, the
 
   py -I release/full_install_zip.py build --prev ZIP --out FILE.zip
         from scratch: every module this tree has built (stage_layout2.SOURCES, made from the manifests), Mod Forge and the
-        installer files. ZIP = a released full-install zip: dinput8.dll, its licence, and Nioh3Updater.exe / SaveSlots when
+        installer files. ZIP = a released full-install zip: Nioh3Updater.exe / SaveSlots when
         this tree did not build them. Offline; a release itself is packed by tools/fastrel/package.py.
   py -I release/full_install_zip.py check FILE.zip       exit 1 unless the zip is installable from scratch and holds exactly
                                                          what the manifests say (stage_layout2.audit)
@@ -84,6 +84,7 @@ def build_linux_mod_forge_tarball() -> bytes:
         ("modcoexist.py", "Nioh3-Mod-Forge-Linux/modcoexist.py"),
         ("linux/shrine_lib.py", "Nioh3-Mod-Forge-Linux/linux/shrine_lib.py"),
         ("linux/rdb_skins.py", "Nioh3-Mod-Forge-Linux/linux/rdb_skins.py"),
+        ("linux/outfit_overlay.py", "Nioh3-Mod-Forge-Linux/linux/outfit_overlay.py"),
         ("linux/forge_layout.py", "Nioh3-Mod-Forge-Linux/linux/forge_layout.py"),
         ("linux/mod_catalog.py", "Nioh3-Mod-Forge-Linux/linux/mod_catalog.py"),
         (ROOT / "release" / "engine_layout.py", "Nioh3-Mod-Forge-Linux/linux/engine_layout.py"),
@@ -136,8 +137,9 @@ def build(prev, out):
     sl = layout2()
     files = {}
     with zipfile.ZipFile(prev) as z:
-        for name in ("dinput8.dll", "LICENSE-UltimateASILoader.txt"):
-            files[name] = z.read(name)
+        import asi_loader  # pinned by hash, not the one from the previous zip
+        for name in asi_loader.MEMBERS:
+            files[name] = asi_loader.member(name)
         for name in ("Nioh3Updater.exe", "SaveSlots-after-exit.pyz"):
             if not sl.OPTIONAL[name].is_file() and name in z.namelist():
                 files[name] = z.read(name)

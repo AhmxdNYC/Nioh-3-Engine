@@ -7,13 +7,12 @@
 #include <cstdio>
 #include <string>
 
-#include "controller_features_ini.h"  // reads [General] ControllerFeatures (Nioh3Menu.ini) and publishes it (audit #10)
+#include "../../controller_features.h"
 #include "ef_config.h"
 #include "ef_features.h"
 #include "ef_runtime.h"
 #include "patch_defaults.h"
 #include "platform.h"
-#include "../../input/padlat.h"
 #include "../../perf/extraperf.h"
 #include "../../perf/gpuopt.h"
 #include "../../perf/vrs_menu.h"
@@ -248,7 +247,6 @@ Config Load() {
     lc.num = I;
     lc.log = &Log;
     lc.autoNum = A;
-    lc.padLatency = [](const wchar_t* iniPath) { return padlat::Wanted(iniPath); };
     // a fix in its own file reads its keys at the place its keys have always been read (the reads can write log lines)
     c.enabled = I(L"General", L"Enabled", c.enabled);
     c.log = I(L"General", L"Log", c.log);

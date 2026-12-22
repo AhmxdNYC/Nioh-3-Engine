@@ -12,7 +12,7 @@
 #include "ef_live.h"
 #include "ef_runtime.h"
 #include "iatshim.h"
-#include "../../perf/bkstats.h"
+#include "../../perf/kicklimit.h"
 #include "../../perf/diag_site.h"
 #include "../../perf/cbvupload.h"
 #include "../../perf/gpuopt.h"
@@ -41,7 +41,7 @@ bool Tuning(const char* key, const char* val, char* reply, size_t n) {
     // M5 F2: the levers' own LiveCtl keys, asked in this order (lever.h); the first one that knows the key answers.
     static const lever::TuningFn kLeverTuning[] = {
         &gpuopt::SetVrsTuning,     // #119730 VrsMode / VrsWideExclude (vrs_ceiling.cpp)
-        &bkstats::SetTuning,       // 1.7.58-bk1 KL_Div (bkstats.cpp)
+        &kicklimit::SetTuning,     // 1.7.58-bk1 KL_Div (kicklimit.cpp)
         &diag::Tuning,             // the profilers' own keys (Probe tool sink)
         &cbvupload::SetTuning,     // 1.7.60-cbu1 CBS / CBN / CBT / CBSTATS (cbvupload.cpp)
         &samelook::SetTuning,

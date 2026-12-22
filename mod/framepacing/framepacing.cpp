@@ -2,7 +2,7 @@
 // priority RTP, file-load priority / poll FLP / FPW / PollFix, thread census), frame overlap (FO), the render-node timer, the
 // 120 fps AI timers and the present-mode log / VrrPresent. Everything starts from here: own settings file (Nioh3FramePacing.ini), own log (Nioh3FramePacing.log), own byte-pattern table (rvas.json -> rvas_gen.h).
 // Shared capabilities come from tools, never from another mod: Ktgl (the token-table wrapper order with the replay profiler)
-// and Present (the present filter; EngineFix's overlay is the hook site in 2.0.28). This DLL calls no other mod.
+// and Present (the present filter; the tool holds the hooks). This DLL calls no other mod.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -199,7 +199,7 @@ void StartAll() {
 }
 
 // ---- settings rows -----------------------------------------------------------------------------------------------------------
-// Drawn by EngineFix's menu in their old places (shared/abi/sections_abi.h), saved here. A live row applies at once, from a press
+// Drawn by the mod menu in their old places (shared/abi/sections_abi.h), saved here. A live row applies at once, from a press
 // or from another program's edit of the ini (Mod Forge; the worker looks once a second).
 catsec::Section g_settings;
 folive::Watcher g_foLive;  // frame overlap's live keys without a row (worker thread)
@@ -309,7 +309,7 @@ DWORD WINAPI Worker(void*) {
         if (sec % 30) continue;
         StatsTick();
         if (sec == 90 && g_present && (Ini(L"Debug", L"PresentModeLog", 1) || Ini(L"Latency", L"VrrPresent", 0)) && !g_present->site())
-            Log("Present: no hook site attached (EngineFix off or its overlay not started) - VrrPresent and the present-mode log are "
+            Log("Present: no hook site attached (the Present tool installed no hooks, its PRESENT lines say why) - VrrPresent and the present-mode log are "
                 "inactive this session");
     }
 }
@@ -354,7 +354,7 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
         Log("Probe tool not loaded (Mods\\Tools\\Probe) - reports do not list these settings this session");
     g_present = Svc<N3PresentApi>(N3_PRESENT_SVC, 1);  // the lowest version with what is used here (filters)
     if (Ini(L"Debug", L"PresentModeLog", 1) != 0 || Ini(L"Latency", L"VrrPresent", 0) != 0) {
-        // added now so the hook site (EngineFix's overlay) sees wanted() when it decides on its Present hook
+        // added now so the hook site (the Present tool) sees wanted() when it decides on its Present hook
         const int h = g_present && g_present->filter_add ? g_present->filter_add(100, &PrFilter, &PrRefused, nullptr, g_flag, "FramePacing") : 0;
         Log(h ? "Present: filter added (present-mode log / VrrPresent run inside the hook site's Present hook)"
               : "Present tool not loaded (Mods\\Tools\\Present) - VrrPresent and the present-mode log are inactive this session");

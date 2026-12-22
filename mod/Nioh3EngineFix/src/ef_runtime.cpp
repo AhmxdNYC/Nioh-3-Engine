@@ -10,7 +10,7 @@
 #include "ef_runtime.h"
 #include "../../common/logprev.h"  // #292: previous session log -> -prev
 #include "../../common/n3logtag.h"  // 2.0.28: [mod][level][area] log line tags
-#include "reports_client.h"
+#include "../../common/reports_client.h"
 #include "../../shared/ef_feature.h"
 
 // the log for the feature files' tick / tuning / stats
@@ -54,7 +54,7 @@ void Log(const char* fmt, ...) {
     // 1.7.45 SkipDebugString: under Proton every OutputDebugStringA is a raised exception + a DBWIN mapping lookup through
     // wineserver (91 calls/s in the Ally PROTON_LOG run, all from this function); keep it only when a debugger listens
     if (!g_skipOds || IsDebuggerPresent()) OutputDebugStringA(line);
-    reports::NoteLog(line);
+    reports::NoteLog("EngineFix", line);
     if (g_log) {
         fputs(line, g_log);
         fflush(g_log);

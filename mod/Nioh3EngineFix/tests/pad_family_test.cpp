@@ -47,7 +47,7 @@ int main() {
  // Nintendo shoulder caps: L / R / ZL / ZR glyph strings (stroke text is drawn as rects; check it draws something)
  {osd::drawnRects.clear(); hint_shapes::ShoulderCap(2, 3, 0, 20, 20, 0xFF000000u, 0xFFFFFFFFu); CHECK(!osd::drawnRects.empty());}
  // shipped default is Auto
- {bool found=false; for (const auto& e : shipped_defaults::kEntries) if (!strcmp(e.section,"Menu") && !strcmp(e.key,"ButtonStyle")) { found=true; CHECK(!strcmp(e.value,"Auto")); } CHECK(found);}
+ {bool found=false; for (const auto& e : kConfigSettings) if (!strcmp(e.section,"Menu") && !strcmp(e.key,"ButtonStyle")) { found=true; CHECK(!strcmp(e.initial,"Auto")); } CHECK(found);}
  g_enumPads = nullptr; menu_style::g_btnStyle = 0; g_btnStyleIni = pf::kAuto;
  puts("PASS: glyph set from pad vendor id (Sony PlayStation, Nintendo, else Xbox; unknown/none Xbox), ini override, open + first frame, shipped Auto");
 }

@@ -7,6 +7,8 @@ call   core.ctx_set ef.cfg.controller_features = 1
 call   core.ctx_set ef.boot = 1
 thread
 log    [info][core] Nioh3EngineFix <version> (built <date>) - native port of the live-tested Nioh 3 engine patches
+log    [warn][core] Nioh3EngineFix (no version: manifest.ini missing) started, on
+log    [warn][crash] the Reports tool is missing: an abort() in this module leaves no crash report
 log    [info][core] OS: Proton/Wine; ini keys set to -1 (auto) resolve by OS:
 log    [info][core]   auto R1 = 1 (Proton/Wine: Wine: render-begin latency poll becomes a timed wait (#169134); Windows: stock poll)
 log    [info][core]   auto L1OnWine = 1 (Proton/Wine: Wine: L1/DS high-resolution timer sleeps (#169134); Windows: not read)
@@ -817,11 +819,12 @@ thread
 log    [info][fps] VRR: VRROnline = -1 (auto) - suspended while an online session is detected
 thread
 thread
-log    [warn][core] P1E7: texture loop of 1E7050 (1E72C0..1E732E) differs from v2.02 (another mod?) - skipped
 write  +35E114 22 bytes E9 {caveW1b} CC..  [W1/W1]
 write  +1C69691 5 bytes E9 {caveDq}
+write  +1C330A 7 bytes E9 {caveP1e7} 66 90
 write  +283AB0 5 bytes E9 {caveRpa}
 log    [info][fps] DQ: main-loop retry quantum 1 ms -> 200 us at 1A74C45 (switch ON)
+log    [info][core] P1E7: texture-loop prefetch at 1E72C6 (switch ON)
 log    [info][fps] W1B: glyph padding clear 61BAC -> plain stores (switch ON; off = W1 rep stosd)
 log    [info][fps] RPA: RenderParamsAssign 247950 -> 21 range copies (switch ON)
 write  +9CA58 5 bytes E9 {own function}
@@ -829,7 +832,6 @@ log    [info][core] C419: MeshletUpdateEntryFlags 419A8 -> one CAS per changed e
 log    [info][stream] AS: nothing to switch live (no switchable slot added or kept synchronous)
 write  +11B051 5 bytes E8 {near7+0}
 log    [info][fps] PCM: graphics-PSO lookup memo installed at PsoGetOrCreateGfx 1196BD (4096 slots), switch ON
-log    [info][fps] VFX: telemetry active (EffectMgr +0x48EC648, EffectThrMgr +0x4EB3118, GpuEff +0x48ECD90)
 log    [warn][fps] CBU: SynFlushCbvTables / SynUploadCbvTable / ShaderVisibleDescRingAlloc differ from v2.02/DLC2 (another mod?) - not installed
 thread
 log    [info][menu] MENU: pause hint source Both
@@ -919,7 +921,7 @@ write  +32C030 16 bytes #ffe4e73d1770 {own function}
 log    [warn][menu] HOLDKEYGAP: installed at +32C034 (known build) - [General] HoldKeyGap = 3 (a move key between two uneven frames is tested instead of skipped; max gap 4.0 frames)
 log    [info][core] auto MaxFrameLatency = 1 (Proton/Wine)
 log    [info][core] MaxFrameLatency=1 (applied to waitable swapchains as they present)
-log    [warn][core] PRESENT: the Present tool is missing or too old (Mods\Tools\Present) - FrameWarp, MaxFrameLatency, PadLatency, the tick governor (TG) and the GPU-queue features do nothing this session; every other fix works
+log    [warn][core] PRESENT: the Present tool is missing or too old (Mods\Tools\Present) - FrameWarp, MaxFrameLatency, the tick governor (TG) and the GPU-queue features do nothing this session; every other fix works
 call   core.svc_publish efstatus v1 EngineFix
 log    [info][meters] OSD: FpsCounter=1 FrameTime=1 SpeedFactor=1 StartupPopup=1 Position=0 Scale=1.00 Offset=0,0 (px at 1080p)
 log    [warn][meters] OSD: Present tool missing (Mods\Tools\Present) - no menu and no overlay this session
@@ -934,7 +936,7 @@ call   core.ctx_set ef.boot = 3
 1 1000 DA1DF934
 2 1000 2F6FFFA9
 3 1000 513163D7
-4 1000 3FAB26A6
+4 1000 95C673E2
 5 1000 A32722F4
 6 1000 B82E4E8E
 7 1000 629FB0AD
@@ -973,6 +975,7 @@ dp_dq_exit = img+1C69696
 dp_dq_loop = img+1C6961C
 dp_dq_quantum = <set>
 dp_p1e7_enable = 1
+dp_p1e7_resume = img+1C3311
 dp_rpa_enable = 1
 dp_rpa_resume = img+283AB5
 dp_w1b_enable = 1

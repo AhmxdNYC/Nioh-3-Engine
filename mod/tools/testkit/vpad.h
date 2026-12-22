@@ -3,8 +3,8 @@
 //     and slots 1-3 with "not connected" (the user's real pads are hidden from the game for the session). VirtualPad = 2: merge -
 //     real pads keep working, the virtual buttons / sticks / triggers are mixed into slot 0. Commands come over the named pipe
 //     \\.\pipe\nioh3vpad (local clients only), one text line each, one reply line each ("ok ..." / "err ..."): press / hold /
-//     release / stick / trigger / key / menu get|set (mod menu items, through Engine Fix's "menustate" service) / state.
-//     Virtual keys go through the mod menu's DirectInput keyboard hook (needs [Menu] Enabled = 1); while the game is not the
+//     release / stick / trigger / key / menu get|set (mod menu items, through the "menustate" service) / state.
+//     Virtual keys go through the mod menu's DirectInput keyboard hook (needs [Menu] Enabled = 1 in Nioh3Menu.ini); while the game is not the
 //     foreground window the real keyboard state is hidden from it (typing into another window never reaches the game).
 //   * InputRecord = 1 (#159294): the same IAT hook (pass-through when VirtualPad = 0) records the real slot-0 reads to JSONL
 //     (inrec_core.h; replay with tools\testmatrix\padrec.py). Off with VirtualPad = 1; reads carrying virtual input never recorded.

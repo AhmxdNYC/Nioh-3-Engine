@@ -1,5 +1,5 @@
 // sm_pages_test.c - the Style Meter's Best scores Page Provider (style_meter/sm_pages.h) on a fake score table, driven the way
-// EngineFix drives it: open, a boss, view a card (closes the menu), two-press delete, delete all, empty table.
+// the mod menu drives it: open, a boss, view a card (closes the menu), two-press delete, delete all, empty table.
 #include <stdio.h>
 #include "../../n3engine/src/core_api.h"
 #include "../../shared/abi/n3svc.h"

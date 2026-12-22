@@ -5,7 +5,7 @@
 //   Boss X health and Ki page (below that boss's own infinite health / infinite Ki rows): Damage boss deals (x0 .. x10), Boss Ki drain
 //   (Ki lost per second, 0 = OFF), One-hit Ki break (user #22588), Hold Ki break (user #22918), then (user #23013) Hold Ki break v2, Ki floor depth and
 //   Ki break log, (user #23400) Negative Ki meter, Boss speed (notes/boss-speed-lever-22389.md). These apply to all Training bosses.
-//   Time of day / Weather are global settings in EngineFix Display Overlays (#38871), not Practice hub rows.
+//   Time of day / Weather are global settings in the mod menu's Display Overlays (#38871), not Practice hub rows.
 #include "../../practice/practice_stats.h"
 #include "../../shared/hud_place.h"  // 2.0.16-test11: the place / size steps, shared with the Boss Rush HUD
 constexpr int kItPstBase = 0xD0000;  // kItPstBase + PS_* (positive ids like kItBvOpenBase; no other range uses 0xD0000)
@@ -46,7 +46,7 @@ template <class Add> void PstAddPlayerStatRows(Add&& add) {
     if (!PstAvailable()) return;
     add(kItPstBase + PS_PLAYER_INF_KI); add(kItPstBase + PS_PLAYER_INF_NIN); add(kItPstBase + PS_PLAYER_INF_SOUL); add(kItPstBase + PS_DMG_DEALT); if (PstGet(PS_SOUL_DMG) >= 0) add(kItPstBase + PS_SOUL_DMG); if (PstGet(PS_SOUL_DMG_TF) >= 0) add(kItPstBase + PS_SOUL_DMG_TF); add(kItPstBase + PS_KI_DEALT); add(kItPstBase + PS_PLAYER_SPEED);  // Player frame meter: Display Overlays only
 }
-// Practice hub rows. The frame meter switch, frame rows and KEY entries live only in the EngineFix menu's
+// Practice hub rows. The frame meter switch, frame rows and KEY entries live only in the mod menu's
 // Display Overlays > Frame meter settings page (human request: frame meter settings out of Practice).
 template <class Add> void PstAddHubRows(Add&& add) {
     if (TrainingExport("Nioh3Training_PracticeFreeze")) { add(kItPstFreeze); add(kItPstStep); }  // user #22589

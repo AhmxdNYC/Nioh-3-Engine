@@ -1,6 +1,13 @@
 // ef_rows_calc_test.cpp - texts, colors and steps of Engine Fix's own rows (src/ef_rows_calc.h). No game.
 #include "../../shared/fg_state_calc.h"
 #include "../src/ef_rows_calc.h"
+#include <cwchar>
+#include <string>
+#include <vector>
+namespace {
+#include "../../common/save_diff_calc.h"
+#include "../src/ef_rows_preset_calc.h"
+}
 #include "../src/ef_rows_stats_calc.h"
 using namespace efrows;
 static int g_fail = 0;
@@ -49,6 +56,12 @@ int main() {
     std::memset(&r, 0x5A, sizeof r);  // a menu that knows only v1 rows: nothing past them is written
     Fill(w, {OnOff(true)}, &r.v2, N3SECTIONS_ROW_V1_SIZE);
     CHECK((unsigned char)r.v2.anchor[0] == 0x5A && (unsigned char)r.raw[0] == 0x5A && !std::strcmp(r.v2.value, "ON"));
+    const std::vector<std::wstring> base = {L"ExtraPerf", L"xcld", L"3", L"ExtraPerf", L"XSHARP", L"2", L"Perf", L"VrsCeiling", L"1", L"Patches", L"XCLD", L"1"};
+    CHECK((presetleave::Without(base) == std::vector<std::wstring>{L"ExtraPerf", L"XSHARP", L"2", L"Patches", L"XCLD", L"1"}));
+    const std::vector<std::wstring> shade = {L"Patches", L"VRR", L"1", L"Perf", L"VrsWideExclude", L"0"}, far_ = {L"ExtraPerf", L"RenderDistance", L"0.75"};
+    CHECK(presetleave::SetByHand(shade, true, false) && !presetleave::SetByHand(shade, false, true));
+    CHECK(presetleave::SetByHand(far_, false, true) && !presetleave::SetByHand(far_, true, false) && !presetleave::SetByHand({L"ExtraPerf", L"XSHARP", L"1"}, true, true));
+    CHECK(presetleave::SetByHand({L"ExtraPerf", L"SkipRenewFilter", L"0"}, true, false) && !presetleave::SetByHand({L"ExtraPerf", L"SkipRenewFilter", L"0"}, false, true));
     {   // the game's frame generation: setting and rates -> state -> text
         fgstate::Status s;
         CHECK(fgstate::StateOf(s) == fgstate::kUnknown);

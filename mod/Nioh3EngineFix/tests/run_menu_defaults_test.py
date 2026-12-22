@@ -1,4 +1,4 @@
-"""Offline build+run of menu_defaults_test.cpp (tab bar, LB/RB loop with Home, skip of unopenable tabs). No game needed."""
+"""Offline build+run of menu_defaults_test.cpp (Reset to defaults, page by page). No game needed."""
 import sys, pathlib; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import menu_src  # where the menu is
 import pathlib, subprocess, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -7,10 +7,12 @@ OUT = ROOT / "build" / "menutest-menu_defaults_test"
 OUT.mkdir(parents=True, exist_ok=True)
 setup = next((p for p in (REPO / "tools/msvc/setup_x64.bat", pathlib.Path(r"D:/nioh3-wt/rc-187/tools/msvc/setup_x64.bat")) if p.exists()), None)
 src = ROOT / "tests/menu_defaults_test.cpp"
+ROWS = ' '.join(f'"{p}"' for p in sorted((ROOT / 'src').glob('ef_rows*.cpp')))  # Engine Fix's own menu rows (its section)
 exe = OUT / "menu_defaults_test.exe"
 batch = OUT / "menu_defaults_build.cmd"
 batch.write_text('@echo off\n' + (f'call "{setup}" >nul\nif errorlevel 1 exit /b 1\n' if setup else '') +
-    f'cl /nologo /O2 /MT /Gy /EHsc /std:c++17 {menu_src.CL} /W4 /permissive- /DUNICODE /D_UNICODE "{src}" /Fo"{OUT}\\\\" /Fe"{exe}" /link /OPT:REF kernel32.lib user32.lib\nexit /b %errorlevel%\n')
+    f'cl /nologo /LD /MT /W4 /D_CRT_SECURE_NO_WARNINGS /std:c11 "{ROOT / "tests/fake_core.c"}" /Fo"{OUT}\\\\" /Fe"{OUT / "fake_core.dll"}"\nif errorlevel 1 exit /b 1\n' +
+    f'cl /nologo /O2 /MT /Gy /EHsc /std:c++17 {menu_src.CL} /W4 /permissive- /DUNICODE /D_UNICODE "{src}" {ROWS} /Fo"{OUT}\\\\" /Fe"{exe}" /link /OPT:REF kernel32.lib user32.lib\nexit /b %errorlevel%\n')
 r = subprocess.run(["cmd.exe", "/d", "/c", str(batch)], capture_output=True, text=True)
 if r.returncode:
     print(r.stdout[-6000:], r.stderr[-2000:]); sys.exit("build failed")

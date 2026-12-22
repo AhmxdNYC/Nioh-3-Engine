@@ -48,8 +48,8 @@ No code was found that must break under Proton. The Wine checks listed under "Wi
 ### 2. Web page and folder buttons use Wine's Explorer
 
 - **Where:**
-  - `crash_guards/crashreport.cpp:1067-1071` (`OpenReportUrl`), called at `Nioh3EngineFix/src/menu/items.h:267`
-  - `loading/savefiles.cpp:264` (`OpenFolder`), called at `Nioh3EngineFix/src/menu/actions.h:348`
+  - `crash_guards/crashreport.cpp:1067-1071` (`OpenReportUrl`), called at `tools/menu/menu/items.h`
+  - `loading/savefiles.cpp:264` (`OpenFolder`), called at `tools/menu/menu/actions.h`
   - Both use `Nioh3EngineFix/src/shellopen.h:54-75`
 - **What the code does:** it starts `explorer.exe` with the address or folder. It has no Wine check.
 - **Wine difference:** the text strings in Proton 11's `explorer.exe` contain no web address handling. `winebrowser.exe` is the program that knows `http://` and `xdg-open` [checked, strings only]. What `explorer.exe` does with a web address was not established.
@@ -95,7 +95,7 @@ No code was found that must break under Proton. The Wine checks listed under "Wi
 ### 7. Plain fade window for trips
 
 - **Where:** `tools/trips/trips_cover.h:160-166` (choice), `:118` and `:135` (the window).
-- **What the code does:** it uses Engine Fix's in-game overlay when that is there. Otherwise it puts a transparent topmost window over the game.
+- **What the code does:** it uses the Menu & Overlay tool's in-game overlay when that is there. Otherwise it puts a transparent topmost window over the game.
 - **Wine difference:** gamescope may not blend that window over the game [memory].
 - **Player sees:** no fade, or a black flash, during a boss trip. Only when the overlay service is missing at the time of the choice.
 - **Severity:** cosmetic. **Confidence:** high on the code, low on the effect.
@@ -123,7 +123,7 @@ These checks were found in the current source. Whether each one still helps need
 - **Overlay latency:** `overlay/osd.cpp:265-272`.
 - **Off on Wine:** pipeline preload (`perf/psojournal.cpp`, told through `perf/pso_client.h:18`), upload heap changes (`perf/gpu_uploadheap.cpp:370`), P/E-core pinning (`perf/poolopt.cpp`), DRED (`crash_guards/devremoved.cpp:20-25`).
 - **On only on Wine:** barrier rewrites R1, R2a and R2b (`perf/gpuopt.cpp:975`).
-- **DirectInput:** Wine's A call goes through the W call, and only the outer one is used (`Nioh3EngineFix/src/menu/hooks.h:91`).
+- **DirectInput:** Wine's A call goes through the W call, and only the outer one is used (`tools/menu/menu/hooks.h`).
 - **Debug output:** `SkipDebugString = 1` avoids a costly call on Wine (`dllmain.cpp:549-552`).
 - **vkd3d-proton owner check:** `common/listowner.h` accepts the `d3d12.dll` in the system folder.
 
@@ -142,7 +142,7 @@ These checks were found in the current source. Whether each one still helps need
 - **Crash reports:** they name the Wine version and host kernel (`crash_guards/crashreport.cpp:345-360`).
 - **Save library:** the default is the built-in code, not Python (`loading/savefiles.cpp:94`). It publishes with plain renames that do not replace a target (`loading/savelib.cpp:212`, `:291`, `:326`).
 - **Steam keyboard:** if the Steam calls are missing or fail, the built-in key grid is used (`crash_guards/reportsend.cpp:886-900`, `:1102-1115`).
-- **Missing MenuUi tool:** Engine Fix draws the older text menu (`Nioh3EngineFix/src/menu/look/look_draw.h:3`).
+- **Missing MenuUi tool:** the menu falls back to the older text menu (`tools/menu/menu/look/look_draw.h`).
 - **Boss Rush and pop-up text:** it asks for Georgia, which Proton ships [checked].
 - **Tools `bosses`, `gamestate`, `ktgl`, `probe`:** a search for risky calls (thread suspension, exception handlers, page protection, processes, hooks, registry) found none.
 - **Tools `combat` and `frames`:** they patch game code without freezing threads (`tools/combat/combat_decide.h:289-295`, `tools/frames/frames.c:71-79`). That is the same risk on Windows and not a Wine difference.

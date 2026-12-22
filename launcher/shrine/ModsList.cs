@@ -292,12 +292,18 @@ namespace Shrine {
                 : group.PackId == "pack:engine-fix" || group.PackId == "pack:side-mods" ? ModFacts.HelpFor(group.PackId)
                 : ModFacts.HelpFor(group.PackId != null ? Arrangement.DefaultPacks : group.Category));
             line.Children.Add(title);
-            if (outfits) line.Children.Add(Pill("Auto addresses", Theme.TextMuted, Theme.PanelRaised, "Mod Forge converts each outfit's addresses for you. Just drop it in."));
+            string notShown = outfits ? OutfitOverlay.NotShownReason(library.Root) : null;
+            if (notShown != null) line.Children.Add(WarnPill("Not shown in the game", notShown));
+            else if (outfits) line.Children.Add(Pill("Auto addresses", Theme.TextMuted, Theme.PanelRaised, "Mod Forge converts each outfit's addresses for you. Just drop it in."));
             line.LastChildFill = false;
             line.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) { e.Handled = true; if (group.Mods.Count > 0) FlipGroup(group.Key); };
             line.MouseRightButtonUp += delegate(object sender, MouseButtonEventArgs e) { e.Handled = true; OpenMenu(GroupMenu(group, open), line, PlacementMode.MousePoint); };
 
-            return Lined(line, open ? NameX : 0);
+            if (notShown == null) return Lined(line, open ? NameX : 0);
+            var both = new StackPanel();
+            both.Children.Add(line);
+            both.Children.Add(new TextBlock { Text = notShown, FontSize = Theme.FontBase, Foreground = Brush(Theme.WarnText), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(NameX, 0, 20, 12) });
+            return Lined(both, open ? NameX : 0);
         }
 
         // A row with its hairline: short under an open group, full width at the end of it.

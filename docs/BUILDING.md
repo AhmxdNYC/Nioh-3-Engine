@@ -133,6 +133,7 @@ $env:QG_BUILD_NOWAIT = '1'            # see the env var table in section 4
 | Frames | `mod\tools\frames\build.bat` | zig | `build\Nioh3Frames.dll` | `Mods\Tools\Frames\Nioh3Frames.dll` |
 | GameState | `mod\tools\gamestate\build.bat` | zig | `build\Nioh3GameState.dll` | `Mods\Tools\GameState\Nioh3GameState.dll` |
 | Ktgl | `mod\tools\ktgl\build.bat` | MSVC | `build\Nioh3Ktgl.dll` | `Mods\Tools\Ktgl\Nioh3Ktgl.dll` |
+| Menu | `mod\tools\menu\build.bat` | MSVC | `build\Nioh3Menu.dll` | `Mods\Tools\Menu\Nioh3Menu.dll` |
 | MenuUi | `mod\tools\menuui\build.bat` | MSVC | `build\Nioh3MenuUi.dll` | `Mods\Tools\MenuUi\Nioh3MenuUi.dll` |
 | PlayerLog | `mod\playerlog\build.bat` | zig | `build\Nioh3PlayerLog.dll` | `Mods\Tools\PlayerLog\Nioh3PlayerLog.dll` |
 | Present | `mod\tools\present\build.bat` | MSVC | `build\Nioh3Present.dll` | `Mods\Tools\Present\Nioh3Present.dll` |
@@ -163,7 +164,8 @@ git grep -l "hookchain.h" -- mod                       # who includes a header (
 | You changed | Rebuild |
 |---|---|
 | `mod\Nioh3EngineFix\**` (incl. `patches.json`, `rvas.json`, `Nioh3EngineFix.ini`) | EngineFix |
-| `mod\perf`, `mod\loading`, `mod\overlay`, `mod\input`, `mod\crash_guards`, `mod\fps120` | EngineFix, plus whichever of FramePacing / Streaming lists that file (`git grep` above). Examples: `perf\psojournal*.cpp` ships in EngineFix only; `fps120\aitimer120.cpp` and `perf\thrsched*.cpp` in FramePacing; `loading\zinflate.cpp` in Streaming. |
+| `mod\overlay`, `mod\tools\menu` | Menu (`mod\tools\menu\build.bat`) |
+| `mod\perf`, `mod\loading`, `mod\input`, `mod\crash_guards`, `mod\fps120` | EngineFix, plus whichever of FramePacing, Streaming or Menu lists that file (`git grep` above). Examples: `perf\psojournal*.cpp` ships in EngineFix only; `fps120\aitimer120.cpp` and `perf\thrsched*.cpp` in FramePacing; `loading\zinflate.cpp` in Streaming. |
 | `mod\shared\gamerva_impl.h` | EngineFix, BossRematch, CamKiProbe (its only includers; the other modules include `shared\gamerva.h`, a declaration) |
 | other `mod\shared\*.h` | every module whose sources include it (`git grep`). The `*_abi.h` / `*_host.h` pairs usually connect EngineFix or Training with one sub-module. |
 | `mod\boss_rematch\**`, `mod\Nioh3BossRematch\**` (`rvas.json`, `sites.json`, ini, tsv) | BossRematch. Exception: `boss_rematch\sc_menu_host.h` is also compiled into SoulCores. |

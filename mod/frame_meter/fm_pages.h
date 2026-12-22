@@ -1,5 +1,5 @@
 // fm_pages.h - the Frame Meter's settings page as a Page Provider ("page.FrameMeter", shared/abi/pages_abi.h + shared/page_kit.h).
-// Tools batch B, user rule 2: the Frame Meter draws its own page; EngineFix only hosts the tab (HUD & Meters > Frame Meter, the
+// Tools batch B, user rule 2: the Frame Meter draws its own page; the mod menu only hosts the tab (HUD & Meters > Frame Meter, the
 // manifest's Category). The rows, their order, labels, values and help are 2.0.27's EngineFix "Frame Meter" page (menu/items.h
 // pOvFrameMeter, draw.h PutMeterLookRows / PutMeterSwitchRows / kPsToggles, actions.h); only the "Saved in Training" texts now name
 // Nioh3FrameMeter.ini. Values go through FmPagesData (the meter's SettingGet / SettingSet) so the offline test runs the real page
@@ -20,7 +20,7 @@ enum {  // row ids (the page's own; never saved)
     FMP_STYLE = 1, FMP_SIZE, FMP_SCALE, FMP_X, FMP_Y, FMP_ALL_ROWS, FMP_KI_WINDOW, FMP_ALL_KEYS,
     FMP_TOGGLE = 100  // + index into kFmpToggles
 };
-#define FMP_GRAY 0x0098A3AAu    // EngineFix menu colors without alpha (menu/items.h cGray / cGreen / cYellow): 2.0.27's labels are gray
+#define FMP_GRAY 0x0098A3AAu    // mod menu colors without alpha (menu/items.h cGray / cGreen / cYellow): 2.0.27's labels are gray
 #define FMP_GREEN 0x00B0D98Au   // (the host draws the selected row bright), ON values green, MIXED yellow, other values gray
 #define FMP_YELLOW 0x0067B5E5u
 

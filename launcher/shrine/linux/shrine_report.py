@@ -827,10 +827,15 @@ def build_snapshot(root: Optional[str], library=None, category: str = "", origin
         if ini and os.path.dirname(ini) != root:
             d = os.path.dirname(ini)
             files += [(os.path.join(d, "Nioh3EngineFix.log"), 40000), (os.path.join(d, "Nioh3EngineFix-prev.log"), 20000)]
-        for p, cap in files:
+        # The newest lines of every installed module, tools included. First: a report that is too long loses its end.
+        have = {os.path.normcase(p) for p, _ in files if p}
+        logs = [(p, 6000, lines) for p, lines in lib.module_logs(root) if os.path.normcase(p) not in have]
+        for p, cap, lines in logs + [(p, cap, 0) for p, cap in files]:
             if not os.path.isfile(p) or os.path.islink(p):
                 continue
             t = read_tail(p, cap)
+            if lines:
+                t = "\n".join(t.rstrip().splitlines()[-lines:])
             a("")
             a("-- " + rel_to(root, p) + (" (Mod Forge activity, UTC, last part) --" if p.endswith(lib.ACTIVITY_LOG) else " (last part) --"))
             a(t)

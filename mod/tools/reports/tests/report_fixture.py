@@ -1,6 +1,7 @@
 """A whole install in a temp folder for the report tests: our mods, tools and performance modules, somebody else's mods, their logs,
 skip notes and settings, with private text in every one of them. No game file is used."""
 import os
+import time
 from pathlib import Path
 
 PC = {"USERNAME": "Jane Doe", "COMPUTERNAME": "JANES-PC", "USERPROFILE": r"C:\Users\Jane Doe"}
@@ -70,6 +71,11 @@ def build(game: Path, stub: Path):
                                           "[12:00:02.000] [mod][info][core] Core: says Lantern: NOT_LANTERN\n" * 30 + "[12:00:03.000] Lantern: LANTERN_TWO\n" +
                                           "[12:00:04.000] [mod][info][core] Core: CORE_LINE\n" * 9)
     (game / "dinput8.dll").write_bytes(b"x")
+    # a report takes the logs written last: a second apart, in this order (all are written within one tick of the file clock here)
+    logs = [(game if base == "Nioh3PlayerLog" else game / folder) / (base + ".log") for folder, base, _, _ in OURS] + [game / "Mods/Kite/kite-notes.txt"]
+    now = time.time()
+    for i, p in enumerate(logs):
+        os.utime(p, (now, now - len(logs) + i))
     return dlls
 
 

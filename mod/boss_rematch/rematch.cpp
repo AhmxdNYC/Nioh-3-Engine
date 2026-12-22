@@ -41,6 +41,7 @@
 #include "../shared/report_ctx.h"  // report state as Core ctx keys: EngineFix's crash report reads them, never our exports
 #include "../common/tool_bind.h"  // G-br: the Bosses tool (hp_set) and the Fight Context keys, never Training's exports
 #include "training_svc.h"  // Training's multi-boss roster ("training" service)
+#include "fresh_mission_calc.h"  // Fight again directly: where the mission keeps its flags
 #include "match_state_calc.h"  // the "match" service (shared/abi/match_abi.h)
 #include "../shared/abi/bosses_abi.h"
 #include "tr_ctx_calc.h"  // G-br: a Training session as seen through its report.tr.* ctx keys
@@ -81,7 +82,7 @@ const char *g_raWhy = "", *g_emakiWhy = "", *g_fnowWhy = "", *g_warpWhy = "";
 // WARP: Player::SetPos tail (sites chk:SetPos_tail_a / _b): call targets read from the two matches
 uintptr_t F_SETPOSYAW, F_ACTORSYNC, F_POSNOTIFY, F_SCENEPOS, F_STAGEPATH, G_SCENE;
 uintptr_t F_REQRETURN;  // EXIT: MissionRequestReturn 22396D8
-uintptr_t F_FRESHMISSION;  // FRESH: 215FDAC(mission manager) clears the running mission's own flag row and three counters
+FreshLayout g_freshAt;  // FRESH: the running mission's own flag row and three counters, read from the game's reset (2.02: 215FDAC); row 0 = not found
 // GATE: the boss gate's exclusive right (Fight now for gate bosses). The check core 3B2354 is called from Online::IsExclusiveRightsValue
 // (3B2323) while the boss start function waits in Function::WaitWarpStart(gate); the key it polls is copied here and requested with
 // RightsRequest 1CA52C4(slot, key) = what the door interaction (StartWarpByGadgetRights) / StartWarp do. Mission-local runtime state.
@@ -228,7 +229,7 @@ int ReturnInfo() {  // the Trips tool's state() low bits: 1 spot stored, 2 boss 
     return BrTripsReturnInfo();  // layers audit: was Nioh3Training_ReturnInfo
 }
 // Set by ExecDirect when Nioh3Training swapped the boss in place: no native attempt exists for a hosted cover to wait on,
-// so CoverTick ends that cover at once (Nioh3Training draws its own fade through Nioh3EngineFix_Fade).
+// so CoverTick ends that cover at once (Nioh3Training draws its own fade through the overlay service).
 std::atomic<bool> g_swappedInPlace{false};
 
 // ---- requests ----
@@ -3635,18 +3636,16 @@ void FreshMissionTick(const Snap& s) {  // game thread, at the start of the relo
     // Only the running Boss Match mission (mode 2): never the open world's rows.
     if (!Rd(G_MS, g) || !g || !Rd(g + 8, ms) || !ms || !Rd(ms + 0x24, mode) || mode != 2 || s.ms28 != want) return;
     g_freshMission = 0;
-    uint8_t row[0x400];
+    uint8_t row[kFreshRowSize];
     int set = -1, left = -1;
     const auto count = [&] { int n = 0; for (uint8_t b : row) n += b != 0xFF; return n; };
-    if (Copy(row, ms + 0x130, sizeof(row))) set = count();
-    if (!F_FRESHMISSION) return;  // #anybuild: site not resolved on this build - no call
-    __try {
-        ((void (*)(uint64_t))F_FRESHMISSION)(g);
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        Log("Rematch: Fight again direct: clearing the mission flags failed (exception)");
+    if (!g_freshAt.row) return;  // #anybuild: not found in this game version - no write
+    if (Copy(row, ms + g_freshAt.row, sizeof(row))) set = count();
+    if (!FreshReset(g_freshAt, [&](uint32_t at, const void* p, size_t n) { return WrGuard((void*)(ms + at), p, n); })) {
+        Log("Rematch: Fight again direct: clearing the mission flags failed (memory not writable)");
         return;
     }
-    if (Copy(row, ms + 0x130, sizeof(row))) left = count();
+    if (Copy(row, ms + g_freshAt.row, sizeof(row))) left = count();
     g_freshDone = true;
     Log("Rematch: Fight again direct: mission 0x%X starts fresh (%d mission flags were set, %d left)", want, set, left);
 }
@@ -3678,7 +3677,7 @@ FadResult FightAgainDirect(int row, const Snap& s, ULONGLONG t) {
     // A win is already retired at the gate (RetireWonAttempt: phase aNone, idle); only an open attempt still has to be retired.
     const bool retiredWin = RetiredGateRow(s) == row;
     if (!retiredWin && g_attemptPhase.load() != aActive) return kFadFallback;
-    if (!F_FRESHMISSION) { Log("Rematch: Fight again direct %s: the mission flag reset is not available in this game build; using the return path", g_rows[(size_t)row].id); return kFadFallback; }
+    if (!g_freshAt.row) { Log("Rematch: Fight again direct %s: the mission flag reset is not available in this game build; using the return path", g_rows[(size_t)row].id); return kFadFallback; }
     if (!retiredWin) ToIdle("fight again direct: retire the won/lost attempt", true);
     // #101032 note 1: a failed spawn/map restore quarantines the attempt. Quarantine forbids any automatic recovery return, so never
     // fall back to AttemptReturning/MissionRequestReturn from here.
@@ -4398,7 +4397,7 @@ constexpr int kItMoveBase = 0x30000;  // the live move catalogue's id range (Tra
 // F-tr: the Training / Player page ids (901, 903-907, 909, 915) and their rows moved with those pages to Training's own tabs (training/menu/). Only the Return gate's two jump rows stay here.
 // B8 (audit M17 / M23 / M31): the Arts Proficiency Info, DPS meter and DPS timer rows (never listed since TASK #197465) and the
 // Controller features row (EngineFix's [General] ControllerFeatures, written to a stray file in layout 2) are gone. Those settings
-// live only in their own mod's tab: Arts Proficiency / DPS Meter, and EngineFix's Settings page.
+// live only in their own mod's tab: Arts Proficiency / DPS Meter, and the mod menu's Settings page.
 constexpr int uRematch = 902;
 constexpr int kItRootRematch = -40;
 constexpr int kItRootTools = -45, kItBossSumm = -48;  // the Return gate's 'Active bosses' / 'Summon a boss here' rows: jumps to Training's tab
@@ -4811,6 +4810,16 @@ static __forceinline void PrepareScrollBag() {
         }
     }
 }
+static __forceinline void PrepareFresh() {
+    const char* why = nullptr;
+    uint8_t code[kFreshCodeSize];
+    if (GroupOk("FRESH", &why) && (!Copy(code, Site("fn:MissionFlagsFresh"), sizeof(code)) || !FreshLayoutOf(code, g_freshAt))) {
+        why = "the game's mission flag reset is not in a known form";
+        PSkip_Off("BossRematch", "Rematch: Fight again directly (mission flag reset)", nullptr);
+    }
+    if (g_freshAt.row) Log("Rematch: Fight again directly available (mission flags +%Xh, counters +%Xh +%Xh +%Xh)", g_freshAt.row, g_freshAt.counter[0], g_freshAt.counter[1], g_freshAt.counter[2]);
+    else Log("Rematch: Fight again directly OFF, it goes through the shrine - %s", why ? why : "?");
+}
 // ---- Prepare parts (M12c #159939: split out of Prepare, same order, same text) ----
 // Prepare: game sites and feature groups (RA, EMAKI, FNOW, WARP, EXIT, SPAWN, GATE, BAG)
 static void PrepareSites() {
@@ -4832,7 +4841,7 @@ static void PrepareSites() {
     PrepareGateRights();
     PrepareScrollBag();
     if (g_exitOk) F_REQRETURN = Site("fn:MissionRequestReturn");
-    if (GroupOk("FRESH", nullptr)) F_FRESHMISSION = Site("fn:MissionFlagsFresh");
+    PrepareFresh();
 }
 // Prepare: the resume hold (save / backup writers held for a trip, native autosave)
 static void PrepareResumeHold() {
@@ -5544,7 +5553,7 @@ bool UiAct() {
     const int n = Items(it, kMaxRows + 4);
     if (g_sel == -1) return true;  // #38077 top row 'Close': close the whole menu (hosted: the host closes with it)
     if (g_sel == -2) {  // #38077 top row 'Mod menu': jump to the menu's top-level page
-        if (g_hostedUiAction) { g_hostMenuReq = true; return true; }  // hosted: the EngineFix menu's first page is the top level
+        if (g_hostedUiAction) { g_hostMenuReq = true; return true; }  // hosted: the mod menu's first page is the top level
         g_uiPages.Reset(); g_sel = 0; g_confirm = -9; g_msg[0] = 0; g_bossSlot = -1;
         return false;
     }

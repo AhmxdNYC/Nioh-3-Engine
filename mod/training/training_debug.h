@@ -85,7 +85,7 @@ static DWORD WINAPI DbgThread(LPVOID p) {
 
 // user #13274: our mod menus pause the game during Boss Matches and Practice. Same stop counter as the F9 freeze above (the game's own pause:
 // time scale 0, logic and render keep running), held by its own flag so it never releases an F9 freeze or the native pause.
-// Held only while (1) the EngineFix mod menu is open (Nioh3EngineFix_MenuOpen, polled every 30 ms on this thread), (2) a Training / Boss Match
+// Held only while (1) the mod menu is open (menustate's menu_open, polled every 30 ms on this thread), (2) a Training / Boss Match
 // boss actor is alive in the scene, and (3) nothing time-driven is running: no load, arena swap / prewarm, return trip, fade, arena settle,
 // summon or queued summon request. Released the moment any of these ends (closing the menu releases within 30 ms), and before a Return.
 // [Training] MenuPause = 0 turns it off. See TECH_DEBT.md (live acceptance pending).
@@ -128,7 +128,7 @@ static DWORD WINAPI MenuPauseThread(LPVOID p) {
         const int live = open && !busy && MenuPauseBossPresent();
         InterlockedExchange(&g_menu_pause_allowed, live);
         g_menu_pause_checked = GetTickCount();
-        {   // 2.0.28 layers audit: EngineFix's menu freeze reads this ctx key, not Nioh3Training_MenuPauseAllowed (shared/session_ctx.h)
+        {   // 2.0.28 layers audit: the menu's freeze reads this ctx key, not Nioh3Training_MenuPauseAllowed (shared/session_ctx.h)
             static int was = -1;
             const Nioh3CoreApi* c = N3ToolCore();
             if (c && (live || was != 0)) c->ctx_set(N3CTX_TR_MENU_PAUSE, live ? (int64_t)GetTickCount64() : 0);

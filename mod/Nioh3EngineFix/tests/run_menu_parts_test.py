@@ -20,7 +20,7 @@ EF = T.parent
 MOD = EF.parent
 OUT = EF / "build" / "menuparts"
 OUT.mkdir(parents=True, exist_ok=True)
-PARTS = [menu_src.DIR / "updatecheck.cpp", MOD / "input" / "sonypad.cpp", MOD / "input" / "inputlog.cpp"]
+PARTS = [menu_src.DIR / "updatecheck.cpp", menu_src.DIR / "sonypad.cpp", menu_src.DIR / "inputlog.cpp"]
 OWN = {"updatecheck.h", "updatecheck_core.h"}
 FLAGS = "/nologo /MT /EHsc /std:c++17 /W4 /WX /permissive- /DUNICODE /D_UNICODE"
 
@@ -43,7 +43,7 @@ for src in PARTS:
     print(f"PASS {src.name}: {len(ours)} of our headers, none of them Engine Fix's")
 objs = " ".join(p.stem + ".obj" for p in PARTS)
 cl(f'/O2 {menu_src.CL} "{T / "menu_parts_test.cpp"}" {objs} /Femenu_parts_test.exe')
-cl(f'/O2 "{T / "inputlog_test.cpp"}" inputlog.obj /Feinputlog_test.exe')
+cl(f'/O2 {menu_src.CL} "{T / "inputlog_test.cpp"}" inputlog.obj /Feinputlog_test.exe')
 for cmd, want in (([OUT / "menu_parts_test.exe", OUT / "skipped.txt", OUT / "none.ini"], "ALL OK"), ([OUT / "inputlog_test.exe"], "inputlog_test ok")):
     r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=60)
     if r.returncode or want not in r.stdout:

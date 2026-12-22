@@ -7,6 +7,8 @@ call   core.ctx_set ef.cfg.controller_features = 1
 call   core.ctx_set ef.boot = 1
 thread
 log    [info][core] Nioh3EngineFix <version> (built <date>) - native port of the live-tested Nioh 3 engine patches
+log    [warn][core] Nioh3EngineFix (no version: manifest.ini missing) started, on
+log    [warn][crash] the Reports tool is missing: an abort() in this module leaves no crash report
 log    [info][core] OS: native Windows; ini keys set to -1 (auto) resolve by OS:
 log    [info][core]   auto R1 = 0 (native Windows: Wine: render-begin latency poll becomes a timed wait (#169134); Windows: stock poll)
 log    [info][core]   auto L1OnWine = 0 (native Windows: Wine: L1/DS high-resolution timer sleeps (#169134); Windows: not read)
@@ -802,11 +804,12 @@ thread
 log    [info][fps] VRR: VRROnline = -1 (auto) - suspended while an online session is detected
 thread
 thread
-log    [warn][core] P1E7: texture loop of 1E7050 (1E72C0..1E732E) differs from v2.02 (another mod?) - skipped
 write  +35E114 22 bytes E9 {caveW1b} CC..  [W1/W1]
 write  +1C69691 5 bytes E9 {caveDq}
+write  +1C330A 7 bytes E9 {caveP1e7} 66 90
 write  +283AB0 5 bytes E9 {caveRpa}
 log    [info][fps] DQ: main-loop retry quantum 1 ms -> 200 us at 1A74C45 (switch ON)
+log    [info][core] P1E7: texture-loop prefetch at 1E72C6 (switch ON)
 log    [info][fps] W1B: glyph padding clear 61BAC -> plain stores (switch ON; off = W1 rep stosd)
 log    [info][fps] RPA: RenderParamsAssign 247950 -> 21 range copies (switch ON)
 write  +9CA58 5 bytes E9 {own function}
@@ -814,7 +817,6 @@ log    [info][core] C419: MeshletUpdateEntryFlags 419A8 -> one CAS per changed e
 log    [info][stream] AS: nothing to switch live (no switchable slot added or kept synchronous)
 write  +11B051 5 bytes E8 {near7+0}
 log    [info][fps] PCM: graphics-PSO lookup memo installed at PsoGetOrCreateGfx 1196BD (4096 slots), switch ON
-log    [info][fps] VFX: telemetry active (EffectMgr +0x48EC648, EffectThrMgr +0x4EB3118, GpuEff +0x48ECD90)
 log    [warn][fps] CBU: SynFlushCbvTables / SynUploadCbvTable / ShaderVisibleDescRingAlloc differ from v2.02/DLC2 (another mod?) - not installed
 thread
 log    [info][menu] MENU: pause hint source Both
@@ -903,7 +905,7 @@ log    [info][crash] ASSERTGUARD: installed at +B86EDB (v2.02) - a game assert l
 write  +32C030 16 bytes #ffe4e73d1770 {own function}
 log    [warn][menu] HOLDKEYGAP: installed at +32C034 (known build) - [General] HoldKeyGap = 3 (a move key between two uneven frames is tested instead of skipped; max gap 4.0 frames)
 log    [info][core] auto MaxFrameLatency = 0 (native Windows)
-log    [warn][core] PRESENT: the Present tool is missing or too old (Mods\Tools\Present) - FrameWarp, MaxFrameLatency, PadLatency, the tick governor (TG) and the GPU-queue features do nothing this session; every other fix works
+log    [warn][core] PRESENT: the Present tool is missing or too old (Mods\Tools\Present) - FrameWarp, MaxFrameLatency, the tick governor (TG) and the GPU-queue features do nothing this session; every other fix works
 call   core.svc_publish efstatus v1 EngineFix
 log    [info][meters] OSD: FpsCounter=1 FrameTime=1 SpeedFactor=1 StartupPopup=1 Position=0 Scale=1.00 Offset=0,0 (px at 1080p)
 log    [warn][meters] OSD: Present tool missing (Mods\Tools\Present) - no menu and no overlay this session
@@ -918,7 +920,7 @@ call   core.ctx_set ef.boot = 3
 1 1000 DA1DF934
 2 1000 9E83C84F
 3 1000 513163D7
-4 1000 3FAB26A6
+4 1000 95C673E2
 5 1000 A32722F4
 6 1000 B82E4E8E
 7 1000 629FB0AD
@@ -957,6 +959,7 @@ dp_dq_exit = img+1C69696
 dp_dq_loop = img+1C6961C
 dp_dq_quantum = <set>
 dp_p1e7_enable = 1
+dp_p1e7_resume = img+1C3311
 dp_rpa_enable = 1
 dp_rpa_resume = img+283AB5
 dp_w1b_enable = 1
@@ -1096,9 +1099,9 @@ ws_ret = img+9B12A img+9B57A img+378DD
 
 ## settings read
 Nioh3EngineFix.ini [Debug] AssetLog = "0"
-Nioh3EngineFix.ini [Debug] BindFlushProbe = 0
+Nioh3EngineFix.ini [Debug] BindFlushProbe = "0"
 Nioh3EngineFix.ini [Debug] BossLog = 0
-Nioh3EngineFix.ini [Debug] DirtyCommitProbe = 0
+Nioh3EngineFix.ini [Debug] DirtyCommitProbe = "0"
 Nioh3EngineFix.ini [Debug] FnProbe = "0"
 Nioh3EngineFix.ini [Debug] FnProbeArgs = "8"
 Nioh3EngineFix.ini [Debug] FnProbeList = ""
@@ -1115,14 +1118,14 @@ Nioh3EngineFix.ini [Debug] InvLog = 0
 Nioh3EngineFix.ini [Debug] KeepRunningUnfocused = 0
 Nioh3EngineFix.ini [Debug] LiveCtl = "0"
 Nioh3EngineFix.ini [Debug] LiveCtlFile = ""
-Nioh3EngineFix.ini [Debug] OctreeProbe = 0
-Nioh3EngineFix.ini [Debug] PadLatency = 0
+Nioh3EngineFix.ini [Debug] OctreeProbe = "0"
+Nioh3EngineFix.ini [Debug] PadLatency = "0"
 Nioh3EngineFix.ini [Debug] PadLatencyReportSec = "30"
-Nioh3EngineFix.ini [Debug] PostPrepProbe = 0
+Nioh3EngineFix.ini [Debug] PostPrepProbe = "0"
 Nioh3EngineFix.ini [Debug] PresentModeLog = "1"
 Nioh3EngineFix.ini [Debug] RematchLog = 0
 Nioh3EngineFix.ini [Debug] ResetLog = 1
-Nioh3EngineFix.ini [Debug] SaveSnapProbe = 0
+Nioh3EngineFix.ini [Debug] SaveSnapProbe = "0"
 Nioh3EngineFix.ini [Debug] SkipBootNotice = -1
 Nioh3EngineFix.ini [Debug] SkipClear = "0,0,0,0"
 Nioh3EngineFix.ini [Debug] SkipClearMode = "0"
@@ -1131,7 +1134,7 @@ Nioh3EngineFix.ini [Debug] SkipFx = 0
 Nioh3EngineFix.ini [Debug] SkipFxFile = "Nioh3EngineFix_skip.ini"
 Nioh3EngineFix.ini [Debug] SkipMarker = ""
 Nioh3EngineFix.ini [Debug] SkipPSO = ""
-Nioh3EngineFix.ini [Debug] StreamPumpProbe = 0
+Nioh3EngineFix.ini [Debug] StreamPumpProbe = "0"
 Nioh3EngineFix.ini [Debug] UiQuadMirror = 0
 Nioh3EngineFix.ini [ExtraPerf] Enabled = "1"
 Nioh3EngineFix.ini [ExtraPerf] ParticleAmount = "100"
@@ -1396,7 +1399,6 @@ Nioh3EngineFix.ini [Profiler] CbvRecord = "0"
 Nioh3EngineFix.ini [Profiler] CbvRecordDelaySec = "60"
 Nioh3EngineFix.ini [Profiler] CbvStats = "0"
 Nioh3EngineFix.ini [Profiler] CbvStatsSec = "10"
-Nioh3EngineFix.ini [Profiler] DrawSubmitCount = 0
 Nioh3EngineFix.ini [Profiler] FgStamp = 0
 Nioh3EngineFix.ini [Profiler] Focus = "0"
 Nioh3EngineFix.ini [Profiler] GPUProf = "0"
@@ -1596,3 +1598,5 @@ Nioh3Menu.ini [Overlay] Position = "TopLeft"
 Nioh3Menu.ini [Overlay] Scale = "1.0"
 Nioh3Menu.ini [Overlay] SpeedFactor = 1
 Nioh3Menu.ini [Perf] InputHistCache = 1
+manifest.ini [Mod] Name = ""
+manifest.ini [Mod] Version = ""

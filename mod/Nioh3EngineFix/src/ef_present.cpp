@@ -13,11 +13,9 @@
 #include "../../shared/gamerva.h"
 #include "../../common/coremod.h"
 #include "patch_defaults.h"
-#include "reports_client.h"
-#include "../../input/padlat.h"
+#include "../../common/reports_client.h"
 #include "../../perf/diag_site.h"
 #include "../../perf/cbvupload.h"
-#include "../../perf/dsubcount.h"
 #include "../../perf/fgstamp.h"
 #include "../../perf/fwarp.h"
 #include "../../perf/gimerge.h"
@@ -213,11 +211,9 @@ int32_t OnFrame(void*, const N3PrFrame* f) {
             if (gameContext) fwarp::Reset();  // its resources belong to this context's device and queue
             break;
         case N3PR_ST_FRAME:
-            padlat::OnPresent(static_cast<ID3D12CommandQueue*>(f->queue), f->qpc);  // PadLatency: present stamp + GPU-done fence
             gpuopt::OnFrame();
             gimerge::OnFrame();
             tilestats::OnFrame();
-            dsubcount::OnFrame();
             samelook::OnPresent();
             DtFrame();
             break;
@@ -267,7 +263,7 @@ void StartFrameWarp() {  // [Latency] FrameWarp (fwarp.h): default 0 = off (zero
 }
 bool Register(const N3PresentApi* t) {
     // with everything of ours off, the tool need not hook for Engine Fix
-    const bool hook = padlat::WantsPresentHook() || upmirror::WantsPresentHook() || scenemirror::Wanted() || cbvupload::WantsSubmits() ||
+    const bool hook = upmirror::WantsPresentHook() || scenemirror::Wanted() || cbvupload::WantsSubmits() ||
                       fwarp::On() || maxlatency::Want() != 0;
     N3PrSubmitClient s{sizeof s};
     s.order = 1000;
@@ -304,7 +300,7 @@ void Start(const StartInfo& info) {
         StopQueueFeatures("the Present tool has no free place");
         return;
     }
-    PLOG("PRESENT: the Present tool is missing or too old (Mods\\Tools\\Present) - FrameWarp, MaxFrameLatency, PadLatency, the tick governor (TG) "
+    PLOG("PRESENT: the Present tool is missing or too old (Mods\\Tools\\Present) - FrameWarp, MaxFrameLatency, the tick governor (TG) "
          "and the GPU-queue features do nothing this session; every other fix works");
     reports::SetStateF("present tool", "missing or too old: no menu, no overlay, no frame rates");
     StopQueueFeatures("the Present tool is missing");

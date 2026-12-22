@@ -32,6 +32,10 @@ void PresetSet(const Row&, int v) {
     g_picked = std::clamp(v, 0, extraperf::kNumPresets - 1);
     extraperf::ApplyPreset(g_picked);
 }
+void PresetFile(const Row& r, int v) {  // the next start turns World shading on with it, so the row has to know
+    PresetSet(r, v);
+    VrsForPreset(g_picked);
+}
 void PresetPress(const Row& r, int dir) {
     const int* at = std::find(kOrder, kOrder + extraperf::kNumPresets, extraperf::MatchPreset());
     const int i = at == kOrder + extraperf::kNumPresets ? 0 : (int)(at - kOrder);
@@ -128,7 +132,7 @@ const Row kRows[] = {
       "Off = game look. Effect visuals = cheaper clouds, GI and shadows. Optimized = also coarser fog, no AO or blur. Extreme = lower render size. Extreme HQ = full size, cheaper GI, fog, clouds and reflections.",
       "Handheld Balanced = sharp native res + VRS 70. Handheld Performance = 0.7x res + VRS 70. Handheld 60 = 0.6x res + RenderDistance 0.70 + VRS 70. Restart after a change.",
       N3SEC_KIND_NONE, true, true, 0, 0, 0},
-     "ExtraPerf", "Preset", nullptr, HookMiss, PresetNow, nullptr, PresetSet, PresetSet, PresetSave, PresetSet, 0, PresetPress, false, true},
+     "ExtraPerf", "Preset", nullptr, HookMiss, PresetNow, nullptr, PresetSet, PresetSet, PresetSave, PresetFile, 0, PresetPress, false, true},
     {{111, "XCLD", "Cloud quality", "(XCLD)",
       "Fewer ray-march steps for the volumetric clouds (game: up to 256 per pixel).",
       "Simpler cloud edges for lower GPU cost. Applies now.",

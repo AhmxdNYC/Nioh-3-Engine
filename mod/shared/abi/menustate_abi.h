@@ -1,8 +1,8 @@
 // menustate_abi.h - Menu State service v1 (tools plan 3.3 "Menu State", batch D). C and C++. No code that runs.
-// EngineFix publishes it as "menustate": what the game's own menus and the mod menu are doing, and the pad mask lease. Readers
-// fall back when it is absent (EngineFix off): no mod menu, game-menu state from their own static read (e.g. Jumpscare's B11 read).
+// Menu & Overlay (Mods\Tools\Menu) publishes it as "menustate": what the game's own menus and the mod menu are doing, and the pad mask lease. Readers
+// fall back when it is absent (tool missing or off): no mod menu, game-menu state from their own static read (e.g. Jumpscare's B11 read).
 // Any thread, non-blocking.
-// native_modal is NOT part of v1: nothing in EngineFix reads the game's Yes/No box state today (the old Nioh3EngineFix_NativeModal
+// native_modal is NOT part of v1: nothing in the menu reads the game's Yes/No box state today (the old Nioh3EngineFix_NativeModal
 // lookup in Training never had a provider). Append it here, with its byte-pattern read, when one exists.
 #ifndef N3_MENUSTATE_ABI_H
 #define N3_MENUSTATE_ABI_H

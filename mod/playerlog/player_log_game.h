@@ -334,7 +334,7 @@ static void PlClock(DWORD now) {
     PlLine(now, "CLK", "wall %.0f ms  game %.0f ms  ratio %.2f  eng %.0f ms %.2f  fps %d  dtfps %d  worst %.1f ms%s",
            l.wall, l.game, l.ratio, l.eng, l.engRatio, l.fps, g_pl_dtfps, l.worst, x);
 }
-// human #128100: the mod menu 'Player log' row (EngineFix Settings > Game) turns both [Record] keys on/off together and saves them.
+// human #128100: the mod menu 'Player log' row (Settings > Game) turns both [Record] keys on/off together and saves them.
 // Get: 1 = both on, 0 = both off, 2 = mixed (one key set by hand in the ini), -1 = ini path not read yet.
 static int PlayerLogGet(void) {
     if (!g_pl_ini[0]) return -1;

@@ -2,7 +2,7 @@
 // On/off = the Mods page entry only ([Mods] Jumpscare in Nioh3Engine.ini, read live every second). Off by default
 // (DefaultOn=0 in manifest.ini: the loader writes [Mods] Jumpscare=0 when the key is missing). While off it reads no game memory and hooks
 // nothing. Needs no other mod: its boss roster is built in (jumpscare_roster_gen.h) and it reads the game's menu signal itself
-// (js_menu_sig.h) while the GameState tool is missing; EngineFix, when loaded, only adds the flash, the text and "the mod menu is open".
+// (js_menu_sig.h) while the GameState tool is missing; Menu & Overlay, when there, only adds the flash, the text and "the mod menu is open".
 //
 // On: the worker waits for SteamStub to decrypt .text, resolves every game address by byte pattern (common/gamerva.h, any game
 // version; a missing core address = the mod stays off with a log line and a Report line), then chains Common's per-frame call

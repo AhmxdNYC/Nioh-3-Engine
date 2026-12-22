@@ -1,4 +1,4 @@
-// bossrush_hud.h - Boss Rush HUD: the run -> N3RushHud (bossrush_hud_calc.h) -> the overlay service's card() (EngineFix draws it into
+// bossrush_hud.h - Boss Rush HUD: the run -> N3RushHud (bossrush_hud_calc.h) -> the overlay service's card() (Menu & Overlay draws it into
 // the game's frame, overlay/osd/rushhud.h). Boss Rush worker, every driver tick; nothing else draws the rush.
 // Included by bossrush.cpp inside namespace bossrush (after bossrush_records.h, before bossrush_driver.h).
 uint64_t g_rushSummaryUntil = 0;  // the end-of-run card shows until then (brush::EndCardUntil of g_rushEndCard)
@@ -28,7 +28,7 @@ bool g_rushMenuOpen = false;      // our tab is open (the page provider): A is t
 // B8 (audit M23): the end card's own timeout, [BossRush] ResultShowMs in Nioh3BossRush.ini (0 = until confirm, the default; 2000 ..
 // 600000 = also hides after that many ms; shared/result_card.h rules). It no longer reads Style Meter's key in Training's ini.
 int RushCardShowMs() { return N3CardShowMsClamp(IniInt(L"BossRush", L"ResultShowMs", N3CARD_SHOW_MS_DEF)); }
-// the game takes the confirm press: this process's window is in front, no mod menu, no game menu over the HUD (EngineFix hides it then)
+// the game takes the confirm press: this process's window is in front, no mod menu, no game menu over the HUD (the overlay hides it then)
 bool RushCardCanPress() {
     if (g_rushMenuOpen || (g_menuState && g_menuState->menu_open && g_menuState->menu_open())) return false;
     const HWND fg = GetForegroundWindow(); DWORD pid = 0;
@@ -39,7 +39,7 @@ std::atomic<int> g_rushCardHold{0};  // 2.0.16-test8: 1 while a run or its end c
 
 const char* RushStyleTick(uint64_t now);  // bossrush_style.h: the end card's Style line ("" = none)
 
-bool RushCardOk() { return g_overlay && g_overlay->card; }  // the overlay service draws the card (EngineFix)
+bool RushCardOk() { return g_overlay && g_overlay->card; }  // the overlay service draws the card
 void RushHoldSet(int v) {  // Style Meter's combo: it keeps its own result cards while ours is up (rule 4: an optional read on its side)
     g_rushCardHold.store(v);
 }

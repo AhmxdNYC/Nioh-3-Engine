@@ -14,6 +14,7 @@
 #include "switches.h"
 #include "startwatch.h"
 #include "loadfault_calc.h"
+#include "overlay.h"
 #include "../../common/engine_paths.h"
 #include "../../shared/single_instance_calc.h"
 #include "../../shared/n3modlist.h"
@@ -783,94 +784,38 @@ static std::vector<std::wstring> retire_subdir_legacy(const Nioh3CoreApi* api) {
     return stale;
 }
 
-// Mod Forge outfit body masks (launcher/shrine/BodyPartMasks.cs) live in a one-entry LFM layer 31 that holds a full copy
-// of one game table. After a game patch that copy may be older than the shipped table, so before the game mounts its
-// layers (this runs in DllMain, before the game's own init) the layer is paused when any archive file listed in
-// archive\shrine-bodymask.fp ("name size filetime" per line, written with the layer) changed or a new layer file appeared.
-// Pausing = renaming the three layer-31 files to *.stale; Mod Forge rebuilds it on its next start. Kernel32 only, no heap.
-static char g_mask_note[200];
-static bool mask_name_ok(const char* n) {
-    if (!*n) return false;
-    for (const char* c = n; *c; ++c)
-        if (!((*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || *c == '_' || *c == '.')) return false;
-    return strstr(n, "..") == nullptr;
+// File overlays of mods with Overlay=1 (overlay.h). InitializeASI is called by the ASI loader on the game's main thread, outside
+// the loader lock and before the game's main; what it found goes to the log from load_all, once Core has it open.
+static n3ovl::Report g_ovl;
+static HANDLE g_ovl_done;                // set when g_ovl may be read
+static volatile LONG g_ovl_called = 0;
+static void overlay_run() {
+    try { n3ovl::Run(g_root_raw, g_ovl); }
+    catch (...) { g_ovl.add(N3_LOG_ERROR, "overlays: out of memory or an unexpected error"); }
 }
-static bool mask_layer_name(const wchar_t* n, int* nn) {  // archive_NN.bin / lfm_order_NN.bin / load_inf_NN.bin
-    const wchar_t* pre[3] = {L"archive_", L"lfm_order_", L"load_inf_"};
-    for (const wchar_t* p : pre) {
-        size_t l = wcslen(p);
-        if (_wcsnicmp(n, p, l) != 0) continue;
-        const wchar_t* d = n + l;
-        if (d[0] < L'0' || d[0] > L'9' || d[1] < L'0' || d[1] > L'9' || _wcsicmp(d + 2, L".bin") != 0) return false;
-        *nn = (d[0] - L'0') * 10 + (d[1] - L'0');
-        return true;
-    }
-    return false;
+static void overlay_guarded() {
+    __try { overlay_run(); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { append_engine_log("ERR", "overlays faulted; the game uses its own files where none is active"); }
 }
-void check_body_mask_layer(const wchar_t* root) {
-    wchar_t dir[MAX_PATH], p[MAX_PATH], q[MAX_PATH];
-    if (swprintf(dir, MAX_PATH, L"%sarchive\\", root) < 0) return;
-    swprintf(p, MAX_PATH, L"%slfm_order_31.bin", dir);
-    if (GetFileAttributesW(p) == INVALID_FILE_ATTRIBUTES) return;
-    swprintf(q, MAX_PATH, L"%sshrine-bodymask.fp", dir);
-    HANDLE f = CreateFileW(q, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (f == INVALID_HANDLE_VALUE) return;  // not Mod Forge's layer (or an older build): leave it alone
-    static char buf[16384];
-    DWORD got = 0;
-    BOOL rd = ReadFile(f, buf, sizeof buf - 1, &got, nullptr);
-    CloseHandle(f);
-    if (!rd || got == 0 || got >= sizeof buf - 1) return;
-    buf[got] = 0;
-    char why[120] = "";
-    static wchar_t listed[128][40];  // 32 layers x 3 files = 96 at most
-    int nlisted = 0;
-    for (char* line = buf; line && *line && !why[0];) {
-        char* next = strchr(line, '\n');
-        if (next) *next++ = 0;
-        char name[40] = "";
-        unsigned long long size = 0, ft = 0;
-        if (sscanf_s(line, "%39s %llu %llu", name, (unsigned)sizeof name, &size, &ft) == 3 && mask_name_ok(name)) {
-            wchar_t wn[40];
-            MultiByteToWideChar(CP_ACP, 0, name, -1, wn, 40);
-            if (nlisted < 128) wcscpy_s(listed[nlisted++], wn);
-            swprintf(q, MAX_PATH, L"%s%s", dir, wn);
-            WIN32_FILE_ATTRIBUTE_DATA a;
-            if (!GetFileAttributesExW(q, GetFileExInfoStandard, &a)) { _snprintf_s(why, sizeof why, _TRUNCATE, "%s is missing", name); break; }
-            unsigned long long s2 = ((unsigned long long)a.nFileSizeHigh << 32) | a.nFileSizeLow;
-            unsigned long long f2 = ((unsigned long long)a.ftLastWriteTime.dwHighDateTime << 32) | a.ftLastWriteTime.dwLowDateTime;
-            if (s2 != size || f2 != ft) _snprintf_s(why, sizeof why, _TRUNCATE, "%s changed", name);
-        }
-        line = next;
+extern "C" __declspec(dllexport) void InitializeASI() {
+    if (!g_root_raw[0] || InterlockedExchange(&g_ovl_called, 1)) return;  // an inert duplicate, or called twice
+    overlay_guarded();
+    if (g_ovl_done) SetEvent(g_ovl_done);
+}
+static void overlay_log(const Nioh3CoreApi* api) {
+    if (g_ovl_done) WaitForSingleObject(g_ovl_done, 2000);  // the ASI loader calls it right after loading us
+    if (InterlockedCompareExchange(&g_ovl_called, 0, 0)) {
+        if (g_ovl_done && WaitForSingleObject(g_ovl_done, 30000) == WAIT_OBJECT_0)
+            for (const auto& l : g_ovl.lines) api->log("Loader", l.first, "%s", l.second.c_str());
+        return;
     }
-    if (!why[0]) {  // a layer file the list does not know (a patch added one)
-        swprintf(q, MAX_PATH, L"%s*.bin", dir);
-        WIN32_FIND_DATAW fd;
-        HANDLE h = FindFirstFileW(q, &fd);
-        if (h != INVALID_HANDLE_VALUE) {
-            do {
-                int nn = -1;
-                if (!mask_layer_name(fd.cFileName, &nn) || nn >= 31) continue;
-                bool known = false;
-                for (int i = 0; i < nlisted && !known; ++i) known = _wcsicmp(listed[i], fd.cFileName) == 0;
-                if (!known) { _snprintf_s(why, sizeof why, _TRUNCATE, "new game data file %s", narrow(fd.cFileName).c_str()); break; }
-            } while (FindNextFileW(h, &fd));
-            FindClose(h);
-        }
-    }
-    if (nlisted == 0 && !why[0]) _snprintf_s(why, sizeof why, _TRUNCATE, "empty file list");
-    if (!why[0]) return;
-    // lfm_order first (the game only mounts a layer whose lfm_order exists), then the other two so layer 31 is plainly absent.
-    swprintf(q, MAX_PATH, L"%slfm_order_31.bin.stale", dir);
-    const BOOL moved = MoveFileExW(p, q, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
-    if (moved) {
-        for (const wchar_t* stem : {L"archive_31.bin", L"load_inf_31.bin"}) {
-            swprintf(p, MAX_PATH, L"%s%s", dir, stem);
-            swprintf(q, MAX_PATH, L"%s%s.stale", dir, stem);
-            MoveFileExW(p, q, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
-        }
-    }
-    _snprintf_s(g_mask_note, sizeof g_mask_note, _TRUNCATE, "outfit body masks %s (%s since Mod Forge built them); open Mod Forge to rebuild",
-                moved ? "paused" : "could NOT be paused", why);
+    static N3P_Roots r;
+    if (N3P_Resolve(g_root_raw, &r))
+        for (const auto& m : n3ovl::Mods(r))
+            if (m.list) {
+                api->log("Loader", N3_LOG_WARN, "overlay of %s off: the ASI loader in use did not call InitializeASI; the game uses its own files", m.mod.c_str());
+                n3ovl::WriteStatus(m.dir, "off\t*\tloader\tthe ASI loader in use did not call InitializeASI\n");
+            }
 }
 
 // v4 tools (tools/README-tools.md): Mods\Tools\<Folder>\manifest.ini with Tool=1. Loaded first and always (no [Mods] key, no Mods
@@ -968,7 +913,6 @@ static DWORD WINAPI load_all(LPVOID) {
     const std::vector<ToolItem> tools = plan_tools(api);
     load_tools(api, tools, true);
     load_plugins(api, ini);  // TASK #197728: foreign plugins first (see load_plugins)
-    if (g_mask_note[0]) api->log("Loader", N3_LOG_WARN, "%s", g_mask_note);
     const std::vector<std::wstring> stale = retire_subdir_legacy(api);
     // v3 live on/off: Core's flag per [Mods] name; the loader hands Core every module it loads (Core calls Nioh3Mod_SetEnabled on a flip)
     const bool live = apiv >= 3 && NIOH3_CORE_HAS_V3(api) && api->mod_flag;
@@ -1126,6 +1070,7 @@ static DWORD WINAPI load_all(LPVOID) {
     for (const auto& c : n3combo::Table(found))
         if (n3req::Has(loadedNames, c.mod) && n3req::Has(loadedNames, c.partner))
             api->log("Loader", N3_LOG_INFO, "combo: %s + %s: %s", c.mod.c_str(), c.partner.c_str(), c.text.c_str());
+    overlay_log(api);
     retire_duplicate_loaders(api);  // report #303 (the ASI loader has mapped every copy by now)
     startwatch::Stop();
     api->log("Loader", N3_LOG_INFO, "done: %d of %d modules loaded (%d from manifests)", loaded, total, withManifest);
@@ -1143,7 +1088,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) {
         wchar_t* slash = wcsrchr(g_root_raw, L'\\');
         if (!slash) { g_root_raw[0] = 0; return TRUE; }
         slash[1] = 0;
-        check_body_mask_layer(g_root_raw);
+        g_ovl_done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         HANDLE t = CreateThread(nullptr, 0, load_all, nullptr, 0, nullptr);
         if (t) CloseHandle(t);
     }

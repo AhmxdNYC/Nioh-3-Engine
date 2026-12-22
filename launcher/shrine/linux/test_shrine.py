@@ -5,6 +5,7 @@ Run: python3 -m unittest -v test_shrine   (from launcher/shrine/linux)
 import hashlib
 import io
 import json
+import types
 import os
 from pathlib import Path
 import shlex
@@ -1485,6 +1486,13 @@ class SettingsTab(unittest.TestCase):
         preset = next(i for i in ep.items if i.key == "Preset")
         self.assertTrue(fps.live and not enabled.live)
         self.assertFalse(preset.experimental)
+        # the mod menu's settings have their own heading, in one piece after Engine Fix's
+        heads = [c.group for c in store.categories if c.id.startswith("Nioh3EngineFix:")]
+        self.assertEqual([c.id for c in store.categories if c.group == "Mod Menu"], ["Nioh3EngineFix:Overlay", "Nioh3EngineFix:Menu"])
+        self.assertEqual(heads, sorted(heads))
+        where = {i.key: c.group for c in store.categories if c.id.startswith("Nioh3EngineFix:") for i in c.items}
+        self.assertEqual({where[k] for k in ("StartupPopup", "StartupPopupSeconds", "StartupPopupDelay", "ControllerFeatures")}, {"Mod Menu"})
+        self.assertEqual((where["HoldKeyGap"], where["ReBarNotice"]), ("Engine Fix", "Engine Fix"))
         all_ef = [i for c in store.categories if c.group == "Engine Fix" for i in c.items]
         fw = next(i for i in all_ef if i.section == "Latency" and i.key == "FrameWarp")
         pc = next(i for i in all_ef if i.section == "Patches" and i.key == "PoolConsolidate")
@@ -2296,6 +2304,67 @@ class OutfitSkinTests(Base):
         struct.pack_into("<I", buf, 12, len(buf))
         return bytes(buf)
 
+    def _overlay_checks(self, pkg, ov, orig_rdb, orig_rdx, rd, game_clean):
+        """two outfits on: a game update, the old way put back, a damaged original left alone, loader verdicts"""
+        import rdb_skins
+        import outfit_overlay as oo
+        baked = {n: rd(ov, n) for n in os.listdir(ov)}
+        fd = [n for n in baked if n.endswith(".fdata")]
+        rows = lambda: oo.read(self.game)[oo.PACKAGE]
+        self.assertEqual(oo.stale(self.game, rows()), "")
+        os.utime(os.path.join(pkg, "root.rdb"), (1, 1))
+        self.assertEqual(oo.stale(self.game, rows()), "")  # the same content with a new time
+        newer = orig_rdx + self._fake_rdx([(7, 0x77777777)])
+        write(os.path.join(pkg, "root.rdx"), newer)
+        self.assertIn("changed", oo.stale(self.game, rows()))
+        self.assertEqual(rdb_skins.refresh_if_stale(self.game), "")
+        self.assertTrue(rd(ov, "root.rdx").startswith(newer) and oo.stale(self.game, rows()) == "")
+        sha = lambda b: hashlib.sha256(b).hexdigest().upper()
+
+        def bake():
+            for n, data in baked.items():
+                write(os.path.join(pkg, n), data)
+            write(os.path.join(pkg, "root.rdb.shrine-orig"), orig_rdb)
+            write(os.path.join(pkg, "root.rdx.shrine-orig"), orig_rdx)
+            write(os.path.join(pkg, "shrine-rdb-state.json"), json.dumps({
+                "origRdbSha256": sha(orig_rdb), "origRdxSha256": sha(orig_rdx), "patchedRdbSha256": sha(baked["root.rdb"]),
+                "patchedRdxSha256": sha(baked["root.rdx"]), "managedFdatas": fd}).encode())
+        bake()
+        self.assertEqual(rdb_skins.refresh_if_stale(self.game), "")
+        self.assertTrue(game_clean())
+        self.assertEqual({n: rd(ov, n) for n in os.listdir(ov)}, baked)
+        bake()  # the state file is lost: recognized by our own outfits' data files, and those go too
+        os.unlink(os.path.join(pkg, "shrine-rdb-state.json"))
+        self.assertEqual(rdb_skins.refresh_if_stale(self.game), "")
+        self.assertTrue(game_clean())
+
+        def refuses():
+            had = {n: rd(pkg, n) for n in os.listdir(pkg)}
+            self.assertIn("Verify integrity", rdb_skins.refresh_if_stale(self.game))
+            self.assertEqual({n: rd(pkg, n) for n in os.listdir(pkg)}, had)
+        bake()
+        os.unlink(os.path.join(pkg, "shrine-rdb-state.json"))
+        os.unlink(os.path.join(pkg, "root.rdb.shrine-orig"))
+        refuses()
+        bake()
+        write(os.path.join(pkg, "root.rdb"), baked["root.rdb"] + b"\0\0\0\0")  # another tool's edit on top of ours
+        refuses()
+        bake()
+        write(os.path.join(pkg, "root.rdb.shrine-orig"), b"damaged")
+        before = {n: rd(pkg, n) for n in os.listdir(pkg)}
+        self.assertIn("Verify integrity", rdb_skins.refresh_if_stale(self.game))
+        self.assertEqual({n: rd(pkg, n) for n in os.listdir(pkg)}, before)
+        write(os.path.join(pkg, "root.rdb.shrine-orig"), orig_rdb)
+        self.assertEqual(rdb_skins.refresh_if_stale(self.game), "")
+        self.assertTrue(game_clean())
+        self.assertIn("Outfits mod is not installed", oo.problem(self.game, True))
+        shutil.rmtree(oo.directory(self.game))  # as after an uninstall that kept the settings, and a new install
+        mods = [types.SimpleNamespace(is_module=False, module_key="", is_skin=True, enabled=on) for on in (True, False)]
+        self.assertIn("not built since the last install", lib.outfit_problem(self.game, mods))
+        self.assertEqual(lib.outfit_problem(self.game, mods[1:]), "")
+        self.assertEqual(rdb_skins.refresh_if_stale(self.game), "")
+        self.assertEqual({n: rd(ov, n) for n in os.listdir(ov)}, baked)
+
     def test_yumia_and_loose_outfit_import_toggle_overlap_and_restore(self):
         import base64
         import rdb_skins
@@ -2336,8 +2405,16 @@ class OutfitSkinTests(Base):
 
         for m in mods:
             library.toggle(m)
-        self.assertNotEqual(open(os.path.join(pkg, "root.rdb"), "rb").read(), orig_rdb)
-        self.assertEqual(len(open(os.path.join(pkg, "root.rdx"), "rb").read()), len(orig_rdx) + 16)
+        ov = os.path.join(lib.outfit_overlay.directory(self.game), "package")
+
+        def rd(*p):
+            with open(os.path.join(*p), "rb") as fh:
+                return fh.read()
+        game_clean = lambda: (sorted(os.listdir(pkg)), rd(pkg, "root.rdb"), rd(pkg, "root.rdx")) == (["root.rdb", "root.rdx"], orig_rdb, orig_rdx)
+        self.assertTrue(game_clean())
+        self.assertNotEqual(rd(ov, "root.rdb"), orig_rdb)
+        self.assertEqual(len(rd(ov, "root.rdx")), len(orig_rdx) + 16)
+        self._overlay_checks(pkg, ov, orig_rdb, orig_rdx, rd, game_clean)
 
         for m in library.read():
             if m.is_skin:
@@ -2391,9 +2468,56 @@ class OutfitSkinTests(Base):
         self.assertIn("; keep", ini_txt)
         self.assertTrue(os.path.isfile(os.path.join(ef_dir, ".shrine-reload")))
 
+    def test_a_tool_with_switches_is_shown(self):
+        """Mods/Tools: a tool with [Feature] switches is a group with those switches, one without is not shown (forge-core-tests/ToolTests.cs)"""
+        import shrine_keybinds, shrine_report, shrine_settings
+        menu = os.path.join(self.game, "Mods", "Tools", "Menu")
+        for d in (menu, os.path.join(self.game, "Mods", "Tools", "Quiet"), os.path.join(self.game, "Performance", "EngineFix")):
+            os.makedirs(d, exist_ok=True)
+        write(os.path.join(self.game, "Nioh3Engine.asi"), b"ENGINE")
+        write(os.path.join(self.game, "Performance", "EngineFix", "Nioh3EngineFix.dll"), b"EF")
+        write(os.path.join(menu, "Nioh3Menu.ini"), b"[Menu]\nGlow=0\n[Overlay]\nFpsCounter=0\n")
+
+        def group_of_menu():
+            store = shrine_settings.SettingsStore(self.game)
+            return next(c.group for c in store.categories if any(i.key == "FpsCounter" for i in c.items))
+
+        self.assertEqual(group_of_menu(), "Mod Menu")
+        write(os.path.join(menu, "Lantern.dll"), b"DLL")
+        write(os.path.join(menu, "Lantern.log"), b"one\ntwo\nthree\nfour\n")
+        write(os.path.join(menu, "manifest.ini"), b"[Mod]\nName=Lantern\nDll=Lantern.dll\nTool=1\nDisplayName=Lantern & Overlay\nIni=Nioh3Menu.ini\nReportLogLines=3\n"
+              b"[Feature]\nId=Glow\nSection=Menu\nKey=Glow\n[Feature]\nId=Fps\nSection=Overlay\nKey=FpsCounter\n")
+        quiet = os.path.join(self.game, "Mods", "Tools", "Quiet")
+        write(os.path.join(quiet, "Quiet.dll"), b"DLL")
+        write(os.path.join(quiet, "Quiet.log"), b"quiet tool\n")
+        write(os.path.join(quiet, "manifest.ini"), b"[Mod]\nName=Quiet\nDll=Quiet.dll\nTool=1\n")
+        # saved while the switch was in Engine Fix
+        write(os.path.join(self.game, "shrine-names.json"), b'{"Feature/EngineFix/Glow": "My glow"}')
+        write(os.path.join(self.game, "shrine-layout.json"), b'[{"Name": "Mine", "Mods": ["Feature/EngineFix/Glow"]}]')
+        library = lib.Library(self.game)
+        mods = library.read()
+        tool = [m for m in mods if m.is_feature]
+        self.assertEqual([m.name for m in tool], ["Feature/Lantern/Fps", "Feature/Lantern/Glow"])
+        self.assertFalse([m.name for m in mods if "Quiet" in m.name or m.module_key == "Lantern"])
+        self.assertEqual({(m.pack_name, m.parent_title, m.parent_enabled) for m in tool}, {("Lantern & Overlay", "Lantern & Overlay", True)})
+        self.assertEqual(tool[1].title, "My glow")
+        self.assertEqual(next(c.mods for c in library.read_categories(mods)[0] if c.name == "Mine"), ["Feature/Lantern/Glow"])
+        self.assertTrue(library.toggle(tool[1]))
+        with open(os.path.join(menu, "Nioh3Menu.ini"), encoding="utf-8") as fh:
+            self.assertIn("Glow=1", fh.read())
+        self.assertEqual(group_of_menu(), "Mod Menu")
+        keys = shrine_keybinds.KeybindStore(self.game)
+        keys.reload(library, shrine_settings.SettingsStore(self.game))
+        key = next(e for e in keys.entries if e.id == "EngineFix:Menu.Key")
+        self.assertEqual((key.mod_key, key.mod_display_name, key.is_mod_enabled), ("Lantern", "Mod Menu", True))
+        snap = shrine_report.build_snapshot(self.game)
+        self.assertIn("two\nthree\nfour", snap)
+        self.assertNotIn("one\ntwo", snap)
+        self.assertIn("quiet tool", snap)
+
     def test_menu_switches_write_the_ini_the_game_reads(self):
-        """Engine Fix's real manifest: every switch of the menu's lands in Mods/Tools/Menu/Nioh3Menu.ini (mod/shared/menu_ini.h)"""
-        manifest = REPO / "mod" / "Nioh3EngineFix" / "manifest.ini"
+        """The menu's real manifest: every switch of it lands in Mods/Tools/Menu/Nioh3Menu.ini (mod/shared/menu_ini.h)"""
+        manifest = REPO / "mod" / "tools" / "menu" / "manifest.ini"
         if not manifest.is_file():
             self.skipTest("mod/ not in this checkout")
         write(os.path.join(self.game, "Nioh3Engine.asi"), b"ENGINE")
@@ -2401,8 +2525,10 @@ class OutfitSkinTests(Base):
         os.makedirs(ef_dir, exist_ok=True)
         write(os.path.join(ef_dir, "Nioh3EngineFix.dll"), b"EFDLL")
         write(os.path.join(ef_dir, "Nioh3EngineFix.ini"), b"[General]\nAutoContinueLoad=0\n")
-        write(os.path.join(ef_dir, "manifest.ini"), manifest.read_bytes())
         menu_ini = os.path.join(self.game, "Mods", "Tools", "Menu", "Nioh3Menu.ini")
+        os.makedirs(os.path.dirname(menu_ini), exist_ok=True)
+        write(os.path.join(os.path.dirname(menu_ini), "Nioh3Menu.dll"), b"MENUDLL")
+        write(os.path.join(os.path.dirname(menu_ini), "manifest.ini"), manifest.read_bytes())
         library = lib.Library(self.game)
         menus = [m for m in library.read() if m.is_feature and os.path.basename(m.feature_ini_path) == "Nioh3Menu.ini"]
         self.assertGreaterEqual(len(menus), 5)
@@ -2615,7 +2741,7 @@ class ForgeFolders(Base):
         write(os.path.join(self.game, "plugins", "SomePlugin.ini"), b"")
         os.makedirs(self.g("shrine-update-backup-20250101-000000"))
         os.makedirs(self.g("shrine-update-backup-20260301-120000"))
-        write(os.path.join(self.game, "package", "root.rdb.shrine-orig"), b"RDB")
+        os.makedirs(lib.outfit_overlay.directory(self.game), exist_ok=True)
         return ef
 
     def test_paths_resolve_like_mod_forge(self):
@@ -2641,7 +2767,7 @@ class ForgeFolders(Base):
         self.assertEqual(by["Crash reports (Nioh3CrashReports)"].path, self.g("Nioh3CrashReports"))
         self.assertEqual(by["Sent reports (Nioh3Reports)"].path, self.g("Nioh3Reports"))
         self.assertEqual(os.path.basename(by["Latest mod update backup"].path), "shrine-update-backup-20260301-120000")
-        self.assertTrue(by["Original root.rdb"].exists)
+        self.assertTrue(by["Outfit files for the game (overlay)"].exists)
         self.assertFalse(by["Old .asi backups"].exists)
         self.assertEqual(by["Mod Forge settings folder"].path, os.path.dirname(os.path.abspath(settings)))
 
@@ -4213,6 +4339,30 @@ class ForgeParityTests(Base):
         self.running = False
         post("/api/delete", name="combo.asi", delete_config=True)
         self.assertFalse(os.path.exists(self.g("combo.asi")) or os.path.exists(self.g("combo.ini")))
+
+    def test_archive_programs(self):
+        import rdb_skins
+        names = lambda path: [cmd[0] for cmd in rdb_skins._archive_tools(path, self.tmp)]
+        one, two = os.path.join(self.tmp, "one.rar"), os.path.join(self.tmp, "a.part1.rar")
+        for name in (one, two, os.path.join(self.tmp, "old.rar"), os.path.join(self.tmp, "old.r00")):
+            write(name, b"Rar!\x1a\x07\x01\x00\x00\x00\x00\x00\x05\x01\x00\x00\x00\x00")
+        self.assertEqual(names(one), ["unrar", "7z", "7zz", "7za", "tar", "bsdtar"])
+        for several in (two, os.path.join(self.tmp, "old.rar")):  # tar gives wrong files for these without an error
+            self.assertEqual(names(several), ["unrar", "7z", "7zz", "7za"])
+        write(one, b"Rar!\x1a\x07\x01\x00\x00\x00\x00\x00\x05\x01\x00\x01\x00\x00")  # it says that it is one of several
+        self.assertNotIn("tar", names(one))
+        write(one, b"Rar!\x1a\x07\x00\x00\x00\x73\x01\x01\x0d\x00")
+        self.assertNotIn("bsdtar", names(one))
+        self.assertEqual(names("x.7z")[:2], ["tar", "bsdtar"])
+        seen = []
+
+        def run(cmd, **kw):
+            seen.append(kw)
+            return types.SimpleNamespace(returncode=2, stdout="", stderr="Incorrect password for a.dll")
+        with mock.patch.object(rdb_skins.shutil, "which", lambda n: n), mock.patch.object(rdb_skins.subprocess, "run", run), mock.patch.dict(os.environ, {"LC_ALL": "C"}):
+            with self.assertRaisesRegex(IOError, "has a password"):
+                rdb_skins.extract_archive_safe(one, os.path.join(self.tmp, "out"))
+        self.assertEqual((len(seen), seen[0]["stdin"], seen[0]["env"]["LC_ALL"]), (1, subprocess.DEVNULL, "C.UTF-8"))
 
 
 if __name__ == "__main__":

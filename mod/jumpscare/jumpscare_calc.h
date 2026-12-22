@@ -91,7 +91,7 @@ typedef struct {
     int eventScene;    // DA7C0 event scene (cutscene) running; 1 also when that check is not available (fail closed)
     int menu;          // a game menu or the mod menu (N3MenuUp)
     int online;        // 1 online / co-op, 0 offline, -1 unknown (fail closed)
-    int fadeAlpha;     // the overlay's fade to black (EngineFix FadeAlpha; -1 = not drawing)
+    int fadeAlpha;     // the overlay's fade to black (overlay service fade_alpha; -1 = not drawing)
 } JsGateIn;
 static int JsGate(const JsGateIn* g) {
     if (!g->gameMain) return JS_G_TITLE;

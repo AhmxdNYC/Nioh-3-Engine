@@ -525,6 +525,7 @@ namespace Shrine {
 
         public void Select(string path, bool persist) {
             var candidate = new Library(EngineLayout.FindGame(path) ?? path);  // picking Nioh3Engine\ means the game above it
+            RdbSkins.OpenFolder(candidate.Root);
             candidate.Read();
             names.Bind(candidate.Root);
             modIcons.Bind(candidate.Root);
@@ -554,9 +555,8 @@ namespace Shrine {
             RefreshTools();
             UpdateLiveBadge();
             ActivityLog.Record(candidate.Root, "SELECT_FOLDER", "mods=" + candidate.Read().Count + " persist=" + persist);
-            Say(string.IsNullOrEmpty(fixNote)
-                ? "Ready — changes save automatically to disk."
-                : fixNote);
+            string note = string.Join(" ", new[] { fixNote, RdbSkins.TakeRefreshNote() }.Where(t => !string.IsNullOrEmpty(t)).ToArray());
+            Say(note.Length == 0 ? "Ready — changes save automatically to disk." : note);
         }
 
         public void SwitchTab(string tab) {

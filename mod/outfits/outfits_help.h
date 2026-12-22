@@ -12,9 +12,15 @@ struct Help {
     char what[320] = "", effect[320] = "";
     int cut = 0;  // an outfit's list of replaced armor is shortened by this many characters (0 = whole), see Compose
 };
+inline const char* const kRepair = "Close Nioh 3, open Nioh 3 Mod Forge once, then start the game again.";
 // st / bst = the last action's status of the Outfits / Body page (outfits::g_status, outfitbody::g_status; "" leaves it out)
 inline void ExplainBody(int id, const char* st, const char* bst, Help& h) {
     using namespace outfitbody;
+    if (id == kIdBodyEmpty && g_hidden[0]) {
+        snprintf(h.what, sizeof h.what, "The body parts of the outfits that are on in Mod Forge do not show in the game: %s.", g_hidden);
+        snprintf(h.effect, sizeof h.effect, "%s", kRepair);
+        return;
+    }
     if (id == kIdBodyEmpty) {
         snprintf(h.what, sizeof h.what, "Outfit Body: hide or show body parts under each outfit that is On (the same choices as Mod Forge's outfit Body tab). %s",
                  g_planOk ? "" : g_planWhy);
@@ -56,9 +62,13 @@ inline void Explain(int id, const char* st, const char* bst, Help& h) {
     const int cut = h.cut;
     h = Help{};
     if (id >= kIdBodyEmpty) return ExplainBody(id, st, bst, h);
-    if (id == kIdEmpty) {
+    if (id == kIdEmpty && g_hidden[0]) {
+        snprintf(h.what, sizeof h.what, "The outfits that are on in Mod Forge do not show in the game: %s. %s", g_hidden, st);
+        snprintf(h.effect, sizeof h.effect, "%s", kRepair);
+    } else if (id == kIdEmpty) {
         snprintf(h.what, sizeof h.what, "Outfits: wear an outfit mod you turned on in Mod Forge, right now, without equipping its armor. %s", st);
-        snprintf(h.effect, sizeof h.effect, "Turn outfits on in Nioh 3 Mod Forge -> Outfits, then A / Enter here to refresh the list.");
+        snprintf(h.effect, sizeof h.effect, "Turn outfits on in Nioh 3 Mod Forge -> Outfits, then A / Enter here to refresh the list.%s",
+                 g_unbuilt ? " If some are on there already: close Nioh 3 and open Mod Forge once." : "");
     } else if (id == kIdOriginal) {
         snprintf(h.what, sizeof h.what, "Original look: every piece back to your equipped armor (what you had before picking here). %s", st);
         snprintf(h.effect, sizeof h.effect, "Outfits on in Mod Forge replace their armor's look, so that armor still shows its outfit here. "

@@ -3,7 +3,7 @@
 // same place and rows as 2.0.27), the grade math (common/colorgrade_calc.h) and the drawer (cf_look.cpp): the game's LUT composite
 // PSOs get a graded twin through the Pso tool's service ("pso", shared/abi/pso_abi.h), so the filter works with any other mod off.
 // It still publishes the "colorfilters" service (shared/abi/colorfilters_abi.h: the saved look and a generation every change bumps).
-// This DLL patches no game code and calls no other mod; EngineFix only hosts the tab.
+// This DLL patches no game code and calls no other mod; the mod menu only hosts the tab.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -116,7 +116,7 @@ const N3ColorFiltersApi kApi = {
 };
 
 // ---- page "page.ColorFilters" -----------------------------------------------------------------------------------------------
-constexpr uint32_t kGray = 0x0098A3AAu, kYellow = 0x0067B5E5u;  // EngineFix menu cGray / cYellow without alpha
+constexpr uint32_t kGray = 0x0098A3AAu, kYellow = 0x0067B5E5u;  // mod menu cGray / cYellow without alpha
 N3Pk g_kit;
 
 void PgRows(N3Pk*, int, N3PkSink* s) {

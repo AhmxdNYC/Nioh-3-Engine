@@ -31,8 +31,8 @@ const N3MenuStateApi* MenuState() {
     uint32_t sz = 0;
     const auto* ms = (const N3MenuStateApi*)core->svc_get(N3_MENUSTATE_SVC, 1, &sz);  // v1 fields only
     if (ms && sz >= sizeof(N3MenuStateApi)) return ms;
-    static std::atomic<bool> said{false};  // Engine Fix may load after this mod: missing only once the loader is done
-    if (core->ctx_get(N3CTX_LOADER_DONE, 0) == 1 && !said.exchange(true)) Log("SOULCORES: no 'menustate' service (Engine Fix missing or off): no mod menu; the GameState tool says when the overlay hides");
+    static std::atomic<bool> said{false};  // the menu may load after this mod: missing only once the loader is done
+    if (core->ctx_get(N3CTX_LOADER_DONE, 0) == 1 && !said.exchange(true)) Log("SOULCORES: no 'menustate' service (the Menu & Overlay tool is missing or off): no mod menu; the GameState tool says when the overlay hides");
     return nullptr;
 }
 // human #156704: hidden while a game menu is open: the mod menu's rule with the player's switch ([Menu] HideOverlaysInGameMenus),
@@ -53,7 +53,7 @@ bool ModMenuOpen() {
 }  // namespace
 
 // TASK #137000 (human #136998 / #137004): soul core overlay, bottom left of the game window. Its own small layered topmost window and thread,
-// so it shows with the EngineFix-hosted menu and the standalone one alike. Hidden while the mod menu is open, the game is not in front or minimized,
+// so it shows with the mod menu and the standalone one alike. Hidden while the mod menu is open, the game is not in front or minimized,
 // or there is nothing to show. Text is the menu's stroke font on the toast panel colour; redrawn only when a line changes.
 namespace scov {
 HWND g_wnd = nullptr, g_gameWnd = nullptr;
@@ -190,7 +190,7 @@ DWORD WINAPI OvThread(void*) {
         const bool gameMenu = OverlayHide();
         int n = 0;
         if (fg && !gameMenu && !ModMenuOpen() && ModOn()) {
-            n = ScOverlayLines(lines, colors, 2);  // Boss Rush has its own HUD (EngineFix), not this window
+            n = ScOverlayLines(lines, colors, 2);  // Boss Rush has its own HUD (the overlay), not this window
         }
         if (n <= 0) { if (shown) { ShowWindow(g_wnd, SW_HIDE); shown = false; } continue; }
         RECT cr; GetClientRect(g_gameWnd, &cr); POINT o = {0, 0}; ClientToScreen(g_gameWnd, &o);

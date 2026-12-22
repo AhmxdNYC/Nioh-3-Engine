@@ -6,6 +6,7 @@ r"""arch.py - the links between the modules of this repo: list them, check them,
     py -I tools\arch\arch.py watch [--base REF] [--no-notify]                       recheck on every save
     py -I tools\arch\arch.py explain MODULE                                         what it needs, what needs it, what if it is off
     py -I tools\arch\arch.py checks [--json]                                        what protects the code, and the last test run
+    py -I tools\arch\arch.py approvals [--base REF] [--json]                        what waits for the user's yes, and every yes given
     py -I tools\arch\arch.py snapshot [list | show NAME | compare A B | make]        the architecture of old versions beside today's
     py -I tools\arch\arch.py ui                                                     the same as an app window
 
@@ -26,7 +27,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 ROOT = HERE.parents[1]
 
-from archlib import report  # noqa: E402
+from archlib import ask, report  # noqa: E402
 from archlib.engine import KINDS, PROBLEM, Engine  # noqa: E402
 from archlib.tree import GitError, git  # noqa: E402
 
@@ -66,7 +67,7 @@ def print_new(root, kinds=None):
         print(f"links added: not known here ({e})")
         return []
     pick = lambda xs: [x for x in xs if not kinds or x["kind"] in kinds]
-    for ln in report.new_lines(pick(added), name):
+    for ln in report.new_lines(pick(added), name, cur):
         print(ln)
     return pick(report.problems(cur, added))
 
@@ -75,6 +76,10 @@ def hook(root):
     """pre-commit: what this commit adds, staged files against HEAD. Refused: a problem this commit adds. An older one, of
     any kind, is only counted: it was there without this commit, and its fix has to be committable. A merge adds only what
     is in none of the branches it joins; a problem made by joining them is its own."""
+    old_hook = ask.installed_hooks(root)
+    if old_hook:
+        print("\n".join(ask.text(old_hook)))
+        return 3
     eng = Engine(root)
     cur = eng.scan(eng.repo.index())
     try:
@@ -90,7 +95,7 @@ def hook(root):
         name += " and " + side.label
         fresh = {x.key for x in report.news(cur, side)[0]}
         added = [x for x in added if x.key in fresh]
-    for ln in report.new_lines(added, name):
+    for ln in report.new_lines(added, name, cur):
         print(ln)
     bad = [x for x in added if x["state"] in PROBLEM]
     left = len(cur.problems()) - len(bad)
@@ -164,6 +169,8 @@ def cmd_check(o):
     new = {x.key for x in added}
     if o.new:
         old_bad, bad = [x for x in bad if x.key not in new], [x for x in bad if x.key in new]
+    for ln in report.stop([x for x in bad if x.key in new], cur):
+        print(paint(ln, "1;31"))
     for x in bad:
         say(x, x.key in new)
     n = [x for x in added if x["state"] not in PROBLEM]
@@ -182,11 +189,13 @@ def cmd_diff(o):
         print(json.dumps(dict(base=name, added=added, removed=gone), indent=1))
         return 0
     if o.brief:
-        for ln in report.new_lines(added, name):
+        for ln in report.new_lines(added, name, cur):
             print(ln)
         left = len(report.problems(cur, added)) - sum(x["state"] in PROBLEM for x in added)
         print(f"links with a problem from before {name}: {left}" + (" (py -I tools/arch/arch.py check lists them)" if left else ""))
         return 0
+    for ln in report.stop(added, cur):
+        print(paint(ln, "1;31"))
     for x in added:
         say(x, True)
     for x in gone:
@@ -204,12 +213,16 @@ def cmd_watch(o):
     def board():
         """every problem of the working tree, for an editor that rebuilds its list from each run (VS Code)"""
         print("[arch] check started", flush=True)
+        for ln in report.stop(live.uncommitted(), live.cur):
+            print(ln, flush=True)
         for x in report.problems(live.cur, live.uncommitted()):
             print(report.message(x), flush=True)
         print("[arch] check finished", flush=True)
     if o.vscode:
         board()
     else:
+        for ln in report.stop(live.uncommitted(), live.cur):
+            print(paint(ln, "1;31"), flush=True)
         for x in live.uncommitted():
             say(x, True)
     print(f"[arch] {report.health(live.cur, live.since_base()[0], live.base_name)}. Watching; Ctrl+C stops.", flush=True)
@@ -225,6 +238,9 @@ def cmd_watch(o):
         if o.vscode:
             board()
         loud = [x for x in ch.added if x["state"] in PROBLEM]
+        stop = report.stop(loud, live.cur)
+        for ln in [] if o.vscode else stop:
+            print(paint(ln, "1;31"), flush=True)
         for x in ch.added:
             if x in loud:
                 print(paint(f"[arch] {at} WARNING: this save made a link that breaks a rule\a", "1;31"), flush=True)
@@ -232,7 +248,7 @@ def cmd_watch(o):
         if ch.gone and not ch.added:
             print(f"[arch] {at} {report.plural(len(ch.gone), 'new link')} gone again. {report.health(live.cur)}", flush=True)
         if loud and not o.no_notify:
-            notify.send(f"{report.plural(len(loud), 'link')} without a declaration" if len(loud) > 1 else "Undeclared link",
+            notify.send(("Ask the user first: " if stop else "") + f"{report.plural(len(loud), 'link')} without a declaration" if len(loud) > 1 else ("Ask the user first: " if stop else "") + "Undeclared link",
                         f"{report.what(loud[0])}\n{loud[0]['file']}:{loud[0]['line']}")
         elif ch.added and not o.no_notify:
             notify.send("New link", f"{report.what(ch.added[0])}\n{ch.added[0]['file']}:{ch.added[0]['line']}")
@@ -277,6 +293,23 @@ def cmd_checks(o):
         print("\n" + paint("Tests that exist but are not run", "1"))
         for x in d["not_run"]:
             print("  " + x)
+    return 0
+
+
+def cmd_approvals(o):
+    """exit 1 while something that needs the user's yes does not have it (guard:ask_user in a test run)"""
+    sha, name = Engine(ROOT).repo.base(o.base)
+    bad, yes = ask.problems(ROOT, sha), ask.approved(ROOT)
+    if o.json:
+        print(json.dumps(dict(ok=not bad, base=name, problems=bad, approved=yes), indent=1))
+        return 1 if bad else 0
+    if bad:
+        for ln in ask.text(bad):
+            print(paint(ln, "1;31"))
+        return 1
+    print(f"Nothing since {name} waits for the user's yes. Commits that say the user agreed: {len(yes)}")
+    for x in yes:
+        print(f"  {x['commit']} {x['date']} {x['by']}: {x['title']}\n      \"{x['words']}\"")
     return 0
 
 
@@ -370,6 +403,10 @@ def main(argv=None):
     p = sub.add_parser("checks", help="everything that stops a change from breaking the code, and its last result")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_checks)
+    p = sub.add_parser("approvals", help="what waits for the user's yes, and every yes a commit says it has")
+    p.add_argument("--base", metavar="REF")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_approvals)
     p = sub.add_parser("snapshot", help="old versions beside today's")
     p.add_argument("what", nargs="?", default="list", choices=("list", "show", "compare", "make"))
     p.add_argument("names", nargs="*", metavar="NAME", help="show: one; compare: two; make: those only")
@@ -387,7 +424,7 @@ def main(argv=None):
     o = a.parse_args(argv)
     try:
         return o.fn(o)
-    except GitError as e:
+    except (GitError, ask.NoGit) as e:
         print(f"arch: {e}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:

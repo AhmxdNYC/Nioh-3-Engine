@@ -415,8 +415,11 @@ namespace Shrine {
             group.Help = plain ? null : outfits ? ModFacts.HelpFor(Arrangement.DefaultSkins)
                 : group.PackId == "pack:engine-fix" || group.PackId == "pack:side-mods" ? ModFacts.HelpFor(group.PackId)
                 : ModFacts.HelpFor(group.PackId != null ? Arrangement.DefaultPacks : group.Category);
-            group.Badge = outfits ? "Auto addresses" : null;
-            group.BadgeTip = outfits ? "Mod Forge converts each outfit's addresses for you. Just drop it in." : null;
+            group.NotShownReason = outfits ? OutfitOverlay.NotShownReason(Session.Root) : null;
+            bool hidden = group.NotShownReason != null;
+            group.Badge = hidden ? "Not shown in the game" : outfits ? "Auto addresses" : null;
+            group.BadgeTip = hidden ? group.NotShownReason : outfits ? "Mod Forge converts each outfit's addresses for you. Just drop it in." : null;
+            group.BadgeTone = hidden ? Tone.Warn : Tone.Normal;
             group.Warning = WarningOf(group, parts.SelectMany(p => p).Select(m => m.Key));
             group.Drag = group.PackId != null ? new DragUnit { PackId = group.PackId, From = group.Category, Shown = group.Name } : null;
             group.Place = plain ? null : group.PackId != null ? new DropPlace { Category = group.Category, File = group.All[0].Name, PackId = group.PackId, IsPack = true }

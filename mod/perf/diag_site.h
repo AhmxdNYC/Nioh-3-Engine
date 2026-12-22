@@ -36,6 +36,10 @@ inline bool ListHeads() { return Set(Sink().list_heads); }
 inline bool Barriers() { return Set(Sink().barriers); }
 inline bool CaptureLists() { return Set(Sink().capture_lists); }
 inline bool CaptureQueues() { return Set(Sink().capture_queues); }
+inline bool WantsFrameStamps() {  // sink v3: PadLatency needs the TS probes
+    const N3ProbeSink& s = Sink();
+    return N3_SVC_HAS(&s, N3ProbeSink, frame_stamps) && s.frame_stamps != 0;
+}
 // true: slotValue is the profiler's thunk in front of `want`, so the slot still reaches it
 inline bool SlotForwards(const void* slotValue, const void* want) {
     return Sink().slot_forwards && Sink().slot_forwards(slotValue, want) != 0;

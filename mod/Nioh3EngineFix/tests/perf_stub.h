@@ -34,6 +34,7 @@ namespace psotool {
 bool g_ptclStub = false;
 bool PtclArmed() { return g_ptclStub; }
 }
+#ifndef PERF_STUB_REAL_EXTRAPERF  // ef_rows_preset_test.cpp links the real one
 namespace extraperf {
 bool g_testHooks = false;  // every hook found
 bool g_testAny = false;    // regression #157059: preset row available only inside its test
@@ -110,3 +111,4 @@ const char* SharpName(int l) { return LevelName(0, std::min(l, 4)); }
 int SkipRenewFilterLevel() { return g_skipStub; }
 void SetSkipRenewFilterLevel(int l) { g_skipStub = l ? 1 : 0; }
 }
+#endif

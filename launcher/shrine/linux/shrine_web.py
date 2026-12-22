@@ -57,6 +57,7 @@ class ForgeState:
         self.settings_store: Optional[settings_mod.SettingsStore] = None
         self.keybind_store: Optional[keybinds_mod.KeybindStore] = None
         self.auto_fix_loader: bool = shrine_prefs.auto_fix_loader(settings_file)
+        self.outfits_checked, self.outfit_error = False, ""
         self.loader_notice: str = ""
         self.lock = threading.Lock()
         if initial_root:
@@ -80,6 +81,7 @@ class ForgeState:
 
     def select_root(self, folder: str, persist: bool = True) -> None:
         self.library = lib.Library(folder)
+        self.outfits_checked = False
         lib.put_back_shader_files(self.library.root)
         self.settings_store = settings_mod.SettingsStore(self.library.root)
         self.settings_store.reload()
@@ -134,6 +136,9 @@ class ForgeState:
                     notice = self.fix_loaders()
                 except OSError as err:
                     notice = f"Could not park the extra ASI loader: {err}"
+            if self.library and not self.outfits_checked and not settings_mod.is_game_running():
+                self.outfits_checked = True
+                self.outfit_error = lib.rdb_skins.refresh_if_stale(self.library.root)
             if notice:
                 self.loader_notice = notice
             return self._snapshot_locked()
@@ -164,7 +169,7 @@ class ForgeState:
             return {
                 "root": self.library.root,
                 "auto_fix_loader": self.auto_fix_loader,
-                "loader_notice": self.loader_notice,
+                "loader_notice": " ".join(t for t in (self.loader_notice, self.outfit_error or lib.outfit_problem(self.library.root, mods)) if t),
                 "game_running": settings_mod.is_game_running(),
                 "mods": [
                     {

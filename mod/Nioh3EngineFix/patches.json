@@ -2460,18 +2460,6 @@
       "what": "1.7.47 MLP CPU probe entry: MeshletInstanceCulling recorder 53FD3C; first 5 bytes (mov [rsp+10h],rbx) relocated by the mlprobe thunk"
     },
     {
-      "id": "DSC1",
-      "group": "DSC",
-      "rva": "0x1C5E92",
-      "len": 5,
-      "orig": "E8 D5 F5 F3 FF",
-      "kind": "check",
-      "callee": "0x10546C",
-      "pattern": "E8 ?? ?? ?? ?? 4C 8B 65 98 45 33 C9",
-      "offset": 0,
-      "what": "#169579 DSC DrawSubmit counter ([Profiler] DrawSubmitCount = 0): DrawEmit 1E80B0 -> DrawSubmit 1D2F60 (rcx, rdx, r8 = material or null, r9b, [rsp+20h] byte, [rsp+28h] dword); dsubcount.cpp retargets it to a relay to DscSubmit, which always calls 1D2F60 with the same args (measurement only)"
-    },
-    {
       "id": "SBM1",
       "group": "SBM",
       "rva": "0x40C98B",
@@ -4991,7 +4979,7 @@
       "poff": 0
     }
   ],
-  "_comment_groups": "Group manifest (M3 D-F1): resolve = C++ condition evaluated in Worker() scope (cfg, g_wineEarly, samelook::, extraperf::) deciding whether the group's sites are resolved at boot. gen_header.py emits GEN_FOR_EACH_GROUP and fails if a site group has no row.",
+  "_comment_groups": "Group manifest (M3 D-F1): resolve = C++ condition evaluated in ef_install.cpp (platform::, <file>::set, samelook::, extraperf::) deciding whether the group's sites are resolved at boot. gen_header.py emits GEN_FOR_EACH_GROUP and fails if a site group has no row.",
   "groups": [
     {
       "group": "W1",
@@ -5035,12 +5023,12 @@
     },
     {
       "group": "L1",
-      "resolve": "!(g_wineEarly && !framewaits::set.l1OnWine)",
+      "resolve": "!(platform::IsWine() && !framewaits::set.l1OnWine)",
       "why": "L1 and FG stay unresolved under Proton unless the OnWine key is 1 (the menu says why)."
     },
     {
       "group": "FG",
-      "resolve": "!(g_wineEarly && !framewaits::set.fgOnWine)",
+      "resolve": "!(platform::IsWine() && !framewaits::set.fgOnWine)",
       "why": "L1 and FG stay unresolved under Proton unless the OnWine key is 1 (the menu says why)."
     },
     {
@@ -5319,11 +5307,6 @@
       "why": "#67225 RenderDistance, including 1.00"
     },
     {
-      "group": "DSC",
-      "resolve": "false",
-      "why": "#169579 DrawSubmit counter call site: verified offline (test_patterns), hooked by dsubcount.cpp"
-    },
-    {
       "group": "MLP",
       "resolve": "false",
       "why": "MeshletProbe recorder entry sites: verified offline (test_patterns), hooked by mlprobe.cpp"
@@ -5435,7 +5418,7 @@
     },
     {
       "group": "FGC",
-      "resolve": "fgopts::set.fgc != 0 || (g_wineEarly && fgopts::set.fgToggle == 3)",
+      "resolve": "fgopts::set.fgc != 0 || (platform::IsWine() && fgopts::set.fgToggle == 3)",
       "why": "1.7.44"
     },
     {

@@ -10,7 +10,7 @@ Start here if you are joining the project to work on the code. Read in this orde
 | [performance-features.md](performance-features.md) | Every EngineFix performance feature: what ships on, why, and where the code is. The settings table is generated from the ini. |
 | [performance-measurement.md](performance-measurement.md) | How fps, CPU, and load numbers are measured, the A/B method, and the checks that keep a result honest. |
 | [FEATURES-BOSS-TRAINING.md](FEATURES-BOSS-TRAINING.md) | Every gameplay feature: Boss Match / rematch, Fight now, Train in arena, the boss catalog, Training mode, move controls, frame meter, style meter, soul cores and transformation, Player log. |
-| [FEATURES-ENGINEFIX.md](FEATURES-ENGINEFIX.md) | Every Nioh3EngineFix feature (performance, pacing, loading, PSO/shader work, overlays, menu, reports, updater) plus Nioh3CamKiProbe. |
+| [FEATURES-ENGINEFIX.md](FEATURES-ENGINEFIX.md) | Every Nioh3EngineFix feature (performance, pacing, loading, PSO/shader work, reports), the Menu & Overlay tool (menu, overlays, update notice) and Nioh3CamKiProbe. |
 | [TESTS.md](TESTS.md) | Offline tests and harnesses, the base-vs-candidate regression rule, the no-hardcode audit, and the live in-game test scripts. |
 | [FORGE-LINUX-PARITY.md](FORGE-LINUX-PARITY.md) | What Mod Forge for Linux lacks next to the Windows one, and what each part needs. |
 | [TODO.md](../../TODO.md) | Open work for contributors, by area. |

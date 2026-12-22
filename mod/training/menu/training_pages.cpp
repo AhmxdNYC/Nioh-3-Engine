@@ -1,6 +1,6 @@
 // training_pages.cpp - Training's own menu tabs, "Training" and "Player" (tools plan S27 / S28, batch F; user rules 2, 12, 13).
 // The one C++ translation unit of Nioh3Training.asi, linked next to src/training.c (build.bat / build.sh). It draws the two tabs
-// through the Page Provider runtime (common/page_kit.h -> "page.Training" and "page.Training.Player"); the menu host (EngineFix)
+// through the Page Provider runtime (common/page_kit.h -> "page.Training" and "page.Training.Player"); the menu host (Menu & Overlay)
 // shows them in the slots players already know, with the same pages, rows, texts and footers Boss Rematch drew for them until
 // batch F. Every row talks to Training through its own exports (GetProcAddress on this module) or its C side (tr_pages_bridge.h),
 // never to another mod: Boss Rematch off leaves both tabs complete. Boss Rematch's own rows that touch Training settings (Death and

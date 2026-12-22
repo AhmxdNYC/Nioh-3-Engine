@@ -1,6 +1,7 @@
 """report.py - the words for a link, what is new since a commit, the health line and `explain`. Every front end uses these."""
 import collections
 
+from .ask import STOP
 from .engine import KINDS, PROBLEM
 
 ORDER = {"undeclared": 0, "broken": 1, "unresolved": 3, "odd": 4, "declared": 5}
@@ -26,6 +27,20 @@ def message(x, new=False):
     if x["fix"] and (bad or x["state"] == "odd"):
         s += f". Fix: {x['fix']}"
     return s
+
+
+def stop(links, cur):
+    """the lines above new undeclared links: what the agent has to ask the user. None for a link to a tool: Uses= needs no question"""
+    xs = [x for x in links if x["state"] == "undeclared" and cur.modules.get(x["to"], {}).get("role") != "tool"]
+    if not xs:
+        return []
+    by = collections.defaultdict(dict)
+    for x in xs:
+        by[(end(x, "from"), end(x, "to"))][f"{KINDS[x['kind']]} {x['name']}"] = 1
+    out = [STOP]
+    for (a, b), what_ in by.items():
+        out.append(f'  Ask the user: "{a} wants to use something from {b} ({", ".join(list(what_)[:4])}{", ..." if len(what_) > 4 else ""}), because <why>. May it?"')
+    return out + ["  Taking the link out needs no question. Declaring it does."]
 
 
 def news(cur, base):
@@ -62,12 +77,12 @@ def health(cur, added=(), base=""):
     return f"No undeclared links. {len(cur.links)} links checked{since}"
 
 
-def new_lines(added, base, limit=40):
+def new_lines(added, base, cur, limit=40):
     """what the guards, the hook and fastrel print"""
     if not added:
         return [f"links added since {base}: none"]
     bad = [x for x in added if x["state"] in PROBLEM]
-    out = [f"links added since {base}: {len(added)}" + (f", {len(bad)} of them a problem" if bad else ", no problem")]
+    out = stop(bad, cur) + [f"links added since {base}: {len(added)}" + (f", {len(bad)} of them a problem" if bad else ", no problem")]
     out += ["  " + message(x, True) for x in bad]
     rest = [x for x in added if x["state"] not in PROBLEM]
     out += ["  " + message(x, True) for x in rest[:limit]]

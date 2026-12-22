@@ -49,6 +49,7 @@ namespace Shrine {
         }
 
         public void Save(string settingsPath) {
+            if (ActivityLog.Stopped) return;
             try {
                 string path = PathFor(settingsPath);
                 string dir = Path.GetDirectoryName(path);

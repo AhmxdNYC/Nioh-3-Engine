@@ -953,11 +953,15 @@
     [
      "reserved",
      "int32_t"
+    ],
+    [
+     "game_note",
+     "int32_t(*)(char*,int32_t)"
     ]
    ]
   },
   "versions": {
-   "N3_EFSTATUS_VERSION": 1
+   "N3_EFSTATUS_VERSION": 2
   }
  },
  "mod/shared/abi/frames_abi.h": {
@@ -1794,11 +1798,15 @@
     [
      "tip_allowed",
      "int(*)(void)"
+    ],
+    [
+     "ef_status",
+     "int(*)(const struct N3EfStatus*)"
     ]
    ]
   },
   "versions": {
-   "N3_OVERLAY_VERSION": 3
+   "N3_OVERLAY_VERSION": 4
   }
  },
  "mod/shared/abi/pages_abi.h": {
@@ -2596,6 +2604,28 @@
      "uint32_t"
     ]
    ],
+   "N3PbStamps": [
+    [
+     "ring",
+     "const volatile int64_t*"
+    ],
+    [
+     "next",
+     "const volatile uint64_t*"
+    ],
+    [
+     "on",
+     "const volatile uint32_t*"
+    ],
+    [
+     "slots",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ]
+   ],
    "N3PbVfx": [
     [
      "live",
@@ -2740,6 +2770,14 @@
     [
      "view_source",
      "int32_t(*)(uint64_t*)"
+    ],
+    [
+     "kick_limit",
+     "int32_t(*)(int32_t*,int32_t*)"
+    ],
+    [
+     "frame_stamps",
+     "int32_t(*)(N3PbStamps*)"
     ]
    ],
    "N3ProbePart": [
@@ -2888,13 +2926,21 @@
     [
      "asset_text",
      "size_t(*)(char*,size_t,int32_t)"
+    ],
+    [
+     "frame_stamps",
+     "int32_t"
+    ],
+    [
+     "reserved3",
+     "uint32_t"
     ]
    ]
   },
   "versions": {
-   "N3_PROBE_FEED_VERSION": 1,
+   "N3_PROBE_FEED_VERSION": 2,
    "N3_PROBE_PART_VERSION": 1,
-   "N3_PROBE_SINK_VERSION": 2,
+   "N3_PROBE_SINK_VERSION": 3,
    "N3_PROBE_VERSION": 2
   }
  },

@@ -14,7 +14,7 @@ namespace {
 enum Key { kLayouts, kRate, kKeep, kSkip, kWide, kCeiling };  // the enable key last, as vrsmenu::SaveValues writes them
 vrsmenu::Values g_vals;       // what the row shows and a save writes
 bool g_edited = false;        // the keys are saved only once somebody chose
-bool g_fromHandheld = false;  // #150788: turned on by picking a Handheld preset, not by hand
+bool g_fromHandheld = false;  // #150788: turned on by a Handheld preset, not by hand
 bool g_presetOn = false;      // A turned it on: only the mask and the enable key are saved, the other keys stay as they are
 
 bool On() { return g_vals.mode != 0; }
@@ -107,6 +107,7 @@ void VrsStart() {
     v.wide = key(L"VrsWideExclude", 0);
     // #150301/#897: a Handheld preset in the ini turns World shading on at boot (gpuopt.cpp): show and save the same
     g_edited = v.mode == 0 && extraperf::PresetWantsWorldShading((int)GetPrivateProfileIntW(L"ExtraPerf", L"Preset", 0, IniPath()));
+    g_fromHandheld = g_edited;  // leaving the preset ends it, as after a pick in the menu
     if (g_edited) {
         v = vrsmenu::Values{};
         v.mode = 1;

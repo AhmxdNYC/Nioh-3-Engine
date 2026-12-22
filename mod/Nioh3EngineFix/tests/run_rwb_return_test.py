@@ -1,6 +1,6 @@
 r"""run_rwb_return_test.py - RWb never puts new code under a thread that comes back from a call (2.0.28 and before did). No game.
 
-    py -I tests/run_rwb_return_test.py [DLLMAIN_CPP PATCHES_JSON]     must end ALL PASSED; the two files: other versions to test
+    py -I tests/run_rwb_return_test.py [EF_INSTALL_CPP PATCHES_JSON]     must end ALL PASSED; the two files: other versions to test
 
 1. tests/rwb_return_test.cpp: the real installer while a thread is inside the called function; the old rewrite crashes there.
 2. Engine Fix uses that installer, and the batch never writes RWb's bytes.
@@ -26,12 +26,12 @@ def check(ok, msg):
         print("FAIL:", msg)
 
 
-dllmain, patches = (pathlib.Path(p) for p in (sys.argv[1:3] or [ROOT / "src" / "dllmain.cpp", ROOT / "patches.json"]))
-code = re.sub(r"//[^\n]*", "", dllmain.read_text(encoding="utf-8"))
+installer, patches = (pathlib.Path(p) for p in (sys.argv[1:3] or [ROOT / "src" / "ef_install.cpp", ROOT / "patches.json"]))
+code = re.sub(r"//[^\n]*", "", installer.read_text(encoding="utf-8"))
 sites = json.loads(patches.read_text(encoding="utf-8"))["sites"]
 rwb = [s for s in sites if s["group"] == "RWb"]
 check(len(rwb) == 1 and rwb[0]["kind"] == "check", "patches.json: RWb is written by the batch, not only checked")
-check("loadonly::InstallRwb(" in code and not re.search(r'(expOn|expGroup|\.on|\.group)\("RWb"', code), "dllmain.cpp installs RWb without the cave")
+check("loadonly::InstallRwb(" in code and not re.search(r'(expOn|expGroup|\.on|\.group)\("RWb"', code), "ef_install.cpp installs RWb without the cave")
 check(pr.check_sites(sites) == [], "patches.json: %s" % pr.check_sites(sites))
 
 hx = lambda s: bytes.fromhex(s.replace(" ", ""))

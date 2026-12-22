@@ -40,8 +40,8 @@ def source_checks():
     assert rows.count('if (r->w.info) return N3SEC_BAD_ARG;') == 2  # no press and no value reaches it
     assert re.search(r'void Change\(int id, int dir\)\s*{(?:(?!\n}\n).)*?\n    if \(ReadOnly\(id\)\) return;', menu, re.S)
     assert 'FrameGenToggle' not in menu  # no legacy value can enable writes
-    assert 'job->ini = g_ini;' in menu
-    assert 'g_ini = h.iniPath ? h.iniPath : L"";' in menu
+    assert 'job->ini = g_menuIni;' in menu and 'g_menuIni = h.menuIniPath ? h.menuIniPath : L"";' in menu
+    assert not re.search(r'Nioh3EngineFix\.ini', re.sub(r'//.*', '', menu))  # Engine Fix's rows and its ini are Engine Fix's
     assert 'WritePrivateProfileStringW' in menu and 'fgstate::Read(Host().base)' in rows
     assert 'c.group("FGC", true' in (ROOT.parent / 'perf/fgopts.cpp').read_text(encoding='utf-8')
     assert {g["group"]: g["resolve"] for g in __import__("json").loads((ROOT / "patches.json").read_text(encoding="utf-8"))["groups"]}.get("FGP") == "false"  # M3 D-F1: group manifest
@@ -68,16 +68,16 @@ def source_checks():
 
 
 def dll_link_objects():
-    """The .obj inputs of build.bat's `link /DLL ... Nioh3EngineFix.asi` line, without menu.obj (the harness stubs it)."""
-    text = (ROOT / 'build.bat').read_text(errors='replace')
+    """The .obj inputs of the menu tool's `link /DLL ... Nioh3Menu.dll` line, without menu.obj (the harness stubs it), as full paths."""
+    text = (menu_src.DIR / 'build.bat').read_text(errors='replace')
     text = re.sub(r'\^[ \t]*\r?\n', ' ', text)  # join ^ continuation lines
     for line in text.splitlines():
         line = re.sub(r'^\s*%INC%\s+', '', line)  # #187093: build.bat runs link through the incremental wrapper
-        if line.lstrip().lower().startswith('link ') and '/DLL' in line and 'Nioh3EngineFix.asi' in line:
+        if line.lstrip().lower().startswith('link ') and '/DLL' in line and 'Nioh3Menu.dll' in line:
             objs = [t for t in line.split() if t.lower().endswith('.obj') and t.lower() != 'build\\menu.obj']
             if objs:
-                return objs
-    raise SystemExit('BUILD BLOCKED: build.bat has no `link /DLL ... Nioh3EngineFix.asi` line with objects')
+                return [f'"{menu_src.DIR / o}"' for o in objs]
+    raise SystemExit('BUILD BLOCKED: build.bat has no `link /DLL ... Nioh3Menu.dll` line with objects')
 
 
 def full_check(setup, skip_build=False):
@@ -88,7 +88,7 @@ def full_check(setup, skip_build=False):
     if setup:
         lines += [f'call "{Path(setup).resolve()}"', 'if errorlevel 1 exit /b 1']
     if not skip_build:
-        lines += [f'call "{ROOT / "build.bat"}"', 'if errorlevel 1 exit /b 1']  # full path: NoDefaultCurrentDirectoryInExePath=1 hides cwd
+        lines += [f'call "{menu_src.DIR / "build.bat"}"', 'if errorlevel 1 exit /b 1']  # full path: NoDefaultCurrentDirectoryInExePath=1 hides cwd
     # build.bat uses setlocal; initialize the compiler again for this command.
     if setup:
         lines += [f'call "{Path(setup).resolve()}"']
@@ -101,7 +101,7 @@ def full_check(setup, skip_build=False):
         'set "TEST_OBJECTS=' + ' '.join(dll_link_objects()) + '"',
         'cl /nologo /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ' + menu_src.CL + ' '
         'tests\\settings_preservation_harness.cpp /Fobuild\\settings-preservation\\harness.obj '
-        '/Febuild\\settings-preservation\\harness.exe /link /OPT:REF /OPT:ICF %TEST_OBJECTS% kernel32.lib user32.lib winhttp.lib',
+        '/Febuild\\settings-preservation\\harness.exe /link /OPT:REF /OPT:ICF %TEST_OBJECTS% kernel32.lib user32.lib gdi32.lib shell32.lib winhttp.lib version.lib',
         'exit /b %errorlevel%',
     ]
     script.write_text('\n'.join(lines) + '\n')

@@ -127,7 +127,7 @@ static int GateUse(void) {
     Log("GATE: no gate page owner (gate.page.beat), returning directly"); return Nioh3Training_ReturnHome();
 }
 // #9664/#9670 [Return] ReturnGateOpenOnA (default 1): raw pad A (XInputGetState read directly from xinput1_4, not through the game's hooked IAT
-// slot, so the EngineFix mask does not hide it from us) near the gate opens our page. GateMenuOpen: EngineFix_MenuOpen (0 when the export is missing).
+// slot, so the menu's mask does not hide it from us) near the gate opens our page. GateMenuOpen: menustate's menu_open (0 when the service is missing).
 static int g_cfg_gate_opena = 1;
 // #170153 with [StyleMeter] PadPollFast = 1 the gate's pad reads share one snapshot per pump tick (common/pad_poll.h): connected slots
 // read once per tick, empty slots re-asked every 2 s. Old reads: 4 XInputGetState per call, each empty slot a device re-enumeration
@@ -149,13 +149,13 @@ static int GatePadA(void) {
     return 0;
 }
 static int GateMenuOpen(void) {
-    int (*mo)(void) = N3Ef()->menu_open;  // EngineFix menustate
+    int (*mo)(void) = N3Ef()->menu_open;  // menustate service
     return mo ? mo() : 0;
 }
 #include "gate_zone.h"
 // user #13796 [Return] ReturnGateZone (1), ReturnGateOpenButtons (0x1000 = A), ReturnGateTapMs (350): see gate_zone.h
 static int g_cfg_gate_zone = 1, g_cfg_gate_open_btn = 0x1000, g_cfg_gate_tap_ms = 350;
-static int GatePadButtons(void) {  // raw XInput (xinput1_4 directly, not the game's IAT slot: the EngineFix mask does not hide it from us)
+static int GatePadButtons(void) {  // raw XInput (xinput1_4 directly, not the game's IAT slot: the menu's mask does not hide it from us)
     typedef DWORD (WINAPI *XgsFn)(DWORD, void*); static XgsFn xgs; static int tried;
     if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (XgsFn)(ControllerFeaturesOn() ? (void*)GetProcAddress(x, "XInputGetState") : 0) : 0; }
     if (!xgs) return 0;
@@ -163,7 +163,7 @@ static int GatePadButtons(void) {  // raw XInput (xinput1_4 directly, not the ga
     int b = 0; for (DWORD i = 0; i < 4; ++i) { uint8_t st[16] = {0}; if (xgs(i, st) == 0) b |= *(uint16_t*)(st + 4); }
     return b;
 }
-static void GateMenuClose(void) { int (*mc)(const char*) = N3Ef()->menu_close; if (mc) mc("native box at the Return object"); }  // EngineFix menustate
+static void GateMenuClose(void) { int (*mc)(const char*) = N3Ef()->menu_close; if (mc) mc("native box at the Return object"); }  // menustate service
 // safety net: a native modal (the game's own Yes/No box) is open. Our dialog hooks below stamp g_gate_nat_t when they see a box they
 // let through. (2.0.28, tools batch D: the old lookup of an EngineFix "Nioh3EngineFix_NativeModal" export is gone: EngineFix never
 // exported it, so it always came back NULL. A real game-UI check would be Menu State's native_modal, not in menustate v1.)
@@ -404,20 +404,20 @@ static void GateTick(void) {
     }
     // #9324 (user screen 22:4x): the gate is the game's own mission clear gadget; its interact (A near it) opens the native 'This will end the mission.
     // Proceed?' prompt on top of our gate page, and its Yes ended the game process (22:14: no MissionRequestReturn, the game just closed). While the player
-    // is within ReturnGateMaskRadius of the gate and no boss is alive, the face buttons are hidden from the GAME (EngineFix lease, renewed every tick;
+    // is within ReturnGateMaskRadius of the gate and no boss is alive, the face buttons are hidden from the GAME (the menu's mask lease, renewed every tick;
     // our menus still read them), so the native prompt never opens; our gate page opens by standing on it (ReturnGateTouchMs).
     // #9664/#9670 (user log 01:23: 'EngineFix export MISSING'): the installed EngineFix had no MaskGameButtons, so A near the gate opened the native
     // 'end the mission' prompt (alone, or under our page after standing 1500 ms = both). Now: (1) the export is re-resolved here if it was missing at
     // start; (2) a pad A press within ReturnGateMaskRadius opens OUR gate page at once (ReturnGateOpenOnA, raw XInput read, not the game's), unless the
-    // mod menu is already open (EngineFix_MenuOpen) or a page was opened < 1.5 s ago; (3) the mask lease covers the whole radius as before.
+    // mod menu is already open (menustate's menu_open) or a page was opened < 1.5 s ago; (3) the mask lease covers the whole radius as before.
     if (g_gate.up && !p_osdMask) { static DWORD tRes; if (!tRes || now - tRes > 5000) { tRes = now; 
-        p_osdMask = N3Ef()->mask_buttons; static int nl; if (!p_osdMask && nl++ < 2) Log("GATE: no menustate service (Engine Fix off or old): A near the gate can still open the native end-mission prompt"); } }
+        p_osdMask = N3Ef()->mask_buttons; static int nl; if (!p_osdMask && nl++ < 2) Log("GATE: no menustate service (the Menu & Overlay tool is missing or old): A near the gate can still open the native end-mission prompt"); } }
     // #9909 (user log 02:58:12-02:58:16, mark_025821_305_freeze.jpg: our gate page AND the native 'This will end the mission. Proceed?' box): right after the
     // lost-round teleport onto the round-1 spot (220 u from the gate) the mask flickered off for 1.3 s (02:58:13.318 'away' -> 02:58:14.593 'near') while
     // the player stood in the gadget's interact range; an A in that gap (or an A held through it: unmasking a held A is a fresh press for the game) opened
     // the native prompt, and standing on the gate 1.5 s later opened ours on top. Now the mask (a) stays on ReturnGateMaskHoldMs (2000) after the last
     // 'near' sample, (b) stays on while our gate page is open or the player position is unreadable, (c) is forced on for 2.5 s after a lost round put the
-    // player back next to the gate (g_gate_maskUntil), and (d) EngineFix keeps a masked button hidden until it is released, so a held A never re-presses.
+    // player back next to the gate (g_gate_maskUntil), and (d) the menu keeps a masked button hidden until it is released, so a held A never re-presses.
     // The 'away' line logs why (distance, height, boss, page).
     // user #13796: ONE gate zone for every mode (gate_zone.h; replaces the idle-only 400 u block and the boss-alive 110 u block below, which
     // left the native interact reachable between 110 u and its real reach and re-opened our page over the native box). [Return]
@@ -451,7 +451,7 @@ static void GateTick(void) {
         int nearG = !boss && (inR || page || (!posOk && masked) || (tNear && now - tNear < (DWORD)g_cfg_gate_mask_hold) || (g_gate_maskUntil && (LONG)(g_gate_maskUntil - now) > 0));
         if (nearG && p_osdMask) p_osdMask(g_cfg_gate_mask_btn, 300);
         if (nearG != masked) { masked = nearG;
-            if (nearG) Log("GATE: player near the gate (%.0f u, dy %.0f%s%s): native interact %s", d, dy, page ? ", gate page open" : "", posOk ? "" : ", position unreadable", p_osdMask ? "hidden (no end-mission prompt), A opens the gate page" : "NOT hidden (EngineFix export missing), A opens the gate page");
+            if (nearG) Log("GATE: player near the gate (%.0f u, dy %.0f%s%s): native interact %s", d, dy, page ? ", gate page open" : "", posOk ? "" : ", position unreadable", p_osdMask ? "hidden (no end-mission prompt), A opens the gate page" : "NOT hidden (no menustate service), A opens the gate page");
             else Log("GATE: player away from the gate (%.0f u of %d, dy %.0f, boss alive %d, page %d, pos %d, %lu ms since near): native interact back", d, g_cfg_gate_mask_r, dy, boss, page, posOk, tNear ? now - tNear : 0);
             if (!nearG && p_osdMask) p_osdMask(0, 0); }
         static int aWas; static DWORD tOpen; int aNow = GatePadA();
@@ -468,11 +468,11 @@ static void GateTick(void) {
         const int calm = g_tr.practice || Nioh3Training_GetIdleHold() == 2;
         float q[4]; int in = 0;
         if (calm && PlayerPos(q)) { float mx = q[0] - g_gate.pos[0], mz = q[2] - g_gate.pos[2]; in = mx * mx + mz * mz < (float)g_cfg_gate_radius * g_cfg_gate_radius && fabsf(q[1] - g_gate.pos[1]) < 250.0f; }
-        // #13548: one tap of A opens our page; the face buttons are hidden from the GAME while standing at the gate (EngineFix lease, a button held
+        // #13548: one tap of A opens our page; the face buttons are hidden from the GAME while standing at the gate (the menu's mask lease, a button held
         // when it ends stays hidden until released = hold-cancel), so the native hold-to-interact never completes and no in-game mission menu opens.
         if (in && p_osdMask) p_osdMask(g_cfg_gate_mask_btn, 300);
         if (in != inWas) { inWas = in; if (!in && p_osdMask) p_osdMask(0, 0);
-            if (in) Log("GATE: player at the gate with the boss alive (%s): tap A opens the gate page, native interact %s", g_tr.practice ? "Practice session" : "Stand still stance", p_osdMask ? "hidden (hold cancelled)" : "NOT hidden (EngineFix export missing)"); }
+            if (in) Log("GATE: player at the gate with the boss alive (%s): tap A opens the gate page, native interact %s", g_tr.practice ? "Practice session" : "Stand still stance", p_osdMask ? "hidden (hold cancelled)" : "NOT hidden (no menustate service)"); }
         const int aNow = GatePadA();
         if (in && aNow && !aWas2 && (!tOpen2 || now - tOpen2 > 1500) && !GateMenuOpen()) { tOpen2 = now; int r = GateUse(); Log("GATE: pad A at the gate (boss alive, %s) -> our gate page (%d)", g_tr.practice ? "Practice" : "Stand still", r); }
         aWas2 = aNow;

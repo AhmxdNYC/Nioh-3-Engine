@@ -837,7 +837,7 @@ namespace Shrine {
                 titleBar.Children.Add(emblem);
                 string typeLabel = item.IsFeature ? "Built-in" : item.IsSkin ? "Skin" : item.IsOverlay ? "Overlay" : item.IsModule ? "Module" : item.Name.StartsWith("plugins/", StringComparison.OrdinalIgnoreCase) ? "Plugin" : "ASI";
                 titleBar.Children.Add(Pill(typeLabel, Theme.TextMuted, Theme.PanelRaised,
-                    item.IsFeature ? ("Built-in feature inside " + (item.ParentModuleKey ?? "EngineFix") + (item.FeatureLive ? " · supports live hot-reload" : "")) : ("Mod format: " + typeLabel)));
+                    item.IsFeature ? ("Built-in feature inside " + item.ParentTitle + (item.FeatureLive ? " · supports live hot-reload" : "")) : ("Mod format: " + typeLabel)));
                 var modKeys = KeybindsForMod(item);
                 if (modKeys.Count > 0) {
                     string previewKeys = string.Join(", ", modKeys.Take(2).Select(k => k.DisplayKey).Distinct().ToArray());
@@ -892,7 +892,7 @@ namespace Shrine {
                     }
                     var subRow = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 0) };
                     string metaLeft = item.IsFeature
-                        ? ((item.ParentModuleKey ?? "EngineFix") + " · [" + item.FeatureSection + "] " + item.FeatureKey)
+                        ? (item.ParentTitle + " · [" + item.FeatureSection + "] " + item.FeatureKey)
                         : (showRealName ? item.Name : "");
                     if (!string.IsNullOrEmpty(metaLeft)) {
                         subRow.Children.Add(new TextBlock {

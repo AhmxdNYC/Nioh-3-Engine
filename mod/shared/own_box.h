@@ -3,5 +3,5 @@
 #pragma once
 
 namespace n3box {
-constexpr wchar_t kTitle[] = L"Nioh 3 Engine Fix";
+constexpr wchar_t kTitle[] = L"Nioh 3 mods";
 }

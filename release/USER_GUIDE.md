@@ -10,6 +10,8 @@ checks the build and does nothing.
 | `dinput8.dll` | Ultimate ASI Loader (loads `.asi` mods; the same loader Lyall's Nioh3Fix ships - keep only one copy) |
 | `Nioh3EngineFix.asi` | the mod |
 | `Nioh3EngineFix.ini` | settings for every device; `1` = on, `0` = off, `-1` = auto by OS (chosen at startup) |
+| `Nioh3Menu.dll` | the mod menu (F10) and the overlay, in `Mods\Tools\Menu` |
+| `Nioh3Menu.ini` | settings of the menu and the overlay, beside `Nioh3Menu.dll` |
 | `optional\shader_dx12\0x0104840c.file` | faster shadow shader (GHDM), same picture (see "Optional shaders") |
 | `optional\shader_dx12\0xa9910db8.file` | faster fog shader (fogpar), same picture (see "Optional shaders") |
 | `README.md` | this guide; `README-MOD.md` full option reference; `SHA256SUMS.txt` checksums; `PROFILE.txt` what this device profile changes and why |
@@ -24,7 +26,8 @@ each default is and where it was measured. Handheld-only extras (e.g. `WorkerCap
 2. Close the game. Extract this ZIP into a separate download folder. With Python 3.9+ installed, run from that folder:
    `Install-Mod.cmd --game-dir "C:\path\to\Nioh3"`
    This backs up the current `%LOCALAPPDATA%\KoeiTecmo\NIOH3` tree before installing. Use `--save-root "path"` if your saves are elsewhere.
-3. Start the game. After about 3 s of rendering a status popup says `Nioh3EngineFix ... loaded - N/N fixes active`.
+3. Start the game. After about 3 s of rendering a status popup says `Nioh 3 Engine Fix v... - Active`, or how many fixes are
+   active when some were skipped. With Engine Fix off this line is missing and the rest of the popup still shows.
 4. Windows Smart App Control may block unsigned DLLs. If nothing shows and there is no `Nioh3EngineFix.log`, that is the
    likely cause.
 
@@ -120,7 +123,8 @@ Two replacement shader files are included. Both give the same picture; they do t
 
 ## Is it working?
 `Nioh3EngineFix.log` appears next to the mod after the first launch. Each fix is listed as `applied` or `SKIPPED` with the
-reason. Every 30 s it prints `stats` lines. Send this log with any report.
+reason. Every 30 s it prints `stats` lines. Send this log with any report;
+for a problem with the menu or the overlay also send `Mods\Tools\Menu\Nioh3Menu.log`.
 
 ## Problems
 | symptom | do this |

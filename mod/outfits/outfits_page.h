@@ -22,6 +22,8 @@ constexpr int kIdEmpty = 1, kIdOriginal = 2, kIdSec = 10, kIdSlotOrig = 20, kIdS
 constexpr int kIdBodyEmpty = 1001, kIdBodySkin = 1002, kIdBodyAdv = 1003, kIdBodyReset = 1004, kIdRegion = 1100;
 static_assert(kIdSet + kRowMax <= kIdPiece && kIdPiece + kPieceGroups * kRowMax <= kIdBodyEmpty, "row ids do not overlap");
 
+inline const char* const kNotShown = "Not shown in the game, open Mod Forge once";
+
 struct Row {
     int id = -1;  // -1 = a group header, not selectable
     char label[128] = "", state[24] = "", value[64] = "";
@@ -130,8 +132,11 @@ inline void OutfitsRows(int sel, Rows& out) {  // sel = the selected row's id (-
     using namespace outfits;
     if (!g_count) {
         Row& r = out.Add(kIdEmpty);
-        snprintf(r.label, sizeof r.label, "No outfits - turn one on in Mod Forge");
+        snprintf(r.label, sizeof r.label, "%s", g_hidden[0] ? kNotShown : "No outfits - turn one on in Mod Forge");
         snprintf(r.value, sizeof r.value, "A: refresh");
+        if (!g_hidden[0]) return;
+        r.lc = kOrange;
+        if (WearsAny()) OutfitRow(kIdOriginal, out.Add(kIdOriginal));  // the way back stays
         return;
     }
     static Entry e[kSections + (kPieceGroups + 1) * kRowMax + 8];
@@ -172,7 +177,8 @@ inline void BodyRows(Rows& out) {
     const Skin* k = Current();
     if (!k) {
         Row& r = out.Add(kIdBodyEmpty);
-        snprintf(r.label, sizeof r.label, "No outfit body parts - turn an outfit on in Mod Forge");
+        snprintf(r.label, sizeof r.label, "%s", g_hidden[0] ? kNotShown : "No outfit body parts - turn an outfit on in Mod Forge");
+        if (g_hidden[0]) r.lc = kOrange;
         snprintf(r.value, sizeof r.value, "A: refresh");
         return;
     }

@@ -6,7 +6,7 @@
 #include "../shared/report_ctx.h"
 #include "training_svc.h"  // the "training" service (Boss Rematch's fight log)
 #include "match_fight_ctx_game.h"  // G-br (audit #12): boss fight events from Core ctx into the Fights recorder (every frame)
-// 2.0.28 layers audit: session.mode / training.active / training.beat (shared/session_ctx.h) for EngineFix's menu open page and
+// 2.0.28 layers audit: session.mode / training.active / training.beat (shared/session_ctx.h) for the mod menu's open page, the
 // hitch log, Boss Rush's Practice check. From the pump (training_pump.h), every N3SESS_REFRESH_MS, beat last.
 static void TrSessionCtxTick(void) {
     static ULONGLONG last;

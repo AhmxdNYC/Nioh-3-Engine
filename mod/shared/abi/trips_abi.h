@@ -40,7 +40,7 @@ enum {
 #define N3TRIPS_CAP_SWAP    0x02u  // in-place arena swap (same world): warp, hold, boss spawn, settle
 #define N3TRIPS_CAP_TRAVEL  0x04u  // no-session arena travel (same world)
 #define N3TRIPS_CAP_XWORLD  0x08u  // cross-world switch (needs the DarkRealm streaming code)
-#define N3TRIPS_CAP_COVER   0x10u  // fade / entry loading screen (EngineFix overlay present)
+#define N3TRIPS_CAP_COVER   0x10u  // fade / entry loading screen (overlay service present)
 #define N3TRIPS_CAP_RETURN  0x20u  // return home / leave arena
 #define N3TRIPS_CAP_TABLE   0x40u  // arena table loaded (missions -> poses)
 #define N3TRIPS_CAP_MATCH_SWAP 0x80u  // fight_now with N3TRIP_F_SWAP_ONLY can swap a Boss Match in place (a host's arena session is attached)

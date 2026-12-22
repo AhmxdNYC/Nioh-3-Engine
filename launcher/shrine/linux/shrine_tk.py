@@ -181,6 +181,7 @@ class ShrineApp:
         self.show_details = False
         self.auto_fix_loader = shrine_prefs.auto_fix_loader(settings)
         self.compat_report: lib.CompatReport = lib.CompatReport()
+        self._outfits_checked, self._outfit_error = "", ""
         self.dnd = False
         self.rows: List[dict] = []
         self.pack_cards: Dict[str, dict] = {}  # pack id -> widgets of its card
@@ -1883,6 +1884,13 @@ class ShrineApp:
                 parked, kept = [], ""
             if parked:
                 self._say(f"Fixed: two ASI loaders. Kept {kept}, parked {', '.join(parked)} as *.shrine-off (rename it back to undo).")
+        if ready and self._outfits_checked != self.library.root and not settings_mod.is_game_running():
+            self._outfits_checked = self.library.root
+            self._outfit_error = lib.rdb_skins.refresh_if_stale(self.library.root)
+        trouble = (self._outfit_error or lib.outfit_problem(self.library.root, mods)) if ready else ""
+        if trouble:
+            tk.Label(self.compat_banners, text="\u26a0 " + trouble, bg="#2B120E", fg="#FFD6CC", font=self.f_small, anchor="w", justify="left",
+                     wraplength=760, padx=10, pady=6).pack(fill="x", pady=(0, 6))
         self.compat_report = lib.inspect_mod_compat(self.library.root, mods) if ready else lib.CompatReport()
         if ready and self.compat_report.enabled_outdated:
             bad_names = ", ".join(b.mod_name for b in self.compat_report.enabled_outdated)

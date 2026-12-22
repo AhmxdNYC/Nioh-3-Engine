@@ -8,7 +8,7 @@ py -m ziglang cc -target x86_64-windows-gnu -Wall -Wextra "%~dp0tests\gamestate_
 if errorlevel 1 (echo ERROR: gamestate_calc_test did not build & exit /b 1)
 "%~dp0build\gamestate_calc_test.exe"
 if errorlevel 1 (echo ERROR: gamestate_calc_test failed & exit /b 1)
-rem what the mods read (common/game_menu.h) against what Engine Fix's service answers on the same samples, and the tool missing
+rem what the mods read (common/game_menu.h) against what the menustate service answered on the same samples, and the tool missing
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -Wall -Wextra "%~dp0tests\game_menu_test.c" -o "%~dp0build\game_menu_test.exe"
 if errorlevel 1 (echo ERROR: game_menu_test did not build & exit /b 1)
 "%~dp0build\game_menu_test.exe"

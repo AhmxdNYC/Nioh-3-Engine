@@ -137,7 +137,7 @@ def includes(path: Path, seen: set, extra_dirs) -> None:
 
 def module_inputs(name: str, bat: Path) -> set:
     """repo-relative files a module's build reads: its folder, every file its build.bat and its other .bat files (generators such
-    as EngineFix's gen_osd_shaders.bat) name, their include closure"""
+    as the menu tool's gen_osd_shaders.bat) name, their include closure"""
     mdir = bat.parent
     own = [p for p in mdir.rglob("*") if p.is_file() and "build" not in p.relative_to(mdir).parts[:1]
            and "bin" not in p.relative_to(mdir).parts[:1]]
@@ -487,7 +487,8 @@ def run_jobs(jobs, workers, logs: Path, env, quarantine, require_dumps, on_done=
             log.write_text(str(e), encoding="utf-8")
         text = log.read_text(encoding="utf-8", errors="replace")
         j.secs = time.time() - t0
-        j.tail = "\n".join(text.strip().splitlines()[-6:])
+        ask = text.find("STOP: ASK THE USER")  # shown whole: what to ask is in it
+        j.tail = "\n".join(text[ask:].strip().splitlines()[:40] if ask >= 0 else text.strip().splitlines()[-6:])
         status = "PASS" if rc == 0 else ("TIMEOUT" if rc == -999 else "FAIL")
         if status == "PASS" and j.id == "build:Nioh3EngineFix":
             bad = check_enginefix_version()

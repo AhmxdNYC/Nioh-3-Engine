@@ -257,6 +257,7 @@ namespace Shrine {
         }
 
         public static void Save(string settingsPath, LaunchState s) {
+            if (ActivityLog.Stopped) return;
             try {
                 string p = StatePath(settingsPath);
                 string dir = Path.GetDirectoryName(p);
@@ -277,7 +278,7 @@ namespace Shrine {
             };
             if (enabledMods != null) s.Enabled.AddRange(enabledMods);
             try {
-                string log = Path.Combine(root ?? "", "Nioh3Engine.log");
+                string log = EngineLayout.At(root, "Nioh3Engine.log");  // the one Evaluate reads: lines from before this launch do not count
                 s.EngineLogSize = File.Exists(log) ? new FileInfo(log).Length : 0;
             } catch { }
             s.Summary = "Last launch (" + s.Method + ", " + nowUtc.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture) + "): waiting for the mod loader...";

@@ -1,5 +1,5 @@
 // menu_calls_test.cpp - what Engine Fix asks the menu while the game runs (window keys, key times, report times, menu items by key,
-// the install notice) goes through Core's services. The menu's real publishing side (src/menu/menu_input_svc.h, menu_remote_svc.h)
+// the install notice) goes through Core's services. The menu's real publishing side (mod/tools/menu/menu/menu_input_svc.h, menu_remote_svc.h)
 // against the real reading side (common/menu_link.h), with stand-ins for the menu itself: the service missing, too old, late, there.
 #include <windows.h>
 #include <cstdarg>

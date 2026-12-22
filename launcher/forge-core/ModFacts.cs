@@ -11,6 +11,8 @@ namespace Shrine {
         internal static SettingCategory SettingsOf(SettingsStore settingsStore, Mod item) {
             if (settingsStore == null || item == null) return null;
             if (item.IsFeature) {
+                var page = settingsStore.Categories.FirstOrDefault(c => c.Items.Any(i => i.Section == item.FeatureSection && i.Key == item.FeatureKey && ForgePath.Same(i.IniPath ?? "", item.FeatureIniPath ?? "")));
+                if (page != null) return page;
                 if (!string.IsNullOrEmpty(item.ParentModuleKey) && !string.IsNullOrEmpty(item.FeatureSection)) {
                     string exactId = item.ParentModuleKey + ":" + item.FeatureSection;
                     var exact = settingsStore.Categories.FirstOrDefault(c => c.Id.Equals(exactId, StringComparison.OrdinalIgnoreCase));

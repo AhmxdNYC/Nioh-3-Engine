@@ -7,11 +7,12 @@ import re
 import time
 from pathlib import Path
 
+from . import ask
 from .report import plural
 from .tree import GitError, git
 
 GROUPS = {  # key: (heading, what an id has to look like). First match wins; "group" beside a suite in suites.json overrules it.
-    "links": ("Links between mods", r"^guard:(links|arch|isolation)"),
+    "links": ("Links between mods", r"^guard:(links|arch|isolation|ask_user)"),
     "patterns": ("Finding game code by byte pattern, on any game version", r"^anybuild:|rvas|_(patterns|sites)$"),
     "contracts": ("Fixed contracts between modules", r"^guard:abi"),
     "alone": ("Mods work with others missing or switched off", r"^matrix:"),
@@ -83,10 +84,10 @@ def script_of(suite):
     return ""
 
 
-def hook_checks(root):
-    """[(name, text, line)] of the comment block of tools/hooks/pre-commit: it says what each check of the hook refuses"""
+def hook_checks(root, hook="pre-commit"):
+    """[(name, text, line)] of the comment block of a hook in tools/hooks: it says what each check of the hook refuses"""
     out = []
-    for n, ln in enumerate(text(root, "tools/hooks/pre-commit").splitlines(), 1):
+    for n, ln in enumerate(text(root, "tools/hooks/" + hook).splitlines(), 1):
         m = re.match(r"#   (\w+)\s+(\S.*)", ln)
         if m:
             out.append([m.group(1), m.group(2), n])
@@ -99,13 +100,15 @@ def hook_checks(root):
 
 def hook_state(root):
     try:
-        p = Path(root) / git(root, "rev-parse", "--git-path", "hooks/pre-commit").strip()
-    except GitError:
+        bad = ask.installed_hooks(root)
+        here = (Path(root) / git(root, "rev-parse", "--git-path", "hooks/pre-commit").strip()).is_file()
+    except (GitError, ask.NoGit):
         return "no git here"
-    if not p.is_file():
+    if not here:
         return "not installed in this clone: run sh tools/hooks/install.sh"
-    same = p.read_text(encoding="utf-8", errors="replace").split() == text(root, "tools/hooks/pre-commit").split()
-    return "installed" if same else "a different version is installed in this clone: run sh tools/hooks/install.sh"
+    if bad:
+        return "NOT WHOLE, " + "; ".join(x["what"].split(": ", 1)[1] for x in bad) + ": run sh tools/hooks/install.sh"
+    return "installed"
 
 
 def rows(root):
@@ -127,9 +130,9 @@ def rows(root):
         if "watch" in t.get("args", []):
             out.append(dict(id="editor: " + t["label"], group="links", protects=t.get("detail", ""), when=[TYPING], note="VS Code task, or arch.py watch in a terminal",
                             file=".vscode/tasks.json", line=1, tests=[], jobs=[]))
-    for name, what, n in hook_checks(root):
-        out.append(dict(id="commit: " + name, group="links" if name == "links" else "units" if name == "calc" else "privacy",
-                        protects="Refuses the commit: " + re.sub(r"\s*\((?:tools|docs)/[^)]*\)", "", what), when=[COMMIT], note="", file="tools/hooks/pre-commit", line=n, tests=[], jobs=[]))
+    for hook_file, (name, what, n) in [(h, c) for h in ask.HOOKS for c in hook_checks(root, h)]:
+        out.append(dict(id="commit: " + name, group="links" if name in ("links", "approval") else "units" if name == "calc" else "privacy",
+                        protects="Refuses the commit: " + re.sub(r"\s*\((?:tools|docs)/[^)]*\)", "", what), when=[COMMIT], note="", file="tools/hooks/" + hook_file, line=n, tests=[], jobs=[]))
     for s in suites.get("suites", []):
         cid, script, owner = s["id"], script_of(s), s.get("in_build_of")
         when = [w for w, t in ((TYPING, watched), (COMMIT, hook)) if script and script in t] + [RUN]

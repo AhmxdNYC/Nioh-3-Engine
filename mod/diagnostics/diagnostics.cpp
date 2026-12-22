@@ -1,5 +1,5 @@
-// Nioh3Diagnostics.dll - performance and freeze diagnostics: the freeze log and report snapshot (hitchlog, perfsnap), the sampling,
-// GPU, replay, meshlet, job and function profilers, memory lines (memstats), loading times and the asset log (assetlog), FileLinger,
+// Nioh3Diagnostics.dll - performance and freeze diagnostics: the freeze log and report snapshot (hitchlog, perfsnap), the back-end waits (bkstats), the particle counters (vfxstats), the sampling,
+// GPU, replay, meshlet, job and function profilers, the OSS probes (ossprobe), the draw counter (dsubcount), the pad latency (padlat), memory lines (memstats), loading times and the asset log (assetlog), FileLinger,
 // live control and the DXGI call trace.
 // Standalone: own settings (Nioh3Diagnostics.ini), own byte-pattern table (rvas.json), own code sites (dg_sites.cpp). What it
 // measures from other modules' hooks comes through tools (dg_feed.h, dg_sink.h): Probe, Present, Pso, Ktgl. This DLL calls no other
@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cwchar>
 
+#include "../controller_features.h"
 #include "../shared/loader_ctx.h"
 #include "../shared/code_ready.h"
 #include "../shared/gamerva.h"
@@ -18,6 +19,7 @@
 #include "../common/catsec.h"
 #include "assetlog.h"
 #include "assetlog_row_calc.h"
+#include "bkstats.h"
 #include "dg_catalog_gen.h"
 #include "dg_feed.h"
 #include "dg_log.h"
@@ -25,6 +27,7 @@
 #include "dg_sink.h"
 #include "dg_sites.h"
 #include "dg_start_calc.h"
+#include "dsubcount.h"
 #include "dxgidiag.h"
 #include "fhlinger.h"
 #include "fnprobe.h"
@@ -33,9 +36,12 @@
 #include "livectl.h"
 #include "memstats.h"
 #include "mlprobe.h"
+#include "ossprobe.h"
+#include "padlat.h"
 #include "perfsnap.h"
 #include "replayprof.h"
 #include "sp.h"
+#include "vfxstats.h"
 #include "../shared/start_line.h"
 #include "../shared/n3abort.h"
 
@@ -88,7 +94,11 @@ void WaitForFeed() {
         if (seen.feed && !tFed) tFed = now ? now : 1;
         const dgstart::Go go = dgstart::MayStart(seen, now - t0, tFed ? now - tFed : 0);
         if (go == dgstart::Go::kWait) continue;
-        if (go == dgstart::Go::kAlone) dg::LogAlone();
+        if (go == dgstart::Go::kAlone) {
+            dg::LogAlone();
+            if (dg::ProbeTool())  // without the tool dg_sink.cpp has said so already
+                Log("DIAGNOSTICS: Engine Fix is off or missing - its wait counters, particle peaks, kick limit, frame stamps and settings are left out");
+        }
         return;
     }
 }
@@ -106,6 +116,24 @@ T GameInfo(bool known) {
     i.base = g_base;
     i.knownBuild = known;
     return i;
+}
+
+void StartPadLatency(bool known) {  // Engine Fix has published ControllerFeatures and installed the stamps by now
+    if (!padlat::Wanted(g_ini)) return;
+    if (!ControllerFeaturesOn()) {
+        Log("PadLatency: off - [General] ControllerFeatures = 0 (Nioh3Menu.ini)");
+        return;
+    }
+    padlat::StartInfo li = Info<padlat::StartInfo>();
+    li.base = reinterpret_cast<uint8_t*>(g_base);
+    li.knownBuild = known;
+    N3PbStamps s{};
+    if (dg::FrameStamps(s) && s.slots == 4096) {  // padlat's DrainTs reads a ring of that size
+        li.tsRing = s.ring;
+        li.tsRingIdx = s.next;
+        li.tsOn = s.on;
+    }
+    padlat::Start(li);
 }
 
 void StartProfilers(bool known) {
@@ -128,6 +156,11 @@ void StartProfilers(bool known) {
     fhlinger::Start(GameInfo<fhlinger::StartInfo>(known));
     mlprobe::Start(GameInfo<mlprobe::StartInfo>(known));
     fnprobe::Start(GameInfo<fnprobe::StartInfo>(known));
+    ossprobe::StartInfo oi = GameInfo<ossprobe::StartInfo>(known);
+    oi.gameFrames = &dg::Frames;
+    ossprobe::Start(oi);
+    dsubcount::Start(GameInfo<dsubcount::StartInfo>(known));
+    StartPadLatency(known);
 }
 
 // ---- live control: rows, tuning values and shader sets live in the module that feeds ----
@@ -159,45 +192,30 @@ void StartLiveControl() {
     livectl::Start(li);
 }
 
-bool LastFrameDraws(uint32_t& draws) {
-    const auto f = dg::Feed().last_frame_draws;
-    return f && f(&draws) != 0;
-}
-bool VfxSample(uint32_t& live, uint32_t& disp, uint32_t& nodisp, uint32_t& gpuGrp, uint32_t& gpuPart, uint64_t& calls, uint64_t& part) {
-    const auto f = dg::Feed().vfx;
-    N3PbVfx v{};
-    if (!f || !f(&v, 1)) return false;  // 1: this reader resets the per-view peaks
-    live = v.live;
-    disp = v.disp;
-    nodisp = v.nodisp;
-    gpuGrp = v.gpu_grp;
-    gpuPart = v.gpu_part;
-    calls = v.emit_calls;
-    part = v.emit_part;
-    return true;
-}
-
 void StartFreezeLogs(bool known) {
+    bkstats::Start(GameInfo<bkstats::StartInfo>(known));  // [Profiler] Backend; both logs read this and the next
+    vfxstats::Start(g_base, known, &Log);
     hitchlog::Start(Info<hitchlog::StartInfo>());  // [Debug] HitchLog
     perfsnap::StartInfo pi = GameInfo<perfsnap::StartInfo>(known);
     pi.feed = &dg::Feed;
     pi.otherSettings = &dg::OtherSettings;
-    pi.backendWaitsMs = &dg::BackendWaits;
+    pi.backendWaitsMs = &bkstats::CumWaitsMs;
     pi.gpuPasses = &gp::StatusLine;
     pi.menuOpen = &dg::ReportWindowHeld;  // the 10 s before the menu stopped the game or the Report box opened
-    pi.lastFrameDraws = &LastFrameDraws;
+    pi.lastFrameDraws = &bkstats::LastFrameDraws;
     pi.mainTop = &sp::MainTopText;
-    pi.vfxSample = &VfxSample;
+    pi.vfxSample = &vfxstats::SampleForPerfsnap;
     perfsnap::Start(pi);
     dg::SnapReady();
 }
 
 bool PatternUsersOn() {
     return Prof(L"GPUProf") || Prof(L"GPUProf_Markers") || Prof(L"JT") || Prof(L"ReplayProf") || Prof(L"MeshletProbe") ||
-           Prof(L"MemStats") || Ini(L"Debug", L"FnProbe", 0) || Ini(L"Patches", L"FileLinger", 0);
+           Prof(L"MemStats") || Ini(L"Debug", L"FnProbe", 0) || Ini(L"Patches", L"FileLinger", 0) || ossprobe::Wanted(g_ini) ||
+           Prof(L"DrawSubmitCount") == 1;
 }
 
-// ---- settings rows: drawn by EngineFix's menu in their old places (shared/abi/sections_abi.h), saved in this mod's ini ----
+// ---- settings rows: drawn by the mod menu in their old places (shared/abi/sections_abi.h), saved in this mod's ini ----
 // All but [Debug] AssetLog wait for the next launch. That one applies at once: a press, or Mod Forge's edit of the ini.
 catsec::Section g_rows;
 N3CATSEC_PROVIDER(DgRows, g_rows, "Diagnostics", "EngineFix.Cpu")
@@ -277,6 +295,8 @@ DWORD WINAPI Worker(void*) {
             "feature checks its bytes", ms / 1000, code.found, codeready::kSpotN, code.Why());
     // FileLinger is opt-in: off, none of its addresses may become a report line
     if (Ini(L"Patches", L"FileLinger", 0) != 1) gamerva::QuietFile("fhlinger.cpp");
+    if (!ossprobe::Wanted(g_ini)) gamerva::QuietFile("ossprobe.cpp");
+    if (Prof(L"DrawSubmitCount") != 1) gamerva::QuietFile("dsubcount.cpp");
     if (PatternUsersOn()) gamerva::Verify();
     StartProfilers(known);
     StartLiveControl();
@@ -290,6 +310,8 @@ DWORD WINAPI Worker(void*) {
         memstats::LogLine();
         gp::LogLine();
         mlprobe::LogLine();
+        dsubcount::LogLine();
+        vfxstats::LogLine();
     }
 }
 

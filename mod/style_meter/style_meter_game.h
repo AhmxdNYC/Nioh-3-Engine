@@ -83,7 +83,7 @@ static SmCfg g_smc; static SmState g_sm; static SmDispCfg g_dpc; static SmJumpCf
 #define SM_DEF_Y 270
 static int g_cfg_sm_x = -1, g_cfg_sm_y = -1, g_cfg_sm_scale = 100, g_cfg_sm_alpha = 100;  // human #128855 StyleMeterOpacity %
 static int g_cfg_sm_actlog, g_cfg_sm_movelog;
-static int g_cfg_sm_ingame = 1;  // DrawInGame: 1 = meter + result card drawn into the game's frames by Nioh3EngineFix (OBS Game Capture records them)
+static int g_cfg_sm_ingame = 1;  // DrawInGame: 1 = meter + result card drawn into the game's frames by the overlay (OBS Game Capture records them)
 static int g_cfg_sm_always;  // human #129172 AlwaysOn 1 = meter stays on screen (rank D, empty bar) between hits
 static volatile LONG g_cfg_sm_classic;  // human 2026-12-04 [StyleMeter] ClassicRankColors 1 = the old medal rank colours (0 = Nioh gear colours)
 static int g_cfg_sm_show = 1;  // human 2026-11-26 ShowMeter 0 = the meter (and its pop-ups / combo) is not drawn; scoring and the result card still run
@@ -1946,9 +1946,9 @@ static BOOL CALLBACK SmFind(HWND h, LPARAM lp) { (void)lp;
     RECT r; GetClientRect(h, &r); if (r.right < 400 || r.bottom < 300) return TRUE;
     g_sm_game = h; return FALSE;
 }
-// In-game drawing (DrawInGame = 1): the finished bitmap goes to Nioh3EngineFix, which draws it into the game's own frame, so OBS Game
+// In-game drawing (DrawInGame = 1): the finished bitmap goes to the overlay (Menu & Overlay), which draws it into the game's own frame, so OBS Game
 // Capture, the Steam recorder and screenshots include it (a topmost window over the game is not part of the game's image). Without
-// Nioh3EngineFix, or while its overlay is not drawing, the meter and the card use their own topmost windows as before.
+// it, or while it is not drawing, the meter and the card use their own topmost windows as before.
 typedef int (*EfLayerSetFn)(int id, int x, int y, int w, int h, int refW, int refH, const void* px, int stride, float alpha);
 static EfLayerSetFn p_efLayerSet; static void (*p_efLayerHide)(int); static int (*p_efLayerLive)(void);
 enum { SM_LAYER_METER = 0, SM_LAYER_CARD = 1 };
@@ -1957,15 +1957,15 @@ static int SmLayerOk(void) {
     if (!g_cfg_sm_ingame) return 0;
     if (!p_efLayerSet) {
         const ULONGLONG t = GetTickCount64(); if (t < nextTry) return 0; nextTry = t + 3000;
-        const N3EfFns* ef = N3Ef();  // EngineFix overlay service
+        const N3EfFns* ef = N3Ef();  // overlay service
         if (!ef->layer_set && !ef->layer_live) return 0;
         p_efLayerHide = ef->layer_hide; p_efLayerLive = ef->layer_live;
         EfLayerSetFn set = ef->layer_set;
-        if (!set || !p_efLayerHide || !p_efLayerLive) { if (said != 2) { said = 2; Log("STYLE METER: Nioh3EngineFix has no layer API (older version) - own window, not recorded by OBS Game Capture"); } nextTry = t + 600000; return 0; }
+        if (!set || !p_efLayerHide || !p_efLayerLive) { if (said != 2) { said = 2; Log("STYLE METER: the overlay has no layer functions (older version) - own window, not recorded by OBS Game Capture"); } nextTry = t + 600000; return 0; }
         p_efLayerSet = set;
     }
     const int live = p_efLayerLive() != 0;
-    if (live != said) { said = live; Log(live ? "STYLE METER: drawing into the game's frames through Nioh3EngineFix (OBS Game Capture records it)" : "STYLE METER: Nioh3EngineFix overlay not drawing - own window"); }
+    if (live != said) { said = live; Log(live ? "STYLE METER: drawing into the game's frames through the overlay (OBS Game Capture records it)" : "STYLE METER: overlay not drawing - own window"); }
     return live;
 }
 static void SmLayerHide(int id) { if (p_efLayerHide) p_efLayerHide(id); }

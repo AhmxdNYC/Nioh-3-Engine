@@ -14,21 +14,32 @@
 namespace {
 // ---- names
 struct Named { std::string full; uint64_t at; };
-std::multimap<std::string, Named> g_named;
+std::multimap<std::string, Named> g_named, g_public;
 BOOL CALLBACK OnNamed(PSYMBOL_INFO si, ULONG, PVOID) {
     const std::string n(si->Name, si->NameLen);
-    if (n.empty() || n[0] == '?') return TRUE;
+    if (n.empty()) return TRUE;
+    if (n[0] == '?') {  // an exported-between-files name: all there is for one whose object was not compiled again (Find takes it last)
+        char plain[512];
+        if (!UnDecorateSymbolName(n.c_str(), plain, sizeof plain, UNDNAME_NAME_ONLY)) return TRUE;
+        const std::string p(plain);
+        const size_t c = p.rfind("::");
+        g_public.emplace(c == std::string::npos ? p : p.substr(c + 2), Named{p, si->Address});
+        return TRUE;
+    }
     const size_t c = n.rfind("::");
     g_named.emplace(c == std::string::npos ? n : n.substr(c + 2), Named{n, si->Address});
     return TRUE;
 }
 uint64_t Find(const char* name, const char* in = "") {
     uint64_t at = 0;
-    const auto r = g_named.equal_range(name);
-    for (auto i = r.first; i != r.second; ++i) {
-        if (i->second.full.find(in) == std::string::npos || i->second.at == at) continue;
-        if (at) { fprintf(stderr, "%s: two symbols with this name\n", name); Die(5, "ambiguous symbol"); }
-        at = i->second.at;
+    for (const auto* names : {&g_named, &g_public}) {
+        if (at) break;
+        const auto r = names->equal_range(name);
+        for (auto i = r.first; i != r.second; ++i) {
+            if (i->second.full.find(in) == std::string::npos || i->second.at == at) continue;
+            if (at) { fprintf(stderr, "%s: two symbols with this name\n", name); Die(5, "ambiguous symbol"); }
+            at = i->second.at;
+        }
     }
     if (!at) { fprintf(stderr, "%s %s: no such symbol in the .pdb\n", in, name); Die(5, "missing symbol"); }
     return at;

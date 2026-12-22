@@ -35,7 +35,6 @@ work   D3D12 submit CQ [c]
 game   diag event 2
 game   diag event 1
 game   ef new device
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -65,7 +64,6 @@ work   ef upmirror CQ
 work   D3D12 submit CQ [c]
 game   diag event 2
 game   diag event 1
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -191,7 +189,6 @@ work   ef upmirror CQ
 work   D3D12 submit CQ [c]
 game   diag event 2
 game   diag event 1
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -221,7 +218,6 @@ work   ef upmirror CQ
 work   D3D12 submit CQ [c]
 game   diag event 2
 game   diag event 1
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -251,7 +247,6 @@ work   ef upmirror CQ
 work   D3D12 submit CQ [c]
 game   diag event 2
 game   diag event 1
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -281,7 +276,6 @@ work   ef upmirror CQ
 work   D3D12 submit CQ [c]
 game   diag event 2
 game   diag event 1
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -311,7 +305,6 @@ work   ef upmirror CQ
 work   D3D12 submit CQ [c]
 game   diag event 2
 game   diag event 1
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -341,7 +334,6 @@ work   ef upmirror CQ
 work   D3D12 submit CQ [c]
 game   diag event 2
 game   diag event 1
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -371,7 +363,6 @@ work   ef upmirror CQ
 work   D3D12 submit CQ [c]
 game   diag event 2
 game   diag event 1
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -401,7 +392,6 @@ work   ef upmirror CQ
 work   D3D12 submit CQ [c]
 game   diag event 2
 game   diag event 1
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -431,7 +421,6 @@ work   ef upmirror CQ
 work   D3D12 submit CQ [c]
 game   diag event 2
 game   diag event 1
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -461,7 +450,6 @@ work   ef upmirror CQ
 work   D3D12 submit CQ [c]
 game   diag event 2
 game   diag event 1
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -491,7 +479,6 @@ work   ef upmirror CQ
 work   D3D12 submit CQ [c]
 game   diag event 2
 game   diag event 1
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -522,7 +509,6 @@ work   ef upmirror CQ
 work   D3D12 submit CQ [c]
 game   diag event 2
 game   diag event 1
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -553,7 +539,6 @@ work   ef upmirror CQ
 work   D3D12 submit CQ [c]
 game   diag event 2
 game   diag event 1
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -583,7 +568,6 @@ work   ef upmirror CQ
 work   D3D12 submit CQ [c]
 game   diag event 2
 game   diag event 1
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -607,7 +591,6 @@ game   DXGI present A sync 0 flags 1 -> 00000000
 main   -> 00000000
 game   diag event 2
 game   diag event 1
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -627,7 +610,6 @@ game   menu cover presented 00000000 same1
 == another overlay loops through the hook
 game   diag event 2
 game   diag event 1
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -647,7 +629,6 @@ game   menu cover presented 00000000 same1
 main   -> 00000000
 game   diag event 2
 game   diag event 1
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -667,7 +648,6 @@ game   menu cover presented 00000000 same1
 main   -> 00000000
 game   diag event 2
 game   diag event 1
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -697,7 +677,6 @@ work   ef upmirror CQ
 work   D3D12 submit CQ [c]
 game   diag event 2
 game   diag event 1
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -816,7 +795,6 @@ game   D3D12 submit GQ [a]
 fsr    D3D12 wait FQ
 fsr    ef framewarp reset
 fsr    ef new device
-fsr    ef frame: padlat FQ
 fsr    ef frame: gpuopt
 fsr    ef frame: gimerge
 fsr    ef frame: samelook
@@ -840,7 +818,6 @@ game   ef cbvstage GQ
 game   ef upmirror GQ
 game   D3D12 submit GQ [a]
 fsr    D3D12 wait FQ
-fsr    ef frame: padlat FQ
 fsr    ef frame: gpuopt
 fsr    ef frame: gimerge
 fsr    ef frame: samelook
@@ -864,7 +841,6 @@ game   ef cbvstage GQ
 game   ef upmirror GQ
 game   D3D12 submit GQ [a]
 fsr    D3D12 wait FQ
-fsr    ef frame: padlat FQ
 fsr    ef frame: gpuopt
 fsr    ef frame: gimerge
 fsr    ef frame: samelook
@@ -888,7 +864,6 @@ game   ef cbvstage GQ
 game   ef upmirror GQ
 game   D3D12 submit GQ [a]
 fsr    D3D12 wait FQ
-fsr    ef frame: padlat FQ
 fsr    ef frame: gpuopt
 fsr    ef frame: gimerge
 fsr    ef frame: samelook
@@ -912,7 +887,6 @@ game   ef cbvstage GQ
 game   ef upmirror GQ
 game   D3D12 submit GQ [a]
 fsr    D3D12 wait FQ
-fsr    ef frame: padlat FQ
 fsr    ef frame: gpuopt
 fsr    ef frame: gimerge
 fsr    ef frame: samelook
@@ -936,7 +910,6 @@ game   ef cbvstage GQ
 game   ef upmirror GQ
 game   D3D12 submit GQ [a]
 fsr    D3D12 wait FQ
-fsr    ef frame: padlat FQ
 fsr    ef frame: gpuopt
 fsr    ef frame: gimerge
 fsr    ef frame: samelook
@@ -989,7 +962,6 @@ game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
 game   ef new device
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1046,7 +1018,6 @@ game   ef fgstamp after
 game   D3D12 signal GQ
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1103,7 +1074,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1147,7 +1117,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1191,7 +1160,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1235,7 +1203,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1279,7 +1246,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1323,7 +1289,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1367,7 +1332,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1411,7 +1375,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1455,7 +1418,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1499,7 +1461,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1543,7 +1504,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1588,7 +1548,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1632,7 +1591,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1676,7 +1634,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1720,7 +1677,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1764,7 +1720,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1808,7 +1763,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1852,7 +1806,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1896,7 +1849,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1940,7 +1892,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -1984,7 +1935,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -2029,7 +1979,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -2073,7 +2022,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -2117,7 +2065,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -2162,7 +2109,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -2182,7 +2128,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -2202,7 +2147,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -2230,7 +2174,6 @@ game   diag event 2
 game   diag event 1
 game   ef framewarp reset
 game   ef new device
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -2260,7 +2203,6 @@ work   ef upmirror CQ
 work   D3D12 submit CQ [c]
 game   diag event 2
 game   diag event 1
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -2313,7 +2255,6 @@ game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
 game   ef new device
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -2365,7 +2306,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -2409,7 +2349,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -2453,7 +2392,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -2497,7 +2435,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -2541,7 +2478,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -2585,7 +2521,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -2629,7 +2564,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -2673,7 +2607,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -2717,7 +2650,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -2761,7 +2693,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -2806,7 +2737,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook
@@ -2850,7 +2780,6 @@ game   ef upmirror GQ
 game   D3D12 submit GQ [a b]
 game   diag event 1
 game   diag event 2
-game   ef frame: padlat GQ
 game   ef frame: gpuopt
 game   ef frame: gimerge
 game   ef frame: samelook

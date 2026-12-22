@@ -167,6 +167,43 @@ inline int ParseList(const char* text, Outfit* out, int max, Unsafe* bad = nullp
     return n;
 }
 
+// ---- what the game shows ------------------------------------------------------------------------------------------------
+// The outfits' files reach the game through the loader's overlay. At every game start it writes what came of that to
+// <Mods>\Outfits\overlay\overlay-status.txt (n3engine/src/overlay.h): "active<TAB>group<TAB>files<TAB>loader",
+// "off<TAB>group<TAB>stale|loader<TAB>why", "off<TAB>*<TAB>list<TAB>why", or "empty". No file = nothing was built for the game.
+// An outfit that is on in Mod Forge but not in the game must not be offered: its armor would show its own look.
+struct Shown {
+    bool outfits = false, bodies = false;  // the looks (group "package") / the body masks (group "masks", off only when it says so)
+    const char* why = "";                  // the reason in the player's words, "" = all is well
+};
+inline Shown ParseShown(const char* text) {
+    Shown r;
+    const char* const kNone = "they were not built since the last install";
+    const char* pack = kNone;
+    const char* mask = "";
+    if (text && *text) pack = "the last game start says nothing about them";
+    for (const char* s = text ? text : ""; *s;) {
+        char state[8], group[16], kind[16];
+        const char* p = Field(s, state, sizeof state);
+        p = Field(p, group, sizeof group);
+        Field(p, kind, sizeof kind);
+        while (*s && *s != '\n') ++s;
+        if (*s) ++s;
+        const bool on = !strcmp(state, "active"), off = !strcmp(state, "off"), all = !strcmp(group, "*");
+        if (!strcmp(state, "empty")) pack = kNone;
+        if (!on && !off) continue;
+        const char* why = on ? "" : !strcmp(kind, "stale") ? "the game's files changed (a game update)"
+                        : !strcmp(kind, "loader") ? "the mod loader could not hand them to the game" : "their file list could not be used";
+        if (all && on) continue;
+        if (all || !strcmp(group, "package")) pack = why;
+        if (all || !strcmp(group, "masks")) mask = why;
+    }
+    r.outfits = !*pack;
+    r.bodies = r.outfits && !*mask;
+    r.why = *pack ? pack : mask;
+    return r;
+}
+
 // ---- item validation against the game's own tables ---------------------------------------------------------------------
 // 2.0.11-test6 crash: Mod Forge chose Kusarigama Master Gauntlets / Greaves for YoRHa (pack 11 rows) over Thief's Gauntlets
 // / Greaves (same look, pack 0); every crash followed that pick. A piece is worn only when ALL checks below pass.

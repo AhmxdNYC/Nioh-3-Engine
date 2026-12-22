@@ -330,7 +330,6 @@ static const uint8_t orig_MPCSc[] = { 0x48, 0x8B, 0x06, 0xBA, 0x0B, 0x00, 0x00, 
 static const uint8_t orig_MLP1[] = { 0x48, 0x89, 0x5C, 0x24, 0x10 };
 static const uint8_t orig_MLP2[] = { 0x48, 0x89, 0x5C, 0x24, 0x10 };
 static const uint8_t orig_MLP3[] = { 0x48, 0x89, 0x5C, 0x24, 0x10 };
-static const uint8_t orig_DSC1[] = { 0xE8, 0xD5, 0xF5, 0xF3, 0xFF };
 static const uint8_t orig_SBM1[] = { 0xE8, 0x20, 0x79, 0xC8, 0xFF };
 static const uint8_t orig_PCM1[] = { 0xE8, 0xAA, 0x00, 0x00, 0x00 };
 static const uint8_t orig_CBU1[] = { 0xE8, 0x12, 0x00, 0x00, 0x00 };
@@ -645,7 +644,6 @@ static const Site kSites[] = {
     { "MLP1", "MLP", 0x1BAE54, 5, orig_MLP1, "48 89 5C 24 10 4C 89 4C 24 20 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 50 8B", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0, nullptr },
     { "MLP2", "MLP", 0x1B9708, 5, orig_MLP2, "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 30 4C 8B BC", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0, nullptr },
     { "MLP3", "MLP", 0x6042F0, 5, orig_MLP3, "48 89 5C 24 10 44 88 4C 24 20 55 56 57 41 54", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0, nullptr },
-    { "DSC1", "DSC", 0x1C5E92, 5, orig_DSC1, "E8 ?? ?? ?? ?? 4C 8B 65 98 45 33 C9", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x10546C, nullptr },
     { "SBM1", "SBM", 0x40C98B, 5, orig_SBM1, "44 88 44 24 20 45 8B C6 E8 ?? ?? ?? ?? 48 8B 06 48 8B CE 4C 8B B3 C0 01 00 00", 8, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x942B0, nullptr },
     { "PCM1", "PCM", 0x11B051, 5, orig_PCM1, "48 8D AB 08 07 00 00 48 8B D6 48 8B CD E8 ?? ?? ?? ?? 33 FF 84 C0", 13, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x11B100, nullptr },
     { "CBU1", "CBU", 0x118599, 5, orig_CBU1, "48 8B CF 48 89 6C 24 20 E8 ?? ?? ?? ?? 83 A4 9F 70 0B 00 00 00", 8, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1185B0, nullptr },
@@ -2939,8 +2937,8 @@ constexpr int kNumDeps = sizeof(kDeps) / sizeof(kDeps[0]);
     X("VRRHS", true) \
     X("W3", true) \
     X("R1", true) \
-    X("L1", !(g_wineEarly && !framewaits::set.l1OnWine)) \
-    X("FG", !(g_wineEarly && !framewaits::set.fgOnWine)) \
+    X("L1", !(platform::IsWine() && !framewaits::set.l1OnWine)) \
+    X("FG", !(platform::IsWine() && !framewaits::set.fgOnWine)) \
     X("WK", true) \
     X("B", cpucaves::set.b != 0) \
     X("PP", cpucaves::set.pp != 0) \
@@ -2996,7 +2994,6 @@ constexpr int kNumDeps = sizeof(kDeps) / sizeof(kDeps[0]);
     X("RDP", extraperf::Wanted()) \
     X("RDC", extraperf::Wanted()) \
     X("RDF", extraperf::Wanted()) \
-    X("DSC", false) \
     X("MLP", false) \
     X("GL1", cpucaves::set.gl1 != 0) \
     X("LC", loaderwaits::set.lc != 0) \
@@ -3019,7 +3016,7 @@ constexpr int kNumDeps = sizeof(kDeps) / sizeof(kDeps[0]);
     X("SNY", false) \
     X("VP", false) \
     X("LO", false) \
-    X("FGC", fgopts::set.fgc != 0 || (g_wineEarly && fgopts::set.fgToggle == 3)) \
+    X("FGC", fgopts::set.fgc != 0 || (platform::IsWine() && fgopts::set.fgToggle == 3)) \
     X("WF", jobwakes::set.wf != 0) \
     X("J2", jobwakes::set.j2 != 0) \
     X("NS", jobwakes::set.ns != 0) \

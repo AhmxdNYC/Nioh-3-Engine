@@ -161,7 +161,7 @@ namespace Shrine {
             } else if (!ForgeAudio.HeadlessSilent && prefs.AutoUpdateOnStartup && !LiveBridge.IsGameRunning()) {
                 // Background startup auto-staging for Mod Forge app (safe, non-disruptive) or Nioh3Updater.exe launch (once per tag)
                 if (forgeUp && !string.IsNullOrEmpty(latestForgeUpdate.ForgeAssetUrl) && string.IsNullOrEmpty(stagedSelfUpdatePath)) {
-                    DownloadSelfUpdateAsync(latestForgeUpdate.ForgeAssetUrl, latestForgeUpdate.LatestVersion, false);
+                    DownloadSelfUpdateAsync(latestForgeUpdate, false);
                 }
                 if (modUp && !string.Equals(prefs.LastAutoUpdateTag, latestUpdate.LatestVersion, StringComparison.OrdinalIgnoreCase)) {
                     prefs.LastAutoUpdateTag = latestUpdate.LatestVersion;
@@ -284,7 +284,33 @@ namespace Shrine {
             }
         }
 
-        void DownloadSelfUpdateAsync(string url, string version, bool autoRestart) {
+        // Closes this window only when the new Mod Forge runs and waits for that.
+        void SwapSelf(string currentExe) {
+            string root = library != null ? library.Root : null;
+            stagedSelfUpdatePath = null;
+            Say("Starting the new Mod Forge...");
+            ThreadPool.QueueUserWorkItem(delegate {
+                string wrong = SelfUpdate.Begin(currentExe, root, settingsPath, true);
+                Window.Dispatcher.BeginInvoke(new Action(delegate {
+                    if (wrong == null) { Window.Close(); return; }
+                    ActivityLog.Record(root, "SELF_UPDATE_FAILED", wrong);
+                    ForgeAudio.Play(ForgeSound.Warn);
+                    RenderDualUpdateUi();
+                    Say(wrong);
+                }));
+            });
+        }
+
+        // This window works: an update that opened it is complete, or it failed and this is the version from before.
+        public void WindowWorks() {
+            string wrong = SelfUpdate.Started(typeof(Desktop).Assembly.Location, work => ThreadPool.QueueUserWorkItem(delegate { work(); }));
+            if (wrong == null) return;
+            ActivityLog.Record(library != null ? library.Root : null, "SELF_UPDATE_FAILED", wrong);
+            Say(wrong);
+        }
+
+        void DownloadSelfUpdateAsync(UpdateInfo update, bool autoRestart) {
+            string version = update.LatestVersion;
             string currentExe = typeof(Desktop).Assembly.Location;
             string root = library != null ? library.Root : null;
             var actionBtn = Find<Button>("UpdateActionBtn");
@@ -293,7 +319,7 @@ namespace Shrine {
             ThreadPool.QueueUserWorkItem(delegate {
                 string staged = null;
                 string err = null;
-                try { staged = UpdateChecker.DownloadSelfUpdate(url, currentExe); }
+                try { staged = SelfUpdate.Download(update, currentExe); }
                 catch (Exception ex) { err = ex.Message; }
                 Window.Dispatcher.BeginInvoke(new Action(delegate {
                     if (forgeBtn != null) forgeBtn.IsEnabled = true;
@@ -308,8 +334,7 @@ namespace Shrine {
                     ActivityLog.Record(root, "SELF_UPDATE_STAGED", "Forge v" + version);
                     RenderDualUpdateUi();
                     if (autoRestart) {
-                        if (UpdateChecker.LaunchSelfUpdateSwap(currentExe, stagedSelfUpdatePath, root))
-                            Window.Close();
+                        SwapSelf(currentExe);
                     } else {
                         Say("Downloaded Nioh 3 Mod Forge v" + version + " — click Restart & Update Forge when ready.");
                     }
@@ -497,14 +522,11 @@ namespace Shrine {
         void RunForgeUpdateAction() {
             ForgeAudio.Play(ForgeSound.ForgeImport);
             if (!string.IsNullOrEmpty(stagedSelfUpdatePath) && File.Exists(stagedSelfUpdatePath)) {
-                string currentExe = typeof(Desktop).Assembly.Location;
-                if (UpdateChecker.LaunchSelfUpdateSwap(currentExe, stagedSelfUpdatePath, library != null ? library.Root : null)) {
-                    Window.Close();
-                    return;
-                }
+                SwapSelf(typeof(Desktop).Assembly.Location);
+                return;
             }
             if (latestForgeUpdate != null && !string.IsNullOrEmpty(latestForgeUpdate.ForgeAssetUrl)) {
-                DownloadSelfUpdateAsync(latestForgeUpdate.ForgeAssetUrl, latestForgeUpdate.LatestVersion, true);
+                DownloadSelfUpdateAsync(latestForgeUpdate, true);
                 return;
             }
             string url = (latestForgeUpdate != null && !string.IsNullOrEmpty(latestForgeUpdate.ReleaseUrl))
@@ -1095,109 +1117,17 @@ namespace Shrine {
             string capRoot = library.Root;
             var capLaunch = launchSettings ?? LaunchSettings.Load(settingsPath);
             var capLib = library;
-            string finalNote = string.IsNullOrWhiteSpace(noteText)
-                ? "Emergency boot/freeze capture (30s)"
-                : ("Emergency capture (30s): " + noteText.Trim());
             Say("Emergency Capture started — launching Nioh 3 and monitoring for 30 seconds...");
-            ActivityLog.Record(capRoot, "EMERGENCY_CAPTURE_START", finalNote);
-
+            var capture = new FreezeCapture(noteText) { Root = capRoot, Library = capLib, Launch = capLaunch, Say = text => Window.Dispatcher.BeginInvoke(new Action(delegate { Say(text); })) };
             System.Threading.ThreadPool.QueueUserWorkItem(delegate {
-                string launchState = "unknown";
-                string procSummary = "not running";
-                var timeline = new List<string>();
-                var loadedMods = new List<string>();
-                try {
-                    int pid = 0;
-                    var existing = Process.GetProcessesByName("Nioh3");
-                    if (existing.Length > 0) {
-                        pid = existing[0].Id;
-                        launchState = "attached to already-running Nioh3.exe (PID " + pid + ")";
-                    } else {
-                        string capLaunchErr = GameLauncher.Start(GameLauncher.Plan(capLaunch, capRoot));
-                        if (capLaunchErr != null) timeline.Add("launch failed: " + capLaunchErr);
-                        for (int w = 0; w < 45 && capLaunchErr == null; w++) {
-                            var ps = Process.GetProcessesByName("Nioh3");
-                            if (ps.Length > 0) { pid = ps[0].Id; break; }
-                            System.Threading.Thread.Sleep(1000);
-                        }
-                        launchState = pid > 0 ? ("launched via " + GameLauncher.MethodLabel(capLaunch.Method) + " (PID " + pid + ")") : "Nioh3.exe did not start within 45s";
-                    }
-
-                    if (pid > 0) {
-                        for (int s = 1; s <= 30; s++) {
-                            Process proc = null;
-                            try { proc = Process.GetProcessById(pid); } catch { }
-                            if (proc == null || proc.HasExited) {
-                                timeline.Add("t=" + s + "s: EXITED");
-                                procSummary = "exited early at t=" + s + "s";
-                                break;
-                            }
-                            var dlgs = DiagnosticsBundle.FindFatalDialogs(pid);
-                            double wsMb = Math.Round(proc.WorkingSet64 / 1048576.0, 1);
-                            double cpuS = 0;
-                            try { cpuS = Math.Round(proc.TotalProcessorTime.TotalSeconds, 2); } catch { }
-                            bool resp = true;
-                            try { resp = proc.Responding; } catch { }
-                            int thrs = 0;
-                            try { thrs = proc.Threads.Count; } catch { }
-                            string line = "t=" + s + "s: alive responding=" + resp + " cpu=" + cpuS + "s ws=" + wsMb + "MB threads=" + thrs;
-                            if (dlgs.Count > 0) {
-                                line += " DIALOG=" + string.Join(" | ", dlgs.ToArray());
-                                timeline.Add(line);
-                                procSummary = "FATAL/ERROR DIALOG at t=" + s + "s: " + string.Join(" | ", dlgs.ToArray());
-                                break;
-                            }
-                            if (s == 1 || (s % 5) == 0 || s == 30 || !resp) timeline.Add(line);
-                            int secSnap = s;
-                            if ((s % 5) == 0 || s == 1) {
-                                Window.Dispatcher.BeginInvoke(new Action(delegate {
-                                    Say("Emergency Capture: monitoring Nioh3.exe (" + secSnap + "/30s)...");
-                                }));
-                            }
-                            if (s == 30) {
-                                procSummary = "still running at t=30s (responding=" + resp + ", cpu=" + cpuS + "s, ws=" + wsMb + "MB, threads=" + thrs + ")";
-                                try {
-                                    foreach (ProcessModule m in proc.Modules) {
-                                        string fn = m.FileName ?? "";
-                                        string mn = m.ModuleName ?? "";
-                                        if (fn.StartsWith(capRoot, StringComparison.OrdinalIgnoreCase)
-                                            || mn.EndsWith(".asi", StringComparison.OrdinalIgnoreCase)
-                                            || mn.Equals("dinput8.dll", StringComparison.OrdinalIgnoreCase)
-                                            || mn.Equals("dxgi.dll", StringComparison.OrdinalIgnoreCase)) {
-                                            loadedMods.Add(mn + " (" + m.ModuleMemorySize + " B)");
-                                        }
-                                    }
-                                } catch { }
-                            }
-                            System.Threading.Thread.Sleep(1000);
-                        }
-                    }
-
-                    var payload = DiagnosticsBundle.BuildEmergencyFreezePayload(
-                        capRoot, capLib, finalNote, launchState, procSummary, timeline, loadedMods);
-                    string reply;
-                    bool uploaded = DiagnosticsBundle.SubmitEmergencyFreezeReport(payload.JsonBody, out reply);
-                    ActivityLog.Record(capRoot, "EMERGENCY_CAPTURE_DONE", (uploaded ? "UPLOADED " : "LOCAL_ONLY ") + Path.GetFileName(payload.LocalReportPath) + (uploaded ? "" : " (" + reply + ")"));
-
-                    Window.Dispatcher.BeginInvoke(new Action(delegate {
-                        emergencyCaptureRunning = false;
-                        if (capBtn != null) { capBtn.IsEnabled = library != null; capBtn.Content = "Freeze Capture (30s)"; }
-                        if (uploaded) {
-                            ForgeAudio.Play(ForgeSound.ForgeImport);
-                            Say("Emergency report uploaded automatically! Local backup: " + Path.GetFileName(payload.LocalReportPath));
-                        } else {
-                            ForgeAudio.Play(ForgeSound.Warn);
-                            Say("Upload failed (" + reply + ") — local scrubbed report saved: " + Path.GetFileName(payload.LocalReportPath));
-                        }
-                    }));
-                } catch (Exception ex) {
-                    Window.Dispatcher.BeginInvoke(new Action(delegate {
-                        emergencyCaptureRunning = false;
-                        if (capBtn != null) { capBtn.IsEnabled = library != null; capBtn.Content = "Freeze Capture (30s)"; }
-                        ForgeAudio.Play(ForgeSound.Warn);
-                        Say("Emergency Capture error: " + ex.Message);
-                    }));
-                }
+                string text;
+                try { text = capture.Run(); } catch (Exception ex) { text = "Emergency Capture error: " + ex.Message; }
+                Window.Dispatcher.BeginInvoke(new Action(delegate {
+                    emergencyCaptureRunning = false;
+                    if (capBtn != null) { capBtn.IsEnabled = library != null; capBtn.Content = "Freeze Capture (30s)"; }
+                    ForgeAudio.Play(capture.Sent ? ForgeSound.ForgeImport : ForgeSound.Warn);
+                    Say(text);
+                }));
             });
         }
     }

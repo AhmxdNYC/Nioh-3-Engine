@@ -38,12 +38,12 @@ static void BossModeEnd(const char* why) {
 static void ArenaEnd(const char* why) { if (TH(ArenaEnd)) g_th.ArenaEnd(why); else BossModeEnd(why); }
 
 // ---- training_entry_cover.h:14-17
-// #8902/#9133 Return to where I was shows the Boss Rematch loading screen look (EngineFix export Nioh3EngineFix_LoadScreen) with the title 'Return'
-// instead of a plain black screen. [Return] LoadScreen = 1 (default), 0 = black only. Missing export (older EngineFix) = black only.
+// #8902/#9133 Return to where I was shows the Boss Rematch loading screen look (the overlay service's load_screen) with the title 'Return'
+// instead of a plain black screen. [Return] LoadScreen = 1 (default), 0 = black only. No overlay service = black only.
 static int g_cfg_rh_ls = 1, g_rh_ls_on;  // host edit: p_osdLoad is the cover's own binding (trips_cover.h)
 static int g_rh_quiet;  // 2.0.16-test6: this return shows no 'Return' loading screen (Boss Rush defeat: its 'Defeated' card shows on black); RhDone clears it
 static void RhLoadScreen(int on) { if (on && g_rh_quiet) { Log("RETURN loading screen skipped (Boss Rush defeat: the 'Defeated' card shows on black)"); return; }
-    if (!p_osdLoad || !g_cfg_rh_ls || on == g_rh_ls_on) return; g_rh_ls_on = on; int r = p_osdLoad(on, "Return", "Returning to where you were..."); Log("RETURN loading screen %s (EngineFix overlay %s)", on ? "on" : "off", r ? "drawing" : "menu off: black only"); }
+    if (!p_osdLoad || !g_cfg_rh_ls || on == g_rh_ls_on) return; g_rh_ls_on = on; int r = p_osdLoad(on, "Return", "Returning to where you were..."); Log("RETURN loading screen %s (overlay %s)", on ? "on" : "off", r ? "drawing" : "menu off: black only"); }
 // ---- training_crossworld.h:90-95
 // user #6779: 'Return to where I was' (Boss Rematch menu). g_home = where the player stood before the first Fight now of this arena session (world, spot,
 // running mission / journey / mode); chained Fight nows keep it, a Fight now with no arena session running (or after a mission change) takes a new one.

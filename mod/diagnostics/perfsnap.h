@@ -33,10 +33,10 @@ struct StartInfo {
     int (*otherSettings)(uint32_t (**out)(const wchar_t* section, wchar_t* text, uint32_t cap), int cap) = nullptr;
     uintptr_t base = 0;              // Nioh3.exe image base
     bool knownBuild = false;         // 3.00.02 (another DLC2 build: when perfsnap.cpp's addresses are found by pattern): the settings table may be decoded
-    bool (*backendWaitsMs)(double out[4]) = nullptr;  // dg::BackendWaits
+    bool (*backendWaitsMs)(double out[4]) = nullptr;  // bkstats::CumWaitsMs
     const char* (*gpuPasses)(char* buf, size_t n) = nullptr;  // gp::StatusLine
     bool (*menuOpen)() = nullptr;
-    bool (*lastFrameDraws)(uint32_t& draws) = nullptr;  // #169553 Probe tool feed: last_frame_draws (engine's per-frame draw count)
+    bool (*lastFrameDraws)(uint32_t& draws) = nullptr;  // #169553 bkstats::LastFrameDraws (engine's per-frame draw count)
     size_t (*mainTop)(char* out, size_t cap) = nullptr;  // #169553 sp::MainTopText ([App]Game top 5 functions, last 60 s)    // dg::ReportWindowHeld: the frame window freezes when the menu opens (#98365, TASK #98471)
     bool (*vfxSample)(uint32_t& live, uint32_t& disp, uint32_t& nodisp, uint32_t& gpuGrp, uint32_t& gpuPart,
                       uint64_t& emitCalls, uint64_t& emitPart) = nullptr;  // Probe tool feed: vfx

@@ -450,7 +450,7 @@ def main():
     hdr = (EfSrc(ROOT) / "patches_gen.h").read_text(encoding="utf-8")
     check(hdr == gen_header.render(doc), "src/patches_gen.h out of sync with patches.json (run py tools/gen_header.py)")
 
-    # mod menu (src/menu.cpp) assumptions about DLC2 - not patch sites, but read/hooked at run time
+    # mod menu (mod/tools/menu/menu.cpp) assumptions about DLC2 - not patch sites, but read/hooked at run time
     xin = xinput_getstate_slots(img)
     xslot = grva(0x38E2C50)
     check(xslot != 0 and xin == [xslot], "menu: XINPUT1_4 ordinal-2 (XInputGetState) IAT slots %s != [0x%X]" % ([hex(x) for x in xin], xslot))
@@ -546,7 +546,7 @@ def main():
     import unit_source  # noqa: E402  (each .cpp with its src/<stem>/ parts, rewrite M4)
     dsrc = "".join(unit_source.read(p) for p in sorted((EfSrc(ROOT)).glob("*.cpp")))
     used, never = unresolved_groups(dsrc, doc["groups"])
-    check("GEN_FOR_EACH_GROUP(GEN_GROUP_ON)" in (EfSrc(ROOT) / "dllmain.cpp").read_text(encoding="utf-8") and bool(used) and not never,
+    check("GEN_FOR_EACH_GROUP(GEN_GROUP_ON)" in (EfSrc(ROOT) / "ef_install.cpp").read_text(encoding="utf-8") and bool(used) and not never,
           "groups installed by expGroup but never resolved by groupOn: %s" % never)
     # the scan itself: each call form is seen, and a group without a row or with resolve "false" is reported
     rows = [{"group": "A1", "resolve": "true"}, {"group": "B1", "resolve": "false"}]
@@ -629,7 +629,7 @@ def main():
         rva, ln = int(st["rva"], 16), st["len"]
         bad = [x for x in branch_targets_into(rva, ln) if x not in not_branches]
         check(not bad, "%s: branch(es) land inside the overwritten range: %s" % (st["id"], bad))
-    # 1.7.32 DQ / P1E7 (drawprep.cpp): verify DQ byte arrays via Grva() (P1E7 is gated off on DLC2 due to structural rewrite).
+    # 1.7.32 DQ / P1E7 (drawprep.cpp): verify DQ byte arrays via Grva() (P1E7: run_drawprep_p1e7_test.py).
     dsrc = (ROOT / ".." / "perf" / "drawprep.cpp").read_text(encoding="utf-8")
     darr = {m.group(1): bytes(int(x, 16) for x in re.findall(r"0x([0-9A-Fa-f]{2})", m.group(2)))
             for m in re.finditer(r"const uint8_t (k\w+)\[\] = \{([^}]*)\};", dsrc)}

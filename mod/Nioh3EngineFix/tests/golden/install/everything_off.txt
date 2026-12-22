@@ -7,6 +7,8 @@ call   core.ctx_set ef.cfg.controller_features = 0
 call   core.ctx_set ef.boot = 1
 thread
 log    [info][core] Nioh3EngineFix <version> (built <date>) - native port of the live-tested Nioh 3 engine patches
+log    [warn][core] Nioh3EngineFix (no version: manifest.ini missing) started, on
+log    [warn][crash] the Reports tool is missing: an abort() in this module leaves no crash report
 log    [info][core] OS: native Windows; ini keys set to -1 (auto) resolve by OS:
 log    [info][core]   auto W3_TimeoutMs = 1 (native Windows: Wine: pump poll 3 ms instead of 1 (notes/cpu-hotspots-ally.md row 4); Windows keeps 1)
 thread
@@ -113,7 +115,6 @@ thread
 log    [info][fps] VRR: VRROnline = -1 (auto) - suspended while an online session is detected
 thread
 thread
-log    [info][fps] VFX: telemetry active (EffectMgr +0x48EC648, EffectThrMgr +0x4EB3118, GpuEff +0x48ECD90)
 thread
 log    [info][menu] MENU: pause hint source Both
 log    [info][menu] MENU: frame generation: status only; change it in the game's Options
@@ -146,7 +147,7 @@ log    [err][crash] DEVRESETGUARD: off ([General] DeviceResetGuard = 0) - a fail
 log    [info][menu] HidPollOnChange = 0 (off): game pad HID rescans stay every 500 ms
 log    [info][crash] ASSERTGUARD: off ([General] AssertGuard = 0) - a game assert still hits the game's debug break and closes it
 log    [info][core] auto MaxFrameLatency = 0 (native Windows)
-log    [warn][core] PRESENT: the Present tool is missing or too old (Mods\Tools\Present) - FrameWarp, MaxFrameLatency, PadLatency, the tick governor (TG) and the GPU-queue features do nothing this session; every other fix works
+log    [warn][core] PRESENT: the Present tool is missing or too old (Mods\Tools\Present) - FrameWarp, MaxFrameLatency, the tick governor (TG) and the GPU-queue features do nothing this session; every other fix works
 call   core.svc_publish efstatus v1 EngineFix
 log    [info][meters] OSD: FpsCounter=0 FrameTime=1 SpeedFactor=1 StartupPopup=1 Position=0 Scale=1.00 Offset=0,0 (px at 1080p)
 log    [warn][meters] OSD: Present tool missing (Mods\Tools\Present) - no menu and no overlay this session

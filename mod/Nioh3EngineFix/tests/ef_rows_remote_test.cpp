@@ -58,16 +58,51 @@ static void Same(const std::string& file, const std::string& got) {
         exit(1);
     }
 }
+// Mod Forge saved one of Engine Fix's settings and one of the menu's while the game runs: each is applied once, by its owner.
+static int g_klDiv = 0, g_otherTuning = 0;
+static bool CountTuning(const char* key, const char* value, char* reply, size_t n) {
+    ++(!strcmp(key, "KL_Div") && !strcmp(value, "4") ? g_klDiv : g_otherTuning);
+    snprintf(reply, n, "ok");
+    return true;
+}
+static int ReloadPage(const std::wstring& dir) {
+    const std::wstring efDir = dir + L"\\reload_ef", menuDir = dir + L"\\reload_menu";
+    CreateDirectoryW(efDir.c_str(), nullptr);
+    CreateDirectoryW(menuDir.c_str(), nullptr);
+    const std::wstring ef = efDir + L"\\Nioh3EngineFix.ini", mine = menuDir + L"\\Nioh3Menu.ini";
+    const auto put = [](const std::wstring& f, const char* text) { std::ofstream(f.c_str(), std::ios::binary) << text; };
+    DeleteFileW(shrine_live::TriggerPathForIni(ef).c_str());
+    DeleteFileW(shrine_live::TriggerPathForIni(mine).c_str());
+    put(ef, "[Tuning]\nKL_Div = 0\n");
+    put(mine, "[Menu]\nInputDisplay = 0\n");
+    CHECK(host_fixture::Core());
+    g_rowHost.iniPath = ef.c_str();
+    g_rowHost.tuning = CountTuning;
+    g_menuIni = mine;
+    g_configValues.Load(kConfigSettings, mine.c_str());
+    CHECK(EngineFixRowsUp());
+    ShrineReadSnapshot(mine, g_shrineLast);
+    inputhist::g_on = 0;
+    put(ef, "[Tuning]\nKL_Div = 4\n");
+    put(mine, "[Menu]\nInputDisplay = 1\n[Tuning]\nKL_Div = 4\n");  // a stray line of another mod's in the menu's ini is nobody's
+    put(shrine_live::TriggerPathForIni(ef), "1");
+    ShrineWatcherCallback(mine, nullptr);
+    for (int i = 0; i < 40; ++i, Sleep(50)) ProcessShrineReload();  // longer than Engine Fix's look at the file (500 ms)
+    CHECK(inputhist::g_on == 1 && !g_dirty);
+    CHECK(g_klDiv == 1 && g_otherTuning == 0);
+    puts("ef_rows_remote reload: ALL PASSED");
+    return 0;
+}
 int main(int argc, char** argv) {
     if (argc < 4) return 2;  // <golden folder> <scratch folder> game|cpu_live|cpu_boot|fg_live|fg_boot|gpu
     const std::string gold = argv[1], tmp = argv[2], page = argv[3];
+    if (page == "reload") return ReloadPage(std::wstring(tmp.begin(), tmp.end()));
     const std::wstring ini = std::wstring(tmp.begin(), tmp.end()) + L"\\" + std::wstring(page.begin(), page.end()) + L".ini";
     static CpuGame cpu;
     if (page == "game") std::ofstream(ini.c_str(), std::ios::binary) << kRemoteIni;
     else if (page == "gpu") std::ofstream(ini.c_str(), std::ios::binary) << kRemoteIni << kGpuIni;
     else cpu.Start(g_rowHost, ini, page.find("live") != std::string::npos);
     CHECK(host_fixture::Core());
-    g_ini = ini;
     g_host.base = g_rowHost.base;
     g_host.knownBuild = g_rowHost.wine = true;
     GpuMachine();
@@ -75,7 +110,7 @@ int main(int argc, char** argv) {
     g_rowHost.vrrUserEnable = &g_vrrUser;
     g_rowHost.vrrOnlineState = &g_online;
     g_rowHost.hitStopOn = &g_hitStop;
-    g_host.iniPath = ini.c_str();
+    g_rowHost.iniPath = ini.c_str();
     maxlatency::SetIni(-1);
     CHECK(EngineFixRowsUp());
     g_configValues.Load(kConfigSettings, ini.c_str());

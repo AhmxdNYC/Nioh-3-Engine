@@ -26,6 +26,9 @@ namespace Shrine {
         public ModsPage Mods { get; private set; }
         public SettingsPage Settings { get; private set; }
         public HotkeysPage Hotkeys { get; private set; }
+        public SavesPage Saves { get; private set; }
+        public FoldersPage Folders { get; private set; }
+        public ToolsPage Tools { get; private set; }
         public ForgeUpdates Updates { get; private set; }
         public UninstallPage Uninstaller { get; private set; }  // also when no game folder can be opened. When it is done the window closes, and nothing may be saved any more
         public LaunchSettings LaunchWith { get; private set; }
@@ -55,12 +58,15 @@ namespace Shrine {
             Settings = new SettingsPage(session, window);
             Hotkeys = new HotkeysPage(session, window);
             Updates = new ForgeUpdates(session, window, Refresh, worker);
+            Saves = new SavesPage(this, window, worker);
+            Folders = new FoldersPage(this, window, worker);
+            Tools = new ToolsPage(this, window, worker);
             Uninstaller = new UninstallPage(session, window, start.Root) { Worker = worker };
             Uninstaller.CloseWanted += window.Close;
             Updates.Changed += Draw;
             Mods.Changed += Draw;
             Hotkeys.Changed += Draw;
-            session.Opened += delegate { ReadVersion(); CheckGame(false); Draw(); };
+            session.Opened += delegate { ReadVersion(); CheckGame(false); RefreshOther(); Draw(); };
             lastLaunch = LaunchTracker.Load(session.SettingsPath);
             lastLaunchWatched = lastLaunch != null && (!LaunchTracker.Final(lastLaunch) || DateTime.UtcNow - lastLaunch.StartUtc() < LaunchTracker.CrashWatch || !lastLaunch.ResultLogged);
             crash = CrashGuard.LoadPendingCrash(session.SettingsPath);
@@ -83,6 +89,7 @@ namespace Shrine {
             if (start.AfterUpdate != null) Updates.AfterRelaunch(start.Root, start.AfterUpdate.Value);
             timer = new Timer(delegate { window.Post(Tick); }, null, 1000, 1000);
             if (Session.Prefs.AutoUpdateOnStartup && !ForgeAudio.HeadlessSilent) Updates.Check(false, "both");
+            Updates.WindowWorks();
         }
 
         public void Stop() {
@@ -92,6 +99,7 @@ namespace Shrine {
 
         // The window is in front again, or not any more.
         public void SetActive(bool active) {
+            if (Leaving) return;
             away = !active;
             if (!active) { awaySignature = Session.DiskSignature(); return; }
             CheckGame(false);
@@ -100,6 +108,14 @@ namespace Shrine {
             if (Page == ForgeLink.Mods) Mods.Refresh();
             else if (Page == ForgeLink.Settings) { Settings.Refresh(); Hotkeys.RefreshIfChanged(); }
             else if (Page == ForgeLink.Hotkeys) Hotkeys.Refresh();
+            else RefreshOther();
+        }
+
+        // Saves, Folders and Tools are read when they are shown.
+        void RefreshOther() {
+            if (Page == ForgeLink.Saves) Saves.Refresh();
+            else if (Page == ForgeLink.Folders) Folders.Refresh();
+            else if (Page == ForgeLink.Tools) Tools.Refresh();
         }
 
         // A minimized window does not look whether the game runs.
@@ -108,9 +124,13 @@ namespace Shrine {
             if (!value) CheckGame(false);
         }
 
+        // The mods are being removed, or are gone: nothing of Mod Forge may look at the files or save something now.
+        bool Leaving { get { return Uninstaller.Running || Uninstaller.DoneText != null; } }
+
         // Once a second, on the window's thread. Start does it.
         public void Tick() { Tick(DateTime.UtcNow); }
         internal void Tick(DateTime now) {
+            if (Leaving) return;
             if (!hidden && now >= nextLive) {
                 nextLive = now.AddSeconds(away ? AwaySeconds : LiveSeconds);
                 CheckGame(++liveCount % 3 != 0);  // listing the running programs is slow: only every third time
@@ -125,11 +145,12 @@ namespace Shrine {
             try { action(); } catch (Exception error) { Mods.Failed(error); }
         }
 
-        void Refresh() {
+        internal void Refresh() {
             Session.SyncSettings();
             Mods.Refresh();
             Settings.Refresh();
             Hotkeys.Refresh();
+            RefreshOther();
         }
 
         // ---- the pages
@@ -140,6 +161,7 @@ namespace Shrine {
         public NavItem HotkeysEntry { get { return Pages[2]; } }  // the sidebar of the Mods page has it too
 
         public void Go(string page) {
+            if (Leaving) return;  // Uninstall stays on screen until the window closes
             if (Page == ForgeLink.Hotkeys) Hotkeys.Leave();
             Page = page == ForgeLink.Uninstall || Pages.Any(p => p.Id == page) ? page : ForgeLink.Mods;
             if (Page == ForgeLink.Uninstall) Uninstaller.Refresh();
@@ -148,6 +170,7 @@ namespace Shrine {
                 window.Post(delegate { Hotkeys.RefreshIfChanged(); });  // the number on Hotkeys can wait until the page is there
             } else if (Page == ForgeLink.Hotkeys) Hotkeys.RefreshIfChanged();
             else if (Page == ForgeLink.Mods) Mods.RefreshIfChanged();
+            else RefreshOther();
             CheckGame(true);
             Draw();
         }
@@ -218,7 +241,8 @@ namespace Shrine {
 
         void OpenGame(string folder, bool remember) {
             Session.Open(folder, remember);
-            window.Say(string.IsNullOrEmpty(Mods.FixNote) ? "Ready — changes save automatically to disk." : Mods.FixNote, null);
+            string note = string.Join(" ", new[] { Mods.FixNote, RdbSkins.TakeRefreshNote() }.Where(t => !string.IsNullOrEmpty(t)).ToArray());
+            window.Say(note.Length == 0 ? "Ready — changes save automatically to disk." : note, null);
         }
 
         public bool CanLaunch { get { return Mods.CanPlay; } }
@@ -371,7 +395,10 @@ namespace Shrine {
                     bool other = runs != GameRuns;
                     GameRuns = runs;
                     GameIsLive = live;
-                    if (other) Updates.GameChanged(runs);
+                    if (other) {
+                        Updates.GameChanged(runs);
+                        if (Page == ForgeLink.Saves) Saves.Refresh();
+                    }
                     Draw();
                 });
             });
@@ -396,7 +423,7 @@ namespace Shrine {
             DismissCrash();
         }
 
-        void ShowReport(CrashRecord about, string button) { window.ShowReport(new ReportForm(Session, window, worker, about, button)); }
+        internal void ShowReport(CrashRecord about, string button) { window.ShowReport(new ReportForm(Session, window, worker, about, button)); }
 
         public void DismissCrash() {
             CrashGuard.ClearPendingCrash(Session.SettingsPath);
@@ -414,6 +441,7 @@ namespace Shrine {
             ActivityLog.Record(Session.Root, "PREF_AUTOFIX", on ? "ON" : "OFF");
             window.Say(on ? "Auto-fix ASI / dinput8 is On — proxy mods & loader clashes are handled automatically."
                 : "Auto-fix ASI / dinput8 is Off — loader DLLs and dinput8.dll will not be modified automatically.", null);
+            Tools.DrawSwitches();
             Draw();
         }
 
@@ -423,6 +451,7 @@ namespace Shrine {
             Session.Prefs.Save(Session.SettingsPath);
             if (on) ForgeAudio.Play(ForgeSound.ToggleOn);
             window.Say(on ? "UI sound effects enabled." : "UI sound effects muted.", null);
+            Tools.DrawSwitches();
             Draw();
         }
 

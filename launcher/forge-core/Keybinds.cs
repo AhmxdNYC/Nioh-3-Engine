@@ -494,9 +494,11 @@ namespace Shrine {
             string menuIni = settingsStore.IniOf("Nioh3EngineFix", "Menu", "Key");
             bool efExists = File.Exists(efIni) || isModOn("EngineFix", "Nioh3EngineFix.asi");
             bool efOn = isModOn("EngineFix", "Nioh3EngineFix.asi");
-            bool ownMenu = !menuIni.Equals(efIni, StringComparison.OrdinalIgnoreCase), menuDll = ownMenu && File.Exists(Path.ChangeExtension(menuIni, ".dll"));
+            bool ownMenu = !menuIni.Equals(efIni, StringComparison.OrdinalIgnoreCase);
+            var menuTool = ownMenu ? Library.ShownTools(Root).FirstOrDefault(t => ForgePath.Same(EngineLayout.At(Root, t.Dir), Path.GetDirectoryName(menuIni))) : null;
+            bool menuDll = menuTool != null || (ownMenu && File.Exists(Path.ChangeExtension(menuIni, ".dll")));
             bool efRunsMenu = !ownMenu || (!menuDll && ModCatalog.DirOfStem(ModCatalog.MenuStem) == null);  // no Menu module: Engine Fix runs the menu
-            string menuMod = efRunsMenu ? "EngineFix" : "Menu", menuName = efRunsMenu ? "Engine Fix" : "Mod Menu";
+            string menuMod = efRunsMenu ? "EngineFix" : menuTool != null ? menuTool.Name : "Menu", menuName = SettingsStore.MenuHeading;
             bool menuOn = efRunsMenu ? efOn : menuDll && engineAsiOn;
             bool menuEnabled = readIni(menuIni, "Menu", "Enabled", "1") != "0";
             if (efExists) coveredInis.Add(Path.GetFullPath(efIni));

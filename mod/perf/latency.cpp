@@ -35,7 +35,6 @@ void LoadIk(const ef::LoadCtx& c) {
 }
 void LoadTs(const ef::LoadCtx& c) {
     set.ts = c.num(L"Patches", L"TS", set.ts);
-    if (!set.ts && c.controllerFeatures && c.padLatency(c.iniPath)) set.ts = 1, set.tsForPad = true;  // PadLatency reads the TS ring (C/L/W/P); measurement only
 }
 
 // ---- TS: per-stage medians from the probe ring (patcher\latency_live.fsx `stats`). Ids: 1 K pad kick, 2 C pad
@@ -182,6 +181,9 @@ const ef::SwitchRow kIkRow = {"IK", &set.ik, &s_ikDone, reinterpret_cast<volatil
 const ef::SwitchRow kTsRow = {"TS", &set.ts, &s_tsDone, reinterpret_cast<volatile uint32_t*>(&lat_ts)};
 }  // namespace
 
+void WantStamps() {
+    if (!set.ts) set.ts = 1, set.tsForPad = true;
+}
 bool TsInstalled() { return s_tsDone; }
 void StatsBegin() { ikAgeSum = lat_agesum; ikAgeCnt = lat_agecnt; ikTo = lat_timeouts; ikKs = lat_kstock; ikKi = lat_kik; }
 

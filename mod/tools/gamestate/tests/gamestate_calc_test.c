@@ -1,5 +1,5 @@
 // gamestate_calc_test.c - the pure rules of the GameState tool. The last part replays random input through a copy of the mod menu's
-// PauseDetect (Nioh3EngineFix/src/menu/present.h) and wants the same answers on every sample.
+// PauseDetect (mod/tools/menu/menu/present.h) and wants the same answers on every sample.
 #include <stdio.h>
 #include <stdlib.h>
 #include "../gamestate_calc.h"

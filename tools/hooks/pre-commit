@@ -1,4 +1,5 @@
 #!/bin/sh
+# hook version: 3
 # Rule lint: a commit is refused when it breaks a rule the build would refuse later anyway (a few seconds):
 #   links    the commit adds a link between modules that nothing declares (tools/arch; docs/engineer/ARCH-TOOL.md). Every other new
 #            link is printed as a note and does not stop the commit
@@ -9,31 +10,64 @@
 # Install once per clone: sh tools/hooks/install.sh. A branch without a check, or a commit it does not concern, is left alone.
 top=$(git rev-parse --show-toplevel) || exit 0
 if command -v py >/dev/null 2>&1; then python="py"; else python="python3"; fi
-bad=0
-run() {  # <what to do about it> <script> [args]
-  help=$1; shift
-  [ -f "$top/$1" ] || return 0
-  script="$top/$1"; shift
-  out=$("$python" -I -B "$script" "$@" 2>&1) && return 0
-  printf '%s\n' "$out" | grep -v ': 0 hit(s)$' >&2
-  echo "pre-commit: $help" >&2
+bad=0; dead=""
+# runs a check; an error inside it ends with 70, so that a crash is never read as something it found
+guard='import runpy, sys, traceback
+sys.argv = sys.argv[1:]
+try:
+    runpy.run_path(sys.argv[0], run_name="__main__")
+except Exception:
+    traceback.print_exc()
+    sys.exit(70)'
+check() { out=$("$python" -I -B -c "$guard" "$@" 2>&1); }
+crashed() {  # <what it looks for> <its script>: the user is asked only when a check was changed here
   bad=1
+  case " $dead " in *" $2 "*) return ;; esac
+  dead="$dead $2"
+  changed=$(git diff --name-only HEAD -- '*.py' tools/arch tools/hooks tools/fastrel 2>/dev/null | tr '\n' ' ')
+  if [ -n "$changed" ]; then
+    echo "STOP: ASK THE USER. Do not go around this, and do not declare the link just to make it pass."
+    echo "  A check crashed, and scripts were changed here: $changed"
+    echo "  Ask the user: \"The check for $1 crashes since I changed <what>, because <why>. May I change it, or shall I undo that?\""
+  fi >&2
+  echo "pre-commit: the check for $1 crashed, so nothing was checked. Commit refused. It did not find anything wrong in your files." >&2
+  echo "  Repair what the error below names. Do not skip the check. ($2)" >&2
+  printf '%s\n' "$out" >&2
+}
+run() {  # <what it looks for> <what to do about it> <script> [args]
+  name=$1; help=$2; file=$3; shift 3
+  [ -f "$top/$file" ] || return 0
+  check "$top/$file" "$@"
+  case $? in
+    0) ;;
+    1) printf '%s\n' "$out" | grep -v ': 0 hit(s)$' >&2; echo "pre-commit: $help" >&2; bad=1 ;;
+    *) crashed "$name" "$file" ;;
+  esac
 }
 code=0; links=0
 staged=$(git diff --cached --name-only)
 printf '%s\n' "$staged" | grep -qE '^mod/|^tools/fastrel/(owners|suites)\.json$|^tools/fastrel/fastrel\.py$' && links=1
 printf '%s\n' "$staged" | grep -qE '^mod/.*(\.(c|cpp|h|hpp|inc)|manifest(\.hold)?\.ini)$|^tools/fastrel/owners\.json$' && code=1
 rules=tools/fastrel/tests/test_rules.py
-run "player data must never be committed, commit refused. Remove it (tests use made-up values)." $rules --staged private
+run "player data" "player data must never be committed, commit refused. Remove it (tests use made-up values)." $rules --staged private
 if [ $links -eq 1 ] && [ -f "$top/tools/arch/arch.py" ]; then
-  if ! "$python" -I -B "$top/tools/arch/arch.py" hook >&2; then
-    echo "pre-commit: this commit adds a link that breaks a rule, commit refused. The Fix: part of each line says what to do." >&2
-    bad=1
-  fi
+  check "$top/tools/arch/arch.py" hook; rc=$?
+  case $rc in 0|1|3) printf '%s\n' "$out" >&2 ;; esac
+  case $rc in
+    0) ;;
+    3) echo "pre-commit: commit refused." >&2; bad=1 ;;
+    1) echo "pre-commit: this commit adds a link that breaks a rule, commit refused. The Fix: part of each line says what to do." >&2; bad=1 ;;
+    *) crashed "undeclared links" tools/arch/arch.py ;;
+  esac
+elif [ $links -eq 1 ] && git cat-file -e HEAD:tools/arch/arch.py 2>/dev/null; then
+  echo "STOP: ASK THE USER. Do not go around this, and do not declare the link just to make it pass." >&2
+  echo "  The check that stops undeclared links is missing here (tools/arch/arch.py). Put it back: git checkout HEAD -- tools/arch" >&2
+  echo "  To leave it out, ask the user first. pre-commit: commit refused." >&2
+  bad=1
 elif [ $code -eq 1 ]; then
-  run "undeclared link between mods, commit refused. Declare it in the manifest (Combo= / Uses=) or go through Core." tools/fastrel/tests/test_links.py
+  run "undeclared links" "undeclared link between mods, commit refused. Declare it in the manifest (Combo= / Uses=) or go through Core." tools/fastrel/tests/test_links.py
 fi
 if [ $code -eq 1 ]; then
-  run "a rule check failed, commit refused (what each one wants: top of $rules)." $rules --staged vendor calc log
+  run "the code rules" "a rule check failed, commit refused (what each one wants: top of $rules)." $rules --staged vendor calc log
 fi
 exit $bad

@@ -10,6 +10,7 @@ import json
 import os
 import queue
 import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -18,6 +19,7 @@ import threading
 import time
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -29,9 +31,10 @@ os.environ["ARCH_NOTIFY"] = "0"
 for k in [k for k in os.environ if k.startswith("GIT_")]:  # run from a hook: these would point git at the real repo
     del os.environ[k]
 import arch  # noqa: E402
-from archlib import checks, notify, report, server, snapshots  # noqa: E402
+from archlib import ask, checks, notify, report, server, snapshots  # noqa: E402
 from archlib.engine import Engine, load  # noqa: E402
 from archlib.live import Live  # noqa: E402
+from archlib.tree import NO_WINDOW  # noqa: E402
 
 FILES = {
     "tools/fastrel/owners.json": json.dumps({"modules": {"alpha": ["mod/alpha/"], "beta": ["mod/beta/"], "n3engine": ["mod/n3engine/"],
@@ -43,17 +46,17 @@ FILES = {
     "mod/n3engine/build.bat": "cl /LD src\\core.cpp\n",
     "mod/n3engine/src/core.cpp": '__declspec(dllexport) void* Nioh3Core_GetApi(int v) { return 0; }\n',
     "mod/alpha/build.bat": "cl /LD alpha.c\n",
-    "mod/alpha/manifest.ini": "[Mod]\nName=Alpha\nDll=Nioh3Alpha.dll\nUses=Tee\n",
-    "mod/alpha/alpha.c": '#include "../shared/abi/keys_abi.h"\n__declspec(dllexport) int Nioh3Alpha_Open(int v) { return v; }\n',
+    "mod/alpha/manifest.ini": "[Mod]\nName=Alpha\nVersion=1.0\nDll=Nioh3Alpha.dll\nUses=Tee\n",
+    "mod/alpha/alpha.c": '#include "../shared/abi/keys_abi.h"\n__declspec(dllexport) int Nioh3Alpha_Open(int v) { N3_START_LOG(Log, api); return v; }\n',
     "mod/beta/build.bat": "cl /LD beta.c\n",
-    "mod/beta/manifest.ini": "[Mod]\nName=Beta\nDll=Nioh3Beta.dll\n",
-    "mod/beta/beta.c": '#include "../shared/abi/keys_abi.h"\nvoid BetaIdle(void) {}\n',
+    "mod/beta/manifest.ini": "[Mod]\nName=Beta\nVersion=1.0\nDll=Nioh3Beta.dll\n",
+    "mod/beta/beta.c": '#include "../shared/abi/keys_abi.h"\nvoid BetaIdle(void) { N3_START_LOG(Log, api); }\n',
     "mod/tools/tee/build.bat": "cl /LD tee.c\n",
-    "mod/tools/tee/manifest.ini": "[Mod]\nName=Tee\nDll=Nioh3Tee.dll\nTool=1\n",
-    "mod/tools/tee/tee.c": 'void TeeInit(const Nioh3CoreApi* c) { c->svc_publish("tee", 1, 0); }\n',
+    "mod/tools/tee/manifest.ini": "[Mod]\nName=Tee\nVersion=1.0\nDll=Nioh3Tee.dll\nTool=1\n",
+    "mod/tools/tee/tee.c": 'void TeeInit(const Nioh3CoreApi* c) { N3_START_LOG(Log, c); c->svc_publish("tee", 1, 0); }\n',
     "mod/Nioh3EngineFix/build.bat": "py ..\\shared\\clinc.py cl /LD src\\dllmain.cpp ..\\perf\\perf.cpp ..\\loading\\loading.cpp\n",
-    "mod/Nioh3EngineFix/manifest.ini": "[Mod]\nName=EngineFix\nDll=Nioh3EngineFix.dll\n",
-    "mod/Nioh3EngineFix/src/dllmain.cpp": "int g_main;\n",
+    "mod/Nioh3EngineFix/manifest.ini": "[Mod]\nName=EngineFix\nVersion=1.0\nDll=Nioh3EngineFix.dll\n",
+    "mod/Nioh3EngineFix/src/dllmain.cpp": "int g_main; void Init(void) { N3_START_LOG(Log, api); }\n",
     "mod/perf/perf.cpp": "int g_perf;\n",
     "mod/loading/loading.cpp": "int g_loading;\n",
     "mod/loading/loading.h": "extern int g_loading;\n",
@@ -70,6 +73,7 @@ def rmtree(p):
 
 def make_template(d):
     """the committed repo every test starts from; its history in one pack, so a copy is a few files"""
+    Path(d).mkdir()
     r = Fake(d)
     r.git("init", "-q", "-b", "main", "--template=")
     for f, t in FILES.items():
@@ -78,13 +82,32 @@ def make_template(d):
     r.git("repack", "-adq")
 
 
-class Fake:
-    template = None  # set by main() before any test runs
+def make_guarded(d, plain):
+    """the same repo with the real guards and the real hooks, installed by install.sh. The guards can import what they like: every script
+    of tools/, release/ and mod/shared is there, no list of them is kept"""
+    shutil.copytree(plain, d, dirs_exist_ok=True)
+    r = Fake(d)
+    for f in subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z", "--", "tools/*.py", "release/*.py", "mod/shared/*.py", "tools/hooks", "tools/fastrel/quarantine.json"],
+                            cwd=ROOT, capture_output=True, check=True).stdout.decode().split("\0"):
+        if f and (ROOT / f).is_file() and not f.startswith("mod/shared/tests/"):
+            (r.root / f).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / f, r.root / f)
+    r.write("tools/fastrel/suites.json", json.dumps({"suites": [{"id": "guard:arch", "cmd": []}, {"id": "forge:x", "cmd": []}]}, indent=1))
+    r.write(".gitignore", "__pycache__/\n")
+    r.commit()
+    r.git("repack", "-adq")
+    sh = shutil.which("sh") or str(Path(shutil.which("git")).parents[1] / "bin" / "sh.exe")
+    got = subprocess.run([sh, "tools/hooks/install.sh"], cwd=r.root, capture_output=True, text=True)
+    assert got.returncode == 0, got.stderr
 
-    def __init__(self, root=None):
+
+class Fake:
+    template = guarded = None  # set by main() before any test runs
+
+    def __init__(self, root=None, template=None):
         self.root = Path(root or tempfile.mkdtemp(prefix="arch_"))
         if not root:
-            shutil.copytree(self.template, self.root, dirs_exist_ok=True)
+            shutil.copytree(template or self.template, self.root, dirs_exist_ok=True)
 
     def git(self, *a):
         r = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=none",
@@ -542,12 +565,94 @@ class Watch(Case):
             p.stdout.close()
 
 
+class Page:
+    """a page in a browser without a window, asked over its debugging socket (standard library only)"""
+
+    def __init__(self, url, w, h):
+        self.dir, self.n, self.errors = tempfile.mkdtemp(prefix="arch_page_"), 0, []
+        self.p = subprocess.Popen([server.browser(), "--headless=new", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0",
+                                   f"--user-data-dir={self.dir}", f"--window-size={w},{h}", "about:blank"],
+                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
+        try:
+            port = self.wait(lambda: (Path(self.dir) / "DevToolsActivePort").read_text().split()[0])
+            tab = self.wait(lambda: next(t for t in json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/json", timeout=5).read()) if t["type"] == "page"))
+            self.s = socket.create_connection(("127.0.0.1", int(port)), 30)
+            self.f = self.s.makefile("rb")
+            self.s.sendall(f"GET {urllib.parse.urlsplit(tab['webSocketDebuggerUrl']).path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\n"
+                           "Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: YXJjaGl0ZWN0dXJlIDEyMw==\r\n\r\n".encode())
+            while self.f.readline() not in (b"\r\n", b""):
+                pass
+            self.call("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=False)
+            self.call("Runtime.enable")
+            self.call("Page.navigate", url=url)
+        except BaseException:
+            self.close()
+            raise
+
+    @staticmethod
+    def wait(get, secs=30):
+        end = time.time() + secs
+        while True:
+            try:
+                return get()
+            except (OSError, IndexError, StopIteration, ValueError):
+                if time.time() > end:
+                    raise
+                time.sleep(0.05)
+
+    def message(self):
+        data, last = b"", False
+        while not last:
+            a, n = self.f.read(2)
+            last, n = a & 0x80, int.from_bytes(self.f.read({126: 2, 127: 8}[n]), "big") if n > 125 else n
+            data += self.f.read(n)
+        return json.loads(data) if a & 15 < 8 else {}
+
+    def call(self, method, **params):
+        self.n += 1
+        data = json.dumps({"id": self.n, "method": method, "params": params}).encode()  # frames to the browser carry a mask; 0 is one
+        self.s.sendall(b"\x81\xfe" + len(data).to_bytes(2, "big") + bytes(4) + data)
+        while True:
+            m = self.message()
+            if m.get("method") == "Runtime.exceptionThrown":
+                self.errors.append(m["params"]["exceptionDetails"])
+            if m.get("id") == self.n:
+                return m.get("result") or {}
+
+    def ask(self, js):
+        r = self.call("Runtime.evaluate", expression=js, returnByValue=True)
+        if "exceptionDetails" in r:
+            raise AssertionError(f"{js}: {r['exceptionDetails']}")
+        return r.get("result", {}).get("value")
+
+    def until(self, js, secs=30):
+        end = time.time() + secs
+        while not self.ask(js):
+            if time.time() > end:
+                raise AssertionError(f"never true: {js}")
+            time.sleep(0.05)
+
+    def close(self):
+        if hasattr(self, "s"):
+            with contextlib.suppress(OSError, ValueError):
+                self.call("Browser.close")
+            self.f.close()
+            self.s.close()
+        try:
+            self.p.wait(10)
+        except subprocess.TimeoutExpired:
+            self.p.kill()
+            self.p.wait()
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+
 class Ui(Case):
     def test_server(self):
         srv, st, url = server.start(self.r.root, toast=False)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         self.addCleanup(srv.server_close)
         self.addCleanup(srv.shutdown)
+        self.addCleanup(st.watcher.join, 30)  # it runs git in the folder that is deleted next
         self.addCleanup(st.stop.set)
         host, token = url.split("/?t=")
 
@@ -587,6 +692,41 @@ class Ui(Case):
         self.assertEqual(get("/snapshots?t=wrong")[0], 403)
         page = get(f"/?t={token}")[1].decode()
         self.assertNotRegex(page.replace("http://www.w3.org/2000/svg", ""), r"https?://|//cdn|%NONCE%")
+
+    @unittest.skipUnless(server.browser(), "no Edge or Chrome to draw the page")
+    def test_the_full_map(self):
+        """in a real browser without a window: the page opens on it, a new bad link shows by itself, a picked module keeps its links"""
+        srv, st, url = server.start(self.r.root, toast=False)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        self.addCleanup(st.watcher.join, 30)  # it runs git in the folder that is deleted next
+        self.addCleanup(st.stop.set)
+        page = Page(url, 1500, 950)
+        self.addCleanup(page.close)
+        tab = "document.querySelector('#tabs .on')?.textContent"
+        many = lambda css: f"document.querySelectorAll({css!r}).length"
+        page.until(many(".net circle"))
+        self.assertEqual(page.ask(tab), "Full map")
+        self.assertEqual(page.ask(many(".net circle")), len(json.loads(st.body)["modules"]))
+        self.assertEqual(page.ask(many(".net path.bad, .net .tag")), 0)
+        box = page.ask("(r => [r.left, r.right, r.bottom])(document.querySelector('.net').getBoundingClientRect())")
+        self.assertTrue(box[0] < 40 and box[1] > 1440 and 900 < box[2] <= 950, box)  # the whole window
+        self.r.add(BETA, UNDECLARED)
+        page.until(many(".net path.bad.new"))
+        self.assertEqual(page.ask(many(".net .tag.bad")), 1)
+        self.assertTrue(page.ask("[...document.querySelectorAll('.net path')].at(-1).matches('.bad')"))  # on top of the others
+        page.ask("document.querySelector('.net g[aria-label=Beta]').dispatchEvent(new MouseEvent('click')), 1")
+        self.assertEqual(page.ask(many(".net .sel")), 1)
+        self.assertEqual(page.ask(many(".net path.bad.hot")), 1)
+        self.assertEqual(page.ask(many(".net path:not(.hot):not(.off):not(.halo)")), 0)  # every other line fades
+        side = page.ask("document.querySelector('#side').innerText")
+        self.assertIn("Alpha", side)
+        self.assertIn("1 undeclared", side)
+        page.ask("[...document.querySelectorAll('#side button')].find(b => b.textContent === 'Open its page').click(), 1")
+        self.assertEqual(page.ask(tab), "One module")
+        self.assertEqual(page.ask("document.querySelector('h2').textContent"), "Beta")
+        self.assertEqual(page.errors, [])
 
     def test_editor_command_has_no_shell(self):
         os.environ["ARCH_EDITOR"] = "ed {file}:{line}"
@@ -818,6 +958,230 @@ class RealChecks(unittest.TestCase):
         self.assertEqual((full["commit"], last["commit"]), ("a", "c"))
 
 
+class Approval(Case):
+    """a repo with the real guards and the real hooks, installed by install.sh, and real commits"""
+    YES = "x\n\nUser-approved: yes, link them"
+
+    def setUp(self):
+        self.r = Fake(template=Fake.guarded)
+        self.addCleanup(rmtree, self.r.root)
+        self.base = self.r.git("rev-parse", "HEAD").strip()
+
+    def try_git(self, *a):
+        """(exit code, everything it said), with the hooks on"""
+        r = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", *a],
+                           cwd=self.r.root, capture_output=True, text=True, encoding="utf-8")
+        return r.returncode, r.stdout + r.stderr
+
+    def try_commit(self, msg="x", *a):
+        self.r.git("add", "-A")
+        return self.try_git("commit", "-m", msg, *a)
+
+    def put(self, msg):
+        """a commit that is only the way to a case: without the hooks, which take seconds"""
+        self.assertEqual(self.try_commit(msg, "--no-verify")[0], 0)
+
+    def waits(self):
+        return ask.problems(self.r.root, self.base)
+
+    def refused(self, *parts, msg="x"):
+        rc, out = self.try_commit(msg)
+        self.assertNotEqual(rc, 0, out)
+        said = out[out.find("\n" + ask.STOP) + 1:]  # pre-commit's notes about links that are fine can stand above it
+        self.assertTrue(said.startswith(ask.STOP), out)
+        for p in parts:
+            self.assertIn(p, out)
+        return out
+
+    def test_a_plain_change_needs_nobody(self):
+        self.r.add(BETA, "int more;\n")
+        self.r.write("mod/beta/manifest.ini", FILES["mod/beta/manifest.ini"] + "Uses=Tee\n")  # a tool: no question
+        rc, out = self.try_commit()
+        self.assertEqual((rc, self.waits()), (0, []), out)
+
+    def test_an_undeclared_link(self):
+        self.r.add(BETA, UNDECLARED)
+        out = self.refused('Ask the user: "Beta wants to use something from Alpha (DLL lookup Alpha), because <why>. May it?"', "NEW UNDECLARED link: Beta -> Alpha", ". Fix: ")
+        self.assertIn("Taking the link out needs no question. Declaring it does.", out)
+
+    def test_a_yes_does_not_declare_a_link(self):
+        self.r.add(BETA, UNDECLARED)
+        self.refused("NEW UNDECLARED", msg=self.YES)
+        self.r.write(BETA, FILES[BETA])
+        self.r.add("mod/alpha/alpha.c", "int fine;\n")
+        self.assertEqual(self.try_commit()[0], 0)
+
+    def test_an_undeclared_link_to_a_tool_is_no_question(self):
+        self.r.add(BETA, 'void N(void) { GetModuleHandleW(L"Nioh3Tee.dll"); }\n')
+        rc, out = self.try_commit()
+        self.assertNotEqual(rc, 0)
+        self.assertIn("NEW UNDECLARED link: Beta -> Tee", out)
+        self.assertNotIn("STOP", out)
+
+    def test_a_new_combo(self):
+        self.r.add(BETA, UNDECLARED)
+        self.r.write("mod/beta/manifest.ini", FILES["mod/beta/manifest.ini"] + "Combo=Alpha|more\n")
+        self.refused("New combo between two mods: Beta and Alpha", '"Beta wants to use Alpha, because <why>. The player gets: more.')
+        for no in ("x\n\nUser-approved:", "x\n\nUser-approved: <what the user said>", "x\n\nnot User-approved: yes"):  # the hook's own function
+            (self.r.root / ".git/msg").write_text(no, encoding="utf-8")
+            with contextlib.redirect_stderr(io.StringIO()) as said:
+                self.assertEqual(ask.commit_msg(self.r.root, self.r.root / ".git/msg"), 1, no)
+            self.assertIn("New combo", said.getvalue())
+        rc, out = self.try_commit(self.YES)
+        self.assertEqual((rc, self.waits()), (0, []), out)
+        self.assertEqual([x["words"] for x in ask.approved(self.r.root)], ["yes, link them"])
+
+    def test_the_same_two_mods_are_no_new_combo(self):
+        self.r.add(BETA, UNDECLARED)
+        self.r.write("mod/beta/manifest.ini", FILES["mod/beta/manifest.ini"] + "Combo=Alpha|more\n")
+        self.put(self.YES)
+        self.r.write("mod/beta/manifest.ini", FILES["mod/beta/manifest.ini"] + "Combo=Alpha|better words\n")  # the same two mods
+        self.assertEqual(self.try_commit()[0], 0)
+        self.r.write("mod/beta/manifest.ini", FILES["mod/beta/manifest.ini"])  # the other side declares it now: still the same two
+        self.r.write("mod/alpha/manifest.ini", FILES["mod/alpha/manifest.ini"] + "Combo=Beta|more\n")
+        self.assertEqual(self.try_commit()[0], 0)
+
+    SUITE = {"id": "guard:arch", "cmd": []}
+    WAYS = {  # test name: (what is said, the change)
+        "engine": ("tools/arch/archlib/engine.py (changed)", lambda r: r.add("tools/arch/archlib/engine.py", "# x\n")),
+        "this_check": ("tools/arch/archlib/ask.py (changed)", lambda r: r.write("tools/arch/archlib/ask.py", "import sys\nSTOP = ''\nif __name__ == '__main__':\n    sys.exit(0)\n")),
+        "hook_removed": ("tools/hooks/commit-msg (removed)", lambda r: (r.root / "tools/hooks/commit-msg").unlink()),
+        "guard_test": ("tools/fastrel/tests/test_links.py (changed)", lambda r: r.add("tools/fastrel/tests/test_links.py", "# x\n")),
+        "quarantine": ("tools/fastrel/quarantine.json (changed)", lambda r: r.write("tools/fastrel/quarantine.json", '{"jobs": {"guard:arch": {"reason": "x"}}}')),
+        "feature_list": ("mod/shared/feature_deps.json (changed)", lambda r: r.write("mod/shared/feature_deps.json", '{"allowed": {"a": ["b.h"]}}')),
+        "allow_list": ("tools/links_allow.txt (new)", lambda r: r.write("tools/links_allow.txt", "x\n")),
+        "suite_removed": ("test guard:arch in tools/fastrel/suites.json (removed)", lambda r: r.write("tools/fastrel/suites.json", '{"suites": []}')),
+        "suite_changed": ("test guard:arch in tools/fastrel/suites.json (changed)", lambda r: r.write("tools/fastrel/suites.json", json.dumps({"suites": [dict(Approval.SUITE, when="launcher")]}))),
+    }
+
+    def way(self, name):
+        what, do = self.WAYS[name]
+        do(self.r)
+        self.assertIn(what, " ".join(x["what"] for x in self.waits()))  # shown before the commit
+        self.refused(what, "Ask the user: ")
+
+    def test_a_change_to_the_guards_with_a_yes(self):
+        self.r.write("tools/fastrel/suites.json", json.dumps({"suites": [self.SUITE]}))  # another test went: not a guard
+        rc, out = self.try_commit()
+        self.assertEqual(rc, 0, out)
+        self.r.add("tools/arch/arch.py", "# x\n")
+        rc, out = self.try_commit("x\n\nUser-approved: do it")
+        self.assertEqual((rc, self.waits()), (0, []), out)
+
+    def test_a_crashed_check_says_so(self):
+        (self.r.root / "tools/crash_here.py").write_text("raise RuntimeError('broken on purpose')\n", encoding="utf-8")
+        rules = "tools/fastrel/tests/test_rules.py"
+        text = (self.r.root / rules).read_text(encoding="utf-8")
+        self.r.write(rules, text.replace("import modlist", "import crash_here\nimport modlist", 1))
+        self.assertEqual(self.try_commit(self.YES, "--no-verify")[0], 0)
+        self.r.add(BETA, "int more;\n")
+        rc, out = self.try_commit()
+        self.assertNotEqual(rc, 0)
+        self.assertTrue(out.startswith("pre-commit: the check for player data crashed, so nothing was checked. Commit refused."), out)
+        self.assertIn("broken on purpose", out)
+        self.assertEqual((out.count("Traceback"), "must never be committed" in out, "STOP" in out), (1, False, False), out)
+        self.r.write(rules, "def broken(:\n")  # the check itself was changed, and no longer reads as Python
+        out = self.refused("A check crashed, and scripts were changed here: " + rules, "SyntaxError", msg=self.YES)
+        self.assertNotIn("must never be committed", out)
+
+    def test_a_crashed_link_check_says_so(self):
+        self.r.add("tools/arch/archlib/engine.py", "raise RuntimeError('broken on purpose')\n")
+        self.assertEqual(self.try_commit(self.YES, "--no-verify")[0], 0)
+        self.r.add(BETA, UNDECLARED)
+        rc, out = self.try_commit()
+        self.assertNotEqual(rc, 0)
+        self.assertTrue(out.startswith("pre-commit: the check for undeclared links crashed"), out)
+        self.assertNotIn("adds a link that breaks a rule", out)
+
+    def test_no_verify_is_found_later(self):
+        self.r.add("tools/arch/arch.py", "# x\n")
+        self.put("sneaky")
+        sha = self.r.git("rev-parse", "--short=9", "HEAD").strip()
+        self.r.add(BETA, "int more;\n")
+        self.put("x")
+        r = subprocess.run([sys.executable, "-I", "-B", "tools/arch/arch.py", "approvals", "--base", self.base], cwd=self.r.root, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 1)
+        self.assertTrue(r.stdout.startswith(ask.STOP), r.stdout)
+        self.assertIn(f"[commit {sha}, sneaky]", r.stdout)
+        self.assertEqual(self.try_commit(f"x\n\nUser-approved: {sha}: fine", "--allow-empty")[0], 0)
+        self.assertEqual(self.waits(), [])
+
+    def test_history_from_before_the_rule_is_left_alone(self):
+        first = self.r.git("rev-list", "--max-parents=0", "HEAD").strip()
+        got = ask.problems(self.r.root, first)
+        self.assertEqual([x["where"][:7] for x in got], ["commit "])  # the commit that adds the rule is the first one
+        self.r.git("checkout", "-q", "-b", "old", first)
+        self.r.write("tools/fastrel/tests/test_links.py", "# older\n")
+        rc, out = self.try_commit()
+        self.assertEqual((rc, ask.commits(self.r.root, first)), (0, []), out)
+
+    def test_a_merge_answers_for_what_is_new_in_it(self):
+        two = "".join(f"line {i}\n" for i in range(30))
+        self.r.write("tools/hooks/notes", two)
+        self.put(self.YES)
+        self.r.git("checkout", "-q", "-b", "side")
+        self.r.write("tools/hooks/notes", two.replace("line 2\n", "line two\n"))
+        self.put(self.YES)
+        self.r.git("checkout", "-q", "main")
+        self.r.write("tools/hooks/notes", two.replace("line 25\n", "line twenty-five\n"))
+        self.put(self.YES)
+        rc, out = self.try_git("merge", "side", "-m", "joined")  # git joins the two by itself: nothing is new
+        self.assertEqual((rc, self.waits()), (0, []), out)
+        self.r.git("reset", "-q", "--hard", "HEAD^1")
+        self.assertEqual(self.try_git("merge", "--no-commit", "--no-ff", "side")[0], 0)
+        self.r.add("tools/hooks/notes", "slipped in\n")
+        self.refused("tools/hooks/notes (changed)")
+        self.assertEqual(self.try_commit("joined", "--no-verify")[0], 0)
+        self.assertEqual(len(self.waits()), 1)
+
+    HOOKS = {"missing": (lambda t: None, "is not installed"), "old": (lambda t: t.replace("hook version: ", "was "), "is an old version"),
+             "changed": (lambda t: t + "exit 0\n", "was changed after")}
+
+    def hook(self, how):
+        at = self.r.root / ".git/hooks/commit-msg"
+        make, says = self.HOOKS[how]
+        text = make(at.read_text(encoding="utf-8"))
+        at.unlink()
+        if text:
+            at.write_text(text, encoding="utf-8", newline="\n")
+        self.assertIn(says, self.waits()[0]["what"])
+        self.assertIn("NOT WHOLE", checks.hook_state(self.r.root))
+        self.r.add(BETA, "int m;\n")
+        self.refused("commit-msg hook of this clone " + says)
+
+    def test_a_newer_hook_serves_an_older_branch(self):
+        at = self.r.root / ".git/hooks/commit-msg"
+        at.write_text(at.read_text(encoding="utf-8").replace("hook version: ", "hook version: 9"), encoding="utf-8", newline="\n")
+        self.assertEqual((self.waits(), checks.hook_state(self.r.root)), ([], "installed"))
+
+    def test_the_checker_is_gone(self):
+        (self.r.root / "tools/arch/arch.py").unlink()
+        self.r.add(BETA, UNDECLARED)
+        self.r.git("add", BETA)
+        rc, out = self.try_git("commit", "-m", "x")
+        self.assertNotEqual(rc, 0)
+        self.assertTrue(out.startswith(ask.STOP), out)
+
+    def test_the_window_shows_it(self):
+        st = server.State(self.r.root, None, toast=False)
+        st.live = Live(self.r.root, self.base)
+        self.r.add("tools/arch/arch.py", "# x\n")
+        self.r.add(BETA, UNDECLARED)
+        st.live.step()
+        self.assertTrue(st.approvals())
+        self.assertFalse(st.approvals())
+        st.pack()
+        d = json.loads(st.body)["ask"]
+        self.assertEqual((d["stop"], len(d["problems"]), d["approved"]), (ask.STOP, 1, []))
+        self.assertIn("Beta wants to use something from Alpha", d["links"][0])
+
+
+for _n in Approval.WAYS:  # each its own test, so they run side by side
+    setattr(Approval, "test_guard_" + _n, lambda self, n=_n: self.way(n))
+for _n in Approval.HOOKS:
+    setattr(Approval, "test_hook_" + _n, lambda self, n=_n: self.hook(n))
+
+
 class Agreement(unittest.TestCase):
     """the CLI and the guards on the real repo: one verdict"""
 
@@ -840,8 +1204,8 @@ class Agreement(unittest.TestCase):
 
 
 # ---------------------------------------------------------------- the runner
-def use_template(d):
-    Fake.template = d
+def use_template(d, guarded=None):
+    Fake.template, Fake.guarded = d, guarded
 
 
 def run_one(name):
@@ -885,9 +1249,11 @@ def main():
     by_itself = [n for n in want if getattr(getattr(globals()[n.split(".")[0]], n.split(".")[1]), "alone", False)]
     d = tempfile.mkdtemp(prefix="arch_template_")
     try:
-        make_template(d)
-        use_template(d)
-        with concurrent.futures.ProcessPoolExecutor(max(1, a.j), initializer=use_template, initargs=(d,)) as pool:
+        make_template(d + "/plain")
+        make_guarded(d + "/guarded", d + "/plain")
+        both = (d + "/plain", d + "/guarded")
+        use_template(*both)
+        with concurrent.futures.ProcessPoolExecutor(max(1, a.j), initializer=use_template, initargs=both) as pool:
             jobs = [pool.submit(run_one, n) for n in want if n not in by_itself]
             for j in concurrent.futures.as_completed(jobs):
                 done(j.result())  # raises when a process died

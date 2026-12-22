@@ -534,6 +534,9 @@ def format_number(item: SettingItem, val: float) -> str:
 # The mod menu listens for the reload signal beside its own ini; the other modules re-read theirs, or read it at start only.
 RELOAD_OWNER = "menu"
 
+# Catalog groups of the mod menu and its overlay, shown under the heading "Mod Menu"
+MENU_GROUPS = ("Overlay", "Menu")
+
 
 class SettingsStore:
     def __init__(self, game_root: str):
@@ -1048,6 +1051,8 @@ class SettingsStore:
             if owner:
                 self._moved_keys[(mod_key.lower(), sec.lower(), key.lower())] = row_ini
             grp = int(row.get("group", 0))
+            if is_ef and owner.lower() == RELOAD_OWNER and grp < len(groups) and groups[grp] not in MENU_GROUPS:
+                grp = groups.index("Menu")  # the menu's rows on a page of Engine Fix
             exp = bool(row.get("experimental", False))
             if sec.lower() == "extraperf" and key.lower() == "preset":
                 exp = False
@@ -1081,7 +1086,11 @@ class SettingsStore:
                 ini_path=ini_path, ini_display=ini_disp, needs_engine_signal=is_ef,
             ))
             cat.items.append(item)
-        for i in sorted(cats):
+        # the mod menu's own settings come last, under their own heading; the ids stay as they were
+        for i in cats:
+            if is_ef and cats[i].id.partition(":")[2] in MENU_GROUPS:
+                cats[i].group = "Mod Menu"
+        for i in sorted(cats, key=lambda i: (cats[i].group != group, i)):
             if cats[i].items:
                 self.categories.append(cats[i])
 

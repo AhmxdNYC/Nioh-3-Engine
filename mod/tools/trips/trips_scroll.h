@@ -34,7 +34,7 @@ static int TpScrollCover(const char* name, int on) {
     if (!on) { TsEnd("scroll trip ready"); return 1; }
     TsEnd("a new scroll trip");
     TpCoverEnsure(1);
-    if (!g_cfg_entry_ls || !p_osdLoad || ReturnActive()) return 0;  // screen off, no Engine Fix, or Return owns it: the game's own loading screen
+    if (!g_cfg_entry_ls || !p_osdLoad || ReturnActive()) return 0;  // screen off, no overlay service, or Return owns it: the game's own loading screen
     snprintf(g_ts_name, sizeof g_ts_name, "%s", name ? name : "");
     TsBegin(&g_ts, GetTickCount());
     EntryLsBegin(0);

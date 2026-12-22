@@ -3,6 +3,7 @@
 // (common/dlc_read.h), the toast and "why a start must wait". No other mod is looked up: Training's session state comes as Core
 // ctx keys (shared/session_ctx.h). Included by carnage.cpp inside namespace carnage, before carnage_game.h.
 std::atomic<bool> g_grReady{false};  // the worker ran GrVerify (.text decrypted): game reads and scans are safe from here on
+const char* g_codeWhy = nullptr;  // why the start may miss an address (set before g_grReady); null = the code was unpacked
 bool CwRd(uint64_t a, void* d, size_t n) { return a >= 0x10000 && GameRead(a, d, n) != 0; }  // SEH-guarded read (common/game_read.h)
 // Exactly one match of pat in the exe's executable sections (common/gamerva.h GrScan), else 0.
 uintptr_t CwScan(const char* pat) {
@@ -21,7 +22,7 @@ __attribute__((noinline)) int CarnageRequestCall(uintptr_t fn, uint8_t* blk, con
 }
 // 1 owned, 0 not, -1 unreadable (common/dlc_read.h, the game's own DLC check found by pattern). Bit 8 = DLC1, bit 9 = DLC2.
 int OwnsDlcBit(int bit) { return g_grReady.load() ? N3OwnsDlcBit(bit) : -1; }
-// ---- toasts: the tab's toast line (page_kit) and, with the menu closed, EngineFix's overlay toast (shared/abi/overlay_abi.h) ----
+// ---- toasts: the tab's toast line (page_kit) and, with the menu closed, the overlay's toast (shared/abi/overlay_abi.h) ----
 void CwToast(uint32_t color, int ms, const char* fmt, ...) {
     char b[160];
     va_list a;

@@ -36,7 +36,7 @@ typedef struct N3TripFade {
     uint32_t mission, rushArena;
     uint32_t tPend, tSwap, tStable, tWant, tBase;
 } N3TripFade;
-// The entry loading screen's state (was Training's g_el; title / stage: Nioh3EngineFix_LoadScreen's two lines).
+// The entry loading screen's state (was Training's g_el; title / stage: load_screen's two lines).
 typedef struct N3TripEntryLs {
     int on, left;
     uint32_t t0, tSwap, tStable;
@@ -74,11 +74,11 @@ typedef struct N3TripsView {
     // ---- version 2: the cover core (fade + entry loading screen + trip label) and the Boss Rush trips
     N3TripFade* fd;
     N3TripEntryLs* el;
-    int* fd_ok;                   // the cover can draw (EngineFix fade export or the GDI fallback window)
+    int* fd_ok;                   // the cover can draw (the overlay service's fade or the GDI fallback window)
     volatile long* fd_want;       // the fade's target (1 = black)
     // [Fade] / [ArenaSwap] EntryLoadScreen (Training's ini loader writes them)
     int *cfg_fade, *cfg_fade_out, *cfg_fade_in, *cfg_fade_min, *cfg_fade_stable, *cfg_fade_max, *cfg_fade_areawait, *cfg_fade_pwait, *cfg_entry_ls;
-    void (*CoverInit)(void);      // bind the EngineFix fade (or start the GDI fallback window); once
+    void (*CoverInit)(void);      // bind the overlay service's fade (or start the GDI fallback window); once
     void (*FadeWant)(int on, const char* why);
     void (*EntryLs)(int on, const char* why);
     void (*EntryLsBegin)(ArenaRow* r);

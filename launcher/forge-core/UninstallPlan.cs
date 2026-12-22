@@ -15,7 +15,8 @@ namespace Shrine {
         internal const string Programs = "Programs", Personal = "Settings and records", Outfits = "Outfits", Originals = "Original game files",
             Loader = "Mod loader", Shortcuts = "Shortcuts", Others = "Other mods and files", Kept = "Kept on purpose";
         // The dinput8.dll we ship (Ultimate ASI Loader). Another copy of the same loader is somebody else's.
-        internal static readonly HashSet<string> OurLoaders = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "6203c5a0ba1f8c5c77c7c12c33be178a5057063ef1da265eb0a546495c6e6a4e" };
+        internal static readonly HashSet<string> OurLoaders = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "6203c5a0ba1f8c5c77c7c12c33be178a5057063ef1da265eb0a546495c6e6a4e", "badc560e509eb3dc416b9c0aa9d17541ab297fb38d2fdfae52d9699d8c8aed1b" };  // 9.7.0, and 10.1.4 (release/asi_loader.py)
 
         const string Parked = @"(?:\.(?:mod-off|shrine-off|shrine-vanilla-off)(?:\.\d+)?)?";
         static readonly string StemText = string.Join("|", EngineLayout.Stems.Where(s => s != "SaveSlots").Concat(new[] { "Nioh3Outfits", ModCatalog.MenuStem }).OrderByDescending(s => s.Length).Select(Regex.Escape));
@@ -25,8 +26,10 @@ namespace Shrine {
         static readonly HashSet<string> TopNames = Names("Nioh3 Mod Website.url", "SaveSlots-after-exit.pyz", "Restore Vanilla Game.cmd", "Put the mod back.cmd", "restore-vanilla.sh", "put-mod-back.sh",
             "update-linux.sh", "update nioh3 mod.bat", "install-mod.cmd", "install-mod.sh", "LICENSE-UltimateASILoader.txt");
         static readonly HashSet<string> Docs = Names("install.txt", "sha256sums.txt", "user_guide.md", "first_time_install.md", "install_mod.py", "engine_layout.py");  // ours only when the text says so
+        // shrine-outfits.tsv and shrine-outfit-body.tsv are not here: Mod Forge makes them from the outfits, and left alone they would tell the game's menu
+        // that outfits are on when nothing serves them.
         // What the player made: outfits, names, icons, profiles, scores, lists. Shipped tables have other names (a test compares them with the installer's list).
-        static readonly Regex PersonalTop = Rx(@"^(?:shrine-(?:outfits|outfit-body)\.tsv|Nioh3Outfits\.state|shrine-(?:names|icons|layout|defaults)\.json|\.shrine-packs\.json|shrine-profiles|Backup)$");
+        static readonly Regex PersonalTop = Rx(@"^(?:Nioh3Outfits\.state|shrine-(?:names|icons|layout|defaults)\.json|\.shrine-packs\.json|shrine-profiles|Backup)$");
         static readonly Regex PersonalData = Rx(@"^(?:(?!Nioh3Training_action_records\.).*_(?:scores|records|lists|favorites|learned|flags|verified|bossrush)\.(?:tsv|txt|ini)|Nioh3BossRematch_arenas\.tsv)$");
         static readonly HashSet<string> OwnFolders = new HashSet<string>(ModCatalog.Shipped.Select(m => m.Dir).Concat(new[] { ModCatalog.MenuDir, "Mods/DarkRealm", "Mods/TokoyamiWatch", "Mods/PlayerLog" }), StringComparer.OrdinalIgnoreCase);
         static readonly HashSet<string> LoaderNames = Names("dinput8.dll", "winmm.dll", "version.dll", "dxgi.dll", "d3d12.dll", "d3d11.dll", "dinput8Hooked.dll");
@@ -208,9 +211,21 @@ namespace Shrine {
                     string n = Path.GetFileName(f);
                     bool folder = Directory.Exists(f);
                     if (folder && n.Equals("marks", StringComparison.OrdinalIgnoreCase)) Whole(f, Personal, null);
+                    else if (folder && n.Equals("overlay", StringComparison.OrdinalIgnoreCase) && below.Equals("Mods/Outfits", StringComparison.OrdinalIgnoreCase)) Overlay(f, "");
                     else if (OursByName(n) || Forge.IsMatch(n) || ModParts.Contains(n) || n.StartsWith("manifest.ini.", StringComparison.OrdinalIgnoreCase) || !folder && Listed(f)) { if (folder) Whole(f, Programs, null); else Sort(f, KindOf(n)); }
                     else Stays(f, Others, "not ours");
                 }
+            }
+        }
+
+        // The outfits' overlay: the files Mod Forge built there, by name.
+        void Overlay(string dir, string below) {
+            if (AtomicIo.IsLink(dir)) { Stays(dir, Kept, "a link; the folder behind it is not touched"); return; }
+            foreach (string p in Directory.GetFileSystemEntries(dir)) {
+                string rel = below + Path.GetFileName(p);
+                if (Directory.Exists(p)) Overlay(p, rel + "/");
+                else if (OutfitOverlay.IsOurs(rel)) Goes(p, Programs);
+                else Stays(p, Others, "not ours");
             }
         }
 

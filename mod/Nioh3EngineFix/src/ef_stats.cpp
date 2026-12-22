@@ -11,11 +11,9 @@
 #include "ef_runtime.h"
 #include "ef_stats.h"
 #include "../../loading/ptstart.h"
-#include "../../perf/vfxstats.h"
 #include "../../perf/asyncslots.h"
 #include "../../perf/cbvupload.h"
 #include "../../perf/drawprep.h"
-#include "../../perf/dsubcount.h"
 #include "../../perf/extraperf.h"
 #include "../../perf/fgstamp.h"
 #include "../../perf/gimerge.h"
@@ -80,7 +78,6 @@ void LeverLines() {  // M5 F2: the levers' 30 s lines, one table (lever.h); each
         r.line(b, r.cap < sizeof b ? r.cap : (unsigned)sizeof b);
         if (b[0]) Log(r.fmt, b);
     }
-    vfxstats::LogLine();
 }
 
 void Rates() {
@@ -148,7 +145,6 @@ void Second(int sec, const Async& async) {
     if (sec % 30 == 0) gpu_uploadheap::LogStats();
     mirrorhooks::Tick1s();                   // no-op unless [GpuOpt] CbvMirror != 0
     if (sec % 30 == 0) fgstamp::LogLine();   // no-op unless [Profiler] FgStamp != 0
-    if (sec % 30 == 0) dsubcount::LogLine();  // no-op unless [Profiler] DrawSubmitCount = 1
     if (sec % 30 == 0) scenemirror::LogLine();   // no-op unless SceneBufMirror / SceneBufProbe != 0
     if (sec % 30 == 0) pj::LogLine();        // no-op unless [Patches] PJ != 0
     if (sec % 30 == 0) LeverLines();

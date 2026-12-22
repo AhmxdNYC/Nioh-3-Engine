@@ -13,6 +13,9 @@ namespace Shrine {
 
         public static IForgeDesktop Desktop = ForgePath.Windows ? (IForgeDesktop)new WindowsDesktop() : new LinuxDesktop(ForgePath.OnPath);
 
+        // A demo puts what it removes in here, not in the Recycle Bin or the trash of this PC. null: the real one.
+        public static string TrashFolder;
+
         // Starts the first of the commands that works. An error says what is missing. It can take seconds: not on the window's thread.
         public static void Run(IList<ForgeCommand> commands, string missing) {
             string last = null;

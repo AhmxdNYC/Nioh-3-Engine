@@ -1,0 +1,13 @@
+// code_ready_test.cpp - Boss Rush starts once all of the game's code is unpacked (shared/code_ready.h). Built by run_code_ready.py.
+#include "../../shared/tests/code_ready_image.h"
+#include "../../common/gamerva.h"
+static void Log(const char* fmt, ...) {
+    va_list a;
+    va_start(a, fmt);
+    LogV(fmt, a);
+    va_end(a);
+}
+static const uint32_t kOld[] = {0x4745348, 0x4759910};  // the player table, the game manager
+// the data tables, the game's fade, the highest address of the shared table that it uses, and the table's last one
+static const uint32_t kNeed[] = {0x45B9E30, 0x2A3264, 0x866490, 0x2906098};
+#include "../../shared/tests/code_ready_gr.h"

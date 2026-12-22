@@ -34,6 +34,9 @@ namespace Shrine {
         // The old list when nothing in it moved, so a window does not have to build it again.
         internal static IList<T> Keep<T>(IList<T> old, List<T> now) where T : class { return old.SequenceEqual(now) ? old : now; }
 
+        // The same for rows that are made new at every reading: `shown` is everything a row shows.
+        internal static IList<T> KeepSame<T>(IList<T> old, List<T> now, Func<T, string> shown) { return old.Select(shown).SequenceEqual(now.Select(shown)) ? old : now; }
+
         public void Follow(ForgeLink link) {
             if (link == null) return;
             Play(ForgeSound.Tab);

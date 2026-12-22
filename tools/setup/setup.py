@@ -448,7 +448,7 @@ def run(game_dir=None, saves=None, payload=None, launch=True, home_base=None, cl
                         "[Desktop Entry]\nType=Application\nName=Nioh 3 Mod Forge\n"
                         "Comment=Manage Nioh 3 mods, settings, and keybinds\n"
                         f'Exec=sh "{forge_script}" --root "{game}"\n'
-                        "Terminal=false\nCategories=Game;Utility;\n",
+                        "Terminal=false\nCategories=Game;\n",
                         encoding="utf-8",
                     )
                     desktop.chmod(0o755)

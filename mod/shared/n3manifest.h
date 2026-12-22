@@ -22,6 +22,8 @@
 //                              other mods (Requires=, Combo=) it counts as off.
 //   DefaultOn=0                optional: off until the player turns it on (default 1 = on). The loader writes [Mods] <Name>=0 once,
 //                              when the key is missing. Mod Forge's pack switches never turn such a mod on.
+//   Overlay=1                  optional: the mod replaces game files through the ASI loader while it is on (overlay_list_calc.h);
+//                              the list and the files are in its folder, overlay\overlay.txt. Switching it needs a restart.
 //   Category=HUD & Meters      optional: the heading the Mods page and Mod Forge show the mod under. Which mods make up a pack is Mod
 //                              Forge's own list (launcher/forge-core/default_packs.ini) and the player's choice, never the mod's.
 //                              Pack= / SubPack= of older mods by others are accepted and not used here.
@@ -53,7 +55,7 @@
 //   Min=0 / Max=100 / Step=5   slider only (Step default 1)
 //   Items=Off,Small,Large      list only: 2..16 names, the stored value is the index
 //   Help=One line of help      optional
-//   [Hotkey]                   2.0.28 (audit #8): a shortcut the mod reads from its ini, listed on EngineFix's Hotkeys page (no tab row).
+//   [Hotkey]                   2.0.28 (audit #8): a shortcut the mod reads from its ini, listed on the mod menu's Hotkeys page (no tab row).
 //   Kind=key|pad|padmask       key: a key combo in Section/Key ("F7", "120", "Ctrl+F10"); padmask: an XInput button mask number;
 //                              pad: a fixed controller gesture, the Pad= text (Section/Key not needed)
 //   Label=Boss Rematch overlay required, max 48 characters
@@ -116,6 +118,7 @@ struct Manifest {
     int order = -1;           // Order=, -1 = not given (LoadOrder below)
     bool loadWhenOff = false;  // LoadWhenOff=1: loaded switched off too, only to undo what it changed on disk
     bool liveToggle = false;  // LiveToggle=1: may be loaded switched off, then turned on live
+    bool overlay = false;     // Overlay=1: <mod folder>\overlay\overlay.txt names game files it replaces
     bool defaultOn = true;    // DefaultOn=0: a missing [Mods] key means off
     std::string reportArea;   // ReportArea=, lower case ("" = not given)
     bool iniNamed = false;    // Ini= given (else ini is only the default name)
@@ -415,6 +418,7 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
             else if (k == "order") { int n = 0; if (ParseInt(v, n) && n >= 0 && n <= kMaxOrder) m.order = n; else ignore(line, "bad Order"); }
             else if (k == "loadwhenoff") m.loadWhenOff = (v == "1" || Lower(v) == "true");
             else if (k == "livetoggle") m.liveToggle = (v == "1" || Lower(v) == "true");
+            else if (k == "overlay") m.overlay = (v == "1" || Lower(v) == "true");
             else if (k == "defaulton") m.defaultOn = !(v == "0" || Lower(v) == "false");
             else if (k == "reportarea") { if (ValidName(v)) m.reportArea = Lower(v); else ignore(line, "bad ReportArea"); }
             else if (k == "inipollms") { int n = 0; if (ParseInt(v, n) && n >= 0 && n <= 60000) m.iniPollMs = n; else ignore(line, "bad IniPollMs"); }

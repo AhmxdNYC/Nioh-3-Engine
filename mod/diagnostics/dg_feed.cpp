@@ -30,6 +30,10 @@ const N3PresentApi* PresentTool() {
     static const N3PresentApi* volatile s = nullptr;
     return Svc(s, N3_PRESENT_SVC, 2);  // the lowest version with what is used here (trace, frame observers)
 }
+int64_t Frames() {
+    const N3PresentApi* p = PresentTool();
+    return p && p->hdr.version >= 3 ? p->frames() : 0;
+}
 const N3PsoApi* PsoTool() {
     static const N3PsoApi* volatile s = nullptr;
     return Svc(s, N3_PSO_SVC, N3_PSO_VERSION);
@@ -45,13 +49,13 @@ const N3ProbeFeed& Feed() {
     return f ? *f : kEmpty;
 }
 
-bool BackendWaits(double out[4]) {
-    const auto f = Feed().backend_waits;
-    return f && f(out) != 0;
+bool KickLimit(int32_t& stock, int32_t& divisor) {
+    const N3ProbeFeed& f = Feed();
+    return N3_SVC_HAS(&f, N3ProbeFeed, kick_limit) && f.kick_limit && f.kick_limit(&stock, &divisor) != 0;
 }
-bool BackendLastFrame(double out[6]) {
-    const auto f = Feed().backend_last_frame;
-    return f && f(out) != 0;
+bool FrameStamps(N3PbStamps& out) {
+    const N3ProbeFeed& f = Feed();
+    return N3_SVC_HAS(&f, N3ProbeFeed, frame_stamps) && f.frame_stamps && f.frame_stamps(&out) != 0 && out.ring && out.next;
 }
 
 namespace {

@@ -3,7 +3,7 @@
 //   before the engine opens shader_dx12.
 //   ShaderSwap / ShaderHot (fs_swap.cpp, fs_hot.cpp, off by default): PSO bytecode replacement and the live shader A/B, on the Pso
 //   tool ("pso" service, Mods\Tools\Pso) - this DLL hooks nothing itself.
-// Settings: its own Nioh3FpsShaders.ini. Its rows are a page section EngineFix's menu shows in the place they always had.
+// Settings: its own Nioh3FpsShaders.ini. Its rows are a page section the mod menu shows in the place they always had.
 // It patches and reads no game code (shader files, D3D12 PSO descs and the exe's image range only), so there is no code pattern to
 // find and no decrypt wait: it works the same on every game version.
 #define WIN32_LEAN_AND_MEAN

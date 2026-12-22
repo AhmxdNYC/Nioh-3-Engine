@@ -37,8 +37,8 @@ if len(engine) < 50:
 bad += ["%s: Engine Fix has save code again (%s)" % (p.relative_to(REPO), m.group(0)) for p in engine for m in [WORDS.search(p.read_text(encoding="utf-8", errors="replace"))] if m]
 bad += ["%s: Engine Fix has save settings again: [%s] %s" % (EF.name, s, k) for s, k in ini(EF / "Nioh3EngineFix.ini") if s == "SaveFiles"]
 bad += ["%s: save code outside mod/saves" % p.relative_to(REPO) for p in (MOD / "loading").glob("save*")]
-if text(OURS / "titlegate_core.h") != text(MOD / "crash_guards" / "titlegate_core.h"):
-    bad.append("titlegate_core.h differs from mod/crash_guards/titlegate_core.h")
+if text(OURS / "titlegate_core.h") != text(MOD / "tools" / "menu" / "titlegate_core.h").replace('"../../shared/', '"../shared/'):  # one folder deeper
+    bad.append("titlegate_core.h differs from mod/tools/menu/titlegate_core.h")
 
 if not (OURS / "manifest.ini").exists() or (OURS / "manifest.hold.ini").exists():
     sys.exit("FAIL the mod is on hold (manifest.hold.ini), but Engine Fix has no Saves page any more")

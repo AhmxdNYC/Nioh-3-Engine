@@ -280,8 +280,8 @@ void PickPoll() {
     const int held = (bt & 4) ? 1 : (bt & 2) ? 2 : 0;
     const double now = Now();
     if (held && held != heldPrev) {
-        // TASK #145294 (pc2 #145252): inside a game menu (pause, shrine) the d-pad and EngineFix's stick-as-d-pad pulses
-        // navigate the menu; they are not soul core presses. Same gate as EngineFix's hold-repeat (#183), so no press state,
+        // TASK #145294 (pc2 #145252): inside a game menu (pause, shrine) the d-pad and the mod menu's stick-as-d-pad pulses
+        // navigate the menu; they are not soul core presses. Same gate as its hold-repeat (#183), so no press state,
         // queue or crouch-cancel window is armed from menu navigation.
         if (const int gate = PickMenuGate()) {
             static int menuLogs = 0;

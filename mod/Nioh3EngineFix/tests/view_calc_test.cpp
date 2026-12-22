@@ -1,4 +1,4 @@
-// view_calc_test.cpp - the new menu look, pure part (src/menu/look/view_calc.h) and its paint thread (src/menu/look/view_worker.h) with a
+// view_calc_test.cpp - the new menu look, pure part (mod/tools/menu/menu/look/view_calc.h) and its paint thread (src/menu/look/view_worker.h) with a
 // fake painter. Not a game test.
 #include <algorithm>
 #include <cstdio>
@@ -51,6 +51,10 @@ static void Rows_() {
         CHECK(s.Next(0.9f) == 1 && s.Next(0.9f) == 0 && s.Next(0.9f) == 0);
         s.Aim(0.2f);
         CHECK(s.Next(0.9f) == -1);
+        auto raw = [](double lo, double hi, double step, float at) { char b[64]; lookdrag::RawAt(lo, hi, step, at, b, sizeof b); return std::string(b); };
+        CHECK(raw(0, 2, 0.05, 0.5f) == "1.00" && raw(0, 2, 0.05, 0.51f) == "1.00" && raw(0, 2, 0.05, 0) == "0.00" && raw(0, 2, 0.05, 1) == "2.00");
+        CHECK(raw(0, 16, 1, 0.5f) == "8" && raw(-100, 100, 1, 0.5f) == "0" && raw(-1, 1, 0.25, 0.5f) == "0.00" && raw(0, 10, 4, 1) == "10");
+        CHECK(raw(0.5, 3, 1, 0) == "0.5" && raw(0.5, 3, 1, 0.5f) == "1.5" && raw(1, 3, 0, 0.5f) == "2.000");
         CHECK(lookdrag::Along(5, 10, 100) == 0 && lookdrag::Along(60, 10, 100) == 0.5f && lookdrag::Along(500, 10, 100) == 1);
         CHECK(lookdrag::ThumbScroll(2, 100, 300, 100, 10) == 7 && lookdrag::ThumbScroll(2, -900, 300, 100, 10) == 0 && lookdrag::ThumbScroll(2, 900, 300, 100, 10) == 10 &&
               lookdrag::ThumbScroll(2, 9, 100, 100, 10) == 2);

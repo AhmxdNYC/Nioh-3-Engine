@@ -32,12 +32,14 @@ OURS = {
     "Performance/EngineFix/Nioh3EngineFix.dll": b"ef", "Performance/EngineFix/Nioh3EngineFix.ini": b"[Overlay]\r\nFpsCounter=1\r\n",
     "Performance/EngineFix/.shrine-reload": b"x", "Performance/EngineFix/Nioh3EngineFix.log": b"log",
 }
+# Made by Mod Forge from the outfits: left in a new install they would tell the game's menu that outfits are on before they are built again.
+MADE = {"shrine-outfits.tsv": b"outfits", "shrine-outfit-body.tsv": b"plan"}
 DATA = {
     "Nioh3Training_scores.tsv": b"scores", "Mods/BossRematch/Nioh3BossRematch_rush_records.tsv": b"rush records",
     "Mods/BossRematch/Nioh3BossRematch_bossrush.txt": b"rush lists", "Mods/BossRematch/Nioh3BossRematch_favorites.txt": b"B 12\r\nT dojo\r\n",
     "Mods/Training/Nioh3Training_learned.ini": b"learned",
 }
-CARRY = {"shrine-skins/kimono/a.g1m": b"mesh", "shrine-outfits.tsv": b"outfits", "Nioh3Outfits.state": b"on", "shrine-names.json": b"{}",
+CARRY = {"shrine-skins/kimono/a.g1m": b"mesh", "Nioh3Outfits.state": b"on", "shrine-names.json": b"{}",
          "Nioh3Mod_shader_dx12/original/0x1.file": b"game shader"}
 OTHERS = {"Mods/CoolMod/manifest.ini": b"[Mod]\r\nName=Cool", "Mods/CoolMod/Cool.dll": b"cool", "Mods/CoolMod/data/Nioh3Training.ini": b"theirs",
           "Mods/Training/marks/m.jpg": b"jpg"}
@@ -83,7 +85,7 @@ class Base(unittest.TestCase):
         return c.run(self.game, mods, install or self.install, running=no, say=lambda t: None)
 
     def old_install(self, extra=()):
-        self.put(self.game, {**OURS, **DATA, **CARRY, **OTHERS, **STAY, "dinput8.dll": UAL + b"old", **dict(extra)})
+        self.put(self.game, {**OURS, **MADE, **DATA, **CARRY, **OTHERS, **STAY, "dinput8.dll": UAL + b"old", **dict(extra)})
         self.before = tree(self.game)
 
 
@@ -156,6 +158,9 @@ class Clean(Base):
             self.assertEqual((self.game / rel).read_bytes(), data, rel)
         for rel, data in CARRY.items():
             self.assertEqual((lay.engine / rel).read_bytes(), data, rel)
+        for rel, data in MADE.items():
+            self.assertEqual((backup / rel).read_bytes(), data, rel)
+            self.assertFalse((lay.engine / rel).exists() or (self.game / rel).exists(), rel)
         for rel, data in OTHERS.items():
             self.assertEqual(lay.target(rel).read_bytes(), data, rel)
         self.assertEqual((lay.mods / "StyleMeter/Nioh3StyleMeter_scores.tsv").read_bytes(), b"scores")

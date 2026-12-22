@@ -9,7 +9,6 @@
 #include <cstring>
 #include <string>
 
-#include "../../overlay/osd.h"
 #include "../../perf/pso_client.h"
 #include "../../perf/skipfx.h"
 

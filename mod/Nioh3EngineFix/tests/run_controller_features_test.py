@@ -33,12 +33,15 @@ for path, head in (('soulcores/forms_steer.inc', 'void** FbXInputSlot() {'),  # 
                    ('menu.cpp', 'bool InstallPadHook() {'), ('menu.cpp', 'void LoadOwnXInput() {')):
     assert 'if (!ControllerFeaturesOn()) return' in body(path, head), (path, head)
 main = (MOD / 'Nioh3EngineFix/src/dllmain.cpp').read_text(encoding='utf-8', errors='replace')
-for call in ('unfocused::Start(ui)', 'padlat::Start(li)', 'sonypad::Start(spi)', 'holdkeygap::Start(hki)'): assert 'if (ControllerFeaturesOn()) ' + call in main, call
+for call in ('unfocused::Start(ui)', 'holdkeygap::Start(hki)'): assert 'if (ControllerFeaturesOn()) ' + call in main, call
+dg = (MOD / 'diagnostics/diagnostics.cpp').read_text(encoding='utf-8', errors='replace')  # PadLatency lives there
+assert 0 < dg.index('if (!ControllerFeaturesOn()) {') < dg.index('padlat::Start(li)')
+assert 'if (ControllerFeaturesOn()) sonypad::Start(sp)' in (menu_src.DIR / 'menu_start.cpp').read_text(encoding='utf-8')
 assert 'lc.controllerFeatures = ControllerFeaturesOn();' in (MOD / 'Nioh3EngineFix/src/ef_config.cpp').read_text(encoding='utf-8')
 assert 'if (!c.controllerFeatures) set.hv = 0;' in (MOD / 'perf/haptics.cpp').read_text(encoding='utf-8')
 assert 'if (!c.controllerFeatures) set.x1 = 0;' in (MOD / 'perf/cpucaves.cpp').read_text(encoding='utf-8')
 assert 'if (!c.controllerFeatures) set.ik = 0;' in (MOD / 'perf/latency.cpp').read_text(encoding='utf-8')
-print(f'PASS controller_features: ini rules, {n} direct reads, 4 hooks, 4 modules, 3 patches')
+print(f'PASS controller_features: ini rules, {n} direct reads, 4 hooks, 3 modules + PadLatency (Diagnostics), 3 patches')
 # B8 (audit M23): Boss Rematch no longer has its own Controller features row (EngineFix's setting; the row wrote a stray
 # Mods\BossRematch\Nioh3EngineFix.ini). The switch lives on EngineFix's own settings only.
 r = '\n'.join(f.read_text(encoding='utf-8', errors='replace') for f in (MOD / 'boss_rematch').rglob('*.[ch]*'))

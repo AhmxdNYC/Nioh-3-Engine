@@ -37,7 +37,17 @@ static int Child(bool tidy) {
     CreateDirectoryW(skin.c_str(), nullptr);
     CHECK(outfitbody::WriteFileAtomic(ours + L"\\shrine-outfit-body.tsv", kPlan));
     CHECK(outfitbody::WriteFileAtomic(skin + L"\\skin.json", "{\"slug\":\"m\",\"bodyHide\":0,\"bodyShow\":5}"));
+    // the status file is found in the Mods folder of this layout; without it the game shows no outfit
     outfitbody::Load();
+    CHECK(!outfitbody::g_planOk && outfitbody::g_hidden[0]);
+    const std::wstring over = ours + L"\\Mods\\Outfits\\overlay";
+    CreateDirectoryW((ours + L"\\Mods").c_str(), nullptr);
+    CreateDirectoryW((ours + L"\\Mods\\Outfits").c_str(), nullptr);
+    CreateDirectoryW(over.c_str(), nullptr);
+    CHECK(outfitbody::WriteFileAtomic(over + L"\\overlay-status.txt", "active\tpackage\t5\tx\nactive\tmasks\t3\tx\n"));
+    outfitbody::Load();
+    DeleteFileW((over + L"\\overlay-status.txt").c_str());  // the next run starts without it
+    CHECK(!outfitbody::g_hidden[0]);
     CHECK(outfitbody::g_planOk && outfitbody::g_plan.nSkins == 1);
     CHECK(outfitbody::g_plan.skin[0].show == 5 && outfitbody::g_plan.skin[0].hide == 0);  // skin.json beats the plan's baked value
     outfitbody::SetRegion(0, outfitbody::kHide);

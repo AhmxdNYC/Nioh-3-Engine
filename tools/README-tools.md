@@ -58,7 +58,9 @@ still chain the same call until batch B), claims it in the ledger as `Core.Tick`
   table published with that capability's bit clear in a `caps` field, and log once; users say "not on this game version".
 - **At refs 0**: detours stay installed and pass straight through (read one volatile, call the original). Never unhook.
 - A tool has no settings tab of its own; its users own their settings (rule 2). A setting of the tool itself (GameState's
-  `PauseHintFlags`: one answer for every user) is in the tool's own ini, and users ask the tool, never its ini.
+  `PauseHintFlags`: one answer for every user) is in the tool's own ini, and users ask the tool, never its ini. One exception:
+  the Menu tool (`mod/tools/menu`) draws the menu itself, so its settings are the menu's own page and live in `Nioh3Menu.ini`. Like
+  every tool it has no switch in the mod list; `[Menu] Enabled=0` there turns the menu off.
 
 ### Adding a mod
 
@@ -137,7 +139,7 @@ N3_SVC_ASSERT_HDR(N3CombatApi);
   are safe is its decision: a client draws only in DRAW, into `back_buffer`, and submits on `proxy_queue` when that is set, else `queue`.
 - `delivered()` lacks a stage: the tool is older than what you need. Treat it like a missing one.
 - Ask `svc_get` for the version whose fields you use (1, 2 or 3), not for `N3_PRESENT_VERSION`.
-- The overlay with the mod menu is a client (`mod/overlay/osd/client.h`), and so is Engine Fix's queue code (`ef_present.cpp`). Without the
+- The overlay with the mod menu (the Menu & Overlay tool, `Mods\Tools\Menu`) is a client (`mod/overlay/osd/client.h`), and so is Engine Fix's queue code (`ef_present.cpp`). Without the
   tool: no menu, no overlay, no FrameWarp / PadLatency / queue features. The game and every other fix run, the meters use their own
   windows, and a Windows message box at the start names the file and the repair (`mod/overlay/osd/missing_tool.h`).
 - What it reads from the game (frame counter, the engine's swapchain) it finds by byte pattern: `present_game.h`, checked on the dumps by

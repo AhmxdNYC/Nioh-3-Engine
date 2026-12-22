@@ -8,7 +8,7 @@
 #include "../../perf/gpuopt.h"
 #include "../../perf/psojournal.h"
 #include "../../perf/pso_client.h"
-#include "../../perf/bkstats.h"
+#include "../../perf/kicklimit.h"
 #include "../../perf/samelook.h"
 #include "../../perf/psomemo.h"
 #include <cstdio>
@@ -21,7 +21,7 @@ BASED(pj); BASED(psotool);
 
 // Same signatures dllmain puts in kLeverTuning / kLeverStats (unevaluated: nothing is linked or called).
 #define TUNES(f) static_assert(std::is_same<decltype(&f), lever::TuningFn>::value, #f " is not a lever::TuningFn")
-TUNES(gpuopt::SetVrsTuning); TUNES(bkstats::SetTuning);
+TUNES(gpuopt::SetVrsTuning); TUNES(kicklimit::SetTuning);
 TUNES(cbvupload::SetTuning); TUNES(samelook::SetTuning);
 #define LINE(call) static_assert(std::is_same<decltype(call), void>::value, #call)
 LINE(samelook::StatusLine((char*)0, 0u, 30u)); LINE(extraperf::StatusLine((char*)0, 0u));

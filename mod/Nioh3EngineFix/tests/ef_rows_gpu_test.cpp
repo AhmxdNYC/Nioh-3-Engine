@@ -106,7 +106,7 @@ struct Provider {
 };
 
 int main(int argc, char** argv) {
-    if (argc < 3) return 2;  // <golden folder> <scratch folder>
+    if (argc < 3) return 2;  // <golden folder> <scratch folder> [write the page here]
     const std::string gold = argv[1], tmp = argv[2];
     const std::wstring dir(tmp.begin(), tmp.end());
     g_ini = dir + L"\\gpu.ini";
@@ -119,6 +119,7 @@ int main(int argc, char** argv) {
     efrows::Start(h);
     Provider p;
     const std::string got = GpuPage(p);
+    if (argc > 3) std::ofstream(argv[3], std::ios::binary) << got;
     std::ifstream f(gold + "/ef_rows_gpu.txt", std::ios::binary);
     std::stringstream a(got), b;
     b << f.rdbuf();
@@ -146,14 +147,19 @@ int main(int argc, char** argv) {
     gpuopt::g_stateStub = gpuopt::State::Off;
     CHECK(!p.Item("Barriers").v2.key);
 
-    // ---- one level pressed: its key, and with it Preset and the half rate; nothing else reaches the file
+    // ---- one level pressed: its key, and with it Preset and the half rate; nothing else reaches the file, unless this ends a preset
+    // that stands in it (ef_rows_preset_test.cpp)
     GpuMachine();
     p.Save();
-    std::ofstream(g_ini.c_str(), std::ios::binary) << "[ExtraPerf]\r\nPreset=6\r\n";
+    std::ofstream(g_ini.c_str(), std::ios::binary) << "[ExtraPerf]\r\nPreset=0\r\n";
     p.Press("XCLD", 1);
     p.Save();
     CHECK(Ini("ExtraPerf", "XCLD") != "(none)" && Ini("ExtraPerf", "Preset") == "0" && Ini("ExtraPerf", "XHALF") == "0");
     CHECK(Ini("ExtraPerf", "XFOG") == "(none)" && Ini("ExtraPerf", "RenderDistance") == "(none)" && Ini("Perf", "VrsCeiling") == "(none)");
+    std::ofstream(g_ini.c_str(), std::ios::binary) << "[ExtraPerf]\r\nPreset=6\r\n";
+    p.Press("XCLD", 1);
+    p.Save();
+    CHECK(Ini("ExtraPerf", "Preset") == "0" && Ini("ExtraPerf", "XFOG") != "(none)" && Ini("ExtraPerf", "RenderDistance") == "1.00" && Ini("ExtraPerf", "XSHARP") == "(none)");
     std::ofstream(g_ini.c_str(), std::ios::binary) << "";
     p.Press("RenderDistance", -1);
     p.Save();

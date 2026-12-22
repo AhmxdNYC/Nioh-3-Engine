@@ -7,6 +7,8 @@ call   core.ctx_set ef.cfg.controller_features = 1
 call   core.ctx_set ef.boot = 1
 thread
 log    [info][core] Nioh3EngineFix <version> (built <date>) - native port of the live-tested Nioh 3 engine patches
+log    [warn][core] Nioh3EngineFix (no version: manifest.ini missing) started, on
+log    [warn][crash] the Reports tool is missing: an abort() in this module leaves no crash report
 log    [info][core] OS: native Windows; ini keys set to -1 (auto) resolve by OS:
 log    [info][core]   auto R1 = 0 (native Windows: Wine: render-begin latency poll becomes a timed wait (#169134); Windows: stock poll)
 log    [info][core]   auto L1OnWine = 0 (native Windows: Wine: L1/DS high-resolution timer sleeps (#169134); Windows: not read)
@@ -912,7 +914,6 @@ log    [info][core] C419: MeshletUpdateEntryFlags 419A8 -> one CAS per changed e
 log    [info][stream] AS: nothing to switch live (no switchable slot added or kept synchronous)
 write  +11B051 5 bytes E8 {near7+0}
 log    [info][fps] PCM: graphics-PSO lookup memo installed at PsoGetOrCreateGfx 1196BD (4096 slots), switch ON
-log    [info][fps] VFX: telemetry active - other game build, addresses found by pattern (EffectMgr +0x48EB628, EffectThrMgr +0x4EB2118, GpuEff +0x48EBD6C)
 write  +118599 5 bytes E8 {near8+0}
 log    [info][fps] CBU: table wrapper at 118E19: CBN ON, CBT ON, stats off (every 10 s), record 0 calls after 60 s
 thread
@@ -1014,7 +1015,7 @@ log    [info][crash] ASSERTGUARD: installed at +B86EDB (found by pattern) - a ga
 write  +32C030 16 bytes #ffe4e73d1770 {own function}
 log    [warn][menu] HOLDKEYGAP: installed at +32C034 (found by pattern) - [General] HoldKeyGap = 3 (a move key between two uneven frames is tested instead of skipped; max gap 4.0 frames)
 log    [info][core] auto MaxFrameLatency = 0 (native Windows)
-log    [warn][core] PRESENT: the Present tool is missing or too old (Mods\Tools\Present) - FrameWarp, MaxFrameLatency, PadLatency, the tick governor (TG) and the GPU-queue features do nothing this session; every other fix works
+log    [warn][core] PRESENT: the Present tool is missing or too old (Mods\Tools\Present) - FrameWarp, MaxFrameLatency, the tick governor (TG) and the GPU-queue features do nothing this session; every other fix works
 call   core.svc_publish efstatus v1 EngineFix
 log    [info][meters] OSD: other game build - engine readouts on (addresses found by pattern)
 log    [info][meters] OSD: FpsCounter=1 FrameTime=1 SpeedFactor=1 StartupPopup=1 Position=0 Scale=1.00 Offset=0,0 (px at 1080p)
@@ -1031,7 +1032,7 @@ call   core.ctx_set ef.boot = 3
 1 1000 DA1DF934
 2 1000 9E83C84F
 3 1000 E1B8F1C8
-4 1000 B3D44AB2
+4 1000 4AD4A816
 5 1000 A32722F4
 6 1000 B82E4E8E
 7 1000 629FB0AD

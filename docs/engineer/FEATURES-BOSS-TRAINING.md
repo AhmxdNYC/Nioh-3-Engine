@@ -23,7 +23,7 @@ The source tree also keeps working notes under `notes/` (for example `notes/rema
 |---|---|---|
 | `Nioh3BossRematch.asi` | Boss Match engine, mod menu model, boss logger, soul-core forms, keep-gear and loot-clear helpers | `mod/Nioh3BossRematch/src/rematch.cpp` (engine plus menu text), `bosslog.cpp` (loggers and soul-core forms), `hooks.cpp`, `main.cpp`, `ui.cpp`, `remote.cpp` |
 | `Nioh3Training.asi` | In-place arena swap, summoned bosses, sessions, move/stagger/aggro control, practice stats, meters | `mod/Nioh3Training/src/training.c` (one translation unit that `#include`s the `*.h` files) |
-| `Nioh3EngineFix.asi` | Draws the mod menu in its DX12 overlay when present; hosts some rows (Time of day, Weather, Player log) | `mod/Nioh3EngineFix/src/menu.cpp`, bridge `mod/rematch_menu_bridge.h` |
+| `Nioh3Menu.dll` (Menu & Overlay tool) | Draws the mod menu in its DX12 overlay when present; hosts some rows (Time of day, Weather, Player log) | `mod/tools/menu/menu.cpp`, page services `mod/shared/abi/pages_abi.h` |
 
 How they talk:
 
@@ -55,7 +55,7 @@ How they talk:
 ### 2.1 What the player sees
 
 The mod menu (F7, or hold View + D-pad Up for 1 s; `[Menu] Hotkey`, `PadGesture`, `Overlay`) has three hosted tabs: **Boss Matches**,
-**Practice** and **Player** (LB/RB switches tab). With `Nioh3EngineFix` loaded the menu is drawn by its overlay; otherwise `ui.cpp`
+**Practice** and **Player** (LB/RB switches tab). With the Menu & Overlay tool loaded the menu is drawn by its overlay; otherwise `ui.cpp`
 draws a topmost layered GDI window and reads the pad through the game's own `XInputGetState` import (the previous pointer is always
 called). While the menu is open the pad is masked from the game.
 
@@ -386,7 +386,7 @@ or 100 percent.
 | `BossKiDrainPerSec` | 0..1000 | Training bosses lose Ki per second (floor 0.5). |
 | `OneHitKiBreak`, `HoldKiBreak`, `HoldKiBreakV2`, `KiFloorDepth`, `KiLog` | | Ki-break options and a log-only Ki logger. |
 | `BossSpeedPct`, `PlayerSpeedPct` | 10..300 | Animation speed through a hook on the motion-speed computation. |
-| `TimeOfDayMin`, `Weather` | -1/0..1410, 0..5 | Sky time of day (30-minute steps) and weather, written into the active render config. Rows live in the EngineFix overlay menu. |
+| `TimeOfDayMin`, `Weather` | -1/0..1410, 0..5 | Sky time of day (30-minute steps) and weather, written into the active render config. Rows live in the mod menu. |
 | `FrameMeter` and friends | | Section 3.8. |
 | `NegKiMeter`, `NegKiMeterY`, `NegKiMeterW` | | Section 3.8. |
 
@@ -536,7 +536,7 @@ the meter's rank-up motion, average, peak, fight time (shown only), time at each
 arts (and how many different), ninjutsu, soul cores, guardian spirit, weapon swap attacks, style switches, hits, counters, clean dodges, deflects, Ki
 pulses (perfect), hits taken. One `STYLE RESULT` log line per card. Menu: Player page "Boss fight result card" (`StyleGet/Set` what 24).
 
-**Recorded drawing** (`[StyleMeter] DrawInGame`, default 1): the meter and the result card hand their finished premultiplied BGRA bitmaps to Nioh3EngineFix (`Nioh3EngineFix_LayerSet/LayerHide/LayerLive`, `osd.cpp`: layer 0 meter, 1 card), which draws each as one textured quad into the game's own frame under the FPS counter and mod menu, so OBS Game Capture records them. Without that API, or while the EngineFix overlay is not drawing, they fall back to their own topmost layered windows (Display / Window Capture only). A layer not refreshed for 1 s is hidden.
+**Recorded drawing** (`[StyleMeter] DrawInGame`, default 1): the meter and the result card hand their finished premultiplied BGRA bitmaps to the overlay service (`layer_set` / `layer_hide` / `layer_live`, `mod/overlay/osd.cpp`: layer 0 meter, 1 card), which draws each as one textured quad into the game's own frame under the FPS counter and mod menu, so OBS Game Capture records them. Without that service, or while the overlay is not drawing, they fall back to their own topmost layered windows (Display / Window Capture only). A layer not refreshed for 1 s is hidden.
 
 ---
 
@@ -625,7 +625,7 @@ unless the row asks.
 ## 7. Player log (`[Record]` in `Nioh3Training.ini`)
 
 Records inputs and the player's actions on one timeline, to diagnose "the game felt wrong" reports. Off by default; both keys 0 means
-nothing is read or written. Menu: the single **Player log** row in the EngineFix settings (Settings > Game) turns `PlayerLog` and
+nothing is read or written. Menu: the single **Player log** row in the mod menu (Settings > Game) turns `PlayerLog` and
 `PlayerClock` on or off together (`Nioh3Training_PlayerLogGet/Set`; 2 = mixed, one key set by hand).
 
 - `PlayerLog = 1`: `Nioh3PlayerLog.txt` next to the ASI (a new file per game start, the previous kept as `.old`). Line types:

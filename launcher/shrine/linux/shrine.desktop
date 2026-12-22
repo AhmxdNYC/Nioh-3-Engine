@@ -5,5 +5,5 @@ Comment=Manage Nioh 3 mods, settings, and keybinds cleanly with automatic coexis
 # %k locates this entry beside shrine.sh (bundled native build first, then python3). %F passes each dropped file as its own argument.
 Exec=python3 -c "import subprocess,sys; from pathlib import Path; from urllib.parse import urlsplit; from urllib.request import url2pathname; entry=sys.argv[1]; path=url2pathname(urlsplit(entry).path) if entry.startswith('file:') else entry; script=Path(path).resolve().with_name('shrine.sh'); sys.exit(subprocess.call(['sh',str(script),'--',*sys.argv[2:]]))" %k %F
 Terminal=false
-Categories=Game;Utility;
+Categories=Game;
 MimeType=application/zip;application/x-zip-compressed;application/octet-stream;

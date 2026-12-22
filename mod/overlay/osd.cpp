@@ -196,6 +196,15 @@ int LayerSet(int id, int x, int y, int w, int h, int refW, int refH, const void*
     return LayerSetImpl(id, x, y, w, h, refW, refH, px, stride, alpha);
 }
 void LayerHide(int id) { LayerHideImpl(id); }
+static std::atomic<const N3EfStatus*> g_efStatus{nullptr};
+int SetEfStatus(const N3EfStatus* st) {
+    g_efStatus = st;
+    return 1;
+}
+const N3EfStatus* EfStatus() {
+    const N3EfStatus* st = g_efStatus;
+    return N3_SVC_HAS(st, N3EfStatus, vrr) ? st : nullptr;
+}
 int LayerLive() {
     for (int i = 0; i < kLayers; ++i)
         if (i != kMenuLayer && LayerFailed(i)) return 0;  // no id here: the mods use their own windows until it works again

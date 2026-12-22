@@ -175,10 +175,11 @@ dm = (src / "dllmain.cpp").read_text(encoding="utf-8")
 groups = {g["group"]: g["resolve"] for g in __import__("json").loads((ROOT / "patches.json").read_text(encoding="utf-8"))["groups"]}  # M3 D-F1: group conditions live in patches.json
 check(groups.get("RCO") == "samelook::RcoIni() != 0 || extraperf::Wanted()", "patches.json groups: RCO rides on Extra performance")
 check(all(groups.get(g) == "extraperf::Wanted()" for g in ("GIS", "EPL", "EPF")), "patches.json groups: GIS/EPL/EPF = extraperf::Wanted()")
-check("GEN_FOR_EACH_GROUP(GEN_GROUP_ON)" in dm, "dllmain resolves groups from the generated manifest")
-for s in ("extraperf::Configure(ep)",
-          "fixCtx.group = expGroup", "fixCtx.item = findItem"):
-    check(s in dm, "dllmain.cpp lacks: " + s)
+inst = (src / "ef_install.cpp").read_text(encoding="utf-8")
+check("GEN_FOR_EACH_GROUP(GEN_GROUP_ON)" in inst, "ef_install.cpp resolves groups from the generated manifest")
+check("extraperf::Configure(ep)" in dm, "dllmain.cpp does not configure Extra performance")
+for s in ("fixCtx.group = expGroup", "fixCtx.item = findItem"):
+    check(s in inst, "ef_install.cpp lacks: " + s)
 check("extraperf::StatusLine" in (src / "ef_stats.cpp").read_text(encoding="utf-8"), "ef_stats.cpp: no Extra performance line")
 check("kLastTarget = gen::kTargetCount - 1" in (src / "ef_patch.cpp").read_text(encoding="utf-8"), "ef_patch.cpp: not every target gets a trampoline")
 si = (src / "samelookinstall.cpp").read_text(encoding="utf-8")

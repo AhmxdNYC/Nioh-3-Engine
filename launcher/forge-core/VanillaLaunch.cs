@@ -89,7 +89,7 @@ namespace Shrine {
                 IsVanilla = true,
                 FilesMoved = files.Count,
                 Message = "Vanilla mode ready (" + files.Count + " loader file" + (files.Count == 1 ? "" : "s") + " sidelined"
-                    + (hadSkins ? " & outfit RDB restored to vanilla" : "")
+                    + (hadSkins ? " & outfits off" : "")
                     + (shaders == 0 ? "" : ", " + shaderText) + "). Click Restore Mods anytime."
             };
         }

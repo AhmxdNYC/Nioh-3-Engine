@@ -1,5 +1,5 @@
 // cam_pages.cpp - the Camera Customization page as CamKi's own Page Provider ("page.CamKi", shared/abi/pages_abi.h + page_kit.h).
-// EngineFix only hosts it, in the tab slot its own Camera page had (QoL & Visuals > Camera; page_route_calc.h kSlotCamKi). Same 10
+// The mod menu only hosts it, in the tab slot its own Camera page had (QoL & Visuals > Camera; page_route_calc.h kSlotCamKi). Same 10
 // rows in the same order as 2.0.27: right, up, distance, lens, lock-on, rotate, tilt, floor gap, reset, camera effects off. The
 // settings are CamKi's ini (Nioh3CamKiProbe.ini beside this DLL), read here and written here; the worker applies them within 2 s.
 // Values / steps / texts: cam_menu_calc.h (pure, tested). Camera effects off: cam_post.cpp.
@@ -17,7 +17,7 @@
 #include "cam_post_calc.h"
 
 enum { CAMP_PAGE = 1, CAMP_ID_POSTFX = cammenu::kRowN };  // row ids: cammenu::Row, then Camera effects off
-#define CAMP_WHITE 0x00DEE9EFu  // EngineFix menu colors without alpha (menu/items.h)
+#define CAMP_WHITE 0x00DEE9EFu  // mod menu colors without alpha (menu/items.h)
 #define CAMP_GRAY 0x0098A3AAu
 #define CAMP_DIM 0x007A848Au
 #define CAMP_YELLOW 0x0067B5E5u

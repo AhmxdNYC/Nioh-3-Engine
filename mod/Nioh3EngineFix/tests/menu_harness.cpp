@@ -2,6 +2,7 @@
 // Exercise the real menu.cpp model and input feed; no game, graphics, hooks or files.
 #include "menu.cpp"
 #include "ef_rows_up.h"
+#include "menu_places.h"
 #include "fake_gamestate.h"
 #include "max_latency_fake.h"
 // test8: menu tests open the menu many times and expect the first tab each time; reopen-where-left is tested explicitly
@@ -181,16 +182,19 @@ void SavesTab(bool on) {
     }
     CoreApi()->ctx_set(N3CTX_SAVES_PAGE, on ? 1 : 0);
 }
-// The two services as Engine Fix publishes them: the entries the menu and the overlay fill, called through the published tables.
-// The overlay's bodies are this program's own exports, as in the built DLL (there overlay/osd.cpp; its own test: tools/present_golden).
+// The two services as the Menu tool publishes them: the entries the menu and the overlay fill, called through the published tables.
+// The overlay behind them is this program's own table (in the DLL: overlay/osd.cpp; its own test: tools/present_golden).
 static std::vector<std::string> g_noticeGot;
 static int g_noticeIs = 0;
-extern "C" __declspec(dllexport) int Nioh3EngineFix_NoticeShow(const char* const* lines, int n, float seconds) {
+static int NoticeShow(const char* const* lines, int n, float seconds) {
     g_noticeGot.assign(lines, lines + n);
     g_noticeGot.push_back(std::to_string((int)seconds));
     return 1;
 }
-extern "C" __declspec(dllexport) int Nioh3EngineFix_NoticeDone(void) { return g_noticeIs; }
+static int NoticeDone() { return g_noticeIs; }
+static const N3EfStatus* g_statusGot;
+static const menu::Overlay kNoticeOnly = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, NoticeShow, NoticeDone,
+                                          [](const N3EfStatus* st) { g_statusGot = st; return 1; }};
 static const N3OverlayApi* g_svcOverlay;
 static const N3MenuStateApi* g_svcMenu;
 static int KeepService(const char* name, uint32_t version, const void* t, uint32_t size, const char*) {
@@ -217,12 +221,19 @@ static int ServiceEntries() {  // 0 = right
     CHECK(x == -32768 && y == 32767 && ms == 0x123456789AULL);
     g_svcMenu->last_right_stick(nullptr, nullptr, nullptr);
     g_lastStickRx = rx; g_lastStickRy = ry; g_lastStickMs = at;
-    // the notice box
+    // without an overlay every drawing call says no
     const char* const lines[] = {"one", "two"};
+    CHECK(g_svcOverlay->notice_show(lines, 2, 25.0f) == 0 && g_svcOverlay->notice_done() == 0 && g_svcOverlay->layer_live() == 0);
+    CHECK(g_svcOverlay->fade_alpha() == -1 && g_svcOverlay->ef_status(nullptr) == 0);
+    // the notice box, and what Engine Fix hands over
+    g_overlay = &kNoticeOnly;
+    const auto* status = reinterpret_cast<const N3EfStatus*>(&core);
+    CHECK(g_svcOverlay->ef_status(status) == 1 && g_statusGot == status);
     CHECK(g_svcOverlay->notice_show(lines, 2, 25.0f) == 1 && g_noticeGot.size() == 3 && g_noticeGot[1] == "two" && g_noticeGot[2] == "25");
     CHECK(g_svcOverlay->notice_done() == 0);
     g_noticeIs = 1;
     CHECK(g_svcOverlay->notice_done() == 1);
+    g_overlay = nullptr;
     return 0;
 }
 
@@ -397,7 +408,7 @@ int main() {
     CHECK(strcmp(PageName(pDisplay), "Display Overlays") == 0 && strcmp(PageName(pFrameGen), "Frame Gen") == 0);
     // Layout 0 (tabs): a tab's own page (depth 1) starts with its own rows (no Mod menu / Close / Report rows: B closes, LB/RB
     // switch tabs) and has no trailing Back; a page entered from inside a tab (depth 2) ends with Back (items.h PageRows).
-    for (int p : {pSettings, pDisplay, pOvController, pOvInput, pOvFps, pOvHud, pSCpu, pSGpu, pSGame}) {  // (Frame Gen has only section rows: below, once they are up)
+    auto tabPage = [&](int p) {
         g_pages.Reset(); g_pages.Enter(p, 0);
         int n = PageRows(rows, true);
         CHECK(n >= 1 && rows[0] != kModMenuRow && rows[n - 1] != kBackRow);
@@ -405,7 +416,9 @@ int main() {
         g_pages.Reset(); g_pages.Enter(p == pDisplay ? pSettings : pDisplay, 0); g_pages.Enter(p, 0);
         n = PageRows(rows, true);
         CHECK(n >= 2 && rows[0] != kModMenuRow && rows[n - 1] == kBackRow);
-    }
+        return 0;
+    };
+    for (int p : {pSettings, pDisplay, pOvController, pOvInput, pOvFps, pOvHud}) if (tabPage(p)) return 1;  // (CPU, GPU, Game and Frame Gen: below, once their section is up)
     // Layout 1 (classic): every page keeps the three top rows first and ends with Back
     g_cfg.layout = 1;
     for (int p : {pSettings, pDisplay, pOvHud}) {
@@ -427,7 +440,7 @@ int main() {
         CHECK(g_pages.page == pDisplay && n == 6 && rows[0] == kPageRow + pOvController &&
               rows[1] == kPageRow + pOvInput && rows[2] == kPageRow + pOvFps &&
               rows[3] == kPageRow + pOvHud &&
-              rows[4] >= kSettingRow && !strcmp(kConfigSettings[rows[4] - kSettingRow].key, "HideOverlaysInGameMenus") &&  // human #156704
+              rows[4] == places::Row("Menu", "HideOverlaysInGameMenus") &&  // human #156704
               rows[5] == kResetPageRow);  // no Skip Load Prompt mod in the harness, so no row of it (menu_tabbar_test puts it there)
         for (int i = 0; i < n; ++i) CHECK(rows[i] < kLookRowFirst || rows[i] >= kLookRowFirst + kLookRowN);
     }
@@ -438,7 +451,7 @@ int main() {
         CHECK(n == 1 + hudhide::kElemN + 1 && rows[0] == HideHudSettingRow() && rows[n - 1] == kResetPageRow);
         for (int e = 0; e < hudhide::kElemN; ++e) {
             int seen = 0;
-            for (int r = 1; r < n - 1; ++r) seen += !strcmp(kConfigSettings[rows[r] - kSettingRow].key, hudhide::kElems[e].key);
+            for (int r = 1; r < n - 1; ++r) seen += places::Is(rows[r]) && !strcmp(places::At(rows[r]).key, hudhide::kElems[e].key);
             CHECK(seen == 1);
         }
         g_pages.page = saved;
@@ -452,7 +465,7 @@ int main() {
         CHECK(fps && !perf);
     }
     // Controller / Input display pages split the config keys
-    auto cfgIndex = [&](const char* key) { for (int i = 0; i < kConfigN; ++i) if (!strcmp(kConfigSettings[i].key, key)) return i; return -1; };
+    auto cfgIndex = [&](const char* key) { return places::Row(nullptr, key) - kSettingRow; };  // < 0: no place for it
     const int pad = cfgIndex("ControllerDisplay"), padColor = cfgIndex("ControllerDisplayPressColor"), style = cfgIndex("ButtonStyle");
     const int inp = cfgIndex("InputDisplay"), inpRows = cfgIndex("InputDisplayRows");
     CHECK(pad >= 0 && padColor >= 0 && style >= 0 && inp >= 0 && inpRows >= 0);
@@ -483,7 +496,7 @@ int main() {
         g_cfg.ovMenuHide=0;CHECK(!OverlaysHiddenForGameMenu());g_cfg.ovMenuHide=1;
         g_ovMenuGate=0;CHECK(!OverlaysHiddenForGameMenu());
         g_ovMenuGate=0;g_gameMenuOpen=1;CHECK(!OverlaysHiddenForGameMenu());g_gameMenuOpen=0;  // #156832: stop flags alone (Practice freeze) keep overlays
-        int ovRow=-1;for(int i=0;i<kConfigN;++i)if(!strcmp(kConfigSettings[i].key,"HideOverlaysInGameMenus"))ovRow=kSettingRow+i;
+        const int ovRow=places::Row("Menu","HideOverlaysInGameMenus");
         CHECK(ovRow>=0&&has(pDisplay,ovRow));
     }
     {   // regression #157059 (8ae47264, #156832): the REAL PauseDetect on what the GameState tool says. A time stop alone (the
@@ -521,6 +534,11 @@ int main() {
     // Engine Fix's own rows come from its section, like any other mod's
     static volatile uint32_t vrrOn = 1, hsOn = 0;
     g_rowHost.vrrEnable = &vrrOn; g_rowHost.hitStopOn = &hsOn;
+    wchar_t tmp[MAX_PATH];
+    GetTempPathW(MAX_PATH, tmp);
+    static const std::wstring efIniPath = std::wstring(tmp) + L"n3menu-harness-ef-" + std::to_wstring(GetCurrentProcessId()) + L".ini";
+    DeleteFileW(efIniPath.c_str());
+    g_rowHost.iniPath = efIniPath.c_str();
 #ifndef main  // the other tests take this file for its stand-ins only (main renamed) and need not link the rows
     CHECK(host_fixture::Core() && EngineFixRowsUp());
 #endif
@@ -558,10 +576,10 @@ int main() {
         CHECK(fwarp::Mode() == 0 && FindItem("FrameWarp") == kFrameWarp);
         Change(kFrameWarp, 0);
         CHECK(fwarp::Mode() == 1 && atoi(secs::AtPlace(kFrameWarp)->raw) == 1);
-        const int fw = cfgIndex("FrameWarp");
-        CHECK(fw >= 0 && kConfigSettings[fw].legacy == kFrameWarp && g_configValues.values[(size_t)fw].text == "1");
+        const int fw = places::Row(nullptr, "FrameWarp");  // the same setting on its by-ini-section page
+        CHECK(places::OwnedBy(fw, "EngineFix") && secs::IsRow(places::Shown(fw)) && places::Raw(fw) == "1");
         Change(kFrameWarp, 0);
-        CHECK(fwarp::Mode() == 0 && g_configValues.values[(size_t)fw].text == "0");
+        CHECK(fwarp::Mode() == 0 && places::Raw(fw) == "0");
     }
     {  // GH #159: HitStopFix live row right after VRR on Settings > Game; writes vrr_hsOn; remote + catalog paths agree
         g_pages.page = pSGame;
@@ -571,10 +589,11 @@ int main() {
         CHECK(at >= 0 && Available(kHitStop) && atoi(secs::AtPlace(kHitStop)->raw) == 0 && FindItem("HitStopFix") == kHitStop);
         Change(kHitStop, 0);
         CHECK(hsOn == 1 && atoi(secs::AtPlace(kHitStop)->raw) == 1);
-        const int hs = cfgIndex("HitStopFix");
-        CHECK(hs >= 0 && kConfigSettings[hs].legacy == kHitStop && g_configValues.values[(size_t)hs].text == "1");
-        g_configValues.values[(size_t)hs].text = "0"; ApplyConfigValue(hs);
-        CHECK(hsOn == 0 && atoi(secs::AtPlace(kHitStop)->raw) == 0);
+        const int hs = places::Row(nullptr, "HitStopFix");
+        CHECK(places::OwnedBy(hs, "EngineFix") && places::Raw(hs) == "1");
+        CHECK(secs::SetValue(places::Shown(hs), "0"));  // the by-ini-section row: applies at once too, and the other row follows
+        secs::RefreshAll();
+        CHECK(hsOn == 0 && places::Raw(hs) == "0" && atoi(secs::AtPlace(kHitStop)->raw) == 0);
         RemoteReq q{};
         snprintf(q.key, sizeof q.key, "VRR"); q.set = 1; q.value = 0;
         CHECK(RemotePlace(q));
@@ -604,22 +623,16 @@ int main() {
         g_keyMsgEdge = 0;  // the F10 taken above must not open the menu in the checks below
     }
     {  // #121260: Held attack fix (General.HoldKeyGap) is reachable in layout 0 on Settings > Game only
-        int hkg = -1;
-        for (int i = 0; i < kConfigN; ++i) if (!strcmp(kConfigSettings[i].section, "General") && !strcmp(kConfigSettings[i].key, "HoldKeyGap")) hkg = i;
-        CHECK(hkg >= 0 && has(pSGame, kSettingRow + hkg) && !has(pSCpu, kSettingRow + hkg) && !has(pSGpu, kSettingRow + hkg));
+        const int hkg = places::Row("General", "HoldKeyGap");
+        CHECK(places::OwnedBy(hkg, "EngineFix") && has(pSGame, hkg) && !has(pSCpu, hkg) && !has(pSGpu, hkg));
     }
     // The 120 fps rows (Boss Ki fix, approach speed, Full 120 fps) are Frame Pacing's: not loaded here = no such row on any page.
     // menu_tabbar_test has them in place with its section; their texts: mod/framepacing/tests/fp_rows_test.cpp.
-    for (int i = 0; i < kConfigN; ++i)
-        if (!strcmp(kConfigOwner[i], "FramePacing"))
+    for (int i = 0; i < places::kRowN; ++i)
+        if (places::OwnedBy(kSettingRow + i, "FramePacing"))
             CHECK(!has(pSGame, kSettingRow + i) && !has(pSCpu, kSettingRow + i) && !has(pSGpu, kSettingRow + i) && !has(pFrameGen, kSettingRow + i));
     CHECK(has(pFrameGen, kF1) && !has(pFrameGen, kFps));
-    {
-        g_pages.Reset(); g_pages.Enter(pFrameGen, 0);
-        const int n = PageRows(rows, true);
-        CHECK(n >= 1 && rows[0] != kModMenuRow && rows[n - 1] != kBackRow);
-        for (int i = 0; i < n; ++i) CHECK(rows[i] != kModMenuRow && rows[i] != kCloseTopRow && rows[i] != kReportRow);
-    }
+    for (int p : {pSettings, pSCpu, pSGpu, pSGame, pFrameGen}) if (tabPage(p)) return 1;
     // navigation: Move wraps over the tab page's own rows; Mod menu row returns to the first tab; Report row writes a snapshot via crashreport
     g_pages.Reset();
     Change(kPageRow + pSettings, 0);
@@ -846,23 +859,40 @@ int main() {
         const int atRelease = g_sel; Sleep(300); OnPresentImpl(); CHECK(g_sel == atRelease);  // release stops it
         Close("held pad");
     }
-    // All catalog keys EngineFix still owns are reachable exactly once through their section pages. A key another mod owns
-    // (kConfigOwner, audit #1) shows only as that mod's row (menu_tabbar_test); no such mod is loaded here, so it is not shown.
-    int seen[kConfigN] = {};
-    for (int i = 0; i < kConfigN; ++i) g_configValues.values[(size_t)i] = {kConfigSettings[i].initial, false};
-    for (int group = 0; group < kConfigGroupN; ++group) {
+    // Every setting of the menu and of Engine Fix is reachable exactly once through its by-ini-section page: the menu's own as its own row,
+    // Engine Fix's as its section's row. A key of another mod shows only as that mod's row (menu_tabbar_test); no such mod is loaded
+    // here, so it is not shown.
+    int seen[places::kRowN] = {}, foreign = 0;
+    for (int i = 0; i < places::kRowN; ++i)
+        if (places::OwnedBy(kSettingRow + i, "Menu")) places::Own(kSettingRow + i) = {places::DefOf(kSettingRow + i)->initial, false};
+    for (int group = 0; group < catplace::kGroupN; ++group) {
         g_pages.page = pCfgFirst + group;
         n = PageRows(rows, true);
-        bool efRow = false;
-        for (int i = 0; i < kConfigN; ++i) efRow |= kConfigSettings[i].group == group && !kConfigOwner[i][0] && kConfigSettings[i].kind != setting_ui::Kind::Manual;
-        if (efRow) CHECK(n > 2 && rows[n - 3] == kSave && rows[n - 2] == kResetPageRow && rows[n - 1] == kBackRow);
-        else CHECK(n > 1 && rows[n - 2] == kSave && rows[n - 1] == kBackRow);  // nothing of EngineFix's own to reset
-        for (int i = 0; i < n; ++i)
-            if (const int id = InPlace(rows[i]); id >= kSettingRow) ++seen[id - kSettingRow];
+        bool resets = false;
+        for (int i = 0; i < places::kRowN; ++i) {
+            const int id = kSettingRow + i;
+            resets |= places::At(id).group == group && (places::OwnedBy(id, "Menu") || places::OwnedBy(id, "EngineFix")) && places::DefOf(id)->kind != setting_ui::Kind::Manual;
+        }
+        if (resets) CHECK(n > 2 && rows[n - 3] == kSave && rows[n - 2] == kResetPageRow && rows[n - 1] == kBackRow);
+        else CHECK(n > 1 && rows[n - 2] == kSave && rows[n - 1] == kBackRow);  // nothing of theirs to reset
+        for (int i = 0; i < n; ++i) {
+            const int id = InPlace(rows[i]);
+            if (!places::Is(id)) continue;
+            ++seen[id - kSettingRow];
+            foreign += secs::IsRow(rows[i]) != places::OwnedBy(id, "EngineFix");
+        }
     }
-    for (int i = 0; i < kConfigN; ++i) {
-        CHECK(seen[i] == (kConfigOwner[i][0] ? 0 : 1));
-        const auto& d = kConfigSettings[i];
+    CHECK(!foreign);  // Engine Fix's rows come from its section, the menu's from the menu
+    for (int i = 0; i < places::kRowN; ++i) {
+        const int id = kSettingRow + i;
+        CHECK(seen[i] == (places::OwnedBy(id, "Menu") || places::OwnedBy(id, "EngineFix") ? 1 : 0));
+        const setting_ui::Def* def = places::DefOf(id);
+        CHECK(def && def->label[0]);  // its owner has the texts
+        const auto& d = *def;
+        if (places::OwnedBy(id, "EngineFix")) {
+            const N3SectionRowV3* r = secs::DataOf(places::Shown(id));
+            CHECK(r && r->v2.label[0] && places::Anchor(id) == r->v2.anchor);
+        }
         std::string next;
         if (d.kind == setting_ui::Kind::Manual) {
             CHECK(!setting_ui::Next(d, d.initial, 0, next));
@@ -881,26 +911,34 @@ int main() {
             CHECK(next == choices.back());
         }
     }
-    int enabled = -1, brightness = -1, fps = -1;
-    for (int i = 0; i < kConfigN; ++i) {
-        const auto& d = kConfigSettings[i];
-        if (!strcmp(d.section, "General") && !strcmp(d.key, "Enabled")) enabled = i;
-        if (!strcmp(d.section, "Overlay") && !strcmp(d.key, "Brightness")) brightness = i;
-        if (d.legacy == kFps) fps = i;
-    }
-    CHECK(enabled >= 0 && brightness >= 0 && fps >= 0);
-    const int menuEnabled = g_cfg.enabled;
-    ChangeConfig(enabled, 0);
-    CHECK(g_configValues.values[(size_t)enabled].changed && g_cfg.enabled == menuEnabled);
-    ChangeConfig(brightness, 1);
+    const int brightness = places::Row("Overlay", "Brightness"), fps = places::Row("Overlay", "FpsCounter"), enabled = places::Row("General", "Enabled");
+    CHECK(places::OwnedBy(brightness, "Menu") && places::OwnedBy(fps, "Menu") && places::OwnedBy(enabled, "EngineFix"));
+    ChangeConfig(ConfigIndex(brightness), 1);
     CHECK(std::fabs(osd::Overlay().brightness - 1.1f) < 0.0001f);
-    ChangeConfig(fps, 0);
-    CHECK(g_configValues.values[(size_t)fps].changed);
+    ChangeConfig(ConfigIndex(fps), 0);
+    CHECK(places::Own(fps).changed);
     Change(kFps, 0);
-    CHECK(!g_configValues.values[(size_t)fps].changed);  // last explicit live edit wins at Save
+    CHECK(!places::Own(fps).changed);  // last explicit live edit wins at Save
+    // Engine Fix's own switch: the press is its section's, unsaved until the menu closes, and the running menu is not switched off
+    const int menuEnabled = g_cfg.enabled;
+    const std::string enabledWas = places::Raw(enabled);
+    auto efIni = [&] {
+        wchar_t b[16];
+        WritePrivateProfileStringW(nullptr, nullptr, nullptr, efIniPath.c_str());
+        GetPrivateProfileStringW(L"General", L"Enabled", L"(none)", b, 16, efIniPath.c_str());
+        return std::wstring(b);
+    };
+    Change(places::Shown(enabled), 0);
+    CHECK(enabledWas == "1" && places::Raw(enabled) == "0" && g_cfg.enabled == menuEnabled && efIni() == L"(none)");
+    CHECK(secs::SaveNow() == N3SEC_SAVE_UNSAVED);
     int writes = 0;
     g_configValues.Save(kConfigSettings, [&](const wchar_t*, const wchar_t*, const std::wstring&) { ++writes; });
-    CHECK(writes == 2);  // only explicitly edited, controller-supported rows
+    CHECK(writes == 1);  // only the menu's own explicitly edited row
+    secs::Frame(true);
+    secs::Frame(false);  // the menu closed: Engine Fix saves
+    for (int i = 0; i < 200 && secs::SaveNow() != N3SEC_SAVE_OK; ++i) { Sleep(10); secs::Frame(false); }
+    CHECK(secs::SaveNow() == N3SEC_SAVE_OK && efIni() == L"0" && places::Raw(enabled) == "0");
+    DeleteFileW(efIniPath.c_str());
     // Actual host page routing: worker acknowledgement, Back priority, close
     // retry, and no fallthrough into a performance setting or native command.
     namespace hf = host_fixture;

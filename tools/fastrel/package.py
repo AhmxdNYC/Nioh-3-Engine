@@ -47,7 +47,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TEXT = (".md", ".ini", ".tsv", ".url", ".sh", ".cmd", ".txt", ".py")
-KEEP = {"SaveSlots-after-exit.pyz", "dinput8.dll", "LICENSE-UltimateASILoader.txt", "Nioh3Updater.exe"}
+KEEP = {"SaveSlots-after-exit.pyz", "Nioh3Updater.exe"}
 LEGACY_FLAT = (("Nioh3EngineFix.asi", "Performance/EngineFix/Nioh3EngineFix.dll"),
                ("Nioh3BossRematch.asi", "Mods/BossRematch/Nioh3BossRematch.dll"),
                ("Nioh3Training.asi", "Mods/Training/Nioh3Training.dll"),
@@ -76,6 +76,12 @@ def full_zip_module():
     sys.path.insert(0, str(ROOT / "release"))
     import full_install_zip
     return full_install_zip
+
+
+def asi_loader():
+    sys.path.insert(0, str(ROOT / "release"))
+    import asi_loader as m
+    return m
 
 
 def audit(zips, sl) -> None:
@@ -197,6 +203,9 @@ def decide(name: str, old: bytes, sources: dict, rebuilt: set, forge_exe, linux_
         return Path(forge_exe).read_bytes(), "rebuilt Mod Forge"
     if name == LINUX_TGZ:
         return (Path(linux_tgz).read_bytes(), "new Linux Mod Forge") if linux_tgz else (None, "")
+    if name in asi_loader().MEMBERS:  # pinned by hash, never carried over from the previous zip
+        nb = asi_loader().member(name)
+        return (nb, f"Ultimate ASI Loader {asi_loader().VERSION} (pinned)") if nb != old and not (name.endswith(".txt") and same_text(nb, old)) else (None, "")
     if name in KEEP:
         return None, ""
     src = sources.get(name)

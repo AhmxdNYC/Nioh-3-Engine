@@ -179,7 +179,7 @@ static int TpTravelEntry(uint32_t mission) {
         if (!ok) { EntryLs(0, "refused"); KeepGearRefused(); } else g_el.tSwap = GetTickCount();
         return ok;
     }
-    TpCoverEnsure(1);  // audit #27: bind the cover now if the tick has not yet (never waits for EngineFix)
+    TpCoverEnsure(1);  // audit #27: bind the cover now if the tick has not yet (never waits for the overlay)
     if (!g_cfg_fade || !g_fd_ok || g_xw_busy || g_fd.inside || !g_cfg_enable) {
         EntryLsBegin(r); const int a = TpTravelArrival(mission); const int ok = a > 0; if (!ok) { EntryLs(0, "refused"); KeepGearRefused(); } else g_el.tSwap = GetTickCount(); return ok;
     }
@@ -248,7 +248,7 @@ static void TpTick(void) {
     TpStateUpdate(TpRunning());
     __try { KeepGearTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("KEEPGEAR tick exception %08lX", GetExceptionCode()); }
     if (g_th_on) return;
-    TpCoverEnsure(0);  // audit #27: the optional EngineFix overlay, bound without blocking the worker
+    TpCoverEnsure(0);  // audit #27: the optional overlay, bound without blocking the worker
     if (g_fd_ok && !(g_tp_api.caps & N3TRIPS_CAP_COVER)) TpCapsRefresh();
     if (!g_tx_host_ticks) DrTickXs();
     __try { LeaveTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("LEAVE ARENA exception %08lX", GetExceptionCode()); }

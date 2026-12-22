@@ -1,5 +1,5 @@
 // menu_style.h - one palette and a few drawing helpers shared by every in-game mod menu panel drawn through the OSD
-// (EngineFix menu, the hosted Boss Rematch / Practice / Training side panel, corner notes). Drawing only: no state, no input.
+// (the mod menu, the hosted Boss Rematch / Practice / Training side panel, corner notes). Drawing only: no state, no input.
 // Colours are 0xAABBGGRR like osd::DrawRect / DrawText. Every helper takes a fade factor (0..1) for the short open fade-in.
 #pragma once
 #include <cstdint>

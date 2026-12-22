@@ -93,7 +93,7 @@ inline bool Sync() {
     uint8_t* p = g_master;
     if (!p) {
         g_bad = 1;  // latched: Sync returns early from now on, so this runs once
-        PSkip_Off("EngineFix", "Hide game HUD", "HideGameHud");  // #163749
+        PSkip_Off("Menu", "Hide game HUD", "HideGameHud");  // #163749
         return false;
     }
     N3Page page = {};  // not PageUnlock: __try and a destructor cannot share a function
@@ -103,7 +103,7 @@ inline bool Sync() {
         if (g_applied) { expected[0] = 0x31; expected[1] = 0xC0; expected[2] = 0xC3; }
         if (memcmp(p, expected, sizeof(expected)) != 0) {
             g_bad = 1;
-            PSkip_Off("EngineFix", "Hide game HUD", "HideGameHud");  // #163749
+            PSkip_Off("Menu", "Hide game HUD", "HideGameHud");  // #163749
             return false;
         }
         uint32_t v;
@@ -202,7 +202,7 @@ inline bool BuildThunk() {
     Resolve();
     if (!g_call || !g_target) {
         g_idsBad = 1;  // latched: BuildThunk returns early from now on
-        PSkip_Off("EngineFix", "Per-element HUD hide", nullptr);  // #163749: one key per element, none to name
+        PSkip_Off("Menu", "Per-element HUD hide", nullptr);  // #163749: one key per element, none to name
         return false;
     }
     const auto* nt = (const IMAGE_NT_HEADERS*)(b + ((const IMAGE_DOS_HEADER*)b)->e_lfanew);
@@ -243,7 +243,7 @@ inline bool Redirect(bool on) {
     int32_t current;
     memcpy(&current, r, sizeof(current));
     if (g_call[0] != 0xE8 || current != (g_redirected ? thunk : orig)) {
-        if (!g_idsBad) PSkip_Off("EngineFix", "Per-element HUD hide", nullptr);  // #163749: once (g_idsBad latches)
+        if (!g_idsBad) PSkip_Off("Menu", "Per-element HUD hide", nullptr);  // #163749: once (g_idsBad latches)
         g_idsBad = 1;
         return false;
     }

@@ -52,6 +52,7 @@ namespace Shrine {
         public IList<UninstallOption> Options { get; private set; }
         public IList<UninstallGroup> Groups { get; private set; }
         public UninstallChoice Choice { get { return Options.First(o => o.Selected).Choice; } }
+        public bool Running { get { return running; } }             // files are being moved: the window must stay open
         public UninstallPlan Plan { get { return plan; } }          // every file, for a full list
         public string BusyText { get; private set; }                // null: nothing is running
         public string BlockedText { get { return plan == null ? null : plan.Blocked; } }

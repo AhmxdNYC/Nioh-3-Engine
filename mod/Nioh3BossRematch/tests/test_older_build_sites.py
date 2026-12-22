@@ -1,9 +1,12 @@
-"""Two game functions Boss Rematch calls are compiled differently before and after DLC2: MissionRequestById and MissionClearedGetSlot.
-Both must be found by byte pattern on every dump, as the function the game itself uses for that job:
+"""Game functions Boss Rematch uses that are compiled differently before and after DLC2: MissionRequestById, MissionClearedGetSlot and
+MissionFlagsFresh. All must be found by byte pattern on every dump, as the function the game itself uses for that job:
 
   * cleared = the function that returns bit 0 of the record's byte +0x38, called from 40+ places, first of all by the game's own
     SetMissionClearFlag. A second function has the same start and returns another byte (+0x21, a menu value, 2 callers). From the DLC2
     port (7948502b1) to 2.0.28 Boss Rematch read that one on 3.00.x, so 'cleared' was wrong there.
+  * fresh = the reset of a mission's own flags (Fight again directly reads its offsets, boss_rematch/fresh_mission_calc.h): the flag row
+    is the one the game's SetMissionFlag writes, and the function that leaves a mission does this reset (3.00.x calls it, 2.02 has a copy
+    of it inline). To 2.0.28 this one was listed as gone on 3.00.x, so 'Fight again directly' always went through the shrine there.
   * request = the function that asks for the mission's record and is called with the start point in r8.
 
 The real resolver (boss_rematch/sites.cpp) runs on the dumps. The hook prologue length must end on an instruction. (TestKit's tour asks
@@ -22,8 +25,10 @@ MOD = HERE.parents[1]
 sys.path[:0] = [str(HERE.parent / "tools"), str(MOD / "Nioh3EngineFix" / "tests")]
 import _gamedump  # noqa: E402
 
-CLEARED, REQUEST = "MissionClearedGetSlot", "MissionRequestById"
-SITES = ["fn:" + CLEARED, "fn:" + REQUEST, CLEARED, REQUEST]
+CLEARED, REQUEST, FRESH = "MissionClearedGetSlot", "MissionRequestById", "MissionFlagsFresh"
+SITES = ["fn:" + CLEARED, "fn:" + REQUEST, CLEARED, REQUEST, "fn:" + FRESH]
+SET_FLAG = 0x70275C  # SetMissionFlag on 2.02; a script native, so found by its first bytes on the others
+LEAVE = ("48 89 5C 24 08 57 48 83 EC 20 40 8A F9 8A DA 48 8B 0D ?? ?? ?? ??")  # the function that leaves a mission, every version
 bad = []
 
 
@@ -95,6 +100,37 @@ def main():
             if fn:
                 body = bytes(img.data[fn:fn + 0x60])
                 check(b"\x41\x8B\xD8" in body and b"\x45\x85\xC0" in body, f"{img.version}: {REQUEST} at {fn:X} does not take the start point from r8d")
+
+            fresh(img, got.get("fn:" + FRESH, (0, 0))[0], pathlib.Path(td))
+
+
+def fresh(img, fn, td):
+    check(fn, f"{img.version}: fn:{FRESH} not found")
+    if not fn:
+        return
+    exe = td / "f.exe"
+    if not exe.exists():
+        (td / "f.cpp").write_text('#include "fresh_mission_calc.h"\n#include <cstdio>\n#include <cstdlib>\nint main(int n, char** v) { uint8_t c[kFreshCodeSize]; '
+                                  'if (n != 1 + (int)sizeof c) return 2; for (int i = 1; i < n; ++i) c[i - 1] = (uint8_t)strtoul(v[i], nullptr, 16); FreshLayout l; '
+                                  'if (!FreshLayoutOf(c, l)) return 1; printf("%x %x %x %x", l.counter[0], l.counter[1], l.counter[2], l.row); }')
+        subprocess.run([sys.executable, "-m", "ziglang", "c++", "-target", "x86_64-windows-gnu", "-std=c++17", "-I", str(MOD / "boss_rematch"),
+                        str(td / "f.cpp"), "-o", str(exe)], check=True)
+    r = subprocess.run([str(exe), *("%02x" % b for b in img.data[fn:fn + 68])], capture_output=True, text=True)
+    if not check_ok(r.returncode == 0, f"{img.version}: {FRESH} at {fn:X}: its offsets cannot be read"):
+        return
+    *counters, row = (int(x, 16) for x in r.stdout.split())
+    print(f"  {img.version}: mission flags +{row:X}, counters " + " ".join(f"+{c:X}" for c in counters))
+    s = next(s for s in json.loads((HERE.parent / "sites.json").read_text())["sites"] if s["name"] == "SetMissionFlag")
+    setter = SET_FLAG if img.version == "2.02" else img.one(s["pattern"], s["name"])
+    m = re.search(rb"\x88\x9C\x0A(....)", bytes(img.data[setter:setter + 0xA0]), re.S)  # mov [mission + 400h * slot + flag + row], bl
+    check(m and int.from_bytes(m[1], "little") == row, f"{img.version}: the game's SetMissionFlag does not write the row at +{row:X}")
+    leave = [a for a in img.find(LEAVE) if img.callee(a + 22) == fn or bytes(img.data[a + 24:a + 30]) == b"\x41\xB8\x00\x04\x00\x00"]
+    check(len(leave) == 1, f"{img.version}: {len(leave)} functions leave a mission with this reset, not one")
+
+
+def check_ok(ok, msg):
+    check(ok, msg)
+    return ok
 
 
 def _gamedump_paths():

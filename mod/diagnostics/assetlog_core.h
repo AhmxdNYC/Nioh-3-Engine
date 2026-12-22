@@ -2,7 +2,7 @@
 //   - the game addresses as byte signatures (unique on 3.00.02 and 3.00.01: tests/test_assetlog_patterns.py),
 //   - a lock-free ring of the last kRing asset events, a rate limiter, the top-N slowest assets,
 //   - per-load records (the 58A level-load window) and the two report sections "-- loading times --" / "-- asset loading --",
-//   - Mod Forge state parsing (package/shrine-rdb-state.json + shrine-skins/<slug>/skin.json) -> modded hash -> outfit name,
+//   - Mod Forge state parsing (Mods/Outfits/overlay, or package/shrine-rdb-state.json up to 2.0.27, + shrine-skins/<slug>/skin.json) -> modded hash -> outfit name,
 //   - a tiny printf for the game's own error lines (%d %u %x %08x %s only; never more than three arguments).
 // MEASUREMENT ONLY: nothing here changes what the game loads.
 #pragma once
@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -389,6 +390,16 @@ inline ErrClass ClassifyErr(const char* fmt) {
 
 // ---- Mod Forge state ----
 // "managedFdatas":["0x98989898.fdata",...] -> the fdata hashes Mod Forge put into package/.
+// Mods/Outfits/overlay/overlay.txt (shared/overlay_list_calc.h): "file<TAB>package\\0x12345678.fdata<TAB>size" lines
+inline std::vector<uint32_t> ParseOverlayFdatas(const std::string& t) {
+    std::vector<uint32_t> out;
+    static const char kLine[] = "\nfile\tpackage\\0x";
+    for (size_t p = 0; (p = t.find(kLine, p)) != std::string::npos;) {
+        p += sizeof kLine - 1;
+        if (t.compare(p + 8 > t.size() ? t.size() : p + 8, 6, ".fdata") == 0) out.push_back((uint32_t)std::strtoul(t.substr(p, 8).c_str(), nullptr, 16));
+    }
+    return out;
+}
 inline std::vector<uint32_t> ParseManaged(const std::string& j) {
     std::vector<uint32_t> out;
     size_t p = j.find("\"managedFdatas\"");

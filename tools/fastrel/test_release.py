@@ -7,6 +7,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 import sys
 import tarfile
 import tempfile
@@ -116,7 +117,15 @@ class Decide(unittest.TestCase):
         self.assertEqual(nb, b"[A]\r\nX=2\r\n")
 
     def test_keep_list_and_forge(self):
-        self.assertIsNone(pk.decide("dinput8.dll", b"x", {}, {"Nioh3EngineFix"}, None, None)[0])
+        self.assertIsNone(pk.decide("SaveSlots-after-exit.pyz", b"x", {}, {"Nioh3EngineFix"}, None, None)[0])
+        ual = pk.asi_loader()  # the ASI loader comes from the pin, not from the previous zip
+        p = self.src("dinput8.dll", b"official build")
+        with mock.patch.dict(os.environ, {"N3_ASI_LOADER": str(p)}):
+            with self.assertRaises(SystemExit):  # another build than the pinned one is refused
+                pk.decide("dinput8.dll", b"x", {}, set(), None, None)
+            with mock.patch.object(ual, "DLL_SHA256", hashlib.sha256(b"official build").hexdigest()):
+                self.assertEqual(pk.decide("dinput8.dll", b"x", {}, set(), None, None)[0], b"official build")
+                self.assertIsNone(pk.decide("dinput8.dll", b"official build", {}, set(), None, None)[0])
         self.assertIsNone(pk.decide("Nioh3Updater.exe", b"x", {}, set(), None, None)[0])
         exe = self.src("f.exe", b"forge")
         self.assertEqual(pk.decide("Nioh3ModForge.exe", b"old", {}, set(), exe, None)[0], b"forge")

@@ -1,6 +1,6 @@
-// bossrush_hud_calc.h - Boss Rush HUD snapshot: the run (bossrush_run_calc.h) -> N3RushHud (../shared/rush_hud_abi.h), which EngineFix
+// bossrush_hud_calc.h - Boss Rush HUD snapshot: the run (bossrush_run_calc.h) -> N3RushHud (../shared/rush_hud_abi.h), which the overlay
 // draws into the game's frame (overlay/osd/rushhud.h). Also the HUD position keys of the saved settings. Pure: tests/boss_rush_test.cpp.
-// The driver (bossrush_driver.h RushPublish) sends it through Nioh3EngineFix_RushHud every tick.
+// The driver (bossrush_driver.h RushPublish) sends it through the overlay service's card() every tick.
 #pragma once
 #include <cstdio>
 #include <cstring>
@@ -62,7 +62,7 @@ inline int EndCardAlphaPermille(const EndCard& e, uint64_t now) {
 // ---- 2.0.16-test11 the mid-run HUD's place and size (user 02:28: movable like the Style Meter display, the same system) ----
 // Nioh3BossRematch.ini [BossRush] HudX / HudY (per mille of the game window: the HUD's right edge / top) and HudScale (%, the 'Style
 // meter size' steps). The menu rows step them exactly as the Style meter left/right, up/down and size rows (N3PlaceStep / N3StepList);
-// EngineFix places the HUD with N3PlaceAnchor (overlay/rushhud_calc.h).
+// The overlay places the HUD with N3PlaceAnchor (overlay/rushhud_calc.h).
 // test12 (user 02:43 'I also put the hud in default spot I'm choosing for people'): the default place is the user's own, read from the
 // installed Nioh3BossRematch.ini [BossRush] HudX=990 HudY=200 HudScale=100 (02:44): a missing key, -1 (the old 'default') and A on a
 // row all mean this place.

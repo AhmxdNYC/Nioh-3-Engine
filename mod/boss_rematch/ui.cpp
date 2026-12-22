@@ -1,4 +1,4 @@
-// ui.cpp - single UI worker, hosted through EngineFix's DX12 overlay when available.
+// ui.cpp - single UI worker, hosted by the mod menu (Menu & Overlay) when available.
 // Hosted mode publishes snapshots/actions and relinquishes pad ownership; no Ui* method runs on Present.
 // Standalone fallback: a topmost layered GDI window over the game window (no graphics hook, so a game
 // patch cannot break it and it never meets the perf ASI's Present hooks), input from the game's own XInputGetState (IAT slot
@@ -47,7 +47,7 @@ std::atomic<unsigned> g_latchEpoch{0};
 
 DWORD WINAPI HkGetState(DWORD user, XINPUT_STATE* st) {
     const DWORD r = g_prevGet ? g_prevGet(user, st) : ERROR_DEVICE_NOT_CONNECTED;
-    if (g_hostRequested.load()) return r; // preserve chain; the EngineFix host owns input
+    if (g_hostRequested.load()) return r; // preserve chain; the mod menu owns input
     if (user >= 4) return r;
     if (r != ERROR_SUCCESS || !st) {
         int expected = (int)user;
@@ -432,7 +432,7 @@ bool Start() {
     PublishRematchPages();
     if (HANDLE th = CreateThread(nullptr, 0, UiThread, nullptr, 0, nullptr)) {
         CloseHandle(th);
-        Log("Menu: waiting for the in-game host before any standalone overlay%s", MenuHostThere() ? "" : " (no 'menustate' service: Engine Fix missing or off)");
+        Log("Menu: waiting for the in-game host before any standalone overlay%s", MenuHostThere() ? "" : " (no 'menustate' service: the Menu & Overlay tool is missing or off)");
         return true;
     }
     g_bridgeAvailable.store(false);

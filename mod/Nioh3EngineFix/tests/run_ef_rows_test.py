@@ -23,13 +23,13 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     if r.returncode:
         print('\n'.join(l for l in r.stdout.splitlines() if 'error' in l or 'warning' in l)[:6000], r.stderr[-2000:])
         sys.exit("build failed")
-    for name in ("gpu", "game", "cpu_live", "cpu_boot", "fg_live", "fg_boot", "remote_gpu"):
+    for name in ("gpu", "game", "cpu_live", "cpu_boot", "fg_live", "fg_boot", "remote_gpu", "reload"):
         (out / name).mkdir()  # a .shrine-reload is for the ini next to it only
         if name != "gpu":  # its own Core.dll too: each program copies fake_core.dll over it at its start, and loading a half written one fails
             shutil.copy(out / "remote.exe", out / name)
             shutil.copy(out / "fake_core.dll", out / name)
     cmds = [[out / "calc.exe"], [out / "rows.exe", HERE / "golden", out], [out / "gpu.exe", HERE / "golden", out / "gpu"],
-            *([d / "remote.exe", HERE / "golden", d, p] for d, p in ((out / ("remote_gpu" if p == "gpu" else p), p) for p in ("game", "cpu_live", "cpu_boot", "fg_live", "fg_boot", "gpu")))]
+            *([d / "remote.exe", HERE / "golden", d, p] for d, p in ((out / ("remote_gpu" if p == "gpu" else p), p) for p in ("game", "cpu_live", "cpu_boot", "fg_live", "fg_boot", "gpu", "reload")))]
     runs = [subprocess.Popen([str(c) for c in cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for cmd in cmds]  # each has its own ini
     code = 0
     for r in runs:

@@ -19,7 +19,7 @@
 #include "perfsnap_test.h"
 #include "perfsnap_core.h"
 #include "../common/ownthreads.h"
-#include "../shared/vfx_window_calc.h"
+#include "vfx_window_calc.h"
 #include "dg_settings_calc.h"
 #include "../shared/abi/probe_abi.h"
 

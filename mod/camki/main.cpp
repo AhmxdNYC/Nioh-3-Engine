@@ -132,7 +132,7 @@ extern "C" __declspec(dllexport) int Nioh3CamKiProbeActive(void) {
 }
 
 // Loader entry (TASK #195988). Same version number the other modules return. DllMain already started the worker.
-// 2.0.28: the Camera Customization page is CamKi's own (page.CamKi, EngineFix hosts the tab) and the Camera effects off hook
+// 2.0.28: the Camera Customization page is CamKi's own (page.CamKi, the mod menu hosts the tab) and the Camera effects off hook
 // claims its bytes in Core's hook ledger.
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
     N3_START_LOG(Log, api);

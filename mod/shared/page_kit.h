@@ -1,5 +1,5 @@
 // page_kit.h - a small Page Provider (shared/abi/pages_abi.h) for a mod that draws simple settings pages in its own tab. C and C++,
-// header-only, no hooks, no threads, no game calls. The host (EngineFix) calls these callbacks from its render thread; every
+// header-only, no hooks, no threads, no game calls. The host (the mod menu) calls these callbacks from its render thread; every
 // callback is try-only (a held lock answers BUSY). The mod describes its pages with two functions:
 //   rows(kit, page, sink): emit the page's title, section headers and rows (n3pk_title / n3pk_section / n3pk_row);
 //   act(kit, page, id, action): LEFT / RIGHT / ACCEPT on row id (n3pk_push / n3pk_pop / n3pk_toast / n3pk_close_menu inside).

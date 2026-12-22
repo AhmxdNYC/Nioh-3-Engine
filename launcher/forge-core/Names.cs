@@ -39,9 +39,15 @@ namespace Shrine {
             return true;
         }
 
+        // The name it is saved under: its own, or the one from before the switch was in a module of its own.
+        string Saved(string file) {
+            string old = map.ContainsKey(file) ? null : Library.BeforeMove(file);
+            return old != null && map.ContainsKey(old) ? old : file;
+        }
+
         public bool HasCustom(string file) {
             string custom;
-            return map.TryGetValue(file, out custom) && custom.Trim().Length > 0;
+            return map.TryGetValue(Saved(file), out custom) && custom.Trim().Length > 0;
         }
 
         public string Shown(string file) {
@@ -50,7 +56,7 @@ namespace Shrine {
 
         public string Shown(string file, string fallback) {
             string custom;
-            if (map.TryGetValue(file, out custom) && custom.Trim().Length > 0) return custom.Trim();
+            if (map.TryGetValue(Saved(file), out custom) && custom.Trim().Length > 0) return custom.Trim();
             if (!string.IsNullOrWhiteSpace(fallback)) return fallback.Trim();
             return HumanizeModulePath(file);
         }
@@ -83,7 +89,7 @@ namespace Shrine {
             if (string.IsNullOrEmpty(FilePath)) throw new IOException("Choose the game folder first.");
             if (File.Exists(FilePath) && IsLink(FilePath)) throw new IOException("The names file is a link. It was left alone.");
             string title = Collapse(custom);
-            map.Remove(file);
+            map.Remove(Saved(file));
             if (title.Length > 0) map[file] = title;
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
             string temp = FilePath + "." + Guid.NewGuid().ToString("N");
@@ -259,6 +265,8 @@ namespace Shrine {
             var all = Library.Take(Library.Length - 1).SelectMany(g => g.Icons).ToArray();
             var random = new Random();
             foreach (var mod in fresh) {
+                string old = Shrine.Library.BeforeMove(mod.Name), had;
+                if (old != null && map.TryGetValue(old, out had)) { map[mod.Name] = had; continue; }
                 string[] fit = Library[GroupFor(mod)].Icons;
                 var free = fit.Where(i => !used.Contains(i)).ToArray();
                 if (free.Length == 0) free = all.Where(i => !used.Contains(i)).ToArray();

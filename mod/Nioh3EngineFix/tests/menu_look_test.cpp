@@ -307,19 +307,38 @@ static int LongLines(uint64_t, uint64_t gen, uint32_t first, uint32_t count, N3P
     return N3PG_OK;
 }
 // a section of a mod this menu has no fixed place for, longer than the old 128 lines, that saves when the menu closes
-static int g_commits = 0, g_commitBusy = 0, g_secPressed = 0;
+static int g_commits = 0, g_commitBusy = 0, g_secPressed = 0, g_secSets = 0, g_secSetBusy = 0;
+static double g_secNum = 0.5;
 static int SecCount(uint32_t* n) { *n = 300; return N3SEC_OK; }
 static int SecRow(uint32_t i, N3SectionRow* o, uint32_t bytes) {
     memset(o, 0, bytes);
     o->key = i + 1;
     snprintf(o->label, sizeof o->label, "Foo part %u", i + 1);
     snprintf(o->value, sizeof o->value, "OFF");
+    if (o->key == 7 && bytes >= sizeof(N3SectionRowV3)) {
+        auto* v = reinterpret_cast<N3SectionRowV3*>(o);
+        v->kind = N3SEC_KIND_NUMBER;
+        v->hi = 2;
+        v->step = 0.05;
+        snprintf(v->raw, sizeof v->raw, "%.2f", g_secNum);
+        snprintf(o->value, sizeof o->value, "%.2f", g_secNum);
+    }
     return N3SEC_OK;
 }
-static int SecChange(uint32_t key, int32_t, char*, uint32_t) { g_secPressed = (int)key; return N3SEC_OK; }
+static int SecChange(uint32_t key, int32_t dir, char*, uint32_t) {
+    g_secPressed = (int)key;
+    if (key == 7) g_secNum = std::clamp(g_secNum + dir * 0.05, 0.0, 2.0);
+    return N3SEC_OK;
+}
+static int SecSet(uint32_t key, const char* raw, char*, uint32_t) {
+    if (key != 7 || g_secSetBusy-- > 0) return key == 7 ? N3SEC_BUSY : N3SEC_UNAVAILABLE;
+    ++g_secSets;
+    g_secNum = atof(raw);
+    return N3SEC_OK;
+}
 static int SecCommit() { ++g_commits; return g_commitBusy-- > 0 ? N3SEC_BUSY : N3SEC_OK; }
 static const N3SectionProvider g_fooSection = {N3_SVC_HDR(N3SectionProvider, N3_SECTIONS_VERSION), "Foo", "EngineFix.Cpu", N3SEC_CAP_LARGE, 0, SecCount, SecRow, SecChange, nullptr,
-                                               nullptr, nullptr, nullptr, nullptr, SecCommit, nullptr, "Foo parts"};
+                                               nullptr, nullptr, nullptr, SecSet, SecCommit, nullptr, "Foo parts"};
 static void Press(uint32_t bits) {  // one frame of the menu with this press
     InterlockedExchange(&g_pressed, (LONG)bits);
     OnPresentImpl();
@@ -813,6 +832,22 @@ int main() {
         CHECK(inView == 300);
         Press(N_OK);
         CHECK(g_secPressed == 300);
+        // a row that says it is a number between two ends is a slider: drawn, stepped and dragged
+        for (int i = 0; i < n; ++i) if (const auto* r = secs::RowOf(rows[i])) if (secs::IsRow(rows[i]) && !strcmp(r->label, "Foo part 7")) g_sel = rows[i];
+        const int num = g_sel;
+        auto slider = [&](float frac) {
+            for (const auto& r : look::g_posted.rows) if (r.id == num) return r.kind == N3MU_ROW_SLIDER && r.step && std::fabs(r.frac - frac) < 0.001f;
+            return false;
+        };
+        CHECK(num != last && Settle() && slider(0.25f));
+        Press(N_RIGHT);
+        CHECK(Settle() && std::fabs(g_secNum - 0.55) < 1e-6 && slider(0.275f));
+        CHECK(DragBox(N3MU_HIT_SLIDER, num, 0.7f, 0, true) && std::fabs(g_secNum - 1.4) < 0.051 && g_secSets > 0 && g_secSets <= 6);
+        g_secSetBusy = 1000;  // it takes no value now: the drag goes by steps
+        CHECK(Settle() && DragBox(N3MU_HIT_SLIDER, num, 0.2f, 0, true) && std::fabs(g_secNum - 0.4) < 0.051);
+        g_secSetBusy = 0;
+        g_sel = last;
+        CHECK(Settle() && look::RowSeen());
         look::g_active = false;
         CHECK(Frame() > 0 && Text("Foo part 300"));
         look::g_active = true;

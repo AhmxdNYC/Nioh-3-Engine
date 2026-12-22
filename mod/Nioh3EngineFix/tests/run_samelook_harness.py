@@ -107,7 +107,7 @@ dm = (src / "dllmain.cpp").read_text(encoding="utf-8")
 groups = {g["group"]: g["resolve"] for g in __import__("json").loads((ROOT / "patches.json").read_text(encoding="utf-8"))["groups"]}  # M3 D-F1: group conditions live in patches.json
 check(groups.get("VSMA") == "samelook::VsmaIni() != 0", "patches.json groups: VSMA = samelook::VsmaIni() != 0")
 check((groups.get("RCO") or "").startswith("samelook::RcoIni() != 0"), "patches.json groups: RCO = samelook::RcoIni() != 0 ...")
-check("GEN_FOR_EACH_GROUP(GEN_GROUP_ON)" in dm, "dllmain resolves groups from the generated manifest")
+check("GEN_FOR_EACH_GROUP(GEN_GROUP_ON)" in (src / "ef_install.cpp").read_text(encoding="utf-8"), "ef_install.cpp resolves groups from the generated manifest")
 for s in ("samelook::Configure(sl)",
           "efrows::kExpVSMA", "efrows::kExpCLDR"):
     check(s in dm, "dllmain.cpp lacks: " + s)

@@ -208,7 +208,7 @@ with tempfile.TemporaryDirectory(prefix="n3-crash-merge-") as folder:
         assert mods["Nioh3Jumpscare.dll"]["loaded"] is False
         assert record["loaders"] == ["dinput8.dll"], record["loaders"]
         last = [x["mod"] for x in record["last"]]
-        assert "Combat" in last or "PlayerLog" in last, last  # the newest four of the module logs, a tool counts like a mod
+        assert {"Kite", "PlayerLog", "Combat", "BossRush"} <= set(last) and not {"Streaming", "Weather"} & set(last), last  # the newest four of the module logs, a tool counts like a mod
         assert "<mail>" in sent and "<steamid>" in sent
         for f in (game / "Nioh3CrashReports/pending").glob("*.json"):
             f.unlink()

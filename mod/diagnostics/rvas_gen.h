@@ -15,24 +15,37 @@ struct Def {
     const char* iat;      // iat: "dll!func"
 };
 constexpr Def kDefs[] = {
+    {0xED062, kCode, "E8 ?? ?? ?? ?? FF C6 3B F5 0F 82 ?? ?? ?? ?? 48 8B 9C 24 B8", 0, 0x0, 0, 0, 0, ""},  // ossprobe.cpp
+    {0xED08C, kCode, "4C 8B DC 49 89 5B 08 49 89 6B 10 49 89 73 18 49 89 7B 20 41 54 41 56 41 57 48 83 EC 50 44 8B B9 6C 01 00 00", 0, 0x0, 0, 0, 0, ""},  // ossprobe.cpp
     {0x111184, kCode, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 56 48 83 EC 20 45 33 E4 4C 8D 71 38", 0, 0x0, 0, 0, 0, ""},  // jt.cpp
     {0x113A0C, kCode, "48 83 EC 48 48 83 02 04 48 8B 02 83", 0, 0x0, 0, 0, 0, ""},  // replayprof.cpp
     {0x113FC8, kCode, "40 53 48 83 EC 20 48 83 02 04 48 8B D9 80 B9 42 05 00 00 00", 0, 0x0, 0, 0, 0, ""},  // dg_sites.cpp, replayprof.cpp
     {0x114024, kCode, "48 89 5C 24 18 55 56 57 48 81 EC 30 04 00 00 48 8B 05 ?? ??", 0, 0x0, 0, 0, 0, ""},  // dg_sites.cpp, replayprof.cpp
     {0x11575D, kCode, "48 8D 3D ?? ?? ?? ?? 48 89 44 24 20 48 8B D9 48 89 54 24 28", 0, 0x0, 0, 0, 0, ""},  // replayprof.cpp
     {0x1753B0, kCode, "48 89 5C 24 20 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 60 8B 41 50 48 8B F9 44 8B 71 48", 0, 0x0, 0, 0, 0, ""},  // jt.cpp
+    {0x1D2F60, kCode, "48 89 5C 24 20 48 89 4C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 50 48 8B 71", 0, 0x0, 0, 0, 0, ""},  // dsubcount.cpp
+    {0x1EAA5C, kCode, "E8 ?? ?? ?? ?? 4C 8B 65 98 45 33 C9 4D 85 E4 74", 0, 0x0, 0, 0, 0, ""},  // dsubcount.cpp
     {0x204584, kCode, "48 8D A8 48 FF FF FF 48 81 EC 90 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 80 00 00 00 44 8B 79 7C", -24, 0x0, 0, 0, 0, ""},  // jt.cpp
+    {0x31F87E, kCode, "E8 ?? ?? ?? ?? 84 C0 74 07 C6 83 04 01 00 00 00 33 C9 E8 ??", 0, 0x0, 0, 0, 0, ""},  // ossprobe.cpp
+    {0x37025C, kCode, "48 89 54 24 10 53 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 38 48 8B 05 ?? ?? ?? ??", 0, 0x0, 0, 0, 0, ""},  // ossprobe.cpp
+    {0x418F46, kCode, "48 8D 42 28 48 8B D9 48 89 44 24 20", 0, 0x0, 0, 0, 0, ""},  // bkstats.cpp
+    {0x418F90, kCode, "8B 41 28 39 41 24 74 03 B0 01 C3 83", 0, 0x0, 0, 0, 0, ""},  // bkstats.cpp
     {0x491B30, kCode, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 54 41 56 41 57 48 83 EC 40 48 8B 05", 0, 0x0, 0, 0, 0, ""},  // fhlinger.cpp
     {0x493024, kCode, "40 53 48 83 EC 20 83 CB FF F0 0F C1 59 28 83 EB 01 74 08 8B C3 48 83 C4 20 5B C3 48 8B D1 48 8B 49 08 E8 ?? ?? ?? ?? EB EA", 0, 0x0, 0, 0, 0, ""},  // fhlinger.cpp
     {0x493050, kCode, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B F9 48 83 C1 34 E8 ??", 0, 0x0, 0, 0, 0, ""},  // fhlinger.cpp
     {0x4930B0, kCode, "48 8B CF E8 ?? ?? ?? ?? EB DA CC CC 48 89 5C 24", 0, 0x0, 0, 0, 0, ""},  // fhlinger.cpp
     {0x4930B5, kCode, "E8 ?? ?? ?? ?? EB DA CC CC 48 89 5C 24 08 48 89", 0, 0x0, 0, 0, 0, ""},  // fhlinger.cpp
     {0x495F26, kCode, "4C 8D 05 ?? ?? ?? ?? 48 8D 54 24 20 48 8B CF 41 FF 14 C0 48", 0, 0x0, 0, 0, 0, ""},  // replayprof.cpp
+    {0x4C2FB8, kCode, "E9 ?? ?? ?? ?? CC CC CC 48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 83 EC 20 48 8B D9 40 32 FF 0F B7", 8, 0x0, 0, 0, 0, ""},  // ossprobe.cpp
     {0x5301FC, kCode, "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 30 4C 8B BC 24 90 00 00 00", 0, 0x0, 0, 0, 0, ""},  // mlprobe.cpp
     {0x531948, kCode, "48 89 5C 24 10 4C 89 4C 24 20 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 50 8B 81 7C", 0, 0x0, 0, 0, 0, ""},  // mlprobe.cpp
     {0x53FD3C, kCode, "48 89 5C 24 10 44 88 4C 24 20 55 56 57 41 54 41 55 41 56 41", 0, 0x0, 0, 0, 0, ""},  // mlprobe.cpp
+    {0x5B7857, kCode, "E8 ?? ?? ?? ?? 4C 8D 5C 24 60 49 8B 5B 30 49 8B 73 38 49 8B 7B 40 49 8B E3 41 5F 41 5E 41 5D 41 5C 5D C3 CC 48 83 EC 28", 0, 0x0, 0, 0, 0, ""},  // ossprobe.cpp
+    {0x5B8AAC, kCode, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B F1 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 7E 08 33 D2", 0, 0x0, 0, 0, 0, ""},  // ossprobe.cpp
+    {0x7251E5, kCode, "E8 ?? ?? ?? ?? 84 C0 75 0A 48 83 C3 08 48 83 C6 08 EB E1 4C", 0, 0x0, 0, 0, 0, ""},  // ossprobe.cpp
     {0x751784, kCode, "48 89 5C 24 18 48 89 74 24 20 57 48 83 EC 20 48 8D 59 10 48", 0, 0x0, 0, 0, 0, ""},  // fhlinger.cpp
     {0x7F64B4, kCode, "48 83 02 04 E9 ?? ?? ?? ?? CC CC CC 48 8B D1 45 33 C0 48 8B", 0, 0x0, 0, 0, 0, ""},  // replayprof.cpp
+    {0x86F775, kCode, "4C 8D 81 B0 00 00 00 66 89 44 24 3D", 0, 0x0, 0, 0, 0, ""},  // bkstats.cpp
     {0x891F24, kCode, "48 8B 02 8B 08 48 83 C0 04 48 89 02 44 8B 08 44 8B 50 04 48", 0, 0x0, 0, 0, 0, ""},  // replayprof.cpp
     {0x8988A8, kCode, "40 53 48 83 EC 20 48 83 02 04 48 8B D9 33 D2 E8 ?? ?? ?? ??", 0, 0x0, 0, 0, 0, ""},  // replayprof.cpp
     {0x9A62FC, kCode, "40 53 48 83 EC 20 48 83 02 04 48 8B D9 E8 ?? ?? ?? ?? C6 83", 0, 0x0, 0, 0, 0, ""},  // replayprof.cpp
@@ -41,15 +54,24 @@ constexpr Def kDefs[] = {
     {0x1A7C402, kCode, "8B 43 28 39 43 24 0F 84 ?? ?? ?? ??", 0, 0x0, 0, 0, 0, ""},  // replayprof.cpp
     {0x1A7C455, kCode, "4C 8D 05 ?? ?? ?? ?? 48 8D 55 D0 48 8B CF 41 FF 14 C0 48 8B", 0, 0x0, 0, 0, 0, ""},  // replayprof.cpp
     {0x1A7C467, kCode, "48 8B 4D D8 48 8B 45 D0 EB DB 80 7D", 0, 0x0, 0, 0, 0, ""},  // replayprof.cpp
+    {0x1FC3BB8, kCode, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 48 83 EC 20 BB 01 00 00 00 48 8B F9", 0, 0x0, 0, 0, 0, ""},  // ossprobe.cpp
     {0x2F0D684, kCode, "48 89 5C 24 18 55 56 57 48 83 EC 70 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 60 48 83 02 04 48 8B DA 48 8B", 0, 0x0, 0, 0, 0, ""},  // replayprof.cpp
     {0x2F0D750, kCode, "48 83 02 04 4C 8B CA 48 8B 02 8B 10", 0, 0x0, 0, 0, 0, ""},  // replayprof.cpp
     {0x2F0D774, kCode, "48 89 5C 24 08 57 48 83 EC 30 48 83 02 04 4C 8B C2 48 8B 02", 0, 0x0, 0, 0, 0, ""},  // replayprof.cpp
+    {0x346D49C, kCode, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 83 EC 30 48 8B D9 49 8B F8 48 8B 89 20 01", 0, 0x0, 0, 0, 0, ""},  // ossprobe.cpp
     {0x38F4E38, kGlobal, "48 8D 05 ?? ?? ?? ?? 48 8B D9 48 89 01 F6 C2 01 0F 85 ?? ?? ?? ?? 48 8B C3 48 83 C4 20 5B C3 CC CC CC 48 8D 05 ?? ?? ?? ?? 48 89 01 C3 CC 48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8D 99", 0, 0x38C53A, 3, 7, 0, ""},  // fhlinger.cpp
+    {0x3903248, kGlobal, "4C 8D 05 ?? ?? ?? ?? 4C 89 07 48 8D 8F 30 01 00 00 41 0F 10", 0, 0x7E46C5, 3, 7, 16, ""},  // ossprobe.cpp
     {0x3C02220, kGlobal, "48 8D 3D ?? ?? ?? ?? 48 89 44 24 20 48 8B D9 48 89 54 24 28", 0, 0x11575D, 3, 7, 0, ""},  // dg_sites.cpp, replayprof.cpp
+    {0x40EC650, kGlobal, "48 8D 05 ?? ?? ?? ?? 41 C7 47 24 02", 0, 0x346B79E, 3, 7, 16, ""},  // ossprobe.cpp
+    {0x45B9E38, kGlobal, "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 89 73 10 8B 53 14 85 D2", 0, 0x91313, 3, 7, 0, ""},  // vfxstats.cpp
     {0x45B9E58, kGlobal, "4C 8B 3D ?? ?? ?? ?? 48 8B F9 0F 29", 0, 0x43D09, 3, 7, 0, ""},  // assetlog.cpp
-    {0x45BA588, kGlobal, "48 8B 0D ?? ?? ?? ?? 45 8B C5 48 8B D3 E8 ?? ??", 0, 0x30415, 3, 7, 0, ""},  // gpuprof.cpp, memstats.cpp, replayprof.cpp
+    {0x45BA554, kGlobal, "44 01 35 ?? ?? ?? ?? 41 8B C6 EB 02 33 C0 4C 8D 5C 24 50 49 8B 5B 30 49 8B 6B 38 49 8B 73 40 49 8B E3 41 5F 41 5E 41 5D 41 5C 5F C3 CC 48 89 5C", 0, 0x74F0F, 3, 7, 0, ""},  // vfxstats.cpp
+    {0x45BA588, kGlobal, "48 8B 0D ?? ?? ?? ?? 45 8B C5 48 8B D3 E8 ?? ??", 0, 0x30415, 3, 7, 0, ""},  // bkstats.cpp, gpuprof.cpp, memstats.cpp, replayprof.cpp
+    {0x45BA780, kGlobal, "48 8B 05 ?? ?? ?? ?? 40 38 70 12 74 16 48 8D 4C 24 50 FF 15", 0, 0x40C08, 3, 7, 0, ""},  // bkstats.cpp
     {0x45BAF30, kGlobal, "44 39 35 ?? ?? ?? ?? 0F 85 ?? ?? ?? ?? 0F B7 D6", 0, 0x8CFDAA, 3, 7, 0, ""},  // perfsnap.cpp
     {0x45C8570, kGlobal, "48 8D 0D ?? ?? ?? ?? 48 03 C1 EB 02", 0, 0x1FE1511, 3, 7, 0, ""},  // perfsnap.cpp
+    {0x45CE8A0, kGlobal, "88 05 ?? ?? ?? ?? 0F B6 05 ?? ?? ??", 0, 0x418F68, 2, 6, 0, ""},  // bkstats.cpp
+    {0x474F8A8, kGlobal, "48 8B 0D ?? ?? ?? ?? 4D 8B C5 41 8B", 0, 0x160B76, 3, 7, 0, ""},  // vfxstats.cpp
     {0x4759910, kGlobal, "48 8B 15 ?? ?? ?? ?? 33 C0 48 85 D2 74 06 8B 82 E0 06 00 00", 0, 0x451A8, 3, 7, 0, ""},  // assetlog.cpp, jt.cpp, memstats.cpp
     {0x4BD09C0, kGlobal, "4C 39 35 ?? ?? ?? ?? 4C 8B C5 48 89", 0, 0x113EE2, 3, 7, 0, ""},  // gpuprof.cpp
 };
@@ -59,9 +81,17 @@ struct Use { const char* file; uint32_t rva; };  // file: the source file name (
 constexpr Use kUses[] = {
     {"assetlog.cpp", 0x45B9E58},
     {"assetlog.cpp", 0x4759910},
+    {"bkstats.cpp", 0x418F46},
+    {"bkstats.cpp", 0x418F90},
+    {"bkstats.cpp", 0x86F775},
+    {"bkstats.cpp", 0x45BA588},
+    {"bkstats.cpp", 0x45BA780},
+    {"bkstats.cpp", 0x45CE8A0},
     {"dg_sites.cpp", 0x113FC8},
     {"dg_sites.cpp", 0x114024},
     {"dg_sites.cpp", 0x3C02220},
+    {"dsubcount.cpp", 0x1D2F60},
+    {"dsubcount.cpp", 0x1EAA5C},
     {"fhlinger.cpp", 0x491B30},
     {"fhlinger.cpp", 0x493024},
     {"fhlinger.cpp", 0x493050},
@@ -80,6 +110,18 @@ constexpr Use kUses[] = {
     {"mlprobe.cpp", 0x5301FC},
     {"mlprobe.cpp", 0x531948},
     {"mlprobe.cpp", 0x53FD3C},
+    {"ossprobe.cpp", 0xED062},
+    {"ossprobe.cpp", 0xED08C},
+    {"ossprobe.cpp", 0x31F87E},
+    {"ossprobe.cpp", 0x37025C},
+    {"ossprobe.cpp", 0x4C2FB8},
+    {"ossprobe.cpp", 0x5B7857},
+    {"ossprobe.cpp", 0x5B8AAC},
+    {"ossprobe.cpp", 0x7251E5},
+    {"ossprobe.cpp", 0x1FC3BB8},
+    {"ossprobe.cpp", 0x346D49C},
+    {"ossprobe.cpp", 0x3903248},
+    {"ossprobe.cpp", 0x40EC650},
     {"perfsnap.cpp", 0x45BAF30},
     {"perfsnap.cpp", 0x45C8570},
     {"replayprof.cpp", 0x113A0C},
@@ -101,6 +143,9 @@ constexpr Use kUses[] = {
     {"replayprof.cpp", 0x2F0D774},
     {"replayprof.cpp", 0x3C02220},
     {"replayprof.cpp", 0x45BA588},
+    {"vfxstats.cpp", 0x45B9E38},
+    {"vfxstats.cpp", 0x45BA554},
+    {"vfxstats.cpp", 0x474F8A8},
 };
 constexpr int kUseCount = (int)(sizeof(kUses) / sizeof(kUses[0]));
 }  // namespace gamerva::rvas

@@ -1,8 +1,8 @@
 // ef_svc.h - the overlay and menu-state calls any mod makes, bound through Core's tool services only (C and C++).
-// EngineFix publishes "overlay" (shared/abi/overlay_abi.h) and "menustate" (shared/abi/menustate_abi.h) through Core v4 from its
+// Menu & Overlay publishes "overlay" (shared/abi/overlay_abi.h) and "menustate" (shared/abi/menustate_abi.h) through Core v4 from its
 // Nioh3Mod_Init, so both are there before the loader starts the next mod. N3Ef() returns one table of function pointers taken from
-// those services. Nothing here knows or looks up EngineFix (rule 13; tools/fastrel/tests/test_links.py): a NULL entry = nobody
-// publishes that service (EngineFix off, or a Core older than v4) and the caller keeps its own fallback.
+// those services. Nothing here knows or looks up its DLL (rule 13; tools/fastrel/tests/test_links.py): a NULL entry = nobody
+// publishes that service (the tool is missing or off, or a Core older than v4) and the caller keeps its own fallback.
 // Cheap: a filled table is returned as is; an incomplete one is looked up again at most once a second (the publisher may load after
 // the caller, e.g. for a tool). Pointers are written whole (x64), so any thread may call. Nothing here hooks or runs at load.
 #ifndef N3_EF_SVC_H

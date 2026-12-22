@@ -2105,7 +2105,7 @@ Size (smaller)|(ParticleSize)|80% (restart)|B8C4CE|SR|80
 == Mod Forge
 == Preset=7
 Preset|(XPRE)|preset 7|B0D98A|SR|7
-World shading strength|(VRS)|Off (live)|98A3AA|SR|0
+World shading strength|(VRS)|4 2x2 (live)|B0D98A|SR|1
 Cloud quality|(XCLD)|level one|B8C4CE|SR|1
 Volumetric fog detail|(XFOG)|level one|B8C4CE|SR|1
 Global illumination resolution|(XGI)|level two|B8C4CE|SR|2
@@ -2125,7 +2125,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 0 calls 0
+live vrs 1 7 0 1 1 70 calls 0
 == Preset=0
 Preset|(XPRE)|game (all off)|98A3AA|SR|0
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2148,7 +2148,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 0 calls 0
+live vrs 0 7 0 1 1 70 calls 0
 == XGI=4
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2171,7 +2171,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 0 calls 0
+live vrs 0 7 0 1 1 70 calls 0
 == XPRT=9
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2194,7 +2194,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 0 calls 0
+live vrs 0 7 0 1 1 70 calls 0
 == RenderDistance=0.72
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2217,7 +2217,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 0 calls 0
+live vrs 0 7 0 1 1 70 calls 0
 == RenderDistance=x
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2240,7 +2240,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 0 calls 0
+live vrs 0 7 0 1 1 70 calls 0
 == ParticleAmount=50
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2263,7 +2263,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 0 calls 0
+live vrs 0 7 0 1 1 70 calls 0
 == ParticleVisibility=20
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2286,7 +2286,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 0 calls 0
+live vrs 0 7 0 1 1 70 calls 0
 == ParticleSize=61
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2309,7 +2309,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 0 calls 0
+live vrs 0 7 0 1 1 70 calls 0
 == SkipRenewFilter=1
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2332,7 +2332,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 0 calls 0
+live vrs 0 7 0 1 1 70 calls 0
 == XSHARP=3
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2355,7 +2355,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 0 calls 0
+live vrs 0 7 0 1 1 70 calls 0
 == Barriers=1
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2378,7 +2378,7 @@ Batch GPU barriers|(GPU)|ON|B0D98A|R|1
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 0 calls 0
+live vrs 0 7 0 1 1 70 calls 0
 == Barriers=2
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2401,7 +2401,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|off|98A3AA|R|0
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 0 calls 0
+live vrs 0 7 0 1 1 70 calls 0
 == R2b=1
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Off (live)|98A3AA|SR|0
@@ -2424,7 +2424,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 0 7 0 1 1 0 calls 0
+live vrs 0 7 0 1 1 70 calls 0
 == VrsCeiling=3
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|1 Selective medium (live)|B0D98A|SR|1
@@ -2447,7 +2447,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 3 7 0 1 1 0 calls 0
+live vrs 3 7 0 1 1 70 calls 0
 == VrsLayouts=5
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Custom (live)|B0D98A|SR|1
@@ -2470,7 +2470,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 3 5 0 1 1 0 calls 0
+live vrs 3 5 0 1 1 70 calls 0
 == VrsRate=2
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Custom (live)|B0D98A|SR|1
@@ -2493,7 +2493,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 3 5 2 1 1 0 calls 0
+live vrs 3 5 2 1 1 70 calls 0
 == VrsKeepCharacters=0
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Custom (live)|B0D98A|SR|1
@@ -2516,7 +2516,7 @@ Batch GPU barriers|(GPU)|OFF (hooked)|98A3AA|R|0
 Cheaper barriers A (Proton)|(R2a)|off|98A3AA|R|0
 Cheaper barriers B (Proton)|(R2b)|ON|67B5E5|R|1
 Drop read->read barriers|(R1 gpu)|off|98A3AA|R|0
-live vrs 3 5 2 1 0 0 calls 0
+live vrs 3 5 2 1 0 70 calls 0
 == VrsWideExclude=70
 Preset|(XPRE)|custom|B8C4CE|SR|-1
 World shading strength|(VRS)|Custom (live)|B0D98A|SR|1

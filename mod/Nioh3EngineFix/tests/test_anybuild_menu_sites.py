@@ -11,6 +11,7 @@ and verify their game code on BOTH DLC2 dumps, so they run on 3.00.01 as well as
 The game menu / pause / control-off / input-block signals are the GameState tool's (mod/tools/gamestate/tests).
 Raw offset == RVA in the dumps (mapped read-only, one at a time). Skips (exit 0) without the dumps.
 """
+import json
 import pathlib
 import re
 import struct
@@ -22,6 +23,7 @@ import menu_src  # noqa: E402
 import test_anybuild_boot_patterns as bp  # noqa: E402  (helpers only: main() runs under __main__)
 
 MOD = HERE.parent
+bp.RVAS.update({int(e["rva"], 16): e for e in json.loads((menu_src.DIR / "rvas.json").read_text(encoding="utf-8"))["rvas"]})  # the menu's own table
 STOP = (menu_src.DIR / "menu" / "engine_stopflags.h").read_text(encoding="utf-8")
 MENU = (menu_src.DIR / "menu.cpp").read_text(encoding="utf-8-sig")
 OSD_H = (MOD.parent / "overlay" / "osd.h").read_text(encoding="utf-8")

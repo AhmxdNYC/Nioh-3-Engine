@@ -22,7 +22,7 @@ struct Settings {
     int difficulty = kDiffDefault;
     std::string arenaBoss;  // the run's arena: this boss's arena; "" = the default arena; kArenaFirstBoss = the run's first boss's
     Mods mods = DiffMods(kDiffDefault);  // the slider values (a preset's own values unless Custom)
-    bool hud = true;              // the Boss Rush HUD (EngineFix, bossrush_hud_calc.h); v1/v2 files: overlay=
+    bool hud = true;              // the Boss Rush HUD (the overlay, bossrush_hud_calc.h); v1/v2 files: overlay=
     int hudPos = N3HUD_POS_LEFT;  // hud_pos=left|right|top
     int mode = kModeMixed;        // test11 Modifiers: mode=mixed|fast|slow|od|cancels|none
     int kiColors = -1;            // B8: ki_colors=0|1, the boss Ki bar colours (Boss Rush's own setting); -1 = never set here (take Training's once)

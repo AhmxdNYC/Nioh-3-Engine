@@ -1,7 +1,7 @@
-# Nioh3EngineFix and Nioh3CamKiProbe: feature reference
+# Nioh3EngineFix, Menu & Overlay and Nioh3CamKiProbe: feature reference
 
-**What this is.** A per-feature map of `Nioh3EngineFix.asi` (CPU/GPU/loading/pacing patches, overlays, in-game menu,
-crash and report plumbing) and `Nioh3CamKiProbe.asi` (a small camera add-on) for Nioh 3, Steam v2.02 only.
+**What this is.** A per-feature map of `Nioh3EngineFix.asi` (CPU/GPU/loading/pacing patches,
+crash and report plumbing), `Nioh3Menu.dll` (overlay and in-game menu, sections 9 and 10) and `Nioh3CamKiProbe.asi` (a small camera add-on) for Nioh 3, Steam v2.02 only.
 **Who it is for.** An engineer who needs to find the code for a feature, its ini key, its default and how it hooks the game.
 **Truth source.** The current source tree (release label 1.8.39). Defaults are the ones in
 `mod/Nioh3EngineFix/Nioh3EngineFix.ini`, which match `mod/Nioh3EngineFix/src/menu_shipped_defaults.h` (generated from the
@@ -45,7 +45,7 @@ All addresses are image-relative RVAs for v2.02 (PE timestamp `0x6AA7C106`). Nam
   Every site is verified byte for byte before it is written; a mismatch skips that site and logs why.
 - **Caves and thunks.** Hand-written assembly lives in `src/caves.asm`, `drawprep.asm`, `extraperf.asm`, `jt.asm`, `mpcskip.asm`,
   `pmode.asm`, `replayprof.asm`, `samelook.asm`, `asyncslots.asm`, `gpuopt_thunks.asm`.
-- **Other hook styles.** D3D12 / DXGI vtable hooks (`gpuopt.cpp`, `osd.cpp` Present hook), IAT chaining (`XInputGetState`,
+- **Other hook styles.** D3D12 / DXGI vtable hooks (`gpuopt.cpp`; Present: `mod/tools/present`), IAT chaining (`XInputGetState`,
   timer and sleep imports), and vectored exception handlers for crash guards.
 - **Offline harnesses.** Almost every feature has a harness in `mod/Nioh3EngineFix/tests/` (a `run_*.py` wrapper plus a C++/asm
   harness) that runs the cave or the pure logic outside the game. Source comments say when a feature has only been proven offline.
@@ -284,9 +284,12 @@ Opt-in DXGI crash evidence: `[Debug] DxgiDiag = 1|2` writes `Nioh3EngineFix-dxgi
 
 ## 9. Overlays, OSD, boot notice
 
+The overlay (9.1, 9.2) and the menu (section 10) are the Menu & Overlay tool, `Mods\Tools\Menu\Nioh3Menu.dll`; their keys are in `Nioh3Menu.ini`
+unless a row names another ini. They run with Engine Fix off.
+
 ### 9.1 In-game overlay (`mod/overlay/osd.cpp`, `osd.hlsl`, `osd_font.h`)
 
-Drawn into the game's own frame from a hook on the bottom-most `IDXGISwapChain::Present/Present1`, so it appears under gamescope
+Drawn into the game's own frame through the Present tool (`mod/tools/present`), which hooks the bottom-most `IDXGISwapChain::Present/Present1`, so it appears under gamescope
 and on generated frames, with no external files. The menu draws through the same primitives (see the header comment of `osd.h`).
 
 | Key (default) | What it shows |
@@ -301,12 +304,12 @@ and on generated frames, with no external files. The menu draws through the same
 
 | Key (default) | What it does | Source |
 |---|---|---|
-| `[Menu] ControllerDisplay = 0`, `Size`, `Opacity`, `PressColor`, `ControllerDisplayX/Y` | Live controller picture: pressed buttons light, sticks move, triggers fill. `ButtonStyle` picks the skin (PlayStation = DualSense, Xbox = Xbox). Fed from the game's `XInputGetState` import *before* the menu masks anything. Art credits: [CREDITS.md](../../CREDITS.md). | `src/padviz.h`, `padviz_atlas*.h`, `padviz_png.h`, `tools/gen_padviz_atlas.py` |
-| `InputDisplay = 0`, `InputDisplaySide`, `InputDisplayRows = 20` | Fighting-game style input history (newest on top: frames held, direction, buttons). Read-only. | `src/inputhist.h`, `inputhist_draw.h`, `inputhist_dpad.h` |
-| `PadDebug = 0` | Shows the raw pad as the mod reads it and whether a mod is hiding the pad from the game. | `paddebug.h` |
-| `ButtonStyle = Auto` | Footer glyphs follow the connected pad family (PlayStation, Nintendo by position, else Xbox). | `pad_family.h`, `padcard.h` |
+| `[Menu] ControllerDisplay = 0`, `Size`, `Opacity`, `PressColor`, `ControllerDisplayX/Y` | Live controller picture: pressed buttons light, sticks move, triggers fill. `ButtonStyle` picks the skin (PlayStation = DualSense, Xbox = Xbox). Fed from the game's `XInputGetState` import *before* the menu masks anything. Art credits: [CREDITS.md](../../CREDITS.md). | `mod/overlay/padviz.h`, `padviz_atlas*.h`, `padviz_png.h`, `mod/Nioh3EngineFix/tools/gen_padviz_atlas.py` |
+| `InputDisplay = 0`, `InputDisplaySide`, `InputDisplayRows = 20` | Fighting-game style input history (newest on top: frames held, direction, buttons). Read-only. | `mod/overlay/inputhist.h`, `inputhist_draw.h`, `inputhist_dpad.h` |
+| `PadDebug = 0` | Shows the raw pad as the mod reads it and whether a mod is hiding the pad from the game. | `mod/overlay/paddebug.h` |
+| `ButtonStyle = Auto` | Footer glyphs follow the connected pad family (PlayStation, Nintendo by position, else Xbox). | `mod/common/pad_family.h`, `padcard.h` |
 
-A DualShock/DualSense read through the game's own HID path does not go through XInput, so the pad-latency probe (`src/padlat.cpp`) cannot see it.
+A DualShock/DualSense read through the game's own HID path does not go through XInput, so the pad-latency probe (Diagnostics, `mod/diagnostics/padlat.cpp`) cannot see it.
 
 ### 9.3 Boot notice skip
 
@@ -316,7 +319,7 @@ settings?" warning. `1` skips both (the warning is treated as No); `2` only logs
 
 ---
 
-## 10. In-game mod menu (`src/menu.cpp`, `menu_pages.h`, `menu_style.h`, `settings_catalog.h`)
+## 10. In-game mod menu (`mod/tools/menu/menu.cpp`, `menu_pages.h`, `mod/overlay/menu_style.h`)
 
 - **Open:** keyboard `[Menu] Key = F10`, `KeyTripleTap = Escape` (3 presses inside `TapWindowMs`; the first presses are held back for
   `TapGapMs`), controller `Gesture = TripleTap` on `HoldButton = Start` (or `Hold` for `HoldSeconds`). `SwallowTaps = 1` hides tap
@@ -330,9 +333,9 @@ settings?" warning. `1` skips both (the warning is treated as No); `2` only logs
 |---|---|
 | Optimize | Preset row, then CPU / GPU / Game / Frame Gen groups. Rows map to ini keys through `settings_catalog.h` (generated from `mod/settings/catalog.json`, checked by `mod/settings/test_catalog.py`). A row that is not live says "next launch" or why it is unavailable. |
 | Display Overlays | Controller overlay, Frame meter (the Training add-on's meter: style, size, per-row toggles), Input display, FPS counter, Time of day / Weather (these write Training's persistent sky stats and show "needs Training" without it), Game HUD. |
-| Game HUD | `HideGameHud` master plus per-widget hides (`HideHudPlayerBars`, `Style`, `Stance`, `Items`, `Guardian`, `Amrita`, `Money`, `BossBar`, `Minimap`, `EnemyBars`, `LockOn`, `Weapons`, `SoulCores`). One shared "should I show" check at `0xF0228` makes every HUD widget virtual return 0; the first 8 bytes are swapped atomically (`src/hudhide.h`). Per-element patterns: `hud_patterns.h`. |
+| Game HUD | `HideGameHud` master plus per-widget hides (`HideHudPlayerBars`, `Style`, `Stance`, `Items`, `Guardian`, `Amrita`, `Money`, `BossBar`, `Minimap`, `EnemyBars`, `LockOn`, `Weapons`, `SoulCores`). One shared "should I show" check at `0xF0228` makes every HUD widget virtual return 0; the first 8 bytes are swapped atomically (`mod/overlay/hudhide.h`). Per-element patterns: `hud_patterns.h`. |
 | Camera settings | Left/right, down/up, distance, lens and reset. Writes `Nioh3CamKiProbe.ini` (section 12); applies within 2 s. Also the motion blur / DoF / bloom option (`XPOST`). |
-| Save files (the Saves mod, `mod/saves`) | Native (no Python) save-slot library: first-idle-title backup, named copies, switch/backup actions gated to the title screen. Keys `[SaveFiles] Enabled`, `LiveTitle`, `Native = 1`. `mod/saves/savefiles.cpp`, `savelib.cpp`, `savetree.cpp`; settings in `Nioh3Saves.ini`; Engine Fix's menu only shows its page. Real saves are never changed by setup. |
+| Save files (the Saves mod, `mod/saves`) | Native (no Python) save-slot library: first-idle-title backup, named copies, switch/backup actions gated to the title screen. Keys `[SaveFiles] Enabled`, `LiveTitle`, `Native = 1`. `mod/saves/savefiles.cpp`, `savelib.cpp`, `savetree.cpp`; settings in `Nioh3Saves.ini`; the mod menu only shows its page. Real saves are never changed by setup. |
 | Game | "Player log" toggles the Training add-on's player logging (exports `Nioh3Training_PlayerLogGet/Set`). |
 | Report, Update + Page, Reverse Mods | See section 8. |
 | Configuration by ini section | Every shipped key. "Save to ini" writes back with `WritePrivateProfileString` (comments stay). Startup rows need save plus restart. |
@@ -345,19 +348,22 @@ Tests: `tests/run_menu_harness.py`, `menu_defaults_test`, `menu_prompts_test`, `
 
 ## 11. Measurement and profiling features
 
-These do not change what the game does unless noted. Default 0 unless noted.
+These do not change what the game does unless noted. Default 0 unless noted. Most of them are in the Diagnostics mod
+(`mod/diagnostics/`, `Nioh3Diagnostics.ini`); Engine Fix runs the same without it.
 
 | Key | Output | Source |
 |---|---|---|
 | `[Profiler] GPUProf = 1` / `2` | **GPU pass profiler.** `1` switches on the engine's own debug-marker bytes (record `g+2A62h`, replay `g+552h`) and times each marker with timestamp queries read back 6 frames later; the menu shows the top 5 and the log has `GP:` lines. `2` also bills GPU time between PSO changes to the PSO shader hashes (`GP2:`); sampling `GPUProf2_SampleEvery = 8`, coarse stamps `GPUProf2_MinRun = 4`. Works on Windows and under vkd3d-proton. `GPUProf_Markers = 1` only enables markers for PIX/RenderDoc captures. | `gpuprof.cpp`, `gpuopt.cpp` |
 | `GQ`, `MeshletProbe`, `MpcCheck` | Graphics-queue gap census; meshlet front-end CPU/GPU probe; MPCS self-check. All need `GPUProf = 2`. | `gpuprof.cpp`, `mlprobe.cpp`, `mpccheck.cpp` |
 | `JT`, `SP`, `ThreadState` | Job-timing / logic-join probe; in-process sampling profiler (`[App]Game` plus round-robin workers, `SP main ...` lines); kernel thread-state census (CPU, READY %, context switches). | `dllmain.cpp`, `sp.cpp`, `thrsched.cpp` |
-| `Backend`, `ReplayProf`, `CbvStats`, `CbvRecord` | D3D12 back-end waits (`BKS:`); per-token-handler and per-D3D12-call profile of the replay thread (`RPF:`); constant-upload counters; offline-replay trace. | `bkstats.cpp`, `replayprof.cpp`, `cbvupload.cpp` |
+| `Backend`, `ReplayProf`, `CbvStats`, `CbvRecord` | D3D12 back-end waits (`BKS:`); per-token-handler and per-D3D12-call profile of the replay thread (`RPF:`); constant-upload counters; offline-replay trace. | `mod/diagnostics/bkstats.cpp`, `replayprof.cpp`, `mod/perf/cbvupload.cpp` |
 | `LoadStats` (1-3), `LoadGates`, `ReadProbe` (1-2) | Per-load window summary, gate timing of `LoadIsLoadEnd`, and per-call-site read statistics with an optional binary trace. Keys of `Nioh3Streaming.ini`. | `mod/streaming/loadstats.cpp`, `readprobe.cpp` |
 | `MemStats` (1-2), `VSForceSysUpload`, `SceneBufProbe`, `TileStats` | Process, VRAM and system memory census with a VRAM-streaming probe; scene-buffer census; tile-mapping census. | `memstats.cpp`, `scenemirror.cpp`, `tilestats.cpp` |
 | `NodeTimer` (F11 arms) | Stores the engine's own stats record on each render entry so the game times that pass. No code patch. | `rnt.cpp` |
+| `OctreeProbe`, `StreamPumpProbe`, `SaveSnapProbe`, `BindFlushProbe`, `DirtyCommitProbe`, `PostPrepProbe` | Time one game function each (`OSS ...` lines). | `mod/diagnostics/ossprobe.cpp` |
+| `DrawSubmitCount` | Draws per frame by the reason their material is applied again (`DSC:` lines). | `mod/diagnostics/dsubcount.cpp` |
 | `FnProbe` (+ `FnProbeList`) | Live hit, caller and argument probe of up to 32 functions chosen by RVA (their first bytes must be plain moves/pushes). | `fnprobe.cpp` |
-| `PadLatency` | Controller-to-present and to-GPU-done latency percentiles via a chained `XInputGetState`. | `padlat.cpp` |
+| `PadLatency` | Controller-to-present and to-GPU-done latency percentiles via a chained `XInputGetState`. | Diagnostics: `padlat.cpp` |
 | `[Debug] HitchLog = 1`, `HitchLogMs = 100` (on) | One `HITCH` line per frame gap over the threshold with game-thread busy vs wait split, last mod-instrumented wait, loader queues and memory. Summarize with `tools/hitch_from_log.py`. | `hitchlog.cpp` |
 | `GIProbe`, `WakeStats`, `TS`, `CpuStats` | GI gather census; worker wake counts; pad-read-to-present timestamp probes; MQ/DL counters. | `gimerge.cpp`, `dllmain.cpp` |
 | `[Debug] SkipDebugString = 1` (on) | Mod log lines go to the log file only, not also to `OutputDebugStringA` (an exception plus a server round trip under Proton). | `dllmain.cpp` |
@@ -384,7 +390,7 @@ Despite its name this is mainly a **camera add-on**; the original probe features
 
 - **Camera override (default off).** `Nioh3CamKiProbe.ini` keys `CamDist` (valid 50..4000), `CamYawDeg` (-180..180), `CamPitchDeg`
   (-80..80), `CamFovDeg` (20..90), `CamOffsetRight`, `CamOffsetUp`. A missing key leaves the game camera alone. The file is re-read
-  about every 2 s, so the EngineFix menu's Camera page (section 10) can change it live. Menus, equipment appearance and photo
+  about every 2 s, so the mod menu's Camera page (section 10) can change it live. Menus, equipment appearance and photo
   mode use the game camera; saved values return after.
 - **How.** Pattern-verified hooks (a byte mismatch skips that hook and logs it): camera constructor `3B4288`, view `9FD530`,
   orbit `2B0E4C`, distance/lens blend `9565E4`, FOV `8DAD94`, and the output-eye offset at `243ED0` (acts only for the return into the

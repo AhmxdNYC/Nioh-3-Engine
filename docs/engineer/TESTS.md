@@ -122,7 +122,7 @@ Run from `mod/Nioh3BossRematch`: `py -I tests/<name>.py`. The wrapper compiles p
 | Transition cover | `run_transition_cover_tests.py` (`transition_cover_*_test.cpp`, `transition_native_read_test.cpp`) | the load-cover policy, readers and presentation tickets (`src/transition_cover.h`, `src/transition_native_read.h`) |
 | Training bridge | `test_training_snapshot.py`, `test_spawn_restore.py`, `test_roster_ownership.py`, `test_catalog_trigger_links.py`, `test_selftest_hold.py`, `selftest_scroll_offline.py`, `unbeaten_menu_test.py` | what is handed to Nioh3Training, restore of spawned actors, roster ownership, in-mod self-test pacing |
 | Compass and walk targets | `test_white_dot.py` | parses the add-on's `white dot` log lines; the newest line for a row wins |
-| Menu bridge | `mod/tests/run_rematch_bridge_tests.py` (`rematch_menu_bridge_test.cpp`) | the ABI between the Boss Rematch UI and the EngineFix menu host; builds with `/W4 /WX` |
+| Menu bridge | `mod/tests/run_rematch_bridge_tests.py` (`rematch_menu_bridge_test.cpp`) | the ABI between the Boss Rematch UI and the mod menu; builds with `/W4 /WX` |
 | Site table | `test_sites.py` | dump check, section 5 |
 | Direct fixtures | `formhide4_offline.py`, `favorites_offline.py`, `press_queue_offline.py`, `page_defaults_offline.py`, `despawn_gate_offline.py`, and others ending `_offline.py` | one feature each, local buffers only |
 
@@ -210,7 +210,7 @@ location). Never commit or share the dump.
   no duplicate keys; every shipped ini key has a catalogue row or is listed as `iniOnly`; each default equals the shipped
   ini; bounds and choices are sane; keys flagged `codeDefault` really differ from the shipped ini; no shipped default
   changed since the last release unless listed in `INTENDED_FLIPS`. It also diffs protected sections of
-  `mod/Nioh3EngineFix/src/menu.cpp` and `mod/Nioh3BossRematch/src/rematch.cpp` (item enum, page order, ini key table, pipe
+  `mod/tools/menu/menu.cpp` and `mod/Nioh3BossRematch/src/rematch.cpp` (item enum, page order, ini key table, pipe
   command table) against the last release: they may **grow**, but no existing entry may be removed, renamed or
   reordered. It reads the baseline from git (`git show <RELEASE>:<path>`) through the pinned constant `RELEASE`, so it needs
   repository history. **Bump `RELEASE` to the shipped commit at every release**, or the test blocks the next one. In

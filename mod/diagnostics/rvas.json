@@ -6,6 +6,24 @@
  },
  "rvas": [
   {
+   "rva": "0xED062",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? FF C6 3B F5 0F 82 ?? ?? ?? ?? 48 8B 9C 24 B8",
+   "offset": 0,
+   "used_in": [
+    "ossprobe.cpp"
+   ]
+  },
+  {
+   "rva": "0xED08C",
+   "kind": "code",
+   "pattern": "4C 8B DC 49 89 5B 08 49 89 6B 10 49 89 73 18 49 89 7B 20 41 54 41 56 41 57 48 83 EC 50 44 8B B9 6C 01 00 00",
+   "offset": 0,
+   "used_in": [
+    "ossprobe.cpp"
+   ]
+  },
+  {
    "rva": "0x111184",
    "kind": "code",
    "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 56 48 83 EC 20 45 33 E4 4C 8D 71 38",
@@ -62,12 +80,66 @@
    ]
   },
   {
+   "rva": "0x1D2F60",
+   "kind": "code",
+   "pattern": "48 89 5C 24 20 48 89 4C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 50 48 8B 71",
+   "offset": 0,
+   "used_in": [
+    "dsubcount.cpp"
+   ]
+  },
+  {
+   "rva": "0x1EAA5C",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 4C 8B 65 98 45 33 C9 4D 85 E4 74",
+   "offset": 0,
+   "used_in": [
+    "dsubcount.cpp"
+   ]
+  },
+  {
    "rva": "0x204584",
    "kind": "code",
    "pattern": "48 8D A8 48 FF FF FF 48 81 EC 90 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 80 00 00 00 44 8B 79 7C",
    "offset": -24,
    "used_in": [
     "jt.cpp"
+   ]
+  },
+  {
+   "rva": "0x31F87E",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 84 C0 74 07 C6 83 04 01 00 00 00 33 C9 E8 ??",
+   "offset": 0,
+   "used_in": [
+    "ossprobe.cpp"
+   ]
+  },
+  {
+   "rva": "0x37025C",
+   "kind": "code",
+   "pattern": "48 89 54 24 10 53 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 38 48 8B 05 ?? ?? ?? ??",
+   "offset": 0,
+   "used_in": [
+    "ossprobe.cpp"
+   ]
+  },
+  {
+   "rva": "0x418F46",
+   "kind": "code",
+   "pattern": "48 8D 42 28 48 8B D9 48 89 44 24 20",
+   "offset": 0,
+   "used_in": [
+    "bkstats.cpp"
+   ]
+  },
+  {
+   "rva": "0x418F90",
+   "kind": "code",
+   "pattern": "8B 41 28 39 41 24 74 03 B0 01 C3 83",
+   "offset": 0,
+   "used_in": [
+    "bkstats.cpp"
    ]
   },
   {
@@ -125,6 +197,15 @@
    ]
   },
   {
+   "rva": "0x4C2FB8",
+   "kind": "code",
+   "pattern": "E9 ?? ?? ?? ?? CC CC CC 48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 83 EC 20 48 8B D9 40 32 FF 0F B7",
+   "offset": 8,
+   "used_in": [
+    "ossprobe.cpp"
+   ]
+  },
+  {
    "rva": "0x5301FC",
    "kind": "code",
    "pattern": "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 30 4C 8B BC 24 90 00 00 00",
@@ -152,6 +233,33 @@
    ]
   },
   {
+   "rva": "0x5B7857",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 4C 8D 5C 24 60 49 8B 5B 30 49 8B 73 38 49 8B 7B 40 49 8B E3 41 5F 41 5E 41 5D 41 5C 5D C3 CC 48 83 EC 28",
+   "offset": 0,
+   "used_in": [
+    "ossprobe.cpp"
+   ]
+  },
+  {
+   "rva": "0x5B8AAC",
+   "kind": "code",
+   "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B F1 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 7E 08 33 D2",
+   "offset": 0,
+   "used_in": [
+    "ossprobe.cpp"
+   ]
+  },
+  {
+   "rva": "0x7251E5",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 84 C0 75 0A 48 83 C3 08 48 83 C6 08 EB E1 4C",
+   "offset": 0,
+   "used_in": [
+    "ossprobe.cpp"
+   ]
+  },
+  {
    "rva": "0x751784",
    "kind": "code",
    "pattern": "48 89 5C 24 18 48 89 74 24 20 57 48 83 EC 20 48 8D 59 10 48",
@@ -167,6 +275,15 @@
    "offset": 0,
    "used_in": [
     "replayprof.cpp"
+   ]
+  },
+  {
+   "rva": "0x86F775",
+   "kind": "code",
+   "pattern": "4C 8D 81 B0 00 00 00 66 89 44 24 3D",
+   "offset": 0,
+   "used_in": [
+    "bkstats.cpp"
    ]
   },
   {
@@ -242,6 +359,15 @@
    ]
   },
   {
+   "rva": "0x1FC3BB8",
+   "kind": "code",
+   "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 48 83 EC 20 BB 01 00 00 00 48 8B F9",
+   "offset": 0,
+   "used_in": [
+    "ossprobe.cpp"
+   ]
+  },
+  {
    "rva": "0x2F0D684",
    "kind": "code",
    "pattern": "48 89 5C 24 18 55 56 57 48 83 EC 70 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 60 48 83 02 04 48 8B DA 48 8B",
@@ -269,6 +395,15 @@
    ]
   },
   {
+   "rva": "0x346D49C",
+   "kind": "code",
+   "pattern": "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 83 EC 30 48 8B D9 49 8B F8 48 8B 89 20 01",
+   "offset": 0,
+   "used_in": [
+    "ossprobe.cpp"
+   ]
+  },
+  {
    "rva": "0x38F4E38",
    "kind": "global",
    "pattern": "48 8D 05 ?? ?? ?? ?? 48 8B D9 48 89 01 F6 C2 01 0F 85 ?? ?? ?? ?? 48 8B C3 48 83 C4 20 5B C3 CC CC CC 48 8D 05 ?? ?? ?? ?? 48 89 01 C3 CC 48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8D 99",
@@ -280,6 +415,20 @@
    "what": "lea rax, [rip + 0x386e377]",
    "used_in": [
     "fhlinger.cpp"
+   ]
+  },
+  {
+   "rva": "0x3903248",
+   "kind": "global",
+   "pattern": "4C 8D 05 ?? ?? ?? ?? 4C 89 07 48 8D 8F 30 01 00 00 41 0F 10",
+   "offset": 0,
+   "anchor": "0x7E46C5",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 16,
+   "what": "lea r8, [rip + 0x311eb6c] (+0x10)",
+   "used_in": [
+    "ossprobe.cpp"
    ]
   },
   {
@@ -298,6 +447,34 @@
    ]
   },
   {
+   "rva": "0x40EC650",
+   "kind": "global",
+   "pattern": "48 8D 05 ?? ?? ?? ?? 41 C7 47 24 02",
+   "offset": 0,
+   "anchor": "0x346B79E",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 16,
+   "what": "lea rax, [rip + 0xc80e9b] (+0x10)",
+   "used_in": [
+    "ossprobe.cpp"
+   ]
+  },
+  {
+   "rva": "0x45B9E38",
+   "kind": "global",
+   "pattern": "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 89 73 10 8B 53 14 85 D2",
+   "offset": 0,
+   "anchor": "0x91313",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 0,
+   "what": "mov rcx, qword ptr [rip + 0x4528b1e]",
+   "used_in": [
+    "vfxstats.cpp"
+   ]
+  },
+  {
    "rva": "0x45B9E58",
    "kind": "global",
    "pattern": "4C 8B 3D ?? ?? ?? ?? 48 8B F9 0F 29",
@@ -312,6 +489,20 @@
    ]
   },
   {
+   "rva": "0x45BA554",
+   "kind": "global",
+   "pattern": "44 01 35 ?? ?? ?? ?? 41 8B C6 EB 02 33 C0 4C 8D 5C 24 50 49 8B 5B 30 49 8B 6B 38 49 8B 73 40 49 8B E3 41 5F 41 5E 41 5D 41 5C 5F C3 CC 48 89 5C",
+   "offset": 0,
+   "anchor": "0x74F0F",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 0,
+   "what": "add dword ptr [rip + 0x4876e56], r14d",
+   "used_in": [
+    "vfxstats.cpp"
+   ]
+  },
+  {
    "rva": "0x45BA588",
    "kind": "global",
    "pattern": "48 8B 0D ?? ?? ?? ?? 45 8B C5 48 8B D3 E8 ?? ??",
@@ -322,9 +513,24 @@
    "addend": 0,
    "what": "mov rcx, qword ptr [rip + 0x48bb984]",
    "used_in": [
+    "bkstats.cpp",
     "gpuprof.cpp",
     "memstats.cpp",
     "replayprof.cpp"
+   ]
+  },
+  {
+   "rva": "0x45BA780",
+   "kind": "global",
+   "pattern": "48 8B 05 ?? ?? ?? ?? 40 38 70 12 74 16 48 8D 4C 24 50 FF 15",
+   "offset": 0,
+   "anchor": "0x40C08",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 0,
+   "what": "mov rax, qword ptr [rip + 0x4579b71]",
+   "used_in": [
+    "bkstats.cpp"
    ]
   },
   {
@@ -353,6 +559,34 @@
    "what": "lea rcx, [rip + 0x25e7058]",
    "used_in": [
     "perfsnap.cpp"
+   ]
+  },
+  {
+   "rva": "0x45CE8A0",
+   "kind": "global",
+   "pattern": "88 05 ?? ?? ?? ?? 0F B6 05 ?? ?? ??",
+   "offset": 0,
+   "anchor": "0x418F68",
+   "disp_off": 2,
+   "insn_len": 6,
+   "addend": 0,
+   "what": "mov byte ptr [rip + 0x41b5932], al",
+   "used_in": [
+    "bkstats.cpp"
+   ]
+  },
+  {
+   "rva": "0x474F8A8",
+   "kind": "global",
+   "pattern": "48 8B 0D ?? ?? ?? ?? 4D 8B C5 41 8B",
+   "offset": 0,
+   "anchor": "0x160B76",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 0,
+   "what": "mov rcx, qword ptr [rip + 0x45eed2b]",
+   "used_in": [
+    "vfxstats.cpp"
    ]
   },
   {

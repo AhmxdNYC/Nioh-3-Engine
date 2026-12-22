@@ -87,11 +87,9 @@ rmdir /s /q %SR%\Nioh3-old-asi-backup %SR%\update %SR%\scripts
 rem report #326: root copies newer by file time but older by build stamp are moved too (a layout-1 set goes together)
 %SR%\loader_smoke.exe stamp || exit /b 1
 rmdir /s /q %SR%\Nioh3-old-asi-backup
-rem outfit body-mask layer 31: kept while the game data is unchanged, paused after a patch / new layer
-%SR%\loader_smoke.exe mask_ok || exit /b 1
-%SR%\loader_smoke.exe mask_size || exit /b 1
-%SR%\loader_smoke.exe mask_new || exit /b 1
-rmdir /s /q %SR%\archive
+rem file overlays (overlay.h): the list rules here; with a real ASI loader and a stand-in game: tests\overlay\build.bat, overlaytest.exe
+cl %CF% /UNDEBUG /Febuild\overlay_list_test.exe tests\overlay_list_test.cpp || exit /b 1
+build\overlay_list_test.exe || exit /b 1
 rem TASK #197309: manifest mods (good, bad, duplicate, missing, off, built-in) load after the 20; then clean up for dbl
 rem v3 live on/off: a meter with [Mods]=0 loads dormant, Weather=0 stays off; [Mods] flips reach the module's Nioh3Mod_SetEnabled
 %SR%\loader_smoke.exe dormant || exit /b 1

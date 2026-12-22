@@ -39,8 +39,10 @@ namespace Shrine {
             return new[] { Saved(), ForgePlatform.ExeDir() }.Concat(ForgePlatform.Places.GameFolders()).Where(d => !string.IsNullOrEmpty(d)).Select(EngineLayout.FindGame).FirstOrDefault(d => d != null);
         }
 
-        // Started by the game or by Steam (--launch-game, --check-update-prompt): what to exit with, or null when the player wants the window.
+        // Started by the game, by Steam or by the Mod Forge it replaces (--launch-game, --check-update-prompt, --finish-update): what to exit with, or null when the player wants the window.
         public int? RunWithoutWindow(string[] args) {
+            int? updated = SelfUpdate.Run(args, ForgePlatform.ExePath(), Root, SettingsPath);
+            if (updated != null) return updated;
             bool prompt = args.Contains("--check-update-prompt", StringComparer.OrdinalIgnoreCase);
             if (!prompt && !args.Contains("--launch-game", StringComparer.OrdinalIgnoreCase)) return null;
             int code = LaunchGuard.RunLaunchWrapper(SettingsPath, Root, args, prompt);

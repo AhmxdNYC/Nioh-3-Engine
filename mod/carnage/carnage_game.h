@@ -35,7 +35,7 @@ bool CwResolve() {
         const uintptr_t base = (uintptr_t)GetModuleHandleW(nullptr);
         Log("Carnage: CarnageRequest %s +%llX, CarnageTemplate %s +%llX", g_cwReq ? "found" : "NOT found", (unsigned long long)(g_cwReq ? g_cwReq - base : 0),
             g_cwTpl ? "found" : "NOT found", (unsigned long long)(g_cwTpl ? g_cwTpl - base : 0));
-        if (!(g_cwReq && g_cwTpl)) Log("Carnage: Carnage start is not on this game version (pattern miss)");
+        if (!(g_cwReq && g_cwTpl)) Log("Carnage: Carnage start is off - %s", g_codeWhy ? g_codeWhy : "not on this game version (pattern miss)");
         g_cwResolved.store(g_cwReq && g_cwTpl ? 1 : -1);
     }
     ReleaseSRWLockExclusive(&g_cwResolveLock);

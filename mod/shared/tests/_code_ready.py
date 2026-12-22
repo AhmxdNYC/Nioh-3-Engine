@@ -1,11 +1,11 @@
-r"""_code_ready.py - run(mod folder, source): the checks behind mod/framepacing/tests and mod/diagnostics/tests run_code_ready.py.
+r"""_code_ready.py - the checks behind every mod's tests/run_code_ready.py: run() for Frame Pacing and Diagnostics, run_start() for
+Boss Rush, Carnage Select, Soul Cores and Boss Rematch.
 
-1. The mod's tests/code_ready_test.cpp runs the real WaitDecrypted() of the source on a made-up image that is unpacked piece by piece.
+1. The mod's tests/code_ready_test.cpp runs the real wait of the mod's source on a made-up image that is unpacked piece by piece.
 2. The check spots on the game dumps (skipped without them): each is there exactly once, the first lies below and the last above
    every place the mod looks up, the middle one above Group Think's code, and no byte pattern of any mod lies on one or close to it
    (a mod could change those bytes)."""
 import json
-import mmap
 import pathlib
 import re
 import struct
@@ -29,21 +29,28 @@ def check(ok, msg):
     return ok
 
 
+def build_and_run(test, inc, folders=()):
+    """test: the mod's code_ready_test.cpp; inc: its start code; folders: where the mod's own sources come from"""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        (pathlib.Path(tmp) / "wait_decrypted.inc").write_text(inc, encoding="utf-8")
+        exe = pathlib.Path(tmp) / "code_ready_test.exe"
+        cmd = [sys.executable, "-m", "ziglang", "c++", "-mcx16", "-std=c++17", "-O2", "-fms-extensions", "-Xclang", "-fasync-exceptions",
+               "-fno-exceptions", "-Wno-unused-function", "-Wno-nullability-completeness", "-I", tmp]  # with both exception kinds clang crashes
+        for f in folders:
+            cmd += ["-I", str(f)]
+        r = subprocess.run([*cmd, str(test), "-o", str(exe), "-luser32", "-lversion"], capture_output=True, text=True)
+        if r.returncode:
+            sys.exit("%s did not build\n%s" % (test, r.stderr[-4000:]))
+        r = subprocess.run([str(exe)], capture_output=True, text=True, timeout=120, cwd=tmp)
+        print(r.stdout.strip())
+        check(r.returncode == 0, "code_ready_test (exit %d)" % r.returncode)
+
+
 def run_wait(mod, source):
     m = re.search(r"^\S+ WaitDecrypted\(\) \{\n.*?^\}\n", pathlib.Path(source).read_text(encoding="utf-8"), re.S | re.M)
     if not m:
         sys.exit("FAIL: no WaitDecrypted() in %s" % source)
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        (pathlib.Path(tmp) / "wait_decrypted.inc").write_text(m[0], encoding="utf-8")
-        exe = pathlib.Path(tmp) / "code_ready_test.exe"
-        r = subprocess.run([sys.executable, "-m", "ziglang", "c++", "-std=c++17", "-O2", "-fms-extensions", "-Xclang", "-fasync-exceptions",
-                            "-Wno-unused-function", "-I", tmp, str(mod / "tests/code_ready_test.cpp"), "-o", str(exe), "-luser32", "-lversion"],
-                           capture_output=True, text=True)
-        if r.returncode:
-            sys.exit("code_ready_test.cpp did not build\n%s" % r.stderr[-4000:])
-        r = subprocess.run([str(exe)], capture_output=True, text=True, timeout=120, cwd=tmp)
-        print(r.stdout.strip())
-        check(r.returncode == 0, "code_ready_test (exit %d)" % r.returncode)
+    build_and_run(mod / "tests/code_ready_test.cpp", m[0])
 
 
 def joined(path):
@@ -54,15 +61,31 @@ def rx(pattern):
     return re.compile(b"".join(b"." if t == "??" else re.escape(bytes([int(t, 16)])) for t in pattern.split()), re.S)
 
 
-def patterns(files, least):
-    out = {}
-    for f in files:
-        for m in re.finditer(r"\"(%s{%d,})\"" % (HEX, least - 1), joined(f)):
-            out.setdefault(m[1].upper(), f.relative_to(MOD).as_posix())
+def matches(img, pattern, lo, hi):
+    """where the pattern is in img[lo:hi]: its longest run without a wildcard is looked for first"""
+    run = max(re.finditer(r"(?:[0-9A-F]{2} ?)+", pattern), key=lambda m: len(m[0]))
+    head, run, out, r = run.start() // 3, bytes.fromhex(run[0]), [], rx(pattern)
+    at = img.find(run, lo, hi)
+    while at >= 0:
+        if r.match(img, at - head):
+            out.append(at - head)
+        at = img.find(run, at + 1, hi)
     return out
 
 
-def run_dumps(mod):
+def patterns(files, least):
+    """the byte patterns ("48 8B ?? ..") and byte lists (0x48, 0x8B, ..) in the files"""
+    out = {}
+    for f in files:
+        text = joined(f)
+        for m in re.finditer(r"\"(%s{%d,})\"" % (HEX, least - 1), text):
+            out.setdefault(m[1].upper(), f.relative_to(MOD).as_posix())
+        for m in re.finditer(r"\{\s*(0x[0-9A-Fa-f]{2}(?:,\s*0x[0-9A-Fa-f]{2}){%d,}),?\s*\}" % (least - 1), text):
+            out.setdefault(" ".join(re.findall(r"0x(..)", m[1])).upper(), f.relative_to(MOD).as_posix())
+    return out
+
+
+def run_dumps(name, own_files):
     if not all(pathlib.Path(p).exists() for p in DUMPS.values()):
         print("check spots on the game dumps: SKIP (dumps not found)")
         return
@@ -71,14 +94,15 @@ def run_dumps(mod):
     code = [f for f in MOD.rglob("*") if f.suffix in (".h", ".hpp", ".c", ".cpp", ".inc", ".json") and f.name != "code_ready.h"
             and not {"tests", "build", "third_party"} & set(f.relative_to(MOD).parts)]
     every = patterns(code, 7)
-    own = patterns([f for f in mod.glob("*") if f in code], 5)
-    check(len(every) > 1000 and len(own) > 30, "patterns read: %d of all mods, %d of %s" % (len(every), len(own), mod.name))
+    own = patterns([f for f in own_files if f in code], 5)
+    check(len(every) > 1000 and len(own) > 30, "patterns read: %d of all mods, %d of %s" % (len(every), len(own), name))
     gt = next(e["pattern"] for e in json.loads((MOD / "framepacing/rvas.json").read_text(encoding="utf-8"))["rvas"] if int(e["rva"], 16) == 0x23D81A3)
     for build, path in DUMPS.items():
-        with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as img:
+        with open(path, "rb") as f:
+            img = f.read()
             e = struct.unpack_from("<I", img, 0x3C)[0]
             size, start = struct.unpack_from("<II", img, e + 24 + struct.unpack_from("<H", img, e + 20)[0] + 8)  # .text; dump offset = rva
-            find = lambda p: [m.start() for m in rx(p).finditer(img, start, start + size)]
+            find = lambda p: matches(img, p, start, start + size)
             hits = [find(s) for s in spots]
             if not check(all(len(h) == 1 for h in hits), "%s: matches per spot %s (want 1 each)" % (build, [len(h) for h in hits])):
                 continue
@@ -96,8 +120,24 @@ def run_dumps(mod):
             print("%s: spots %s, needed places %X..%X, Group Think %X" % (build, " ".join("%X" % a for a in at), min(places), max(places), groupthink))
 
 
+def done(name):
+    print("CODE READY %s: %s" % (name, "%d FAILED" % bad if bad else "ALL OK"))
+    return 1 if bad else 0
+
+
 def run(mod, source):
     run_wait(mod, source)
-    run_dumps(mod)
-    print("CODE READY %s: %s" % (mod.name, "%d FAILED" % bad if bad else "ALL OK"))
-    return 1 if bad else 0
+    run_dumps(mod.name, mod.glob("*"))
+    return done(mod.name)
+
+
+def run_start(tests, home, source, first, last, own_files):
+    """a mod whose worker starts right after the wait: the lines after `first` up to and with `last` in home/source are run"""
+    folder = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else home
+    text = (folder / source).read_text(encoding="utf-8")
+    m = re.search(re.escape(first) + r"\n(.*?^ *" + re.escape(last) + r")", text, re.S | re.M)
+    if not m:
+        sys.exit("FAIL: no start code in %s" % (folder / source))
+    build_and_run(tests / "code_ready_test.cpp", m[1] + "\n", (folder, home))
+    run_dumps(tests.parent.name, own_files)
+    return done(tests.parent.name)

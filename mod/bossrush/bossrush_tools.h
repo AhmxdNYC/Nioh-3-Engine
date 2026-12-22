@@ -4,8 +4,8 @@
 //   summon   (summon_abi.h,  Nioh3Bosses.dll)  "can this boss be summoned"; a plain summon when the in-place swap is not on this build
 //   bosses   (bosses_abi.h,  Nioh3Bosses.dll)  win / death counters (boss-mode end, the player's death, a summoned boss's death)
 //   combat   (combat_abi.h,  Nioh3Combat.dll)  the Rush modifiers (speed events, health, damage, momentum, move cancelling), Ki bar tint
-//   overlay  (overlay_abi.h, EngineFix)        the HUD / end card and the in-run toast line
-//   menustate(menustate_abi.h, EngineFix)      "a game menu hides overlays", "the mod menu is open" (the end card's confirm)
+//   overlay  (overlay_abi.h, Menu & Overlay)   the HUD / end card and the in-run toast line
+//   menustate(menustate_abi.h, Menu & Overlay) "a game menu hides overlays", "the mod menu is open" (the end card's confirm)
 // A missing service is normal: the row says "needs the <Tool> tool" and the run does not start without what it needs.
 // The player's assists for the records (can't die, Practice stats, freeze) are Core ctx keys (shared/assist_ctx.h) their owner
 // publishes; Boss Rush looks no mod up (rule 13). No fresh beat = no assist.
@@ -31,8 +31,8 @@ void ToolsBind() {
                       {N3_SUMMON_SVC, 1, (const void**)&g_summon, "Bosses tool missing: a run cannot start"},
                       {N3_BOSSES_SVC, 1, (const void**)&g_bosses, "Bosses tool missing: no win or death counters"},
                       {N3_COMBAT_SVC, 1, (const void**)&g_combat, "Combat tool missing: no run modifiers, no Ki bar colour"},
-                      {N3_OVERLAY_SVC, 1, (const void**)&g_overlay, "Engine Fix's overlay missing: no messages on screen during a run"},
-                      {N3_MENUSTATE_SVC, 1, (const void**)&g_menuState, "Engine Fix's menu state missing: the HUD does not hide in menus"},
+                      {N3_OVERLAY_SVC, 1, (const void**)&g_overlay, "Menu & Overlay tool missing or off: no messages on screen during a run"},
+                      {N3_MENUSTATE_SVC, 1, (const void**)&g_menuState, "Menu & Overlay tool missing or off: the HUD does not hide in menus"},
                       {N3_STYLEMETER_SVC, 1, (const void**)&g_styleMeter, "Style Meter missing: no style score of the run"}};
     for (const Want& x : w) {
         if (*x.slot) continue;

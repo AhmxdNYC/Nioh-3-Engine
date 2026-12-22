@@ -232,7 +232,7 @@ static SmCanvas SmCanvasGeom(int H, int pops) {
     c.w = c.g.w + 2 * c.mx; c.h = c.g.h + c.my + c.popH + c.comboH + c.my / 2;
     return c;
 }
-// SmPxOver / SmMaskOver: style_text.h (shared with Nioh3EngineFix's Boss Rush HUD)
+// SmPxOver / SmMaskOver: style_text.h (shared with the overlay's Boss Rush HUD)
 static void SmBlitA(HDC dst, int x, int y, const int* r, int srcW, float k, int alpha) {
     const int dw = (int)(srcW * k + 0.5f), dh = (int)(r[3] * k + 0.5f);
     if (dw <= 0 || dh <= 0 || srcW <= 0 || alpha <= 0) return;

@@ -6,7 +6,7 @@
 // (N3PagesSvcNameTab); both tabs carry mod = "<Mod>", so turning the mod off removes both:
 //     static const N3PageProvider g_pages = {N3_SVC_HDR(N3PageProvider, N3PAGES_VERSION), "Training", "Training", ...};
 //     api->svc_publish("page.Training", N3PAGES_VERSION, &g_pages, sizeof g_pages, "Training");
-// The menu host (EngineFix today) asks svc_get for the tab slots it knows (a fixed order keyed by service name, so the layout the
+// The menu host (Menu & Overlay) asks svc_get for the tab slots it knows (a fixed order keyed by service name, so the layout the
 // player sees does not change) and draws exactly ONE tab per table it gets, titled N3PageProvider.title. No mod hosts another mod's pages. A mod that is off (Core mod_flag 0) has no tab: the host
 // checks the flag; the provider answers N3PG_UNAVAILABLE meanwhile. A missing table means "no pages", never an error.
 //

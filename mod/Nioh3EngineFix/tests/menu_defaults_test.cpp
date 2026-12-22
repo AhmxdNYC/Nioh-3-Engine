@@ -1,16 +1,22 @@
 #define main original_menu_harness_main
 #include "menu_harness.cpp"
+#include "../src/menu_shipped_defaults.h"
 #undef main
 int main() {
  using namespace menu;
- for(int i=0;i<kConfigN;++i)g_configValues.values[(size_t)i]={kConfigSettings[i].initial,false};
- auto cfg=[](const char* section,const char* key){for(int i=0;i<kConfigN;++i)if(!strcmp(kConfigSettings[i].section,section)&&!strcmp(kConfigSettings[i].key,key))return i;return -1;};
- // Shipped values override obsolete catalog hints, including auto values.
- CHECK(!strcmp(DefaultConfigText(cfg("Patches","E1")),"1"));
- CHECK(!strcmp(DefaultConfigText(cfg("Menu","FrameGenToggle")),"0"));
+ for(int i=0;i<places::kRowN;++i)if(const int id=kSettingRow+i;places::OwnedBy(id,"Menu"))places::Own(id)={places::DefOf(id)->initial,false};
+ CHECK(host_fixture::Core()&&EngineFixRowsUp());
+ // Shipped values override obsolete catalog hints, including auto values: a reset of an Engine Fix setting, by its section's row
+ auto toShipped=[](const char* section,const char* key,const char* other,const char* want){
+  const int id=places::Row(section,key),row=places::Shown(id);
+  CHECK(places::OwnedBy(id,"EngineFix")&&secs::Resettable(row));
+  CHECK(secs::SetValue(row,other)&&places::Raw(id)==other);
+  CHECK(secs::Reset(row)&&places::Raw(id)==want);return 0;};
+ if(toShipped("Patches","E1","0","1"))return 1;
+ if(toShipped("Menu","FrameGenToggle","1","0"))return 1;
  // GpuOpt Barriers: the menu default is the shipped ini value. #180459 meant to ship 0 (f8204e2b) but the ini still ships 2;
  // that open decision is listed in tools/fastrel/quarantine.json and test_catalog PENDING_DEFAULTS, not hidden here.
- CHECK(!strcmp(DefaultConfigText(cfg("GpuOpt","Barriers")),shipped_defaults::Get("GpuOpt","Barriers","?")));
+ {const char* want=shipped_defaults::Get("GpuOpt","Barriers","?");CHECK(strcmp(want,"?"));if(toShipped("GpuOpt","Barriers",strcmp(want,"1")?"1":"0",want))return 1;}
  // Every page with resettable controls exposes exactly one reset; navigation/action pages expose none.
  int rows[kMenuRowCap];
  for(int layout=0;layout<2;++layout){g_cfg.layout=layout;
@@ -21,11 +27,17 @@ int main() {
  }
  // A page reset applies its live overlay and persisted values without touching other pages.
  g_cfg.layout=0;g_pages.page=pOvController;
- const int pad=cfg("Menu","ControllerDisplay"),input=cfg("Menu","InputDisplay");CHECK(pad>=0&&input>=0);
- g_configValues.values[(size_t)pad]={"1",false};g_configValues.values[(size_t)input]={"1",false};
- Change(kResetPageRow,1);CHECK(!g_configValues.values[(size_t)pad].changed);
- Change(kResetPageRow,0);CHECK(g_configValues.values[(size_t)pad].changed&&g_configValues.values[(size_t)pad].text==DefaultConfigText(pad));
- CHECK(!g_configValues.values[(size_t)input].changed&&g_configValues.values[(size_t)input].text=="1");
+ const int pad=places::Row("Menu","ControllerDisplay"),input=places::Row("Menu","InputDisplay");CHECK(places::OwnedBy(pad,"Menu")&&places::OwnedBy(input,"Menu"));
+ places::Own(pad)={"1",false};places::Own(input)={"1",false};
+ Change(kResetPageRow,1);CHECK(!places::Own(pad).changed);
+ Change(kResetPageRow,0);CHECK(places::Own(pad).changed&&places::Own(pad).text==shipped_defaults::Get("Menu","ControllerDisplay","?"));
+ CHECK(!places::Own(input).changed&&places::Own(input).text=="1");
+ // The same button on a page of Engine Fix's rows: its section resets them, and no row of another page
+ {g_pages.page=pSGame;const int game=places::Row("General","HoldKeyGap"),other=places::Row("Patches","E1");const std::string was=places::Raw(game);
+  CHECK(was==shipped_defaults::Get("General","HoldKeyGap","?"));
+  CHECK(secs::SetValue(places::Shown(game),was=="0"?"1":"0")&&secs::SetValue(places::Shown(other),"0")&&places::Raw(game)!=was);
+  Change(kResetPageRow,0);CHECK(places::Raw(game)==was&&places::Raw(other)=="0");
+  CHECK(secs::Reset(places::Shown(other)));}
  g_pages.page=pOvFps;osd::Overlay().fpsCounter=1;Change(kResetPageRow,0);
  CHECK(osd::Overlay().fpsCounter==atoi(shipped_defaults::Get("Overlay","FpsCounter","0")));
  // 2.0.28: no sky / Training rows in EngineFix any more (the Weather and Training mods own them)

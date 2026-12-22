@@ -6,12 +6,12 @@ using System.Linq;
 namespace Shrine {
     // Updates of the mods and of Mod Forge itself: looking for them, the banner over a page, the lines on the Tools page, and installing.
     public sealed class ForgeUpdates : ForgePage {
-        const string AppExe = "Nioh3ModForge.exe";
         const string ModReleases = "https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest", AppReleases = "https://github.com/AhmxdNYC/Nioh-3-Engine/releases";
 
         readonly IForgeWindow window;
         readonly Action refresh;       // all pages: the files of the mods are other ones now
         UpdateInfo mods, app;
+        string failure;                // why Mod Forge did not update itself: said in the banner until the player closes it
         string staged;                 // the downloaded new Mod Forge, waiting for a restart
         bool dismissed, installing, downloading;
         int[] gamePids = new int[0];   // the game that is in the way of an update
@@ -19,14 +19,17 @@ namespace Shrine {
 
         readonly Action<Action> worker;  // runs slow work beside the window's thread
 
-        // The release has a new Nioh3ModForge.exe: only a program that is that file may be replaced by it. The others open the web page.
+        // A program that is not Mod Forge's own file (SelfUpdate.CanReplace) opens the web page of the release instead.
         public bool ReplacesItself { get; set; }
+
+        internal string Program { get { return program; } set { program = value; ReplacesItself = SelfUpdate.CanReplace(value); } }
+        string program = ForgePlatform.ExePath();  // this Mod Forge
 
         internal ForgeUpdates(ForgeSession session, IForgeWindow window, Action refresh, Action<Action> worker) : base(session, window) {
             this.worker = worker;
             this.window = window;
             this.refresh = refresh;
-            ReplacesItself = ForgePath.Windows && string.Equals(ForgePath.Name(ForgePlatform.ExePath() ?? ""), AppExe, StringComparison.OrdinalIgnoreCase);
+            ReplacesItself = SelfUpdate.CanReplace(program);
             session.Opened += Draw;
             Draw();
         }
@@ -35,7 +38,7 @@ namespace Shrine {
         string ModVersion { get { return mods != null ? mods.InstalledVersion : UpdateChecker.DetectInstalledVersion(Session.Root); } }
         string AppVersion { get { return app != null ? app.InstalledVersion : UpdateChecker.DetectInstalledForgeVersion(); } }
         bool HasUpdater { get { return ForgePath.Windows && Session.Root != null && UpdaterRun.UpdaterPath(Session.Root) != null; } }
-        bool CanReplace { get { return ReplacesItself && app != null && !string.IsNullOrEmpty(app.ForgeAssetUrl); } }
+        bool CanReplace { get { return ReplacesItself && app != null && !string.IsNullOrEmpty(app.AppAssetUrl); } }
 
         // ---- what is on screen
 
@@ -64,7 +67,8 @@ namespace Shrine {
                 Tone = appUp ? Tone.Warn : Tone.Dim, ButtonText = !appUp ? null : downloading ? "Downloading..." : ready ? "Restart & update Forge" : "Update Forge (v" + app.LatestVersion + ")", CanRun = !downloading
             };
             Banner = null;
-            if ((modUp || appUp) && !dismissed) {
+            if (failure != null) Banner = new UpdateNote { Title = "Mod Forge was not updated", ActionText = "Open Release", CanRun = true, Changes = new List<string> { failure } };
+            else if ((modUp || appUp) && !dismissed) {
                 var first = modUp ? mods : app;
                 Banner = new UpdateNote {
                     Title = (modUp ? "Mod Suite" : "Mod Forge") + " update available: v" + first.LatestVersion + "  (installed: v" + first.InstalledVersion + ")",
@@ -165,9 +169,17 @@ namespace Shrine {
             else Check(true, "both");
         }
 
-        public void RunBanner() { if (Up(mods)) UpdateMods(); else UpdateApp(); }
+        public void RunBanner() {
+            if (failure != null) OpenAppPage();
+            else if (Up(mods)) UpdateMods();
+            else UpdateApp();
+        }
         public void RunSecond() { UpdateApp(); }
-        public void Dismiss() { dismissed = true; Draw(); }
+        public void Dismiss() {
+            if (failure == null) dismissed = true;
+            failure = null;  // an update that is there is shown again
+            Draw();
+        }
 
         public void UpdateMods() { Try(UpdateModsNow); }
         void UpdateModsNow() {
@@ -181,8 +193,14 @@ namespace Shrine {
             Unblock();
             if (HasUpdater) { RunUpdater("MOD_UPDATE_LAUNCH", "Nioh3Updater.exe"); return; }
             if (Session.Ready && mods != null && !string.IsNullOrEmpty(mods.ModZipAssetUrl)) { InstallZip(); return; }
-            window.Open(new ForgeLink { Page = ForgeLink.Web, Target = mods != null && !string.IsNullOrEmpty(mods.ReleaseUrl) ? mods.ReleaseUrl : ModReleases });
-            window.Say("Opened Mod Suite release page.", null);
+            OpenPage(mods != null && !string.IsNullOrEmpty(mods.ReleaseUrl) ? mods.ReleaseUrl : ModReleases, "Opened Mod Suite release page.");
+        }
+
+        void OpenPage(string address, string text) {
+            worker(delegate {
+                string wrong = ForgeFolders.OpenWith(address);
+                window.Post(delegate { window.Say(wrong ?? text, null); });
+            });
         }
 
         void InstallZip() {
@@ -215,7 +233,7 @@ namespace Shrine {
         // Nioh3Updater.exe replaces Nioh3ModForge.exe too, which Windows refuses while it runs. So a Mod Forge in the game folder closes
         // first and is opened again with --after-update; from anywhere else it waits for the updater. How it went goes to the activity log.
         void RunUpdater(string action, string detail) {
-            string root = Session.Root, exe = ForgePlatform.ExePath(), latest = mods != null ? mods.LatestVersion : null;
+            string root = Session.Root, exe = program, latest = mods != null ? mods.LatestVersion : null;
             if (!string.IsNullOrEmpty(latest) && !string.Equals(Session.Prefs.LastAutoUpdateTag, latest, StringComparison.OrdinalIgnoreCase)) RememberTag();
             Record(action, detail);
             if (UpdaterRun.RunsFromGameFolder(exe, root)) {
@@ -247,39 +265,69 @@ namespace Shrine {
             Try(delegate {
                 if (downloading) return;
                 Play(ForgeSound.ForgeImport);
-                if (!string.IsNullOrEmpty(staged) && File.Exists(staged) && Swap()) return;
+                if (!string.IsNullOrEmpty(staged) && File.Exists(staged)) { Swap(); return; }
                 if (CanReplace) { Download(true); return; }
-                window.Open(new ForgeLink { Page = ForgeLink.Web, Target = app != null && !string.IsNullOrEmpty(app.ReleaseUrl) ? app.ReleaseUrl : AppReleases });
-                window.Say("Opened Mod Forge release page.", null);
+                OpenAppPage();
             });
         }
 
-        bool Swap() {
-            if (!UpdateChecker.LaunchSelfUpdateSwap(ForgePlatform.ExePath(), staged, Session.Root)) return false;
-            window.Close();
-            return true;
+        void OpenAppPage() { OpenPage(app != null && !string.IsNullOrEmpty(app.ReleaseUrl) ? app.ReleaseUrl : AppReleases, "Opened Mod Forge release page."); }
+
+        void Failed(string why) {
+            failure = why;
+            Record("SELF_UPDATE_FAILED", why);
+            Play(ForgeSound.Warn);
+            Draw();
+            window.Say(why, null);
+        }
+
+        // Closes this window only when the new Mod Forge runs and waits for that.
+        void Swap() {
+            string exe = program, root = Session.Root, settings = Session.SettingsPath;
+            downloading = true;
+            Draw();
+            window.Say("Starting the new Mod Forge...", null);
+            worker(delegate {
+                string wrong = SelfUpdate.Begin(exe, root, settings, true);
+                window.Post(delegate {
+                    downloading = false;
+                    if (wrong == null) { window.Close(); return; }
+                    staged = null;  // the next click downloads it again
+                    Failed(wrong);
+                });
+            });
+        }
+
+        // This window works: an update that opened it is complete, or it failed and this is the version from before.
+        internal void WindowWorks() {
+            string wrong = SelfUpdate.Started(program, worker);
+            if (wrong != null) Failed(wrong);
         }
 
         void Download(bool restart) {
-            string url = app.ForgeAssetUrl, version = app.LatestVersion, exe = ForgePlatform.ExePath();
+            var update = app;
+            string version = app.LatestVersion, exe = program;
             downloading = true;
+            failure = null;
             Draw();
             worker(delegate {
                 string file = null, error = null;
-                try { file = UpdateChecker.DownloadSelfUpdate(url, exe); } catch (Exception e) { error = e.Message; }
+                try { file = SelfUpdate.Download(update, exe); } catch (Exception e) { error = e.Message; }
                 window.Post(delegate {
                     downloading = false;
                     if (string.IsNullOrEmpty(file)) {
+                        string text = "Forge download failed: " + (error ?? "unknown error").TrimEnd('.') + ".";
+                        if (restart) { Failed(text); return; }
                         Play(ForgeSound.Warn);
                         Draw();
-                        window.Say("Forge download failed: " + (error ?? "unknown error") + ".", null);
+                        window.Say(text, null);
                         return;
                     }
                     staged = file;
                     Play(ForgeSound.ForgeImport);
                     Record("SELF_UPDATE_STAGED", "Forge v" + version);
                     Draw();
-                    if (restart) Try(delegate { Swap(); });
+                    if (restart) Swap();
                     else window.Say("Downloaded Nioh 3 Mod Forge v" + version + " — click Restart & Update Forge when ready.", null);
                 });
             });
@@ -301,6 +349,8 @@ namespace Shrine {
             BlockedText = null;
             Draw();
         }
+
+        public void DismissBlocked() { Unblock(); }  // the player does not want to end the game now
 
         internal void GameChanged(bool runs) { if (!runs && BlockedText != null) Unblock(); }
 

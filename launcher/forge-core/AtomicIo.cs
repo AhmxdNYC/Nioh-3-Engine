@@ -47,12 +47,13 @@ namespace Shrine {
 
         // A finished file next to its target -> the target, in one step: whoever reads it (the game reads Nioh3Engine.ini while it runs)
         // finds the old file or the new one, never none. File.Replace is two steps on Windows and leaves a moment without a file.
-        // A rename waits for a reader to close the file, so it is tried for about half a second. Then File.Replace has the last word: it can
-        // still replace a file that is open for sharing, and it says what is wrong. The caller removes temp when this throws.
+        // A reader that shares the file is no problem for RenameOver. For any other one the rename is tried for about half a second. Then
+        // File.Replace has the last word: it says what is wrong. The caller removes temp when this throws.
         internal static void PutInPlace(string temp, string target) {
             if (ForgePath.Windows && LikeTarget(temp, target)) {
                 for (int i = 0; i < 30; i++) {
                     if (i > 0) Thread.Sleep(i < 10 ? 2 : 25);
+                    if (RenameOver(temp, target)) return;
                     if (MoveFileExW(temp, target, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return;
                     int error = Marshal.GetLastWin32Error();
                     if (error != ERROR_ACCESS_DENIED && error != ERROR_SHARING_VIOLATION) break;
@@ -78,6 +79,25 @@ namespace Shrine {
                 return true;
             } catch (SystemException) { return false; }  // no right to read them, or a file system without them
         }
+
+        // The rename of Windows 10 and later that also works while others have the target open: they keep the old file. False = not possible here.
+        static bool RenameOver(string temp, string target) {
+            byte[] name = Encoding.Unicode.GetBytes(Path.GetFullPath(target));
+            int head = IntPtr.Size * 2 + 4;  // FILE_RENAME_INFO: flags, folder, length of the name, name
+            byte[] info = new byte[head + name.Length + 2];
+            BitConverter.GetBytes(FILE_RENAME_REPLACE_IF_EXISTS | FILE_RENAME_POSIX_SEMANTICS).CopyTo(info, 0);
+            BitConverter.GetBytes(name.Length).CopyTo(info, IntPtr.Size * 2);
+            name.CopyTo(info, head);
+            using (var file = CreateFileW(temp, DELETE, FileShare.ReadWrite | FileShare.Delete, IntPtr.Zero, FileMode.Open, 0, IntPtr.Zero))
+                return !file.IsInvalid && SetFileInformationByHandle(file, FileRenameInfoEx, info, info.Length);
+        }
+
+        const int FILE_RENAME_REPLACE_IF_EXISTS = 1, FILE_RENAME_POSIX_SEMANTICS = 2, FileRenameInfoEx = 22;
+        const uint DELETE = 0x10000;
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string path, uint access, FileShare share, IntPtr security, FileMode mode, uint flags, IntPtr template);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool SetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle file, int kind, byte[] info, int size);
 
         const uint MOVEFILE_REPLACE_EXISTING = 1, MOVEFILE_WRITE_THROUGH = 8;
         const int ERROR_ACCESS_DENIED = 5, ERROR_SHARING_VIOLATION = 32;

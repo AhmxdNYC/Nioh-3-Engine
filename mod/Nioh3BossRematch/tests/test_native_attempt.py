@@ -17,6 +17,7 @@ code=r"""
 #include <cstring>
 #include <cstdio>
 #include "boss_rematch/rematch_core.h"
+#include "boss_rematch/fresh_mission_calc.h"
 #include "common/native_entry_gates_gen.h"
 using Row=rcore::Row;
 // Fixtures the production slices below call before the main fixture block: memory reads, the log, and the Picture Scroll controls
@@ -94,8 +95,10 @@ const char* refused=nullptr;
 constexpr uint64_t G_QUEUE=2,G_CH=3;
 uint8_t queue[3*0x58]{};
 int reads=0;
+uint8_t missionState[0x1400]{};  // the mission state (its address is 200): 11h everywhere = flags set
 bool Copy(void* out,uint64_t address,size_t n) {
     if(address==reinterpret_cast<uint64_t>(liveMap)) { if(!mapReadOk) return false; memcpy(out,liveMap,n); return true; }
+    if(address>=200 && address+n<=200+sizeof missionState) { memcpy(out,missionState+(address-200),n); return true; }
     if(address==G_QUEUE) { ++reads; if(outcome==2 && requests+scrolls) return false; memcpy(out,queue,n); return true; }
     return false;
 }
@@ -157,9 +160,15 @@ bool PlayerPos(float* p) { for(int i=0;i<4;++i) p[i]=0; return true; }
 int CallWarp(float,float,float,float) { ++warps; return 0; }
 void NativeRights(uint32_t,const uint8_t*) { ++rights; }
 uintptr_t F_RIGHTSREQ=reinterpret_cast<uintptr_t>(&NativeRights);
-int freshCalls=0; uint64_t freshArg=0;
-void NativeFresh(uint64_t manager) { ++freshCalls; freshArg=manager; }
-uintptr_t F_FRESHMISSION=reinterpret_cast<uintptr_t>(&NativeFresh);
+int freshCalls=0;  // flag row resets
+const FreshLayout kFresh300{{0x204,0x224,0x244},0x2F0}, kFresh202{{0x48,0x68,0x88},0x130};
+FreshLayout g_freshAt=kFresh300;
+bool FreshExactly() {  // the counters and the row, nothing else
+    uint8_t want[sizeof missionState]; memset(want,0x11,sizeof want);
+    for(uint32_t c:g_freshAt.counter) memset(want+c,0,4);
+    memset(want+g_freshAt.row,0xFF,kFreshRowSize);
+    return !memcmp(want,missionState,sizeof want);
+}
 struct Scroll { uint64_t ref=123; uint8_t key[12]{}; uint16_t itemId=1; int idx=0; };
 struct EmakiTab { uint64_t vb=0; int n=0; uint8_t emptyKey=0; uint32_t count=1; };
 bool FindScroll(Scroll&) { return true; }
@@ -167,7 +176,10 @@ int g_q6Count=-1;
 int CountScrollItems(){return 7;}
 bool g_clearGuardOk=true;
 bool ReadEmakiTab(EmakiTab& t) { t.vb=reinterpret_cast<uint64_t>(liveMap)+(mapReplaced?8:0); t.n=1; return true; }
-bool WrGuard(void* dst,const void* src,size_t n) { ++writes; if(!mapWriteOk) return false; if(!mapLie) memcpy(dst,src,n); return true; }
+bool WrGuard(void* dst,const void* src,size_t n) {
+    const uint64_t at=reinterpret_cast<uint64_t>(dst);
+    if(at>=200 && at+n<=200+sizeof missionState) { memcpy(missionState+(at-200),src,n); freshCalls+=n==kFreshRowSize; return true; }
+    ++writes; if(!mapWriteOk) return false; if(!mapLie) memcpy(dst,src,n); return true; }
 @MAP_RESTORE@
 bool ScrollLoadStuck(const Snap&) { return false; }
 bool ReadEmakiStart(const EmakiTab&, uint32_t, uint32_t& start) { start = 17005481; return true; }
@@ -266,18 +278,20 @@ int main(int argc,char** argv) {
         won(); g_againRoute=kAgainDirect; fixtureSnap.queueBusy=true; Post(kReqNativeAgain,0,"busy"); Tick(); fixtureSnap.queueBusy=false;
         if(!check(returns+requests==2))return 1;  // direct not possible: exactly one other action (the shrine route), never both
         // the won mission's flags are cleared once, after its reload has begun, and only on the direct route
-        const auto direct=[&] { won(); freshCalls=0; fixtureMode=2; g_againRoute=kAgainDirect; Post(kReqNativeAgain,0,"direct"); Tick(); };
+        const auto direct=[&] { won(); freshCalls=0; memset(missionState,0x11,sizeof missionState); fixtureMode=2; g_againRoute=kAgainDirect; Post(kReqNativeAgain,0,"direct"); Tick(); };
         direct(); if(!check(requests==2 && freshCalls==0))return 1;                               // the old fight is still loaded
         step(27500,false,0x1CBC,67064); if(!check(freshCalls==0))return 1;
-        step(28000,true,0x1CBC,67064); if(!check(freshCalls==1 && freshArg==100))return 1;
+        step(28000,true,0x1CBC,67064); if(!check(freshCalls==1 && FreshExactly()))return 1;
         step(28016,true,0x1CBC,67064); step(40000,false,0x1CBC,67064); step(44001,false,0x1CBC,67064); if(!check(freshCalls==1))return 1;
         step(50000,true,0x1CBC,67064); if(!check(freshCalls==1))return 1;                         // a later death keeps the game's own rules
+        g_freshAt=kFresh202; direct(); step(28000,true,0x1CBC,67064); if(!check(freshCalls==1 && FreshExactly()))return 1;  // game 2.02
+        step(40000,false,0x1CBC,67064); g_freshAt=kFresh300;
         direct(); fixtureMode=1; step(28000,true,0x1CBC,67064); if(!check(freshCalls==0))return 1; // open world rows are never touched
         fixtureMode=2; step(28016,true,0x15FF,67064); if(!check(freshCalls==0))return 1;           // nor another mission's
         step(40000,false,0x1CBC,67064); step(50000,true,0x1CBC,67064); if(!check(freshCalls==0))return 1;  // too late: dropped
         won(); freshCalls=0; g_againRoute=kAgainShrine; Post(kReqNativeAgain,0,"shrine"); Tick(); step(28000,true,0x1CBC,67064); if(!check(freshCalls==0))return 1;
         fresh(); freshCalls=0; start(); step(21000,true,0x1CBC,0); if(!check(freshCalls==0))return 1;  // a normal Fight now
-        won(); F_FRESHMISSION=0; g_againRoute=kAgainDirect; Post(kReqNativeAgain,0,"unavailable"); Tick(); if(!check(returns==1 && requests==1))return 1;
+        won(); g_freshAt={}; g_againRoute=kAgainDirect; Post(kReqNativeAgain,0,"unavailable"); Tick(); if(!check(returns==1 && requests==1))return 1;
         g_againRoute=kAgainIni;
         printf("%d FightAgainDirect checks PASS\n",checks);return 0;
     }

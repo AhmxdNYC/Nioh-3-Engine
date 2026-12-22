@@ -5,13 +5,12 @@
 
 #include "diag_feed.h"
 #include "../../common/menu_link.h"
-#include "../../shared/menu_ini.h"
-#include "../../perf/bkstats.h"
 #include "../../perf/diag_site.h"
+#include "../../perf/kicklimit.h"
 #include "../../perf/mirrorhooks.h"
-#include "../../perf/vfxstats.h"
 #include "../../perf/pso_client.h"
 #include "../../perf/psojournal.h"
+#include "../../perf/vfxlatch.h"
 
 namespace diagfeed {
 namespace {
@@ -31,13 +30,13 @@ int32_t PsoJournal(N3PbPsoJournal* out) {
     out->hand_miss = s.handMiss;
     return 1;
 }
-int32_t Vfx(N3PbVfx* out, int32_t resetPeaks) {
+int32_t Vfx(N3PbVfx* out, int32_t resetPeaks) {  // live / disp / nodisp stay 0: the reader takes them from the engine itself
+    const vfxlatch::Counts c = vfxlatch::Read(resetPeaks != 0);
     *out = {};
-    if (resetPeaks)  // the regular reader: its samples also make up the 30 s "VFX:" line
-        return vfxstats::SampleForPerfsnap(out->live, out->disp, out->nodisp, out->gpu_grp, out->gpu_part, out->emit_calls, out->emit_part);
-    vfxstats::Sample s;
-    if (!vfxstats::ReadSample(s, false)) return 0;
-    *out = {s.live, s.disp, s.nodisp, s.gpuGrp, s.gpuPart, 0, s.emitCalls, s.emitPart};
+    out->gpu_grp = c.peakGrp;
+    out->gpu_part = c.peakPart;
+    out->emit_calls = c.emitCalls;
+    out->emit_part = c.emitPart;
     return 1;
 }
 int32_t Session(N3PbSession* out) {
@@ -45,12 +44,9 @@ int32_t Session(N3PbSession* out) {
     *out = g_session;
     return 1;
 }
-// One section's lines for the performance report: Engine Fix's ini, then the menu's (its code is still in this DLL).
+// One section's lines for the performance report, from Engine Fix's ini.
 uint32_t Settings(const wchar_t* section, wchar_t* out, uint32_t cap) {
-    const DWORD n = GetPrivateProfileSectionW(section, out, cap, g_ini);
-    wchar_t menuIni[MAX_PATH * 2];
-    if (n + 2 >= cap || !N3Menu_IniW(menuIni, MAX_PATH * 2)) return n;
-    return n + GetPrivateProfileSectionW(section, out + n, cap - n, menuIni);
+    return GetPrivateProfileSectionW(section, out, cap, g_ini);
 }
 int32_t LiveMenu(const char* key, int32_t set, int32_t value, char* reply, uint32_t cap, uint32_t ms) {
     return menulink::Remote(key, set, value, reply, cap, ms);
@@ -62,12 +58,9 @@ N3ProbeFeed g_feed = {N3_SVC_HDR(N3ProbeFeed, N3_PROBE_FEED_VERSION)};
 
 void Fill() {
     g_feed.counters = g_w.counters;
-    g_feed.backend_waits = [](double out[4]) -> int32_t { return bkstats::CumWaitsMs(out); };
-    g_feed.backend_last_frame = [](double out[6]) -> int32_t { return bkstats::LastFrameWaitsMs(out); };
-    g_feed.last_frame_draws = [](uint32_t* draws) -> int32_t { return bkstats::LastFrameDraws(*draws); };
     g_feed.pso_journal = &PsoJournal;
     g_feed.vfx = &Vfx;
-    g_feed.vfx_emit_calls = &vfxstats::EmitCalls;
+    g_feed.vfx_emit_calls = &vfxlatch::EmitCalls;
     g_feed.game_pause = []() -> int32_t { const int r = menulink::PauseReason(); return r < 0 ? 0 : r; };
     g_feed.report_window_held = []() -> int32_t { return menulink::ReportHeld(); };
     g_feed.session = &Session;
@@ -76,6 +69,11 @@ void Fill() {
     g_feed.live_tuning = &LiveTuning;
     g_feed.live_hot_set = [](const char* name, int32_t on, char* reply, uint32_t cap) -> int32_t { return psotool::HotSet(name, on, reply, cap); };
     g_feed.view_source = [](uint64_t* va) -> int32_t { return mirrorhooks::ViewSource(va); };
+    g_feed.kick_limit = [](int32_t* stock, int32_t* divisor) -> int32_t {
+        kicklimit::Status(*stock, *divisor);
+        return 1;
+    };
+    g_feed.frame_stamps = g_w.frame_stamps;
     g_feed.live_hot_get = [](const char* name) -> int32_t { return psotool::HotGet(name); };
 }
 

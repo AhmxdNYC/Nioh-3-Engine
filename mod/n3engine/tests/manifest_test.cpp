@@ -91,7 +91,8 @@ int main() {
           m.rows.size() == 2 && m.features.size() == 1 && m.rows[1].hi == 9 && m.ignored.size() == 4 &&
           m.ignored[0] == "line 4: unknown [Mod] key color" && m.ignored[1] == "line 11: unknown [Row] key glow" &&
           m.ignored[2] == "line 16: unknown [Feature] key sparkle" && m.ignored[3] == "line 17: unknown block [Future]");
-    CHECK(P("[Mod]\nName=A\nDll=a.dll\n", m, e) && m.ignored.empty());
+    CHECK(P("[Mod]\nName=A\nDll=a.dll\n", m, e) && m.ignored.empty() && !m.overlay);
+    CHECK(P("[Mod]\nName=A\nDll=a.dll\nOverlay=1\n", m, e) && m.ignored.empty() && m.overlay);  // the loader serves its overlay folder
     {   std::string many = "[Mod]\nName=A\nDll=a.dll\n"; for (int i = 0; i < 40; ++i) many += "K" + std::to_string(i) + "=1\n";
         CHECK(P(many, m, e) && m.ignored.size() == n3m::kMaxIgnored); }
     CHECK(Bad("[Mod]\nName=A\nDll=a.dll\n[Mod]\n", "second [Mod]"));
@@ -232,9 +233,17 @@ int main() {
         const bool eok = n3m::Parse(t, ef, ee);
         if (!eok) printf("  Nioh3EngineFix manifest: %s\n", ee.c_str());
         CHECK(eok && ef.name == "EngineFix" && ef.dll == "Nioh3EngineFix.dll" && ef.ini == "Nioh3EngineFix.ini" && !ef.iniRoot);
-        CHECK(ef.features.size() == 6 && ef.features[0].id == "GameMenuRepeat" && ef.features[0].category == "QoL & Visuals" && ef.features[0].def && ef.features[0].live);
-        CHECK(ef.features[3].id == "ParticleAmount" && ef.features[3].category == "QoL & Visuals" && ef.features[3].key == "XPRT" && ef.features[3].onValue == "2" && ef.features[3].offValue == "0" && !ef.features[3].def && ef.features[3].live);
-        CHECK(ef.features[4].id == "ControllerDisplay" && ef.features[4].category == "HUD & Meters" && !ef.features[4].def);
+        CHECK(ef.features.size() == 1);
+        CHECK(ef.features[0].id == "ParticleAmount" && ef.features[0].category == "QoL & Visuals" && ef.features[0].key == "XPRT" && ef.features[0].onValue == "2" && ef.features[0].offValue == "0" && !ef.features[0].def && ef.features[0].live);
+    }
+    {   std::string t; FILE* fp = nullptr;  // the menu is a tool with switches: they write its own ini
+        if (!fopen_s(&fp, "..\\tools\\menu\\manifest.ini", "rb") && fp) { char b[16384]; size_t k = fread(b, 1, sizeof b, fp); fclose(fp); t.assign(b, k); }
+        n3m::Manifest mm; std::string me;
+        const bool mok = n3m::Parse(t, mm, me);
+        if (!mok) printf("  menu manifest: %s\n", me.c_str());
+        CHECK(mok && mm.name == "Menu" && mm.dll == "Nioh3Menu.dll" && mm.ini == "Nioh3Menu.ini" && !mm.iniRoot);
+        CHECK(mm.features.size() == 5 && mm.features[0].id == "GameMenuRepeat" && mm.features[0].category == "QoL & Visuals" && mm.features[0].def && mm.features[0].live);
+        CHECK(mm.features[3].id == "ControllerDisplay" && mm.features[3].category == "HUD & Meters" && !mm.features[3].def);
     }
     {   std::string t; FILE* fp = nullptr;  // the prompt switch is a mod of its own: its card writes its own ini, nothing in Engine Fix's
         if (!fopen_s(&fp, "..\\skiploadprompt\\manifest.ini", "rb") && fp) { char b[8000]; size_t k = fread(b, 1, sizeof b, fp); fclose(fp); t.assign(b, k); }

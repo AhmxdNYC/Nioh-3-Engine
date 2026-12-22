@@ -9,11 +9,10 @@ inline Status g_status;
 Status Read(const uint8_t*) { return g_status; }
 }
 inline efrows::RowHost g_rowHost;  // what Engine Fix hands to its rows; a test fills it before EngineFixRowsUp
-// Publishes them and waits until the menu has found them (it looks once a second). The menu's log, ini, image and version are theirs too.
+// Publishes them and waits until the menu has found them (it looks once a second). The menu's log, image and version are theirs too.
 inline bool EngineFixRowsUp() {
     using namespace menu;
     g_rowHost.log = g_host.log;
-    g_rowHost.iniPath = g_host.iniPath;
     g_rowHost.base = g_host.base;
     g_rowHost.knownBuild = g_host.knownBuild;
     efrows::Start(g_rowHost);

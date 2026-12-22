@@ -1,5 +1,5 @@
-// xinput_raw.h (Nioh3Training) - XInputGetState straight from xinput1_4.dll (else xinput1_3.dll), not through the game's IAT slot, so an
-// EngineFix pad mask does not hide the real pad from our readers (rewrite M7: was the same lazy loader in 6 frame/style meter functions).
+// xinput_raw.h (Nioh3Training) - XInputGetState straight from xinput1_4.dll (else xinput1_3.dll), not through the game's IAT slot, so the
+// mod menu's pad mask does not hide the real pad from our readers (rewrite M7: was the same lazy loader in 6 frame/style meter functions).
 // Loaded once on first use; a missing dll is not retried. Two threads racing the first call both load the same module (LoadLibrary is
 // thread safe), and `tried` is published after the pointer.
 #pragma once

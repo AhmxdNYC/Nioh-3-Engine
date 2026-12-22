@@ -116,6 +116,8 @@ def build(mutants):
         new_obj = d / f"{pathlib.Path(obj).stem}.obj"
         cmds.append(f'cl {flags} /Z7 /I"{p.parent}" /Fo"{new_obj}" "{src}"')
         objs[[o.lower() for o in objs].index(obj.lower())] = str(new_obj)
+    # the linker keeps the first copy of a header's variable (gamerva::g_known): it has to be one with a name
+    objs.sort(key=lambda o: not pathlib.Path(o).is_absolute())
     asi = d / "Nioh3EngineFix.asi"
     rsp = d / "link.rsp"
     rsp.write_text("\n".join(["/nologo /DLL /DEBUG:FULL /OPT:REF /OPT:ICF /MACHINE:X64", f'/OUT:"{asi}"', f'/PDB:"{d / "Nioh3EngineFix.pdb"}"', *merge,

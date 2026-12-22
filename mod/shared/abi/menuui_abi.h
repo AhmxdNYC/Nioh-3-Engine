@@ -1,5 +1,5 @@
 // menuui_abi.h - the MenuUi tool (mod/tools/menuui): paints the in-game mod menu (Mod Forge style) into a BGRA picture.
-// The menu's owner (EngineFix) describes ONE frame of the menu as a N3MenuView; the tool turns it into pixels and says where
+// The menu's owner (Menu & Overlay) describes ONE frame of the menu as a N3MenuView; the tool turns it into pixels and says where
 // everything landed (hit boxes for the mouse). The tool knows no mod, no page and no setting, and never touches the game or D3D.
 // The owner shows the picture through its overlay. No tool = the owner draws its plain text menu.
 // Strings are UTF-8 and owned by the caller for the duration of the call. Rules for changes: shared/abi/n3svc.h.

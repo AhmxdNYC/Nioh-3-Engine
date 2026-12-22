@@ -7,6 +7,8 @@ call   core.ctx_set ef.cfg.controller_features = 1
 call   core.ctx_set ef.boot = 1
 thread
 log    [info][core] Nioh3EngineFix <version> (built <date>) - native port of the live-tested Nioh 3 engine patches
+log    [warn][core] Nioh3EngineFix (no version: manifest.ini missing) started, on
+log    [warn][crash] the Reports tool is missing: an abort() in this module leaves no crash report
 log    [info][core] OS: native Windows; ini keys set to -1 (auto) resolve by OS:
 log    [info][core]   auto R1 = 0 (native Windows: Wine: render-begin latency poll becomes a timed wait (#169134); Windows: stock poll)
 log    [info][core]   auto L1OnWine = 0 (native Windows: Wine: L1/DS high-resolution timer sleeps (#169134); Windows: not read)

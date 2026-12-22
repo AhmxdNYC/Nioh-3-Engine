@@ -19,16 +19,16 @@ static N3TripFade g_fd;  // host edit: the struct is N3TripFade (shared/abi/trip
 static int RushSwapImpl(uint32_t bossMission, uint32_t arenaMission);  // trips_rush.h (was training_fightnow.h)
 static HWND g_fd_wnd, g_fd_game;
 static DWORD g_fd_tPl;
-static int g_fd_ok;  // overlay available: Nioh3EngineFix.asi export (D3D, drawn in the game's own frame) or the fallback GDI window
+static int g_fd_ok;  // overlay available: the overlay service (D3D, drawn in the game's own frame) or the fallback GDI window
 static int (*p_osdFade)(int, int), (*p_osdAlpha)(void);
 static int (*p_osdLoad)(int, const char*, const char*);  // host edit: the entry loading screen's own binding (Training keeps its own for Return's screen)
 // ---- training_entry_cover.h:25-30 (the entry loading screen)
 // #64994: Fight now / Boss Match used to show the hosted transition cover. ac0f933f (2026-10-15) stopped that whenever
 // Nioh3Training_FightNow is present, because the cover waits for a native mission load the in-place swap never does.
-// [ArenaSwap] EntryLoadScreen = 1 (default) shows the same EngineFix screen as Return (title + moving bar + stage) until
+// [ArenaSwap] EntryLoadScreen = 1 (default) shows the same screen as Return (title + moving bar + stage) until
 // the player can move: Return's end (FadeSettled for StableMs) after the swap has actually started. 0 = black fade only.
 static int g_cfg_entry_ls = 1, g_el_miss;
-static N3TripEntryLs g_el;  // host edit: N3TripEntryLs (trips_host_abi.h), same fields. Title / stage: Nioh3EngineFix_LoadScreen's two lines
+static N3TripEntryLs g_el;  // host edit: N3TripEntryLs (trips_host_abi.h), same fields. Title / stage: load_screen's two lines (overlay service)
 // ---- training_entry_cover.h:32-81 (the trip label; Nioh3Training_TripLabel's body is the service's label(): TripLabelSet)
 // user 2026-12-19: the screen names the mode being loaded (trip_label_calc.h): "Loading Boss Rush: <run>" / "Boss Match: <boss>" /
 // "Training: <name>", then "Arena: <arena>". Training's own view of the trip (the export that started it, names from the arena table)
@@ -86,13 +86,13 @@ static void EntryLs(int on, const char* why) {
     if (on && ReturnActive()) return;  // host edit: g_rh.active || g_rh_ls_on
     if (!on && (ReturnActive() & 2)) { g_el.on = 0; g_el.left = 0; return; }  // Return owns the overlay now (host edit: g_rh_ls_on)
     if (!on && EntryCoverHeld()) return; // generic fade settling cannot end this lease (host edit: g_entryCover.active && .covered)
-    if (!g_cfg_entry_ls || !p_osdLoad) { if (on && !g_el_miss) { g_el_miss = 1; Log("ENTRY loading screen skipped (%s)", !g_cfg_entry_ls ? "[ArenaSwap] EntryLoadScreen 0" : "EngineFix export missing"); } g_el.on = 0; return; }
+    if (!g_cfg_entry_ls || !p_osdLoad) { if (on && !g_el_miss) { g_el_miss = 1; Log("ENTRY loading screen skipped (%s)", !g_cfg_entry_ls ? "[ArenaSwap] EntryLoadScreen 0" : "no overlay service"); } g_el.on = 0; return; }
     if (on == g_el.on) return;
     g_el.on = on; if (!on) g_el.left = 0;
     const char* stage = g_el.stage[0] ? g_el.stage : "Entering the arena...";
     const char* title = g_el.title[0] ? g_el.title : ScrollTitle(0, 0, 0, 0) ? "Loading Picture Scroll" : "Loading the arena";  // host edit: g_entry_scroll
     int r = p_osdLoad(on, title, stage);
-    Log("ENTRY loading screen %s (%s) title '%s' stage '%s' (EngineFix overlay %s)", on ? "on" : "off", why ? why : "", title, stage, r ? "drawing" : "menu off: black only");
+    Log("ENTRY loading screen %s (%s) title '%s' stage '%s' (overlay %s)", on ? "on" : "off", why ? why : "", title, stage, r ? "drawing" : "menu off: black only");
     if (TraceOn()) { const int covers = CoverStep(on); RushTrace(on ? RT_COVER_ON : RT_COVER_OFF, "loading screen %s (%s), stage '%s', covers so far %d", on ? "on" : "off", why ? why : "", stage, covers); }  // host edit: g_rf.traceOn / RushCoverStep(&g_rf.traceCovers)
 }
 static void EntryLsBegin(ArenaRow* r) {
@@ -164,7 +164,7 @@ static void TpCoverInit(void) {
     if (p_osdFade && p_osdAlpha) { g_fd_ok = 1; Log("FADE: using the overlay service (D3D)"); }
     else { p_osdFade = 0; p_osdAlpha = 0; Log("FADE: no overlay service, using the GDI overlay window"); CreateThread(0, 0, FadeThread, 0, 0, 0); }
 }
-// audit #27 (rule 3): the overlay service (EngineFix) is optional and nothing waits for it. Without Training the tool binds the cover
+// audit #27 (rule 3): the overlay service (Menu & Overlay) is optional and nothing waits for it. Without Training the tool binds the cover
 // from its tick once the service is published or TP_COVER_GRACE_MS after the worker started, whichever is first, and at once when a trip needs it
 // earlier (no service by then = the GDI window). Returns 1 when it bound the cover just now.
 #define TP_COVER_GRACE_MS 10000u

@@ -6,8 +6,8 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
-#include "../../input/inputlog.h"
-#include "../../input/sonypad.h"
+#include "inputlog.h"
+#include "sonypad.h"
 #include "../../shared/gamerva.h"
 #include "../../shared/pattern_skip.h"
 #include "updatecheck.h"

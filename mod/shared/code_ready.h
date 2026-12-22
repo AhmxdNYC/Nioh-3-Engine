@@ -1,4 +1,5 @@
-// code_ready.h - is the game's code unpacked yet? The start rule of Streaming, Frame Pacing and Diagnostics (tests/_code_ready.py).
+// code_ready.h - is the game's code unpacked yet? The start rule of Streaming, Frame Pacing, Diagnostics, Boss Rush, Carnage Select,
+// Soul Cores and Boss Rematch (tests/_code_ready.py).
 // The Steam wrapper unpacks .text after our DLLs load, and after gamerva::Verify() an address that was not found stays lost for the
 // session. So a mod looks at several spots spread over the code and starts when it has seen all of them. Header only, no game call.
 #pragma once
@@ -15,8 +16,8 @@ constexpr uint32_t kPollMs = 250;
 // One spot may be gone on another game version: 3 s after the first one the rest of the code is there too.
 inline bool CodeReady(int found, int total, uint32_t msSinceFirst) { return found > 0 && (found >= total || msSinceFirst >= kOneGoneMs); }
 
-// The spots of Frame Pacing and Diagnostics (Streaming has its own, st_gamerva.cpp). The first lies below and the last above every
-// address the two look up, so an unpacker that works through the code in either direction has passed all of them once both ends read
+// The spots of every mod above but Streaming (it has its own, st_gamerva.cpp). The first lies below and the last above every address
+// these mods look up, so an unpacker that works through the code in either direction has passed all of them once both ends read
 // right; the middle one, just above Group Think's code, is for one that works in parts. No spot is code that a mod changes (a changed
 // spot would never match again): the middle of a function no pattern of ours names, without a call that could be redirected.
 // 3.00.02 / 3.00.01 / 2.02:
@@ -35,8 +36,9 @@ struct Result {
 };
 
 // find(pattern): is it in the code exactly once? now(): ms. A spot that was seen once is not looked for again.
+// giveUpMs: how long to wait when not one spot shows up.
 template <class Find, class Now, class Pause>
-Result Wait(Find find, Now now, Pause pause) {
+Result Wait(Find find, Now now, Pause pause, uint32_t giveUpMs = kGiveUpMs) {
     bool seen[kSpotN] = {};
     int found = 0;
     uint32_t first = 0;
@@ -47,7 +49,7 @@ Result Wait(Find find, Now now, Pause pause) {
         const uint32_t t = now();
         if (!before && found) first = t;
         if (CodeReady(found, kSpotN, t - first)) break;
-        if (!found && t - t0 > kGiveUpMs) return {0};
+        if (!found && t - t0 > giveUpMs) return {0};
         pause(kPollMs);
     }
     pause(kSettleMs);

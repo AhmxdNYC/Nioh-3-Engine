@@ -12,7 +12,7 @@ namespace Shrine {
 
         // Every group of logic checks, in order. Each gets a folder of its own to write in.
         static readonly Action<string>[] CoreGroups = {
-            PathTests, LinuxGameTests, LinuxPlacesTests, VanillaUndoTests, MenuKeyTests, KeyRuleTests, ModsPageTests, OptInMenuTests, SettingsPageTests, SettingsResetTests, HotkeysPageTests, SaveTests, ForgePathTests, LinuxLaunchTests, LinuxDesktopTests, ShellTests, ProfileTests, PackTests, UninstallTests
+            PathTests, JsonTests, ArchiveTests, SelfUpdateTests, LaunchLogTests, LeavingTests, LinuxGameTests, LinuxPlacesTests, VanillaUndoTests, MenuKeyTests, KeyRuleTests, ModsPageTests, OptInMenuTests, SettingsPageTests, SettingsResetTests, HotkeysPageTests, SaveTests, SaveCopyTests, ForgePathTests, LinuxLaunchTests, LinuxDesktopTests, ShellTests, ToolsPageTests, SavesPageTests, FoldersPageTests, ProfileTests, PackTests, ToolTests, UninstallTests, OutfitOverlayTests
         };
 
         static int PassCount() { return lines.Count(line => line.StartsWith("PASS ", StringComparison.Ordinal)); }

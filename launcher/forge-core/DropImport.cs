@@ -59,6 +59,7 @@ namespace Shrine {
                 try { return Directory.Exists(p) ? n + "\\" : File.Exists(p) ? n + " (" + new FileInfo(p).Length / 1024 + " KB)" : n + " (missing)"; } catch { return n; }
             }).Take(20).ToArray()) + (paths.Length > 20 ? ", ..." : "") + "; auto-fix " + (autoFixLoader ? "on" : "off"));
             string staged = null;
+            paths = RarFile.WithoutLaterParts(paths);
             try {
                 string[] items = GroupSelection(paths, out staged);
                 var handledDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

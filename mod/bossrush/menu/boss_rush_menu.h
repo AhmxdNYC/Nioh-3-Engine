@@ -1,4 +1,4 @@
-// Boss Rush menu: its own top tab in the Engine Fix menu (pages uRush / uRushEdit / uRushAdd / uRushMods ...), drawn by Nioh3BossRush.dll
+// Boss Rush menu: its own top tab in the mod menu (pages uRush / uRushEdit / uRushAdd / uRushMods ...), drawn by Nioh3BossRush.dll
 // through its Page Provider "page.BossRush" (bossrush_provider.h). Included by bossrush.cpp inside namespace bossrush, after
 // bossrush_page.h (ItemAdd, the page trail, favorites, list filter) and before bossrush_page_ui.h.
 // Pages: uRush (start / preset / arena / HUD on + position / Rush modifiers: difficulty + a link to Boss Matches' death and loot rules / the run's bosses / running

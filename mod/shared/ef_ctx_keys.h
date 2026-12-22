@@ -35,7 +35,7 @@
 #define N3CTX_EF_TG_RENDERED "ef.tg.rendered_k1000"
 #define N3CTX_EF_TG_CAP "ef.tg.cap"
 #define N3CTX_EF_TG_STATE "ef.tg.state"
-// audit #10: [General] ControllerFeatures as this session runs it (1 / 0), set once from EngineFix's DllMain (controller_features.h)
+// audit #10: [General] ControllerFeatures as this session runs it (1 / 0), set once by the menu module at its start (controller_features.h)
 #define N3CTX_EF_CTLFEAT "ef.cfg.controller_features"
 #define N3CTX_EF_BOOT "ef.boot"
 #define N3EF_BOOT_NONE 0      // the default a reader passes: EngineFix is not here (yet)

@@ -844,10 +844,11 @@ class KeybindStore:
             # the mod menu: in Engine Fix's ini, or a module with its own
             menu_ini = settings_store.ini_of("Nioh3EngineFix", "Menu", "Key")
             own_menu = _norm_path(menu_ini) != _norm_path(ef_ini)
-            menu_dll = own_menu and os.path.isfile(os.path.splitext(menu_ini)[0] + ".dll")
+            tool = next((t for t in lib.shown_tools(self.root) if _norm_path(t[1]) == _norm_path(os.path.dirname(menu_ini))), None) if own_menu else None
+            menu_dll = bool(tool) or (own_menu and os.path.isfile(os.path.splitext(menu_ini)[0] + ".dll"))
             # no Menu module: Engine Fix runs the menu
             ef_runs_menu = not own_menu or (not menu_dll and mod_catalog.dir_of_stem(mod_catalog.MENU_STEM) is None)
-            menu_mod, menu_name = ("EngineFix", "Engine Fix") if ef_runs_menu else ("Menu", "Mod Menu")
+            menu_mod, menu_name = ("EngineFix" if ef_runs_menu else tool[0] if tool else "Menu"), "Mod Menu"
             menu_on = ef_on if ef_runs_menu else (menu_dll and engine_asi_on)
             menu_enabled = read_ini(menu_ini, "Menu", "Enabled", "1") != "0"
             if ef_exists:

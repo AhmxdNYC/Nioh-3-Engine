@@ -3,7 +3,7 @@
 py -I tests/run_save_discipline.py [--setup path/to/setup_x64.bat] [--skip-build]
 
 Builds (unless --skip-build) in this checkout, then links tests/save_discipline_harness.cpp against the objects of
-build.bat's DLL link line minus menu.obj (the harness #includes menu.cpp), exactly like run_settings_preservation.py,
+the menu tool's DLL link line minus menu.obj (the harness #includes menu.cpp), exactly like run_settings_preservation.py,
 and runs it on a disposable temp folder.
 """
 import sys, pathlib; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import menu_src  # where the menu is
@@ -28,12 +28,12 @@ def main():
     setup = Path(args.setup).resolve() if args.setup else ROOT.parents[1] / 'tools/msvc/setup_x64.bat'
     lines = ['@echo off', 'setlocal', f'cd /d "{ROOT}"']
     if not args.skip_build:
-        lines += [f'call "{ROOT / "build.bat"}"', 'if errorlevel 1 exit /b 1']
+        lines += [f'call "{menu_src.DIR / "build.bat"}"', 'if errorlevel 1 exit /b 1']
     lines += [f'if exist "{setup}" call "{setup}"',
               'set "TEST_OBJECTS=' + ' '.join(dll_link_objects()) + '"',
               'cl /nologo /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ' + menu_src.CL + ' '
               'tests\\save_discipline_harness.cpp /Fobuild\\save-discipline\\harness.obj '
-              '/Febuild\\save-discipline\\harness.exe /link /OPT:REF /OPT:ICF %TEST_OBJECTS% kernel32.lib user32.lib winhttp.lib',
+              '/Febuild\\save-discipline\\harness.exe /link /OPT:REF /OPT:ICF %TEST_OBJECTS% kernel32.lib user32.lib gdi32.lib shell32.lib winhttp.lib version.lib',
               'exit /b %errorlevel%']
     script = out / 'build-test.cmd'
     script.write_text('\n'.join(lines) + '\n')

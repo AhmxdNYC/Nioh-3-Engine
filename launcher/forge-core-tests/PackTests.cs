@@ -13,7 +13,7 @@ namespace Shrine {
             var real = new FakeGame(temp, "packs-real");
             var bare = new FakeGame(temp, "packs-bare");  // no manifests: an install that lost them
             foreach (var g in new[] { real, bare }) g.Put("Nioh3Engine.asi", "ENGINE");  // and no settings files, as before the first start
-            foreach (var m in ModCatalog.Shipped.Where(m => !m.Hidden)) {
+            foreach (var m in ModCatalog.Shipped.Where(m => !m.Hidden || m.Name == "Menu")) {  // the menu is a tool, its switches are cards
                 string manifest = manifests.Single(t => t.Split('\n').Any(l => l.Trim() == "Name=" + m.Name));
                 foreach (var g in new[] { real, bare }) g.Put(m.Dir + "/" + m.Dll, "DLL");
                 real.Put(m.Dir + "/manifest.ini", manifest);
@@ -24,8 +24,8 @@ namespace Shrine {
                 && mods.Where(m => m.PackId == "pack:engine-fix").All(m => m.PackName == "Nioh 3 Engine Fix" && m.SubPackName == null), "Engine Fix and its four parts are one pack, without a heading inside");
             Check(of("Mods/StyleMeter").PackName == "Engine Fix Side Mods" && of("Mods/StyleMeter").SubPackId == "subpack:hud" && of("Mods/Training").SubPackId == "subpack:combat",
                 "a side mod is in the side pack, under the category of its manifest");
-            Check(mods.Where(m => m.IsFeature).All(m => m.PackId == "pack:side-mods" && !string.IsNullOrEmpty(m.SubPackName)) && of("Feature/EngineFix/ControllerDisplay").SubPackId == "subpack:hud",
-                "the switches inside Engine Fix are shown with the side mods");
+            Check(mods.Where(m => m.IsFeature).All(m => m.PackId == "pack:side-mods" && !string.IsNullOrEmpty(m.SubPackName)) && of("Feature/Menu/ControllerDisplay").SubPackId == "subpack:hud",
+                "the switches of the menu and of Engine Fix are shown with the side mods");
             Func<IEnumerable<Mod>, string> where = list => string.Join("\n", list.Where(m => !m.IsFeature).Select(m => m.Name + "|" + m.PackId + "|" + m.SubPackId).ToArray());
             Check(where(new Library(bare.Dir).Read()) == where(mods), "without its manifest a mod stays in its group");
 

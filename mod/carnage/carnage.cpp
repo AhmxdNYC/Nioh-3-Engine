@@ -16,6 +16,7 @@
 #include <atomic>
 #include "../common/gamerva.h"
 #include <intrin.h>
+#include "../shared/code_ready.h"
 #include "../shared/hookchain.h"  // mod_base.h's hook helpers need it (this mod hooks nothing)
 #define N3_LOG_NAME "Nioh3Carnage"  // its own log (Mods\Carnage\Nioh3Carnage.log)
 #include "../common/mod_base.h"
@@ -41,11 +42,22 @@ constexpr uint32_t cWhite = 0xFFFFFF, cGray = 0xB4B4B4, cDim = 0x7A7A7A, cGreen 
 #include "carnage_page.h"
 
 DWORD WINAPI Worker(LPVOID) {
-    static const uint32_t kSent[] = {0x4745348, 0x47514D0};  // g:PlayerTab, g:MissionMgr: decrypted once both resolve
+    // the Steam wrapper unpacks the game's code after we load: wait until all of it is there, an address missed now stays lost
     const DWORD t0 = GetTickCount();
-    int ready = 0;
-    while (!(ready = GrCodeReady(kSent, 2)) && GetTickCount() - t0 < 60000) Sleep(250);
-    Log("Carnage: %s after %lu ms", ready ? "code decrypted" : "decrypt wait gave up", (unsigned long)(GetTickCount() - t0));
+    const codeready::Result code = codeready::Wait(
+        [](const char* s) {
+            GrPat p;
+            const uint8_t* hit = nullptr;
+            return GrParse(s, &p) && GrScan(&p, &hit) == 1;
+        },
+        [] { return (uint32_t)GetTickCount(); }, [](uint32_t ms) { Sleep(ms); });
+    const unsigned long ms = GetTickCount() - t0;
+    if (code.All())
+        Log("Carnage: code decrypted after %lu ms", ms);
+    else
+        Log("Carnage: code did not reach the expected state within %lu ms (%d of %d check spots found: %s) - starting anyway",
+            ms, code.found, codeready::kSpotN, code.Why());
+    g_codeWhy = code.Why();
     GrVerify();
     g_grReady.store(true);
     PicksLoad();

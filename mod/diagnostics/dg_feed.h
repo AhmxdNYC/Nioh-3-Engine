@@ -1,5 +1,5 @@
 // dg_feed.h - what Diagnostics reads from outside itself, each from the service that owns it and "no data" without it:
-//   the Probe tool's feed  wait counters, back-end waits, particle counters, session info, the log line (EngineFix publishes it)
+//   the Probe tool's feed  wait counters, hook-side particle counts, kick limit, session info, the log line (EngineFix publishes it)
 //   the Pso tool           PSO -> shader set names (GPUProf = 2, FrameCap, the bind census)
 //   Menu State             "is the mod menu open"
 //   the Probe tool's parts the settings of the mods that keep their own ini, the loader queues (Streaming)
@@ -22,9 +22,10 @@ bool HaveFeed();
 const N3ProbeApi* ProbeTool();      // null = tool missing
 const N3PresentApi* PresentTool();  // null = tool missing or older than v2
 const N3PsoApi* PsoTool();          // null = tool missing
+int64_t Frames();                   // frames the game presented; 0 = none yet, or no Present tool v3
 
-bool BackendWaits(double out[4]);
-bool BackendLastFrame(double out[6]);
+bool KickLimit(int32_t& stock, int32_t& divisor);  // Engine Fix's KL_Div; false = no data, both unchanged
+bool FrameStamps(N3PbStamps& out);  // Engine Fix's TS ring; false = none (no Engine Fix, or its probes are not in)
 bool LoaderQueues(int act[2], int pend[2]);  // false = no counters (LoadStats off / no Streaming)
 int InflatesNow();                           // -1 = not measured
 bool MenuOpen();                             // the mod menu

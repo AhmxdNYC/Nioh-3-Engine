@@ -49,7 +49,7 @@ const N3ModulesApi table={N3_SVC_HDR(N3ModulesApi,N3_MODULES_VERSION),Count,Get}
 int main() {
  using namespace menu;
  // both packs on, as in a default install (pack off = its tab gone, menu/actions.h QolPackOn / HudPackOn)
- for(int i=0;i<kConfigN;++i)if(!strcmp(kConfigSettings[i].key,"GameMenuRepeat")||!strcmp(kConfigSettings[i].key,"InputDisplay"))g_configValues.values[(size_t)i].text="1";
+ for(const char* key:{"GameMenuRepeat","InputDisplay"})places::Own(places::Row("Menu",key)).text="1";
  // pure layout: everything fits; overflow keeps the current tab with markers and stays inside the columns
  {const int lens[]={4,7,6,8,5};menu_nav::TabSeg s[8];bool l,r;
   CHECK(menu_nav::TabBar(lens,5,2,58,s,l,r)==5&&!l&&!r&&s[0].col==0&&s[1].col==7&&s[4].col+s[4].len<=58);
@@ -103,7 +103,7 @@ int main() {
  osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Report/Notes]")&&SubIs("[Patch Notes]")&&Find(" Report ")>=0);
  // RB -> Hotkeys (active hotkeys grouped by mod)
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(CurrentTab()==kHotkeysTabRow&&g_pages.page==pHotkeys&&!HasSubTabs());
- osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Hotkeys]")&&FindSub("Nioh 3 Engine Fix")>=0&&FindSub("Open in-game Mod Menu")>=0);
+ osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Hotkeys]")&&FindSub("Mod Menu")>=0&&FindSub("Open in-game Mod Menu")>=0);
  // RB -> QoL & Visuals (Game HUD / QoL; Camera and Color Filter only with CamKi / Color Filters: their own pages, checked below)
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOvHud);
  osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[QoL & Visuals]")&&SubIs("[Game HUD]")&&Find(" Camera ")<0&&Find(" Color Filter ")<0&&Find(" QoL ")>=0);
@@ -188,6 +188,8 @@ int main() {
   EnterFirstTab();CHECK(CurrentTab()==kModsTabRow);}
  Close("tabbar");
  // test8: reopen where the player left (tab, sub-tab, page, row); first open / gone tab / RememberPosition=0 -> first tab
+ // From here on Engine Fix's own rows are there too (its section, src/ef_rows.h): the CPU page has no others
+ CHECK(host_fixture::Core()&&EngineFixRowsUp());
  {g_cfg.rememberPos=1;g_spot=MenuSpot{};g_cfg.tabOrder.clear();g_cfg.tabHidden.clear();SavesTab(true);
   auto reopen=[](){g_toggleSrc=1;g_toggleAt=(LONG64)Now();g_toggleReq=1;OnPresentImpl();};  // the real open shortcut path
   reopen();CHECK(g_open&&CurrentTab()==kModsTabRow);  // first open of the session
@@ -601,8 +603,8 @@ int main() {
     // ("General.FullRate120") stands in EngineFix's [General] FullRate120 row's exact place. Owner off or service gone = neither
     // (rule 13: EngineFix never shows the owned key itself). Presses go by key.
     auto gameRows=[](int* rows,bool sel){const int pg=g_pages.page;g_pages.page=pSGame;const int n=PageRows(rows,sel);g_pages.page=pg;return n;};
-    auto secCount=[](const int* r,int n){int c=0;for(int i=0;i<n;++i)c+=secs::IsRow(r[i]);return c;};
-    auto catRow=[](const char* sec,const char* key){for(int i=0;i<kConfigN;++i)if(!strcmp(kConfigSettings[i].section,sec)&&!strcmp(kConfigSettings[i].key,key))return kSettingRow+i;return -1;};
+    auto secCount=[](const int* r,int n){int c=0;for(int i=0;i<n;++i)c+=secs::IsRow(r[i])&&InPlace(r[i])==r[i];return c;};  // not Engine Fix's own
+    auto catRow=[](const char* sec,const char* key){return places::Row(sec,key);};
     auto posOf=[](const int* r,int n,int id){for(int i=0;i<n;++i)if(r[i]==id)return i;return -1;};
     {int r[kMenuRowCap];int n=gameRows(r,false);
      const int fr=catRow("General","FullRate120"),clk=catRow("General","AiClock120"),rep=catRow("Menu","GameMenuRepeat");
@@ -649,31 +651,36 @@ int main() {
      Sleep(1100);  // the menu looks by itself too, once a second for everybody
      secs::Discover(std::vector<std::string>{"FramePacing","NewMod","Other"});
      n=gameRows(r,false);CHECK(secCount(r,n)==200&&n==before+200+reset);
-     int first=-1;for(int i=0;i<n&&first<0;++i)if(secs::IsRow(r[i]))first=i;
+     int first=-1;for(int i=0;i<n&&first<0;++i)if(secs::IsRow(r[i])&&InPlace(r[i])==r[i])first=i;
      bool run=true;for(int i=0;i<200;++i)run&=secs::RowOf(r[first+i])&&secs::RowOf(r[first+i])->key==(uint32_t)i+1;CHECK(run);
      const int last=r[first+199];CHECK(last>=seccalc::kBigFirst&&last>kMenuRowCap);
      char v[64];uint32_t vc=0;Value(last,v,sizeof v,vc);CHECK(!strcmp(v,"OFF"));Change(last,0);Value(last,v,sizeof v,vc);CHECK(!strcmp(v,"ON"));
-     CHECK(secs::Set(last,"0")&&!strcmp(secs::DataOf(last)->raw,"0")&&!secs::Set(last,"7"));
+     CHECK(secs::SetValue(last,"0")&&!strcmp(secs::DataOf(last)->raw,"0")&&!secs::SetValue(last,"7"));
      bigsec::g_off=200;gameRows(r,false);Change(last,0);CHECK(!bigsec::g_on[199]);bigsec::g_off=0;gameRows(r,false);  // disabled: no press is sent
      char w[320],e[320];CHECK(secs::Explain(last,w,sizeof w,e,sizeof e)&&!strcmp(w,"long help 200"));
      secs::Frame(true);CHECK(bigsec::g_commits==0);setFlag("NewMod",0);n=gameRows(r,false);CHECK(secCount(r,n)==0&&n==before);
      secs::Frame(false);secs::Frame(false);CHECK(bigsec::g_commits==1);  // switched off with the menu open: its edits are still saved
      setFlag("NewMod",1);unpub("section.EngineFix.Game.NewMod");n=gameRows(r,false);CHECK(secCount(r,n)==0&&n==before);}
-    // From here on Engine Fix's own rows are there too (its section, src/ef_rows.h): each in the place it always had (InPlace)
-    CHECK(EngineFixRowsUp());
+    // Engine Fix's own rows (up since the reopen test): each in the place it always had (InPlace)
+    secs::RefreshAll();CHECK(secs::AtPlace(kLat));
     // Streaming owns its rows (catalog.json "owner": "Streaming"): every page composes exactly as before, each owned row in
     // its old place as Streaming's row (golden = the same page composed with no row moved, secs::g_bypass). Layout 0
     // Optimizations > CPU and the layout-1 Patches / Profiler / Memory pages. Streaming missing / off = those rows are gone.
+    // Composed with no row moved, a page knows of no owner that can reset its row: the golden page gets the Reset row its owners' rows bring
+    auto withReset=[](std::vector<int>& v,const char* loaded){
+     if(std::find(v.begin(),v.end(),kResetPageRow)!=v.end())return;
+     for(int id:v)if(places::Is(id)&&!places::Absent(id,loaded)&&places::DefOf(id)&&places::DefOf(id)->kind!=setting_ui::Kind::Manual){
+      v.insert(v.back()==kBackRow?v.end()-1:v.end(),kResetPageRow);return;}};
     {std::vector<std::string> anc;std::vector<int> owned;
-     for(int i=0;i<kConfigN;++i)if(!strcmp(kConfigOwner[i],"Streaming")){anc.push_back(std::string(kConfigSettings[i].section)+"."+kConfigSettings[i].key);owned.push_back(kSettingRow+i);}
+     for(int i=0;i<places::kRowN;++i)if(const int id=kSettingRow+i;places::OwnedBy(id,"Streaming")){anc.push_back(places::Anchor(id));owned.push_back(id);CHECK(places::DefOf(id)&&places::DefOf(id)->label[0]);}  // the menu keeps only the place; the texts are the owner's
+    
      CHECK(anc.size()==25);  // LoadOnlyCpuFixes gates EngineFix patches: its row is EngineFix's own
-     for(int id:owned)CHECK(kConfigSettings[id-kSettingRow].label[0]==0);  // EngineFix keeps only the place; the texts are Streaming's
      std::vector<const char*> ap;for(auto& a:anc)ap.push_back(a.c_str());
      HMODULE st=load(L"fake_streaming.dll",L"Nioh3Streaming.dll");CHECK(st!=nullptr);
      using SetFn=void(*)(const char* const*,int);((SetFn)GetProcAddress(st,"FakeStSetAnchors"))(ap.data(),(int)ap.size());
      CHECK(((InitFn)GetProcAddress(st,"Nioh3Mod_Init"))(CoreApi())==1);
      auto pageOf=[](int layout,int page,std::vector<int>& v){const int lay=g_cfg.layout,pg=g_pages.page;g_cfg.layout=layout;g_pages.page=page;int r[kMenuRowCap];const int n=PageRows(r,false);g_cfg.layout=lay;g_pages.page=pg;v.assign(r,r+n);for(int& id:v)id=InPlace(id);};
-     int grp[3]={-1,-1,-1};for(int g=0;g<kConfigGroupN;++g){if(!strcmp(kConfigGroups[g],"Patches"))grp[0]=g;if(!strcmp(kConfigGroups[g],"Profiler"))grp[1]=g;if(!strcmp(kConfigGroups[g],"Memory"))grp[2]=g;}
+     int grp[3]={-1,-1,-1};for(int g=0;g<catplace::kGroupN;++g){if(!strcmp(catplace::kGroups[g],"Patches"))grp[0]=g;if(!strcmp(catplace::kGroups[g],"Profiler"))grp[1]=g;if(!strcmp(catplace::kGroups[g],"Memory"))grp[2]=g;}
      CHECK(grp[0]>=0&&grp[1]>=0&&grp[2]>=0);
      const int pages[4][2]={{0,pSCpu},{1,pCfgFirst+grp[0]},{1,pCfgFirst+grp[1]},{1,pCfgFirst+grp[2]}};
      int moved=0;
@@ -682,21 +689,22 @@ int main() {
       // Every other owner (FramePacing, Diagnostics, GameState ...) is absent in this Streaming-only fixture.
       gold.erase(std::remove_if(gold.begin(),gold.end(),[](int id){
           if(id==kXTR||id==kXRTP)return true;
-          return id>=kSettingRow&&id<kSettingRow+kConfigN&&kConfigOwner[id-kSettingRow][0]&&strcmp(kConfigOwner[id-kSettingRow],"Streaming")!=0;
+          return places::Absent(id,"Streaming");
       }),gold.end());
+      withReset(gold,"Streaming");
       CHECK(gold.size()==now.size());
       for(size_t i=0;i<gold.size()&&i<now.size();++i){
        const bool own=std::find(owned.begin(),owned.end(),gold[i])!=owned.end();
        if(!own){CHECK(now[i]==gold[i]);continue;}
        ++moved;const N3SectionRow* sr=secs::RowOf(now[i]);
-       CHECK(sr&&secs::HostId(now[i])==gold[i]&&std::string(sr->anchor)==std::string(kConfigSettings[gold[i]-kSettingRow].section)+"."+kConfigSettings[gold[i]-kSettingRow].key);}
+       CHECK(sr&&secs::HostId(now[i])==gold[i]&&std::string(sr->anchor)==places::Anchor(gold[i]));}
       setFlag("Streaming",0);std::vector<int> off;pageOf(pp[0],pp[1],off);setFlag("Streaming",1);
       std::vector<int> keep;for(int id:gold)if(std::find(owned.begin(),owned.end(),id)==owned.end()&&id!=kResetPageRow)keep.push_back(id);
       off.erase(std::remove(off.begin(),off.end(),kResetPageRow),off.end());CHECK(off==keep);}  // (a page left with nothing to reset drops its Reset row)
      CHECK(moved==2+16+3+6);  // CPU: RC, Inflate; Patches 16, Profiler 3, Memory 6 (every owned row, each in its old place)
      unpub("section.EngineFix.Cpu.Streaming");}
     // The GameState tool's one row (PauseHintFlags) stands in its old place on every page that had it; without the tool it is not there.
-    {int host=-1;for(int i=0;i<kConfigN;++i)if(!strcmp(kConfigSettings[i].key,"PauseHintFlags"))host=kSettingRow+i;
+    {const int host=places::Row("Menu","PauseHintFlags");
      auto rowsAt=[](int layout,int page,int host){const int lay=g_cfg.layout,pg=g_pages.page;g_cfg.layout=layout;g_pages.page=page;int r[kMenuRowCap];const int n=PageRows(r,false);g_cfg.layout=lay;g_pages.page=pg;
       std::vector<int> v;for(int i=0;i<n;++i)if(r[i]==host||(secs::RowOf(r[i])&&!strcmp(secs::RowOf(r[i])->anchor,"Menu.PauseHintFlags")))v.push_back(i);return v;};
      int places=0;
@@ -710,7 +718,8 @@ int main() {
     // Frame Pacing owns its 17 rows, TR and RTP (Experimental switches) among them: on every page of both layouts each one stands in
     // its old place and nothing else moves; Frame Pacing off or missing = exactly those rows are gone.
     {std::vector<std::string> anc;std::vector<int> owned{kXTR,kXRTP};
-     for(int i=0;i<kConfigN;++i)if(!strcmp(kConfigOwner[i],"FramePacing")){anc.push_back(std::string(kConfigSettings[i].section)+"."+kConfigSettings[i].key);owned.push_back(kSettingRow+i);CHECK(kConfigSettings[i].label[0]==0);}
+     for(int i=0;i<places::kRowN;++i)if(const int id=kSettingRow+i;places::OwnedBy(id,"FramePacing")){anc.push_back(places::Anchor(id));owned.push_back(id);CHECK(places::DefOf(id)&&places::DefOf(id)->label[0]);}  // the menu keeps only the place; the texts are the owner's
+    
      CHECK(anc.size()==17&&std::count(anc.begin(),anc.end(),"Patches.TR")==1&&std::count(anc.begin(),anc.end(),"Patches.RTP")==1);
      std::vector<const char*> ap;for(auto& a:anc)ap.push_back(a.c_str());
      HMODULE fp=load(L"fake_framepacing.dll",L"Nioh3FramePacingRows.dll");CHECK(fp!=nullptr);
@@ -718,12 +727,12 @@ int main() {
      CHECK(((InitFn)GetProcAddress(fp,"Nioh3Mod_Init"))(CoreApi())==1);
      auto pageOf=[](int layout,int page,std::vector<int>& v){const int lay=g_cfg.layout,pg=g_pages.page;g_cfg.layout=layout;g_pages.page=page;int r[kMenuRowCap];const int n=PageRows(r,false);g_cfg.layout=lay;g_pages.page=pg;v.assign(r,r+n);for(int& id:v)id=InPlace(id);};
      auto isOwned=[&](int id){return std::find(owned.begin(),owned.end(),id)!=owned.end();};
-     auto anchorOf=[](int id)->std::string{if(id==kXTR)return "Patches.TR";if(id==kXRTP)return "Patches.RTP";return std::string(kConfigSettings[id-kSettingRow].section)+"."+kConfigSettings[id-kSettingRow].key;};
+     auto anchorOf=[](int id)->std::string{if(id==kXTR)return "Patches.TR";if(id==kXRTP)return "Patches.RTP";return places::Anchor(id);};
      std::vector<std::string> seen[2];
      for(int layout=0;layout<2;++layout)for(int page=0;page<pCount;++page){
       std::vector<int> gold,now,off,keep;
       secs::g_bypass=true;pageOf(layout,page,gold);secs::g_bypass=false;
-      gold.erase(std::remove_if(gold.begin(),gold.end(),[](int id){return id==kAutoCont||id==kPageRow+pGameplay||id>=kSettingRow&&id<kSettingRow+kConfigN&&kConfigOwner[id-kSettingRow][0]&&strcmp(kConfigOwner[id-kSettingRow],"FramePacing")!=0;}),gold.end());  // not loaded here
+      gold.erase(std::remove_if(gold.begin(),gold.end(),[](int id){return id==kAutoCont||id==kPageRow+pGameplay||places::Absent(id,"FramePacing");}),gold.end());  // not loaded here
       auto noReset=[](std::vector<int>& v){v.erase(std::remove(v.begin(),v.end(),kResetPageRow),v.end());};  // a page of rows whose owner is not loaded has none
       pageOf(layout,page,now);noReset(gold);noReset(now);CHECK(gold.size()==now.size());
       for(size_t i=0;i<gold.size()&&i<now.size();++i){
@@ -739,7 +748,8 @@ int main() {
      unpub("section.EngineFix.Game.FramePacing");}
     // the Shader Optimizer owns the ShaderSwap / ShaderHot rows: same rule on the layout-1 pages of those two groups (golden = no row moved)
     {std::vector<std::string> anc;std::vector<int> owned;
-     for(int i=0;i<kConfigN;++i)if(!strcmp(kConfigOwner[i],"FpsShaders")){anc.push_back(std::string(kConfigSettings[i].section)+"."+kConfigSettings[i].key);owned.push_back(kSettingRow+i);CHECK(kConfigSettings[i].label[0]==0);}
+     for(int i=0;i<places::kRowN;++i)if(const int id=kSettingRow+i;places::OwnedBy(id,"FpsShaders")){anc.push_back(places::Anchor(id));owned.push_back(id);CHECK(places::DefOf(id)&&places::DefOf(id)->label[0]);}  // the menu keeps only the place; the texts are the owner's
+    
      CHECK(anc.size()==6);
      std::vector<const char*> ap;for(auto& a:anc)ap.push_back(a.c_str());
      HMODULE fs=load(L"fake_fpsshaders.dll",L"Nioh3FpsShaders.dll");CHECK(fs!=nullptr);
@@ -747,20 +757,21 @@ int main() {
      CHECK(((InitFn)GetProcAddress(fs,"Nioh3Mod_Init"))(CoreApi())==1);
      auto pageOf=[](int page){const int lay=g_cfg.layout,pg=g_pages.page;g_cfg.layout=1;g_pages.page=page;int r[kMenuRowCap];const int n=PageRows(r,false);g_cfg.layout=lay;g_pages.page=pg;std::vector<int> v(r,r+n);for(int& id:v)id=InPlace(id);return v;};
      int moved=0;
-     for(int g=0;g<kConfigGroupN;++g){
-      if(strcmp(kConfigGroups[g],"ShaderSwap")&&strcmp(kConfigGroups[g],"ShaderHot"))continue;
-      secs::g_bypass=true;const auto gold=pageOf(pCfgFirst+g);secs::g_bypass=false;const auto now=pageOf(pCfgFirst+g);
+     for(int g=0;g<catplace::kGroupN;++g){
+      if(strcmp(catplace::kGroups[g],"ShaderSwap")&&strcmp(catplace::kGroups[g],"ShaderHot"))continue;
+      secs::g_bypass=true;auto gold=pageOf(pCfgFirst+g);secs::g_bypass=false;withReset(gold,"FpsShaders");const auto now=pageOf(pCfgFirst+g);
       CHECK(gold.size()==now.size());
       for(size_t i=0;i<gold.size()&&i<now.size();++i){
        if(std::find(owned.begin(),owned.end(),gold[i])==owned.end()){CHECK(now[i]==gold[i]);continue;}
        ++moved;const N3SectionRow* sr=secs::RowOf(now[i]);
-       CHECK(sr&&secs::HostId(now[i])==gold[i]&&std::string(sr->anchor)==std::string(kConfigSettings[gold[i]-kSettingRow].section)+"."+kConfigSettings[gold[i]-kSettingRow].key);}
+       CHECK(sr&&secs::HostId(now[i])==gold[i]&&std::string(sr->anchor)==places::Anchor(gold[i]));}
       setFlag("FpsShaders",0);for(int id:pageOf(pCfgFirst+g))CHECK(!secs::RowOf(id)&&std::find(owned.begin(),owned.end(),id)==owned.end());setFlag("FpsShaders",1);}
      CHECK(moved==4+2);
      unpub("section.EngineFix.Gpu.FpsShaders");}
     // Diagnostics owns 51 rows. On every page of both layouts each row stands in its old place; Diagnostics off = exactly those rows are gone.
     {std::vector<std::string> anc;std::vector<int> owned;
-     for(int i=0;i<kConfigN;++i)if(!strcmp(kConfigOwner[i],"Diagnostics")){anc.push_back(std::string(kConfigSettings[i].section)+"."+kConfigSettings[i].key);owned.push_back(kSettingRow+i);CHECK(kConfigSettings[i].label[0]==0);}
+     for(int i=0;i<places::kRowN;++i)if(const int id=kSettingRow+i;places::OwnedBy(id,"Diagnostics")){anc.push_back(places::Anchor(id));owned.push_back(id);CHECK(places::DefOf(id)&&places::DefOf(id)->label[0]);}  // the menu keeps only the place; the texts are the owner's
+    
      CHECK(anc.size()==51);
      std::vector<const char*> ap;for(auto& a:anc)ap.push_back(a.c_str());
      HMODULE d1=load(L"fake_diagnostics.dll",L"Nioh3DiagRows.dll");CHECK(d1);
@@ -769,8 +780,8 @@ int main() {
      CHECK(((InitFn)GetProcAddress(d1,"Nioh3Mod_Init"))(CoreApi())==1);
      auto pageOf=[](int layout,int page){const int lay=g_cfg.layout,pg=g_pages.page;g_cfg.layout=layout;g_pages.page=page;int r[kMenuRowCap];const int n=PageRows(r,false);g_cfg.layout=lay;g_pages.page=pg;std::vector<int> v(r,r+n);for(int& id:v)id=InPlace(id);v.erase(std::remove(v.begin(),v.end(),kResetPageRow),v.end());return v;};
      auto isOwned=[&](int id){return std::find(owned.begin(),owned.end(),id)!=owned.end();};
-     auto anchorOf=[](int id){return std::string(kConfigSettings[id-kSettingRow].section)+"."+kConfigSettings[id-kSettingRow].key;};
-     auto absent=[](int id){if(id==kXTR||id==kXRTP||id==kAutoCont||id==kPageRow+pGameplay)return true;if(id<kSettingRow||id>=kSettingRow+kConfigN)return false;const char* o=kConfigOwner[id-kSettingRow];return o[0]&&strcmp(o,"Diagnostics")!=0;};
+     auto anchorOf=[](int id){return places::Anchor(id);};
+     auto absent=[](int id){if(id==kXTR||id==kXRTP||id==kAutoCont||id==kPageRow+pGameplay)return true;return places::Absent(id,"Diagnostics");};
      std::vector<std::string> seen[2];
      for(int layout=0;layout<2;++layout)for(int page=0;page<pCount;++page){
       secs::g_bypass=true;auto gold=pageOf(layout,page);secs::g_bypass=false;
@@ -789,8 +800,8 @@ int main() {
     // Skip Load Prompt owns the "Skip load tip screen" row: on the QoL page and layout 1's overlay page it stands in its old place and
     // nothing else moves; the mod off or missing = exactly that row is gone. A press is the mod's.
     {auto pageOf=[](int layout,int page){const int lay=g_cfg.layout,pg=g_pages.page;g_cfg.layout=layout;g_pages.page=page;int r[kMenuRowCap];const int n=PageRows(r,false);g_cfg.layout=lay;g_pages.page=pg;std::vector<int> v(r,r+n);for(int& id:v)id=InPlace(id);v.erase(std::remove(v.begin(),v.end(),kResetPageRow),v.end());return v;};
-     auto otherOwner=[](int id){if(id==kXTR||id==kXRTP)return true;return id>=kSettingRow&&id<kSettingRow+kConfigN&&kConfigOwner[id-kSettingRow][0]!=0&&strcmp(kConfigOwner[id-kSettingRow],"SkipLoadPrompt")!=0;};
-     auto its=[](int id){return id==kAutoCont||(id>=kSettingRow&&id<kSettingRow+kConfigN&&!strcmp(kConfigOwner[id-kSettingRow],"SkipLoadPrompt"));};  // its old id, and its line on the by-ini-section page
+     auto otherOwner=[](int id){if(id==kXTR||id==kXRTP)return true;return places::Absent(id,"SkipLoadPrompt");};
+     auto its=[](int id){return id==kAutoCont||places::OwnedBy(id,"SkipLoadPrompt");};  // its old id, and its line on the by-ini-section page
      HMODULE sl=load(L"fake_skiploadprompt.dll",L"Nioh3SkipLoadPrompt.dll");CHECK(sl);
      std::vector<int> missing[2][pCount];for(int layout=0;layout<2;++layout)for(int page=0;page<pCount;++page)missing[layout][page]=pageOf(layout,page);
      CHECK(((InitFn)GetProcAddress(sl,"Nioh3Mod_Init"))(CoreApi())==1);setFlag("SkipLoadPrompt",1);
@@ -852,7 +863,7 @@ int main() {
     int fo=-1;for(int i=0;i<modtabs::TabCount();++i)if(modtabs::g_tabs[i].m.name=="Foo")fo=i;
     CHECK(fo>=0&&inStrip(kModTabFirst+fo)==1);setFlag("Foo",0);CHECK(inStrip(kModTabFirst+fo)==0&&inHub(kModTabFirst+fo)==0);setFlag("Foo",1);CHECK(inStrip(kModTabFirst+fo)==1);
     // pack off: every mod and feature of HUD & Meters off = its top tab gone; the FPS page moves to Optimize, exactly once
-    auto cfg=[&](const char* key)->std::string&{for(int i=0;i<kConfigN;++i)if(!strcmp(kConfigSettings[i].key,key))return g_configValues.values[(size_t)i].text;static std::string none;return none;};
+    auto cfg=[&](const char* key)->std::string&{const int id=places::Row(nullptr,key);static std::string none;return places::OwnedBy(id,"Menu")?places::Own(id).text:none;};
     const std::string cd0=cfg("ControllerDisplay"),id0=cfg("InputDisplay");
     cfg("ControllerDisplay")="0";cfg("InputDisplay")="0";
     CHECK(hasPack("HUD & Meters")==1&&inStrip(kPageRow+pOvFps)==1);  // DPS Meter still on

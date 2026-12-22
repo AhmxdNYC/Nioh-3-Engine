@@ -5,7 +5,7 @@
 // accumulators; only when the gap is over the threshold does it read the rest (RAM, VRAM, mod/Training state, loader queues)
 // and write the line. The wait sites in dllmain.cpp (W3 MsgWait, L1 limiter, F1 FSR wait, W6 present wait, GF fence wait,
 // DS retry-spin sleep) report through NoteWait (last + longest single wait only; counts and totals come from the existing
-// counters in StartInfo::Counters, the engine's own back-end wait stats via bkstats::HitchWaits and the PJ PSO counters).
+// counters in StartInfo::Counters, the engine's own back-end wait stats via bkstats and the PJ PSO counters).
 // Summary: tools\hitch_from_log.py Nioh3EngineFix.log
 #pragma once
 #include <windows.h>

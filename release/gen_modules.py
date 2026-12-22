@@ -134,9 +134,9 @@ def default_packs(mods, repo=ROOT):
     """[(pack name, [mod or mod/feature, ...])] of PACKS. A mod that is in no pack is fine; a name nobody has is not."""
     known = {}
     for m in mods:
-        if not m.hidden:
-            ids = re.findall(r"^\s*Id\s*=\s*(\w+)", (m.src / "manifest.ini").read_text(encoding="utf-8-sig"), re.M | re.I)
-            known.update({n.lower(): n for n in [m.name] + [f"{m.name}/{i}" for i in ids]})
+        # a hidden tool has no card of its own, but its [Feature] switches have
+        ids = re.findall(r"^\s*Id\s*=\s*(\w+)", (m.src / "manifest.ini").read_text(encoding="utf-8-sig"), re.M | re.I)
+        known.update({n.lower(): n for n in ([] if m.hidden else [m.name]) + [f"{m.name}/{i}" for i in ids]})
     out, seen = [], set()
     for raw in (repo / PACKS).read_text(encoding="utf-8-sig").splitlines():
         line = raw.strip()

@@ -154,6 +154,7 @@ SPEC = [
     # 1DB70B0, params from 1BF7D68 = {101h, 1000000h, 10100h, 0, 0})
     ("fn:MissionRequestReturn", "EXIT", "fn", 0x22396D8, 0),
     # FRESH (Fight again directly): clears the running mission's flag row (+130h, 400h bytes, FFh = never set) and the counters +48h/+68h/+88h.
+    # Compiled differently on 3.00.x (sites.json: that pattern first, this one as "older"); never called, only read for the offsets.
     # The game does this only when a mission is left; a reload of the same mission keeps 'boss beaten'.
     ("fn:MissionFlagsFresh", "FRESH", "fn", 0x215FDAC, 0),
     # GATE (Fight now for gate bosses): the boss start function waits in Function::WaitWarpStart(gate) =

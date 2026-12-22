@@ -1,13 +1,3 @@
-> [!WARNING]
-> **arch-3.0 is work in progress. Do not merge your mod into it yet.**
->
-> **19 bad links are still being fixed.** All of them are the in-game menu and overlay, which are moving out of Engine Fix into their own module. Menu pages and anything drawn on screen will still change.
->
-> **You can match these now:** your mod's folder, `manifest.ini`, settings file, log, and game code.
-> **Wait with:** menu pages, drawing, and merging, until you see the commit **"0 BAD LINKS: architecture done"**.
->
-> Details: [ARCH-3.0-STATUS.md](ARCH-3.0-STATUS.md)
-
 # Nioh 3 Engine
 
 [![Mod downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FAhmxdNYC%2FNioh-3-Engine%2Fbadges%2Fmod-downloads.json&cacheSeconds=3600)](https://github.com/AhmxdNYC/Nioh-3-Engine/releases) [![Latest release](https://img.shields.io/github/v/release/AhmxdNYC/Nioh-3-Engine?label=latest)](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest) [![Player reports solved](https://img.shields.io/endpoint?cacheSeconds=3600&url=https%3A%2F%2Fraw.githubusercontent.com%2FAhmxdNYC%2FNioh-3-Engine%2Fbadges%2Freports-solved.json)](https://github.com/AhmxdNYC/Nioh-3-Engine/issues?q=is%3Aissue+label%3Amod-report) [![Crashes solved](https://img.shields.io/endpoint?cacheSeconds=3600&url=https%3A%2F%2Fraw.githubusercontent.com%2FAhmxdNYC%2FNioh-3-Engine%2Fbadges%2Fcrashes-solved.json)](https://github.com/AhmxdNYC/Nioh-3-Engine/issues?q=is%3Aissue+label%3Acrash-report)
@@ -42,14 +32,16 @@ own bytes are in that game file. A patch whose bytes moved stays off.
 - **Frame generation crash guard for Proton: OFF by default** (`[Patches] FGC = 0`; set `FGC = 1` to turn it on). It
   skips a game copy job that crashes when its texture is missing (vkd3d-proton #2845). It stays off by default on
   purpose: crash logs from frame generation tell us what breaks.
+- **Save files page:** switch between save sets with verified backups, from the menu or the title screen.
+- **Diagnostics:** hitch logger, load-time stats, GPU/CPU profilers, and a crash/issue report file.
+
+**Menu & Overlay** (`Nioh3Menu`, [`mod/tools/menu/`](mod/tools/menu/) and [`mod/overlay/`](mod/overlay/)): the menu every mod shows its settings in. It works with Engine Fix on or off.
 - **In-game mod menu** (F10, Esc x3, or triple-tap Start): every fix switchable live, plain-language help per row,
   tab bar with LB/RB, FPS / frame-time overlay, controller and input display.
 - **Game HUD toggles:** hide the whole HUD or single parts (health/Ki, shortcuts, style, stance, guardian, Amrita,
   money, enemy health bars, lock-on marker).
-- **Save files page:** switch between save sets with verified backups, from the menu or the title screen.
 - **Reverse Mods:** one menu row turns the mod off (or back on) for the next start; installers also ship
   "Restore Vanilla Game" and "Put the mod back" shortcuts (Windows and Linux).
-- **Diagnostics:** hitch logger, load-time stats, GPU/CPU profilers, and a crash/issue report file.
 
 **Nioh3BossRematch** ([`mod/Nioh3BossRematch/`](mod/Nioh3BossRematch/), add-on 1.5.6): refight bosses you have
 already beaten from an overlay menu, spawning in the boss arena, plus Boss Matches; optional boss-fight logger for modders.
@@ -129,7 +121,7 @@ untested. Reports from other hardware are welcome; please attach `Nioh3EngineFix
 
 | folder | what it is |
 |---|---|
-| [`mod/`](mod/) | all mod source and offline tests: Layout-2 `Nioh3Engine` loader + `Common/Core.dll`, `Nioh3EngineFix`, `Nioh3BossRematch`, `Nioh3Training`, `Nioh3CamKiProbe`, and modular sub-DLLs |
+| [`mod/`](mod/) | all mod source and offline tests: Layout-2 `Nioh3Engine` loader + `Common/Core.dll`, `Nioh3EngineFix`, `Nioh3Menu` (Menu & Overlay), `Nioh3BossRematch`, `Nioh3Training`, `Nioh3CamKiProbe`, and modular sub-DLLs |
 | [`launcher/shrine/`](launcher/shrine/) | **Nioh 3 Mod Forge** — Windows + Linux/SteamOS mod manager (drag-and-drop ASI/DLL/Skins, unified Settings & Keybinds, DLC2 compat & conflict auto-fix) |
 | [`tools/modder/`](tools/modder/) | **For other modders:** standalone Address Matcher & AOB Generator (`nioh3_address_matcher.py`) — port code + global RVAs across patches, generate unique AOBs, audit broken patterns, and diff struct offsets (zero dependencies) |
 | [`release/`](release/) | installer, uninstall/restore scripts, packaging and release checks, player guide |
@@ -239,7 +231,7 @@ check byte patterns need decrypted dumps of your own game install; without them 
 
 ## License and credits
 
-Code and documentation in this repository: [MIT](LICENSE). The overlay font in `mod/Nioh3EngineFix/src/osd_font.h` is
+Code and documentation in this repository: [MIT](LICENSE). The overlay font in `mod/overlay/osd_font.h` is
 derived from Inconsolata (SIL Open Font License 1.1). Controller display art: see
 `mod/Nioh3EngineFix/assets/padviz/CREDITS.txt` (CC BY 3.0 and MIT sources). The release zips include the Ultimate ASI
 Loader by ThirteenAG (MIT). Nioh 3 is a trademark of Koei Tecmo; this project uses no game assets.

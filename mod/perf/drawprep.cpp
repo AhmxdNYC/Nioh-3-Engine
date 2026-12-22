@@ -58,6 +58,9 @@ const uint8_t kPfLoop[] = {0x41, 0x3B, 0x7E, 0x18, 0x7D, 0x4B, 0x49, 0x8B, 0x04,
                            0x48, 0x8B, 0x49, 0x68, 0xE8, 0x27, 0x7A, 0xEC, 0xFF, 0xFF, 0xC7, 0x48, 0x83, 0xC6, 0x08, 0x4D, 0x2B, 0xFD,
                            0x75, 0xA0};
 constexpr uint32_t kPfLoopRva = 0x1E72C0;
+// Not compared, they move with every game build: the address in `mov r8,[rip+..]` and the distances of the two calls
+// (4 bytes each; tests/drawprep_p1e7_test.cpp).
+constexpr size_t kPfFree[] = {27, 53, 77};
 // #194914: site and resume are taken from the byte-checked loop head (kPfLoop holds the site bytes at +6 and `je`
 // at +0Dh), never from their own lookups - on another build two lookups can disagree or miss (Grva 0 = the PE header).
 static_assert(kPfSite - kPfLoopRva == 6 && kPfResume - kPfLoopRva == 0x0D, "P1E7 site / resume offsets in kPfLoop");
@@ -206,8 +209,15 @@ bool CheckDq(uintptr_t b) {
 }
 
 bool CheckPf(uintptr_t b) {
-    if (!Same(b, kPfLoopRva, kPfLoop, sizeof(kPfLoop))) {
-        g_log("P1E7: texture loop of 1E7050 (1E72C0..1E732E) differs from v2.02 (another mod?) - skipped");
+    const uint32_t r = Grva(kPfLoopRva);
+    bool ok = r != 0;
+    size_t i = 0;
+    for (size_t f : kPfFree) {  // the bytes up to the next free value, then past it
+        ok = ok && memcmp((const void*)(b + r + i), kPfLoop + i, f - i) == 0;
+        i = f + 4;
+    }
+    if (!ok || memcmp((const void*)(b + r + i), kPfLoop + i, sizeof(kPfLoop) - i) != 0) {
+        g_log("P1E7: the game code here (texture loop) is not what I know - skipped");
         PSkip_Off("EngineFix", "P1E7", "P1E7");  // #163749
         return false;
     }

@@ -13,6 +13,10 @@
 
 #define ADDON_VERSION "1.5.6"
 
+namespace codeready {
+struct Result;  // shared/code_ready.h
+}
+
 namespace addon {
 
 // ---- log (Nioh3BossRematch.log next to the ASI) ----
@@ -92,7 +96,7 @@ uintptr_t Site(const char* name);
 // a feature group resolved completely? why = the first failure ("pattern not found: X", "2 matches: X", "head differs: X")
 bool GroupOk(const char* group, const char** why = nullptr);
 void ResolveAll();  // fills the table; logs one line per group
-bool CodeReady();  // the code is decrypted (sentinel patterns match)
+codeready::Result WaitDecrypted(uint32_t giveUpMs);  // until the game code is decrypted; before ResolveAll
 int SiteIndex(const char* name);  // table index of a site by name, -1 = unknown
 // hook prologue length of a resolved site on this build; the prologue starts at byte *offset of *pattern
 unsigned SiteHead(int i, const char** pattern, unsigned* offset);

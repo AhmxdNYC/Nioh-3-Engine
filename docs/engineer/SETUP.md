@@ -19,10 +19,13 @@ is done in memory at run time; no game file is changed.
 
 | Mod | Language / compiler | Source | Role |
 |---|---|---|---|
-| `Nioh3EngineFix.asi` | C++17, MSVC + MASM (`ml64`) | `mod/Nioh3EngineFix/` | Engine fixes and CPU/GPU optimizations, overlay, the in-game mod menu (which also hosts the other mods' pages), crash guards, crash/report upload, update notice. |
+| `Nioh3EngineFix.asi` | C++17, MSVC + MASM (`ml64`) | `mod/Nioh3EngineFix/` | Engine fixes and CPU/GPU optimizations, crash guards. |
 | `Nioh3BossRematch.asi` | C++17, MSVC | `mod/Nioh3BossRematch/` | Boss logger, Boss Matches (rematch / "Fight now"), Practice catalogue, Spirit camera add-on, soul-core forms. Has its own overlay and an optional local pipe for tests. |
 | `Nioh3Training.asi` | C (clang via `zig cc`) | `mod/Nioh3Training/` | Training engine: arena swap, summon, drills, frame meter, style meter, boss vitals, player log. Driven by a command file and by the hosted menu. |
 | `Nioh3CamKiProbe.asi` | C++17, MSVC | `mod/Nioh3CamKiProbe/` | Read-only probe (camera / Ki); it ships with a self-test executable that the build runs. |
+
+The in-game mod menu, the overlay and the update notice are a tool, `Nioh3Menu.dll` (C++17, MSVC; `mod/tools/menu/` and `mod/overlay/`),
+loaded from `Mods\Tools\Menu`. It also hosts the other mods' pages.
 
 Shared code lives in `mod/shared/` (stroke-font text, `known_build.h`, the version resource
 `nioh3_version.rc`) and in `mod/*.h` at the top of `mod/` (boss move tables, menu navigation, the
@@ -99,7 +102,7 @@ also uses folders created next to itself at run time: `Nioh3CrashReports\`, `Nio
 `.asi` in the game folder. Each mod's `DllMain` (BossRematch: `mod/Nioh3BossRematch/src/main.cpp`, then `addon::Boot`;
 EngineFix: `mod/Nioh3EngineFix/src/dllmain.cpp`) starts a worker and waits for the game's code to be decrypted before
 scanning (Steam's DRM wrapper keeps `.text` encrypted on disk and in memory until it has run).
-Ini keys `DecryptWaitSeconds` (EngineFix default 60, BossRematch default 120) control that wait.
+Ini keys `DecryptWaitSeconds` (EngineFix default 60; BossRematch default 120, but it never waits longer than 60) control that wait.
 
 Things worth knowing:
 
@@ -109,7 +112,7 @@ Things worth knowing:
 - Under Proton/Wine the loader is enabled with the Steam launch option `WINEDLLOVERRIDES="dinput8=n,b" %command%`.
   The setup program for Linux turns it on in the prefix instead (see `tools/setup/`, *source not yet in the public copy*).
 - The mod menu hides its hotkey from the game by hooking the DirectInput vtable and a `WM_KEYDOWN` filter
-  (see the top comment of `mod/Nioh3EngineFix/src/menu.cpp`).
+  (see the top comment of `mod/tools/menu/menu.cpp`).
 
 ---
 
@@ -283,7 +286,7 @@ silently, it just installs the package you point it at), or copy files from `mod
 | Windows, game closed | `Restore Vanilla Game.cmd` (in the game folder) | Renames `dinput8.dll`, `Nioh3EngineFix.asi`, `Nioh3BossRematch.asi`, `Nioh3Training.asi`, `Nioh3CamKiProbe.asi` to `*.mod-off`. Saves and `.ini` files are untouched. Refuses if `Nioh3.exe` is running or a `.mod-off` already exists. |
 | Turn back on | `Put the mod back.cmd` | Reverses the rename. |
 | Linux / Proton | `restore-vanilla.sh`, `put-mod-back.sh` | Same, for a shell. |
-| In game | Mod menu, first page, **Reverse Mods**, press A twice (within 5 s) | Same rename from inside the game (`reversemods` namespace in `mod/Nioh3EngineFix/src/menu.cpp`); takes effect at the next start, pressing it twice again puts the mod back. It rolls back a partial rename. |
+| In game | Mod menu, first page, **Reverse Mods**, press A twice (within 5 s) | Same rename from inside the game (`reversemods` namespace in `mod/tools/menu/menu.cpp`); takes effect at the next start, pressing it twice again puts the mod back. It rolls back a partial rename. |
 
 These are the quickest way to bisect "is it the mod or the game". `release/tests/test_restore_vanilla.py` covers the scripts.
 
@@ -401,10 +404,9 @@ no names or Steam id by design, but a raw log pasted by hand is yours to scrub.
 
 ## 8. The in-game mod menu, basics
 
-The menu belongs to `Nioh3EngineFix.asi` (`menu.cpp`, `menu_pages.h`, `osd.cpp` draws into the game's own present).
-BossRematch and Training do not draw their own full UI when EngineFix hosts them: EngineFix queries an in-process
-ABI (`mod/rematch_menu_bridge.h`, `mod/Nioh3EngineFix/src/menu_rematch_host.h`) once the first `Present` has happened, and
-shows their pages as **Boss Matches**, **Training** and **Player**. The BossRematch standalone window (`[Menu] Hotkey = F7`,
+The menu belongs to `Nioh3Menu.dll` (`mod/tools/menu/menu.cpp`, `menu_pages.h`; `mod/overlay/osd.cpp` draws into the game's own frames through
+the Present tool). BossRematch and Training do not draw their own full UI when the menu hosts them: it asks Core for their page
+providers (`mod/shared/abi/pages_abi.h`, services `page.<Mod>`) and shows their pages as **Boss Matches**, **Training** and **Player**. The BossRematch standalone window (`[Menu] Hotkey = F7`,
 View + D-pad Up gesture) is suppressed while hosted.
 
 | Control | Input |
@@ -429,7 +431,7 @@ model; they prove the logic, not rendering on a device.
 
 Two separate pieces:
 
-1. **Update notice in the mod** (`mod/Nioh3EngineFix/src/updatecheck.cpp`, `updatecheck_core.h`). `[Update] Check = 1` (default)
+1. **Update notice in the mod** (`mod/tools/menu/updatecheck.cpp`, `updatecheck_core.h`). `[Update] Check = 1` (default)
    and `[Update] Url` (default is the project website's `version.json`). A background WinHTTP worker (HTTPS only, redirects refused,
    no cookies, 8 s total limit, 512-byte body cap, one check per hour) fetches a tiny JSON and compares numeric
    `major.minor.patch`. If the remote version is newer, the menu shows

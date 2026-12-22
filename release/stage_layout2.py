@@ -190,11 +190,16 @@ def manifest(sums, version, news, base_url):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--loader", type=Path, help="dinput8.dll ASI loader to ship")
+    ap.add_argument("--loader", type=Path, help="dinput8.dll ASI loader to ship (must be the build pinned in asi_loader.py)")
     ap.add_argument("--zip", action="store_true", help="also write OUT.zip (folder paths kept) and check it")
     ap.add_argument("--manifest", nargs=3, metavar=("VERSION", "NEWS", "BASE_URL"))
     args = ap.parse_args(argv)
     try:
+        if args.loader:  # only the pinned build goes out (asi_loader.py)
+            spec = importlib.util.spec_from_file_location("asi_loader", ROOT / "release" / "asi_loader.py")
+            pin = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(pin)
+            pin.checked(args.loader.read_bytes(), args.loader)
         files = collect(args.loader)
         sums = stage(args.out, files)
     except ValueError as e:

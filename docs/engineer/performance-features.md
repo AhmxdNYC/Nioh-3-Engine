@@ -359,8 +359,6 @@ _Generated from `mod/Nioh3EngineFix/Nioh3EngineFix.ini` + `release/profiles.json
 | `ThreadState` | `0` |  | kernel snapshot of all game threads every ThreadStateUs (NtQuerySystemInformation; |
 | `ThreadStateUs` | `100000` |  | ThreadState (1.7.58, TSTATE, measurement only): kernel snapshot of all game threads every ThreadStateUs (NtQuerySystemInformation; |
 | `ThreadStateTop` | `14` |  | ThreadState (1.7.58, TSTATE, measurement only): kernel snapshot of all game threads every ThreadStateUs (NtQuerySystemInformation; |
-| `Backend` | `0` |  | ThreadStateSec = 30   (default: ReportSec)   ThreadStateDelaySec = 20   (default: StartDelaySec) |
-| `BackendSampleUs` | `1000` |  | ThreadStateSec = 30   (default: ReportSec)   ThreadStateDelaySec = 20   (default: StartDelaySec) |
 | `ReplayProf` | `0` |  | profiles SynergisticDispatcherTask, the single thread that replays the |
 | `CbvStats` | `0` |  | counts the per-draw constant uploads of SynUploadCbvTable 118E28: uploads, bytes, |
 | `CbvRecord` | `0` |  | CbvStatsSec = 10 |

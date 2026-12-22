@@ -94,9 +94,7 @@
     "--rvas",
     "mod/Nioh3BossRematch/rvas.json",
     "--sites",
-    "mod/boss_rematch/common/sites_gen.h",
-    "--absent",
-    "site fn:MissionFlagsFresh"
+    "mod/boss_rematch/common/sites_gen.h"
    ],
    "always": true,
    "in_build_of": "Nioh3BossRematch",
@@ -105,7 +103,7 @@
   },
   {
    "id": "anybuild:BossRematch:test_older_build_sites",
-   "protects": "Boss Rematch asks the game the right question for 'is this mission cleared', and finds that and the mission start on every game version.",
+   "protects": "Boss Rematch asks the game the right question for 'is this mission cleared', and finds that, the mission start and the mission flags that Fight again directly clears on every game version.",
    "cmd": [
     "{py}",
     "-I",
@@ -114,7 +112,8 @@
    "module": "Nioh3BossRematch",
    "watch": [
     "mod/boss_rematch/sites.cpp",
-    "mod/boss_rematch/common/sites_gen.h"
+    "mod/boss_rematch/common/sites_gen.h",
+    "mod/boss_rematch/fresh_mission_calc.h"
    ],
    "pattern": true,
    "est": 30
@@ -583,7 +582,7 @@
     "-I",
     "mod/Nioh3EngineFix/tests/run_menu_defaults_test.py"
    ],
-   "module": "Nioh3EngineFix",
+   "module": "tools/menu",
    "est": 60
   },
   {
@@ -595,7 +594,7 @@
     "-I",
     "mod/Nioh3EngineFix/tests/run_menu_harness.py"
    ],
-   "module": "Nioh3EngineFix",
+   "module": "tools/menu",
    "watch": [
     "mod/boss_rematch/",
     "mod/Nioh3BossRematch/tests/ui_harness.cpp"
@@ -611,8 +610,33 @@
     "-I",
     "mod/Nioh3EngineFix/tests/run_menu_home_test.py"
    ],
-   "module": "Nioh3EngineFix",
+   "module": "tools/menu",
    "est": 60
+  },
+  {
+   "id": "EngineFix:run_menu_anybuild_test",
+   "menu": true,
+   "protects": "On a game version it does not know, the menu turns on only what it found the game code for.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_menu_anybuild_test.py"
+   ],
+   "module": "tools/menu",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:test_anybuild_menu_sites",
+   "menu": true,
+   "protects": "The menu finds the game code it needs on both DLC2 versions.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/test_anybuild_menu_sites.py"
+   ],
+   "module": "tools/menu",
+   "pattern": true,
+   "est": 10
   },
   {
    "id": "EngineFix:run_menu_prompts_test",
@@ -623,7 +647,7 @@
     "-I",
     "mod/Nioh3EngineFix/tests/run_menu_prompts_test.py"
    ],
-   "module": "Nioh3EngineFix",
+   "module": "tools/menu",
    "est": 60
   },
   {
@@ -658,7 +682,7 @@
     "-I",
     "mod/Nioh3EngineFix/tests/run_menu_tabbar_test.py"
    ],
-   "module": "Nioh3EngineFix",
+   "module": "tools/menu",
    "est": 60
   },
   {
@@ -669,7 +693,7 @@
     "-I",
     "mod/Nioh3EngineFix/tests/run_menu_look_test.py"
    ],
-   "module": "Nioh3EngineFix",
+   "module": "tools/menu",
    "est": 60,
    "protects": "The new menu look shows every page's rows, values, help and folds, and drag, click and scroll reach the row under the pointer."
   },
@@ -692,13 +716,13 @@
    "est": 60
   },
   {
-   "id": "EngineFix:run_layer_tex_test",
+   "id": "Menu:run_layer_tex_test",
    "cmd": [
     "{py}",
     "-I",
-    "mod/Nioh3EngineFix/tests/run_layer_tex_test.py"
+    "mod/tools/menu/tests/run_layer_tex_test.py"
    ],
-   "module": "Nioh3EngineFix",
+   "module": "tools/menu",
    "est": 20,
    "protects": "The menu picture arrives on screen whole, resizing it never waits for the graphics card, and one failed layer does not take the others down."
   },
@@ -710,20 +734,20 @@
     "-I",
     "mod/Nioh3EngineFix/tests/run_view_calc_test.py"
    ],
-   "module": "Nioh3EngineFix",
+   "module": "tools/menu",
    "est": 60,
    "protects": "Switches, sliders, folds, mouse drags and scrolling of the new menu look are worked out right, and painting never holds up the game."
   },
   {
-   "id": "EngineFix:run_menurepeat_test",
+   "id": "Menu:run_menurepeat_test",
    "menu": true,
    "protects": "Holding a direction repeats in the game's menus, and only there.",
    "cmd": [
     "{py}",
     "-I",
-    "mod/Nioh3EngineFix/tests/run_menurepeat_test.py"
+    "mod/tools/menu/tests/run_menurepeat_test.py"
    ],
-   "module": "Nioh3EngineFix",
+   "module": "tools/menu",
    "est": 60
   },
   {
@@ -771,7 +795,7 @@
     "-I",
     "mod/Nioh3EngineFix/tests/run_menu_overlayprompt_test.py"
    ],
-   "module": "Nioh3EngineFix",
+   "module": "tools/menu",
    "est": 60
   },
   {
@@ -860,19 +884,31 @@
    "est": 30
   },
   {
-   "id": "EngineFix:run_sonypad_test",
+   "id": "Menu:run_sonypad_test",
    "protects": "A PlayStation pad does not move the game while the mod menu is open, and the one game call this changes is found on both DLC2 versions.",
    "cmd": [
     "{py}",
     "-I",
-    "mod/Nioh3EngineFix/tests/run_sonypad_test.py"
+    "mod/tools/menu/tests/run_sonypad_test.py"
+   ],
+   "module": "tools/menu",
+   "pattern": true,
+   "est": 15
+  },
+  {
+   "id": "EngineFix:run_drawprep_p1e7_test",
+   "protects": "The texture prefetch switches itself on with every 3.00 game version we have, and stays off, with a true log line, when the game code is different.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_drawprep_p1e7_test.py"
    ],
    "module": "Nioh3EngineFix",
    "watch": [
-    "mod/input/"
+    "mod/perf/drawprep"
    ],
    "pattern": true,
-   "est": 15
+   "est": 10
   },
   {
    "id": "EngineFix:run_bootnotice_harness",
@@ -890,17 +926,19 @@
    "est": 15
   },
   {
-   "id": "EngineFix:run_padlat_harness",
+   "id": "Diagnostics:run_padlat_harness",
    "menu": true,
    "protects": "The controller delay measurement gives the true times, passes the pad through unchanged, and covers every way the game reads a pad.",
    "cmd": [
     "{py}",
     "-I",
-    "mod/Nioh3EngineFix/tests/run_padlat_harness.py"
+    "mod/diagnostics/tests/run_padlat_harness.py"
    ],
-   "module": "Nioh3EngineFix",
+   "module": "diagnostics",
    "watch": [
-    "mod/input/"
+    "mod/input/",
+    "mod/perf/latency.cpp",
+    "mod/Nioh3EngineFix/src/dllmain.cpp"
    ],
    "pattern": true,
    "est": 20
@@ -921,18 +959,47 @@
    "est": 20
   },
   {
-   "id": "EngineFix:run_bkstats_harness",
-   "protects": "The render thread report gives the true numbers, and its flush setting stays inside its limits and goes back to the game's own value.",
+   "id": "Diagnostics:run_bkstats_harness",
+   "protects": "The render thread report gives the true numbers, with and without Engine Fix.",
    "cmd": [
     "{py}",
     "-I",
-    "mod/Nioh3EngineFix/tests/run_bkstats_harness.py"
+    "mod/diagnostics/tests/run_bkstats_harness.py"
+   ],
+   "module": "diagnostics",
+   "watch": [
+    "mod/diagnostics/bkstats"
+   ],
+   "est": 20
+  },
+  {
+   "id": "EngineFix:run_kicklimit_harness",
+   "protects": "The render thread's flush setting stays inside its limits and goes back to the game's own value.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_kicklimit_harness.py"
    ],
    "module": "Nioh3EngineFix",
    "watch": [
-    "mod/perf/bkstats"
+    "mod/perf/kicklimit"
    ],
-   "est": 20
+   "est": 15
+  },
+  {
+   "id": "Diagnostics:run_dsubcount_harness",
+   "protects": "The draw counter changes only the one call it counts, found on both DLC2 versions, and stays off when the game code is not what it expects.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/diagnostics/tests/run_dsubcount_harness.py"
+   ],
+   "module": "diagnostics",
+   "watch": [
+    "mod/diagnostics/dsubcount"
+   ],
+   "pattern": true,
+   "est": 15
   },
   {
    "id": "mods:failsoft_audit",
@@ -1004,7 +1071,7 @@
     "-I",
     "mod/Nioh3EngineFix/tests/run_updatecheck.py"
    ],
-   "module": "Nioh3EngineFix",
+   "module": "tools/menu",
    "est": 60
   },
   {
@@ -1016,7 +1083,7 @@
     "-I",
     "mod/Nioh3EngineFix/tests/run_menu_parts_test.py"
    ],
-   "module": "Nioh3EngineFix",
+   "module": "tools/menu",
    "est": 15
   },
   {
@@ -1070,7 +1137,7 @@
    "module": "saves",
    "watch": [
     "mod/loading/",
-    "mod/crash_guards/titlegate_core.h",
+    "mod/tools/menu/titlegate_core.h",
     "mod/common/shellopen.h",
     "mod/Nioh3EngineFix/Nioh3EngineFix.ini",
     "release/",
@@ -1183,6 +1250,79 @@
     "mod/shared/tests/"
    ],
    "module": "diagnostics",
+   "pattern": true,
+   "est": 45
+  },
+  {
+   "id": "BossRush:run_code_ready",
+   "protects": "Boss Rush starts only when the game has unpacked all of its code, so nothing it needs is lost for the session, and a missing check spot does not hold it up.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/bossrush/tests/run_code_ready.py"
+   ],
+   "watch": [
+    "mod/shared/code_ready.h",
+    "mod/common/gamerva.h",
+    "mod/common/rvas_gen.h",
+    "mod/shared/code_settle.h",
+    "mod/shared/tests/"
+   ],
+   "module": "bossrush",
+   "pattern": true,
+   "est": 45
+  },
+  {
+   "id": "Carnage:run_code_ready",
+   "protects": "Carnage Select starts only when the game has unpacked all of its code, so nothing it needs is lost for the session, and a missing check spot does not hold it up.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/carnage/tests/run_code_ready.py"
+   ],
+   "watch": [
+    "mod/shared/code_ready.h",
+    "mod/common/gamerva.h",
+    "mod/common/rvas_gen.h",
+    "mod/shared/code_settle.h",
+    "mod/shared/tests/"
+   ],
+   "module": "carnage",
+   "pattern": true,
+   "est": 45
+  },
+  {
+   "id": "SoulCores:run_code_ready",
+   "protects": "Soul Cores looks up its game code only when the game has unpacked all of its code, so nothing it needs is lost for the session, and a missing check spot does not hold it up.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/soulcores/tests/run_code_ready.py"
+   ],
+   "watch": [
+    "mod/shared/code_ready.h",
+    "mod/shared/gamerva.h",
+    "mod/shared/tests/"
+   ],
+   "module": "soulcores",
+   "pattern": true,
+   "est": 45
+  },
+  {
+   "id": "BossRematch:run_code_ready",
+   "protects": "Boss Rematch looks up its game code only when the game has unpacked all of its code, so nothing it needs is lost for the session, and a missing check spot does not hold it up.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3BossRematch/tests/run_code_ready.py"
+   ],
+   "watch": [
+    "mod/shared/code_ready.h",
+    "mod/shared/gamerva.h",
+    "mod/boss_rematch/",
+    "mod/shared/tests/"
+   ],
+   "module": "Nioh3BossRematch",
    "pattern": true,
    "est": 45
   },
@@ -1739,6 +1879,19 @@
    "est": 15
   },
   {
+   "id": "guard:ask_user",
+   "protects": "A new combo between two mods, or a change to what stops undeclared links, has the user's yes in its commit.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "-B",
+    "tools/arch/arch.py",
+    "approvals"
+   ],
+   "always": true,
+   "est": 5
+  },
+  {
    "id": "guard:arch_unit",
    "protects": "The tool that finds the links finds every kind of link, and the numbers of old versions come from their source.",
    "cmd": [
@@ -1807,8 +1960,10 @@
     "mod/shared/abi/present_abi.h",
     "mod/Nioh3EngineFix/src/ef_present.cpp",
     "mod/Nioh3EngineFix/src/ef_present.h",
-    "mod/Nioh3EngineFix/src/ef_overlay.cpp",
-    "mod/Nioh3EngineFix/src/ef_overlay.h",
+    "mod/Nioh3EngineFix/src/ef_status.cpp",
+    "mod/Nioh3EngineFix/src/ef_status.h",
+    "mod/Nioh3EngineFix/src/menu_overlay.cpp",
+    "mod/Nioh3EngineFix/src/menu_overlay.h",
     "mod/perf/",
     "tools/present_golden/"
    ],

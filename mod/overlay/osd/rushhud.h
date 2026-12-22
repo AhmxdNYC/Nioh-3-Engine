@@ -1,5 +1,5 @@
 // ---- Boss Rush HUD (rushhud_calc.h: texts + places; the user's pick: mid-run V2, end screen Design B). Nioh3BossRematch sends an
-// N3RushHud snapshot through Nioh3EngineFix_RushHud (osd.cpp, its UI worker thread). On that thread, only when the texts or the back
+// N3RushHud snapshot through overlay card (osd.cpp, its UI worker thread). On that thread, only when the texts or the back
 // buffer size changed, the HUD is drawn with GDI in the Style Meter's own text look (../common/style_text.h: pop-up font, black
 // +2,+2 shadow, the Ethereal gradient, the premultiplied mask composite) into one bitmap and handed to external layer kRushLayer
 // (osd/layers.h): one textured quad in the game's frame, under the fade, the FPS counter and the mod menu. No box / panel / backing.

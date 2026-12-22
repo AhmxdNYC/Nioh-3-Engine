@@ -14,7 +14,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from . import checks, notify, report, snapshots
+from . import ask, checks, notify, report, snapshots
 from .engine import KINDS, PROBLEM
 from .live import Live
 from .tree import NO_WINDOW, GitError
@@ -30,7 +30,8 @@ class State:
         self.shown = set()  # the scripts named in the Protection tab
         self.clients, self.lock, self.stop = [], threading.Lock(), threading.Event()
         self.had, self.empty_since = False, time.time()
-        self.ask, self.now = False, None  # "Over time" was opened; today's numbers. The watcher thread measures them: one scan at a time
+        self.yes, self.looked = dict(stop=ask.STOP, problems=[], approved=[]), 0.0  # what waits for the user's yes, and every yes given
+        self.ask, self.now = False, None  # "Full map" or "Over time" was opened; today's numbers. The watcher thread measures them: one scan at a time
 
     # ---- the watcher thread
     def run(self):
@@ -55,7 +56,11 @@ class State:
                 self.send("change", {"added": []})
                 continue
             if ch is None:
+                if time.time() - self.looked > 5 and self.approvals():  # the guards are outside of what Live watches
+                    self.pack()
+                    self.send("change", {"added": []})
                 continue
+            self.approvals()
             self.error = ch.error
             self.now = None
             self.pack()
@@ -64,12 +69,22 @@ class State:
             if loud and self.toast:
                 notify.send("Undeclared link", f"{report.what(loud[0])}\n{loud[0]['file']}:{loud[0]['line']}")
 
+    def approvals(self):
+        """True when what waits for the user, or the list of their yes, is not what it was"""
+        self.looked, was = time.time(), self.yes
+        try:
+            self.yes = dict(stop=ask.STOP, problems=ask.problems(self.root, self.live.base_sha), approved=ask.approved(self.root))
+        except (ask.NoGit, OSError) as e:
+            self.yes = dict(was, problems=[dict(what=f"The commits cannot be read: {e}", where="", ask="")])
+        return self.yes != was
+
     def pack(self):
         lv = self.live
-        added, gone = lv.since_base()
+        (added, gone), news = lv.since_base(), lv.uncommitted()
         self.body = json.dumps(dict(
             links=lv.cur.links, modules=lv.cur.modules, kinds=KINDS, base=lv.base_name, added=added, gone=gone,
-            fresh=[x for x in lv.uncommitted() if x["state"] in PROBLEM],
+            fresh=(fresh := [x for x in news if x["state"] in PROBLEM]), ask=dict(self.yes, links=report.stop(fresh, lv.cur)[1:]),
+            unsaved=["|".join((x["kind"], x["from"] or "", x["to"] or "", x["name"])) for x in news],  # the page's key(): marked "new" in the full map
             pairs=(pairs := report.mod_pairs(lv.cur)), groups=report.GROUPS, mods_line=report.mods_line(pairs),
             health=report.health(lv.cur, added, lv.base_name), bad=len(report.problems(lv.cur, added)), error=self.error,
             root=self.root.name, at=time.strftime("%H:%M:%S"))).encode()
@@ -298,7 +313,8 @@ def start(root, base=None, port=0, toast=True):
     st, token = State(root, base, toast), secrets.token_urlsafe(24)
     srv = Server(("127.0.0.1", port), http.server.BaseHTTPRequestHandler)
     srv.RequestHandlerClass = handler(st, token, lambda: srv.server_address[1])
-    threading.Thread(target=st.run, daemon=True).start()
+    st.watcher = threading.Thread(target=st.run, daemon=True)
+    st.watcher.start()
     return srv, st, f"http://127.0.0.1:{srv.server_address[1]}/?t={token}"
 
 

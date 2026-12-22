@@ -1373,7 +1373,7 @@ static inline __attribute__((always_inline)) int FmThreadWant(void) {
     const int menu = GateMenuOpen();
     const uint8_t* lgs = GameState(); const int loading = lgs && lgs[2];  // #38144: no meter over a loading screen
     const int scope = FmScope(g_pst.v[PS_FRAME_METER], g_pst.v[PS_PLAYER_METER] || g_pst.v[PS_KI_WINDOW], g_pst_live != 0);
-    const int gameMenu = OvGameMenuHide();  // human #156704: hidden while a game menu is open (EngineFix gate; the mod menu keeps it, #38920)
+    const int gameMenu = OvGameMenuHide();  // human #156704: hidden while a game menu is open (menustate's gate; the mod menu keeps it, #38920)
     const int want = scope && FmPanels() && gameOk && fg && !loading && !gameMenu;
     { static int lastGm = -1, gmLogs; if (have && gameMenu != lastGm && gmLogs < 60) { ++gmLogs; Log("FRAME METER: game menu %s -> meter %s (#156704)", gameMenu ? "open" : "closed", want ? "shown" : "hidden"); } if (have) lastGm = gameMenu; }  // #38920: stays visible while the mod menu is open
     if (have) {

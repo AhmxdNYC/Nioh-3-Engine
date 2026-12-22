@@ -132,14 +132,14 @@ def moved_rows(read=tree):
     for i, name in places.items():
         assert re.search(r'\{\{\d+, "' + name + '", "', rows), ('no row for the place', i, name)
     if any(i.startswith('kX') for i in places):  # they move together: the shared code for them goes at once
-        ids = re.findall(r'\bkX\w+', re.sub(r'//.*', '', section(read('mod/Nioh3EngineFix/src/menu/items.h'), 'enum Id {', '};')))
-        owned = re.findall(r'\{(k\w+), ', section(read('mod/Nioh3EngineFix/src/menu/sections.h'), 'kOwnedIds[] = {', '};'))
+        ids = re.findall(r'\bkX\w+', re.sub(r'//.*', '', section(read('mod/tools/menu/menu/items.h'), 'enum Id {', '};')))
+        owned = re.findall(r'\{(k\w+), ', section(read('mod/tools/menu/menu/sections.h'), 'kOwnedIds[] = {', '};'))
         assert not set(ids) - set(places) - set(owned), ('switches nobody has', set(ids) - set(places) - set(owned))
     return places
 
 def owned_ids():
     # Engine Fix rows another mod owns now (menu/sections.h kOwnedIds): the owner's row stands in their place, their 'menu set' is gone
-    return re.findall(r'^    \{(k\w+), "', section(tree('mod/Nioh3EngineFix/src/menu/sections.h'), 'kOwnedIds[] = {', '};'), re.M)
+    return re.findall(r'^    \{(k\w+), "', section(tree('mod/tools/menu/menu/sections.h'), 'kOwnedIds[] = {', '};'), re.M)
 
 def remote_ok(original, actual, new_ids):
     # Remote (FindItem..ProcessRemote) may only gain code for NEW rows: every release line stays, in order (comments
@@ -164,9 +164,10 @@ def remote_ok(original, actual, new_ids):
 def menu_unit(read=tree, src=menu_src.FOLDERS['menu'] + '/'):
     # rewrite M2/M9: menu.cpp is split into menu/*.h pieces that it #includes in order; inline them back so the
     # protected sections and feature checks read the same single translation unit as the release menu.cpp. The only
-    # path change inside a piece is the catalog include (menu/items.h names it from its own folder).
+    # path change inside a piece is the catalog include (menu/items.h names it from its own folder;
+    # since 2.0.28 menu/catalog.h, the menu's own rows and the places of all).
     # read = tree (working copy) or lambda p: content(ref, p) (a pinned commit, with the folder the menu had there).
-    piece = lambda m: re.sub(r'#include "[./\w]*/settings_catalog\.h"', '#include "settings_catalog.h"', read(src + m.group(1)))
+    piece = lambda m: re.sub(r'#include "(?:[./\w]*/settings_)?catalog\.h"', '#include "settings_catalog.h"', read(src + m.group(1)))
     return re.sub(r'^#include "(menu/[\w.]+)"[^\n]*$', piece, read(src + 'menu.cpp'), flags=re.M)
 
 def training_unit():

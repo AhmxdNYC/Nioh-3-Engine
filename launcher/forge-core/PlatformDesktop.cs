@@ -63,12 +63,15 @@ namespace Shrine {
         internal static string MenuEntry(string exe, string icon) {
             var quoted = new StringBuilder();
             foreach (char c in exe) quoted.Append(c == '\\' ? "\\\\\\\\" : c == '"' || c == '`' || c == '$' ? "\\\\" + c : c == '%' ? "%%" : c.ToString());
-            return "[Desktop Entry]\nType=Application\nName=Nioh 3 Mod Forge\nComment=Mod Manager, Settings & Hotkeys\nExec=" + (exe.IndexOf('%') >= 0 ? "env " : "") + "\"" + quoted + "\"\nIcon=" + icon.Replace("\\", "\\\\") + "\nTerminal=false\nCategories=Game;Utility;\n";
+            return "[Desktop Entry]\nType=Application\nName=Nioh 3 Mod Forge\nComment=Mod Manager, Settings & Hotkeys\nExec=" + (exe.IndexOf('%') >= 0 ? "env " : "") + "\"" + quoted + "\"\nIcon=" + icon.Replace("\\", "\\\\") + "\nTerminal=false\nCategories=Game;\n";
         }
 
+        internal const string MenuFile = "nioh3-mod-forge.desktop";
+        internal static string Icon(string programs) { return Path.Combine(Path.GetDirectoryName(programs), "nioh3-shrine", "icon.png"); }
+
         internal static void WriteMenuEntry(string programs, string exe) {
-            string icon = Path.Combine(Path.GetDirectoryName(programs), "nioh3-shrine", "icon.png");
-            string file = Path.Combine(programs, "nioh3-mod-forge.desktop"), text = MenuEntry(exe, icon);
+            string icon = Icon(programs);
+            string file = Path.Combine(programs, MenuFile), text = MenuEntry(exe, icon);
             if (!File.Exists(icon)) {
                 Directory.CreateDirectory(Path.GetDirectoryName(icon));
                 using (var from = typeof(LinuxDesktop).Assembly.GetManifestResourceStream("Shrine.icon.png"))

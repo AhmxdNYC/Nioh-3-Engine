@@ -41,7 +41,7 @@ static const uint32_t kOutRet = 0x2afc59;
 static const uint32_t kRayFn = 0x19bb08;
 static const uint32_t kRayWorld = 0x45b9e50;
 
-// ---- settings (Nioh3CamKiProbe.ini, written by the EngineFix Camera page) ----
+// ---- settings (Nioh3CamKiProbe.ini, written by the Camera page, cam_pages.cpp) ----
 static volatile int g_distOn;
 static volatile int g_fovOn;
 static volatile float g_distSet;

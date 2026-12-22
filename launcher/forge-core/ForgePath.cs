@@ -12,6 +12,12 @@ namespace Shrine {
         // What Windows does not allow in a file name. The game reads these files as a Windows program, so it holds on Linux too.
         public static readonly char[] BadNameChars = "\"<>|:*?\\/".ToCharArray().Concat(Enumerable.Range(0, 32).Select(i => (char)i)).ToArray();
 
+        // A name of the player's own as the name of a file.
+        public static string SafeName(string text) {
+            string name = new string((text ?? "").Select(c => BadNameChars.Contains(c) ? '_' : c).ToArray()).Trim(' ', '.');
+            return name.Length == 0 ? "_" : name;
+        }
+
         static readonly char[] Slashes = { '\\', '/' };
 
         // The slashes of this system.
@@ -104,6 +110,11 @@ namespace Shrine {
             if (!OperatingSystem.IsWindows()) return (File.GetUnixFileMode(file) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0;
 #endif
             return true;
+        }
+        public static void MakeRunnable(string file) {
+#if NET
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(file, File.GetUnixFileMode(file) | UnixFileMode.UserRead | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
+#endif
         }
         public static bool OnPath(string program) {
             return (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Any(d => d.Length > 0 && CanRun(Path.Combine(d, program)));

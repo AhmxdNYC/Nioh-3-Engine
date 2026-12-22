@@ -199,10 +199,10 @@ static void WkArenaModeIni(char* ini) {
     g_cfg_fade_pwait = GetPrivateProfileIntA("Fade", "PlaceableWaitMs", -1, ini); Log("fade (pc2 #6801): PlaceableWaitMs %d", g_cfg_fade_pwait);
     g_cfg_coverrel = GetPrivateProfileIntA("ArenaSwap", "CoverReleaseMs", -1, ini); Log("cover release (pc2 #8619): CoverReleaseMs %d", g_cfg_coverrel); g_cfg_lsend = GetPrivateProfileIntA("ArenaSwap", "LoadingScreenEndMs", -1, ini); Log("loading screen end (#9182): LoadingScreenEndMs %d", g_cfg_lsend); g_cfg_entry_ls = GetPrivateProfileIntA("ArenaSwap", "EntryLoadScreen", 1, ini); Log("entry loading screen (#64994): [ArenaSwap] EntryLoadScreen %d", g_cfg_entry_ls); Log("fade (bridge 6519): Enable %d, OutMs %d, InMs %d, MinHoldMs %d, StableMs %d, MaxHoldMs %d, AreaWaitMs %d, AreaWaitCrossMs %d", g_cfg_fade, g_cfg_fade_out, g_cfg_fade_in, g_cfg_fade_min, g_cfg_fade_stable, g_cfg_fade_max, g_cfg_fade_areawait, g_cfg_fade_areawait_x);
 }
-// Worker phase: EngineFix overlay exports, Return gate mask, Record settings (split verbatim, #160394)
+// Worker phase: overlay and menustate calls, Return gate mask, Record settings (split verbatim, #160394)
 static void WkFadeExports(char* ini) {
     if (g_cfg_fade) {
-        const N3EfFns* ef = N3Ef();  // EngineFix overlay / menustate services
+        const N3EfFns* ef = N3Ef();  // overlay / menustate services
         p_osdLoad = ef->load_screen; p_osdNote = ef->note; p_osdMask = ef->mask_buttons; p_entryTip = ef->entry_tip;
         Log("ENTRY tip confirm: overlay service %s", p_entryTip ? "found" : "MISSING: the post-load prompt can wait out the cover");
         g_cfg_gate_mask_r = GetPrivateProfileIntA("Return", "ReturnGateMaskRadius", 400, ini); g_cfg_gate_mask_btn = GetPrivateProfileIntA("Return", "ReturnGateMaskButtons", 0xF000, ini);

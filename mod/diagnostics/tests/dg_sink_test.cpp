@@ -18,6 +18,7 @@
 #include "../hitchlog.h"
 #include "../livectl.h"
 #include "../memstats.h"
+#include "../padlat.h"
 #include "../perfsnap.h"
 #include "../perfsnap_test.h"
 #include "../replayprof.h"
@@ -71,8 +72,16 @@ void NoteWaitSlow(int, int64_t, int64_t) {}
 void OnGamePresent(int64_t) { ++g_hitchFrames; }
 void FramesResume() { ++g_hitchResumes; }
 }  // namespace hitchlog
+namespace dsubcount { void OnFrame() {} }
 namespace livectl { void OnFrame() {} }
 namespace memstats { bool Vram(double*, double*, double*, double*) { return false; } }
+namespace padlat {
+static bool g_wanted = true;
+static ID3D12CommandQueue* g_queue = nullptr;
+static int64_t g_qpc = 0;
+bool Wanted(const wchar_t*) { return g_wanted; }
+void OnPresent(ID3D12CommandQueue* q, int64_t qpc) { g_queue = q, g_qpc = qpc; }
+}  // namespace padlat
 namespace replayprof { bool SetTuning(const char*, const char*, char*, size_t) { return false; } }
 namespace sp {
 void SetExternalWindows(bool) {}
@@ -87,6 +96,8 @@ static volatile long* g_observerGate;
 static N3ProbeApi g_probe = {N3_SVC_HDR(N3ProbeApi, N3_PROBE_VERSION)};
 static N3PresentApi g_present = {N3_SVC_HDR(N3PresentApi, N3_PRESENT_VERSION)};
 static int g_menu = 0;
+static N3PrFrameClient g_client;
+static int32_t g_place = 1;
 static uint32_t SecA(const wchar_t*, wchar_t*, uint32_t) { return 11; }
 static uint32_t SecB(const wchar_t*, wchar_t*, uint32_t) { return 22; }
 static int g_infl = -1;
@@ -119,11 +130,32 @@ int main() {
         g_observer = fn, g_observerGate = gate;
         return 1;
     };
+    g_present.frame_add = [](const N3PrFrameClient* c, const char*) -> int32_t { g_client = *c; return g_place; };
     dg::BindCore(&core);
     perfsnap::ResetForTest(perfsnap::StartInfo{});
     dg::Connect(L"", &on);
     CHECK(g_sink && g_observer);
     if (g_fail) return 1;
+    {  // PadLatency: asks for the frame stamps, gets each game frame with its queue before Engine Fix's client (10), follows the switch
+        CHECK(N3_SVC_HAS(g_sink, N3ProbeSink, frame_stamps) && g_sink->frame_stamps == 1);
+        CHECK(g_client.fn && g_client.order < 10 && g_client.stages == N3PR_ST_FRAME && g_client.flags == N3PR_CF_HOOK && g_client.gate == &on);
+        N3PrFrame f{sizeof f};
+        f.stage = N3PR_ST_FRAME, f.queue = &f, f.qpc = 77;
+        CHECK(!g_client.fn(g_client.ctx, &f) && (void*)padlat::g_queue == &f && padlat::g_qpc == 77);
+        N3PbStamps s{};
+        CHECK(!dg::FrameStamps(s));  // nobody feeds
+        static N3ProbeFeed feed = {N3_SVC_HDR(N3ProbeFeed, N3_PROBE_FEED_VERSION)};
+        static int64_t ring[2];
+        static uint64_t next;
+        const auto none = g_probe.feed;
+        g_probe.feed = []() -> const N3ProbeFeed* { return &feed; };
+        CHECK(!dg::FrameStamps(s));  // a feed without stamps
+        feed.frame_stamps = [](N3PbStamps* o) -> int32_t { *o = {ring, &next, nullptr, 4096, 0}; return 1; };
+        CHECK(dg::FrameStamps(s) && s.ring == ring && s.slots == 4096);
+        feed.hdr.size = offsetof(N3ProbeFeed, frame_stamps);  // an older Engine Fix
+        CHECK(!dg::FrameStamps(s));
+        g_probe.feed = none;
+    }
     {  // loading times and the asset log reach the report and live control
         uint32_t no = 0, ms = 0;
         char b[64];

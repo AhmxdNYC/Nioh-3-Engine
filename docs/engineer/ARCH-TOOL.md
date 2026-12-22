@@ -11,13 +11,22 @@ py -I tools\arch\arch.py links -m BossRush   every link of one module; -k kind, 
 py -I tools\arch\arch.py links --mods        only links between two mods, by pair, with what each combo gives the player
 py -I tools\arch\arch.py explain BossRush    what it needs, what needs it, what happens when it is off
 py -I tools\arch\arch.py checks              everything that stops a change from breaking the code, with its last result; --json
+py -I tools\arch\arch.py approvals           what waits for the user's yes, and every yes a commit says it has; --json
 py -I tools\arch\arch.py snapshot            old versions beside today's: list, show NAME, compare A B, make; --json
 py -I tools\arch\arch.py ui                  the same as a window; or double-click tools\arch\arch-ui.cmd (arch-ui.sh)
 ```
 
-The window opens on "Mod to mod": the pairs of mods that use each other, problems first, then the declared combos with what they give
-the player, then pairs linked without a combo. Tools (`Tool=1` in the manifest), menu pages, Core and shared code are not in it; the map
-and "All links" have everything. Engine Fix's extra DLLs count as Engine Fix. The goal is that only declared combos are left there.
+The window opens on "Full map": every module of this checkout and every link between them, as it is now. It follows each save.
+
+- Undeclared links are red and lie on top. A link that is not in your last commit has a wide glow and the word "new" on it.
+- A red ring around a module: a problem that no line can show, because it is inside Engine Fix or the link has only one end.
+- Pick a module: its links stay bright, the rest fades, and the panel lists them, problems first. A link there opens its code; "Open its
+  page" goes to "One module". Esc closes it.
+
+"Mod to mod" has the pairs of mods that use each other, problems first, then the declared combos with what they give the player, then
+pairs linked without a combo. Tools (`Tool=1` in the manifest), menu pages, Core and shared code are not in it; "Full map" and "All links"
+have everything. Engine Fix's extra DLLs count as Engine Fix. The goal is that only declared combos are left there. "One module" has one
+module in the middle, with what needs it on the left and what it needs on the right.
 
 In VS Code, "Architecture: watch links" (Terminal, Run Task) puts the warnings in the Problems panel. It starts with the folder
 once you allow automatic tasks.
@@ -59,6 +68,45 @@ name, so moving code is not new and losing a declaration is.
 - `fastrel` compares with its own `--base` and prints the added links and the number of older problems in its summary, also when everything passes. Its `guard:arch` job
   fails on a problem that was added since that base; older ones are counted in its output and still fail a plain `check`.
 
+## When the user has to be asked
+
+A message that starts with `STOP: ASK THE USER` is a decision for the user, not for an agent. It names what to ask.
+
+| What | Where it is refused | What gets it through |
+|---|---|---|
+| a new undeclared link between modules | pre-commit hook, `guard:arch`; `check`, `watch` and the window show it | take the link out (no question), or ask and then declare it |
+| a new `Combo=` between two mods, on either manifest | commit-msg hook, `guard:ask_user` | the user's yes in the commit message |
+| any change to what stops undeclared links | commit-msg hook, `guard:ask_user` | the user's yes in the commit message |
+| a git hook of this clone that is missing, old or changed | both hooks, `guard:ask_user` | `sh tools/hooks/install.sh`, after asking |
+
+`Uses=` on a tool (`Tool=1`) needs no question, and an undeclared link to a tool has no STOP text: its `Fix:` says to add `Uses=`.
+
+What counts as "what stops undeclared links" is the `GUARD` pattern in `archlib/ask.py`: `tools/arch`, `tools/hooks`, everything in
+`tools/fastrel/tests`, `fastrel.py`, `quarantine.json`, the mod matrix, `abi_lock.py`, `check_fixed_rvas.py`, `feature_deps.json`, every
+data file with "allow" in its name, and the `guard:` and `matrix:` suites in `suites.json`. Any change counts, a stricter one too: the
+tool does not guess what is weaker. There is no list of exceptions.
+
+The yes is one line of its own in the message of the commit that makes the change:
+
+```
+User-approved: <what the user said>
+```
+
+- `approvals` (`guard:ask_user` in a test run) reads the commits since the base again, so `--no-verify` does not hide one. It also fails
+  on such a change that is not committed yet. For a commit that is already in, a later commit can carry the yes and name it:
+  `User-approved: <commit, 9 characters>: <what the user said>`.
+- A merge answers only for what is in none of its parents.
+- The rule starts with the commit that added `archlib/ask.py`. A commit on a branch that does not have that file yet is not checked.
+- The hook runs the copy of `ask.py` in `HEAD`, so an edit to the check does not decide about itself.
+- A check that crashes refuses the commit and says that it crashed, not that it found something. The STOP text is above it only when scripts
+  were changed since `HEAD`.
+- The hooks carry a version number: raise it in both files with every change. A newer hook than the branch has is fine, because one
+  clone's hooks serve all its worktrees.
+
+**This cannot prove that the user said it.** Whoever makes the commit writes the line. That is why the window's Protection tab lists every
+such line, for the user to read. Someone who changes the check and the test run together can also switch both off; the changed files are in
+git, and nothing else in the repo would tell.
+
 ## What protects the code
 
 `checks` and the tab "Protection" list every automatic check: what it protects, when it runs (while typing, on commit, in a test run),
@@ -68,7 +116,7 @@ its last result, and what only a real game run can show. There is no list of che
   it. The group follows from the id (`GROUPS` in `archlib/checks.py`); `"group": "<key>"` in the suite picks another. `_only_in_game` holds
   the "not protected" list, `build_shards._protects` the texts of checks that only run inside a build.
 - every `build.bat` under `mod/`: its row and the number of its tests come by themselves.
-- the comment at the top of `tools/hooks/pre-commit`, and the `detail` of the watch task in `.vscode/tasks.json`.
+- the comments at the top of `tools/hooks/pre-commit` and `commit-msg`, and the `detail` of the watch task in `.vscode/tasks.json`.
 
 Results come from `build/fastrel/last.json`, which every fastrel run in this checkout writes: the newest run and the newest full run,
 each with its time, commit and jobs. The tab says so when there is no full run, or when it is for an older commit or changed files. A row
@@ -76,8 +124,8 @@ shows the newest result of the two. A check that ran inside a build shows "found
 
 ## Old versions
 
-`snapshot` and the tab "Over time" show the architecture of earlier versions beside today's, with the same picture and the same
-numbers. `tools/arch/snapshots/refs.json` says which commits, how each was picked and what it cannot tell. `snapshot make` reads each
+`snapshot` and the tab "Over time" show the architecture of earlier versions beside today's, with the picture of "Full map" and the
+same numbers. `tools/arch/snapshots/refs.json` says which commits, how each was picked and what it cannot tell. `snapshot make` reads each
 commit from git and writes `<id>.json`; nothing in those files is typed by hand. Run it again after the engine learned something new.
 To add a version, add an entry and run `snapshot make <id>`. "Now" has no file: it is measured from the working tree.
 
@@ -102,5 +150,6 @@ message, `live.py` the watching, `server.py` and `ui.html` the window. The windo
 its address, writes nothing, and can only open files of the repo. `ARCH_EDITOR="subl {file}:{line}"` picks another editor, `ARCH_NOTIFY=0`
 turns desktop notifications off.
 
-Tests: `py -I tools\arch\tests\test_arch.py` (`-k part-of-a-name` for some, `-v` for the time of each). They run in 6 processes; `-j 1` runs them in one. Mark a
+Tests: `py -I tools\arch\tests\test_arch.py` (`-k part-of-a-name` for some, `-v` for the time of each). They run in 6 processes; `-j 1` runs them in one. The page itself is
+tested in Edge or Chrome without a window; that test is skipped where neither is installed. Mark a
 test that measures time with `@alone`.

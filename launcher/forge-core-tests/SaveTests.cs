@@ -49,8 +49,9 @@ namespace Shrine {
                     try { save("lost"); } catch (IOException) { threw = true; } catch (UnauthorizedAccessException) { threw = true; }
                 Check(threw && g.Get("Nioh3Engine.ini").Contains("A=held") && clean(), "a file that stays locked: the save says so and the old file stays");
 
+                var time = System.Diagnostics.Stopwatch.StartNew();
                 using (new FileStream(ini, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) save("[Mods]\r\nA=shared\r\n");
-                Check(g.Get("Nioh3Engine.ini").Contains("A=shared") && clean(), "a file that stays open for sharing is still saved");
+                Check(g.Get("Nioh3Engine.ini").Contains("A=shared") && clean() && time.ElapsedMilliseconds < 400, "a file that stays open for sharing is saved at once, in one step (" + (time.ElapsedMilliseconds < 400 ? "ok" : time.ElapsedMilliseconds + " ms") + ")");
 
                 File.SetAttributes(ini, FileAttributes.ReadOnly);
                 threw = false;

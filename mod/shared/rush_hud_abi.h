@@ -1,7 +1,7 @@
-// rush_hud_abi.h - Boss Rush HUD snapshot: Nioh3BossRematch (UI worker, ~33 ms) -> Nioh3EngineFix_RushHud (EngineFix, any thread).
-// EngineFix draws it into the game's frame (overlay/osd/rushhud.h, layout overlay/rushhud_calc.h). Plain C, fixed size, no pointers.
-// A snapshot not refreshed for N3RUSHHUD_STALE_MS is hidden (the publisher stopped, or Boss Rematch unloaded).
-// Grow only by appending fields and raising N3RUSHHUD_VERSION; EngineFix accepts size >= N3RUSHHUD_V1_SIZE (the newer fields of an
+// rush_hud_abi.h - Boss Rush HUD snapshot: Nioh3BossRush (its worker, ~33 ms) -> the overlay service's card() (any thread).
+// The overlay draws it into the game's frame (overlay/osd/rushhud.h, layout overlay/rushhud_calc.h). Plain C, fixed size, no pointers.
+// A snapshot not refreshed for N3RUSHHUD_STALE_MS is hidden (the publisher stopped, or Boss Rush unloaded).
+// Grow only by appending fields and raising N3RUSHHUD_VERSION; the overlay accepts size >= N3RUSHHUD_V1_SIZE (the newer fields of an
 // older sender read as zero).
 #pragma once
 #include <stddef.h>
@@ -57,6 +57,5 @@ typedef struct N3RushHud {
 } N3RushHud;
 #define N3RUSHHUD_V1_SIZE ((uint32_t)offsetof(N3RushHud, note))  // version 1 ended with dbg
 
-// EngineFix export: copies the snapshot (null or mode HIDE = hide now). Returns 1 when EngineFix will draw it (overlay live).
+// card(): copies the snapshot (null or mode HIDE = hide now). Returns 1 when the overlay will draw it (overlay live).
 typedef int (*N3RushHudSetFn)(const N3RushHud* hud);
-#define N3RUSHHUD_EXPORT "Nioh3EngineFix_RushHud"

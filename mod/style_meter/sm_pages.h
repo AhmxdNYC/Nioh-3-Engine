@@ -1,5 +1,5 @@
 // sm_pages.h - the Style Meter's "Best scores" pages as a Page Provider ("page.StyleMeter", shared/abi/pages_abi.h + page_kit.h).
-// EngineFix draws it from the Style Meter's own tab ("Best scores   A: open" after the manifest rows); no other mod hosts it (user
+// The mod menu draws it from the Style Meter's own tab ("Best scores   A: open" after the manifest rows); no other mod hosts it (user
 // rules 2 and 12: an edit here rebuilds only Nioh3StyleMeter.dll). Same rows, texts and two-press delete as 2.0.27.
 // The score table comes through SmPagesData so the offline test runs the real pages on a fake table.
 #ifndef N3_SM_PAGES_H
@@ -18,7 +18,7 @@ typedef struct SmPagesData {
 
 enum { SMP_PAGE_BOSSES = 1, SMP_PAGE_BOSS = 2 };
 enum { SMP_ID_BOSS = 0, SMP_ID_SCORE = 1000, SMP_ID_DELALL = 2000 };
-#define SMP_WHITE 0x00DEE9EFu  // EngineFix menu colors without alpha (menu/items.h cWhite ...)
+#define SMP_WHITE 0x00DEE9EFu  // mod menu colors without alpha (menu/items.h cWhite ...)
 #define SMP_GRAY 0x0098A3AAu
 #define SMP_YELLOW 0x0067B5E5u
 #define SMP_ORANGE 0x009491F2u
@@ -101,7 +101,7 @@ static const char* SmpHelp(N3Pk* k, int page, int id) {
 static const N3PkDef kSmpDef = {SmpRows, SmpAct, SmpHelp, SMP_PAGE_BOSSES};
 N3PK_PROVIDER(SmPages, g_smpKit, "StyleMeter", "Best scores")
 
-// Call once from Nioh3Mod_Init. Returns 1 when published (Core v4), 0 = no Core v4 (EngineFix then shows no Best scores row).
+// Call once from Nioh3Mod_Init. Returns 1 when published (Core v4), 0 = no Core v4 (the mod menu then shows no Best scores row).
 static int SmPagesPublish(const Nioh3CoreApi* api, const SmPagesData* d) {
     g_smp = *d;
     n3pk_init(&g_smpKit, &kSmpDef);

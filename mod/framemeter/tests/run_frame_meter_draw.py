@@ -27,7 +27,7 @@ for name in sources:
 
 # Rendering remains independent of menu visibility and must repaint with a frozen sampler.
 game = (root / '../frame_meter/frame_meter_game.h').read_text()
-# 4b1802ac (human #156704): the meter also hides while the EngineFix overlay gate reports a game menu (not the Practice freeze, #156832)
+# 4b1802ac (human #156704): the meter also hides while the menustate gate reports a game menu (not the Practice freeze, #156832)
 assert 'const int want = scope && FmPanels() && gameOk && fg && !loading && !gameMenu;' in game
 assert 'memcmp(&lastCfg, &g_pst, sizeof lastCfg)' in game
 # 4b1802ac: the window is placed by FmPlaceMeter from FrameMeterScale / X / Y; its height is still FmDrawHeight of the scaled window

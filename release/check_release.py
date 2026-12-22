@@ -197,8 +197,9 @@ def check_version(built=True):
         return None
     ver = m.group(1)
     # 2.0.28: the EngineFix manifest's Version is what Mod Forge lists; it went stale at 1.9.33 for nine releases. The Reports manifest's is
-    # the version every report and crash record is filed under.
-    for name, man in (("Nioh3EngineFix", MOD / "manifest.ini"), ("tools\\reports", ROOT / "mod" / "tools" / "reports" / "manifest.ini")):
+    # the version every report and crash record is filed under, and the menu shows its own and compares it with the newest release.
+    for name, man in (("Nioh3EngineFix", MOD / "manifest.ini"), ("tools\\reports", ROOT / "mod" / "tools" / "reports" / "manifest.ini"),
+                      ("tools\\menu", ROOT / "mod" / "tools" / "menu" / "manifest.ini")):
         mv = re.search(r"(?m)^Version=(\S+)", man.read_text(encoding="utf-8", errors="replace")) if man.exists() else None
         if not mv:
             err(f"mod\\{name}\\manifest.ini has no Version=")

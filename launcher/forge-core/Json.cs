@@ -112,14 +112,29 @@ namespace System.Web.Script.Serialization {
         static string Real(double d) {
             var c = CultureInfo.InvariantCulture;
             if (d == 0) return "0";
-            string s = d.ToString("G15", c);
-            return double.IsNaN(d) || double.IsInfinity(d) || double.Parse(s, c) == d ? s : d.ToString("G17", c);
+            if (double.IsNaN(d) || double.IsInfinity(d)) return d.ToString(c);
+            string s = Digits(d, 15);
+            return double.Parse(s, c) == d ? s : Digits(d, 17);
         }
         static string Real(float f) {
             var c = CultureInfo.InvariantCulture;
             if (f == 0) return "0";
-            string s = f.ToString("G7", c);
-            return float.IsNaN(f) || float.IsInfinity(f) || float.Parse(s, c) == f ? s : f.ToString("G9", c);
+            if (float.IsNaN(f) || float.IsInfinity(f)) return f.ToString(c);
+            string s = Digits(f, 7);
+            return float.Parse(s, c) == f ? s : Digits(f, 9);
+        }
+        // Modern .NET rounds a number exactly between two short ones to the even digit, the .NET Framework away from zero.
+        static string Digits(double d, int count) {
+            var c = CultureInfo.InvariantCulture;
+            string all = Math.Abs(d).ToString("E40", c), n = all.Remove(1, 1);
+            bool even = (n[count - 1] - '0') % 2 == 0;
+            if (!even || n[count] != '5' || n.Substring(count + 1, 40 - count).Any(x => x != '0')) return d.ToString("G" + count, c);
+            n = n.Substring(0, count - 1) + (char)(n[count - 1] + 1);  // an even digit: nothing to carry
+            int e = int.Parse(all.Substring(43), NumberStyles.AllowLeadingSign, c);
+            string sign = d < 0 ? "-" : "";
+            if (e < -5 || e >= count) return sign + n[0] + "." + n.Substring(1) + "E" + (e < 0 ? "-" : "+") + Math.Abs(e).ToString("00", c);
+            if (e < 0) return sign + "0." + new string('0', -e - 1) + n;
+            return sign + n.Substring(0, e + 1) + (e + 1 < count ? "." + n.Substring(e + 1) : "");
         }
 
         // ---- reading: objects are Dictionary<string, object>, lists object[], numbers int, long, decimal or double ----

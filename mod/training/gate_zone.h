@@ -8,7 +8,7 @@
 // One gate zone for every mode now (pure logic here, unit-tested in tests/gate_zone_test.c):
 //  - inside the zone (or while our page is open, or holdMs after leaving it) the face buttons are hidden from the game (GZ_MASK);
 //  - a TAP of an open button (press inside the zone, released within tapMs) opens our page (GZ_OPEN) on the release;
-//    a longer hold does nothing (GZ_HOLD_CANCEL) and the game never sees it (EngineFix keeps a masked held button hidden until released);
+//    a longer hold does nothing (GZ_HOLD_CANCEL) and the game never sees it (the menu keeps a masked held button hidden until released);
 //  - safety net: while a native modal (end-mission box) is up, nothing is masked and nothing is opened (GZ_NATIVE = it just appeared),
 //    so the player can always answer the game's box; the caller also closes our menu then.
 #pragma once

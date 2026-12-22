@@ -31,6 +31,7 @@ from typing import Dict, List, Optional, Tuple
 import area_rules
 import forge_layout
 import mod_catalog
+import outfit_overlay
 import rdb_skins
 
 def _resource_dir() -> Path:
@@ -59,6 +60,7 @@ PARKED: str = RULES["parked_suffix"]
 PLUGIN_PREFIX = "plugins/"  # TASK #197602: plugins/*.dll mods, listed as plugins/<file>.dll (Library.cs PluginPrefix)
 ENGINE_ASI: str = RULES.get("engine_asi", "Nioh3Engine.asi")
 ENGINE_INI: str = RULES.get("engine_ini", "Nioh3Engine.ini")
+TOOLS_DIR = "Mods/Tools"  # modules that are always loaded; one with [Feature] switches is shown, as a group with those switches
 MODULE_DIRS = tuple(RULES.get("module_dirs", ["Mods", "Performance", "UI"]))
 MANIFEST_FILE: str = RULES.get("manifest_file", "manifest.ini")
 LAYOUT_FILE: str = RULES.get("layout_file", "shrine-layout.json")
@@ -162,7 +164,7 @@ def combo_lines(mod, mods) -> List[dict]:
 # The guard tools/fastrel/tests/test_manifest_keys.py fails when this, n3manifest.h and Library.cs differ.
 MANIFEST_KNOWN_KEYS = {
     "mod": {"name", "version", "dll", "displayname", "description", "tab", "ini", "iniin", "internal", "category", "pack", "subpack", "tool", "uses", "requires", "combo",
-            "order", "livetoggle", "loadwhenoff", "loadfirst", "defaulton", "reportarea", "inipollms", "profilegroup",
+            "order", "livetoggle", "loadwhenoff", "loadfirst", "overlay", "defaulton", "reportarea", "inipollms", "profilegroup",
             "log", "login", "reportfile", "reportloglines", "reportini"},
     "feature": {"id", "displayname", "description", "category", "pack", "subpack", "section", "key", "default", "onvalue", "offvalue", "live", "ini", "iniin"},
     "row": {"type", "label", "section", "key", "default", "min", "max", "step", "items", "help"},
@@ -312,6 +314,7 @@ class Mod:
     is_feature: bool = False
     parent_module_key: str = ""
     parent_module_name: str = ""
+    parent_title: str = ""  # as the player knows it: "Nioh 3 Engine Fix"
     parent_enabled: bool = True
     feature_ini_path: str = ""
     feature_section: str = ""
@@ -396,6 +399,62 @@ def parse_module_name(name: str) -> Optional[str]:
             rest = name[len(prefix):]
             return rest if is_valid_module_key(rest) else None
     return None
+
+
+def _group_dir(root: str, group: str) -> Optional[str]:
+    d: Optional[str] = root
+    for part in group.split("/"):
+        d = _named(d, part) if d and os.path.isdir(d) else None
+    return d
+
+
+def _is_text_file_name(name: str) -> bool:
+    return len(name) > 4 and ".." not in name and not any(c in name for c in '/\\:*?"<>|') and name.lower().endswith((".log", ".txt"))
+
+
+def before_move(name: str) -> str:
+    """Switches that were in Engine Fix before are in a module of their own now. What the player saved under the old name (a pack, a place
+    in the list, a nickname) still counts. "" = not such a switch."""
+    part = (name or "").split("/")
+    return "Feature/EngineFix/" + part[2] if len(part) == 3 and part[0] == "Feature" and part[1].lower() != "enginefix" else ""
+
+
+def _manifests(root: str, groups):
+    """Every installed module with a manifest: its folder ("Mods/X"), full path, manifest and DLL."""
+    for group in groups:
+        d = _group_dir(root, group)
+        if not d or not os.path.isdir(d) or _is_link(d):
+            continue
+        for folder in sorted(os.listdir(d), key=str.lower):
+            sub = os.path.join(d, folder)
+            if folder.startswith(".") or not os.path.isdir(sub) or _is_link(sub):
+                continue
+            mf = Library._read_manifest_info(sub)
+            dll = Library._find_module_dll(sub, folder, mf["dll"]) if mf["exists"] else None
+            if dll:
+                yield group + "/" + folder, sub, mf, dll
+
+
+def shown_tools(root: str) -> List[Tuple[str, str, str]]:
+    """The tools with switches of their own: name, folder, and what the player knows them as."""
+    return [(mf["name"] or os.path.basename(sub), sub, mf["display"] or mf["name"] or os.path.basename(sub))
+            for _, sub, mf, _ in _manifests(root, (TOOLS_DIR,)) if mf["features"] and not mf["internal"]]
+
+
+def module_logs(root: str) -> List[Tuple[str, int]]:
+    """The log files of the installed modules, as their manifests name them, and how many of the newest lines a report takes."""
+    out = []
+    for _, sub, mf, dll in _manifests(root, MODULE_DIRS + (TOOLS_DIR,)):
+        lines = mf["report_log_lines"] or 25
+        log = mf["log"] or os.path.splitext(os.path.basename(dll))[0] + ".log"
+        if log.lower() != "none":
+            p = _named(root, log) if mf["log_root"] else _named(sub, log)
+            if p:
+                out.append((p, lines))
+        p = _named(root, mf["report_file"]) if mf["report_file"] else None
+        if p:
+            out.append((p, lines))
+    return out
 
 
 def _is_safe_dll_name(file: str) -> bool:
@@ -1211,6 +1270,7 @@ class Library:
             "name": "", "display": "", "desc": "", "dll": "", "ini": "",
             "ini_root": False, "pack_hint": "", "category": "", "internal": False,
             "features": [], "exists": False, "requires": [], "combos": [], "ignored": [],
+            "tool": False, "log": "", "log_root": False, "report_file": "", "report_log_lines": 0,
             "said": {},  # the ModInfo fields this manifest gives (order, default_on, report_area, ini_poll_ms, profile_group)
         }
         path = _named(mod_dir, MANIFEST_FILE)
@@ -1277,6 +1337,16 @@ class Library:
                     info["category"] = _clean_display_name(v)
                 elif kl == "internal":
                     info["internal"] = v.lower() in ("1", "true", "yes")
+                elif kl == "tool":
+                    info["tool"] = v.lower() in ("1", "true")
+                elif kl == "log" and (v.lower() == "none" or _is_text_file_name(v)):
+                    info["log"] = v
+                elif kl == "login":
+                    info["log_root"] = v.lower() == "root"
+                elif kl == "reportfile" and _is_text_file_name(v):
+                    info["report_file"] = v
+                elif kl == "reportloglines" and v.isdigit() and 1 <= int(v) <= 100:
+                    info["report_log_lines"] = int(v)
                 elif kl == "order" and v.isdigit() and int(v) < 10000:
                     info["said"]["order"] = int(v)
                 elif kl == "defaulton":
@@ -1662,8 +1732,8 @@ class Library:
             ini_mods = self._read_engine_ini_mods()
             seen_keys: Dict[str, Mod] = {}
             installed: List[mod_catalog.ModInfo] = []
-            for group in MODULE_DIRS:
-                gdir = _named(self.root, group)
+            for group in MODULE_DIRS + (TOOLS_DIR,):
+                gdir = _group_dir(self.root, group)
                 if not gdir or not os.path.isdir(gdir) or _is_link(gdir):
                     continue
                 try:
@@ -1691,12 +1761,15 @@ class Library:
                     klow = mod_key.lower()
                     # what we shipped it with, for whatever its manifest does not say (missing, damaged or older)
                     known = mod_catalog.shipped_find(mod_key) or mod_catalog.ModInfo(mod_key, os.path.basename(dll_path), "")
-                    if mf["internal"] or known.hidden or klow in RETIRED_MODULES:
+                    tool = group == TOOLS_DIR or mf["tool"] or known.hidden
+                    if mf["internal"] or (tool and not mf["features"]) or klow in RETIRED_MODULES:
                         continue
                     if group.lower() == "ui" and klow == "menu" and not mf["display"]:
                         continue
                     rel_dll = f"{group}/{folder}/{os.path.basename(dll_path)}"
                     if klow in seen_keys:
+                        if tool:
+                            continue
                         seen_keys[klow].conflict = True
                         seen_keys[klow].files.append(rel_dll)
                         continue
@@ -1705,10 +1778,10 @@ class Library:
                     m_display = mf["display"] or known.display_name
                     mod_desc = mf["desc"] or known.description
                     default_on = mf["said"].get("default_on", known.default_on)
-                    enabled = ini_mods.get(klow, default_on)
+                    enabled = True if tool else ini_mods.get(klow, default_on)
                     if mf["exists"]:
                         installed.append(known._replace(name=mod_key, dll=os.path.basename(dll_path), dir=f"{group}/{folder}", display_name=m_display,
-                                                        description=mod_desc, category=mf["category"], **mf["said"]))
+                                                        description=mod_desc, category=mf["category"], hidden=tool, **mf["said"]))
                     try:
                         size = os.lstat(dll_path).st_size
                     except OSError:
@@ -1718,7 +1791,7 @@ class Library:
                         pack_name = custom_packs[mkey]
                         pack_id = _pack_slug(pack_name)
                     else:
-                        pack_name = mod_catalog.default_pack_of(mod_key) or mf["pack_hint"]
+                        pack_name = mod_catalog.default_pack_of(mod_key) or mf["pack_hint"] or ((m_display or mod_key) if tool else "")  # a tool is a group of its own switches
                         pack_id = _pack_slug(pack_name)
                         sub_pack_name = mf["category"] or known.category
                         sub_pack_id = _subpack_slug(sub_pack_name)
@@ -1740,8 +1813,9 @@ class Library:
                         requires=requires_for(mod_key, mf["exists"], mf["requires"]),
                         combos=combos_for(mod_key, mf["exists"], [parse_combo(mod_key, v) for v in mf["combos"]]),
                     )
-                    seen_keys[klow] = mod
-                    mods[mkey] = mod
+                    if not tool:
+                        seen_keys[klow] = mod
+                        mods[mkey] = mod
                     for feat in mf["features"]:
                         fname = f"Feature/{mod_key}/{feat['id']}"
                         fkey = fname.lower()
@@ -1754,8 +1828,9 @@ class Library:
                             fini_path, feat["section"], feat["key"], feat["default"],
                             feat["on_value"], feat["off_value"],
                         )
-                        if fkey in custom_packs:
-                            f_pack_name = custom_packs[fkey]
+                        old = before_move(fname).lower()
+                        if fkey in custom_packs or old in custom_packs:
+                            f_pack_name = custom_packs.get(fkey) or custom_packs[old]
                             f_pack_id = _pack_slug(f_pack_name)
                             f_sub_name, f_sub_id = "", ""
                         else:
@@ -1769,7 +1844,7 @@ class Library:
                             size=0,
                             conflict=_is_link(fini_path),
                             files=[rel_dll],
-                            title=titles.get(fkey, ""),
+                            title=titles.get(fkey) or titles.get(old, ""),
                             display_name=feat["display"] or feat["id"],
                             description=feat["desc"],
                             pack_id=f_pack_id,
@@ -1779,6 +1854,7 @@ class Library:
                             is_feature=True,
                             parent_module_key=mod_key,
                             parent_module_name=mod_name,
+                            parent_title=m_display or mod_key,
                             parent_enabled=enabled,
                             feature_ini_path=fini_path,
                             feature_section=feat["section"],
@@ -1856,6 +1932,11 @@ class Library:
                         has_layout = True
             except (OSError, ValueError):
                 pass
+        assigned = {fn.lower() for g in groups for fn in g.mods}
+        here = {n.lower() for n in mod_names}
+        moved = {before_move(n).lower(): n for n in mod_names if n.lower() not in assigned}
+        for g in groups:
+            g.mods = [moved.get(fn.lower(), fn) if fn.lower() not in here else fn for fn in g.mods]
         assigned = {fn.lower() for g in groups for fn in g.mods}
         other = next((g for g in groups if g.name.lower() == UNGROUPED.lower()), None)
         if other is None:
@@ -2215,7 +2296,8 @@ class Library:
                     names = {}
             except (OSError, ValueError):
                 names = {}
-        names = {k: v for k, v in names.items() if str(k).lower() != mod_name.lower()}
+        gone = {mod_name.lower(), before_move(mod_name).lower()}
+        names = {k: v for k, v in names.items() if str(k).lower() not in gone}
         if title:
             names[mod_name] = title
         tmp = forge_layout.at(self.root, TEMP_PREFIX + uuid.uuid4().hex + ".tmp")
@@ -3408,6 +3490,15 @@ def _inspect_skill_mod(root: str, mod: Mod) -> Optional[CompatIssue]:
     )
 
 
+def outfit_problem(root: str, mods: List["Mod"]) -> str:
+    """One plain sentence when outfits that are on will not show in the game, else ""."""
+    on = next((m.enabled for m in mods if m.is_module and (m.module_key or "").lower() == "outfits"), True)
+    said = outfit_overlay.problem(root, on)
+    if not said and any(m.is_skin and m.enabled for m in mods) and outfit_overlay.PACKAGE not in (outfit_overlay.read(root) or {}):
+        return "Outfits do not show in the game: they were not built since the last install. Close Nioh 3, then close and open Mod Forge."
+    return said
+
+
 def inspect_mod_compat(root: str, mods: List[Mod]) -> CompatReport:
     report = CompatReport()
     if not root or not os.path.isdir(root):
@@ -3653,7 +3744,7 @@ def ensure_linux_desktop_entry(launcher_script: str) -> None:
             "Comment=Manage Nioh 3 mods, settings, and keybinds cleanly with automatic coexistence\n"
             f"Exec={exec_line}\n"
             "Terminal=false\n"
-            "Categories=Game;Utility;\n"
+            "Categories=Game;\n"
         )
         if os.path.isfile(desktop_path):
             try:
@@ -3814,6 +3905,8 @@ def forge_locations(root: Optional[str], settings_file: Optional[str] = None) ->
     add(GROUP_GAME, "UI", "UI and HUD modules.", g("UI"))
     add(GROUP_GAME, f"Outfit mods ({rdb_skins.SKINS_FOLDER})", "Outfit and skin mods Mod Forge manages, one folder per outfit.",
         g(rdb_skins.SKINS_FOLDER))
+    add(GROUP_GAME, "Outfit files for the game (overlay)", "What the game reads instead of its own files while outfits are on. Made by Mod Forge; the game's package folder is not changed.",
+        outfit_overlay.directory(root) if game else None)
     add(GROUP_GAME, "Loose File Loader folder (mods)",
         "Kassent's Loose File Loader reads replacement game files from <game>/mods (Wine matches it to Mods).",
         (_entry(root, "mods") or os.path.join(root, "mods")) if game else None)
@@ -3840,9 +3933,6 @@ def forge_locations(root: Optional[str], settings_file: Optional[str] = None) ->
         os.path.join(root, forge_layout.FOLDER, "Backup") if game else None)
     add(GROUP_BACKUPS, "Old .asi backups", "Stale .asi copies moved out of update, scripts and plugins.", g("Nioh3-old-asi-backup"))
     add(GROUP_BACKUPS, "Loader fix backup", "Loader files saved before Mod Forge fixed an ASI loader clash.", g("shrine-coexist-backup"))
-    add(GROUP_BACKUPS, "Original root.rdb", "Untouched copy of the game's root.rdb, kept while outfit mods are baked in.",
-        g("package", "root.rdb" + rdb_skins.ORIG_SUFFIX), True)
-
     if settings_file:
         add(GROUP_FORGE, "Mod Forge settings folder", "Where Mod Forge remembers your game folder.",
             os.path.dirname(os.path.abspath(settings_file)))

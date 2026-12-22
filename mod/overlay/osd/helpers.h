@@ -31,9 +31,3 @@ bool OnWine() {
     return wine;
 }
 
-// What Engine Fix published about this start (shared/abi/efstatus_abi.h); null = it is off, missing or not done yet.
-const N3EfStatus* EfStatus() {
-    static const N3EfStatus* st = nullptr;
-    if (!st) st = static_cast<const N3EfStatus*>(N3SvcGet(g_info.core, N3_EFSTATUS_SVC, 1));
-    return N3_SVC_HAS(st, N3EfStatus, vrr) ? st : nullptr;
-}

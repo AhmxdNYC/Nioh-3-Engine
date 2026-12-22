@@ -44,6 +44,9 @@ cl /nologo /Od /EHsc /std:c++17 /W4 /UNDEBUG /Febuild\assetlog_test.exe /Fobuild
 build\assetlog_test.exe || exit /b 1
 rem its signatures on 3.00.02 and 3.00.01, decoded to the hand-found functions, caller counts (skips without the dumps)
 where py >nul 2>nul && py -I tests\test_assetlog_patterns.py || exit /b 1
+rem particle counters of a report window
+cl %TF% /Febuild\vfxstats_test.exe /Fobuild\t\ tests\vfxstats_test.cpp || exit /b 1
+build\vfxstats_test.exe || exit /b 1
 rem report snapshot
 cl %TF% /Febuild\perfsnap_test.exe /Fobuild\t\ tests\perfsnap_test.cpp perfsnap.cpp /link kernel32.lib user32.lib || exit /b 1
 build\perfsnap_test.exe build\perfsnap_sample.json build\perfsnap_sample.txt >nul || exit /b 1
@@ -54,17 +57,19 @@ where py >nul 2>nul && py -I tests\test_dg_ini.py || exit /b 1
 set "CF=/nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE"
 cl %CF% /Fobuild\ diagnostics.cpp dg_feed.cpp dg_log.cpp dg_sink.cpp dg_sites.cpp dg_gamerva.cpp ^
     hitchlog.cpp perfsnap.cpp memstats.cpp dxgidiag.cpp gpuprof.cpp mlprobe.cpp mpccheck.cpp ^
-    jt.cpp sp.cpp fhlinger.cpp fnprobe.cpp livectl.cpp replayprof.cpp assetlog.cpp
+    jt.cpp sp.cpp fhlinger.cpp fnprobe.cpp livectl.cpp replayprof.cpp assetlog.cpp ossprobe.cpp dsubcount.cpp vfxstats.cpp bkstats.cpp padlat.cpp
 if errorlevel 1 exit /b 1
 ml64 /nologo /c /W3 /Fobuild\jt_caves.obj jt.asm
 if errorlevel 1 exit /b 1
 ml64 /nologo /c /W3 /Fobuild\replayprof_thunks.obj replayprof.asm
 if errorlevel 1 exit /b 1
+ml64 /nologo /c /W3 /Fobuild\ossprobe_thunks.obj ossprobe.asm
+if errorlevel 1 exit /b 1
 link /nologo /DLL /OUT:build\Nioh3Diagnostics.dll /PDB:build\Nioh3Diagnostics.pdb /DEBUG:FULL /OPT:REF /OPT:ICF ^
     build\diagnostics.obj build\dg_feed.obj build\dg_log.obj build\dg_sink.obj build\dg_sites.obj build\dg_gamerva.obj ^
     build\hitchlog.obj build\perfsnap.obj build\memstats.obj build\dxgidiag.obj build\gpuprof.obj build\mlprobe.obj ^
     build\mpccheck.obj build\jt.obj build\jt_caves.obj build\sp.obj build\fhlinger.obj build\fnprobe.obj build\livectl.obj ^
-    build\replayprof.obj build\replayprof_thunks.obj build\assetlog.obj ^
+    build\replayprof.obj build\replayprof_thunks.obj build\assetlog.obj build\ossprobe.obj build\ossprobe_thunks.obj build\dsubcount.obj build\vfxstats.obj build\bkstats.obj build\padlat.obj ^
     kernel32.lib user32.lib psapi.lib dxgi.lib d3d12.lib advapi32.lib version.lib
 if errorlevel 1 exit /b 1
 copy /y Nioh3Diagnostics.ini build\ >nul

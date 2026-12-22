@@ -61,6 +61,7 @@ namespace Shrine {
             LinuxDesktop.WriteMenuEntry(programs, "/opt/My $App/100%/forge");
             string entry = File.ReadAllText(Path.Combine(programs, "nioh3-mod-forge.desktop"));
             Check(entry.StartsWith("[Desktop Entry]\n") && entry.Contains("\nExec=env \"/opt/My \\\\$App/100%%/forge\"\n") && LinuxDesktop.MenuEntry("/opt/forge", "/i.png").Contains("\nExec=\"/opt/forge\"\nIcon=/i.png\n"), "the menu entry quotes the path of the program; one with a % is started by env");
+            Check(entry.EndsWith("\nCategories=Game;\n"), "it is in one category: with two a menu may list it twice");
             string icon = Path.Combine(temp, "nioh3-shrine", "icon.png");
             Check(File.Exists(icon) && new FileInfo(icon).Length > 1000 && entry.Contains("\nIcon=" + icon.Replace("\\", "\\\\") + "\n"), "its icon is there");
             Func<int, ForgeCommand> ends = code => {
@@ -92,10 +93,12 @@ namespace Shrine {
             var kill = LiveBridge.KillOverride;
             var hook = GameLauncher.StartHook;
             bool silent = ForgeAudio.HeadlessSilent;
+            var realDesktop = ForgePlatform.Desktop;
             try {
                 bool gameRuns = false;
                 ProcessStartInfo started = null;
                 ForgeAudio.HeadlessSilent = true;
+                ForgePlatform.Desktop = new NoSteam();  // no test opens a page or a folder
                 LiveBridge.GameRunningOverride = () => gameRuns;
                 LiveBridge.GamePidsOverride = () => gameRuns ? new[] { 4242 } : new int[0];
                 GameLauncher.StartHook = info => started = info;
@@ -143,7 +146,7 @@ namespace Shrine {
                 shell.SetAutoFix(fix);
 
                 shell.Launch();
-                Check(started != null && started.FileName.Contains("steam") && host.Said == "Launch requested through Steam." && shell.LastLaunchText != null, "Launch starts the game and watches it: " + shell.LastLaunchText);
+                Check(started != null && started.Arguments == GameLauncher.SteamUrl && host.Said == "Launch requested through Steam." && shell.LastLaunchText != null, "Launch starts the game and watches it: " + shell.LastLaunchText);
                 shell.ShowLastLaunch();
                 Check(host.Shown != null && host.Shown.Text.Length > 0, "the last launch can be looked at");
                 started = null;
@@ -161,8 +164,11 @@ namespace Shrine {
                 shell.Updates.UpdateMods();
                 Check(shell.Updates.BlockedText != null && shell.Updates.CanEndGame, "it does not install while the game runs");
                 LiveBridge.KillOverride = pid => { gameRuns = false; };
+                shell.Updates.DismissBlocked();
+                Check(shell.Updates.BlockedText == null && !shell.Updates.CanEndGame && gameRuns, "the player can close the message about the running game");
+                shell.Updates.UpdateMods();
                 shell.Updates.EndGame();
-                Check(host.Asked.Title == "End Nioh 3?" && shell.Updates.BlockedText == null && host.Opened.Page == ForgeLink.Web, "after ending the game the update goes on");
+                Check(host.Asked.Title == "End Nioh 3?" && shell.Updates.BlockedText == null && host.Said.StartsWith("Could not open https://"), "after ending the game the update goes on");
                 shell.Updates.Dismiss();
                 Check(shell.Updates.Banner == null, "the banner can be closed");
                 shell.Updates.Apply(new DualUpdateStatus(), true, "both");
@@ -214,6 +220,7 @@ namespace Shrine {
                 LiveBridge.KillOverride = kill;
                 GameLauncher.StartHook = hook;
                 ForgeAudio.HeadlessSilent = silent;
+                ForgePlatform.Desktop = realDesktop;
             }
         }
     }

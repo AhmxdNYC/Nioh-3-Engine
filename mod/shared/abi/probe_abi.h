@@ -16,9 +16,9 @@
 
 #define N3_PROBE_SVC "probe"
 #define N3_PROBE_VERSION 2  // v2: part_add, part
-#define N3_PROBE_FEED_VERSION 1
+#define N3_PROBE_FEED_VERSION 2  // v2: kick_limit, frame_stamps; backend_waits, backend_last_frame and last_frame_draws are no longer filled
 #define N3_PROBE_PART_VERSION 1
-#define N3_PROBE_SINK_VERSION 2  // v2: current_load, load_text, asset_text
+#define N3_PROBE_SINK_VERSION 3  // v2: current_load, load_text, asset_text; v3: frame_stamps
 
 // wait sites of N3ProbeSink.wait_note
 enum { N3PB_W3 = 1, N3PB_L1 = 2, N3PB_F1 = 3, N3PB_W6 = 4, N3PB_GF = 5, N3PB_DS = 6 };
@@ -43,15 +43,23 @@ typedef struct N3PbSession {  // strings stay valid for the session
     uint32_t reserved;
 } N3PbSession;
 
+typedef struct N3PbStamps {  // frame steps as the hook side stamps them; the pointers stay valid for the session
+    const volatile int64_t* ring;    // `slots` pairs {QPC, id}; id 1 K, 2 C (pad state taken), 3 W (render begin), 4 F, 5 P (present), 6 L (limiter exit)
+    const volatile uint64_t* next;   // number of the next pair, never wraps: pair n is at n % slots
+    const volatile uint32_t* on;     // 0 = not stamping now (the player's switch)
+    uint32_t slots;
+    uint32_t reserved;
+} N3PbStamps;
+
 typedef struct N3ProbeFeed {
     N3SvcHeader hdr;  // N3_SVC_HDR(N3ProbeFeed, N3_PROBE_FEED_VERSION)
     N3PbCounters counters;
-    // the engine's own back-end waits in ms; 1 = filled
+    // the engine's own back-end waits in ms; 1 = filled. NULL since v2: the measuring side reads them from the engine itself
     int32_t (*backend_waits)(double out[4]);       // totals: list ring, list fence, cache upload, drain spin
     int32_t (*backend_last_frame)(double out[6]);  // the last finished frame
     int32_t (*last_frame_draws)(uint32_t* draws);
     int32_t (*pso_journal)(N3PbPsoJournal* out);
-    int32_t (*vfx)(N3PbVfx* out, int32_t reset_peaks);
+    int32_t (*vfx)(N3PbVfx* out, int32_t reset_peaks);  // the hook-side counts; live / disp / nodisp may be 0 (the reader's own)
     uint64_t (*vfx_emit_calls)(void);
     int32_t (*game_pause)(void);          // 0 running, 1 game menu, 2 time stopped, 3 loading
     int32_t (*report_window_held)(void);  // 1 = keep the last seconds before the menu / Report box as they are
@@ -67,6 +75,11 @@ typedef struct N3ProbeFeed {
     // inside a CreateConstantBufferView / CreateShaderResourceView call the feed side redirected to a copy: 1 = yes, *va = the GPU
     // address the game asked for (calling thread only)
     int32_t (*view_source)(uint64_t* va);
+    // ---- v2 (check N3_SVC_HAS) ----
+    // [Tuning] KL_Div: the engine's own draws per command-stream segment (-1 = not read) and the divisor in force (0 = none); 1 = filled
+    int32_t (*kick_limit)(int32_t* stock, int32_t* divisor);
+    // the frame stamps (EngineFix's TS probes); 0 = not installed. Known once session() is. See N3ProbeSink.frame_stamps
+    int32_t (*frame_stamps)(N3PbStamps* out);
     // ---- append new fields below, bump N3_PROBE_FEED_VERSION ----
 } N3ProbeFeed;
 N3_SVC_ASSERT_HDR(N3ProbeFeed);
@@ -119,6 +132,9 @@ typedef struct N3ProbeSink {
     int32_t (*current_load)(uint32_t* number, uint32_t* age_ms);  // number 0 = no load running; returns 0 = not known
     size_t (*load_text)(char* out, size_t cap, int32_t crash_path);   // report section "loading times"
     size_t (*asset_text)(char* out, size_t cap, int32_t crash_path);  // report section "asset loading"
+    // ---- v3 (check N3_SVC_HAS) ----
+    int32_t frame_stamps;  // 1 = install the frame stamps though the player has them off (fixed before sink_set)
+    uint32_t reserved3;
     // ---- append new fields below, bump N3_PROBE_SINK_VERSION ----
 } N3ProbeSink;
 N3_SVC_ASSERT_HDR(N3ProbeSink);

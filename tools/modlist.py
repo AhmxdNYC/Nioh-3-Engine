@@ -29,4 +29,5 @@ def mods(root=ROOT):
 
 def rva_tables(root=ROOT):
     """The folders below mod/ that have a pattern table of game addresses (rvas.json) of their own."""
-    return sorted(p.parent.name for p in (Path(root) / "mod").glob("*/rvas.json"))
+    base = Path(root) / "mod"
+    return sorted(p.parent.relative_to(base).as_posix() for g in ("*/rvas.json", "tools/*/rvas.json") for p in base.glob(g))

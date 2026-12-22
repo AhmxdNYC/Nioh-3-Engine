@@ -1,6 +1,6 @@
 // rushhud_calc.h - Boss Rush HUD, the user's pick (D:\uo-scratch\brhud-mock: mid-run V2 = mock_r4.py, end screen Design B = mock_sm.py):
 // the texts built from an N3RushHud snapshot and where each piece goes on a W x H back buffer. Pure (no Windows, no D3D): the drawing
-// (osd/rushhud.h) measures each text with GDI and passes the sizes in; Nioh3EngineFix/tests/rushhud_test.cpp checks texts and places.
+// (osd/rushhud.h) measures each text with GDI and passes the sizes in; tools/menu/tests/rushhud_test.cpp checks texts and places.
 //   Mid-run (V2): top-right, no box / panel / backing. Right edge x = 1890, top y = 186 at 1920 x 1080, everything scaled by H / 1080
 //   (as the Style Meter scales), right edge kept 30 px (scaled) from the screen's right edge on any width. From the right: a 32 px count
 //   (bosses left, red -> gold Ethereal ramp; between bosses the countdown seconds, white) with a small "left" / "sec" under it; to its

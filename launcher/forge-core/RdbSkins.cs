@@ -102,7 +102,7 @@ namespace Shrine {
                 || path.EndsWith(".7z", StringComparison.OrdinalIgnoreCase);
         }
 
-        // Safely extracts .zip (native ZipArchive) or .rar/.7z (Windows built-in tar.exe / bsdtar, fallback 7z.exe).
+        // Safely extracts .zip here, and .rar/.7z with a program of this PC (ArchiveTools.cs).
         public static void ExtractArchiveSafe(string archivePath, string destDir) {
             if (string.IsNullOrWhiteSpace(archivePath) || !File.Exists(archivePath) || AtomicIo.IsLink(archivePath))
                 throw new IOException("Archive not found or is a link.");
@@ -131,76 +131,8 @@ namespace Shrine {
                 return;
             }
 
-            // .rar or .7z via Windows built-in tar.exe (bsdtar on Win10/11) or 7z.exe fallback
-            string tarExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "tar.exe");
-            bool extracted = false;
-            string lastErr = null;
-            if (File.Exists(tarExe)) {
-                string args = "-xf \"" + archivePath + "\" -C \"" + destDir + "\"";
-                int rc = RunTool(tarExe, args, out lastErr);
-                if (rc == 0) extracted = true;
-            }
-            if (!extracted) {
-                string sevenZ = FindSevenZip();
-                if (sevenZ != null) {
-                    string args = "x -y \"-o" + destDir + "\" \"" + archivePath + "\"";
-                    int rc = RunTool(sevenZ, args, out lastErr);
-                    if (rc == 0) extracted = true;
-                }
-            }
-            if (!extracted) {
-                throw new IOException("Could not extract " + Path.GetFileName(archivePath)
-                    + " (requires Windows tar.exe or 7-Zip)." + (string.IsNullOrEmpty(lastErr) ? "" : (" " + lastErr)));
-            }
-
-            // Post-extraction security audit: reject symlinks, traversal, or oversized files
-            foreach (string entry in Directory.EnumerateFileSystemEntries(destDir, "*", SearchOption.AllDirectories)) {
-                string full = Path.GetFullPath(entry);
-                if (!full.StartsWith(destFull, StringComparison.OrdinalIgnoreCase) || AtomicIo.IsLink(full))
-                    throw new IOException("Archive contained an unsafe link or path.");
-                if (File.Exists(full)) {
-                    var fi = new FileInfo(full);
-                    if (fi.Length > MaxArchiveEntryBytes)
-                        throw new IOException("Archive contains a file larger than 256 MB.");
-                }
-            }
-        }
-
-        static string FindSevenZip() {
-            string[] cands = new[] {
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "7-Zip", "7z.exe"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "7-Zip", "7z.exe")
-            };
-            foreach (string c in cands)
-                if (File.Exists(c)) return c;
-            return null;
-        }
-
-        static int RunTool(string exe, string args, out string err) {
-            err = null;
-            try {
-                var psi = new ProcessStartInfo {
-                    FileName = exe,
-                    Arguments = args,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardError = true,
-                    RedirectStandardOutput = true
-                };
-                using (var proc = Process.Start(psi)) {
-                    string stderr = proc.StandardError.ReadToEnd();
-                    if (!proc.WaitForExit(60000)) {
-                        try { proc.Kill(); } catch { }
-                        err = "Timed out while extracting archive.";
-                        return -1;
-                    }
-                    err = (stderr ?? "").Trim();
-                    return proc.ExitCode;
-                }
-            } catch (Exception ex) {
-                err = ex.Message;
-                return -1;
-            }
+            ArchiveTools.Unpack(archivePath, destDir);
+            ArchiveTools.Check(destDir, MaxArchiveEntryBytes);
         }
 
         static void CopyBounded(Stream src, Stream dst, long maxBytes) {
@@ -483,7 +415,7 @@ namespace Shrine {
             return cand;
         }
 
-        static uint ComputeDeterministicSkinFdataHash(string slug, HashSet<uint> forbidden) {
+        internal static uint ComputeDeterministicSkinFdataHash(string slug, HashSet<uint> forbidden) {
             // Pick a deterministic FNV-1a hash in 0xF0000000..0xFEFFFFFF avoiding vanilla root.rdx & existing skins
             uint h = 2166136261u;
             byte[] bytes = Encoding.UTF8.GetBytes("shrine-skin:" + (slug ?? "").ToLowerInvariant());
@@ -741,38 +673,45 @@ namespace Shrine {
             var skins = ReadAll(root);
             var enabledSkins = forceVanilla ? new List<SkinRecord>() : BakeOrder(skins.Where(s => s.Enabled)).ToList();
 
-            string origRdb = rdbPath + OrigSuffix;
-            string origRdx = rdxPath + OrigSuffix;
-            string statePath = Path.Combine(pkgDir, StateFileName);
-            var state = LoadRdbState(statePath);
-
-            // If no skins have ever been applied and none are enabled now, don't touch package/ at all!
-            if (enabledSkins.Count == 0 && !File.Exists(origRdb) && !File.Exists(origRdx) && state.ManagedFdatas.Count == 0) {
-                SyncAllBodyPartMasks(root, skins, forceVanilla);
-                return;
-            }
-
-            // Ensure untouched vanilla baseline (.shrine-orig), automatically refreshing if Steam updated root.rdb/root.rdx!
-            EnsureCleanOriginals(pkgDir, rdbPath, rdxPath, origRdb, origRdx, state);
-
+            OldBake.Restore(root);  // files an older Mod Forge changed go back first: package\ is only read from here on
             if (enabledSkins.Count == 0) {
-                // Restore pristine vanilla root.rdb & root.rdx and remove managed skin .fdata files
-                AtomicIo.WriteBytesAtomic(pkgDir, rdbPath, File.ReadAllBytes(origRdb), "root.rdb is a link.");
-                AtomicIo.WriteBytesAtomic(pkgDir, rdxPath, File.ReadAllBytes(origRdx), "root.rdx is a link.");
-                foreach (string fn in state.ManagedFdatas) {
-                    string fp = Path.Combine(pkgDir, fn);
-                    if (File.Exists(fp) && !AtomicIo.IsLink(fp)) {
-                        try { File.Delete(fp); } catch { }
-                    }
-                }
-                state.ManagedFdatas.Clear();
-                state.PatchedRdbSha256 = state.OrigRdbSha256;
-                state.PatchedRdxSha256 = state.OrigRdxSha256;
-                SaveRdbState(pkgDir, statePath, state);
+                var none = OutfitOverlay.Begin(root);
+                OutfitOverlay.Replace(none, OutfitOverlay.PackageGroup, null);
+                OutfitOverlay.Commit(root, none);
                 SyncAllBodyPartMasks(root, skins, forceVanilla);
                 return;
             }
+            string srcRdb, srcRdx;
+            SourceIndex(rdbPath, rdxPath, out srcRdb, out srcRdx);
+            var group = new OutfitOverlay.Group { Name = OutfitOverlay.PackageGroup };
+            group.Bases.Add(OutfitOverlay.BaseOf(root, "package\\root.rdb"));
+            group.Bases.Add(OutfitOverlay.BaseOf(root, "package\\root.rdx"));
+            // Built beside the files in use and moved over them at the end: a failure leaves the outfits of before.
+            string newDir = OutfitOverlay.FileOf(root, "new");
+            DeleteDirSafe(newDir);
+            Directory.CreateDirectory(newDir);
+            try { BakeOverlay(root, pkgDir, srcRdb, srcRdx, rdxPath, enabledSkins, newDir, group); }
+            finally { DeleteDirSafe(newDir); }
+            SyncAllBodyPartMasks(root, skins, forceVanilla);
+        }
 
+        // The game's index files as Steam installed them. yumia_mod_insert_into_rdb.exe keeps the originals as *.original: used when
+        // the live root.rdx is that one with more data files added (an .original from before a game update is not).
+        static void SourceIndex(string rdbPath, string rdxPath, out string rdb, out string rdx) {
+            rdb = rdbPath;
+            rdx = rdxPath;
+            string b = rdbPath + ".original", x = rdxPath + ".original";
+            if (!File.Exists(b) || !File.Exists(x) || AtomicIo.IsLink(b) || AtomicIo.IsLink(x)) return;
+            var had = FdataNames(File.ReadAllBytes(x));
+            var now = new HashSet<string>(FdataNames(File.ReadAllBytes(rdxPath)), StringComparer.OrdinalIgnoreCase);
+            if (had.Count == 0 || now.Count <= had.Count || !had.All(now.Contains)) return;
+            rdb = b;
+            rdx = x;
+        }
+        internal static string FdataName(uint hash) { return "0x" + hash.ToString("x8", CultureInfo.InvariantCulture) + ".fdata"; }
+        internal static List<string> FdataNames(byte[] rdx) { return ParseRdx(rdx).Select(e => FdataName(e.Item2)).ToList(); }
+
+        static void BakeOverlay(string root, string pkgDir, string origRdb, string origRdx, string liveRdx, List<SkinRecord> enabledSkins, string newDir, OutfitOverlay.Group group) {
             // 1. Parse vanilla root.rdx
             byte[] rdxOrigBytes = File.ReadAllBytes(origRdx);
             var rdxEntries = ParseRdx(rdxOrigBytes);
@@ -800,11 +739,12 @@ namespace Shrine {
             // 2b. One outfit per look (LookPlan): never bake one mod's model with another mod's textures
             var lookPlan = PlanLooks(enabledSkins, root, h => sIsLooseInGame(neededVanilla, enabledSkins, h));
 
-            // 3. Build/copy each enabled skin's .fdata into package/ and collect all IDRK replacements
+            // 3. Build/copy each enabled skin's .fdata for the overlay and collect all IDRK replacements
             var newRdxAppends = new List<Tuple<ushort, uint>>();
             var newManagedFdatas = new List<string>();
             var replacements = new Dictionary<uint, RdbReplacement>();
             var usedFdataHashes = new HashSet<uint>(vanillaFdataHashes);
+            foreach (var e in ParseRdx(File.ReadAllBytes(liveRdx))) usedFdataHashes.Add(e.Item2);
 
             foreach (var sk in enabledSkins) {
                 string skinDir = EngineLayout.At(root, SkinsFolder, sk.Slug);
@@ -816,7 +756,7 @@ namespace Shrine {
                 }
                 usedFdataHashes.Add(fHash);
                 string fdataFileName = "0x" + fHash.ToString("x8", CultureInfo.InvariantCulture) + ".fdata";
-                string dstFdata = Path.Combine(pkgDir, fdataFileName);
+                string dstFdata = Path.Combine(newDir, fdataFileName);
 
                 if (sk.Kind == "yumia") {
                     string origHex = "0x" + sk.FdataHash.ToString("x8", CultureInfo.InvariantCulture);
@@ -825,8 +765,9 @@ namespace Shrine {
                     if (!File.Exists(srcJson) || !File.Exists(srcFdata))
                         throw new IOException("Skin \"" + sk.DisplayName + "\" is missing its .yumiamod.json or .fdata file.");
 
-                    if (!File.Exists(dstFdata) || new FileInfo(dstFdata).Length != new FileInfo(srcFdata).Length)
-                        File.Copy(srcFdata, dstFdata, true);
+                    string have = OutfitOverlay.FileOf(root, "package\\" + fdataFileName);  // File.Copy keeps the time: same size and time = the same file
+                    if (File.Exists(have) && new FileInfo(have).Length == new FileInfo(srcFdata).Length && File.GetLastWriteTimeUtc(have) == File.GetLastWriteTimeUtc(srcFdata)) dstFdata = have;
+                    else File.Copy(srcFdata, dstFdata, true);
 
                     var yMod = ParseYumiaJson(srcJson);
                     var fdataLocs = ScanFdataIdrks(dstFdata);
@@ -867,25 +808,21 @@ namespace Shrine {
             byte[] rebuiltRdx = BuildRebuiltRdx(rdxOrigBytes, newRdxAppends);
             byte[] rebuiltRdb = BuildRebuiltRdb(rdbOrigBytes, replacements);
 
-            AtomicIo.WriteBytesAtomic(pkgDir, rdxPath, rebuiltRdx, "root.rdx is a link.");
-            AtomicIo.WriteBytesAtomic(pkgDir, rdbPath, rebuiltRdb, "root.rdb is a link.");
-
-            // 5. Remove any previously-managed .fdata files no longer enabled
-            var keepSet = new HashSet<string>(newManagedFdatas, StringComparer.OrdinalIgnoreCase);
-            foreach (string oldFn in state.ManagedFdatas) {
-                if (keepSet.Contains(oldFn)) continue;
-                string fp = Path.Combine(pkgDir, oldFn);
-                if (File.Exists(fp) && !AtomicIo.IsLink(fp)) {
-                    try { File.Delete(fp); } catch { }
-                }
+            // 5. Into use: the list goes first and comes back last (OutfitOverlay.Begin / Commit)
+            var groups = OutfitOverlay.Begin(root);
+            Directory.CreateDirectory(OutfitOverlay.FileOf(root, "package"));
+            foreach (string fn in newManagedFdatas) {
+                string made = Path.Combine(newDir, fn), use = OutfitOverlay.FileOf(root, "package\\" + fn);
+                if (!File.Exists(made)) continue;  // unchanged, already there
+                if (File.Exists(use)) File.Delete(use);
+                File.Move(made, use);
             }
-
-            state.ManagedFdatas = newManagedFdatas;
-            state.LookPlan = 1;
-            state.PatchedRdbSha256 = Sha256Bytes(rebuiltRdb);
-            state.PatchedRdxSha256 = Sha256Bytes(rebuiltRdx);
-            SaveRdbState(pkgDir, statePath, state);
-            SyncAllBodyPartMasks(root, skins, forceVanilla);
+            OutfitOverlay.Write(root, "package\\root.rdx", rebuiltRdx);
+            OutfitOverlay.Write(root, "package\\root.rdb", rebuiltRdb);
+            OutfitOverlay.SaveState(root, 1);
+            foreach (string fn in new[] { "root.rdb", "root.rdx" }.Concat(newManagedFdatas)) OutfitOverlay.AddFile(root, group, "package\\" + fn);
+            OutfitOverlay.Replace(groups, OutfitOverlay.PackageGroup, group);
+            OutfitOverlay.Commit(root, groups);
         }
 
         // BodyPartMask.ini support is native (BodyPartMasks.cs: LFM layer 31 overriding the body mesh mask table). Older
@@ -895,9 +832,9 @@ namespace Shrine {
         // Outfits tab offers nothing from it and the next Mod Forge start with the game closed re-bakes.
         public static bool BakedWithLookPlan(string root) {
             try {
-                string pkgDir = EngineLayout.At(root, "package");
-                var st = LoadRdbState(Path.Combine(pkgDir, StateFileName));
-                return st.LookPlan >= 1 || st.ManagedFdatas.Count == 0;
+                var st = LoadRdbState(Path.Combine(EngineLayout.At(root, "package"), StateFileName));  // still the old way, or
+                if (st.ManagedFdatas.Count > 0) return st.LookPlan >= 1;
+                return OutfitOverlay.Read(root) == null || OutfitOverlay.LookPlanOf(root) >= 1;
             } catch {
                 return false;
             }
@@ -1023,17 +960,46 @@ namespace Shrine {
         // Mod Forge start: rebuild the mask layer when the game loader paused it, a game patch changed the shipped table or
         // the other layer files, or an older Mod Forge left enabled masked skins without a layer (or a mods\shrine-* mirror).
         // Vanilla mode keeps everything off.
+        public static string LastRefreshError = "";  // a plain sentence for the outfit list, "" = fine
+        public static string LastRefreshNote = "";   // outfits were off (game update, new install) and work again: said once
+        public static string TakeRefreshNote() { string t = LastRefreshNote; LastRefreshNote = ""; return t; }
+        static string refreshedRoot;
+        // A game folder is opened: the same once for each folder, also when the player picks another one.
+        public static void OpenFolder(string root) {
+            if (string.IsNullOrEmpty(root) || (refreshedRoot != null && ForgePath.Same(refreshedRoot, root))) return;
+            RefreshBodyMasksIfStale(root);
+        }
         public static void RefreshBodyMasksIfStale(string root) {
+            LastRefreshError = LastRefreshNote = "";
             try {
                 if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return;
+                refreshedRoot = root;
                 bool vanilla = VanillaLaunch.IsVanillaMode(root);
                 if (LiveBridge.IsGameRunning()) {
+                    refreshedRoot = null;  // look again when the folder is opened next
+                    if (!vanilla) { string off = OutfitOverlay.Problem(root); if (off.Length > 0) try { ActivityLog.Record(root, "OUTFITS_OFF", off); } catch { } }
                     // The game holds the archives: leave root.rdb and the mask layer alone. shrine-outfits.tsv is a plain file
                     // next to the exe that only the in-game Outfits tab reads (it rereads it when the tab opens), so an old
                     // one (no looks column, unvalidated hints) is still rewritten here; the archives are only read.
                     if (!vanilla && OutfitWardrobe.Stale(root)) {
                         var all = ReadAll(root);
                         if (all.Any(sk => sk.Enabled)) OutfitWardrobe.Write(root, all, false);
+                    }
+                    return;
+                }
+                var allSkins = ReadAll(root);
+                bool on = !vanilla && allSkins.Any(sk => sk.Enabled);
+                var groups = OutfitOverlay.Read(root);
+                var pkg = groups == null ? null : groups.FirstOrDefault(x => x.Name == OutfitOverlay.PackageGroup);
+                // still the old way (package\ changed), a game update since the bake, a damaged overlay, or outfits on without one
+                bool moved = OldBake.Present(root);
+                string why = moved ? "outfits move out of the game's files" : on && pkg == null ? "no overlay yet" : on ? OutfitOverlay.Stale(root, pkg) : pkg != null ? "outfits are off" : "";
+                if (why.Length > 0) {
+                    try { ActivityLog.Record(root, "OUTFITS_REBUILD", why); } catch { }
+                    SyncPackageRdb(root, vanilla);
+                    if (on && !moved) {
+                        LastRefreshNote = "Outfits were off: " + (pkg == null ? "they were not built since the last install" : OutfitOverlay.OffReason(why)) + ". They are built again, the next game start shows them.";
+                        try { ActivityLog.Record(root, "OUTFITS_READY", LastRefreshNote); } catch { }
                     }
                     return;
                 }
@@ -1052,45 +1018,16 @@ namespace Shrine {
                 if (need) SyncAllBodyPartMasks(root, ReadAll(root), vanilla);
                 else if (!vanilla && OutfitWardrobe.Stale(root) && ReadAll(root).Any(sk => sk.Enabled))
                     OutfitWardrobe.Write(root, ReadAll(root), false);  // installs from before the Outfits tab / before the looks column
-            } catch { }
+            } catch (Exception ex) {
+                LastRefreshError = ex is IOException ? ex.Message : "Outfits could not be rebuilt: " + ex.Message;
+                try { ActivityLog.Record(root, "OUTFITS_REBUILD_FAILED", ex.Message); } catch { }
+            }
         }
 
         static void CleanMirroredMasks(string root, string slug) {
             string dstDir = ForgePath.Join(root, "mods/shrine-" + slug);
             if (Directory.Exists(dstDir) && !AtomicIo.IsLink(dstDir)) {
                 DeleteDirSafe(dstDir);
-            }
-        }
-
-        static void EnsureCleanOriginals(string pkgDir, string rdbPath, string rdxPath, string origRdb, string origRdx, RdbState state) {
-            if (!File.Exists(origRdb) || !File.Exists(origRdx)) {
-                // Respect legacy yumia_mod_insert_into_rdb.exe *.original backups if present!
-                string legacyRdb = rdbPath + ".original";
-                string legacyRdx = rdxPath + ".original";
-                string srcRdb = (File.Exists(legacyRdb) && !AtomicIo.IsLink(legacyRdb)) ? legacyRdb : rdbPath;
-                string srcRdx = (File.Exists(legacyRdx) && !AtomicIo.IsLink(legacyRdx)) ? legacyRdx : rdxPath;
-                File.Copy(srcRdb, origRdb, true);
-                File.Copy(srcRdx, origRdx, true);
-                state.OrigRdbSha256 = Sha256File(origRdb);
-                state.OrigRdxSha256 = Sha256File(origRdx);
-                return;
-            }
-
-            // Detect external Steam game update / Verify Integrity on root.rdb or root.rdx!
-            string curRdbHash = Sha256File(rdbPath);
-            string curRdxHash = Sha256File(rdxPath);
-            bool rdbExternalChange = !string.Equals(curRdbHash, state.PatchedRdbSha256, StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(curRdbHash, state.OrigRdbSha256, StringComparison.OrdinalIgnoreCase);
-            bool rdxExternalChange = !string.Equals(curRdxHash, state.PatchedRdxSha256, StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(curRdxHash, state.OrigRdxSha256, StringComparison.OrdinalIgnoreCase);
-
-            if (rdbExternalChange) {
-                File.Copy(rdbPath, origRdb, true);
-                state.OrigRdbSha256 = curRdbHash;
-            }
-            if (rdxExternalChange) {
-                File.Copy(rdxPath, origRdx, true);
-                state.OrigRdxSha256 = curRdxHash;
             }
         }
 
@@ -1637,29 +1574,10 @@ namespace Shrine {
             return st;
         }
 
-        static void SaveRdbState(string pkgDir, string path, RdbState st) {
-            var dict = new Dictionary<string, object> {
-                { "schema", 1 },
-                { "origRdbSha256", st.OrigRdbSha256 ?? "" },
-                { "origRdxSha256", st.OrigRdxSha256 ?? "" },
-                { "patchedRdbSha256", st.PatchedRdbSha256 ?? "" },
-                { "patchedRdxSha256", st.PatchedRdxSha256 ?? "" },
-                { "managedFdatas", st.ManagedFdatas.Select(x => (object)x).ToArray() },
-                { "lookPlan", st.LookPlan }
-            };
-            string json = new JavaScriptSerializer().Serialize(dict);
-            AtomicIo.WriteBytesAtomic(pkgDir, path, new UTF8Encoding(false).GetBytes(json), "shrine-rdb-state.json is a link.");
-        }
-
-        static string Sha256File(string path) {
+        internal static string Sha256File(string path) {
             using (var sha = SHA256.Create())
             using (var fs = File.OpenRead(path))
                 return BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "");
-        }
-
-        static string Sha256Bytes(byte[] data) {
-            using (var sha = SHA256.Create())
-                return BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "");
         }
 
         static void DeleteDirSafe(string dir) {

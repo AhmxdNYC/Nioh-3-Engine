@@ -10,6 +10,7 @@ namespace diagfeed {
 struct Wiring {
     N3PbCounters counters{};
     void (*log)(const char* fmt, ...) = nullptr;
+    int32_t (*frame_stamps)(N3PbStamps* out) = nullptr;  // the TS probes' ring; 0 = not installed
     bool (*tuning)(const char* key, const char* val, char* reply, size_t n) = nullptr;  // LiveCtl "Tuning.<key>"
 };
 void Publish(const Nioh3CoreApi* core, const Wiring& w);

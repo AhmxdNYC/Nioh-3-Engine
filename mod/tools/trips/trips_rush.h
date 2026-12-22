@@ -160,7 +160,7 @@ static int TpRushFight(uint32_t bossMission, uint32_t arenaMission) {  // host e
     {   float p[4] = {0}; PlayerPos(p); char w[200];
         snprintf(w, sizeof w, "fight: boss 0x%X (%s) in arena 0x%X (%s), same-world swap, player at %.0f %.0f %.0f", bossMission, rb ? rb->name : "?", arenaMission, ra ? ra->id : "?", p[0], p[1], p[2]);
         RushTraceBegin(w); }
-    TpCoverEnsure(1);  // audit #27: bind the cover now if the tick has not yet (never waits for EngineFix)
+    TpCoverEnsure(1);  // audit #27: bind the cover now if the tick has not yet (never waits for the overlay)
     if (!g_cfg_fade || !g_fd_ok || g_xw_busy || g_fd.inside || !g_cfg_enable) {
         EntryLsBegin(rb ? rb : ra); int ok = RushSwapImpl(bossMission, arenaMission); if (!ok) EntryLs(0, "refused"); else g_el.tSwap = GetTickCount(); return ok;
     }

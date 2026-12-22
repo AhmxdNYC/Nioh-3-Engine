@@ -27,6 +27,7 @@ inline constexpr const wchar_t* kDlls[] = {
     L"Nioh3GameState",
     L"Nioh3Jumpscare",
     L"Nioh3Ktgl",
+    L"Nioh3Menu",
     L"Nioh3MenuUi",
     L"Nioh3Outfits",
     L"Nioh3PlayerLog",

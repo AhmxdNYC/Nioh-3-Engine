@@ -9,11 +9,17 @@ its folder, no network, no visible window, no helper programs). Every case is it
 Cases
   all            every mod and Tool present and on. The reference for all others. Run twice: what differs between the two is a failure.
   core alone     only the loader and Core.
+  tools only     the loader, Core and the hidden Tools: no mod installed. A Tool rests until a mod uses it, so here it needs to load,
+                 publish and answer, not to log or hold what it does for a user.
   no-dll:<Mod>   only that mod's DLL is gone (its manifest, ini and data stay).
   gone:<Mod>     that mod's whole folder is gone (nobody may read another mod's files).
   off:<Mod>      [Mods] <Mod>=0 at start.
   tool:<Tool>    that hidden Tool's DLL is gone.      tool-gone:<Tool>   its whole folder is gone.
   live:<A,B..>   everything present; each named mod is switched off and on again while running, as the Mods page does.
+
+--hold NAME takes in a module that is on hold (manifest.hold.ini, built and tested but in no release list) as if it shipped;
+--without NAME leaves a mod out of every case, for a held module that replaces a part of it. Example, the Menu tool in place of Engine
+Fix's menu: --hold Menu --without EngineFix. That is a try-out: the run without options is the one that guards a release.
 
 Checked in every case, against "all"
   * the process ends by itself with code 0: no crash, no time-out, the game thread keeps making frames, the exit does not hang;
@@ -24,6 +30,7 @@ Checked in every case, against "all"
   * every [Mods] switch still has the value the player gave it (live: cases aside, they flip it themselves);
   * every module that runs wrote its start line once, with its version and whether it is on, in the log its manifest names (Log=, LogIn=;
     mod/shared/start_line.h). There is no mod without a log;
+  * nobody publishes a service that another module already has;
   * no new ERR line, no new fault inside one of our DLLs, no tick switched off by Core;
   * a mod that asked Core for a service that is now gone says so in the log its manifest names: a line of its own, not in "all", that names the Tool or service.
     The loader must also name what is off or missing.
@@ -103,6 +110,28 @@ def mods_and_tools(layout):
     return mods, tools
 
 
+def take_hold(layout, names, sources, mods, tools):
+    """a module on hold joins the shipped ones, its manifest under the name the loader reads"""
+    held = {layout.gen_modules.mod_keys(p).get("name"): p for d in ("*", "tools/*") for p in (ROOT / "mod").glob(f"{d}/manifest.hold.ini")}
+    for n in names:
+        if n not in held:
+            sys.exit(f"--hold {n}: no such module on hold (there are: {', '.join(sorted(held)) or 'none'})")
+        m = layout.gen_modules.read_module(held[n], ROOT)
+        if not m.built.is_file():
+            sys.exit(f"--hold {n}: not built: {m.built}")
+        sources.update({rel: str(src) for rel, src in m.files().items()})
+        (tools if m.tool else mods)[n] = f"{m.folder}/{m.dll}"
+
+
+def leave_out(names, sources, mods, tools):
+    for n in names:
+        if n not in mods:
+            sys.exit(f"--without {n}: no such mod")
+        where = mods.pop(n).rsplit("/", 1)[0] + "/"
+        for rel in [x for x in sources if x.startswith(where)]:
+            del sources[rel]
+
+
 # ---------------------------------------------------------------- build
 def build():
     OUT.mkdir(parents=True, exist_ok=True)
@@ -149,6 +178,8 @@ def stage(case, sources, mods, tools):
     dll = {**mods, **tools}.get(case.who) if isinstance(case.who, str) else None
     for rel, src in sources.items():
         if case.kind == "core" and rel not in ("Nioh3Engine.asi", "Common/Core.dll"):
+            continue
+        if case.kind == "tools" and any(rel.startswith(m.rsplit("/", 1)[0] + "/") for m in mods.values()):
             continue
         if case.kind == "no-dll" and rel == dll:
             continue
@@ -271,11 +302,30 @@ def users(run):
     return held
 
 
+CRASH_NOUN = re.compile(r"\bcrash (?:record|report|dump)s?\b", re.I)
+PROBLEM = re.compile(r"\b(?:error|exception|fault\w*|fatal|\w*violation|crash\w*|fail\w*|cannot|can't|could\s?n[o']t|missing|refused|not)\b", re.I)
+
+
+def guessed_from_a_name(f, ln):
+    """a mod's own log guesses the level from the words, and "crash" counts as one: a line that only names the crash record is no error.
+    Core's log carries the level the caller chose, so there every [err] counts."""
+    text = re.sub(r"^\[?[\d:. ]+\]?\s*(?:\[\w+\])*", "", ln)
+    return f != "Nioh3Engine.log" and bool(CRASH_NOUN.search(text)) and not PROBLEM.search(CRASH_NOUN.sub("", text))
+
+
+def check_level_rule():
+    armed = "[01:33:30.478] [enginefix][err][crash] PERFSNAP: armed (last 10 s fps / 1% low / CPU-GPU bound in every report and crash record)"
+    own = "Performance/EngineFix/Nioh3EngineFix.log"
+    assert guessed_from_a_name(own, armed) and not guessed_from_a_name("Nioh3Engine.log", armed)
+    for bad in ("the game crashed", "could not write the crash record", "crash report: write failed", "crash in Nioh3EngineFix.dll", "error 5"):
+        assert not guessed_from_a_name(own, "[01:33:30.478] [enginefix][err][crash] " + bad), bad
+
+
 def errors(run):
     out = {}
     for f, ls in run.lines.items():
         for ln in ls:
-            if re.search(r"\[err\]", ln, re.I) or re.search(r"\bfaulted\b|unhandled exception", ln, re.I):
+            if re.search(r"\[err\]", ln, re.I) and not guessed_from_a_name(f, ln) or re.search(r"\bfaulted\b|unhandled exception", ln, re.I):
                 out.setdefault((f, norm(ln)), ln)
     return out
 
@@ -309,7 +359,7 @@ def owner_dll(name, mods, tools):
     return {**mods, **tools}[name].rsplit("/", 1)[1]
 
 
-def check(run, base, base2, mods, tools):
+def check(run, base, base2, mods, tools, shipped):
     """the list of what broke, each by name"""
     c, bad = run.case, []
     if run.end != "exit" or run.code != 0:
@@ -335,7 +385,7 @@ def check(run, base, base2, mods, tools):
             bad.append(f"thread {t[0]} was at {t[1][:300]}")
         return bad
     if c.kind == "core":
-        want = f"done: 0 of {len(mods)} modules loaded"
+        want = f"done: 0 of {shipped} modules loaded"
         if not any(want in ln for ln in run.log):
             bad.append(f"the loader did not say '{want}'")
         for e in errors(run).values():
@@ -353,8 +403,9 @@ def check(run, base, base2, mods, tools):
     if run is base:  # what a release must ship: with everything present nobody may miss one of our own files
         for f, ls in run.lines.items():
             bad += [f"{f} misses one of our files: {ln.strip()[:300]}" for ln in ls if "<game>" in ln and re.search(r"not found|missing|could not|cannot", ln, re.I)]
+        bad += [f"two modules publish one service: {ln.strip()[:300]}" for ln in run.log if re.search(r"service '.*' from .* refused", ln)]
     bad += late
-    away = {c.who} if c.kind in ("no-dll", "gone", "off") else set()
+    away = {c.who} if c.kind in ("no-dll", "gone", "off") else set(mods) if c.kind == "tools" else set()
     pub, pub0 = published(run), published(base)
     names = {**mods, **tools}
     # who still has to be there. A meter that is off is loaded asleep: it may keep its services, it does not have to
@@ -396,7 +447,7 @@ def check(run, base, base2, mods, tools):
             bad.append(f"live switch {l[0]} {l[1]}: Core's flag stayed {l[2]}")
     lost_svcs = {s for s, (_, w) in pub0.items() if w in away}
     for s, u in sorted(users(base) - users(run)):
-        if s not in lost_svcs and u.split(".")[0] not in away:
+        if s not in lost_svcs and u.split(".")[0] not in away and c.kind != "tools":
             bad.append(f"{u} no longer holds the '{s}' service it uses with everything present")
     # a Tool nobody uses any more rests: it drops its tick when the last user of its services is the mod that is away
     used = {pub0[s][1] for s, _ in users(run) if s in pub0}
@@ -417,7 +468,11 @@ def check(run, base, base2, mods, tools):
         if k[0].lower().startswith("nioh3") or k[0] == "Core.dll" or k[0] == "?":
             if k not in f0:
                 bad.append(f"fault {k[2]} in {k[0]} +{k[1]}")
-    if away:
+    if c.kind == "tools":
+        if not any(f"done: 0 of {shipped} modules loaded" in ln for ln in run.log):
+            bad.append("the loader did not say that no mod is there")
+        bad += silent(run, base, base2, pub0, away, mods, tools)
+    elif away:
         what = "missing" if c.kind != "off" else "off|dormant"
         if c.who in mods or c.kind == "no-dll":
             if not any(re.search(rf"Loader: (tool )?{c.who}\b.*\b({what})\b", ln) for ln in run.log):
@@ -452,12 +507,17 @@ def main():
     ap.add_argument("--only", nargs="*", default=None, help="run only the cases whose name contains one of these (plus the reference)")
     ap.add_argument("--keep", action="store_true", help="keep every case folder (failed ones are always kept)")
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--hold", nargs="*", default=[], metavar="NAME", help="take in these modules that are on hold (manifest.hold.ini)")
+    ap.add_argument("--without", nargs="*", default=[], metavar="NAME", help="leave these mods out of every case")
     o = ap.parse_args()
     t0 = time.time()
     layout = load(ROOT / "release/stage_layout2.py", "stage_layout2")
     sources = layout.SOURCES
     mods, tools = mods_and_tools(layout)
-    cases = [Case("core alone", "core", None)]
+    shipped = len(mods)  # the loader counts against its own list
+    take_hold(layout, o.hold, sources, mods, tools)
+    leave_out(o.without, sources, mods, tools)
+    cases = [Case("core alone", "core", None), Case("tools only", "tools", None)]
     for m in mods:
         cases += [Case(f"no-dll:{m}", "no-dll", m), Case(f"gone:{m}", "gone", m), Case(f"off:{m}", "off", m)]
     for t in tools:
@@ -472,6 +532,7 @@ def main():
     if o.list:
         print("\n".join(c.name for c in cases))
         return 0
+    check_level_rule()
     build()
     shutil.rmtree(OUT / "cases", ignore_errors=True)
     print(f"{len(mods)} mods, {len(tools)} Tools, {len(cases) + 2} cases, {o.jobs} at a time")
@@ -490,23 +551,23 @@ def main():
     ex = ThreadPoolExecutor(o.jobs)
     a, b = (ex.submit(run_case, Case(f"all ({i})", "all", None), sources, mods, tools, []) for i in (1, 2))
     a, b = a.result(), b.result()
-    report(a, check(a, a, b, mods, tools))
-    report(b, check(b, a, a, mods, tools))
+    report(a, check(a, a, b, mods, tools, shipped))
+    report(b, check(b, a, a, mods, tools, shipped))
     pub = published(a)
     print("  published: " + ", ".join(f"{s} ({w})" for s, (_, w) in sorted(pub.items())))
 
     miles = milestones(a, b)
 
     def expect(c):
-        gone = {c.who} if c.kind in ("no-dll", "gone", "off") else set()
+        gone = {c.who} if c.kind in ("no-dll", "gone", "off") else set(mods) if c.kind == "tools" else set()
         if c.kind == "core":
             return ["Loader: done: "], {}
-        return [f"service '{s}' " for s, (_, w) in pub.items() if w not in gone], {f: k for f, k in miles.items() if owner_of_log(f, mods, tools) not in gone}
+        return [f"service '{s}' " for s, (_, w) in pub.items() if w not in gone], {} if c.kind == "tools" else {f: k for f, k in miles.items() if owner_of_log(f, mods, tools) not in gone}
 
     futs = [ex.submit(run_case, c, sources, mods, tools, *expect(c)) for c in cases]
     for f in futs:
         r = f.result()
-        report(r, check(r, a, b, mods, tools))
+        report(r, check(r, a, b, mods, tools, shipped))
     ex.shutdown()
     slow = max((int(r[1]), n) for r, n in loads)
     kinds = collections.Counter(r[0] for r, _ in loads)

@@ -29,6 +29,10 @@ namespace Shrine {
             public bool Closed;
             public void PickFolder(string title, Action<string> then) { then(Folder); }
             public void PickFiles(ForgeFileQuestion question, Action<IList<string>> then) { then(Files); }
+            public string SaveTo, Copied, CopyError;
+            public ForgeSaveQuestion SaveAsked;
+            public void PickSave(ForgeSaveQuestion question, Action<string> then) { SaveAsked = question; then(SaveTo); }
+            public void Copy(string text, Action<string> then) { Copied = text; then(CopyError); }
             public void ShowText(ForgeText text) { Shown = text; }
             public void ShowReport(ReportForm form) { Report = form; }
             public void Close() { Closed = true; }

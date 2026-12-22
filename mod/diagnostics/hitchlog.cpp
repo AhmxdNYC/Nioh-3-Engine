@@ -16,12 +16,14 @@
 #include <cwchar>
 #include <intrin.h>
 
+#include "bkstats.h"
 #include "clockhealth_core.h"
 #include "hitchlog.h"
 #include "dg_feed.h"
 #include "memstats.h"
 #include "perfsnap.h"
 #include "perfsnap_core.h"
+#include "vfxstats.h"
 #include "../shared/session_ctx.h"  // session.mode / training.active / training.beat (2.0.28 layers audit)
 
 namespace hitchlog {
@@ -308,7 +310,7 @@ void LogHitch(int64_t now, int64_t gap, const Prev& cur, long long maxPack, DWOR
     // engine back-end waits (bkstats: KTGL's own accumulators): cumulative delta over the gap + the last frame's snapshot
     char bk[200];
     double lf[6];
-    const bool haveLf = dg::BackendLastFrame(lf);
+    const bool haveLf = bkstats::LastFrameWaitsMs(lf);
     if (cur.bk && g_prev.bk)
         snprintf(bk, sizeof(bk), "ecl %.1f idle %.1f recyc %.1f tok95 %.1f", cur.bkMs[0] - g_prev.bkMs[0], cur.bkMs[1] - g_prev.bkMs[1],
                  cur.bkMs[2] - g_prev.bkMs[2], cur.bkMs[3] - g_prev.bkMs[3]);
@@ -359,12 +361,11 @@ void LogHitch(int64_t now, int64_t gap, const Prev& cur, long long maxPack, DWOR
     }
     char vfxBuf[96] = "-";
     {
-        N3PbVfx vs{};
-        const auto vfx = dg::Feed().vfx;
-        if (vfx && vfx(&vs, 0)) {
+        vfxstats::Sample vs;
+        if (vfxstats::ReadSample(vs, false)) {
             const uint64_t dEmit = cur.vfxEmitCalls >= g_prev.vfxEmitCalls ? cur.vfxEmitCalls - g_prev.vfxEmitCalls : 0;
             std::snprintf(vfxBuf, sizeof vfxBuf, "disp %u nodisp %u emit %llu ggrp %u gpart %u",
-                          vs.disp, vs.nodisp, (unsigned long long)dEmit, vs.gpu_grp, vs.gpu_part);
+                          vs.disp, vs.nodisp, (unsigned long long)dEmit, vs.gpuGrp, vs.gpuPart);
         }
     }
     g_log("HITCH #%ld gap %.1f ms | gt cpu %.1f ms %.0f%% | proc cpu %.1f ms %.2f cores | pf %lu | rd %.1f MB %llu ops | wr %.1f MB | "
@@ -430,8 +431,8 @@ void OnGamePresent(int64_t now) {
     cur.w[kW3] = Rd(g_c.w3), cur.w[kL1] = Rd(g_c.l1), cur.w[kF1] = Rd(g_c.f1);
     cur.w[kW6] = Rd(g_c.w6), cur.w[kGF] = Rd(g_c.gf), cur.w[kDS] = Rd(g_c.ds);
     cur.wt[kW6] = Rd(g_c.w6_ticks), cur.wt[kGF] = Rd(g_c.gf_ticks), cur.wt[kDS] = Rd(g_c.ds_ticks);
-    cur.bk = dg::BackendWaits(cur.bkMs);
-    cur.vfxEmitCalls = dg::Feed().vfx_emit_calls ? dg::Feed().vfx_emit_calls() : 0;
+    cur.bk = bkstats::CumWaitsMs(cur.bkMs);
+    cur.vfxEmitCalls = vfxstats::EmitCalls();
     N3PbPsoJournal pjs{};
     if (dg::Feed().pso_journal) dg::Feed().pso_journal(&pjs);
     cur.pjMode = pjs.mode;

@@ -1,6 +1,6 @@
 """Pure-logic pad/keyboard input transitions of the mod menu (UO open.md #11, #105721). No game.
 
-Compiles the PRODUCTION code from src/menu.cpp (input state + PadNav/KeyNav/Request/ForceCloseIfDead/PadFeed, KeyFeed,
+Compiles the PRODUCTION code from mod/tools/menu/menu.cpp (input state + PadNav/KeyNav/Request/ForceCloseIfDead/PadFeed, KeyFeed,
 NavRepeat) against small stubs, with a fake clock, and checks every pad transition the game can see:
 held/released edges, stick hysteresis, the Start triple-tap open gesture (swallow + one-tap replay + hold pass-through),
 the hold gesture, the release latch after open/close, blanking while open (camera stick live), the MaskGameButtons
@@ -60,7 +60,7 @@ prelude = r'''
 #include <cstring>
 #include <initializer_list>
 #include "../../overlay/paddebug.h"
-#include "../../input/menurepeat.h"
+#include "../../tools/menu/menurepeat.h"
 ULONGLONG g_fakeNow = 1000;
 #define GetTickCount64() g_fakeNow
 namespace padviz { template <class... A> void Feed(A...) {} }

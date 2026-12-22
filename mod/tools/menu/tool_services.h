@@ -1,0 +1,83 @@
+// tool_services.h - the "overlay" and "menustate" services (shared/abi/overlay_abi.h, menustate_abi.h): any mod draws and asks through
+// these tables. Published from Nioh3Mod_Init (menu_main.cpp); tools load before the mods, so every mod finds them in its own Init.
+// Included at the end of menu.cpp (after the functions it points at).
+#pragma once
+#include "../../shared/abi/n3svc.h"
+#include "../../shared/abi/overlay_abi.h"
+#include "../../shared/abi/menustate_abi.h"
+#include "menu/menu_remote_svc.h"  // menustate v4: the test-tool part
+#include "menu/menu_input_svc.h"   // menustate v5: what the input hooks know
+
+namespace toolsvc {
+// The drawing (menu::g_overlay, menu.h); without it a call is a no-op.
+inline int LayerSet(int id, int x, int y, int w, int h, int rw, int rh, const void* px, int stride, float a) {
+    const auto* o = menu::g_overlay;
+    return o ? o->layer_set(id, x, y, w, h, rw, rh, px, stride, a) : 0;
+}
+inline void LayerHide(int id) { if (const auto* o = menu::g_overlay) o->layer_hide(id); }
+inline int LayerLive(void) { const auto* o = menu::g_overlay; return o ? o->layer_live() : 0; }
+inline int Fade(int on, int ms) { const auto* o = menu::g_overlay; return o ? o->fade(on, ms) : 0; }
+inline int FadeAlpha(void) { const auto* o = menu::g_overlay; return o ? o->fade_alpha() : -1; }
+inline int Card(const N3RushHud* hud) { const auto* o = menu::g_overlay; return o ? o->card(hud) : 0; }
+inline int Toast(const char* text, uint32_t color, int ms) {
+    menu::SetCoverNoticeEx(text, color, ms < 500 ? 500 : ms > 15000 ? 15000 : ms);
+    return menu::Enabled() ? 1 : 0;
+}
+inline int NoticeShow(const char* const* lines, int n, float seconds) { const auto* o = menu::g_overlay; return o ? o->notice_show(lines, n, seconds) : 0; }
+inline int NoticeDone(void) { const auto* o = menu::g_overlay; return o ? o->notice_done() : 0; }
+inline int EfStatus(const N3EfStatus* st) { const auto* o = menu::g_overlay; return o ? o->ef_status(st) : 0; }
+inline int TipAllowed(void) { return menu::CoverTipAllowed() ? 1 : 0; }
+inline const N3OverlayApi kOverlay = {
+    N3_SVC_HDR(N3OverlayApi, N3_OVERLAY_VERSION),
+    N3OV_CAP_LAYERS | N3OV_CAP_FADE | N3OV_CAP_NOTE | N3OV_CAP_LOADSCREEN | N3OV_CAP_CARD,
+    0,
+    LayerSet,
+    LayerHide,
+    LayerLive,
+    Fade,
+    FadeAlpha,
+    Note,
+    EntryTip,
+    LoadScreen,
+    Card,
+    Toast,
+    NoticeShow,
+    NoticeDone,
+    TipAllowed,
+    EfStatus,
+};
+inline const N3MenuStateApi kMenuState = {
+    N3_SVC_HDR(N3MenuStateApi, N3_MENUSTATE_VERSION),
+    N3MS_CAP_TAKE_ACTION | N3MS_CAP_REMOTE,
+    0,
+    GameMenuGate,
+    OverlayHide,
+    MenuOpen,
+    MenuClose,
+    MaskGameButtons,
+    menu::TakeMenuAction,
+    menu::LastRightStick,
+    menuremote::Get,
+    menuremote::Set,
+    menuremote::RepeatGate,
+    menuremote::VirtualInput,
+    menuinput::SwallowMessage,
+    menuinput::ReportHeld,
+    menuinput::ReportAnchorMs,
+    menuinput::TipSkipAllowed,
+    menuinput::LastRelease,
+    menuinput::AnyDown,
+    menuinput::InputTail,
+};
+
+// Both services to Core v4. false = no v4 Core, or another module has one of the names.
+bool PublishNow(const Nioh3CoreApi* c) {
+    if (!NIOH3_CORE_HAS_V4(c)) return false;
+    const int a = c->svc_publish(N3_OVERLAY_SVC, N3_OVERLAY_VERSION, &kOverlay, (uint32_t)sizeof kOverlay, "Menu");
+    const int b = c->svc_publish(N3_MENUSTATE_SVC, N3_MENUSTATE_VERSION, &kMenuState, (uint32_t)sizeof kMenuState, "Menu");
+    if (b) menuremote::PublishLease(c);
+    if (menu::g_log) menu::g_log("TOOLS: published overlay v%d (%s), menustate v%d (%s)", N3_OVERLAY_VERSION, a ? "ok" : "REFUSED",
+                                 N3_MENUSTATE_VERSION, b ? "ok" : "REFUSED");
+    return a && b;
+}
+}  // namespace toolsvc

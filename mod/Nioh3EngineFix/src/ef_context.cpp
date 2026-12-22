@@ -5,12 +5,9 @@
 
 #include <string>
 
-#include "controller_features_ini.h"
 #include "ef_context.h"
 #include "ef_features.h"
 #include "ef_runtime.h"
-#include "reports_client.h"
-#include "../../common/menu_link.h"
 #include "../../perf/psojournal.h"
 #include "../../shared/ef_ctx_keys.h"
 
@@ -43,22 +40,12 @@ const Nioh3CoreApi* Core() {
     }
     return c;
 }
-// Audit #10: [General] ControllerFeatures as this session runs it, once, from DllMain (Core.dll is loaded: Core loads us) and again
-// from Thread (a Core that came up later). Mods read ef.cfg.controller_features instead of this ini (controller_features.h).
-void PublishControllerFeatures() {
-    if (const Nioh3CoreApi* c = Core()) c->ctx_set(N3CTX_EF_CTLFEAT, ControllerFeaturesOn() ? 1 : 0);
-}
 void Set(const char* key, int64_t v) {
     if (const Nioh3CoreApi* c = Core()) c->ctx_set(key, v);
 }
-// For the Reports tool: its sections and input ring (once), and what its freeze lines ask for: the level load, the boot list,
-// the mod menu.
+// For the Reports tool's freeze lines: the pipeline boot list.
 void PublishForReports(const Nioh3CoreApi* c) {
-    reports::Register();
     static int64_t lastBoot = 0;
-    static int lastMenu = -1;  // -1: publish "closed" once too, no key = nobody can say
-    const int menuOpen = menulink::MenuOpen();
-    if (menuOpen >= 0 && menuOpen != lastMenu) c->ctx_set(N3CTX_EF_MENU_OPEN, lastMenu = menuOpen);
     static bool bootDone = false;  // nothing changes after the boot gate
     if (bootDone) return;
     pj::Stats ps;
@@ -69,7 +56,6 @@ void PublishForReports(const Nioh3CoreApi* c) {
     if (boot != lastBoot) c->ctx_set(N3CTX_EF_PSO_BOOT, lastBoot = boot);
 }
 DWORD WINAPI Thread(LPVOID) {
-    PublishControllerFeatures();
     static const char* const kKeys[12] = {N3CTX_EF_HS_FIX, N3CTX_EF_HS_P11, N3CTX_EF_VRR_FPS, N3CTX_EF_VRR_TIER, N3CTX_EF_HS_K1000,
                                          N3CTX_EF_MAXFPS, N3CTX_EF_FG, N3CTX_EF_FGTOGGLE,
                                          N3CTX_EF_TG_TICKS, N3CTX_EF_TG_RENDERED, N3CTX_EF_TG_CAP, N3CTX_EF_TG_STATE};

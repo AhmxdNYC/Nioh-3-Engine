@@ -73,12 +73,12 @@ def strip(src):
 
 # #anybuild: EngineFix compiles these top-level feature folders, not the old
 # copies under mod/Nioh3EngineFix/src (tools/ef_src.py); their uses count for the EngineFix rvas.json.
-EF_FEATURES = ("perf", "fps120", "overlay", "crash_guards", "loading", "input", "fpsshader", "framepacing")
+EF_FEATURES = ("perf", "fps120", "crash_guards", "loading", "input", "fpsshader", "framepacing")
 # Folders without a table of their own -> the mod whose rvas.json (Grva table) they use. A folder with an rvas.json is its own owner,
 # and every module folder is scanned: a new mod needs no entry here.
 OWNER = dict({d: "Nioh3EngineFix" for d in EF_FEATURES}, boss_rematch="Nioh3BossRematch", camki="Nioh3CamKiProbe",
              training="Nioh3Training", practice="Nioh3Training", common="Nioh3Training", frame_meter="Nioh3Training",
-             weather="Nioh3Training")
+             weather="Nioh3Training", overlay="tools/menu")
 OWNER.update({d: d for d in modlist.rva_tables()})
 FOLDERS = sorted(set(OWNER) | {m.folder for m in modlist.mods()})
 

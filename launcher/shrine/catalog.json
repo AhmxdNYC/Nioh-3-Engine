@@ -27,6 +27,7 @@
       "Diagnostics": [
         "Debug.DxgiDiag",
         "Debug.DxgiDiagPresentPassthrough",
+        "Profiler.DrawSubmitCount",
         "Profiler.ReportTop",
         "Profiler.ReportTopMs"
       ],
@@ -59,6 +60,7 @@
         "Menu.TabHidden",
         "Menu.TabOrder",
         "Perf.InputHistCache",
+        "Report.SteamKeyboard",
         "Update.Check",
         "Update.LaunchModForge",
         "Update.Url"
@@ -107,7 +109,6 @@
       "Perf.VrsRate",
       "Perf.VrsSkipSkinned",
       "Profiler.SrtStats",
-      "Report.SteamKeyboard",
       "Tuning.DS_DqMarginUs",
       "Tuning.DS_AdaptiveWake",
       "Perf.VrsWideExclude",
@@ -119,7 +120,6 @@
       "Profiler.FgStamp_Lo",
       "Profiler.FgStamp_Hi",
       "Profiler.FgStamp_Site",
-      "Profiler.DrawSubmitCount",
       "Perf.FgSpinTrim",
       "Tuning.FgSpinTrim_FloorUs",
       "Tuning.FgSpinTrim_GuardUs",
@@ -5632,7 +5632,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 9,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "owner": "Diagnostics"
       },
       {
         "section": "Profiler",
@@ -5650,7 +5651,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites.",
         "group": 9,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "owner": "Diagnostics"
       },
       {
         "section": "Profiler",
@@ -6140,7 +6142,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 13,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "owner": "Diagnostics"
       },
       {
         "section": "Debug",
@@ -6158,7 +6161,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 13,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "owner": "Diagnostics"
       },
       {
         "section": "Debug",
@@ -6176,7 +6180,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 13,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "owner": "Diagnostics"
       },
       {
         "section": "Debug",
@@ -6194,7 +6199,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 13,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "owner": "Diagnostics"
       },
       {
         "section": "Debug",
@@ -6212,7 +6218,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 13,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "owner": "Diagnostics"
       },
       {
         "section": "Debug",
@@ -6230,7 +6237,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 13,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "owner": "Diagnostics"
       },
       {
         "section": "Debug",
@@ -6302,7 +6310,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 13,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "owner": "Diagnostics"
       },
       {
         "section": "Debug",
@@ -6320,7 +6329,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 13,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "owner": "Diagnostics"
       },
       {
         "section": "Debug",
@@ -6743,7 +6753,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 9,
         "experimental": true,
-        "optional": true
+        "optional": false,
+        "owner": "Diagnostics"
       },
       {
         "section": "Profiler",
@@ -6761,7 +6772,8 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 9,
         "experimental": true,
-        "optional": true
+        "optional": false,
+        "owner": "Diagnostics"
       },
       {
         "section": "Profiler",

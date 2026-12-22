@@ -4,14 +4,13 @@ Mirrors launcher/forge-core/RdbSkins.cs:
 - Supports Yumia RDB mods (*.yumiamod.json + *.fdata) and loose-file outfit mods
   (nioh3modmanifest.json + common/0xXXXXXXXX.g1m/.g1t + optional *-BodyPartMask.ini).
 - Supports .zip (built-in zipfile), .rar / .7z (bsdtar / tar / 7z / unrar), and folders.
-- Rebuilds package/root.rdb + package/root.rdx atomically from untouched .shrine-orig backups,
-  detecting Steam game updates automatically via SHA-256.
+- Builds the changed root.rdb / root.rdx and the outfits' .fdata in Mods/Outfits/overlay (outfit_overlay.py). The game's
+  package/ is only read.
 """
 from __future__ import annotations
 
 import base64
 from dataclasses import dataclass, field
-import hashlib
 import json
 import os
 import re
@@ -25,12 +24,11 @@ import uuid
 import zipfile
 from typing import Dict, List, Optional, Set, Tuple
 import forge_layout
+import outfit_overlay
 
 SKIN_PREFIX = "skins/"
 SKINS_FOLDER = "shrine-skins"
 SKIN_MANIFEST = "skin.json"
-STATE_FILE = "shrine-rdb-state.json"
-ORIG_SUFFIX = ".shrine-orig"
 MAX_ENTRY_BYTES = 256 * 1024 * 1024
 FLAG_EXTERNAL_FDATA = 0x00020000
 FLAG_COMPRESSION_MASK = 0x03F00000
@@ -75,6 +73,48 @@ def is_supported_archive(path: str) -> bool:
     return low.endswith(".zip") or low.endswith(".rar") or low.endswith(".7z")
 
 
+def _rar_in_parts(path: str) -> bool:
+    """x.partN.rar, or x.rar with x.r00 beside it, or the archive says so itself."""
+    folder, name = os.path.split(os.path.abspath(path))
+    if re.search(r"\.part\d+\.rar$", name, re.I) or (name[:-4] + ".r00").lower() in (n.lower() for n in os.listdir(folder)):
+        return True
+    with open(path, "rb") as f:
+        head = f.read(32)
+    if head.startswith(b"Rar!\x1a\x07\x00"):
+        return len(head) > 10 and head[9] == 0x73 and bool(head[10] & 1)
+    return head.startswith(b"Rar!\x1a\x07\x01\x00") and not _single_rar5(head)
+
+
+def _single_rar5(head: bytes) -> bool:
+    at = 12  # after the mark and a checksum
+    def number():
+        nonlocal at
+        value = shift = 0
+        while at < len(head):
+            b = head[at]
+            at += 1
+            value |= (b & 127) << shift
+            shift += 7
+            if not b & 128:
+                break
+        return value
+    number()  # length
+    kind, flags = number(), number()
+    if flags & 1:
+        number()
+    return kind != 1 or not number() & 1
+
+
+def _archive_tools(path: str, dest_dir: str) -> List[List[str]]:
+    """The programs that can unpack it, the best one first. tar is bsdtar on some systems: it is the last one for .rar, and never for one
+    in several parts, because it gives wrong files for that without an error (forge-core/ArchiveTools.cs)."""
+    tar = [["tar", "-xf", path, "-C", dest_dir], ["bsdtar", "-xf", path, "-C", dest_dir]]
+    seven = [[name, "x", "-y", "-p-", f"-o{dest_dir}", path] for name in ("7z", "7zz", "7za")]
+    if not path.lower().endswith(".rar"):
+        return tar + seven
+    return [["unrar", "x", "-y", "-p-", path, dest_dir + os.sep]] + seven + ([] if _rar_in_parts(path) else tar)
+
+
 def extract_archive_safe(archive_path: str, dest_dir: str) -> None:
     if not archive_path or not os.path.isfile(archive_path) or _is_link(archive_path):
         raise IOError("Archive not found or is a link.")
@@ -103,28 +143,34 @@ def extract_archive_safe(archive_path: str, dest_dir: str) -> None:
                     out.write(data)
         return
 
-    extracted = False
+    extracted = locked = False
     last_err = ""
-    tools = [
-        (["tar", "-xf", archive_path, "-C", dest_dir], "tar"),
-        (["bsdtar", "-xf", archive_path, "-C", dest_dir], "bsdtar"),
-        (["7z", "x", "-y", f"-o{dest_dir}", archive_path], "7z"),
-        (["unrar", "x", "-y", archive_path, dest_dir + os.sep], "unrar"),
-    ]
-    for cmd, _name in tools:
+    archive_path = os.path.abspath(archive_path)
+    env = dict(os.environ)
+    if "utf" not in (env.get("LC_ALL") or env.get("LC_CTYPE") or env.get("LANG") or "").lower():
+        env["LC_ALL"] = "C.UTF-8"  # without it names with other letters than English ones fail
+    for cmd in _archive_tools(archive_path, dest_dir):
         exe = shutil.which(cmd[0])
         if not exe:
             continue
         try:
-            proc = subprocess.run([exe] + cmd[1:], capture_output=True, text=True, timeout=60)
+            proc = subprocess.run([exe] + cmd[1:], capture_output=True, text=True, errors="replace", timeout=60, stdin=subprocess.DEVNULL, env=env)
             if proc.returncode == 0:
                 extracted = True
                 break
             last_err = (proc.stderr or proc.stdout or "").strip()
+            if re.search("password|encrypt", last_err, re.I):
+                locked = True
+                break
+        except subprocess.TimeoutExpired:
+            last_err = "Timed out while extracting archive."
         except OSError as exc:
             last_err = str(exc)
+    if locked:
+        raise IOError("This archive has a password. Unpack it yourself and drop the folder.")
     if not extracted:
-        raise IOError(f"Could not extract {os.path.basename(archive_path)} (install bsdtar, 7z, or unrar). {last_err}".strip())
+        need = "unrar" if low.endswith(".rar") else "bsdtar or 7z"
+        raise IOError(f"Could not extract {os.path.basename(archive_path)} (install {need}, or unpack it yourself and drop the folder). {last_err}".strip())
 
     for root_d, dirs, files in os.walk(dest_dir):
         for name in list(dirs) + list(files):
@@ -296,21 +342,6 @@ def _atomic_write(path: str, data: bytes) -> None:
     with open(tmp, "wb") as fh:
         fh.write(data)
     os.replace(tmp, path)
-
-
-def _sha256_bytes(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest().upper()
-
-
-def _sha256_file(path: str) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        while True:
-            chunk = fh.read(65536)
-            if not chunk:
-                break
-            h.update(chunk)
-    return h.hexdigest().upper()
 
 
 def _save_skin_record(skin_dir: str, rec: SkinRecord) -> None:
@@ -574,58 +605,39 @@ def sync_package_rdb(root: str, force_vanilla: bool = False) -> None:
             raise IOError("Nioh 3 package/root.rdb or root.rdx not found.")
         return
 
-    orig_rdb = rdb_path + ORIG_SUFFIX
-    orig_rdx = rdx_path + ORIG_SUFFIX
-    state_path = os.path.join(pkg, STATE_FILE)
-    state = {"origRdbSha256": "", "origRdxSha256": "", "patchedRdbSha256": "", "patchedRdxSha256": "", "managedFdatas": []}
-    if os.path.isfile(state_path) and not _is_link(state_path):
-        try:
-            state.update(json.loads(open(state_path, "r", encoding="utf-8").read()))
-        except Exception:
-            pass
-
-    if not enabled and not os.path.exists(orig_rdb) and not os.path.exists(orig_rdx) and not state["managedFdatas"]:
-        return
-
-    # Ensure untouched vanilla baseline + Steam update detection
-    if not os.path.exists(orig_rdb) or not os.path.exists(orig_rdx):
-        src_rdb = rdb_path + ".original" if os.path.isfile(rdb_path + ".original") else rdb_path
-        src_rdx = rdx_path + ".original" if os.path.isfile(rdx_path + ".original") else rdx_path
-        shutil.copy2(src_rdb, orig_rdb)
-        shutil.copy2(src_rdx, orig_rdx)
-        state["origRdbSha256"] = _sha256_file(orig_rdb)
-        state["origRdxSha256"] = _sha256_file(orig_rdx)
-    else:
-        cur_rdb = _sha256_file(rdb_path)
-        cur_rdx = _sha256_file(rdx_path)
-        if cur_rdb not in (state["patchedRdbSha256"], state["origRdbSha256"]):
-            shutil.copy2(rdb_path, orig_rdb)
-            state["origRdbSha256"] = cur_rdb
-        if cur_rdx not in (state["patchedRdxSha256"], state["origRdxSha256"]):
-            shutil.copy2(rdx_path, orig_rdx)
-            state["origRdxSha256"] = cur_rdx
-
+    outfit_overlay.restore_old_bake(root, lambda: {f"0x{h:08x}.fdata" for s in skins for h in (s.fdata_hash, _compute_skin_fdata_hash(s.slug, set()))})
     if not enabled:
-        _atomic_write(rdb_path, open(orig_rdb, "rb").read())
-        _atomic_write(rdx_path, open(orig_rdx, "rb").read())
-        for fn in state["managedFdatas"]:
-            fp = os.path.join(pkg, fn)
-            if os.path.isfile(fp) and not _is_link(fp):
-                try:
-                    os.unlink(fp)
-                except OSError:
-                    pass
-        state["managedFdatas"] = []
-        state["patchedRdbSha256"] = state["origRdbSha256"]
-        state["patchedRdxSha256"] = state["origRdxSha256"]
-        _atomic_write(state_path, json.dumps(state).encode("utf-8"))
+        groups = outfit_overlay.begin(root)
+        groups.pop(outfit_overlay.PACKAGE, None)
+        outfit_overlay.commit(root, groups)
         return
+    new_dir = outfit_overlay.file_of(root, "new")  # built beside the files in use: a failure leaves the outfits of before
+    shutil.rmtree(new_dir, ignore_errors=True)
+    os.makedirs(new_dir)
+    try:
+        _bake_overlay(root, pkg, enabled, new_dir)
+    finally:
+        shutil.rmtree(new_dir, ignore_errors=True)
 
-    rdx_orig = open(orig_rdx, "rb").read()
-    rdb_orig = open(orig_rdb, "rb").read()
+
+def _source_index(rdb: str, rdx: str) -> Tuple[str, str]:
+    """yumia_mod_insert_into_rdb.exe keeps the originals as *.original: used when the live root.rdx is that one with more added."""
+    b, x = rdb + ".original", rdx + ".original"
+    if not (os.path.isfile(b) and os.path.isfile(x)) or _is_link(b) or _is_link(x):
+        return rdb, rdx
+    had, now = ({h for _i, h in _parse_rdx(open(p, "rb").read())} for p in (x, rdx))
+    return (b, x) if had and had < now else (rdb, rdx)
+
+
+def _bake_overlay(root: str, pkg: str, enabled: List[SkinRecord], new_dir: str) -> None:
+    live_rdb, live_rdx = os.path.join(pkg, "root.rdb"), os.path.join(pkg, "root.rdx")
+    rows = [outfit_overlay.base_of(root, "package\\root.rdb"), outfit_overlay.base_of(root, "package\\root.rdx")]
+    src_rdb, src_rdx = _source_index(live_rdb, live_rdx)
+    rdx_orig = open(src_rdx, "rb").read()
+    rdb_orig = open(src_rdb, "rb").read()
     rdx_entries = _parse_rdx(rdx_orig)
     max_idx = max((i for i, _h in rdx_entries), default=0)
-    used_hashes: Set[int] = {h for _i, h in rdx_entries}
+    used_hashes: Set[int] = {h for _i, h in rdx_entries} | {h for _i, h in _parse_rdx(open(live_rdx, "rb").read())}
     rdx_by_idx = {i: f"0x{h:08x}.fdata" for i, h in rdx_entries}
 
     loose_wanted = {h for s in enabled if s.kind == "loose" for h in s.asset_hashes}
@@ -644,7 +656,7 @@ def sync_package_rdb(root: str, force_vanilla: bool = False) -> None:
             fhash = _compute_skin_fdata_hash(sk.slug, used_hashes)
         used_hashes.add(fhash)
         fname = f"0x{fhash:08x}.fdata"
-        dst_fdata = os.path.join(pkg, fname)
+        dst_fdata = os.path.join(new_dir, fname)
 
         if sk.kind == "yumia":
             orig_hex = f"0x{sk.fdata_hash:08x}"
@@ -751,22 +763,27 @@ def sync_package_rdb(root: str, force_vanilla: bool = False) -> None:
             new_rdb += rdb_orig[off:off + step]
         off += step
 
-    _atomic_write(rdx_path, bytes(new_rdx))
-    _atomic_write(rdb_path, bytes(new_rdb))
+    groups = outfit_overlay.begin(root)
+    outfit_overlay.move_in(new_dir, root, managed)
+    outfit_overlay.write(root, "package\\root.rdx", bytes(new_rdx))
+    outfit_overlay.write(root, "package\\root.rdb", bytes(new_rdb))
+    outfit_overlay.write(root, outfit_overlay.STATE, json.dumps({"schema": 1, "lookPlan": 0}).encode("utf-8"))
+    groups[outfit_overlay.PACKAGE] = rows + [outfit_overlay.file_row(root, "package\\" + n) for n in ["root.rdb", "root.rdx"] + managed]
+    outfit_overlay.commit(root, groups)
 
-    keep = {x.lower() for x in managed}
-    for old in state["managedFdatas"]:
-        if old.lower() not in keep:
-            fp = os.path.join(pkg, old)
-            if os.path.isfile(fp) and not _is_link(fp):
-                try:
-                    os.unlink(fp)
-                except OSError:
-                    pass
-    state["managedFdatas"] = managed
-    state["patchedRdbSha256"] = _sha256_bytes(bytes(new_rdb))
-    state["patchedRdxSha256"] = _sha256_bytes(bytes(new_rdx))
-    _atomic_write(state_path, json.dumps(state).encode("utf-8"))
+
+def refresh_if_stale(root: str) -> str:
+    """Mod Forge start, game closed: rebuild after a game update, move outfits out of the game's files. Returns a problem or ""."""
+    try:
+        if not root or not os.path.isdir(os.path.join(root, "package")):
+            return ""
+        on = any(s.enabled for s in read_all(root))
+        rows = (outfit_overlay.read(root) or {}).get(outfit_overlay.PACKAGE)
+        if outfit_overlay.old_bake_present(root) or (on and (rows is None or outfit_overlay.stale(root, rows))) or (rows and not on):
+            sync_package_rdb(root, False)
+        return ""
+    except (OSError, ValueError, KeyError, struct.error) as ex:
+        return f"Outfits could not be rebuilt: {ex}"
 
 
 def toggle_skin(root: str, slug: str) -> bool:

@@ -1575,6 +1575,12 @@ namespace Shrine {
             File.WriteAllBytes(Path.Combine(folder, "dxgi.dll"), Encoding.ASCII.GetBytes("PROXY"));
             File.WriteAllBytes(Path.Combine(folder, "FreeCam.asi"), Encoding.ASCII.GetBytes("FREECAM"));
 
+            // The menu tool, whatever runs the menu in this version: its keys are its own.
+            Directory.CreateDirectory(Path.Combine(folder, "Mods", "Tools", "Menu"));
+            File.WriteAllBytes(Path.Combine(folder, "Mods", "Tools", "Menu", "Nioh3Menu.dll"), Encoding.ASCII.GetBytes("MENU"));
+            File.WriteAllText(Path.Combine(folder, "Mods", "Tools", "Menu", "manifest.ini"),
+                "[Mod]\r\nName=Menu\r\nTool=1\r\nDll=Nioh3Menu.dll\r\nDisplayName=Menu & Overlay\r\nIni=Nioh3Menu.ini\r\n[Feature]\r\nId=InputDisplay\r\nSection=Menu\r\nKey=InputDisplay\r\n", new UTF8Encoding(false));
+
             // EngineFix F10, BossRematch F9 (collides with Training FreezeKey=120=F9!),
             // OptiScaler auto (FG=Home collides with ReShade KeyOverlay=36,0,0,0=Home!),
             // FreeCam.ini ToggleKey=F10 (collides with EngineFix F10!)
@@ -1598,8 +1604,8 @@ namespace Shrine {
 
             Check(kb.Conflicts.Count == 3, "detects all 3 cross-format conflicts (F10, F9, Home)");
             var menuKey = kb.Entries.First(e => e.Id == "EngineFix:Menu.Key");
-            Check(menuKey.IsModEnabled && menuKey.IniPath == Path.Combine(folder, "Mods", "Tools", "Menu", "Nioh3Menu.ini") && !File.Exists(menuKey.IniPath),
-                "Engine Fix runs the menu: its default key is listed before Nioh3Menu.ini exists");
+            Check(menuKey.IsModEnabled && menuKey.ModKey == "Menu" && menuKey.ModDisplayName == "Mod Menu" && menuKey.IniPath == Path.Combine(folder, "Mods", "Tools", "Menu", "Nioh3Menu.ini") && !File.Exists(menuKey.IniPath),
+                "the menu tool's default key is listed under its own name before Nioh3Menu.ini exists");
             Check(kb.Conflicts.Any(c => c.CanonicalKey == "KB:F9" && c.Entries.Count == 2),
                 "detects KeyName F9 clashing with VkDecimal 120 (F9)");
             Check(kb.Conflicts.Any(c => c.CanonicalKey == "KB:HOME" && c.Entries.Count == 2),
@@ -2075,6 +2081,9 @@ namespace Shrine {
                 string fakeSlotData = Path.Combine(fakeLib, "slots", "BossLab", "data", "Savedata", "123456");
                 Directory.CreateDirectory(fakeSlotData);
                 File.WriteAllBytes(Path.Combine(fakeSlotData, "SAVEDATA00.BIN"), Enumerable.Repeat((byte)0x5A, 2048).ToArray());
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                    File.WriteAllText(Path.Combine(fakeLib, "slots", "BossLab", "manifest.json"), "{\"account\": \"123456\", \"tree\": {\"files\": {\"Savedata/123456/SAVEDATA00.BIN\": {\"size\": 2048, \"sha256\": \""
+                        + BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(Path.Combine(fakeSlotData, "SAVEDATA00.BIN")))).Replace("-", "").ToLowerInvariant() + "\"}}, \"dirs\": [\"Savedata\", \"Savedata/123456\"]}}");
                 File.WriteAllText(Path.Combine(fakeLib, "active.txt"), "BossLab", new UTF8Encoding(false));
                 SaveSnapshotStore.LibraryRootOverride = fakeLib;
 
@@ -2311,7 +2320,7 @@ namespace Shrine {
             File.WriteAllText(Path.Combine(folder, "Mods", "BossRematch", "Nioh3BossRematch.ini"), "[Boss]\r\n");
             File.WriteAllText(Path.Combine(folder, "Mods", ".hidden", "Skip.ini"), "");
             File.WriteAllText(Path.Combine(folder, "plugins", "SomePlugin.ini"), "");
-            File.WriteAllText(Path.Combine(folder, "package", "root.rdb" + RdbSkins.OrigSuffix), "RDB");
+            Directory.CreateDirectory(OutfitOverlay.Dir(folder));
 
             SaveSnapshotStore.SaveRootOverride = fakeSave;
             SaveSnapshotStore.StoreRootOverride = fakeSnaps;
@@ -2359,8 +2368,8 @@ namespace Shrine {
                     "Folders: save folder and save backups come from SaveSnapshotStore");
                 Check(by("Latest mod update backup").Path == rel("shrine-update-backup-20260301-120000") && by("Latest mod update backup").Exists,
                     "Folders: latest mod update backup is the newest shrine-update-backup-*");
-                Check(by("Original root.rdb").IsFile && by("Original root.rdb").Exists && !by("Old .asi backups").Exists,
-                    "Folders: original root.rdb backup found, missing Nioh3-old-asi-backup is not");
+                Check(by("Outfit files for the game (overlay)").Exists && !by("Old .asi backups").Exists,
+                    "Folders: the outfit overlay is found, missing Nioh3-old-asi-backup is not");
 
                 // a folder without Performance\EngineFix: the reports are in the same place
                 string l1 = Path.Combine(temp, "folders-l1");
@@ -4022,42 +4031,6 @@ namespace Shrine {
             var prevSkinRun = LiveBridge.GameRunningOverride;
             LiveBridge.GameRunningOverride = () => false;
 
-            // 11. Native RDB & Loose-File Outfit / Skin Mod Engine (Yumia .yumiamod.json + .fdata AND nioh3modmanifest.json + loose .g1m/.g1t)
-            string skinGame = Path.Combine(temp, "SkinGame");
-            string skinPkg = Path.Combine(skinGame, "package");
-            Directory.CreateDirectory(skinPkg);
-            File.WriteAllBytes(Path.Combine(skinGame, "Nioh3.exe"), Encoding.ASCII.GetBytes("EXE"));
-            byte[] origRdxBytes = BuildFakeRdx(new[] { Tuple.Create((ushort)0, 0x11223344u) });
-            byte[] origRdbBytes = BuildFakeRdb(new[] {
-                Tuple.Create(0x8F33D76Du, 0x563BDEF1u, 20u, (ushort)0),
-                Tuple.Create(0x5072E8D0u, 0x563BDEF1u, 20u, (ushort)0)
-            });
-            File.WriteAllBytes(Path.Combine(skinPkg, "root.rdx"), origRdxBytes);
-            File.WriteAllBytes(Path.Combine(skinPkg, "root.rdb"), origRdbBytes);
-            string origRdbHash = Hash(Path.Combine(skinPkg, "root.rdb"));
-            string origRdxHash = Hash(Path.Combine(skinPkg, "root.rdx"));
-
-            // 11a. Yumia RDB outfit mod zip (0x98989898.yumiamod.json + 0x98989898.fdata)
-            byte[] yumiaFdata = BuildFakeFdata(0x8F33D76Du, 0x563BDEF1u, 20u, Encoding.ASCII.GetBytes("MODDED_DENIM_G1M"));
-            string yumiaJson = "{\"fdata_hash\":2560137368,\"files\":[{\"filename\":\"0x8F33D76D.g1m\",\"name_hash\":2402539373,\"tkid_hash\":1446764273,\"entry_type\":20,\"string_size\":13,\"r_extradata\":\"" + Convert.ToBase64String(new byte[16]) + "\"}]}";
-            string yumiaZip = Path.Combine(temp, "denim hot pants-106-1-01-1772904388.zip");
-            WriteZip(yumiaZip,
-                new[] { "0x98989898.yumiamod.json", "0x98989898.fdata" },
-                new[] { Encoding.UTF8.GetBytes(yumiaJson), yumiaFdata });
-
-            // 11b. Loose-file outfit mod zip (nioh3modmanifest.json + common/0x5072E8D0.g1m + BodyPartMask.ini)
-            string aliceManifest = "{\"mod_manager_version\":\"1.0\",\"mod_name\":\"Alice SB X Nikke\",\"description\":\"Shinobi outfit\",\"common_files_dir\":\"common\"}";
-            string aliceZip = Path.Combine(temp, "Alice SB X Nikke 198 1 2026-12-09T16-07Z Ug9If5tD6.zip");
-            WriteZip(aliceZip,
-                new[] { "nioh3modmanifest.json", "common/0x5072E8D0.g1m", "common/Alice-BodyPartMask.ini" },
-                new[] { Encoding.UTF8.GetBytes(aliceManifest), Encoding.ASCII.GetBytes("MODDED_ALICE_G1M"), Encoding.UTF8.GetBytes("[BodyPartMask]\r\nIndices=219\r\n") });
-
-            // 11c. Second Yumia mod reusing colliding fdata_hash 0x98989898 AND same asset hash 0x8F33D76D (tests collision remap + overlap warn)
-            string yumiaZip2 = Path.Combine(temp, "alternate-shorts-202-1-0-1772999999.zip");
-            WriteZip(yumiaZip2,
-                new[] { "0x98989898.yumiamod.json", "0x98989898.fdata" },
-                new[] { Encoding.UTF8.GetBytes(yumiaJson), yumiaFdata });
-
             // v2.0.6 LegacyAsiRepair: stale update\ copy with a newer root replacement is moved; one with no replacement stays
             string lag = Path.Combine(temp, "legacy-asi-game");
             Directory.CreateDirectory(Path.Combine(lag, "update"));
@@ -4115,144 +4088,12 @@ namespace Shrine {
                 }
             }
 
-            var slib = new Library(skinGame);
-            Check(RdbSkins.IsYumiaInjectorTool("yumia_mod_insert_into_rdb (1).exe"),
-                "Recognizes yumia_mod_insert_into_rdb.exe so UI can inform user it is not needed");
-            Check(slib.LooksLikeSkinPack(yumiaZip) && slib.LooksLikeSkinPack(aliceZip),
-                "Detects both Yumia RDB outfit zips and loose-file nioh3modmanifest outfit zips");
-
-            var yRes = slib.ImportSkinPack(yumiaZip);
-            var aRes = slib.ImportSkinPack(aliceZip);
-            var yRes2 = slib.ImportSkinPack(yumiaZip2);
-            var smods = slib.Read();
-            Check(yRes.DisplayName == "Denim Hot Pants" && aRes.DisplayName == "Alice SB X Nikke"
-                && smods.Count(m => m.IsSkin) == 3 && smods.All(m => !m.Enabled)
-                && smods.Where(m => m.IsSkin).All(m => m.PackId == "pack:modded-outfits" && m.PackName == "Modded Outfits"),
-                "Imports Yumia and loose outfit mods cleanly with polished display names, starting Off");
-
-            var sCats = Arrangement.Read(skinGame, smods);
-            var skinsGroup = sCats.FirstOrDefault(c => c.Name == Arrangement.DefaultSkins);
-            Check(skinsGroup != null && skinsGroup.Mods.Count == 3,
-                "Arrangement automatically places imported outfit/skin mods into the prebuilt Skins category");
-
-            // Enable all 3 skins -> verifies RDB patching, colliding 0x98989898 auto-remap, BodyPartMask mirroring, and slot overlap detection!
-            foreach (var sm in smods) slib.Toggle(sm);
-            Check(File.Exists(Path.Combine(skinPkg, "root.rdb.shrine-orig"))
-                && File.Exists(Path.Combine(skinPkg, "root.rdx.shrine-orig"))
-                && Hash(Path.Combine(skinPkg, "root.rdb")) != origRdbHash
-                && new FileInfo(Path.Combine(skinPkg, "root.rdx")).Length == origRdxBytes.Length + 24,
-                "Enabling 3 skins backs up vanilla root.rdb/rdx and appends 3 non-colliding .fdata entries to root.rdx (remapping duplicate 0x98989898)");
-            Check(Directory.GetFiles(skinPkg, "0x*.fdata").Length == 3
-                && !Directory.Exists(Path.Combine(skinGame, "mods", "shrine-" + aRes.Slug))
-                && RdbSkins.LastMaskSync != null && !RdbSkins.LastMaskSync.LayerActive
-                && !File.Exists(Path.Combine(skinGame, "archive", "lfm_order_31.bin")),
-                "Active skins deploy 3 unique .fdata files; BodyPartMask is native (no mods/ mirror, a mask with no rows writes nothing)");
-
-            var overlaps = RdbSkins.DetectOverlaps(RdbSkins.ReadAll(skinGame));
-            Check(overlaps.ContainsKey(yRes.ModName) && overlaps.ContainsKey(yRes2.ModName) && !overlaps.ContainsKey(aRes.ModName),
-                "DetectOverlaps flags skins modifying the same asset hash (0x8F33D76D) while leaving non-overlapping skins clean");
-
-            // Vanilla mode restores pristine vanilla root.rdb/rdx and RestoreMods re-applies enabled skins!
-            var vEnter = VanillaLaunch.EnterVanillaMode(skinGame);
-            Check(vEnter.IsVanilla
-                && Hash(Path.Combine(skinPkg, "root.rdb")) == origRdbHash
-                && Hash(Path.Combine(skinPkg, "root.rdx")) == origRdxHash
-                && Directory.GetFiles(skinPkg, "0x*.fdata").Length == 0,
-                "VanillaLaunch.EnterVanillaMode restores byte-identical vanilla root.rdb/rdx and removes managed skin .fdata files");
-            var vRestore = VanillaLaunch.RestoreMods(skinGame);
-            Check(!vRestore.IsVanilla && Directory.GetFiles(skinPkg, "0x*.fdata").Length == 3
-                && Hash(Path.Combine(skinPkg, "root.rdb")) != origRdbHash,
-                "VanillaLaunch.RestoreMods automatically re-applies enabled skins to package/root.rdb");
-
-            // Turning all skins Off restores byte-identical vanilla root.rdb/rdx and cleans up package/ + mods/
-            foreach (var sm in slib.Read()) slib.Toggle(sm);
-            Check(Hash(Path.Combine(skinPkg, "root.rdb")) == origRdbHash
-                && Hash(Path.Combine(skinPkg, "root.rdx")) == origRdxHash
-                && Directory.GetFiles(skinPkg, "0x*.fdata").Length == 0
-                && !Directory.Exists(Path.Combine(skinGame, "mods", "shrine-" + aRes.Slug)),
-                "Disabling all skins restores byte-identical vanilla root.rdb/rdx and removes managed .fdata and mirrored masks");
-
-            // Deleting a skin removes its folder cleanly
-            slib.Delete(slib.Read().First(m => m.Name == yRes2.ModName), false);
-            Check(slib.Read().Count(m => m.IsSkin) == 2,
-                "Library.Delete removes managed skin cleanly");
-
             BodyMaskChecks(temp);
             SkinFeatureChecks(temp);
             ReportChecks(temp);
             ForgeReportChecks(temp);
             ReportNameChecks(temp);
             LiveBridge.GameRunningOverride = prevSkinRun;
-        }
-
-        static byte[] BuildFakeRdx(Tuple<ushort, uint>[] entries) {
-            using (var ms = new MemoryStream())
-            using (var bw = new BinaryWriter(ms)) {
-                foreach (var e in entries) {
-                    bw.Write(e.Item1);
-                    bw.Write((byte)0xFF);
-                    bw.Write((byte)0xFF);
-                    bw.Write(e.Item2);
-                }
-                return ms.ToArray();
-            }
-        }
-
-        static byte[] BuildFakeRdb(Tuple<uint, uint, uint, ushort>[] entries) {
-            using (var ms = new MemoryStream())
-            using (var bw = new BinaryWriter(ms)) {
-                bw.Write(Encoding.ASCII.GetBytes("_DRK0000"));
-                bw.Write((uint)32);
-                bw.Write((uint)14);
-                bw.Write((uint)entries.Length);
-                bw.Write((uint)0xADD53B4Bu);
-                bw.Write(Encoding.ASCII.GetBytes("data/\0\0\0"));
-                foreach (var e in entries) {
-                    byte[] rExtra = new byte[16];
-                    byte[] loc = new byte[] { 0x01, 0x04, 0x10, 0x00, 0x00, 0x00, 0x60, 0x00, 0x00, 0x00, (byte)(e.Item4 & 0xFF), (byte)(e.Item4 >> 8), 0x00 };
-                    ulong esize = (ulong)(48 + rExtra.Length + loc.Length);
-                    bw.Write(Encoding.ASCII.GetBytes("IDRK0000"));
-                    bw.Write(esize);
-                    bw.Write((ulong)loc.Length);
-                    bw.Write((ulong)128);
-                    bw.Write(e.Item3);
-                    bw.Write(e.Item1);
-                    bw.Write(e.Item2);
-                    bw.Write(0x00020000u);
-                    bw.Write(rExtra);
-                    bw.Write(loc);
-                    int pad = (int)((4 - (esize % 4)) % 4);
-                    for (int p = 0; p < pad; p++) bw.Write((byte)0);
-                }
-                return ms.ToArray();
-            }
-        }
-
-        static byte[] BuildFakeFdata(uint nameHash, uint tkidHash, uint entryType, byte[] payload) {
-            using (var ms = new MemoryStream())
-            using (var bw = new BinaryWriter(ms)) {
-                bw.Write(Encoding.ASCII.GetBytes("PDRK0000"));
-                bw.Write((uint)16);
-                bw.Write((uint)0);
-                byte[] fExtra = new byte[16];
-                ulong esize = (ulong)(48 + fExtra.Length + payload.Length);
-                bw.Write(Encoding.ASCII.GetBytes("IDRK0000"));
-                bw.Write(esize);
-                bw.Write((ulong)payload.Length);
-                bw.Write((ulong)payload.Length);
-                bw.Write(entryType);
-                bw.Write(nameHash);
-                bw.Write(tkidHash);
-                bw.Write((uint)0);
-                bw.Write(fExtra);
-                bw.Write(payload);
-                int pad = (int)((4 - (ms.Position % 4)) % 4);
-                for (int p = 0; p < pad; p++) bw.Write((byte)0);
-                long end = ms.Position;
-                ms.Seek(12, SeekOrigin.Begin);
-                bw.Write((uint)end);
-                return ms.ToArray();
-            }
         }
 
         static void WriteFakePe(string path, uint timeDateStamp) {
@@ -4656,8 +4497,8 @@ namespace Shrine {
                 "Import keeps the mask file date and records the row numbering (Dec 6 = old, Dec 20 = live)");
 
             lib.Toggle(lib.Read().First(m => m.Name == a.ModName));
-            string order31 = Path.Combine(adir, "lfm_order_31.bin");
-            var over = Lfm.Read(adir, BodyPartMasks.TablePath, 32);
+            string oa = OutfitOverlay.FileOf(g, "archive"), order31 = Path.Combine(oa, "lfm_order_31.bin");
+            var over = Lfm.Read(SeenArchive(g), BodyPartMasks.TablePath, 32);
             int aliceRow = 0x219 + shift;
             bool onlyAlice = over != null && over.Length == table.Length;
             if (onlyAlice)
@@ -4665,26 +4506,26 @@ namespace Shrine {
                     if (BodyPartMasks.RowMask(over, i) != (i == aliceRow ? 0x7FFFFFFAu : BodyPartMasks.RowMask(table, i))) { onlyAlice = false; break; }
             Check(RdbSkins.LastMaskSync.Notes.Any(x => x.Contains("mask 0x219 (pre-DLC2 numbering) -> row 0x" + aliceRow.ToString("X") + " (Heir's Shinobi Garment")),
                 "Alice's mask row is chosen because it is the armor the outfit replaces (logged), not by file date");
-            Check(File.Exists(order31) && File.Exists(Path.Combine(adir, "archive_31.bin")) && File.Exists(Path.Combine(adir, "load_inf_31.bin")) && onlyAlice
+            Check(File.Exists(order31) && File.Exists(Path.Combine(oa, "archive_31.bin")) && File.Exists(Path.Combine(oa, "load_inf_31.bin")) && onlyAlice
                 && Hash(Path.Combine(adir, "archive_03.bin")) == archSha && Lfm.Read(adir, BodyPartMasks.TablePath, 31).SequenceEqual(table),
-                "Enabling Alice writes LFM layer 31 where only Heir's Shinobi Garment's row hides the body; the shipped archive is untouched");
+                "Enabling Alice puts LFM layer 31 in the overlay where only Heir's Shinobi Garment's row hides the body; the shipped archive is untouched");
 
             lib.Toggle(lib.Read().First(m => m.Name == n.ModName));
-            over = Lfm.Read(adir, BodyPartMasks.TablePath, 32);
+            over = Lfm.Read(SeenArchive(g), BodyPartMasks.TablePath, 32);
             Check(BodyPartMasks.RowMask(over, aliceRow) == 0x7FFFFFFAu && BodyPartMasks.RowMask(over, 7) == (BodyPartMasks.RowMask(table, 7) & ~0x30u)
                 && RdbSkins.LastMaskSync.LayerActive && RdbSkins.LastMaskSync.RowsChanged == 2,
                 "Two outfits' masks combine in one layer (old-numbered Alice + live-numbered ShowRows)");
 
             {   // Body sub-tab overrides on a real bake: Auto = mod mask, Hide/Show flip exactly their bits, Reset restores the layer
-                string arc31b = Path.Combine(adir, "archive_31.bin");
+                string arc31b = Path.Combine(oa, "archive_31.bin");
                 byte[] autoLayer = File.ReadAllBytes(arc31b);
                 uint row7 = BodyPartMasks.RowMask(over, 7);
                 Check(!RdbSkins.SetBodyOverrides(g, a.Slug, 0, 0) && File.ReadAllBytes(arc31b).SequenceEqual(autoLayer),
                     "Body tab all Auto: nothing to save and the layer stays byte-identical to the mod's own masks");
                 RdbSkins.SetBodyOverrides(g, a.Slug, 0x5u, 0);
-                var o1 = Lfm.Read(adir, BodyPartMasks.TablePath, 32);
+                var o1 = Lfm.Read(SeenArchive(g), BodyPartMasks.TablePath, 32);
                 RdbSkins.SetBodyOverrides(g, a.Slug, 0x5u, 0x24000u);
-                var o2 = Lfm.Read(adir, BodyPartMasks.TablePath, 32);
+                var o2 = Lfm.Read(SeenArchive(g), BodyPartMasks.TablePath, 32);
                 var aRec2 = RdbSkins.LoadSkin(g, a.Slug);
                 bool restSame2 = true;
                 for (int i = 0; i < rows; i++)
@@ -4728,11 +4569,11 @@ namespace Shrine {
                     catch (IOException ex) { throw new IOException(ex.Message + " (" + why + ")"); }
                 }
                 if (iniBefore != null) File.WriteAllBytes(engineIni, iniBefore); else File.Delete(engineIni);
-                Directory.Delete(Path.GetDirectoryName(outfitsDll), true);
+                File.Delete(outfitsDll);  // the overlay is in the same folder
                 bool staleWhileLive = BodyPlan.Stale(g, RdbSkins.ReadAll(g)) && File.ReadAllBytes(arc31b).SequenceEqual(layerBefore);
                 LiveBridge.GameRunningOverride = () => false;
                 RdbSkins.RefreshBodyMasksIfStale(g);
-                var o2b = Lfm.Read(adir, BodyPartMasks.TablePath, 32);
+                var o2b = Lfm.Read(SeenArchive(g), BodyPartMasks.TablePath, 32);
                 bool rebaked = !BodyPlan.Stale(g, RdbSkins.ReadAll(g)) && BodyPartMasks.RowMask(o2b, aliceRow) == BodyRegions.Merge(0x7FFFFFFAu, 0x04400005u, 0x24000u);
                 RdbSkins.SetBodyOverrides(g, a.Slug, 0x5u, 0x24000u);
                 LiveBridge.GameRunningOverride = prevRunB;
@@ -4744,8 +4585,20 @@ namespace Shrine {
                 var bodyDesk = new Desktop(Path.Combine(temp, "body-ui.txt"), g, false);
                 Func<string, Button> btn = tag => TaggedButtons(bodyDesk.Find<StackPanel>("Rows")).FirstOrDefault(b => (string)b.Tag == tag);
                 // outfits sit in the closed "Modded Outfits" pack: open it like a player does
-                Check(btn("outfit-subtab:body:" + a.Slug) == null && !RowShows(bodyDesk.Find<StackPanel>("Rows"), "MOD PACK") && !RowShows(bodyDesk.Find<StackPanel>("Rows"), "OUTFIT MODS") && RowShows(bodyDesk.Find<StackPanel>("Rows"), "Auto addresses")
-                    && RowShows(bodyDesk.Find<StackPanel>("Rows"), "Modded Outfits"), "two outfits show as one closed Modded Outfits group, tagged only Auto addresses");
+                Check(btn("outfit-subtab:body:" + a.Slug) == null && !RowShows(bodyDesk.Find<StackPanel>("Rows"), "MOD PACK") && !RowShows(bodyDesk.Find<StackPanel>("Rows"), "OUTFIT MODS") && !RowShows(bodyDesk.Find<StackPanel>("Rows"), "Auto addresses")
+                    && RowShows(bodyDesk.Find<StackPanel>("Rows"), "Not shown in the game") && WalkTextBlocks(bodyDesk.Find<StackPanel>("Rows")).Any(t => t.Text == OutfitOverlay.NotShownReason(g))
+                    && RowShows(bodyDesk.Find<StackPanel>("Rows"), "Modded Outfits"), "two outfits show as one closed Modded Outfits group; without the Outfits mod it is tagged Not shown in the game, with the reason as text");
+                string okDll = EngineLayout.At(g, "Mods", "Outfits", "Nioh3Outfits.dll"), okManifest = EngineLayout.At(g, "Mods", "Outfits", "manifest.ini"), okLoader = Path.Combine(g, "dinput8.dll");
+                byte[] loaderWas = File.Exists(okLoader) ? File.ReadAllBytes(okLoader) : null;
+                File.WriteAllText(okDll, "x");
+                File.WriteAllText(okManifest, "[Mod]\nName=Outfits\nVersion=1\nDll=Nioh3Outfits.dll\nOverlay=1\n");
+                File.WriteAllBytes(okLoader, FakeLoader(10));
+                string okWhy = OutfitOverlay.NotShownReason(g);
+                var okRows = new Desktop(Path.Combine(temp, "body-ok.txt"), g, false).Find<StackPanel>("Rows");
+                Check(okWhy == null && RowShows(okRows, "Auto addresses") && !RowShows(okRows, "Not shown in the game"), "with the Outfits mod and its loader the group is tagged only Auto addresses " + okWhy);
+                File.Delete(okDll);
+                File.Delete(okManifest);
+                if (loaderWas != null) File.WriteAllBytes(okLoader, loaderWas); else File.Delete(okLoader);
                 Check(WalkTextBlocks(bodyDesk.Find<StackPanel>("Rows")).Any(t => t.Text == "Modded Outfits" && (t.ToolTip as string ?? "").Contains("Drop in outfit mods"))
                     && ((((Button)bodyDesk.Find<StackPanel>("CategoryNav").Children.OfType<Border>().Single(row => (string)row.Tag == "Skins").Child).ToolTip as string) ?? "").Contains("Drop in outfit mods"),
                     "hovering Skins and Modded Outfits shows the same note");
@@ -4757,7 +4610,7 @@ namespace Shrine {
                 var knees = btn("body-mode:" + a.Slug + ":knees:Hide");
                 bool kneesVisible = knees != null && ShownInTree(knees);
                 if (knees != null) Click(knees);
-                var o3 = Lfm.Read(adir, BodyPartMasks.TablePath, 32);
+                var o3 = Lfm.Read(SeenArchive(g), BodyPartMasks.TablePath, 32);
                 var kneeReset = btn("body-reset:" + a.Slug + ":knees");
                 bool stillBody = kneeReset != null && ShownInTree(kneeReset);
                 bool advNamed = TaggedText(bodyDesk.Find<StackPanel>("Rows")).Contains("Other (bit 7)") && TaggedText(bodyDesk.Find<StackPanel>("Rows")).Contains("Ankles & shins");
@@ -4785,7 +4638,7 @@ namespace Shrine {
                 };
                 moveOurs(g, home);
                 bool tidySaved = RdbSkins.SetBodyOverrides(g, a.Slug, 0x5u, 0x24000u);
-                var o4 = Lfm.Read(adir, BodyPartMasks.TablePath, 32);
+                var o4 = Lfm.Read(SeenArchive(g), BodyPartMasks.TablePath, 32);
                 var tidyPlan = BodyPlan.ReadBaked(g);
                 bool tidyOk = tidySaved && EngineLayout.Of(g).Tidy && File.Exists(Path.Combine(home, BodyPlan.FileName))
                     && Directory.GetFileSystemEntries(g, "shrine-*").Length == 0 && tidyPlan != null && tidyPlan[a.Slug][0] == 0x5u
@@ -4798,62 +4651,51 @@ namespace Shrine {
             }
 
             var vEnter = VanillaLaunch.EnterVanillaMode(g);
-            Check(vEnter.IsVanilla && !File.Exists(order31) && !File.Exists(Path.Combine(adir, "archive_31.bin")),
+            Check(vEnter.IsVanilla && !File.Exists(order31) && !File.Exists(Path.Combine(oa, "archive_31.bin")),
                 "Vanilla mode removes the body mask layer");
             VanillaLaunch.RestoreMods(g);
             Check(File.Exists(order31), "Restoring mods brings the body mask layer back");
 
-            // Confidence pass: the loader's file list, pause/recovery, game patch, lost state, Mod Forge update over an old install.
-            string fpPath = Path.Combine(adir, BodyPartMasks.FingerprintFileName);
-            string arc31 = Path.Combine(adir, "archive_31.bin"), inf31 = Path.Combine(adir, "load_inf_31.bin");
-            string fpText = File.Exists(fpPath) ? File.ReadAllText(fpPath) : "";
-            var fpNames = fpText.Split('\n').Where(l => l.Length > 0).Select(l => l.Split(' ')[0]).ToList();
-            Check(fpText == BodyPartMasks.Fingerprint(adir) && fpNames.SequenceEqual(new[] { "archive_03.bin", "archive_31.bin", "lfm_order_03.bin", "load_inf_31.bin" })
-                && fpText.Split('\n').Where(l => l.Length > 0).All(l => l.Split(' ').Length == 3) && !BodyPartMasks.NeedsRefresh(g),
-                "The layer is written with the file list the game loader checks (every layer below 31 + our archive/load_inf, never our lfm_order)");
+            // Confidence pass: what the layer was built from, game patch, damaged overlay, an install from before the overlay
+            string arc31 = Path.Combine(oa, "archive_31.bin"), inf31 = Path.Combine(oa, "load_inf_31.bin"), listP = OutfitOverlay.FileOf(g, OutfitOverlay.ListName);
+            var mg = OutfitOverlay.Read(g).First(x => x.Name == OutfitOverlay.MaskGroup);
+            Check(mg.Bases.Select(b => b.Rel).SequenceEqual(new[] { "archive\\archive_03.bin", "archive\\lfm_order_03.bin" }) && mg.Files.Count == 3 && mg.Counts.Count == 1
+                && !BodyPartMasks.NeedsRefresh(g) && !Directory.GetFiles(adir, "*_31.*").Any() && !Directory.GetFiles(adir, "shrine-*").Any(),
+                "The mask layer's list names every archive file it was built from; nothing of ours lies in archive\\");
             byte[] layerBytes = File.ReadAllBytes(arc31);
-            foreach (string stem in new[] { "lfm_order", "archive", "load_inf" }) File.Move(Path.Combine(adir, stem + "_31.bin"), Path.Combine(adir, stem + "_31.bin.stale"));
-            bool pausedSeen = BodyPartMasks.NeedsRefresh(g);
-            RdbSkins.RefreshBodyMasksIfStale(g);
-            Check(pausedSeen && File.Exists(order31) && File.ReadAllBytes(arc31).SequenceEqual(layerBytes) && !Directory.GetFiles(adir, "*.stale").Any(),
-                "A layer the game loader paused (*.stale) is recognized as ours and rebuilt on the next Mod Forge start");
-            var oldTime = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
-            File.SetLastWriteTimeUtc(Path.Combine(adir, "archive_03.bin"), oldTime);
-            File.SetLastWriteTimeUtc(arc31, oldTime);
+            File.AppendAllText(Path.Combine(adir, "lfm_order_03.bin"), " ");
             bool patchSeen = BodyPartMasks.NeedsRefresh(g);
             RdbSkins.RefreshBodyMasksIfStale(g);
-            Check(patchSeen && !BodyPartMasks.NeedsRefresh(g) && File.ReadAllText(fpPath) == BodyPartMasks.Fingerprint(adir) && File.GetLastWriteTimeUtc(arc31) == oldTime,
-                "A game archive change (patch) triggers a rebuild on Mod Forge start; unchanged layer files are not rewritten");
-            File.Delete(Path.Combine(adir, BodyPartMasks.StateFileName));
+            Check(patchSeen && !BodyPartMasks.NeedsRefresh(g) && File.Exists(order31), "A game archive change (patch) triggers a rebuild on Mod Forge start");
             File.Delete(order31);
+            bool brokenSeen = BodyPartMasks.NeedsRefresh(g);
             RdbSkins.RefreshBodyMasksIfStale(g);
-            Check(File.Exists(order31) && File.Exists(Path.Combine(adir, BodyPartMasks.StateFileName)) && RdbSkins.LastMaskSync.LayerActive,
-                "An interrupted write (no lfm_order, no state file) is recognized by shape and finished on the next start");
-            File.Delete(fpPath);
+            Check(brokenSeen && File.Exists(order31) && File.ReadAllBytes(arc31).SequenceEqual(layerBytes), "A missing overlay file is noticed and written again on the next start");
             Directory.CreateDirectory(Path.Combine(g, "mods", "shrine-" + a.Slug));
-            Check(BodyPartMasks.NeedsRefresh(g), "A layer without the loader's file list (built by an older Mod Forge) needs a refresh");
             RdbSkins.RefreshBodyMasksIfStale(g);
-            Check(File.Exists(fpPath) && !Directory.Exists(Path.Combine(g, "mods", "shrine-" + a.Slug)) && File.Exists(order31),
-                "Mod Forge update over an old install: the layer gets its file list and the old mods\\shrine-* mask mirror is removed");
-            foreach (string f in new[] { order31, arc31, inf31, fpPath, Path.Combine(adir, BodyPartMasks.StateFileName) }) File.Delete(f);
+            Check(!Directory.Exists(Path.Combine(g, "mods", "shrine-" + a.Slug)) && File.Exists(order31), "The old mods\\shrine-* mask mirror is removed");
+            // an older Mod Forge left the layer in the game's own archive\ (also paused by its loader): it is taken out, the overlay has it
+            foreach (string stem in new[] { "lfm_order", "archive", "load_inf" }) File.Copy(Path.Combine(oa, stem + "_31.bin"), Path.Combine(adir, stem + "_31.bin" + (stem == "archive" ? ".stale" : "")));
+            File.WriteAllText(Path.Combine(adir, BodyPartMasks.FingerprintFileName), "x");
+            File.Delete(listP);
             RdbSkins.RefreshBodyMasksIfStale(g);
-            Check(File.Exists(order31) && File.Exists(fpPath), "Enabled masked outfits with no layer at all (older Mod Forge) get one on start");
-            {   // test7: Mod Forge started while the game runs: the mask layer waits, an old Outfits tab file is still refreshed
+            Check(!Directory.GetFiles(adir, "*_31.*").Any() && !Directory.GetFiles(adir, "shrine-*").Any() && File.Exists(order31) && File.Exists(listP),
+                "A mask layer an older Mod Forge wrote into archive\\ is recognized by shape, removed, and served from the overlay");
+            {   // Mod Forge started while the game runs: the overlay waits, an old Outfits tab file is still refreshed
                 var prevRun = LiveBridge.GameRunningOverride;
                 string tsvP = Path.Combine(g, OutfitWardrobe.FileName);
                 File.WriteAllText(tsvP, "# outfit\tslug\tname\tsex\treplaces\titem-id:slot-key (hex)\n");
-                File.Delete(fpPath);
+                File.Delete(order31);
                 LiveBridge.GameRunningOverride = () => true;
                 RdbSkins.RefreshBodyMasksIfStale(g);
-                bool layerWaited = !File.Exists(fpPath);
-                bool tsvKept = File.Exists(tsvP);
+                bool layerWaited = !File.Exists(order31), tsvKept = File.Exists(tsvP);
                 LiveBridge.GameRunningOverride = prevRun;
                 RdbSkins.RefreshBodyMasksIfStale(g);
-                Check(layerWaited && tsvKept && File.Exists(fpPath),
-                      "Mod Forge start while the game runs: the mask layer is left for later, the Outfits tab file is refreshed in place (never deleted)");
-                // a package baked by test7 or older (no one-mod-per-look): nothing offered while the game runs, re-baked at the next start
-                string stP = Path.Combine(pkg, RdbSkins.StateFileName);
-                File.WriteAllText(stP, File.ReadAllText(stP).Replace(",\"lookPlan\":1", ""));
+                Check(layerWaited && tsvKept && File.Exists(order31),
+                      "Mod Forge start while the game runs: the overlay is left for later, the Outfits tab file is refreshed in place (never deleted)");
+                // an overlay without the one-mod-per-look mark (Linux Mod Forge): nothing offered while the game runs, re-baked at the next start
+                string stP = OutfitOverlay.FileOf(g, OutfitOverlay.StateName);
+                File.WriteAllText(stP, "{\"schema\":1,\"lookPlan\":0}");
                 bool oldBake = !RdbSkins.BakedWithLookPlan(g);
                 LiveBridge.GameRunningOverride = () => true;
                 File.Delete(tsvP);
@@ -4861,18 +4703,18 @@ namespace Shrine {
                 bool noneOffered = !File.Exists(tsvP) || OutfitWardrobe.Parse(File.ReadAllText(tsvP)).All(o => !o.Checked);
                 LiveBridge.GameRunningOverride = prevRun;
                 RdbSkins.RefreshBodyMasksIfStale(g);
-                Check(oldBake && noneOffered && RdbSkins.BakedWithLookPlan(g) && File.ReadAllText(stP).Contains("\"lookPlan\":1"),
+                Check(oldBake && noneOffered && RdbSkins.BakedWithLookPlan(g),
                       "An older bake (looks may mix two mods): the Outfits tab offers nothing from it, the next start with the game closed re-bakes");
             }
             VanillaLaunch.EnterVanillaMode(g);
             RdbSkins.RefreshBodyMasksIfStale(g);
-            Check(!File.Exists(order31) && !File.Exists(arc31) && !File.Exists(fpPath), "Mod Forge start never brings the mask layer back in vanilla mode");
+            Check(!File.Exists(order31) && !File.Exists(arc31), "Mod Forge start never brings the mask layer back in vanilla mode");
             VanillaLaunch.RestoreMods(g);
             Check(File.Exists(order31), "Restoring mods after that brings it back");
 
             foreach (var m in lib.Read()) if (m.Enabled) lib.Toggle(m);
-            Check(!File.Exists(order31) && !File.Exists(Path.Combine(adir, "archive_31.bin")) && !File.Exists(Path.Combine(adir, "load_inf_31.bin"))
-                && !File.Exists(Path.Combine(adir, BodyPartMasks.StateFileName)) && Lfm.Read(adir, BodyPartMasks.TablePath, 32).SequenceEqual(table),
+            Check(!File.Exists(order31) && !File.Exists(Path.Combine(oa, "archive_31.bin")) && !File.Exists(Path.Combine(oa, "load_inf_31.bin"))
+                && Lfm.Read(SeenArchive(g), BodyPartMasks.TablePath, 32).SequenceEqual(table),
                 "Turning the outfits off deletes layer 31: the game reads the shipped table again");
 
             {   // BodyPartMask v1.1 (Nexus 178): "Keys" = the row key; the plugin's own files ship next to it (layout only, fake bytes)
@@ -4921,7 +4763,7 @@ namespace Shrine {
                       "BodyPartMask v1.1 drop: the plugin alone is recognized (zip, folder, dll) and not a skin; an outfit bundling it imports with only its own mask");
 
                 lib.Toggle(lib.Read().First(m => m.Name == kr2.ModName));
-                over = Lfm.Read(adir, BodyPartMasks.TablePath, 32);
+                over = Lfm.Read(SeenArchive(g), BodyPartMasks.TablePath, 32);
                 int keyRow = 0x3C9 + shift, templRow = 0x3D3 + shift;
                 bool restSame = over != null && over.Length == table.Length;
                 if (restSame)
@@ -4936,12 +4778,13 @@ namespace Shrine {
                 Check(!File.Exists(order31), "Turning the keyed outfit off removes layer 31 again");
             }
 
-            File.WriteAllBytes(order31, Encoding.ASCII.GetBytes("someone else's layer"));
+            string foreign = Path.Combine(adir, "lfm_order_31.bin");
+            File.WriteAllBytes(foreign, Encoding.ASCII.GetBytes("someone else's layer"));
             lib.Toggle(lib.Read().First(m => m.Name == a.ModName));
-            Check(File.ReadAllText(order31) == "someone else's layer" && RdbSkins.LastMaskSync.Notes.Any(x => x.Contains("belongs to something else")),
+            Check(File.ReadAllText(foreign) == "someone else's layer" && !File.Exists(order31) && RdbSkins.LastMaskSync.Notes.Any(x => x.Contains("belongs to something else")),
                 "A layer 31 that Mod Forge did not write is never overwritten");
             lib.Toggle(lib.Read().First(m => m.Name == a.ModName));
-            File.Delete(order31);
+            File.Delete(foreign);
 
             // Two outfits for the same armor (Thief 2 Nier + Alice both ship 0x5548953F.g1m): the one turned On last wins,
             // not folder order; files the game does not have are named at import instead of silently skipped.
@@ -4957,7 +4800,7 @@ namespace Shrine {
             var bothRecs = RdbSkins.ReadAll(g);
             var thRec = bothRecs.First(r => r.Slug == th.Slug);
             var aRec = bothRecs.First(r => r.Slug == a.Slug);
-            Func<string> managed = () => File.ReadAllText(Path.Combine(pkg, RdbSkins.StateFileName));
+            Func<string> managed = () => File.ReadAllText(OutfitOverlay.FileOf(g, OutfitOverlay.ListName));
             string stateAliceLast = managed();
             var ovs = RdbSkins.DetectOverlaps(bothRecs);
             bool aliceWins = ovs.ContainsKey(a.ModName) && ovs[a.ModName].Any(o => o.Wins) && ovs.ContainsKey(th.ModName) && !ovs[th.ModName].Any(o => o.Wins);
@@ -4971,7 +4814,6 @@ namespace Shrine {
                 && stateThiefLast.IndexOf(fa) >= 0 && stateThiefLast.IndexOf(fa) < stateThiefLast.IndexOf(ft),
                 "Two outfits replacing the same model: the one turned On last is baked last and wins (Overlaps badge says which)");
             foreach (var m in lib.Read()) if (m.IsSkin && m.Enabled) lib.Toggle(m);
-            File.Delete(order31);
         }
 
         // Local stand-in for the report site (/api/report): answers queued (status, json) replies, records each request.
@@ -5495,7 +5337,7 @@ namespace Shrine {
                 "Import notice lists files left out (outside the manifest folders, unknown asset types) instead of dropping them silently");
 
             lib.Toggle(lib.Read().First(m => m.Name == res.ModName));
-            Func<string> fdataText = () => string.Join("|", Directory.GetFiles(pkg, "0x*.fdata").Select(f => Encoding.ASCII.GetString(File.ReadAllBytes(f))).ToArray());
+            Func<string> fdataText = () => string.Join("|", Directory.GetFiles(OutfitOverlay.FileOf(g, "package"), "0x*.fdata").Select(f => Encoding.ASCII.GetString(File.ReadAllBytes(f))).ToArray());
             string baked = fdataText();
             Check(baked.Contains("PAYLOAD_BAREFOOT") && !baked.Contains("PAYLOAD_SHOES") && baked.Contains("PAYLOAD_TEX_STREAM") && baked.Contains("PAYLOAD_CAPE") && !baked.Contains("PAYLOAD_STRAY"),
                 "Enabled outfit bakes common files (incl. .g1ts) + the chosen options only");
@@ -5514,83 +5356,7 @@ namespace Shrine {
             Check(refused && refused2 && RdbSkins.LoadSkin(g, res.Slug).Features[0].Choice == "READ_MOD_DESCRIPTION",
                 "A required feature cannot be set to None, and only listed option folders are accepted");
             lib.Toggle(lib.Read().First(m => m.Name == res.ModName));
-            Check(Directory.GetFiles(pkg, "0x*.fdata").Length == 0, "Turning the featured outfit Off removes its baked files");
-        }
-
-        static void WriteZipDated(string path, string[] names, byte[][] payloads, DateTime when) {
-            using (var stream = File.Create(path))
-            using (var zip = new ZipArchive(stream, ZipArchiveMode.Create)) {
-                for (int i = 0; i < names.Length; i++) {
-                    var entry = zip.CreateEntry(names[i]);
-                    entry.LastWriteTime = new DateTimeOffset(when, TimeSpan.Zero);
-                    using (var output = entry.Open()) output.Write(payloads[i], 0, payloads[i].Length);
-                }
-            }
-        }
-
-        // archive_NN.bin (entries zlib-chunked like the game's) + lfm_order_NN.bin
-        static void WriteFakeLfm(string adir, int nn, string[] paths, byte[][] datas) {
-            var blobs = new List<byte[]>();
-            foreach (var d in datas) {
-                var ms = new MemoryStream();
-                for (int p = 0; p < d.Length; p += 0x4000) {
-                    int len = Math.Min(0x4000, d.Length - p);
-                    var z = new MemoryStream();
-                    z.WriteByte(0x78); z.WriteByte(0x9C);
-                    using (var ds = new DeflateStream(z, CompressionLevel.Optimal, true)) ds.Write(d, p, len);
-                    z.Write(new byte[4], 0, 4);   // adler (not checked by the reader)
-                    byte[] zb = z.ToArray();
-                    ms.Write(BitConverter.GetBytes(0x8000u | (uint)zb.Length), 0, 4);
-                    ms.Write(zb, 0, zb.Length);
-                    while (ms.Length % 16 != 0) ms.WriteByte(0);
-                }
-                blobs.Add(ms.ToArray());
-            }
-            var arc = new MemoryStream();
-            var w = new BinaryWriter(arc);
-            w.Write(Encoding.ASCII.GetBytes("LFMB")); w.Write(0u); w.Write((uint)paths.Length); w.Write(0u); w.Write(0UL); w.Write(0x1000UL);
-            long off = 0x1000;
-            for (int i = 0; i < paths.Length; i++) {
-                w.Write((ulong)off); w.Write((ulong)datas[i].Length); w.Write((ulong)blobs[i].Length); w.Write(1u); w.Write(0u);
-                off += (blobs[i].Length + 0xFFF) & ~0xFFF;
-            }
-            for (int i = 0; i < paths.Length; i++) {
-                while (arc.Length % 0x1000 != 0) arc.WriteByte(0);
-                arc.Write(blobs[i], 0, blobs[i].Length);
-            }
-            File.WriteAllBytes(Path.Combine(adir, "archive_" + nn.ToString("00") + ".bin"), arc.ToArray());
-            var o = new MemoryStream();
-            var ow = new BinaryWriter(o);
-            byte[] dirs = Encoding.ASCII.GetBytes("archive\0");
-            int toff = 0x28, dirOff = toff + 12 * paths.Length, pathOff = dirOff + dirs.Length;
-            ow.Write(Encoding.ASCII.GetBytes("LFMO")); ow.Write(1u); ow.Write((uint)paths.Length); ow.Write(0x20u); ow.Write((uint)toff); ow.Write((uint)dirOff); ow.Write((uint)pathOff); ow.Write(0u);
-            ow.Write(0u); ow.Write((uint)dirOff);
-            int so = pathOff;
-            for (int i = 0; i < paths.Length; i++) { ow.Write(0u); ow.Write((uint)i); ow.Write((uint)so); so += paths[i].Length + 1; }
-            ow.Write(dirs);
-            foreach (var p in paths) ow.Write(Encoding.ASCII.GetBytes(p + "\0"));
-            File.WriteAllBytes(Path.Combine(adir, "lfm_order_" + nn.ToString("00") + ".bin"), o.ToArray());
-        }
-
-        static void WriteZip(string path, string[] names, byte[][] payloads) {
-            using (var stream = File.Create(path))
-            using (var zip = new ZipArchive(stream, ZipArchiveMode.Create)) {
-                for (int i = 0; i < names.Length; i++) {
-                    var entry = zip.CreateEntry(names[i]);
-                    using (var output = entry.Open()) output.Write(payloads[i], 0, payloads[i].Length);
-                }
-            }
-        }
-
-        static string Hash(string path) {
-            using (var sha = SHA256.Create())
-            using (var stream = File.OpenRead(path))
-                return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
-        }
-
-        static string HashBytes(byte[] data) {
-            using (var sha = SHA256.Create())
-                return BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "");
+            Check(!Directory.Exists(OutfitOverlay.Dir(g)) && Directory.GetFiles(pkg, "0x*.fdata").Length == 0, "Turning the featured outfit Off removes its baked files");
         }
     }
 }

@@ -72,12 +72,12 @@ int main() {
  g_pages.Reset();g_rematchPage=true;g_hostTab=kSavesTabRow;CHECK(CurrentTab()==kSavesTabRow);g_rematchPage=false;
  g_pages.Reset();g_rematchPage=true;g_hostTab=kPracticeRow;CHECK(CurrentTab()==kPracticeRow);g_rematchPage=false;
  // GH #333 AiClock120 + [Debug] AssetLog rows are reachable in both layouts
- {auto cfg=[](const char* sec,const char* key){for(int i=0;i<kConfigN;++i)if(!strcmp(kConfigSettings[i].section,sec)&&!strcmp(kConfigSettings[i].key,key))return i;return -1;};
+ {auto cfg=[](const char* sec,const char* key){for(int i=0;i<kPlaceN;++i)if(!strcmp(catplace::kRows[i].section,sec)&&!strcmp(catplace::kRows[i].key,key))return i;return -1;};
   auto at=[](int page,int id){const int sp=g_pages.page;g_pages.page=page;int rows[kMenuRowCap];const int n=PageRows(rows,false);g_pages.page=sp;
    for(int i=0;i<n;++i)if(rows[i]==id)return i;return -1;};
   const int ai=cfg("General","AiStepReal"),ap=cfg("General","AiApproachReal"),ac=cfg("General","AiClock120"),al=cfg("Debug","AssetLog");
-  CHECK(ai>=0&&ap>=0&&ac>=0&&al>=0&&!strcmp(kConfigSettings[ac].initial,"0")&&!strcmp(kConfigSettings[al].initial,"0"));
-  CHECK(!strcmp(kConfigSettings[al].choices,"0|1|2")&&!strcmp(kConfigOwner[al],"Diagnostics"));  // its texts and live switch: mod/diagnostics
+  CHECK(ai>=0&&ap>=0&&ac>=0&&al>=0);
+  CHECK(!strcmp(catplace::kRows[al].owner,"Diagnostics"));  // its texts and live switch: mod/diagnostics
   g_cfg.layout=0;  // default layout: Optimize > Game lists AiClock120 with the other enemy fixes; Report tab has AssetLog under Report a problem
   secs::g_bypass=true;  // check the placement of the original anchors; tabbar exercises the published section
   const int gs=at(pSGame,kSettingRow+ai);
@@ -86,8 +86,8 @@ int main() {
   const int rr=at(pReportTab,kReportRow);
   CHECK(rr>=0&&at(pReportTab,kSettingRow+al)==rr+1&&at(pReportTab,kShareDataRow)==rr+2&&AssetLogSettingRow()==kSettingRow+al);
   g_cfg.layout=1;  // grouped layout: General / Debug and logging catalog pages, Report tab still has it
-  CHECK(at(pCfgFirst+kConfigSettings[ac].group,kSettingRow+ac)>=0&&!strcmp(kConfigGroups[kConfigSettings[ac].group],"General"));
-  CHECK(at(pCfgFirst+kConfigSettings[al].group,kSettingRow+al)>=0&&!strcmp(kConfigGroups[kConfigSettings[al].group],"Debug"));
+  CHECK(at(pCfgFirst+catplace::kRows[ac].group,kSettingRow+ac)>=0&&!strcmp(catplace::kGroups[catplace::kRows[ac].group],"General"));
+  CHECK(at(pCfgFirst+catplace::kRows[al].group,kSettingRow+al)>=0&&!strcmp(catplace::kGroups[catplace::kRows[al].group],"Debug"));
   CHECK(at(pReportTab,kSettingRow+al)>=0);
   secs::g_bypass=false;
   g_cfg.layout=0;

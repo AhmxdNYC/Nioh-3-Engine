@@ -1,4 +1,4 @@
-// key_names.h - keyboard key names in ini files -> Windows virtual-key codes. The same names Engine Fix's Hotkeys page understands
+// key_names.h - keyboard key names in ini files -> Windows virtual-key codes. The same names the mod menu's Hotkeys page understands
 // (menu/hotkeys.h ParseVkString), so a key that page shows is a key the mod reads. Upper / lower case and outer spaces do not matter.
 // Header only, C++; no Windows calls, no other mod's files. Tests: mod/Nioh3BossRematch/tests/hotkey_test.cpp.
 #pragma once

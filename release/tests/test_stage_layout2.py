@@ -114,6 +114,17 @@ class StageLayout2(unittest.TestCase):
                           if p.suffix in (".h", ".cpp", ".c") and "tests" not in p.parts)
             self.assertIn(name + '"', src, dst)
 
+    def test_the_menu_arrives_with_its_settings_file(self):
+        """Fresh install: DLL, manifest and Nioh3Menu.ini are in Mods/Tools/Menu, in the full layout (2.0.28: the ini was never installed)."""
+        out = self.root / "out"
+        st.stage(out, self.src)
+        menu = out / "Mods/Tools/Menu"
+        self.assertEqual(sorted(p.name for p in menu.iterdir()), ["Nioh3Menu.dll", "Nioh3Menu.ini", "manifest.ini"])
+        for n in ("Nioh3Menu.dll", "Nioh3Menu.ini", "manifest.ini"):
+            self.assertIn("Mods/Tools/Menu/" + n, im.FILES)
+        ini = REL.parent / "mod/tools/menu"
+        self.assertEqual({st.SOURCES[f"Mods/Tools/Menu/{n}"] for n in ("Nioh3Menu.ini", "manifest.ini")}, {ini / "Nioh3Menu.ini", ini / "manifest.ini"})
+
     def test_trips_tool_has_its_own_data(self):
         """Rule 13: the Trips tool reads its own arena table / BGM list (the same sources as Training's copies), never Training's folder."""
         for name in ("arenas", "bgm"):

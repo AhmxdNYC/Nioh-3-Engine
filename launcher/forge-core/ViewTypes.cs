@@ -44,12 +44,15 @@ namespace Shrine {
     public interface IForgeWindow : IForgeHost {
         void PickFolder(string title, Action<string> then);              // null: closed without one
         void PickFiles(ForgeFileQuestion question, Action<IList<string>> then);
+        void PickSave(ForgeSaveQuestion question, Action<string> then);  // where to save a file; null: closed without one
+        void Copy(string text, Action<string> then);                     // to the clipboard; null: done, else what went wrong
         void ShowText(ForgeText text);
         void ShowReport(ReportForm form);                                // over the page; it stays while form.CanClose is false
         void Close();                                                    // the whole program
     }
 
-    public sealed class ForgeFileQuestion { public string Title { get; set; } public bool Many { get; set; } public string TypeName { get; set; } public IList<string> Types { get; set; } }
+    public sealed class ForgeFileQuestion { public string Title { get; set; } public bool Many { get; set; } public string TypeName { get; set; } public IList<string> Types { get; set; } }  // Types null: every file
+    public sealed class ForgeSaveQuestion { public string Title { get; set; } public string Name { get; set; } public string TypeName { get; set; } public string Type { get; set; } }
     public sealed class ForgeText { public string Title { get; set; } public string Text { get; set; } }
 
     // A place to take the player to.

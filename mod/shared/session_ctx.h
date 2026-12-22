@@ -1,6 +1,6 @@
 // session_ctx.h - session / menu-pause / pad-block state as Core v4 ctx keys (n3engine/src/core_api.h ctx_set / ctx_get).
-// 2.0.28 layers audit (rules 12 / 13): each owner publishes its own keys; EngineFix (menu open page, menu freeze, outfits gate,
-// pad debug, hitch log) reads them and looks up no mod's exports. Without the owner every key reads 0 = "none" / "not allowed".
+// 2.0.28 layers audit (rules 12 / 13): each owner publishes its own keys; the readers (the menu's open page and freeze, the outfits gate,
+// pad debug, the hitch log) look up no mod's exports. Without the owner every key reads 0 = "none" / "not allowed".
 // C and C++. The pure readers take values, not the Core table (tests: Nioh3EngineFix/tests/session_ctx_test.cpp).
 //   session.mode          Training: 0 none, 1 Boss Match, 2 Practice (= Nioh3Training_SessionMode; Boss Rush reads it too)
 //   training.active       Training: bit 0 a session runs, bit 1 a summoned boss is alive (= Nioh3Training_SessionActive)

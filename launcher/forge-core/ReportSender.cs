@@ -223,9 +223,11 @@ namespace Shrine {
                                 + (sk.Features.Count > 0 ? ", options " + string.Join("; ", sk.Features.Select(f => f.Name + "=" + (string.IsNullOrEmpty(f.Choice) ? "none" : f.Choice)).ToArray()) : "") + ") "
                                 + ArmorIndex.Summary(sk.AssetHashes));
                         }
+                        string op = OutfitOverlay.Problem(root), os = OutfitOverlay.FileOf(root, OutfitOverlay.StatusName);
+                        sb.AppendLine("  overlay: " + (op.Length > 0 ? op : "no problem seen") + "; last game start: " + (File.Exists(os) ? File.ReadAllText(os, Encoding.UTF8).Trim().Replace("\r", "").Replace("\n", " | ").Replace("\t", " ") : "no status"));
                         var ms = RdbSkins.LastMaskSync;
                         if (ms != null) sb.AppendLine("  body masks: " + (ms.LayerActive ? ms.RowsChanged + " row(s)" : "no layer") + (ms.Notes.Count > 0 ? "; " + string.Join("; ", ms.Notes.ToArray()) : ""));
-                        sb.AppendLine("  mask layer 31 present: " + BodyPartMasks.LayerPresent(root) + ", paused copy: " + File.Exists(EngineLayout.At(root, "archive", "lfm_order_31.bin.stale")));
+                        sb.AppendLine("  mask layer 31 present: " + BodyPartMasks.LayerPresent(root) + ", still in archive\\ (old way): " + BodyPartMasks.OldLayerPresent(root));
                     }
                 } catch { }
             }
@@ -266,13 +268,21 @@ namespace Shrine {
                         files.Add(Tuple.Create(Path.Combine(d, "Nioh3EngineFix-prev.log"), 20000));  // #292
                     }
                 }
-                foreach (var f in files) {
-                    string t = Tail(f.Item1, f.Item2);
-                    if (t == null) continue;
+                var have = new HashSet<string>(files.Select(f => Path.GetFullPath(f.Item1)), StringComparer.OrdinalIgnoreCase);
+                Action<string, int, int> add = (path, chars, lines) => {
+                    string t = Tail(path, chars);
+                    if (t == null) return;
+                    if (lines > 0) {
+                        var all = t.TrimEnd().Split('\n');
+                        if (all.Length > lines) t = "...(older lines left out)\r\n" + string.Join("\n", all.Skip(all.Length - lines).ToArray());
+                    }
                     sb.AppendLine();
-                    sb.AppendLine("-- " + RelTo(root, f.Item1) + (f.Item1.EndsWith(ActivityLog.LogFileName, StringComparison.OrdinalIgnoreCase) ? " (Mod Forge activity, UTC," : " (") + " last part) --");
+                    sb.AppendLine("-- " + RelTo(root, path) + (path.EndsWith(ActivityLog.LogFileName, StringComparison.OrdinalIgnoreCase) ? " (Mod Forge activity, UTC," : " (") + " last part) --");
                     sb.AppendLine(t);
-                }
+                };
+                // The newest lines of every installed module, tools included. First: a report that is too long loses its end.
+                foreach (var log in Library.ModuleLogs(root)) if (have.Add(Path.GetFullPath(log.Key))) add(log.Key, 6000, log.Value);
+                foreach (var f in files) add(f.Item1, f.Item2, 0);
             }
             string snap = Scrub(sb.ToString());
             if (Encoding.UTF8.GetByteCount(snap) > SnapshotCap) {

@@ -28,7 +28,6 @@ struct LoadCtx {
     bool controllerFeatures = true;    // [General] ControllerFeatures
     void (*log)(const char* fmt, ...) = nullptr;
     std::function<int(const wchar_t* sec, const wchar_t* key, int def)> num;
-    std::function<bool(const wchar_t* iniPath)> padLatency;  // [Debug] PadLatency wants the TS probes
     // -1 in the ini = by OS: wineV or winV, with one log line that says why
     std::function<int(const wchar_t* sec, const wchar_t* key, int def, int wineV, int winV, const char* why)> autoNum;
 };

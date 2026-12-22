@@ -28,6 +28,7 @@ namespace Shrine {
         // Opens a game folder; `remember` keeps it for the next start. An error leaves the folder that was open.
         public void Open(string path, bool remember) {
             var candidate = new Library(EngineLayout.FindGame(path) ?? path);  // picking Nioh3Engine\ means the game above it
+            RdbSkins.OpenFolder(candidate.Root);  // before the list: it says which outfits are on
             int count = candidate.Read().Count;
             var settings = new SettingsStore(candidate.Root);
             var keybinds = new KeybindStore(candidate.Root);

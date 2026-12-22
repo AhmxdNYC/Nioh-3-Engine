@@ -41,12 +41,9 @@ static int g_bad;
 #define OK(c) do { if (!(c)) { ++g_bad; printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); } } while (0)
 
 // ---- Core: the Present tool; Engine Fix's values only when the test puts them there ----
-static const N3EfStatus* g_status;
-static uint32_t g_statusSize;
 static int64_t g_speed;
 static const void* SvcGet(const char* n, uint32_t v, uint32_t* size) {
     if (!strcmp(n, N3_PRESENT_SVC)) { *size = sizeof(N3PresentApi); return ToolApi(); }
-    if (!strcmp(n, N3_EFSTATUS_SVC) && g_status && v <= N3_EFSTATUS_VERSION) { *size = g_statusSize; return g_status; }
     return nullptr;
 }
 static int64_t CtxGet(const char* k, int64_t def) { return g_speed && !strcmp(k, N3CTX_EF_VRR_SPEED) ? g_speed : def; }
@@ -114,14 +111,14 @@ int main() {
     OK(!Has(p, "Engine Fix") && !Has(p, "VRR") && !Has(p, "Mod menu"));
     OK(Has(c, "FPS: ") && !Has(c, "x"));
 
-    // a table too short for the values (a broken publisher) counts as none
+    // a table too short for the values (a broken caller) counts as none
     static N3EfStatus st = {N3_SVC_HDR(N3EfStatus, N3_EFSTATUS_VERSION), "9.9", "W2c L1", 11, 2, 1, 0};
-    st.hdr.size = g_statusSize = sizeof(N3SvcHeader);
-    g_status = &st;
+    st.hdr.size = sizeof(N3SvcHeader);
+    osd::SetEfStatus(&st);
     OK(!osd::EfStatus() && !Has(Popup(), "Engine Fix"));
 
-    // the same session once Engine Fix has published
-    st.hdr.size = g_statusSize = sizeof st;
+    // the same session once Engine Fix has handed it over
+    st.hdr.size = sizeof st;
     p = Popup();
     OK(Has(p, "Nioh 3 Engine Fix v9.9 - 11/13 fixes active (skipped: W2c L1)\n") && Has(p, "VRR: On"));
     st.skipped = 0;

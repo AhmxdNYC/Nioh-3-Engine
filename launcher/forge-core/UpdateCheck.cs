@@ -17,6 +17,9 @@ namespace Shrine {
         public string LatestVersion;
         public string ReleaseUrl;
         public string ForgeAssetUrl;
+        public string AppAssetUrl;      // the new Mod Forge for this system, with its size and "sha256:..." (0 and "": not said)
+        public long AppAssetSize;
+        public string AppAssetDigest;
         public string UpdaterAssetUrl;
         public string ModZipAssetUrl;
         public List<string> Highlights = new List<string>();
@@ -285,6 +288,11 @@ namespace Shrine {
                     string durl = Str(ad, "browser_download_url");
                     if (string.IsNullOrEmpty(aname) || string.IsNullOrEmpty(durl)) continue;
                     if (!IsTrustedReleaseDownloadUrl(durl)) continue;
+                    if (aname.Equals(SelfUpdate.AssetName(ForgePath.Windows), StringComparison.OrdinalIgnoreCase)) {
+                        info.AppAssetUrl = durl;
+                        long.TryParse(Str(ad, "size"), NumberStyles.None, CultureInfo.InvariantCulture, out info.AppAssetSize);
+                        info.AppAssetDigest = Str(ad, "digest");
+                    }
                     if (aname.Equals("Nioh3ModForge.exe", StringComparison.OrdinalIgnoreCase))
                         info.ForgeAssetUrl = durl;
                     else if (aname.Equals("Nioh3Updater.exe", StringComparison.OrdinalIgnoreCase))
@@ -519,58 +527,6 @@ namespace Shrine {
             return firstSeg ?? "";
         }
 
-        public static string DownloadSelfUpdate(string downloadUrl, string currentExePath) {
-            if (!IsTrustedReleaseDownloadUrl(downloadUrl))
-                throw new IOException("Untrusted update download URL.");
-            if (string.IsNullOrEmpty(currentExePath) || !File.Exists(currentExePath) || AtomicIo.IsLink(currentExePath))
-                throw new IOException("Cannot locate current executable for self-update.");
-            string dir = Path.GetDirectoryName(currentExePath);
-            string staged = Path.Combine(dir, "Nioh3ModForge.exe.new");
-            var req = ForgeNet.Request(new Uri(downloadUrl));
-            req.Method = "GET";
-            req.UserAgent = "Nioh3-Mod-Forge";
-            req.Timeout = 15000;
-            req.ReadWriteTimeout = 30000;
-            using (var resp = (HttpWebResponse)req.GetResponse())
-            using (var stream = resp.GetResponseStream())
-            using (var ms = new MemoryStream()) {
-                byte[] buf = new byte[16384];
-                int read;
-                long total = 0;
-                while ((read = stream.Read(buf, 0, buf.Length)) > 0) {
-                    total += read;
-                    if (total > 32L * 1024 * 1024) throw new IOException("Downloaded update exceeds 32 MB safety limit.");
-                    ms.Write(buf, 0, read);
-                }
-                byte[] data = ms.ToArray();
-                if (data.Length < 4096 || data[0] != 0x4D || data[1] != 0x5A)
-                    throw new IOException("Downloaded update is not a valid Windows executable.");
-                AtomicIo.WriteBytesAtomic(dir, staged, data, "Staged update path is a link.");
-            }
-            return staged;
-        }
-
-        public static bool LaunchSelfUpdateSwap(string currentExePath, string stagedExePath, string gameRoot, bool relaunchGui = true) {
-            if (string.IsNullOrEmpty(currentExePath) || string.IsNullOrEmpty(stagedExePath) || !File.Exists(stagedExePath))
-                return false;
-            string dir = Path.GetDirectoryName(currentExePath);
-            string bat = Path.Combine(dir, ".forge-selfupdate.cmd");
-            string rootArg = string.IsNullOrEmpty(gameRoot) ? "" : (" --root \"" + gameRoot.Replace("\"", "") + "\"");
-            string relaunchLine = relaunchGui ? ("start \"\" \"" + currentExePath + "\"" + rootArg + "\r\n") : "";
-            string script = "@echo off\r\n"
-                + "ping 127.0.0.1 -n 2 >nul\r\n"
-                + "move /y \"" + stagedExePath + "\" \"" + currentExePath + "\" >nul\r\n"
-                + relaunchLine
-                + "del \"%~f0\" >nul 2>&1\r\n";
-            File.WriteAllText(bat, script, Encoding.ASCII);
-            Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"") {
-                CreateNoWindow = true,
-                WindowStyle = ProcessWindowStyle.Hidden,
-                UseShellExecute = false
-            });
-            return true;
-        }
-
         static string FetchUrl(string url) {
             try {
                 var req = ForgeNet.Request(new Uri(url));
@@ -788,12 +744,14 @@ namespace Shrine {
                     WorkingDirectory = ForgePath.Windows ? Path.GetDirectoryName(Path.GetFullPath(file)) ?? Environment.CurrentDirectory : Environment.CurrentDirectory
                 };
                 psi.EnvironmentVariables["NIOH3_FORGE_CHECKED"] = "1";
+                if (GameLauncher.StartHook != null) { GameLauncher.StartHook(psi); return; }
                 using (var proc = Process.Start(psi)) {
                     if (proc != null) proc.WaitForExit();
                 }
                 return;
             }
-            ForgePlatform.Run(ForgePlatform.Desktop.Open(GameLauncher.SteamUrl), "Steam was not found.");
+            string wrong = GameLauncher.Start(GameLauncher.Plan(new LaunchSettings(), null));
+            if (wrong != null) throw new IOException(wrong);
         }
 
         // `--launch-game` with no `-- %command%` (e.g. a desktop shortcut): start the game the way Tools > Launch with says.
@@ -806,6 +764,15 @@ namespace Shrine {
             if (err != null) {
                 try { if (Warn != null) Warn("Nioh 3 was not started.\n\n" + err); } catch { }
             }
+        }
+
+        // The new Mod Forge takes the place of this one when this one ends.
+        static void UpdateApp(UpdateInfo update, string gameRoot, string settingsPath) {
+            string exe = ForgePlatform.ExePath();
+            if (string.IsNullOrEmpty(update.AppAssetUrl) || !SelfUpdate.CanReplace(exe)) return;
+            SelfUpdate.Download(update, exe);
+            string wrong = SelfUpdate.Begin(exe, gameRoot, settingsPath, false);
+            ActivityLog.Record(gameRoot, wrong == null ? "SELF_UPDATE_STARTED" : "SELF_UPDATE_FAILED", wrong ?? "Forge v" + update.LatestVersion);
         }
 
         // Returns 0 if game launched or prompt handled, 99 if user clicked "Open Mod Forge"
@@ -874,11 +841,7 @@ namespace Shrine {
                             }
                         }
                     }
-                    if (forgeUp && !string.IsNullOrEmpty(dual.ForgeUpdate.ForgeAssetUrl)) {
-                        string exe = ForgePlatform.ExePath();
-                        string staged = UpdateChecker.DownloadSelfUpdate(dual.ForgeUpdate.ForgeAssetUrl, exe);
-                        UpdateChecker.LaunchSelfUpdateSwap(exe, staged, gameRoot, false);
-                    }
+                    if (forgeUp) UpdateApp(dual.ForgeUpdate, gameRoot, settingsPath);
                 } catch { }
                 LaunchPassthroughOrConfigured(pass, settingsPath, gameRoot);
                 return 0;
@@ -889,11 +852,7 @@ namespace Shrine {
                 try {
                     if (modUp && !string.IsNullOrEmpty(dual.ModUpdate.ModZipAssetUrl))
                         UpdateChecker.DownloadAndInstallModZip(gameRoot, dual.ModUpdate.ModZipAssetUrl, dual.ModUpdate.LatestVersion);
-                    if (forgeUp && !string.IsNullOrEmpty(dual.ForgeUpdate.ForgeAssetUrl)) {
-                        string exe = ForgePlatform.ExePath();
-                        string staged = UpdateChecker.DownloadSelfUpdate(dual.ForgeUpdate.ForgeAssetUrl, exe);
-                        UpdateChecker.LaunchSelfUpdateSwap(exe, staged, gameRoot, false);
-                    }
+                    if (forgeUp) UpdateApp(dual.ForgeUpdate, gameRoot, settingsPath);
                 } catch { }
                 return 0;
             }

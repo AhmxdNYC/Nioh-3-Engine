@@ -188,16 +188,12 @@ static void RegisterForms(bool inv) {
 namespace {
 DWORD WINAPI FormsInit(void*) {
     const DWORD t0 = GetTickCount();
-    const int waitSec = 120;
-    while (!CodeReady()) {
-        if (GetTickCount() - t0 > (DWORD)waitSec * 1000) {
-            Log("code did not reach a known state within %d s - resolving anyway (every site is still pattern-checked)", waitSec);
-            break;
-        }
-        Sleep(g_img.knownBuild ? 20 : 250);
-    }
-    Sleep(200);
-    Log("code ready %lu ms after start", GetTickCount() - t0);
+    const codeready::Result code = WaitDecrypted();
+    if (const DWORD ms = GetTickCount() - t0; code.All())
+        Log("code ready %lu ms after start", ms);
+    else
+        Log("code did not reach a known state within %lu ms (%d of %d check spots found: %s) - resolving anyway (every site is still pattern-checked)",
+            ms, code.found, codeready::kSpotN, code.Why());
     ResolveAll();
     gamerva::ResolveAs(kComputeMotionSpeedFn, speedsite::kHeadlessPattern);  // the Combat tool may have hooked its head before us
     // Before any [Spirit] FormKey / SoulCoreForms read: a 1.7.90 ini has no SoulCoreForms key.

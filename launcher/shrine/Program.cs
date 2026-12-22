@@ -118,6 +118,7 @@ namespace Shrine {
                     var shown = liveDesktop;  // #287: reopened by the updater script; log how the updater run went
                     shown.Window.Loaded += delegate { shown.ReportUpdaterAfterRelaunch(root, afterUpdate); };
                 }
+                liveDesktop.Window.ContentRendered += delegate { liveDesktop.WindowWorks(); };
                 interactive.Run(liveDesktop.Window);
                 GC.KeepAlive(interactiveLock);
             }

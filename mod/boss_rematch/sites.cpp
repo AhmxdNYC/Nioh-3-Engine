@@ -8,6 +8,8 @@
 // hooks.cpp chains onto it.
 #include "common/addon.h"
 #include "common/sites_gen.h"
+#include "../shared/code_ready.h"
+#include "../shared/gamerva.h"       // g_missWhy
 #include "../shared/pattern_skip.h"  // #159253
 #include "../shared/hookchain.h"    // TASK #197728: HcForeignJump
 
@@ -263,7 +265,8 @@ void ResolveOne(int i) {
             return;
         }
         SiteOff(d);  // #163749
-        return Fail(i, "head bytes of %s differ (game patch: re-derive)", d.native);
+        return Fail(i, gamerva::g_missWhy ? (std::string("head bytes of %s differ") + gamerva::MissTail()).c_str() : "head bytes of %s differ (game patch: re-derive)",
+                    d.native);
     }
     uintptr_t at = 0;
     // fast path: the known build, at the expected RVA (also accepts another module's hook over the head)
@@ -296,7 +299,7 @@ void ResolveOne(int i) {
             char f[128];
             snprintf(f, sizeof f, "BossRematch %s (site %s)", d.group, d.name);
             PSkip_NoteGroup(f, d.group);
-            return Fail(i, "pattern not found: %s", d.name);
+            return Fail(i, (std::string("pattern not found: %s") + gamerva::MissTail()).c_str(), d.name);
         }
         if (n >= 2) return SiteOff(d), Fail(i, "pattern matches twice: %s", d.name);  // #163749
         if (n < 0) return SiteOff(d), Fail(i, "pattern scan failed: %s", d.name);    // #163749
@@ -319,30 +322,18 @@ void ResolveOne(int i) {
 
 }  // namespace
 
-// SteamStub decrypts .text after the ASI loads: poll three sentinel patterns (never touch the stub)
-bool CodeReady() {
+// SteamStub decrypts .text after the mod loads: wait until all of it is there (shared/code_ready.h). ResolveAll looks once, so a site
+// that is still packed then is lost for the session.
+codeready::Result WaitDecrypted(uint32_t giveUpMs) {
     if (g_exec.empty()) Sections();
-    static const char* const kSent[] = {"PerFrameTickCall", "fn:MissionRequestById", "chk:EmakiRecordGet_0x34"};
-    for (const char* nm : kSent) {
-        int i = SiteIndex(nm);
-        if (i < 0) return false;
-        const sites::Def& d = sites::kDefs[i];
-        const Pat pt = Parse(d.pattern);
-        if (g_img.knownBuild) {
-            uint8_t buf[128];
-            bool ok = pt.b.size() <= sizeof(buf) && Copy(buf, g_img.base + d.rva - d.offset, pt.b.size()) && MatchAt(buf, pt);
-            for (const sites::Older& o : sites::kOlder) {
-                if (ok || strcmp(o.name, d.name)) continue;
-                const Pat op = Parse(o.pattern);
-                ok = op.b.size() <= sizeof(buf) && Copy(buf, g_img.base + d.rva, op.b.size()) && MatchAt(buf, op);
-            }
-            if (!ok) return false;
-        } else {
+    const codeready::Result r = codeready::Wait(
+        [](const char* s) {
             uintptr_t hit = 0;
-            if (Scan(pt, hit) != 1) return false;
-        }
-    }
-    return true;
+            return Scan(Parse(s), hit) == 1;
+        },
+        [] { return (uint32_t)GetTickCount(); }, [](uint32_t ms) { Sleep(ms); }, giveUpMs);
+    gamerva::g_missWhy = r.Why();
+    return r;
 }
 
 void ResolveAll() {

@@ -28,6 +28,7 @@ namespace Shrine {
         public bool IsFeature;
         public string ParentModuleKey;
         public string ParentModuleName;
+        public string ParentTitle;  // as the player knows it: "Nioh 3 Engine Fix"
         public bool ParentEnabled;
         public string FeatureIniPath;
         public string FeatureSection;
@@ -215,6 +216,10 @@ namespace Shrine {
             public int? Order, IniPollMs;  // null = the manifest does not say
             public bool? DefaultOn;        // DefaultOn=0: a missing [Mods] key means off; pack switches never turn it on
             public string ReportArea, ProfileGroup;
+            public bool Tool;              // Tool=1: always loaded, no switch of its own
+            public string LogName, ReportFile;  // Log= ("none": it writes none) and one more text file for a report
+            public bool LogRoot;
+            public int ReportLogLines;     // 0 = the usual few
             public bool Exists;  // a manifest.ini was read (its Requires= is the truth, even when empty)
             public readonly List<string> Requires = new List<string>();
             public readonly List<string> ComboValues = new List<string>();  // raw Combo= values (parsed once Name is known)
@@ -251,7 +256,7 @@ namespace Shrine {
         // fails when these lists, n3manifest.h and linux/shrine_lib.py differ.
         static readonly HashSet<string> KnownModKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "Name", "Version", "Dll", "DisplayName", "Description", "Tab", "Ini", "IniIn", "Internal", "Category", "Pack", "SubPack", "Tool", "Uses", "Requires", "Combo",
-            "Order", "LiveToggle", "LoadWhenOff", "LoadFirst", "DefaultOn", "ReportArea", "IniPollMs", "ProfileGroup",
+            "Order", "LiveToggle", "LoadWhenOff", "LoadFirst", "Overlay", "DefaultOn", "ReportArea", "IniPollMs", "ProfileGroup",
             "Log", "LogIn", "ReportFile", "ReportLogLines", "ReportIni" };
         static readonly HashSet<string> KnownRowKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "Type", "Label", "Section", "Key", "Default", "Min", "Max", "Step", "Items", "Help" };
@@ -328,6 +333,18 @@ namespace Shrine {
                             info.Category = CleanDisplayName(v);
                         else if (k.Equals("Internal", StringComparison.OrdinalIgnoreCase))
                             info.IsInternal = v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase) || v.Equals("yes", StringComparison.OrdinalIgnoreCase);
+                        else if (k.Equals("Tool", StringComparison.OrdinalIgnoreCase))
+                            info.Tool = v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase);
+                        else if (k.Equals("Log", StringComparison.OrdinalIgnoreCase) && (v.Equals("none", StringComparison.OrdinalIgnoreCase) || IsTextFileName(v)))
+                            info.LogName = v;
+                        else if (k.Equals("LogIn", StringComparison.OrdinalIgnoreCase))
+                            info.LogRoot = v.Equals("root", StringComparison.OrdinalIgnoreCase);
+                        else if (k.Equals("ReportFile", StringComparison.OrdinalIgnoreCase) && IsTextFileName(v))
+                            info.ReportFile = v;
+                        else if (k.Equals("ReportLogLines", StringComparison.OrdinalIgnoreCase)) {
+                            int n;
+                            if (int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out n) && n >= 1 && n <= 100) info.ReportLogLines = n;
+                        }
                         else if (k.Equals("Order", StringComparison.OrdinalIgnoreCase)) {
                             int n;
                             if (int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out n) && n < 10000) info.Order = n;
@@ -379,6 +396,57 @@ namespace Shrine {
             catch (UnauthorizedAccessException) { }
             info.Features.RemoveAll(f => string.IsNullOrEmpty(f.Id) || string.IsNullOrEmpty(f.Section) || string.IsNullOrEmpty(f.Key));
             return info;
+        }
+
+        static bool IsTextFileName(string name) {
+            return name.Length > 4 && name.IndexOfAny(new[] { '/', '\\', ':', '*', '?', '"', '<', '>', '|' }) < 0 && !name.Contains("..")
+                && (name.EndsWith(".log", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase));
+        }
+
+        // ---- tools: modules in Mods/Tools that are always loaded. One with [Feature] switches is shown, as a group with those switches.
+
+        public const string ToolsDir = "Mods/Tools";
+
+        // Every installed module with a manifest: its folder ("Mods/X"), full path, manifest and DLL.
+        static IEnumerable<Tuple<string, string, ManifestInfo, string>> Manifests(string root, IEnumerable<string> groups) {
+            foreach (string group in groups) {
+                string dir = EngineLayout.At(root, group);
+                if (!Directory.Exists(dir) || IsLink(dir)) continue;
+                foreach (string sub in Directory.GetDirectories(dir).OrderBy(d => Path.GetFileName(d), StringComparer.OrdinalIgnoreCase)) {
+                    string folder = Path.GetFileName(sub);
+                    if (folder[0] == '.' || IsLink(sub)) continue;
+                    var mf = ReadManifestInfo(sub);
+                    string dll = mf.Exists ? FindModuleDll(sub, folder, mf.DllName) : null;
+                    if (dll != null) yield return Tuple.Create(group + "/" + folder, sub, mf, dll);
+                }
+            }
+        }
+
+        // The tools with switches of their own: name, folder and what the player knows them as.
+        internal static List<ModInfo> ShownTools(string root) {
+            return Manifests(root, new[] { ToolsDir }).Where(m => m.Item3.Features.Count > 0 && !m.Item3.IsInternal).Select(m => new ModInfo {
+                Name = m.Item3.Name ?? Path.GetFileName(m.Item2), Dir = m.Item1, Dll = Path.GetFileName(m.Item4), Hidden = true,
+                DisplayName = m.Item3.DisplayName ?? m.Item3.Name ?? Path.GetFileName(m.Item2) }).ToList();
+        }
+
+        // The log files of the installed modules, as their manifests name them, and how many of the newest lines a report takes.
+        internal static List<KeyValuePair<string, int>> ModuleLogs(string root) {
+            var list = new List<KeyValuePair<string, int>>();
+            foreach (var m in Manifests(root, ModuleDirs.Concat(new[] { ToolsDir }))) {
+                int lines = m.Item3.ReportLogLines > 0 ? m.Item3.ReportLogLines : 25;
+                string log = m.Item3.LogName ?? Path.GetFileNameWithoutExtension(m.Item4) + ".log";
+                if (!log.Equals("none", StringComparison.OrdinalIgnoreCase))
+                    list.Add(new KeyValuePair<string, int>(m.Item3.LogRoot ? EngineLayout.At(root, log) : Path.Combine(m.Item2, log), lines));
+                if (m.Item3.ReportFile != null) list.Add(new KeyValuePair<string, int>(EngineLayout.At(root, m.Item3.ReportFile), lines));
+            }
+            return list;
+        }
+
+        // Switches that were in Engine Fix before are in a module of their own now. What the player saved under the old name (a profile, a
+        // pack, a place in the list, a nickname, an icon) still counts. null: this is not such a switch.
+        internal static string BeforeMove(string name) {
+            string[] part = (name ?? "").Split('/');
+            return part.Length == 3 && part[0] == "Feature" && !part[1].Equals("EngineFix", StringComparison.OrdinalIgnoreCase) ? "Feature/EngineFix/" + part[2] : null;
         }
 
         Dictionary<string, string> ReadCustomPackMap() {
@@ -512,10 +580,14 @@ namespace Shrine {
         }
 
         // Is a shipped module switched on and loaded by the game that runs now? Windows lets nobody write to a DLL that is in use.
-        internal bool ModuleRuns(string key) {
+        internal bool ModuleOn(string key) {
             var m = ModCatalog.ShippedFind(key);
             bool on;
-            if (m == null || !(ReadEngineIniMods().TryGetValue(key, out on) ? on : m.DefaultOn)) return false;
+            return m != null && (ReadEngineIniMods().TryGetValue(key, out on) ? on : m.DefaultOn);
+        }
+        internal bool ModuleRuns(string key) {
+            var m = ModCatalog.ShippedFind(key);
+            if (!ModuleOn(key)) return false;
             string dll = EngineLayout.At(Root, m.Dir, m.Dll);
             if (!File.Exists(dll) || !LiveBridge.IsGameRunning()) return false;
             try { using (new FileStream(dll, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) return false; }
@@ -808,7 +880,7 @@ namespace Shrine {
                 var iniMods = ReadEngineIniMods();
                 var seenKeys = new Dictionary<string, Mod>(StringComparer.OrdinalIgnoreCase);
                 var installed = new List<ModInfo>();
-                foreach (string group in ModuleDirs) {
+                foreach (string group in ModuleDirs.Concat(new[] { ToolsDir })) {
                     string groupDir = EngineLayout.At(Root, group);
                     if (!Directory.Exists(groupDir) || IsLink(groupDir)) continue;
                     var subDirs = Directory.EnumerateDirectories(groupDir)
@@ -827,7 +899,8 @@ namespace Shrine {
                         string key = !string.IsNullOrEmpty(mf.Name) ? mf.Name : (IsValidModuleKey(folder) ? folder : null);
                         if (key == null) continue;
                         var known = ModCatalog.ShippedFind(key);  // what we shipped it with, for whatever its manifest does not say (missing, damaged or older)
-                        if (mf.IsInternal || (known != null && known.Hidden) || RetiredModules.Contains(key)) continue;
+                        bool tool = group == ToolsDir || mf.Tool || (known != null && known.Hidden);
+                        if (mf.IsInternal || (tool && mf.Features.Count == 0) || RetiredModules.Contains(key)) continue;
                         // Hide stale unmanifested legacy UI/Menu DLLs (the in-game mod menu is a built-in engine feature, not a standalone mod card).
                         if (group.Equals("UI", StringComparison.OrdinalIgnoreCase)
                             && key.Equals("Menu", StringComparison.OrdinalIgnoreCase)
@@ -835,6 +908,7 @@ namespace Shrine {
                         string relDll = group + "/" + folder + "/" + Path.GetFileName(dllPath);
                         Mod existing;
                         if (seenKeys.TryGetValue(key, out existing)) {
+                            if (tool) continue;
                             existing.Conflict = true;
                             existing.ClashWith = relDll;
                             continue;
@@ -846,10 +920,11 @@ namespace Shrine {
                         if (string.IsNullOrEmpty(modDesc) && known != null) modDesc = known.Description;
                         bool defaultOn = mf.DefaultOn ?? (known == null || known.DefaultOn);
                         bool enabled;
-                        if (!iniMods.TryGetValue(key, out enabled)) enabled = defaultOn;
+                        if (tool) enabled = true;
+                        else if (!iniMods.TryGetValue(key, out enabled)) enabled = defaultOn;
                         if (mf.Exists)
                             installed.Add(new ModInfo {
-                                Name = key, Dll = Path.GetFileName(dllPath), Dir = group + "/" + folder, Order = mf.Order ?? (known != null ? known.Order : 10000),
+                                Name = key, Dll = Path.GetFileName(dllPath), Dir = group + "/" + folder, Hidden = tool, Order = mf.Order ?? (known != null ? known.Order : 10000),
                                 DisplayName = mDisplay ?? "", Description = modDesc ?? "", Category = mf.Category ?? "",
                                 ReportArea = mf.ReportArea ?? (known != null ? known.ReportArea : ""), IniPollMs = mf.IniPollMs ?? (known != null ? known.IniPollMs : 0),
                                 ProfileGroup = mf.ProfileGroup ?? (known != null ? known.ProfileGroup : ""), DefaultOn = defaultOn
@@ -863,7 +938,7 @@ namespace Shrine {
                             packName = customP;
                             packId = PackSlug(customP);
                         } else {
-                            packName = ModCatalog.DefaultPackOf(key) ?? mf.PackHint;
+                            packName = ModCatalog.DefaultPackOf(key) ?? mf.PackHint ?? (tool ? mDisplay ?? key : null);  // a tool is a group of its own switches
                             if (!string.IsNullOrEmpty(packName)) packId = PackSlug(packName);
                             subPackName = mf.Category ?? (known != null && known.Category != "" ? known.Category : null);
                             if (!string.IsNullOrEmpty(subPackName)) subPackId = SubPackSlug(subPackName);
@@ -885,8 +960,10 @@ namespace Shrine {
                             Bytes = new FileInfo(dllPath).Length,
                             Conflict = IsLink(dllPath)
                         };
-                        seenKeys[key] = mod;
-                        mods[modName] = mod;
+                        if (!tool) {
+                            seenKeys[key] = mod;
+                            mods[modName] = mod;
+                        }
 
                         // Manifest-declared built-in [Feature] toggles hosted inside this module (e.g. EngineFix QoL/HUD features)
                         if (mf.Features.Count > 0) {
@@ -911,7 +988,7 @@ namespace Shrine {
                                 string fSubPackName = null;
                                 string fSubPackId = null;
                                 string fCustomPack;
-                                if (customPacks.TryGetValue(fName, out fCustomPack)) {
+                                if (customPacks.TryGetValue(fName, out fCustomPack) || customPacks.TryGetValue(BeforeMove(fName) ?? fName, out fCustomPack)) {
                                     fPackName = fCustomPack;
                                     fPackId = PackSlug(fCustomPack);
                                 } else {
@@ -933,6 +1010,7 @@ namespace Shrine {
                                     IsFeature = true,
                                     ParentModuleKey = key,
                                     ParentModuleName = modName,
+                                    ParentTitle = mDisplay ?? key,
                                     ParentEnabled = enabled,
                                     FeatureIniPath = fIniPath,
                                     FeatureSection = feat.Section,

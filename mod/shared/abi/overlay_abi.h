@@ -1,22 +1,23 @@
 // overlay_abi.h - Overlay service v1 (tools plan 3.3 "Overlay", batch D). C and C++. No code that runs.
-// EngineFix owns the present hook and draws into the game's frames; it publishes this table as "overlay" (user decision: EngineFix
-// stays the renderer for now, a separate overlay tool may come later and would publish the same name). Any mod draws through it.
-// Absent table (EngineFix off or older) = no overlay: a user falls back to its own window or hides its drawing; nothing breaks.
+// Menu & Overlay (Mods\Tools\Menu) draws into the game's frames through the Present tool and publishes this table as "overlay". Any mod
+// draws through it.
+// Absent table (the tool is missing, off or older) = no overlay: a user falls back to its own window or hides its drawing; nothing breaks.
 // Every call is any-thread and non-blocking. Returns 1 = accepted (the overlay may still not be drawing: layer_live tells).
 //
 // Layer ids (fixed, one owner each): 0 Style Meter meter, 1 Style Meter result card, 2 Beyond Infinity trainer, 3 Ki Pulse trainer,
-// 4 Boss Rush HUD (drawn by card()), 5 the mod menu's own picture (EngineFix only, layer_set refuses it). A new user asks for a new id in this list (append; EngineFix grows its layer table).
+// 4 Boss Rush HUD (drawn by card()), 5 the mod menu's own picture (the menu only, layer_set refuses it). A new user asks for a new id in this list (append; the overlay grows its layer table).
 #ifndef N3_OVERLAY_ABI_H
 #define N3_OVERLAY_ABI_H
 #include <stdint.h>
 #include "n3svc.h"
 
 #define N3_OVERLAY_SVC "overlay"
-#define N3_OVERLAY_VERSION 3  // v2: notice_show, notice_done; v3: tip_allowed
+#define N3_OVERLAY_VERSION 4  // v2: notice_show, notice_done; v3: tip_allowed; v4: ef_status
 enum { N3OV_LAYER_SM_METER = 0, N3OV_LAYER_SM_CARD = 1, N3OV_LAYER_BIF = 2, N3OV_LAYER_KIPULSE = 3, N3OV_LAYER_RUSH = 4 };
 enum { N3OV_CAP_LAYERS = 1u, N3OV_CAP_FADE = 2u, N3OV_CAP_NOTE = 4u, N3OV_CAP_LOADSCREEN = 8u, N3OV_CAP_CARD = 16u };
 
-struct N3RushHud;  // shared/rush_hud_abi.h (its own size + version)
+struct N3RushHud;   // shared/rush_hud_abi.h (its own size + version)
+struct N3EfStatus;  // efstatus_abi.h (its own size + version)
 
 typedef struct N3OverlayApi {
     N3SvcHeader hdr;  // N3_SVC_HDR(N3OverlayApi, N3_OVERLAY_VERSION)
@@ -50,6 +51,9 @@ typedef struct N3OverlayApi {
     // v3 (check N3_SVC_HAS and the pointer). 1 while a loading cover with an entry tip (entry_tip above, or a cover lease) is up and
     // fresh: the load's "press a button" prompt under it may be answered. Never waits. The Trips tool asks at each prompt check.
     int (*tip_allowed)(void);
+    // v4 (check N3_SVC_HAS and the pointer). Engine Fix hands over what the startup popup and the menu's corner say about it. The table is
+    // kept, not copied: it stays valid for the session. NULL takes it back. 1 = accepted. Never handed over = nothing is said about it.
+    int (*ef_status)(const struct N3EfStatus* st);
     // ---- append below, bump N3_OVERLAY_VERSION ----
 } N3OverlayApi;
 N3_SVC_ASSERT_HDR(N3OverlayApi);

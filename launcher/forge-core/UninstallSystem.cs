@@ -31,7 +31,8 @@ namespace Shrine {
 
         // Mod Forge's own folder outside the game, when nothing should stay there.
         internal IEnumerable<string> StateFolders(UninstallPlan plan) {
-            return plan.Choice == UninstallChoice.KeepSettings || StateFolder == null ? new string[0] : new[] { StateFolder, Path.Combine(StateFolder, "crashes") };
+            if (plan.Choice == UninstallChoice.Everything && StateFolder != null) foreach (string d in new[] { StateFolder, Path.Combine(StateFolder, "crashes") }) yield return d;
+            if (!ForgePath.Windows && SnapshotFolder != null) yield return Path.GetDirectoryName(SnapshotFolder);  // the icon of the menu entry was in there
         }
 
         // Where Setup and the updater keep the saves and files they replaced (setup.py saves_dir, install_mod.py --backup-root).
@@ -58,8 +59,7 @@ namespace Shrine {
             if (!ForgePath.Windows) {
                 string data = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
                 if (string.IsNullOrEmpty(data) || !Path.IsPathRooted(data)) data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share");
-                string f = Path.Combine(data, "applications", "nioh3-mod-forge.desktop"), exe = OwnExe();
-                return File.Exists(f) && DesktopIsOurs(File.ReadAllText(f), root, exe) ? new[] { f } : new string[0];
+                return MenuEntry(Path.Combine(data, "applications"), root, OwnExe());
             }
             var found = new List<string>();
             foreach (var folder in new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.DesktopDirectory }) {
@@ -70,6 +70,11 @@ namespace Shrine {
             string setup = Path.Combine(Path.GetTempPath(), "Nioh3-Setup-open-Mod-Forge.lnk");
             if (File.Exists(setup) && IsOurTarget(LinkTarget(setup), root)) found.Add(setup);
             return found;
+        }
+        // The entry in the list of programs on Linux, and its icon.
+        internal static IEnumerable<string> MenuEntry(string programs, string root, string exe) {
+            string f = Path.Combine(programs, LinuxDesktop.MenuFile);
+            return File.Exists(f) && DesktopIsOurs(File.ReadAllText(f), root, exe) ? new[] { f, LinuxDesktop.Icon(programs) }.Where(File.Exists).ToArray() : new string[0];
         }
         internal static bool IsOurTarget(string target, string root) {
             string name = string.IsNullOrEmpty(target) ? "" : Path.GetFileName(target);
@@ -93,6 +98,7 @@ namespace Shrine {
 
         // true = the folder is in the bin and can be restored from there. Never deletes: false leaves it where it is.
         internal virtual bool Trash(string folder) {
+            if (ForgePlatform.TrashFolder != null) return LinuxTrash.Into(ForgePlatform.TrashFolder, folder, folder);
             if (!ForgePath.Windows) return LinuxTrash.Move(folder, Environment.GetEnvironmentVariable, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
             bool ok = false;
             var t = new Thread(delegate () { try { ok = RecycleBin.Move(folder); } catch (Exception) { ok = false; } });  // COM not there, or the bin is off

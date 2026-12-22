@@ -464,9 +464,15 @@ void LoadModForge(const std::wstring& gameDir) {
     std::wstring skins = eng;  // Mod Forge's outfit library is ours: engine root
     skins.resize(skins.find_last_of(L'\\') + 1);
     skins += L"shrine-skins\\";
-    std::string st;
-    if (!ReadFileStr(gameDir + L"package\\shrine-rdb-state.json", st, 1 << 20)) return;
-    const std::vector<uint32_t> managed = ParseManaged(st);
+    std::string st, on;
+    wchar_t mods[MAX_PATH] = L"";
+    N3P_ModsDirW(mods, MAX_PATH);
+    const std::wstring ovl = std::wstring(mods) + L"Outfits\\overlay\\";
+    std::vector<uint32_t> managed;
+    if (ReadFileStr(ovl + L"overlay-status.txt", on, 1 << 16) && on.find("active\tpackage\t") != std::string::npos && ReadFileStr(ovl + L"overlay.txt", st, 4 << 20))
+        managed = ParseOverlayFdatas(st);
+    else if (ReadFileStr(gameDir + L"package\\shrine-rdb-state.json", st, 1 << 20)) managed = ParseManaged(st);
+    else return;
     WIN32_FIND_DATAW fd{};
     HANDLE f = FindFirstFileW((skins + L"*").c_str(), &fd);
     if (f == INVALID_HANDLE_VALUE) return;

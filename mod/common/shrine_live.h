@@ -2,7 +2,7 @@
 //
 // Transport (works on native Windows AND Linux/Proton):
 //   1. Windows: named auto-reset Win32 Event ("Local\\Nioh3Engine_ShrineReload").
-//      Shrine.exe atomically writes Nioh3EngineFix.ini and signals the event (<1 ms wake, 0% idle CPU).
+//      Shrine.exe atomically writes the changed ini and signals the event (<1 ms wake, 0% idle CPU).
 //   2. Cross-platform / Proton fallback: companion trigger file "<ini-dir>\\.shrine-reload"
 //      polled every 500 ms on the background watcher thread (WaitForMultipleObjects timeout).
 //      The same trigger beside a second ini (Nioh3Menu.ini) counts too: Mod Forge writes it beside the ini it changed.

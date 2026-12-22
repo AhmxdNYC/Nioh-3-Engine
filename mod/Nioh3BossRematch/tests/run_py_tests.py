@@ -35,6 +35,7 @@ TESTS = [
 ]
 NOT_HERE = {
     "boss_realm_offline.py": "own suite BossRematch:boss_realm_offline",
+    "run_code_ready.py": "own suite BossRematch:run_code_ready",
     "test_older_build_sites.py": "own suite anybuild:BossRematch:test_older_build_sites",
 }
 

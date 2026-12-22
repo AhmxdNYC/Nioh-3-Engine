@@ -407,47 +407,6 @@ int main(int argc, char** argv) {
             puts("FAIL stage stamp copies"); return 1;
         }
     }
-    // "mask_ok" / "mask_size" / "mask_new": Mod Forge's outfit body-mask layer 31 (archive\\lfm_order_31.bin + the file list
-    // archive\\shrine-bodymask.fp). Unchanged game data: layer kept. A listed file changed or a new layer file: layer paused
-    // (renamed to .stale) in DllMain and one WRN line.
-    const char* mmode = argc > 1 && strncmp(argv[1], "mask_", 5) == 0 ? argv[1] + 5 : nullptr;
-    const std::wstring adir = root + L"\\archive\\", order31 = adir + L"lfm_order_31.bin";
-    if (mmode) {
-        CreateDirectoryW(adir.c_str(), nullptr);
-        auto put = [&](const wchar_t* n, const char* text) {
-            FILE* f = nullptr;
-            if (_wfopen_s(&f, (adir + n).c_str(), L"wb") || !f) return false;
-            fputs(text, f);
-            fclose(f);
-            return true;
-        };
-        for (auto n : {L"lfm_order_31.bin.stale", L"archive_31.bin.stale", L"load_inf_31.bin.stale", L"lfm_order_21.bin"})
-            DeleteFileW((adir + n).c_str());
-        // The real game ships layers 00..20 (63 files) + our archive_31/load_inf_31: stage the same count.
-        std::vector<std::wstring> files;
-        for (int nn = 0; nn <= 20; ++nn)
-            for (auto stem : {L"archive_", L"lfm_order_", L"load_inf_"}) {
-                wchar_t n[40];
-                swprintf(n, 40, L"%s%02d.bin", stem, nn);
-                files.push_back(n);
-            }
-        files.push_back(L"archive_31.bin");
-        files.push_back(L"load_inf_31.bin");
-        for (auto& n : files) if (!put(n.c_str(), "data")) { puts("FAIL stage archive"); return 1; }
-        if (!put(L"lfm_order_31.bin", "LFMO")) { puts("FAIL stage order"); return 1; }
-        std::string fp;
-        for (auto& n : files) {
-            WIN32_FILE_ATTRIBUTE_DATA a;
-            if (!GetFileAttributesExW((adir + n).c_str(), GetFileExInfoStandard, &a)) { puts("FAIL attr"); return 1; }
-            char line[160];
-            snprintf(line, sizeof line, "%ls %llu %llu\n", n.c_str(), ((unsigned long long)a.nFileSizeHigh << 32) | a.nFileSizeLow,
-                     ((unsigned long long)a.ftLastWriteTime.dwHighDateTime << 32) | a.ftLastWriteTime.dwLowDateTime);
-            fp += line;
-        }
-        if (!put(L"shrine-bodymask.fp", fp.c_str())) { puts("FAIL fp"); return 1; }
-        if (!strcmp(mmode, "size") && !put(L"archive_03.bin", "patched data")) { puts("FAIL patch"); return 1; }
-        if (!strcmp(mmode, "new") && !put(L"lfm_order_21.bin", "LFMO")) { puts("FAIL new layer"); return 1; }
-    }
     // "dormant" (v3 live on/off): [Mods] StyleMeter=0 loads it dormant (its manifest says LiveToggle=1), Weather=0 stays off (it has none here).
     // Then [Mods] StyleMeter=1 on disk: Core's watcher flips the flag and calls the stub's Nioh3Mod_SetEnabled(1).
     const bool dormant = argc > 1 && strcmp(argv[1], "dormant") == 0;
@@ -591,18 +550,6 @@ int main(int argc, char** argv) {
         if (!backed) { puts("FAIL dupe: copies not in Nioh3-old-asi-backup\\<time>\\"); ++bad; }
         if (bad) { printf("--- log ---\n%s", s.c_str()); return 1; }
         puts(dupe ? "loader_smoke dupe OK" : "loader_smoke dupe_rev OK");
-        return 0;
-    }
-    if (mmode) {
-        const bool kept = GetFileAttributesW(order31.c_str()) != INVALID_FILE_ATTRIBUTES;
-        auto has = [&](const wchar_t* n) { return GetFileAttributesW((adir + n).c_str()) != INVALID_FILE_ATTRIBUTES; };
-        const bool paused = has(L"lfm_order_31.bin.stale") && has(L"archive_31.bin.stale") && has(L"load_inf_31.bin.stale") &&
-                            !has(L"archive_31.bin") && !has(L"load_inf_31.bin");
-        const bool warned = s.find("outfit body masks paused") != std::string::npos;
-        const bool ok = !strcmp(mmode, "ok") ? (kept && has(L"archive_31.bin") && !has(L"archive_31.bin.stale") && !warned)
-                      : (!kept && paused && warned && s.find(!strcmp(mmode, "size") ? "archive_03.bin changed" : "new game data file lfm_order_21.bin") != std::string::npos);
-        if (!ok) { printf("FAIL mask_%s kept=%d paused=%d warned=%d\n--- log ---\n%s", mmode, kept, paused, warned, s.c_str()); return 1; }
-        printf("loader_smoke mask_%s OK\n", mmode);
         return 0;
     }
     if (plhost) {

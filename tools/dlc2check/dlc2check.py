@@ -305,7 +305,10 @@ def check_sites(img):
             out.append(r)
             continue
         exp = (num(s["anchor"]) if kind == "global" else rva) - off
-        st, hit = classify(scan(img, s["pattern"]), exp)
+        hits = scan(img, s["pattern"])
+        for o in s.get("older", []):  # the same function as an older game version compiled it, as sites.cpp does
+            hits = hits or scan(img, o["pattern"])
+        st, hit = classify(hits, exp)
         new = None
         if hit is not None:
             site = hit + off

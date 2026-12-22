@@ -124,6 +124,7 @@ inline uint64_t Stamp(uint64_t h, const std::wstring& path) {
 // The body plan and every outfit's skin.json: Mod Forge writes them while the game runs.
 inline uint64_t Stamps() {
     uint64_t h = Stamp(14695981039346656037ull, outfitbody::PlanPath());
+    h = Stamp(h, outfits::ShownPath());  // the loader may write it while the mods start
     for (int i = 0; outfitbody::g_planOk && i < outfitbody::g_plan.nSkins; ++i)
         if (outfitbody::SlugOk(outfitbody::g_plan.skin[i].slug)) h = Stamp(h, outfitbody::SkinJsonPath(outfitbody::g_plan.skin[i].slug));
     return h;

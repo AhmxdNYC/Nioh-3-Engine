@@ -23,6 +23,8 @@ namespace outfits {
 inline Outfit g_list[kMaxOutfits];
 inline Unsafe g_unsafe;  // "unsafe" looks from shrine-outfits.tsv: items with one are never worn
 inline int g_count = 0;
+inline const char* g_hidden = "";  // why the game does not show the outfits that are on, "" = it does (then g_list is empty)
+inline bool g_unbuilt = false;      // nothing is on here, but nothing was built for the game either (a new install that kept its outfits)
 inline Saved g_saved;
 inline bool g_savedLoaded = false;
 inline volatile LONG g_pending = 0;  // steps queued (g_queue.n, set under g_lock): the game tick publishes the gate while > 0
@@ -79,17 +81,39 @@ inline void WriteState(const char* buf) {
     else DeleteFileW(tmp.c_str());
 }
 
-// Reload shrine-outfits.tsv (cheap; done when the tab opens).
+inline std::wstring ShownPath() {
+    wchar_t mods[MAX_PATH * 2] = {};
+    N3P_ModsDirW(mods, (DWORD)(sizeof mods / sizeof mods[0]));
+    return std::wstring(mods) + L"Outfits\\overlay\\overlay-status.txt";
+}
+inline Shown ReadShown() { return ParseShown(ReadSmallFile(ShownPath()).c_str()); }
+inline bool WearsAny() {
+    bool any = g_saved.worn[0] != 0;
+    for (const auto& p : g_saved.piece) any |= p[0] != 0;
+    return any;
+}
+
+// Reload shrine-outfits.tsv (cheap; done when the tab opens). Outfits the game does not show are not listed.
 inline void Refresh() {
+    const Shown shown = ReadShown();
     const std::string txt = ReadSmallFile(EngineDir() + L"\\shrine-outfits.tsv");
     const std::string st = g_savedLoaded ? std::string() : ReadSmallFile(StatePath());
     AcquireSRWLockExclusive(&g_lock);
     g_count = ParseList(txt.c_str(), g_list, kMaxOutfits, &g_unsafe);
+    const char* const was = g_hidden;
+    g_hidden = g_count && !shown.outfits ? shown.why : "";
+    g_unbuilt = !g_count && !shown.outfits;
+    const int listed = g_count;
+    if (g_hidden[0]) g_count = 0;
     if (!g_savedLoaded) {
         ParseSaved(st.c_str(), g_saved);
         g_savedLoaded = true;
     }
     ReleaseSRWLockExclusive(&g_lock);
+    if (g_log && strcmp(was, g_hidden)) {
+        if (g_hidden[0]) g_log("OUTFITS: %d outfit(s) on in Mod Forge are not shown in the game: %s (overlay-status.txt). Open Mod Forge once", listed, g_hidden);
+        else g_log("OUTFITS: the outfits are shown in the game again");
+    }
 }
 
 // [G] (a global inside the image) and [[G]] (the heap block), as the game loads them; false on a fault.

@@ -7,8 +7,8 @@
 // the Picture Scroll cover, the lesson note, the boss hold, bystanders, the roster bar, FadeInPlaceOk, PsFarTick, Return's loading screen.
 static HWND g_fd_wnd;  // the Trips tool's GDI fade window (it writes the handle here when it makes one): the meters' window searches skip it
 static volatile LONG g_bif_on, g_kpt_on;  /* human 2026-12-15 g_bif_on: Beyond Infinity timing overlay (beyond_inf_game.h); the Frames tool feed gates (meter_link.h). S25: the crouch cancel trainer is Soul Cores' (binds the Frames tool itself) */
-// #8902/#9133 Return to where I was shows the Boss Rematch loading screen look (EngineFix export Nioh3EngineFix_LoadScreen) with the title 'Return'
-// instead of a plain black screen. [Return] LoadScreen = 1 (default), 0 = black only. Missing export (older EngineFix) = black only.
+// #8902/#9133 Return to where I was shows the Boss Rematch loading screen look (the overlay service's load_screen) with the title 'Return'
+// instead of a plain black screen. [Return] LoadScreen = 1 (default), 0 = black only. No overlay service = black only.
 static int (*p_osdMask)(int, int); static int (*p_entryTip)(int); static int g_cfg_gate_mask_r = 400, g_cfg_gate_mask_btn = 0xF000;  // #9324 [Return] ReturnGateMaskRadius / ReturnGateMaskButtons
 static int (*p_osdLoad)(int, const char*, const char*); static int (*p_osdNote)(const char*);
 // C1b: g_cfg_rh_ls / g_rh_ls_on / g_rh_quiet and RhLoadScreen (the Return loading screen) moved to the Trips tool (tools/trips/trips_return.h).
@@ -31,15 +31,15 @@ static int LessonNote(void) {
     const Nioh3CoreApi* c = N3ToolCore();
     return NIOH3_CORE_HAS_V4(c) && c->ctx_get && c->ctx_get(N3CTX_FIGHT_LESSON, 0) != 0;
 }
-// One on-screen line through EngineFix. The Boss Rematch toast only fills the menu text, so a lesson
+// One on-screen line through the overlay. The Boss Rematch toast only fills the menu text, so a lesson
 // line has to use this same path as the floorless-stand note. No boss-row list: the caller already decided.
 static void EntryScreenNote(const char* msg) {
     if (!msg || !msg[0]) return;
     if (!p_osdNote) {
-        p_osdNote = N3Ef()->note;  // EngineFix overlay service
+        p_osdNote = N3Ef()->note;  // overlay service
     }
     int r = p_osdNote ? p_osdNote(msg) : 0;
-    Log("ENTRY COVER note: %s (%s)", msg, r ? "on screen" : "EngineFix note missing");
+    Log("ENTRY COVER note: %s (%s)", msg, r ? "on screen" : "no overlay service");
 }
 static void EntryCoverEnd(const char* why) {
     g_entryPlayerHit = 0;
@@ -291,9 +291,9 @@ static void BhTick(void) {
     { static DWORD tl; if (now - tl >= 2000) { tl = now; Log("BOSSHOLD boss 0x%X: +%lu ms, waiting (%s), seq %d", g_bh.h, now - g_bh.t0, why == 1 ? "GAMESTATE[2] load cover" : why == 2 ? "mission load sequencer" : why == 3 ? "fade overlay" : "grace", (int)SeqState()); } }
     if (now - g_bh.tReapply >= 100 && BhAiOn(a) == 1) { g_bh.tReapply = now; ((void (*)(uint64_t))GrFn(0x668D74))(a); if (++g_bh.nOff <= 10) Log("BOSSHOLD boss 0x%X: AI was switched back on by the game, off again (#%d)", g_bh.h, g_bh.nOff - 1); }
 }
-// human #121835: the menu names the page and the row that started this Fight now. EngineFix keeps the accepted action; Training
+// human #121835: the menu names the page and the row that started this Fight now. The menu keeps the accepted action; Training
 // takes it once through the menustate service (shared/abi/menustate_abi.h take_action; 2.0.28 layers audit: was
-// Nioh3Training_SetMenuAction, an EngineFix call into Training). No EngineFix / Core v4 = no line.
+// Nioh3Training_SetMenuAction, an EngineFix call into Training). No menu / Core v4 = no line.
 static void FightNowMenuLine(void) {
     const N3MenuStateApi* ms = (const N3MenuStateApi*)N3ToolGet(N3_MENUSTATE_SVC, 2, NULL);  // v2: take_action
     char page[96], row[112];

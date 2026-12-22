@@ -1,4 +1,4 @@
-// The in-game Mods page's own list (EngineFix src/menu/modtabs.h, compiled as it is) with made-up mods dropped into a game folder:
+// The in-game Mods page's own list (mod/tools/menu/menu/modtabs.h, compiled as it is) with made-up mods dropped into a game folder:
 // each is a row with its manifest's name, version and group, its [Row] blocks are a settings tab, and no source file names it.
 // A folder that goes away takes its row with it. Built and run by test_mods_list.py.
 #define NOMINMAX
@@ -39,6 +39,7 @@ static void Entry(int i, int kind, int state, uint32_t flags, bool image) {
     g_rows[i].image = image ? GetModuleHandleW(nullptr) : nullptr;
     g_rows[i].name = "DropMod";
 }
+#include "menu.h"  // the table of the overlay drawing; empty here, nothing is drawn
 #include "menu/modtabs.h"
 
 static int g_fail = 0;

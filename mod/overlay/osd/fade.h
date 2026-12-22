@@ -1,4 +1,4 @@
-// ---- screen fade (bridge 6519/6536): Nioh3EngineFix_Fade(on, ms) ramps a full-screen black quad (alpha 0..255) ----------------------
+// ---- screen fade (bridge 6519/6536): overlay fade(on, ms) ramps a full-screen black quad (alpha 0..255) ----------------------
 // Used by Nioh3Training's arena switch: black out, swap behind it, fade in once the new arena has streamed. Drawn first, so the
 // counter / menu stay on top. Any thread may call the export; the Present hook reads the ramp.
 struct FadeState { float from = 0, to = 0; int64_t t0 = 0; float ms = 1; };
@@ -76,7 +76,7 @@ static void PopupLines(Line* pop, int& np, float& popAlpha, int64_t now) {
     }
 }
 
-// notice lines (Nioh3EngineFix_Notice): waits for the popup, then shows g_noticeSecs
+// notice lines (overlay notice_show): waits for the popup, then shows g_noticeSecs
 static void NoticeLines(Line* note, int& nn, float& noteAlpha, int64_t now) {
 const LONG nst = g_noticeState;
 if (nst == 1 && g_firstDraw && !g_menu->is_open()) {

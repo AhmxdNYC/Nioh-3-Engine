@@ -192,7 +192,7 @@ void RushTickImpl() {
         if (r.phase == brush::kDone && g_rushEndCard.open) {  // 2.0.16-test11: Style Meter's result card rule (shared/result_card.h)
             const int ri = ReturnInfo();
             const uint64_t was = g_rushEndCard.deadline;
-            // the card is drawn only with the HUD on and EngineFix there: otherwise it is not up and must not hold Style Meter's card
+            // the card is drawn only with the HUD on and the overlay there: otherwise it is not up and must not hold Style Meter's card
             const bool drawn = g_rushCfg.hud && RushCardOk();
             const bool canPress = drawn && RushCardCanPress();
             const bool armed = canPress && !g_rushEndCard.st.closed && (double)now - g_rushEndCard.st.t0 >= N3CARD_ARM_MS;

@@ -24,6 +24,7 @@ inline int g_cur = 0;           // outfit shown on the page
 inline bool g_adv = false;      // Advanced (Other (bit N)) rows open
 inline char g_status[200] = "";
 inline char g_planWhy[120] = "";
+inline const char* g_hidden = "";  // why the game does not use the body parts of the outfits that are on (outfits::Shown), "" = it does
 inline SRWLOCK g_lock = SRWLOCK_INIT;   // g_want / g_wrote / g_have (page side <-> game thread)
 inline uint32_t g_want[kMaxRows];       // the rows' masks with the overrides set now
 inline uint32_t g_wrote[kMaxRows];      // game thread: what we last wrote per plan row
@@ -87,8 +88,11 @@ inline bool Load() {
     if (g_planOk) Compute(g_plan, false, before);
     const std::string txt = outfits::ReadSmallFile(PlanPath(), 1024 * 1024);
     static Plan p;
+    const outfits::Shown shown = outfits::ReadShown();
     g_planWhy[0] = 0;
+    g_hidden = txt.empty() || shown.bodies ? "" : shown.why;
     if (txt.empty()) snprintf(g_planWhy, sizeof g_planWhy, "no outfit is On (or Mod Forge has not written the body plan yet: start it once)");
+    else if (g_hidden[0]) snprintf(g_planWhy, sizeof g_planWhy, "%s", g_hidden);
     else if (!ParsePlan(txt.c_str(), p)) snprintf(g_planWhy, sizeof g_planWhy, "the body plan file is from another Mod Forge version (start Mod Forge once)");
     else if (!SelfConsistent(p)) snprintf(g_planWhy, sizeof g_planWhy, "the body plan does not add up (start Mod Forge once with the game closed)");
     if (g_planWhy[0]) {

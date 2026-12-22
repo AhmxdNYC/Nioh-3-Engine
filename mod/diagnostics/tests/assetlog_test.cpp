@@ -202,6 +202,8 @@ static void TestModForge() {
     const std::vector<uint32_t> m = ParseManaged(st);
     CHECK(m.size() == 2 && m[0] == 0x98989898u && m[1] == 0xF03DBFB5u);
     CHECK(ParseManaged("{\"managedFdatas\":[]}").empty() && ParseManaged("{}").empty());
+    const std::vector<uint32_t> o = ParseOverlayFdatas("N3OVERLAY\t1\ngroup\tpackage\nfile\tpackage\\root.rdb\t5\nfile\tpackage\\0x98989898.fdata\t7\nend\n");
+    CHECK(o.size() == 1 && o[0] == 0x98989898u && ParseOverlayFdatas("file\tpackage\\0x1").empty());
     const std::string sk =
         "{\"schema\":1,\"slug\":\"2b-kaine\",\"displayName\":\"2B \\\"Kaine\\\" \xC3\xA9\",\"kind\":\"loose\",\"enabled\":true,"
         "\"fdataHash\":4233351925,\"assetCount\":3,\"assetHashes\":[197012443,406245696,4294967295],\"bodyPartMasks\":[1,2]}";

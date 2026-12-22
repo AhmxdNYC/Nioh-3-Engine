@@ -1,5 +1,5 @@
 // ew_pages.h - the Extra Weapons "Weapon slots" page as a Page Provider ("page.ExtraWeapons", shared/abi/pages_abi.h + page_kit.h).
-// EngineFix draws it from the Extra Weapons' own tab ("Weapon slots   A: open" after the manifest rows); no other mod hosts it (user
+// The mod menu draws it from the Extra Weapons' own tab ("Weapon slots   A: open" after the manifest rows); no other mod hosts it (user
 // rules 2 and 12: an edit here rebuilds only Nioh3ExtraWeapons.dll). Rows and texts as 2.0.27's page: the Samurai / Ninja list,
 // weapons 1 and 2 (the game slots, shown only) and weapon 3 (Left / Right picks one of your weapons, A sets it).
 // The weapon calls come through EwPagesData so the offline test runs the real page on a fake snapshot.
@@ -16,7 +16,7 @@ typedef struct EwPagesData {
 } EwPagesData;
 
 enum { EWP_PAGE = 1, EWP_ID_STYLE = 1, EWP_ID_POS = 10 };
-#define EWP_WHITE 0x00DEE9EFu  // EngineFix menu colors without alpha (menu/items.h)
+#define EWP_WHITE 0x00DEE9EFu  // mod menu colors without alpha (menu/items.h)
 #define EWP_DIM 0x007A848Au
 #define EWP_YELLOW 0x0067B5E5u
 #define EWP_CYAN 0x00B8C4CEu
@@ -103,7 +103,7 @@ static const char* EwpHelp(N3Pk* k, int page, int id) {
 static const N3PkDef kEwpDef = {EwpRows, EwpAct, EwpHelp, EWP_PAGE};
 N3PK_PROVIDER(EwPages, g_ewpKit, "ExtraWeapons", "Weapon slots")
 
-// Call once from Nioh3Mod_Init. Returns 1 when published (Core v4), 0 = no Core v4 (EngineFix then shows no Weapon slots row).
+// Call once from Nioh3Mod_Init. Returns 1 when published (Core v4), 0 = no Core v4 (the mod menu then shows no Weapon slots row).
 static int EwPagesPublish(const Nioh3CoreApi* api, const EwPagesData* d) {
     g_ewp = *d;
     n3pk_init(&g_ewpKit, &kEwpDef);

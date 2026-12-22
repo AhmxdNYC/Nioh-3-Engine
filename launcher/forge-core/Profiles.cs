@@ -367,6 +367,11 @@ namespace Shrine {
                 }
             }
 
+            foreach (var m in currentMods.Where(m => m.IsFeature)) {
+                string old = Library.BeforeMove(m.Name);  // a profile from before it had a module of its own
+                if (old != null && !byKey.ContainsKey(old)) byKey[old] = m;
+            }
+
             // First where everything goes, and whether it can be written. Nothing is changed yet.
             var rows = settings.Categories.SelectMany(c => c.Items).Where(i => i.Kind != SettingKind.Manual && !string.IsNullOrEmpty(i.IniPath)).ToList();
             var byFile = new Dictionary<string, List<KeyValuePair<ProfileIniSetting, SettingItem>>>(StringComparer.OrdinalIgnoreCase);
@@ -409,10 +414,10 @@ namespace Shrine {
                 throw new IOException("The profile was not applied: " + error.Message + (left == null ? " Everything is as it was before." : " Not put back: " + left + "."));
             }
 
-            string efIni = settings.ResolveModuleIni("Nioh3EngineFix");
-            if (byFile.ContainsKey(efIni) && LiveBridge.IsGameRunning()) {
+            if (byFile.Count > 0 && LiveBridge.IsGameRunning()) {
                 LiveBridge.TrySignalEvent();
-                LiveBridge.WriteTriggerFile(library.Root, efIni, "Profile", profile.Name);
+                foreach (string file in byFile.Keys)  // each module looks for the note beside its own settings
+                    try { LiveBridge.WriteTriggerFile(library.Root, file, "Profile", profile.Name); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
 
             settings.Reload();

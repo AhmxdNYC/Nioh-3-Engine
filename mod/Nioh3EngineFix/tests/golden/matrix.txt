@@ -776,7 +776,9 @@ log - [info][stream] P12: worker-pool penalty lifted (KIDS_RESOURCE/StageUpdate 
 
 ## Patches.P1E7 = 0
 state:dp_p1e7_enable  gone
-log - [warn][core] P1E7: texture loop of 1E7050 (1E72C0..1E732E) differs from v2.02 (another mod?) - skipped
+state:dp_p1e7_resume  gone
+write:+1C330A  gone
+log - [info][core] P1E7: texture-loop prefetch at 1E72C6 (switch ON)
 
 ## Patches.PCM = 0
 write:+11B051  gone

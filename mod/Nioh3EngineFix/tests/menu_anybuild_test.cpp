@@ -41,7 +41,7 @@ int main() {
         {   // the skipped player-facing features are reported in the skipped-features file (the Report box reads it)
             std::string text; FILE* f = nullptr;
             if (!_wfopen_s(&f, skipPath, L"rb") && f) { char b[4096]; size_t n = fread(b, 1, sizeof b, f); text.assign(b, n); fclose(f); }
-            CHECK(text.find("EngineFix menu freeze") != std::string::npos);
+            CHECK(text.find("Menu menu freeze") != std::string::npos);
         }
         // freeze: off -> the stop-request counter is never touched; on -> +1 while open, given back on close
         g_menuPauseAllowed = [] { return 1; };

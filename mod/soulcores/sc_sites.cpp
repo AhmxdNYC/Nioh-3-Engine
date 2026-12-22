@@ -182,7 +182,7 @@ void ResolveOne(int i) {
             char f[128];
             snprintf(f, sizeof f, "SoulCores %s (site %s)", d.group, d.name);
             PSkip_NoteGroup(f, d.group);
-            return Fail(i, "pattern not found: %s", d.name);
+            return Fail(i, (std::string("pattern not found: %s") + gamerva::MissTail()).c_str(), d.name);
         }
         if (n >= 2) return SiteOff(d), Fail(i, "pattern matches twice: %s", d.name);
         if (n < 0) return SiteOff(d), Fail(i, "pattern scan failed: %s", d.name);
@@ -205,24 +205,18 @@ void ResolveOne(int i) {
 
 }  // namespace
 
-// SteamStub decrypts .text after the DLL loads: poll three sentinel patterns of this table (never a hook head: another mod may own it)
-bool CodeReady() {
+// SteamStub decrypts .text after the mod loads: wait until all of it is there (shared/code_ready.h). ResolveAll looks once, so a site
+// that is still packed then is lost for the session.
+codeready::Result WaitDecrypted(uint32_t giveUpMs) {
     if (g_exec.empty()) Sections();
-    static const char* const kSent[] = {"fn:HasSkill", "chk:AttackCancelGate", "chk:SetPos_tail_a"};
-    for (const char* nm : kSent) {
-        const int i = SiteIndex(nm);
-        if (i < 0) return false;
-        const sites::Def& d = sites::kDefs[i];
-        const Pat pt = Parse(d.pattern);
-        if (g_img.knownBuild) {
-            uint8_t buf[128];
-            if (pt.b.size() > sizeof(buf) || !Copy(buf, g_img.base + d.rva - d.offset, pt.b.size()) || !MatchAt(buf, pt)) return false;
-        } else {
+    const codeready::Result r = codeready::Wait(
+        [](const char* s) {
             uintptr_t hit = 0;
-            if (Scan(pt, hit) != 1) return false;
-        }
-    }
-    return true;
+            return Scan(Parse(s), hit) == 1;
+        },
+        [] { return (uint32_t)GetTickCount(); }, [](uint32_t ms) { Sleep(ms); }, giveUpMs);
+    gamerva::g_missWhy = r.Why();
+    return r;
 }
 
 void ResolveAll() {

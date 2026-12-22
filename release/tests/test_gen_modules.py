@@ -84,9 +84,9 @@ class GenModules(unittest.TestCase):
     def test_the_default_packs(self):
         packs = dict(gen.default_packs(gen.modules(self.repo), self.repo))
         self.assertEqual(list(packs), ["Nioh 3 Engine Fix", "Engine Fix Side Mods"])
-        self.assertIn("EngineFix/GameMenuRepeat", packs["Engine Fix Side Mods"])
+        self.assertIn("Menu/GameMenuRepeat", packs["Engine Fix Side Mods"])  # a tool has no card, its switches have
         for text, why in (("[A]\nNobody\n", "Nobody is no shipped mod"), ("[A]\nEngineFix/Nothing\n", "EngineFix/Nothing is no shipped"),
-                          ("[A]\nGameState\n", "GameState is no shipped mod"), ("[A]\nWeather\n[B]\nweather\n", "weather is there twice"),
+                          ("[A]\nGameState\n", "GameState is no shipped mod"), ("[A]\nMenu\n", "Menu is no shipped mod"), ("[A]\nWeather\n[B]\nweather\n", "weather is there twice"),
                           ("Weather\n", "above the first"), ("[A]\n[a]\n", "given twice"), ("[]\n", "no usable name")):
             self.put(gen.PACKS, text)
             with self.assertRaisesRegex(ValueError, why):

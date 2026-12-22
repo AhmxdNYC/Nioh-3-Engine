@@ -24,7 +24,8 @@ Related reading already in this repo: [README.md](../../README.md), [CONTRIBUTIN
 |---|---|---|
 | `Nioh3Training` (C, `training.c`) | `mod/Nioh3Training/src/` | Spawns, tracks, despawns and controls bosses next to the player. The closest thing to a boss-control toolbox. |
 | `Nioh3BossRematch` (C++) | `mod/Nioh3BossRematch/src/` | Boss replay menu; hosts the mod menu pages for Training; implements the soul-core "form" feature (player hidden, yokai puppeted); `rm` pipe commands for probes. |
-| `Nioh3EngineFix` | `mod/Nioh3EngineFix/src/` | Performance fixes, the overlay menu host, and the AI-chain crash guard. |
+| `Nioh3EngineFix` | `mod/Nioh3EngineFix/src/` | Performance fixes and the AI-chain crash guard. |
+| `Nioh3Menu` | `mod/tools/menu/`, `mod/overlay/` | The mod menu, which hosts the other mods' pages, and the overlay. |
 | `Nioh3CamKiProbe` | `mod/Nioh3CamKiProbe/src/probe.cpp` | Camera hook (distance, lens, offsets, soul-form vertical follow). |
 
 Training exports a C API (`Nioh3Training_FightNow`, `_FightNowChr`, `_CanSummon`, `_SetMoveAllowed`, `_SetMoveRepeat`, `_DespawnSlot`, `_SlotChr`, ...) that Boss Rematch calls. Boss Rematch reads Training's generated move data through `Nioh3Training_AutoMoves`. New work should follow that split: native game code lives in a mod with its hooks and sites in `rvas.json`, UI lives in Boss Rematch's menu pages (`mod/Nioh3BossRematch/src/*_menu.h`, `mod/settings/catalog.json`).
@@ -166,7 +167,7 @@ Position `+0x110`, facing rows `+0x120..`, HP/Ki as above, side object `+0xB0`, 
 | **Keep running unfocused** | `[Debug] KeepRunningUnfocused = 1`; retargets the three `IsAppActive` pad/pause callers (`0x436758`, `0x436A20`, `0x89B2FD`) to a thunk | **live** |
 | **Button masking while a form plays** | `FormBlockPad` (default `0xFF4F`), `FormBlockRT`, `FormBlockLS` in `bosslog.cpp`: an IAT hook on `XInputGetState` clears buttons and triggers so the player cannot act while hidden. The IAT slot is taken on the first form start so it sits outside EngineFix's pad hooks. Keyboard is not masked. | **live** (shipped) |
 | **Queued d-pad pulse** | `mod/Nioh3BossRematch/src/press_queue.h` replays a soul-core press as a 120 ms d-pad pulse through the XInput hook | |
-| **Pad/trigger observation** | EngineFix `padlat.cpp`, `inputhist.h`, `padviz.h` | live |
+| **Pad/trigger observation** | Diagnostics `padlat.cpp`, EngineFix `inputhist.h`, `padviz.h` | live |
 
 Take-away: **injecting a full controller state at the XInput layer is solved and live-tested.** Mapping those buttons onto something other than the player's own character is not.
 

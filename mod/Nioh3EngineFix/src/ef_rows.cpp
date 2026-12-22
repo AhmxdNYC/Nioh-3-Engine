@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdlib>
 #include "../../common/catsec.h"
+#include "../../perf/extraperf.h"
 #include "ef_rows_catalog.h"
 #include "../../common/coremod.h"
 #include "../../common/shrine_live.h"
@@ -22,6 +23,7 @@
 
 namespace efrows {
 #include "../../common/save_diff_calc.h"
+#include "ef_rows_preset_calc.h"
 namespace {
 constexpr uint32_t kCatalogKey = 1000;  // keys above this: the catalog rows
 constexpr const wchar_t* kAbsent = L"\x01";
@@ -37,6 +39,7 @@ std::vector<uint32_t> g_twin;  // per row: the catalog's row for the same settin
 uint32_t g_shown = 0;       // our rows at the last count: the catalog's come after them
 bool g_dirty = false;
 bool g_saving = false;
+bool g_ended = false;       // the save before the catalog's has ended the preset (or could not): not a second time
 std::atomic<uint32_t> g_save{N3SEC_SAVE_IDLE}, g_saveError{0};
 std::vector<std::wstring> g_seen;  // per row: the ini text we know
 
@@ -63,8 +66,8 @@ int Parse(const Row& r, const wchar_t* text) {
     const double v = _wtof(text) * 100.0;
     return v > -1e6 && v < 1e6 ? (int)std::lround(v) : 0;
 }
-// ExtraPerf levels load as written only with Preset = 0 (else the file's preset overrides them next launch); XHALF follows.
-const wchar_t* const kLevelKeys[] = {L"XCLD", L"XFOG", L"XGI", L"XSHD", L"XSHF", L"XLOD", L"XTER", L"XPRT", L"XAO", L"XFOGS", L"XSSR", nullptr};
+// ExtraPerf levels (and XRES, all that Risky and Extreme differ in) load as written only with Preset = 0 (else the file's preset overrides them next launch); XHALF follows.
+const wchar_t* const kLevelKeys[] = {L"XCLD", L"XFOG", L"XGI", L"XSHD", L"XSHF", L"XLOD", L"XTER", L"XPRT", L"XAO", L"XFOGS", L"XSSR", L"XRES", nullptr};
 const wchar_t* const kLevelCompanions[] = {L"Preset", L"XHALF", nullptr};
 const savediff::Group kSaveGroups[] = {{L"ExtraPerf", kLevelKeys, kLevelCompanions}};
 Now NowOf(const Row& r) {
@@ -260,6 +263,31 @@ DWORD WINAPI SaveThread(void* p) {
     delete job;
     return 0;
 }
+int FilePreset() { return (int)GetPrivateProfileIntW(L"ExtraPerf", L"Preset", 0, g_ini.c_str()); }
+bool EndsPreset(int preset, const Sink& keys) {
+    return preset > 0 && (savediff::Find(keys, L"ExtraPerf", L"Preset") >= 0 ||
+                          presetleave::SetByHand(keys, extraperf::PresetWantsWorldShading(preset), extraperf::PresetRdPct(preset) > 0));
+}
+// The same for what was set on the "All config" pages: the catalog writes only the keys set there. A preset set there stays.
+bool CatalogEndsPreset() {
+    Sink set;
+    std::string v;
+    for (size_t n = 0; n < g_rows.size(); ++n)
+        if (g_twin[n] && catalog::Unsaved(g_twin[n], v)) PutText(set, g_rows[n]->section, g_rows[n]->key, Wide(v.c_str()));
+    if (set.empty() || savediff::Find(set, L"ExtraPerf", L"Preset") >= 0) return false;
+    const int preset = FilePreset();
+    if (preset <= 0 || savediff::Find(Collect(), L"ExtraPerf", L"Preset") < 0) return false;  // no lever found: the preset's keys are not ours to write
+    for (size_t i = 0; i + 2 < set.size(); i += 3)
+        if (savediff::Triggers(kSaveGroups[0], set[i], set[i + 1])) return true;
+    return EndsPreset(preset, set);
+}
+// What a save writes: the keys the player changed; all a preset decides when it ends one that stands in the ini.
+Sink ToSave(bool ends) {
+    const Sink now = Collect();
+    auto pick = [&](const Sink& base) { return savediff::Pick(base, true, now, kSaveGroups, sizeof kSaveGroups / sizeof kSaveGroups[0]); };
+    const Sink keys = pick(g_base);
+    return ends || EndsPreset(FilePreset(), keys) ? pick(presetleave::Without(g_base)) : keys;
+}
 int CommitCatalog() {
     std::string v;
     for (size_t n = 0; n < g_rows.size(); ++n)  // our own write is no news
@@ -272,10 +300,15 @@ int Commit() {
     N3SectionStatus cat{};
     if (catalog::Status(&cat, sizeof cat) || cat.save == N3SEC_SAVE_RUNNING) return N3SEC_BUSY;  // one writer of the file at a time
     if (g_ini.empty()) return N3SEC_OK;
-    if (!g_dirty) return CommitCatalog();
+    const bool ends = !g_ended && CatalogEndsPreset();
+    if (!g_dirty && !ends) {
+        g_ended = false;
+        return CommitCatalog();
+    }
+    if (!g_dirty) g_base = Collect();
     Job* job = new Job{g_ini, {}};
     g_saving = true;
-    job->keys = savediff::Pick(g_base, true, Collect(), kSaveGroups, sizeof kSaveGroups / sizeof kSaveGroups[0]);
+    job->keys = ToSave(ends);
     g_saving = false;
     job->keys.insert(job->keys.end(), g_resetOnly.begin(), g_resetOnly.end());
     ROWLOG("save: writing %zu changed keys", job->keys.size() / 3);
@@ -284,6 +317,7 @@ int Commit() {
     if (HANDLE t = CreateThread(nullptr, 0, SaveThread, job, 0, nullptr)) {
         g_save = N3SEC_SAVE_RUNNING;  // the thread needs the lock before it can change this
         g_dirty = false;
+        g_ended = ends;
         g_resetOnly.clear();
         CloseHandle(t);
         return cat.save == N3SEC_SAVE_UNSAVED || cat.save == N3SEC_SAVE_FAILED ? N3SEC_BUSY : N3SEC_OK;  // the catalog's rows after this
