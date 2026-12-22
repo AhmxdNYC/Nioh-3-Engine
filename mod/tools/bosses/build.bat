@@ -7,6 +7,8 @@ cd /d "%~dp0"
 if not exist build mkdir build
 py -m ziglang cc -O2 -Wall tests\bosses_calc_test.c -o build\bosses_calc_test.exe || exit /b 1
 build\bosses_calc_test.exe || exit /b 1
+py -m ziglang cc -O2 -UNDEBUG -Wall tests\enemies_calc_test.c -o build\enemies_calc_test.exe || exit /b 1
+build\enemies_calc_test.exe || exit /b 1
 py -m ziglang c++ -std=c++17 -O1 -Wall -Wno-nullability-completeness tests\boss_catalog_test.cpp -o build\boss_catalog_test.exe || exit /b 1
 build\boss_catalog_test.exe || exit /b 1
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall bosses.c -o build\Nioh3Bosses.dll

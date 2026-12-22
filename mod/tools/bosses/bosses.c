@@ -1,7 +1,8 @@
 // Nioh3Bosses.dll - the Bosses tool (tools plan 3.3, batch A2): one DLL, two Core v4 services.
 //   "bosses" v4 (shared/abi/bosses_abi.h): the boss registry (spawned, registered and native HUD bosses), event counters, the boss HP
 //              bar, and the FindWrapper 135B78 hook (owned here; Training and others add resolvers instead of patching it).
-//   "summon" v1 (shared/abi/summon_abi.h): spawn a catalogued boss where the player is (no mission load) and remove it again.
+//   "summon" v2 (shared/abi/summon_abi.h): spawn a catalogued boss where the player is (no mission load) and remove it again; queue
+//              regular enemies (v2, enemies_calc.h / enemies_game.h).
 // Hidden tool: Mods\Tools\Bosses\ (manifest Tool=1), loaded first and always; no Mods-page row, no settings tab. Dormant until a mod
 // uses it: no hook and no tick until the first acquire / spawn / bar / resolver. Every address by byte pattern (common/gamerva.h,
 // rvas_gen.h; any game version); a missing one clears that capability bit and the users say "not on this game version".
@@ -219,6 +220,46 @@ static int SmLastWhy(char* out, int cap) {
     return n < 0 ? 0 : n;
 }
 
+// summon v2: regular enemies (enemies_calc.h, enemies_game.h)
+static int SmEnemyQueue(const N3EnemyReq* r, int n, int* ids) {
+    int k;
+    if (!g_ready || !g_spawnOk) { BsWhySet("%s", g_ready ? "enemy spawns are not available on this game version" : "the game code is not ready yet"); return 0; }
+    if (!BsEnsureTick()) { BsWhySet("no game-thread tick on this game version"); return 0; }
+    AcquireSRWLockExclusive(&g_bsLock);
+    k = EnQueue(&g_en, r, n, ids, GetTickCount64());
+    ReleaseSRWLockExclusive(&g_bsLock);
+    if (!k) BsWhySet("bad enemy request, or %d enemies are tracked already", EN_MAX);
+    return k;
+}
+static int SmEnemyInfo(int id, N3EnemyInfo* out) {
+    int ok = 0;
+    if (!out) return 0;
+    AcquireSRWLockShared(&g_bsLock);
+    { const EnSlot* s = EnFind(&g_en, id); if (s) { EnInfoFill(s, out); ok = 1; } }
+    ReleaseSRWLockShared(&g_bsLock);
+    return ok;
+}
+static int SmEnemyCancel(const char* owner, uint32_t group) {
+    int n;
+    AcquireSRWLockExclusive(&g_bsLock); n = EnCancel(&g_en, owner, group, GetTickCount64()); ReleaseSRWLockExclusive(&g_bsLock);
+    if (n) Log("BOSSES %d queued enemies of %s cancelled", n, owner);
+    return n;
+}
+static int SmEnemyRemove(int id) {
+    int ok = 0;
+    AcquireSRWLockExclusive(&g_bsLock);
+    { EnSlot* s = EnFind(&g_en, id); if (s && EnLive(s)) { s->remove = 1; ok = 1; } }
+    ReleaseSRWLockExclusive(&g_bsLock);
+    return ok;
+}
+static int SmEnemyIs(uint32_t handle) {
+    int ok = 0;
+    AcquireSRWLockShared(&g_bsLock);
+    for (int i = 0; handle && i < EN_MAX && !ok; ++i) ok = EnLive(&g_en.s[i]) && g_en.s[i].handle == handle;
+    ReleaseSRWLockShared(&g_bsLock);
+    return ok;
+}
+
 static int BsNameApi(uint32_t chr, uint32_t flags, char* out, int cap) {  // bosses v2 (g_cat is loaded once, before g_catOk is set)
     if (!out || cap <= 0) return 0;
     out[0] = 0;
@@ -263,11 +304,12 @@ static void BsTablesInit(void) {
     b.catalogue = BsCatalogueApi;
     s.hdr.size = sizeof s; s.hdr.version = N3_SUMMON_VERSION;
     s.chr_of = SmChrOf; s.can = SmCan; s.spawn = SmSpawn; s.despawn = SmDespawn; s.despawn_owner = SmDespawnOwner; s.last_why = SmLastWhy;
+    s.enemy_queue = SmEnemyQueue; s.enemy_info = SmEnemyInfo; s.enemy_cancel = SmEnemyCancel; s.enemy_remove = SmEnemyRemove; s.enemy_is = SmEnemyIs;
     g_bosses_api = b; g_summon_api = s;
 }
 static void BsCapsSet(void) {
     g_bosses_api.caps = N3_BOSSES_CAP_SLOTS | (g_barOk ? N3_BOSSES_CAP_BAR | N3_BOSSES_CAP_NATIVE | N3_BOSSES_CAP_BOSSMODE : 0) | (g_lifeOk ? N3_BOSSES_CAP_PLAYERDIED : 0) | (g_catOk ? N3_BOSSES_CAP_NAMES : 0) | (g_hpSetOk ? N3_BOSSES_CAP_HPSET : 0);
-    g_summon_api.caps = (g_spawnOk ? N3_SUMMON_CAP_SPAWN : 0) | (g_fadeOk ? N3_SUMMON_CAP_FADE : 0) | (g_catOk ? N3_SUMMON_CAP_CATALOG : 0);
+    g_summon_api.caps = (g_spawnOk ? N3_SUMMON_CAP_SPAWN | N3_SUMMON_CAP_ENEMY : 0) | (g_fadeOk ? N3_SUMMON_CAP_FADE : 0) | (g_catOk ? N3_SUMMON_CAP_CATALOG : 0);
 }
 
 // ---- interim lookup (no v4 Core): the same tables, own reference counts ----

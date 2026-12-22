@@ -16,7 +16,7 @@ float g_padScale = 0;
 // ---- external image layers (C API at the end of this file): finished premultiplied BGRA bitmaps from Nioh3Training (style
 // meter, boss fight result card), drawn into the game's own frame so OBS Game Capture / screenshots record them (a separate
 // topmost window is not part of the game's swapchain). One textured quad each, under the FPS counter and the mod menu.
-constexpr int kLayers = 6;  // 5 = the mod menu's picture (menu_layer.h), 0 style meter, 1 result card, 2 Beyond Infinity trainer (2026-12-15), 3 Ki pulse trainer, 4 Boss Rush HUD (osd/rushhud.h)
+constexpr int kLayers = 7;  // 5 = the mod menu's picture (menu_layer.h), 0 style meter, 1 result card, 2 Beyond Infinity trainer (2026-12-15), 3 Ki pulse trainer, 4 Boss Rush HUD (osd/rushhud.h), 6 Enemy AI pulse
 constexpr int kMenuLayer = 5;     // drawn last, under the menu's own quads; not settable through the C API below
 constexpr int kLayerMax = 4096;   // largest side accepted
 constexpr int kLayerStaleMs = 1000;  // a layer the caller stopped refreshing (thread stuck, module gone) is hidden

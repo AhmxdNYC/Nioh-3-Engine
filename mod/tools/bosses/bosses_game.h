@@ -169,10 +169,11 @@ static void BsNativeTick(void) {
 
 // ---- spawn / track / delete ----
 typedef struct { const BsTable* t; } BsSkipCtx;
+static int EnOwnerUsed(uint32_t id);  // enemies_game.h: a regular enemy of the summon service lives on this owner
 static int BsOwnerSkip(uint32_t id, void* ctx) {
     const BsSkipCtx* c = (const BsSkipCtx*)ctx;
     // one dynamic actor per owner: ours (reserved), or any mod's live dynamic actor (Training, BossInsert, Jumpscare)
-    return BsOwnerReserved(c->t, id) || N3OwnerBusy(id, 0, 1, ActorByHandle(N3_DYN_HANDLE(id)) != 0);
+    return BsOwnerReserved(c->t, id) || EnOwnerUsed(id) || N3OwnerBusy(id, 0, 1, ActorByHandle(N3_DYN_HANDLE(id)) != 0);
 }
 static void BsRelease(int idx) {
     BsSlot* s = &g_bs.s[idx];
@@ -255,6 +256,7 @@ static void BsTrack(BsSlot* s, uint64_t now, int loading) {
     if (isDead && s->state == N3_BS_ALIVE) { s->deadAt = now; BsState(s, N3_BS_DEAD, 0); }
     if (BsAutoFadeDue(s, now)) { s->fade = 1; BsDespawnStep(s, now, loading); }
 }
+#include "enemies_game.h"  // summon v2: regular enemies
 static void BsTickWork(void) {
     static uint64_t last; static int lastWorld = -2;
     const uint64_t now = GetTickCount64();
@@ -274,6 +276,7 @@ static void BsTickWork(void) {
         else if ((s->state == N3_BS_ALIVE || s->state == N3_BS_DEAD) && !s->del) BsTrack(s, now, loading);
         if (BsRefDue(s, now, loading)) BsRelease(i);
     }
+    if (g_spawnOk) EnTick(now, loading);
     if (!loading && g_barOk) BsNativeTick();
     {   // the player's alive -> dead edge (bosses_calc.h BsLifeStep)
         static BsLife life; int dead = 0; uint64_t c = 0, m = 0;

@@ -1,4 +1,4 @@
-// summon_abi.h - "summon" service v1 (Nioh3Bosses.dll, tools/bosses): spawn a catalogued boss where the player is (no mission
+// summon_abi.h - "summon" service v2 (Nioh3Bosses.dll, tools/bosses): spawn a catalogued boss where the player is (no mission
 // load) and remove it again. Spec: tools/README-tools.md. Plan: C:\nioh3-audit\tools-plan.md S1 / S11 / S12 (batch A2).
 // Built on common/boss_spawn.h (resources, owner pick, team fix, delete, fade). The spawned boss is a slot of the "bosses" service
 // (bosses_abi.h): its state, death and HP bar go through that table. Types only; no code that runs.
@@ -9,11 +9,13 @@
 #include "n3svc.h"
 
 #define N3_SUMMON_SVC "summon"
-#define N3_SUMMON_VERSION 1
+#define N3_SUMMON_VERSION 2  // v2: regular enemies (enemy_queue .. enemy_is)
 
 #define N3_SUMMON_CAP_SPAWN 0x1u  // every spawn / delete address found on this game version
 #define N3_SUMMON_CAP_FADE 0x2u   // Character::FadeOut 2BC5DC found (else a dead boss is deleted after the delay without fading)
 #define N3_SUMMON_CAP_CATALOG 0x4u  // the boss table (Nioh3Bosses.tsv) loaded: can() / chr_of() know missions
+
+#define N3_SUMMON_CAP_ENEMY 0x8u    // v2: enemy_queue works on this game version (the same addresses as SPAWN)
 
 // spawn flags
 #define N3_SP_AT 0x1u         // pos / yaw given; else `dist` cm in front of the camera, facing the player
@@ -32,6 +34,46 @@ typedef struct N3SpawnReq {
     char owner[16];     // the requesting mod's tag ("BossRush"); despawn_owner removes every slot with it
 } N3SpawnReq;
 
+// ---- v2: regular enemies ----
+// A regular enemy is not a boss: no slot in the "bosses" service (so it is in no boss list, HP bar or boss event), no catalogue, no
+// fade. The tool keeps one queue for every user: enemies are built one after another, each on an owner placement nobody uses, and the
+// tool holds their resources until the last actor that needs them is gone.
+#define N3_EN_GROUP_MAX 16     // enemies in one enemy_queue call
+#define N3_EN_FALL_CM 600.0f   // N3_EF_FLOOR: this far below the asked height = it fell through the floor
+// request flags
+#define N3_EF_FLOOR 0x1u       // watch it for 3 s: under the floor = deleted (after 0.6 s), state FAILED, why N3_EW_FELL
+// N3EnemyInfo.why
+#define N3_EW_NONE 0
+#define N3_EW_RESOURCES 1      // its resources did not load in time (e.g. a DLC enemy without the DLC)
+#define N3_EW_NO_OWNER 2       // no free owner placement here
+#define N3_EW_REFUSED 3        // the game refused CreateDynamic
+#define N3_EW_NOT_SEEN 4       // created, but no actor appeared
+#define N3_EW_FELL 5           // N3_EF_FLOOR: fell through the floor and was deleted (y = its height then)
+#define N3_EW_CANCELLED 6      // taken out of the queue (enemy_cancel, or a load before it was built)
+
+typedef struct N3EnemyReq {
+    uint32_t size;      // sizeof(N3EnemyReq)
+    uint32_t chr;       // character id
+    uint32_t flags;     // N3_EF_*
+    uint32_t group;     // the caller's own number for enemies that belong together (0 = none); enemy_cancel takes it
+    float pos[4];       // x y z (game units)
+    float yaw;          // degrees
+    char owner[16];     // the requesting mod's tag ("EnemyAI")
+} N3EnemyReq;
+
+typedef struct N3EnemyInfo {
+    uint32_t size;      // caller sets sizeof(N3EnemyInfo); the provider fills only what fits
+    int32_t id;
+    int32_t state;      // N3_BS_* (bosses_abi.h): LOADING (queued or being built), ALIVE, DEAD, GONE, FAILED
+    int32_t why;        // N3_EW_* once FAILED
+    uint32_t chr, group;
+    uint32_t handle;    // actor handle (+4), known as soon as the game has taken the request; 0 before
+    uint32_t owner_placement;
+    uint64_t actor;     // live actor pointer; valid only on the game thread / until the next tick
+    float y;            // its height when it was last seen
+    char owner[16];
+} N3EnemyInfo;
+
 typedef struct N3SummonApi {
     N3SvcHeader hdr;  // N3_SVC_HDR(N3SummonApi, N3_SUMMON_VERSION)
     uint32_t caps;    // N3_SUMMON_CAP_*
@@ -47,6 +89,18 @@ typedef struct N3SummonApi {
     int (*despawn_owner)(const char* owner, int fade);
     // The last refusal / failure text (for the caller's toast / log). Returns its length.
     int (*last_why)(char* out, int cap);
+    // ---- v2 (append only; check N3_SVC_HAS(api, N3SummonApi, enemy_is) before use). Any thread. ----
+    // Queue n (1..N3_EN_GROUP_MAX) enemies, all or none. ids (may be NULL) gets their ids (> 0, never reused in a session).
+    // Returns n, 0 = refused (last_why).
+    int (*enemy_queue)(const N3EnemyReq* reqs, int n, int* ids);
+    // One enemy. 1 = found. A finished one (GONE / FAILED) stays known for at least 10 s.
+    int (*enemy_info)(int id, N3EnemyInfo* out);
+    // Take this owner's enemies that are not built yet out of the queue (group 0 = all of them). Returns how many.
+    int (*enemy_cancel)(const char* owner, uint32_t group);
+    // Delete one enemy now (alive or dead). 1 = queued.
+    int (*enemy_remove)(int id);
+    // 1 = the actor with this handle was made by enemy_queue (any owner) and is still tracked.
+    int (*enemy_is)(uint32_t handle);
 } N3SummonApi;
 N3_SVC_ASSERT_HDR(N3SummonApi);
 

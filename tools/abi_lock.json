@@ -3665,6 +3665,82 @@
  },
  "mod/shared/abi/summon_abi.h": {
   "structs": {
+   "N3EnemyInfo": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "id",
+     "int32_t"
+    ],
+    [
+     "state",
+     "int32_t"
+    ],
+    [
+     "why",
+     "int32_t"
+    ],
+    [
+     "chr",
+     "uint32_t"
+    ],
+    [
+     "group",
+     "uint32_t"
+    ],
+    [
+     "handle",
+     "uint32_t"
+    ],
+    [
+     "owner_placement",
+     "uint32_t"
+    ],
+    [
+     "actor",
+     "uint64_t"
+    ],
+    [
+     "y",
+     "float"
+    ],
+    [
+     "owner",
+     "char[16]"
+    ]
+   ],
+   "N3EnemyReq": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "chr",
+     "uint32_t"
+    ],
+    [
+     "flags",
+     "uint32_t"
+    ],
+    [
+     "group",
+     "uint32_t"
+    ],
+    [
+     "pos",
+     "float[4]"
+    ],
+    [
+     "yaw",
+     "float"
+    ],
+    [
+     "owner",
+     "char[16]"
+    ]
+   ],
    "N3SpawnReq": [
     [
      "size",
@@ -3727,11 +3803,31 @@
     [
      "last_why",
      "int(*)(char*,int)"
+    ],
+    [
+     "enemy_queue",
+     "int(*)(const N3EnemyReq*,int,int*)"
+    ],
+    [
+     "enemy_info",
+     "int(*)(int,N3EnemyInfo*)"
+    ],
+    [
+     "enemy_cancel",
+     "int(*)(const char*,uint32_t)"
+    ],
+    [
+     "enemy_remove",
+     "int(*)(int)"
+    ],
+    [
+     "enemy_is",
+     "int(*)(uint32_t)"
     ]
    ]
   },
   "versions": {
-   "N3_SUMMON_VERSION": 1
+   "N3_SUMMON_VERSION": 2
   }
  },
  "mod/shared/abi/training_abi.h": {

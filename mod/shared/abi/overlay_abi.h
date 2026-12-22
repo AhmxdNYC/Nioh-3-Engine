@@ -5,7 +5,7 @@
 // Every call is any-thread and non-blocking. Returns 1 = accepted (the overlay may still not be drawing: layer_live tells).
 //
 // Layer ids (fixed, one owner each): 0 Style Meter meter, 1 Style Meter result card, 2 Beyond Infinity trainer, 3 Ki Pulse trainer,
-// 4 Boss Rush HUD (drawn by card()), 5 the mod menu's own picture (the menu only, layer_set refuses it). A new user asks for a new id in this list (append; the overlay grows its layer table).
+// 4 Boss Rush HUD (drawn by card()), 5 the mod menu's own picture (the menu only, layer_set refuses it), 6 Enemy AI's screen-edge pulse. A new user asks for a new id in this list (append; the overlay grows its layer table).
 #ifndef N3_OVERLAY_ABI_H
 #define N3_OVERLAY_ABI_H
 #include <stdint.h>
@@ -13,7 +13,7 @@
 
 #define N3_OVERLAY_SVC "overlay"
 #define N3_OVERLAY_VERSION 4  // v2: notice_show, notice_done; v3: tip_allowed; v4: ef_status
-enum { N3OV_LAYER_SM_METER = 0, N3OV_LAYER_SM_CARD = 1, N3OV_LAYER_BIF = 2, N3OV_LAYER_KIPULSE = 3, N3OV_LAYER_RUSH = 4 };
+enum { N3OV_LAYER_SM_METER = 0, N3OV_LAYER_SM_CARD = 1, N3OV_LAYER_BIF = 2, N3OV_LAYER_KIPULSE = 3, N3OV_LAYER_RUSH = 4, N3OV_LAYER_ENEMYAI = 6 };
 enum { N3OV_CAP_LAYERS = 1u, N3OV_CAP_FADE = 2u, N3OV_CAP_NOTE = 4u, N3OV_CAP_LOADSCREEN = 8u, N3OV_CAP_CARD = 16u };
 
 struct N3RushHud;   // shared/rush_hud_abi.h (its own size + version)
