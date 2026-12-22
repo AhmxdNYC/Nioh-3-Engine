@@ -69,6 +69,11 @@ static void GvLoadIni(const char* ini) {
     Log("GRAVES ini: Biwa Boku-boku at grave groups %s: from %d red graves within %d m, %d%% +%d%% per grave (max %d%%), none within %d m of another, never within %d m of the %d boss arenas; revenants per Biwa %d (0 = stock 4), alive at once %d (stock 1), wait between them %d s (0 = stock 15); log %d", g_gv_on ? "ON" : "off", g_gv_min,
         g_gv_zone / 100, g_gv_base, g_gv_step, g_gv_max, g_gv_gap / 100, g_gv_arena / 100, AZ_N, g_gv_rev, g_gv_two, g_gv_wait, g_gv_log);
 }
+// persist.h for grave groups: the answer of the first roll within 20 m of here
+static struct { uint64_t place; float p[3]; int yes; } g_gvm[64]; static int g_gvm_n;
+static int GvFindMem(const float p[3]) { for (int i = 0; i < g_gvm_n; ++i) if (g_gvm[i].place == g_ps_place && ScD2(g_gvm[i].p, p) < 2000.0f * 2000.0f && fabsf(g_gvm[i].p[1] - p[1]) < 2.0f * GV_DY) return i; return -1; }
+static int GvRecall(const float p[3]) { const int i = g_ps_on ? GvFindMem(p) : -1; return i < 0 ? -1 : g_gvm[i].yes; }
+static void GvKeep(const float p[3], int yes) { int i = GvFindMem(p); if (i < 0) { if (g_gvm_n >= 64) return; i = g_gvm_n++; g_gvm[i].place = g_ps_place; memcpy(g_gvm[i].p, p, 12); } g_gvm[i].yes = yes; }
 static void GvReset(void) { memset(g_gv, 0, sizeof g_gv); memset(g_gvb, 0, sizeof g_gvb); g_gv_cur = -1; }
 // the live list: reg = [[exe+48EC650]]+48 (the placement registry BaseHold reads too), {key, record*} rows at [reg+88], count [reg+90]
 static __attribute__((noinline)) int GvRead(Grave* o, int cap) {
@@ -219,7 +224,8 @@ static void GvTick(const float* pp, uint64_t me, ULONGLONG now) {
             const int wo = CurWorld(), az = GvArena(mid, (float)g_gv_arena, wo);
             if (az >= 0) { g_gv[s].st = GV_NO; Log("GRAVES group of %d at %.0f %.0f %.0f: boss arena (map 0x%X, number %d, centre %.0f %.0f %.0f) within %d m -> never a Biwa Boku-boku here", nq, mid[0], mid[1], mid[2], (unsigned)wo & 255u, az, kArenaZone[az].x, kArenaZone[az].y, kArenaZone[az].z, g_gv_arena / 100); continue; }
             const int pct = GvChance(nq, g_gv_min, g_gv_base, g_gv_step, g_gv_max), near_ = GvBiwaNear(mid[0], mid[2]), roll = (int)(ElRnd() % 100u);
-            g_gv[s].st = !near_ && roll < pct ? GV_PLACE : GV_NO;
+            const int mem = GvRecall(mid); g_gv[s].st = !near_ && (mem < 0 ? roll < pct : mem) ? GV_PLACE : GV_NO; if (!near_) GvKeep(mid, g_gv[s].st == GV_PLACE);
+            if (!near_ && mem >= 0) { Log("GRAVES group of %d at %.0f %.0f %.0f: PERSIST, as before -> %s", nq, mid[0], mid[1], mid[2], mem ? "Biwa Boku-boku" : "none"); continue; }
             if (near_) Log("GRAVES group of %d at %.0f %.0f %.0f, %.0f m away: another Biwa Boku-boku within %d m -> none", nq, mid[0], mid[1], mid[2], sqrtf(d2) / 100.0f, g_gv_gap / 100);
             else Log("GRAVES group of %d at %.0f %.0f %.0f, %.0f m away: roll %d against %d%% -> %s", nq, mid[0], mid[1], mid[2], sqrtf(d2) / 100.0f, roll, pct, g_gv[s].st == GV_PLACE ? "Biwa Boku-boku" : "none this visit");
             continue; }
@@ -230,7 +236,7 @@ static void GvTick(const float* pp, uint64_t me, ULONGLONG now) {
         if (!g_sc_on || !g_sc_fn || !GvSpot(ScGameRay, (const float (*)[3])q, nq, (const float (*)[3])busy, nb, pp, ElRnd(), at)) { static int nf; if (nf++ % 20 == 0 && nf < 400) Log("GRAVES no clean ground among the %d graves at %.0f %.0f yet: waiting", nq, mid[0], mid[2]); continue; }
         uint32_t pool[64], ty = kGvBiwa[0]; { const int gap = g_gv_gap; g_gv_gap = 0; const int np = ElHumPool(at[0], at[2], pool, 64, 0); g_gv_gap = gap; for (int i = 0; i < np; ++i) if (GvBiwaKey(pool[i])) { ty = pool[i]; break; } }   // the area's own variant when it has one
         ElUsed(at); GvNote(at[0], at[2]); g_gv[s].st = GV_SENT; g_gv_cur = s; g_gv_curp[0] = at[0]; g_gv_curp[1] = at[2];
-        g_elqa[g_elq_n].chr = ty; memcpy(g_elqa[g_elq_n].p, at, 12); g_elqa[g_elq_n].yaw = atan2f(pp[0] - at[0], pp[2] - at[2]) * 57.2957795f; g_elqa[g_elq_n].camp = GV_CAMP; g_elqa[g_elq_n].hp = 0; g_elqa[g_elq_n].add = 2; ++g_elq_n;
+        g_elqa[g_elq_n].chr = ty; memcpy(g_elqa[g_elq_n].p, at, 12); g_elqa[g_elq_n].yaw = atan2f(pp[0] - at[0], pp[2] - at[2]) * 57.2957795f; g_elqa[g_elq_n].camp = GV_CAMP; g_elqa[g_elq_n].hp = 0; g_elqa[g_elq_n].add = 2; g_elqa[g_elq_n].ps = 0; ++g_elq_n;
         float gd = 1e30f; for (int i = 0; i < nq; ++i) { const float d = ScD2(q[i], at); if (d < gd) gd = d; }
         Log("GRAVES Biwa Boku-boku (type %u) goes to %.0f %.0f %.0f: tested ground, nearest grave %.1f m, you %.0f m away", ty, at[0], at[1], at[2], sqrtf(gd) / 100.0f, sqrtf(ScD2(at, pp)) / 100.0f);
     }

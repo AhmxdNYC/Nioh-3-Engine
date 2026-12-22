@@ -10,6 +10,7 @@
 #define EN_RES_TIMEOUT_MS 30000u  // Load::Character not ready by then: failed
 #define EN_OWNER_WAIT_MS 3000u    // no free owner placement yet: keep trying this long
 #define EN_APPEAR_MS 4000u        // handle given but no actor by then: failed
+#define EN_TEAM_MS 3000u          // this long after it appeared, an enemy that is not on a hostile team is put on one
 #define EN_FLOOR_MS 3000u         // N3_EF_FLOOR: watched this long
 #define EN_SETTLE_MS 600u         // an actor under the floor is deleted this long after it appeared: at once crashed the game (2026-12-21)
 #define EN_RELEASE_MS 1500u       // resources released this long after the actor is gone (the bosses' rule)

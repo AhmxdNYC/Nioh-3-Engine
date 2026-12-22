@@ -33,6 +33,7 @@ static void AiMasterWatch(void) {   // from the tick, every 500 ms: the ini only
     static ULONGLONG last; static FILETIME seen; const ULONGLONG now = GetTickCount64();
     if (!g_am_ready || now - last < 500) return; last = now;
     char ini[MAX_PATH]; AiPath(ini, sizeof ini, "Nioh3EnemyAI.ini"); WIN32_FILE_ATTRIBUTE_DATA fa;
-    if (GetFileAttributesExA(ini, GetFileExInfoStandard, &fa) && CompareFileTime(&fa.ftLastWriteTime, &seen)) { seen = fa.ftLastWriteTime; g_am_want = AiMasterRead(ini); }
+    if (GetFileAttributesExA(ini, GetFileExInfoStandard, &fa) && CompareFileTime(&fa.ftLastWriteTime, &seen)) { seen = fa.ftLastWriteTime; g_am_want = AiMasterRead(ini);
+        const int ps = GetPrivateProfileIntA("Spawns", "PersistSpawns", 0, ini) != 0; if (ps != g_ps_on) { g_ps_on = ps; Log("PERSIST spawns during the session: %s (%d group(s) remembered)", ps ? "ON" : "off", g_ps_n); } }   // the second box of the tab, live too
     AiMasterApply(g_am_want && lg_on() && AiKnowsBosses());
 }

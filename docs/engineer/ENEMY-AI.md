@@ -27,6 +27,7 @@ The DLL holds two things:
 | `tempo.h`, `aggmeter.h` | `[Tempo]` `[AggMeter]` | ends lulls; measures aggression (log only) |
 | `ki_regen.h`, `secondwind.h`, `pulse.h` | `[KiRegen]` `[SecondWind]` | Ki regeneration; an enemy that gets up again, cursed; the purple pulse on the screen edge |
 | `elite.h`, `adds.h`, `scatter.h`, `graves.h`, `spawndeny.h` | `[Spawns]` | extra enemies: when, which, where |
+| `persist.h` | `[Spawns] PersistSpawns` | "Persist Spawns During Session": what every group got, kept in memory until the game is closed |
 | `hud_count.h` | `[Spawns]` | counts the extra enemies in the "Enemy base" objective |
 | `force_lock.h` | `[ForceLock]` | one move at a time; a running grab is never cancelled |
 | `dev_ini.h` | `Nioh3EnemyAI_dev.ini` | switches for testing; the file is not shipped |
@@ -37,6 +38,19 @@ The DLL holds two things:
 - Yokai bosses keep their own moves; nothing is forced on them. Mages and alchemists choose their own moves too.
 - Extra enemies come from the game's original groups only, never from an enemy this mod added and never from a revenant.
 - No extra enemies in Demon scrolls, on the Battlefield of Carnage or in a Training / Boss Match session. If the Demon scroll flag cannot be found, all spawning is off.
+
+## Persist Spawns During Session
+
+Off (default): a load (rest, death, warp, save) clears every group and it is rolled again. On: the group gets the same extra enemies again,
+or the same nothing. A decision has two parts, the adds and the human bosses, and is stored per map, mission and group (camp or pocket). It is
+always stored, so ticking the box keeps what the groups have at that moment. Things to know:
+
+- a part that was never rolled stays open: a group first seen from closer than `EliteMinM` gets no boss that visit and may still roll one later;
+- a camp and a pocket within 40 m are one group; the camps of one base answer for themselves, and the boss and reinforcement limits count
+  remembered enemies that do not stand yet;
+- without a load, a group is placed again only after you were over 150 m away for `EliteResetS`, and whoever is still alive is not placed twice;
+- a group that looks different while it loads in (yokai instead of humans) gets 10 s, then nothing for that visit;
+- the spots are chosen anew each time. The Biwa Boku-boku at graves keeps its answer too, as long as the graves are there.
 
 ## What it takes from others
 
@@ -53,6 +67,8 @@ Training is not needed. The mod only reads the shared "a session is running" key
 `summon` v2 is new with this mod (`mod/shared/abi/summon_abi.h`, code in `mod/tools/bosses/enemies_*.h`): one queue of regular enemies for
 every mod that wants them. An enemy made there is not a boss: it is in no boss list and has no HP bar. The tool picks a free owner placement,
 holds the resources until the last actor is gone, and can watch for a fall through the floor.
+A spawned enemy takes the team of its owner placement. The service prefers owners on a hostile team, lends any other owner the enemy team for the
+call, and for 3 s puts an enemy that still stands on the player's or a neutral team on the enemy team (`TeamEnforce`).
 
 ## Finding the game code
 

@@ -61,6 +61,7 @@ static void EnTrack(EnSlot* s, uint64_t now) {
     int dead = 0; uint64_t c = 1, m = 0;
     if (!a) { EnEnd(s, N3_BS_GONE, 0, now); return; }
     s->actor = a;
+    if (now - s->tAlive < EN_TEAM_MS) TeamEnforce(a, "BOSSES enemy", s->handle, -1);  // only at first: later the player may turn him on purpose
     if (EnRemoveNow(s, now)) { EnDelete(a); EnEnd(s, N3_BS_GONE, 0, now); return; }
     if (s->state == N3_BS_ALIVE && EnActorY(a, &s->y) && EnFloor(s, s->y, now) == 2) { EnDelete(a); EnFail(s, N3_EW_FELL, now); return; }
     if (!ActorDeadNow(a, &dead, &c, &m)) s->state = N3_BS_ALIVE;
