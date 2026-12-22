@@ -1,5 +1,6 @@
-// Nioh3EnemyAI.dll (TASK #195909): the [BossAI] knobs (boss_ai_cd.h). Its own mod since 2.0.28: own ini, own Core tick, the Combat
-// tool's boss list and decide-frame hook. No other mod calls it and it calls no other mod.
+// Nioh3EnemyAI.dll: the [BossAI] knobs (boss_ai_cd.h) and the AI overhaul (ai/ai_run.h: group turns, reactions, roles, spawns, second
+// wind). Its own mod: own ini, own Core tick, hits / HP / Ki / boss list from the Combat and Bosses tools, enemies made by the Bosses
+// tool's summon service, menu / pause / loading from GameState. No other mod calls it and it calls no other mod.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
@@ -17,8 +18,7 @@
 #include "../common/mod_base.h"
 #include "../shared/n3modules.h"  // N3ModA: the Combat tool's DLL when the Core service is absent
 
-// 2.0.28: Enemy AI is only the [BossAI] knobs. Training's boss aggro is Training's own code again (training/aggro.h): no host table,
-// no attach, nothing shared with Training.
+// Training's boss aggro is Training's own code (training/aggro.h): no host table, no attach, nothing shared with Training.
 #include "../common/game_read.h"
 #include "../common/game_readers.h"
 #include "../shared/pattern_skip.h"
@@ -100,8 +100,10 @@ static void EaListTick(void) {
         }
     }
 }
+#include "ai/ai_run.h"  // the AI overhaul ([AiMaster] and its features): AiStart, AiTick
 static void EaCoreTick(void* ctx) {
     (void)ctx;
+    __try { AiTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { static int once; if (!once++) Log("AI overhaul tick exception %08lX", GetExceptionCode()); }
     __try { EaListTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { static int once; if (!once++) Log("Nioh3EnemyAI tick exception %08lX", GetExceptionCode()); }
 }
 // [BossAI] in its own ini, read once at game start. Turned off live = every knob at stock (the hooks stay in and pass through);
@@ -144,6 +146,7 @@ static DWORD WINAPI EaReadyThread(LPVOID p) {
     AcquireSRWLockExclusive(&g_ea_lk);
     EaApplyOwnIni();
     g_ea_ready = 1;
+    __try { AiStart(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("AI overhaul: start faulted %08lX, off", GetExceptionCode()); }  // after [BossAI]: its hooks chain behind those
     if (!lg_on()) EaApplyLive();  // switched off while the game was still starting
     ReleaseSRWLockExclusive(&g_ea_lk);
     const int t = NIOH3_CORE_HAS_V4(g_ea_core) && g_ea_core->tick_add ? g_ea_core->tick_add(120, EaCoreTick, 0, 0, "EnemyAI") : 0;

@@ -92,7 +92,7 @@ MODULE_DATA = {
     "SoulCores": ("manifest.ini",),
     "BossRematch": ("manifest.ini", "Nioh3BossRematch.ini", "Nioh3BossRematch_bosses.tsv"),
     "BossInsert": ("manifest.ini",),
-    "EnemyAI": ("manifest.ini",),
+    "EnemyAI": ("manifest.ini", "Nioh3EnemyAI.ini"),
     "StyleMeter": ("manifest.ini",),
     "FrameMeter": ("manifest.ini",),
     "DpsMeter": ("manifest.ini",),
