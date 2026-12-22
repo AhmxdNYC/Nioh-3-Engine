@@ -1,6 +1,7 @@
 // graves.h - red graves (user 2026-12-22): a log of the graves the game has loaded, our own Biwa Boku-boku at groups of red graves, and at most 2 revenants per Biwa.
 //   A group = red graves (server slots 1-20) in one circle of GraveZoneM (10 m) radius. From GraveBiwaMin (5) graves on it rolls ONCE per visit: 15 / 25 / 35 / 45 % for 5 / 6 / 7 / 8+ (user 2026-12-22 11:00).
 //   No Biwa within GraveBiwaGapM (60 m) of another one, the game's own included. His spot is among the graves, on ground tested by the stage line test (scatter.h); no tested spot = no Biwa.
+//   Never in or near a boss arena of the story, a side mission or a duel (user 2026-12-22 11:11: "no chance of spawning in story boss arenas"): GraveArenaM (40 m) around every box of arena_zones_gen.h.
 //   RevenantWaitS (5, stock 15) = seconds between two revenants of one Biwa (user 2026-12-22 10:56).
 //   BiwaRevenants (2, stock 4) = how many revenants one Biwa raises in all: the game's own number (param 0E8C), so it holds for every Biwa. RevenantsAtOnce (2, stock 1) = how many live at the same time.
 // How graves, Biwa and revenants work: FINDINGS 2026-12-22 09:35 and 10:00.
@@ -10,6 +11,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "scatter.h"
+#include "arena_zones_gen.h"
 #define GV_MAX 64
 #define GV_DY 400.0f          // graves further apart in height are not one group
 static const uint32_t kGvBiwa[5] = {492917, 58874, 443553, 580129, 837962};
@@ -18,6 +20,14 @@ static int GvRed(uint32_t slot) { return slot >= 1 && slot <= 20; }
 static int GvChance(int n, int mn, int base, int step, int max) { if (n < mn || mn < 1) return 0; const int p = base + (n - mn) * step; return p > max ? max : p; }
 // the largest group among the graves not used yet = the 10 m circle that holds the most of them, wherever its middle is (2026-12-22 10:32: counted from a grave in the middle,
 // 6 graves in one circle were taken for 5). Tried: every grave, and both circles through every pair. Returns its size, mid = its middle (most graves, then the shortest total distance)
+// index of a boss arena whose box is less than m (cm) away from p, -1 = none. The box is tried turned both ways (which way the game turns it is not proven), so a doubtful spot counts as inside.
+static int GvArena(const float p[3], float m, int world) {   // world = the map (CurWorld), <= 0 = unknown: every arena counts
+    for (int i = 0; i < AZ_N; ++i) { const ArenaZone* z = &kArenaZone[i]; if (world > 0 && z->world && z->world != world) continue; const float dx = p[0] - z->x, dz = p[2] - z->z, far_ = z->hx + z->hz + m;
+        if (fabsf(dx) > far_ || fabsf(dz) > far_ || fabsf(p[1] - z->y) > z->hy + 2000.0f) continue;
+        const float ca = cosf(z->yaw * 0.01745329f), sn = sinf(z->yaw * 0.01745329f);
+        for (int k = -1; k <= 1; k += 2) { const float sa = sn * (float)k; float ox = fabsf(dx * ca - dz * sa) - z->hx, oz = fabsf(dx * sa + dz * ca) - z->hz; if (ox < 0) ox = 0; if (oz < 0) oz = 0; if (ox * ox + oz * oz <= m * m) return i; } }
+    return -1;
+}
 static int GvIn(const float p[3], const float mid[3], float r) { return ScD2(p, mid) <= r * r * 1.0001f && fabsf(p[1] - mid[1]) <= GV_DY; }
 static void GvTry(const float (*p)[3], const uint8_t* used, int n, float r, const float c[3], int* best, float* bs, float mid[3]) {
     int m = 0; float s = 0; for (int j = 0; j < n; ++j) if (!used[j] && GvIn(p[j], c, r)) { ++m; s += sqrtf(ScD2(p[j], c)); }
@@ -48,16 +58,16 @@ enum { GV_WAIT = 0, GV_NO, GV_PLACE, GV_SENT };   // a group: still loading / de
 typedef struct { float p[3]; uint32_t slot, state; uint8_t skip; uint64_t comp, actor; uint32_t cstate; } Grave;
 static struct { float p[3]; int n, st, tries; ULONGLONG t, seen; } g_gv[16];
 static struct { float x, z; ULONGLONG seen; } g_gvb[16];   // where we put one: nobody else within the gap for the rest of the visit, alive or not
-static int g_gv_on = 1, g_gv_min = 5, g_gv_base = 15, g_gv_step = 10, g_gv_max = 45, g_gv_zone = 1000, g_gv_gap = 6000, g_gv_rev = 2, g_gv_two = 2, g_gv_wait = 5, g_gv_log = 1, g_gv_cur = -1;
+static int g_gv_on = 1, g_gv_min = 5, g_gv_base = 15, g_gv_step = 10, g_gv_max = 45, g_gv_zone = 1000, g_gv_gap = 6000, g_gv_arena = 4000, g_gv_rev = 2, g_gv_two = 2, g_gv_wait = 5, g_gv_log = 1, g_gv_cur = -1;
 static float g_gv_curp[2];
 static void GvLoadIni(const char* ini) {
     g_gv_on = GetPrivateProfileIntA("Spawns", "GraveBiwa", 1, ini) != 0; g_gv_min = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveBiwaMin", 5, ini), 2, 20);
     g_gv_base = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveBiwaChance", 15, ini), 0, 100); g_gv_step = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveBiwaStep", 10, ini), 0, 100);
     g_gv_max = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveBiwaMaxPct", 45, ini), 0, 100); g_gv_zone = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveZoneM", 10, ini), 3, 30) * 100;
-    g_gv_gap = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveBiwaGapM", 60, ini), 0, 200) * 100; g_gv_rev = EcClamp((int)GetPrivateProfileIntA("Spawns", "BiwaRevenants", 2, ini), 0, 10);
+    g_gv_gap = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveBiwaGapM", 60, ini), 0, 200) * 100; g_gv_arena = EcClamp((int)GetPrivateProfileIntA("Spawns", "GraveArenaM", 40, ini), 0, 200) * 100; g_gv_rev = EcClamp((int)GetPrivateProfileIntA("Spawns", "BiwaRevenants", 2, ini), 0, 10);
     g_gv_log = GetPrivateProfileIntA("Spawns", "GraveLog", 1, ini) != 0; g_gv_two = EcClamp((int)GetPrivateProfileIntA("Spawns", "RevenantsAtOnce", 2, ini), 1, 2); g_gv_wait = EcClamp((int)GetPrivateProfileIntA("Spawns", "RevenantWaitS", 5, ini), 0, 120);
-    Log("GRAVES ini: Biwa Boku-boku at grave groups %s: from %d red graves within %d m, %d%% +%d%% per grave (max %d%%), none within %d m of another; revenants per Biwa %d (0 = stock 4), alive at once %d (stock 1), wait between them %d s (0 = stock 15); log %d", g_gv_on ? "ON" : "off", g_gv_min,
-        g_gv_zone / 100, g_gv_base, g_gv_step, g_gv_max, g_gv_gap / 100, g_gv_rev, g_gv_two, g_gv_wait, g_gv_log);
+    Log("GRAVES ini: Biwa Boku-boku at grave groups %s: from %d red graves within %d m, %d%% +%d%% per grave (max %d%%), none within %d m of another, never within %d m of the %d boss arenas; revenants per Biwa %d (0 = stock 4), alive at once %d (stock 1), wait between them %d s (0 = stock 15); log %d", g_gv_on ? "ON" : "off", g_gv_min,
+        g_gv_zone / 100, g_gv_base, g_gv_step, g_gv_max, g_gv_gap / 100, g_gv_arena / 100, AZ_N, g_gv_rev, g_gv_two, g_gv_wait, g_gv_log);
 }
 static void GvReset(void) { memset(g_gv, 0, sizeof g_gv); memset(g_gvb, 0, sizeof g_gvb); g_gv_cur = -1; }
 // the live list: reg = [[exe+48EC650]]+48 (the placement registry BaseHold reads too), {key, record*} rows at [reg+88], count [reg+90]
@@ -207,6 +217,8 @@ static void GvTick(const float* pp, uint64_t me, ULONGLONG now) {
         if (g_gv[s].st == GV_WAIT) {   // graves arrive a few at a time: decide when the number has stood still for 5 s
             if (nq != g_gv[s].n) { g_gv[s].n = nq; g_gv[s].t = now; memcpy(g_gv[s].p, mid, 12); }
             if (now - g_gv[s].t < 5000 || d2 < 1500.0f * 1500.0f) continue;   // and never in front of your nose
+            const int wo = CurWorld(), az = GvArena(mid, (float)g_gv_arena, wo);
+            if (az >= 0) { g_gv[s].st = GV_NO; Log("GRAVES group of %d at %.0f %.0f %.0f: boss arena (map 0x%X, number %d, centre %.0f %.0f %.0f) within %d m -> never a Biwa Boku-boku here", nq, mid[0], mid[1], mid[2], (unsigned)wo & 255u, az, kArenaZone[az].x, kArenaZone[az].y, kArenaZone[az].z, g_gv_arena / 100); continue; }
             const int pct = GvChance(nq, g_gv_min, g_gv_base, g_gv_step, g_gv_max), near_ = GvBiwaNear(mid[0], mid[2]), roll = (int)(ElRnd() % 100u);
             g_gv[s].st = !near_ && roll < pct ? GV_PLACE : GV_NO;
             if (near_) Log("GRAVES group of %d at %.0f %.0f %.0f, %.0f m away: another Biwa Boku-boku within %d m -> none", nq, mid[0], mid[1], mid[2], sqrtf(d2) / 100.0f, g_gv_gap / 100);

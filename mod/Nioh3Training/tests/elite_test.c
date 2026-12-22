@@ -17,7 +17,27 @@ int main(void) {
     CK(ElAddsKind(3, 0, 0, 1) == 1);   // only unidentified enemies: human adds
     CK(ElAddsKind(3, 0, 3, 0) == 0);   // YokaiAdds off
     CK(SpawnDenied(26273) && SpawnDenied(26280));   // mermaids
+    // who counts as what (2026-12-22 11:41: a body among 4 gaki turned the group human)
+    CK(ElCountAs(2, EL_BODYFILE, 0x45, 0) == -1 && ElCountAs(1, EL_BODYFILE, 0x45, 0) == 1);   // a body; a real soldier whose own file is not up yet
+    CK(ElCountAs(0, 0x37C26896u, 5, 0) == 0 && ElCountAs(1, 0xF18404FBu, 1, 0) == 1);          // Skeleton Warrior = yokai, soldier = human
+    CK(ElCountAs(2, 0xF18404FBu, 1, 0) == 1 && ElCountAs(2, 0x251C8923u, 0x12, 0) == 0 && ElCountAs(2, 0x12345678u, 0, 0) == 2 && ElCountAs(2, 0x12345678u, 0, 1) == 1);
+    CK(ElAddsKind(4, 0, 4, 1) == 2);   // the same group without the body: yokai adds
+    {   // DLC 2 camps: only on their own map, the others never there
+        int n9 = 0; for (int i = EL_CAMP2; i < EL_NCAMP; ++i) n9 += !strncmp(kElCamp[i].stem, "CH09", 4) || !strncmp(kElCamp[i].stem, "PARALLEL", 8); CK(n9 == EL_NCAMP - EL_CAMP2 && n9 > 60); int o9 = 0; for (int i = 0; i < EL_CAMP2; ++i) o9 += !strncmp(kElCamp[i].stem, "CH09", 4); CK(o9 == 0);
+        g_el_map2 = 1; CK(!ElCampHere(0) && ElCampHere(EL_CAMP2)); g_el_map2 = 0; CK(ElCampHere(0) && !ElCampHere(EL_CAMP2)); g_el_map2 = -1; CK(ElCampHere(0) && ElCampHere(EL_CAMP2));
+        for (int i = EL_CAMP2; i < EL_NCAMP; ++i) CK((kElCamp[i].area >= 2) == (kElBaseTy[i][0] != 0)); }
+    CK(SpawnDenied(792745) && SpawnDenied(621730));   // the mermaids that really were in the yokai lists
     for (int i = 0; i < EL_NMAGE; ++i) CK(ElRole(kElMage[i]) == 2 && !SpawnDenied(kElMage[i]));
+    {   // alchemists: all 14, casters; DLC guests: right kind, never denied, never a caster or ninja; every list entry can be drawn
+        for (int i = 0; i < EL_NALCH; ++i) CK(ElRole(kElAlch[i]) == 2 && !SpawnDenied(kElAlch[i]) && ElIsDlcType(kElAlch[i]));
+        int h1 = 0, h2 = 0, ga = 0; for (uint32_t r = 0; r < 24000; ++r) { const uint32_t h = ElDlcPick(1, r), y = ElDlcPick(0, r); CK(!SpawnDenied(h) && !SpawnDenied(y) && !ElIsCaster(h) && !ElIsNinja(h) && !ElKindFixYokai(h) && ElIsDlcType(h) && ElIsDlcType(y));
+            int in1 = 0; for (int i = 0; i < EL_NDH1; ++i) in1 |= kElDlcH1[i] == h; h1 += in1; h2 += !in1; ga += y == 859974; }
+        CK(h1 == 12000 && h2 == 12000 && ga == 3000);
+        CK(SpawnDenied(450193) && SpawnDenied(541994) && SpawnDenied(225553));   // Ichimokuren (wind dragon), Mujina (NPC)
+        for (int q = 0; q < EL_NKIND; ++q) for (int i = 0; i < EL_NALCH; ++i) if (kElKindKey[q] == kElAlch[i]) CK(kElKindVal[q] == 1);
+        for (int q = 0; q < EL_NKIND; ++q) for (uint32_t r = 0; r < 1900; ++r) { if (kElKindKey[q] == ElDlcPick(1, r)) CK(kElKindVal[q] == 1 || ElDlcPick(1, r) == 367292); if (kElKindKey[q] == ElDlcPick(0, r)) CK(kElKindVal[q] == 0 || ElKindFixYokai(ElDlcPick(0, r))); }
+        for (uint32_t r = 0; r < 1900; ++r) { int k1 = 0, k0 = 0; for (int q = 0; q < EL_NKIND; ++q) { k1 |= kElKindKey[q] == ElDlcPick(1, r); k0 |= kElKindKey[q] == ElDlcPick(0, r); } CK(k1 || DlcKind(ElDlcPick(1, r)) == 1); CK(k0 || DlcKind(ElDlcPick(0, r)) == 0); }
+        CK(DlcIdx(665531) < 0 && DlcIdx(569286) >= 0); for (int i = 0; i < DLC_NPOS; ++i) if (DlcIdx(kDlcPos[i].key) < 0) CK(0); }
     CK(ElIsCaster(240622) && ElIsCaster(798417) && !ElIsCaster(12014) && !ElIsNinja(626769));
     CK(ElFileHumanExtra(0xF18404FBu) && !ElFileHumanExtra(0x0D57172Fu));
     // generated roster: unique non-zero ids, names set, never Kunimatsu / Kajiwara, at least 5 field bosses, Fuma (not a human boss row) absent
@@ -29,7 +49,7 @@ int main(void) {
         nf += ElFieldOk(i);
     }
     CK(EL_N >= 30 && nf >= 5 && nf <= EL_N);   // 2026-12-08: field-eligible = tier 1 or 2 (kElTier), no longer the old 13-row flag
-    for (int i = 0; i < EL_NCAMP; ++i) CK(kElCamp[i].records >= 3 && (kElCamp[i].cx != 0 || kElCamp[i].cz != 0) && kElCamp[i].stem[0]);
+    for (int i = 0; i < EL_NCAMP; ++i) CK(kElCamp[i].records >= (i < EL_CAMP2 ? 3 : 2) && (kElCamp[i].cx != 0 || kElCamp[i].cz != 0) && kElCamp[i].stem[0]);
     // bases / pockets (2026-12-04): enemy bases always get 2-3 distinct bosses, host pockets roll by size, second boss only with a tier-legal partner
     { int nb = 0; for (int i = 0; i < EL_NCAMP; ++i) nb += kElCamp[i].area >= 2; CK(nb >= 40); }
     { int has238 = 0; for (int i = 0; i < EL_NCAMP; ++i) if (kElCamp[i].area >= 7) has238 = 1; CK(has238); }   // the Ikeda Ferry base (7 ENEMYAREA records) is a base
@@ -63,7 +83,7 @@ int main(void) {
     // base reinforcements (2026-12-05): every base (area >= 2) has its own types, non-bases none; counts are pct of live, 1..max
     { int nb = 0; for (int i = 0; i < EL_NCAMP; ++i) { const int has = kElBaseTy[i][0] != 0; CK(has == (kElCamp[i].area >= 2)); nb += has;
           for (int k = 0; k < EL_BASETY; ++k) CK(kElBaseTy[i][k] < 0x10000000); }
-      CK(nb == 64);
+      CK(nb == 64 + 5);
       CK(ElFieldAddCount(0, 1, 3) == 0 && ElFieldAddCount(1, 0, 3) == 2 && ElFieldAddCount(2, 1, 3) == 2 && ElFieldAddCount(3, 0, 3) == 2 && ElFieldAddCount(4, 1, 3) == 3 && ElFieldAddCount(5, 0, 3) == 3 && ElFieldAddCount(9, 1, 3) == 3);   // 2 adds up to a group of 4, 3 from 5
       CK(ElAddPct(0, 50, 51, 52, 30) == 0 && ElAddPct(1, 50, 51, 52, 30) == 50 && ElAddPct(2, 50, 51, 52, 30) == 50 && ElAddPct(3, 50, 51, 52, 30) == 51 && ElAddPct(4, 50, 51, 52, 30) == 52 && ElAddPct(5, 50, 51, 52, 30) == 30 && ElAddPct(12, 50, 51, 52, 30) == 30);
       CK(ElNotEnemy(0x0D57172Fu, 0) && ElNotEnemy(0xCE576129u, 0) && ElNotEnemy(0x04DD9527u, 0) && ElNotEnemy(0x3C67F836u, 64) && ElNotEnemy(0x67E2408Au, 2) && ElNotEnemy(0xE0F6BB53u, 1) && ElNotEnemy(0, 0));   // corpses, crows, Scampuss, a named NPC, not read yet
@@ -95,7 +115,7 @@ int main(void) {
         a = 11; b = 11; HcMerge(&a, &b, 5, 5, 1); CK(a == 16 && b == 17);   /* one still queued: not complete */
         a = 11; b = 11; HcMerge(&a, &b, 5, 5, 0); CK(a == 16 && b == 16); a = 0; b = 0; HcMerge(&a, &b, 0, 4, 0); CK(a == 0 && b == 0);
         HcDropLive(); HcSum(58033, &k, &t); CK(k == 1 && t == 1); memset(g_hc, 0, sizeof g_hc); }
-      CK(ElKindFixYokai(12014) && ElKindFixYokai(999088) && ElKindFixYokai(109203) && ElKindFixYokai(433499) && !ElKindFixYokai(151933));
+      CK(!ElKindFixYokai(12014) && ElKindFixYokai(999088) && ElKindFixYokai(109203) && ElKindFixYokai(433499) && !ElKindFixYokai(151933));
       { static const float s[3][3] = {{0, 100, 0}, {3000, 100, 0}, {9000, 5000, 0}}; float d2 = 0;   // ground samples
         CK(ElNearSample(s, 3, 2500, 0, 100, 20000, 0, &d2) == 1 && d2 == 250000.0f);
         CK(ElNearSample(s, 3, 2500, 0, 100, 3000, 0, 0) == 0);        /* the sample under the player is not used */

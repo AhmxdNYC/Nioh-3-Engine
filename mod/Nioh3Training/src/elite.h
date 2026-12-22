@@ -107,8 +107,12 @@ static void ElClusterTick(float px, float pz, float range, uint64_t now, uint64_
     for (int i = 0; i < EL_NCL; ++i) { ElCluster* c = &g_el_cl[i]; if (!c->seen) continue; const float dx = c->x - px, dz = c->z - pz;
         if (dx * dx + dz * dz <= range * range) c->seen = now ? now : 1; else if (now - c->seen > reset) c->seen = 0; }
 }
-// yokai the generated table marks human (2026-12-21: CE_SEAKID_00, CE_YOUKI_POWER_00, CE_ENKI_00, CE_ITSUMADE_00 were added to a human base)
-static int ElKindFixYokai(uint32_t k) { return k == 12014u || k == 999088u || k == 109203u || k == 433499u; }
+// yokai the generated table marks human: they came as "human" adds and never as yokai adds. 2026-12-21: Yoki, Enki, Itsumade. 2026-12-22: every key of the table checked against its own move file
+// (chara table +21C): 16 more. 12014 is out again: it runs the ninja file 46B51A4C (seen live), the note that called it a yokai was wrong and had cost the squads one ninja type.
+static int ElKindFixYokai(uint32_t k) {
+    static const uint32_t y[21] = {97403 /* Tesso */, 714984 /* Aberrant Soldier of DLC 1: both were "ambiguous" = excluded, all their placements are enemies */, 999088, 109203, 433499, 521334 /* Tsurara-onna */, 536709 /* Kyokotsu */, 115893 /* Waira */, 970966 /* Karasu Tengu */, 185713, 707465, 257993 /* Yagyohei */, 141706 /* Gaki Chief */, 986563 /* Gaki */,
+        482715 /* One-eyed Oni */, 352684 /* Ippon-Datara */, 597530, 530144 /* Ninja Yoki */, 445093 /* big Shigurui */, 560912 /* Yasha */, 410613 /* Yamainu */};
+    for (int i = 0; i < 21; ++i) if (y[i] == k) return 1; return 0; }
 // nearest known-walkable sample to a planned spot: same level (15 m), never within 4 m of the player. -1 = none within 40 m.
 static int ElNearSample(const float (*s)[3], int n, float x, float z, float my, float px, float pz, float* dist2) {
     int bi = -1; float bd = 1e30f;
@@ -139,13 +143,29 @@ static uint32_t ElBaseAddType(const uint32_t* ty, int nty, int k) { int n = 0; w
 static const uint32_t kElNinja[EL_NNINJA] = {12014, 226987, 952527, 931704, 168877, 268122, 317568, 646459};
 static int ElIsNinja(uint32_t k) { for (int i = 0; i < EL_NNINJA; ++i) if (kElNinja[i] == k) return 1; return 0; }
 // CASTERS (user 2026-12-21): alchemists and Onmyo mages are second only to ninjas among the human adds. CasterPct of the human add events take ONE of them.
-// Mages = the 14 keys spawned in TMN1 (move files A2356ED4 / A2975C9B); alchemists are DLC types and only come where the area has them (assets).
+// Mages = the 14 keys spawned in TMN1 (move files A2356ED4 / A2975C9B); alchemists: 2026-12-22 all 14 of the chara table (10 were missing here and
+// counted as plain soldiers), on every map: models are loaded on demand (DLC keys spawned on the Sengoku map 2026-12-22 10:31). The first EL_NALCHW are the full-size ones, the last four (base HP 500) only come where they are native.
 #define EL_NMAGE 14
 static const uint32_t kElMage[EL_NMAGE] = {626769, 835188, 477936, 183178, 60140, 416882, 188177, 936488, 192469, 742079, 225591, 573959, 474184, 505864};
-static const uint32_t kElAlch[4] = {240622, 841488, 798417, 916093};
+#define EL_NALCH 14
+#define EL_NALCHW 10
+static const uint32_t kElAlch[EL_NALCH] = {240622, 841488, 715969, 384489, 201350, 445508, 829851, 935409, 955921, 6150, 798417, 916093, 63693, 881955};
+// DLC GUESTS (user 2026-12-22 11:17: "make sure enemies from both dlc 1 and dlc 2 still make it into our general spawn tables"): regular DLC types that may take a normal add slot on every map (DlcAddPct).
+// Every regular enemy that belongs to the DLCs (all or most of its placements there, base HP over 1000, enemy placements by word +98), no bosses, no NPCs, no weak story variants. Open field and battle scrolls
+// share this code. Doubles = double weight. Humans: DLC 1 or 2 at even odds.
+#define EL_NDH1 19
+#define EL_NDH2 25
+#define EL_NDY 16
+static const uint32_t kElDlcH1[EL_NDH1] = {345505 /* Yagyu soldier */, 863964, 412903, 587292, 123232, 698145, 97344, 48041, 316202, 977921, 367292, 353008, 315104, 664083, 389942, 705732, 39499, 836952, 562295 /* Rebel Ronin */};
+static const uint32_t kElDlcH2[EL_NDH2] = {766841, 743166, 65438, 766841, 743166, 65438 /* Black Knight */, 278238, 60469, 521423, 77891, 39022, 604933, 682946, 704208, 271960, 651974, 322604, 576149, 25701, 881869, 563516, 218579, 326026 /* Rebel Member */,
+    660021, 890939 /* Yamatai Soldier */};
+static const uint32_t kElDlcY[EL_NDY] = {859974, 859974 /* Gamatsuki, the toad */, 149808, 149808 /* Abura-sumashi */, 766716, 766716 /* Takurobi */, 272983, 774101 /* Garappa */, 279367, 512025 /* Doronyudo */, 97403, 97403 /* Tesso */,
+    356127 /* Akaname */, 572468 /* Koroka */, 714984 /* Aberrant Soldier */, 808646 /* Fuku Kappa */};
+static uint32_t ElDlcPick(int human, uint32_t r) { const uint32_t q = r / 2u; return !human ? kElDlcY[r % EL_NDY] : r & 1u ? kElDlcH2[q % EL_NDH2] : kElDlcH1[q % EL_NDH1]; }
 static int ElIsMage(uint32_t k) { for (int i = 0; i < EL_NMAGE; ++i) if (kElMage[i] == k) return 1; return 0; }
-static int ElIsAlch(uint32_t k) { for (int i = 0; i < 4; ++i) if (kElAlch[i] == k) return 1; return 0; }
+static int ElIsAlch(uint32_t k) { for (int i = 0; i < EL_NALCH; ++i) if (kElAlch[i] == k) return 1; return 0; }
 static int ElIsCaster(uint32_t k) { return ElIsMage(k) || ElIsAlch(k); }
+static int ElIsDlcType(uint32_t k) { if (ElIsAlch(k)) return 1; for (int i = 0; i < EL_NDH1; ++i) if (kElDlcH1[i] == k) return 1; for (int i = 0; i < EL_NDH2; ++i) if (kElDlcH2[i] == k) return 1; for (int i = 0; i < EL_NDY; ++i) if (kElDlcY[i] == k) return 1; return 0; }
 static int ElRole(uint32_t k) { return ElIsNinja(k) ? 1 : ElIsCaster(k) ? 2 : ElRoleOf(k); }
 #define ElAddCapType 2
 static int ElPickAdd(const uint32_t* keep, int nk, int* cnt, int* ccnt) {
@@ -211,6 +231,19 @@ static int ElNotEnemy(uint32_t key, unsigned sqflags) {
     for (unsigned i = 0; i < sizeof kElNoAtk / sizeof *kElNoAtk; ++i) if (kElNoAtk[i] == key) return 1;
     return 0;
 }
+// what an actor counts as (user 2026-12-22 11:46: an alchemist and two ninjas joined a group of gaki). His CHARACTER decides (kind: 0 yokai, 1 human, 2 not in the lists); only when that is unknown his move file does.
+// 95A50CA1 = the common human body (stand, react, fall; no weapon): an unknown character that has nothing else is a lying or sitting body, no fighter. One of them stood among those gaki and made the group "human".
+// Skeleton Warriors are yokai that use a soldier's move file: they count as yokai now. Returns 1 human, 0 yokai, 2 unknown fighter, -1 not counted.
+#define EL_BODYFILE 0x95A50CA1u
+static int ElCountAs(int kind, uint32_t file, unsigned sqflags, int extraHuman) {
+    if (kind == 0 || kind == 1) return kind;
+    if (file == EL_BODYFILE) return -1;
+    if ((sqflags & 1u) || extraHuman) return 1;
+    return sqflags & 2u ? 0 : 2;
+}
+// 2026-12-22: the DLC 2 map (Shimabara, CurWorld EA) has its own camps, EL_CAMP2 onwards; all older camps and pockets are of the other maps. Coordinates repeat from map to map, so each side is used on its own map only.
+static int g_el_map2 = -1;   // 1 = on the DLC 2 map, 0 = on another one, -1 = map unknown (every camp counts, as before)
+static int ElCampHere(int c) { return g_el_map2 < 0 || (c >= EL_CAMP2) == (g_el_map2 != 0); }
 #ifndef RX_PURE_ONLY
 // ---- game side ----
 static int g_el_tfChr, g_el_tfCamp = -1;   // d70 TEST OVERRIDE, dev ini only: [Spawns] TestForceChr / TestForceCamp - that camp always spawns exactly that boss (roll, human gate, one-boss-per-group, wait-for-humans all skipped); 0 = off
@@ -219,6 +252,15 @@ static struct { uint8_t st; ULONGLONG lastLive; uint8_t bxReg, hasPrev, defLog; 
 static struct { uint32_t h; int pct; DWORD t0; int row; } g_ehp[8];
 #define EL_QMAX 48
 static struct { uint32_t chr; float p[3], yaw; int camp, hp, add; } g_elqa[EL_QMAX];   // add = 1: a base reinforcement of the base's own enemy type (not a boss); 2 = its spot is final already (graves.h)
+// 2026-12-22 (user 11:32: "Make sure Demon scrolls aren't touched with our spawn adds, I'm worried that would break them"): no spawn of ours in a Demon scroll (Hundred Demon Realms Picture Scroll, "Emaki").
+// The game's own test Emaki::IsEmakiMission (exe+B0AD70) = byte [[exe+48EC650]]+2C38, set at every mission start (1E416D4) from bit 0 of mission record +43; one mission of 161 has it, battle scrolls do not.
+// Same object +3026 = the Battlefield of Carnage (read by ShuraIkusaba::IsOpenFieldMode, exe+ADC630): floors that end when the enemies are dead, so off as well unless AddsInCarnage = 1.
+static int g_el_carnage;   // [Spawns] AddsInCarnage
+static __attribute__((noinline)) int ElNoAddMode(void) {   // 0 = adds allowed, 1 = Demon scroll, 2 = Battlefield of Carnage
+    __try { uint64_t cm = 0, c0 = 0; Rd64(B + Grva(0x45B9E40), &cm); if (!cm) return 0; Rd64(cm, &c0); if (!c0) return 0;
+        if (*(volatile uint8_t*)(c0 + 0x2C38)) return 1; return !g_el_carnage && *(volatile uint8_t*)(c0 + 0x3026) ? 2 : 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
 #define GV_CAMP (EL_NCAMP + EL_NPOCKET)   // the "camp" of a Biwa Boku-boku at graves (graves.h)
 static int GvBiwaKey(uint32_t k); static int GvBiwaNear(float x, float z); static void GvNote(float x, float z); static void GvAgain(const char* why); static void GvDone(uint32_t h); static void GvReset(void); static void GvLoadIni(const char* ini); static void GvParam(int on);
 static int g_elq_n;
@@ -238,7 +280,9 @@ static int ElStill(float y, float prev) { return fabsf(y - prev) <= EL_STILL_DY;
 static int ElKeyIn(uint32_t key, const uint32_t* k, int n) { for (int i = 0; i < n; ++i) if (k[i] == key) return 1; return 0; }
 static uint32_t ElFileKeyOf(uint64_t c) { const uint64_t ct = RxCtrl(c), rw = ct ? RxRow(ct) : 0; const int f = rw ? RxFileOf(c, rw, (DWORD)GetTickCount64()) : -1; return f >= 0 && f < RX_NFILES ? kRxFileKey[f] : 0; }
 static int ElFighter(uint64_t c) { const uint32_t k = ElFileKeyOf(c); return k && !ElKeyIn(k, kElNoAtk, (int)(sizeof kElNoAtk / sizeof *kElNoAtk)); }   // unknown move file: not proven, no
-static int ElAmbient(uint64_t c) { const uint32_t k = ElFileKeyOf(c); const int f = k ? RxFileByKey(k) : -1; return ElNotEnemy(k, f >= 0 && f < RX_NFILES ? (unsigned)kSqFlags[f] : 0u); }
+static int ElKindOf(uint32_t k);
+static int ElChrKind(uint64_t c) { uint32_t k = 0; return RxRd32(c, &k) && k ? ElKindOf(k >> 4) : 2; }   // [chr+0] = character key * 16
+static int ElAmbient(uint64_t c) { const uint32_t k = ElFileKeyOf(c); if (k == EL_BODYFILE && ElChrKind(c) == 2) return 1; const int f = k ? RxFileByKey(k) : -1; return ElNotEnemy(k, f >= 0 && f < RX_NFILES ? (unsigned)kSqFlags[f] : 0u); }
 static void ElTrailTick(void) {
     const DWORD now = GetTickCount(); if (now - g_trl_t < 250) return; g_trl_t = now;
     const uint64_t pl = PlayerChar(); if (!pl) { g_trl_n = 0; g_trl_w = 0; g_trl_pn = 0; return; }
@@ -315,7 +359,7 @@ static __attribute__((noinline)) int ElPlace(float p[3]) {   // 0 = no good spot
 static void ElForget(float x, float z) { for (int i = 0; i < g_trl_n; ++i) { const float dx = g_trl[i][0] - x, dz = g_trl[i][2] - z; if (dx * dx + dz * dz <= 300.0f * 300.0f) g_trl[i][1] = 1e9f; } }
 static int g_el_bases = 1, g_el_basemin = 2, g_el_basemax = 2, g_el_basepct = 100, g_el_basearea = 2, g_el_pockets, g_el_p2 = 30, g_el_p3 = 25, g_el_p4 = 20, g_el_second = 10, g_el_pairsum = 4, g_el_third = 30, g_el_cd = 90000;
 static ULONGLONG g_el_cd_until;
-static int g_el_ya = 1, g_el_ha = 1, g_el_ha2 = 50, g_el_ha3 = 40, g_el_ha4 = 30, g_el_hamax = 3, g_el_caster = 50, g_el_ha_ring_n; static float g_el_ha_p[16][2]; static ULONGLONG g_el_ha_t[16];
+static int g_el_ya = 1, g_el_ha = 1, g_el_ha2 = 50, g_el_ha3 = 40, g_el_ha4 = 30, g_el_hamax = 3, g_el_caster = 50, g_el_dlcpct = 30, g_el_dlcok, g_el_dlcbad, g_el_ha_ring_n; static float g_el_ha_p[16][2]; static ULONGLONG g_el_ha_t[16];
 // one boss per group (user 2026-12-12 20:10): a camp roll and a pocket roll can cover the same group; whichever adds a boss first notes where, the other skips within 40 m
 static float g_el_bp[16][2]; static ULONGLONG g_el_bt[16]; static int g_el_bn;
 static void ElBossNote(float x, float z, ULONGLONG now) { const int i = g_el_bn++ & 15; g_el_bp[i][0] = x; g_el_bp[i][1] = z; g_el_bt[i] = now; }
@@ -384,7 +428,8 @@ static void ElLoadIni(const char* ini) {
         g_el_bases ? "ON" : "off", g_el_basemin, g_el_basemax, g_el_basepct, g_el_basetier1, g_el_basecd / 1000, g_el_pockets ? "ON" : "off", g_el_p2, g_el_p3, g_el_p4, g_el_second, g_el_pairsum, g_el_cd / 1000, ElNBases(), EL_NPOCKET);
     g_el_ha = GetPrivateProfileIntA("Spawns", "HumanAdds", 1, ini) != 0; g_el_ha2 = EcClamp((int)GetPrivateProfileIntA("Spawns", "HumanAddChance2", 50, ini), 0, 100); g_el_ha3 = EcClamp((int)GetPrivateProfileIntA("Spawns", "HumanAddChance3", 40, ini), 0, 100);
     g_mr_on = GetPrivateProfileIntA("Spawns", "MissionReloadHold", 1, ini) != 0; g_mr_ms = EcClamp((int)GetPrivateProfileIntA("Spawns", "MissionReloadHoldMs", 6000, ini), 500, 30000);
-    g_el_caster = EcClamp((int)GetPrivateProfileIntA("Spawns", "CasterPct", 50, ini), 0, 100);
+    g_el_carnage = GetPrivateProfileIntA("Spawns", "AddsInCarnage", 0, ini) != 0; g_el_caster = EcClamp((int)GetPrivateProfileIntA("Spawns", "CasterPct", 50, ini), 0, 100); g_el_dlcpct = EcClamp((int)GetPrivateProfileIntA("Spawns", "DlcAddPct", 30, ini), 0, 100);
+    Log("ELITE casters %d%% of human add events (half alchemists, half mages, every map); DLC types take %d%% of the normal add slots on every map", g_el_caster, g_el_dlcpct);
     g_el_yp2 = EcClamp((int)GetPrivateProfileIntA("Spawns", "YokaiAddChance2", 50, ini), 0, 100); g_el_yp3 = EcClamp((int)GetPrivateProfileIntA("Spawns", "YokaiAddChance3", 40, ini), 0, 100); g_el_yp4 = EcClamp((int)GetPrivateProfileIntA("Spawns", "YokaiAddChance4", 30, ini), 0, 100);
     g_el_yp5 = EcClamp((int)GetPrivateProfileIntA("Spawns", "YokaiAddChance5", g_el_yp4, ini), 0, 100); g_el_ha5 = EcClamp((int)GetPrivateProfileIntA("Spawns", "HumanAddChance5", 30, ini), 0, 100);
     g_el_yextra = EcClamp((int)GetPrivateProfileIntA("Spawns", "YokaiAddExtraPct", 0, ini), 0, 100); g_el_ybase = EcClamp((int)GetPrivateProfileIntA("Spawns", "YokaiBaseAddsPct", 50, ini), 0, 300);
@@ -663,6 +708,7 @@ static int ElRetry(uint32_t h, float y) {
 static void ElDone(uint32_t h, uint32_t owner) {   // camp elite: result of our absolute spawn
     InterlockedIncrement(h ? &g_el_n_spawned : &g_el_n_refused);
     ElLog("camp %d %s (chr %u) -> 0x%X owner %u%s", g_el_cur_camp, g_el_cur_add ? "reinforcement" : g_el_cur_row >= 0 ? kEl[g_el_cur_row].name : "?", g_el_cur_chr, h, owner, h ? "" : " (refused / gave up)");
+    if (g_el_cur_add == 1 && ElIsDlcType(g_el_cur_chr)) { if (h) ++g_el_dlcok; else if (++g_el_dlcbad == 2 && !g_el_dlcok) ElLog("DLC types do not load here: none for the rest of the session"); }
     if (h && !g_el_cur_add) ElSpawned(h, g_el_cur_hp, g_el_cur_row);   // a reinforcement is a plain enemy: no boss registration, stock HP
     if (h) { BxAdd(g_el_cur_camp, h); AdNoteOurs(h); }
     if (g_el_cur_camp == GV_CAMP) GvDone(h);
@@ -683,12 +729,12 @@ static __attribute__((noinline)) int ElCampLive(int cx, int cz, int radius, floa
         const float dx = xyz[0] - (float)cx, dz = xyz[2] - (float)cz;
         if (dx * dx + dz * dz > (float)radius * (float)radius) continue;
         ++n; sy += xyz[1]; sx += xyz[0]; sz += xyz[2];
-        { const uint64_t ct = RxCtrl(c), rw = ct ? RxRow(ct) : 0; const int f = rw ? RxFileOf(c, rw, now32) : -1; const int isH = f >= 0 && f < RX_NFILES && ((kSqFlags[f] & SQF_HUMAN) || ElFileHumanExtra(kRxFileKey[f]));
-          nh += isH; ny += !isH && f >= 0 && f < RX_NFILES && (kSqFlags[f] & SQF_YOKAI);
+        { const uint64_t ct = RxCtrl(c), rw = ct ? RxRow(ct) : 0; const int f = rw ? RxFileOf(c, rw, now32) : -1; const int fk = f >= 0 && f < RX_NFILES, as = ElCountAs(ElChrKind(c), fk ? kRxFileKey[f] : 0u, fk ? (unsigned)kSqFlags[f] : 0u, fk && ElFileHumanExtra(kRxFileKey[f])), isH = as == 1;
+          nh += isH; ny += as == 0;
           {   // NPC probe v2 (user 2026-12-08 12:14): actor+0x2B8 is NOT a stable char id (drifting number ~1.2e9, FINDINGS 12:40), so log each distinct ACTOR once with its team (actor+0xB0 -> +0x10),
               // the player's team, move file key and flags: friendly NPCs should differ from hostile enemies in team.
               static uint64_t seenA[600]; static int seenN; int dup = 0; for (int q = 0; q < seenN; ++q) if (seenA[q] == c) { dup = 1; break; }
-              if (!dup && seenN < 600) { seenA[seenN++] = c; ElLog("seen actor %p team %d (player %d) file %d key %08X sqflags 0x%X counted-human %d at %.0f %.0f %.0f (%.1f m from player)", (void*)c, ActorTeam(c), ActorTeam(pl), f, (f >= 0 && f < RX_NFILES) ? kRxFileKey[f] : 0u, (f >= 0 && f < RX_NFILES) ? (unsigned)kSqFlags[f] : 0u, isH, xyz[0], xyz[1], xyz[2], sqrtf((xyz[0] - g_el_ppx) * (xyz[0] - g_el_ppx) + (xyz[2] - g_el_ppz) * (xyz[2] - g_el_ppz)) / 100.0f); } } }
+              if (!dup && seenN < 600) { seenA[seenN++] = c; { uint32_t ck = 0; RxRd32(c, &ck); ElLog("seen actor %p character %u kind %d (0 yokai, 1 human, 2 unknown) team %d (player %d) file %d key %08X sqflags 0x%X counted-human %d at %.0f %.0f %.0f (%.1f m from player)", (void*)c, ck >> 4, ElKindOf(ck >> 4), ActorTeam(c), ActorTeam(pl), f, (f >= 0 && f < RX_NFILES) ? kRxFileKey[f] : 0u, (f >= 0 && f < RX_NFILES) ? (unsigned)kSqFlags[f] : 0u, isH, xyz[0], xyz[1], xyz[2], sqrtf((xyz[0] - g_el_ppx) * (xyz[0] - g_el_ppx) + (xyz[2] - g_el_ppz) * (xyz[2] - g_el_ppz)) / 100.0f); } } } }
     }
     g_el_lasthum = nh; g_el_lastyok = ny;
     if (n) { *my = sy / (float)n; *mx = sx / (float)n; *mz = sz / (float)n; }
@@ -715,7 +761,7 @@ static void ElSetBase(int pct, int mx, int hold) {
 // human adds by group size 1-2 / 3 / 4 / 5+ (HumanAddChance2/3/4/5). Types = the human types native to the area (human add types of the add pockets within 150 m +
 // human own-types of the bases within 600 m), picked with the base-reinforcement role balancer (ElPickAdd: <= 2 of a type, least-represented role class first; ninjas =
 // skirmisher, mages = ranged). Count 2, or 3 for a group of 5+ (2026-12-22), cap HumanAddMax. One decision per group (own ring, like the one-boss rule).
-static int ElKindOf(uint32_t k) { if (ElKindFixYokai(k)) return 0; for (int q = 0; q < EL_NKIND; ++q) if (kElKindKey[q] == k) return kElKindVal[q]; return DlcKind(k); }   // 0 yokai, 1 human, 2 excluded (unknown = excluded)
+static int ElKindOf(uint32_t k) { if (ElKindFixYokai(k)) return 0; if (k == 367292u) return 1; /* Rebel Ronin of DLC 1, was "ambiguous" */ for (int q = 0; q < EL_NKIND; ++q) if (kElKindKey[q] == k) return kElKindVal[q]; return DlcKind(k); }   // 0 yokai, 1 human, 2 excluded (unknown = excluded)
 static int ElTypeOk(uint32_t t, int human) { if (SpawnDenied(t)) return 0; const int kd = ElKindOf(t); return human ? kd == 1 : kd == 0; }
 // d137 / d138 (user 2026-12-18 21:29 "a good variety of ninjas, not just sword"): one ninja type for a squad slot. Candidates = kElNinja that pass ElTypeOk
 // (kind 1, not SpawnDenied); a type picked in the last 6 ninja picks weighs 1 against 4, area-native types weigh NinjaNativeWeight (1 = no bias), so squads
@@ -733,12 +779,15 @@ static uint32_t ElNinjaPick(const uint32_t* nat, int nn, uint32_t avoid) {
     g_el_nrecent[g_el_nrecent_i++ % 6] = pick;
     return pick;
 }
+// DLC types are left out for the rest of the session when 2 of them failed to load and none ever did (DLC not installed)
+static int ElDlcOn(void) { return g_el_dlcok || g_el_dlcbad < 2; }
+static uint32_t ElDlcSlot(int human) { if (!ElDlcOn() || (int)(ElRnd() % 100u) >= g_el_dlcpct) return 0; const uint32_t t = ElDlcPick(human, ElRnd()); return ElTypeOk(t, human) ? t : 0; }
 static int ElIsHumKey(uint32_t k) { for (int q = 0; q < EL_NHUMKEY; ++q) if (kElHumKeys[q] == k) return 1; return 0; }
 static int ElHumPool(float x, float z, uint32_t* out, int cap, int human) {   // human = 1: human types within 150 m of add pockets / 600 m of bases; 0: yokai types (everything not human) within 600 m
     int n = 0; const float pr = human ? 15000.0f : 60000.0f; const int nobi = !human && GvBiwaNear(x, z);   // user 2026-12-22: no second Biwa Boku-boku within 60 m of another
     for (int i = 0; i < AD_NPOCKETS; ++i) { const float dx = (float)kAdPocket[i].cx - x, dz = (float)kAdPocket[i].cz - z; if (dx * dx + dz * dz > pr * pr) continue;
         for (int k = 0; k < kAdPocket[i].nadd; ++k) { const uint32_t t = kAdChar[kAdPocket[i].add0 + k]; if (!ElTypeOk(t, human) || (nobi && GvBiwaKey(t))) continue; int dup = 0; for (int j = 0; j < n; ++j) dup |= out[j] == t; if (!dup && n < cap) out[n++] = t; } }
-    for (int c = 0; c < EL_NCAMP; ++c) { if (kElCamp[c].area < 2) continue; const float dx = (float)kElCamp[c].cx - x, dz = (float)kElCamp[c].cz - z; if (dx * dx + dz * dz > 60000.0f * 60000.0f) continue;
+    for (int c = 0; c < EL_NCAMP; ++c) { if (kElCamp[c].area < 2 || !ElCampHere(c)) continue; const float dx = (float)kElCamp[c].cx - x, dz = (float)kElCamp[c].cz - z; if (dx * dx + dz * dz > 60000.0f * 60000.0f) continue;
         for (int k = 0; k < EL_BASETY && kElBaseTy[c][k]; ++k) { const uint32_t t = kElBaseTy[c][k]; if (!ElTypeOk(t, human) || (nobi && GvBiwaKey(t))) continue; int dup = 0; for (int j = 0; j < n; ++j) dup |= out[j] == t; if (!dup && n < cap) out[n++] = t; } }
     for (int i = 0; i < DLC_NPOS; ++i) { const float dx = (float)kDlcPos[i].cx - x, dz = (float)kDlcPos[i].cz - z; if (dx * dx + dz * dz > pr * pr) continue; const uint32_t t = kDlcPos[i].key; if (!ElTypeOk(t, human) || (nobi && GvBiwaKey(t))) continue; int dup = 0; for (int j = 0; j < n; ++j) dup |= out[j] == t; if (!dup && n < cap) out[n++] = t; }   // DLC / new-patch types placed near here
     if (!n) {   // 2026-12-13: no data within range (tutorial / Edo / battle-scroll areas): fall back to the nearest add pockets and bases at ANY distance, so the roll is never wasted
@@ -747,18 +796,19 @@ static int ElHumPool(float x, float z, uint32_t* out, int cap, int human) {   //
             for (int i = 0; i < AD_NPOCKETS; ++i) { int u = 0; for (int k = 0; k < pass; ++k) u |= used[k] == i; if (u) continue; const float dx = (float)kAdPocket[i].cx - x, dz = (float)kAdPocket[i].cz - z, dd = dx * dx + dz * dz; if (dd < bd) { bd = dd; bi = i; } }
             if (bi < 0) break; used[pass] = bi;
             for (int k = 0; k < kAdPocket[bi].nadd; ++k) { const uint32_t t = kAdChar[kAdPocket[bi].add0 + k]; if (!ElTypeOk(t, human) || (nobi && GvBiwaKey(t))) continue; int dup = 0; for (int j = 0; j < n; ++j) dup |= out[j] == t; if (!dup && n < cap) out[n++] = t; } }
-        if (!n) { int bc = -1; float bd = 1e30f; for (int c = 0; c < EL_NCAMP; ++c) { if (kElCamp[c].area < 2) continue; const float dx = (float)kElCamp[c].cx - x, dz = (float)kElCamp[c].cz - z, dd = dx * dx + dz * dz; if (dd < bd) { bd = dd; bc = c; } }
+        if (!n) { int bc = -1; float bd = 1e30f; for (int c = 0; c < EL_NCAMP; ++c) { if (kElCamp[c].area < 2 || !ElCampHere(c)) continue; const float dx = (float)kElCamp[c].cx - x, dz = (float)kElCamp[c].cz - z, dd = dx * dx + dz * dz; if (dd < bd) { bd = dd; bc = c; } }
             if (bc >= 0) for (int k = 0; k < EL_BASETY && kElBaseTy[bc][k]; ++k) { const uint32_t t = kElBaseTy[bc][k]; if (!ElTypeOk(t, human) || (nobi && GvBiwaKey(t))) continue; if (n < cap) out[n++] = t; } }
     }
     return n;
 }
-// one caster for an add event: an alchemist native to the area half the time when there is one, else a mage (area-native mages weigh 3 against 1)
+// one caster for an add event: half the time an alchemist (any full-size one; area-native ones weigh 3 against 1), else a mage (same weights)
 static uint32_t ElCasterPick(const uint32_t* nat, int nn) {
-    uint32_t al[4]; int na = 0; for (int i = 0; i < nn && na < 4; ++i) if (ElIsAlch(nat[i]) && ElTypeOk(nat[i], 1)) al[na++] = nat[i];
-    if (na && ElRnd() % 100u < 50u) return al[ElRnd() % (uint32_t)na];
+    if (ElDlcOn() && ElRnd() % 100u < 50u) { int w[EL_NALCH], tot = 0;
+        for (int i = 0; i < EL_NALCH; ++i) { int nv = 0; for (int j = 0; j < nn; ++j) nv |= nat[j] == kElAlch[i]; w[i] = !ElTypeOk(kElAlch[i], 1) ? 0 : nv ? 3 : i < EL_NALCHW ? 1 : 0; tot += w[i]; }
+        if (tot) { int r = (int)(ElRnd() % (uint32_t)tot); for (int i = 0; i < EL_NALCH; ++i) { if (r < w[i]) return kElAlch[i]; r -= w[i]; } } }
     uint32_t c[EL_NMAGE]; int w[EL_NMAGE], n = 0, tot = 0;
     for (int i = 0; i < EL_NMAGE; ++i) { const uint32_t t = kElMage[i]; if (!ElTypeOk(t, 1)) continue; int nv = 0; for (int j = 0; j < nn; ++j) nv |= nat[j] == t; c[n] = t; w[n] = nv ? 3 : 1; tot += w[n]; ++n; }
-    if (!n) return na ? al[0] : 0;
+    if (!n) return 0;
     int r = (int)(ElRnd() % (uint32_t)tot); for (int i = 0; i < n; ++i) { if (r < w[i]) return c[i]; r -= w[i]; }
     return c[n - 1];
 }
@@ -792,11 +842,12 @@ static void ElHumanAdds(int owner, int live, int hum, int yok, float mx, float m
         uint32_t ty = 0;
         if (k < nsq) { ty = ElNinjaPick(nat, nn, sqPrev); sqPrev = ty; if (!ty) { ElLog("human adds %d: ninja squad slot %d/%d: no ninja type allowed -> squad dropped", owner, k + 1, nsq); if (k == 0) { nsq = 0; if (!np) return; } else break; } }
         if (!ty && caster && k == nsq) { ty = caster; ++cls[2]; }
+        int dlc = 0; if (!ty) { ty = ElDlcSlot(human); if (ty) { dlc = 1; ++cls[ElRole(ty)]; } }
         if (!ty) { const int pi = np ? ElPickAdd(pool, np, cnt, cls) : -1; if (!np) break; ty = pool[pi >= 0 ? pi : (int)(ElRnd() % (uint32_t)np)]; }   // every type at the cap: repeat one rather than drop the add
         if (GvBiwaKey(ty)) { if (GvBiwaNear(mx, mz)) { ElLog("yokai adds %d: no second Biwa Boku-boku this close -> add %d skipped", owner, k + 1); continue; }
             GvNote(mx, mz); int m = 0; for (int i = 0; i < np; ++i) if (!GvBiwaKey(pool[i])) { cnt[m] = cnt[i]; pool[m++] = pool[i]; } if (m) np = m; }
         float ox, oz; ElSpotAng(mx, mz, pp[0], pp[2], 850.0f, n == 1 ? 0.0f : -70.0f + 140.0f * (float)k / (float)(n - 1), &ox, &oz);
-        ElLog("%s adds %d: add %d/%d = type %u, role class %d (0 melee, 1 skirmisher, 2 ranged)%s", human ? "human" : "yokai", owner, k + 1, n, ty, ElRole(ty), k < nsq ? " - NINJA SQUAD" : "");
+        ElLog("%s adds %d: add %d/%d = type %u, role class %d (0 melee, 1 skirmisher, 2 ranged)%s", human ? "human" : "yokai", owner, k + 1, n, ty, ElRole(ty), k < nsq ? " - NINJA SQUAD" : ElIsAlch(ty) ? " - ALCHEMIST" : ElIsMage(ty) ? " - MAGE" : dlc ? " - DLC GUEST" : "");
         g_elqa[g_elq_n].chr = ty; g_elqa[g_elq_n].p[1] = ElSnap(&ox, &oz, my); g_elqa[g_elq_n].p[0] = ox; g_elqa[g_elq_n].p[2] = oz; g_elqa[g_elq_n].camp = owner; g_elqa[g_elq_n].hp = 0; g_elqa[g_elq_n].add = 1;
         g_elqa[g_elq_n].yaw = atan2f(pp[0] - ox, pp[2] - oz) * 57.2957795f; ++g_elq_n;
     }
@@ -805,9 +856,13 @@ static uint8_t* NearPage(void* site); static uint8_t* E_mov_rax(uint8_t* p, uint
 #include "graves.h"   // red graves: the log and the Biwa Boku-boku at grave groups
 static int g_sp_settle;  // training_commands.h: a fresh under-floor spawn is waiting to be deleted
 static void ElTick(void) {
-    ElHpTick(); BxTick(); HcTick(); GvParam(g_el_camps); GvInstall(); g_gv_live = g_el_camps && !g_el_dry;
+    const int noAdd = ElNoAddMode();
+    ElHpTick(); BxTick(); HcTick(); GvParam(g_el_camps && !noAdd); GvInstall(); g_gv_live = g_el_camps && !g_el_dry && !noAdd;
+    { static int was = -1; if (was != noAdd) { if (noAdd || was > 0) ElLog("%s", noAdd == 1 ? "DEMON SCROLL: no adds, bosses, reinforcements or Biwa of ours in here" : noAdd ? "BATTLEFIELD OF CARNAGE: no spawns of ours in here" : "demon scroll / carnage left: spawn rules back on"); was = noAdd; } }
+    if (noAdd) { g_elq_n = 0; return; }   // nothing is rolled, and nothing queued before the scroll began may appear in it
     if (!g_el_camps) return;
     // spawn pump: one elite at a time, after the test queue, the adds queue and Training's own spawn / watch are idle
+    { int w_ = 0; for (int q = 0; q < g_elq_n; ++q) { if (SpawnDenied(g_elqa[q].chr)) { ElLog("queued type %u is never added -> dropped", g_elqa[q].chr); continue; } if (w_ != q) g_elqa[w_] = g_elqa[q]; ++w_; } g_elq_n = w_; }   // the last gate, whatever list a type came from
     int qi = -1;   // 2026-12-21: a spot with no walkable sample within 40 m is not spawned yet: it waits in the queue until you have been near it
     if (g_elq_n && g_el_cur_camp < 0 && !g_sp.active && !g_watch && !g_spq_n && !g_sp_settle && !MrHold(GetTickCount64()))
         if (GetTickCount64() >= g_el_plnext) { g_el_plnext = GetTickCount64() + 100; for (int q = 0; q < g_elq_n && qi < 0; ++q) if (g_elqa[q].add == 2 || ElReady(g_elqa[q].p)) qi = q; }
@@ -822,6 +877,7 @@ static void ElTick(void) {
         SpStartPlain(chr, 0.0f, 0.0f, 0, -1);
     }
     const ULONGLONG now = GetTickCount64(); if (now - g_el_t < 500) return; g_el_t = now;
+    { const int w_ = CurWorld(), m_ = w_ <= 0 ? -1 : w_ == 0xEA; if (m_ != g_el_map2) { g_el_map2 = m_; ElLog("map 0x%X: %s", (unsigned)w_ & 255u, m_ < 0 ? "unknown, every known group counts" : m_ ? "DLC 2, its own enemy groups" : "not DLC 2, the older enemy groups"); } }
     MrPoll(now);
     {   // a held spawn whose spot you have left far behind (150 m) is dropped, so it cannot fill the queue or keep its base unconquered
         float hp_[4] = {0, 0, 0, 0}; if (g_elq_n && PlayerChar() && PlayerPos(hp_)) { int w_ = 0;
@@ -846,7 +902,7 @@ static void ElTick(void) {
     {   // heartbeat every 10 s: where the player is and which camp is nearest (answers "why did nothing happen")
         static ULONGLONG hb = 0; if (now - hb >= 10000) {
             hb = now; int bc = -1, bd = 1 << 30;
-            for (int c = 0; c < EL_NCAMP; ++c) { if (kElCamp[c].records < g_el_minrec) continue;
+            for (int c = 0; c < EL_NCAMP; ++c) { if (kElCamp[c].records < g_el_minrec || !ElCampHere(c)) continue;
                 const float ex = (float)kElCamp[c].cx - pp[0], ez = (float)kElCamp[c].cz - pp[2]; const int dd = (int)sqrtf(ex * ex + ez * ez); if (dd < bd) { bd = dd; bc = c; } }
             if (bc >= 0) { float a = 0, b = 0, d2 = 0; const int lv = ElCampLive(kElCamp[bc].cx, kElCamp[bc].cz, g_el_countr, &a, &b, &d2);
                 ElLog("heartbeat: player %.0f %.0f %.0f, nearest camp %d (%s) %.1f m away, %d live enemies within %d m of it (our own spawns excluded), window %d-%d m", pp[0], pp[1], pp[2], bc, kElCamp[bc].stem, bd / 100.0f, lv, g_el_countr / 100, g_el_min / 100, g_el_max / 100); } }
@@ -854,6 +910,7 @@ static void ElTick(void) {
     GvTick(pp, me, now);
     ElClusterTick(pp[0], pp[2], (float)g_el_max, now, (uint64_t)g_el_reset); ElBossTick(pp[0], pp[2], now, (uint64_t)g_el_reset);
     for (int c = 0; c < EL_NCAMP; ++c) {
+        if (!ElCampHere(c)) continue;
         const int small = kElCamp[c].records < g_el_minrec;   // 2026-12-21: too small for a human boss, but it still rolls adds
         const float dx = (float)kElCamp[c].cx - pp[0], dz = (float)kElCamp[c].cz - pp[2]; const int d = (int)sqrtf(dx * dx + dz * dz);
         if (d > g_el_max + 4000 && g_elc[c].st == AD_ST_IDLE) continue;   // far away and nothing to track
@@ -863,7 +920,7 @@ static void ElTick(void) {
         const int isBase = g_el_bases && kElCamp[c].area >= g_el_basearea;
         if (isLive) g_elc[c].lastLive = now;
         int inBase = 0;   // a small camp within 40 m of a base is part of that base: the base's allowance covers it (same rule as pockets)
-        if (!isBase && g_el_bases) for (int c2 = 0; c2 < EL_NCAMP && !inBase; ++c2) if (kElCamp[c2].area >= g_el_basearea) { const float bx = (float)(kElCamp[c2].cx - kElCamp[c].cx), bz = (float)(kElCamp[c2].cz - kElCamp[c].cz); inBase = bx * bx + bz * bz < EL_CL_R * EL_CL_R; }
+        if (!isBase && g_el_bases) for (int c2 = 0; c2 < EL_NCAMP && !inBase; ++c2) if (kElCamp[c2].area >= g_el_basearea && ElCampHere(c2)) { const float bx = (float)(kElCamp[c2].cx - kElCamp[c].cx), bz = (float)(kElCamp[c2].cz - kElCamp[c].cz); inBase = bx * bx + bz * bz < EL_CL_R * EL_CL_R; }
         // user 2026-12-07 (TE2 recall, 14:20:36): recalling a base reloads the area (our extras are pruned, 'load started') and the natives come
         // back, but the camp's one-shot visit state stayed 'done' so the revived base never got new bosses / reinforcements. Re-arm a camp whose live
         // count jumps by >= 3 (to >= 4) between two ticks with no spawn of ours in the last 20 s: recall / manual respawn / any native repopulation.
@@ -992,6 +1049,7 @@ static void ElTick(void) {
             uint32_t ty = 0;
             if (k < nbsq) { ty = ElNinjaPick(bnat, bnn, bprev); bprev = ty; if (!ty && k > 0) break; }
             if (!ty && bcas && k == nbsq) { ty = bcas; ++addCls[2]; }
+            int dlc = 0; if (!ty) { ty = ElDlcSlot(wantH); if (ty) { dlc = 1; ++addCls[ElRole(ty)]; } }
             if (!ty) { uint32_t keep[64]; int nk = 0, nh = 0, ny = 0;
                 for (int t = 0; t < EL_BASETY && kElBaseTy[c][t]; ++t) { const uint32_t b_ = kElBaseTy[c][t]; const int kd_ = ElKindOf(b_); if (kd_ == 2 || SpawnDenied(b_) || (wantH && (ElIsNinja(b_) || ElIsCaster(b_))) || (!wantH && GvBiwaKey(b_) && GvBiwaNear(mx, mz))) continue;
                     const int isH = kd_ == 1; if (isH != wantH) { if (isH) ++nh; else ++ny; continue; } keep[nk++] = b_; }
@@ -1000,7 +1058,7 @@ static void ElTick(void) {
                 if (nk) { const int pi = ElPickAdd(keep, nk < EL_BASETY ? nk : EL_BASETY, addCnt, addCls); ty = keep[pi >= 0 ? pi : (int)(ElRnd() % (uint32_t)nk)]; } }
             if (!ty) { ElLog("camp %d (BASE): add %d/%d skipped (no spawnable type here)", c, k + 1, nadd2); break; }
             if (GvBiwaKey(ty)) GvNote(mx, mz);
-            ElLog("camp %d (BASE): add %d/%d = type %u, role class %d (0 melee, 1 skirmisher, 2 ranged)%s", c, k + 1, nadd2, ty, ElRole(ty), k < nbsq ? " - NINJA SQUAD" : "");
+            ElLog("camp %d (BASE): add %d/%d = type %u, role class %d (0 melee, 1 skirmisher, 2 ranged)%s", c, k + 1, nadd2, ty, ElRole(ty), k < nbsq ? " - NINJA SQUAD" : ElIsAlch(ty) ? " - ALCHEMIST" : ElIsMage(ty) ? " - MAGE" : dlc ? " - DLC GUEST" : "");
             float ox, oz; ElSpotAng(mx, mz, pp[0], pp[2], 850.0f, nadd2 == 1 ? 0.0f : -70.0f + 140.0f * (float)k / (float)(nadd2 - 1), &ox, &oz);
             g_elqa[g_elq_n].chr = ty; g_elqa[g_elq_n].p[1] = ElSnap(&ox, &oz, my); g_elqa[g_elq_n].p[0] = ox; g_elqa[g_elq_n].p[2] = oz; g_elqa[g_elq_n].camp = c; g_elqa[g_elq_n].hp = 0; g_elqa[g_elq_n].add = 1;
             g_elqa[g_elq_n].yaw = atan2f(pp[0] - ox, pp[2] - oz) * 57.2957795f; ++g_elq_n;
@@ -1008,7 +1066,7 @@ static void ElTick(void) {
         }
     }
     // host pockets (group-size roll). Same window / visit logic as camps; one roll per visit, a global cooldown after a pocket boss.
-    if (g_el_pockets) for (int q = 0; q < EL_NPOCKET; ++q) {
+    if (g_el_pockets && g_el_map2 != 1) for (int q = 0; q < EL_NPOCKET; ++q) {
         const float dx = (float)kElPocket[q].cx - pp[0], dz = (float)kElPocket[q].cz - pp[2]; const int d = (int)sqrtf(dx * dx + dz * dz);
         if (d > g_el_max + 4000 && g_elp[q].st == AD_ST_IDLE) continue;
         float my = 0, mx = 0, mz = 0; const int live = d <= g_el_max + 4000 ? ElCampLive(kElPocket[q].cx, kElPocket[q].cz, 2500, &my, &mx, &mz) : 0;
@@ -1018,7 +1076,7 @@ static void ElTick(void) {
         const int closeNow = st == AD_ST_CLOSE && g_elp[q].st != AD_ST_CLOSE;
         g_elp[q].st = (uint8_t)st;
         if (!go && !(closeNow && live > 0)) continue;
-        { int nb = 0; for (int c2 = 0; c2 < EL_NCAMP; ++c2) if (kElCamp[c2].area >= 2) { const float bx = (float)kElCamp[c2].cx - (float)kElPocket[q].cx, bz = (float)kElCamp[c2].cz - (float)kElPocket[q].cz; if (bx * bx + bz * bz < 4000.0f * 4000.0f) { nb = 1; break; } }
+        { int nb = 0; for (int c2 = 0; c2 < EL_NCAMP; ++c2) if (kElCamp[c2].area >= 2 && ElCampHere(c2)) { const float bx = (float)kElCamp[c2].cx - (float)kElPocket[q].cx, bz = (float)kElCamp[c2].cz - (float)kElPocket[q].cz; if (bx * bx + bz * bz < 4000.0f * 4000.0f) { nb = 1; break; } }
           if (nb) { ElLog("pocket %d (size %d): a base is within 40 m -> the base's own elite / BaseHold path handles this area, no pocket elite", q, kElPocket[q].size); continue; } }   // 2026-12-12: a pocket elite is not tracked by BaseHold, so none may stand inside a base
         if (live > 0) ElHumanAdds(EL_NCAMP + q, live, phum, pyok, mx, my, mz, pp, now);   // human or yokai adds, by the group's makeup
         if (!go) continue;   // first seen close: adds only
