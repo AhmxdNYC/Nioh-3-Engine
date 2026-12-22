@@ -33,6 +33,15 @@
    ]
   },
   {
+   "rva": "0xA6BB0",
+   "kind": "code",
+   "pattern": "48 85 C9 74 ?? 48 8B 41 ?? 48 85 C0 74 ?? 8A 80 ?? ?? ?? ?? C3 32 C0 C3 48 89 5C 24 ?? 48 89 74 24 ??",
+   "offset": 0,
+   "used_in": [
+    "group_ai.h"
+   ]
+  },
+  {
    "rva": "0xA83D4",
    "kind": "code",
    "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 83 EC 20 44 8A FA",
@@ -294,6 +303,15 @@
    ]
   },
   {
+   "rva": "0x2081D8",
+   "kind": "code",
+   "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 20 57 48 83 EC 20 48 8B F9 E8 ?? ?? ?? ??",
+   "offset": 0,
+   "used_in": [
+    "group_ai.h"
+   ]
+  },
+  {
    "rva": "0x2086D4",
    "kind": "code",
    "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8A 80 DC 01 00 00 C3 C3",
@@ -354,6 +372,15 @@
    "offset": 0,
    "used_in": [
     "boss_ai_cd.h"
+   ]
+  },
+  {
+   "rva": "0x27E788",
+   "kind": "code",
+   "pattern": "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 56 41 57 48 83 EC 20 44 8B FA 48",
+   "offset": 0,
+   "used_in": [
+    "squad_rules.h"
    ]
   },
   {
@@ -447,6 +474,15 @@
    ]
   },
   {
+   "rva": "0x2BE394",
+   "kind": "code",
+   "pattern": "48 89 5C 24 ?? 48 89 74 24 ?? 57 48 83 EC 20 4C 8B 0D ?? ?? ?? ??",
+   "offset": 0,
+   "used_in": [
+    "elite.h"
+   ]
+  },
+  {
    "rva": "0x2BF7E8",
    "kind": "code",
    "pattern": "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 0C 48 81 C1 98 0B 00 00 E8 ??",
@@ -535,6 +571,15 @@
    "offset": 0,
    "used_in": [
     "training.c"
+   ]
+  },
+  {
+   "rva": "0x30A760",
+   "kind": "code",
+   "pattern": "89 54 24 ?? 48 83 EC 28 4C 8B 51 ?? 4C 8B D9 49 B8 25 23 22 84 E4 9C F2 CB 45 33 C9 42 0F B6 44 0C ?? 48 B9 B3 01 00 00 00 01 00 00 4C 33 C0 49 FF C1 4C 0F AF C1 49 83 F9 04 72 ?? 49 8B 82 ?? ?? ?? ?? 49 8B 8A ?? ?? ?? ?? 49 23 C0 4D 8B 92 ?? ?? ?? ?? 48 03 C0 4C 8B 4C C1 ?? 4D 3B CA 74 ?? 4C 8B 04 C1 41 3B 51 ?? 75 ?? 4D 85 C9 74 ?? 4D 3B CA 74 ?? 49 8B CB E8 ?? ?? ?? ?? 48 63 C8 42 8A 44 09 ?? 48 83 C4 28 C3 32 C0",
+   "offset": 0,
+   "used_in": [
+    "elite.h"
    ]
   },
   {
@@ -1580,6 +1625,15 @@
    ]
   },
   {
+   "rva": "0x78CE2C",
+   "kind": "code",
+   "pattern": "40 53 48 83 EC 20 49 8B D8 44 8B DA",
+   "offset": 0,
+   "used_in": [
+    "secondwind.h"
+   ]
+  },
+  {
    "rva": "0x7D39E8",
    "kind": "code",
    "pattern": "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 4C 89 60 20 55 41 56 41 57 48 8D 68 98 48 81 EC 50 01 00 00 45 33 E4 4D 8B",
@@ -1758,6 +1812,17 @@
    "offset": 0,
    "used_in": [
     "training.c"
+   ]
+  },
+  {
+   "rva": "0x8C8C00",
+   "kind": "code",
+   "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 08 48 05 40 12",
+   "offset": 0,
+   "used_in": [
+    "ai_run.h",
+    "group_ai.h",
+    "reactions.h"
    ]
   },
   {
@@ -2100,6 +2165,15 @@
    "offset": 0,
    "used_in": [
     "training.c"
+   ]
+  },
+  {
+   "rva": "0x1C24E54",
+   "kind": "code",
+   "pattern": "48 89 5C 24 ?? 48 89 6C 24 ?? 56 57 41 57 48 83 EC 50",
+   "offset": 0,
+   "used_in": [
+    "elite.h"
    ]
   },
   {
