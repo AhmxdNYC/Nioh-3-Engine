@@ -40,6 +40,7 @@ struct TrOwnerSkip { int needFree; };
 static int TrOwnerSkipFn(uint32_t id, void* ctx) {
     const int needFree = ((const struct TrOwnerSkip*)ctx)->needFree;
     if (id == g_arena_placement) return 1;
+    if (id >= 0x3A && id <= 0x3D) return 1;  // AI overhaul 2026-12-22: the fixed ids of raised revenants / helpers / Mujina (a ninja was built on a living revenant's id)
     if (TrOwnerTakenByTool(id)) return 1;  // 2.0.28: a boss another module registered with the Bosses tool holds this owner
     if (needFree && OwnerReserved(id, GetTickCount())) return 1;  // AI overhaul: an owner handed to a plain spawn a moment ago (see OwnerReserved)
     return (needFree || (g_owner_resv && id == g_owner_resv)) && N3OwnerBusy(id, g_owner_resv, needFree, OwnerDynAlive(id));

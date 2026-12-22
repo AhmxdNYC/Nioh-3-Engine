@@ -51,6 +51,7 @@ enum { SQ_MK_NONE = 0, SQ_MK_GUARD = 1, SQ_MK_DODGE = 2 };
 static int SqMotionKind(int motion, int* dir) {
     *dir = -1;
     if ((motion >= 1080 && motion <= 1083) || (motion >= 1090 && motion <= 1093)) { *dir = motion % 10; return SQ_MK_DODGE; }
+    if (motion >= 1095 && motion <= 1098) { *dir = motion - 1095; return SQ_MK_DODGE; }   // 2026-12-22: the ninja style's own Evade (front, back, sides): it was not seen as a dodge
     const int st = motion / 1000, c = motion % 100;
     if (st < 2 || st > 4 || motion >= 5000) return SQ_MK_NONE;
     if (c >= 20 && c <= 23) { *dir = c - 20; return SQ_MK_DODGE; }

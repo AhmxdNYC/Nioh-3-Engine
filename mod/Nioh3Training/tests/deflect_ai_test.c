@@ -20,6 +20,9 @@ int main(void) {
     EQ(DaFirstHit(0xC36664C0u, 0x6224), -1);      // stance idle
     EQ(DaFirstHit(0x12345678u, 0x6248), -1);      // unknown file
     // table sorted (binary search precondition)
+    {   // 2026-12-22: every ninja weapon has first hit frames too (his 2xxx attacks and 5xxx skills)
+        static const uint32_t nw[8] = {0x5AB52298, 0x3EDA8694, 0x9D2DF011, 0xC6DA99EB, 0xC0FC7705, 0x3684288C, 0xB6BEDC40, 0x238B2A24};
+        for (int k = 0; k < 8; ++k) { int st = 0, sk = 0; for (int i = 0; i < DA_NATK; ++i) if (kDaAtk[i].file == nw[k]) { st += kDaAtk[i].mo / 1000 == 2; sk += kDaAtk[i].mo / 1000 == 5; if (DaFirstHitM(nw[k], kDaAtk[i].act, kDaAtk[i].mo) != kDaAtk[i].fh) st = -9999; } EQ(st >= 20 && sk >= 25, 1); } }
     for (int i = 1; i < DA_NATK; ++i) if (kDaAtk[i - 1].file > kDaAtk[i].file || (kDaAtk[i - 1].file == kDaAtk[i].file && kDaAtk[i - 1].act >= kDaAtk[i].act)) { printf("FAIL table not sorted at %d\n", i); ++fails; break; }
     // timing: frame 14, lead 4 -> force at frame 10 = 167 ms; the hit then lands 4 frames (~67 ms) into the raise, inside the ~12-frame window
     EQ(DaDueMs(14, 4), 167); EQ(DaDueMs(14, 0), 234); EQ(DaDueMs(3, 4), 0); EQ(DaDueMs(4, 4), 0); EQ(DaDueMs(60, 4), 934);

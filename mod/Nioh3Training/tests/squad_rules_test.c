@@ -36,6 +36,7 @@ int main(void) {
     // 1. motion kinds (FINDINGS 17f, katana player logs): dodges 1080-1083 / 1090-1093 and s020-s023, guard s06x / s08x (s 2-4)
     assert(SqMotionKind(1080, &dir) == SQ_MK_DODGE && dir == 0);
     assert(SqMotionKind(1093, &dir) == SQ_MK_DODGE && dir == 3);
+    assert(SqMotionKind(1095, &dir) == SQ_MK_DODGE && dir == 0 && SqMotionKind(1098, &dir) == SQ_MK_DODGE && dir == 3 && SqMotionKind(1094, &dir) == SQ_MK_NONE);   // the ninja style's Evade
     assert(SqMotionKind(2020, &dir) == SQ_MK_DODGE && dir == 0 && SqMotionKind(3022, &dir) == SQ_MK_DODGE && dir == 2);
     assert(SqMotionKind(2061, &dir) == SQ_MK_GUARD && SqMotionKind(2084, &dir) == SQ_MK_GUARD && SqMotionKind(4089, &dir) == SQ_MK_GUARD);
     assert(SqMotionKind(1061, &dir) == SQ_MK_NONE && SqMotionKind(2100, &dir) == SQ_MK_NONE && SqMotionKind(1084, &dir) == SQ_MK_NONE);
@@ -45,6 +46,9 @@ int main(void) {
     assert(spear >= 0 && kat >= 0 && yasha >= 0 && dog >= 0 && mermaid >= 0);
     assert((SqFlags(kat) & SQF_SHARED) && (SqFlags(kat) & SQF_HUMAN) && !(SqFlags(kat) & SQF_YOKAI));
     assert((SqFlags(yasha) & SQF_YOKAI) && !(SqFlags(yasha) & SQF_SHARED));
+    {   // every weapon the player can hold (the game's weapon table, archive_03 0x4DD2): 8 samurai, 8 ninja, unarmed: human, shared, no archer
+        static const uint32_t w[17] = {0xC36664C0, 0x29D407C5, 0x9721535F, 0x55B17131, 0xF8306B0A, 0xB46AEA89, 0x7922CF24, 0x70D20493, 0x5AB52298, 0x3EDA8694, 0x9D2DF011, 0xC6DA99EB, 0xC0FC7705, 0x3684288C, 0xB6BEDC40, 0x238B2A24, 0x9ADCEDE3};
+        for (int i = 0; i < 17; ++i) { const int f = SqFlags(RxFileByKey(w[i])); assert((f & SQF_HUMAN) && (f & SQF_SHARED) && !(f & (SQF_YOKAI | SQF_RANGEDROLE))); } }
     assert((SqFlags(dog) & SQF_BEAST) && (SqFlags(mermaid) & SQF_MERMAID) && SqFlags(-1) == 0);
     { const SqMove* m; const int n = SqList(SQ_B_GRAB, spear, &m); assert(n > 0 && SqFind(SQ_B_GRAB, spear, 0x1730));
       for (int i = 1; i < n; ++i) assert(m[i - 1].id < m[i].id); }

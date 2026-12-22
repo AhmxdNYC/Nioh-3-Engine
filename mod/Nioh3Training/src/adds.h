@@ -22,9 +22,9 @@ static int AdDecide(int st, int live, int d, int minCm, int maxCm, int addsAlive
 }
 #ifndef RX_PURE_ONLY
 // ---- game side ----
-// every actor handle WE spawned (field adds, base reinforcements, elite bosses): ring of the last 64; elite.h leaves these out of its live / human counts
-static uint32_t g_ours_h[64]; static int g_ours_n, g_ours_w;
-static void AdNoteOurs(uint32_t h) { if (!h) return; g_ours_h[g_ours_w] = h; g_ours_w = (g_ours_w + 1) & 63; if (g_ours_n < 64) ++g_ours_n; }
+// every actor handle WE spawned (field adds, base reinforcements, elite bosses): ring of the last 256; elite.h leaves these out of its live / human counts
+static uint32_t g_ours_h[256]; static int g_ours_n, g_ours_w;   // 2026-12-22: 256, not 64 (after 64 spawns the oldest one still alive counted as an original enemy)
+static void AdNoteOurs(uint32_t h) { if (!h) return; g_ours_h[g_ours_w] = h; g_ours_w = (g_ours_w + 1) & 255; if (g_ours_n < 256) ++g_ours_n; }
 static void AdDone(uint32_t h, uint32_t owner) { (void)owner; AdNoteOurs(h); }   // training.c SpawnTick: default result handler of an absolute spawn
 // 2026-12-13 MISSION RELOAD HOLD (user: an elite spawned and then went away; the Gaki add was "despawned/replaced" 7 s after it spawned): tutorial / battle-scroll missions redeal their natives
 // (a game-state flag 0 pulse, then the live count jumps) and that sweeps dynamic spawns made just before it. No elite / add decision or spawn is made for MissionReloadHoldMs after such a pulse.
