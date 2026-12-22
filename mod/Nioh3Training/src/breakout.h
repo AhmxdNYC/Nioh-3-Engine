@@ -37,7 +37,7 @@ static inline int BkDodgeMotion(int mo) { return (mo >= 80 && mo <= 93) || (mo >
 #ifndef RX_PURE_ONLY
 static int g_bk_neutral = 1, g_bk_ncd = 2500, g_bk_fpct = 60, g_bk_fms = 250;
 static struct { uint32_t act; float frame; int attacks, fh; uint32_t swing; } g_bk_p;   // the player's current move; swing counts its starts
-static struct { uint64_t chr; uint64_t t, folT, outT; uint32_t swing, id; int kind, f; } g_bk[PR_N];   // same index as g_pr
+static struct { uint64_t chr; uint64_t t, folT, outT; uint32_t swing, id; int kind, f; uint64_t stunT; } g_bk[PR_N];   // same index as g_pr
 static volatile LONG g_bk_nfol, g_bk_nout, g_bk_nhit;
 static void BkLoadIni(const char* ini) {
     g_bk_neutral = GetPrivateProfileIntA("Pressure", "NeutralEscape", 1, ini) != 0; g_bk_ncd = EcClamp((int)GetPrivateProfileIntA("Pressure", "NeutralCdMs", 2500, ini), 0, 30000);
@@ -55,21 +55,23 @@ static void BkPlayerTick(uint64_t me, DWORD now32) {
     }
     g_bk_p.frame = fr;
 }
-// one look at enemy k of g_pr: 1 = he answered
+// one look at enemy k of g_pr: 1 = he answered, 0 = no, -1 = his own move table is not back yet (coming out of a hit he is on the shared reaction set for a moment)
 static int BkTry(int k, uint64_t me, uint64_t now, int fromStun) {
     static const char* const ph[4] = { "you are not swinging", "your hit is still coming", "your swing's timing is unknown or it is hitting", "your swing is past its hit" };
     const uint64_t c = g_pr[k].chr; const DWORD now32 = (DWORD)now; const int heat = g_pr[k].s.heat;
     const uint64_t ctrl = RxCtrl(c), row = RxRow(ctrl); if (!ctrl || !row) return 0;
     const int f = RxFileOf(c, row, now32), d = RxDist(c, me);
     if (f < 0 || f >= RX_NFILES || d < 0 || d > g_pr_reach || RxHandsOffFile(f)) return 0;
+    { uint64_t hp = 1, mx = 0; if (ActorHp(c, &hp, &mx) && mx && !hp) return 0; }   // dying
     if (kSqFlags[f] & SQF_HUMAN) { const float ki = PrKi(c); if (ki >= 0.0f && ki < 1.0f) return 0; }   // out of Ki: your reward, no way out
+    const uint32_t dod = RpnDodgePick(c, f, RxRand(&g_pr_rng)), pok = RpnFastPoke(c, f, d); const int pfh = pok ? RpnFpFrame(kRxFileKey[f], pok) : -1;
+    if (!dod && !pok && kDmOff[f + 1] > kDmOff[f]) return -1;
     InterlockedIncrement(&g_pr_n_opp);
     const int guar = fromStun && g_pr_guar > 0 && heat >= g_pr_guar; const int cd = !fromStun ? g_bk_ncd : guar && g_pr_guarcd < g_pr_cd ? g_pr_guarcd : g_pr_cd;
     if (g_pr[k].cdT && now - g_pr[k].cdT < (uint64_t)cd) return 0;
     if (!guar && (int)(RxRand(&g_pr_rng) % 100u) >= PrChance(heat, g_pr_esc0, g_pr_esc, 95)) return 0;
     if (FrcOwned(c, FRC_PRI_PRESSURE, now32)) { PrLog("enemy %p heat %d: skipped (deflect/punish/squad already owns this enemy)", (void*)c, heat); return 0; }
     int left = -1; const int phase = BkPhase(g_bk_p.attacks, g_bk_p.fh, g_bk_p.frame, &left);
-    const uint32_t dod = RpnDodgePick(c, f, RxRand(&g_pr_rng)), pok = RpnFastPoke(c, f, d); const int pfh = pok ? RpnFpFrame(kRxFileKey[f], pok) : -1;
     const int what = BkPick(phase, left, pfh, dod != 0, (int)(RxRand(&g_pr_rng) % 100u), g_pr_escshare);
     if (what == BK_NONE) { InterlockedIncrement(&g_pr_n_none); PrLog("enemy %p heat %d at %d cm: no way out (file %08X: no dodge, poke %d frames; %s)", (void*)c, heat, d, kRxFileKey[f], pfh, ph[phase]); return 0; }
     const uint32_t id = what == BK_POKE ? pok : dod; float pp[4];
@@ -101,11 +103,14 @@ static void BkFollow(int k, uint64_t me, uint64_t now) {
 static void BkEnemy(int k, uint64_t me, uint64_t now, int react, int stunEnd) {
     if (g_bk[k].chr != g_pr[k].chr) { memset(&g_bk[k], 0, sizeof g_bk[k]); g_bk[k].chr = g_pr[k].chr; g_bk[k].swing = g_bk_p.swing; }
     BkFollow(k, me, now);
+    if (stunEnd) g_bk[k].stunT = now; else if (react) g_bk[k].stunT = 0;
+    stunEnd = g_bk[k].stunT && now - g_bk[k].stunT <= 400;   // the first window stays open until he has been looked at once
     if (react || g_pr[k].s.heat <= 0 || now - g_pr[k].s.lastHit > (uint64_t)g_pr_c.gap + 400) return;
     const int fresh = g_bk[k].swing != g_bk_p.swing; if (!stunEnd && (!fresh || !g_bk_neutral || !g_bk_p.attacks)) return;
     const uint64_t row = RxRow(RxCtrl(g_pr[k].chr)); uint16_t mo = 0; if (!row || !RxRd16(row + 0x20, &mo)) return;
     if (BkDodgeMotion(mo) || RxStateOf(g_pr[k].chr, (DWORD)now) == RX_ST_BUSY || (!stunEnd && !BkNeutralMotion(mo))) return;   // his own dodge or attack is under way: leave him
-    g_bk[k].swing = g_bk_p.swing; BkTry(k, me, now, stunEnd);
+    if (BkTry(k, me, now, stunEnd) < 0 && stunEnd) return;   // look again next tick
+    g_bk[k].swing = g_bk_p.swing; g_bk[k].stunT = 0;
 }
 #endif
 #endif

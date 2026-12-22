@@ -50,7 +50,7 @@ static __attribute__((noinline)) void ReTick(void) {
     const DWORD now32 = (DWORD)now; const uint64_t prow = RxRow(pc); if (!prow) return;
     uint16_t mo = 0; RxRd16(prow + 0x20, &mo); const int f = RxFileOf(me, prow, now32);
     const uint32_t file = f >= 0 ? kRxFileKey[f] : 0;
-    const int attack = (file && DaFirstHitM(file, a, mo) >= 0) || ((int)mo >= 2100 && (int)mo < 5000);   // same test the boss deflect / evade use for "a player attack"
+    const int attack = (file && DaFirstHitM(file, a, mo) >= 0) || DaPlayerSwing(mo);   // same test the boss deflect / evade use for "a player attack"
     if (!attack) return;
     const int before = ReLevel(&g_re, &g_re_c, now32);
     if (ReNote(&g_re, &g_re_c, a, now32)) { const int after = ReLevel(&g_re, &g_re_c, now32);

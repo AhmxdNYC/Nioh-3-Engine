@@ -163,10 +163,11 @@ static void PrTick(void) {
     if (!g_pr_rng) g_pr_rng = (uint32_t)now ^ 0x51ED270Bu;
     const uint64_t me = PlayerChar(); if (!me) return;
     const DWORD now32 = (DWORD)now; int maxHeat = 0; BkPlayerTick(me, now32);
+    uint64_t live[RX_LIST_GUARD]; const int nlive = RxList(live, RX_LIST_GUARD);   // 2026-12-22: after a death / load the slots still held freed characters (caught fault 09:11:09): only who is in the game's list now
     for (int i = 0; i < PR_N; ++i) {
         if (!g_pr[i].chr) continue;
-        const uint64_t c = g_pr[i].chr;
-        if (!RxAliveEnemy(c, me) || now - g_pr[i].seenT > 60000) { memset(&g_pr[i], 0, sizeof g_pr[i]); continue; }
+        const uint64_t c = g_pr[i].chr; int in = 0; for (int j = 0; j < nlive && !in; ++j) in = live[j] == c;
+        if (!in || !RxAliveEnemy(c, me) || now - g_pr[i].seenT > 60000) { memset(&g_pr[i], 0, sizeof g_pr[i]); continue; }
         PrDecayPure(&g_pr[i].s, &g_pr_c, now);
         const int react = RxStateOf(c, now32) == RX_ST_REACT;
         BkEnemy(i, me, now, react, g_pr[i].wasReact && !react);

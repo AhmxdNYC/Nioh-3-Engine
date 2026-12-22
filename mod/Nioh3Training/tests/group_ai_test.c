@@ -27,6 +27,8 @@ static unsigned FakeGPPS(const char* a, const char* k, const char* d, char* out,
 #define GetPrivateProfileStringA FakeGPPS
 static int g_logs;
 static void Log(const char* fmt, ...) { (void)fmt; ++g_logs; }
+static int ActorTeam(uint64_t a) { (void)a; return 1; }   // hostile
+static int ActorHp(uint64_t a, uint64_t* c, uint64_t* m) { (void)a; (void)c; (void)m; return 0; }
 
 // --- fake world ---------------------------------------------------------------------------------------------------
 #define NCH 6

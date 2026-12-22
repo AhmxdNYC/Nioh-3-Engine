@@ -114,6 +114,7 @@ int main(void) {
     assert(RxExcl(spear) == RX_EX_NONE && RxExcl(FileOf("4D7175D7")) == RX_EX_NONE && RxExcl(-1) == RX_EX_NONE);  // soldier, Jailer
 
     // 11. boss vs regular instance (RxSkipFor): never-touch always skipped; yokai-boss types only with a boss bar; other boss bars by setting
+    assert(RxHostileTeam(1) && RxHostileTeam(3) && !RxHostileTeam(0) && !RxHostileTeam(2) && !RxHostileTeam(-999));   // companions, neutrals and freed actors are no enemies
     assert(RxSkipFor(RX_EX_NEVER, 0, 1) && RxSkipFor(RX_EX_NEVER, 1, 1));
     assert(RxSkipFor(RX_EX_BOSS, 1, 1) && !RxSkipFor(RX_EX_BOSS, 0, 1));       // boss-bar Gozuki skipped, a regular Gozuki placement joins
     assert(!RxSkipFor(RX_EX_NONE, 1, 1) && RxSkipFor(RX_EX_NONE, 1, 0));       // boss Yasha joins with Bosses = 1, not with 0

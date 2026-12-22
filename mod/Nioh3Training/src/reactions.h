@@ -183,6 +183,9 @@ static const uint32_t kRxBossKeys[] = {
 // never forced, held or re-timed by anything in this mod (they still count as engaged enemies). A2356ED4 / A2975C9B mages, 45D2ACC0 Alchemist, A204F078 Alchemist Soldier.
 static int RxHandsOffKey(uint32_t k) { return k == 0xA2356ED4u || k == 0xA2975C9Bu || k == 0x45D2ACC0u || k == 0xA204F078u; }
 static int RxHandsOffFile(int f) { return f >= 0 && f < RX_NFILES && RxHandsOffKey(kRxFileKey[f]); }
+// 2026-12-22: a mission companion (team 0, the player's side) was forced into moves by the item punish and ProtectArcher in a battle scroll. Only hostile actors are
+// enemies: not the player's team (0), not neutrals (2), not an actor whose team cannot be read (-999: already freed)
+static int RxHostileTeam(int team) { return team > 0 && team != 2; }
 static uint8_t g_rx_excl[RX_NFILES];
 static int RxExclInit(void) {  // returns how many listed keys were found in the link data (all of them on game v2.02)
     int n = 0;
@@ -300,7 +303,7 @@ static int RxDist(uint64_t a, uint64_t b) {
 }
 static int RxAliveEnemy(uint64_t c, uint64_t pl) {  // live AI character (same test as the native veto walk: [chr+0xAB84] == -1, has a brain)
     uint32_t alive = 0;
-    return c && c != pl && RxRd32(c + OFF_ENEMYFLAG, &alive) && alive == 0xFFFFFFFFu && RxBrain(c);
+    return c && c != pl && RxRd32(c + OFF_ENEMYFLAG, &alive) && alive == 0xFFFFFFFFu && RxBrain(c) && RxHostileTeam(ActorTeam(c));
 }
 // character list, hookless: [[Nioh3.exe+4745348]+0x1240] = sentinel, node = [sentinel], next = [node], chr = [node+0x10]
 static int RxList(uint64_t* out, int cap) {
@@ -362,6 +365,7 @@ static int RxHandsOff(uint64_t c) {   // every forced-move site asks this first
 // Refuses: engine-run animation or hands-off file, an enemy that is no longer live (pressure keeps pointers across ticks).
 static int RxForce(uint64_t c, uint32_t id, const char* site, volatile LONG* fault) {
     const uint64_t ctrl = RxCtrl(c); if (!ctrl || !id || RxHandsOff(c) || !RxAliveEnemy(c, 0)) return 0;
+    { uint64_t hp = 1, mx = 0; if (ActorHp(c, &hp, &mx) && mx && !hp) return 0; }   // 2026-12-22: dying (0 HP, still in the list for a second or two)
     uint16_t from = 0; const uint64_t row = RxRow(ctrl); if (row) RxRd16(row + 0x20, &from);
 #ifdef CL_HAS_LASTFORCE
     g_cl_lf.chr = (void*)c; g_cl_lf.id = id; g_cl_lf.from = from; g_cl_lf.site = site; g_cl_lf.t = GetTickCount();

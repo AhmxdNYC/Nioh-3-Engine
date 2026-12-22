@@ -64,6 +64,9 @@ static int g_da_intr = 1;   // [Deflect] InterruptBusy / console 'da intr'
 // which player moves may trigger an enemy deflect: only normal stance attacks (motion 2000-4999). 2026-12-05 13:53: forcing the raise
 // against a low-stance katana MARTIAL ART (act 0x6309, motion 5110, 2 hits) crashed the game inside its hit code (Nioh3.exe+0x482FD,
 // read of 0x0, worker thread) 0-200 ms after the force. Martial arts (5xxx), skills and anything else are never answered.
+// is this player motion a stance ATTACK (x100 and up in the 2000 / 3000 / 4000 sets)? x000-x099 are standing, walking, dashes and guard (2026-12-22: the 4000-4099 ones
+// passed the old 'motion >= 2100' test, so running about in that stance read as "the same attack repeated")
+static int DaPlayerSwing(int mo) { return mo >= 2100 && mo < 5000 && mo % 1000 >= 100; }
 static int DaPlayerMoveAllowed(unsigned mo, int minMo, int maxMo) { return (int)mo >= minMo && (int)mo <= maxMo; }
 // NATIVE deflect window (2026-12-05 TDS1 snapshot diff, TDP1 5/5 real deflects): the guard-button path sets two floats in the action
 // controller, ctrl+0xEC0 = frames since the guard press (1 at the raise, -1 = off) and ctrl+0xEC4 = frames left (19 at the raise; the two
@@ -218,7 +221,7 @@ static __attribute__((noinline)) void DaTick(void) {
         uint32_t file = f >= 0 ? kRxFileKey[f] : 0; int fh = file ? DaFirstHitM(file, a, pmo) : -1;
         if (fh < 0 && file != g_da_pfile) { const int fb = DaFirstHitM(g_da_pfile, a, pmo); if (fb >= 0) { fh = fb; file = g_da_pfile; } }
         int guess = 0;   // 2026-12-08: a ninja-weapon player attack (e.g. act 0x61D2 motion 2100) has no hit-frame data: assume a typical first hit so the evade can still be timed
-        if (fh < 0 && g_ev_on && g_ev_defhit > 0 && (int)pmo >= 2100 && (int)pmo < 5000 && DaPlayerMoveAllowed(pmo, g_da_mmin, g_da_mmax)) { fh = g_ev_defhit; guess = 1; }
+        if (fh < 0 && g_ev_on && g_ev_defhit > 0 && DaPlayerSwing(pmo) && DaPlayerMoveAllowed(pmo, g_da_mmin, g_da_mmax)) { fh = g_ev_defhit; guess = 1; }
         DrRead rd; memset(&rd, 0, sizeof rd);
         if (fh >= 0 && g_da_read) {   // an attack: read it against the evidence, then add it to the evidence (only while a boss watches)
             if (DaBossNear(me, g_da_obs)) {

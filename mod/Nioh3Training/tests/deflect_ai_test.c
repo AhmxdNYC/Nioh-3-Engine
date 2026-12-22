@@ -34,6 +34,7 @@ int main(void) {
     EQ(DaIsDeflectMotion(2090), 1); EQ(DaIsDeflectMotion(2094), 1); EQ(DaIsDeflectMotion(2064), 0); EQ(DaIsRaiseMotion(2084), 1); EQ(DaIsRaiseMotion(2061), 0);
     // crash 2026-12-05 13:53: martial art 0x6309 (motion 5110) must never be answered; plain stance attacks are
     EQ(DaPlayerMoveAllowed(5110, 2000, 4999), 0); EQ(DaPlayerMoveAllowed(4100, 2000, 4999), 1); EQ(DaPlayerMoveAllowed(2100, 2000, 4999), 1); EQ(DaPlayerMoveAllowed(3100, 2000, 4999), 1);
+    EQ(DaPlayerSwing(4100), 1); EQ(DaPlayerSwing(2110), 1); EQ(DaPlayerSwing(3300), 1); EQ(DaPlayerSwing(4020), 0); EQ(DaPlayerSwing(4000), 0); EQ(DaPlayerSwing(4040), 0); EQ(DaPlayerSwing(3021), 0); EQ(DaPlayerSwing(2061), 0); EQ(DaPlayerSwing(5110), 0);   // a dash or a stance idle is not an attack
     EQ(DaPlayerMoveAllowed(1076, 2000, 4999), 0); EQ(DaPlayerMoveAllowed(14000, 2000, 4999), 0);
     // native window (TDS1 diff: player raise ctrl+0xEC0 = 1.0, +0xEC4 = 19.0; TDP1 poke 0x419800003F800000 gave 5/5 real deflects)
     { float e, l; union { float f; uint32_t u; } a, b; DaWindowValues(19, &e, &l); a.f = e; b.f = l; EQ(a.u, 0x3F800000u); EQ(b.u, 0x41980000u); DaWindowValues(0, &e, &l); EQ((int)l, 1); }

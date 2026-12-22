@@ -174,7 +174,7 @@ static __attribute__((noinline)) void RpnTick(void) {
         if (g_rpn_p.on && RpnHitDrops(pmo)) { g_rpn_p.on = 0; RPNLOG("READPUNISH: pending dodge dropped - the player was hit (motion %u)", (unsigned)pmo); }
         const int fidx = prow ? RxFileOf(me, prow, now32) : -1; uint32_t file = fidx >= 0 ? kRxFileKey[fidx] : 0; int fh = file ? DaFirstHitM(file, a, pmo) : -1;
         if (fh < 0 && file != g_da_pfile) { const int fb = DaFirstHitM(g_da_pfile, a, pmo); if (fb >= 0) fh = fb; }
-        if (fh < 0 && g_ev_on && g_ev_defhit > 0 && (int)pmo >= 2100 && (int)pmo < 5000) fh = g_ev_defhit;
+        if (fh < 0 && g_ev_on && g_ev_defhit > 0 && DaPlayerSwing(pmo)) fh = g_ev_defhit;
         if (fh >= 0 && DaPlayerMoveAllowed(pmo, g_da_mmin, g_da_mmax)) {
             int nearE = 0; uint64_t list[RX_LIST_GUARD]; const int n = RxList(list, RX_LIST_GUARD);
             for (int i = 0; i < n && !nearE; ++i) { const uint64_t c = list[i]; if (!RxAliveEnemy(c, me)) continue; const int d = RxDist(c, me); if (d >= 0 && d <= g_rpn_obs && RpnEligible(c, now32, 0)) nearE = 1; }
