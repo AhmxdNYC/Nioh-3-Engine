@@ -754,8 +754,9 @@ static bool PutNavRows(P& put, Row (&body)[kBodyMax], int& nb, int& selRow, cons
         char lab[64], val[48];
         snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", okTab ? modtabs::g_tabs[g_modTab].m.rows[r].label.c_str() : "?");
         modtabs::ValueText(g_modTab, r, val, sizeof val);
-        const uint32_t vc = !ln.empty() ? cDim : !strcmp(val, "[VIEWING]") ? cGold : !strcmp(val, "[ON]") ? cGreen : !strcmp(val, "[OFF]") ? cDim : cCyan;
-        put(body, nb, kBodyMax, lab, ln.empty() ? "" : "(not loaded)", val, ln.empty() ? cWhite : cDim, vc, id == g_sel, false);
+        const bool off = modtabs::RowOff(g_modTab, r);  // OffWhile=
+        const uint32_t vc = !ln.empty() || off ? cDim : !strcmp(val, "[VIEWING]") ? cGold : !strcmp(val, "[ON]") ? cGreen : !strcmp(val, "[OFF]") ? cDim : cCyan;
+        put(body, nb, kBodyMax, lab, ln.empty() ? "" : "(not loaded)", val, ln.empty() && !off ? cWhite : cDim, vc, id == g_sel, false);
         return true;
     }
     if (id == kModPageRow) {  // the manifest tab's own page (its mod's Page Provider)
@@ -1174,8 +1175,9 @@ static bool ExplainInfoRows(char (&what)[320], char (&effect)[320]) {
         const bool au = g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size() && modtabs::g_tabs[g_modTab].autoTab;  // TASK #197722
         const bool ch = g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size() && modtabs::g_tabs[g_modTab].chartTab;
         snprintf(what, sizeof(what), "%s", help.empty() ? "Left / Right change it, A sets the default." : help.c_str());
+        const std::string offWhy = modtabs::RowOff(g_modTab, r) ? modtabs::OffText(modtabs::g_tabs[g_modTab], modtabs::g_tabs[g_modTab].m.rows[r]) : std::string();
         const std::string& ln = g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size() ? modtabs::g_tabs[g_modTab].loadNote : std::string();
-        snprintf(effect, sizeof(effect), "%s", modtabs::g_note[0] ? modtabs::g_note : !ln.empty() ? ln.c_str() : ch ? "Left / Right changes chart, zoom, scroll, or placement." : au ? "Left / Right change it, A flips a toggle. Saved into the mod's own file at once." : "Left / Right change it, A sets the default. Saved at once.");
+        snprintf(effect, sizeof(effect), "%s", !offWhy.empty() ? offWhy.c_str() : modtabs::g_note[0] ? modtabs::g_note : !ln.empty() ? ln.c_str() : ch ? "Left / Right changes chart, zoom, scroll, or placement." : au ? "Left / Right change it, A flips a toggle. Saved into the mod's own file at once." : "Left / Right change it, A sets the default. Saved at once.");
     } else if (g_sel == kModPageRow) {
         const N3PageProvider* p = ModTabProvider(g_modTab);
         snprintf(what, sizeof(what), "A: open %s. The mod draws this page itself.", p && p->title ? p->title : "this page");

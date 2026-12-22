@@ -895,8 +895,29 @@ inline std::string LoadNote(const Tab& t) {
 // nothing says so (the rules above keep them together; this catches older states and hand edits). Cached: read when the
 // Mods tab opens and after each switch, never while drawing.
 inline std::string NeedOff(int i) { return i >= 0 && i < (int)g_needOff.size() ? g_needOff[i] : std::string(); }
+// OffWhile= rows of the open tab: another setting of the same mod is on and this one has no effect (greyed out, shows its default).
+inline std::vector<int> g_rowOff;       // 1 = off now
+inline void ReadRowOff(const Tab& t) {  // after the values: a switch on the same page counts at once
+    g_rowOff.assign(t.m.rows.size(), 0);
+    for (size_t i = 0; i < t.m.rows.size() && i < g_vals.size(); ++i) {
+        const n3m::Row& r = t.m.rows[i];
+        if (r.offKey.empty()) continue;
+        size_t j = 0;
+        while (j < t.m.rows.size() && (n3m::Lower(t.m.rows[j].section) != n3m::Lower(r.offSection) || n3m::Lower(t.m.rows[j].key) != n3m::Lower(r.offKey))) ++j;
+        g_rowOff[i] = (j < t.m.rows.size() ? g_vals[j] : (int)GetPrivateProfileIntW(W(r.offSection).c_str(), W(r.offKey).c_str(), 0, t.ini.c_str())) != 0;
+    }
+}
+inline bool RowOff(int tab, int row) {
+    return tab >= 0 && tab < (int)g_tabs.size() && !g_tabs[tab].chartTab && !g_tabs[tab].autoTab && row >= 0 && row < (int)g_rowOff.size() && g_rowOff[row];
+}
+inline std::string OffText(const Tab& t, const n3m::Row& r) {  // names the setting that turns this row off
+    for (const auto& o : t.m.rows)
+        if (n3m::Lower(o.section) == n3m::Lower(r.offSection) && n3m::Lower(o.key) == n3m::Lower(r.offKey)) return "Off while \"" + o.label + "\" is on.";
+    return "Off while [" + r.offSection + "] " + r.offKey + " is on.";
+}
 inline void ReadVals(int tab) {
     g_vals.clear();
+    g_rowOff.clear();
     if (tab < 0 || tab >= (int)g_tabs.size()) return;
     Tab& t = g_tabs[tab];
     t.loadNote = LoadNote(t);
@@ -914,6 +935,7 @@ inline void ReadVals(int tab) {
     }
     for (const auto& r : t.m.rows)
         g_vals.push_back(n3m::Clamp(r, (int)GetPrivateProfileIntW(W(r.section).c_str(), W(r.key).c_str(), r.def, t.ini.c_str())));
+    ReadRowOff(t);
     g_note[0] = 0;
 }
 inline void ChangeChart(Tab& t, int row, int dir) {
@@ -969,8 +991,13 @@ inline void ChangeAuto(Tab& t, int row, int dir) {
 }
 inline void StoreRow(const Tab& t, int row, int v) {  // a manifest row's new value: live copy, the mod's ini, the note
     const n3m::Row& r = t.m.rows[row];
+    if (row < (int)g_rowOff.size() && g_rowOff[row]) {
+        g_note[0] = 0;  // the help under the list says why (draw.h)
+        return;
+    }
     if (v == g_vals[row]) return;
     g_vals[row] = v;
+    ReadRowOff(t);
     wchar_t b[16];
     swprintf(b, 16, L"%d", v);
     WritePrivateProfileStringW(W(r.section).c_str(), W(r.key).c_str(), b, t.ini.c_str());
@@ -1028,7 +1055,7 @@ inline void ValueText(int tab, int row, char* out, size_t cap) {
         return;
     }
     const n3m::Row& r = g_tabs[tab].m.rows[row];
-    const int v = row < (int)g_vals.size() ? g_vals[row] : r.def;
+    const int v = row < (int)g_vals.size() && !RowOff(tab, row) ? g_vals[row] : r.def;
     switch (r.type) {
         case n3m::kToggle: snprintf(out, cap, "%s", v ? "[ON]" : "[OFF]"); break;
         case n3m::kSlider: snprintf(out, cap, "< %d >", v); break;

@@ -4,7 +4,8 @@ What the mod does, where each part lives, what it takes from the shared tools an
 
 The DLL holds two things:
 
-- the **`[BossAI]` settings** (`boss_ai_cd.h`): attack cooldown, follow-up timing, groups attack together. Unchanged.
+- the **`[BossAI]` settings** (`boss_ai_cd.h`): attack cooldown, follow-up timing, groups attack together. They work while the overhaul is
+  off. While it is on they are at stock and greyed out in the menu (`OffWhile=` in the manifest): both change the same attack timing.
 - the **AI overhaul** (`ai/`): everything below. One switch, `[AiMaster] Enable` ("Enemy AI overhaul" on the Mods page), off by default, applied within a second.
   Off means stock enemies: hooks stay in and pass through, nothing is forced, nothing is spawned.
 

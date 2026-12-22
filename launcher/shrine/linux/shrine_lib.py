@@ -167,7 +167,7 @@ MANIFEST_KNOWN_KEYS = {
             "order", "livetoggle", "loadwhenoff", "loadfirst", "overlay", "defaulton", "reportarea", "inipollms", "profilegroup",
             "log", "login", "reportfile", "reportloglines", "reportini"},
     "feature": {"id", "displayname", "description", "category", "pack", "subpack", "section", "key", "default", "onvalue", "offvalue", "live", "ini", "iniin"},
-    "row": {"type", "label", "section", "key", "default", "min", "max", "step", "items", "help"},
+    "row": {"type", "label", "section", "key", "default", "min", "max", "step", "items", "help", "offwhile"},
     "hotkey": {"kind", "label", "section", "key", "default", "pad", "when", "shift", "help"},
 }
 _LOGGED_IGNORED = set()  # (root, file + line) logged once per run

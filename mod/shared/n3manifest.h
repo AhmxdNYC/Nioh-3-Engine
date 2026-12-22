@@ -55,6 +55,8 @@
 //   Min=0 / Max=100 / Step=5   slider only (Step default 1)
 //   Items=Off,Small,Large      list only: 2..16 names, the stored value is the index
 //   Help=One line of help      optional
+//   OffWhile=AiMaster.Enable   optional Section.Key in the same ini: while that value is not 0 the row is greyed out, shows its Default and
+//                              takes no input. The saved value stays. The mod itself must ignore the setting then
 //   [Hotkey]                   2.0.28 (audit #8): a shortcut the mod reads from its ini, listed on the mod menu's Hotkeys page (no tab row).
 //   Kind=key|pad|padmask       key: a key combo in Section/Key ("F7", "120", "Ctrl+F10"); padmask: an XInput button mask number;
 //                              pad: a fixed controller gesture, the Pad= text (Section/Key not needed)
@@ -87,6 +89,7 @@ struct Row {
     std::string label, section, key, help;
     int def = 0, lo = 0, hi = 1, step = 1;
     std::vector<std::string> items;  // list rows
+    std::string offSection, offKey;  // OffWhile=
 };
 
 struct Feature {
@@ -272,7 +275,7 @@ inline int Clamp(const Row& r, int v) {
 
 namespace detail {
 struct RowDraft {
-    std::string type, label, section, key, help, items, def, lo, hi, step;
+    std::string type, label, section, key, help, items, def, lo, hi, step, offWhile;
     int line = 0;
 };
 inline bool Fail(std::string& err, int line, const std::string& what) {
@@ -291,6 +294,12 @@ inline bool BuildRow(const RowDraft& d, Row& r, std::string& err) {
         d.section.find_first_of("[]=") != std::string::npos || d.key.find_first_of("[]=;") != std::string::npos)
         return Fail(err, d.line, "row Section and Key are required (no [ ] = ;)");
     r.label = d.label; r.section = d.section; r.key = d.key; r.help = d.help.substr(0, 200);
+    if (!d.offWhile.empty()) {
+        const size_t dot = d.offWhile.find('.');
+        if (dot == std::string::npos || dot == 0 || dot + 1 >= d.offWhile.size() || d.offWhile.size() > 96 || d.offWhile.find_first_of("[]=;") != std::string::npos)
+            return Fail(err, d.line, "row OffWhile must be Section.Key");
+        r.offSection = d.offWhile.substr(0, dot); r.offKey = d.offWhile.substr(dot + 1);
+    }
     if (!ParseInt(d.def, r.def)) return Fail(err, d.line, "row Default must be a whole number");
     switch (r.type) {
         case kToggle: r.lo = 0; r.hi = 1; break;
@@ -465,6 +474,7 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
             else if (k == "step") d.step = v;
             else if (k == "items") d.items = v;
             else if (k == "help") d.help = v;
+            else if (k == "offwhile") d.offWhile = v;
             else ignore(line, "unknown [Row] key " + k);
         } else if (sec == kHotSec) {
             auto& d = hkDrafts.back();

@@ -91,8 +91,9 @@ static void AiForce(uint64_t ctrl, uint32_t id) { ((void (*)(uint64_t, uint64_t,
 static int AiHookAt(void** slot, uint64_t site, const uint8_t* stock, int nstock, int nhead, void* detour, const char* what) {
     uint8_t* s = (uint8_t*)site; uint8_t* stub = 0; uintptr_t prev = 0, fd = 0; int chained = 0, rc = HC_FOREIGN; const Nioh3CoreApi* c = N3ToolCore();
     *slot = 0; if (site < B + HOOK_MIN_RVA) { Log("%s: not found on this game version, stays stock", what); return 0; }
-    { const int same = !memcmp(s, stock, (size_t)nhead); const unsigned jl = same ? 0 : HcForeignJump(s, s, &fd); const int tail = (int)jl > nhead ? (int)jl : nhead;
-      if ((!same && !jl) || (tail < nstock && memcmp(s + tail, stock + tail, (size_t)(nstock - tail)))) { Log("%s: the game code there is not what it should be, stays stock", what); return 0; } }
+    { const int same = !memcmp(s, stock, (size_t)nhead); const unsigned jl = same ? 0 : HcForeignJump(s, s, &fd); int ok = same || jl;
+      for (int i = (int)jl > nhead ? (int)jl : nhead; ok && i < nstock; ++i) ok = s[i] == stock[i] || (jl && s[i] == 0x90);   // an earlier hook (the [BossAI] ones too) may pad the head it replaced
+      if (!ok) { Log("%s: the game code there is not what it should be, stays stock", what); return 0; } }
     if (c && !c->hook_claim(site, (uint32_t)nhead, AI_TAG)) { const char* o = c->hook_owner(site); Log("%s: this place belongs to %s, stays stock", what, o ? o : "another mod"); return 0; }
     if ((stub = HcNearPage(s, 0x1000)) != 0) {
         HookChainCtx x = {s, stub + 32, nhead, slot}; const uint64_t d = (uint64_t)detour;

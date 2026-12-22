@@ -106,6 +106,13 @@ int main() {
     CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=toggle\nLabel=x\nSection=s\nKey=k\n", "Default"));
     CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=toggle\nLabel=x\nSection=s\nKey=k\nDefault=2\n", "outside"));
     CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=slider\nLabel=x\nSection=s\nKey=k\nDefault=0\nMin=5\nMax=5\n", "Min < Max"));
+    {   // OffWhile=: greyed out while another value of the same ini is on
+        n3m::Manifest om; std::string oe;
+        CHECK(P("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=toggle\nLabel=x\nSection=s\nKey=k\nDefault=0\nOffWhile=AiMaster.Enable\n[Row]\nType=toggle\nLabel=y\nSection=s\nKey=j\nDefault=0\n", om, oe) &&
+              om.rows.size() == 2 && om.rows[0].offSection == "AiMaster" && om.rows[0].offKey == "Enable" && om.rows[1].offKey.empty() && om.ignored.empty());
+        for (const char* bad : {"Enable", ".Enable", "AiMaster.", "[a].b", "a.b=c"})
+            CHECK(Slip((std::string("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=toggle\nLabel=x\nSection=s\nKey=k\nDefault=0\nOffWhile=") + bad + "\n").c_str(), "OffWhile"));
+    }
     CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=slider\nLabel=x\nSection=s\nKey=k\nDefault=0\nMin=0\nMax=10\nStep=0\n", "Step"));
     CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=slider\nLabel=x\nSection=s\nKey=k\nDefault=11\nMin=0\nMax=10\n", "outside"));
     CHECK(Slip("[Mod]\nName=A\nDll=a.dll\n[Row]\nType=slider\nLabel=x\nSection=s\nKey=k\nDefault=abc\nMin=0\nMax=10\n", "Default"));

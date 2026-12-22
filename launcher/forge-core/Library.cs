@@ -259,7 +259,7 @@ namespace Shrine {
             "Order", "LiveToggle", "LoadWhenOff", "LoadFirst", "Overlay", "DefaultOn", "ReportArea", "IniPollMs", "ProfileGroup",
             "Log", "LogIn", "ReportFile", "ReportLogLines", "ReportIni" };
         static readonly HashSet<string> KnownRowKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "Type", "Label", "Section", "Key", "Default", "Min", "Max", "Step", "Items", "Help" };
+            "Type", "Label", "Section", "Key", "Default", "Min", "Max", "Step", "Items", "Help", "OffWhile" };
         static readonly HashSet<string> KnownFeatureKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "Id", "DisplayName", "Description", "Category", "Pack", "SubPack", "Section", "Key", "Default", "OnValue", "OffValue", "Live", "Ini", "IniIn" };
         static readonly HashSet<string> KnownHotkeyKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {

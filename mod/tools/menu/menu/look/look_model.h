@@ -24,7 +24,7 @@ inline lookview::Range RowRange(int id) {
         const int k = id - kModItemFirst;
         if (t.chartTab) return k == 2 ? r(modcharts::g_st.scrollPct, 0, 100) : lookview::Range{};
         if (!t.autoTab && k < (int)t.m.rows.size() && k < (int)modtabs::g_vals.size() && t.m.rows[k].type == n3m::kSlider)
-            return r(modtabs::g_vals[k], t.m.rows[k].lo, t.m.rows[k].hi);
+            return r(modtabs::RowOff(g_modTab, k) ? t.m.rows[k].def : modtabs::g_vals[k], t.m.rows[k].lo, t.m.rows[k].hi);
     }
     if (const N3SectionRowV3* s = secs::DataOf(id)) {
         double v = 0;
@@ -60,6 +60,7 @@ inline lookview::Row FromBody(const ::menu::Row& b) {
             in.disabled = (sr->flags & N3SEC_ROW_DISABLED) != 0;
             in.readOnly = !seccalc::Selectable(*sr);
         }
+        if (id >= kModItemFirst && id < kModItemFirst + kModItemMax && modtabs::RowOff(g_modTab, id - kModItemFirst)) in.disabled = in.dim = true;
         in.key = IsKeyRow(id);
         in.step = !in.readOnly && !in.disabled && (IsFlatStepper(id) || IsTabOrderRow(id));
         in.range = RowRange(id);

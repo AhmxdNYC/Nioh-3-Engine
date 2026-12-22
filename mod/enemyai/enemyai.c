@@ -101,23 +101,25 @@ static void EaListTick(void) {
     }
 }
 #include "ai/ai_run.h"  // the AI overhaul ([AiMaster] and its features): AiStart, AiTick
-static void EaCoreTick(void* ctx) {
-    (void)ctx;
-    __try { AiTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { static int once; if (!once++) Log("AI overhaul tick exception %08lX", GetExceptionCode()); }
-    __try { EaListTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { static int once; if (!once++) Log("Nioh3EnemyAI tick exception %08lX", GetExceptionCode()); }
-}
 // [BossAI] in its own ini, read once at game start. Turned off live = every knob at stock (the hooks stay in and pass through);
 // turned on again = the values read at start, so no game code is patched in the middle of a fight.
 static struct { int cd, scope, rec, gtLog, gtAll; } g_ea_cfg = {100, ACD_SCOPE_BOSS, 100, 0, 0};
 static SRWLOCK g_ea_lk = SRWLOCK_INIT;
 static int g_ea_ready;  // under g_ea_lk: the hooks went in, a live switch may set the knobs
+static int g_ea_over;  // under g_ea_lk: the AI overhaul runs, which has its own attack timing: every [BossAI] knob is at stock (the menu greys them out)
 static void EaApplyLive(void) {
-    const int on = lg_on(), cd = on ? g_ea_cfg.cd : 100;
+    const int on = lg_on() && !g_ea_over, cd = on ? g_ea_cfg.cd : 100;
     AcdInstall(cd, g_ea_cfg.scope);
     GtSetLog(on && g_ea_cfg.gtLog);
     GtSetAll(on && g_ea_cfg.gtAll && g_gt_all_state == 1);
     if (g_ea_rec_asked) EaInstall(on ? g_ea_cfg.rec : 100);
-    Log("Nioh3EnemyAI: %s", on ? "on" : "off (all [BossAI] knobs at stock)");
+    Log("Nioh3EnemyAI: %s", on ? "[BossAI] settings on" : g_ea_over ? "[BossAI] settings at stock while the AI overhaul is on" : "off (all [BossAI] knobs at stock)");
+}
+static void EaCoreTick(void* ctx) {
+    (void)ctx;
+    __try { AiTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { static int once; if (!once++) Log("AI overhaul tick exception %08lX", GetExceptionCode()); }
+    if (g_ea_over != (g_am_ready && g_am_state) && TryAcquireSRWLockExclusive(&g_ea_lk)) { g_ea_over = g_am_ready && g_am_state; if (g_ea_ready) EaApplyLive(); ReleaseSRWLockExclusive(&g_ea_lk); }
+    __try { EaListTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { static int once; if (!once++) Log("Nioh3EnemyAI tick exception %08lX", GetExceptionCode()); }
 }
 static void EaIniPath(char out[MAX_PATH]) { snprintf(out, MAX_PATH, "%s\\Nioh3EnemyAI.ini", g_ea_self); }
 static void EaApplyOwnIni(void) {
@@ -147,7 +149,8 @@ static DWORD WINAPI EaReadyThread(LPVOID p) {
     EaApplyOwnIni();
     g_ea_ready = 1;
     __try { AiStart(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("AI overhaul: start faulted %08lX, off", GetExceptionCode()); }  // after [BossAI]: its hooks chain behind those
-    if (!lg_on()) EaApplyLive();  // switched off while the game was still starting
+    g_ea_over = g_am_ready && g_am_state;
+    if (!lg_on() || g_ea_over) EaApplyLive();  // switched off while the game was still starting, or the AI overhaul runs
     ReleaseSRWLockExclusive(&g_ea_lk);
     const int t = NIOH3_CORE_HAS_V4(g_ea_core) && g_ea_core->tick_add ? g_ea_core->tick_add(120, EaCoreTick, 0, 0, "EnemyAI") : 0;
     Log("Nioh3EnemyAI: own tick %s (boss list for the boss scope from the Combat tool)", t ? "on" : "REFUSED / no v4 Core: boss scope = no bosses");
