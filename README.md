@@ -1,3 +1,13 @@
+> [!WARNING]
+> **arch-3.0 is work in progress. Do not merge your mod into it yet.**
+>
+> **19 bad links are still being fixed.** All of them are the in-game menu and overlay, which are moving out of Engine Fix into their own module. Menu pages and anything drawn on screen will still change.
+>
+> **You can match these now:** your mod's folder, `manifest.ini`, settings file, log, and game code.
+> **Wait with:** menu pages, drawing, and merging, until you see the commit **"0 BAD LINKS: architecture done"**.
+>
+> Details: [ARCH-3.0-STATUS.md](ARCH-3.0-STATUS.md)
+
 # Nioh 3 Engine
 
 [![Mod downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FAhmxdNYC%2FNioh-3-Engine%2Fbadges%2Fmod-downloads.json&cacheSeconds=3600)](https://github.com/AhmxdNYC/Nioh-3-Engine/releases) [![Latest release](https://img.shields.io/github/v/release/AhmxdNYC/Nioh-3-Engine?label=latest)](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest) [![Player reports solved](https://img.shields.io/endpoint?cacheSeconds=3600&url=https%3A%2F%2Fraw.githubusercontent.com%2FAhmxdNYC%2FNioh-3-Engine%2Fbadges%2Freports-solved.json)](https://github.com/AhmxdNYC/Nioh-3-Engine/issues?q=is%3Aissue+label%3Amod-report) [![Crashes solved](https://img.shields.io/endpoint?cacheSeconds=3600&url=https%3A%2F%2Fraw.githubusercontent.com%2FAhmxdNYC%2FNioh-3-Engine%2Fbadges%2Fcrashes-solved.json)](https://github.com/AhmxdNYC/Nioh-3-Engine/issues?q=is%3Aissue+label%3Acrash-report)
