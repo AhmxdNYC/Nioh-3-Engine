@@ -17,56 +17,23 @@ bool Rd(const void* p, T& out) {
     }
 }
 
-uint8_t* EngineG() {
-    if (!g_info.known || !g_info.base) return nullptr;
-    uint64_t g = 0;
-    if (!Rd(g_info.base + Grva(kRvaFrameMgrPtr), g) || g < 0x10000) return nullptr;
-    return reinterpret_cast<uint8_t*>((uintptr_t)g);
-}
-
 int ReadCfg(uint32_t rva) {
     int v = -1;
     if (g_info.known && g_info.base) Rd(g_info.base + Grva(rva), v);
     return v;
 }
 
-std::string ModuleOf(const void* p) {
-    HMODULE m = nullptr;
-    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                            (LPCWSTR)p, &m))
-        return "?";
-    wchar_t w[MAX_PATH] = {};
-    GetModuleFileNameW(m, w, MAX_PATH);
-    char a[MAX_PATH * 2] = {};
-    WideCharToMultiByte(CP_UTF8, 0, w, -1, a, (int)sizeof(a), nullptr, nullptr);
-    char buf[MAX_PATH * 2 + 32];
-    snprintf(buf, sizeof(buf), "%s+%llX", a, (unsigned long long)((const uint8_t*)p - (const uint8_t*)m));
-    return buf;
-}
-
-std::string ThreadName() {
-    using GetDescFn = HRESULT(WINAPI*)(HANDLE, PWSTR*);
-    static GetDescFn fn = []() -> GetDescFn {
-        HMODULE k = GetModuleHandleW(L"kernelbase.dll");
-        if (!k) k = GetModuleHandleW(L"kernel32.dll");
-        return k ? reinterpret_cast<GetDescFn>(GetProcAddress(k, "GetThreadDescription")) : nullptr;
+bool OnWine() {
+    static const bool wine = [] {
+        HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+        return nt && GetProcAddress(nt, "wine_get_version");
     }();
-    std::string out;
-    PWSTR w = nullptr;
-    if (fn && SUCCEEDED(fn(GetCurrentThread(), &w)) && w) {
-        char a[256] = {};
-        WideCharToMultiByte(CP_UTF8, 0, w, -1, a, (int)sizeof(a), nullptr, nullptr);
-        out = a;
-        LocalFree(w);
-    }
-    return out;
+    return wine;
 }
 
-const char* StateStr(State s) {
-    switch (s) {
-        case State::On: return "on";
-        case State::WineSkipped: return "off (Wine)";
-        case State::Failed: return "failed";
-        default: return "off";
-    }
+// What Engine Fix published about this start (shared/abi/efstatus_abi.h); null = it is off, missing or not done yet.
+const N3EfStatus* EfStatus() {
+    static const N3EfStatus* st = nullptr;
+    if (!st) st = static_cast<const N3EfStatus*>(N3SvcGet(g_info.core, N3_EFSTATUS_SVC, 1));
+    return N3_SVC_HAS(st, N3EfStatus, vrr) ? st : nullptr;
 }

@@ -18,6 +18,7 @@
 #include "poolopt.h"
 #include "fewcores.h"
 #include "../shared/pattern_skip.h"
+#include "../shared/freeze_guard.h"
 
 namespace poolopt {
 namespace {
@@ -760,8 +761,8 @@ bool WriteCodeBytes(uintptr_t addr, const uint8_t* bytes, size_t len) {
     void* win = fit8 ? (void*)w8 : fit16 ? (void*)w16 : (void*)addr;
     const size_t wlen = fit8 ? 8 : fit16 ? 16 : len;
 
-    DWORD old = 0, tmp = 0;
-    if (!VirtualProtect(win, wlen, PAGE_EXECUTE_READWRITE, &old)) return false;
+    codepatch::PageUnlock page(win, wlen);
+    if (!page) return false;
     bool ok = false;
     if (fit8) {
         volatile LONG64* q = reinterpret_cast<volatile LONG64*>(w8);
@@ -779,7 +780,7 @@ bool WriteCodeBytes(uintptr_t addr, const uint8_t* bytes, size_t len) {
         memcpy((void*)addr, bytes, len);
         ok = true;
     }
-    VirtualProtect(win, wlen, old, &tmp);
+    page.Close();
     FlushInstructionCache(GetCurrentProcess(), win, wlen);
     return ok;
 }

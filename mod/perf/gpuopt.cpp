@@ -24,22 +24,20 @@
 #include <windows.h>
 #include <d3d12.h>
 #include <intrin.h>
+#include <tlhelp32.h>
 #include <cstdio>
 #include <cstdarg>
 #include <cstring>
 #include <string>
 
 #include "gpuopt.h"
-#include "cmdlist_slots.h"
-// 1.7.59-rpf1: RPF (replayprof.cpp) may chain its timing thunk in front of ours; RpForwards(slot, want) says the slot still
-// reaches `want`. Resolves to a 'false' stub when replayprof.cpp is not linked (harnesses).
-extern "C" bool RpForwards(const void* slotValue, const void* want);
-extern "C" bool RpForwardsNone(const void*, const void*) { return false; }
-#pragma comment(linker, "/alternatename:RpForwards=RpForwardsNone")
+#include "../shared/cmdlist_slots.h"
+#include "../common/listowner.h"
+#include "../shared/codepatch.h"
 #include "gimerge.h"
-#include "gpuprof.h"
+#include "diag_site.h"
 #include "skipfx.h"
-#include "psoswap.h"
+#include "pso_client.h"
 #include "fgstamp.h"
 #include "vrs_selective.h"
 #include "extraperf.h"
@@ -60,7 +58,6 @@ extern void* volatile gpuopt_hold;         // 1.7.29 gimerge.cpp: list with a he
 extern volatile uint8_t gpuopt_hook3[cmdlist::kSlots];  // skipfx.cpp ([Debug] SkipFx diagnostic): slots that always take the slow path
 extern volatile uint8_t gpuopt_vrs[cmdlist::kSlots];
 extern volatile uint8_t gpuopt_hook5[cmdlist::kSlots];  // #168566 fgstamp.cpp FgStamp = 3: Reset / ClearState / SetPipelineState (first PSO per list)
-extern volatile uint8_t gpuopt_hook4[cmdlist::kSlots];  // psoswap ShaderHot (fast-testing): SetPipelineState / Reset / ClearState rebind
 extern void* gpuopt_thunks0[cmdlist::kSlots];
 extern void* gpuopt_thunks1[cmdlist::kSlots];
 // != 0: skip the method. regs = the saved argument registers {r9, r8, rdx, rcx} the method is called with afterwards
@@ -115,8 +112,6 @@ bool g_gpuProf = false;  // the GP profiler needs the hooks even with Barriers =
 bool g_giHooks = false;  // 1.7.29: gimerge (GIProbe / GIMerge) needs them too
 bool g_skipFx = false;   // skipfx ([Debug] SkipFx diagnostic) needs them too
 bool g_fgStamp = false;    // #168566 FGS FgStamp = 3 needs the PSO-bind slots (first PSO of each list)
-volatile LONG g_lookBind = 0;  // [Look] color filter on: PSO-bind slots go through HotMap (psoswap_look.inc)
-bool g_shaderHot = false;  // psoswap ShaderHot (live shader A/B, fast-testing) needs the PSO-bind slots
 SRWLOCK g_installLock = SRWLOCK_INIT;
 
 uintptr_t g_exeLo = 0, g_exeHi = 0;
@@ -136,8 +131,6 @@ void LOG(const char* fmt, ...) {
     va_end(ap);
     g_log("GPUOPT: %s", b);
 }
-
-#include "listowner.h"
 
 std::string ModuleOf(const void* p) {
     HMODULE m = nullptr;
@@ -579,7 +572,7 @@ void STDMETHODCALLTYPE HkResourceBarrier(ID3D12GraphicsCommandList* cl, UINT n, 
         g_origRB[S](cl, n, b);
         return;
     }
-    if (gp::GqHeads()) gp::OnListHead(cl, S);  // 1.7.40 GQ: a barrier is often a list's first GPU command (stamp before it)
+    if (diag::ListHeads()) diag::Sink().on_list_head(cl, S);  // 1.7.40 GQ: a barrier is often a list's first GPU command (stamp before it)
     if (g_giHooks) gimerge::OnBarrier(cl, S, n, b);  // 1.7.29: a transition on a list with a held Dispatch replays it first
     void* const ra = _ReturnAddress();
     Add(g_c.calls);
@@ -597,10 +590,10 @@ void STDMETHODCALLTYPE HkResourceBarrier(ID3D12GraphicsCommandList* cl, UINT n, 
         FlushList(cl, -1, kSlotResourceBarrier);
         if (gpuopt_trace)
             for (UINT k = 0; k < n && b; ++k) TraceBarrier(cl, S, 2, b[k], true);
-        const bool mlp = gp::MlpBarriers() != 0 || gp::FcCap() != 0;   // 1.7.47 MLP / MpcCheck stamps; FC barrier rows
-        if (mlp) gp::OnBarrier(cl, S, n, b, false, ra);
+        const bool mlp = diag::Barriers() || diag::CaptureLists();   // 1.7.47 MLP / MpcCheck stamps; FC barrier rows
+        if (mlp) diag::Sink().on_barrier(cl, S, n, b, 0, ra);
         g_origRB[S](cl, n, b);
-        if (mlp) gp::OnBarrier(cl, S, n, b, true, ra);
+        if (mlp) diag::Sink().on_barrier(cl, S, n, b, 1, ra);
         Add(g_c.passthrough, n);
         Add(g_c.passCalls);
         return;
@@ -724,8 +717,8 @@ void ApplyFlushMask() {
 bool PatchVtable(void** vt, int slots, int S) {
     void** orig = S ? gpuopt_orig1 : gpuopt_orig0;
     void** thunks = S ? gpuopt_thunks1 : gpuopt_thunks0;
-    DWORD old;
-    if (!VirtualProtect(vt, slots * sizeof(void*), PAGE_READWRITE, &old)) {
+    codepatch::PageUnlock page(vt, slots * sizeof(void*), PAGE_READWRITE);
+    if (!page) {
         LOG("VirtualProtect(vtable %p) failed (%lu)", (void*)vt, GetLastError());
         return false;
     }
@@ -743,8 +736,7 @@ bool PatchVtable(void** vt, int slots, int S) {
     }
     void* rb = S ? (void*)&HkResourceBarrier<1> : (void*)&HkResourceBarrier<0>;
     InterlockedExchangePointer(&vt[kSlotResourceBarrier], rb);
-    DWORD t;
-    VirtualProtect(vt, slots * sizeof(void*), old, &t);
+    page.Close();
     LOG("vtable set %d at %s: %d slots, %d thunks + ResourceBarrier hooked (original %s)", S, ModuleOf(vt).c_str(), slots,
         n, ModuleOf((void*)g_origRB[S]).c_str());
     return true;
@@ -793,6 +785,12 @@ bool DoInstall() {
         return false;
     }
     ApplyFlushMask();
+    // the Pso tool patches three of these slots from its own thread: one installer at a time (it takes the same guard)
+    const codepatch::FreezeGuard guard;
+    if (!guard) {
+        LOG("another hook installer did not finish - not installed");
+        return false;
+    }
     g_vt[0] = vts[0];
     g_vtSlots[0] = slots[0];
     if (!PatchVtable(vts[0], slots[0], 0)) return false;
@@ -804,6 +802,18 @@ bool DoInstall() {
         LOG("COMPUTE lists share the DIRECT vtable");
     }
     return true;
+}
+
+// 2.0.28: the Pso tool (pso_client.h) patches SetPipelineState / Reset / ClearState after this install when a user routes PSO
+// binds (ColorFilters, FpsShaders ShaderHot, EngineFix particle twins); its hook calls on to ours, so that is a chain, not a replacement.
+bool PsoForwards(void* slotValue, const void* want) {
+    for (int hop = 0; hop < 4 && slotValue; ++hop) {
+        void* next = psotool::ForwardsTo(slotValue);
+        if (!next) return false;
+        if (next == want) return true;
+        slotValue = next;
+    }
+    return false;
 }
 
 DWORD WINAPI WatchThread(LPVOID) {
@@ -822,7 +832,7 @@ DWORD WINAPI WatchThread(LPVOID) {
                                    : (vrsceil::g_vrsBootMode && i == cmdlist::slot::Reset) ? vrsceil::ResetHook(s)
                                    : (k == kFlush || k == kBind) ? thunks[i]
                                                                  : nullptr;
-                if (want && g_vt[s][i] != want && !RpForwards(g_vt[s][i], want) && g_batching) {
+                if (want && g_vt[s][i] != want && !diag::SlotForwards(g_vt[s][i], want) && !PsoForwards(g_vt[s][i], want) && g_batching) {
                     InterlockedExchange(&g_batching, 0);
                     InterlockedExchange(&g_state, (LONG)State::Paused);
                     LOG("vtable set %d slot %d (%s) was replaced by %s - batching switched OFF for safety", s, i,
@@ -875,32 +885,19 @@ __forceinline void SlowFlush(SlowCall& c) {
 }
 // GP: after the batch flush, before the method
 __forceinline void SlowGp(SlowCall& c) {
-    if (gpuopt_hook[c.slot]) gp::OnListCall(c.self, c.set, c.slot, c.a1, c.a2, c.a3);
+    if (gpuopt_hook[c.slot]) diag::Sink().on_list_call(c.self, c.set, c.slot, c.a1, c.a2, c.a3);
 }
 // FC frame capture (rides on GP's mask)
 __forceinline void SlowFc(SlowCall& c) {
-    if (gp::FcCap() && gpuopt_hook[c.slot]) gp::FcListCall(c.self, c.set, c.slot, c.a1, c.a2, c.a3, c.regs);
+    if (diag::CaptureLists() && gpuopt_hook[c.slot]) diag::Sink().capture_list_call(c.self, c.set, c.slot, c.a1, c.a2, c.a3, c.regs);
 }
 // SkipFx diagnostic (cost-vs-looks): after the flush, so a skipped draw / dispatch leaves every resource state as recorded
 __forceinline void SlowSkipFx(SlowCall& c) {
     if (gpuopt_hook3[c.slot] && skipfx::OnListCall(c.self, c.set, c.slot, c.a1, c.a2, c.a3)) c.skip = true;
 }
-// #168566 FGS FgStamp = 3: first PSO of each list (observe only; sees the game's own PSO, before ShaderHot)
+// #168566 FGS FgStamp = 3: first PSO of each list (observe only; sees the game's own PSO)
 __forceinline void SlowFgStamp(SlowCall& c) {
     if (gpuopt_hook5[c.slot]) fgstamp::OnListCall(c.self, c.slot, c.a1, c.a2);
-}
-// ShaderHot (diagnostic): after every observer above saw the game's own PSO (GP2 / SkipFx attribution stay stock): the
-// method itself is called with the twin when the set's live switch says so. regs: [0] r9, [1] r8, [2] rdx.
-__forceinline void SlowShaderHot(SlowCall& c) {
-    if (gpuopt_hook4[c.slot] && c.regs && !c.skip) {
-        if (c.slot == cmdlist::slot::SetPipelineState || c.slot == cmdlist::slot::ClearState) {   // (pso): a1 = rdx
-            const uintptr_t n = psoswap::HotMap(c.a1);
-            if (n != c.a1) c.regs[2] = n;
-        } else if (c.slot == cmdlist::slot::Reset) {                                             // (allocator, initial pso): a2 = r8
-            const uintptr_t n = psoswap::HotMap(c.a2);
-            if (n != c.a2) c.regs[1] = n;
-        }
-    }
 }
 // VRS ceiling: LAST; tracks binds on every slow call, applies the rate to a draw the clients above did not skip
 __forceinline void SlowVrs(SlowCall& c) {
@@ -924,7 +921,7 @@ extern "C" int GpuOptSlow(void* self, uint32_t setSlot, uintptr_t a1, uintptr_t 
     if (gpuopt_trace) TraceAdd(self, set, slot, 0, a1, a2, a3, kSlotInfo[slot].kind == kFlush);
     SlowCall c{self, set, slot, a1, a2, a3, regs, false};
     // kSlowOrder: the one place that says in which order the hook clients see a slow call
-    RunSlow<SlowGiMerge, SlowFlush, SlowGp, SlowFc, SlowSkipFx, SlowFgStamp, SlowShaderHot, SlowVrs>(c);
+    RunSlow<SlowGiMerge, SlowFlush, SlowGp, SlowFc, SlowSkipFx, SlowFgStamp, SlowVrs>(c);
     return c.skip ? 1 : 0;
 }
 
@@ -963,12 +960,14 @@ void Start(const StartInfo& info) {
     g_cfg.traceDelaySec = IniInt(L"TraceDelaySec", 30, 0, 3600);
     g_cfg.installDelaySec = IniInt(L"InstallDelaySec", 20, 0, 600);
     g_cfg.allowProxyLists = IniInt(L"AllowProxyLists", 0, 0, 1);
+    if (HMODULE core = GetModuleHandleW(L"Core.dll"))  // the Pso tool hooks command lists too and follows this setting
+        if (auto get = reinterpret_cast<Nioh3Core_GetApi_t>(GetProcAddress(core, "Nioh3Core_GetApi")))
+            listowner::PublishOverride(get(NIOH3_CORE_API_VERSION), g_cfg.allowProxyLists != 0);
     GetPrivateProfileStringW(L"GpuOpt", L"DeferThreads", L"SynergisticDispatcher", g_cfg.deferThreads,
                              (DWORD)(sizeof g_cfg.deferThreads / sizeof(wchar_t)), g_iniPath.c_str());
     g_gpuProf = info.gpuProf;
     g_giHooks = info.giMerge;
     g_skipFx = info.skipFx;
-    g_shaderHot = info.shaderHot;
     g_fgStamp = info.fgStamp;
     vrsceil::SetSeam(g_log, g_vtSlots);
     vrsceil::Start(g_iniPath.c_str());  // [Perf] Vrs* read once + VRS slot routing (vrs_ceiling.cpp)
@@ -977,9 +976,8 @@ void Start(const StartInfo& info) {
     // game's D3D12 replay thread for nothing: thunk checks on every call plus 4 locked counters and a flush scan per
     // ResourceBarrier, with batching off (Main PC profile 169578: ~1.7 % of the replay thread, which sets PC2's frame).
     // Now Barriers = 0 with no other user of the hooks = Standby: nothing installed; the menu row (SetBatching) installs live.
-    const bool others = g_cfg.traceRecords || g_gpuProf || g_giHooks || g_skipFx || g_shaderHot || g_fgStamp || g_cfg.r2a ||
-                        g_cfg.r2b || g_cfg.r1 || vrsceil::g_vrsMode || vrsceil::SelectiveTracking() || gp::MlpBarriers() ||
-                        gp::GqHeads() || gp::FcCap();
+    const bool others = g_cfg.traceRecords || g_gpuProf || g_giHooks || g_skipFx || g_fgStamp || g_cfg.r2a ||
+                        g_cfg.r2b || g_cfg.r1 || vrsceil::g_vrsMode || vrsceil::SelectiveTracking();
     for (auto& p : g_pend) InitializeSRWLock(&p.lock);
     uintptr_t lo, hi;
     if (ImageRange(GetModuleHandleW(nullptr), lo, hi)) g_exeLo = lo, g_exeHi = hi;
@@ -1003,16 +1001,22 @@ void Start(const StartInfo& info) {
     if (HANDLE h = CreateThread(nullptr, 0, AutoInstallThread, nullptr, 0, nullptr)) CloseHandle(h);
 }
 
-// psoswap ShaderHot: Reset 10, ClearState 11, SetPipelineState 25 (GpuOptSlow SlowShaderHot rebinds their PSO argument)
-static void EnableShaderHot(const HookCtx& h) {
-    h.mask[cmdlist::slot::Reset] = h.mask[cmdlist::slot::ClearState] = h.mask[cmdlist::slot::SetPipelineState] = 1;
-    LOG("ShaderHot: PSO-bind slots (SetPipelineState, Reset, ClearState) routed to the twin map");
-}
-
 // #168566 FgStamp = 3: Reset 10, ClearState 11, SetPipelineState 25 -> fgstamp::OnListCall (GpuOptSlow SlowFgStamp, observe only)
 static void EnableFgStamp(const HookCtx& h) {
     h.mask[cmdlist::slot::Reset] = h.mask[cmdlist::slot::ClearState] = h.mask[cmdlist::slot::SetPipelineState] = 1;
     LOG("FGS: PSO-bind slots (SetPipelineState, Reset, ClearState) observed for FgStamp = 3");
+}
+
+// The GPU profiler (whoever set the Probe tool's sink) marks its own slots in its mask.
+static void EnableGpuProf(const HookCtx& h) {
+    static N3PbHooks hooks{};
+    hooks.mask = h.mask;
+    hooks.slots = h.slots;
+    hooks.orig0 = h.orig0;
+    hooks.orig1 = h.orig1;
+    hooks.hold = h.hold;
+    hooks.batching = []() -> int32_t { return g_batching != 0; };
+    diag::Sink().hooks_ready(&hooks);
 }
 
 // The command-list hook clients (M5 F5): who needs the thunks (StartInfo flag), its own slot mask in gpuopt_thunks.asm (one
@@ -1025,35 +1029,11 @@ struct HookClient {
     void (*enable)(const HookCtx&);
 };
 static const HookClient kHookClients[] = {
-    {"GP", gpuopt_hook, &g_gpuProf, gp::EnableHooks},               // GP profiler + FC frame capture
+    {"GP", gpuopt_hook, &g_gpuProf, EnableGpuProf},                 // GP profiler + FC frame capture
     {"GIMERGE", gpuopt_hook2, &g_giHooks, gimerge::EnableHooks},    // GIProbe / GIMerge (also uses gpuopt_hold)
     {"SkipFx", gpuopt_hook3, &g_skipFx, skipfx::EnableHooks},       // [Debug] SkipFx diagnostic
     {"FgStamp", gpuopt_hook5, &g_fgStamp, EnableFgStamp},           // #168566 FGS FgStamp = 3 (first PSO per list, observe only)
-    {"ShaderHot", gpuopt_hook4, &g_shaderHot, EnableShaderHot},     // psoswap ShaderHot (fast-testing PSO rebind)
 };
-
-// [Look] color filter: route the PSO-bind slots through HotMap only while the filter is on (no cost when it is off).
-// Before the install it is remembered and applied by InstallNow. From Standby (#180459, Barriers = 0 and no other hook user)
-// turning the filter on installs the hooks live, the way the batching menu row does.
-static DWORD WINAPI LookInstallThread(LPVOID) {
-    const bool ok = InstallNow();
-    LOG("live install for the color filter: %s", ok ? "hooks installed" : "FAILED - the color filter stays off");
-    return 0;
-}
-void SetLookBind(bool on) {
-    AcquireSRWLockExclusive(&g_installLock);
-    g_lookBind = on ? 1 : 0;
-    if (!g_shaderHot && (g_state == (LONG)State::Active || g_state == (LONG)State::Paused)) {
-        const uint8_t v = on ? 1 : 0;
-        gpuopt_hook4[cmdlist::slot::Reset] = gpuopt_hook4[cmdlist::slot::ClearState] = gpuopt_hook4[cmdlist::slot::SetPipelineState] = v;
-    }
-    const bool late = on && InterlockedCompareExchange(&g_state, (LONG)State::Waiting, (LONG)State::Standby) == (LONG)State::Standby;
-    ReleaseSRWLockExclusive(&g_installLock);
-    if (late) {
-        if (HANDLE h = CreateThread(nullptr, 0, LookInstallThread, nullptr, 0, nullptr)) CloseHandle(h);
-        else InterlockedExchange(&g_state, (LONG)State::Failed);
-    }
-}
 
 bool InstallNow() {
     if (g_state == (LONG)State::Standby) return true;  // #180459: nothing wants the hooks (the osd install thread asks anyway)
@@ -1078,10 +1058,6 @@ bool InstallNow() {
             if (HANDLE h = CreateThread(nullptr, 0, WatchThread, nullptr, 0, nullptr)) CloseHandle(h);
             for (const HookClient& k : kHookClients)
                 if (*k.wanted) k.enable(HookCtx{k.mask, kSlots, gpuopt_orig0, g_vt[1] ? gpuopt_orig1 : nullptr, &gpuopt_hold});
-            if (!g_shaderHot && g_lookBind) {  // [Look] color filter turned on before the install
-                gpuopt_hook4[cmdlist::slot::Reset] = gpuopt_hook4[cmdlist::slot::ClearState] = gpuopt_hook4[cmdlist::slot::SetPipelineState] = 1;
-                LOG("LOOK: PSO-bind slots routed to the color filter twin map");
-            }
             g_state = (LONG)(g_batching ? State::Active : State::Paused);
             LOG("installed - batching %s", g_batching ? "ON" : "off (counters only)");
         } else {

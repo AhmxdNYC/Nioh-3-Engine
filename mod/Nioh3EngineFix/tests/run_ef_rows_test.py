@@ -1,0 +1,38 @@
+"""Offline build+run of ef_rows_calc_test.cpp, ef_rows_test.cpp, ef_rows_gpu_test.cpp and ef_rows_remote_test.cpp (Engine Fix's own menu rows as a page
+section: alone, and set by "menu set" through the real menu). No game needed."""
+import sys, pathlib; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import menu_src  # where the menu is
+import pathlib, subprocess, sys, tempfile
+HERE = pathlib.Path(__file__).resolve().parent
+SRC = HERE.parent / "src"
+setup = HERE.parents[2] / "tools/msvc/setup_x64.bat"
+CL = 'cl /nologo /EHsc /std:c++17 /W4 /WX /permissive- /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS'
+rows = [SRC / "ef_rows.cpp"] + sorted(SRC.glob("ef_rows_*.cpp"))
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+    out = pathlib.Path(tmp)
+    batch = out / "build.cmd"
+    batch.write_text('@echo off\n' + (f'call "{setup}" >nul\nif errorlevel 1 exit /b 1\n' if setup.exists() else '') +
+                     f'{CL} "{HERE / "ef_rows_calc_test.cpp"}" /Fo"{out}\\\\" /Fe"{out / "calc.exe"}"\nif errorlevel 1 exit /b 1\n' +
+                     f'{CL} "{HERE / "ef_rows_test.cpp"}" ' + ' '.join(f'"{p}"' for p in rows) +
+                     f' /Fo"{out}\\\\" /Fe"{out / "rows.exe"}"\nif errorlevel 1 exit /b 1\n' +
+                     f'{CL} "{HERE / "ef_rows_gpu_test.cpp"}" ' + ' '.join(f'"{p}"' for p in rows) +
+                     f' /Fo"{out}\\\\" /Fe"{out / "gpu.exe"}"\nif errorlevel 1 exit /b 1\n' +
+                     f'cl /nologo /LD /MT /D_CRT_SECURE_NO_WARNINGS /std:c11 "{HERE / "fake_core.c"}" /Fo"{out}\\\\" /Fe"{out / "fake_core.dll"}"\nif errorlevel 1 exit /b 1\n' +
+                     f'{CL.replace(" /WX", "").replace(" /D_CRT_SECURE_NO_WARNINGS", "")} /O2 /Gy {menu_src.CL} "{HERE / "ef_rows_remote_test.cpp"}" ' + ' '.join(f'"{p}"' for p in rows) +
+                     f' /Fo"{out}\\\\" /Fe"{out / "remote.exe"}" /link /OPT:REF kernel32.lib user32.lib\nexit /b %errorlevel%\n')
+    r = subprocess.run(["cmd.exe", "/d", "/c", str(batch)], capture_output=True, text=True)
+    if r.returncode:
+        print('\n'.join(l for l in r.stdout.splitlines() if 'error' in l or 'warning' in l)[:6000], r.stderr[-2000:])
+        sys.exit("build failed")
+    (out / "gpu").mkdir()  # its .shrine-reload is for its own ini only
+    cmds = [[out / "calc.exe"], [out / "rows.exe", HERE / "golden", out], [out / "gpu.exe", HERE / "golden", out / "gpu"],
+            *([out / "remote.exe", HERE / "golden", out, p] for p in ("game", "cpu_live", "cpu_boot", "fg_live", "fg_boot", "gpu"))]
+    runs = [subprocess.Popen([str(c) for c in cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for cmd in cmds]  # each has its own ini
+    code = 0
+    for r in runs:
+        try:
+            print(r.communicate(timeout=400)[0].strip())
+        except subprocess.TimeoutExpired:
+            r.kill()
+            print("TIMEOUT", r.args)
+        code = code or r.returncode or (r.returncode is None)
+sys.exit(int(code))

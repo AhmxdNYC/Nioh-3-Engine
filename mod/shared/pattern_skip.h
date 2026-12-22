@@ -188,29 +188,11 @@ PSKIP_INLINE int PSkip_NoteGroup(const char* feature, const char* group) {
  * mod = "EngineFix" / "BossRematch" / "Training" / "CamKiProbe"; feature = the name the module's log already uses; iniName = the ini
  * key (or patch-table group) that turns the feature on, looked up in this .asi's ini like PSkip_NoteGroup (NULL / "" = no key).
  * Line: "skipped, pattern not found: <mod> <feature> ([Section] Key)". Same feature twice in one process = one line. */
-#ifdef N3_FRAMEPACING_DLL
-int FpHostPSkipOff(const char* mod, const char* feature, const char* iniName);
-#elif defined(N3_STREAMING_DLL)
-int StHostPSkipOff(const char* mod, const char* feature, const char* iniName);
-#elif defined(N3_FPSSHADERS_DLL)
-int FsHostPSkipOff(const char* mod, const char* feature, const char* iniName);
-#endif
 PSKIP_INLINE int PSkip_Off(const char* mod, const char* feature, const char* iniName) {
-#ifdef N3_FRAMEPACING_DLL
-    /* The DLL's address would write Nioh3FramePacing.dll.skipped.txt. EngineFix writes the ASI file. */
-    return FpHostPSkipOff(mod, feature, iniName);
-#elif defined(N3_STREAMING_DLL)
-    /* The DLL's address would write Nioh3Streaming.dll.skipped.txt. EngineFix writes the ASI file. */
-    return StHostPSkipOff(mod, feature, iniName);
-#elif defined(N3_FPSSHADERS_DLL)
-    /* The DLL's address would write Nioh3FpsShaders.dll.skipped.txt. EngineFix writes the ASI file. */
-    return FsHostPSkipOff(mod, feature, iniName);
-#else
     char f[160];
     snprintf(f, sizeof f, "%s %s", mod && *mod ? mod : "?", feature && *feature ? feature : "?");
     if (!iniName || !*iniName) return PSkip_Note(f, NULL);
     return PSkip_NoteGroup(f, iniName);
-#endif
 }
 
 /* fail-soft #169438: a feature whose addresses are fixed v2.02 RVAs (no byte pattern) turns off on any other game build. Same Report

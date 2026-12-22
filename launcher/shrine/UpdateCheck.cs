@@ -53,7 +53,7 @@ namespace Shrine {
         public const string LatestReleaseApi = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine/releases/latest";
         public const string ReleasesListApi = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine/releases?per_page=10";
         public const string FallbackInstalledVersion = "1.9.33";
-        public const string ForgeAppVersion = "2.0.27";
+        public const string ForgeAppVersion = "2.0.28";
         public static Func<string> FetchJsonOverride;
         public static Func<string> FetchReleasesListOverride;
 
@@ -67,7 +67,7 @@ namespace Shrine {
             if (string.IsNullOrEmpty(root)) return null;
             string best = null;
             foreach (string rel in new[] { @"Performance\EngineFix\Nioh3EngineFix.dll", "Nioh3EngineFix.asi" }) {
-                string p = Path.Combine(root, rel);
+                string p = EngineLayout.At(root, rel);
                 try {
                     if (!File.Exists(p) || AtomicIo.IsLink(p)) continue;
                     var fi = new FileInfo(p);
@@ -103,7 +103,7 @@ namespace Shrine {
                 string bestVer = null;
                 DateTime bestTime = DateTime.MinValue;
                 foreach (string rel in new[] { "shrine-mod-version.txt", "shrine-version.txt", "Performance\\EngineFix\\Nioh3EngineFix.log", "Nioh3EngineFix.log" }) {
-                    string p = Path.Combine(root, rel);
+                    string p = EngineLayout.At(root, rel);
                     try {
                         if (!File.Exists(p) || AtomicIo.IsLink(p)) continue;
                         string head = ReadHead(p, 4096);
@@ -332,8 +332,7 @@ namespace Shrine {
 
             string tempZip = Path.Combine(Path.GetTempPath(), "nioh3-mod-update-" + Guid.NewGuid().ToString("N") + ".zip");
             try {
-                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls12;
-                var req = (HttpWebRequest)WebRequest.Create(downloadUrl);
+                var req = ForgeNet.Request(new Uri(downloadUrl));
                 req.Method = "GET";
                 req.UserAgent = "Nioh3-Mod-Forge";
                 req.Timeout = 15000;
@@ -366,8 +365,8 @@ namespace Shrine {
             if (string.IsNullOrEmpty(zipPath) || !File.Exists(zipPath))
                 throw new IOException("Mod update zip was not found.");
 
-            string fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            string backupDir = Path.Combine(root, "shrine-update-backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
+            var where = EngineLayout.Of(root);
+            string backupDir = EngineLayout.At(root, "shrine-update-backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
             int updated = 0, iniPreserved = 0;
             bool createdBackup = false;
             string proxyNote = null;
@@ -399,8 +398,8 @@ namespace Shrine {
                         new[] { "Nioh3CamKiProbe.ini", @"Mods\CamKi\Nioh3CamKiProbe.ini" }
                     };
                     foreach (var mv in legacyPlayerMoves) {
-                        string oldP = Path.Combine(root, mv[0]);
-                        string newP = Path.Combine(root, mv[1]);
+                        string oldP = EngineLayout.At(root, mv[0]);
+                        string newP = EngineLayout.At(root, mv[1]);
                         if (!File.Exists(oldP) || AtomicIo.IsLink(oldP)) continue;
                         string bTarget = Path.Combine(backupDir, mv[0]);
                         Directory.CreateDirectory(backupDir);
@@ -427,7 +426,7 @@ namespace Shrine {
                             foreach (string sub in new[] { "scripts", "plugins", "update" })
                                 legacyRels.Add(Path.Combine(sub, oldName));
                     foreach (string oldRel in legacyRels) {
-                        string oldP = Path.Combine(root, oldRel);
+                        string oldP = EngineLayout.At(root, oldRel);
                         if (!File.Exists(oldP) || AtomicIo.IsLink(oldP)) continue;
                         string bTarget = Path.Combine(backupDir, oldRel);
                         Directory.CreateDirectory(Path.GetDirectoryName(bTarget));
@@ -444,11 +443,12 @@ namespace Shrine {
                     string baseName = Path.GetFileName(rel);
                     if (rel.Equals("Nioh3ModForge.exe", StringComparison.OrdinalIgnoreCase)
                         || baseName.Equals("install_mod.py", StringComparison.OrdinalIgnoreCase)
+                        || baseName.Equals("engine_layout.py", StringComparison.OrdinalIgnoreCase)
                         || baseName.StartsWith("Nioh3-Setup", StringComparison.OrdinalIgnoreCase)
                         || baseName.StartsWith("README", StringComparison.OrdinalIgnoreCase)) continue;
 
-                    string dest = Path.GetFullPath(Path.Combine(root, rel));
-                    if (!dest.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase)) continue;
+                    string dest = Path.GetFullPath(where.Target(rel));
+                    if (!EngineLayout.Inside(root, dest)) continue;
                     if (File.Exists(dest) && AtomicIo.IsLink(dest)) continue;
 
                     // Preserve existing user INI configs (manifest.ini is a shipped UI descriptor and updates with the mod)
@@ -486,7 +486,7 @@ namespace Shrine {
             }
 
             if (!string.IsNullOrWhiteSpace(newVersion)) {
-                string verPath = Path.Combine(root, "shrine-mod-version.txt");
+                string verPath = EngineLayout.At(root, "shrine-mod-version.txt");
                 AtomicIo.WriteBytesAtomic(root, verPath, new UTF8Encoding(false).GetBytes(newVersion.Trim() + "\r\n"), "Version file is a link.");
             }
 
@@ -526,8 +526,7 @@ namespace Shrine {
                 throw new IOException("Cannot locate current executable for self-update.");
             string dir = Path.GetDirectoryName(currentExePath);
             string staged = Path.Combine(dir, "Nioh3ModForge.exe.new");
-            ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls12;
-            var req = (HttpWebRequest)WebRequest.Create(downloadUrl);
+            var req = ForgeNet.Request(new Uri(downloadUrl));
             req.Method = "GET";
             req.UserAgent = "Nioh3-Mod-Forge";
             req.Timeout = 15000;
@@ -574,8 +573,7 @@ namespace Shrine {
 
         static string FetchUrl(string url) {
             try {
-                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls12;
-                var req = (HttpWebRequest)WebRequest.Create(url);
+                var req = ForgeNet.Request(new Uri(url));
                 req.Method = "GET";
                 req.UserAgent = "Nioh3-Mod-Forge";
                 req.Timeout = 4500;
@@ -611,22 +609,22 @@ namespace Shrine {
             return "\"" + Path.GetFullPath(exePath) + "\" --launch-game -- %command%";
         }
 
-        // Syncs [Update] LaunchModForge=1/0 in Nioh3EngineFix.ini (preserving all other keys/comments)
-        // and records standalone Mod Forge exe path in shrine-forge-path.txt so Nioh3EngineFix.asi can find it.
+        // The inis the game reads [Update] LaunchModForge from: its owner's (SettingsStore.IniOf), or Engine Fix's in either layout.
+        static List<string> LaunchInis(string gameRoot) {
+            string owner = new SettingsStore(gameRoot).IniOf("Nioh3EngineFix", "Update", "LaunchModForge");
+            if (!Path.GetFileName(owner).Equals("Nioh3EngineFix.ini", StringComparison.OrdinalIgnoreCase))
+                return new List<string> { owner }.Where(f => Directory.Exists(Path.GetDirectoryName(f))).ToList();
+            string rootIni = EngineLayout.At(gameRoot, "Nioh3EngineFix.ini"), l2Ini = EngineLayout.At(gameRoot, "Performance", "EngineFix", "Nioh3EngineFix.ini");
+            if (!File.Exists(l2Ini) || AtomicIo.IsLink(l2Ini)) return new List<string> { rootIni };
+            return File.Exists(rootIni) ? new List<string> { l2Ini, rootIni } : new List<string> { l2Ini };
+        }
+
+        // Writes [Update] LaunchModForge=1/0 (preserving all other keys/comments)
+        // and records standalone Mod Forge exe path in shrine-forge-path.txt so the mod can find it.
         public static void SyncGameLaunchSetting(string gameRoot, bool enabled, string exePath) {
             try {
                 if (string.IsNullOrWhiteSpace(gameRoot) || !Directory.Exists(gameRoot)) return;
-                string rootIni = Path.Combine(gameRoot, "Nioh3EngineFix.ini");
-                string l2Ini = Path.Combine(gameRoot, "Performance", "EngineFix", "Nioh3EngineFix.ini");
-                bool hasL2 = File.Exists(l2Ini) && !AtomicIo.IsLink(l2Ini);
-                var iniTargets = new List<string>();
-                if (hasL2) {
-                    iniTargets.Add(l2Ini);
-                    if (File.Exists(rootIni) && !AtomicIo.IsLink(rootIni)) iniTargets.Add(rootIni);
-                } else {
-                    iniTargets.Add(rootIni);
-                }
-                foreach (string ini in iniTargets) {
+                foreach (string ini in LaunchInis(gameRoot)) {
                     if (File.Exists(ini) && AtomicIo.IsLink(ini)) continue;
                     WriteIniKeyAtomic(gameRoot, ini, "Update", "LaunchModForge", enabled ? "1" : "0");
                 }
@@ -635,7 +633,7 @@ namespace Shrine {
                     string tempDir = Path.GetFullPath(Path.GetTempPath());
                     if (!fullExe.StartsWith(tempDir, StringComparison.OrdinalIgnoreCase)
                         && fullExe.EndsWith("Nioh3ModForge.exe", StringComparison.OrdinalIgnoreCase)) {
-                        string ptr = Path.Combine(gameRoot, "shrine-forge-path.txt");
+                        string ptr = EngineLayout.At(gameRoot, "shrine-forge-path.txt");
                         if (!File.Exists(ptr) || !AtomicIo.IsLink(ptr))
                             AtomicIo.WriteBytesAtomic(gameRoot, ptr, new UTF8Encoding(false).GetBytes(fullExe + "\r\n"), "Forge path pointer is a link.");
                     }
@@ -646,7 +644,7 @@ namespace Shrine {
         public static bool ReadGameLaunchSetting(string gameRoot, bool fallback) {
             try {
                 if (string.IsNullOrWhiteSpace(gameRoot)) return fallback;
-                foreach (string ini in new[] { Path.Combine(gameRoot, "Performance", "EngineFix", "Nioh3EngineFix.ini"), Path.Combine(gameRoot, "Nioh3EngineFix.ini") }) {
+                foreach (string ini in LaunchInis(gameRoot)) {
                     if (!File.Exists(ini) || AtomicIo.IsLink(ini)) continue;
                     bool inUpdate = false;
                     foreach (string raw in File.ReadAllLines(ini, Encoding.UTF8)) {
@@ -729,7 +727,7 @@ namespace Shrine {
                 scType.InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { fullExe });
                 scType.InvokeMember("WorkingDirectory", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { Path.GetDirectoryName(fullExe) });
                 scType.InvokeMember("IconLocation", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { fullExe + ",0" });
-                scType.InvokeMember("Description", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { "Nioh 3 Mod Forge — Mod Manager, Settings & Keybinds" });
+                scType.InvokeMember("Description", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { "Nioh 3 Mod Forge — Mod Manager, Settings & Hotkeys" });
                 scType.InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, sc, null);
             } catch { }
         }
@@ -747,7 +745,8 @@ namespace Shrine {
         }
 
         public static string ResolveGameRoot(string explicitRoot, string settingsPath, string[] passthroughCmd) {
-            if (!string.IsNullOrWhiteSpace(explicitRoot) && File.Exists(Path.Combine(explicitRoot, "Nioh3.exe")))
+            explicitRoot = EngineLayout.FindGame(explicitRoot) ?? explicitRoot;
+            if (!string.IsNullOrWhiteSpace(explicitRoot) && File.Exists(EngineLayout.At(explicitRoot, "Nioh3.exe")))
                 return Path.GetFullPath(explicitRoot);
             if (passthroughCmd != null && passthroughCmd.Length > 0 && !string.IsNullOrWhiteSpace(passthroughCmd[0])) {
                 try {
@@ -764,7 +763,8 @@ namespace Shrine {
             } catch { }
             try {
                 string exeDir = Path.GetDirectoryName(typeof(LaunchGuard).Assembly.Location);
-                if (!string.IsNullOrEmpty(exeDir) && File.Exists(Path.Combine(exeDir, "Nioh3.exe"))) return exeDir;
+                string near = EngineLayout.FindGame(exeDir);
+                if (near != null) return near;
             } catch { }
             return null;
         }
@@ -901,15 +901,15 @@ namespace Shrine {
 
         static string ShowUpdatePromptDialog(DualUpdateStatus dual, bool postLaunchPrompt) {
             string result = "launch";
-            var bg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#141312"));
-            var panel = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#1B1917"));
-            var gold = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#D4A553"));
-            var border = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#34302B"));
-            var fg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#E9E6E1"));
-            var muted = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#A8A198"));
-            var btnBg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#24211E"));
-            var primaryBg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#D4A553"));
-            var darkInk = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#12110F"));
+            var bg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(Theme.Ink));
+            var panel = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(Theme.PanelDeep));
+            var gold = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(Theme.Accent));
+            var border = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(Theme.Edge));
+            var fg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(Theme.Text));
+            var muted = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(Theme.TextMuted));
+            var btnBg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(Theme.PanelRaised));
+            var primaryBg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(Theme.Accent));
+            var darkInk = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(Theme.Ink));
 
             var win = new System.Windows.Window {
                 Title = "Nioh 3 Mod Forge — Update Available",
@@ -922,7 +922,7 @@ namespace Shrine {
             var stack = new System.Windows.Controls.StackPanel { Margin = new System.Windows.Thickness(20) };
             stack.Children.Add(new System.Windows.Controls.TextBlock {
                 Text = "NIOH 3 MOD FORGE · UPDATE READY", Foreground = gold,
-                FontSize = 11, FontWeight = System.Windows.FontWeights.Bold, Margin = new System.Windows.Thickness(0, 0, 0, 6)
+                FontSize = Theme.FontTiny, FontWeight = System.Windows.FontWeights.Bold, Margin = new System.Windows.Thickness(0, 0, 0, 6)
             });
 
             var lines = new List<string>();
@@ -932,7 +932,7 @@ namespace Shrine {
                 lines.Add("• Nioh 3 Mod Forge: v" + dual.ForgeUpdate.InstalledVersion + " → v" + dual.ForgeUpdate.LatestVersion);
             stack.Children.Add(new System.Windows.Controls.TextBlock {
                 Text = string.Join("\n", lines.ToArray()), Foreground = fg,
-                FontSize = 14, FontWeight = System.Windows.FontWeights.SemiBold, TextWrapping = System.Windows.TextWrapping.Wrap,
+                FontSize = Theme.FontBase, FontWeight = System.Windows.FontWeights.SemiBold, TextWrapping = System.Windows.TextWrapping.Wrap,
                 Margin = new System.Windows.Thickness(0, 0, 0, 8)
             });
 
@@ -941,12 +941,12 @@ namespace Shrine {
             if (notes.Count > 0) {
                 var noteBox = new System.Windows.Controls.Border {
                     Background = panel, BorderBrush = border, BorderThickness = new System.Windows.Thickness(1),
-                    CornerRadius = new System.Windows.CornerRadius(4), Padding = new System.Windows.Thickness(10, 8, 10, 8),
+                    CornerRadius = new System.Windows.CornerRadius(Theme.RadiusChip), Padding = new System.Windows.Thickness(10, 8, 10, 8),
                     Margin = new System.Windows.Thickness(0, 0, 0, 14)
                 };
                 noteBox.Child = new System.Windows.Controls.TextBlock {
                     Text = string.Join("\n", notes.Take(4).Select(n => "– " + n).ToArray()),
-                    Foreground = muted, FontSize = 12, TextWrapping = System.Windows.TextWrapping.Wrap
+                    Foreground = muted, FontSize = Theme.FontNote, TextWrapping = System.Windows.TextWrapping.Wrap
                 };
                 stack.Children.Add(noteBox);
             }
@@ -995,6 +995,55 @@ namespace Shrine {
     // Nioh3Updater, an old Mod Forge). Run at every Mod Forge start, including the automatic one at game boot: move
     // each such copy to Nioh3-old-asi-backup\<time>\ when a replacement at least as new is installed (the root .asi
     // or the layout-2 module), so nobody is left without the mod. Renaming a loaded .asi is allowed by Windows.
+    // The Shader Optimizer swaps whole shader files of the game and puts them back itself when it is off (its manifest: LoadWhenOff=1).
+    // With its DLL deleted nobody would, so Mod Forge does it, after a delete here and at every start. Same rules as Restore Vanilla
+    // Game: only a file that is exactly the mod's, only from an original that is exactly the game's (shaders.txt has both hashes).
+    // linux/shrine_lib.py put_back_shader_files is the same.
+    public static class ShaderFiles {
+        public static int PutBackIfModGone(string root) { return LiveBridge.IsGameRunning() ? 0 : PutBack(root); }  // running: the next start does it
+
+        // evenIfInstalled: Vanilla mode, where the installed DLL is not loaded and so cannot do it (it swaps the files again on the next
+        // modded start). The caller has checked that the game is closed.
+        internal static int PutBack(string root, bool evenIfInstalled = false) {
+            int put = 0;
+            try {
+                if (!evenIfInstalled && File.Exists(EngineLayout.At(root, "Performance", "FpsShaders", "Nioh3FpsShaders.dll"))) return 0;
+                foreach (string keep in new[] { Path.Combine(root, "Nioh3Mod_shader_dx12"), EngineLayout.At(root, "Nioh3Mod_shader_dx12") }.Distinct(StringComparer.OrdinalIgnoreCase)) {
+                    string table = Path.Combine(keep, "shaders.txt");
+                    if (!File.Exists(table) || AtomicIo.IsLink(keep) || AtomicIo.IsLink(table)) continue;
+                    bool done = true;
+                    foreach (string line in File.ReadAllLines(table)) {
+                        string[] w = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                        if (w.Length == 0 || w[0].StartsWith("#", StringComparison.Ordinal)) continue;
+                        if (w.Length < 3 || !Regex.IsMatch(w[0], @"\A0x[0-9a-fA-F]+\.file\z")) { done = false; continue; }
+                        string game = Path.Combine(root, "shader_dx12", w[0]), orig = Path.Combine(keep, "original", w[0]), tmp = game + ".nioh3-restore";
+                        string now = Hash(game);
+                        if (now == w[1].ToLowerInvariant()) { if (File.Exists(orig)) File.Delete(orig); continue; }  // the game's own already
+                        if (now != w[2].ToLowerInvariant() || Hash(orig) != w[1].ToLowerInvariant()) { done = false; continue; }
+                        File.Copy(orig, tmp, true);
+                        if (Hash(tmp) != w[1].ToLowerInvariant()) { File.Delete(tmp); done = false; continue; }
+                        File.Replace(tmp, game, null);
+                        File.Delete(orig);
+                        put++;
+                        ActivityLog.Record(root, "SHADER_FILE_RESTORED", "shader_dx12\\" + w[0] + ": the game's own file is back (" + (evenIfInstalled ? "Vanilla mode" : "the Shader Optimizer is not installed") + ")");
+                    }
+                    if (!done) continue;
+                    File.Delete(table);
+                    foreach (string d in new[] { Path.Combine(keep, "original"), keep })
+                        if (Directory.Exists(d) && !Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d);
+                }
+            } catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return put;
+        }
+
+        static string Hash(string path) {  // lower-case hex, "" when it is not there
+            if (!File.Exists(path) || AtomicIo.IsLink(path)) return "";
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            using (var f = File.OpenRead(path)) return BitConverter.ToString(sha.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
+        }
+    }
+
     public static class LegacyAsiRepair {
         static readonly string[][] Map = {
             new[] { "Nioh3EngineFix.asi", @"Performance\EngineFix\Nioh3EngineFix.dll" },
@@ -1007,12 +1056,12 @@ namespace Shrine {
         public static int Run(string root) {
             int moved = 0;
             try {
-                if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root) || !File.Exists(Path.Combine(root, "Nioh3.exe"))) return 0;
+                if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root) || !File.Exists(EngineLayout.At(root, "Nioh3.exe"))) return 0;
                 string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-                bool layout2 = File.Exists(Path.Combine(root, "Nioh3Engine.asi"));
+                bool layout2 = File.Exists(EngineLayout.At(root, "Nioh3Engine.asi"));
                 foreach (var m in Map) {
                     DateTime best = DateTime.MinValue;
-                    string rootAsi = Path.Combine(root, m[0]), module = Path.Combine(root, m[1]);
+                    string rootAsi = EngineLayout.At(root, m[0]), module = EngineLayout.At(root, m[1]);
                     if (File.Exists(rootAsi) && !AtomicIo.IsLink(rootAsi)) best = File.GetLastWriteTimeUtc(rootAsi);
                     if (layout2 && File.Exists(module) && !AtomicIo.IsLink(module)) {
                         DateTime t = File.GetLastWriteTimeUtc(module);
@@ -1020,10 +1069,10 @@ namespace Shrine {
                     }
                     if (best == DateTime.MinValue) continue;
                     foreach (string sub in Subs) {
-                        string src = Path.Combine(root, sub, m[0]);
+                        string src = EngineLayout.At(root, sub, m[0]);
                         if (!File.Exists(src) || AtomicIo.IsLink(src)) continue;
                         if (File.GetLastWriteTimeUtc(src) > best) continue;  // the installed replacement is older: leave it
-                        string dstDir = Path.Combine(root, "Nioh3-old-asi-backup", stamp, sub);
+                        string dstDir = EngineLayout.At(root, "Nioh3-old-asi-backup", stamp, sub);
                         try {
                             Directory.CreateDirectory(dstDir);
                             File.Move(src, Path.Combine(dstDir, m[0]));
@@ -1032,7 +1081,64 @@ namespace Shrine {
                         } catch { }
                     }
                 }
+                moved += RetireDuplicateLoaders(root, stamp);
+                moved += RetireModules(root, stamp);
+                ShaderFiles.PutBackIfModGone(root);
             } catch { }
+            return moved;
+        }
+
+        // Retired modules (release/install_mod.py RETIRED, the same list): no new location, so every old copy is moved to
+        // Nioh3-old-asi-backup\<time>\<its folder>\ whenever present. 2.0.28: Nioh3DarkRealm.dll (the Trips tool has its cross-world
+        // path since C2). An emptied Mods\DarkRealm folder goes too.
+        internal static readonly string[] Retired = {
+            @"Mods\DarkRealm\Nioh3DarkRealm.dll", @"Mods\DarkRealm\manifest.ini", @"Mods\DarkRealm\Nioh3DarkRealm.ini",
+            "Nioh3DarkRealm.asi", @"scripts\Nioh3DarkRealm.asi", @"plugins\Nioh3DarkRealm.asi", @"update\Nioh3DarkRealm.asi",
+        };
+        static int RetireModules(string root, string stamp) {
+            int moved = 0;
+            foreach (string rel in Retired) {
+                string src = EngineLayout.At(root, rel);
+                if (!File.Exists(src) || AtomicIo.IsLink(src)) continue;
+                string sub = Path.GetDirectoryName(rel);
+                string dstDir = string.IsNullOrEmpty(sub) ? EngineLayout.At(root, "Nioh3-old-asi-backup", stamp)
+                                                          : EngineLayout.At(root, "Nioh3-old-asi-backup", stamp, sub);
+                try {
+                    Directory.CreateDirectory(dstDir);
+                    File.Move(src, Path.Combine(dstDir, Path.GetFileName(rel)));
+                    moved++;
+                    ActivityLog.Record(root, "RETIRED_MODULE_MOVED", rel + " -> Nioh3-old-asi-backup\\" + stamp
+                        + (string.IsNullOrEmpty(sub) ? "" : "\\" + sub) + " (a module this release no longer has)");
+                } catch { }
+            }
+            string drDir = EngineLayout.At(root, "Mods", "DarkRealm");
+            try {
+                if (Directory.Exists(drDir) && !AtomicIo.IsLink(drDir) && !Directory.EnumerateFileSystemEntries(drDir).Any())
+                    Directory.Delete(drDir);
+            } catch { }
+            return moved;
+        }
+
+        // Report #303: Nioh3Engine.asi in update\ / scripts\ / plugins\ next to the game-folder one is a second loader the ASI loader
+        // maps too. The loader keeps such a copy inert (single_instance_calc.h) and moves it aside itself; do it here as well, before
+        // the game starts, so the launch never has more than one. Only while the game-folder copy exists (nobody is left without it).
+        static int RetireDuplicateLoaders(string root, string stamp) {
+            const string engine = "Nioh3Engine.asi";
+            string rootCopy = EngineLayout.At(root, engine);
+            if (!File.Exists(rootCopy) || AtomicIo.IsLink(rootCopy)) return 0;
+            int moved = 0;
+            foreach (string sub in Subs) {
+                string src = EngineLayout.At(root, sub, engine);
+                if (!File.Exists(src) || AtomicIo.IsLink(src)) continue;
+                string dstDir = EngineLayout.At(root, "Nioh3-old-asi-backup", stamp, sub);
+                try {
+                    Directory.CreateDirectory(dstDir);
+                    File.Move(src, Path.Combine(dstDir, engine));
+                    moved++;
+                    ActivityLog.Record(root, "DUPLICATE_LOADER_MOVED", sub + "\\" + engine + " -> Nioh3-old-asi-backup\\" + stamp + "\\" + sub
+                        + " (a second Nioh3Engine.asi; the game-folder one is kept)");
+                } catch { }
+            }
             return moved;
         }
     }
@@ -1063,7 +1169,7 @@ namespace Shrine {
 
         public static string UpdaterPath(string root) {
             if (string.IsNullOrEmpty(root)) return null;
-            string p = Path.Combine(root, "Nioh3Updater.exe");
+            string p = EngineLayout.At(root, "Nioh3Updater.exe");
             return File.Exists(p) && !AtomicIo.IsLink(p) ? p : null;
         }
 
@@ -1071,7 +1177,7 @@ namespace Shrine {
         public static List<string> PreparedBackups(string root) {
             var res = new List<string>();
             try {
-                string dir = Path.Combine(root ?? "", "nioh3-update-backups");
+                string dir = EngineLayout.At(root ?? "", "nioh3-update-backups");
                 if (!Directory.Exists(dir) || AtomicIo.IsLink(dir)) return res;
                 foreach (string sub in Directory.GetDirectories(dir)) {
                     string id = Path.GetFileName(sub);
@@ -1093,7 +1199,8 @@ namespace Shrine {
                 if (string.IsNullOrEmpty(forgeExe) || string.IsNullOrEmpty(root)) return false;
                 string a = Path.GetFullPath(Path.GetDirectoryName(forgeExe)).TrimEnd('\\');
                 string b = Path.GetFullPath(root).TrimEnd('\\');
-                return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+                return string.Equals(a, b, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(a, Path.GetFullPath(EngineLayout.Of(b).Engine), StringComparison.OrdinalIgnoreCase);
             } catch { return false; }
         }
 
@@ -1104,6 +1211,7 @@ namespace Shrine {
         public static string BuildScript(string root, string updater, string forgeExe, int forgePid, IList<string> stuck, long sinceTicks) {
             var sb = new StringBuilder();
             sb.Append("@echo off\r\n");
+            if ((root + updater + forgeExe).Any(c => c > 0x7E)) sb.Append("chcp 65001 >nul\r\n");  // folder names outside plain English
             sb.Append("cd /d ").Append(Q(root)).Append("\r\n");
             sb.Append("set n=0\r\n");
             sb.Append(":wait\r\n");
@@ -1111,13 +1219,13 @@ namespace Shrine {
             sb.Append("if %n% GTR 60 goto run\r\n");
             sb.Append("tasklist /FI \"PID eq ").Append(forgePid).Append("\" /NH 2>nul | find \" ").Append(forgePid).Append(" \" >nul && (ping 127.0.0.1 -n 2 >nul & goto wait)\r\n");
             sb.Append(":run\r\n");
-            sb.Append("del /f /q ").Append(Q(Path.Combine(root, ExitFile))).Append(" >nul 2>&1\r\n");
+            sb.Append("del /f /q ").Append(Q(EngineLayout.At(root, ExitFile))).Append(" >nul 2>&1\r\n");
             foreach (string id in stuck ?? new string[0]) {
                 if (!Regex.IsMatch(id ?? "", "^[a-f0-9]{32}$")) continue;
                 sb.Append(Q(updater)).Append(" --no-pause --rollback ").Append(id).Append(" >nul 2>&1\r\n");
             }
             sb.Append("start \"Nioh 3 Mod Updater\" /wait ").Append(Q(updater)).Append("\r\n");
-            sb.Append(">").Append(Q(Path.Combine(root, ExitFile))).Append(" echo %ERRORLEVEL%\r\n");  // redirect first: "echo 1>f" means handle 1
+            sb.Append(">").Append(Q(EngineLayout.At(root, ExitFile))).Append(" echo %ERRORLEVEL%\r\n");  // redirect first: "echo 1>f" means handle 1
             sb.Append("start \"\" ").Append(Q(forgeExe)).Append(" --root ").Append(Q(root))
               .Append(" --after-update ").Append(sinceTicks.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
             sb.Append("del \"%~f0\" >nul 2>&1\r\n");
@@ -1128,9 +1236,9 @@ namespace Shrine {
         public static bool StartForRelaunch(string root, string forgeExe) {
             string updater = UpdaterPath(root);
             if (updater == null) throw new IOException("Nioh3Updater.exe was not found in the game folder.");
-            string script = Path.Combine(root, ScriptName);
+            string script = EngineLayout.At(root, ScriptName);
             File.WriteAllText(script, BuildScript(root, updater, forgeExe, Process.GetCurrentProcess().Id, PreparedBackups(root),
-                DateTime.UtcNow.Ticks), Encoding.ASCII);
+                DateTime.UtcNow.Ticks), new UTF8Encoding(false));
             Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + script + "\"") {
                 CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, UseShellExecute = false, WorkingDirectory = root
             });
@@ -1162,7 +1270,7 @@ namespace Shrine {
             var o = new UpdaterOutcome { ExitCode = exitCode };
             DateTime since = new DateTime(Math.Max(0, sinceTicks - TimeSpan.TicksPerSecond * 2), DateTimeKind.Utc);
             try {
-                string ef = Path.Combine(root, ExitFile);
+                string ef = EngineLayout.At(root, ExitFile);
                 if (o.ExitCode == int.MinValue && File.Exists(ef) && !AtomicIo.IsLink(ef) && File.GetLastWriteTimeUtc(ef) >= since) {
                     int c;
                     if (int.TryParse(File.ReadAllText(ef).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out c)) o.ExitCode = c;
@@ -1170,7 +1278,7 @@ namespace Shrine {
                 if (File.Exists(ef) && !AtomicIo.IsLink(ef)) File.Delete(ef);
             } catch { }
             try {
-                string rf = Path.Combine(root, ResultFile);
+                string rf = EngineLayout.At(root, ResultFile);
                 if (File.Exists(rf) && !AtomicIo.IsLink(rf) && File.GetLastWriteTimeUtc(rf) >= since) {
                     var d = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(rf, Encoding.UTF8)) as Dictionary<string, object>;
                     if (d != null) {

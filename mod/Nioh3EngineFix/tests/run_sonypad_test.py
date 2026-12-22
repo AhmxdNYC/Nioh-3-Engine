@@ -1,24 +1,24 @@
 r"""run_sonypad_test.py - SonyPad offline tests (mod/input/sonypad.cpp, GitHub #223). Not a game test.
 
-    py -I tests/run_sonypad_test.py [path/to/Nioh3.dump.exe]
+    py -I tests/run_sonypad_test.py [dump ...]        (default: every dump _gamedump.py finds)
 
-1. The dump: patches.json SNY1 bytes at 435016 = E8 -> AE56F0, it is AE56F0's ONLY E8/E9 caller, and the bytes sonypad.cpp
-   verifies (before / after the call, ScePadReadState head) match the dump.
+1. Each dump (3.00.02, 3.00.01, 2.02), places found by pattern: SNY1 is an E8 to ScePadReadState and its ONLY E8/E9 caller, the
+   bytes sonypad.cpp verifies (before / after the call, ScePadReadState head) match, and the game fills ScePadData with the
+   layout sonypad_core.h uses (buttons at +0, sticks and triggers at +4..+9).
 2. Builds tests/sonypad_test.cpp (MSVC, asserts on) and runs it: sonypad_core::Filter blank / latch / pass cases.
 3. sonypad.cpp compiles on its own with /W4 and no warnings.
 Must end ALL PASSED.
 """
-import json
 import os
 import pathlib
 import re
-import struct
 import subprocess
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); from _gamedump import SITES, dumps  # noqa: E402
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
-DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "re" / "Nioh3.dump.exe"
 OUT = ROOT / "build" / "sonypadtest"
 OUT.mkdir(parents=True, exist_ok=True)
 fails = []
@@ -30,23 +30,7 @@ def check(c, msg):
     return c
 
 
-def hexbytes(s):
-    return bytes(int(x, 16) for x in s.split())
-
-
 # 1. dump checks
-d = DUMP.read_bytes()
-site = next(s for s in json.loads((ROOT / "patches.json").read_text(encoding="utf-8"))["sites"] if s["id"] == "SNY1")
-rva, callee = int(site["rva"], 16), int(site["callee"], 16)
-check(d[rva:rva + 5] == hexbytes(site["orig"]), "SNY1 orig bytes differ from the dump")
-check(d[rva] == 0xE8 and rva + 5 + struct.unpack_from("<i", d, rva + 1)[0] == callee, "SNY1 is not a call to the callee")
-callers = [m.start() for m in re.finditer(rb"[\xE8\xE9]", d)
-           if m.start() + 5 <= len(d) and m.start() + 5 + struct.unpack_from("<i", d, m.start() + 1)[0] == callee]
-check(callers == [rva], "ScePadReadState callers: %s (want only %X)" % ([hex(c) for c in callers], rva))
-pat = site["pattern"].split()
-rx = b"".join(b"." if t == "??" else re.escape(bytes([int(t, 16)])) for t in pat)
-hits = [m.start() + site["offset"] for m in re.finditer(rx, d, re.S)]
-check(hits == [rva], "SNY1 pattern hits %s" % [hex(h) for h in hits])
 src = (ROOT.parent / "input" / "sonypad.cpp").read_text(encoding="utf-8")
 
 
@@ -55,16 +39,31 @@ def arr(name):
     return bytes(int(x, 16) for x in m.group(1).replace(",", " ").split())
 
 
-check(d[rva - len(arr("kBefore")):rva] == arr("kBefore"), "kBefore differs from the dump")
-check(d[rva + 5:rva + 5 + len(arr("kAfter"))] == arr("kAfter"), "kAfter differs from the dump")
-check(d[callee:callee + len(arr("kCalleeHead"))] == arr("kCalleeHead"), "kCalleeHead differs from the dump")
-check("0x435016" in src, "kSite not in sonypad.cpp")
-check("0xAE56F0" in src, "kCallee not in sonypad.cpp")
-# AE4910 writes buttons at +0 and the stick / trigger bytes at +4..+9 (layout in sonypad_core.h)
-body = d[0xAE49C7:0xAE4A22]
-for off in (4, 5, 6, 7, 8, 9):
-    check(bytes([0x88, 0x4F, off]) in body, "AE4910 does not write ScePadData+%d with mov [rdi+%d], cl" % (off, off))
-check(d[0xAE49C7:0xAE49C9] == b"\x89\x07", "AE4910 does not write the buttons dword at +0")
+SITE, CALLEE = 0x435016, 0xAE56F0  # rvas.json keys (the 2.02 addresses)
+check(f"kSite = 0x{SITE:X};" in src, "kSite not in sonypad.cpp")
+check(f"kCallee = 0x{CALLEE:X};" in src, "kCallee not in sonypad.cpp")
+OLD_BEFORE, OLD_AFTER = bytes.fromhex("8B 4F E0 49 8D 57 08"), bytes.fromhex("85 C0 0F 85")
+# the pad reader's copy into ScePadData: mov [rdi],eax (buttons), then source byte +18h.. -> mov [rdi+4..9],cl
+WRITER = "89 07 4C 8B 44 24 50" + "".join(" 49 8B 80 ?? ?? 00 00 0F B6 48 %02X 88 4F %02X" % p
+                                         for p in ((0x18, 4), (0x19, 5), (0x1A, 6), (0x1B, 7), (0x1D, 9), (0x1C, 8)))
+for d in dumps(sys.argv[1:]):
+    v, site, callee = d.version, d.grva(SITE), d.grva(CALLEE)
+    check(d.site("SNY1") == site, "%s: SNY1's pattern gives %X, sonypad.cpp patches %X" % (v, d.site("SNY1"), site))
+    if v == "3.00.02":  # patches.json rva / orig / callee are this version's
+        s = SITES["SNY1"]
+        check((int(s["rva"], 16), int(s["callee"], 16)) == (site, callee), "SNY1 rva / callee in patches.json differ from the dump")
+        check(d[site:site + s["len"]] == bytes.fromhex(s["orig"]), "SNY1 orig bytes differ from the dump")
+    check(d[site] == 0xE8 and d.callee(site) == callee, v + ": SNY1 is not a call to the callee")
+    callers = d.callers(callee, b"\xE8\xE9")
+    check(callers == [site], "%s: ScePadReadState callers: %s (want only %X)" % (v, [hex(c) for c in callers], site))
+    # 2.02 (before the DLC) keeps the pad in another register and jumps the other way, so sonypad.cpp leaves that version alone
+    before, after = (OLD_BEFORE, OLD_AFTER) if v == "2.02" else (arr("kBefore"), arr("kAfter"))
+    check(d[site - len(before):site] == before, v + ": kBefore differs from the dump")
+    check(d[site + 5:site + 5 + len(after)] == after, v + ": kAfter differs from the dump")
+    check(d[callee:callee + len(arr("kCalleeHead"))] == arr("kCalleeHead"), v + ": kCalleeHead differs from the dump")
+    writers = d.find(WRITER)
+    check(len(writers) == 1, "%s: the game code that fills ScePadData (buttons +0, bytes +4..+9): %s, want one place" % (v, [hex(w) for w in writers]))
+    print("%s: pad read call %X -> ScePadReadState %X, its only caller; ScePadData filled at %s" % (v, site, callee, " ".join("%X" % w for w in writers)))
 
 # 2 + 3. builds
 setup = next((p for p in (pathlib.Path(os.environ["N3_MSVC_SETUP"]) if os.environ.get("N3_MSVC_SETUP") else None, REPO / "tools/msvc/setup_x64.bat")

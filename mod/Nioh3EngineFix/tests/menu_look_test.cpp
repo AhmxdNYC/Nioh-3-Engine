@@ -1,0 +1,997 @@
+// menu_look_test.cpp - the new menu look on the real menu model: every page, row, value and help text the text menu shows is in the
+// picture's view too; clicks on the painted boxes do what they did; the text menu comes back when the painter is missing, fails or
+// hangs. Stand-in Core + mods as in menu_tabbar_test. With N3_LOOK_TOOL (the MenuUi DLL) and N3_LOOK_DUMP (a folder) it also writes
+// every page as a picture (.bgra), run_menu_look_test.py turns them into PNG.
+#define N3_SECTIONS_TEST_OWNED {"General", "FullRate120", 1},
+#define main original_menu_harness_main
+#include "menu_harness.cpp"
+#undef main
+#include <set>
+using namespace menu;
+namespace hf = host_fixture;
+
+static int g_bad = 0;
+#undef CHECK
+#define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); ++g_bad; } } while (0)
+
+// ---- a painter: a plain list, boxes like the real tool's ------------------------------------------------------------------------
+static volatile LONG g_paints = 0, g_paintDelay = 0, g_paintBad = 0;
+static int32_t FakePaint(const N3MenuView* v, N3MenuPicture* out) {
+    static std::vector<N3MenuHit> hits;
+    static std::vector<uint8_t> px;
+    static uint64_t gen = 0;
+    InterlockedIncrement(&g_paints);
+    if (g_paintDelay) Sleep((DWORD)g_paintDelay);
+    if (g_paintBad) return 0;
+    hits.clear();
+    const float x = (float)v->x, y = (float)v->y, rx = x + 220;
+    for (int i = 0; i < v->tab_count; ++i) hits.push_back({N3MU_HIT_TAB, v->tabs[i].id, x, y + 40 + 14.f * i, 200, 14});
+    const int cap = 14;
+    const float s = std::clamp(v->scroll, 0.f, (float)std::max(0, v->row_count - cap));
+    for (int k = 0; k < cap && (int)s + k < v->row_count; ++k) {
+        const N3MenuRow& r = v->rows[(int)s + k];
+        if (r.id < 0) continue;
+        const float ry = y + 60 + 30.f * k;
+        hits.push_back({N3MU_HIT_ROW, r.id, rx, ry, 600, 30});
+        if (r.kind == N3MU_ROW_CHOICE || r.kind == N3MU_ROW_SLIDER) {
+            hits.push_back({N3MU_HIT_LESS, r.id, rx + 400, ry, 20, 30});
+            hits.push_back({N3MU_HIT_MORE, r.id, rx + 560, ry, 20, 30});
+        }
+        if (r.kind == N3MU_ROW_SLIDER) hits.push_back({N3MU_HIT_SLIDER, r.id, rx + 430, ry, 100, 30});
+    }
+    if (v->row_count > cap) {
+        hits.push_back({N3MU_HIT_SCROLL, 0, rx + 620, y + 60, 10, 420});
+        hits.push_back({N3MU_HIT_THUMB, 0, rx + 620, y + 60 + 320.f * s / (float)(v->row_count - cap), 10, 100});
+    }
+    if (v->dialog) for (int i = 0; i < v->dialog->key_count; ++i) hits.push_back({N3MU_HIT_KEY, v->dialog->keys[i].id, rx + 30.f * (i % 10), y + 100 + 30.f * (i / 10), 28, 28});
+    if (v->dialog) for (int i = 0; i < v->dialog->button_count; ++i) hits.push_back({N3MU_HIT_BUTTON, v->dialog->buttons[i].id, rx + 150.f * i, y + 300, 140, 30});
+    px.assign(16 * 16 * 4, 1);
+    out->bgra = px.data(); out->w = out->h = 16; out->stride = 64; out->generation = ++gen;
+    out->hits = hits.data(); out->hit_count = (int32_t)hits.size(); out->scroll = s; out->rows_visible = cap;
+    out->scroll_max = (float)std::max(0, v->row_count - cap); out->dirty_y0 = 0; out->dirty_y1 = 16;
+    return 1;
+}
+static const N3MenuUiApi g_fakeApi = {N3_SVC_HDR(N3MenuUiApi, N3_MENUUI_VERSION), FakePaint};
+static const N3MenuUiApi* g_api = &g_fakeApi;
+
+// ---- helpers ---------------------------------------------------------------------------------------------------------------------
+static bool Write(const std::wstring& p, const char* t) {
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, p.c_str(), L"wb") || !f) return false;
+    fputs(t, f);
+    fclose(f);
+    return true;
+}
+static std::string Norm(std::string s) {  // words only, lower case
+    for (char& c : s) c = isalnum((unsigned char)c) || c == '%' || c == '.' || c == '-' || c == '+' ? (char)tolower((unsigned char)c) : ' ';
+    return s;
+}
+static std::vector<std::string> Words(const std::string& s) {
+    std::vector<std::string> out;
+    std::string cur;
+    for (char c : Norm(s) + " ") {
+        if (c != ' ') cur += c;
+        else if (!cur.empty()) { out.push_back(cur); cur.clear(); }
+    }
+    return out;
+}
+static bool HasWords(const std::string& have, const std::string& want, std::string* missing) {
+    const std::vector<std::string> h = Words(have);
+    for (const std::string& w : Words(want))
+        if (std::find(h.begin(), h.end(), w) == h.end()) { *missing = w; return false; }
+    return true;
+}
+static std::string Whole(const char* s) {  // the text menu cuts a long text inside a word: compare the whole words
+    std::string t = lookview::WholeWords(s, 319);
+    return strlen(s) >= 319 ? t.substr(0, t.size() - 3) : t;
+}
+static void Pump(int frames = 6) {  // the hosted worker's snapshots arrive between frames
+    for (int i = 0; i < frames; ++i) { if (g_activeHost == kHomeHost) hf::Complete(true); OnPresentImpl(); Sleep(2); }
+}
+static std::string PageLabel() { return g_rematchPage ? std::string("hosted ") + TabName(g_hostTab) : std::string(PageName(g_pages.page)); }
+
+static int g_pagesSeen = 0, g_rowsSeen = 0;
+static std::set<int> g_kinds;
+
+// One flat page: the text menu's rows and help against the view, with every row selected once.
+static void CompareFlat() {
+    look::g_active = false;
+    int sel[kMenuRowCap], all[kMenuRowCap];
+    const int nSel = PageRows(sel, true), nAll = PageRows(all, false);
+    ++g_pagesSeen;
+    for (int si = 0; si < nSel; ++si) {
+        g_sel = sel[si];
+        look::g_active = false;
+        ::menu::Row body[kBodyMax];
+        int nb = 0, selRow = -1;
+        auto put = [](::menu::Row* a, int& cnt, int cap, const char* l, const char* tech, const char* v, uint32_t lc, uint32_t vc, bool s, bool rule) {
+            if (cnt >= cap) return;
+            ::menu::Row& r = a[cnt++];
+            snprintf(r.label, sizeof r.label, "%s", l); snprintf(r.tech, sizeof r.tech, "%s", tech ? tech : ""); snprintf(r.value, sizeof r.value, "%s", v);
+            r.lc = lc; r.vc = vc; r.sel = s; r.rule = rule; r.id = -1;
+        };
+        FillBody(put, body, nb, selRow);
+        char what[320], effect[320], none[2][320] = {"", ""};
+        ExplainSelected(what, effect);
+        std::vector<std::string> notes;
+        auto addT = [&](const char* s, uint32_t, bool = false) { if (!lookview::Trim(s).empty()) notes.push_back(s); };
+        AddTailNotes(addT, Now(), none[0], none[1], (size_t)200);
+
+        look::g_active = true;
+        look::View v;
+        CHECK(look::Build(v, 1920, 1080, Now(), ""));
+        std::string everything = v.pageTitle + " " + v.pageNote + " " + v.helpText;
+        for (const auto& r : v.rows) everything += " " + r.label;
+        const std::string pg = PageLabel();
+        std::string miss;
+        for (int i = 0; i < nb; ++i) {
+            const ::menu::Row& c = body[i];
+            if (c.id < 0) {  // titles and one-line notes. The Mods page has them as groups
+                std::string t = c.label;
+                const size_t p = t.find("  (next launch)");
+                if (p != std::string::npos) t.resize(p);
+                if (t.rfind("Mod settings", 0) == 0) t = look::kSettingsGroup;
+                if (t == "Installed Mods") t = "Other mods";
+                if (!HasWords(everything, t, &miss)) { printf("FAIL %s: title '%s' is gone\n", pg.c_str(), c.label); ++g_bad; }
+                continue;
+            }
+            const lookview::Row* r = nullptr;
+            for (const auto& x : v.rows) if (x.id == c.id) r = &x;
+            if (!r) { printf("FAIL %s: row %d '%s' is gone\n", pg.c_str(), c.id, c.label); ++g_bad; continue; }
+            ++g_rowsSeen;
+            g_kinds.insert(r->kind);
+            const std::string have = r->label + " " + r->value + " " + r->warn + " " + r->note + " " + r->tag + (r->kind == N3MU_ROW_SWITCH ? r->on ? " on" : " off" : "") +
+                (r->kind == N3MU_ROW_GROUP ? r->on ? " fold" : " open" : "") + " press " + (r->flags & (N3MU_F_DIM | N3MU_F_DISABLED) ? " not loaded" : "");
+            const char* val = !strncmp(c.value, "A: ", 3) ? c.value + 3 : !strncmp(c.value, "A again: ", 9) ? c.value + 2 : c.id == kBackRow ? "" : c.value;
+            // Mods page: the version is in the help title, "[ON] not loaded" is a switch with a warning
+            std::string want = std::string(c.label + 2) + " " + c.tech + " " + val;
+            if (c.id == kMenuWidthRow) want = std::to_string(g_cfg.panelCols) + " cols";  // no tab strip: no count of tabs
+            if (!HasWords(have, want, &miss)) { printf("FAIL %s: '%s | %s | %s' lost '%s' (have '%s')\n", pg.c_str(), c.label, c.tech, c.value, miss.c_str(), have.c_str()); ++g_bad; }
+            if (c.sel != ((r->flags & N3MU_F_SELECTED) != 0)) { printf("FAIL %s: selection of '%s'\n", pg.c_str(), c.label); ++g_bad; }
+        }
+        if (g_sel != kMenuLookRow && !(g_sel >= kMenuDockRow && g_sel <= kMenuResetRow) && !HasWords(v.helpText, Whole(what) + " " + Whole(effect), &miss)) { printf("FAIL %s: help of row %d lost '%s'\n", pg.c_str(), g_sel, miss.c_str()); ++g_bad; }
+        CHECK(!v.helpTitle.empty());
+        for (const std::string& n : notes) if (!HasWords(everything, n, &miss)) { printf("FAIL %s: note '%s' is gone\n", pg.c_str(), n.c_str()); ++g_bad; }
+        // the same rows can be reached with the pad
+        int now[kMenuRowCap];
+        const int nn = PageRows(now, true);
+        for (int i = 0; i < nSel; ++i) if (std::find(now, now + nn, sel[i]) == now + nn) { printf("FAIL %s: row %d cannot be selected\n", pg.c_str(), sel[i]); ++g_bad; }
+    }
+    CHECK(nAll >= nSel);
+}
+static void CompareHosted() {
+    ++g_pagesSeen;
+    look::View v;
+    CHECK(look::Build(v, 1920, 1080, Now(), ""));
+    std::string all = v.pageTitle + " " + v.pageNote + " " + v.helpText + " " + v.toast, miss;
+    for (const auto& r : v.rows) { g_kinds.insert(r.kind); all += " " + r.label + " " + r.value + " " + r.note + (r.kind == N3MU_ROW_SWITCH ? r.on ? " on" : " off" : ""); }
+    CHECK(HostRowCount() > 0);
+    int sel = -1, selId = -1, id = 0;
+    for (uint32_t i = 0; i < HostRowCount(); ++i) {
+        hostui::Item it;
+        hostui::Parse(HostRow(i).text, 0, HostRow(i).selected != 0, it);
+        ++g_rowsSeen;
+        std::string want = i ? std::string(it.label) + " " + (strncmp(it.value, "A: ", 3) ? it.value : it.value + 3) + " " + it.note : std::string();
+        if (!strcmp(it.value, "A: fold") || (!strcmp(it.value, "A: open") && it.label[0] == '+')) want = it.label + 2;  // a fold: its arrow says it
+        if (const size_t p = want.find("  A: "); p != std::string::npos) want.erase(p, 4);  // "Wearing  A: wear": the button's name is not repeated
+        if (InputModality() == MOD_KEY) want = it.label;  // pad words become key names there
+        if (!HasWords(all, want, &miss)) { printf("FAIL %s: hosted row '%s' lost '%s'\n", PageLabel().c_str(), HostRow(i).text, miss.c_str()); ++g_bad; }
+        if (i && !it.section) { if (it.sel) sel = id; ++id; }
+    }
+    for (const auto& r : v.rows) if (r.flags & N3MU_F_SELECTED) selId = r.id;
+    CHECK(selId == sel && (sel < 0 || g_mouseHostCurSelIdx == sel));
+    if (InputModality() != MOD_KEY) CHECK(HasWords(all, g_rematchView.footer, &miss));
+}
+
+static bool g_dumped = false;
+static void Dump(const char* name, unsigned W = 1920, unsigned H = 1080) {
+    char dir[MAX_PATH] = "";
+    if (!GetEnvironmentVariableA("N3_LOOK_DUMP", dir, sizeof dir) || g_api == &g_fakeApi) return;
+    look::View v;
+    if (!look::Build(v, W, H, Now(), "")) return;
+    static lookview::Bound b;
+    N3MenuPicture p{};
+    float scroll = 0;
+    LARGE_INTEGER f, t0, t1;
+    QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&t0);
+    for (int pass = 0; pass < 8; ++pass) {
+        p = N3MenuPicture{};
+        p.size = sizeof p;
+        if (lookwork::SafePaint(g_api, b.Set(v, scroll), &p) != 1) { printf("FAIL %s: the painter refused it\n", name); ++g_bad; return; }
+        const float n = lookview::ScrollFix(v.rows, p.hits, p.hit_count, p.scroll);
+        if (n < 0 || n == p.scroll || v.dialog) break;
+        scroll = n;
+    }
+    QueryPerformanceCounter(&t1);
+    char path[MAX_PATH];
+    snprintf(path, sizeof path, "%s\\%s.%dx%d.bgra", dir, name, p.w, p.h);
+    FILE* o = nullptr;
+    if (fopen_s(&o, path, "wb") || !o) return;
+    for (int y = 0; y < p.h; ++y) fwrite((const uint8_t*)p.bgra + (size_t)y * p.stride, 4, (size_t)p.w, o);
+    fclose(o);
+    printf("picture %-28s %dx%d rows %d hits %d %.1f ms\n", name, p.w, p.h, (int)v.rows.size(), p.hit_count, (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)f.QuadPart);
+    g_dumped = true;
+}
+
+// a frame as the overlay makes it
+static float Frame() {
+    osd::drawnTexts.clear();
+    const float s = DrawImpl(1920, 1080);
+    look::EndFrame();
+    return s;
+}
+static bool Settle() {  // until the paint thread has answered the newest view
+    for (int i = 0; i < 600; ++i) {
+        Frame();
+        if (look::g_result.seq >= look::g_postedSeq && look::g_postedSeq >= look::g_openSeq && look::Showing()) { Frame(); if (look::g_result.seq >= look::g_postedSeq) return true; }
+        Sleep(2);
+    }
+    return false;
+}
+static bool Click(int what, int id) {
+    for (const N3MenuHit& h : look::g_result.hits)
+        if (h.what == what && h.id == id) return HandleMouse(h.x + h.w * 0.5f, h.y + h.h * 0.5f, true, false, 0, true, Now());
+    return false;
+}
+// a mod's page that does what it is told: Up / Down move its cursor over the rows, Left / Right change "Repeat delay" by 0.5 s
+static int g_hostSel = 1, g_hostSteps = 0;
+static float g_hostDelay = 3;
+static void HostTick() {
+    static const int kRows[] = {1, 2, 3, 5, 6, 7};  // the rows that can be selected
+    if (hf::posted == (uint32_t)rmb::Down) g_hostSel = std::min(g_hostSel + 1, 5 + 1);
+    else if (hf::posted == (uint32_t)rmb::Up) g_hostSel = std::max(g_hostSel - 1, 1);
+    else if (hf::posted == (uint32_t)rmb::Right && g_hostSel == 2) { g_hostDelay = std::min(g_hostDelay + 0.5f, 10.f); ++g_hostSteps; }
+    else if (hf::posted == (uint32_t)rmb::Left && g_hostSel == 2) { g_hostDelay = std::max(g_hostDelay - 0.5f, 0.f); ++g_hostSteps; }
+    hf::posted = 999;
+    for (int i = 0; i < 6; ++i) {
+        auto& r = hf::view.rows[kRows[i]];
+        r.selected = i + 1 == g_hostSel;
+        r.text[0] = r.selected ? '>' : ' ';
+    }
+    snprintf(hf::view.rows[2].text, sizeof hf::view.rows[2].text, "%s Repeat delay: %.1f s   Left / Right", g_hostSel == 2 ? ">" : " ", g_hostDelay);
+    ++hf::view.generation;
+    hf::view.workerTickMs = Now();
+    hf::Complete(true);
+    RefreshRematchHost(Now());
+}
+// a mod's page with a list longer than the part it shows: title + 23 rows, the cursor in the middle, like shared/page_kit.h does it
+static const int kLong = 80, kLongSlider = 50;
+static int g_longSel = 0, g_longPressed = -1;
+static const char* g_longState = "ready";
+static void LongShow() {
+    const int vis = (int)rmb::kMaxRows - 1, first = std::clamp(g_longSel - vis / 2, 0, kLong - vis);
+    snprintf(hf::view.rows[0].text, sizeof hf::view.rows[0].text, "Long list (v1.0) - %s", g_longState);
+    hf::view.rows[0].selected = 0;
+    for (int i = 0; i < vis; ++i) {
+        const int k = first + i;
+        auto& r = hf::view.rows[i + 1];
+        r.selected = k == g_longSel;
+        if (k == kLongSlider) snprintf(r.text, sizeof r.text, "%s Repeat delay: %.1f s   Left / Right", r.selected ? ">" : " ", g_hostDelay);
+        else snprintf(r.text, sizeof r.text, "%s Item %d   A: open", r.selected ? ">" : " ", k);
+    }
+    hf::view.rowCount = rmb::kMaxRows;
+    ++hf::view.generation;
+    hf::view.workerTickMs = Now();
+    hf::Complete(true);
+    RefreshRematchHost(Now());
+}
+static void LongTick() {
+    switch (hf::posted) {
+        case (uint32_t)rmb::Down: g_longSel = (g_longSel + 1) % kLong; break;
+        case (uint32_t)rmb::Up: g_longSel = (g_longSel + kLong - 1) % kLong; break;
+        case (uint32_t)rmb::PageDown: g_longSel = std::min(g_longSel + 8, kLong - 1); break;
+        case (uint32_t)rmb::PageUp: g_longSel = std::max(g_longSel - 8, 0); break;
+        case (uint32_t)rmb::Right: if (g_longSel == kLongSlider) g_hostDelay = std::min(g_hostDelay + 0.5f, 10.f); break;
+        case (uint32_t)rmb::Left: if (g_longSel == kLongSlider) g_hostDelay = std::max(g_hostDelay - 0.5f, 0.f); break;
+        case (uint32_t)rmb::Accept: g_longPressed = g_longSel; break;
+        default: break;
+    }
+    hf::posted = 999;
+    LongShow();
+}
+static void (*g_tick)() = HostTick;
+static int g_linesResult = N3PG_OK;
+static int LongLines(uint64_t, uint64_t gen, uint32_t first, uint32_t count, N3PageLine* out, uint32_t, uint32_t* total) {  // all of it (pages v4)
+    if (g_linesResult != N3PG_OK) return g_linesResult;
+    if (gen != hf::view.generation) return N3PG_STALE_GEN;
+    for (uint32_t i = 0; i < count && first + i < (uint32_t)kLong + 1; ++i) {
+        const int k = (int)(first + i) - 1;
+        N3PageRow& r = out[i].row;
+        r.selected = k == g_longSel;
+        if (k < 0) snprintf(r.text, sizeof r.text, "Long list (v1.0) - %s", g_longState);
+        else if (k == kLongSlider) snprintf(r.text, sizeof r.text, "%s Repeat delay: %.1f s   Left / Right", r.selected ? ">" : " ", g_hostDelay);
+        else snprintf(r.text, sizeof r.text, "%s Item %d   A: open", r.selected ? ">" : " ", k);
+    }
+    *total = (uint32_t)kLong + 1;
+    return N3PG_OK;
+}
+// a section of a mod this menu has no fixed place for, longer than the old 128 lines, that saves when the menu closes
+static int g_commits = 0, g_commitBusy = 0, g_secPressed = 0;
+static int SecCount(uint32_t* n) { *n = 300; return N3SEC_OK; }
+static int SecRow(uint32_t i, N3SectionRow* o, uint32_t bytes) {
+    memset(o, 0, bytes);
+    o->key = i + 1;
+    snprintf(o->label, sizeof o->label, "Foo part %u", i + 1);
+    snprintf(o->value, sizeof o->value, "OFF");
+    return N3SEC_OK;
+}
+static int SecChange(uint32_t key, int32_t, char*, uint32_t) { g_secPressed = (int)key; return N3SEC_OK; }
+static int SecCommit() { ++g_commits; return g_commitBusy-- > 0 ? N3SEC_BUSY : N3SEC_OK; }
+static const N3SectionProvider g_fooSection = {N3_SVC_HDR(N3SectionProvider, N3_SECTIONS_VERSION), "Foo", "EngineFix.Cpu", N3SEC_CAP_LARGE, 0, SecCount, SecRow, SecChange, nullptr,
+                                               nullptr, nullptr, nullptr, nullptr, SecCommit, nullptr, "Foo parts"};
+static void Press(uint32_t bits) {  // one frame of the menu with this press
+    InterlockedExchange(&g_pressed, (LONG)bits);
+    OnPresentImpl();
+}
+// the button goes down in the middle of a box, moves and comes up, a frame at a time
+static bool DragBox(int what, int id, float toX, float toY, bool absolute = false) {
+    for (const N3MenuHit& h : look::g_result.hits) {
+        if (h.what != what || h.id != id) continue;
+        const N3MenuHit b = h;
+        const float mx = b.x + b.w * 0.5f, my = b.y + b.h * 0.5f, ex = absolute ? b.x + b.w * toX : mx + toX, ey = absolute ? my : my + toY;
+        if (!look::DragMouse(mx, my, true, true, Now())) return false;
+        for (int i = 1; i <= 5; ++i) { Settle(); look::DragMouse(mx + (ex - mx) * i / 5, my + (ey - my) * i / 5, false, true, Now()); }
+        for (int i = 0; i < 400 && look::g_drag.what; ++i) {
+            Settle();
+            if (!g_rematchPage || !DrainMouseHostSteps()) look::DragMouse(ex, ey, false, false, Now());
+            if (g_rematchPage) g_tick();
+        }
+        return look::g_drag.what == look::Drag::None && look::g_scrollHold < 0;
+    }
+    return false;
+}
+static bool Text(const char* t);
+static uint32_t TextColor(const char* t) {  // of the first text that starts with t; 0 = not drawn
+    osd::drawnTextColor.clear();
+    Frame();
+    for (size_t i = 0; i < osd::drawnTexts.size() && i < osd::drawnTextColor.size(); ++i)
+        if (!osd::drawnTexts[i].compare(0, strlen(t), t)) return osd::drawnTextColor[i] & 0xFFFFFFu;
+    return 0;
+}
+// A save is being switched (pages v5): the notes on every page of the menu, in both looks, and on the Saves page under a long list.
+static void SaveNotes(bool newLook) {
+    auto has = [&](const char* t) {
+        if (!newLook) { Frame(); return Text(t); }
+        look::View v;
+        if (!look::Build(v, 1920, 1080, Now(), "")) return false;
+        for (const auto& r : v.rows) if (r.label.find(t) != std::string::npos) return true;
+        return v.helpText.find(t) != std::string::npos;
+    };
+    auto hosted = [&] {
+        CHECK(OpenTabDest(kMenuLayoutTabRow, "t") && OpenTabDest(kSavesTabRow, "t"));
+        for (int i = 0; i < 3; ++i) { g_pressed = 0; OnPresentImpl(); }
+        CHECK(g_rematchPage && g_hostTab == kSavesTabRow && (g_rematchView.flags & rmb::Open));
+    };
+    SavesTab(true);
+    Open("notes");
+    EnterPage(pMenuLayout);
+    CHECK(!has("Switching save"));
+    svpage::busy = true;
+    CHECK(has("Switching save: 40%"));
+    if (!newLook) CHECK(TextColor("Switching save") == 0xB0D98Au);
+    volatile long* const flag = CoreApi()->mod_flag("Saves");
+    if (flag) { *flag = 0; CHECK(!has("Switching save")); *flag = 1; }  // Saves switched off
+    svpage::rowN = 80;
+    hosted();
+    CHECK(HostRowCount() == 83 && HostListEnd() == 81 && has("Switching save: 40%"));  // the first row is selected, 80 rows: still in view
+    if (newLook) {
+        look::View v;
+        CHECK(look::Build(v, 1920, 1080, Now(), "") && v.helpText == "What it does.\nHow it applies." && v.rows[0].label == "Switching save: 40%" && v.rows[1].id == 0);
+    } else CHECK(TextColor("Switching save") == 0xB0D98Au && TextColor("What it does.") == (cWhite & 0xFFFFFFu) && TextColor("How it applies.") == (cGray & 0xFFFFFFu));
+    // another tab and back: the first row; the menu closed and opened again: the same row
+    CHECK(PostRematchAction(rmb::Down));
+    hosted();
+    CHECK(HostRow(1).selected);
+    CHECK(PostRematchAction(rmb::Down));
+    for (int i = 0; i < 3; ++i) { g_pressed = 0; OnPresentImpl(); }
+    CHECK(HostRow(2).selected);
+    g_cfg.rememberPos = 1;
+    Close("notes");
+    Open("notes");
+    for (int i = 0; i < 3; ++i) { g_pressed = 0; OnPresentImpl(); }
+    CHECK(g_rematchPage && HostRow(2).selected);
+    svpage::busy = false;
+    svpage::rowN = 1;
+    hosted();
+    CHECK(HostRowCount() == 2 && HostListEnd() == 2 && !has("Switching save") && has("One line."));
+    Close("notes");
+    g_spot = MenuSpot{};
+}
+static bool Text(const char* t) {
+    for (const auto& s : osd::drawnTexts) if (s.find(t) != std::string::npos) return true;
+    return false;
+}
+
+#include "menu_look_outfits.h"
+
+int main() {
+    const HMODULE tool = [] { char p[MAX_PATH] = ""; return GetEnvironmentVariableA("N3_LOOK_TOOL", p, sizeof p) ? LoadLibraryA(p) : nullptr; }();
+    if (tool) {
+        // the tool gives its service away the way Core gets it
+        static Nioh3CoreApi core{};
+        core.size = sizeof core;
+        core.version = NIOH3_CORE_API_VERSION;
+        core.svc_publish = [](const char* name, uint32_t ver, const void* t, uint32_t size, const char*) -> int {
+            if (strcmp(name, N3_MENUUI_SVC) || ver != N3_MENUUI_VERSION || size != sizeof(N3MenuUiApi)) return 0;
+            g_api = (const N3MenuUiApi*)t;
+            return 1;
+        };
+        using Init = int (*)(const Nioh3CoreApi*);
+        const Init init = (Init)GetProcAddress(tool, "Nioh3Mod_Init");
+        g_api = nullptr;
+        if (init) init(&core);
+        CHECK(g_api != nullptr);
+        if (!g_api) return 1;
+    }
+    // ---- a game folder with every shipped mod's manifest, and the stand-in mods that publish pages and sections
+    wchar_t tmp[MAX_PATH], me[MAX_PATH];
+    GetTempPathW(MAX_PATH, tmp);
+    GetModuleFileNameW(nullptr, me, MAX_PATH);
+    std::wstring ex(me);
+    ex.resize(ex.rfind(L'\\') + 1);
+    const std::wstring d = std::wstring(tmp) + L"n3look_test\\", repo = ex + L"..\\..\\..\\";
+    for (const wchar_t* s : {L"", L"Mods", L"Mods\\Foo"}) CreateDirectoryW((d + s).c_str(), nullptr);
+    DeleteFileW((d + L"Nioh3Engine.ini").c_str());
+    DeleteFileW((d + L"Mods\\Foo\\Foo.ini").c_str());
+    CHECK(Write(d + L"Mods\\Foo\\manifest.ini", "[Mod]\nName=Foo\nVersion=0.3\nDll=Foo.dll\nDisplayName=Foo Mod\nTab=Foo Tab\n[Row]\nType=toggle\nLabel=Foo on\nSection=Foo\nKey=On\nDefault=1\n"
+                "[Row]\nType=slider\nLabel=Foo size\nSection=Foo\nKey=Size\nDefault=50\nMin=0\nMax=100\nStep=5\nHelp=How big Foo is.\n"
+                "[Row]\nType=list\nLabel=Foo color\nSection=Foo\nKey=Color\nDefault=0\nItems=Red,Green\n[Row]\nType=key\nLabel=Foo key\nSection=Foo\nKey=Key\nDefault=118\n"));
+    static const struct { const wchar_t *folder, *src; } kMan[] = {{L"StyleMeter", L"stylemeter"}, {L"DpsMeter", L"dpsmeter"}, {L"ExtraWeapons", L"extraweapons"}, {L"BossRush", L"bossrush"}, {L"Carnage", L"carnage"}, {L"Weather", L"weather"}};
+    for (const auto& m : kMan) {
+        CreateDirectoryW((d + L"Mods\\" + m.folder).c_str(), nullptr);
+        CopyFileW((repo + m.src + L"\\manifest.ini").c_str(), (d + L"Mods\\" + m.folder + L"\\manifest.ini").c_str(), FALSE);
+    }
+    CopyFileW((ex + L"fake_core.dll").c_str(), (ex + L"Core.dll").c_str(), FALSE);
+    CHECK(LoadLibraryW((ex + L"Core.dll").c_str()) && NIOH3_CORE_HAS_V4(CoreApi()));
+    static const struct { const wchar_t *fake, *as; } kDll[] = {{L"fake_training_pages.dll", L"n3look_tp.dll"}, {L"fake_stylemeter.dll", L"Nioh3StyleMeter.dll"}, {L"fake_extraweapons.dll", L"Nioh3ExtraWeapons.dll"},
+        {L"fake_bossrush.dll", L"Nioh3BossRush.dll"}, {L"fake_carnage.dll", L"Nioh3Carnage.dll"}, {L"fake_outfits.dll", L"Nioh3Outfits.dll"}, {L"fake_framemeter.dll", L"Nioh3FrameMeter.dll"}, {L"fake_colorfilters.dll", L"Nioh3ColorFilters.dll"},
+        {L"fake_camki.dll", L"Nioh3CamKiProbe.dll"}, {L"fake_section.dll", L"Nioh3FramePacing.dll"}};
+    if (realoutfits::On()) realoutfits::Files(ex);
+    for (const auto& x : kDll) {
+        const std::wstring to = d + x.as;
+        const bool real = realoutfits::On() && !wcscmp(x.as, L"Nioh3Outfits.dll");
+        CHECK(CopyFileW((real ? realoutfits::Dll() : ex + x.fake).c_str(), to.c_str(), FALSE));
+        const HMODULE h = LoadLibraryW(to.c_str());
+        const auto init = h ? (int (*)(const Nioh3CoreApi*))GetProcAddress(h, "Nioh3Mod_Init") : nullptr;
+        if (init) init(CoreApi());
+        else CHECK(h != nullptr);
+    }
+    hf::view = {};
+    hf::view.size = sizeof(hf::view); hf::view.version = rmb::kVersion; hf::view.session = 7; hf::view.generation = 1; hf::view.flags = rmb::HostedReady; hf::view.workerTickMs = Now();
+    {
+        static const char* const kText[] = {"Boss Matches (v1.2) - ready", "> Loop fights: ON", "  Repeat delay: 3.0 s   Left / Right", "  Moves   A: open", "-- Moves --", "  1 : Anim 1.0s\tAttack  [ON]", "  0x1234  OFF   Spin", "  Rank: 12   best so far"};
+        for (int i = 0; i < 8; ++i) { snprintf(hf::view.rows[i].text, sizeof hf::view.rows[i].text, "%s", kText[i]); hf::view.rows[i].color = 0xFFFFFF; }
+        hf::view.rows[1].selected = 1;
+        hf::view.rowCount = 8;
+        snprintf(hf::view.footer, sizeof hf::view.footer, "Fights the same boss again after each win.");
+        snprintf(hf::view.toast, sizeof hf::view.toast, "Saved.");
+    }
+    hf::There();
+    updatecheck::testNotice.clear();
+    g_host.version = "9.9.9";
+    for (int i = 0; i < kConfigN; ++i)
+        if (!strcmp(kConfigSettings[i].key, "GameMenuRepeat") || !strcmp(kConfigSettings[i].key, "InputDisplay")) g_configValues.values[(size_t)i].text = "1";
+    SavesTab(true);
+    g_disabled = 0;
+    g_cfg.layout = 0;
+    modtabs::g_dirOverride = d;
+    modtabs::g_loaded = false;
+    look::g_findTool = [] { return g_api; };
+    CHECK(EngineFixRowsUp());
+
+    // ---- 1. every page, every row, every help text
+    g_cfg.vk = VK_F10;
+    Open("walk");
+    CHECK(look::Active() && !g_rematchPage && g_pages.page == pModsList);
+    {   // the Mods page: groups, closed at first, with counts and warnings; each opens and closes
+        int rows[kMenuRowCap];
+        int n = PageRows(rows, true);
+        const std::vector<look::Group> gs = look::Groups();
+        CHECK(n == (int)gs.size() && gs.size() >= 5 && gs.back().settings && g_sel == kModsGroupFirst);
+        look::View v;
+        CHECK(look::Build(v, 1920, 1080, Now(), "") && v.rows.size() == gs.size());
+        int mods = 0, warn = 0;
+        for (const auto& g : gs) { CHECK(!g.open); if (!g.settings) mods += (int)g.rows.size(); warn += g.warn; }
+        CHECK(mods == (int)modtabs::g_names.size() && v.pageNote.find(" of " + std::to_string(mods) + " active") != std::string::npos);
+        for (const auto& r : v.rows) { CHECK(r.kind == N3MU_ROW_GROUP && !r.on); g_kinds.insert(r.kind); }
+        CHECK(!v.tabs.empty() && v.tabs[0].label == "Mods" && (v.tabs[0].badge.empty() == (warn == 0)));
+        Dump("mods-closed");
+        Change(kModsGroupFirst, 0);
+        CHECK(PageRows(rows, true) == n + (int)gs[0].rows.size());
+        Change(kModsGroupFirst, -1);
+        CHECK(PageRows(rows, true) == n);
+        for (int i = 0; i < (int)gs.size(); ++i) Change(kModsGroupFirst + i, 1);
+        CHECK(PageRows(rows, true) == n + mods + (int)gs.back().rows.size());
+        // a mod's switch is the same live on / off as before
+        int fi = -1;
+        for (int i = 0; i < (int)modtabs::g_names.size(); ++i) if (modtabs::g_names[i] == "Foo") fi = i;
+        CHECK(fi >= 0);
+        Change(kModsOnFirst + fi, 0);
+        CHECK(GetPrivateProfileIntW(L"Mods", L"Foo", -1, (d + L"Nioh3Engine.ini").c_str()) == 0);
+        CHECK(look::Build(v, 1920, 1080, Now(), ""));
+        for (const auto& r : v.rows) if (r.id == kModsOnFirst + fi) CHECK(r.kind == N3MU_ROW_SWITCH && !r.on && (r.flags & N3MU_F_DIM) && (r.flags & N3MU_F_CHILD));
+        Change(kModsOnFirst + fi, 0);
+        modtabs::g_note[0] = 0;
+        Dump("mods-open");
+    }
+    g_cfg.panelHeightPct = g_cfg.lookHeightPct;  // each look has its own: the same here, the walk compares values
+    g_cfg.panelPosY = g_cfg.lookPosY;
+    static PackTab packs[kMaxPacks], classic[kMaxPacks];
+    const int np = BuildPackTabs(packs, kMaxPacks);
+    look::g_active = false;
+    const int nc = BuildPackTabs(classic, kMaxPacks);
+    look::g_active = true;
+    CHECK(np == nc && np >= 11);
+    for (int i = 0; i < nc; ++i) {  // the same tabs with the same pages, in the sidebar's order
+        const PackTab* p = nullptr;
+        for (int j = 0; j < np; ++j) if (packs[j].label == classic[i].label) p = &packs[j];
+        CHECK(p && p->subCount == classic[i].subCount && !memcmp(p->subs, classic[i].subs, sizeof p->subs));
+    }
+    {
+        look::View v;
+        CHECK(look::Build(v, 1920, 1080, Now(), ""));
+        std::string order;
+        int gaps = 0;
+        for (const auto& t : v.tabs) if (!(t.flags & N3MU_F_CHILD)) { if (t.gap) { ++gaps; order += "/"; } order += t.label + "|"; }
+        CHECK(order.rfind("Mods|Optimize|QoL & Visuals|HUD & Meters|Outfits|Combat & Gameplay|Boss Rush|", 0) == 0 && gaps == 1);
+        CHECK(order.find("|/Hotkeys|Menu|Report & Notes|Saves|") != std::string::npos);
+        printf("sidebar: %s\n", order.c_str());
+    }
+    for (int i = 0; i < np; ++i) g_cfg.tabOrder += (i ? "|" : "") + packs[i].label;  // one order for both looks: the walk compares rows by place
+    for (int i = 0; i < np; ++i)
+        for (int j = 0; j < packs[i].subCount; ++j) {
+            const int dest = packs[i].subs[j];
+            CHECK(OpenTabDest(dest, "walk"));
+            Pump();
+            if (CurrentDest() != dest) { printf("FAIL %s: did not open\n", TabName(dest)); ++g_bad; continue; }
+            look::View v;
+            CHECK(look::Build(v, 1920, 1080, Now(), ""));
+            int open = 0, child = 0;
+            for (const auto& t : v.tabs) if (t.flags & N3MU_F_SELECTED) (t.flags & N3MU_F_CHILD ? child : open)++;
+            CHECK(open == 1 && child == (packs[i].subCount > 1 ? 1 : 0));
+            char name[96];
+            snprintf(name, sizeof name, "%02d-%02d-%s", i, j, TabShort(dest));
+            for (char& c : name) if (c && !isalnum((unsigned char)c) && c != '-') c = '_';
+            Dump(name);
+            if (g_rematchPage) CompareHosted();
+            else CompareFlat();
+            if (dest == kOutfitsTabRow && !realoutfits::On()) {  // another mod's page with folds
+                std::string s;
+                for (const auto& r : v.rows) s += (r.kind == N3MU_ROW_GROUP ? r.on ? "v " : "> " : r.flags & N3MU_F_CHILD ? "  " : "") + r.label + "|" + r.note + "|" + r.value + "\n";
+                CHECK(s.find("> Head (1)||\nv Body (1): Alice||\n  Alice - Body|Wearing|Wear\n") != std::string::npos);
+            }
+        }
+    // deeper pages, and the shared pages of the older layout
+    if (g_rematchPage) CloseRematchHostPage();
+    for (int page : {(int)pPatchRelease, (int)pDiagnostics, (int)pBoot, (int)pExtra, (int)pAll, (int)pOvFps}) {
+        g_pages.Reset();
+        if (page == pPatchRelease) { g_sel = kPatchNotesRow; Change(kPatchNotesRow, 0); Change(kPatchRelFirst, 0); }
+        else EnterPage(page);
+        CHECK(g_pages.page == page);
+        CompareFlat();
+    }
+    {   // the numbers moved to the Report page
+        g_pages.Reset();
+        EnterPage(pReportTab);
+        look::View v;
+        CHECK(look::Build(v, 1920, 1080, Now(), ""));
+        std::string all;
+        for (const auto& r : v.rows) all += r.label + "\n";
+        CHECK(all.find("Live numbers") != std::string::npos && all.find("Stats/s") != std::string::npos && all.find("9.9.9") != std::string::npos);
+    }
+    for (int k : {N3MU_ROW_ACTION, N3MU_ROW_SWITCH, N3MU_ROW_SLIDER, N3MU_ROW_CHOICE, N3MU_ROW_KEY, N3MU_ROW_GROUP, N3MU_ROW_HEADER}) if (k != N3MU_ROW_HEADER && !g_kinds.count(k)) { printf("FAIL no row of kind %d seen\n", k); ++g_bad; }
+    printf("walked %d pages, %d rows\n", g_pagesSeen, g_rowsSeen);
+    {   // other screens, the keyboard's prompts and the report box
+        g_pages.Reset();
+        EnterPage(pReportTab);
+        g_sel = kReportRow;
+        Dump("x-report-720p", 1280, 720);
+        Dump("x-report-1280x800", 1280, 800);
+        Dump("x-report-1440p", 2560, 1440);
+        Dump("x-report-4k", 3840, 2160);
+        Dump("x-report-21x9", 3440, 1440);
+        const auto was = g_modality;
+        g_modality = MOD_KEY;
+        Dump("x-report-keyboard");
+        rbox::OpenBox(false);
+        Dump("x-report-box");
+        rbox::StartPadTyping();
+        rbox::g_steam = 0; rbox::g_grid = true; rbox::g_focus = rbox::fGrid; rbox::g_gr = 1; rbox::g_gc = 4;
+        g_modality = MOD_PAD;
+        Dump("x-report-keys");
+        Dump("x-report-keys-720p", 1280, 720);
+        rbox::g_grid = false;
+        rbox::g_on = false;
+        g_modality = was;
+    }
+    Close("walk");
+    if (g_dumped) { printf(g_bad ? "" : "PASS: pictures written\n"); return g_bad ? 1 : 0; }
+
+    // ---- 2. the picture on screen: never waited for, hidden with the menu, clicks from its boxes
+    look::g_openGroups.clear();
+    g_modality = MOD_KEY;
+    CHECK(Frame() >= 0 && !look::Showing());
+    InterlockedExchange(&g_paintDelay, 300);
+    Open("draw");
+    {
+        const ULONGLONG t0 = Now();
+        for (int i = 0; i < 5; ++i) CHECK(Frame() > 0);
+        CHECK(Now() - t0 < 150 && !Text("Mods") && !look::Showing());  // the paint takes 300 ms, the frames do not
+    }
+    InterlockedExchange(&g_paintDelay, 0);
+    CHECK(Settle() && osd::pictureShows > 0 && osd::pictureW == 16 && !Text("Nioh 3 Engine Fix"));
+    {
+        const LONG p = g_paints;
+        for (int i = 0; i < 20; ++i) Frame();
+        CHECK(g_paints == p);  // nothing changed: nothing painted
+    }
+    CHECK(Click(N3MU_HIT_ROW, kModsGroupFirst) && look::g_openGroups.size() == 1);
+    CHECK(Settle() && Click(N3MU_HIT_ROW, kModsOnFirst) && g_sel == kModsOnFirst);
+    Change(kModsOnFirst, 0);
+    int menuPack = -1, optPack = -1;
+    for (int i = 0; i < np; ++i) { if (packs[i].label == "Menu") menuPack = i; if (packs[i].label == "Optimize") optPack = i; }
+    CHECK(Settle());
+    InterlockedExchange(&g_paintDelay, 60);
+    CHECK(Click(N3MU_HIT_TAB, menuPack) && g_pages.page == pMenuLayout);
+    CHECK(g_hitN > 0 && Frame() > 0 && g_hitN == 0);  // the old page's boxes are gone at once
+    InterlockedExchange(&g_paintDelay, 0);
+    CHECK(Settle());
+    g_cfg.panelCols = 84;
+    CHECK(Click(N3MU_HIT_MORE, kMenuWidthRow) && g_cfg.panelCols == 88 && g_sel == kMenuWidthRow);
+    CHECK(Settle() && Click(N3MU_HIT_LESS, kMenuWidthRow) && g_cfg.panelCols == 84);
+    CHECK(Settle() && Click(N3MU_HIT_ROW, kMenuHeightRow) && g_sel == kMenuHeightRow && g_cfg.lookHeightPct == 88);  // a click on the name only selects
+    CHECK(Settle() && Click(N3MU_HIT_LESS, kMenuHeightRow) && g_cfg.lookHeightPct == 84 && g_cfg.panelHeightPct == 88);  // the classic value stays
+    // drags: a slider goes where the mouse is, on its own steps, also past the end of the track
+    CHECK(Settle() && DragBox(N3MU_HIT_SLIDER, kMenuHeightRow, 1.4f, 0, true) && g_cfg.lookHeightPct == 96 && g_sel == kMenuHeightRow);
+    CHECK(Settle() && DragBox(N3MU_HIT_SLIDER, kMenuHeightRow, 0.5f, 0, true) && abs(g_cfg.lookHeightPct - 73) <= 2);
+    CHECK(Settle() && DragBox(N3MU_HIT_SLIDER, kMenuPosXRow, 0.f, 0, true) && g_cfg.panelPosX == -100);
+    g_cfg.panelPosX = 0; g_cfg.lookHeightPct = 88;
+    {   // the scroll bar: the list follows the thumb, then the selection comes to what is shown
+        g_sel = kMenuDockRow;
+        CHECK(Settle() && look::g_result.scroll == 0 && look::g_result.scrollMax > 4);
+        CHECK(DragBox(N3MU_HIT_THUMB, 0, 0, 900) && Settle() && look::g_result.scroll == look::g_result.scrollMax && g_sel != kMenuDockRow);
+        const int low = g_sel;
+        CHECK(DragBox(N3MU_HIT_THUMB, 0, 0, -160) && Settle() && look::g_result.scroll > 1 && look::g_result.scroll < look::g_result.scrollMax - 1);
+        CHECK(DragBox(N3MU_HIT_THUMB, 0, 0, -900) && Settle() && look::g_result.scroll == 0 && g_sel != low);
+        CHECK(look::DragMouse(g_panelX + 230, g_panelY + 70, true, true, Now()) == false);  // a press on a row is a click, not a drag
+    }
+    {   // a mod's own slider: one write with the value under the mouse, on its steps
+        int tab = -1;
+        for (int i = 0; i < (int)modtabs::g_tabs.size(); ++i) if (modtabs::g_tabs[i].m.name == "Foo") tab = i;
+        CHECK(tab >= 0 && OpenTabDest(kModTabFirst + tab, "test") && Settle());
+        CHECK(DragBox(N3MU_HIT_SLIDER, kModItemFirst + 1, 0.81f, 0, true) && modtabs::g_vals[1] == 80);
+        CHECK(GetPrivateProfileIntW(L"Foo", L"Size", -1, modtabs::g_tabs[tab].ini.c_str()) == 80);
+        CHECK(OpenTabDest(kMenuLayoutTabRow, "test") || true);
+        g_pages.Reset(); EnterPage(pMenuLayout);
+        CHECK(Settle());
+    }
+    {   // the panel: about 88% of the height, free space on every side, on every screen
+        static const int kS[][2] = {{1280, 720}, {1280, 800}, {1920, 1080}, {2560, 1440}, {3840, 2160}, {3440, 1440}, {2560, 1080}, {1024, 768}};
+        for (const auto& s : kS) {
+            const PanelLayout l = ComputePanelLayout((unsigned)s[0], (unsigned)s[1]);
+            const float W = (float)s[0], H = (float)s[1];
+            CHECK(l.h > 0.87f * H && l.h < 0.89f * H && l.x0 >= 12 && l.x0 + l.w <= W - 11 && std::fabs(l.y0 - (H - l.h - l.y0)) < 3);
+        }
+    }
+    CHECK(Settle() && Click(N3MU_HIT_SCROLL, 0) && Settle());
+    for (int dir : {1, -1})
+        for (int i = 0; i < 40; ++i) {  // the selected row is on the picture wherever it goes
+            Move(dir);
+            CHECK(Settle());
+            bool in = false;
+            for (const auto& h : look::g_result.hits) in |= h.what == N3MU_HIT_ROW && h.id == g_sel;
+            CHECK(in);
+        }
+    CHECK(Click(N3MU_HIT_TAB, optPack) && g_pages.page == pSettings && Settle() && Click(N3MU_HIT_TAB, look::kSubTabId + 1) && g_pages.page == pSCpu);
+    if (realoutfits::On()) realoutfits::Run();
+    // a hosted page: a click on a row walks its cursor there and presses it
+    CHECK(OpenTabDest(kRematchRow, "test"));
+    Pump();
+    CHECK(g_rematchPage && Settle());
+    hf::posted = 999; hf::postedDown = 0;
+    CHECK(Click(N3MU_HIT_ROW, 0) && hf::posted == (uint32_t)rmb::Accept);
+    // a hosted slider is dragged with the page's own left / right, one step at a time, and stops at the mouse
+    g_hostSel = 1;
+    HostTick();
+    CHECK(Settle());
+    for (float to : {0.62f, 0.2f}) {
+        g_hostSteps = 0;
+        const float from = g_hostDelay;
+        CHECK(Settle() && DragBox(N3MU_HIT_SLIDER, 1, to, 0, true) && g_hostSel == 2 && std::fabs(g_hostDelay - to * 10) <= 0.26f);
+        CHECK(g_hostSteps <= (int)(std::fabs(from - g_hostDelay) * 2) + 2);
+    }
+    {   // a long list of another mod: what is clicked is the row in the picture, wherever the list is by now
+        g_tick = LongTick;
+        g_longSel = 40;
+        LongShow();
+        CHECK(Settle() && look::g_posted.rows.size() == rmb::kMaxRows - 1);
+        const uint32_t page = look::PageKey();
+        int item = -1;  // the lowest plain row that is on the picture, and its number in the list
+        auto low = [&item] {
+            int id = -1;
+            for (const N3MenuHit& h : look::g_result.hits)
+                if (h.what == N3MU_HIT_ROW) for (const auto& r : look::g_posted.rows)
+                    if (r.id == h.id && !(r.flags & N3MU_F_SELECTED) && sscanf_s(r.label.c_str(), "Item %d", &item) == 1) id = r.id;
+            return id;
+        };
+        auto walk = [] { for (int i = 0; i < 200 && hostclick::Walking(); ++i) { g_tick(); DrainMouseHostSteps(); } g_tick(); return !hostclick::Walking(); };
+        int id = low();
+        CHECK(id >= 0 && item > 40);
+        g_longSel = 45;  // the wheel moved the list on, the picture is still the old one
+        LongShow();
+        g_longPressed = -1;
+        CHECK(Click(N3MU_HIT_ROW, id) && walk() && g_longPressed == item && g_longSel == item);
+        CHECK(Settle());
+        id = low();
+        CHECK(id >= 0);
+        g_longSel = 5;  // the whole list is another one: nothing happens
+        LongShow();
+        g_longPressed = -1;
+        CHECK(!Click(N3MU_HIT_ROW, id) && walk() && g_longPressed == -1 && g_longSel == 5);
+        g_longSel = 40; LongShow();
+        CHECK(Settle());
+        id = low();
+        CHECK(item > 41 && Click(N3MU_HIT_ROW, id));
+        g_longSel = 70; LongShow();  // ... or it changes while the cursor is on its way
+        CHECK(walk() && g_longPressed == -1);
+        // the state in the title changes: the same page, its boxes stay
+        g_longSel = 40; LongShow();
+        CHECK(Settle() && g_hitN > 0);
+        g_longState = "active: waves"; LongShow();
+        CHECK(look::PageKey() == page && Frame() > 0 && g_hitN > 0 && Settle() && look::g_posted.pageNote == "active: waves");
+        // its slider follows the mouse although the list scrolls while the cursor walks to it
+        g_longSel = 48; g_hostDelay = 3; LongShow();
+        CHECK(Settle());
+        for (const auto& r : look::g_posted.rows) if (r.kind == N3MU_ROW_SLIDER) id = r.id;
+        for (float to : {0.8f, 0.3f}) {
+            if (to < 0.5f) { g_longSel = 52; LongShow(); }
+            CHECK(Settle());
+            for (const auto& r : look::g_posted.rows) if (r.kind == N3MU_ROW_SLIDER) id = r.id;
+            CHECK(DragBox(N3MU_HIT_SLIDER, id, to, 0, true) && g_longSel == kLongSlider && std::fabs(g_hostDelay - to * 10) <= 0.26f);
+        }
+        // the thumb held at the end of the part that is shown: the list goes on to its own end and back
+        for (int dir : {1, -1}) {
+            CHECK(Settle());
+            for (const N3MenuHit& h : look::g_result.hits) if (h.what == N3MU_HIT_THUMB) {
+                const float mx = h.x + 1, my = h.y + 1;
+                CHECK(look::DragMouse(mx, my, true, true, Now()));
+                for (int i = 0; i < 120; ++i) { look::DragMouse(mx, my + 900.f * dir, false, true, Now()); g_tick(); Frame(); Sleep(20); }
+                CHECK(dir > 0 ? g_longSel == kLong - 1 : g_longSel == 0);
+                for (int i = 0; i < 100 && look::g_drag.what; ++i) { Settle(); if (!DrainMouseHostSteps()) look::DragMouse(mx, my + 900.f * dir, false, false, Now()); g_tick(); }
+                CHECK(!look::g_drag.what && (dir > 0 ? g_longSel > kLong - 16 : g_longSel < 16));
+                break;
+            }
+        }
+        // the same list from a mod that hands over every line (pages v4): all of it is there at once
+        static N3PageProvider whole = hf::provider;
+        whole.caps |= N3PG_CAP_LIST;
+        whole.copy_lines = LongLines;
+        const N3PageProvider* const was = g_prov[g_activeHost].p;
+        g_prov[g_activeHost].p = &whole;
+        g_longSel = 3; LongShow();
+        CHECK(HostRowCount() == (uint32_t)kLong + 1 && !HostWindowed() && Settle() && look::g_posted.rows.size() == (size_t)kLong && look::g_posted.rows[79].label == "Item 79");
+        CHECK(DragBox(N3MU_HIT_THUMB, 0, 0, 900) && g_longSel > kLong - 16 && Settle());  // the thumb covers the whole list
+        id = low();
+        g_longPressed = -1;
+        CHECK(id >= 0 && Click(N3MU_HIT_ROW, id) && walk() && g_longPressed == item);
+        look::g_active = false;  // the text menu has them too
+        g_longSel = 79; LongShow();
+        CHECK(Frame() > 0 && Text("Item 79") && Text("Item 70") && !Text("Item 10"));
+        look::g_active = true;
+        const uint64_t gen = g_rematchView.generation;
+        g_linesResult = N3PG_BUSY;  // the lines are not to be had now: rows and state stay together as they were ...
+        g_longSel = 2; LongShow();
+        CHECK(g_rematchView.generation == gen && HostRowCount() == (uint32_t)kLong + 1 && HostRow(80).selected);
+        for (int i = 0; i < 12; ++i) RefreshRematchHost(Now());
+        CHECK(HostRowCount() == rmb::kMaxRows && HostWindowed() && HostRow(3).selected);  // ... and when that lasts, its window is shown
+        g_linesResult = N3PG_OK;
+        LongShow();
+        CHECK(HostRowCount() == (uint32_t)kLong + 1 && HostRow(3).selected);
+        g_prov[g_activeHost].p = was;
+        LongShow();
+        CHECK(HostRowCount() == rmb::kMaxRows);
+        g_tick = HostTick;
+    }
+    CloseRematchHostPage();
+    {   // a section found by its mod's name, with more rows than the menu used to draw
+        CHECK(CoreApi()->svc_publish("section.EngineFix.Cpu.Foo", N3_SECTIONS_VERSION, &g_fooSection, (uint32_t)sizeof g_fooSection, "Foo") == 1);
+        if (volatile long* f = CoreApi()->mod_flag("Foo")) *f = 1;
+        Sleep(1100);  // it looks once a second
+        g_pages.Reset();
+        EnterPage(pSCpu);
+        static int rows[kMenuRowCap];
+        PageRows(rows, true);
+        const int n = PageRows(rows, true);
+        int last = -1, found = 0;
+        for (int i = 0; i < n; ++i) if (secs::IsRow(rows[i])) if (const auto* r = secs::RowOf(rows[i])) if (!strncmp(r->label, "Foo part", 8)) { ++found; if (r->key == 300) last = rows[i]; }
+        CHECK(found == 300 && last >= 0);
+        g_sel = last;
+        CHECK(Settle() && look::RowSeen());
+        int inView = 0;
+        for (const auto& r : look::g_posted.rows) inView += r.label.rfind("Foo part", 0) == 0;
+        CHECK(inView == 300);
+        Press(N_OK);
+        CHECK(g_secPressed == 300);
+        look::g_active = false;
+        CHECK(Frame() > 0 && Text("Foo part 300"));
+        look::g_active = true;
+        // it is asked to save when the menu closes, again while it is busy, and then no more
+        g_commitBusy = 1;
+        for (int i = 0; i < 3; ++i) Press(0);
+        CHECK(g_commits == 0);
+        Close("save");
+        for (int i = 0; i < 5; ++i) Press(0);
+        CHECK(g_commits == 2);
+        Open("draw");
+        CHECK(Settle());
+    }
+    {   // the Skip Load Prompt mod's row on QoL & Visuals: drawn, clicked and pressed in this look, drawn in the text menu, gone in both without the mod
+        const char* const kRow = "Skip load tip screen";
+        auto inLook = [&]() -> const lookview::Row* {
+            for (const auto& r : look::g_posted.rows) if (r.label == kRow) return &r;
+            return nullptr;
+        };
+        auto shown = [&](bool want) {
+            Sleep(1100);  // sections are looked up once a second
+            look::g_active = true;
+            CHECK(Settle() && look::Showing() && (inLook() != nullptr) == want);
+            look::g_active = false;
+            CHECK(Frame() > 0 && Text(kRow) == want);
+            look::g_active = true;
+            CHECK(Settle());
+        };
+        g_pages.Reset();
+        EnterPage(pQolGeneral);
+        shown(false);  // no such mod
+        const std::wstring to = d + L"Nioh3SkipLoadPrompt.dll";
+        CopyFileW((ex + L"fake_skiploadprompt.dll").c_str(), to.c_str(), FALSE);
+        const HMODULE h = LoadLibraryW(to.c_str());
+        const auto init = h ? (int (*)(const Nioh3CoreApi*))GetProcAddress(h, "Nioh3Mod_Init") : nullptr;
+        volatile long* on = CoreApi()->mod_flag("SkipLoadPrompt");
+        CHECK(init && on);
+        if (init && on) {
+            *on = 1;
+            CHECK(init(CoreApi()) == 1);
+            shown(true);
+            const lookview::Row* r = inLook();
+            CHECK(r && r->kind == N3MU_ROW_SWITCH && !r->on && !(r->flags & (N3MU_F_DIM | N3MU_F_DISABLED)));
+            g_sel = r ? r->id : -1;
+            CHECK(Settle() && look::RowSeen());
+            Press(N_OK);
+            CHECK(Settle() && (r = inLook()) != nullptr && r->on);  // the press reached the mod
+            CHECK(r && Click(N3MU_HIT_ROW, r->id));
+            CHECK(Settle() && (r = inLook()) != nullptr && !r->on);
+            *on = 0;
+            shown(false);  // off on the Mods page
+        }
+    }
+    {   // no press before the player sees the row: the menu opens with the paint still under way
+        const auto remember = g_cfg.rememberPos;
+        g_cfg.rememberPos = true;
+        CHECK(OpenTabDest(kMenuLayoutTabRow, "test"));
+        g_sel = kMenuWidthRow;
+        Close("unseen");
+        g_cfg.panelCols = 84;
+        InterlockedExchange(&g_paintDelay, 250);
+        Open("unseen");
+        CHECK(g_pages.page == pMenuLayout && g_sel == kMenuWidthRow && g_hitN == 0);
+        for (uint32_t b : {(uint32_t)N_RIGHT, (uint32_t)N_LEFT, (uint32_t)N_RIGHT, (uint32_t)N_OK}) { Press(b); CHECK(Frame() > 0 && !look::Showing() && !look::RowSeen() && g_cfg.panelCols == 84); }
+        InterlockedExchange(&g_paintDelay, 0);
+        CHECK(Settle() && look::RowSeen());
+        Press(N_RIGHT);
+        CHECK(g_cfg.panelCols == 88);
+        Press(N_LEFT);
+        CHECK(g_cfg.panelCols == 84 && Settle());
+        // ... and the same after a change of the page, until its picture is there
+        InterlockedExchange(&g_paintDelay, 120);
+        g_pages.Reset(); EnterPage(pReportTab);
+        g_sel = kReportRow;
+        Press(N_OK);
+        CHECK(!rbox::g_on && Frame() > 0 && !look::RowSeen());
+        InterlockedExchange(&g_paintDelay, 0);
+        CHECK(Settle() && look::RowSeen());
+        // another mod's page: Accept waits for the picture too
+        CHECK(OpenTabDest(kRematchRow, "test"));
+        Pump();
+        g_hostSel = 1; HostTick();
+        InterlockedExchange(&g_paintDelay, 120);
+        Close("unseen"); Open("unseen");
+        for (int i = 0; i < 4 && !(g_rematchView.flags & rmb::Open); ++i) Pump(1);
+        hf::posted = 999;
+        Press(N_OK);
+        CHECK(hf::posted != (uint32_t)rmb::Accept);
+        InterlockedExchange(&g_paintDelay, 0);
+        for (int i = 0; i < 40 && !(g_rematchPage && !g_rematchAwait); ++i) Pump(1);
+        hf::Complete(true); RefreshRematchHost(Now());
+        CHECK(g_rematchPage && Settle() && look::RowSeen());
+        Press(N_OK);
+        CHECK(hf::posted == (uint32_t)rmb::Accept);
+        CloseRematchHostPage();
+        g_cfg.rememberPos = remember;
+    }
+    // the Report box: a dialog with buttons and the controller's keys
+    g_pages.Reset();
+    EnterPage(pReportTab);
+    rbox::OpenBox(false);
+    g_rbOn = 1;
+    CHECK(Settle() && !Text("What just went wrong?"));
+    rbox::SetText("it broke");
+    CHECK(Settle() && look::g_posted.dialog && look::g_posted.dlgInput == "it broke" && look::g_posted.buttons.size() == 3);
+    CHECK(Click(N3MU_HIT_BUTTON, rbox::fSend) && reports::g_sends == 1 && reports::g_lastText == "it broke");
+    rbox::SetText("");
+    rbox::g_grid = true; rbox::g_focus = rbox::fGrid; rbox::g_gr = 1; rbox::g_gc = 2;
+    CHECK(Settle() && look::Showing() && !Text("Caps") && look::g_posted.keys.size() == 44 && look::g_posted.hints[0].text == "Type");
+    {
+        std::string keys;
+        int sel = -1;
+        for (const auto& k : look::g_posted.keys) { keys += k.label; if (k.flags & N3MU_F_SELECTED) { CHECK(sel < 0); sel = k.id; } }
+        CHECK(keys == "1234567890qwertyuiopasdfghjkl'zxcvbnm,.?CapsSpaceDelDone" && sel == 12);
+        CHECK(Click(N3MU_HIT_KEY, 13) && !strcmp(rbox::g_text, "r") && rbox::g_gc == 3);
+        CHECK(Click(N3MU_HIT_KEY, 40) && rbox::g_caps && Settle() && (look::g_posted.keys[40].flags & N3MU_F_CHANGED) && look::g_posted.keys[13].label == "R");
+        CHECK(Click(N3MU_HIT_KEY, 13) && !strcmp(rbox::g_text, "rR") && Click(N3MU_HIT_KEY, 46) && !strcmp(rbox::g_text, "r"));
+        CHECK(Click(N3MU_HIT_KEY, 42) && !strcmp(rbox::g_text, "r ") && Click(N3MU_HIT_KEY, 48) && !rbox::g_grid && rbox::g_focus == rbox::fSend);
+        rbox::g_caps = false;
+    }
+    CHECK(Settle() && Click(N3MU_HIT_BUTTON, rbox::fCancel) && !rbox::g_on);
+    // PlayStation names
+    g_modality = MOD_PAD;
+    menu_style::g_btnStyle = 1;
+    CHECK(Settle() && look::g_posted.hints[0].keys == "Cross" && look::g_posted.hints[2].keys == "L1 / R1");
+    menu_style::g_btnStyle = 0;
+    // closed: off the screen, nothing painted
+    Close("draw");
+    {
+        const LONG p = g_paints;
+        Frame();
+        const int shows = osd::pictureShows;
+        for (int i = 0; i < 20; ++i) Frame();
+        CHECK(!look::Showing() && osd::pictureShows == shows && g_paints == p && osd::pictureHides > 0);
+    }
+
+    // ---- 3. the text menu comes back: painter fails, hangs, is missing, or the player picked it
+    InterlockedExchange(&g_paintBad, 1);
+    Open("bad");
+    for (int i = 0; i < 400 && look::Active(); ++i) { g_sel = i & 1 ? kModsGroupFirst : kModsGroupFirst + 1; Frame(); Sleep(2); }
+    CHECK(!look::Active() && Frame() > 0 && Text("Nioh 3 Engine Fix"));
+    Close("bad");
+    InterlockedExchange(&g_paintBad, 0);
+    Open("again");
+    CHECK(look::Active() && Settle());
+    Close("again");
+    InterlockedExchange(&g_paintDelay, 2700);
+    Open("hang");
+    for (int i = 0; i < 240 && look::Active(); ++i) { Frame(); Sleep(10); }
+    CHECK(!look::Active() && Frame() > 0 && Text("Nioh 3 Engine Fix"));
+    Close("hang");
+    Open("still hanging");
+    CHECK(!look::Active() && Frame() > 0 && Text("Nioh 3 Engine Fix"));
+    Close("still hanging");
+    InterlockedExchange(&g_paintDelay, 0);
+    Sleep(900);
+    Open("back");
+    CHECK(look::Active() && Settle());
+    g_pages.Reset();
+    EnterPage(pMenuLayout);
+    Change(kMenuLookRow, 0);
+    CHECK(g_cfg.look == 1 && !look::Active() && Frame() > 0 && Text("Menu look") && Text("Classic text"));
+    {
+        const auto keys = SaveCollectNow();
+        bool saved = false;
+        for (size_t i = 0; i + 2 < keys.size(); i += 3) saved |= keys[i] == L"Menu" && keys[i + 1] == L"Look" && keys[i + 2] == L"Classic";
+        CHECK(saved);
+    }
+    Change(kMenuLookRow, 1);
+    CHECK(g_cfg.look == 0 && look::Active() && Settle());
+    Close("back");
+    SaveNotes(true);
+    look::g_findTool = []() -> const N3MenuUiApi* { return nullptr; };
+    Open("no tool");
+    CHECK(!look::Active() && g_sel != kModsGroupFirst && Frame() > 0 && Text("Nioh 3 Engine Fix"));
+    Close("no tool");
+    SaveNotes(false);
+    look::Stop();
+    if (g_bad) return 1;
+    puts("PASS: every page and row of the menu is in the new look with its value and help; clicks, dialogs, sidebar and groups work; a slow, failing or missing painter never holds a frame and brings the text menu back");
+    return 0;
+}

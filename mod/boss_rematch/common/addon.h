@@ -12,10 +12,6 @@
 #include <string>
 
 #define ADDON_VERSION "1.5.6"
-// Soul-core form code is compiled only with /DBR_SOULCORE=1. build.bat passes it (1.8.0 and later ship the forms); without it the code compiles out.
-#ifndef BR_SOULCORE
-#define BR_SOULCORE 0
-#endif
 
 namespace addon {
 
@@ -25,8 +21,6 @@ const wchar_t* IniPath();
 const wchar_t* ModDir();  // with trailing backslash
 // Data file `name`: beside this module when it is there, else in the game root (layout 1 / not yet moved by the installer), else beside this module. TASK #197037
 std::wstring DataPath(const wchar_t* name);
-// Sibling module file (e.g. Nioh3Training, Nioh3Training.ini): its folder, else the game root. TASK #197037
-std::wstring SiblingPath(const wchar_t* base, const wchar_t* name);
 int IniInt(const wchar_t* sec, const wchar_t* key, int def);
 
 // ---- SEH-guarded memory access (POD only) ----
@@ -100,6 +94,8 @@ bool GroupOk(const char* group, const char** why = nullptr);
 void ResolveAll();  // fills the table; logs one line per group
 bool CodeReady();  // the code is decrypted (sentinel patterns match)
 int SiteIndex(const char* name);  // table index of a site by name, -1 = unknown
+// hook prologue length of a resolved site on this build; the prologue starts at byte *offset of *pattern
+unsigned SiteHead(int i, const char** pattern, unsigned* offset);
 
 // ---- hooks (hooks.cpp) ----
 using Handler = void (*)(uint64_t rcx, uint64_t rdx, uint64_t r8, uint64_t r9, const uint64_t* sp);
@@ -121,61 +117,20 @@ bool InstallCallRetarget(const char* site, void* fn, void** orig, const char** w
 bool InstallCallRetargetAt(uint8_t* p, const char* site, void* fn, void** orig, const char** why);
 // GH #203: the character component's timed-lerp list can hold a non-node. Skip that call and empty the list.
 bool InstallLerpNodeGuard(const char** why);
-#if BR_SOULCORE
-// E8 call site: while *cell != 0 the call returns *cell (one shot: cell cleared, ++*hits) instead of calling the callee
-bool InstallCallKeyOverride(uint8_t* p, const char* site, volatile uint64_t* cell, volatile LONG* hits, const char** why);
-#endif  // BR_SOULCORE
 
 // ---- features ----
+void LootClearEnsureTick();  // loot_clear.cpp: Core game-thread tick that clears dropped loot when training.retry changes (shared/gate_ctx.h)
 namespace keepgear {
-void Install();  // veto the inventory-strip script natives during a mod arena trip ([Rematch] KeepGearInArenas, default 1)
-void Tick();     // per frame: trip bookkeeping + reserve safety net
+void Install();  // log new items that reach the inventory during a mod arena trip (the gear protection itself is the Trips tool's)
+void Tick();     // per frame: trip bookkeeping
 }  // namespace keepgear
 namespace bosslog {
 void Register(bool boss, bool rm, bool inv);  // handlers; installed by main
-#if BR_SOULCORE
-void TenshinReq();                             // game-thread request id 0x4E via fc1a20 (ally #47009)
-void TenshinMove(uint32_t v);                  // game 0x66C4A8(state, id, 0, 0.0f) once on the next input state
-void TenshinSetForm(uint32_t v);               // game SetForm 74C2FC+74C128 with this id before the go bit (0 = off)
-void TenshinLoad(uint32_t form, char* out, size_t n);  // ally #47612: 3F9C10 pack load per form (0 = all), reports [entry+2C8]
-void TenshinPreload(uint32_t id, bool request, char* out, size_t n);  // ally #47587: request the body pack load (1A8B990) and report [entry+2C8]; id 0 = all 17 forms
-void TenshinSlots(uint64_t ext, char* out, size_t n);  // dump the 0x11 equipped-gear slot words (ext+0x590 via F65D8) + form[+58] via the itemdef lookup F4DBC
-void TenshinBody(int m);                       // 0 off, 1 log body slot state, 2 +zero B440, 3 +set slot A0=1
-void TenshinForm(uint32_t v);                  // [state+0xA68] value written before the go bit (0 = none)
-void TenshinGo();                              // next 0x2E6C34 call gets input bit 0xE (NIOH_TENSHIN)
-bool FormKeyInstall();                         // [Spirit] FormKey: spirit-spawn + input-state hooks and the 0x11793D0 key override (idempotent)
-void FormKeyCmd(const char* line, char* reply, size_t n);  // `rm spirit formkey on [hex]|off|status`
-void FormKeySealNote(uint64_t chr, uint32_t motion, float dist);  // #54190: seal 65A8A8 spawn chr near the player
-void FormKeySealDesc(uint32_t id);  // #54190: desc[0] at the 65A8A8 entry
-// human #58117: Soul core tuning menu: which 0 SealExitRevealMs, 1 SealExitSmokeFwd, 2 SealExitSmokeSide, 3 SealExitSmokeRepeatMs, 4 FormHideDelayMs,
-// 5 SealSpeed, 6 SealTailSpeed. dir 0 = read, +-1 = one step (live + saved to [Spirit]); *live false = saved only, next launch.
-double SoulTune(int which, int dir, bool* live); // dir2 = shipped-default reset
-int SealBodyOpacityMenu(int dir); // #177762 yokai body. 0 = read, +-1 = 10% step, 2 = 80. Live + [Spirit] SealBodyOpacity.
-void SoulTuneReset();
-void FormCoreReset();
-// human #61869: Player settings 'Soul core transformations' ([Spirit] SoulCoreForms). OFF = the game's own soul cores (no new form, gate
-// patch / speed / orb / FormSlot0 / FormKey hooks pass through); a form already up ends normally. dir 0 flips, +-1 sets; saved.
-bool SoulCoreForms(bool* hooked);
-bool SoulCoreFormsSet(int dir, bool* formUp);
-int FormCoreChrOf(const uint16_t* items, int n, uint32_t* chr);  // human #143767: yokai (seal +0x54 spawn chr) per core item, 0 unknown; returns mapped count
-int FormCoreSeen(uint32_t* ids, int* dirs, int max);  // id 0 unknown seal; flags 1 L / 2 D / 4 Yang1 / 8 Yang2; 0 history
-bool FormCoreTransforms(uint32_t id);
-bool FormCoreToggle(uint32_t id);
-bool FormCorePendingTransforms(int dir);
-bool FormCorePendingSet(int dir, bool transforms);
-int FormCoreMapCopy(uint16_t* items, uint32_t* chrs, int cap);  // TASK #138870: item -> yokai map from the game tables; full count, -1 not built
-int FormCoreCallGet(uint32_t id);            // TASK #136197: SC_CALL_* (mod/shared/soul_core_api.h)
-int FormCoreCallSet(uint32_t id, int call);  // returns the call now in effect; saved [Spirit] FormCoreCalls
-bool FormCoreEquippedIds(uint32_t out[2]);  // TASK #137000: Yang 1 / Yang 2 yokai ids (0 = empty or unknown); false = equipment not read yet
-int SurveyCoreRecord(unsigned item, uint32_t* count, int* total);  // TASK #140431: records of this item id in the core count table (-1 unreadable)
-int SurveyCoreRecordList(char* out, int cap);  // TASK #140431: "slot:id:count" of the live soul core use records
-bool FormCoreMoved(uint32_t id);            // TASK #137000: this core's yokai has steered (FormSteerTick armed) at least once; saved [Spirit] FormCoresMoved
-#endif  // BR_SOULCORE
 }
 namespace fight {  // FIGHT group state (always registered when any feature needs it)
 extern volatile LONG g_fights;          // BossBattleMode starts this session
 extern volatile LONG g_active;          // inside BossBattleMode .. End
-extern volatile LONG g_ends;            // BossBattleModeEnd calls this session (the script's own end = the win; Boss Rush)
+extern volatile LONG g_ends;            // BossBattleModeEnd calls this session (the script's own end = the win)
 // placements created in the 60 s before the last BossBattleMode start (" id id ..."), copied under a lock
 void LastFightPlacements(char* buf, size_t n);
 void ForceEnd(const char* why);
@@ -219,6 +174,7 @@ bool Snapshot(MissionSnapshot& out); // cached copy only; false before publicati
 uint64_t SnapshotLosses(); // contended pump publications; not native event loss
 }
 namespace rematch {
+void LogPartners();  // Init's thread, last: one line for each of Training / the Trips tool that is not there once every mod had time to load
 bool Prepare();  // reads [Rematch], loads catalogue/entry hooks; not pump-live
 void SetPumpLive(bool installed);  // Init publishes pump installation outcome
 void Pump();  // shared dispatcher callback; no work until successfully prepared + live
@@ -243,6 +199,8 @@ struct CoverInfo { uint64_t token, deadline; uint32_t phase; char reason[160]; }
 bool UiActHosted();
 bool UiTakeHostMenu();   // #38077: true while the hosted 'Mod menu' row asked the host to show its own first page
 void UiClearHostMenu();
+const char* UiTakeGoto();  // F-tr: a cross-tab jump row (the Return gate's Training rows) asked the host to open this service's tab
+                           // ("page.Training"); returns it once and clears it, nullptr = none. The page adapter sets N3PG_F_GOTO + CLOSE_REQ.
 bool UiTestFight(const char* id,uint64_t& token,char* reason,size_t n); // UI-worker only, opt-in test caller
 bool CoverSnapshot(CoverInfo& out);
 void CoverPresented(uint64_t token);
@@ -251,27 +209,21 @@ bool UiAct();   // A; enter child, confirm existing action; true = close
 bool UiBack();  // B; cancel confirmation, then parent; true = close at root
 void UiOpen();
 void UiOpenAt(int which, bool resume = false);  // user #13223: 1 = Boss Rematch page, 2 = Practice page, as the base page (Back closes to the host menu)
-void SoulPairTick(bool next, bool prev, bool flag);  // human #135018: F2 next / Shift+F2 previous soul core pair, F6 flag
 void TitleWatchdog();  // #79955: UI worker poll, idles a stale rematch state at the title
-void RushTick();  // Boss Rush: UI worker poll (~33 ms), drives a running run (menu/boss_rush_menu.h)
-void RushSetMenuOpen(bool open);  // 2.0.16-test11: the mod menu is open (the end card's A is then the menu's)
 bool WavesGateLive();  // #78735: a Waves row is live, so our gate owns the scroll's end object
+bool FightRowLesson();  // the current fight row is a lesson row (ctx fight.lesson, shared/gate_ctx.h: Training's lesson line)
 void UiGatePage();  // user #6789: the arena Return gate's 2-option page (Return to where I was / Fight again)
 void UiChange(int dir);  // Left/Right: edit only a selected startup preference
 void UiSettingsPrepare();  // overlay initialization only; no game hooks
 bool Toast(char* buf, size_t n, uint32_t& color);
-int ScOverlayLines(char (*lines)[64], uint32_t* colors, int max);  // TASK #137000: soul core overlay, 0 = hide
-void ScOverlayLook(int* v);  // TASK #137007: 8 ints: size %, x / y per-mille, opacity %, box, colors, font, panel COLORREF
-void SoulCallKeyTick(bool f3, bool f4, bool shift);  // TASK #141276: F3 / F4 step Yang 1 / 2 Summon -> Transform -> Fast summon; with Shift, the other way
 // pipe commands (remote.cpp): returns the reply text
 void Command(const char* line, char* reply, size_t n);
-#if BR_SOULCORE
-void SpiritSpawnNote(uint64_t state, uint32_t motion);  // #54000: MotionReq from 65ADA6 (chr spawn 65A8A8)
-#endif  // BR_SOULCORE
 }
 namespace ui {
+void GateCtxTick();  // ui.cpp: the shared/gate_ctx.h beats and the Return gate use counter (UI worker)
 void HostedFightCommand(const char* row,char* reply,size_t n);
 bool Start();  // overlay window + input (XInputGetState IAT hook for the gesture / masking)
+void SetMenuKeys(const wchar_t* hotkey, int gesture);  // B8: [Menu] Hotkey / PadGesture live (nullptr / -1 = unchanged)
 }
 namespace remote {
 bool Start();  // \\.\pipe\nioh3bossrematch ([Remote] Pipe = 1)

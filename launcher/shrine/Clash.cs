@@ -95,7 +95,7 @@ namespace Shrine {
             var asis = new List<string>();
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return asis;
             foreach (string d in AsiDirs) {
-                string dir = string.IsNullOrEmpty(d) ? root : Path.Combine(root, d);
+                string dir = string.IsNullOrEmpty(d) ? root : EngineLayout.At(root, d);
                 if (!Directory.Exists(dir) || AtomicIo.IsLink(dir)) continue;
                 try {
                     foreach (string f in Directory.EnumerateFiles(dir, "*.asi").OrderBy(p => p, StringComparer.OrdinalIgnoreCase)) {
@@ -135,8 +135,8 @@ namespace Shrine {
                 && dinput.Kind == "unknown") {
                 var asis = ScanActiveAsis(root);
                 if (asis.Count > 0) {
-                    string hint = File.Exists(Path.Combine(root, "cancel.ini")) ? "Cancel Mod"
-                        : File.Exists(Path.Combine(root, "nioh3fps.ini")) ? "nioh3fps"
+                    string hint = File.Exists(EngineLayout.At(root, "cancel.ini")) ? "Cancel Mod"
+                        : File.Exists(EngineLayout.At(root, "nioh3fps.ini")) ? "nioh3fps"
                         : "a standalone proxy mod";
                     found.Add(new Clash {
                         Left = "dinput8.dll",
@@ -179,14 +179,14 @@ namespace Shrine {
             var iniParsed = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
             bool iniError = false;
 
-            string dinputIni = Path.Combine(root, "dinput8.ini");
+            string dinputIni = EngineLayout.At(root, "dinput8.ini");
             if (File.Exists(dinputIni)) {
                 Dictionary<string, string> gs;
                 if (!TryReadStrictGlobalSets(dinputIni, out gs)) iniError = true;
                 else iniParsed["dinput8.ini"] = gs;
             }
             foreach (string d in AsiDirs) {
-                string gPath = string.IsNullOrEmpty(d) ? Path.Combine(root, "global.ini") : Path.Combine(root, d, "global.ini");
+                string gPath = string.IsNullOrEmpty(d) ? EngineLayout.At(root, "global.ini") : EngineLayout.At(root, d, "global.ini");
                 if (!File.Exists(gPath)) continue;
                 string rel = string.IsNullOrEmpty(d) ? "global.ini" : (d + "/global.ini");
                 Dictionary<string, string> gs;
@@ -212,7 +212,7 @@ namespace Shrine {
             // Validate every INI rewrite in memory BEFORE touching any file on disk
             var preparedInis = new List<Tuple<string, byte[], byte[]>>();
             foreach (string rel in iniTargets) {
-                string full = Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar));
+                string full = EngineLayout.At(root, rel.Replace('/', Path.DirectorySeparatorChar));
                 if (File.Exists(full) && AtomicIo.IsLink(full))
                     return new FixReport { Held = true, Text = HeldMessage };
                 byte[] oldBytes = File.Exists(full) ? File.ReadAllBytes(full) : null;
@@ -222,7 +222,7 @@ namespace Shrine {
                 preparedInis.Add(Tuple.Create(rel, oldBytes, newBytes));
             }
 
-            string backupDir = Path.Combine(root, "shrine-coexist-backup");
+            string backupDir = EngineLayout.At(root, "shrine-coexist-backup");
             Directory.CreateDirectory(backupDir);
             string journalPath = Path.Combine(backupDir, "coexist.json");
             var journalDone = new List<Dictionary<string, object>>();
@@ -240,8 +240,8 @@ namespace Shrine {
             var done = new List<string>();
 
             if (canMove) {
-                string src = Path.Combine(root, dxgiInfo.FileName);
-                string dst = Path.Combine(root, "d3d12.dll");
+                string src = EngineLayout.At(root, dxgiInfo.FileName);
+                string dst = EngineLayout.At(root, "d3d12.dll");
                 if (!File.Exists(src) || File.Exists(dst))
                     return new FixReport { Held = true, Text = HeldMessage };
                 string srcHash = Sha256Hex(File.ReadAllBytes(src));
@@ -258,7 +258,7 @@ namespace Shrine {
                 string rel = item.Item1;
                 byte[] oldBytes = item.Item2;
                 byte[] newBytes = item.Item3;
-                string full = Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar));
+                string full = EngineLayout.At(root, rel.Replace('/', Path.DirectorySeparatorChar));
                 if (oldBytes != null) {
                     string bPath = Path.Combine(backupDir, "coexist-before", rel.Replace('/', Path.DirectorySeparatorChar));
                     string bParent = Path.GetDirectoryName(bPath);

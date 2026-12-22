@@ -8,6 +8,7 @@
 
 #include "bannerguard.h"
 #include "../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
+#include "../shared/freeze_guard.h"
 
 namespace bannerguard {
 namespace {
@@ -168,12 +169,11 @@ bool Retarget(uint8_t* call, const uint8_t* to) {
     const intptr_t d = reinterpret_cast<intptr_t>(to) - reinterpret_cast<intptr_t>(call + 5);
     if (d < INT32_MIN || d > INT32_MAX) return false;
     const int32_t r = static_cast<int32_t>(d);
-    DWORD old = 0;
-    if (!VirtualProtect(call, 5, PAGE_EXECUTE_READWRITE, &old)) return false;
+    codepatch::PageUnlock page(call, 5);
+    if (!page) return false;
     // Only the rel32 operand changes; the opcode byte stays E8.
     memcpy(call + 1, &r, 4);
-    DWORD back = 0;
-    VirtualProtect(call, 5, old, &back);
+    page.Close();
     FlushInstructionCache(GetCurrentProcess(), call, 5);
     return true;
 }

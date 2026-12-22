@@ -21,7 +21,7 @@ area costs), [research/README.md](../../research/README.md), [PUBLIC_EXCLUSIONS.
 
 | column | meaning |
 |---|---|
-| Key | `[Section] Key` in `Nioh3EngineFix.ini`. The ini is the full reference; every key has a comment above it. |
+| Key | `[Section] Key` in `Nioh3EngineFix.ini`; the menu's and overlay's keys (sections 9.1, 9.2 and 10) are in `Nioh3Menu.ini`. The ini is the full reference; every key has a comment above it. |
 | Default | Value in the shipped ini. `-1` means "auto by OS": resolved at start with Wine's version query (Proton/Wine vs native Windows). |
 | 0 / 1 / 2 | Most hook-based features use `0` = not installed, `1` = on, `2` = installed but switched off (so the menu or `LiveCtl` can A/B it live in one launch). Code-byte patches ("launch") can only be chosen at start. |
 | Live | Has a row in the in-game menu (or a `Tuning.*` live value) that changes it without a restart. |
@@ -75,8 +75,8 @@ example `B`, `PP` and `[GpuOpt] Barriers` at 0) that do not match the ini or the
 | **TG tick governor** | `TG = 0` (opt-in) | Logic tick cap follows the rendered fps (floor `TG_Floor` 30) so the CPU stops computing ticks that are never shown. Changes the simulation step to 1/30 s; a button tap must then be held about 33 ms. | Needs VRR and L1; refuses to engage and logs why otherwise. `TG_RatioPct = 125`. |
 | **R1 frame-latency wait** | `R1 = 0` | Waitable-swapchain wait with a 2 ms timeout instead of a busy poll. Hook installed, behaviour off by default. | `ripload` sites at `0x4A5346`; `R1_TimeoutMs = 2`. |
 | **WL handle leak** | `WL = 1` | Stock game fetches the swapchain latency handle every frame and never closes it (about one leaked handle per frame on Windows). WL closes the previous one. | `call` site `0x4A5338`. Never triggers under Proton (no waitable swapchain). |
-| Max frame latency | `[Latency] MaxFrameLatency = -1` | `IDXGISwapChain2::SetMaximumFrameLatency`. The game never sets it (value 1). `-1` = set 1 explicitly under Proton, leave alone on Windows. 2-3 can raise fps when GPU-bound at the cost of up to a frame of delay. | Applied to the game's waitable swapchain from the overlay/Present hook code. |
-| **VrrPresent** | `[Latency] VrrPresent = 0` | On a FreeSync/G-Sync PC the game's Present `SyncInterval` can stick at 1, turning independent flip into composed flip (more latency, frames never shown). `1` forces interval 0 + `ALLOW_TEARING`; `-1` only while the game's VSync is off. Windows only. | `src/pmode.cpp`, `pmode.asm`. Companion log `[Debug] PresentModeLog = 1` records who sets `SyncInterval`. |
+| Max frame latency | `[Latency] MaxFrameLatency = -1` | `IDXGISwapChain2::SetMaximumFrameLatency`. The game never sets it (value 1). `-1` = set 1 explicitly under Proton, leave alone on Windows. 2-3 can raise fps when GPU-bound at the cost of up to a frame of delay. | Applied to the game's waitable swapchain by Engine Fix through the Present tool (`mod/Nioh3EngineFix/src/max_latency.cpp`); works with the overlay and menu off. |
+| **VrrPresent** | `[Latency] VrrPresent = 0` (`Nioh3FramePacing.ini`) | On a FreeSync/G-Sync PC the game's Present `SyncInterval` can stick at 1, turning independent flip into composed flip (more latency, frames never shown). `1` forces interval 0 + `ALLOW_TEARING`; `-1` only while the game's VSync is off. Windows only. | `src/pmode.cpp`, `pmode.asm`. Companion log `[Debug] PresentModeLog = 1` records who sets `SyncInterval`. |
 | **IK input at frame start** | `IK = 1` | The game reads the pad at the start of the logic frame instead of the end of the previous one (a 4-9 ms fresher sample, same image). Toggle it while not pressing. | `call` sites at `0x5AB6CF`; `IK_PadWaitCapMs = 0`. Safe online (only read time moves). |
 | **Timer resolution** | `TR = 0`, live row "Steady timer resolution" | The game's HID pad threads wrap every `Sleep` in `timeBeginPeriod(1)/timeEndPeriod(1)`. TR holds 1 ms once and skips those pairs. No effect under Proton. | `src/timerres.cpp`; `stats/s TR:` line. |
 | **FG presenter** | `FG = 1`, `FGOnWine = 0` | FSR frame-generation presenter thread sleeps on a high-resolution timer instead of spinning on the clock (about 0.2 core less with in-game FG on). | `call` site `0x3777A40`. |
@@ -140,9 +140,9 @@ The "atomic load" rewrites (`LK`, `MA`, `M2`, `J1`) rest on one argument in the 
 | `GF = -1` | Where the game spins `while (fence not reached) Sleep(0)` (main thread `7D9E1C`, worker poll `117D6C`) the mod registers an event with `SetEventOnCompletion` and sleeps on it. Auto: on under Proton, off on Windows. |
 | `WK = 1` | Job-system wake gate: skip waking a worker when no queue holds work. |
 | `WG = 1`, `WG_MaxPending`, `WG_WindowUs` | Skip a second wake-one while a worker of the same pool is already woken and not yet running. |
-| `WorkerCap = 0`, `KidstsCap = 1`, `P12 = 0`, `TSY = 0` | Job pool sizing. `WorkerCap` is for handhelds only; `KidstsCap = 1` sizes pools to the process affinity at boot; `P12` keeps the stock pool width on 12-thread CPUs; `TSY` sets the TrySync pool (3..8). |
+| `WorkerCap = 0`, `KidstsCap = 1`, `P12 = 0` | Job pool sizing. `WorkerCap` is for handhelds only; `KidstsCap = 1` sizes pools to the process affinity at boot; `P12` keeps the stock pool width on 12-thread CPUs. |
 | `RTP = 0` (live "Render threads first"), `RTP_Level = 1` | Raises the Windows priority of the render critical path (`[App]Game`, `SynergisticDispatcherTask`, the Present thread) so logic work does not delay the frame on CPU-bound 6-core PCs. `src/thrsched.cpp`. |
-| `FileLoadPrio = 1`, `FileLoadPoll = 1` (`FileLoadPoll_MaxCpus = 6`), `PollFix = 1` | Loader threads (`KTGLGraph.Cache.FileLoad`) run below normal and back off their poll loop on low-core affinity; `PollFix` applies the back-off at any core count and adds wait-on-work. `tests/run_pollfix_harness.py`. |
+| `FileLoadPrio = 1`, `FileLoadPoll = 1` (`FileLoadPoll_MaxCpus = 6`), `PollFix = 1` (`Nioh3FramePacing.ini`) | Loader threads (`KTGLGraph.Cache.FileLoad`) run below normal and back off their poll loop on low-core affinity; `PollFix` applies the back-off at any core count and adds wait-on-work. `tests/run_pollfix_harness.py`. |
 | `PCM = 1` (live "Faster pipeline lookup") | Memo (4096 slots, same hash and same 128-byte key) in front of the PSO cache B-tree walk on the replay thread. `src/psomemo.cpp`. |
 
 Research: [research/d3d12-submission.md](../../research/d3d12-submission.md).
@@ -154,21 +154,27 @@ Research: [research/d3d12-submission.md](../../research/d3d12-submission.md).
 Background: [research/loading.md](../../research/loading.md), [research/loading-ally-fixed.md](../../research/loading-ally-fixed.md).
 Most of these keys matter only under Wine/Proton, where per-file-read overhead is large.
 
+The rows with a source in `mod/streaming` are a mod of their own, `Nioh3Streaming.dll`: its settings are in `Nioh3Streaming.ini`,
+its log is `Nioh3Streaming.log`, and it runs with EngineFix off or missing. With EngineFix present it reads `ef.boot`,
+`ef.boot.worker_cap` and `ef.loader_cap` from Core (`mod/shared/ef_ctx_keys.h`): TSY sizes its pool for the worker cap, LoadStats
+logs the loader cap, and its hooks go in after EngineFix's.
+
 | Key (default) | What it does | Source |
 |---|---|---|
-| `EP = -1` | Event pool for archive reads: the game creates and closes one kernel event per file read (hundreds of thousands per load; each a server call under Proton). EP reuses events that were signalled. Auto: on under Proton. | `patches.json` groups `EPL`, `EPF`; `src/readfix.cpp` |
-| `SR = -1` | Synchronous redirect: tiny overlapped reads become plain reads on a second read-only handle and are reported finished at once. Wine/Proton only (refused on Windows). `1` = during loads, `2` = always. | `src/readfix.cpp` |
-| `RC = 2`, `RCMB = 64`, `RCKB = 64`, `RCMaxReadKB = 64` | Read cache: small reads are served from aligned RAM blocks (1 = during loads, 2 = always). | `src/readfix.cpp` |
-| `AQ = 0`, `AQThreads = 4`, `SH = 0` | Async archive reads on worker threads; synchronous archive handles (the crude sibling of SR). Opt-in. | `src/readfix.cpp` |
-| `PF = 0` (`PFThreads`, `PFLeadMB`, `PFTraces`, `PFMatchPct`) | Trace prefetch: remembers which file ranges a load read (`Nioh3EngineFix_pf0..3.bin`) and reads them a little ahead so the game's reads hit the OS cache. Only `package` files. | `src/prefetch.cpp` |
+| `EP = -1` | Event pool for archive reads: the game creates and closes one kernel event per file read (hundreds of thousands per load; each a server call under Proton). EP reuses events that were signalled. Auto: on under Proton. | `mod/streaming/readprobe.cpp` |
+| `SR = -1` | Synchronous redirect: tiny overlapped reads become plain reads on a second read-only handle and are reported finished at once. Wine/Proton only (refused on Windows). `1` = during loads, `2` = always. | `mod/streaming/readfix.cpp` |
+| `RC = 2`, `RCMB = 64`, `RCKB = 64`, `RCMaxReadKB = 64` | Read cache: small reads are served from aligned RAM blocks (1 = during loads, 2 = always). | `mod/streaming/readfix.cpp` |
+| `AQ = 0`, `AQThreads = 4`, `SH = 0` | Async archive reads on worker threads; synchronous archive handles (the crude sibling of SR). Opt-in. | `mod/streaming/readfix.cpp`, `bootio.cpp` |
+| `TSY = 0` | TrySync worker threads (stock 3; 3..8), written before the game sizes its thread pools. | `mod/streaming/bootio.cpp` |
+| `PF = 0` (`PFThreads`, `PFLeadMB`, `PFTraces`, `PFMatchPct`) | Trace prefetch: remembers which file ranges a load read (`Nioh3Streaming_pf0..3.bin`) and reads them a little ahead so the game's reads hit the OS cache. Only `package` files. | `mod/streaming/prefetch.cpp` |
 | `LC = 0`, `LW = 1` | In-flight limit of the two resource-load managers (10 -> 16, or 11..64); `LW` replaces their three `Sleep(1)` polls with an event wait capped at 1 ms (`LW = 2`: a finished step signals once per armed wait, not on every completion; #185491). | groups `LC`, `LW` |
 | `RWb = 1` | The resource-state spin wakes a ResourceLoad worker once per 256 spins instead of every spin. | `0x1A3146A` |
-| `LoadOnlyCpuFixes = 0` | GF, W6 and RWb are active only while a level loads (a 10 ms thread watches the load-window byte `G+58Ah`); stock code while playing. | `src/loadonly.cpp` |
-| `Inflate = 0` (`2` = verify) | libdeflate in place of the game's zlib 1.1.4 for its 16 KiB chunks, same bytes out, falls back to the game on error. | `src/zinflate.cpp`, `third_party/` |
+| `LoadOnlyCpuFixes = 0` | GF, W6 and RWb are active only while a level loads (a 10 ms thread watches the load-window byte `G+58Ah`); stock code while playing. | `mod/loading/loadonly.cpp` |
+| `Inflate = 0` (`2` = verify) | libdeflate in place of the game's zlib 1.1.4 for its 16 KiB chunks, same bytes out, falls back to the game on error. | `mod/streaming/zinflate.cpp`, `mod/common/third_party/libdeflate` |
 | `FileLinger = 0` (`FileLingerMax = 32`, `FileLingerFree = 24`) | Keep released archive handles open instead of close/reopen per streaming touch. Off by default (more hitches on one device, neutral on another). | `src/fhlinger.cpp` |
-| `[General] AutoContinueLoad = 0` | Closes the post-load tip page as soon as the game would accept a press (one call site, `0x1CECAED`, made to read "pressed"). Live menu row "Skip loading tip screen". | `src/autocont.cpp` |
-| `[Memory] LM = 0` | Load-memory sweeper: once a second `VirtualAlloc(MEM_RESET)` on dead pages of free heap chunks, with a start-up self-test that disables it on failure. | `src/loadmem.cpp` |
-| `[Profiler] LoadStats`, `LoadGates`, `ReadProbe` | Measurement of each load window (section 11). | `loadstats.cpp`, `readprobe.cpp` |
+| `[General] AutoContinueLoad = 0` (`Nioh3SkipLoadPrompt.ini`) | Closes the post-load tip page as soon as the game would accept a press (one call site, `0x1CECAED`, made to read "pressed"). The switch is the side mod Skip Load Prompt; the hook is in the Trips tool, which Training also uses for its entry cover. Live menu row "Skip load tip screen". | `../skiploadprompt/skiploadprompt.cpp`, `../tools/trips/trips_tip.h` |
+| `[Memory] LM = 0` | Load-memory sweeper: once a second `VirtualAlloc(MEM_RESET)` on dead pages of free heap chunks, with a start-up self-test that disables it on failure. | `mod/streaming/loadmem.cpp` |
+| `[Profiler] LoadStats`, `LoadGates`, `ReadProbe` | Measurement of each load window (section 11). | `mod/streaming/loadstats.cpp`, `readprobe.cpp` |
 
 ---
 
@@ -182,8 +188,8 @@ Research: [research/stutter.md](../../research/stutter.md).
 | `PJH = 0` (live "Pipelines ready before first use", `PJ_KeepMax = 4096`) | Hand-over: the game's `Create*PipelineState` for a desc the prewarm already built returns that object instead of compiling mid-frame. Implies `PJ = 1`. | `src/psojournal.cpp` |
 | `PL = 0` (`PL_MaxMB`) | `ID3D12PipelineLibrary` for the boot pipeline list (`Nioh3EngineFix_pj\pl_*.bin`), checked against game build, GPU, driver, size and checksum. Windows only; off when ShaderSwap, GPUProf 2, GIProbe or GIMerge hook PSO creation. | `src/psojournal.cpp` |
 | `SPR = 0` | Measurement: times runtime graphics-PSO creates and upload-heap fallbacks (`stats spr:`). | `dllmain.cpp` |
-| `[ShaderSwap] Enabled = 0` | Hooks PSO creation to log every shader hash once, dump bytecode, or substitute `<Folder>\<digest>.dxbc/.dxil` for matching shaders (this is how shaders embedded in the exe can be replaced). Replacement shader files are **not** distributed. | `src/psoswap.cpp` |
-| `[ShaderHot] Enabled = 0` | **Diagnostic only, never play with it on.** One-launch A/B of a shader pair via twin PSOs switched by `LiveCtl Hot.<set>`. | `src/psoswap.cpp`, `livectl.cpp` |
+| `[ShaderSwap] Enabled = 0` | Hooks PSO creation to log every shader hash once, dump bytecode, or substitute `<Folder>\<digest>.dxbc/.dxil` for matching shaders (this is how shaders embedded in the exe can be replaced). Replacement shader files are **not** distributed. The Shader Optimizer's own setting (`Nioh3FpsShaders.ini`). | `mod/fpsshader/fs_swap.cpp` |
+| `[ShaderHot] Enabled = 0` | **Diagnostic only, never play with it on.** One-launch A/B of a shader pair via twin PSOs switched by `LiveCtl Hot.<set>`. The Shader Optimizer's own setting (`Nioh3FpsShaders.ini`). | `mod/fpsshader/fs_hot.cpp`, `livectl.cpp` |
 
 ---
 
@@ -202,7 +208,7 @@ Research: [research/renderer/](../../research/renderer/00-map.md), [research/gpu
 | `[Patches] CBN = 1`, `CBT = 1`, `CBS = 0`, `CBF = 0` | Per-draw constant upload reduction on the replay thread (`cbvupload.cpp`, `cbvstage.cpp`). CBN skips an upload whose bytes equal the slot's previous upload in the same list; CBT reuses the previous CBV table when every slot was a no-op; CBS = streaming copy; CBF = stage the ring in system memory and batch-copy to VRAM (test only). Detail: [research/renderer/cbv-upload.md](../../research/renderer/cbv-upload.md). |
 | `[GpuOpt] CbvMirror = 0` (`CbvMirrorMB`, `CbvMirrorSites`, `CbvMirrorQueue`, `CbvMirrorComputeCopy`) | For GPUs without Resizable BAR: mirror per-draw constants from the system-memory upload ring into a VRAM ring. `1` = only when the heaps really are in system memory; never on UMA or Proton. `src/upmirror.cpp`. |
 | `SceneBufMirror = 0` (`SceneBufMirrorQueue`) | The same idea for the meshlet scene buffers (instance matrices, LOD roots). Experimental. `src/scenemirror.cpp`. |
-| `FrameOverlap = 0`, `[Tuning] FO_Pct = 25` | Moves frame N's replay tail and Present to the replay thread so frame N+1 records meanwhile. Hard fallbacks on resize or device reset. Experimental; see [research/renderer/frame-overlap.md](../../research/renderer/frame-overlap.md). `src/frameoverlap.cpp`. |
+| `FrameOverlap = 0`, `[Tuning] FO_Pct = 25` (`Nioh3FramePacing.ini`) | Moves frame N's replay tail and Present to the replay thread so frame N+1 records meanwhile. Hard fallbacks on resize or device reset. Experimental; see [research/renderer/frame-overlap.md](../../research/renderer/frame-overlap.md). `src/frameoverlap.cpp`. |
 | `[Tuning] KL_Div = 0` | Hands command-stream segments to the replay thread sooner (live only). |
 | `AllowProxyLists = 0`, `InstallDelaySec = 20` | If another mod wraps the D3D12 command lists (a ReShade-style proxy) GpuOpt leaves them alone; hooks install a while after d3d12/dxgi load. |
 | `[Patches] AS = 0`, `AS0 = 0`, `[Tuning] AS_Slots` | Create the engine's own async-compute "slots" that stock disables on non-NVIDIA GPUs (slot 0 effects, 11 grass, 12 trees), with a live on/off row. Risk: stock disables slot 0 for unknown reasons; corruption or a hang is possible. `src/asyncslots.cpp`. |
@@ -278,7 +284,7 @@ Opt-in DXGI crash evidence: `[Debug] DxgiDiag = 1|2` writes `Nioh3EngineFix-dxgi
 
 ## 9. Overlays, OSD, boot notice
 
-### 9.1 In-game overlay (`src/osd.cpp`, `osd.hlsl`, `osd_font.h`)
+### 9.1 In-game overlay (`mod/overlay/osd.cpp`, `osd.hlsl`, `osd_font.h`)
 
 Drawn into the game's own frame from a hook on the bottom-most `IDXGISwapChain::Present/Present1`, so it appears under gamescope
 and on generated frames, with no external files. The menu draws through the same primitives (see the header comment of `osd.h`).
@@ -289,7 +295,7 @@ and on generated frames, with no external files. The menu draws through the same
 | `Position`, `Scale`, `Brightness`, `OffsetX/OffsetY` | Corner, text size (whole numbers look sharpest), brightness (HDR compensated), offsets in 1080p pixels (TopLeft starts 160 px down to clear the game's bars). |
 | `[General] StartupPopup = 1` (`StartupPopupSeconds`, `StartupPopupDelay`) | Status popup once the game renders: mod loaded, active fixes, frame generation, VRR, warnings. |
 | Notice toast | The one-time ReBAR notice (up to 4 lines) after the popup. |
-| `[Menu] PauseHint = 2`, `PauseHintSource = Both`, `PauseHintFlags = 58B 58C` | Top-right "Mod menu: F10 / Esc x3 / Start x3" reminder. The source decides "a game menu is open" from the game's own menu signal, the engine stop flags, or both. |
+| `[Menu] PauseHint = 2`, `PauseHintSource = Both`; `[Menu] PauseHintFlags = 58B 58C` (`Nioh3GameState.ini`) | Top-right "Mod menu: F10 / Esc x3 / Start x3" reminder. The source decides "a game menu is open" from the game's own menu signal, the engine stop flags, or both. |
 
 ### 9.2 Controller and input displays
 
@@ -305,8 +311,8 @@ A DualShock/DualSense read through the game's own HID path does not go through X
 ### 9.3 Boot notice skip
 
 `[Debug] SkipBootNotice = -1`: the game shows its autosave notice on every boot and, when its VRAM check fails, a Yes/No "reset all
-settings?" warning. `1` skips both (the warning is treated as No); `2` only logs the boot sequencer state; `-1` = on only when `Tour` or
-`VirtualPad` is on, otherwise stock. Sites `BN1` (`0x1C35393`) and `BN2`. `src/bootnotice.cpp`.
+settings?" warning. `1` skips both (the warning is treated as No); `2` only logs the boot sequencer state; `-1` and
+`0` = stock. Test scripts set it to `1` themselves. Sites `BN1` (`0x1C35393`) and `BN2`. `mod/loading/bootnotice.cpp`.
 
 ---
 
@@ -326,7 +332,7 @@ settings?" warning. `1` skips both (the warning is treated as No); `2` only logs
 | Display Overlays | Controller overlay, Frame meter (the Training add-on's meter: style, size, per-row toggles), Input display, FPS counter, Time of day / Weather (these write Training's persistent sky stats and show "needs Training" without it), Game HUD. |
 | Game HUD | `HideGameHud` master plus per-widget hides (`HideHudPlayerBars`, `Style`, `Stance`, `Items`, `Guardian`, `Amrita`, `Money`, `BossBar`, `Minimap`, `EnemyBars`, `LockOn`, `Weapons`, `SoulCores`). One shared "should I show" check at `0xF0228` makes every HUD widget virtual return 0; the first 8 bytes are swapped atomically (`src/hudhide.h`). Per-element patterns: `hud_patterns.h`. |
 | Camera settings | Left/right, down/up, distance, lens and reset. Writes `Nioh3CamKiProbe.ini` (section 12); applies within 2 s. Also the motion blur / DoF / bloom option (`XPOST`). |
-| Save files | Native (no Python) save-slot library: first-idle-title backup, named copies, switch/backup actions gated to the title screen. Keys `[SaveFiles] Enabled`, `LiveTitle`, `Native = 1`. `src/savefiles.cpp`, `savelib.cpp`, `titlegate_core.h`. Real saves are never changed by setup. |
+| Save files (the Saves mod, `mod/saves`) | Native (no Python) save-slot library: first-idle-title backup, named copies, switch/backup actions gated to the title screen. Keys `[SaveFiles] Enabled`, `LiveTitle`, `Native = 1`. `mod/saves/savefiles.cpp`, `savelib.cpp`, `savetree.cpp`; settings in `Nioh3Saves.ini`; Engine Fix's menu only shows its page. Real saves are never changed by setup. |
 | Game | "Player log" toggles the Training add-on's player logging (exports `Nioh3Training_PlayerLogGet/Set`). |
 | Report, Update + Page, Reverse Mods | See section 8. |
 | Configuration by ini section | Every shipped key. "Save to ini" writes back with `WritePrivateProfileString` (comments stay). Startup rows need save plus restart. |
@@ -347,7 +353,7 @@ These do not change what the game does unless noted. Default 0 unless noted.
 | `GQ`, `MeshletProbe`, `MpcCheck` | Graphics-queue gap census; meshlet front-end CPU/GPU probe; MPCS self-check. All need `GPUProf = 2`. | `gpuprof.cpp`, `mlprobe.cpp`, `mpccheck.cpp` |
 | `JT`, `SP`, `ThreadState` | Job-timing / logic-join probe; in-process sampling profiler (`[App]Game` plus round-robin workers, `SP main ...` lines); kernel thread-state census (CPU, READY %, context switches). | `dllmain.cpp`, `sp.cpp`, `thrsched.cpp` |
 | `Backend`, `ReplayProf`, `CbvStats`, `CbvRecord` | D3D12 back-end waits (`BKS:`); per-token-handler and per-D3D12-call profile of the replay thread (`RPF:`); constant-upload counters; offline-replay trace. | `bkstats.cpp`, `replayprof.cpp`, `cbvupload.cpp` |
-| `LoadStats` (1-3), `LoadGates`, `ReadProbe` (1-2) | Per-load window summary, gate timing of `LoadIsLoadEnd`, and per-call-site read statistics with an optional binary trace. | `loadstats.cpp`, `readprobe.cpp` |
+| `LoadStats` (1-3), `LoadGates`, `ReadProbe` (1-2) | Per-load window summary, gate timing of `LoadIsLoadEnd`, and per-call-site read statistics with an optional binary trace. Keys of `Nioh3Streaming.ini`. | `mod/streaming/loadstats.cpp`, `readprobe.cpp` |
 | `MemStats` (1-2), `VSForceSysUpload`, `SceneBufProbe`, `TileStats` | Process, VRAM and system memory census with a VRAM-streaming probe; scene-buffer census; tile-mapping census. | `memstats.cpp`, `scenemirror.cpp`, `tilestats.cpp` |
 | `NodeTimer` (F11 arms) | Stores the engine's own stats record on each render entry so the game times that pass. No code patch. | `rnt.cpp` |
 | `FnProbe` (+ `FnProbeList`) | Live hit, caller and argument probe of up to 32 functions chosen by RVA (their first bytes must be plain moves/pushes). | `fnprobe.cpp` |
@@ -360,10 +366,11 @@ Digest scripts: `mod/Nioh3EngineFix/tools/cbu_digest.py`, `rpf_digest.py`, `dxgi
 
 ### 11.1 Test-harness features (never play with these on)
 
+The tour, the virtual pad and the pad recorder are not part of Engine Fix: they are the developer tool TestKit (`mod/tools/testkit`, never
+shipped; [tools/README-tools.md](../../tools/README-tools.md) section 6).
+
 | Key | Purpose |
 |---|---|
-| `[Debug] Tour`, `TourList`, `TourPasses`, ... | The mod loads each listed mission through the game's own mission-request queue and fast-travels to a few warp points per stage, logging fps, frame time, CPU, memory, handles and VRAM per point. **While `Tour != 0` the game does not save.** Refuses online play. `src/tour.cpp`. |
-| `VirtualPad`, `VirtualPadIdleReleaseSec` | Scripted controller over a local named pipe, answering `XInputGetState` slot 0 (`1` exclusive, `2` merge with real pads); can also set mod-menu items by key. `src/vpad.cpp`. |
 | `KeepRunningUnfocused = 0` | Pads keep working and no pause menu opens while the window is inactive; also opts out of Windows power throttling. |
 | `SkipFx` (+ `SkipPSO`, `SkipMarker`, ...) | Draws of listed PSOs/markers are not rendered, for cost-vs-looks measurement. `src/skipfx.cpp`. |
 | `LiveCtl`, `LiveCtlFile` | Re-reads a control file every 100 ms to flip live menu rows and `Tuning.*` values for one-launch A/B windows. `src/livectl.cpp`. |
@@ -393,8 +400,8 @@ Despite its name this is mainly a **camera add-on**; the original probe features
 ## 13. Files the mod writes (beside the `.asi` or ini)
 
 `Nioh3EngineFix.log`, `Nioh3EngineFix-crash-*.txt`, `Nioh3CrashReports\{pending,rejected}\`, `Nioh3Reports\`, `Nioh3EngineFix.rebarnotice`,
-`Nioh3EngineFix_pj\` (PSO journal, pipeline library), `Nioh3EngineFix_pf0..3.bin` (prefetch traces), `Nioh3EngineFix_reads_*.bin/.txt`
-(ReadProbe 2), `Nioh3EngineFix_shaders\` (ShaderSwap), `Nioh3EngineFix.gpuopt-trace.csv`, `Nioh3EngineFix_mlp.csv`, the DXGI diag files.
+`Nioh3EngineFix_pj\` (PSO journal, pipeline library), `Nioh3Streaming_pf0..3.bin` (prefetch traces), `Nioh3Streaming_reads_*.bin/.txt`
+(ReadProbe 2), `Nioh3EngineFix_shaders\` (ShaderSwap), `Nioh3EngineFix.gpuopt-trace.csv`, `Nioh3Diagnostics_mlp.csv`, the DXGI diag files.
 No game files are modified; everything is in-memory patching.
 
 ---

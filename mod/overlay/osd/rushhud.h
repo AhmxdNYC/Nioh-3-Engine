@@ -1,6 +1,6 @@
 // ---- Boss Rush HUD (rushhud_calc.h: texts + places; the user's pick: mid-run V2, end screen Design B). Nioh3BossRematch sends an
 // N3RushHud snapshot through Nioh3EngineFix_RushHud (osd.cpp, its UI worker thread). On that thread, only when the texts or the back
-// buffer size changed, the HUD is drawn with GDI in the Style Meter's own text look (../shared/style_text.h: pop-up font, black
+// buffer size changed, the HUD is drawn with GDI in the Style Meter's own text look (../common/style_text.h: pop-up font, black
 // +2,+2 shadow, the Ethereal gradient, the premultiplied mask composite) into one bitmap and handed to external layer kRushLayer
 // (osd/layers.h): one textured quad in the game's frame, under the fade, the FPS counter and the mod menu. No box / panel / backing.
 // Every refresh keeps the layer alive; hidden while a game menu or the mod menu is open (BuildOverlay -> g_rushLayerHide), when the
@@ -194,6 +194,7 @@ bool RushDrawEnd(const N3RushHud& hd, unsigned W, unsigned H) {
     HFONT fTag = RushFont(rushhud::FontPx(rushhud::kEndTagPx, u), FW_BOLD, false, L"Georgia");
     HFONT fStats = RushFont(rushhud::FontPx(rushhud::kEndStatsPx, u), FW_NORMAL, true, L"Georgia");
     HFONT fNote = t.note[0] ? RushFont(rushhud::FontPx(rushhud::kEndNotePx, u), FW_NORMAL, true, L"Georgia") : nullptr;
+    HFONT fStyle = t.style[0] ? RushFont(rushhud::FontPx(rushhud::kEndStylePx, u), FW_NORMAL, true, L"Georgia") : nullptr;  // 2.0.28 the Style line
     int titlePx = rushhud::FontPx(rushhud::kEndTitlePx, u);
     HFONT fTitle = RushFont(titlePx, FW_BOLD, true, L"Palatino Linotype");
     RushMask mk[rushhud::kEndElems];
@@ -201,6 +202,7 @@ bool RushDrawEnd(const N3RushHud& hd, unsigned W, unsigned H) {
     int n = RushWide(t.tag, ws, 160); RushRender(dc, fTag, ws, n, rushhud::Px((float)rushhud::kEndTagTrack, u), 0, mk[rushhud::kETag]);
     n = RushWide(t.stats, ws, 160); RushRender(dc, fStats, ws, n, 0, 0, mk[rushhud::kEStats]);
     if (fNote) { n = RushWide(t.note, ws, 160); RushRender(dc, fNote, ws, n, 0, 0, mk[rushhud::kENote]); }
+    if (fStyle) { n = RushWide(t.style, ws, 160); RushRender(dc, fStyle, ws, n, 0, 0, mk[rushhud::kEStyle]); }
     n = RushWide(t.title, ws, 160);
     {
         HGDIOBJ of = SelectObject(dc, fTitle);
@@ -235,6 +237,8 @@ bool RushDrawEnd(const N3RushHud& hd, unsigned W, unsigned H) {
         }
         if (const RushMask& k = mk[rushhud::kEStats]; k.px && L.e[rushhud::kEStats].on)
             SmPopOver(px, L.bw, L.bh, k.px, k.w, k.h, L.e[rushhud::kEStats].x - L.bx - k.mx, L.e[rushhud::kEStats].y - L.by - k.my, L.shadow, rushhud::kValue, nullptr, 1.0f);
+        if (const RushMask& k = mk[rushhud::kEStyle]; k.px && L.e[rushhud::kEStyle].on)  // the run's style rank (Style Meter's fight results), the stats look
+            SmPopOver(px, L.bw, L.bh, k.px, k.w, k.h, L.e[rushhud::kEStyle].x - L.bx - k.mx, L.e[rushhud::kEStyle].y - L.by - k.my, L.shadow, rushhud::kValue, nullptr, 1.0f);
         if (const RushMask& k = mk[rushhud::kENote]; k.px && L.e[rushhud::kENote].on)  // "New best!" (Boss Rush records)
             SmPopOver(px, L.bw, L.bh, k.px, k.w, k.h, L.e[rushhud::kENote].x - L.bx - k.mx, L.e[rushhud::kENote].y - L.by - k.my, L.shadow, rushhud::kGoldPop, nullptr, 1.0f);
         if (t.segs > 0) {  // the segmented bar: one segment per boss, cleared gold, died red, the rest a dark track
@@ -252,7 +256,7 @@ bool RushDrawEnd(const N3RushHud& hd, unsigned W, unsigned H) {
         }
         g_rushDrawn = {0, L.bx, L.by, L.bw, L.bh, (int)W, (int)H, true};
     }
-    DeleteObject(fTag); DeleteObject(fStats); DeleteObject(fTitle); if (fNote) DeleteObject(fNote);
+    DeleteObject(fTag); DeleteObject(fStats); DeleteObject(fTitle); if (fNote) DeleteObject(fNote); if (fStyle) DeleteObject(fStyle);
     DeleteDC(dc);
     return ok;
 }

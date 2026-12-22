@@ -3,7 +3,7 @@
 #include <initializer_list>
 #define CHECK(x) do{++checks;if(!(x)){std::printf("FAIL line %d: %s\n",__LINE__,#x);return 1;}}while(0)
 int main(){using namespace transition_cover;int checks=0;Model m;
- CHECK(sizeof g_native_branch_entrances/sizeof *g_native_branch_entrances==1);
+ static_assert(sizeof g_native_branch_entrances/sizeof *g_native_branch_entrances==1);
  CHECK(NativeBranchAlt(0x1DEA,4095000,4092708)==4097963);
  CHECK(NativeBranchAlt(0x1DEA,4095001,4092708)==0);
  CHECK(NativeBranchAlt(0x1111,4095000,4092708)==0);

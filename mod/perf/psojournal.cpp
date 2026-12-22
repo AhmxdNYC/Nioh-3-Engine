@@ -30,6 +30,7 @@
 #include <windows.h>
 #include "../Nioh3EngineFix/src/patch_defaults.h"
 #include "../shared/gamerva.h"
+#include "../shared/freeze_guard.h"
 #include <d3d12.h>
 #include <dxgi1_4.h>
 #include <cstddef>
@@ -42,8 +43,9 @@
 #include <vector>
 
 #include "psojournal.h"
-#include "d3dpso.h"
+#include "../common/d3dpso.h"
 #include "psocfg.h"
+#include "diag_site.h"
 #include "psojournal_test.h"
 #include "psojournal_internal.h"
 
@@ -426,13 +428,12 @@ HRESULT STDMETHODCALLTYPE HkRs(ID3D12Device* self, UINT node, const void* blob, 
 }
 
 bool Patch(void** slot, void* hook, void** orig) {
-    DWORD old;
-    if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old)) return false;
+    codepatch::PageUnlock page(slot, sizeof(void*), PAGE_READWRITE);
+    if (!page) return false;
     *orig = *slot;  // published before the slot so the hook never sees a null original
     MemoryBarrier();
     InterlockedExchangePointer(slot, hook);
-    DWORD t;
-    VirtualProtect(slot, sizeof(void*), old, &t);
+    page.Close();
     return true;
 }
 template <int S>
@@ -500,7 +501,7 @@ void Start(const StartInfo& info) {
     if (pl == 1) {
         if (info.wine) plWhy = "Proton/Wine (vkd3d-proton keeps its own pipeline cache)";  // v2.0.16: fully off, below
         else
-            plWhy = psocfg::Read(ini).PlConflict();   // psocfg.h: the same keys psoswap tracks from (lists differ, B1)
+            plWhy = psocfg::Read(ini).PlConflict(info.shaderSwap, diag::PsoMap());  // psocfg.h: the same keys pso_client tracks from (lists differ, B1)
         // v2.0.16 (PL = 1 shipped): on Proton/Wine PL stays fully off as before (no timing hooks, no file); elsewhere a
         // refused PL = 1 keeps the boot-list timing line (2)
         if (plWhy) pl = info.wine ? 0 : 2;
@@ -663,11 +664,11 @@ volatile uint32_t* HandoverSwitch() { return g_cfg.mode && g_cfg.handover ? &g_p
 
 bool WaitBootForTest(unsigned long ms) {
     const ULONGLONG until = GetTickCount64() + ms;
-    while (GetTickCount64() < until) {
+    for (;;) {  // 0 = as it is now
         if (g_bootDone) return true;
+        if (GetTickCount64() >= until) return false;
         Sleep(10);
     }
-    return false;
 }
 
 const char* StatusLine(char* buf, size_t n) {

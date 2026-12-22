@@ -25,7 +25,7 @@ struct StartInfo {
     const wchar_t* iniPath = nullptr;
     uintptr_t base = 0;
     bool knownBuild = false;
-    long long (*gameFrames)() = nullptr;  // osd::GameFrames (frames the game presented); 0 = use a 60 Hz QPC clock
+    long long (*gameFrames)() = nullptr;  // frames the game presented (efpresent::Frames); 0 = use a 60 Hz QPC clock
 };
 
 bool Start(const StartInfo& info);

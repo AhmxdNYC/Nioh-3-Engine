@@ -58,7 +58,8 @@ static int nativeAlive, stops; static char stopWhy[64];
 static int NativeSlotAlive(int s) { (void)s; return nativeAlive; }
 static int NativeSlotsActive(void) { return nativeAlive; }
 static const char* SummonTok(uint32_t m) { (void)m; return 0; }
-static int SummonStart(const char* t, float d) { (void)t; (void)d; return 1; }
+static int summonOk = 1;
+static int SummonStart(const char* t, float d) { (void)t; (void)d; if (summonOk) g_sp_slot_next = -1; return summonOk; }  // as production: takes the letter only when it starts
 static int Nioh3Training_Summon(uint32_t m) { (void)m; return 1; }
 static int Actors(uint64_t* o, int m) { int n = 0; for (int i = 0; i < g_nsp && n < m; ++i) if (g_sp_actor[i]) o[n++] = g_sp_actor[i]; return n; }  // the world = every not-deleted spawn
 static int Despawn2(int i, int defer) { (void)defer; if (!g_sp_actor[i]) return 0; g_sp_actor[i] = 0; return 1; }
@@ -71,6 +72,7 @@ static int TrNoDeath(void) { return 0; }
 static int TrDlcBlockChr(uint32_t chr) { (void)chr; return 0; }
 static int PlayerSetNoDeath(int on) { (void)on; return 1; }
 static void IhDefaultSession(void) {} static void BossMatchDefaults(void) {} static void FightBeginSession(void) {}
+static void RushSessionTake(void) {}  // training_rush_flow.h: no Boss Rush armed here (sessionNext 0) = no-op
 '''
 
 main = r'''
@@ -115,6 +117,10 @@ int main(void) {
     assert(TrainStart("X", 300.0f) == 0 && !g_tr.active);
     assert(g_practice_next == 0 && "refused start leaked the Practice flag");
     gs[2] = 0; g_practice_next = 1; assert(TrainStart("X", 300.0f) == 1 && g_tr.practice == 1 && g_practice_next == 0);
+    /* a refused summon gives its letter back: else the next summon (the session boss, which has none) would take it */
+    Practice(0); summonOk = 0; g_rq_mission = 1; Op(1, 2);
+    assert(g_sp_slot_next == -1 && "a refused summon left its slot reserved");
+    summonOk = 1; Op(1, 2); assert(g_sp_slot_next == -1);
     puts("PASS despawn-ends-session: Despawn all / last Remove end the Training session (SessionMode 0); live native boss / other boss keeps it; refused start clears Practice");
     return 0;
 }

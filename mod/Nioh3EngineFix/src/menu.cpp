@@ -18,9 +18,10 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
-#include "../../controller_features.h"
+#include "controller_features_ini.h"  // [General] ControllerFeatures, Nioh3Menu.ini (audit #10)
 #include "patch_defaults.h"
 #include "../../shared/gamerva.h"
+#include "../../shared/freeze_guard.h"
 #define DIRECTINPUT_VERSION 0x0800
 #include <dinput.h>
 #include <xinput.h>
@@ -36,27 +37,22 @@
 #include <string>
 #include <vector>
 
-#include "../../perf/extraperf.h"
-#include "../../perf/gpuopt.h"
-#include "../../perf/vrs_menu.h"
-#include "../../perf/extraperf_menu.h"
 #include "../../input/inputlog.h"
 #include "menu.h"
 #include "menu_mode.h"
 #include "updatecheck.h"
-#include "../../loading/savefiles.h"
 #include "../../crash_guards/titlegate.h"  // overlay prompt: idle title screen (read-only gate)
 #include "overlayprompt_calc.h"
 #include "../../settings/store.h"
 #include "../../menu_navigation.h"
 #include "../../overlay/osd.h"
-#include "../../crash_guards/crashreport.h"
-#include "../../crash_guards/reportsend.h"
-#include "../../crash_guards/crashupload.h"
-#include "menu_style.h"
+#include "reports_client.h"
+#include "steam_text.h"
+#include "../../overlay/menu_style.h"
 #include "help_wrap.h"
 #include "../../input/menurepeat.h"
-#include "../../input/pad_family.h"
+#include "../../overlay/pad_family.h"
+#include "../../common/pad_list.h"
 #include "../../overlay/padcard.h"
 #include "btnstyle_migrate.h"
 #include "../../overlay/padviz.h"
@@ -67,27 +63,31 @@ static_assert(padcard::kDeadL == XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE && padcard::
 #include "../../overlay/hudhide.h"
 #include "../../rematch_menu_bridge.h"
 #include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
-#include "../../perf/psoswap.h"    // #194017 [Look] color filter
 #include "../../perf/fwarp.h"
-#include "cf_access.h"
-#include "menu/coremod.h"  // Core API v2 module finder (TASK #197037). Global, so the menu headers can call it.
+#include "../../common/coremod.h"  // Core API v2 module finder (TASK #197037). Global, so the menu headers can call it.
+#include "../../shared/session_ctx.h"  // Training / Soul Cores state as Core ctx keys (2.0.28 layers audit: no mod exports)
+#include "menu/menu_action_slot.h"  // the accepted action Training logs on Fight now (menustate take_action)
+#include "../../shared/abi/n3svc.h"
+#include "../../shared/abi/modules_abi.h"  // the loader's module table (menu/modtabs.h)
+#include "../../shared/abi/pages_abi.h"  // Page Provider service: one tab per provider (menu_rematch_host.h)
+#include "menu/page_route_calc.h"
+#include "../../common/game_gate_calc.h"  // the GameState tool's sample -> the menu's gates
+#include "menu/pagelines_calc.h"  // all lines of a long hosted page
+namespace toolsvc { void Start(); }  // tool_services.h, included at the end
 
 namespace menu {
-// Tests set this to 0 or 1. The game leaves it at -1, which asks whether Nioh3CamKiProbe.asi is loaded.
-int g_camProbePresentForTest = -1;
 namespace {
-#include "menu_rematch_host.h"
-
 using LogFn = void (*)(const char*, ...);
 LogFn g_log = nullptr;
+#include "menu_rematch_host.h"
+#include "menu/page_close.h"
+
 #define MLOG(...)                               \
     do {                                        \
         if (g_log) g_log("MENU: " __VA_ARGS__); \
     } while (0)
 
 #include "menu/engine_stopflags.h"
-#include "menu/pause_reason_calc.h"  // GH #297: GamePauseReason order
-#include "menu/ripsig.h"  // GH #331
 
 #include "menu/config.h"
 #include "menu/taborder.h"
@@ -122,14 +122,6 @@ LogFn g_log = nullptr;
 
 }  // namespace
 
-// HV log (#165609): the connected HID joysticks / gamepads, for the Worker's haptics stats line (same list as UO #10 / #8).
-int ConnectedPads(uint16_t* vid, uint16_t* pid, int cap) {
-    padcard::PadId pads[16];
-    const int n = EnumPads(pads, std::min(cap, 16));
-    for (int i = 0; i < n; ++i) { vid[i] = pads[i].vid; pid[i] = pads[i].pid; }
-    return n;
-}
-
 // Menu panel scale. The FPS counter uses osd::CounterScale ([Overlay] Scale), not this.
 float PanelScale(unsigned W, unsigned H) {
     const int cols = std::clamp(g_cfg.panelCols, 58, 104);
@@ -142,15 +134,12 @@ float PanelScale(unsigned W, unsigned H) {
 // off with a log line (and a skipped-features line). The source files named here are checked by tests/test_anybuild_sites.py:
 // their rvas.json addresses are unique on 3.00.02 and 3.00.01 with displacement-only wildcards.
 static const char* const kAnyBuildMenuFreeze[] = {"freeze.h", nullptr};           // the frame manager G (stop-request counter)
-static const char* const kAnyBuildMenuPause[] = {"present.h", nullptr};           // G stop flags, menu / control-off / input-block code
 static const char* const kAnyBuildMenuPrompt[] = {"titlegate.h", "titlegate_core.h", nullptr};  // the game's mode stack
 static const char* const kAnyBuildMenuXInput[] = {"hooks.h", nullptr};            // XInputGetState IAT slot
 void AnyBuildCheck(bool known, bool haveBase) {
     struct One { bool* flag; const char* const* files; const char* what; const char* iniKey; };
     const One all[] = {
-        {&g_anyb.engineSlots, osd::kAnyBuildOsd, "frame generation / upscaler rows", nullptr},
         {&g_anyb.freeze, kAnyBuildMenuFreeze, "menu freeze (game paused while the menu is open)", "FreezeGame"},
-        {&g_anyb.pause, kAnyBuildMenuPause, "game pause / menu detection (pause hint, outfit signals)", "PauseHint"},
         {&g_anyb.prompt, kAnyBuildMenuPrompt, "overlay prompt title / loading signal", nullptr},
         {&g_anyb.xinputIat, kAnyBuildMenuXInput, "XInputGetState slot fallback", nullptr},
     };
@@ -173,50 +162,13 @@ void Configure(const Host& h) {
     g_host = h;
     g_log = h.log;
     g_ini = h.iniPath ? h.iniPath : L"";
-    // #anybuild: h.knownBuild is only the "exact 3.00.02" hint; savefiles::Configure runs gamerva::SitesOk on it (any DLC2 exe
-    // whose title-gate addresses are found by pattern is on, tests/savefiles_harness.cpp), then byte-checks the top-mode site.
-    savefiles::Configure(h.base,h.knownBuild,g_ini.c_str(),h.log);
-    g_host.iniPath = nullptr;  // not kept (g_ini owns the copy)
-    {
-        vrsmenu::Values v;
-        v.mode = (int)GetPrivateProfileIntW(L"Perf", L"VrsCeiling", 0, g_ini.c_str());
-        v.layouts = (int)GetPrivateProfileIntW(L"Perf", L"VrsLayouts", 7, g_ini.c_str());
-        v.rate = (int)GetPrivateProfileIntW(L"Perf", L"VrsRate", 0, g_ini.c_str());
-        v.skip = GetPrivateProfileIntW(L"Perf", L"VrsSkipSkinned", 1, g_ini.c_str()) != 0;
-        v.keep = GetPrivateProfileIntW(L"Perf", L"VrsKeepCharacters", 1, g_ini.c_str()) != 0;
-        v.wide = (int)GetPrivateProfileIntW(L"Perf", L"VrsWideExclude", 0, g_ini.c_str());
-        // #150301/#897: Handheld presets (6/7/8) turn World shading (VRS 70) on at boot (gpuopt.cpp); show and save the same state
-        const bool fromPreset = v.mode == 0 &&
-            extraperf::PresetWantsWorldShading((int)GetPrivateProfileIntW(L"ExtraPerf", L"Preset", 0, g_ini.c_str()));
-        if (fromPreset) { v = vrsmenu::Values{}; v.mode = 1; v.wide = extraperf::kHandheldVrsWide; }
-        g_vrsVals = vrsmenu::Clamped(v);
-        g_vrsEdited = fromPreset;  // a menu save writes Preset = 0 + explicit keys, so World shading must be written too
-        g_vrsPresetOn = false;  // #150469: SaveValues (not the glitter-guard On switch) so the every-draw mask is saved
-    }
-    g_bootVrs = g_vrsVals.mode != 0;
-    g_selectedEpPreset = -1;
-    g_bootWorkerCap = h.workerCap;
-    g_bootP12 = h.p12;
-    g_bootL1Wine = h.l1OnWine;
-    g_bootFgWine = h.fgOnWine;
-    g_bootFwp = h.fwp;
-    g_bootFgQueue = h.fgQueue;
-    for (int e = 0; e < kNumExp; ++e) g_expIni[e] = h.exp[e].enable ? (*h.exp[e].enable ? 1 : 0) : h.exp[e].ini;
-    for (int e = 0; e < kNumExp; ++e) {
-        g_expIni0[e] = g_expIni[e];
-        g_expAuto[e] = patchdef::PatchIniInt(kExpIniKey[e], 0, g_ini.c_str()) < 0;
-    }
-    g_r1Auto = (int)patchdef::PatchIniInt(L"R1", 0, g_ini.c_str()) < 0;
-    g_r1AutoOn = h.r1Timeout && *h.r1Timeout ? 1 : 0;
-    g_l1WineAuto = (int)patchdef::PatchIniInt(L"L1OnWine", 0, g_ini.c_str()) < 0;
-    g_l1WineAutoVal = h.l1OnWine;
-    g_fgWineAuto = (int)patchdef::PatchIniInt(L"FGOnWine", 0, g_ini.c_str()) < 0;
-    g_fgWineAutoVal = h.fgOnWine;
-    g_latBoot = osd::Overlay().maxLatency;
-    const wchar_t* f = g_ini.c_str();
-    g_configValues.Load(kConfigSettings, f);
+    g_menuIni = h.menuIniPath ? h.menuIniPath : L"";
+    g_host.iniPath = g_host.menuIniPath = nullptr;  // not kept (g_ini, g_menuIni own the copies)
+    modtabs::NoteStart();
+    const wchar_t* f = g_menuIni.c_str();  // every key below is the menu's own (Nioh3Menu.ini)
+    g_configValues.LoadFrom(kConfigSettings, IniOfRow);
     g_cfg.enabled = (int)GetPrivateProfileIntW(L"Menu", L"Enabled", 1, f);
-    if (g_cfg.enabled) StartRematchHostResolver();
+    toolsvc::Start();  // overlay + menustate services (tool_services.h); any mod draws through them
     g_cfg.layout = GetPrivateProfileIntW(L"Menu", L"Layout", 0, f) != 0;  // 0 = Settings holds the two pages; 1 = older grouped folders
     wchar_t b[96] = {};
     GetPrivateProfileStringW(L"Menu", L"Key", L"F10", b, 96, f);
@@ -297,6 +249,10 @@ void Configure(const Host& h) {
     g_cfg.panelPosX = std::clamp((int)GetPrivateProfileIntW(L"Menu", L"PanelOffsetX", 0, f), -100, 100);
     g_cfg.panelPosY = std::clamp((int)GetPrivateProfileIntW(L"Menu", L"PanelOffsetY", 0, f), 0, 100);
     g_cfg.panelHeightPct = std::clamp((int)GetPrivateProfileIntW(L"Menu", L"PanelHeight", 66, f), 50, 90);
+    g_cfg.lookHeightPct = std::clamp((int)GetPrivateProfileIntW(L"Menu", L"LookHeight", 88, f), 50, 96);
+    g_cfg.lookPosY = std::clamp((int)GetPrivateProfileIntW(L"Menu", L"LookOffsetY", 50, f), 0, 100);
+    GetPrivateProfileStringW(L"Menu", L"Look", L"New", b, 96, f);
+    g_cfg.look = !_wcsicmp(b, L"Classic") ? 1 : 0;
     g_cfg.rememberPos = GetPrivateProfileIntW(L"Menu", L"RememberPosition", 1, f) ? 1 : 0;
     {
         wchar_t tb[1024];
@@ -347,35 +303,8 @@ void Configure(const Host& h) {
     if (g_cfg.escDik && _wcsicmp(b, L"Escape") != 0 && _wcsicmp(b, L"Esc") != 0) {
         MLOG("[Menu] KeyTripleTap=%ls not understood (use Escape or None) - using Escape", b);
     }
-    // GH #331: the disp32 inside each signature changes with every game build (3.00.02 moved every global), so it is checked by
-    // where it points (the same global the reads use) instead of byte for byte; every other byte must still match.
-    // #330: on any build - the code and its global come from Grva (pattern), every byte but the disp32 is checked
     AnyBuildCheck(g_host.knownBuild, g_host.base != nullptr);
-    g_menuSigOk = g_host.base && RipSigAt(kRvaMenuA, kMenuABytes, sizeof(kMenuABytes), kMenuADisp, kRvaMenuAGlobal) &&
-                  RipSigAt(kRvaMenuB, kMenuBBytes, sizeof(kMenuBBytes), kMenuBDisp, 0);
-    g_ctlSigOk = g_host.base && RipSigAt(kRvaCtlOffWrap, kCtlOffWrap, sizeof(kCtlOffWrap), kCtlOffDisp, kRvaCtlMgrPtr);
-    g_blkProbeOk = g_anyb.pause && g_host.base && InitInputBlockProbe();
-    MLOG("game input-block list (3AA368 / 9EA884 / 438617): %s", g_blkProbeOk ? "bytes verified" : "not available");
-    if (g_host.base) {  // #163749: the bytes differ -> that signal stays off
-        if (!g_menuSigOk) PSkip_Off("EngineFix", "game menu signal", "PauseHintSource");
-        if (!g_ctlSigOk) PSkip_Off("EngineFix", "game control-off signal", nullptr);
-    }
-    MLOG("game control-off signal (45BBD58 via 23AB184): %s", g_ctlSigOk ? "bytes verified" : "not available");
-    MLOG("game menu signal (5A37D4 / D63C0): %s; pause hint source %s", g_menuSigOk ? "bytes verified" : "not available (stop flags only)",
-         g_cfg.pauseSrc == 0 ? "Menu" : g_cfg.pauseSrc == 1 ? "StopFlags" : "Both");
-    GetPrivateProfileStringW(L"Menu", L"PauseHintFlags", L"58B 58C", b, 96, f);
-    {
-        uint8_t m = 0;
-        for (wchar_t* p = b; *p;) {
-            wchar_t* e = nullptr;
-            const unsigned long v = wcstoul(p, &e, 16);
-            if (e == p) { ++p; continue; }
-            if (v >= 0x588 && v <= 0x58D) m |= (uint8_t)(1u << (v - 0x588));
-            else if (v >= 0x590 && v <= 0x595) m |= (uint8_t)(1u << (v - 0x590));
-            p = e;
-        }
-        g_cfg.pauseMask = m ? m : 0x18;
-    }
+    MLOG("pause hint source %s", g_cfg.pauseSrc == 0 ? "Menu" : g_cfg.pauseSrc == 1 ? "StopFlags" : "Both");
     if (g_cfg.gesture == 0 && g_cfg.holdMask && g_cfg.holdMask == XINPUT_GAMEPAD_START && g_cfg.holdMs == 0)
         MLOG("[Menu] HoldSeconds=0 with HoldButton=Start opens the menu on every Start press - consider a combo");
     MLOG("frame generation: status only; change it in the game's Options");
@@ -389,9 +318,8 @@ void Configure(const Host& h) {
     else if (g_cfg.gesture == 1) snprintf(hold, sizeof(hold), "triple-tap %s (window %d ms, gap %d ms, swallow %d)", g_cfg.holdName, g_cfg.tapWindowMs, g_cfg.tapGapMs, g_cfg.swallowTaps);
     else if (g_cfg.holdMs > 0) snprintf(hold, sizeof(hold), "hold %s %.1f s", g_cfg.holdName, g_cfg.holdMs / 1000.0);
     else snprintf(hold, sizeof(hold), "press %s", g_cfg.holdName);
-    MLOG("enabled - key %s, controller %s, scale %s, pause hint %s (flags mask %02X%s)", g_cfg.keyName, hold,
-         g_cfg.scale > 0 ? "fixed" : "auto", g_cfg.pauseHint ? "on" : "off", g_cfg.pauseMask,
-         g_anyb.pause ? "" : ", no pause detection on this game build");
+    MLOG("enabled - key %s, controller %s, scale %s, pause hint %s", g_cfg.keyName, hold,
+         g_cfg.scale > 0 ? "fixed" : "auto", g_cfg.pauseHint ? "on" : "off");
     StartShrineWatch();
 }
 
@@ -400,6 +328,7 @@ bool Enabled() { return g_configured && g_cfg.enabled && !g_disabled; }
 void Disable(const char* why) {
     if (!g_configured || !g_cfg.enabled) return;
     InterlockedExchange(&g_disabled, 1);
+    CloseForGood();  // the overlay stops calling the menu: game time must run again
     MLOG("disabled: %s", why);
 }
 
@@ -407,6 +336,7 @@ void InstallInputHooks() {
     if (!Enabled()) return;
     g_padHooked = InstallPadHook();
     g_keyHooked = InstallKeyHook();
+    InstallMessageHook();
     StartInjectWatch();  // #159254
     LoadOwnXInput();
     if (!ControllerFeaturesOn()) MLOG("controller: features OFF ([General] ControllerFeatures = 0) - pad not hooked or read; the menu is keyboard only");
@@ -448,6 +378,7 @@ float Draw(unsigned W, unsigned H) {
     if (!Enabled()) return 0;
     __try {
         const float scale=DrawImpl(W, H);
+        look::EndFrame();
         return DrawFolderNotice(W,H,scale,ForegroundIsGame());
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         Fail("Draw", GetExceptionCode());
@@ -471,9 +402,17 @@ void CoverPresented(const cover_present::Ticket& ticket,uint64_t generation,int3
 volatile long g_entryTip = 0;
 // The notice buffer lives in the anonymous namespace above. This setter is the one the export can call.
 void SetCoverNotice(const char* text) {
+    g_coverNoticeColor = 0;
     if (!text || !text[0]) { g_coverNotice[0] = 0; g_coverNoticeUntil = 0; return; }
     snprintf(g_coverNotice, sizeof g_coverNotice, "%s", text);
     g_coverNoticeUntil = GetTickCount64() + 8000;
+}
+// overlay service toast (tool_services.h): the same corner line with its own color (COLORREF 0x00BBGGRR, 0 = white) and time
+void SetCoverNoticeEx(const char* text, uint32_t colorref, int ms) {
+    SetCoverNotice(text);
+    if (!text || !text[0]) return;
+    g_coverNoticeUntil = GetTickCount64() + (uint64_t)(ms > 0 ? ms : 8000);
+    g_coverNoticeColor = colorref ? 0xFF000000u | (colorref & 0x00FFFFFFu) : 0;
 }
 bool CoverTipAllowed() {
     if (g_entryTip && Enabled()) return true; // Training's entry screen, not the saved AutoContinue switch
@@ -514,10 +453,8 @@ void LastRightStick(int* rx, int* ry, uint64_t* atMs) {
 }
 void ReleaseFreeze() {  // DLL unload: give the stop request back whatever state the menu is in
     StopShrineWatch();
-    InterlockedExchange(&g_open, 0);
-    for (int i = 0; i < 100 && InterlockedCompareExchange(&g_freezeBusy, 1, 0) != 0; ++i) Sleep(1);
-    SyncFreezeLocked();
-    InterlockedExchange(&g_freezeBusy, 0);
+    look::Stop();
+    CloseForGood();
 }
 
 void SetKeyFilter(bool (*filter)(uint8_t* keys, bool readOk)) { g_keyFilter = filter; }
@@ -577,6 +514,7 @@ bool SwallowMessage(const tagMSG* m) {
     if (!g_configured || !g_cfg.enabled || g_disabled || !m) return false;
     const UINT msg = m->message;
     if (msg >= WM_KEYDOWN && msg <= WM_SYSKEYUP) g_rbKeyMsg = 1;
+    if (g_open && rbox::g_on && look::Showing() && g_mouseCursorInPanel && msg >= WM_LBUTTONDOWN && msg <= WM_RBUTTONDBLCLK) return true;  // its buttons take clicks
     if (g_open && rbox::g_on && !g_coverToken.load() && !(g_cfg.vk && (UINT)m->wParam == g_cfg.vk && msg != WM_CHAR))
         return rbox::OnMessage(m);  // #64882: typed text for the Report box (WM_CHAR included); the game sees no key
     if (g_open && !g_coverToken.load() && !rbox::g_on) {
@@ -651,7 +589,5 @@ extern "C" __declspec(dllexport) int Nioh3EngineFix_LoadScreen(int on, const cha
     InterlockedExchange(&menu::g_lsOn, on ? 1 : 0);
     return menu::Enabled() ? 1 : 0;
 }
-extern "C" __declspec(dllexport) uint32_t Nioh3EngineMenuHostVersion() {
-    const uint64_t tick = menu::g_rematchRendererTick.load();
-    return menu::Enabled() && tick && GetTickCount64() - tick < 1500 ? rematch_menu_bridge::kVersion : 0u;
-}
+#include "../../shared/rush_hud_abi.h"
+#include "tool_services.h"  // overlay / menustate tool services (batch D)

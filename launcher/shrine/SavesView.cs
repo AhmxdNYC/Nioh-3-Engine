@@ -28,7 +28,7 @@ namespace Shrine {
                 if (Directory.Exists(lib)) {
                     Process.Start(new ProcessStartInfo("explorer.exe", "\"" + lib + "\"") { UseShellExecute = true });
                 } else {
-                    Say("In-game Save Manager library will appear after launching Nioh 3 with Engine Fix.");
+                    Say("In-game Save Manager library will appear after launching Nioh 3 with the Saves mod on.");
                 }
             };
             Find<Button>("CreateSnapshotBtn").Click += delegate { Run(CreateSaveSnapshot); };
@@ -56,14 +56,14 @@ namespace Shrine {
             var statusPill = Find<Border>("SavesGameStatusPill");
             var statusText = Find<TextBlock>("SavesGameStatusText");
             if (running) {
-                statusPill.Background = Brush("#211B14");
-                statusPill.BorderBrush = Brush("#4F3D23");
-                statusText.Foreground = Brush("#E5B567");
+                statusPill.Background = Brush(Theme.EdgeFaint);
+                statusPill.BorderBrush = Brush(Theme.EdgeFaint);
+                statusText.Foreground = Brush(Theme.WarnText);
                 statusText.Text = "Nioh 3 running · Restore locked (backup OK)";
             } else {
-                statusPill.Background = Brush("#18241E");
-                statusPill.BorderBrush = Brush("#2D4A3B");
-                statusText.Foreground = Brush("#8AD9B0");
+                statusPill.Background = Brush(Theme.OkBg);
+                statusPill.BorderBrush = Brush(Theme.OkEdge);
+                statusText.Foreground = Brush(Theme.OkText);
                 statusText.Text = "Nioh 3 closed · Safe to backup & restore";
             }
 
@@ -74,7 +74,7 @@ namespace Shrine {
             if (!live.Exists || live.Slots.Count == 0) {
                 liveRows.Children.Add(new TextBlock {
                     Text = "No Nioh 3 save slots found yet. Launch Nioh 3 once to create a save.",
-                    Foreground = Brush("#8A847A"), FontSize = 12, Margin = new Thickness(2, 4, 2, 2)
+                    Foreground = Brush(Theme.TextDim), FontSize = Theme.FontNote, Margin = new Thickness(2, 4, 2, 2)
                 });
             } else {
                 foreach (var slot in live.Slots) {
@@ -88,7 +88,7 @@ namespace Shrine {
             if (snaps.Count == 0) {
                 snapRows.Children.Add(new TextBlock {
                     Text = "No named snapshots yet. Type a label (e.g. Pre-DLC2, Before Respec) and click Take snapshot.",
-                    Foreground = Brush("#8A847A"), FontSize = 12, Margin = new Thickness(2, 4, 2, 2)
+                    Foreground = Brush(Theme.TextDim), FontSize = Theme.FontNote, Margin = new Thickness(2, 4, 2, 2)
                 });
             } else {
                 foreach (var snap in snaps) {
@@ -101,7 +101,7 @@ namespace Shrine {
             if (libSlots.Count == 0) {
                 libRows.Children.Add(new TextBlock {
                     Text = "No in-game Save Manager slots yet (" + SaveSnapshotStore.InGameLibraryRoot() + "). Slots created in-game under Mod Menu -> Save files appear here automatically.",
-                    Foreground = Brush("#8A847A"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 4, 2, 2)
+                    Foreground = Brush(Theme.TextDim), FontSize = Theme.FontNote, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 4, 2, 2)
                 });
             } else {
                 foreach (var slot in libSlots) {
@@ -117,9 +117,9 @@ namespace Shrine {
             DockPanel.SetDock(right, Dock.Right);
             right.Children.Add(new TextBlock {
                 Text = SaveSnapshotStore.FormatKb(slot.TotalBytes),
-                Foreground = Brush("#8A847A"), FontFamily = new FontFamily("Consolas"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0)
+                Foreground = Brush(Theme.TextDim), FontFamily = new FontFamily("Consolas"), FontSize = Theme.FontNote, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0)
             });
-            var openBtn = new Button { Content = "Open", Padding = new Thickness(9, 4, 9, 4), FontSize = 11.5 };
+            var openBtn = new Button { Content = "Open", Padding = new Thickness(9, 4, 9, 4), FontSize = Theme.FontSmall };
             string capPath = slot.FolderPath;
             openBtn.Click += delegate {
                 if (Directory.Exists(capPath))
@@ -133,24 +133,24 @@ namespace Shrine {
             string prettySlot = FormatLiveSlotLabel(slot.SlotName);
             titleLine.Children.Add(new TextBlock {
                 Text = prettySlot,
-                Foreground = Brush(slot.IsSystemOrAuto ? "#AAA398" : "#EFE9DE"),
-                FontSize = 13.5,
+                Foreground = Brush(slot.IsSystemOrAuto ? Theme.TextMuted : Theme.Text),
+                FontSize = Theme.FontLabel,
                 FontWeight = slot.IsSystemOrAuto ? FontWeights.Normal : FontWeights.SemiBold
             });
             if (!string.IsNullOrEmpty(slot.SteamId) && !string.Equals(slot.SteamId, slot.SlotName, StringComparison.OrdinalIgnoreCase)) {
-                titleLine.Children.Add(Pill("ID " + slot.SteamId, "#8A847A", "#24221F", "Steam account folder"));
+                titleLine.Children.Add(Pill("ID " + slot.SteamId, Theme.TextDim, Theme.PanelRaised, "Steam account folder"));
             }
             text.Children.Add(titleLine);
             string ts = slot.LastWriteLocal > DateTime.MinValue ? slot.LastWriteLocal.ToString("yyyy-MM-dd HH:mm") : "unknown time";
             text.Children.Add(new TextBlock {
                 Text = slot.SlotName + "  ·  " + slot.FileCount + (slot.FileCount == 1 ? " file" : " files") + "  ·  Updated " + ts,
-                Foreground = Brush("#8A847A"), FontSize = 11.5, Margin = new Thickness(0, 2, 0, 0)
+                Foreground = Brush(Theme.TextDim), FontSize = Theme.FontSmall, Margin = new Thickness(0, 2, 0, 0)
             });
             row.Children.Add(text);
             return new Border {
                 Child = row,
                 Background = Brushes.Transparent,
-                BorderBrush = Brush("#26231F"),
+                BorderBrush = Brush(Theme.EdgeFaint),
                 BorderThickness = new Thickness(0, 1, 0, 0),
                 Padding = new Thickness(2, 9, 2, 9),
                 Margin = new Thickness(0)
@@ -179,10 +179,10 @@ namespace Shrine {
             var restoreBtn = new Button {
                 Content = "Restore",
                 Padding = new Thickness(11, 4, 11, 4),
-                FontSize = 12,
+                FontSize = Theme.FontNote,
                 IsEnabled = !gameRunning,
-                BorderBrush = Brush(gameRunning ? "#2A2723" : "#3E3A34"),
-                Foreground = Brush(gameRunning ? "#6E6A63" : "#EFE9DE"),
+                BorderBrush = Brush(gameRunning ? Theme.EdgeFaint : Theme.EdgeStrong),
+                Foreground = Brush(gameRunning ? Theme.TextFaint : Theme.Text),
                 Margin = new Thickness(0, 0, 6, 0),
                 ToolTip = gameRunning
                     ? "Close Nioh 3 before restoring saves"
@@ -207,7 +207,7 @@ namespace Shrine {
             var zipBtn = new Button {
                 Content = "Export .zip",
                 Padding = new Thickness(9, 4, 9, 4),
-                FontSize = 11.5,
+                FontSize = Theme.FontSmall,
                 Margin = new Thickness(0, 0, 6, 0),
                 ToolTip = "Export this save snapshot as a portable .zip archive"
             };
@@ -230,7 +230,7 @@ namespace Shrine {
             var openBtn = new Button {
                 Content = "Open",
                 Padding = new Thickness(8, 4, 8, 4),
-                FontSize = 11.5,
+                FontSize = Theme.FontSmall,
                 Margin = new Thickness(0, 0, 6, 0)
             };
             openBtn.Click += delegate {
@@ -243,10 +243,10 @@ namespace Shrine {
                 Content = "\u2715",
                 Width = 30,
                 Padding = new Thickness(0, 4, 0, 4),
-                FontSize = 11.5,
-                Foreground = Brush("#8A847A"),
-                BorderBrush = Brush("#302D28"),
-                Background = Brush("#1C1A18"),
+                FontSize = Theme.FontSmall,
+                Foreground = Brush(Theme.TextDim),
+                BorderBrush = Brush(Theme.EdgeSoft),
+                Background = Brush(Theme.Panel),
                 ToolTip = "Delete this snapshot backup (does not touch your live game saves)"
             };
             delBtn.Click += delegate {
@@ -267,16 +267,16 @@ namespace Shrine {
             row.Children.Add(actions);
 
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            text.Children.Add(new TextBlock { Text = snap.Label, Foreground = Brush("#EFE9DE"), FontSize = 13.5, FontWeight = FontWeights.SemiBold });
+            text.Children.Add(new TextBlock { Text = snap.Label, Foreground = Brush(Theme.Text), FontSize = Theme.FontLabel, FontWeight = FontWeights.SemiBold });
             text.Children.Add(new TextBlock {
                 Text = snap.CreatedUtc + " UTC  ·  " + snap.FileCount + " files  ·  " + SaveSnapshotStore.FormatKb(snap.TotalBytes),
-                Foreground = Brush("#8A847A"), FontSize = 12, Margin = new Thickness(0, 2, 0, 0)
+                Foreground = Brush(Theme.TextDim), FontSize = Theme.FontNote, Margin = new Thickness(0, 2, 0, 0)
             });
             row.Children.Add(text);
             return new Border {
                 Child = row,
                 Background = Brushes.Transparent,
-                BorderBrush = Brush("#26231F"),
+                BorderBrush = Brush(Theme.EdgeFaint),
                 BorderThickness = new Thickness(0, 1, 0, 0),
                 Padding = new Thickness(2, 9, 2, 9),
                 Margin = new Thickness(0)
@@ -292,10 +292,10 @@ namespace Shrine {
             var switchBtn = new Button {
                 Content = "Switch to slot",
                 Padding = new Thickness(11, 4, 11, 4),
-                FontSize = 12,
+                FontSize = Theme.FontNote,
                 IsEnabled = !gameRunning,
-                BorderBrush = Brush(gameRunning ? "#2A2723" : "#3E3A34"),
-                Foreground = Brush(gameRunning ? "#6E6A63" : "#EFE9DE"),
+                BorderBrush = Brush(gameRunning ? Theme.EdgeFaint : Theme.EdgeStrong),
+                Foreground = Brush(gameRunning ? Theme.TextFaint : Theme.Text),
                 ToolTip = gameRunning
                     ? "Close Nioh 3 before switching save slots from Mod Forge (or switch live at the title screen in-game)"
                     : "Load this in-game library slot into Nioh 3's Savedata folder (takes an automatic safety backup first)"
@@ -319,23 +319,23 @@ namespace Shrine {
 
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             var head = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            head.Children.Add(new TextBlock { Text = slot.Name, Foreground = Brush("#EFE9DE"), FontSize = 13.5, FontWeight = FontWeights.SemiBold });
+            head.Children.Add(new TextBlock { Text = slot.Name, Foreground = Brush(Theme.Text), FontSize = Theme.FontLabel, FontWeight = FontWeights.SemiBold });
             if (slot.IsActive) {
-                var actP = Pill("Active", "#8AD9B0", "#18241E", "Currently active in-game Save Manager slot");
-                actP.BorderBrush = Brush("#2D4A3B");
+                var actP = Pill("Active", Theme.OkText, Theme.OkBg, "Currently active in-game Save Manager slot");
+                actP.BorderBrush = Brush(Theme.OkEdge);
                 head.Children.Add(actP);
             }
             text.Children.Add(head);
             string ts = slot.LastWriteLocal > DateTime.MinValue ? slot.LastWriteLocal.ToString("yyyy-MM-dd HH:mm") : "unknown";
             text.Children.Add(new TextBlock {
                 Text = slot.FileCount + " files  ·  " + SaveSnapshotStore.FormatKb(slot.TotalBytes) + "  ·  " + ts,
-                Foreground = Brush("#8A847A"), FontSize = 12, Margin = new Thickness(0, 2, 0, 0)
+                Foreground = Brush(Theme.TextDim), FontSize = Theme.FontNote, Margin = new Thickness(0, 2, 0, 0)
             });
             row.Children.Add(text);
             return new Border {
                 Child = row,
                 Background = Brushes.Transparent,
-                BorderBrush = Brush("#26231F"),
+                BorderBrush = Brush(Theme.EdgeFaint),
                 BorderThickness = new Thickness(0, 1, 0, 0),
                 Padding = new Thickness(2, 9, 2, 9),
                 Margin = new Thickness(0)
@@ -351,22 +351,22 @@ namespace Shrine {
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Owner = Window,
                 ResizeMode = ResizeMode.NoResize,
-                Background = Brush("#181614"),
-                Foreground = Brush("#EFE9DE"),
+                Background = Brush(Theme.PanelDeep),
+                Foreground = Brush(Theme.Text),
                 ShowInTaskbar = false
             };
             var root = new StackPanel { Margin = new Thickness(20, 18, 20, 18) };
             root.Children.Add(new TextBlock {
                 Text = title,
-                Foreground = Brush("#EFE9DE"),
-                FontSize = 15,
+                Foreground = Brush(Theme.Text),
+                FontSize = Theme.FontFooter,
                 FontWeight = FontWeights.SemiBold,
                 Margin = new Thickness(0, 0, 0, 8)
             });
             root.Children.Add(new TextBlock {
                 Text = message,
-                Foreground = Brush("#B8B0A4"),
-                FontSize = 12.5,
+                Foreground = Brush(Theme.TextBody),
+                FontSize = Theme.FontControl,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 16)
             });
@@ -375,18 +375,18 @@ namespace Shrine {
                 Content = "Cancel",
                 Padding = new Thickness(14, 6, 14, 6),
                 Margin = new Thickness(0, 0, 8, 0),
-                Background = Brush("#24221F"),
-                BorderBrush = Brush("#36322D"),
-                Foreground = Brush("#EFE9DE"),
+                Background = Brush(Theme.PanelRaised),
+                BorderBrush = Brush(Theme.Edge),
+                Foreground = Brush(Theme.Text),
                 IsCancel = true
             };
             cancelBtn.Click += delegate { dlg.Close(); };
             var okBtn = new Button {
                 Content = confirmLabel,
                 Padding = new Thickness(16, 6, 16, 6),
-                Background = Brush(destructive ? "#361C1C" : "#2D2518"),
-                BorderBrush = Brush(destructive ? "#6B2E2E" : "#D4A553"),
-                Foreground = Brush(destructive ? "#F2A5A5" : "#EFE9DE"),
+                Background = Brush(destructive ? Theme.ErrorBgConfirm : Theme.AccentButtonBg),
+                BorderBrush = Brush(destructive ? Theme.ErrorEdgeConfirm : Theme.Accent),
+                Foreground = Brush(destructive ? Theme.ErrorTextConfirm : Theme.Text),
                 FontWeight = FontWeights.SemiBold,
                 IsDefault = true
             };

@@ -20,9 +20,11 @@ import stat
 import struct
 import subprocess
 import tempfile
+import time
 import uuid
 import zipfile
 from typing import Dict, List, Optional, Set, Tuple
+import forge_layout
 
 SKIN_PREFIX = "skins/"
 SKINS_FOLDER = "shrine-skins"
@@ -140,6 +142,7 @@ class SkinRecord:
     description: str = ""
     kind: str = "loose"  # "yumia" or "loose"
     enabled: bool = False
+    enabled_at: int = 0  # .NET ticks of the last turn-on: on files two outfits share, the later one wins
     fdata_hash: int = 0
     asset_count: int = 0
     asset_hashes: List[int] = field(default_factory=list)
@@ -311,20 +314,30 @@ def _sha256_file(path: str) -> str:
 
 
 def _save_skin_record(skin_dir: str, rec: SkinRecord) -> None:
+    path = os.path.join(skin_dir, SKIN_MANIFEST)
+    known = {}  # keys only Mod Forge for Windows uses (options, body parts) stay
+    if os.path.isfile(path) and not _is_link(path):
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                known = json.load(fh)
+        except (OSError, ValueError):
+            pass
     payload = json.dumps({
+        **(known if isinstance(known, dict) else {}),
         "schema": 1,
         "slug": rec.slug,
         "displayName": rec.display_name,
         "description": rec.description,
         "kind": rec.kind,
         "enabled": rec.enabled,
+        "enabledAt": str(rec.enabled_at),
         "fdataHash": rec.fdata_hash,
         "assetCount": rec.asset_count,
         "assetHashes": rec.asset_hashes,
         "bodyPartMasks": rec.body_part_masks,
         "bytes": rec.size,
     }).encode("utf-8")
-    _atomic_write(os.path.join(skin_dir, SKIN_MANIFEST), payload)
+    _atomic_write(path, payload)
 
 
 def _load_skin_record(skin_dir: str, slug: str) -> Optional[SkinRecord]:
@@ -340,6 +353,7 @@ def _load_skin_record(skin_dir: str, slug: str) -> Optional[SkinRecord]:
             description=str(obj.get("description") or ""),
             kind=str(obj.get("kind") or "loose"),
             enabled=bool(obj.get("enabled", False)),
+            enabled_at=int(obj.get("enabledAt") or 0),
             fdata_hash=int(obj.get("fdataHash") or 0),
             asset_count=int(obj.get("assetCount") or len(hashes)),
             asset_hashes=hashes,
@@ -354,7 +368,7 @@ def read_all(root: str) -> List[SkinRecord]:
     out: List[SkinRecord] = []
     if not root:
         return out
-    skins_root = os.path.join(root, SKINS_FOLDER)
+    skins_root = forge_layout.at(root, SKINS_FOLDER)
     if not os.path.isdir(skins_root) or _is_link(skins_root):
         return out
     for slug in sorted(os.listdir(skins_root), key=str.lower):
@@ -367,16 +381,22 @@ def read_all(root: str) -> List[SkinRecord]:
     return out
 
 
-def detect_overlaps(skins: List[SkinRecord]) -> Dict[str, List[Tuple[str, int]]]:
-    res: Dict[str, List[Tuple[str, int]]] = {}
-    en = [s for s in skins if s.enabled and s.asset_hashes]
+def bake_order(skins: List[SkinRecord]) -> List[SkinRecord]:
+    """Oldest turn-on first, so the outfit turned on last wins (RdbSkins.cs BakeOrder)."""
+    return sorted(skins, key=lambda s: (s.enabled_at, s.slug.lower()))
+
+
+def detect_overlaps(skins: List[SkinRecord]) -> Dict[str, List[Tuple[str, int, bool]]]:
+    """Mod name in lower case -> (other outfit, shared files, True when this outfit's files are the ones used)."""
+    res: Dict[str, List[Tuple[str, int, bool]]] = {}
+    en = bake_order([s for s in skins if s.enabled and s.asset_hashes])
     for i in range(len(en)):
         sa = set(en[i].asset_hashes)
         for j in range(i + 1, len(en)):
             shared = len(sa.intersection(en[j].asset_hashes))
             if shared > 0:
-                res.setdefault((SKIN_PREFIX + en[i].slug).lower(), []).append((en[j].display_name, shared))
-                res.setdefault((SKIN_PREFIX + en[j].slug).lower(), []).append((en[i].display_name, shared))
+                res.setdefault((SKIN_PREFIX + en[i].slug).lower(), []).append((en[j].display_name, shared, False))
+                res.setdefault((SKIN_PREFIX + en[j].slug).lower(), []).append((en[i].display_name, shared, True))
     return res
 
 
@@ -404,7 +424,7 @@ def import_skin(root: str, source_path: str) -> Tuple[SkinRecord, str]:
         det, owned = _detect_skin_source(source_path)
         if not det:
             raise IOError("No Nioh 3 outfit/skin files found.")
-        skins_root = os.path.join(root, SKINS_FOLDER)
+        skins_root = forge_layout.at(root, SKINS_FOLDER)
         os.makedirs(skins_root, exist_ok=True)
         slug = _make_slug(det["display_name"], skins_root)
         skin_dir = os.path.join(skins_root, slug)
@@ -548,7 +568,7 @@ def sync_package_rdb(root: str, force_vanilla: bool = False) -> None:
     rdb_path = os.path.join(pkg, "root.rdb")
     rdx_path = os.path.join(pkg, "root.rdx")
     skins = read_all(root)
-    enabled = [] if force_vanilla else [s for s in skins if s.enabled]
+    enabled = [] if force_vanilla else bake_order([s for s in skins if s.enabled])
     if not (os.path.isdir(pkg) and os.path.isfile(rdb_path) and os.path.isfile(rdx_path)):
         if enabled:
             raise IOError("Nioh 3 package/root.rdb or root.rdx not found.")
@@ -616,7 +636,7 @@ def sync_package_rdb(root: str, force_vanilla: bool = False) -> None:
     reps: Dict[int, dict] = {}
 
     for sk in enabled:
-        skin_dir = os.path.join(root, SKINS_FOLDER, sk.slug)
+        skin_dir = forge_layout.at(root, SKINS_FOLDER, sk.slug)
         max_idx += 1
         fidx = max_idx
         fhash = sk.fdata_hash
@@ -752,16 +772,21 @@ def sync_package_rdb(root: str, force_vanilla: bool = False) -> None:
 def toggle_skin(root: str, slug: str) -> bool:
     if not slug or not _VALID_SLUG_RX.match(slug):
         raise IOError("Invalid skin identifier.")
-    skin_dir = os.path.join(root, SKINS_FOLDER, slug)
+    skin_dir = forge_layout.at(root, SKINS_FOLDER, slug)
     rec = _load_skin_record(skin_dir, slug)
     if not rec:
         raise IOError("Skin metadata not found.")
+    old_at = rec.enabled_at
     rec.enabled = not rec.enabled
+    if rec.enabled:
+        ticks = 621355968000000000 + time.time_ns() // 100
+        rec.enabled_at = max([ticks] + [s.enabled_at + 1 for s in read_all(root)])
     _save_skin_record(skin_dir, rec)
     try:
         sync_package_rdb(root, False)
     except Exception:
         rec.enabled = not rec.enabled
+        rec.enabled_at = old_at
         _save_skin_record(skin_dir, rec)
         raise
     return rec.enabled
@@ -770,7 +795,7 @@ def toggle_skin(root: str, slug: str) -> bool:
 def delete_skin(root: str, slug: str) -> List[str]:
     if not slug or not _VALID_SLUG_RX.match(slug):
         raise IOError("Invalid skin identifier.")
-    skin_dir = os.path.join(root, SKINS_FOLDER, slug)
+    skin_dir = forge_layout.at(root, SKINS_FOLDER, slug)
     if not os.path.isdir(skin_dir) or _is_link(skin_dir):
         raise IOError("Skin folder not found.")
     rec = _load_skin_record(skin_dir, slug)

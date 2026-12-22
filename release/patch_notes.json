@@ -1,6 +1,200 @@
 {
  "releases": [
   {
+   "tag": "v2.0.28",
+   "date": "2026-12-21",
+   "summary": "Attack names overlay, Depths floor bosses, fixes",
+   "bullets": [
+    "Attack names (Player > Player Training Tools, OFF by default): a list on the right of the screen of the weapon moves and martial arts you do, as they happen (martial arts gold, Transformed Arts purple, basic attacks white)",
+    "Depths: all floor bosses (Player Training Tools, OFF by default, both DLCs): Depths floors 21-100 pick their Floor Boss from the 50 bosses the game uses as Carnage Commanders, each equally likely, instead of the game's 14",
+    "Boss Match difficulty (Player Training Tools): start Boss Matches on any Journey your save has unlocked. Default = your current Journey; not saved",
+    "Extra weapon slots (Control Direct): Flash Attack also works when swapping to weapon 3",
+    "Boss tab: the DLC2 final mission now reads \"Rodrigo & Cerberus (DLC2 final boss)\"",
+    "Crouch cancel of an aerial on landing works again (the mod no longer blocks the Summoning Seal throw for a moment after you land)",
+    "Summoned bosses: removing the last one (Remove / Despawn all) now ends the boss fight, so you are no longer stuck behind fog walls in \"Train in this arena\" or the open world; summons keep working after 32 in one place",
+    "Infinite health is a plain ON / OFF (Shift + 9 flips it; it could not be turned off before). ON also stops the death fall / long downed reaction on a lethal hit"
+   ],
+   "reports": []
+  },
+  {
+   "tag": "v2.0.27",
+   "date": "2026-12-20",
+   "summary": "Standalone meters + mod dependencies",
+   "bullets": [
+    "Style, DPS and Frame Meter work without Nioh3Training or Boss Match",
+    "The Mods page (and Mod Forge, same switch) is the only on/off for the meters, and it's live: no restart",
+    "Each meter has its own tab under HUD & Meters",
+    "A missing or disabled meter shows as \"not loaded\" instead of breaking anything",
+    "Mods can declare Requires= and it's enforced everywhere",
+    "Boss Match: \"Reset page defaults\" no longer turns the DPS meter off"
+   ],
+   "reports": []
+  },
+  {
+   "tag": "v2.0.26",
+   "date": "2026-12-20",
+   "summary": "Battlefield of Carnage practice + style meter fixes",
+   "bullets": [
+    "Carnage start (Player > Player Training Tools, DLC2 only): start Battlefield of Carnage at any floor 1-100 the game's own way, at the start of the floor, straight at Commander 1-5, or at the Floor Boss",
+    "Block Counter! now also counts martial arts that block a hit and counter by themselves: Fending Kick (sword), Bear Paw, Defiant Spurn, Lone Slash, Tyndall Mist, Thunder Roar, Shield Bash, Slashing Gale, Soaring Turtle, Punish the Proud...",
+    "Burst Counter!: a burst counter on a red attack now says \"Burst Counter!\" and counts under Burst Counters (was \"Counter!\"). Same points",
+    "Result card: the Stone of Penance block is now as big as Final Points",
+    "Battlefield of Carnage Commanders / Floor Bosses (and wave bosses) now count as bosses: Deflect, Counter, Displacement, Dodge and Burst score on them again, and move names, Repeat last move and the boss hotkeys (Shift + 1-0, Minus, =)..."
+   ],
+   "reports": []
+  },
+  {
+   "tag": "v2.0.25",
+   "date": "2026-12-20",
+   "summary": "FileLinger slot leak fix, game version 3.00.02 in Mod Forge",
+   "bullets": [
+    "Fixed 'Keep data files open' (FileLinger, experimental) leaking file slots over a session, which could make loading screens get slower and eventually hang. Adds a safety valve and open-file counts to logs and reports",
+    "Mod Forge now recognises game version 3.00.02 and no longer warns 'Unrecognized build' on newer game updates (mods find their game code on any version)",
+    "Reports no longer say 'supported: NO' on game versions the mod runs on; support now comes from whether the game code was actually found"
+   ],
+   "reports": []
+  },
+  {
+   "tag": "v2.0.24",
+   "date": "2026-12-20",
+   "summary": "report fixes for loading and incomplete installs",
+   "bullets": [
+    "Reports now measure in-world asset streaming (pop-in), not only loading screens; fixed a broken loading-time column and freezes during loading being labelled as menu/pause",
+    "Shows an in-game notice when the mod install is incomplete (old updater installs missing the loader and Mods folder), which made meters and most mods not load",
+    "Reports now capture what the game is doing during very long loading screens",
+    "Mod Forge: 'Combat & Practice' group renamed to 'Combat & Gameplay'"
+   ],
+   "reports": []
+  },
+  {
+   "tag": "v2.0.23",
+   "date": "2026-12-19",
+   "summary": "the shader library now saves with DLSS / frame generation on",
+   "bullets": [
+    "Fixed the pipeline library (PL) never saving shaders when DLSS/frame generation or another D3D12 wrapper (ReShade, overlays) is active, so later launches load them instead of compiling"
+   ],
+   "reports": []
+  },
+  {
+   "tag": "v2.0.22",
+   "date": "2026-12-19",
+   "summary": "reports include Boss Rematch and Training again, and name your game build",
+   "bullets": [
+    "Reports include Boss Rematch and Training again",
+    "Soul core forms show up in reports. Each soul core use, the player hide and restore, and the transformations toggle are now part of the report's key lines, so problems such as the character disappearing during a soul core can be traced",
+    "Reports name your game build. The report used to say \"known build (v2.02)\" on every supported game. It now names the build it detected, for example \"game build 3.00.02 (Steam)\""
+   ],
+   "reports": []
+  },
+  {
+   "tag": "v2.0.21",
+   "date": "2026-12-19",
+   "summary": "older game builds get the full fix set, better freeze reports, End Nioh 3 button",
+   "bullets": [
+    "Six EngineFix features now work on older game builds",
+    "Mod Forge: \"game still running\" is accurate. Mod Forge now checks for a real, live Nioh3.exe, so Steam/Proton helpers, leftover handles or a crashed game no longer block updates or Launch",
+    "Freeze reports survive Alt+F4. EngineFix keeps the previous session's log as Nioh3EngineFix-prev.log, and reports include its key and freeze lines, so a hang you closed with Alt+F4 still shows up in the next report",
+    "No more false freezes with frame generation. With FSR frame generation on, the freeze counter could count normal gameplay as long freezes. It now reads frames from the frame-generation path too",
+    "More detail on freezes. Freeze (STALL) lines now sample where the busiest thread is spinning"
+   ],
+   "reports": []
+  },
+  {
+   "tag": "v2.0.20",
+   "date": "2026-12-19",
+   "summary": "120 fps enemy approach fix, more report detail",
+   "bullets": [
+    "120 fps: enemies no longer misjudge their approach when your CPU can't hold a steady tick rate. With the 120 fps cap, each enemy's AI now uses the real time since its own previous AI step instead of an estimate from the current frame",
+    "Reports include more detail. Reports now keep room for the 120 fps AI lines, shader cache (PL) skip reasons and devices, and freeze (stall) details, so they don't get cut off by other log lines"
+   ],
+   "reports": []
+  },
+  {
+   "tag": "v2.0.19",
+   "date": "2026-12-19",
+   "summary": "Boss Rush: real boss stats, smoother speed rhythm",
+   "bullets": [
+    "Boss Rush bosses now have their real base-game stats in other arenas",
+    "Smoother speed rhythm in Boss Rush. Speed events now come from a shuffled set, so you get a better mix of faster, slower and overdrive, and the same event never happens twice in a row",
+    "Overdrive comes around less often (at least 32 seconds between overdrives)",
+    "Nightmare's \"faster\" event is a bit less extreme (150 % instead of 160 %)",
+    "Speed changes no longer snap: the boss eases into and out of each faster, slower or overdrive phase"
+   ],
+   "reports": []
+  },
+  {
+   "tag": "v2.0.18",
+   "date": "2026-12-19",
+   "summary": "Boss Rush, and the Jumpscare mod",
+   "bullets": [
+    "Boss Rush. Fight boss after boss in one run, back to back, with a timer. Find it on its own Boss Rush tab in the in-game mod menu, next to Combat & Practice (part of Boss Rematch)",
+    "Pick a run: the main story, a gauntlet, the era finales, the hardest 5, 12 short runs of 3 to 5 bosses, random draws, or build your own list",
+    "Pick a difficulty: Default, Veteran, Demon, Nightmare or Custom. Higher tiers give bosses a little more health and damage, and bosses can suddenly speed up, slow down or go into overdrive",
+    "Pick the arena: every boss in one arena of your choice, or each in the first boss's arena",
+    "Boss health is matched to each boss's own mission, so bosses from early missions aren't too weak or too strong for the run",
+    "A HUD shows the run timer, boss timer, splits and the current speed event. You can move and resize it. At the end, a Cleared or Defeated card shows your time, and New best! when you beat your record",
+    "Best times are saved per run, difficulty and arena. Runs with assists on (infinite health, can't die, and so on) are saved separately",
+    "A death ends the run. The loading screen now says which mode is loading (Boss Rush, Boss Match or Training)"
+   ],
+   "reports": []
+  },
+  {
+   "tag": "v2.0.17",
+   "date": "2026-12-19",
+   "summary": "Works on every game version, better reports, update loop fixed",
+   "bullets": [
+    "Mods work on any current game version. Every mod now finds the game code it needs by pattern, so features that only ran on game 3.00.02 also run on 3.00.01 and other DLC2 versions",
+    "Better \"Report a problem\" in Mod Forge. Reports now send a logs bundle (up to 10 MB) with them, so problems are easier to fix. The window shows what is included before you send",
+    "\"Last launch\" line in Mod Forge. After you start the game from Mod Forge, it shows how many mods loaded and any skipped features or crashes. Click What loaded for the details",
+    "Linux Mod Forge gets the same Report issue button and last-launch line",
+    "Inflate (opt-in faster loading decompression, [Patches] Inflate = 1) now works on game 3.00.01 and 3.00.02. It is still off by default",
+    "Update loop fixed. Updating from inside Mod Forge could fail with \"Access is denied\" and then get stuck saying \"Interrupted update: roll back ... first\" every time. The updater now repairs a stuck update on its own",
+    "Mod Forge no longer keeps offering an update you already installed. It now reads the installed version from the mod files, so you don't need to start the game first"
+   ],
+   "reports": []
+  },
+  {
+   "tag": "v2.0.16",
+   "date": "2026-12-19",
+   "summary": "Faster starts, 120 FPS enemy fixes, shortcuts popup",
+   "bullets": [
+    "Shortcuts popup. After updating, you'll be asked once whether to show the shortcuts note in the top-right corner: Keep or Hide. It appears at the title screen, or at your first pause if you skip the title, never during gameplay",
+    "Faster game starts. The saved shader pipeline library (PL) is now on by default and covers the game's whole start-up shader list. The first start after a graphics driver or game update builds it again, so that one start is not faster",
+    "120 FPS enemy fixes now fully install on the current game versions. The enemy approach-speed fix was being blocked and is now applied",
+    "Linux \"Launch with\": Steam-style launch lines now work, including NAME=value settings and %command%. The dinput8 override is added for you automatically",
+    "Setup now opens Mod Forge when it finishes",
+    "Mod Forge accepts any mod file type now. Drag-and-drop of the new Skill Mod v2.2 (including over v1.9) works",
+    "Mod Forge's Skill Mod settings and keybinds now edit the file Skill Mod v2.2 actually uses",
+    "Outfit body masks: Mod Forge now understands BodyPartMask v1.1 key-based masks, and you don't need the BodyPartMask plugin with Mod Forge"
+   ],
+   "reports": []
+  },
+  {
+   "tag": "v2.0.15",
+   "date": "2026-12-18",
+   "summary": "Launch with",
+   "bullets": [
+    "Mod Forge > Tools > \"Launch with\". Choose what the Play button starts: Steam (default), Nioh3.exe directly, or any program (Playnite, another launcher, a shortcut)",
+    "On Linux: Steam or your own command",
+    "The mods load however you start the game, so Mod Forge doesn't need to be open"
+   ],
+   "reports": []
+  },
+  {
+   "tag": "v2.0.14",
+   "date": "2026-12-18",
+   "summary": "Updater SSL fix, native Linux Mod Forge, Folders & files",
+   "bullets": [
+    "The updater no longer fails with SSL errors (such as \"invalid session id\") when antivirus or security software scans HTTPS traffic. It now retries on its own with safer connection settings",
+    "If your updater is stuck on that error, download Nioh3-2.0.14-full-install.zip once and extract it into your Nioh 3 game folder. Updates work normally after that",
+    "Linux Mod Forge opens in its own window, with nothing to install. It no longer needs python3-tk or a browser",
+    "Mod Forge > Tools > \"Folders & files\". One button for every mod folder, .ini, log, crash report and save folder, plus Copy path",
+    "\"Asset loading log (for slow-load reports)\" in the mod menu's Report tab. If loading screens are slow for you: turn it on, play until a slow load happens, then send a Report from the mod menu. It applies right away, with no restart",
+    "\"Enemy behaviour timing fix (120 cap)\" is now on Optimize > Game in the mod menu, so it's easy to find. Still off by default"
+   ],
+   "reports": []
+  },
+  {
    "tag": "v1.8.80",
    "date": "2026-12-04",
    "summary": "",

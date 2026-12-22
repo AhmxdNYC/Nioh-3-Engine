@@ -1,6 +1,6 @@
 """GH #184/#186/#180 crash (BR strnlen inside snprintf, read 0x3a657669 = 'ive:'): PstLabel() sent every id >= PS_KEY_STARTUP
 to the 9-entry key table, so PS_SOUL_DMG (36) read k[12] and the Player stats page crashed while drawing its rows.
-This compiles the real PstLabel() from practice_stats_menu.h with the real PS_ enum from Nioh3Training/src/practice/practice_stats.h
+This compiles the real PstLabel() from training/menu/practice_stats_menu.h with the real PS_ enum from Nioh3Training/src/practice/practice_stats.h
 and checks every id 0..PS_N-1: the label is readable (SEH guarded), ends in ':', is unique, and the key ids still get their
 key labels. Also checks PstChange() routes only real key ids to the generic '<label> <value>. Saved.' message. No game.
 Needs MSVC (tools/msvc/setup_x64.bat or a VS install)."""
@@ -13,7 +13,7 @@ import tempfile
 
 root = Path(__file__).resolve().parents[1]
 repo = root.parents[1]
-menu = (root / ".." / "practice" / "practice_stats_menu.h").read_text(encoding="utf-8", errors="replace")
+menu = (root / ".." / "training" / "menu" / "practice_stats_menu.h").read_text(encoding="utf-8", errors="replace")  # F-tr: Training's tab owns these rows now
 enum_h = repo / "mod" / "Nioh3Training" / ".." / "practice" / "practice_stats.h"
 
 i = menu.index("const char* PstLabel(int what) {")

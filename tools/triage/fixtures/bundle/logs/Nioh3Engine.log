@@ -1,0 +1,8 @@
+12:00:01.000 [INF] Loader: Nioh3Engine loader, Core API v2
+12:00:01.001 [INF] Loader: ColorFilters off ([Mods] ColorFilters=0)
+12:00:01.002 [INF] Loader: Diagnostics loaded + init (7)
+12:00:01.003 [INF] Loader: EngineFix loaded + init (7)
+12:00:01.004 [INF] Loader: SoulCores off ([Mods] SoulCores=0)
+12:00:01.005 [INF] Loader: StyleMeter loaded + init (7)
+12:00:01.006 [INF] Loader: Training off ([Mods] Training=0)
+12:00:01.900 [INF] Loader: done: 3 of 6 modules loaded (0 from manifests)

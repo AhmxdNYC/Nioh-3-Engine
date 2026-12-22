@@ -3,7 +3,7 @@
 #include <cstring>
 #include <string>
 
-#include "../src/help_wrap.h"
+#include "help_wrap.h"
 
 static int g_fail = 0;
 #define CHECK(c, ...)                                  \

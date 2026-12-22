@@ -11,30 +11,67 @@ where py >nul 2>nul || goto :qgdone
 py -I "%UO_ROOT%\tools\harness\quiet.py" wait-lock
 if errorlevel 11 (echo ERROR: an fps measurement still holds the measuring lock - build not started & exit /b 11)
 :qgdone
-rem Boss Rush Ki bar colours / gold Ki bar tint: its 5 game addresses unique on 3.00.02 + 3.00.01, displacement-only wildcards,
-rem hook byte checks agree (skips the dump part when the dumps are absent); then the pure event -> colour mapping
-py -I tests\rushki_patterns_test.py
-if errorlevel 1 (echo ERROR: rushki_patterns_test failed & exit /b 1)
+rem the Boss Rush / boss Ki bar / fight hook tests moved with their code to the Combat tool (tools/combat/build.bat)
 if not exist build mkdir build
-py -m ziglang cc -target x86_64-windows-gnu tests/rush_kicolor_test.c -o build/rush_kicolor_test.exe
-if errorlevel 1 (echo ERROR: rush_kicolor_test did not build & exit /b 1)
-build\rush_kicolor_test.exe
-if errorlevel 1 (echo ERROR: rush_kicolor_test failed & exit /b 1)
-rem the entry loading screen names the mode being loaded (Boss Rush / Boss Match / Training): mode -> lines, unknown names, long names
-py -m ziglang cc -target x86_64-windows-gnu tests/trip_label_test.c -o build/trip_label_test.exe
-if errorlevel 1 (echo ERROR: trip_label_test did not build & exit /b 1)
-build\trip_label_test.exe
-if errorlevel 1 (echo ERROR: trip_label_test failed & exit /b 1)
-rem Boss Rush real boss level: its 8 game functions unique on 3.00.02 + 3.00.01 (displacement-only wildcards) and the game's own
-rem re-level sequence calls exactly them; then the pure plan / check (rush_reallevel_calc.h)
-py -I tests\rush_reallevel_patterns_test.py
-if errorlevel 1 (echo ERROR: rush_reallevel_patterns_test failed & exit /b 1)
-py -m ziglang cc -target x86_64-windows-gnu tests/rush_reallevel_test.c -o build/rush_reallevel_test.exe
-if errorlevel 1 (echo ERROR: rush_reallevel_test did not build & exit /b 1)
-build\rush_reallevel_test.exe
-if errorlevel 1 (echo ERROR: rush_reallevel_test failed & exit /b 1)
-py -m ziglang cc -target x86_64-windows-gnu -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall src/training.c -o Nioh3Training.asi -lgdi32 -lmsimg32
+rem (trip_label_test moved with trip_label_calc.h to the Trips tool: tools/trips/build.bat runs it)
+rem 2.0.28 log tags: "[mod][level][area] " on every mod_base.h Log line (mod/common/n3logtag.h): format + rules, and the same
+rem level/area as the report parser (launcher/shrine/linux/report_index.py; SKIP where that file is not on the branch)
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -Wall ../common/tests/n3logtag_test.c -o build/n3logtag_test.exe
+if errorlevel 1 (echo ERROR: n3logtag_test did not build & exit /b 1)
+build\n3logtag_test.exe
+if errorlevel 1 (echo ERROR: n3logtag_test failed & exit /b 1)
+py -I ..\common\tests\n3logtag_xcheck.py build\n3logtag_test.exe
+if errorlevel 1 (echo ERROR: n3logtag_xcheck failed & exit /b 1)
+rem the same through the real Log(): a dropped-in mod logs under ReportArea= of the manifest beside its DLL, core without one
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -std=c11 -fms-extensions -Xclang -fasync-exceptions -Wall -Wno-unused-function -Wno-unknown-attributes ../common/tests/mod_base_area_test.c -o build/mod_base_area_test.exe
+if errorlevel 1 (echo ERROR: mod_base_area_test did not build & exit /b 1)
+build\mod_base_area_test.exe ReportArea=meters meters || (echo ERROR: mod_base_area_test failed & exit /b 1)
+build\mod_base_area_test.exe ReportArea=nosuch core || (echo ERROR: mod_base_area_test failed & exit /b 1)
+build\mod_base_area_test.exe - core || (echo ERROR: mod_base_area_test failed & exit /b 1)
+rem batch D: common/ef_svc.h (the overlay / menustate services)
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -std=c11 -Wall ../common/tests/ef_svc_test.c -o build/ef_svc_test.exe
+if errorlevel 1 (echo ERROR: ef_svc_test did not build & exit /b 1)
+build\ef_svc_test.exe
+if errorlevel 1 (echo ERROR: ef_svc_test failed & exit /b 1)
+rem boss HP / Ki numbers text and geometry (mod/boss_numbers/boss_numbers.h, also Arts Proficiency's panel); nothing else ran it
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG -I../boss_numbers tests/boss_numbers_test.c -o build/boss_numbers_test.exe
+if errorlevel 1 (echo ERROR: boss_numbers_test did not build & exit /b 1)
+build\boss_numbers_test.exe
+if errorlevel 1 (echo ERROR: boss_numbers_test failed & exit /b 1)
+rem Training finds the Trips tool through Core's service only: missing / older tool = no table, no crash (training/trips_bind.h)
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -Wall tests/trips_bind_test.c -o build/trips_bind_test.exe
+if errorlevel 1 (echo ERROR: trips_bind_test did not build & exit /b 1)
+build\trips_bind_test.exe
+if errorlevel 1 (echo ERROR: trips_bind_test failed & exit /b 1)
+rem INI_DEFAULTS_N = the rows of the defaults table (a short count never applies the tail rows)
+py -I ..\shared\tests\ini_defaults_count_test.py
+if errorlevel 1 (echo ERROR: ini_defaults_count_test failed & exit /b 1)
+rem Training's own menu tabs (training/menu): list order and filter stops, summon order, favorites + their one-time copy, title line
+py -m ziglang c++ -target x86_64-windows-gnu -mcx16 -std=c++17 -Wall tests/tr_pages_calc_test.cpp -o build/tr_pages_calc_test.exe
+if errorlevel 1 (echo ERROR: tr_pages_calc_test did not build & exit /b 1)
+build\tr_pages_calc_test.exe
+if errorlevel 1 (echo ERROR: tr_pages_calc_test failed & exit /b 1)
+py -m ziglang c++ -target x86_64-windows-gnu -mcx16 -std=c++17 -Wall tests/tr_page_defaults_test.cpp -o build/tr_page_defaults_test.exe
+if errorlevel 1 (echo ERROR: tr_page_defaults_test did not build & exit /b 1)
+build\tr_page_defaults_test.exe
+if errorlevel 1 (echo ERROR: tr_page_defaults_test failed & exit /b 1)
+rem audit #12: the fight recorder takes Boss Rematch's ctx fight events (training/match_fight_ctx_game.h): loss, stale token,
+rem Training owns the row, late clear, mission, ring catch-up (was Boss Rematch's test_fight_result / test_roster_ownership)
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG -Wall tests/match_fight_ctx_test.c -o build/match_fight_ctx_test.exe
+if errorlevel 1 (echo ERROR: match_fight_ctx_test did not build & exit /b 1)
+build\match_fight_ctx_test.exe
+if errorlevel 1 (echo ERROR: match_fight_ctx_test failed & exit /b 1)
+rem Training is C (src/training.c, one unity build) plus one C++ file for its own menu tabs (training/menu/training_pages.cpp, the
+rem Page Provider runtime common/page_kit.h): the C object is linked into the C++ link. -fvisibility=hidden keeps the export list
+rem to the dllexport functions (tests/exports_test.py checks it against tests/exports_expected.txt).
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -c -O2 -fms-extensions -Xclang -fasync-exceptions -Wall src/training.c -o build/training.o
 if errorlevel 1 exit /b 1
+rem The C++ file has no __try: zig clang crashes (exit 5, no message) on C++ with -fasync-exceptions, so every SEH-guarded read /
+rem game call it needs is a C function in training/menu/tr_pages_bridge.h, built with -fasync-exceptions in training.c.
+py -m ziglang c++ -target x86_64-windows-gnu -mcx16 -shared -O2 -fms-extensions -std=c++17 -Wall -fvisibility=hidden ../training/menu/training_pages.cpp build/training.o -o Nioh3Training.asi -lgdi32 -lmsimg32
+if errorlevel 1 exit /b 1
+py -I tests\exports_test.py Nioh3Training.asi
+if errorlevel 1 (echo ERROR: exports_test failed - the export list changed & exit /b 1)
 rem #anybuild: every rvas.json pattern unique on game 3.00.02 + 3.00.01 with displacement-only wildcards, no call through B + Grva
 rem (skips the dump part when the dumps are absent)
 py -I tests\test_anybuild_patterns.py
@@ -44,6 +81,12 @@ py -m ziglang cc -O2 -fms-extensions -Xclang -fasync-exceptions tests/grfn_test.
 if errorlevel 1 (echo ERROR: grfn_test did not build & exit /b 1)
 "%TEMP%\n3tr_grfn_test.exe"
 if errorlevel 1 (echo ERROR: grfn_test failed & exit /b 1)
+rem B4 save discipline: [Practice] saves write only the keys changed in game; a Mod Forge edit made meanwhile is kept
+if not exist build mkdir build
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 tests/practice_ini_sync_test.c -o build/practice_ini_sync_test.exe
+if errorlevel 1 (echo ERROR: practice_ini_sync_test did not build & exit /b 1)
+build\practice_ini_sync_test.exe
+if errorlevel 1 (echo ERROR: practice_ini_sync_test failed & exit /b 1)
 copy /y "..\..\data\boss-action-record.tsv" "Nioh3Training_action_records.tsv" >nul
 if errorlevel 1 exit /b 1
 echo built %~dp0Nioh3Training.asi

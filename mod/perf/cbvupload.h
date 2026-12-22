@@ -35,6 +35,9 @@
 #include <cstddef>
 #include <cstdint>
 
+struct ID3D12CommandQueue;
+struct ID3D12CommandList;
+
 namespace cbvupload {
 
 struct StartInfo : lever::Base {  // log, iniPath (lever.h)
@@ -45,6 +48,11 @@ void Start(const StartInfo& info);
 // LiveCtl 'Tuning.CBS / CBN / CBT / CBSTATS = 0/1': true = key handled (reply set)
 bool SetTuning(const char* key, const char* val, char* reply, size_t n);
 void StatusLine(char* buf, unsigned n);
+// CBF (cbvstage.h): it copies what the game staged in front of the submission that reads it, so it must see every one
+using EclFn = void(__stdcall*)(ID3D12CommandQueue*, unsigned, ID3D12CommandList* const*);
+bool WantsSubmits();
+bool OnSubmit(ID3D12CommandQueue* q, unsigned n, ID3D12CommandList* const* lists, EclFn next);  // true = it submitted the lists
+void StopSubmits();  // no more submissions come: off for the session
 
 #ifdef CBU_HARNESS  // tests\cbvupload_harness.cpp: the real wrapper / copy against relocated v2.02 code on a mock SynCtx
 using UploadFn = void (*)(uint8_t* c, int* rootIdx, int stage, uint8_t* layout, uint64_t* fenceCache);

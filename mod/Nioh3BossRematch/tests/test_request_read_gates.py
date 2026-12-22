@@ -44,13 +44,20 @@ template<class T> bool Rd(uint64_t address,T& out) { return Copy(&out,address,si
 template<class T> void put(uint64_t address,T value) {
     auto& bytes=memory[address]; bytes.resize(sizeof(value)); memcpy(bytes.data(),&value,sizeof(value));
 }
+// #anybuild (common/addon.h): the v2.02 layout this fixture's offsets use (GameMain +0x588, 0x58 queue slots, no DLC2 shift);
+// Grva = 0 skips the code probe in PlayerTabSlot0Off (its 0xCD * 0x18 fallback), as on a build where the pattern did not resolve.
+struct { uint64_t base=0,end=0; bool dlc2=false; } g_img;
+uint32_t Grva(uint32_t) { return 0; }
+uint32_t GameStateOff() { return 0x588u; } constexpr size_t kMaxQueueSlotSize=0x68; size_t QueueSlotSize() { return 0x58u; } uint32_t ChEmakiOff(uint32_t v) { return v; }
+void ReportCtxTick(ULONGLONG) {}  // Core ctx report publish, not under test
+void MatchTick() {}  // the "match" service state (match_state_test.cpp), not under test
 std::atomic<ULONGLONG> g_qChangedAt{0},g_lastTick{20000};
 ULONGLONG Ms() { return 20000; }
 bool g_live=true,g_exitOk=true;
 const char* g_exitWhy="exit unavailable";
 constexpr int kIdle=0;
 std::atomic<int> g_state{kIdle};
-namespace fight { bool g_active=false; void ForceEnd(const char*) { g_active=false; } } void* TrainingExport(const char*) { return nullptr; }
+namespace fight { bool g_active=false; void ForceEnd(const char*) { g_active=false; } } bool BrRosterPending() { return false; } void BrNativeGateOpened(unsigned) {} uint32_t BrNativeGateMission() { return 0; } void BrWavesFight(int) {} void BrTripsScrollCover(const char*,int) {}
 void AutoMovesTick() {}
 bool TrainingOwnsFight() { return false; }
 std::atomic<bool> g_staleBbm{false};

@@ -14,6 +14,7 @@
 
 #include "padlat.h"
 #include "padlat_core.h"
+#include "../shared/freeze_guard.h"
 
 namespace padlat {
 namespace {
@@ -125,16 +126,15 @@ bool HookSlot(void** slot, uint8_t* hostBase) {
         PLOG("PadLatency: XInputGetState IAT slot %p holds %p, which is not inside a loaded DLL - not hooked", (void*)slot, cur);
         return false;
     }
-    DWORD old;
-    if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old)) {
+    codepatch::PageUnlock page(slot, sizeof(void*), PAGE_READWRITE);
+    if (!page) {
         PLOG("PadLatency: VirtualProtect on the XInputGetState IAT slot failed (%lu)", GetLastError());
         return false;
     }
     g_xiOrig = reinterpret_cast<XInputGetState_t>(cur);  // published before the slot so the hook never sees a null original
     MemoryBarrier();
     InterlockedExchangePointer(slot, (void*)&HkXInputGetState);
-    DWORD t;
-    VirtualProtect(slot, sizeof(void*), old, &t);
+    page.Close();
     return true;
 }
 
@@ -335,9 +335,8 @@ void Start(const StartInfo& info) {
     QueryPerformanceFrequency(&f);
     g_freq = f.QuadPart ? f.QuadPart : 1;
     g_trk.gapTicks = g_freq / 500;  // 2 ms between reads = a new poll round
-    const int profRs = (int)GetPrivateProfileIntW(L"Profiler", L"ReportSec", 30, info.iniPath);
     g_reportSec = (int)GetPrivateProfileIntW(L"Debug", L"PadLatencyReportSec", 0, info.iniPath);
-    if (g_reportSec <= 0) g_reportSec = profRs > 0 ? profRs : 30;
+    if (g_reportSec <= 0) g_reportSec = 30;
     if (g_reportSec < 5) g_reportSec = 5;
     if (g_reportSec > 600) g_reportSec = 600;
     void** slot = info.base ? FindXInputSlot(info.base) : nullptr;

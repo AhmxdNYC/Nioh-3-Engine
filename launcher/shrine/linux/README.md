@@ -27,4 +27,4 @@ Release: `release/pack_mod_forge.py` refuses to pack the Linux tarball without t
 (`--allow-no-linux-native` overrides).
 Drop onto the window needs `pip install --user tkinterdnd2`; without it, drop files on the `shrine.desktop`
 icon beside `shrine_tk.py` or use Browse. Keep the icon with the launcher when moving the folder.
-Tests: `python3 -m unittest -v test_shrine`. Screenshot: `python3 demo_shot.py out.png`.
+Tests (source tree only, not in the release tarball): `python3 -m unittest -v test_shrine`. Screenshot: `python3 demo_shot.py out.png`.

@@ -3,7 +3,7 @@ from pathlib import Path
 import configparser,json,sys
 root=Path(__file__).resolve().parents[1]
 entries=[]
-for path,prefix,only in [(root/'Nioh3EngineFix.ini','',None),(root.parent/'Nioh3Training/Nioh3Training.ini','Training.',{'Practice'})]:
+for path,prefix,only in [(root/'Nioh3EngineFix.ini','',None),(root.parent/'tools/menu/Nioh3Menu.ini','',None),(root.parent/'Nioh3Training/Nioh3Training.ini','Training.',{'Practice'})]:
  c=configparser.ConfigParser(interpolation=None,strict=False,inline_comment_prefixes=(';',));c.optionxform=str;c.read(path,encoding='utf-8-sig')
  for section in c.sections():
   if only is not None and section not in only:continue

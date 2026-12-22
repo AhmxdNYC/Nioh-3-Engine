@@ -148,7 +148,7 @@ namespace Shrine {
             }
             if (s.Method == LaunchMethod.Direct) {
                 if (string.IsNullOrEmpty(gameRoot)) { plan.Error = "Choose the game folder first, so Mod Forge can find Nioh3.exe."; return plan; }
-                string exe = Path.Combine(gameRoot, "Nioh3.exe");
+                string exe = EngineLayout.At(gameRoot, "Nioh3.exe");
                 if (!File.Exists(exe)) { plan.Error = "Nioh3.exe was not found in " + gameRoot + ". Check the game folder, or switch Launch with back to Steam (Tools > Launch with)."; return plan; }
                 string args = (s.DirectArgs ?? "").Trim();
                 string bad = ValidateArgs(args, false);
@@ -329,14 +329,14 @@ namespace Shrine {
             var plan = GameLauncher.Plan(launchSettings, library != null ? library.Root : null);
             if (!plan.Ok) {
                 state.Text = plan.Error;
-                state.Foreground = Brush("#E0A050");
+                state.Foreground = Brush(Theme.Warn);
             } else if (launchSettings.Method == LaunchMethod.Steam) {
                 state.Text = "Launch Nioh 3 asks Steam to start the game (steam://rungameid/3681010).";
-                state.Foreground = Brush("#8A847A");
+                state.Foreground = Brush(Theme.TextDim);
             } else {
                 string args = plan.StartInfo.Arguments;
                 state.Text = "Launch Nioh 3 starts " + plan.StartInfo.FileName + (string.IsNullOrEmpty(args) ? "" : " " + args);
-                state.Foreground = Brush("#8FB98A");
+                state.Foreground = Brush(Theme.OkTextLaunch);
             }
         }
     }

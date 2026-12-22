@@ -18,6 +18,7 @@ extern "C" unsigned char _InterlockedCompareExchange128(volatile long long*, lon
 #endif
 
 #include "../shared/hookchain.h"  // TASK #163042: chain-correct patches at sites other mods patch too
+#include "../shared/freeze_guard.h"
 
 namespace addon {
 bool SiteHookedByOther(int i);
@@ -99,8 +100,8 @@ bool PatchAtomic(uint8_t* p, const uint8_t* bytes, size_t len) {
     if (!fit8 && !fit16) return false;
     void* win = fit8 ? (void*)w8 : (void*)w16;
     const size_t wlen = fit8 ? 8 : 16;
-    DWORD old = 0;
-    if (!VirtualProtect(win, wlen, PAGE_EXECUTE_READWRITE, &old)) return false;
+    codepatch::PageUnlock page(win, wlen);
+    if (!page) return false;
     bool ok = false;
     if (fit8) {
         volatile LONG64* q = (volatile LONG64*)w8;
@@ -115,21 +116,23 @@ bool PatchAtomic(uint8_t* p, const uint8_t* bytes, size_t len) {
         memcpy((uint8_t*)nw + (a - w16), bytes, len);
         ok = _InterlockedCompareExchange128(q, nw[1], nw[0], cur) != 0;
     }
-    VirtualProtect(win, wlen, old, &old);
+    page.Close();
     FlushInstructionCache(GetCurrentProcess(), win, wlen);
     return ok;
 }
 bool PatchSpin(uint8_t* p, const uint8_t* bytes, size_t len) {  // straddles 16 bytes: park the head, write the tail, then the head
     static const uint8_t spin[2] = {0xEB, 0xFE};
+    const codepatch::FreezeGuard guard;  // over all three steps
+    if (!guard) return false;
     uint8_t orig[2] = {p[0], p[1]};
     if (len < 3 || !PatchAtomic(p, spin, 2)) return false;
-    DWORD old = 0;
-    if (!VirtualProtect(p + 2, len - 2, PAGE_EXECUTE_READWRITE, &old)) {
+    codepatch::PageUnlock page(p + 2, len - 2);
+    if (!page) {
         PatchAtomic(p, orig, 2);
         return false;
     }
     memcpy(p + 2, bytes + 2, len - 2);
-    VirtualProtect(p + 2, len - 2, old, &old);
+    page.Close();
     FlushInstructionCache(GetCurrentProcess(), p, len);
     return PatchAtomic(p, bytes, 2);
 }
@@ -160,15 +163,18 @@ const char* InstallSlot(Slot& s) {
     if (!p) return "unresolved";
     if (!Thunks()) return "no executable page within 2 GB";
     if (g_used + kThunk > kPage) return "thunk page full";
-    if (d.head < 5 || d.head > 16) return "head length";
+    const char* pattern = nullptr;
+    unsigned offset = 0;
+    const unsigned headLen = SiteHead(s.site, &pattern, &offset);  // this build's own prologue
+    if (headLen < 5 || headLen > 16) return "head length";
     // TASK #163042: the stock head comes from the site pattern; whether another module hooked the head is read at install
     // time by HcChainHead (not the Init-time flag: Training KIFX, for one, hooks EffectCreate long after Init).
     // TASK #163312: Site() is pattern-match + d.offset, so the head starts at pattern byte d.offset (MissionUnlockedGet and
     // ScProbe_23CBF9C have offset 8; reading from byte 0 made them HC_FOREIGN). Pattern tokens are "XX " = 3 chars.
     uint8_t stock[16] = {};
-    for (unsigned k = 0; k < d.head; ++k) {
-        const char* tok = d.pattern;
-        for (unsigned j = 0; j < d.offset + k && *tok; ++j) tok += tok[2] ? 3 : 2;
+    for (unsigned k = 0; k < headLen; ++k) {
+        const char* tok = pattern;
+        for (unsigned j = 0; j < offset + k && *tok; ++j) tok += tok[2] ? 3 : 2;
         if (!tok[0]) return "head runs past the site pattern";
         if (!tok[0] || tok[0] == '?') return "head pattern has a wildcard";
         auto hex = [](char c) { return (uint8_t)(c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10); };
@@ -205,7 +211,7 @@ const char* InstallSlot(Slot& s) {
     put({0xFF, 0xE0});
     // exit: written per chain try by the callback (chained -> jmp to the other module's hook, else the relocated stock head
     // (derive_sites.py proved: whole instructions, no rip-relative / branch) then jmp back to site+head)
-    struct Tail { uint8_t* at; uint8_t* site; unsigned head; } tail = {w, p, d.head};
+    struct Tail { uint8_t* at; uint8_t* site; unsigned head; } tail = {w, p, headLen};
     auto back = [](void* ctx, const uint8_t* head, int chained, uintptr_t prev) {
         const Tail& tl = *(const Tail*)ctx;
         uint8_t* o = tl.at;
@@ -215,11 +221,11 @@ const char* InstallSlot(Slot& s) {
         memcpy(o + 6, &to, 8);
         FlushInstructionCache(GetCurrentProcess(), tl.at, tl.head + 14);
     };
-    w += d.head + 14;  // room for the longer exit
+    w += headLen + 14;  // room for the longer exit
     ThunkDone(t, w);
     int chained = 0;
     uintptr_t prev = 0;
-    const int r = HcChainHead(p, stock, d.head, (uintptr_t)t, back, &tail, &chained, &prev);
+    const int r = HcChainHead(p, stock, headLen, (uintptr_t)t, back, &tail, &chained, &prev);
     if (r == HC_FOREIGN) return "head holds neither the stock bytes nor another module's E9 hook";
     if (r == HC_RANGE) return "thunk out of rel32 range";
     if (r != HC_OK) return "atomic write failed";
@@ -449,60 +455,6 @@ bool InstallCallRetarget(const char* site, void* fn, void** orig, const char** w
     return InstallCallRetargetAt((uint8_t*)Site(site), site, fn, orig, why);
 }
 
-#if BR_SOULCORE
-// E8 call site -> stub: if *cell != 0 { rax = *cell; *cell = 0; ++*hits; ret } else jump to the original callee with every register intact.
-// The armed path touches only rax, rcx and flags (all volatile; the callee is not called). Used by [Spirit] FormKey on 0x11793D0's callers.
-bool InstallCallKeyOverride(uint8_t* p, const char* site, volatile uint64_t* cell, volatile LONG* hits, const char** why) {
-    uint8_t b[5];
-    if (!p || !Copy(b, (uint64_t)p, 5) || b[0] != 0xE8) {
-        if (why) *why = "call site not resolved / not a call";
-        return false;
-    }
-    const uint64_t orig = (uint64_t)Rel32Dest(p, b);
-    if (!Thunks() || g_used + 80 > kPage) {
-        if (why) *why = "no thunk room";
-        return false;
-    }
-    uint8_t* t = g_thunks + g_used;
-    uint8_t* w = t;
-    auto put = [&](std::initializer_list<uint8_t> x) {
-        for (uint8_t c : x) *w++ = c;
-    };
-    auto put64 = [&](uint64_t v) {
-        memcpy(w, &v, 8);
-        w += 8;
-    };
-    put({0x48, 0xB8});
-    put64((uint64_t)cell);                            // mov rax, cell
-    put({0x48, 0x8B, 0x00});                          // mov rax, [rax]
-    put({0x48, 0x85, 0xC0});                          // test rax, rax
-    put({0x74, 0x1F});                                // jz orig (+31)
-    put({0x48, 0xB9});
-    put64((uint64_t)cell);                            // mov rcx, cell
-    put({0x48, 0xC7, 0x01, 0x00, 0x00, 0x00, 0x00});  // mov qword [rcx], 0
-    put({0x48, 0xB9});
-    put64((uint64_t)hits);                            // mov rcx, hits
-    put({0xF0, 0xFF, 0x01});                          // lock inc dword [rcx]
-    put({0xC3});                                      // ret (rax = key)
-    put({0xFF, 0x25, 0, 0, 0, 0});                    // orig: jmp [rip+0]
-    put64(orig);
-    ThunkDone(t, w);
-    int32_t r2 = 0;
-    if (!Rel32To(p, t, r2)) {
-        if (why) *why = "thunk out of rel32 range";
-        return false;
-    }
-    uint8_t nb[4];
-    memcpy(nb, &r2, 4);
-    if (!Patch(p + 1, nb, 4)) {
-        if (why) *why = "atomic write failed";
-        return false;
-    }
-    Log("Hook: call +%llX (%s) now goes through the key override, else +%llX", (unsigned long long)((uintptr_t)p - g_img.base), site,
-        (unsigned long long)(orig - g_img.base));
-    return true;
-}
-#endif  // BR_SOULCORE
 
 bool InstallCallRetargetAt(uint8_t* p, const char* site, void* fn, void** orig, const char** why) {
     uint8_t b[5];

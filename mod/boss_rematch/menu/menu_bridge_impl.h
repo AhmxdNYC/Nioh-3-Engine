@@ -8,6 +8,7 @@ bool g_bridgeClose = false, g_bridgeHostMenu = false;
 std::atomic<bool> g_bridgeAvailable{false};
 HANDLE g_bridgeWake = nullptr;  // auto-reset event signaled on BridgePost/Attach so HostedThread wakes in <1ms (no 33ms tab-switch flash)
 inline void WakeBridge() { if (g_bridgeWake) SetEvent(g_bridgeWake); }
+void GotoTaken(const char* svc);  // pages_provider_impl.h
 struct BridgeTryLock {
     bool held = TryAcquireSRWLockExclusive(&g_bridgeLock) != FALSE;
     ~BridgeTryLock() { if (held) ReleaseSRWLockExclusive(&g_bridgeLock); }
@@ -74,11 +75,12 @@ int BridgePost(uint64_t session, uint64_t generation, uint32_t action) {
     BridgeTryLock lock; if (!lock.held) return mb::Busy;
     if (!session || session != g_bridgeSession) return mb::StaleSession;
     if (action == mb::CloseMenu) { RefuseHostedTest("host closed"); g_bridgeClose = true; g_bridgeQueue.Clear(); WakeBridge(); return mb::Accepted; }
-    const bool isOpenAct = action == mb::OpenMenu || action == mb::OpenRematch || action == mb::OpenPractice ||
-                           action == mb::ResumeRematch || action == mb::ResumePractice || action == mb::OpenPlayer ||
-                           action == mb::ResumePlayer || action == mb::OpenStyle || action == mb::ResumeStyle ||
+    // F-tr: the Training and Player tabs are Training's own (page.Training / page.Training.Player); the enum values stay (ABI)
+    if (action == mb::OpenPractice || action == mb::ResumePractice || action == mb::OpenPlayer || action == mb::ResumePlayer) return mb::Unavailable;
+    const bool isOpenAct = action == mb::OpenMenu || action == mb::OpenRematch ||
+                           action == mb::ResumeRematch || action == mb::OpenStyle || action == mb::ResumeStyle ||
                            action == mb::OpenSoulCores || action == mb::ResumeSoulCores || action == mb::OpenWeapons ||
-                           action == mb::ResumeWeapons || action == mb::OpenBossRush || action == mb::ResumeBossRush;
+                           action == mb::ResumeWeapons;  // Boss Rush: its own tab (Nioh3BossRush.dll, page.BossRush)
     if (g_bridgeClose) {
         if (!isOpenAct) return mb::Busy;
         // Rapid RB/LB tab switch out of and back into a hosted tab before the prior CloseMenu ticked: supersede the close cleanly.
@@ -155,16 +157,16 @@ void HostedTick() {
     mb::QueuedAction action{};
     if (g_bridgeQueue.Pop(action) && action.session == g_bridgeSession && action.generation == g_bridgeSnapshot.generation) {
         if (action.action == mb::OpenMenu) { rematch::UiClearHostMenu(); g_bridgeHostMenu = false; Toggle(true); }
-        else if (action.action == mb::OpenRematch || action.action == mb::OpenPractice || action.action == mb::OpenPlayer ||
-                 action.action == mb::OpenStyle || action.action == mb::OpenSoulCores || action.action == mb::OpenWeapons || action.action == mb::OpenBossRush) {
-            const int w = action.action == mb::OpenRematch ? 1 : action.action == mb::OpenPractice ? 2 : action.action == mb::OpenPlayer ? 3
-                        : action.action == mb::OpenStyle ? 4 : action.action == mb::OpenSoulCores ? 5 : action.action == mb::OpenWeapons ? 6 : 7;
+        else if (action.action == mb::OpenRematch ||
+                 action.action == mb::OpenStyle || action.action == mb::OpenSoulCores || action.action == mb::OpenWeapons) {
+            const int w = action.action == mb::OpenRematch ? 1
+                        : action.action == mb::OpenStyle ? 4 : action.action == mb::OpenSoulCores ? 5 : 6;
             rematch::UiClearHostMenu(); g_bridgeHostMenu = false; Toggle(true); rematch::UiOpenAt(w);
         }
-        else if (action.action == mb::ResumeRematch || action.action == mb::ResumePractice || action.action == mb::ResumePlayer ||
-                 action.action == mb::ResumeStyle || action.action == mb::ResumeSoulCores || action.action == mb::ResumeWeapons || action.action == mb::ResumeBossRush) {
-            const int w = action.action == mb::ResumeRematch ? 1 : action.action == mb::ResumePractice ? 2 : action.action == mb::ResumePlayer ? 3
-                        : action.action == mb::ResumeStyle ? 4 : action.action == mb::ResumeSoulCores ? 5 : action.action == mb::ResumeWeapons ? 6 : 7;
+        else if (action.action == mb::ResumeRematch ||
+                 action.action == mb::ResumeStyle || action.action == mb::ResumeSoulCores || action.action == mb::ResumeWeapons) {
+            const int w = action.action == mb::ResumeRematch ? 1
+                        : action.action == mb::ResumeStyle ? 4 : action.action == mb::ResumeSoulCores ? 5 : 6;
             rematch::UiClearHostMenu(); g_bridgeHostMenu = false; Toggle(true); rematch::UiOpenAt(w, true);
         }
         else if (g_open.load()) {
@@ -181,6 +183,7 @@ void HostedTick() {
             }
         }
         if (closeRequested) { if (rematch::UiTakeHostMenu()) g_bridgeHostMenu = true; Toggle(false); }
+        if (closeRequested) GotoTaken(rematch::UiTakeGoto());  // page.BossRematch: the Return gate's jump to Training's tab
         ++g_bridgeSnapshot.generation;
     }
     if (g_bridgeSession) {
@@ -211,7 +214,6 @@ void HostedTick() {
 DWORD WINAPI HostedThread(void*) {
     for (;;) {
         GateReqTick();
-        SoulPairKeys();
         HostedTick();
         if (g_bridgeWake) WaitForSingleObject(g_bridgeWake, 33);
         else Sleep(33);

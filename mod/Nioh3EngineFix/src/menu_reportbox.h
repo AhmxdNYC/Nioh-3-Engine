@@ -1,5 +1,5 @@
 // menu_reportbox.h - the menu Report box (bridge #64882, human #64860 / #64870). Included by menu.cpp inside its anonymous
-// namespace, after Open/Close/DoReport. Sending, scrubbing and the local copy live in reportsend.cpp.
+// namespace, after Open/Close/DoReport. Sending, scrubbing and the local copy are the Reports tool's work.
 //
 // A / Enter on the Report row opens the box ("What just went wrong?", at most 1000 characters). Rows under it: Send, Cancel,
 // and "Website + folder" (the old Report row action).
@@ -32,9 +32,9 @@ LONG g_lastSendState = 0;
 constexpr int kGridRows = 5, kGridCols = 10;
 const char* const kGridLower[4] = {"1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.?"};
 const char* const kGridUpper[4] = {"!@#$%&*()-", "QWERTYUIOP", "ASDFGHJKL\"", "ZXCVBNM;:/"};
-const int kSpecialStart[4] = {0, 2, 7, 9};  // bottom row: Caps (0-1), Space (2-6), Del (7-8), Done (9)
+const int kSpecialStart[4] = {0, 2, 6, 8};  // bottom row: Caps (0-1), Space (2-5), Del (6-7), Done (8-9)
 const char* const kSpecialName[4] = {"Caps", "Space", "Del", "Done"};
-int SpecialCell(int col) { return col <= 1 ? 0 : col <= 6 ? 1 : col <= 8 ? 2 : 3; }
+int SpecialCell(int col) { return col <= 1 ? 0 : col <= 5 ? 1 : col <= 7 ? 2 : 3; }
 
 void InsertLocked(char c) {
     if (g_len >= kMax) return;
@@ -66,12 +66,12 @@ void OpenBox(bool fromPad) {
     g_gr = g_gc = 0;
     g_hint[0] = 0;
     for (auto& r : g_rep) r = 0;
-    if (reportsend::Status(nullptr, 0) != reportsend::State::Sending) reportsend::ClearStatus();
-    g_lastSendState = (LONG)reportsend::Status(nullptr, 0);
+    if (reports::Status(nullptr, 0) != reports::State::Sending) reports::ClearStatus();
+    g_lastSendState = (LONG)reports::Status(nullptr, 0);
     g_via = fromPad ? "pad" : "keyboard";
     g_focus = fText;
     InterlockedExchange(&g_on, 1);
-    reportsend::NoteInput(fromPad ? "pad" : "key", "report_box");
+    reports::NoteInput(fromPad ? "pad" : "key", "report_box");
     MLOG("report box opened (%s)", fromPad ? "controller" : "keyboard");
 }
 void CloseBox(const char* why) {
@@ -79,19 +79,19 @@ void CloseBox(const char* why) {
     InterlockedExchange(&g_on, 0);
     g_grid = false;
     g_steam = 0;
-    reportsend::NoteInput("menu", "report_close");
+    reports::NoteInput("menu", "report_close");
     MLOG("report box closed (%s)", why);
 }
 
 // Pad A on the text box: Steam's keyboard when it takes the request, else the built-in grid.
 void StartPadTyping() {
     g_via = "pad";
-    if (reportsend::SteamEnabled()) {
+    if (steamtext::Enabled()) {
         char cur[kMax + 1];
         AcquireSRWLockShared(&g_lock);
         memcpy(cur, g_text, sizeof cur);
         ReleaseSRWLockShared(&g_lock);
-        if (reportsend::SteamShow(cur, kMax)) {
+        if (steamtext::Show(cur, kMax)) {
             g_steam = 1;
             g_via = "steam";
             snprintf(g_hint, sizeof g_hint, "Steam keyboard open. No keyboard on screen? Press B for the built-in keys.");
@@ -109,9 +109,9 @@ void DoSend() {
     memcpy(text, g_text, sizeof text);
     ReleaseSRWLockShared(&g_lock);
     char msg[160];
-    if (reportsend::Send(text, g_via, msg, sizeof msg)) {
+    if (reports::Send(text, g_via, ReportAnchorMs(), msg, sizeof msg)) {
         g_hint[0] = 0;
-        reportsend::NoteInput("menu", "report_send");
+        reports::NoteInput("menu", "report_send");
         MLOG("report box: send started (%d chars, via %s)", (int)strlen(text), g_via);
     } else {
         snprintf(g_hint, sizeof g_hint, "%s", msg);
@@ -172,14 +172,14 @@ void Handle(uint32_t pressed, uint32_t pad, uint32_t held, ULONGLONG t) {
     if (act & KA_DOWN) MoveFocus(+1);
     if (act & KA_OK) Activate((int)g_focus, false);
     // a finished send: clear the box once
-    const LONG ss = (LONG)reportsend::Status(nullptr, 0);
+    const LONG ss = (LONG)reports::Status(nullptr, 0);
     if (ss != g_lastSendState) {
-        if (ss == (LONG)reportsend::State::Sent) { SetText(""); g_focus = fCancel; g_grid = false; }
+        if (ss == (LONG)reports::State::Sent) { SetText(""); g_focus = fCancel; g_grid = false; }
         g_lastSendState = ss;
     }
     if (g_steam) {
         char buf[kMax + 1];
-        const int r = reportsend::SteamPoll(buf, sizeof buf);
+        const int r = steamtext::Poll(buf, sizeof buf);
         if (r == 1) { SetText(buf); g_steam = 0; g_focus = fSend; g_hint[0] = 0; }
         else if (r == 2) { g_steam = 0; g_hint[0] = 0; }
         else if (pressed & N_BACK) { g_steam = 0; g_grid = true; g_focus = fGrid; g_hint[0] = 0; }  // no Steam keyboard showed up
@@ -342,9 +342,9 @@ void SendRowsAndStatus(const YF& Y, const TF& text, float x0, float w, float pad
     namespace ms = menu_style;
     // rows
     char st[300] = "";
-    const reportsend::State ss = reportsend::Status(st, sizeof st);
-    const bool sent = ss == reportsend::State::Sent;
-    const char* rowsTxt[3] = {ss == reportsend::State::Sending ? "Sending..." : "Send", sent ? "Close" : "Cancel", "Open website & folder"};
+    const reports::State ss = reports::Status(st, sizeof st);
+    const bool sent = ss == reports::State::Sent;
+    const char* rowsTxt[3] = {ss == reports::State::Sending ? "Sending..." : "Send", sent ? "Close" : "Cancel", "Open website & folder"};
     for (int i = 0; i < 3; ++i) {
         const bool sel = rbox::g_focus == rbox::fSend + i;
         if (sel) ms::SelectBar(x0 + sc, Y(line) - sc, w - 2 * sc, lineH, sc, fa);
@@ -354,7 +354,7 @@ void SendRowsAndStatus(const YF& Y, const TF& text, float x0, float w, float pad
     }
     // status / hint (two lines, clipped)
     const char* status = rbox::g_hint[0] ? rbox::g_hint : st;
-    const uint32_t scol = rbox::g_hint[0] ? cYellow : ss == reportsend::State::Sent ? cGreen : ss == reportsend::State::Failed ? cOrange : cGray;
+    const uint32_t scol = rbox::g_hint[0] ? cYellow : ss == reports::State::Sent ? cGreen : ss == reports::State::Failed ? cOrange : cGray;
     char l1[cols + 1] = "", l2[cols + 1] = "";
     {
         const size_t sl = strlen(status);

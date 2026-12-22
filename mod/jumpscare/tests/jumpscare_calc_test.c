@@ -5,6 +5,7 @@
 #include <math.h>
 #include "../jumpscare_calc.h"
 #include "../../common/arena_tsv.h"
+#include "../jumpscare_roster_gen.h"
 
 static int g_fail, g_n;
 #define CHECK(c) do { ++g_n; if (!(c)) { ++g_fail; printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
@@ -273,20 +274,43 @@ static void TestArenaTsv(void) {
     char e[] = "1\t2\t3\n"; CHECK(N3ArenaTsvParse(e, &r) == 0);
 }
 
-// the shipped table gives a real roster (run from mod/jumpscare: ../Nioh3Training/Nioh3Training_arenas.tsv)
+// the shipped table gives a real roster. Optional (rule 12: the build does not read Training's files): after tools/gen_roster.py, run
+// build\jumpscare_calc_test.exe ..\Nioh3Training\Nioh3Training_arenas.tsv to check the built-in roster against the table.
+// The built-in roster (jumpscare_roster_gen.h) must equal the arena table's boss characters, in the same order: when the table
+// changes (tools/auto_arena.py) this fails until tools/gen_roster.py is rerun. Jumpscare itself never reads the table.
 static void TestShippedRoster(const char* path) {
     FILE* f = fopen(path, "r");
-    if (!f) { printf("skip: %s not found\n", path); return; }
+    CHECK(f != 0);
+    if (!f) { printf("arena table %s not found (the built-in roster cannot be checked)\n", path); return; }
     char line[1024]; uint32_t roster[JS_ROSTER_MAX]; int n = 0, rows = 0;
     while (fgets(line, sizeof line, f)) { N3ArenaTsvRow r; if (!N3ArenaTsvParse(line, &r)) continue; ++rows; JsRosterAdd(roster, &n, JS_ROSTER_MAX, r.chr, 0, 0); }
     fclose(f);
-    printf("shipped roster: %d boss characters from %d rows\n", n, rows);
+    printf("shipped roster: %d boss characters from %d rows; built in: %d\n", n, rows, JS_ROSTER_BUILTIN_N);
     CHECK(rows > 100 && n >= 20);
+    CHECK(n == JS_ROSTER_BUILTIN_N);
+    int same = n == JS_ROSTER_BUILTIN_N;
+    for (int i = 0; same && i < n; ++i) same = roster[i] == kJsRosterChr[i];
+    CHECK(same);
+    if (!same) printf("built-in roster differs from %s: rerun mod/jumpscare/tools/gen_roster.py\n", path);
+    // ExcludeChr still works on the built-in list
+    uint32_t ex[2] = {kJsRosterChr[0], kJsRosterChr[1]}, r2[JS_ROSTER_MAX]; int n2 = 0;
+    for (int i = 0; i < JS_ROSTER_BUILTIN_N; ++i) JsRosterAdd(r2, &n2, JS_ROSTER_MAX, kJsRosterChr[i], ex, 2);
+    CHECK(n2 == JS_ROSTER_BUILTIN_N - 2 && r2[0] == kJsRosterChr[2]);
+}
+
+// The Mods page is the only on/off switch (B11): [Mods] Jumpscare decides, and a missing key = off (DefaultOn=0 in manifest.ini).
+static void TestOnOff(void) {
+    CHECK(JsModsOn(-1) == 0 && JsModsOn(1) == 1 && JsModsOn(0) == 0 && JsModsOn(2) == 1);
+    // the effective switch drives the wave exactly as the old key did: off cancels / removes a running wave
+    JsCfg c; JsCfgDefaults(&c); c.enabled = JsModsOn(1); JsCfgSanitize(&c);
+    JsWave w; JsWaveInit(&w, 1); w.state = JS_ACTIVE;
+    JsIn in; memset(&in, 0, sizeof in); in.now = 1000; in.enabled = JsModsOn(0);
+    CHECK(JsWaveStep(&w, &c, &in) == JS_A_CLEANUP && w.why == JS_WHY_DISABLED);
 }
 
 int main(int argc, char** argv) {
-    TestCfg(); TestRoll(); TestGate(); TestEpoch(); TestRing(); TestPlace(); TestPick(); TestWave(); TestArenaTsv();
-    TestShippedRoster(argc > 1 ? argv[1] : "../Nioh3Training/Nioh3Training_arenas.tsv");
+    TestCfg(); TestRoll(); TestGate(); TestEpoch(); TestRing(); TestPlace(); TestPick(); TestWave(); TestArenaTsv(); TestOnOff();
+    if (argc > 1) TestShippedRoster(argv[1]); else printf("shipped roster check skipped (pass the arena table to run it)\n");
     printf("%s: %d checks, %d failed\n", g_fail ? "FAIL" : "PASS", g_n, g_fail);
     return g_fail ? 1 : 0;
 }

@@ -136,8 +136,10 @@ int main() {
         f.Clear();
         std::atomic<bool> stop{false};
         std::atomic<int> lost{0}, windowHits{0};
+        const uint32_t r1 = wk_rescued;
         std::thread pusher([&] {
-            for (int i = 0; i < 20000 && !stop; ++i) {
+            // 20000 pushes, and on a busy PC (pusher done before the gate thread got a time slice) on until the window was hit
+            for (int i = 0; (i < 20000 || (*(volatile uint32_t*)&wk_rescued == r1 && i < 50000000)) && !stop; ++i) {
                 const int w = i % kWorkers, prio = (i * 7) % 128;
                 InterlockedExchange64((volatile LONG64*)&f.heads[w][prio], (LONG64)(((uint64_t)i << 32) | 0x10));
                 for (volatile int s = 0; s < (i % 50) * 40; ++s) {}
@@ -148,7 +150,6 @@ int main() {
             }
             stop = true;
         });
-        uint32_t r1 = wk_rescued;
         while (!stop) {
             // a job that sits on the same head (same unique word) before AND after the gate call was queued the whole
             // time the gate scanned: a skip then is a lost wake.

@@ -29,7 +29,7 @@ except ImportError as _tk_err:  # system Python without tkinter: the native buil
     tkfont = None  # type: ignore[assignment]
     filedialog = None  # type: ignore[assignment]
     HAS_TK = False
-from typing import Callable, List, Optional
+from typing import Callable, Dict, List, Optional, Set
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import shrine_lib as lib  # noqa: E402
@@ -37,6 +37,10 @@ import shrine_settings as settings_mod  # noqa: E402
 import shrine_keybinds as keybinds_mod  # noqa: E402
 import shrine_launch as launch_mod  # noqa: E402
 import shrine_report as report_mod  # noqa: E402
+import shrine_notes  # noqa: E402
+import shrine_prefs  # noqa: E402
+
+IMPORT_TYPES = " ".join(f"*.{t} *.{t.upper()}" for t in ("asi", "dll", "addon", "addon64", "zip", "rar", "7z", "json", "fdata"))
 
 try:  # optional native drag and drop
     from tkinterdnd2 import DND_FILES, TkinterDnD  # type: ignore
@@ -175,10 +179,12 @@ class ShrineApp:
         self.settings_store: Optional[settings_mod.SettingsStore] = None
         self.keybind_store: Optional[keybinds_mod.KeybindStore] = None
         self.show_details = False
-        self.auto_fix_loader = True
+        self.auto_fix_loader = shrine_prefs.auto_fix_loader(settings)
         self.compat_report: lib.CompatReport = lib.CompatReport()
         self.dnd = False
         self.rows: List[dict] = []
+        self.pack_cards: Dict[str, dict] = {}  # pack id -> widgets of its card
+        self.open_packs: Set[str] = set()
         self.categories_shown: List[str] = []
         self.no_match_label: Optional[tk.Label] = None
         self.search_var = tk.StringVar(value="")
@@ -212,6 +218,11 @@ class ShrineApp:
         self._build()
         self._enable_dnd()
         self.refresh()
+        self._away_sig: Optional[tuple] = None
+        for key in ("<Control-f>", "<Control-F>"):
+            root.bind(key, self._focus_search)
+        root.bind("<FocusOut>", self._on_focus_out, add="+")
+        root.bind("<FocusIn>", self._on_focus_in, add="+")
         self._show_launch_line()
         if initial_root:
             self._run(lambda: self.select(initial_root, persist=False))
@@ -219,6 +230,45 @@ class ShrineApp:
             self._run(self._discover)
         if self.last_launch and (not report_mod.is_final(self.last_launch) or not self.last_launch.get("result_logged")):
             self._launch_poll()
+
+    # ---- game -> Forge sync (audit M14) ---------------------------------------
+    def disk_signature(self) -> tuple:
+        """mtime/size of Nioh3Engine.ini and every ini the Settings tab shows (the game writes the same files)."""
+        if self.library is None:
+            return ()
+        paths = {self.library._engine_ini_path()}
+        if self.settings_store is not None:
+            paths.update(c.ini_path for c in self.settings_store.categories if c.ini_path)
+        sig = []
+        for p in sorted(paths, key=str.lower):
+            try:
+                st = os.stat(p)
+                sig.append((p, st.st_mtime_ns, st.st_size))
+            except OSError:
+                sig.append((p, 0, 0))
+        return tuple(sig)
+
+    def _on_focus_out(self, _event=None):
+        self._away_sig = self.disk_signature()
+
+    def _on_focus_in(self, _event=None):
+        self.refresh_if_changed_while_away()
+
+    def refresh_if_changed_while_away(self) -> bool:
+        """Re-read the open view when an ini it shows changed while Forge was in the background."""
+        if self.library is None or self._away_sig is None:
+            return False
+        now = self.disk_signature()
+        if now == self._away_sig:
+            return False
+        self._away_sig = now
+        if self.active_tab == "settings" and self.settings_store is not None:
+            self._run(lambda: (self.settings_store.reload(), self.refresh_settings()))
+        elif self.active_tab == "keybinds":
+            self._reload_keybinds_safe(reload_settings=True)
+        else:
+            self._run(self.refresh)
+        return True
 
     # ---- layout ------------------------------------------------------------
     def _build(self):
@@ -287,6 +337,9 @@ class ShrineApp:
         self.autofix_btn = InkButton(lhead, "Auto-fix ASI / dinput8: On", self.toggle_auto_fix,
                                      font=self.f_small, padx=10, pady=4)
         self.autofix_btn.pack(side="right", padx=(8, 0))
+        self.new_pack_btn = InkButton(lhead, "+ Mod Pack", self.open_pack_dialog, font=self.f_small, padx=10, pady=4)
+        self.new_pack_btn.pack(side="right", padx=(8, 0))
+        self._style_auto_fix()
         self.details_btn = tk.Label(lhead, text="details ▸", bg=INK, fg=GOLD_DIM, font=self.f_small, cursor="hand2")
         self.details_btn.pack(side="right", pady=(8, 0))
         self.details_btn.bind("<Button-1>", lambda e: self.toggle_details())
@@ -391,6 +444,8 @@ class ShrineApp:
         self.disabled_mods_btn = InkButton(ktbar, "Disabled mods: Off", self.toggle_disabled_keybinds,
                                            font=self.f_small, padx=10, pady=5)
         self.disabled_mods_btn.pack(side="right", padx=(0, 8))
+        self.reset_keys_btn = InkButton(ktbar, "Reset all", self.reset_all_keybinds, font=self.f_small, padx=10, pady=5)
+        self.reset_keys_btn.pack(side="right", padx=(0, 8))
         self.keybinds_count_label = tk.Label(ktbar, text="", bg=INK, fg=GOLD, font=self.f_tag)
         self.keybinds_count_label.pack(side="right", padx=(0, 12))
 
@@ -493,6 +548,7 @@ class ShrineApp:
 
     def select(self, path: str, persist: bool):
         cand = lib.Library(path)
+        lib.put_back_shader_files(cand.root)
         cand.read()
         if persist:
             os.makedirs(os.path.dirname(self.settings), exist_ok=True)
@@ -673,12 +729,17 @@ class ShrineApp:
         self.settings_ini_label.configure(text=current.ini_display)
         self.settings_count_label.configure(text=f"{len(items)} shown · {total_vis} total")
         self.reset_sec_btn.set_enabled(any(it.kind != "manual" for it in items))
+        off_note = shrine_notes.module_off_note(current, self.library.read())
+        if off_note:
+            tk.Label(self.settings_list, text=off_note, bg=AMBER_BG, fg=AMBER_TEXT, font=self.f_small, anchor="w", justify="left",
+                     wraplength=600, padx=10, pady=7, highlightthickness=1, highlightbackground=AMBER).pack(fill="x", pady=(0, 6))
         for it in items:
             self._setting_row(it)
 
-    def _apply_setting(self, item: settings_mod.SettingItem, new_value: str):
+    def _apply_setting(self, item: settings_mod.SettingItem, new_value: Optional[str]):
+        """None = back to the default."""
         def go():
-            res = self.settings_store.set_value(item, new_value)
+            res = self.settings_store.reset_item(item) if new_value is None else self.settings_store.set_value(item, new_value)
             self._log("SETTING_CHANGE", _item_name(item) + "=" + str(new_value) + " -> " + str(getattr(res, "message", "")))
             self.refresh_settings()
             self._reload_keybinds_safe()
@@ -688,7 +749,7 @@ class ShrineApp:
 
     def _setting_row(self, item: settings_mod.SettingItem):
         bg = BAR
-        lit = item.is_modified or (item.kind == "toggle" and item.value == "1")
+        lit = item.is_modified or (item.kind == "toggle" and item.display_value() == "On")
         row = tk.Frame(self.settings_list, bg=bg, highlightthickness=1, highlightbackground=EDGE)
         row.pack(fill="x", pady=(0, 6))
         tk.Frame(row, width=4, bg=GOLD_HOT if lit else DIM).pack(side="left", fill="y")
@@ -696,7 +757,7 @@ class ShrineApp:
         right = tk.Frame(row, bg=bg)
         right.pack(side="right", padx=10, pady=8)
         if item.kind == "toggle":
-            on = item.value in ("1", "true", "True")
+            on = item.display_value() == "On"
             btn = InkButton(right, "On" if on else "Off",
                             lambda it=item, cur=on: self._apply_setting(it, "0" if cur else "1"),
                             font=self.f_body, padx=16, pady=4)
@@ -729,6 +790,14 @@ class ShrineApp:
                       font=self.f_small, padx=7, pady=3).pack(side="left", padx=(0, 4))
             InkButton(right, "+", lambda it=item, v=cur_num + step: self._apply_setting(it, str(v)),
                       font=self.f_small, padx=7, pady=3).pack(side="left")
+        elif item.kind == "text":
+            box = tk.Entry(right, bg=PANEL, fg=PAPER, insertbackground=GOLD_HOT, font=self.f_small, relief="flat", width=24,
+                           highlightthickness=1, highlightbackground=EDGE, highlightcolor=GOLD_HOT)
+            box.insert(0, item.value)
+            box.pack(side="left", padx=(0, 6))
+            box.bind("<Return>", lambda e, it=item, b=box: self._apply_setting(it, b.get()))
+            InkButton(right, "Save", lambda it=item, b=box: self._apply_setting(it, b.get()),
+                      font=self.f_small, padx=8, pady=3).pack(side="left")
         else:
             tk.Label(right, text=item.display_value(), bg=bg, fg=GOLD_DIM, font=self.f_small).pack()
 
@@ -740,6 +809,10 @@ class ShrineApp:
         badge_txt = "LIVE" if item.live else "NEXT LAUNCH"
         tk.Label(top, text=badge_txt, bg=BAR_HI if item.live else PANEL, fg=GOLD_HOT if item.live else ASH,
                  font=self.f_tag, padx=5, pady=1).pack(side="left", padx=(8, 0))
+        if item.is_modified and item.kind != "manual":
+            rst = tk.Label(top, text="reset ↺", bg=bg, fg=GOLD_DIM, font=self.f_small, cursor="hand2")
+            rst.pack(side="left", padx=(8, 0))
+            rst.bind("<Button-1>", lambda e, it=item: self._apply_setting(it, None))
         detail = f"[{item.section}] {item.key}" + (f" — {item.help}" if item.help else "")
         tk.Label(cap, text=detail, bg=bg, fg=ASH, font=self.f_small, anchor="w", justify="left", wraplength=480).pack(anchor="w", pady=(2, 0))
         self.settings_rows.append({"item": item, "frame": row})
@@ -787,6 +860,7 @@ class ShrineApp:
         if not self.library or not self.keybind_store:
             self.conflict_banner.pack_forget()
             self.auto_resolve_btn.set_enabled(False)
+            self.reset_keys_btn.set_enabled(False)
             self.keybinds_count_label.configure(text="0 keybinds")
             tk.Label(self.keybinds_list, text="Choose a game folder to inspect and rebind mod shortcuts.",
                      bg=INK, fg=ASH, font=self.f_body).pack(anchor="w", pady=8)
@@ -795,6 +869,7 @@ class ShrineApp:
         conflicts = self.keybind_store.conflicts
         n_conf = len(conflicts)
         self.auto_resolve_btn.set_enabled(n_conf > 0)
+        self.reset_keys_btn.set_enabled(any(e.editable and e.is_modified for e in self.keybind_store.entries))
         if n_conf > 0:
             parts = []
             for c in conflicts:
@@ -855,6 +930,9 @@ class ShrineApp:
                      font=self.f_tag, padx=6, pady=4).pack(side="left")
             tk.Label(hdr, text=str(len(items)), bg=hdr["bg"], fg=ASH,
                      font=self.f_small, padx=10, pady=4).pack(side="right")
+            if any(e.editable and e.is_modified for e in items):
+                InkButton(hdr, "Reset these", lambda name=mod_title: self.reset_all_keybinds(name),
+                          font=self.f_small, padx=8, pady=2).pack(side="right", pady=2)
             for entry in items:
                 self._keybind_row(entry)
 
@@ -896,6 +974,10 @@ class ShrineApp:
         else:
             tk.Label(right, text="Read-only", bg=bg, fg=DIM, font=self.f_small, padx=6).pack(side="left", padx=(0, 6))
 
+        if entry.editable and entry.canonical_key:
+            InkButton(right, "Off", lambda ent=entry: self._keybind_action("KEYBIND_CHANGE", _item_name(ent) + " -> off",
+                                                                           lambda: self.keybind_store.disable_entry(ent)),
+                      font=self.f_small, padx=8, pady=4).pack(side="left", padx=(0, 6))
         if entry.editable:
             rst = InkButton(right, "Reset", lambda ent=entry: self.reset_keybind_entry(ent),
                             font=self.f_small, padx=8, pady=4)
@@ -955,12 +1037,18 @@ class ShrineApp:
         self._run(go)
 
     def reset_keybind_entry(self, entry: keybinds_mod.KeybindEntry):
+        self._keybind_action("KEYBIND_RESET", _item_name(entry), lambda: self.keybind_store.reset_entry(entry))
+
+    def reset_all_keybinds(self, mod_title: str = ""):
+        self._keybind_action("KEYBIND_RESET", mod_title or "all", lambda: self.keybind_store.reset_all(mod_title))
+
+    def _keybind_action(self, tag: str, detail: str, action):
         if not self.keybind_store:
             return
 
         def go():
-            res = self.keybind_store.reset_entry(entry)
-            self._log("KEYBIND_RESET", _item_name(entry))
+            res = action()
+            self._log(tag, detail)
             self.refresh_keybinds()
             self.update_live_badge()
             self._say(res.message)
@@ -1012,6 +1100,7 @@ class ShrineApp:
         def commit(vk: int, ctrl: bool = False, shift: bool = False, alt: bool = False):
             try:
                 res = self.keybind_store.rebind_keyboard(entry, vk, ctrl, shift, alt)
+                self._log("KEYBIND_CHANGE", _item_name(entry) + "; " + res.message)
                 self.refresh_keybinds()
                 self.update_live_badge()
                 self._say(res.message)
@@ -1061,7 +1150,7 @@ class ShrineApp:
         if not self.library:
             return
         files = filedialog.askopenfilenames(title="Offer mods",
-                                            filetypes=[("Mods & Outfits", "*.asi *.ASI *.zip *.ZIP *.rar *.RAR *.7z *.7Z"), ("All files", "*")])
+                                            filetypes=[("Mods & Outfits", IMPORT_TYPES), ("All files", "*")])
         if files:
             self.import_paths(list(files))
 
@@ -1110,6 +1199,11 @@ class ShrineApp:
         self.clear_search()
         return "break"
 
+    def _focus_search(self, _e=None):
+        entry = {"settings": self.settings_search_entry, "keybinds": self.keybinds_search_entry}.get(self.active_tab, self.search_entry)
+        entry.focus_set()
+        return "break"
+
     def _on_root_escape(self, _e=None):
         if self.active_tab == "settings" and self.settings_search_var.get():
             self.settings_search_var.set("")
@@ -1131,19 +1225,8 @@ class ShrineApp:
 
     def toggle(self, mod: lib.Mod):
         # report #304: turning off a mod others need asks first and names them (they go off with it)
-        if mod.is_module and mod.enabled and self.library:
-            try:
-                deps = self.library.dependents_turned_off_by([mod])
-            except Exception:
-                deps = []
-            if deps:
-                from tkinter import messagebox
-                names = ", ".join(d.shown_name for d in deps)
-                if not messagebox.askyesno("Turn off " + mod.shown_name + "?",
-                                           f"{names} {'needs' if len(deps) == 1 else 'need'} {mod.shown_name} to work.\n\n"
-                                           f"Turning {mod.shown_name} off also turns off {names}.\n\nTurn {'it' if len(deps) == 1 else 'them'} off too?",
-                                           icon="warning", default="no", parent=self.root):
-                    return
+        if not self._turn_off_ok([mod], mod.shown_name):
+            return
         def go():
             self.library.last_dep_changes = []
             now = self.library.toggle(mod)
@@ -1163,8 +1246,114 @@ class ShrineApp:
                 self._say(label + (" is lit; " if now else " rests; ") + "; ".join(dep_notes) + ".")
         self._run(go)
 
+    def _turn_off_ok(self, mods: List[lib.Mod], what: str) -> bool:
+        try:
+            question = shrine_notes.turn_off_question(mods, what, self.library) if self.library else ""
+        except Exception:
+            question = ""
+        if not question:
+            return True
+        from tkinter import messagebox
+        return bool(messagebox.askyesno(f"Turn off {what}?", question, icon="warning", default="no", parent=self.root))
+
+    def _mods_action(self, tag: str, action):
+        """action() -> (activity log line, message); then the Mods list is drawn again."""
+        def go():
+            try:
+                line, message = action()
+                self._log(tag, line)
+            finally:  # a refusal halfway still leaves the list as it is on disk
+                self.refresh()
+                self._reload_keybinds_safe(reload_settings=True)
+            self._say(message)
+        self._run(go)
+
+    def switch_pack(self, pack_id: str, on: bool):
+        members = [m for m in self._all_mods if m.pack_id == pack_id]
+        if members and (on or self._turn_off_ok(members, members[0].pack_name)):
+            self._mods_action("PACK_TOGGLE", lambda: self.library.switch_pack(pack_id, on))
+
+    def enable_at_start(self, mod: lib.Mod):
+        def go():
+            message = self.library.enable_at_start(mod)
+            return mod.name + "; " + message, message
+        self._mods_action("ENABLE_AT_START", go)
+
+    def save_pack(self, old_name: Optional[str], name: str, mods: List[str]):
+        """Raises ShrineError when the pack cannot be saved (the dialog shows why)."""
+        self.library.save_custom_pack_exact(old_name, name, mods)
+        text = f'{"Updated" if old_name else "Created"} Mod Pack "{name.strip()}" with {len(mods)} mods.'
+        self._mods_action("PACK_EDIT" if old_name else "PACK_CREATE", lambda: (f"{name.strip()} ({len(mods)} mods)", text))
+
+    def ungroup_pack(self, name: str):
+        def go():
+            self.library.ungroup_custom_pack(name)
+            return name, f'Ungrouped Mod Pack "{name}" (all mods kept).'
+        self._mods_action("PACK_UNGROUP", go)
+
+    def open_pack_dialog(self, edit: Optional[str] = None):
+        if not self.library:
+            return
+        mods = self.library.read()
+        if len(mods) < 2:
+            self._say("Install at least 2 mods before creating a Mod Pack.")
+            return
+        top = tk.Toplevel(self.root, bg=PANEL, highlightthickness=1, highlightbackground=GOLD)
+        top.title(f"Edit Mod Pack — {edit}" if edit else "Create Mod Pack")
+        top.transient(self.root)
+        tk.Label(top, text="Group 2 or more mods into one card with a shared switch.", bg=PANEL, fg=ASH, font=self.f_small).pack(
+            anchor="w", padx=18, pady=(14, 6))
+        name = tk.Entry(top, bg=INK, fg=PAPER, insertbackground=GOLD_HOT, font=self.f_body, relief="flat", highlightthickness=1,
+                        highlightbackground=EDGE, highlightcolor=GOLD_HOT, width=48)
+        name.insert(0, edit or "")
+        name.pack(fill="x", padx=18)
+        holder = tk.Frame(top, bg=INK, highlightthickness=1, highlightbackground=EDGE)
+        holder.pack(fill="both", expand=True, padx=18, pady=10)
+        canvas = tk.Canvas(holder, bg=INK, highlightthickness=0, height=300)
+        bar = tk.Scrollbar(holder, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="both", expand=True)
+        inner = tk.Frame(canvas, bg=INK)
+        canvas.create_window(0, 0, window=inner, anchor="nw")
+        inner.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        for seq, delta in (("<Button-4>", -3), ("<Button-5>", 3)):
+            top.bind(seq, lambda e, d=delta: canvas.yview_scroll(d, "units"))
+        picks = {}
+        for m in mods:
+            inside = bool(edit) and m.pack_name.lower() == edit.lower()
+            picks[m.name] = tk.BooleanVar(top, value=inside)
+            text = m.shown_name + ("" if m.shown_name.lower() == m.name.lower() else f"  ({m.name})") + (
+                f"  [in: {m.pack_name}]" if m.pack_name and not inside else "")
+            tk.Checkbutton(inner, text=text, variable=picks[m.name], bg=INK, fg=PAPER, selectcolor=PANEL, activebackground=INK,
+                           activeforeground=GOLD_HOT, highlightthickness=0, font=self.f_small, anchor="w").pack(anchor="w", fill="x")
+        err = tk.Label(top, text="", bg=PANEL, fg=AMBER_TEXT, font=self.f_small, anchor="w")
+        err.pack(fill="x", padx=18)
+
+        def save(_e=None):
+            try:
+                self.save_pack(edit, name.get(), [n for n, v in picks.items() if v.get()])
+                top.destroy()
+            except (lib.ShrineError, OSError) as exc:
+                err.configure(text=str(exc))
+
+        row = tk.Frame(top, bg=PANEL)
+        row.pack(fill="x", padx=18, pady=(4, 14))
+        if edit:
+            InkButton(row, "Ungroup pack", lambda: (top.destroy(), self.ungroup_pack(edit)), font=self.f_small, padx=10, pady=5).pack(side="left")
+        InkButton(row, "Save pack" if edit else "Create pack", save, primary=True, font=self.f_small, padx=14, pady=5).pack(side="right")
+        InkButton(row, "Cancel", top.destroy, font=self.f_small, padx=10, pady=5).pack(side="right", padx=(0, 6))
+        name.bind("<Return>", save)
+        top.bind("<Escape>", lambda e: top.destroy())
+        name.focus_set()
+        top.grab_set()
+        self.root.wait_window(top)
+
     def delete_mod(self, mod: lib.Mod, confirmed: Optional[bool] = None, delete_config: bool = False):
         if not self.library:
+            return
+        if settings_mod.is_game_running():
+            self._run(lambda: lib.refuse_while_game_runs("deleting mod files"))
             return
         if confirmed is None:
             cfg = self.library.companion_config_path(mod)
@@ -1320,12 +1509,16 @@ class ShrineApp:
 
     def toggle_auto_fix(self):
         self.auto_fix_loader = not self.auto_fix_loader
+        shrine_prefs.set_auto_fix_loader(self.settings, self.auto_fix_loader)
+        self._style_auto_fix()
+        self._say("Auto-fix ASI / dinput8 is " + ("On." if self.auto_fix_loader else "Off."))
+
+    def _style_auto_fix(self):
         self.autofix_btn.configure(
             text="Auto-fix ASI / dinput8: On" if self.auto_fix_loader else "Auto-fix ASI / dinput8: Off",
             fg=GOLD_HOT if self.auto_fix_loader else ASH,
             highlightbackground=GOLD if self.auto_fix_loader else EDGE,
         )
-        self._say("Auto-fix ASI / dinput8 is " + ("On." if self.auto_fix_loader else "Off."))
 
     def disable_outdated_mods(self) -> int:
         if not self.library:
@@ -1341,7 +1534,7 @@ class ShrineApp:
         if disabled > 0:
             self.refresh()
             self._reload_keybinds_safe()
-            self._say(f"Disabled {disabled} outdated mod(s) for DLC2 safety.")
+            self._say(f"Turned off {disabled} mod(s) made for an older game version.")
         return disabled
 
     def remove_duplicate_loaders(self) -> int:
@@ -1357,7 +1550,7 @@ class ShrineApp:
         if not self.library:
             return
         def go():
-            mods = [m for m in self.library.read() if not m.conflict]
+            mods = self.library.bulk_mods()
             if not mods:
                 self._say("No mods to toggle.")
                 return
@@ -1671,9 +1864,13 @@ class ShrineApp:
         for w in self.compat_banners.winfo_children():
             w.destroy()
         self.rows = []
+        self.pack_cards = {}
+        self.new_pack_btn.set_enabled(ready)
         self.categories_shown = []
         self.no_match_label = None
         mods = self.library.read() if ready else []
+        self._all_mods = mods  # mod combos read the other mods' state (lib.combo_lines)
+        self._skin_overlaps = shrine_notes.skin_overlaps(self.library.root, mods) if ready else {}
         if ready and self.auto_fix_loader and not settings_mod.is_game_running():
             try:
                 parked, kept = lib.fix_duplicate_loaders(self.library.root)
@@ -1686,9 +1883,9 @@ class ShrineApp:
             bad_names = ", ".join(b.mod_name for b in self.compat_report.enabled_outdated)
             bf = tk.Frame(self.compat_banners, bg="#2B120E", highlightthickness=1, highlightbackground="#E85A3F")
             bf.pack(fill="x", pady=(0, 6))
-            InkButton(bf, "Disable Outdated", lambda: self._run(self.disable_outdated_mods),
+            InkButton(bf, "Turn off", lambda: self._run(self.disable_outdated_mods),
                       danger=True, font=self.f_small, padx=10, pady=4).pack(side="right", padx=10, pady=6)
-            tk.Label(bf, text=f"⚠ Outdated for DLC2: {bad_names} — uses pre-DLC2 memory offsets and will crash/hang on DLC2.",
+            tk.Label(bf, text=f"⚠ {bad_names} may not be compatible with your game version. Check for an update, or turn it off if something acts up.",
                      bg="#2B120E", fg="#FFD6CC", font=self.f_small, anchor="w", justify="left", wraplength=640).pack(
                 side="left", fill="x", expand=True, padx=10, pady=6)
         if ready and self.compat_report.duplicate_loaders:
@@ -1729,17 +1926,15 @@ class ShrineApp:
                 for cat in visible_cats:
                     self._category_header(cat.name, len(cat.mods))
                     self.categories_shown.append(cat.name)
-                    for fname in cat.mods:
-                        self._row(by_name[fname.lower()])
+                    self._mod_rows([by_name[fname.lower()] for fname in cat.mods], searching)
             else:
-                for m in matched:
-                    self._row(m)
+                self._mod_rows(matched, searching)
         clashes = [m for m in mods if m.conflict]
         loader_clashes = lib.scan_loader_clashes(self.library.root) if ready else []
         if clashes or loader_clashes or self.compat_report.enabled_outdated:
             parts = [m.clash_text for m in clashes] + [f"{l} / {r}: {why}" for l, r, why in loader_clashes]
             if self.compat_report.enabled_outdated:
-                parts.append("Outdated for DLC2: " + ", ".join(b.mod_name for b in self.compat_report.enabled_outdated))
+                parts.append("May need an update: " + ", ".join(b.mod_name for b in self.compat_report.enabled_outdated))
             self.clash_seal.configure(text="ALERT: " + "; ".join(parts))
             self.clash_seal.pack(side="left", padx=(14, 0), pady=10, before=self.status)
             self.launch_btn.set_style("Launch anyway", danger=True)
@@ -1763,11 +1958,57 @@ class ShrineApp:
         tk.Label(hdr, text=str(count), bg=LACQUER, fg=ASH, font=self.f_small,
                  padx=10, pady=4).pack(side="right")
 
-    def _row(self, m: lib.Mod):
+    def _mod_rows(self, mods: List[lib.Mod], flat: bool):
+        """Rows of one list; two or more mods of a pack share a card there. While searching every hit has its own row."""
+        for m in mods:
+            mates = [x for x in mods if x.pack_id == m.pack_id] if m.pack_id and not flat else []
+            if len(mates) < 2:
+                self._row(m)
+            elif mates[0] is m:
+                self._pack_card(m)
+                if m.pack_id in self.open_packs:
+                    for x in mates:
+                        self._row(x, indent=22)
+
+    def _pack_card(self, first: lib.Mod):
+        members = [m for m in self._all_mods if m.pack_id == first.pack_id]
+        lit = sum(1 for m in members if m.enabled and not m.conflict)
+        opened = first.pack_id in self.open_packs
+        card = tk.Frame(self.list, bg=PANEL, highlightthickness=1, highlightbackground=GOLD if lit else EDGE)
+        card.pack(fill="x", pady=(0, 6))
+        right = tk.Frame(card, bg=PANEL)
+        right.pack(side="right", padx=10, pady=8)
+        switch = InkButton(right, "On" if lit else "Off", lambda: self.switch_pack(first.pack_id, not lit), font=self.f_body, padx=16, pady=4)
+        switch.pack(side="right")
+        if self.library.is_custom_pack(first.pack_name):
+            InkButton(right, "Edit", lambda: self.open_pack_dialog(first.pack_name), font=self.f_small, padx=10, pady=4).pack(
+                side="right", padx=(0, 6))
+        cap = tk.Frame(card, bg=PANEL, cursor="hand2")
+        cap.pack(side="left", fill="x", expand=True, padx=12, pady=8)
+        labels = [tk.Label(cap, text=f"{'▾' if opened else '▸'} {first.pack_name}   {lit}/{len(members)} on", bg=PANEL,
+                           fg=PAPER if lit else ASH, font=self.f_row, anchor="w"),
+                  tk.Label(cap, text=" · ".join(m.shown_name for m in members), bg=PANEL, fg=ASH, font=self.f_small,
+                           anchor="w", justify="left", wraplength=560)]
+        flagged = [m.shown_name for m in members if m.conflict or self.library.disarmed_at_start(m)
+                   or shrine_notes.mod_notes(m, self._all_mods, self._skin_overlaps)["warnings"]]
+        if flagged:  # a closed card must not hide a warning
+            labels.append(tk.Label(cap, text="⚠ Look at: " + ", ".join(flagged), bg=PANEL, fg=AMBER_TEXT, font=self.f_small, anchor="w",
+                                   justify="left", wraplength=560))
+        for w in labels:
+            w.pack(anchor="w")
+        for w in [cap] + labels:
+            w.bind("<Button-1>", lambda e: self.open_pack(first.pack_id, not opened))
+        self.pack_cards[first.pack_id] = {"switch": switch, "title": labels[0]}
+
+    def open_pack(self, pack_id: str, show: bool):
+        (self.open_packs.add if show else self.open_packs.discard)(pack_id)
+        self._run(self.refresh)
+
+    def _row(self, m: lib.Mod, indent: int = 0):
         bg = BAR
         row = tk.Frame(self.list, bg=bg, highlightthickness=1,
                        highlightbackground=GOLD if (m.conflict or m.enabled) else EDGE)
-        row.pack(fill="x", pady=(0, 6))
+        row.pack(fill="x", pady=(0, 6), padx=(indent, 0))
         tk.Frame(row, width=4, bg=GOLD_HOT if (m.conflict or m.enabled) else DIM).pack(side="left", fill="y")
 
         crest = tk.Canvas(row, width=54, height=54, bg=bg, highlightthickness=0,
@@ -1813,8 +2054,8 @@ class ShrineApp:
         compat = self.compat_report.for_mod(m.name)
         if compat is not None:
             if compat.kind == "outdated_broken":
-                tk.Label(title_bar, text=compat.badge, bg="#4A1710", fg="#FFD6CC",
-                         font=self.f_tag, padx=6, pady=1, highlightthickness=1, highlightbackground="#E85A3F").pack(side="left", padx=(8, 0))
+                tk.Label(title_bar, text=compat.badge, bg="#33200D", fg=GOLD_HOT,
+                         font=self.f_tag, padx=6, pady=1, highlightthickness=1, highlightbackground=GOLD).pack(side="left", padx=(8, 0))
             else:
                 tk.Label(title_bar, text=compat.badge, bg="#33200D", fg=GOLD_HOT,
                          font=self.f_tag, padx=6, pady=1, highlightthickness=1, highlightbackground=GOLD).pack(side="left", padx=(8, 0))
@@ -1828,7 +2069,25 @@ class ShrineApp:
                              bg=bg, fg=GOLD_HOT, font=self.f_small, anchor="w")
             clash.pack(anchor="w")
         elif compat is not None and compat.kind == "outdated_broken" and m.enabled:
-            tk.Label(cap, text=compat.short_reason, bg=bg, fg="#FF8C73", font=self.f_small, anchor="w").pack(anchor="w")
+            tk.Label(cap, text=compat.short_reason, bg=bg, fg=GOLD_HOT, font=self.f_small, anchor="w").pack(anchor="w")
+        notes = shrine_notes.mod_notes(m, self._all_mods, self._skin_overlaps)
+        if self.show_details and notes["about"]:
+            tk.Label(cap, text=notes["about"], bg=bg, fg=ASH, font=self.f_small, anchor="w", justify="left",
+                     wraplength=560).pack(anchor="w")
+        for line in notes["warnings"]:
+            tk.Label(cap, text="⚠ " + line, bg=bg, fg=AMBER_TEXT, font=self.f_small, anchor="w", justify="left",
+                     wraplength=560).pack(anchor="w")
+        disarmed = self.library.disarmed_at_start(m)
+        if disarmed:
+            tk.Label(cap, text=f"Starts off in-game ({disarmed['ini_name']}: enabled_at_start=0) until you press {disarmed['hotkey_label']}.",
+                     bg=bg, fg=AMBER_TEXT, font=self.f_small, anchor="w", justify="left", wraplength=560).pack(anchor="w")
+            InkButton(cap, "Enable at start", lambda mod=m: self.enable_at_start(mod), font=self.f_small, padx=8, pady=2).pack(anchor="w", pady=2)
+        # Mod combos (lib.combo_lines / n3combo_calc.h): lit when the other mod is installed and on, dim when off, none when
+        # it is not installed.
+        if not m.conflict:
+            for c in lib.combo_lines(m, getattr(self, "_all_mods", [])):
+                tk.Label(cap, text="\u2726 " + c["line"], bg=bg, fg=GOLD_HOT if c["lit"] else DIM, font=self.f_small,
+                         anchor="w", justify="left", wraplength=560).pack(anchor="w")
         if self.show_details:
             kb = max(1, -(-m.size // 1024))
             tk.Label(cap, text=f"{kb:,} KB   " + ", ".join(m.files), bg=bg, fg=GOLD_DIM,
@@ -1854,8 +2113,10 @@ def make_root() -> tk.Tk:
     if TkinterDnD is not None:
         try:
             return TkinterDnD.Tk()
-        except Exception:
-            pass
+        except Exception:  # no drag and drop library here: close the empty window it left behind
+            stray = getattr(tk, "_default_root", None)
+            if stray is not None:
+                stray.destroy()
     return tk.Tk()
 
 

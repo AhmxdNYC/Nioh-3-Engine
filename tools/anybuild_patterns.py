@@ -271,7 +271,8 @@ def main():
             img.close()
 
 
-main()
-print("%s anybuild patterns: %s" % (sys.argv[sys.argv.index("--name") + 1] if "--name" in sys.argv else "mod",
-                                    "ALL OK" if not bad else "%d FAILURE(S)" % bad))
-sys.exit(1 if bad else 0)
+if __name__ == "__main__":  # tests import the helpers (scan, wildcard_fields, ...)
+    main()
+    print("%s anybuild patterns: %s" % (sys.argv[sys.argv.index("--name") + 1] if "--name" in sys.argv else "mod",
+                                        "ALL OK" if not bad else "%d FAILURE(S)" % bad))
+    sys.exit(1 if bad else 0)

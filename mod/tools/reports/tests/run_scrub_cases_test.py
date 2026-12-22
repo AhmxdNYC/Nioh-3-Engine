@@ -1,0 +1,96 @@
+r"""Every scrubber of a report gives the same answer (tests/scrub_cases.json): Mod Forge for Windows (C#), Mod Forge for Linux (Python) and
+the emergency capture script (PowerShell). The Reports DLL runs the same cases in reports_core_test.cpp. No game, no network, made-up names.
+"""
+import json
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+REPO = HERE.parents[3]
+CASES = HERE / "scrub_cases.json"
+CSC = pathlib.Path(r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe")
+bad = []
+
+
+def check(who, got):
+    cases = json.loads(CASES.read_text(encoding="utf-8"))
+    assert len(got) == len(cases) > 30, (who, len(got))
+    for c, (once, twice) in zip(cases, got):
+        if once != c["out"] or twice != once:
+            bad.append(f"{who}: {c['name']}\n  got  {once!a}\n  want {c['out']!a}")
+    print(f"{who}: {len(got)} cases")
+
+
+def forge_file(name):
+    return next(p for d in ("forge-core", "shrine") for p in [REPO / "launcher" / d / name] if p.is_file())
+
+
+def python():
+    linux = REPO / "launcher/shrine/linux"
+    if not (linux / "shrine_report.py").is_file():
+        return print("Python: Mod Forge has no Python part here")
+    sys.path.insert(0, str(linux))
+    import shrine_report as r
+    got = []
+    for c in json.loads(CASES.read_text(encoding="utf-8")):
+        def run(text):
+            return r.scrub_as(text, c["game"], (c["profile"],), c["users"], c["pc"])
+        got.append((run(c["in"]), run(run(c["in"]))))
+    check("Python", got)
+
+
+def run_json(args, out):
+    r = subprocess.run(args, capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0 and out.is_file(), (args[0], r.stdout[-3000:], r.stderr[-3000:])
+    return json.loads(out.read_text(encoding="utf-8-sig"))
+
+
+def csharp(tmp):
+    s = forge_file("ForgeReport.cs").read_text(encoding="utf-8-sig")
+    m = re.search(r"\n    public static class ForgeScrub \{.*?\n    \}\n", s.replace("\r\n", "\n"), re.S)
+    (tmp / "t.cs").write_text("using System; using System.Collections; using System.Collections.Generic; using System.Globalization; using System.IO;\n"
+        "using System.Linq; using System.Text; using System.Text.RegularExpressions; using System.Web.Script.Serialization;\nnamespace Shrine {" + m[0] + r"""
+    static class T {
+        static void Main(string[] a) {
+            var js = new JavaScriptSerializer();
+            var got = new List<string[]>();
+            foreach (var c in js.Deserialize<List<Dictionary<string, object>>>(File.ReadAllText(a[0]))) {
+                Func<string, string> run = t => ForgeScrub.Apply(t, (string)c["game"], new[] { (string)c["profile"] }, ((ArrayList)c["users"]).Cast<string>().ToArray(), (string)c["pc"]);
+                got.Add(new[] { run((string)c["in"]), run(run((string)c["in"])) });
+            }
+            File.WriteAllText(a[1], js.Serialize(got), new UTF8Encoding(false));
+        }
+    }
+}
+""", encoding="utf-8-sig")
+    r = subprocess.run([str(CSC), "/nologo", f"/out:{tmp / 't.exe'}", "/r:System.Web.Extensions.dll", str(tmp / "t.cs")], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout
+    check("C#", run_json([str(tmp / "t.exe"), str(CASES), str(tmp / "cs.json")], tmp / "cs.json"))
+
+
+def powershell(tmp):
+    s = (REPO / "tools/Nioh3-Emergency-Capture.cmd").read_text(encoding="ascii")
+    part = s[s.index("# --- scrub ("):s.index("# --- end of scrub ---")]
+    (tmp / "t.ps1").write_text(part + r"""
+$cases = Get-Content -LiteralPath $args[0] -Raw | ConvertFrom-Json
+$got = foreach ($c in $cases) {
+    $rule = New-Scrub $c.game @($c.profile) @($c.users) $c.pc
+    $once = Scrub-With $rule $c.in
+    , @($once, (Scrub-With $rule $once))
+}
+[IO.File]::WriteAllText($args[1], (ConvertTo-Json @($got) -Depth 4))
+""", encoding="ascii")
+    check("PowerShell", run_json(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(tmp / "t.ps1"), str(CASES), str(tmp / "ps.json")], tmp / "ps.json"))
+
+
+python()
+if CSC.is_file():
+    with tempfile.TemporaryDirectory(prefix="n3-scrub-") as d:
+        csharp(pathlib.Path(d))
+        powershell(pathlib.Path(d))
+if bad:
+    sys.exit("\n".join(bad) + f"\nFAILED: {len(bad)}")
+print("ALL PASSED: every scrubber gives the same answer")

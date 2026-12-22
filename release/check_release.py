@@ -1,10 +1,11 @@
 """Release regression check for Nioh3EngineFix (no game needed).
 
   py -I release\\check_release.py            quick: ini lint, src<->ini keys, profiles, version/copies
+  py -I release\\check_release.py --source   the same without the built files: tools\\fastrel\\release.py runs it before it builds
   py -I release\\check_release.py --full     + tests\\test_patterns.py and every tests\\run_*_harness.py
   py -I release\\check_release.py --strict   warnings also fail (use before a final release)
-  py -I release\\check_release.py --br PATH  only the Boss Rematch soul-core gate.
-        PATH is Nioh3BossRematch.asi, or a directory that contains it.
+  py -I release\\check_release.py --sc PATH  only the soul-core gate (--br is the old name of this option).
+        PATH is Nioh3SoulCores.dll, or a directory that contains it (S25: the forms left Boss Rematch).
 
 Exit 0 = no ERROR (and no WARN with --strict). Prints one line per finding and a summary line.
 """
@@ -16,6 +17,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MOD = ROOT / "mod" / "Nioh3EngineFix"
+sys.path.append(str(MOD / "tests"))
+import menu_src  # noqa: E402  where the menu is
 BASE = MOD / "Nioh3EngineFix.ini"
 SEC_RE = re.compile(r"^\s*\[([^\]]+)\]\s*$")
 KEY_RE = re.compile(r"^\s*([A-Za-z0-9_]+)\s*=")
@@ -84,22 +87,11 @@ def src_keys(sections):
     pair = re.compile(r'L"([A-Za-z]\w*)"\s*,\s*L"([A-Za-z]\w*)"')
     implied = {  # file -> (pattern for single-key wrappers, section)
         "gpuopt.cpp": (r'IniInt\(L"(\w+)"', "gpuopt"),
-        "psoswap.cpp": (r'IniInt\(L"(\w+)"', "shaderswap"),
-        "readfix.cpp": (r'IniInt\(c\.iniPath,\s*L"(\w+)"', "patches"),
-        "prefetch.cpp": (r'IniInt\(c\.iniPath,\s*L"(\w+)"', "patches"),
-        "ioctx_make.h": (r'PatchIniInt\(L"(\w+)"', "patches"),  # M3 I-F17: the IO modules' shared keys, read once
         "sp.cpp": (r'\bI\(L"(\w+)"', "profiler"),
         "gpuprof.cpp": (r'\bI\(L"(\w+)"', "profiler"),
-        "tour.cpp": (r'\bI\(L"(Tour\w+)"', "debug"),
     }
-    split_dirs = [ROOT / "mod" / d for d in ("perf", "loading", "fps120", "framepacing", "crash_guards", "input", "overlay", "colorfilters", "diagnostics", "streaming", "fpsshader")]
-    ioctx = ROOT / "mod" / "loading" / "ioctx_make.h"
-    if not ioctx.exists():
-        ioctx = MOD / "src" / "ioctx_make.h"
-    src_files = sorted((MOD / "src").glob("*.cpp")) + ([ioctx] if ioctx.exists() else [])
-    for d in split_dirs:
-        if d.is_dir():
-            src_files += sorted(d.glob("*.cpp"))
+    src_files = [f for ext in ("cpp", "c", "h") for f in sorted((ROOT / "mod").rglob("*." + ext))
+                 if not {"tests", "build", "bin"} & set(f.relative_to(ROOT).parts[:-1])]
     for f in src_files:
         t = f.read_text(encoding="utf-8", errors="replace")
         for s, k in pair.findall(t):
@@ -122,11 +114,11 @@ def check_keys(ini):
     missing = sorted(f"[{s}] {k}" for s, k in used if k not in ini.get(s, set()) and (s, k) not in commented)
     unread = sorted(f"[{s}] {k}" for s in ini for k in ini[s] if (s, k) not in used)
     if missing:
-        warn(f"{len(missing)} keys read by src but not in the base ini (undocumented; default used): {', '.join(missing)}")
+        warn(f"{len(missing)} keys read by src but not in any shipped ini (undocumented; default used): {', '.join(missing)}")
     else:
-        ok(f"every key read by src ({len(used)}) is in the base ini")
+        ok(f"every key read by src ({len(used)}) is in a shipped ini")
     if unread:
-        warn(f"{len(unread)} base-ini keys not found by the src scan (dead key or menu-table read): {', '.join(unread)}")
+        warn(f"{len(unread)} shipped ini keys not found by the src scan (dead key or menu-table read): {', '.join(unread)}")
 
 
 def check_ini_defaults():
@@ -155,35 +147,69 @@ def check_patch_notes():
         err("gen_patch_notes.py --check failed: " + (r.stderr or r.stdout).strip()[-300:])
 
 
+def shipped_inis():
+    """{ini name: path} of every settings file that ships (gen_modules.py: the manifests and ship.ini files)"""
+    sys.path.insert(0, str(ROOT / "release"))
+    import gen_modules
+    return {n: p for m in gen_modules.modules(ROOT) for n, p in {**m.data, **({m.keys["ini"]: m.src / m.keys["ini"]} if m.ini_in_dll else {})}.items()
+            if n.endswith(".ini") and n != "manifest.ini"}
+
+
+def ini_values(path):
+    """{(section, key): value}, names in lower case, a comment behind the value left out"""
+    out, sec = {}, None
+    for line in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+        m = SEC_RE.match(line)
+        if m:
+            sec = m.group(1).strip().lower()
+        m = re.match(r"^\s*([A-Za-z0-9_]+)\s*=\s*([^;]*)", line)
+        if m and sec:
+            out.setdefault((sec, m.group(1).lower()), m.group(2).strip())
+    return out
+
+
 def check_profiles():
-    r = subprocess.run([sys.executable, "-I", str(ROOT / "release" / "make_profiles.py"), "--check"],
-                       capture_output=True, text=True)
-    for line in r.stdout.splitlines():
-        (ok if line.startswith("OK") else err)(line.split(None, 1)[1] if line.startswith("OK") else line)
-    if r.returncode and not r.stdout.strip():
-        err("make_profiles.py --check failed: " + r.stderr.strip()[-300:])
+    """release/profiles.json is the record of what was measured: each key must be in one shipped ini, with the value recorded there."""
     import json
-    prof = json.loads((ROOT / "release" / "profiles.json").read_text(encoding="utf-8"))
-    for dev, p in prof.items():
+    shipped = {n: ini_values(p) for n, p in shipped_inis().items()}
+    for dev, p in json.loads((ROOT / "release" / "profiles.json").read_text(encoding="utf-8")).items():
         if dev.startswith("_"):
             continue
+        before = len(errors)
+        for o in p["overrides"]:
+            got = {n: v[(o["section"].lower(), o["key"].lower())] for n, v in shipped.items() if (o["section"].lower(), o["key"].lower()) in v}
+            if not got:
+                err(f"profile {dev}: [{o['section']}] {o['key']} is in no shipped ini")
+            elif set(got.values()) != {o["value"]}:
+                err(f"profile {dev}: [{o['section']}] {o['key']} is recorded as {o['value']}, shipped as {got}")
+        if len(errors) == before:
+            ok(f"profile {dev}: all {len(p['overrides'])} recorded values are what ships")
         prov = [o["key"] for o in p["overrides"] if o["status"] == "provisional"]
         if prov:
             warn(f"profile {dev}: provisional (needs the final re-test): {', '.join(prov)}")
-        for s in p.get("shaders", []):
-            if s["status"] == "provisional":
-                warn(f"profile {dev}: shader {s['file']} provisional")
 
 
-def check_version():
+def check_version(built=True):
     src = (MOD / "src" / "dllmain.cpp").read_text(encoding="utf-8", errors="replace")
     m = re.search(r'#define MOD_VERSION "([^"]+)"', src)
     if not m:
         err("MOD_VERSION not found in src\\dllmain.cpp")
         return None
     ver = m.group(1)
+    # 2.0.28: the EngineFix manifest's Version is what Mod Forge lists; it went stale at 1.9.33 for nine releases. The Reports manifest's is
+    # the version every report and crash record is filed under.
+    for name, man in (("Nioh3EngineFix", MOD / "manifest.ini"), ("tools\\reports", ROOT / "mod" / "tools" / "reports" / "manifest.ini")):
+        mv = re.search(r"(?m)^Version=(\S+)", man.read_text(encoding="utf-8", errors="replace")) if man.exists() else None
+        if not mv:
+            err(f"mod\\{name}\\manifest.ini has no Version=")
+        elif mv.group(1) != ver:
+            err(f"mod\\{name}\\manifest.ini Version={mv.group(1)} but MOD_VERSION is {ver}: bump the manifest too")
+        else:
+            ok(f"mod\\{name}\\manifest.ini Version matches MOD_VERSION {ver}")
     asi = MOD / "bin" / "Nioh3EngineFix.asi"
-    if not asi.exists():
+    if not built:
+        pass
+    elif not asi.exists():
         err("bin\\Nioh3EngineFix.asi missing (build.bat)")
     else:
         b = asi.read_bytes()
@@ -198,43 +224,39 @@ def check_version():
     else:
         ok(f"MODLOG.md not in public tree (skipped for {ver})")
     bini = MOD / "bin" / "Nioh3EngineFix.ini"
-    if bini.exists() and sha(bini) != sha(BASE):
+    if built and bini.exists() and sha(bini) != sha(BASE):
         warn("bin\\Nioh3EngineFix.ini differs from the source ini (build.bat copies it; rebuild or copy)")
-    ally = ROOT / "mod" / "ally-package" / "Nioh3EngineFix.asi"
-    if ally.exists() and asi.exists() and sha(ally) != sha(asi):
-        warn("mod\\ally-package asi differs from bin (old Ally package; release\\package.py builds fresh zips)")
     return ver
 
 
-def br_asi_from(spec):
-    """An ASI path, or the Boss Rematch ASI inside a package directory."""
+def sc_dll_from(spec):
+    """A DLL path, or Nioh3SoulCores.dll inside a package / staging / repo directory."""
     if spec.is_file():
         return spec
     for rel in (
-        "Nioh3BossRematch.asi",
-        "bin/Nioh3BossRematch.asi",
-        "mod/Nioh3BossRematch/bin/Nioh3BossRematch.asi",
+        "Nioh3SoulCores.dll",
+        "Mods/SoulCores/Nioh3SoulCores.dll",
+        "mod/soulcores/build/Nioh3SoulCores.dll",
     ):
         cand = spec / rel
         if cand.is_file():
             return cand
-    return spec / "Nioh3BossRematch.asi"
+    return spec / "Nioh3SoulCores.dll"
 
 
-def check_boss_rematch(spec):
-    """ERROR unless this Boss Rematch ASI contains SoulCoreForms (soul-core forms)."""
-    path = br_asi_from(spec)
+def check_soul_cores(path):
+    """ERROR unless this Nioh3SoulCores.dll contains SoulCoreForms (tools plan S25: the forms left Boss Rematch)."""
     if not path.is_file():
-        err(f"Boss Rematch ASI missing: {path}")
+        err(f"Soul Cores DLL missing: {path}")
         return
     sys.path.insert(0, str(ROOT / "tools" / "updater"))
-    from updater import boss_rematch_soul_cores
+    from updater import soul_cores_module
     try:
-        boss_rematch_soul_cores(path)
+        soul_cores_module(path)
     except ValueError as exc:
         err(f"{exc} ({path})")
         return
-    ok(f"Boss Rematch contains SoulCoreForms ({path.name}, {path.stat().st_size} bytes)")
+    ok(f"Soul Cores contains SoulCoreForms ({path.name}, {path.stat().st_size} bytes)")
 
 
 def run_tests():
@@ -258,25 +280,45 @@ def run_tests():
                     print(f"      {label} (last 6000 characters):\n{output[-6000:].rstrip()}")
 
 
+def check_catalog_copy():
+    """Audit M4: Mod Forge embeds launcher/shrine/catalog.json (Linux ships it); it must be the game's catalog byte for byte."""
+    src = ROOT / "mod" / "settings" / "catalog.json"
+    copy = ROOT / "launcher" / "shrine" / "catalog.json"
+    if not src.is_file() or not copy.is_file():
+        err(f"catalog missing: {src if not src.is_file() else copy}")
+    elif src.read_bytes() != copy.read_bytes():
+        err("launcher/shrine/catalog.json differs from mod/settings/catalog.json"
+            " (run: py -I mod\\settings\\generate_catalog.py)")
+    else:
+        ok("Mod Forge catalog = mod/settings/catalog.json")
+
+
 def main(argv):
-    if "--br" in argv:
-        i = argv.index("--br")
+    opt = "--sc" if "--sc" in argv else "--br" if "--br" in argv else None
+    if opt:
+        i = argv.index(opt)
         if i + 1 >= len(argv):
-            err("--br needs the Boss Rematch ASI or the directory that contains it")
+            err(f"{opt} needs Nioh3SoulCores.dll or the directory that contains it")
         else:
-            check_boss_rematch(pathlib.Path(argv[i + 1]))
+            check_soul_cores(sc_dll_from(pathlib.Path(argv[i + 1])))
         fail = bool(errors)
         print(f"SUMMARY {'FAIL' if fail else 'PASS'}: {len(errors)} error(s), {len(warns)} warning(s)")
         return 1 if fail else 0
-    ini = parse_ini(BASE)
-    n = {k: v for k, v in ini.items() if k != "_commented"}
-    ok(f"base ini: {len(n)} sections, {sum(len(v) for v in n.values())} keys")
+    ini = {"_commented": set()}
+    for name, path in sorted(shipped_inis().items()):
+        one = parse_ini(path)
+        ok(f"{name}: {len(one) - 1} sections, {sum(len(v) for k, v in one.items() if k != '_commented')} keys")
+        for sec, keys in one.items():
+            ini.setdefault(sec, set()).update(keys)
     check_keys(ini)
     check_profiles()
     check_ini_defaults()
     check_patch_notes()
-    check_version()
-    check_boss_rematch(ROOT / "mod" / "Nioh3BossRematch" / "bin" / "Nioh3BossRematch.asi")
+    built = "--source" not in argv
+    check_version(built)
+    check_catalog_copy()
+    if built:
+        check_soul_cores(ROOT / "mod" / "soulcores" / "build" / "Nioh3SoulCores.dll")
     if "--full" in argv:
         run_tests()
     strict = "--strict" in argv

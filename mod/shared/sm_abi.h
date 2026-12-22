@@ -6,8 +6,8 @@
 #include <windows.h>
 #define N3_STYLEMETER_VERSION 1
 #ifndef N3_SM_ABI_NO_PAD
-#include "../style_meter/style_padpoll.h"
-#include "../style_meter/style_tmtm.h"
+#include "../common/pad_poll.h"
+#include "../common/tmtm.h"
 #endif
 typedef struct StyleMeterApi {
     uint32_t version;

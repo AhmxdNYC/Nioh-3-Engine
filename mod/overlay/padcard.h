@@ -13,7 +13,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include "../input/pad_family.h"
+#include "pad_family.h"
 
 namespace padcard {
 

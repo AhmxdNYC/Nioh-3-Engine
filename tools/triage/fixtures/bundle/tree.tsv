@@ -1,0 +1,7 @@
+path	size	modified_utc	sha256
+Nioh3.exe	1000000	2030-01-01T00:00:00Z	
+Nioh3Engine.asi	3000	2030-01-01T00:00:00Z	dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+dinput8.dll	4000	2030-01-01T00:00:00Z	eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+ExampleFix.asi	5000	2029-01-01T00:00:00Z	ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+nioh3-update-backups\0123456789abcdef\Nioh3EngineFix.asi	6000	2029-12-01T00:00:00Z	1111111111111111111111111111111111111111111111111111111111111111
+Nioh3-old-asi-backup\20300101-000000\Nioh3Training.asi	7000	2029-12-01T00:00:00Z	2222222222222222222222222222222222222222222222222222222222222222

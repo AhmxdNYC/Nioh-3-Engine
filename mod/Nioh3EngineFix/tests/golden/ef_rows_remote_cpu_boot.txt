@@ -1,0 +1,1024 @@
+W3 start: hook was not found - see the log 7A848A | W3 = 1
+W3 A: hook was not found - see the log 7A848A | W3 = 1
+W3 A: hook was not found - see the log 7A848A | W3 = 1
+W3 Right: hook was not found - see the log 7A848A | W3 = 1
+W3 Right: hook was not found - see the log 7A848A | W3 = 1
+W3 Left: hook was not found - see the log 7A848A | W3 = 1
+W3 Left: hook was not found - see the log 7A848A | W3 = 1
+W3 Left: hook was not found - see the log 7A848A | W3 = 1
+W3 reset: hook was not found - see the log 7A848A | W3 = 1
+W3 A: hook was not found - see the log 7A848A | W3 = 1
+W3mode start: not loaded 7A848A | W3WineSleep = 1
+W3mode A: not loaded 7A848A | W3WineSleep = 1
+W3mode A: not loaded 7A848A | W3WineSleep = 1
+W3mode Right: not loaded 7A848A | W3WineSleep = 1
+W3mode Right: not loaded 7A848A | W3WineSleep = 1
+W3mode Left: not loaded 7A848A | W3WineSleep = 1
+W3mode Left: not loaded 7A848A | W3WineSleep = 1
+W3mode Left: not loaded 7A848A | W3WineSleep = 1
+W3mode reset: not loaded 7A848A | W3WineSleep = 1
+W3mode A: not loaded 7A848A | W3WineSleep = 1
+R1 start: hook was not found - see the log 7A848A | R1_TimeoutMs = 2 | R1 = -1
+R1 A: hook was not found - see the log 7A848A | R1_TimeoutMs = 2 | R1 = -1
+R1 A: hook was not found - see the log 7A848A | R1_TimeoutMs = 2 | R1 = -1
+R1 Right: hook was not found - see the log 7A848A | R1_TimeoutMs = 2 | R1 = -1
+R1 Right: hook was not found - see the log 7A848A | R1_TimeoutMs = 2 | R1 = -1
+R1 Left: hook was not found - see the log 7A848A | R1_TimeoutMs = 2 | R1 = -1
+R1 Left: hook was not found - see the log 7A848A | R1_TimeoutMs = 2 | R1 = -1
+R1 Left: hook was not found - see the log 7A848A | R1_TimeoutMs = 2 | R1 = -1
+R1 reset: hook was not found - see the log 7A848A | R1_TimeoutMs = 2 | R1 = -1
+R1 A: hook was not found - see the log 7A848A | R1_TimeoutMs = 2 | R1 = -1
+L1 start: hook was not found - see the log 7A848A | L1 = 1
+L1 A: hook was not found - see the log 7A848A | L1 = 1
+L1 A: hook was not found - see the log 7A848A | L1 = 1
+L1 Right: hook was not found - see the log 7A848A | L1 = 1
+L1 Right: hook was not found - see the log 7A848A | L1 = 1
+L1 Left: hook was not found - see the log 7A848A | L1 = 1
+L1 Left: hook was not found - see the log 7A848A | L1 = 1
+L1 Left: hook was not found - see the log 7A848A | L1 = 1
+L1 reset: hook was not found - see the log 7A848A | L1 = 1
+L1 A: hook was not found - see the log 7A848A | L1 = 1
+WK start: hook was not found - see the log 7A848A | WK = 1
+WK A: hook was not found - see the log 7A848A | WK = 1
+WK A: hook was not found - see the log 7A848A | WK = 1
+WK Right: hook was not found - see the log 7A848A | WK = 1
+WK Right: hook was not found - see the log 7A848A | WK = 1
+WK Left: hook was not found - see the log 7A848A | WK = 1
+WK Left: hook was not found - see the log 7A848A | WK = 1
+WK Left: hook was not found - see the log 7A848A | WK = 1
+WK reset: hook was not found - see the log 7A848A | WK = 1
+WK A: hook was not found - see the log 7A848A | WK = 1
+W6 start: failed - see the log 7A848A | W6 = -1
+W6 A: OFF  * restart 67B5E5 | W6 = 0
+W6 A: failed - see the log 7A848A | W6 = -1
+W6 Right: OFF  * restart 67B5E5 | W6 = 0
+W6 Right: failed - see the log 7A848A | W6 = -1
+W6 Left: OFF  * restart 67B5E5 | W6 = 0
+W6 Left: failed - see the log 7A848A | W6 = -1
+W6 Left: OFF  * restart 67B5E5 | W6 = 0
+W6 reset: failed - see the log 7A848A | W6 = -1
+W6 A: OFF  * restart 67B5E5 | W6 = 0
+B start: ON B0D98A | B = 1
+B A: OFF  * restart 67B5E5 | B = 0
+B Right: ON B0D98A | B = 1
+B Left: OFF  * restart 67B5E5 | B = 0
+B reset: ON B0D98A | B = 1
+B A: OFF  * restart 67B5E5 | B = 0
+PP start: failed - see the log 7A848A | PP = 2
+PP A: OFF  * restart 67B5E5 | PP = 0
+PP Right: ON  * restart 67B5E5 | PP = 1
+PP Left: OFF  * restart 67B5E5 | PP = 0
+PP reset: ON  * restart 67B5E5 | PP = 1
+PP A: OFF  * restart 67B5E5 | PP = 0
+FPC start: OFF 98A3AA | FPC = 0
+FPC A: ON  * restart 67B5E5 | FPC = 1
+FPC Right: OFF 98A3AA | FPC = 0
+FPC Left: ON  * restart 67B5E5 | FPC = 1
+FPC reset: ON  * restart 67B5E5 | FPC = 1
+FPC A: OFF 98A3AA | FPC = 0
+AABB start: failed - see the log 7A848A | AABB = 1
+AABB A: OFF  * restart 67B5E5 | AABB = 0
+AABB Right: failed - see the log 7A848A | AABB = 1
+AABB Left: OFF  * restart 67B5E5 | AABB = 0
+AABB reset: failed - see the log 7A848A | AABB = 1
+AABB A: OFF  * restart 67B5E5 | AABB = 0
+M1 start: ON B0D98A | M1 = 2
+M1 A: OFF  * restart 67B5E5 | M1 = 0
+M1 Right: ON  * restart 67B5E5 | M1 = 1
+M1 Left: OFF  * restart 67B5E5 | M1 = 0
+M1 reset: OFF  * restart 67B5E5 | M1 = 0
+M1 A: ON  * restart 67B5E5 | M1 = 1
+X1 start: OFF  (ini) 98A3AA | X1 = 0
+X1 A: ON  * restart 67B5E5 | X1 = 1
+X1 Right: OFF  (ini) 98A3AA | X1 = 0
+X1 Left: ON  * restart 67B5E5 | X1 = 1
+X1 reset: OFF  (ini) 98A3AA | X1 = 0
+X1 A: ON  * restart 67B5E5 | X1 = 1
+E1 start: ON B0D98A | E1 = 1
+E1 A: OFF  * restart 67B5E5 | E1 = 0
+E1 Right: ON B0D98A | E1 = 1
+E1 Left: OFF  * restart 67B5E5 | E1 = 0
+E1 reset: ON B0D98A | E1 = 1
+E1 A: OFF  * restart 67B5E5 | E1 = 0
+M2 start: failed - see the log 7A848A | M2 = 2
+M2 A: OFF  * restart 67B5E5 | M2 = 0
+M2 Right: ON  * restart 67B5E5 | M2 = 1
+M2 Left: OFF  * restart 67B5E5 | M2 = 0
+M2 reset: ON  * restart 67B5E5 | M2 = 1
+M2 A: OFF  * restart 67B5E5 | M2 = 0
+J1 start: OFF 98A3AA | J1 = 0
+J1 A: ON  * restart 67B5E5 | J1 = 1
+J1 Right: OFF 98A3AA | J1 = 0
+J1 Left: ON  * restart 67B5E5 | J1 = 1
+J1 reset: ON  * restart 67B5E5 | J1 = 1
+J1 A: OFF 98A3AA | J1 = 0
+S1 start: failed - see the log 7A848A | S1 = 1
+S1 A: OFF  * restart 67B5E5 | S1 = 0
+S1 Right: failed - see the log 7A848A | S1 = 1
+S1 Left: OFF  * restart 67B5E5 | S1 = 0
+S1 reset: failed - see the log 7A848A | S1 = 1
+S1 A: OFF  * restart 67B5E5 | S1 = 0
+IK start: ON B0D98A | IK = 2
+IK A: OFF  * restart 67B5E5 | IK = 0
+IK Right: ON  * restart 67B5E5 | IK = 1
+IK Left: OFF  * restart 67B5E5 | IK = 0
+IK reset: ON  * restart 67B5E5 | IK = 1
+IK A: OFF  * restart 67B5E5 | IK = 0
+TS start: OFF  (ini) 98A3AA | TS = 0
+TS A: ON  * restart 67B5E5 | TS = 1
+TS Right: OFF  (ini) 98A3AA | TS = 0
+TS Left: ON  * restart 67B5E5 | TS = 1
+TS reset: OFF  (ini) 98A3AA | TS = 0
+TS A: ON  * restart 67B5E5 | TS = 1
+WakeStats start: ON B0D98A | WakeStats = 1
+WakeStats A: OFF  * restart 67B5E5 | WakeStats = 0
+WakeStats Right: ON B0D98A | WakeStats = 1
+WakeStats Left: OFF  * restart 67B5E5 | WakeStats = 0
+WakeStats reset: OFF  * restart 67B5E5 | WakeStats = 0
+WakeStats A: ON B0D98A | WakeStats = 1
+ED start: failed - see the log 7A848A | ED = 2
+ED A: OFF  * restart 67B5E5 | ED = 0
+ED Right: ON  * restart 67B5E5 | ED = 1
+ED Left: OFF  * restart 67B5E5 | ED = 0
+ED reset: ON  * restart 67B5E5 | ED = 1
+ED A: OFF  * restart 67B5E5 | ED = 0
+GF start: ON  (auto) B0D98A | GF = -1
+GF A: OFF  * restart 67B5E5 | GF = 0
+GF Right: ON  (auto) B0D98A | GF = -1
+GF Left: OFF  * restart 67B5E5 | GF = 0
+GF reset: ON  (auto) B0D98A | GF = -1
+GF A: OFF  * restart 67B5E5 | GF = 0
+WL start: failed - see the log 7A848A | WL = 1
+WL A: OFF  * restart 67B5E5 | WL = 0
+WL Right: failed - see the log 7A848A | WL = 1
+WL Left: OFF  * restart 67B5E5 | WL = 0
+WL reset: failed - see the log 7A848A | WL = 1
+WL A: OFF  * restart 67B5E5 | WL = 0
+WG start: ON B0D98A | WG = 2
+WG A: OFF  * restart 67B5E5 | WG = 0
+WG Right: ON  * restart 67B5E5 | WG = 1
+WG Left: OFF  * restart 67B5E5 | WG = 0
+WG reset: ON  * restart 67B5E5 | WG = 1
+WG A: OFF  * restart 67B5E5 | WG = 0
+TG start: OFF  (ini) 98A3AA | TG = 0
+TG A: ON  * restart 67B5E5 | TG = 1
+TG Right: OFF  (ini) 98A3AA | TG = 0
+TG Left: ON  * restart 67B5E5 | TG = 1
+TG reset: OFF  (ini) 98A3AA | TG = 0
+TG A: ON  * restart 67B5E5 | TG = 1
+DS start: ON B0D98A | DS = 1
+DS A: OFF  * restart 67B5E5 | DS = 0
+DS Right: ON B0D98A | DS = 1
+DS Left: OFF  * restart 67B5E5 | DS = 0
+DS reset: ON B0D98A | DS = 1
+DS A: OFF  * restart 67B5E5 | DS = 0
+LK start: failed - see the log 7A848A | LK = 2
+LK A: OFF  * restart 67B5E5 | LK = 0
+LK Right: ON  * restart 67B5E5 | LK = 1
+LK Left: OFF  * restart 67B5E5 | LK = 0
+LK reset: ON  * restart 67B5E5 | LK = 1
+LK A: OFF  * restart 67B5E5 | LK = 0
+CP start: OFF 98A3AA | CP = 0
+CP A: ON  * restart 67B5E5 | CP = 1
+CP Right: OFF 98A3AA | CP = 0
+CP Left: ON  * restart 67B5E5 | CP = 1
+CP reset: ON  * restart 67B5E5 | CP = 1
+CP A: OFF 98A3AA | CP = 0
+SPF start: failed - see the log 7A848A | SPF = 1
+SPF A: OFF  * restart 67B5E5 | SPF = 0
+SPF Right: failed - see the log 7A848A | SPF = 1
+SPF Left: OFF  * restart 67B5E5 | SPF = 0
+SPF reset: failed - see the log 7A848A | SPF = 1
+SPF A: OFF  * restart 67B5E5 | SPF = 0
+MQ start: ON  (auto) B0D98A | MQ = -1
+MQ A: OFF  * restart 67B5E5 | MQ = 0
+MQ Right: ON  (auto) B0D98A | MQ = -1
+MQ Left: OFF  * restart 67B5E5 | MQ = 0
+MQ reset: ON  (auto) B0D98A | MQ = -1
+MQ A: OFF  * restart 67B5E5 | MQ = 0
+PT1 start: OFF  (ini) 98A3AA | PT1 = 0
+PT1 A: ON  * restart 67B5E5 | PT1 = 1
+PT1 Right: OFF  (ini) 98A3AA | PT1 = 0
+PT1 Left: ON  * restart 67B5E5 | PT1 = 1
+PT1 reset: ON  * restart 67B5E5 | PT1 = 1
+PT1 A: OFF  (ini) 98A3AA | PT1 = 0
+DL start: ON B0D98A | DL = 1
+DL A: OFF  * restart 67B5E5 | DL = 0
+DL Right: ON B0D98A | DL = 1
+DL Left: OFF  * restart 67B5E5 | DL = 0
+DL reset: OFF  * restart 67B5E5 | DL = 0
+DL A: ON B0D98A | DL = 1
+DQ start: failed - see the log 7A848A | DQ = 2
+DQ A: OFF  * restart 67B5E5 | DQ = 0
+DQ Right: ON  * restart 67B5E5 | DQ = 1
+DQ Left: OFF  * restart 67B5E5 | DQ = 0
+DQ reset: ON  * restart 67B5E5 | DQ = 1
+DQ A: OFF  * restart 67B5E5 | DQ = 0
+P1E7 start: OFF 98A3AA | P1E7 = 0
+P1E7 A: ON  * restart 67B5E5 | P1E7 = 1
+P1E7 Right: OFF 98A3AA | P1E7 = 0
+P1E7 Left: ON  * restart 67B5E5 | P1E7 = 1
+P1E7 reset: ON  * restart 67B5E5 | P1E7 = 1
+P1E7 A: OFF 98A3AA | P1E7 = 0
+MA start: failed - see the log 7A848A | MA = 1
+MA A: OFF  * restart 67B5E5 | MA = 0
+MA Right: failed - see the log 7A848A | MA = 1
+MA Left: OFF  * restart 67B5E5 | MA = 0
+MA reset: failed - see the log 7A848A | MA = 1
+MA A: OFF  * restart 67B5E5 | MA = 0
+BPO start: ON B0D98A | BPO = 2
+BPO A: OFF  * restart 67B5E5 | BPO = 0
+BPO Right: ON  * restart 67B5E5 | BPO = 1
+BPO Left: OFF  * restart 67B5E5 | BPO = 0
+BPO reset: ON  * restart 67B5E5 | BPO = 1
+BPO A: OFF  * restart 67B5E5 | BPO = 0
+W1B start: OFF  (ini) 98A3AA | W1B = 0
+W1B A: ON  * restart 67B5E5 | W1B = 1
+W1B Right: OFF  (ini) 98A3AA | W1B = 0
+W1B Left: ON  * restart 67B5E5 | W1B = 1
+W1B reset: ON  * restart 67B5E5 | W1B = 1
+W1B A: OFF  (ini) 98A3AA | W1B = 0
+RPA start: ON B0D98A | RPA = 1
+RPA A: OFF  * restart 67B5E5 | RPA = 0
+RPA Right: ON B0D98A | RPA = 1
+RPA Left: OFF  * restart 67B5E5 | RPA = 0
+RPA reset: ON B0D98A | RPA = 1
+RPA A: OFF  * restart 67B5E5 | RPA = 0
+AS start: failed - see the log 7A848A | AS = 2
+AS A: OFF  * restart 67B5E5 | AS = 0
+AS Right: ON  * restart 67B5E5 | AS = 1
+AS Left: OFF  * restart 67B5E5 | AS = 0
+AS reset: ON  * restart 67B5E5 | AS = 1
+AS A: OFF  * restart 67B5E5 | AS = 0
+PJH start: OFF 98A3AA | PJH = 0
+PJH A: ON  * restart 67B5E5 | PJH = 1
+PJH Right: OFF 98A3AA | PJH = 0
+PJH Left: ON  * restart 67B5E5 | PJH = 1
+PJH reset: ON  * restart 67B5E5 | PJH = 1
+PJH A: OFF 98A3AA | PJH = 0
+VSMA start: ON B0D98A | VSMA = 2
+VSMA A: OFF  * restart 67B5E5 | VSMA = 0
+VSMA Right: ON  * restart 67B5E5 | VSMA = 1
+VSMA Left: OFF  * restart 67B5E5 | VSMA = 0
+VSMA reset: OFF  * restart 67B5E5 | VSMA = 0
+VSMA A: ON  * restart 67B5E5 | VSMA = 1
+LPVR start: OFF  (ini) 98A3AA | LPVR = 0
+LPVR A: ON  * restart 67B5E5 | LPVR = 1
+LPVR Right: OFF  (ini) 98A3AA | LPVR = 0
+LPVR Left: ON  * restart 67B5E5 | LPVR = 1
+LPVR reset: OFF  (ini) 98A3AA | LPVR = 0
+LPVR A: ON  * restart 67B5E5 | LPVR = 1
+SKYR start: ON B0D98A | SKYR = 1
+SKYR A: OFF  * restart 67B5E5 | SKYR = 0
+SKYR Right: ON B0D98A | SKYR = 1
+SKYR Left: OFF  * restart 67B5E5 | SKYR = 0
+SKYR reset: OFF  * restart 67B5E5 | SKYR = 0
+SKYR A: ON B0D98A | SKYR = 1
+FOGT start: failed - see the log 7A848A | FOGT = 2
+FOGT A: OFF  * restart 67B5E5 | FOGT = 0
+FOGT Right: ON  * restart 67B5E5 | FOGT = 1
+FOGT Left: OFF  * restart 67B5E5 | FOGT = 0
+FOGT reset: OFF  * restart 67B5E5 | FOGT = 0
+FOGT A: ON  * restart 67B5E5 | FOGT = 1
+CLDR start: OFF 98A3AA | CLDR = 0
+CLDR A: ON  * restart 67B5E5 | CLDR = 1
+CLDR Right: OFF 98A3AA | CLDR = 0
+CLDR Left: ON  * restart 67B5E5 | CLDR = 1
+CLDR reset: OFF 98A3AA | CLDR = 0
+CLDR A: ON  * restart 67B5E5 | CLDR = 1
+PCM start: ON B0D98A | PCM = 2
+PCM A: OFF  * restart 67B5E5 | PCM = 0
+PCM Right: ON  * restart 67B5E5 | PCM = 1
+PCM Left: OFF  * restart 67B5E5 | PCM = 0
+PCM reset: ON  * restart 67B5E5 | PCM = 1
+PCM A: OFF  * restart 67B5E5 | PCM = 0
+(L1 on Proton) start: ON B0D98A | L1OnWine = -1
+(L1 on Proton) A: OFF  * restart 67B5E5 | L1OnWine = 0
+(L1 on Proton) A: ON B0D98A | L1OnWine = -1
+(L1 on Proton) Right: OFF  * restart 67B5E5 | L1OnWine = 0
+(L1 on Proton) Right: ON B0D98A | L1OnWine = -1
+(L1 on Proton) Left: OFF  * restart 67B5E5 | L1OnWine = 0
+(L1 on Proton) Left: ON B0D98A | L1OnWine = -1
+(L1 on Proton) Left: OFF  * restart 67B5E5 | L1OnWine = 0
+(L1 on Proton) reset: ON B0D98A | L1OnWine = -1
+(L1 on Proton) A: OFF  * restart 67B5E5 | L1OnWine = 0
+menu get W3: refused, 'W3' (Message thread sleeps, not spins) is hook was not found - see the log
+menu set W3 on: refused, 'W3' (Message thread sleeps, not spins) is hook was not found - see the log | [Patches] W3 = 1
+menu set W3 off: refused, 'W3' (Message thread sleeps, not spins) is hook was not found - see the log | [Patches] W3 = 1
+menu set W3 0: refused, 'W3' (Message thread sleeps, not spins) is hook was not found - see the log | [Patches] W3 = 1
+menu set W3 1: refused, 'W3' (Message thread sleeps, not spins) is hook was not found - see the log | [Patches] W3 = 1
+menu set W3 2: refused, 'W3' (Message thread sleeps, not spins) is hook was not found - see the log | [Patches] W3 = 1
+menu set W3 3: refused, 'W3' (Message thread sleeps, not spins) is hook was not found - see the log | [Patches] W3 = 1
+menu set W3 5: refused, 'W3' (Message thread sleeps, not spins) is hook was not found - see the log | [Patches] W3 = 1
+menu set W3 6: refused, 'W3' (Message thread sleeps, not spins) is hook was not found - see the log | [Patches] W3 = 1
+menu set W3 12: refused, 'W3' (Message thread sleeps, not spins) is hook was not found - see the log | [Patches] W3 = 1
+menu set W3 16: refused, 'W3' (Message thread sleeps, not spins) is hook was not found - see the log | [Patches] W3 = 1
+menu set W3 31: refused, 'W3' (Message thread sleeps, not spins) is hook was not found - see the log | [Patches] W3 = 1
+menu set W3 40: refused, 'W3' (Message thread sleeps, not spins) is hook was not found - see the log | [Patches] W3 = 1
+menu set W3 99: refused, 'W3' (Message thread sleeps, not spins) is hook was not found - see the log | [Patches] W3 = 1
+menu set W3 -1: refused, 'W3' (Message thread sleeps, not spins) is hook was not found - see the log | [Patches] W3 = 1
+menu set W3 -7: refused, 'W3' (Message thread sleeps, not spins) is hook was not found - see the log | [Patches] W3 = 1
+menu set W3 1: refused, 'W3' (Message thread sleeps, not spins) is hook was not found - see the log | [Patches] W3 = 1
+menu set W3 0: refused, 'W3' (Message thread sleeps, not spins) is hook was not found - see the log | [Patches] W3 = 1
+menu set W3 abc: refused, menu set value must be an integer or on/off
+menu set W3 1x: refused, menu set value must be an integer or on/off
+menu set W3 : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get W3mode: refused, 'W3mode' is not shown this session
+menu set W3mode on: refused, 'W3mode' is not shown this session | [Patches] W3WineSleep = 1
+menu set W3mode off: refused, 'W3mode' is not shown this session | [Patches] W3WineSleep = 1
+menu set W3mode 0: refused, 'W3mode' is not shown this session | [Patches] W3WineSleep = 1
+menu set W3mode 1: refused, 'W3mode' is not shown this session | [Patches] W3WineSleep = 1
+menu set W3mode 2: refused, 'W3mode' is not shown this session | [Patches] W3WineSleep = 1
+menu set W3mode 3: refused, 'W3mode' is not shown this session | [Patches] W3WineSleep = 1
+menu set W3mode 5: refused, 'W3mode' is not shown this session | [Patches] W3WineSleep = 1
+menu set W3mode 6: refused, 'W3mode' is not shown this session | [Patches] W3WineSleep = 1
+menu set W3mode 12: refused, 'W3mode' is not shown this session | [Patches] W3WineSleep = 1
+menu set W3mode 16: refused, 'W3mode' is not shown this session | [Patches] W3WineSleep = 1
+menu set W3mode 31: refused, 'W3mode' is not shown this session | [Patches] W3WineSleep = 1
+menu set W3mode 40: refused, 'W3mode' is not shown this session | [Patches] W3WineSleep = 1
+menu set W3mode 99: refused, 'W3mode' is not shown this session | [Patches] W3WineSleep = 1
+menu set W3mode -1: refused, 'W3mode' is not shown this session | [Patches] W3WineSleep = 1
+menu set W3mode -7: refused, 'W3mode' is not shown this session | [Patches] W3WineSleep = 1
+menu set W3mode 1: refused, 'W3mode' is not shown this session | [Patches] W3WineSleep = 1
+menu set W3mode 0: refused, 'W3mode' is not shown this session | [Patches] W3WineSleep = 1
+menu set W3mode abc: refused, menu set value must be an integer or on/off
+menu set W3mode 1x: refused, menu set value must be an integer or on/off
+menu set W3mode : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get R1: refused, 'R1' (Render wait timeout) is hook was not found - see the log
+menu set R1 on: refused, 'R1' (Render wait timeout) is hook was not found - see the log | [Tuning] R1_TimeoutMs = 2 | [Patches] R1 = -1
+menu set R1 off: refused, 'R1' (Render wait timeout) is hook was not found - see the log | [Tuning] R1_TimeoutMs = 2 | [Patches] R1 = -1
+menu set R1 0: refused, 'R1' (Render wait timeout) is hook was not found - see the log | [Tuning] R1_TimeoutMs = 2 | [Patches] R1 = -1
+menu set R1 1: refused, 'R1' (Render wait timeout) is hook was not found - see the log | [Tuning] R1_TimeoutMs = 2 | [Patches] R1 = -1
+menu set R1 2: refused, 'R1' (Render wait timeout) is hook was not found - see the log | [Tuning] R1_TimeoutMs = 2 | [Patches] R1 = -1
+menu set R1 3: refused, 'R1' (Render wait timeout) is hook was not found - see the log | [Tuning] R1_TimeoutMs = 2 | [Patches] R1 = -1
+menu set R1 5: refused, 'R1' (Render wait timeout) is hook was not found - see the log | [Tuning] R1_TimeoutMs = 2 | [Patches] R1 = -1
+menu set R1 6: refused, 'R1' (Render wait timeout) is hook was not found - see the log | [Tuning] R1_TimeoutMs = 2 | [Patches] R1 = -1
+menu set R1 12: refused, 'R1' (Render wait timeout) is hook was not found - see the log | [Tuning] R1_TimeoutMs = 2 | [Patches] R1 = -1
+menu set R1 16: refused, 'R1' (Render wait timeout) is hook was not found - see the log | [Tuning] R1_TimeoutMs = 2 | [Patches] R1 = -1
+menu set R1 31: refused, 'R1' (Render wait timeout) is hook was not found - see the log | [Tuning] R1_TimeoutMs = 2 | [Patches] R1 = -1
+menu set R1 40: refused, 'R1' (Render wait timeout) is hook was not found - see the log | [Tuning] R1_TimeoutMs = 2 | [Patches] R1 = -1
+menu set R1 99: refused, 'R1' (Render wait timeout) is hook was not found - see the log | [Tuning] R1_TimeoutMs = 2 | [Patches] R1 = -1
+menu set R1 -1: refused, 'R1' (Render wait timeout) is hook was not found - see the log | [Tuning] R1_TimeoutMs = 2 | [Patches] R1 = -1
+menu set R1 -7: refused, 'R1' (Render wait timeout) is hook was not found - see the log | [Tuning] R1_TimeoutMs = 2 | [Patches] R1 = -1
+menu set R1 1: refused, 'R1' (Render wait timeout) is hook was not found - see the log | [Tuning] R1_TimeoutMs = 2 | [Patches] R1 = -1
+menu set R1 0: refused, 'R1' (Render wait timeout) is hook was not found - see the log | [Tuning] R1_TimeoutMs = 2 | [Patches] R1 = -1
+menu set R1 abc: refused, menu set value must be an integer or on/off
+menu set R1 1x: refused, menu set value must be an integer or on/off
+menu set R1 : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get L1: refused, 'L1' (Frame limiter sleeps, not spins) is hook was not found - see the log
+menu set L1 on: refused, 'L1' (Frame limiter sleeps, not spins) is hook was not found - see the log | [Patches] L1 = 1
+menu set L1 off: refused, 'L1' (Frame limiter sleeps, not spins) is hook was not found - see the log | [Patches] L1 = 1
+menu set L1 0: refused, 'L1' (Frame limiter sleeps, not spins) is hook was not found - see the log | [Patches] L1 = 1
+menu set L1 1: refused, 'L1' (Frame limiter sleeps, not spins) is hook was not found - see the log | [Patches] L1 = 1
+menu set L1 2: refused, 'L1' (Frame limiter sleeps, not spins) is hook was not found - see the log | [Patches] L1 = 1
+menu set L1 3: refused, 'L1' (Frame limiter sleeps, not spins) is hook was not found - see the log | [Patches] L1 = 1
+menu set L1 5: refused, 'L1' (Frame limiter sleeps, not spins) is hook was not found - see the log | [Patches] L1 = 1
+menu set L1 6: refused, 'L1' (Frame limiter sleeps, not spins) is hook was not found - see the log | [Patches] L1 = 1
+menu set L1 12: refused, 'L1' (Frame limiter sleeps, not spins) is hook was not found - see the log | [Patches] L1 = 1
+menu set L1 16: refused, 'L1' (Frame limiter sleeps, not spins) is hook was not found - see the log | [Patches] L1 = 1
+menu set L1 31: refused, 'L1' (Frame limiter sleeps, not spins) is hook was not found - see the log | [Patches] L1 = 1
+menu set L1 40: refused, 'L1' (Frame limiter sleeps, not spins) is hook was not found - see the log | [Patches] L1 = 1
+menu set L1 99: refused, 'L1' (Frame limiter sleeps, not spins) is hook was not found - see the log | [Patches] L1 = 1
+menu set L1 -1: refused, 'L1' (Frame limiter sleeps, not spins) is hook was not found - see the log | [Patches] L1 = 1
+menu set L1 -7: refused, 'L1' (Frame limiter sleeps, not spins) is hook was not found - see the log | [Patches] L1 = 1
+menu set L1 1: refused, 'L1' (Frame limiter sleeps, not spins) is hook was not found - see the log | [Patches] L1 = 1
+menu set L1 0: refused, 'L1' (Frame limiter sleeps, not spins) is hook was not found - see the log | [Patches] L1 = 1
+menu set L1 abc: refused, menu set value must be an integer or on/off
+menu set L1 1x: refused, menu set value must be an integer or on/off
+menu set L1 : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get WK: refused, 'WK' (Fewer worker wake-ups) is hook was not found - see the log
+menu set WK on: refused, 'WK' (Fewer worker wake-ups) is hook was not found - see the log | [Patches] WK = 1
+menu set WK off: refused, 'WK' (Fewer worker wake-ups) is hook was not found - see the log | [Patches] WK = 1
+menu set WK 0: refused, 'WK' (Fewer worker wake-ups) is hook was not found - see the log | [Patches] WK = 1
+menu set WK 1: refused, 'WK' (Fewer worker wake-ups) is hook was not found - see the log | [Patches] WK = 1
+menu set WK 2: refused, 'WK' (Fewer worker wake-ups) is hook was not found - see the log | [Patches] WK = 1
+menu set WK 3: refused, 'WK' (Fewer worker wake-ups) is hook was not found - see the log | [Patches] WK = 1
+menu set WK 5: refused, 'WK' (Fewer worker wake-ups) is hook was not found - see the log | [Patches] WK = 1
+menu set WK 6: refused, 'WK' (Fewer worker wake-ups) is hook was not found - see the log | [Patches] WK = 1
+menu set WK 12: refused, 'WK' (Fewer worker wake-ups) is hook was not found - see the log | [Patches] WK = 1
+menu set WK 16: refused, 'WK' (Fewer worker wake-ups) is hook was not found - see the log | [Patches] WK = 1
+menu set WK 31: refused, 'WK' (Fewer worker wake-ups) is hook was not found - see the log | [Patches] WK = 1
+menu set WK 40: refused, 'WK' (Fewer worker wake-ups) is hook was not found - see the log | [Patches] WK = 1
+menu set WK 99: refused, 'WK' (Fewer worker wake-ups) is hook was not found - see the log | [Patches] WK = 1
+menu set WK -1: refused, 'WK' (Fewer worker wake-ups) is hook was not found - see the log | [Patches] WK = 1
+menu set WK -7: refused, 'WK' (Fewer worker wake-ups) is hook was not found - see the log | [Patches] WK = 1
+menu set WK 1: refused, 'WK' (Fewer worker wake-ups) is hook was not found - see the log | [Patches] WK = 1
+menu set WK 0: refused, 'WK' (Fewer worker wake-ups) is hook was not found - see the log | [Patches] WK = 1
+menu set WK abc: refused, menu set value must be an integer or on/off
+menu set WK 1x: refused, menu set value must be an integer or on/off
+menu set WK : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get W6: ok, CPU waits sleep instead of spinning (W6) = OFF  * restart (value 0)
+menu set W6 on: ok, CPU waits sleep instead of spinning (W6) = failed - see the log (value 1) | [Patches] W6 = -1
+menu set W6 off: ok, CPU waits sleep instead of spinning (W6) = OFF  * restart (value 0) | [Patches] W6 = 0
+menu set W6 0: ok, CPU waits sleep instead of spinning (W6) = OFF  * restart (value 0) | [Patches] W6 = 0
+menu set W6 1: ok, CPU waits sleep instead of spinning (W6) = failed - see the log (value 1) | [Patches] W6 = -1
+menu set W6 2: ok, CPU waits sleep instead of spinning (W6) = failed - see the log (value 1) | [Patches] W6 = -1
+menu set W6 3: ok, CPU waits sleep instead of spinning (W6) = failed - see the log (value 1) | [Patches] W6 = -1
+menu set W6 5: ok, CPU waits sleep instead of spinning (W6) = failed - see the log (value 1) | [Patches] W6 = -1
+menu set W6 6: ok, CPU waits sleep instead of spinning (W6) = failed - see the log (value 1) | [Patches] W6 = -1
+menu set W6 12: ok, CPU waits sleep instead of spinning (W6) = failed - see the log (value 1) | [Patches] W6 = -1
+menu set W6 16: ok, CPU waits sleep instead of spinning (W6) = failed - see the log (value 1) | [Patches] W6 = -1
+menu set W6 31: ok, CPU waits sleep instead of spinning (W6) = failed - see the log (value 1) | [Patches] W6 = -1
+menu set W6 40: ok, CPU waits sleep instead of spinning (W6) = failed - see the log (value 1) | [Patches] W6 = -1
+menu set W6 99: ok, CPU waits sleep instead of spinning (W6) = failed - see the log (value 1) | [Patches] W6 = -1
+menu set W6 -1: ok, CPU waits sleep instead of spinning (W6) = failed - see the log (value 1) | [Patches] W6 = -1
+menu set W6 -7: ok, CPU waits sleep instead of spinning (W6) = failed - see the log (value 1) | [Patches] W6 = -1
+menu set W6 1: ok, CPU waits sleep instead of spinning (W6) = failed - see the log (value 1) | [Patches] W6 = -1
+menu set W6 0: ok, CPU waits sleep instead of spinning (W6) = OFF  * restart (value 0) | [Patches] W6 = 0
+menu set W6 abc: refused, menu set value must be an integer or on/off
+menu set W6 1x: refused, menu set value must be an integer or on/off
+menu set W6 : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get B: ok, Faster draw-list search (B) = OFF  * restart (value 0)
+menu set B on: ok, Faster draw-list search (B) = ON (value 1) | [Patches] B = 1
+menu set B off: ok, Faster draw-list search (B) = OFF  * restart (value 0) | [Patches] B = 0
+menu set B 0: ok, Faster draw-list search (B) = OFF  * restart (value 0) | [Patches] B = 0
+menu set B 1: ok, Faster draw-list search (B) = ON (value 1) | [Patches] B = 1
+menu set B 2: ok, Faster draw-list search (B) = ON (value 1) | [Patches] B = 1
+menu set B -1: ok, Faster draw-list search (B) = ON (value 1) | [Patches] B = 1
+menu set B -7: ok, Faster draw-list search (B) = ON (value 1) | [Patches] B = 1
+menu set B 1: ok, Faster draw-list search (B) = ON (value 1) | [Patches] B = 1
+menu set B 0: ok, Faster draw-list search (B) = OFF  * restart (value 0) | [Patches] B = 0
+menu set B abc: refused, menu set value must be an integer or on/off
+menu set B 1x: refused, menu set value must be an integer or on/off
+menu set B : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get PP: ok, Page-pool sweep less often (PP) = OFF  * restart (value 0)
+menu set PP on: ok, Page-pool sweep less often (PP) = ON  * restart (value 1) | [Patches] PP = 1
+menu set PP off: ok, Page-pool sweep less often (PP) = OFF  * restart (value 0) | [Patches] PP = 0
+menu set PP 0: ok, Page-pool sweep less often (PP) = OFF  * restart (value 0) | [Patches] PP = 0
+menu set PP 1: ok, Page-pool sweep less often (PP) = ON  * restart (value 1) | [Patches] PP = 1
+menu set PP 2: ok, Page-pool sweep less often (PP) = ON  * restart (value 1) | [Patches] PP = 1
+menu set PP -1: ok, Page-pool sweep less often (PP) = ON  * restart (value 1) | [Patches] PP = 1
+menu set PP -7: ok, Page-pool sweep less often (PP) = ON  * restart (value 1) | [Patches] PP = 1
+menu set PP 1: ok, Page-pool sweep less often (PP) = ON  * restart (value 1) | [Patches] PP = 1
+menu set PP 0: ok, Page-pool sweep less often (PP) = OFF  * restart (value 0) | [Patches] PP = 0
+menu set PP abc: refused, menu set value must be an integer or on/off
+menu set PP 1x: refused, menu set value must be an integer or on/off
+menu set PP : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get FPC: ok, Cache material lookups (FPC) = OFF (value 0)
+menu set FPC on: ok, Cache material lookups (FPC) = ON  * restart (value 1) | [Patches] FPC = 1
+menu set FPC off: ok, Cache material lookups (FPC) = OFF (value 0) | [Patches] FPC = 0
+menu set FPC 0: ok, Cache material lookups (FPC) = OFF (value 0) | [Patches] FPC = 0
+menu set FPC 1: ok, Cache material lookups (FPC) = ON  * restart (value 1) | [Patches] FPC = 1
+menu set FPC 2: ok, Cache material lookups (FPC) = ON  * restart (value 1) | [Patches] FPC = 1
+menu set FPC -1: ok, Cache material lookups (FPC) = ON  * restart (value 1) | [Patches] FPC = 1
+menu set FPC -7: ok, Cache material lookups (FPC) = ON  * restart (value 1) | [Patches] FPC = 1
+menu set FPC 1: ok, Cache material lookups (FPC) = ON  * restart (value 1) | [Patches] FPC = 1
+menu set FPC 0: ok, Cache material lookups (FPC) = OFF (value 0) | [Patches] FPC = 0
+menu set FPC abc: refused, menu set value must be an integer or on/off
+menu set FPC 1x: refused, menu set value must be an integer or on/off
+menu set FPC : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get AABB: ok, Faster bounding boxes (AABB) = OFF  * restart (value 0)
+menu set AABB on: ok, Faster bounding boxes (AABB) = failed - see the log (value 1) | [Patches] AABB = 1
+menu set AABB off: ok, Faster bounding boxes (AABB) = OFF  * restart (value 0) | [Patches] AABB = 0
+menu set AABB 0: ok, Faster bounding boxes (AABB) = OFF  * restart (value 0) | [Patches] AABB = 0
+menu set AABB 1: ok, Faster bounding boxes (AABB) = failed - see the log (value 1) | [Patches] AABB = 1
+menu set AABB 2: ok, Faster bounding boxes (AABB) = failed - see the log (value 1) | [Patches] AABB = 1
+menu set AABB -1: ok, Faster bounding boxes (AABB) = failed - see the log (value 1) | [Patches] AABB = 1
+menu set AABB -7: ok, Faster bounding boxes (AABB) = failed - see the log (value 1) | [Patches] AABB = 1
+menu set AABB 1: ok, Faster bounding boxes (AABB) = failed - see the log (value 1) | [Patches] AABB = 1
+menu set AABB 0: ok, Faster bounding boxes (AABB) = OFF  * restart (value 0) | [Patches] AABB = 0
+menu set AABB abc: refused, menu set value must be an integer or on/off
+menu set AABB 1x: refused, menu set value must be an integer or on/off
+menu set AABB : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get M1: ok, Meshlet pool sum cached (M1) = ON  * restart (value 1)
+menu set M1 on: ok, Meshlet pool sum cached (M1) = ON  * restart (value 1) | [Patches] M1 = 1
+menu set M1 off: ok, Meshlet pool sum cached (M1) = OFF  * restart (value 0) | [Patches] M1 = 0
+menu set M1 0: ok, Meshlet pool sum cached (M1) = OFF  * restart (value 0) | [Patches] M1 = 0
+menu set M1 1: ok, Meshlet pool sum cached (M1) = ON  * restart (value 1) | [Patches] M1 = 1
+menu set M1 2: ok, Meshlet pool sum cached (M1) = ON  * restart (value 1) | [Patches] M1 = 1
+menu set M1 -1: ok, Meshlet pool sum cached (M1) = ON  * restart (value 1) | [Patches] M1 = 1
+menu set M1 -7: ok, Meshlet pool sum cached (M1) = ON  * restart (value 1) | [Patches] M1 = 1
+menu set M1 1: ok, Meshlet pool sum cached (M1) = ON  * restart (value 1) | [Patches] M1 = 1
+menu set M1 0: ok, Meshlet pool sum cached (M1) = OFF  * restart (value 0) | [Patches] M1 = 0
+menu set M1 abc: refused, menu set value must be an integer or on/off
+menu set M1 1x: refused, menu set value must be an integer or on/off
+menu set M1 : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get X1: ok, Skip empty pad slots (X1) = ON  * restart (value 1)
+menu set X1 on: ok, Skip empty pad slots (X1) = ON  * restart (value 1) | [Patches] X1 = 1
+menu set X1 off: ok, Skip empty pad slots (X1) = OFF  (ini) (value 0) | [Patches] X1 = 0
+menu set X1 0: ok, Skip empty pad slots (X1) = OFF  (ini) (value 0) | [Patches] X1 = 0
+menu set X1 1: ok, Skip empty pad slots (X1) = ON  * restart (value 1) | [Patches] X1 = 1
+menu set X1 2: ok, Skip empty pad slots (X1) = ON  * restart (value 1) | [Patches] X1 = 1
+menu set X1 -1: ok, Skip empty pad slots (X1) = ON  * restart (value 1) | [Patches] X1 = 1
+menu set X1 -7: ok, Skip empty pad slots (X1) = ON  * restart (value 1) | [Patches] X1 = 1
+menu set X1 1: ok, Skip empty pad slots (X1) = ON  * restart (value 1) | [Patches] X1 = 1
+menu set X1 0: ok, Skip empty pad slots (X1) = OFF  (ini) (value 0) | [Patches] X1 = 0
+menu set X1 abc: refused, menu set value must be an integer or on/off
+menu set X1 1x: refused, menu set value must be an integer or on/off
+menu set X1 : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get E1: ok, Hidden effects update less (E1) = OFF  * restart (value 0)
+menu set E1 on: ok, Hidden effects update less (E1) = ON (value 1) | [Patches] E1 = 1
+menu set E1 off: ok, Hidden effects update less (E1) = OFF  * restart (value 0) | [Patches] E1 = 0
+menu set E1 0: ok, Hidden effects update less (E1) = OFF  * restart (value 0) | [Patches] E1 = 0
+menu set E1 1: ok, Hidden effects update less (E1) = ON (value 1) | [Patches] E1 = 1
+menu set E1 2: ok, Hidden effects update less (E1) = ON (value 1) | [Patches] E1 = 1
+menu set E1 -1: ok, Hidden effects update less (E1) = ON (value 1) | [Patches] E1 = 1
+menu set E1 -7: ok, Hidden effects update less (E1) = ON (value 1) | [Patches] E1 = 1
+menu set E1 1: ok, Hidden effects update less (E1) = ON (value 1) | [Patches] E1 = 1
+menu set E1 0: ok, Hidden effects update less (E1) = OFF  * restart (value 0) | [Patches] E1 = 0
+menu set E1 abc: refused, menu set value must be an integer or on/off
+menu set E1 1x: refused, menu set value must be an integer or on/off
+menu set E1 : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get M2: ok, Meshlet plain loads (M2) = OFF  * restart (value 0)
+menu set M2 on: ok, Meshlet plain loads (M2) = ON  * restart (value 1) | [Patches] M2 = 1
+menu set M2 off: ok, Meshlet plain loads (M2) = OFF  * restart (value 0) | [Patches] M2 = 0
+menu set M2 0: ok, Meshlet plain loads (M2) = OFF  * restart (value 0) | [Patches] M2 = 0
+menu set M2 1: ok, Meshlet plain loads (M2) = ON  * restart (value 1) | [Patches] M2 = 1
+menu set M2 2: ok, Meshlet plain loads (M2) = ON  * restart (value 1) | [Patches] M2 = 1
+menu set M2 -1: ok, Meshlet plain loads (M2) = ON  * restart (value 1) | [Patches] M2 = 1
+menu set M2 -7: ok, Meshlet plain loads (M2) = ON  * restart (value 1) | [Patches] M2 = 1
+menu set M2 1: ok, Meshlet plain loads (M2) = ON  * restart (value 1) | [Patches] M2 = 1
+menu set M2 0: ok, Meshlet plain loads (M2) = OFF  * restart (value 0) | [Patches] M2 = 0
+menu set M2 abc: refused, menu set value must be an integer or on/off
+menu set M2 1x: refused, menu set value must be an integer or on/off
+menu set M2 : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get J1: ok, Job-queue plain loads (J1) = OFF (value 0)
+menu set J1 on: ok, Job-queue plain loads (J1) = ON  * restart (value 1) | [Patches] J1 = 1
+menu set J1 off: ok, Job-queue plain loads (J1) = OFF (value 0) | [Patches] J1 = 0
+menu set J1 0: ok, Job-queue plain loads (J1) = OFF (value 0) | [Patches] J1 = 0
+menu set J1 1: ok, Job-queue plain loads (J1) = ON  * restart (value 1) | [Patches] J1 = 1
+menu set J1 2: ok, Job-queue plain loads (J1) = ON  * restart (value 1) | [Patches] J1 = 1
+menu set J1 -1: ok, Job-queue plain loads (J1) = ON  * restart (value 1) | [Patches] J1 = 1
+menu set J1 -7: ok, Job-queue plain loads (J1) = ON  * restart (value 1) | [Patches] J1 = 1
+menu set J1 1: ok, Job-queue plain loads (J1) = ON  * restart (value 1) | [Patches] J1 = 1
+menu set J1 0: ok, Job-queue plain loads (J1) = OFF (value 0) | [Patches] J1 = 0
+menu set J1 abc: refused, menu set value must be an integer or on/off
+menu set J1 1x: refused, menu set value must be an integer or on/off
+menu set J1 : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get S1: ok, Pause in end-of-frame spin (S1) = OFF  * restart (value 0)
+menu set S1 on: ok, Pause in end-of-frame spin (S1) = failed - see the log (value 1) | [Patches] S1 = 1
+menu set S1 off: ok, Pause in end-of-frame spin (S1) = OFF  * restart (value 0) | [Patches] S1 = 0
+menu set S1 0: ok, Pause in end-of-frame spin (S1) = OFF  * restart (value 0) | [Patches] S1 = 0
+menu set S1 1: ok, Pause in end-of-frame spin (S1) = failed - see the log (value 1) | [Patches] S1 = 1
+menu set S1 2: ok, Pause in end-of-frame spin (S1) = failed - see the log (value 1) | [Patches] S1 = 1
+menu set S1 -1: ok, Pause in end-of-frame spin (S1) = failed - see the log (value 1) | [Patches] S1 = 1
+menu set S1 -7: ok, Pause in end-of-frame spin (S1) = failed - see the log (value 1) | [Patches] S1 = 1
+menu set S1 1: ok, Pause in end-of-frame spin (S1) = failed - see the log (value 1) | [Patches] S1 = 1
+menu set S1 0: ok, Pause in end-of-frame spin (S1) = OFF  * restart (value 0) | [Patches] S1 = 0
+menu set S1 abc: refused, menu set value must be an integer or on/off
+menu set S1 1x: refused, menu set value must be an integer or on/off
+menu set S1 : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get IK: ok, Read input earlier (IK) = OFF  * restart (value 0)
+menu set IK on: ok, Read input earlier (IK) = ON  * restart (value 1) | [Patches] IK = 1
+menu set IK off: ok, Read input earlier (IK) = OFF  * restart (value 0) | [Patches] IK = 0
+menu set IK 0: ok, Read input earlier (IK) = OFF  * restart (value 0) | [Patches] IK = 0
+menu set IK 1: ok, Read input earlier (IK) = ON  * restart (value 1) | [Patches] IK = 1
+menu set IK 2: ok, Read input earlier (IK) = ON  * restart (value 1) | [Patches] IK = 1
+menu set IK -1: ok, Read input earlier (IK) = ON  * restart (value 1) | [Patches] IK = 1
+menu set IK -7: ok, Read input earlier (IK) = ON  * restart (value 1) | [Patches] IK = 1
+menu set IK 1: ok, Read input earlier (IK) = ON  * restart (value 1) | [Patches] IK = 1
+menu set IK 0: ok, Read input earlier (IK) = OFF  * restart (value 0) | [Patches] IK = 0
+menu set IK abc: refused, menu set value must be an integer or on/off
+menu set IK 1x: refused, menu set value must be an integer or on/off
+menu set IK : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get TS: ok, Input-to-screen timing (TS) = ON  * restart (value 1)
+menu set TS on: ok, Input-to-screen timing (TS) = ON  * restart (value 1) | [Patches] TS = 1
+menu set TS off: ok, Input-to-screen timing (TS) = OFF  (ini) (value 0) | [Patches] TS = 0
+menu set TS 0: ok, Input-to-screen timing (TS) = OFF  (ini) (value 0) | [Patches] TS = 0
+menu set TS 1: ok, Input-to-screen timing (TS) = ON  * restart (value 1) | [Patches] TS = 1
+menu set TS 2: ok, Input-to-screen timing (TS) = ON  * restart (value 1) | [Patches] TS = 1
+menu set TS -1: ok, Input-to-screen timing (TS) = ON  * restart (value 1) | [Patches] TS = 1
+menu set TS -7: ok, Input-to-screen timing (TS) = ON  * restart (value 1) | [Patches] TS = 1
+menu set TS 1: ok, Input-to-screen timing (TS) = ON  * restart (value 1) | [Patches] TS = 1
+menu set TS 0: ok, Input-to-screen timing (TS) = OFF  (ini) (value 0) | [Patches] TS = 0
+menu set TS abc: refused, menu set value must be an integer or on/off
+menu set TS 1x: refused, menu set value must be an integer or on/off
+menu set TS : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get WakeStats: ok, Count worker wakes (WakeStats) = ON (value 1)
+menu set WakeStats on: ok, Count worker wakes (WakeStats) = ON (value 1) | [Patches] WakeStats = 1
+menu set WakeStats off: ok, Count worker wakes (WakeStats) = OFF  * restart (value 0) | [Patches] WakeStats = 0
+menu set WakeStats 0: ok, Count worker wakes (WakeStats) = OFF  * restart (value 0) | [Patches] WakeStats = 0
+menu set WakeStats 1: ok, Count worker wakes (WakeStats) = ON (value 1) | [Patches] WakeStats = 1
+menu set WakeStats 2: ok, Count worker wakes (WakeStats) = ON (value 1) | [Patches] WakeStats = 1
+menu set WakeStats -1: ok, Count worker wakes (WakeStats) = ON (value 1) | [Patches] WakeStats = 1
+menu set WakeStats -7: ok, Count worker wakes (WakeStats) = ON (value 1) | [Patches] WakeStats = 1
+menu set WakeStats 1: ok, Count worker wakes (WakeStats) = ON (value 1) | [Patches] WakeStats = 1
+menu set WakeStats 0: ok, Count worker wakes (WakeStats) = OFF  * restart (value 0) | [Patches] WakeStats = 0
+menu set WakeStats abc: refused, menu set value must be an integer or on/off
+menu set WakeStats 1x: refused, menu set value must be an integer or on/off
+menu set WakeStats : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get ED: ok, Skip empty effect lists (ED) = OFF  * restart (value 0)
+menu set ED on: ok, Skip empty effect lists (ED) = ON  * restart (value 1) | [Patches] ED = 1
+menu set ED off: ok, Skip empty effect lists (ED) = OFF  * restart (value 0) | [Patches] ED = 0
+menu set ED 0: ok, Skip empty effect lists (ED) = OFF  * restart (value 0) | [Patches] ED = 0
+menu set ED 1: ok, Skip empty effect lists (ED) = ON  * restart (value 1) | [Patches] ED = 1
+menu set ED 2: ok, Skip empty effect lists (ED) = ON  * restart (value 1) | [Patches] ED = 1
+menu set ED -1: ok, Skip empty effect lists (ED) = ON  * restart (value 1) | [Patches] ED = 1
+menu set ED -7: ok, Skip empty effect lists (ED) = ON  * restart (value 1) | [Patches] ED = 1
+menu set ED 1: ok, Skip empty effect lists (ED) = ON  * restart (value 1) | [Patches] ED = 1
+menu set ED 0: ok, Skip empty effect lists (ED) = OFF  * restart (value 0) | [Patches] ED = 0
+menu set ED abc: refused, menu set value must be an integer or on/off
+menu set ED 1x: refused, menu set value must be an integer or on/off
+menu set ED : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get GF: ok, GPU wait fix (GF) = OFF  * restart (value 0)
+menu set GF on: ok, GPU wait fix (GF) = ON  (auto) (value 1) | [Patches] GF = -1
+menu set GF off: ok, GPU wait fix (GF) = OFF  * restart (value 0) | [Patches] GF = 0
+menu set GF 0: ok, GPU wait fix (GF) = OFF  * restart (value 0) | [Patches] GF = 0
+menu set GF 1: ok, GPU wait fix (GF) = ON  (auto) (value 1) | [Patches] GF = -1
+menu set GF 2: ok, GPU wait fix (GF) = ON  (auto) (value 1) | [Patches] GF = -1
+menu set GF -1: ok, GPU wait fix (GF) = ON  (auto) (value 1) | [Patches] GF = -1
+menu set GF -7: ok, GPU wait fix (GF) = ON  (auto) (value 1) | [Patches] GF = -1
+menu set GF 1: ok, GPU wait fix (GF) = ON  (auto) (value 1) | [Patches] GF = -1
+menu set GF 0: ok, GPU wait fix (GF) = OFF  * restart (value 0) | [Patches] GF = 0
+menu set GF abc: refused, menu set value must be an integer or on/off
+menu set GF 1x: refused, menu set value must be an integer or on/off
+menu set GF : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get WL: ok, Close leaked handles (WL) = OFF  * restart (value 0)
+menu set WL on: ok, Close leaked handles (WL) = failed - see the log (value 1) | [Patches] WL = 1
+menu set WL off: ok, Close leaked handles (WL) = OFF  * restart (value 0) | [Patches] WL = 0
+menu set WL 0: ok, Close leaked handles (WL) = OFF  * restart (value 0) | [Patches] WL = 0
+menu set WL 1: ok, Close leaked handles (WL) = failed - see the log (value 1) | [Patches] WL = 1
+menu set WL 2: ok, Close leaked handles (WL) = failed - see the log (value 1) | [Patches] WL = 1
+menu set WL -1: ok, Close leaked handles (WL) = failed - see the log (value 1) | [Patches] WL = 1
+menu set WL -7: ok, Close leaked handles (WL) = failed - see the log (value 1) | [Patches] WL = 1
+menu set WL 1: ok, Close leaked handles (WL) = failed - see the log (value 1) | [Patches] WL = 1
+menu set WL 0: ok, Close leaked handles (WL) = OFF  * restart (value 0) | [Patches] WL = 0
+menu set WL abc: refused, menu set value must be an integer or on/off
+menu set WL 1x: refused, menu set value must be an integer or on/off
+menu set WL : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get WG: ok, Wake gate (WG) = OFF  * restart (value 0)
+menu set WG on: ok, Wake gate (WG) = ON  * restart (value 1) | [Patches] WG = 1
+menu set WG off: ok, Wake gate (WG) = OFF  * restart (value 0) | [Patches] WG = 0
+menu set WG 0: ok, Wake gate (WG) = OFF  * restart (value 0) | [Patches] WG = 0
+menu set WG 1: ok, Wake gate (WG) = ON  * restart (value 1) | [Patches] WG = 1
+menu set WG 2: ok, Wake gate (WG) = ON  * restart (value 1) | [Patches] WG = 1
+menu set WG -1: ok, Wake gate (WG) = ON  * restart (value 1) | [Patches] WG = 1
+menu set WG -7: ok, Wake gate (WG) = ON  * restart (value 1) | [Patches] WG = 1
+menu set WG 1: ok, Wake gate (WG) = ON  * restart (value 1) | [Patches] WG = 1
+menu set WG 0: ok, Wake gate (WG) = OFF  * restart (value 0) | [Patches] WG = 0
+menu set WG abc: refused, menu set value must be an integer or on/off
+menu set WG 1x: refused, menu set value must be an integer or on/off
+menu set WG : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get TG: ok, Logic ticks follow render rate (TG) = ON  * restart (value 1)
+menu set TG on: ok, Logic ticks follow render rate (TG) = ON  * restart (value 1) | [Patches] TG = 1
+menu set TG off: ok, Logic ticks follow render rate (TG) = OFF  (ini) (value 0) | [Patches] TG = 0
+menu set TG 0: ok, Logic ticks follow render rate (TG) = OFF  (ini) (value 0) | [Patches] TG = 0
+menu set TG 1: ok, Logic ticks follow render rate (TG) = ON  * restart (value 1) | [Patches] TG = 1
+menu set TG 2: ok, Logic ticks follow render rate (TG) = ON  * restart (value 1) | [Patches] TG = 1
+menu set TG -1: ok, Logic ticks follow render rate (TG) = ON  * restart (value 1) | [Patches] TG = 1
+menu set TG -7: ok, Logic ticks follow render rate (TG) = ON  * restart (value 1) | [Patches] TG = 1
+menu set TG 1: ok, Logic ticks follow render rate (TG) = ON  * restart (value 1) | [Patches] TG = 1
+menu set TG 0: ok, Logic ticks follow render rate (TG) = OFF  (ini) (value 0) | [Patches] TG = 0
+menu set TG abc: refused, menu set value must be an integer or on/off
+menu set TG 1x: refused, menu set value must be an integer or on/off
+menu set TG : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get DS: ok, Retry-spin sleeps (DS) = OFF  * restart (value 0)
+menu set DS on: ok, Retry-spin sleeps (DS) = ON (value 1) | [Patches] DS = 1
+menu set DS off: ok, Retry-spin sleeps (DS) = OFF  * restart (value 0) | [Patches] DS = 0
+menu set DS 0: ok, Retry-spin sleeps (DS) = OFF  * restart (value 0) | [Patches] DS = 0
+menu set DS 1: ok, Retry-spin sleeps (DS) = ON (value 1) | [Patches] DS = 1
+menu set DS 2: ok, Retry-spin sleeps (DS) = ON (value 1) | [Patches] DS = 1
+menu set DS -1: ok, Retry-spin sleeps (DS) = ON (value 1) | [Patches] DS = 1
+menu set DS -7: ok, Retry-spin sleeps (DS) = ON (value 1) | [Patches] DS = 1
+menu set DS 1: ok, Retry-spin sleeps (DS) = ON (value 1) | [Patches] DS = 1
+menu set DS 0: ok, Retry-spin sleeps (DS) = OFF  * restart (value 0) | [Patches] DS = 0
+menu set DS abc: refused, menu set value must be an integer or on/off
+menu set DS 1x: refused, menu set value must be an integer or on/off
+menu set DS : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get LK: ok, Plain loads in workers (LK) = OFF  * restart (value 0)
+menu set LK on: ok, Plain loads in workers (LK) = ON  * restart (value 1) | [Patches] LK = 1
+menu set LK off: ok, Plain loads in workers (LK) = OFF  * restart (value 0) | [Patches] LK = 0
+menu set LK 0: ok, Plain loads in workers (LK) = OFF  * restart (value 0) | [Patches] LK = 0
+menu set LK 1: ok, Plain loads in workers (LK) = ON  * restart (value 1) | [Patches] LK = 1
+menu set LK 2: ok, Plain loads in workers (LK) = ON  * restart (value 1) | [Patches] LK = 1
+menu set LK -1: ok, Plain loads in workers (LK) = ON  * restart (value 1) | [Patches] LK = 1
+menu set LK -7: ok, Plain loads in workers (LK) = ON  * restart (value 1) | [Patches] LK = 1
+menu set LK 1: ok, Plain loads in workers (LK) = ON  * restart (value 1) | [Patches] LK = 1
+menu set LK 0: ok, Plain loads in workers (LK) = OFF  * restart (value 0) | [Patches] LK = 0
+menu set LK abc: refused, menu set value must be an integer or on/off
+menu set LK 1x: refused, menu set value must be an integer or on/off
+menu set LK : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get CP: ok, Collision prefetch (CP) = OFF (value 0)
+menu set CP on: ok, Collision prefetch (CP) = ON  * restart (value 1) | [Patches] CP = 1
+menu set CP off: ok, Collision prefetch (CP) = OFF (value 0) | [Patches] CP = 0
+menu set CP 0: ok, Collision prefetch (CP) = OFF (value 0) | [Patches] CP = 0
+menu set CP 1: ok, Collision prefetch (CP) = ON  * restart (value 1) | [Patches] CP = 1
+menu set CP 2: ok, Collision prefetch (CP) = ON  * restart (value 1) | [Patches] CP = 1
+menu set CP -1: ok, Collision prefetch (CP) = ON  * restart (value 1) | [Patches] CP = 1
+menu set CP -7: ok, Collision prefetch (CP) = ON  * restart (value 1) | [Patches] CP = 1
+menu set CP 1: ok, Collision prefetch (CP) = ON  * restart (value 1) | [Patches] CP = 1
+menu set CP 0: ok, Collision prefetch (CP) = OFF (value 0) | [Patches] CP = 0
+menu set CP abc: refused, menu set value must be an integer or on/off
+menu set CP 1x: refused, menu set value must be an integer or on/off
+menu set CP : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get SPF: ok, Stage prefetch (SPF) = OFF  * restart (value 0)
+menu set SPF on: ok, Stage prefetch (SPF) = failed - see the log (value 1) | [Patches] SPF = 1
+menu set SPF off: ok, Stage prefetch (SPF) = OFF  * restart (value 0) | [Patches] SPF = 0
+menu set SPF 0: ok, Stage prefetch (SPF) = OFF  * restart (value 0) | [Patches] SPF = 0
+menu set SPF 1: ok, Stage prefetch (SPF) = failed - see the log (value 1) | [Patches] SPF = 1
+menu set SPF 2: ok, Stage prefetch (SPF) = failed - see the log (value 1) | [Patches] SPF = 1
+menu set SPF -1: ok, Stage prefetch (SPF) = failed - see the log (value 1) | [Patches] SPF = 1
+menu set SPF -7: ok, Stage prefetch (SPF) = failed - see the log (value 1) | [Patches] SPF = 1
+menu set SPF 1: ok, Stage prefetch (SPF) = failed - see the log (value 1) | [Patches] SPF = 1
+menu set SPF 0: ok, Stage prefetch (SPF) = OFF  * restart (value 0) | [Patches] SPF = 0
+menu set SPF abc: refused, menu set value must be an integer or on/off
+menu set SPF 1x: refused, menu set value must be an integer or on/off
+menu set SPF : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get MQ: ok, Faster matrix math (MQ) = OFF  * restart (value 0)
+menu set MQ on: ok, Faster matrix math (MQ) = ON  (auto) (value 1) | [Patches] MQ = -1
+menu set MQ off: ok, Faster matrix math (MQ) = OFF  * restart (value 0) | [Patches] MQ = 0
+menu set MQ 0: ok, Faster matrix math (MQ) = OFF  * restart (value 0) | [Patches] MQ = 0
+menu set MQ 1: ok, Faster matrix math (MQ) = ON  (auto) (value 1) | [Patches] MQ = -1
+menu set MQ 2: ok, Faster matrix math (MQ) = ON  (auto) (value 1) | [Patches] MQ = -1
+menu set MQ -1: ok, Faster matrix math (MQ) = ON  (auto) (value 1) | [Patches] MQ = -1
+menu set MQ -7: ok, Faster matrix math (MQ) = ON  (auto) (value 1) | [Patches] MQ = -1
+menu set MQ 1: ok, Faster matrix math (MQ) = ON  (auto) (value 1) | [Patches] MQ = -1
+menu set MQ 0: ok, Faster matrix math (MQ) = OFF  * restart (value 0) | [Patches] MQ = 0
+menu set MQ abc: refused, menu set value must be an integer or on/off
+menu set MQ 1x: refused, menu set value must be an integer or on/off
+menu set MQ : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get PT1: ok, Texture pool lock once (PT1) = OFF  (ini) (value 0)
+menu set PT1 on: ok, Texture pool lock once (PT1) = ON  * restart (value 1) | [Patches] PT1 = 1
+menu set PT1 off: ok, Texture pool lock once (PT1) = OFF  (ini) (value 0) | [Patches] PT1 = 0
+menu set PT1 0: ok, Texture pool lock once (PT1) = OFF  (ini) (value 0) | [Patches] PT1 = 0
+menu set PT1 1: ok, Texture pool lock once (PT1) = ON  * restart (value 1) | [Patches] PT1 = 1
+menu set PT1 2: ok, Texture pool lock once (PT1) = ON  * restart (value 1) | [Patches] PT1 = 1
+menu set PT1 -1: ok, Texture pool lock once (PT1) = ON  * restart (value 1) | [Patches] PT1 = 1
+menu set PT1 -7: ok, Texture pool lock once (PT1) = ON  * restart (value 1) | [Patches] PT1 = 1
+menu set PT1 1: ok, Texture pool lock once (PT1) = ON  * restart (value 1) | [Patches] PT1 = 1
+menu set PT1 0: ok, Texture pool lock once (PT1) = OFF  (ini) (value 0) | [Patches] PT1 = 0
+menu set PT1 abc: refused, menu set value must be an integer or on/off
+menu set PT1 1x: refused, menu set value must be an integer or on/off
+menu set PT1 : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get DL: ok, Skip dead collision lookup (DL) = ON (value 1)
+menu set DL on: ok, Skip dead collision lookup (DL) = ON (value 1) | [Patches] DL = 1
+menu set DL off: ok, Skip dead collision lookup (DL) = OFF  * restart (value 0) | [Patches] DL = 0
+menu set DL 0: ok, Skip dead collision lookup (DL) = OFF  * restart (value 0) | [Patches] DL = 0
+menu set DL 1: ok, Skip dead collision lookup (DL) = ON (value 1) | [Patches] DL = 1
+menu set DL 2: ok, Skip dead collision lookup (DL) = ON (value 1) | [Patches] DL = 1
+menu set DL -1: ok, Skip dead collision lookup (DL) = ON (value 1) | [Patches] DL = 1
+menu set DL -7: ok, Skip dead collision lookup (DL) = ON (value 1) | [Patches] DL = 1
+menu set DL 1: ok, Skip dead collision lookup (DL) = ON (value 1) | [Patches] DL = 1
+menu set DL 0: ok, Skip dead collision lookup (DL) = OFF  * restart (value 0) | [Patches] DL = 0
+menu set DL abc: refused, menu set value must be an integer or on/off
+menu set DL 1x: refused, menu set value must be an integer or on/off
+menu set DL : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get DQ: ok, Shorter no-frame retry (DQ) = OFF  * restart (value 0)
+menu set DQ on: ok, Shorter no-frame retry (DQ) = ON  * restart (value 1) | [Patches] DQ = 1
+menu set DQ off: ok, Shorter no-frame retry (DQ) = OFF  * restart (value 0) | [Patches] DQ = 0
+menu set DQ 0: ok, Shorter no-frame retry (DQ) = OFF  * restart (value 0) | [Patches] DQ = 0
+menu set DQ 1: ok, Shorter no-frame retry (DQ) = ON  * restart (value 1) | [Patches] DQ = 1
+menu set DQ 2: ok, Shorter no-frame retry (DQ) = ON  * restart (value 1) | [Patches] DQ = 1
+menu set DQ -1: ok, Shorter no-frame retry (DQ) = ON  * restart (value 1) | [Patches] DQ = 1
+menu set DQ -7: ok, Shorter no-frame retry (DQ) = ON  * restart (value 1) | [Patches] DQ = 1
+menu set DQ 1: ok, Shorter no-frame retry (DQ) = ON  * restart (value 1) | [Patches] DQ = 1
+menu set DQ 0: ok, Shorter no-frame retry (DQ) = OFF  * restart (value 0) | [Patches] DQ = 0
+menu set DQ abc: refused, menu set value must be an integer or on/off
+menu set DQ 1x: refused, menu set value must be an integer or on/off
+menu set DQ : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get P1E7: ok, Texture-loop prefetch (P1E7) = OFF (value 0)
+menu set P1E7 on: ok, Texture-loop prefetch (P1E7) = ON  * restart (value 1) | [Patches] P1E7 = 1
+menu set P1E7 off: ok, Texture-loop prefetch (P1E7) = OFF (value 0) | [Patches] P1E7 = 0
+menu set P1E7 0: ok, Texture-loop prefetch (P1E7) = OFF (value 0) | [Patches] P1E7 = 0
+menu set P1E7 1: ok, Texture-loop prefetch (P1E7) = ON  * restart (value 1) | [Patches] P1E7 = 1
+menu set P1E7 2: ok, Texture-loop prefetch (P1E7) = ON  * restart (value 1) | [Patches] P1E7 = 1
+menu set P1E7 -1: ok, Texture-loop prefetch (P1E7) = ON  * restart (value 1) | [Patches] P1E7 = 1
+menu set P1E7 -7: ok, Texture-loop prefetch (P1E7) = ON  * restart (value 1) | [Patches] P1E7 = 1
+menu set P1E7 1: ok, Texture-loop prefetch (P1E7) = ON  * restart (value 1) | [Patches] P1E7 = 1
+menu set P1E7 0: ok, Texture-loop prefetch (P1E7) = OFF (value 0) | [Patches] P1E7 = 0
+menu set P1E7 abc: refused, menu set value must be an integer or on/off
+menu set P1E7 1x: refused, menu set value must be an integer or on/off
+menu set P1E7 : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get MA: ok, Plain loads in main thread (MA) = OFF  * restart (value 0)
+menu set MA on: ok, Plain loads in main thread (MA) = failed - see the log (value 1) | [Patches] MA = 1
+menu set MA off: ok, Plain loads in main thread (MA) = OFF  * restart (value 0) | [Patches] MA = 0
+menu set MA 0: ok, Plain loads in main thread (MA) = OFF  * restart (value 0) | [Patches] MA = 0
+menu set MA 1: ok, Plain loads in main thread (MA) = failed - see the log (value 1) | [Patches] MA = 1
+menu set MA 2: ok, Plain loads in main thread (MA) = failed - see the log (value 1) | [Patches] MA = 1
+menu set MA -1: ok, Plain loads in main thread (MA) = failed - see the log (value 1) | [Patches] MA = 1
+menu set MA -7: ok, Plain loads in main thread (MA) = failed - see the log (value 1) | [Patches] MA = 1
+menu set MA 1: ok, Plain loads in main thread (MA) = failed - see the log (value 1) | [Patches] MA = 1
+menu set MA 0: ok, Plain loads in main thread (MA) = OFF  * restart (value 0) | [Patches] MA = 0
+menu set MA abc: refused, menu set value must be an integer or on/off
+menu set MA 1x: refused, menu set value must be an integer or on/off
+menu set MA : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get BPO: ok, Faster part bounds (BPO) = OFF  * restart (value 0)
+menu set BPO on: ok, Faster part bounds (BPO) = ON  * restart (value 1) | [Patches] BPO = 1
+menu set BPO off: ok, Faster part bounds (BPO) = OFF  * restart (value 0) | [Patches] BPO = 0
+menu set BPO 0: ok, Faster part bounds (BPO) = OFF  * restart (value 0) | [Patches] BPO = 0
+menu set BPO 1: ok, Faster part bounds (BPO) = ON  * restart (value 1) | [Patches] BPO = 1
+menu set BPO 2: ok, Faster part bounds (BPO) = ON  * restart (value 1) | [Patches] BPO = 1
+menu set BPO -1: ok, Faster part bounds (BPO) = ON  * restart (value 1) | [Patches] BPO = 1
+menu set BPO -7: ok, Faster part bounds (BPO) = ON  * restart (value 1) | [Patches] BPO = 1
+menu set BPO 1: ok, Faster part bounds (BPO) = ON  * restart (value 1) | [Patches] BPO = 1
+menu set BPO 0: ok, Faster part bounds (BPO) = OFF  * restart (value 0) | [Patches] BPO = 0
+menu set BPO abc: refused, menu set value must be an integer or on/off
+menu set BPO 1x: refused, menu set value must be an integer or on/off
+menu set BPO : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get W1B: ok, Glyph clear plain stores (W1B) = OFF  (ini) (value 0)
+menu set W1B on: ok, Glyph clear plain stores (W1B) = ON  * restart (value 1) | [Patches] W1B = 1
+menu set W1B off: ok, Glyph clear plain stores (W1B) = OFF  (ini) (value 0) | [Patches] W1B = 0
+menu set W1B 0: ok, Glyph clear plain stores (W1B) = OFF  (ini) (value 0) | [Patches] W1B = 0
+menu set W1B 1: ok, Glyph clear plain stores (W1B) = ON  * restart (value 1) | [Patches] W1B = 1
+menu set W1B 2: ok, Glyph clear plain stores (W1B) = ON  * restart (value 1) | [Patches] W1B = 1
+menu set W1B -1: ok, Glyph clear plain stores (W1B) = ON  * restart (value 1) | [Patches] W1B = 1
+menu set W1B -7: ok, Glyph clear plain stores (W1B) = ON  * restart (value 1) | [Patches] W1B = 1
+menu set W1B 1: ok, Glyph clear plain stores (W1B) = ON  * restart (value 1) | [Patches] W1B = 1
+menu set W1B 0: ok, Glyph clear plain stores (W1B) = OFF  (ini) (value 0) | [Patches] W1B = 0
+menu set W1B abc: refused, menu set value must be an integer or on/off
+menu set W1B 1x: refused, menu set value must be an integer or on/off
+menu set W1B : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get RPA: ok, Range copy render params (RPA) = OFF  * restart (value 0)
+menu set RPA on: ok, Range copy render params (RPA) = ON (value 1) | [Patches] RPA = 1
+menu set RPA off: ok, Range copy render params (RPA) = OFF  * restart (value 0) | [Patches] RPA = 0
+menu set RPA 0: ok, Range copy render params (RPA) = OFF  * restart (value 0) | [Patches] RPA = 0
+menu set RPA 1: ok, Range copy render params (RPA) = ON (value 1) | [Patches] RPA = 1
+menu set RPA 2: ok, Range copy render params (RPA) = ON (value 1) | [Patches] RPA = 1
+menu set RPA -1: ok, Range copy render params (RPA) = ON (value 1) | [Patches] RPA = 1
+menu set RPA -7: ok, Range copy render params (RPA) = ON (value 1) | [Patches] RPA = 1
+menu set RPA 1: ok, Range copy render params (RPA) = ON (value 1) | [Patches] RPA = 1
+menu set RPA 0: ok, Range copy render params (RPA) = OFF  * restart (value 0) | [Patches] RPA = 0
+menu set RPA abc: refused, menu set value must be an integer or on/off
+menu set RPA 1x: refused, menu set value must be an integer or on/off
+menu set RPA : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get AS: ok, Async compute slots (AS) = OFF  * restart (value 0)
+menu set AS on: ok, Async compute slots (AS) = ON  * restart (value 1) | [Patches] AS = 1
+menu set AS off: ok, Async compute slots (AS) = OFF  * restart (value 0) | [Patches] AS = 0
+menu set AS 0: ok, Async compute slots (AS) = OFF  * restart (value 0) | [Patches] AS = 0
+menu set AS 1: ok, Async compute slots (AS) = ON  * restart (value 1) | [Patches] AS = 1
+menu set AS 2: ok, Async compute slots (AS) = ON  * restart (value 1) | [Patches] AS = 1
+menu set AS -1: ok, Async compute slots (AS) = ON  * restart (value 1) | [Patches] AS = 1
+menu set AS -7: ok, Async compute slots (AS) = ON  * restart (value 1) | [Patches] AS = 1
+menu set AS 1: ok, Async compute slots (AS) = ON  * restart (value 1) | [Patches] AS = 1
+menu set AS 0: ok, Async compute slots (AS) = OFF  * restart (value 0) | [Patches] AS = 0
+menu set AS abc: refused, menu set value must be an integer or on/off
+menu set AS 1x: refused, menu set value must be an integer or on/off
+menu set AS : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get PJH: ok, Pipelines ready before first use (PJH) = OFF (value 0)
+menu set PJH on: ok, Pipelines ready before first use (PJH) = ON  * restart (value 1) | [Patches] PJH = 1
+menu set PJH off: ok, Pipelines ready before first use (PJH) = OFF (value 0) | [Patches] PJH = 0
+menu set PJH 0: ok, Pipelines ready before first use (PJH) = OFF (value 0) | [Patches] PJH = 0
+menu set PJH 1: ok, Pipelines ready before first use (PJH) = ON  * restart (value 1) | [Patches] PJH = 1
+menu set PJH 2: ok, Pipelines ready before first use (PJH) = ON  * restart (value 1) | [Patches] PJH = 1
+menu set PJH -1: ok, Pipelines ready before first use (PJH) = ON  * restart (value 1) | [Patches] PJH = 1
+menu set PJH -7: ok, Pipelines ready before first use (PJH) = ON  * restart (value 1) | [Patches] PJH = 1
+menu set PJH 1: ok, Pipelines ready before first use (PJH) = ON  * restart (value 1) | [Patches] PJH = 1
+menu set PJH 0: ok, Pipelines ready before first use (PJH) = OFF (value 0) | [Patches] PJH = 0
+menu set PJH abc: refused, menu set value must be an integer or on/off
+menu set PJH 1x: refused, menu set value must be an integer or on/off
+menu set PJH : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get VSMA: ok, Fewer shadow tile redraws (VSMA) = ON  * restart (value 1)
+menu set VSMA on: ok, Fewer shadow tile redraws (VSMA) = ON  * restart (value 1) | [Patches] VSMA = 1
+menu set VSMA off: ok, Fewer shadow tile redraws (VSMA) = OFF  * restart (value 0) | [Patches] VSMA = 0
+menu set VSMA 0: ok, Fewer shadow tile redraws (VSMA) = OFF  * restart (value 0) | [Patches] VSMA = 0
+menu set VSMA 1: ok, Fewer shadow tile redraws (VSMA) = ON  * restart (value 1) | [Patches] VSMA = 1
+menu set VSMA 2: ok, Fewer shadow tile redraws (VSMA) = ON  * restart (value 1) | [Patches] VSMA = 1
+menu set VSMA -1: ok, Fewer shadow tile redraws (VSMA) = ON  * restart (value 1) | [Patches] VSMA = 1
+menu set VSMA -7: ok, Fewer shadow tile redraws (VSMA) = ON  * restart (value 1) | [Patches] VSMA = 1
+menu set VSMA 1: ok, Fewer shadow tile redraws (VSMA) = ON  * restart (value 1) | [Patches] VSMA = 1
+menu set VSMA 0: ok, Fewer shadow tile redraws (VSMA) = OFF  * restart (value 0) | [Patches] VSMA = 0
+menu set VSMA abc: refused, menu set value must be an integer or on/off
+menu set VSMA 1x: refused, menu set value must be an integer or on/off
+menu set VSMA : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get LPVR: ok, LPV update rate (LPVR) = ON  * restart (value 1)
+menu set LPVR on: ok, LPV update rate (LPVR) = ON  * restart (value 1) | [Patches] LPVR = 1
+menu set LPVR off: ok, LPV update rate (LPVR) = OFF  (ini) (value 0) | [Patches] LPVR = 0
+menu set LPVR 0: ok, LPV update rate (LPVR) = OFF  (ini) (value 0) | [Patches] LPVR = 0
+menu set LPVR 1: ok, LPV update rate (LPVR) = ON  * restart (value 1) | [Patches] LPVR = 1
+menu set LPVR 2: ok, LPV update rate (LPVR) = ON  * restart (value 1) | [Patches] LPVR = 1
+menu set LPVR -1: ok, LPV update rate (LPVR) = ON  * restart (value 1) | [Patches] LPVR = 1
+menu set LPVR -7: ok, LPV update rate (LPVR) = ON  * restart (value 1) | [Patches] LPVR = 1
+menu set LPVR 1: ok, LPV update rate (LPVR) = ON  * restart (value 1) | [Patches] LPVR = 1
+menu set LPVR 0: ok, LPV update rate (LPVR) = OFF  (ini) (value 0) | [Patches] LPVR = 0
+menu set LPVR abc: refused, menu set value must be an integer or on/off
+menu set LPVR 1x: refused, menu set value must be an integer or on/off
+menu set LPVR : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get SKYR: ok, Sky ambient update rate (SKYR) = ON (value 1)
+menu set SKYR on: ok, Sky ambient update rate (SKYR) = ON (value 1) | [Patches] SKYR = 1
+menu set SKYR off: ok, Sky ambient update rate (SKYR) = OFF  * restart (value 0) | [Patches] SKYR = 0
+menu set SKYR 0: ok, Sky ambient update rate (SKYR) = OFF  * restart (value 0) | [Patches] SKYR = 0
+menu set SKYR 1: ok, Sky ambient update rate (SKYR) = ON (value 1) | [Patches] SKYR = 1
+menu set SKYR 2: ok, Sky ambient update rate (SKYR) = ON (value 1) | [Patches] SKYR = 1
+menu set SKYR -1: ok, Sky ambient update rate (SKYR) = ON (value 1) | [Patches] SKYR = 1
+menu set SKYR -7: ok, Sky ambient update rate (SKYR) = ON (value 1) | [Patches] SKYR = 1
+menu set SKYR 1: ok, Sky ambient update rate (SKYR) = ON (value 1) | [Patches] SKYR = 1
+menu set SKYR 0: ok, Sky ambient update rate (SKYR) = OFF  * restart (value 0) | [Patches] SKYR = 0
+menu set SKYR abc: refused, menu set value must be an integer or on/off
+menu set SKYR 1x: refused, menu set value must be an integer or on/off
+menu set SKYR : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get FOGT: ok, Fog temporal factor (FOGT) = ON  * restart (value 1)
+menu set FOGT on: ok, Fog temporal factor (FOGT) = ON  * restart (value 1) | [Patches] FOGT = 1
+menu set FOGT off: ok, Fog temporal factor (FOGT) = OFF  * restart (value 0) | [Patches] FOGT = 0
+menu set FOGT 0: ok, Fog temporal factor (FOGT) = OFF  * restart (value 0) | [Patches] FOGT = 0
+menu set FOGT 1: ok, Fog temporal factor (FOGT) = ON  * restart (value 1) | [Patches] FOGT = 1
+menu set FOGT 2: ok, Fog temporal factor (FOGT) = ON  * restart (value 1) | [Patches] FOGT = 1
+menu set FOGT -1: ok, Fog temporal factor (FOGT) = ON  * restart (value 1) | [Patches] FOGT = 1
+menu set FOGT -7: ok, Fog temporal factor (FOGT) = ON  * restart (value 1) | [Patches] FOGT = 1
+menu set FOGT 1: ok, Fog temporal factor (FOGT) = ON  * restart (value 1) | [Patches] FOGT = 1
+menu set FOGT 0: ok, Fog temporal factor (FOGT) = OFF  * restart (value 0) | [Patches] FOGT = 0
+menu set FOGT abc: refused, menu set value must be an integer or on/off
+menu set FOGT 1x: refused, menu set value must be an integer or on/off
+menu set FOGT : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get CLDR: ok, Cloud reprojection weight (CLDR) = ON  * restart (value 1)
+menu set CLDR on: ok, Cloud reprojection weight (CLDR) = ON  * restart (value 1) | [Patches] CLDR = 1
+menu set CLDR off: ok, Cloud reprojection weight (CLDR) = OFF (value 0) | [Patches] CLDR = 0
+menu set CLDR 0: ok, Cloud reprojection weight (CLDR) = OFF (value 0) | [Patches] CLDR = 0
+menu set CLDR 1: ok, Cloud reprojection weight (CLDR) = ON  * restart (value 1) | [Patches] CLDR = 1
+menu set CLDR 2: ok, Cloud reprojection weight (CLDR) = ON  * restart (value 1) | [Patches] CLDR = 1
+menu set CLDR -1: ok, Cloud reprojection weight (CLDR) = ON  * restart (value 1) | [Patches] CLDR = 1
+menu set CLDR -7: ok, Cloud reprojection weight (CLDR) = ON  * restart (value 1) | [Patches] CLDR = 1
+menu set CLDR 1: ok, Cloud reprojection weight (CLDR) = ON  * restart (value 1) | [Patches] CLDR = 1
+menu set CLDR 0: ok, Cloud reprojection weight (CLDR) = OFF (value 0) | [Patches] CLDR = 0
+menu set CLDR abc: refused, menu set value must be an integer or on/off
+menu set CLDR 1x: refused, menu set value must be an integer or on/off
+menu set CLDR : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get PCM: ok, Faster pipeline lookup (PCM) = OFF  * restart (value 0)
+menu set PCM on: ok, Faster pipeline lookup (PCM) = ON  * restart (value 1) | [Patches] PCM = 1
+menu set PCM off: ok, Faster pipeline lookup (PCM) = OFF  * restart (value 0) | [Patches] PCM = 0
+menu set PCM 0: ok, Faster pipeline lookup (PCM) = OFF  * restart (value 0) | [Patches] PCM = 0
+menu set PCM 1: ok, Faster pipeline lookup (PCM) = ON  * restart (value 1) | [Patches] PCM = 1
+menu set PCM 2: ok, Faster pipeline lookup (PCM) = ON  * restart (value 1) | [Patches] PCM = 1
+menu set PCM -1: ok, Faster pipeline lookup (PCM) = ON  * restart (value 1) | [Patches] PCM = 1
+menu set PCM -7: ok, Faster pipeline lookup (PCM) = ON  * restart (value 1) | [Patches] PCM = 1
+menu set PCM 1: ok, Faster pipeline lookup (PCM) = ON  * restart (value 1) | [Patches] PCM = 1
+menu set PCM 0: ok, Faster pipeline lookup (PCM) = OFF  * restart (value 0) | [Patches] PCM = 0
+menu set PCM abc: refused, menu set value must be an integer or on/off
+menu set PCM 1x: refused, menu set value must be an integer or on/off
+menu set PCM : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu get (L1 on Proton): refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+
+menu set (L1 on Proton) on: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+ | [Patches] L1OnWine = 0
+menu set (L1 on Proton) off: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+ | [Patches] L1OnWine = 0
+menu set (L1 on Proton) 0: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+ | [Patches] L1OnWine = 0
+menu set (L1 on Proton) 1: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+ | [Patches] L1OnWine = 0
+menu set (L1 on Proton) 2: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+ | [Patches] L1OnWine = 0
+menu set (L1 on Proton) 3: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+ | [Patches] L1OnWine = 0
+menu set (L1 on Proton) 5: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+ | [Patches] L1OnWine = 0
+menu set (L1 on Proton) 6: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+ | [Patches] L1OnWine = 0
+menu set (L1 on Proton) 12: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+ | [Patches] L1OnWine = 0
+menu set (L1 on Proton) 16: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+ | [Patches] L1OnWine = 0
+menu set (L1 on Proton) 31: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+ | [Patches] L1OnWine = 0
+menu set (L1 on Proton) 40: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+ | [Patches] L1OnWine = 0
+menu set (L1 on Proton) 99: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+ | [Patches] L1OnWine = 0
+menu set (L1 on Proton) -1: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+ | [Patches] L1OnWine = 0
+menu set (L1 on Proton) -7: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+ | [Patches] L1OnWine = 0
+menu set (L1 on Proton) 1: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+ | [Patches] L1OnWine = 0
+menu set (L1 on Proton) 0: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+ | [Patches] L1OnWine = 0
+menu set (L1 on Proton) abc: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu set (L1 on Proton) 1x: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu set (L1 on Proton) : refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+menu set NoSuchRow 1: refused, no menu item 'NoSuchRow'
+menu set W3 1: refused, 'W3' (Message thread sleeps, not spins) is hook was not found - see the log
+menu set W3mode 1: refused, 'W3mode' is not shown this session
+menu set R1 1: refused, 'R1' (Render wait timeout) is hook was not found - see the log
+menu set L1 1: refused, 'L1' (Frame limiter sleeps, not spins) is hook was not found - see the log
+menu set WK 1: refused, 'WK' (Fewer worker wake-ups) is hook was not found - see the log
+menu set W6 1: ok, CPU waits sleep instead of spinning (W6) = failed - see the log (value 1)
+menu set B 1: ok, Faster draw-list search (B) = ON (value 1)
+menu set PP 1: ok, Page-pool sweep less often (PP) = ON  * restart (value 1)
+menu set FPC 1: ok, Cache material lookups (FPC) = ON  * restart (value 1)
+menu set AABB 1: ok, Faster bounding boxes (AABB) = failed - see the log (value 1)
+menu set M1 1: ok, Meshlet pool sum cached (M1) = ON  * restart (value 1)
+menu set X1 1: ok, Skip empty pad slots (X1) = ON  * restart (value 1)
+menu set E1 1: ok, Hidden effects update less (E1) = ON (value 1)
+menu set M2 1: ok, Meshlet plain loads (M2) = ON  * restart (value 1)
+menu set J1 1: ok, Job-queue plain loads (J1) = ON  * restart (value 1)
+menu set S1 1: ok, Pause in end-of-frame spin (S1) = failed - see the log (value 1)
+menu set IK 1: ok, Read input earlier (IK) = ON  * restart (value 1)
+menu set TS 1: ok, Input-to-screen timing (TS) = ON  * restart (value 1)
+menu set WakeStats 1: ok, Count worker wakes (WakeStats) = ON (value 1)
+menu set ED 1: ok, Skip empty effect lists (ED) = ON  * restart (value 1)
+menu set GF 1: ok, GPU wait fix (GF) = ON  (auto) (value 1)
+menu set WL 1: ok, Close leaked handles (WL) = failed - see the log (value 1)
+menu set WG 1: ok, Wake gate (WG) = ON  * restart (value 1)
+menu set TG 1: ok, Logic ticks follow render rate (TG) = ON  * restart (value 1)
+menu set DS 1: ok, Retry-spin sleeps (DS) = ON (value 1)
+menu set LK 1: ok, Plain loads in workers (LK) = ON  * restart (value 1)
+menu set CP 1: ok, Collision prefetch (CP) = ON  * restart (value 1)
+menu set SPF 1: ok, Stage prefetch (SPF) = failed - see the log (value 1)
+menu set MQ 1: ok, Faster matrix math (MQ) = ON  (auto) (value 1)
+menu set PT1 1: ok, Texture pool lock once (PT1) = ON  * restart (value 1)
+menu set DL 1: ok, Skip dead collision lookup (DL) = ON (value 1)
+menu set DQ 1: ok, Shorter no-frame retry (DQ) = ON  * restart (value 1)
+menu set P1E7 1: ok, Texture-loop prefetch (P1E7) = ON  * restart (value 1)
+menu set MA 1: ok, Plain loads in main thread (MA) = failed - see the log (value 1)
+menu set BPO 1: ok, Faster part bounds (BPO) = ON  * restart (value 1)
+menu set W1B 1: ok, Glyph clear plain stores (W1B) = ON  * restart (value 1)
+menu set RPA 1: ok, Range copy render params (RPA) = ON (value 1)
+menu set AS 1: ok, Async compute slots (AS) = ON  * restart (value 1)
+menu set PJH 1: ok, Pipelines ready before first use (PJH) = ON  * restart (value 1)
+menu set VSMA 1: ok, Fewer shadow tile redraws (VSMA) = ON  * restart (value 1)
+menu set LPVR 1: ok, LPV update rate (LPVR) = ON  * restart (value 1)
+menu set SKYR 1: ok, Sky ambient update rate (SKYR) = ON (value 1)
+menu set FOGT 1: ok, Fog temporal factor (FOGT) = ON  * restart (value 1)
+menu set CLDR 1: ok, Cloud reprojection weight (CLDR) = ON  * restart (value 1)
+menu set PCM 1: ok, Faster pipeline lookup (PCM) = ON  * restart (value 1)
+menu set (L1 on Proton) 1: refused, usage: menu get <KEY> | menu set <KEY> <value|on|off>
+

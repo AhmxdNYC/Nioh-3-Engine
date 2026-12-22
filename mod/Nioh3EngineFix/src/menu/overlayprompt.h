@@ -6,7 +6,20 @@ overlayprompt::State g_op;
 titlegate::Gate g_opTitleGate;     // only for the live-reset title object (the boot title is another object: see overlayprompt_calc.h)
 ULONGLONG g_opPolled = 0;
 titlegate::Sample g_opSample;      // the game's mode stack, polled every 100 ms (read-only, guarded reads)
-int g_opPlayer = -1;               // g_host.playerNow(): 1 local player loaded, 0 none, -1 can't tell
+// 1 = the local player is loaded, 0 = not, -1 = can't tell
+int LocalPlayerNow() {
+    const uint32_t r = Grva(0x4745348);  // player table pointer
+    if (!r || !g_host.base) return -1;
+    __try {
+        const uintptr_t t = *reinterpret_cast<const uintptr_t*>(g_host.base + r);
+        if (!t) return 0;
+        return *reinterpret_cast<const uintptr_t*>(t + gamerva::g_playerSlot0Off) ? 1 : 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+}
+int (*g_opPlayerNow)() = &LocalPlayerNow;  // the offline tests put their own here
+int g_opPlayer = -1;               // g_opPlayerNow()
 bool g_opWasLoading = false;
 ULONGLONG g_opLoadEndAt = 0, g_opPlayerSince = 0, g_opWaitLogAt = 0;
 int g_opWaitLogs = 0;
@@ -18,7 +31,7 @@ volatile LONG g_opSaveState = 0;  // 0 idle, 1 running, 2 written, 3 failed (tes
 void PromptPoll(ULONGLONG t) {
     if (g_opPolled && t - g_opPolled < 100) return;
     g_opPolled = t;
-    g_opPlayer = g_host.playerNow ? g_host.playerNow() : -1;
+    g_opPlayer = g_opPlayerNow();
     if (!g_anyb.prompt || !g_host.base) { g_opSample = {}; return; }
     titlegate::GuardedRead rd;
     g_opSample = titlegate::Read((uintptr_t)g_host.base, rd);
@@ -60,9 +73,9 @@ DWORD WINAPI PromptSaveThread(LPVOID) {
 }
 void PromptSave(int pauseHint) {
     g_cfg.promptShown = 1;
-    if (g_ini.empty()) return;  // no ini path (offline harness without one): an empty name would mean WIN.INI
+    if (g_menuIni.empty()) return;  // no ini path (offline harness without one): an empty name would mean WIN.INI
     AcquireSRWLockExclusive(&g_opSaveLock);
-    g_opSaveIni = g_ini;
+    g_opSaveIni = g_menuIni;
     g_opSaveWant = pauseHint;
     g_opSavePending = true;
     InterlockedExchange(&g_opSaveState, 1);
@@ -192,7 +205,7 @@ void OverlayKeyTick(ULONGLONG t) {
         char nm[48];
         OverlayToggleName(nm, sizeof nm);
         snprintf(g_coverNotice, sizeof g_coverNotice, g_cfg.pauseHint ? "Shortcuts shown (%s hides them)" : "Shortcuts hidden (%s shows them)", nm);
-        g_coverNoticeUntil = t + 2500;
+        g_coverNoticeUntil = t + 2500; g_coverNoticeColor = 0;
     }
     PromptSave(g_cfg.pauseHint);  // the player found the switch: the first-launch popup is not needed any more
 }

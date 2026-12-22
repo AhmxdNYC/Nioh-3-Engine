@@ -15,6 +15,7 @@ preamble=r'''
 #include <string.h>
 #undef NDEBUG
 #include <assert.h>
+#define N3P_EngineExeA(p, n) GetModuleFileNameA(0, p, n) /* common/engine_paths.h: the engine root; here the test exe folder */
 #define N3T_API
 #define Log(...) ((void)0)
 static int g_cfg_loot,g_cfg_deathblow,g_cfg_cutscene,g_cfg_nofin;
@@ -35,7 +36,7 @@ static void BossMatchRestore(const char* why);
 def line(prefix):
     i=s.index('\n'+prefix)+1
     return s[i:s.index('\n',i)+1]
-preamble+=line('typedef struct { const char* key[3]')+line('#define SUMMON_SAVE1(')
+preamble+=line('typedef struct { const char* key[3]')+line('static SRWLOCK g_ssLock')+line('static struct { const char* key; LONG seq; } g_ssLast')+line('#define SUMMON_SAVE1(')
 parts=['static void TrIniPath(char ini[MAX_PATH])','static DWORD WINAPI SummonSaveThread(LPVOID p)',
 'static void SummonSave(int n, const char* k0, int v0, const char* k1, int v1, const char* k2, int v2)',
 'N3T_API void Nioh3Training_SetNoFinisher(int on, int persist)',

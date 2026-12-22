@@ -1,4 +1,4 @@
-// Offline regression for site report #7 (KeepGear): the real hooks.cpp entry thunk + InstallVeto + ParseNative + SkipNative on a
+// Offline regression for the script vetoes (InstallVeto; the scroll wave request, the save-clear guard): the real hooks.cpp entry thunk + InstallVeto + ParseNative + SkipNative on a
 // synthetic script-binding wrapper with the game's layout (mov rdx,rcx; lea rcx,[ctx]; call ctor; ...; movzx ebx,word [ctx+0x10C];
 // lea rcx,[ctx+0x110]; call fin). Checks: veto off = the original body runs; veto on = body skipped, ctor/fin still run with the VM
 // argument, the binding's return word is returned, an OnEntry handler on the same slot still runs, rbx/rsp survive.
@@ -21,6 +21,11 @@ void Log(const char* fmt, ...) {
 bool Copy(void* d, uint64_t s, size_t n) {
     memcpy(d, (const void*)s, n);
     return true;
+}
+unsigned SiteHead(int i, const char** pattern, unsigned* offset) {
+    *pattern = sites::kDefs[i].pattern;
+    *offset = sites::kDefs[i].offset;
+    return sites::kDefs[i].head;
 }
 int SiteIndex(const char* name) {
     for (int i = 0; i < sites::kCount; ++i)
@@ -72,7 +77,7 @@ int main() {
     uint8_t* sCtor = stub(0x2000, (void*)&FakeCtor);
     uint8_t* sFin = stub(0x2020, (void*)&FakeFin);
     uint8_t* sBody = stub(0x2040, (void*)&FakeBody);
-    uint8_t* w = img + 0x1000;  // the wrapper (Item::ReserveAllItemAll shape: 40 53 48 81 EC 60 01 00 00)
+    uint8_t* w = img + 0x1000;  // the wrapper (BossBattleModeEnd shape: 40 53 48 81 EC 60 01 00 00)
     uint8_t* q = w;
     auto put = [&](std::initializer_list<uint8_t> b) { for (uint8_t x : b) *q++ = x; };
     auto call = [&](uint8_t* to) { *q++ = 0xE8; int32_t r = (int32_t)(to - (q + 4)); memcpy(q, &r, 4); q += 4; };
@@ -85,14 +90,14 @@ int main() {
     put({0x48, 0x8D, 0x8C, 0x24, 0x30, 0x01, 0x00, 0x00});         // lea rcx,[rsp+130h]
     call(sFin);
     put({0x0F, 0xB7, 0xC3, 0x48, 0x81, 0xC4, 0x60, 0x01, 0x00, 0x00, 0x5B, 0xC3});  // movzx eax,bx; add rsp,160h; pop rbx; ret
-    const int si = addon::SiteIndex("Item::ReserveAllItemAll");
+    const int si = addon::SiteIndex("BossBattleModeEnd");
     if (si < 0) { puts("FAIL: no site"); return 3; }
     addon::g_fakeSite[si] = (uintptr_t)w;
     uint64_t c = 0, f = 0;
     if (!addon::ParseNative((uint64_t)w, &c, &f) || c != (uint64_t)sCtor || f != (uint64_t)sFin) { puts("FAIL: ParseNative"); return 4; }
-    addon::OnEntry("Item::ReserveAllItemAll", &Entry);
+    addon::OnEntry("BossBattleModeEnd", &Entry);
     const char* why = nullptr;
-    if (!addon::InstallVeto("Item::ReserveAllItemAll", &Veto, &why)) { printf("FAIL: InstallVeto %s\n", why ? why : "?"); return 5; }
+    if (!addon::InstallVeto("BossBattleModeEnd", &Veto, &why)) { printf("FAIL: InstallVeto %s\n", why ? why : "?"); return 5; }
     if (w[0] != 0xE9) { puts("FAIL: not hooked"); return 6; }
     auto fn = (uint64_t (*)(uint64_t))w;
     g_veto = false;

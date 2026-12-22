@@ -17,6 +17,7 @@
 #include "rvas_gen.h"
 #include "../shared/known_build.h"
 #include "../shared/pattern_skip.h"  /* #159253 */
+#include "../shared/code_settle.h"
 
 static int g_gr_known = 1;
 static uintptr_t g_gr_base;
@@ -26,6 +27,13 @@ static const char* g_gr_mod = "Training";  // owner named in GrVerify's Report l
 static struct { const uint8_t* p; size_t n; } g_gr_exec[16];
 static int g_gr_nexec;
 static volatile LONG g_gr_cache[GR_COUNT];  // resolved rva + 1 (0 = not tried, 1 = failed); a race only repeats the same lookup
+// A miss before GrVerify is not remembered for the session (the code may still be encrypted): g_gr_miss[i] = the code sample it was
+// made on, scanned for again only once the code has changed. GrVerify ends this (g_gr_settled): from then on a miss is final.
+static volatile LONG g_gr_miss[GR_COUNT];
+static volatile LONG g_gr_settled;
+static volatile LONG g_gr_sample_tick, g_gr_sample_since;  // when the last sample was taken / when its id was first seen
+static volatile LONG g_gr_sample_id;                       // 0 = encrypted
+static volatile LONG g_gr_scans;        // whole-exe scans made (tests)
 
 typedef struct { uint8_t b[160]; uint8_t m[160]; size_t n; } GrPat;
 static int GrParse(const char* s, GrPat* p) {
@@ -59,6 +67,7 @@ static __attribute__((noinline)) int GrScan(const GrPat* p, const uint8_t** hit)
     size_t ao, al;
     GrAnchor(p, &ao, &al);
     if (!al) return -1;
+    InterlockedIncrement(&g_gr_scans);
     int n = 0;
     for (int k = 0; k < g_gr_nexec; ++k) {
         const uint8_t* lo = g_gr_exec[k].p;
@@ -118,10 +127,38 @@ static int GrIndex(uint32_t rva) {  // k_grdefs is sorted by rva
     while (lo <= hi) { int mid = (lo + hi) / 2; if (k_grdefs[mid].rva == rva) return mid; if (k_grdefs[mid].rva < rva) lo = mid + 1; else hi = mid - 1; }
     return -1;
 }
+static N3CodeSample GrSampleNow(void) {  // of the largest code section (.text)
+    int big = -1;
+    for (int k = 0; k < g_gr_nexec; ++k)
+        if (big < 0 || g_gr_exec[k].n > g_gr_exec[big].n) big = k;
+    const N3CodeSample s = n3cs_sample(big < 0 ? 0 : g_gr_exec[big].p, big < 0 ? 0 : g_gr_exec[big].n);
+    const LONG id = s.encrypted ? 0 : (LONG)s.id, now = (LONG)GetTickCount();
+    if (InterlockedExchange(&g_gr_sample_id, id) != id) InterlockedExchange(&g_gr_sample_since, now);
+    InterlockedExchange(&g_gr_sample_tick, now);
+    return s;
+}
+// Lookup of a code / global entry before GrVerify: 0 = not found yet, ask again.
+static uint32_t GrResolveUnsettled(int i) {
+    const DWORD now = GetTickCount();
+    if (g_gr_sample_tick != (LONG)now || !g_gr_sample_id || now - (DWORD)g_gr_sample_since < N3CS_STABLE_MS) GrSampleNow();
+    const LONG seen = g_gr_sample_id;
+    if (!seen || seen == g_gr_miss[i]) return 0;
+    for (int tries = 0; tries < 3; ++tries) {
+        const N3CodeSample before = GrSampleNow();
+        if (before.encrypted) return 0;
+        const uint32_t r = GrResolveOne(i);
+        if (!r) { g_gr_miss[i] = (LONG)before.id; return 0; }
+        if (GrSampleNow().id != before.id) continue;  // code changed during the scan: "exactly one match" is not proven
+        g_gr_cache[i] = (LONG)r + 1;
+        return r;
+    }
+    return 0;
+}
 static uint32_t Gr_Resolve(uint32_t rva) {
     const int i = GrIndex(rva);
     if (i < 0) return 0;  // not in rvas.json: never guess on a foreign build
     LONG c = g_gr_cache[i];
+    if (!c && !g_gr_settled && (k_grdefs[i].kind == GRV_CODE || k_grdefs[i].kind == GRV_GLOBAL)) return GrResolveUnsettled(i);
     if (!c) { c = (LONG)GrResolveOne(i) + 1; g_gr_cache[i] = c; }
     return (uint32_t)c - 1;
 }
@@ -286,7 +323,11 @@ static int GrCodeReady(const uint32_t* rvas, int n) {
 static int GrVerify(void) {
     if (!g_gr_base) return -1;
     const DWORD t0 = GetTickCount();
-    if (!g_gr_known) GrResolveAllBatch();
+    if (!g_gr_known && !GrSampleNow().encrypted) {
+        // the caller says the code is ready; from here on a miss is final - unless it is plainly still encrypted (a wait gave up)
+        InterlockedExchange(&g_gr_settled, 1);
+        GrResolveAllBatch();
+    }
     int ok = 0, iat = 0, none = 0, bad = 0, hooked = 0;
     char miss[512] = "";
     for (int i = 0; i < GR_COUNT; ++i) {

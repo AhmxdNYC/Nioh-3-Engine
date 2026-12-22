@@ -7,7 +7,7 @@
 //     OMSetRenderTargets (bound RTVs, for ClearMode), DrawInstanced, DrawIndexedInstanced, Dispatch, ExecuteIndirect, DispatchMesh.
 //   * a draw / dispatch is NOT recorded (the thunk returns to the caller; the gpuopt barrier batch is emitted first, so resource
 //     states stay exactly as without the skip) when
-//       - the bound PSO's shader set (psoswap::DescribeSet: "vs=<hash> ps=<hash>" / "cs=<hash>") contains one of the PSO tokens
+//       - the bound PSO's shader set (psotool::DescribeSet: "vs=<hash> ps=<hash>" / "cs=<hash>") contains one of the PSO tokens
 //         (hex fragments of >= 6 chars, optionally stage-qualified "ps=c4656a8d"), or
 //       - an enclosing engine marker matches one of the Marker names (case-insensitive, exact or "Prefix*"; needs engine markers:
 //         [Profiler] GPUProf_Markers = 1 or GPUProf >= 1).
@@ -19,7 +19,7 @@
 //     [Debug] SkipPSO / SkipMarker / SkipClearMode / SkipClear. Every apply logs "SkipFx: apply ..." and every 500 ms the ack file
 //     <control>.ack gets "gen tag t_apply_ms draws dispatches ei mesh clears matched_sets" (counts since the apply) so a harness
 //     can verify the skip hit something. On the next apply the previous condition's totals + matched shader sets are logged.
-//   * PSO identity needs the psoswap PSO-creation map: SkipFx = 1 turns psoswap tracking on by itself (as GPUProf = 2 does).
+//   * PSO identity needs the Pso tool's PSO -> shader map: SkipFx = 1 turns its tracking on by itself (as GPUProf = 2 does).
 //   * any exception in the hook: SkipFx switches itself off (nothing is skipped any more), logged.
 #pragma once
 #include <cstddef>
@@ -32,11 +32,12 @@ namespace skipfx {
 struct StartInfo {
     void (*log)(const char* fmt, ...) = nullptr;
     const wchar_t* iniPath = nullptr;
+    int64_t (*gameFrames)() = nullptr;  // frames the game presented (half-rate)
 };
 
 void Start(const StartInfo& info);  // reads [Debug] SkipFx...; starts the control-file thread when on
 // #66661: [Debug] SkipFx = 1 or the [ExtraPerf] XHALF half-rate list is on (XHALF = 1/2, or Preset = 3 without an XHALF key).
-// psoswap reads it to turn its PSO -> shader map on. Stateless, any time.
+// pso_client (psocfg.h) reads it to turn the PSO -> shader map on. Stateless, any time.
 bool IniWants(const wchar_t* ini);
 // XHALF level 0-2 (0 unless [ExtraPerf] XHALF_Force = 1) and its pass mask; skipfx_ini.cpp, stateless.
 int HalfLevel(const wchar_t* ini);

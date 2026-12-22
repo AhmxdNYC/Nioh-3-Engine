@@ -1,0 +1,584 @@
+== outfits: none
+row|1|No outfits - turn one on in Mod Forge||A: refresh|-|7A848A
+sel|0|1|Outfits: wear an outfit mod you turned on in Mod Forge, right now, without equipping its armor. |Turn outfits on in Nioh 3 Mod Forge -> Outfits, then A / Enter here to refresh the list.
+act|0|0|1||pending 0|adv 0 cur 0 rows 1
+== outfits: four outfits
+row|1|- Full sets (2)||A: fold|-|7A848A
+row|0|Alice (2 pieces)||A: wear all|98A3AA|7A848A
+row|0|YoRHa (2 pieces)||A: wear all|98A3AA|7A848A
+row|0|Original look (every piece)|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Head (1)||A: fold|B8C4CE|7A848A
+row|0|Alice - Head||A: wear|98A3AA|7A848A
+row|0|Original Head|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Body (2)||A: fold|B8C4CE|7A848A
+row|0|Alice - Body||A: wear|98A3AA|7A848A
+row|0|YoRHa - Body||A: wear|98A3AA|7A848A
+row|0|Original Body|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Arms (0)||A: fold|B8C4CE|7A848A
+row|0|Original Arms|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Waist (0)||A: fold|B8C4CE|7A848A
+row|0|Original Waist|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Legs (1)||A: fold|B8C4CE|7A848A
+row|0|YoRHa - Legs||A: wear|98A3AA|7A848A
+row|0|Original Legs|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Other (2)||A: fold|B8C4CE|7A848A
+row|0|Old||not available|98A3AA|7A848A
+row|0|None||not available|98A3AA|7A848A
+sel|0|21|Full sets: one row per outfit mod. A wears every piece it provides, one piece after the other.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|1|21|Alice - replaces Replaces: Thief's Cuirass (F). Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|2|21|YoRHa - replaces Replaces: Thief's Greaves. Not offered: Greaves F: shown by Alice (turned on later)|Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|3|21|Original look: every piece back to your equipped armor (what you had before picking here). |Outfits on in Mod Forge replace their armor's look, so that armor still shows its outfit here. For the armor's own look, turn the outfit off in Mod Forge.
+sel|4|21|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|5|21|Alice - Head only; your other pieces stay as they are. Made for female characters (others keep their own look). |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|6|21|Original Head: show your equipped armor's Head again; other pieces stay. |Applies once you are in control in the field.
+sel|7|21|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|8|21|Alice - Body only; your other pieces stay as they are. Made for female characters (others keep their own look). |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|9|21|YoRHa - Body only; your other pieces stay as they are. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|10|21|Original Body: show your equipped armor's Body again; other pieces stay. |Applies once you are in control in the field.
+sel|11|21|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|12|21|Original Arms: show your equipped armor's Arms again; other pieces stay. |Applies once you are in control in the field.
+sel|13|21|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|14|21|Original Waist: show your equipped armor's Waist again; other pieces stay. |Applies once you are in control in the field.
+sel|15|21|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|16|21|YoRHa - Legs only; your other pieces stay as they are. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|17|21|Original Legs: show your equipped armor's Legs again; other pieces stay. |Applies once you are in control in the field.
+sel|18|21|Other: outfits whose pieces Mod Forge did not list (start Mod Forge once to check them).|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|19|21|Old: not checked yet - start Nioh 3 Mod Forge once.|Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|20|21|None: every piece is shown by Alice|Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+act|0|-1|1||pending 0|adv 0 cur 0 rows 18
+act|0|0|1||pending 0|adv 0 cur 0 rows 18
+act|0|1|1||pending 0|adv 0 cur 0 rows 21
+act|1|-1|1||pending 0|adv 0 cur 0 rows 21
+act|1|0|1|Can't show Alice: the game's item tables were not found (nothing changed)|pending 0|adv 0 cur 0 rows 21
+act|1|1|1||pending 0|adv 0 cur 0 rows 21
+act|2|-1|1||pending 0|adv 0 cur 0 rows 21
+act|2|0|1|Can't show YoRHa: Greaves F: shown by Alice (turned on later)|pending 0|adv 0 cur 0 rows 21
+act|2|1|1||pending 0|adv 0 cur 0 rows 21
+act|3|-1|1||pending 0|adv 0 cur 0 rows 21
+act|3|0|1||pending 1|adv 0 cur 0 rows 21
+act|3|1|1||pending 0|adv 0 cur 0 rows 21
+act|4|-1|1||pending 0|adv 0 cur 0 rows 19
+act|4|0|1||pending 0|adv 0 cur 0 rows 19
+act|4|1|1||pending 0|adv 0 cur 0 rows 21
+act|5|-1|1||pending 0|adv 0 cur 0 rows 21
+act|5|0|1|Can't show Alice: the game's item tables were not found (nothing changed)|pending 0|adv 0 cur 0 rows 21
+act|5|1|1||pending 0|adv 0 cur 0 rows 21
+act|6|-1|1||pending 0|adv 0 cur 0 rows 21
+act|6|0|1||pending 1|adv 0 cur 0 rows 21
+act|6|1|1||pending 0|adv 0 cur 0 rows 21
+act|7|-1|1||pending 0|adv 0 cur 0 rows 18
+act|7|0|1||pending 0|adv 0 cur 0 rows 18
+act|7|1|1||pending 0|adv 0 cur 0 rows 21
+act|8|-1|1||pending 0|adv 0 cur 0 rows 21
+act|8|0|1|Can't show Alice: the game's item tables were not found (nothing changed)|pending 0|adv 0 cur 0 rows 21
+act|8|1|1||pending 0|adv 0 cur 0 rows 21
+act|9|-1|1||pending 0|adv 0 cur 0 rows 21
+act|9|0|1|Can't show YoRHa: Greaves F: shown by Alice (turned on later)|pending 0|adv 0 cur 0 rows 21
+act|9|1|1||pending 0|adv 0 cur 0 rows 21
+act|10|-1|1||pending 0|adv 0 cur 0 rows 21
+act|10|0|1||pending 1|adv 0 cur 0 rows 21
+act|10|1|1||pending 0|adv 0 cur 0 rows 21
+act|11|-1|1||pending 0|adv 0 cur 0 rows 20
+act|11|0|1||pending 0|adv 0 cur 0 rows 20
+act|11|1|1||pending 0|adv 0 cur 0 rows 21
+act|12|-1|1||pending 0|adv 0 cur 0 rows 21
+act|12|0|1||pending 1|adv 0 cur 0 rows 21
+act|12|1|1||pending 0|adv 0 cur 0 rows 21
+act|13|-1|1||pending 0|adv 0 cur 0 rows 20
+act|13|0|1||pending 0|adv 0 cur 0 rows 20
+act|13|1|1||pending 0|adv 0 cur 0 rows 21
+act|14|-1|1||pending 0|adv 0 cur 0 rows 21
+act|14|0|1||pending 1|adv 0 cur 0 rows 21
+act|14|1|1||pending 0|adv 0 cur 0 rows 21
+act|15|-1|1||pending 0|adv 0 cur 0 rows 19
+act|15|0|1||pending 0|adv 0 cur 0 rows 19
+act|15|1|1||pending 0|adv 0 cur 0 rows 21
+act|16|-1|1||pending 0|adv 0 cur 0 rows 21
+act|16|0|1|Can't show YoRHa: Greaves F: shown by Alice (turned on later)|pending 0|adv 0 cur 0 rows 21
+act|16|1|1||pending 0|adv 0 cur 0 rows 21
+act|17|-1|1||pending 0|adv 0 cur 0 rows 21
+act|17|0|1||pending 1|adv 0 cur 0 rows 21
+act|17|1|1||pending 0|adv 0 cur 0 rows 21
+act|18|-1|1||pending 0|adv 0 cur 0 rows 19
+act|18|0|1||pending 0|adv 0 cur 0 rows 19
+act|18|1|1||pending 0|adv 0 cur 0 rows 21
+act|19|-1|1||pending 0|adv 0 cur 0 rows 21
+act|19|0|1|Can't show Old: start Nioh 3 Mod Forge once (it checks the outfit's files first). Nothing changed.|pending 0|adv 0 cur 0 rows 21
+act|19|1|1||pending 0|adv 0 cur 0 rows 21
+act|20|-1|1||pending 0|adv 0 cur 0 rows 21
+act|20|0|1|Can't show None: every piece is shown by Alice|pending 0|adv 0 cur 0 rows 21
+act|20|1|1||pending 0|adv 0 cur 0 rows 21
+act|21|-1|0||pending 0|adv 0 cur 0 rows 21
+act|21|0|0||pending 0|adv 0 cur 0 rows 21
+act|21|1|0||pending 0|adv 0 cur 0 rows 21
+act|22|-1|0||pending 0|adv 0 cur 0 rows 21
+act|22|0|0||pending 0|adv 0 cur 0 rows 21
+act|22|1|0||pending 0|adv 0 cur 0 rows 21
+act|23|-1|0||pending 0|adv 0 cur 0 rows 21
+act|23|0|0||pending 0|adv 0 cur 0 rows 21
+act|23|1|0||pending 0|adv 0 cur 0 rows 21
+act|24|-1|0||pending 0|adv 0 cur 0 rows 21
+act|24|0|0||pending 0|adv 0 cur 0 rows 21
+act|24|1|0||pending 0|adv 0 cur 0 rows 21
+act|25|-1|0||pending 0|adv 0 cur 0 rows 21
+act|25|0|0||pending 0|adv 0 cur 0 rows 21
+act|25|1|0||pending 0|adv 0 cur 0 rows 21
+== outfits: three sections folded
+row|1|+ Full sets (2)||A: open|-|7A848A
+row|0|- Head (1)||A: fold|B8C4CE|7A848A
+row|0|Alice - Head||A: wear|98A3AA|7A848A
+row|0|Original Head|Wearing|A: wear|98A3AA|B0D98A
+row|0|+ Body (2)||A: open|B8C4CE|7A848A
+row|0|- Arms (0)||A: fold|B8C4CE|7A848A
+row|0|Original Arms|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Waist (0)||A: fold|B8C4CE|7A848A
+row|0|Original Waist|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Legs (1)||A: fold|B8C4CE|7A848A
+row|0|YoRHa - Legs||A: wear|98A3AA|7A848A
+row|0|Original Legs|Wearing|A: wear|98A3AA|B0D98A
+row|0|+ Other (2)||A: open|B8C4CE|7A848A
+sel|0|13|Full sets: one row per outfit mod. A wears every piece it provides, one piece after the other.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|1|13|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|2|13|Alice - Head only; your other pieces stay as they are. Made for female characters (others keep their own look). |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|3|13|Original Head: show your equipped armor's Head again; other pieces stay. |Applies once you are in control in the field.
+sel|4|13|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|5|13|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|6|13|Original Arms: show your equipped armor's Arms again; other pieces stay. |Applies once you are in control in the field.
+sel|7|13|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|8|13|Original Waist: show your equipped armor's Waist again; other pieces stay. |Applies once you are in control in the field.
+sel|9|13|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|10|13|YoRHa - Legs only; your other pieces stay as they are. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|11|13|Original Legs: show your equipped armor's Legs again; other pieces stay. |Applies once you are in control in the field.
+sel|12|13|Other: outfits whose pieces Mod Forge did not list (start Mod Forge once to check them).|A / Enter folds or opens this section (Left folds, Right opens). 
+== outfits: pieces worn
+row|1|- Full sets (2)||A: fold|-|7A848A
+row|0|Alice (2 pieces)||A: wear all|98A3AA|7A848A
+row|0|YoRHa (2 pieces)|Wearing|A: wear all|98A3AA|B0D98A
+row|0|Original look (every piece)||A: wear|98A3AA|7A848A
+row|0|- Head (1): gone-outfit||A: fold|B8C4CE|7A848A
+row|0|Alice - Head||A: wear|98A3AA|7A848A
+row|0|Original Head||A: wear|98A3AA|7A848A
+row|0|- Body (2): YoRHa||A: fold|B8C4CE|7A848A
+row|0|Alice - Body||A: wear|98A3AA|7A848A
+row|0|YoRHa - Body|Wearing|A: wear|98A3AA|B0D98A
+row|0|Original Body||A: wear|98A3AA|7A848A
+row|0|- Arms (0)||A: fold|B8C4CE|7A848A
+row|0|Original Arms|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Waist (0)||A: fold|B8C4CE|7A848A
+row|0|Original Waist|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Legs (1): YoRHa||A: fold|B8C4CE|7A848A
+row|0|YoRHa - Legs|Wearing|A: wear|98A3AA|B0D98A
+row|0|Original Legs||A: wear|98A3AA|7A848A
+row|0|- Other (2)||A: fold|B8C4CE|7A848A
+row|0|Old||not available|98A3AA|7A848A
+row|0|None||not available|98A3AA|7A848A
+sel|0|21|Full sets: one row per outfit mod. A wears every piece it provides, one piece after the other.|A / Enter folds or opens this section (Left folds, Right opens). Wearing YoRHa Legs
+sel|1|21|Alice - replaces Replaces: Thief's Cuirass (F). Made for female characters (others keep their own look). |Wearing YoRHa Legs Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|2|21|YoRHa - replaces Replaces: Thief's Greaves. Not offered: Greaves F: shown by Alice (turned on later)|Wearing YoRHa Legs Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|3|21|Original look: every piece back to your equipped armor (what you had before picking here). Wearing YoRHa Legs|Outfits on in Mod Forge replace their armor's look, so that armor still shows its outfit here. For the armor's own look, turn the outfit off in Mod Forge.
+sel|4|21|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). Wearing YoRHa Legs
+sel|5|21|Alice - Head only; your other pieces stay as they are. Made for female characters (others keep their own look). |Wearing YoRHa Legs Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|6|21|Original Head: show your equipped armor's Head again; other pieces stay. Wearing YoRHa Legs|Applies once you are in control in the field.
+sel|7|21|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). Wearing YoRHa Legs
+sel|8|21|Alice - Body only; your other pieces stay as they are. Made for female characters (others keep their own look). |Wearing YoRHa Legs Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|9|21|YoRHa - Body only; your other pieces stay as they are. |Wearing YoRHa Legs Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|10|21|Original Body: show your equipped armor's Body again; other pieces stay. Wearing YoRHa Legs|Applies once you are in control in the field.
+sel|11|21|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). Wearing YoRHa Legs
+sel|12|21|Original Arms: show your equipped armor's Arms again; other pieces stay. Wearing YoRHa Legs|Applies once you are in control in the field.
+sel|13|21|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). Wearing YoRHa Legs
+sel|14|21|Original Waist: show your equipped armor's Waist again; other pieces stay. Wearing YoRHa Legs|Applies once you are in control in the field.
+sel|15|21|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). Wearing YoRHa Legs
+sel|16|21|YoRHa - Legs only; your other pieces stay as they are. |Wearing YoRHa Legs Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|17|21|Original Legs: show your equipped armor's Legs again; other pieces stay. Wearing YoRHa Legs|Applies once you are in control in the field.
+sel|18|21|Other: outfits whose pieces Mod Forge did not list (start Mod Forge once to check them).|A / Enter folds or opens this section (Left folds, Right opens). Wearing YoRHa Legs
+sel|19|21|Old: not checked yet - start Nioh 3 Mod Forge once.|Wearing YoRHa Legs Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|20|21|None: every piece is shown by Alice|Wearing YoRHa Legs Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+== outfits: one outfit worn (old record)
+row|1|- Full sets (2)||A: fold|-|7A848A
+row|0|Alice (2 pieces)|Wearing|A: wear all|98A3AA|B0D98A
+row|0|YoRHa (2 pieces)||A: wear all|98A3AA|7A848A
+row|0|Original look (every piece)||A: wear|98A3AA|7A848A
+row|0|- Head (1)||A: fold|B8C4CE|7A848A
+row|0|Alice - Head|Wearing|A: wear|98A3AA|B0D98A
+row|0|Original Head||A: wear|98A3AA|7A848A
+row|0|- Body (2)||A: fold|B8C4CE|7A848A
+row|0|Alice - Body|Wearing|A: wear|98A3AA|B0D98A
+row|0|YoRHa - Body||A: wear|98A3AA|7A848A
+row|0|Original Body||A: wear|98A3AA|7A848A
+row|0|- Arms (0)||A: fold|B8C4CE|7A848A
+row|0|Original Arms||A: wear|98A3AA|7A848A
+row|0|- Waist (0)||A: fold|B8C4CE|7A848A
+row|0|Original Waist||A: wear|98A3AA|7A848A
+row|0|- Legs (1)||A: fold|B8C4CE|7A848A
+row|0|YoRHa - Legs||A: wear|98A3AA|7A848A
+row|0|Original Legs||A: wear|98A3AA|7A848A
+row|0|- Other (2)||A: fold|B8C4CE|7A848A
+row|0|Old||not available|98A3AA|7A848A
+row|0|None||not available|98A3AA|7A848A
+sel|0|21|Full sets: one row per outfit mod. A wears every piece it provides, one piece after the other.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|1|21|Alice - replaces Replaces: Thief's Cuirass (F). Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|2|21|YoRHa - replaces Replaces: Thief's Greaves. Not offered: Greaves F: shown by Alice (turned on later)|Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|3|21|Original look: every piece back to your equipped armor (what you had before picking here). |Outfits on in Mod Forge replace their armor's look, so that armor still shows its outfit here. For the armor's own look, turn the outfit off in Mod Forge.
+sel|4|21|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|5|21|Alice - Head only; your other pieces stay as they are. Made for female characters (others keep their own look). |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|6|21|Original Head: show your equipped armor's Head again; other pieces stay. |Applies once you are in control in the field.
+sel|7|21|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|8|21|Alice - Body only; your other pieces stay as they are. Made for female characters (others keep their own look). |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|9|21|YoRHa - Body only; your other pieces stay as they are. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|10|21|Original Body: show your equipped armor's Body again; other pieces stay. |Applies once you are in control in the field.
+sel|11|21|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|12|21|Original Arms: show your equipped armor's Arms again; other pieces stay. |Applies once you are in control in the field.
+sel|13|21|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|14|21|Original Waist: show your equipped armor's Waist again; other pieces stay. |Applies once you are in control in the field.
+sel|15|21|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|16|21|YoRHa - Legs only; your other pieces stay as they are. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|17|21|Original Legs: show your equipped armor's Legs again; other pieces stay. |Applies once you are in control in the field.
+sel|18|21|Other: outfits whose pieces Mod Forge did not list (start Mod Forge once to check them).|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|19|21|Old: not checked yet - start Nioh 3 Mod Forge once.|Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|20|21|None: every piece is shown by Alice|Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+== outfits: seven, not checked
+row|1|- Full sets (7)||A: fold|-|7A848A
+row|0|2B Kaine (2 pieces)||not available|98A3AA|7A848A
+row|0|Alice SB X Nikke (4 pieces)||not available|98A3AA|7A848A
+row|0|Denim Hot Pants (1 piece)||not available|98A3AA|7A848A
+row|0|Moutan Peony (3 pieces)||not available|98A3AA|7A848A
+row|0|Shrine Maiden's Set (3 pieces)||not available|98A3AA|7A848A
+row|0|YoRHa Uniform (4 pieces)||not available|98A3AA|7A848A
+row|0|YoRHa Unofficial Ceremonial Attire (2 pieces)||not available|98A3AA|7A848A
+row|0|Original look (every piece)|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Head (0)||A: fold|B8C4CE|7A848A
+row|0|Original Head|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Body (6)||A: fold|B8C4CE|7A848A
+row|0|2B Kaine - Body||not available|98A3AA|7A848A
+row|0|Alice SB X Nikke - Body||not available|98A3AA|7A848A
+row|0|Moutan Peony - Body||not available|98A3AA|7A848A
+row|0|Shrine Maiden's Set - Body||not available|98A3AA|7A848A
+row|0|YoRHa Uniform - Body||not available|98A3AA|7A848A
+row|0|YoRHa Unofficial Ceremonial Attire - Body||not available|98A3AA|7A848A
+row|0|Original Body|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Arms (2)||A: fold|B8C4CE|7A848A
+row|0|Alice SB X Nikke - Arms||not available|98A3AA|7A848A
+row|0|YoRHa Uniform - Arms||not available|98A3AA|7A848A
+row|0|Original Arms|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Waist (7)||A: fold|B8C4CE|7A848A
+row|0|2B Kaine - Waist||not available|98A3AA|7A848A
+row|0|Alice SB X Nikke - Waist||not available|98A3AA|7A848A
+row|0|Denim Hot Pants - Waist||not available|98A3AA|7A848A
+row|0|Moutan Peony - Waist||not available|98A3AA|7A848A
+row|0|Shrine Maiden's Set - Waist||not available|98A3AA|7A848A
+row|0|YoRHa Uniform - Waist||not available|98A3AA|7A848A
+row|0|YoRHa Unofficial Ceremonial Attire - Waist||not available|98A3AA|7A848A
+row|0|Original Waist|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Legs (4)||A: fold|B8C4CE|7A848A
+row|0|Alice SB X Nikke - Legs||not available|98A3AA|7A848A
+row|0|Moutan Peony - Legs||not available|98A3AA|7A848A
+row|0|Shrine Maiden's Set - Legs||not available|98A3AA|7A848A
+row|0|YoRHa Uniform - Legs||not available|98A3AA|7A848A
+row|0|Original Legs|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Other (1)||A: fold|B8C4CE|7A848A
+row|0|YoRHa (test6 hints only)||not available|98A3AA|7A848A
+sel|0|40|Full sets: one row per outfit mod. A wears every piece it provides, one piece after the other.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|1|40|2B Kaine - replaces Replaces: Onmyo Hunting Garb (F), Fuma Ninja Hakama / Mitsumono Hakama (F). Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|2|40|Alice SB X Nikke - replaces Replaces: Heir's Shinobi Garment / Shadowstep Vest / Thief's Cuirass (F), Heir's Shinobi Greaves / Shadowstep Greaves / Thief's Greaves (F), Heir's Shinobi Waistguard / Shadowstep Waistguard / Thief'. Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod|Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|3|40|Denim Hot Pants - replaces Replaces: Trousers of the Exalted (F). Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|4|40|Moutan Peony - replaces Replaces: Onmyo Hunting Garb (F), Onmyo Hunting Shoes (F), Onmyo Hunting Hakama (F). Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|5|40|Shrine Maiden's Set - replaces Replaces: Shinto Priest's Hunting Garb (F), Shinto Priest's Shoes (F), Shinto Priest's Hakama (F). Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|6|40|YoRHa Uniform - replaces Replaces: Heir's Shinobi Garment / Shadowstep Vest / Thief's Cuirass (F), Kusarigama Master Gauntlets / Thief's Gauntlets (F), Kusarigama Master Greaves / Thief's Greaves (F), Thief's Waistguard (F). Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod For|Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|7|40|YoRHa Unofficial Ceremonial Attire - replaces Replaces: Ferryman's Robes / Naval Vest (F), Ferryman's Hakama / Naval Hakama (F). Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|8|40|Original look: every piece back to your equipped armor (what you had before picking here). |Outfits on in Mod Forge replace their armor's look, so that armor still shows its outfit here. For the armor's own look, turn the outfit off in Mod Forge.
+sel|9|40|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|10|40|Original Head: show your equipped armor's Head again; other pieces stay. |Applies once you are in control in the field.
+sel|11|40|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|12|40|2B Kaine - Body only; your other pieces stay as they are. Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|13|40|Alice SB X Nikke - Body only; your other pieces stay as they are. Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|14|40|Moutan Peony - Body only; your other pieces stay as they are. Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|15|40|Shrine Maiden's Set - Body only; your other pieces stay as they are. Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|16|40|YoRHa Uniform - Body only; your other pieces stay as they are. Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|17|40|YoRHa Unofficial Ceremonial Attire - Body only; your other pieces stay as they are. Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|18|40|Original Body: show your equipped armor's Body again; other pieces stay. |Applies once you are in control in the field.
+sel|19|40|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|20|40|Alice SB X Nikke - Arms only; your other pieces stay as they are. Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|21|40|YoRHa Uniform - Arms only; your other pieces stay as they are. Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|22|40|Original Arms: show your equipped armor's Arms again; other pieces stay. |Applies once you are in control in the field.
+sel|23|40|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|24|40|2B Kaine - Waist only; your other pieces stay as they are. Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|25|40|Alice SB X Nikke - Waist only; your other pieces stay as they are. Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|26|40|Denim Hot Pants - Waist only; your other pieces stay as they are. Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|27|40|Moutan Peony - Waist only; your other pieces stay as they are. Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|28|40|Shrine Maiden's Set - Waist only; your other pieces stay as they are. Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|29|40|YoRHa Uniform - Waist only; your other pieces stay as they are. Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|30|40|YoRHa Unofficial Ceremonial Attire - Waist only; your other pieces stay as they are. Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|31|40|Original Waist: show your equipped armor's Waist again; other pieces stay. |Applies once you are in control in the field.
+sel|32|40|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|33|40|Alice SB X Nikke - Legs only; your other pieces stay as they are. Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|34|40|Moutan Peony - Legs only; your other pieces stay as they are. Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|35|40|Shrine Maiden's Set - Legs only; your other pieces stay as they are. Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|36|40|YoRHa Uniform - Legs only; your other pieces stay as they are. Made for female characters (others keep their own look). Not checked yet: start Nioh 3 Mod Forge once. |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|37|40|Original Legs: show your equipped armor's Legs again; other pieces stay. |Applies once you are in control in the field.
+sel|38|40|Other: outfits whose pieces Mod Forge did not list (start Mod Forge once to check them).|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|39|40|YoRHa (test6 hints only): not checked yet - start Nioh 3 Mod Forge once.|Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+== outfits: eight
+row|1|- Full sets (7)||A: fold|-|7A848A
+row|0|YoRHa Uniform (1 piece)||A: wear all|98A3AA|7A848A
+row|0|Denim Hot Pants (1 piece)||A: wear all|98A3AA|7A848A
+row|0|Shrine Maiden's Set (3 pieces)||A: wear all|98A3AA|7A848A
+row|0|YoRHa Unofficial Ceremonial Attire (2 pieces)||A: wear all|98A3AA|7A848A
+row|0|2B Kaine (1 piece)||A: wear all|98A3AA|7A848A
+row|0|Moutan Peony (3 pieces)||A: wear all|98A3AA|7A848A
+row|0|Alice SB X Nikke (4 pieces)||A: wear all|98A3AA|7A848A
+row|0|Original look (every piece)|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Head (0)||A: fold|B8C4CE|7A848A
+row|0|Original Head|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Body (4)||A: fold|B8C4CE|7A848A
+row|0|Shrine Maiden's Set - Body||A: wear|98A3AA|7A848A
+row|0|YoRHa Unofficial Ceremonial Attire - Body||A: wear|98A3AA|7A848A
+row|0|Moutan Peony - Body||A: wear|98A3AA|7A848A
+row|0|Alice SB X Nikke - Body||A: wear|98A3AA|7A848A
+row|0|Original Body|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Arms (1)||A: fold|B8C4CE|7A848A
+row|0|Alice SB X Nikke - Arms||A: wear|98A3AA|7A848A
+row|0|Original Arms|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Waist (7)||A: fold|B8C4CE|7A848A
+row|0|YoRHa Uniform - Waist||A: wear|98A3AA|7A848A
+row|0|Denim Hot Pants - Waist||A: wear|98A3AA|7A848A
+row|0|Shrine Maiden's Set - Waist||A: wear|98A3AA|7A848A
+row|0|YoRHa Unofficial Ceremonial Attire - Waist||A: wear|98A3AA|7A848A
+row|0|2B Kaine - Waist||A: wear|98A3AA|7A848A
+row|0|Moutan Peony - Waist||A: wear|98A3AA|7A848A
+row|0|Alice SB X Nikke - Waist||A: wear|98A3AA|7A848A
+row|0|Original Waist|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Legs (3)||A: fold|B8C4CE|7A848A
+row|0|Shrine Maiden's Set - Legs||A: wear|98A3AA|7A848A
+row|0|Moutan Peony - Legs||A: wear|98A3AA|7A848A
+row|0|Alice SB X Nikke - Legs||A: wear|98A3AA|7A848A
+row|0|Original Legs|Wearing|A: wear|98A3AA|B0D98A
+sel|0|34|Full sets: one row per outfit mod. A wears every piece it provides, one piece after the other.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|1|34|YoRHa Uniform - replaces Replaces: Heir's Shinobi Garment / Shadowstep Vest / Thief's Cuirass (F), Kusarigama Master Gauntlets / Thief's Gauntlets (F), Kusarigama Master Greaves / Thief's Greaves (F), Thief's Waistguard (F). Made for female characters (others keep their own look). Not offered: Heir's Shinobi Garment /|Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|2|34|Denim Hot Pants - replaces Replaces: Trousers of the Exalted (F). Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|3|34|Shrine Maiden's Set - replaces Replaces: Shinto Priest's Hunting Garb (F), Shinto Priest's Shoes (F), Shinto Priest's Hakama (F). Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|4|34|YoRHa Unofficial Ceremonial Attire - replaces Replaces: Ferryman's Robes / Naval Vest (F), Ferryman's Hakama / Naval Hakama (F). Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|5|34|2B Kaine - replaces Replaces: Onmyo Hunting Garb (F), Fuma Ninja Hakama / Mitsumono Hakama (F). Made for female characters (others keep their own look). Not offered: Onmyo Hunting Garb F: shown by Moutan Peony (turned on later)|Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|6|34|Moutan Peony - replaces Replaces: Onmyo Hunting Garb (F), Onmyo Hunting Shoes (F), Onmyo Hunting Hakama (F). Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|7|34|Alice SB X Nikke - replaces Replaces: Heir's Shinobi Garment / Shadowstep Vest / Thief's Cuirass (F), Heir's Shinobi Greaves / Shadowstep Greaves / Thief's Greaves (F), Heir's Shinobi Waistguard / Shadowstep Waistguard / Thief'. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|8|34|Original look: every piece back to your equipped armor (what you had before picking here). |Outfits on in Mod Forge replace their armor's look, so that armor still shows its outfit here. For the armor's own look, turn the outfit off in Mod Forge.
+sel|9|34|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|10|34|Original Head: show your equipped armor's Head again; other pieces stay. |Applies once you are in control in the field.
+sel|11|34|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|12|34|Shrine Maiden's Set - Body only; your other pieces stay as they are. Made for female characters (others keep their own look). |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|13|34|YoRHa Unofficial Ceremonial Attire - Body only; your other pieces stay as they are. Made for female characters (others keep their own look). |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|14|34|Moutan Peony - Body only; your other pieces stay as they are. Made for female characters (others keep their own look). |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|15|34|Alice SB X Nikke - Body only; your other pieces stay as they are. Made for female characters (others keep their own look). |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|16|34|Original Body: show your equipped armor's Body again; other pieces stay. |Applies once you are in control in the field.
+sel|17|34|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|18|34|Alice SB X Nikke - Arms only; your other pieces stay as they are. Made for female characters (others keep their own look). |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|19|34|Original Arms: show your equipped armor's Arms again; other pieces stay. |Applies once you are in control in the field.
+sel|20|34|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|21|34|YoRHa Uniform - Waist only; your other pieces stay as they are. Made for female characters (others keep their own look). |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|22|34|Denim Hot Pants - Waist only; your other pieces stay as they are. Made for female characters (others keep their own look). |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|23|34|Shrine Maiden's Set - Waist only; your other pieces stay as they are. Made for female characters (others keep their own look). |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|24|34|YoRHa Unofficial Ceremonial Attire - Waist only; your other pieces stay as they are. Made for female characters (others keep their own look). |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|25|34|2B Kaine - Waist only; your other pieces stay as they are. Made for female characters (others keep their own look). |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|26|34|Moutan Peony - Waist only; your other pieces stay as they are. Made for female characters (others keep their own look). |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|27|34|Alice SB X Nikke - Waist only; your other pieces stay as they are. Made for female characters (others keep their own look). |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|28|34|Original Waist: show your equipped armor's Waist again; other pieces stay. |Applies once you are in control in the field.
+sel|29|34|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|30|34|Shrine Maiden's Set - Legs only; your other pieces stay as they are. Made for female characters (others keep their own look). |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|31|34|Moutan Peony - Legs only; your other pieces stay as they are. Made for female characters (others keep their own look). |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|32|34|Alice SB X Nikke - Legs only; your other pieces stay as they are. Made for female characters (others keep their own look). |Shows it over what you wear (the game's appearance change, saved with your save). Applies once you are in control in the field.
+sel|33|34|Original Legs: show your equipped armor's Legs again; other pieces stay. |Applies once you are in control in the field.
+== outfits: 24 full sets (long list)
+row|1|- Full sets (24)||A: fold|-|7A848A
+row|0|S0 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S1 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S2 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S3 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S4 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S5 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S6 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S7 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S8 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S9 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S10 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S11 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S12 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S13 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S14 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S15 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S16 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S17 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S18 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S19 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S20 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S21 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S22 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|S23 (5 pieces)||A: wear all|98A3AA|7A848A
+row|0|Original look (every piece)|Wearing|A: wear|98A3AA|B0D98A
+row|0|- Head (24)||A: fold|B8C4CE|7A848A
+row|0|- Body (24)||A: fold|B8C4CE|7A848A
+row|0|- Arms (24)||A: fold|B8C4CE|7A848A
+row|0|- Waist (24)||A: fold|B8C4CE|7A848A
+row|0|- Legs (24)||A: fold|B8C4CE|7A848A
+sel|0|31|Full sets: one row per outfit mod. A wears every piece it provides, one piece after the other.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|1|31|S0 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|2|31|S1 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|3|31|S2 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|4|31|S3 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|5|31|S4 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|6|31|S5 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|7|31|S6 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|8|31|S7 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|9|31|S8 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|10|31|S9 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|11|31|S10 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|12|31|S11 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|13|31|S12 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|14|31|S13 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|15|31|S14 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|16|31|S15 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|17|31|S16 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|18|31|S17 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|19|31|S18 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|20|31|S19 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|21|31|S20 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|22|31|S21 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|23|31|S22 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|24|31|S23 - replaces r. Made for female characters (others keep their own look). |Wears every piece it provides, one after another (other slots stay). Applies once you are in control in the field.
+sel|25|31|Original look: every piece back to your equipped armor (what you had before picking here). |Outfits on in Mod Forge replace their armor's look, so that armor still shows its outfit here. For the armor's own look, turn the outfit off in Mod Forge.
+sel|26|31|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|27|31|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|28|31|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|29|31|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+sel|30|31|This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.|A / Enter folds or opens this section (Left folds, Right opens). 
+== body: no plan
+row|1|No outfit body parts - turn an outfit on in Mod Forge||A: refresh|-|7A848A
+sel|0|1|Outfit Body: hide or show body parts under each outfit that is On (the same choices as Mod Forge's outfit Body tab). no outfit is On (or Mod Forge has not written the body plan yet: start it once)|Turn outfits on in Nioh 3 Mod Forge -> Outfits, then A / Enter here to refresh.
+== body: first outfit
+row|1|Outfit|changed|< Alice SB X Nikke >|-|B8C4CE
+row|0|Torso|||B8C4CE|DEE9EF
+row|0|Neck||< Auto: Mod hides >|98A3AA|98A3AA
+row|0|Chest & upper back||< Auto: Mod hides >|98A3AA|98A3AA
+row|0|Arms|||B8C4CE|DEE9EF
+row|0|Hands||< Hide >|98A3AA|9491F2
+row|0|Wrists||< Auto: Mod hides >|98A3AA|98A3AA
+row|0|Legs|||B8C4CE|DEE9EF
+row|0|Knees||< Auto: Mod hides >|98A3AA|98A3AA
+row|0|Feet||< Show >|98A3AA|B0D98A
+row|0|+ Advanced (other bits)||A: open|98A3AA|7A848A
+row|0|Reset all to mod default||A: reset|98A3AA|B8C4CE
+sel|0|12|Outfit: Left / Right picks which outfit's body parts you change (3 outfit(s) On in Mod Forge). |Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|1|12|Neck under Alice SB X Nikke. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|2|12|Chest & upper back under Alice SB X Nikke. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|3|12|Hands under Alice SB X Nikke. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|4|12|Wrists under Alice SB X Nikke. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|5|12|Knees under Alice SB X Nikke. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|6|12|Feet under Alice SB X Nikke. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|7|12|Advanced: mask bits nobody has named yet (Other (bit N)). Most outfits never use them.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|8|12|Reset all: every region of Alice SB X Nikke back to Auto (the outfit mod's own body mask).|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+== body: advanced open
+row|1|Outfit|changed|< Alice SB X Nikke >|-|B8C4CE
+row|0|Torso|||B8C4CE|DEE9EF
+row|0|Neck||< Auto: Mod hides >|98A3AA|98A3AA
+row|0|Chest & upper back||< Auto: Mod hides >|98A3AA|98A3AA
+row|0|Arms|||B8C4CE|DEE9EF
+row|0|Hands||< Hide >|98A3AA|9491F2
+row|0|Wrists||< Auto: Mod hides >|98A3AA|98A3AA
+row|0|Legs|||B8C4CE|DEE9EF
+row|0|Knees||< Auto: Mod hides >|98A3AA|98A3AA
+row|0|Feet||< Show >|98A3AA|B0D98A
+row|0|- Advanced (other bits)||A: fold|98A3AA|7A848A
+row|0|Other (bit 7)||< Auto: Mod hides >|98A3AA|98A3AA
+row|0|Other (bit 8)||< Auto: Mod hides >|98A3AA|98A3AA
+row|0|Reset all to mod default||A: reset|98A3AA|B8C4CE
+sel|0|14|Outfit: Left / Right picks which outfit's body parts you change (3 outfit(s) On in Mod Forge). |Alice SB X Nikke: Hands Hide (saved; applying) Body parts applied Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|1|14|Neck under Alice SB X Nikke. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Alice SB X Nikke: Hands Hide (saved; applying) Body parts applied Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|2|14|Chest & upper back under Alice SB X Nikke. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Alice SB X Nikke: Hands Hide (saved; applying) Body parts applied Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|3|14|Hands under Alice SB X Nikke. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Alice SB X Nikke: Hands Hide (saved; applying) Body parts applied Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|4|14|Wrists under Alice SB X Nikke. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Alice SB X Nikke: Hands Hide (saved; applying) Body parts applied Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|5|14|Knees under Alice SB X Nikke. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Alice SB X Nikke: Hands Hide (saved; applying) Body parts applied Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|6|14|Feet under Alice SB X Nikke. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Alice SB X Nikke: Hands Hide (saved; applying) Body parts applied Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|7|14|Advanced: mask bits nobody has named yet (Other (bit N)). Most outfits never use them.|Alice SB X Nikke: Hands Hide (saved; applying) Body parts applied Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|8|14|Other (bit 7) under Alice SB X Nikke. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Alice SB X Nikke: Hands Hide (saved; applying) Body parts applied Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|9|14|Other (bit 8) under Alice SB X Nikke. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Alice SB X Nikke: Hands Hide (saved; applying) Body parts applied Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|10|14|Reset all: every region of Alice SB X Nikke back to Auto (the outfit mod's own body mask).|Alice SB X Nikke: Hands Hide (saved; applying) Body parts applied Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+== body: second outfit
+row|1|Outfit|changed|< YoRHa Uniform >|-|B8C4CE
+row|0|Torso|||B8C4CE|DEE9EF
+row|0|Neck||< Auto: Game default >|98A3AA|98A3AA
+row|0|Chest & upper back||< Auto: Game default >|98A3AA|98A3AA
+row|0|Arms|||B8C4CE|DEE9EF
+row|0|Hands||< Auto: Game default >|98A3AA|98A3AA
+row|0|Wrists||< Auto: Game default >|98A3AA|98A3AA
+row|0|Legs|||B8C4CE|DEE9EF
+row|0|Knees||< Hide >|98A3AA|9491F2
+row|0|Feet||< Auto: Game default >|98A3AA|98A3AA
+row|0|+ Advanced (other bits)||A: open|98A3AA|7A848A
+row|0|Reset all to mod default||A: reset|98A3AA|B8C4CE
+sel|0|12|Outfit: Left / Right picks which outfit's body parts you change (3 outfit(s) On in Mod Forge). |Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|1|12|Neck under YoRHa Uniform. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|2|12|Chest & upper back under YoRHa Uniform. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|3|12|Hands under YoRHa Uniform. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|4|12|Wrists under YoRHa Uniform. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|5|12|Knees under YoRHa Uniform. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|6|12|Feet under YoRHa Uniform. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|7|12|Advanced: mask bits nobody has named yet (Other (bit N)). Most outfits never use them.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|8|12|Reset all: every region of YoRHa Uniform back to Auto (the outfit mod's own body mask).|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+== body: outfit without body rows
+row|1|Outfit|no body rows|< Plain >|-|B8C4CE
+row|0|Torso|||B8C4CE|DEE9EF
+row|0|Neck||< Auto: Game default >|98A3AA|98A3AA
+row|0|Chest & upper back||< Auto: Game default >|98A3AA|98A3AA
+row|0|Arms|||B8C4CE|DEE9EF
+row|0|Hands||< Auto: Game default >|98A3AA|98A3AA
+row|0|Wrists||< Auto: Game default >|98A3AA|98A3AA
+row|0|Legs|||B8C4CE|DEE9EF
+row|0|Knees||< Auto: Game default >|98A3AA|98A3AA
+row|0|Feet||< Auto: Game default >|98A3AA|98A3AA
+row|0|+ Advanced (other bits)||A: open|98A3AA|7A848A
+row|0|Reset all to mod default||A: reset|98A3AA|B8C4CE
+sel|0|12|Outfit: Left / Right picks which outfit's body parts you change (3 outfit(s) On in Mod Forge). This one has no mask file and replaces no known armor, so it has no body rows to change.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|1|12|Neck under Plain. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|2|12|Chest & upper back under Plain. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|3|12|Hands under Plain. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|4|12|Wrists under Plain. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|5|12|Knees under Plain. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|6|12|Feet under Plain. Auto = what the outfit mod does (shown after 'Auto:'); Hide = always hidden; Show = always shown.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|7|12|Advanced: mask bits nobody has named yet (Other (bit N)). Most outfits never use them.|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+sel|8|12|Reset all: every region of Plain back to Auto (the outfit mod's own body mask).|Applies live once you are in control in the field; saved to the outfit (Mod Forge shows the same).
+act|0|-1|1||pending 0|adv 0 cur 2 rows 12
+act|0|0|1||pending 0|adv 0 cur 1 rows 12
+act|0|1|1||pending 0|adv 0 cur 1 rows 12
+act|1|-1|1|Could not save Alice SB X Nikke's body parts (skin.json) - nothing changed|pending 0|adv 0 cur 0 rows 12
+act|1|0|1|Could not save Alice SB X Nikke's body parts (skin.json) - nothing changed|pending 0|adv 0 cur 0 rows 12
+act|1|1|1|Could not save Alice SB X Nikke's body parts (skin.json) - nothing changed|pending 0|adv 0 cur 0 rows 12
+act|2|-1|1|Could not save Alice SB X Nikke's body parts (skin.json) - nothing changed|pending 0|adv 0 cur 0 rows 12
+act|2|0|1|Could not save Alice SB X Nikke's body parts (skin.json) - nothing changed|pending 0|adv 0 cur 0 rows 12
+act|2|1|1|Could not save Alice SB X Nikke's body parts (skin.json) - nothing changed|pending 0|adv 0 cur 0 rows 12
+act|3|-1|1|Could not save Alice SB X Nikke's body parts (skin.json) - nothing changed|pending 0|adv 0 cur 0 rows 12
+act|3|0|1|Could not save Alice SB X Nikke's body parts (skin.json) - nothing changed|pending 0|adv 0 cur 0 rows 12
+act|3|1|1|Could not save Alice SB X Nikke's body parts (skin.json) - nothing changed|pending 0|adv 0 cur 0 rows 12
+act|4|-1|1|Could not save Alice SB X Nikke's body parts (skin.json) - nothing changed|pending 0|adv 0 cur 0 rows 12
+act|4|0|1|Could not save Alice SB X Nikke's body parts (skin.json) - nothing changed|pending 0|adv 0 cur 0 rows 12
+act|4|1|1|Could not save Alice SB X Nikke's body parts (skin.json) - nothing changed|pending 0|adv 0 cur 0 rows 12
+act|5|-1|1|Could not save Alice SB X Nikke's body parts (skin.json) - nothing changed|pending 0|adv 0 cur 0 rows 12
+act|5|0|1|Could not save Alice SB X Nikke's body parts (skin.json) - nothing changed|pending 0|adv 0 cur 0 rows 12
+act|5|1|1|Could not save Alice SB X Nikke's body parts (skin.json) - nothing changed|pending 0|adv 0 cur 0 rows 12
+act|6|-1|1|Could not save Alice SB X Nikke's body parts (skin.json) - nothing changed|pending 0|adv 0 cur 0 rows 12
+act|6|0|1|Could not save Alice SB X Nikke's body parts (skin.json) - nothing changed|pending 0|adv 0 cur 0 rows 12
+act|6|1|1|Could not save Alice SB X Nikke's body parts (skin.json) - nothing changed|pending 0|adv 0 cur 0 rows 12
+act|7|-1|1||pending 0|adv 0 cur 0 rows 12
+act|7|0|1||pending 0|adv 1 cur 0 rows 14
+act|7|1|1||pending 0|adv 1 cur 0 rows 14
+act|8|-1|1||pending 0|adv 0 cur 0 rows 12
+act|8|0|1|Could not save Alice SB X Nikke's body parts (skin.json) - nothing changed|pending 0|adv 0 cur 0 rows 12
+act|8|1|1||pending 0|adv 0 cur 0 rows 12
+act|9|-1|0||pending 0|adv 0 cur 0 rows 12
+act|9|0|0||pending 0|adv 0 cur 0 rows 12
+act|9|1|0||pending 0|adv 0 cur 0 rows 12
+act|10|-1|0||pending 0|adv 0 cur 0 rows 12
+act|10|0|0||pending 0|adv 0 cur 0 rows 12
+act|10|1|0||pending 0|adv 0 cur 0 rows 12
+act|11|-1|0||pending 0|adv 0 cur 0 rows 12
+act|11|0|0||pending 0|adv 0 cur 0 rows 12
+act|11|1|0||pending 0|adv 0 cur 0 rows 12
+act|1|0|1|Plain has no body mask rows (no mask file and no known armor it replaces): nothing to change|pending 0|adv 0 cur 2 rows 12
+act|8|0|1|Plain: every region is already Auto|pending 0|adv 0 cur 2 rows 12

@@ -9,6 +9,7 @@
 #include <cstring>
 
 #include "dsubcount.h"
+#include "../shared/codepatch.h"
 #include "../shared/gamerva.h"
 #include "../shared/pattern_skip.h"
 
@@ -144,52 +145,6 @@ uint8_t* AllocNear(uintptr_t lo, uintptr_t hi, size_t size) {
     return AllocIn(lo > reach + 0x10000 ? lo - reach : 0x10000, lo, size);
 }
 
-// 5-byte call rewrite with every other thread suspended and none stopped inside the site (same as cbvupload.cpp FrozenWrite5).
-bool FrozenWrite5(uint8_t* at, const uint8_t* bytes) {
-    DWORD old = 0;
-    if (!VirtualProtect(at, 5, PAGE_EXECUTE_READWRITE, &old)) return false;
-    const DWORD self = GetCurrentThreadId(), pid = GetCurrentProcessId();
-    constexpr int kMaxT = 1024;
-    static DWORD tids[kMaxT];
-    static HANDLE hs[kMaxT];
-    static bool sus[kMaxT];
-    bool written = false;
-    for (int attempt = 0; attempt < 200 && !written; ++attempt) {
-        int nt = 0;
-        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-        if (snap != INVALID_HANDLE_VALUE) {
-            THREADENTRY32 te{};
-            te.dwSize = sizeof(te);
-            for (BOOL ok = Thread32First(snap, &te); ok && nt < kMaxT; ok = Thread32Next(snap, &te))
-                if (te.th32OwnerProcessID == pid && te.th32ThreadID != self) tids[nt++] = te.th32ThreadID;
-            CloseHandle(snap);
-        }
-        int nh = 0;
-        for (int i = 0; i < nt; ++i)
-            if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, tids[i])) hs[nh++] = h;
-        for (int i = 0; i < nh; ++i) sus[i] = SuspendThread(hs[i]) != (DWORD)-1;
-        bool clash = false;
-        for (int i = 0; i < nh && !clash; ++i) {
-            if (!sus[i]) continue;
-            CONTEXT ctx{};
-            ctx.ContextFlags = CONTEXT_CONTROL;
-            if (!GetThreadContext(hs[i], &ctx)) continue;
-            if (ctx.Rip > (uintptr_t)at && ctx.Rip < (uintptr_t)at + 5) clash = true;
-        }
-        if (!clash) {
-            memcpy(at, bytes, 5);
-            FlushInstructionCache(GetCurrentProcess(), at, 5);
-            written = true;
-        }
-        for (int i = 0; i < nh; ++i)
-            if (sus[i]) ResumeThread(hs[i]);
-        for (int i = 0; i < nh; ++i) CloseHandle(hs[i]);
-        if (!written) Sleep(1 + attempt % 4);
-    }
-    VirtualProtect(at, 5, old, &old);
-    return written && memcmp(at, bytes, 5) == 0;
-}
-
 }  // namespace
 
 bool Active() { return g_inst; }
@@ -292,7 +247,7 @@ bool Start(const StartInfo& info) {
     const int32_t r = (int32_t)d;
     memcpy(nb + 1, &r, 4);
     g_inst = true;  // before the write: the hook may run at once and OnFrame / LogLine read g_inst
-    if (d < INT32_MIN || d > INT32_MAX || !FrozenWrite5((uint8_t*)site, nb)) {
+    if (d < INT32_MIN || d > INT32_MAX || !codepatch::FrozenWriteBytes((uint8_t*)site, nb, 5)) {
         g_inst = false;
         g_log("DSC: call-site write at 1EAA5C failed - not installed");
         return false;

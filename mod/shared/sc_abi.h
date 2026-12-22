@@ -1,4 +1,4 @@
-// SoulCores ABI (TASK #195806). C. Training and BossRematch include this, not soul_core*.h.
+// SoulCores ABI (TASK #195806). C. Training includes this, not soul_core*.h.
 // The inline bodies stay in soul_core_api.h and are compiled into Nioh3SoulCores.dll.
 // Callers hold SoulCoresApi pointers and call only those. bool is int here.
 #ifndef N3_SC_ABI_H
@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <wchar.h>
 
-#define SC_API_VERSION 4
+#define SC_API_VERSION 5  // 5 (S25): the Boss Rematch menu fields are gone; Soul Cores draws its own tab
 enum ScCall { SC_CALL_GAME = 0, SC_CALL_TRANSFORM = 1, SC_CALL_TRANSFORM_MOVE = 2, SC_CALL_FAST_SUMMON = 3, SC_CALL_N = 4 };
 
 #define SC_MOVE_SENS_MIN 1
@@ -50,7 +50,7 @@ typedef struct ScValTable {
     int n;
 } ScValTable;
 
-// One table. Training uses the swap fields. BossRematch uses the logic and menu fields.
+// One table. Training uses the swap fields; the logic fields are for any other reader (Boss Rematch no longer reads them, S25).
 // A null function means the DLL did not fill it. Callers do not include the bodies.
 typedef struct SoulCoresApi {
     int abi;
@@ -103,28 +103,6 @@ typedef struct SoulCoresApi {
     int (*vtab_format)(const ScValTable* t, wchar_t* b, size_t cap);
     float (*core_speed)(int x10, float universal);
     int (*table_format)(const ScCallTable* t, wchar_t* b, size_t cap);
-
-    int (*sct_change)(int item, int dir);
-    int (*sct_row_text)(int item, int sel, const char* mk, char* buf, size_t n, uint32_t* color);
-    const char* (*sct_footer)(int item);
-    void (*pair_tick)(int next, int prev, int flag);
-    const char* (*list_title)(void);
-    int (*list_ids)(int* out, int cap);
-    int (*eq_row_ids)(int* out, int cap);
-    int (*core_row_count)(void);
-    int (*overlay_on)(void);
-    const char* (*overlay_tag)(uint32_t chr, int formsOn);
-    int (*ov_get)(int w);
-    void (*ov_page_reset)(void);
-    int (*core_name)(unsigned item, char* out, int cap);
-    unsigned (*slot_item)(int y);
-    void (*call_key)(int y, int back);
-    const uint32_t* (*ov_theme)(int theme);
 } SoulCoresApi;
-
-// Training log the swap bodies write into. Filled by Nioh3SoulCores_AttachTrain.
-typedef struct ScTrainHost {
-    void (*Log)(const char* fmt, ...);
-} ScTrainHost;
 
 #endif

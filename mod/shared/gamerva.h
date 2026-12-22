@@ -43,12 +43,23 @@ inline bool SitesOk(bool knownBuild, const char* file, uint32_t* missing = nullp
     const char* const files[] = {file, nullptr};
     return SitesOk(knownBuild, files, missing, nMissing);
 }
+// Why an address may be missing although this build has it: set by a mod whose wait for the game's code ended early
+// (code_ready.h Result::Why). null = the code was unpacked. MissWhy: the reason a feature gives, `usual` when there is no better one;
+// MissTail: the same as an addition to a line (per-thread buffer, "" when there is nothing to add).
+inline const char* g_missWhy = nullptr;
+inline const char* MissWhy(const char* usual) { return g_missWhy ? g_missWhy : usual; }
+inline const char* MissTail() {
+    static thread_local char buf[96];
+    if (!g_missWhy) return "";
+    snprintf(buf, sizeof buf, " - %s", g_missWhy);
+    return buf;
+}
 // One reason line for a SitesOk refusal (per-thread buffer): what the log and the report say.
 inline const char* SitesWhy(bool knownBuild, uint32_t missing, int nMissing) {
-    static thread_local char buf[160];
+    static thread_local char buf[240];
     if (!knownBuild && !IsDlc2()) return "game exe older than 3.00.01 (DLC2): this feature reads the DLC2 game layout";
     if (!nMissing) return "ok";
-    snprintf(buf, sizeof buf, "%d game address(es) not found by byte pattern on this build (first: v2.02 RVA %X)", nMissing, (unsigned)missing);
+    snprintf(buf, sizeof buf, "%d game address(es) not found by byte pattern on this build (first: v2.02 RVA %X)%s", nMissing, (unsigned)missing, MissTail());
     return buf;
 }
 #ifdef _WIN32

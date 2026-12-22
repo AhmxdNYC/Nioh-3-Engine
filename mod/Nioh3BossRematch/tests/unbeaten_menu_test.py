@@ -52,13 +52,17 @@ static const char* Gates(const Snap&,bool){return busy?"busy/online/loading":nul
 static const char* CanArena(int){return available?nullptr:"route unavailable";}
 static const char* CanShrine(int r){return CanArena(r);}
 static int Train(uint32_t m){assert(m==123);++trains;return 1;}
-static void* TrainingExport(const char*){return training?(void*)&Train:nullptr;}
+static bool BrTrainHereThere(){return training;} static int BrTrainHere(uint32_t m){return training?Train(m):0;}
+static bool TrainingTabPresent(){return true;}  // c9527efa3: Train here also needs Training's tab (rule 13)
+static const char* DlcLockForRow(int){return nullptr;}  // DLC lock gate: rows here are base-game
+enum{N3TRIP_BOSS_MATCH=1,N3TRIP_TRAINING=2};  // shared/abi/trips_abi.h
+static void TripLabelSend(int,int,int,bool){}  // Trips tool label, not under test
 static bool TrainingSwapAvailable(){return true;}
 static void BeginHostedFight(int,void*,char*,size_t){assert(false);}
 static void SetPracticeNext(int p){practice=p;}
 static void Post(int,int,const char*);
 '''
-code='\n'.join(fn(x) for x in ['bool ClearedNow(', 'void UnbeatenArm(', 'bool VetoClear(', 'bool TrainHereOk(', 'const char* CanMatchArena(', 'static __forceinline void ActRouteConfirmText(', 'bool ActBossRoute('])
+code='\n'.join(fn(x) for x in ['bool ClearedNow(', 'void UnbeatenArm(', 'bool VetoClear(', 'bool TrainHereOk(', 'const char* CanMatchArena(int row) {', 'static __forceinline void ActRouteConfirmText(', 'bool ActBossRoute('])
 main=r'''
 // Request stub executes the actual game-thread admission + arming functions;
 // source guards below ensure ExecDirect invokes them in this order before native request.
@@ -96,7 +100,8 @@ int main(){
 }
 '''
 ui=fn('bool UiAct(');assert 'if (item >= kItFight) return ActBossRoute(item);' in ui
-items=fn('int ItemsBase(');assert 'add(kItFight + g_uiBoss);\n            add(kItArenaTrain + g_uiBoss);  // human #107514\n            add(kItBossTrainHere + g_uiBoss);' in items
+items=fn('int ItemsBase(')  # c9527efa3 (rule 13): the Training rows only while Training's tab is present
+assert items.index('add(kItFight + g_uiBoss);')<items.index('if (TrainingTabPresent()) add(kItArenaTrain + g_uiBoss);')<items.index('add(kItBossTrainHere + g_uiBoss);')
 ex=fn('void ExecDirect(')
 assert 'ClearedNow(r.missionId, &why, fight && warp)' in ex
 assert ex.index('ClearedNow(')<ex.index('UnbeatenArm(')<ex.index('CallRequestById(')

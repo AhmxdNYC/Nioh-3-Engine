@@ -22,7 +22,6 @@ Pick one, open an issue or draft pull request saying you are on it, and send cha
 - [ ] Single source list for EngineFix (`build.bat` vs `CMakeLists.txt`); replace the outdated GitHub workflow.
 - [ ] Hosted CI lane with the dump-free checks (`gen_header.py --check`, load harnesses). [TESTS.md](docs/engineer/TESTS.md).
 - [ ] Make `mod/settings/test_catalog.py` pass on a shallow clone.
-- [ ] Remove stale packaging scripts (`release/package_final.py`, `release/package.py`).
 
 ## Game-update safety
 

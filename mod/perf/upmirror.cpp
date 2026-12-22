@@ -227,6 +227,7 @@ bool Start(const StartInfo& info) {
 
 bool Wanted() { return g_mode != 0; }
 bool WantsPresentHook() { return g_mode != 0; }
+void Stop() { if (g_mode) InterlockedExchange(&g_failed, 1); }
 
 void OnHeapType(int type) {
     if (type == 5 && g_mode && !g_failed) {   // D3D12_HEAP_TYPE_GPU_UPLOAD: the game itself uses ReBAR memory - stand down

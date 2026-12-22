@@ -1,7 +1,7 @@
 // logprev_calc.h - #292: keep the previous session's EngineFix log. The log was opened with "w", so a hang followed by
 // Alt+F4 lost every line of that session at the next launch (and with it the STALL lines that explain the hang). At start
 // the old file becomes <name>-prev.log, the way the heartbeat keeps Nioh3EngineFix-heartbeat-prev.txt. Pure (no Win32), so
-// tests/logprev_test.cpp runs it without the game. The report (crash_guards/reportsend.cpp) adds the -prev file's key and
+// tests/logprev_test.cpp runs it without the game. The report (tools/reports) adds the -prev file's key and
 // STALL lines; Mod Forge's logs bundle picks it up through its Nioh3*.log glob.
 #pragma once
 #include <string>
@@ -18,10 +18,9 @@ inline std::wstring PrevPath(const std::wstring& log) {
     return log.substr(0, dot) + L"-prev" + log.substr(dot);
 }
 
-// The report section header for the previous session's lines; fileTime = its last write ("2026-12-19 18:40:02") or "".
-inline std::string SectionHeader(const std::string& fileTime) {
-    return "\r\n-- previous session key log lines (Nioh3EngineFix-prev.log" + (fileTime.empty() ? std::string() : ", last written " + fileTime) +
-           "; STALL lines say where a hang sat; #292) --\r\n";
+// The report section header for the previous session's lines; files = "Nioh3EngineFix-prev.log, last written 2026-12-19 18:40:02", ...
+inline std::string SectionHeader(const std::string& files) {
+    return "\r\n-- previous session key log lines (" + files + "; STALL lines say where a hang sat; #292) --\r\n";
 }
 
 }  // namespace logprev

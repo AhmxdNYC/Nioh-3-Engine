@@ -24,7 +24,8 @@ const NavKey kNavKeys[] = {{K_UP, VK_UP, 0xC8},       {K_DOWN, VK_DOWN, 0xD0},  
                            {K_TAB_PREV, 'Q', 0x10},   {K_TAB_NEXT, 'E', 0x12},     {K_HOME, VK_HOME, 0xC7}};
 
 // Mouse interaction state for the in-game mod menu (filled during Draw, consumed on next OnPresent).
-enum HitKind : uint8_t { kHitNone = 0, kHitPack, kHitPackPrev, kHitPackNext, kHitSub, kHitSubPrev, kHitSubNext, kHitFlatRow, kHitHostRow };
+enum HitKind : uint8_t { kHitNone = 0, kHitPack, kHitPackPrev, kHitPackNext, kHitSub, kHitSubPrev, kHitSubNext, kHitFlatRow, kHitHostRow,
+                         kHitScroll, kHitButton, kHitKey };  // new look: scroll bar (upper half = page up), dialog button (id = its row), key of the Report box's key grid (id = line * 10 + column)
 struct HitRect {
     float x, y, w, h;
     float valX, valMidX;
@@ -46,8 +47,7 @@ volatile LONG g_mouseWheel = 0;          // accumulated WM_MOUSEWHEEL notches (p
 volatile LONG g_mouseCursorInPanel = 0;  // 1 while cursor sits inside the open menu panel (SwallowMessage + DI mouse guard)
 int g_mouseHoverHit = -1;                // index into g_hits for visual hover tint
 int g_mouseHostCurSelIdx = 0;            // 0-based selectable index of the currently selected hosted row
-int g_mouseHostSteps = 0;                // queued Up (-)/Down (+) steps to reach a clicked hosted row
-int g_mouseHostPendingAct = 0;           // 0 none, 1 Accept, 2 Left, 3 Right (fired once g_mouseHostSteps reaches 0)
+int g_mouseHostSteps = 0;                // queued Up (-)/Down (+) steps of the mouse wheel on a hosted page (clicks: look/host_click.h)
 inline void ResetHits() { g_hitN = 0; g_mouseHoverHit = -1; }
 inline bool AddHit(HitKind kind, int id, float x, float y, float w, float h, bool stepper = false, float valX = 0.f, float valMidX = 0.f, bool selected = false) {
     const bool hov = g_mouseVisible && g_mouseX >= x && g_mouseX < x + w && g_mouseY >= y && g_mouseY < y + h;
@@ -170,14 +170,14 @@ volatile LONG g_mstkBlockLogged = 0;
 volatile LONG g_mrepLogged = 0;
 // UO open #14: input modality = the device the player is using (pad / keyboard), for the menu and overlays (#9's glyph / keycap
 // hints follow InputModality()). It switches only on TRUSTED input: a press edge from the player's own device, never VPad's
-// scripted pad or keys (they ride on the game's reads; vpad.cpp InputVirtual tells which read carried them). They still drive
+// scripted pad or keys (they ride on the game's reads; menustate virtual_input tells which read carried them). They still drive
 // the menu, they just never flip the modality. At the switch to keyboard every pad button / stick direction / trigger held right
 // then is snapshotted into PadSlot::modalSnap, a release latch like PadSlot::latch: those bits give no menu press, repeat or
 // held state until each one is released, so going back to the pad never fires a phantom A / Down from a button merely still held.
 enum : LONG { MOD_PAD = 0, MOD_KEY = 1 };
 volatile LONG g_modality = MOD_PAD;
 volatile LONG g_modalitySwitches = 0;
-bool (*volatile g_inputVirtual)(int dev, unsigned idx) = nullptr;  // vpad.cpp: dev 0 = pad slot idx, 1 = keyboard
+bool (*volatile g_inputVirtual)(int dev, unsigned idx) = nullptr;  // menustate virtual_input: dev 0 = pad slot idx, 1 = keyboard
 volatile LONG g_virtLogged = 0;    // #105941: one 'VPad input: modality locked' line per session
 volatile LONG g_modalityLogged = 0; // #105941: flip log lines written (capped; flips need a real device change, so they are rare)
 bool InputTrusted(int dev, unsigned idx, bool own) {  // own polls read the hardware directly (VPad is only in the game's import)

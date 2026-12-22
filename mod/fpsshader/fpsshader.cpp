@@ -1,114 +1,103 @@
-// Nioh3FpsShaders.dll (TASK #196308). Shader-file swap, PSO shader swap, and VRS per-PSO capture live here.
-// EngineFix keeps the command-list hooks. A missing export is not this file's problem:
-// EngineFix logs once and leaves shaders stock.
-#include "../shared/fs_abi.h"
-#include "../shared/gamerva.h"
-#include "../shared/gamerva_sites.h"
-#include "../perf/shaderfile.h"
-#include "../perf/psoswap.h"
+// Nioh3FpsShaders.dll - Shader Optimizer. A mod of its own: no other mod starts it, binds it or hands it settings.
+//   ShaderFiles (shaderfile.cpp, [Shaders] FileSwap = 1): same-picture rewrites of whole game shader files, put in place here in Init,
+//   before the engine opens shader_dx12.
+//   ShaderSwap / ShaderHot (fs_swap.cpp, fs_hot.cpp, off by default): PSO bytecode replacement and the live shader A/B, on the Pso
+//   tool ("pso" service, Mods\Tools\Pso) - this DLL hooks nothing itself.
+// Settings: its own Nioh3FpsShaders.ini. Its rows are a page section EngineFix's menu shows in the place they always had.
+// It patches and reads no game code (shader files, D3D12 PSO descs and the exe's image range only), so there is no code pattern to
+// find and no decrypt wait: it works the same on every game version.
 #define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
 #include <windows.h>
-#include <stdio.h>
+#include <cstdarg>
+#include <cstdio>
+#include "../n3engine/src/core_api.h"
+#include "../shared/abi/n3svc.h"
+#include "../shared/abi/sections_abi.h"
+#include "../common/catsec.h"
+#include "fs_catalog_gen.h"  // its rows (mod/settings/catalog.json "owner": "FpsShaders"; generate_catalog.py)
+#include "fs_swap.h"
+#include "shaderfile.h"
+#include "../shared/n3abort.h"
 
-static FsHost g_hostStore{};
+namespace {
 
-BOOL FsHostProtect(LPVOID addr, SIZE_T size, DWORD newProt, PDWORD oldProt) {
-    if (!g_hostStore.protect || !oldProt) return FALSE;
-    return g_hostStore.protect(addr, size, newProt, oldProt) ? TRUE : FALSE;
+const Nioh3CoreApi* g_core = nullptr;
+volatile long* g_flag = nullptr;  // Core [Mods] FpsShaders, live (null = no v3 Core: on)
+wchar_t g_ini[MAX_PATH] = L"";
+HANDLE g_logFile = INVALID_HANDLE_VALUE;
+SRWLOCK g_logLock = SRWLOCK_INIT;
+catsec::Section g_rows;
+N3CATSEC_PROVIDER(FsRows, g_rows, "FpsShaders", "EngineFix.Gpu")
+
+void Log(const char* fmt, ...) {
+    char msg[1024], line[1100];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(msg, sizeof msg, fmt, ap);
+    va_end(ap);
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    snprintf(line, sizeof line, "[%02u:%02u:%02u.%03u] %s\r\n", st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, msg);
+    AcquireSRWLockExclusive(&g_logLock);
+    DWORD w = 0;
+    if (g_logFile != INVALID_HANDLE_VALUE) WriteFile(g_logFile, line, (DWORD)strlen(line), &w, nullptr);
+    ReleaseSRWLockExclusive(&g_logLock);
 }
 
-int FsHostPSkipOff(const char* mod, const char* feature, const char* iniName) {
-    if (!g_hostStore.pskipOff) return 0;
-    return g_hostStore.pskipOff(mod, feature, iniName);
+DWORD WINAPI StatsThread(void*) {  // a line a minute while ShaderSwap / ShaderHot runs
+    char last[700] = "", now[700];
+    for (;;) {
+        Sleep(60000);
+        fsswap::StatusLine(now, sizeof now);
+        if (!strcmp(now, last)) continue;
+        strcpy_s(last, now);
+        Log("stats: %s", now);
+    }
 }
 
-void FsHostSetLookBind(int on) {
-    if (g_hostStore.setLookBind) g_hostStore.setLookBind(on);
-}
+}  // namespace
 
-static void BindHost(const FsHost* h) {
-    if (!h || h->version != N3_FS_HOST_VERSION || !h->protect || !h->pskipOff || !h->setLookBind) return;
-    // Copy. The caller's FsHost can be a local. Hooks run after BindHost returns.
-    g_hostStore = *h;
-    gamerva::BindHosted(h->grvaKnown != 0, h->grvaResolve, reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)));
-}
+extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
+    N3Abort_Install(api, "FpsShaders");
+    g_core = api;
+    wchar_t dir[MAX_PATH] = L"", logPath[MAX_PATH];
+    HMODULE self = nullptr;
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(&Nioh3Mod_Init), &self))
+        GetModuleFileNameW(self, dir, MAX_PATH);
+    if (wchar_t* s = wcsrchr(dir, L'\\')) s[1] = 0;
+    _snwprintf_s(g_ini, MAX_PATH, _TRUNCATE, L"%sNioh3FpsShaders.ini", dir);
+    _snwprintf_s(logPath, MAX_PATH, _TRUNCATE, L"%sNioh3FpsShaders.log", dir);
+    g_logFile = CreateFileW(logPath, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (NIOH3_CORE_HAS_V3(api) && api->mod_flag) g_flag = api->mod_flag("FpsShaders");
+    const bool on = !g_flag || *g_flag != 0;
+    Log("Nioh3FpsShaders.dll started (Core v%u, %s), settings %ls", api ? api->version : 0u, on ? "on" : "off in [Mods]", g_ini);
 
-static void SfRun(void* asiModule) { shaderfile::RunAtStartup(asiModule); }
+    // first: every millisecond counts before the engine opens its shader files. Off = the game's own files go back.
+    for (const auto& r : shaderfile::Run(on && GetPrivateProfileIntW(L"Shaders", L"FileSwap", 1, g_ini) != 0)) Log("%s", r.line.c_str());
 
-static int SfCount() { return (int)shaderfile::Results().size(); }
+    fsswap::StartInfo si;
+    si.core = api;
+    si.flag = g_flag;
+    si.log = &Log;
+    si.ini = g_ini;
+    if (!on) return 7;  // loaded only to put the files back (LoadWhenOff=1): nothing starts, no settings rows
+    fsswap::Start(si);
+    char st[700];
+    fsswap::StatusLine(st, sizeof st);
+    if (st[0])
+        if (HANDLE h = CreateThread(nullptr, 0, StatsThread, nullptr, 0, nullptr)) CloseHandle(h);
 
-static int SfLine(int i, int* act, char* buf, int n) {
-    const auto& v = shaderfile::Results();
-    if (i < 0 || (size_t)i >= v.size() || !buf || n <= 0) return 0;
-    if (act) *act = (int)v[i].act;
-    return _snprintf_s(buf, (size_t)n, _TRUNCATE, "%s", v[i].line.c_str());
-}
-
-static void PsStart(const void* info) {
-    if (info) psoswap::Start(*static_cast<const psoswap::StartInfo*>(info));
-}
-static int PsInstallNow() { return psoswap::InstallNow() ? 1 : 0; }
-static int PsGetState() { return (int)psoswap::GetState(); }
-static const char* PsStateName(int state) { return psoswap::StateName(static_cast<psoswap::State>(state)); }
-static void PsGetStats(void* stats) {
-    if (stats) psoswap::GetStats(*static_cast<psoswap::Stats*>(stats));
-}
-static const char* PsStatusLine(char* buf, size_t n) { return psoswap::StatusLine(buf, n); }
-static int PsTracking() { return psoswap::Tracking() ? 1 : 0; }
-static unsigned PsPsoSetId(const void* pso) { return psoswap::PsoSetId(pso); }
-static int PsDescribeSet(unsigned id, char* buf, size_t n) { return psoswap::DescribeSet(id, buf, n); }
-static int PsHotEnabled() { return psoswap::HotEnabled() ? 1 : 0; }
-static int PsHotSetCount() { return psoswap::HotSetCount(); }
-static int PsHotSet(const char* name, int on, char* reply, size_t n) {
-    return psoswap::HotSet(name, on, reply, n) ? 1 : 0;
-}
-static int PsHotGet(const char* name) { return psoswap::HotGet(name); }
-static uintptr_t PsHotMap(uintptr_t pso) { return psoswap::HotMap(pso); }
-static const char* PsHotStatus(char* buf, size_t n) { return psoswap::HotStatus(buf, n); }
-static int PsLookArmed() { return psoswap::LookArmed() ? 1 : 0; }
-static int PsLookNeedsBindHook() { return psoswap::LookNeedsBindHook() ? 1 : 0; }
-static void PsLookApply(int filter, int saturation, int contrast, int brightness, int warmth, int sharpen) {
-    psoswap::LookApply(filter, saturation, contrast, brightness, warmth, sharpen);
-}
-static const char* PsLookStatus(char* buf, size_t n) { return psoswap::LookStatus(buf, n); }
-
-static FpsShadersApi g_api;
-
-extern "C" __declspec(dllexport) FpsShadersApi* Nioh3FpsShaders_GetApi(void) {
-    g_api.version = N3_FPSSHADERS_VERSION;
-    g_api.BindHost = BindHost;
-    g_api.SfRun = SfRun;
-    g_api.SfCount = SfCount;
-    g_api.SfLine = SfLine;
-    g_api.PsStart = PsStart;
-    g_api.PsInstallNow = PsInstallNow;
-    g_api.PsGetState = PsGetState;
-    g_api.PsStateName = PsStateName;
-    g_api.PsGetStats = PsGetStats;
-    g_api.PsStatusLine = PsStatusLine;
-    g_api.PsTracking = PsTracking;
-    g_api.PsPsoSetId = PsPsoSetId;
-    g_api.PsDescribeSet = PsDescribeSet;
-    g_api.PsHotEnabled = PsHotEnabled;
-    g_api.PsHotSetCount = PsHotSetCount;
-    g_api.PsHotSet = PsHotSet;
-    g_api.PsHotGet = PsHotGet;
-    g_api.PsHotMap = PsHotMap;
-    g_api.PsHotStatus = PsHotStatus;
-    g_api.PsLookArmed = PsLookArmed;
-    g_api.PsLookNeedsBindHook = PsLookNeedsBindHook;
-    g_api.PsLookApply = PsLookApply;
-    g_api.PsLookStatus = PsLookStatus;
-    return &g_api;
-}
-
-// Particle visibility / size (psoswap_ptcl.inc): plain exports, so the FpsShadersApi table (and its version) is unchanged
-extern "C" __declspec(dllexport) int Nioh3FpsShaders_PtclArmed(void) { return psoswap::PtclArmed() ? 1 : 0; }
-extern "C" __declspec(dllexport) const char* Nioh3FpsShaders_PtclStatus(char* buf, size_t n) { return psoswap::PtclStatus(buf, n); }
-
-extern "C" __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
-    (void)api;
+    g_rows.Init(ownercat::kRows, ownercat::kRowN, g_ini);
+    if (NIOH3_CORE_HAS_V4(api) && api->svc_publish &&
+        !api->svc_publish("section.EngineFix.Gpu.FpsShaders", N3_SECTIONS_VERSION, &FsRows_section, (uint32_t)sizeof FsRows_section, "FpsShaders"))
+        Log("could not publish its settings rows (section.EngineFix.Gpu.FpsShaders)");
     return 7;
+}
+
+extern "C" __declspec(dllexport) void Nioh3Mod_SetEnabled(int on) {
+    Log("turned %s (shader files on disk follow at the next launch)", on ? "on" : "off");
 }
 
 BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) {

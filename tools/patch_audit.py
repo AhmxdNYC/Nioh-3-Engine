@@ -115,12 +115,12 @@ def main() -> int:
         if not ok:
             failures.append(f"{name}: {detail}")
 
-    # 1. Run dlc2check.py across all 4 mods
+    # 1. Run dlc2check.py across every mod with a table
     if not args.skip_dlc2check:
         cmd = [sys.executable, str(ROOT / "tools" / "dlc2check" / "dlc2check.py"), "--dump", str(dump_path), "--allow-moved"]
         r = subprocess.run(cmd, cwd=str(ROOT), capture_output=True, text=True)
         last_lines = [l for l in r.stdout.splitlines() if "PASS:" in l or "FAIL:" in l or "total" in l]
-        check("dlc2check.py (all 4 mods RVAs/sites/patches/deps)", r.returncode == 0, "; ".join(last_lines[-3:]))
+        check("dlc2check.py (all mods: RVAs/sites/patches/deps)", r.returncode == 0, "; ".join(last_lines[-3:]))
         if r.returncode != 0:
             print(r.stdout[-1500:])
             print(r.stderr[-800:])
@@ -206,7 +206,7 @@ def main() -> int:
     check("KIOBJ 660B98 prologue", ok_ko, f"rva=0x{r_ko:X}")
 
     # Check 3: SaveFiles TopMode (0x85960)
-    r_sf = d.resolve_rva(ef, 0x85960)
+    r_sf = d.resolve_rva(load_rva_map(ROOT / "mod" / "saves" / "rvas.json"), 0x85960)
     b_sf = d.read_rva(r_sf, 14)
     check("SaveFiles TopMode 85960 head", b_sf[:3] == b"\x48\x8B\x15" and b_sf[7:14] == bytes.fromhex("33C04885D2741C"), f"rva=0x{r_sf:X}")
 

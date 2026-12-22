@@ -1,91 +1,9 @@
 // ---- per-present processing -----------------------------------------------------------------------------------------------
-struct Rates {
-    ULONGLONG t0 = 0;
-    long w3 = 0, l1 = 0, fg = 0;
-    uint32_t kk = 0, ks = 0;
-    double rW3 = -1, rL1 = -1, rFg = -1, rKk = -1, rKs = -1;
-    // experimental
-    long w6 = 0, w6s = 0;
-    long long w6t = 0;
-    uint32_t pps = 0, m1r = 0, x1s = 0;
-    uint64_t fh = 0, fm = 0, e1s = 0;
-    double rW6 = 0, w6Us = 0, rPps = 0, fpcPct = -1, rM1 = 0, rX1 = 0, rE1 = 0;
-    long gf = 0;
-    long long gft = 0;
-    double rGf = 0, gfUs = 0;
-    long long wgs = 0;
-    long ds = 0;
-    double rWg = 0, rDs = 0;
-};
-Rates g_rates;
 ULONGLONG g_lastOwnPad = 0, g_lastOwnPadScan = 0, g_lastOwnKey = 0;
 bool g_ownConnected[4] = {};
 bool g_loggedPadFallback = false, g_loggedKeyFallback = false;
 
-// pause detection
-uint8_t g_stopFlags = 0xFF;     // last logged value
-int g_stopLogs = 0;
-uint32_t g_lastFrame = 0;
-ULONGLONG g_frameAdvAt = 0, g_pauseCandSince = 0;
-bool g_paused = false;
-
-template <class T>
-T ReadPtr(volatile T* p) { return p ? *p : T(); }
-
-// SampleRates: the host counters' new base for the next rate window
-static __forceinline void SampleSnap(Rates& r) {
-    r.w6 = ReadPtr(g_host.w6Waits);
-    r.w6t = ReadPtr(g_host.w6Ticks);
-    r.pps = ReadPtr(g_host.ppSkipped);
-    r.fh = ReadPtr(g_host.fpcHits);
-    r.fm = ReadPtr(g_host.fpcMisses);
-    r.m1r = ReadPtr(g_host.m1Refresh);
-    r.x1s = ReadPtr(g_host.x1Skip);
-    r.e1s = ReadPtr(g_host.e1Skip);
-    r.gf = ReadPtr(g_host.gfWaits);
-    r.gft = ReadPtr(g_host.gfTicks);
-    r.wgs = ReadPtr(g_host.wgSkipped);
-    r.ds = ReadPtr(g_host.dsWaits);
-}
-
-void SampleRates(ULONGLONG t) {
-    Rates& r = g_rates;
-    const long w3 = ReadPtr(g_host.w3Count), l1 = ReadPtr(g_host.l1Count), fg = ReadPtr(g_host.fgCount);
-    const uint32_t kk = ReadPtr(g_host.wkKept), ks = ReadPtr(g_host.wkSkipped);
-    if (r.t0 && t - r.t0 >= 1000) {
-        const double s = (double)(t - r.t0) / 1000.0;
-        r.rW3 = (double)(w3 - r.w3) / s;
-        r.rL1 = (double)(l1 - r.l1) / s;
-        r.rFg = (double)(fg - r.fg) / s;
-        r.rKk = (double)(uint32_t)(kk - r.kk) / s;
-        r.rKs = (double)(uint32_t)(ks - r.ks) / s;
-        const long w6 = ReadPtr(g_host.w6Waits);
-        const long long w6t = ReadPtr(g_host.w6Ticks);
-        static LARGE_INTEGER qf = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return f; }();
-        r.rW6 = (double)(w6 - r.w6) / s;
-        r.w6Us = w6 > r.w6 ? (double)(w6t - r.w6t) * 1e6 / (double)qf.QuadPart / (double)(w6 - r.w6) : 0.0;
-        r.rPps = (double)(uint32_t)(ReadPtr(g_host.ppSkipped) - r.pps) / s;
-        const uint64_t fh = ReadPtr(g_host.fpcHits) - r.fh, fm = ReadPtr(g_host.fpcMisses) - r.fm;
-        r.fpcPct = fh + fm ? 100.0 * (double)fh / (double)(fh + fm) : -1;
-        r.rM1 = (double)(uint32_t)(ReadPtr(g_host.m1Refresh) - r.m1r) / s;
-        r.rX1 = (double)(uint32_t)(ReadPtr(g_host.x1Skip) - r.x1s) / s;
-        r.rE1 = (double)(ReadPtr(g_host.e1Skip) - r.e1s) / s;
-        const long gfw = ReadPtr(g_host.gfWaits);
-        r.rGf = (double)(gfw - r.gf) / s;
-        r.gfUs = gfw > r.gf ? (double)(ReadPtr(g_host.gfTicks) - r.gft) * 1e6 / (double)qf.QuadPart / (double)(gfw - r.gf) : 0.0;
-        r.rWg = (double)(ReadPtr(g_host.wgSkipped) - r.wgs) / s;
-        r.rDs = (double)(ReadPtr(g_host.dsWaits) - r.ds) / s;
-    } else if (r.t0) {
-        return;
-    }
-    SampleSnap(r);
-    r.t0 = t;
-    r.w3 = w3;
-    r.l1 = l1;
-    r.fg = fg;
-    r.kk = kk;
-    r.ks = ks;
-}
+bool g_paused = false;  // the reminder's "game is paused" (PauseDetect)
 
 bool ForegroundIsGame() {
     HWND w = GetForegroundWindow();
@@ -133,295 +51,44 @@ void OwnPolling(ULONGLONG t) {
     }
 }
 
-bool g_menuSigOk = false;     // the two "menu open" getters verified (bytes) at Configure
+// ---- which game screen is up: the GameState tool's sample, turned into the menu's gates (common/game_gate_calc.h) ----
 bool g_menuShown = false, g_stopPaused = false;
-ULONGLONG g_menuSince = 0, g_menuLastOpen = 0;
-int g_menuLogged = -1, g_menuLogs = 0;
+volatile LONG g_ctlOff = 0;    // vpad state / tests: 1 = the game took control from the player (debounced)
+gamegate::MenuBlockSeen g_blkSeen;  // #168467: the open menu has put an entry in the input-block list
 
-// the game's own getters, called on the Present thread inside SEH (tiny virtual-call wrappers that only read UI state)
-bool CallGameBool(uint32_t rva) {
-    __try {
-        return reinterpret_cast<unsigned char (*)()>(g_host.base + Grva(rva))() != 0;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        g_menuSigOk = false;
-        return false;
-    }
+// #183: the report snapshot shows which game signal holds the gate (the tool's own change lines are capped per session)
+static void PauseGateSnapshot(const gamegate::Gates& g, uint32_t ctlMask) {
+    static int last = -1;
+    static uint32_t lastMask = 0xFFFFFFFFu;
+    const int gate = (g.menuShown ? 1 : 0) | (g.stopPaused ? 2 : 0) | (g.controlOff ? 4 : 0) | (g.stick ? 8 : 0);
+    if (gate == last && ctlMask == lastMask) return;
+    last = gate;
+    lastMask = ctlMask;
+    reports::SetStateF("game menu gate", "%s (menu signal %d, time stop %d, control-off %d mask %X, stick held %d)", g.open ? "ON" : "off",
+                           g.menuShown ? 1 : 0, g.stopPaused ? 1 : 0, g.controlOff ? 1 : 0, ctlMask, g.stick ? 1 : 0);
 }
-
-bool g_ctlSigOk = false;      // the control-off manager anchor verified at Configure (#137478)
-menurepeat::Debounce g_ctlDeb;
-uint32_t g_ctlLogged = 0xFFFFFFFFu;
-int g_ctlLogs = 0;
-volatile LONG g_ctlOff = 0;    // vpad state / tests: 1 = the game holds a control-off reason (debounced)
-
-// #192: the game's input-block list. SetInputBlock 0x3AA368 -> 0x9EA884 adds {u32 screenId, u32 type} entries to
-// [[4B5A7C8]+0x4E0]+0xF0..+0xF8 (type 0 removes an id); 0x438604 clears every gameplay key while that list is not empty, so the
-// field takes the pad again the moment it empties. Live (#165444): it empties ~0.5 s BEFORE the menu signal 5A37D4 drops, and a
-// held stick's D-pad pulse in that gap fired a soul core 32-75 ms later. Logged on change: count + the first 6 entries.
-constexpr uint32_t kRvaSetInputBlock = 0x3AA368, kRvaInputBlockAdd = 0x9EA884, kRvaKeyGate = 0x438617;
-const uint8_t kSetInputBlockHead[] = {0x8B, 0xC1, 0x44, 0x8B, 0xC2, 0x48, 0x8B, 0x0D};  // + rel32 to the input manager global
-const uint8_t kSetInputBlockTail[] = {0x8B, 0xD0, 0x48, 0x81, 0xC1, 0xE0, 0x04, 0x00, 0x00, 0xE9};
-const uint8_t kInputBlockAddBytes[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x4C, 0x8D, 0x91, 0xF0, 0x00, 0x00, 0x00, 0x8B, 0xDA, 0x4C, 0x8B, 0xC9};
-const uint8_t kKeyGateBytes[] = {0x48, 0x8B, 0x81, 0xF8, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xF9, 0x48, 0x39, 0x81, 0xF0, 0x00, 0x00, 0x00};
-const uint8_t kKeyGateBytesDlc2[] = {0x48, 0x8B, 0x81, 0xF8, 0x00, 0x00, 0x00, 0x4C, 0x8B, 0xC1, 0x48, 0x39, 0x81, 0xF0, 0x00, 0x00, 0x00};
-bool g_blkProbeOk = false;
-menurepeat::MenuBlockSeen g_blkSeen;  // #168467: the open menu has put an entry in the list (an empty list means closing only then)
-bool g_blkStickType = false;  // #196 an entry of type 6 (map) is in the list: the left stick goes to the game
-int g_blkStickLogs = 0;
-long long g_blkCount = -1;  // entries in the list at the last poll; -1 = unreadable (the stick gate then falls back to the menu signal)
-uint8_t** g_inputMgrGlobal = nullptr;
-uint64_t g_blkLastSig = ~0ull;
-int g_blkLogs = 0;
-
-bool InitInputBlockProbe() {
-    const bool keyGateOk = BytesAt(kRvaKeyGate, kKeyGateBytes, sizeof(kKeyGateBytes)) ||
-                           BytesAt(kRvaKeyGate, kKeyGateBytesDlc2, sizeof(kKeyGateBytesDlc2));
-    if (!BytesAt(kRvaSetInputBlock, kSetInputBlockHead, sizeof(kSetInputBlockHead)) ||
-        !BytesAtOff(kRvaSetInputBlock, 12, kSetInputBlockTail, sizeof(kSetInputBlockTail)) ||
-        !BytesAt(kRvaInputBlockAdd, kInputBlockAddBytes, sizeof(kInputBlockAddBytes)) || !keyGateOk)
-        return false;
-    const uint32_t r = Grva(kRvaSetInputBlock);
-    if (!r) return false;
-    __try {
-        uint8_t* at = g_host.base + r;
-        const int32_t rel = *reinterpret_cast<int32_t*>(at + 8);
-        g_inputMgrGlobal = reinterpret_cast<uint8_t**>(at + 12 + rel);
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
+// Present thread, once per picture. No tool, or no current sample: every gate is closed, so the pad and the overlays stay as they are.
+void PauseDetect() {
+    const N3GameStateApi* tool = N3GameStateGet("EngineFix");
+    N3GameState s = {};
+    s.size = sizeof s;
+    const bool have = tool && tool->get(&s) != 0;
+    const gamegate::Gates g = gamegate::From(s, have, tool ? tool->stop_flags() : -1, g_cfg.pauseSrc, g_blkSeen);
+    if (!g_n3gm.told) {
+        const char* why = nullptr;
+        N3GameMenu("EngineFix", N3GS_GATE_PAD | N3GS_STICK_SCREEN, &why);
+        if (why) MLOG("game menus are not seen: %s. Hold-to-repeat, the pause reminder and hiding overlays in game menus are off", why);
     }
-    // #anybuild: the rel32 changes with the game build; it must point into the image's .data (the input manager global)
-    uintptr_t lo = 0, hi = 0;
-    if (!DataSection(lo, hi) || (uintptr_t)g_inputMgrGlobal < lo || (uintptr_t)g_inputMgrGlobal + sizeof(void*) > hi) {
-        g_inputMgrGlobal = nullptr;
-        return false;
-    }
-    return true;
-}
-
-void ReadInputBlocks() {
-    g_blkCount = -1;
-    if (!g_blkProbeOk) { g_blkStickType = false; return; }
-    uint32_t e[12] = {};
-    long long n = -1;
-    bool stickType = false;
-    __try {
-        uint8_t* mgr = *g_inputMgrGlobal;
-        if (mgr) {
-            const uint8_t* b = *reinterpret_cast<uint8_t**>(mgr + 0x5D0);
-            const uint8_t* en = *reinterpret_cast<uint8_t**>(mgr + 0x5D8);
-            n = (b && en >= b) ? (en - b) / 8 : 0;
-            for (long long i = 0; i < n && i < 6; ++i) memcpy(&e[i * 2], b + i * 8, 8);
-            for (long long i = 0; i < n && i < 256 && !stickType; ++i) {  // #196 every entry, not only the 6 logged
-                uint32_t pair[2];
-                memcpy(pair, b + i * 8, 8);
-                stickType = menurepeat::InputBlocksHaveType(pair, 1, menurepeat::kInputBlockStickType);
-            }
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        g_blkProbeOk = false;
-        g_blkStickType = false;
-        MLOG("game input-block list unreadable (fault: off, stick D-pad gate falls back to the menu signal)");
-        return;
-    }
-    g_blkCount = n;
-    if (stickType != g_blkStickType) {
-        g_blkStickType = stickType;
-        if (g_blkStickLogs < 200) {
-            if (stickType) {
-                MLOG("left stick passed through (input block type %u)", menurepeat::kInputBlockStickType);
-                MLOG("left stick D-pad pulses off (input block type %u)", menurepeat::kInputBlockStickType);
-            }
-            else MLOG("left stick pass-through ended (no input block type %u)", menurepeat::kInputBlockStickType);
-        }
-        ++g_blkStickLogs;
-    }
-    if (g_blkLogs >= 600) return;
-    uint64_t sig = static_cast<uint64_t>(n) * 0x9E3779B97F4A7C15ull;
-    for (int i = 0; i < 12; ++i) sig = (sig ^ e[i]) * 0x100000001B3ull;
-    if (sig == g_blkLastSig) return;
-    g_blkLastSig = sig;
-    ++g_blkLogs;
-    char list[160] = {};
-    size_t w = 0;
-    for (long long i = 0; i < n && i < 6 && w < sizeof(list) - 24; ++i)
-        w += static_cast<size_t>(snprintf(list + w, sizeof(list) - w, " %X/%u", e[i * 2], e[i * 2 + 1]));
-    MLOG("game input blocks n=%lld%s%s%s", n, list, n > 6 ? " ..." : "", g_blkLogs == 600 ? " (no further block lines)" : "");
-}
-
-// manager+0x34 (aggregate) and the active primary reasons (for the log); false = unreadable (signal treated as off)
-bool ReadControlOff(uint32_t& agg, uint8_t& r30, char* list, size_t n) {
-    uint64_t m = 0, prim = 0, cnt = 0;
-    agg = 0; r30 = 0;
-    if (list && n) list[0] = 0;
-    if (!Rd(g_host.base + Grva(kRvaCtlMgrPtr), m) || m < 0x10000) return false;
-    const uint8_t* M = reinterpret_cast<const uint8_t*>((uintptr_t)m);
-    if (!Rd(M + kOffCtlAggregate, agg) || !Rd(M + kOffCtlReason, r30)) return false;
-    if (list && n && agg && Rd(M + kOffCtlPrimary, prim) && Rd(M + kOffCtlCount, cnt) && prim >= 0x10000 && cnt && cnt <= 256) {
-        const uint8_t* P = reinterpret_cast<const uint8_t*>((uintptr_t)prim);
-        for (uint64_t i = 0; i < cnt; ++i) {
-            uint8_t k = 0, a = 0;
-            if (!Rd(P + 2 * i, k) || !Rd(P + 2 * i + 1, a)) break;
-            if (a) { char one[6]; snprintf(one, sizeof(one), " %02X", k); strncat_s(list, n, one, _TRUNCATE); }
-        }
-    }
-    return true;
-}
-
-// PauseDetect helpers (split #161977)
-static __forceinline void PauseReadFlags(ULONGLONG t, uint64_t& gp, uint8_t& flags, bool& haveFlags) {
-    if (Rd(g_host.base + Grva(kRvaFrameMgrPtr), gp) && gp >= 0x10000) {
-        const uint8_t* G = reinterpret_cast<const uint8_t*>((uintptr_t)gp);
-        uint8_t b[6] = {};
-        uint32_t fc = 0;
-        haveFlags = true;
-        for (int i = 0; i < 6; ++i)
-            if (!Rd(G + kOffStopFlags + i, b[i])) haveFlags = false;
-        if (haveFlags && !Rd(G + kOffFrameCounter, fc)) haveFlags = false;
-        if (haveFlags) {
-            for (int i = 0; i < 6; ++i)
-                if (b[i]) flags |= (uint8_t)(1u << i);
-            if (flags != g_stopFlags) {  // diagnostic: tells from the first log which byte the pause menu sets
-                if (g_stopLogs < 200) {
-                    char list[48] = "";
-                    for (int i = 0; i < 6; ++i)
-                        if (flags & (1u << i)) {
-                            char one[8];
-                            snprintf(one, sizeof(one), " %X", (unsigned)(kOffStopFlags + i));
-                            strncat_s(list, one, _TRUNCATE);
-                        }
-                    MLOG("engine stop flags (G+588..58D) now:%s%s", flags ? list : " none", ++g_stopLogs == 200 ? " (no further stop-flag lines)" : "");
-                }
-                g_stopFlags = flags;
-            }
-            if (fc != g_lastFrame) {
-                g_lastFrame = fc;
-                g_frameAdvAt = t;
-            }
-        }
-    }
-}
-static void PauseMenuSignal(bool& menuNow) {
-    if (g_menuSigOk) {
-        const bool a = CallGameBool(kRvaMenuA), bb = g_menuSigOk && CallGameBool(kRvaMenuB);
-        menuNow = a || bb;
-        const int code = (a ? 1 : 0) | (bb ? 2 : 0);
-        if (code != g_menuLogged) {
-            if (g_menuLogs < 200)
-                MLOG("game menu signal now %s (5A37D4=%d D63C0=%d)%s", code ? "OPEN" : "closed", a ? 1 : 0, bb ? 1 : 0,
-                     ++g_menuLogs == 200 ? " (no further lines)" : "");
-            g_menuLogged = code;
-        }
-    }
-}
-static void PauseControlOff(bool& ctlNow, uint32_t& ctlAgg) {
-    if (g_ctlSigOk) {
-        uint8_t r30 = 0;
-        char list[96];
-        const bool ok = ReadControlOff(ctlAgg, r30, list, sizeof(list));
-        ctlNow = menurepeat::ControlOff(ok, ctlAgg);
-        if (ok) {
-            if (ctlAgg != g_ctlLogged) {
-                if (g_ctlLogs < 200)
-                    MLOG("game control-off now %s (mask %X, reason30 %02X, active:%s) - menu gate %s%s", ctlAgg ? "ON" : "off", ctlAgg, r30,
-                         list[0] ? list : " none", ctlNow ? "on (player control bit 0 set)" : ctlAgg ? "off (bit 0 clear: the player keeps control, #183)" : "off",
-                         ++g_ctlLogs == 200 ? " (no further lines)" : "");
-                g_ctlLogged = ctlAgg;
-            }
-        }
-    }
-}
-static void PauseGateSnapshot(bool ctlShown, uint32_t ctlAgg) {
-    // #183: the report snapshot shows which game signal holds the gate (the change lines above are capped at 200 per session)
-    static int lastGate = -1;
-    static uint32_t lastAgg = 0xFFFFFFFFu;
-    const int gate = (g_menuShown ? 1 : 0) | (g_stopPaused ? 2 : 0) | (ctlShown ? 4 : 0) | (g_gameMenuStick ? 8 : 0);
-    if (gate != lastGate || ctlAgg != lastAgg) {
-        lastGate = gate; lastAgg = ctlAgg;
-        crashreport::SetStateF("game menu gate", "%s (menu signal %d, time stop %d, control-off %d mask %X, stick held %d)",
-                               g_gameMenuOpen ? "ON" : "off", g_menuShown ? 1 : 0, g_stopPaused ? 1 : 0, ctlShown ? 1 : 0, ctlAgg,
-                               g_gameMenuStick ? 1 : 0);
-    }
-}
-// Outfits tab (menu/outfits.h): publish the safety signals while a pick is pending; the game thread (outfits::GameTick via
-// the gametick hook) applies it on the first safe frame once the previous look change has finished loading. Needs the
-// game's menu and control-off signals (PauseDetect), so it only runs where those were verified (#anybuild: any build whose
-// pause-detection addresses were found by pattern, g_anyb.pause, and whose control-off code passed its byte check, g_ctlSigOk).
-static bool OutfitsSignals() { return g_anyb.pause && g_host.base && g_ctlSigOk; }
-static void OutfitsEnsure() {
-    outfits::g_log = g_host.log;
-    outfits::Resolve(g_host.base, OutfitsSignals() ? g_host.findSig : nullptr);
-}
-static void OutfitsTick(ULONGLONG t) {
-    outfits::g_ensure = &OutfitsEnsure;
-    outfits::FlushState();
-    if (!outfits::g_pending) return;
-    const bool signals = OutfitsSignals();
-    OutfitsEnsure();
-    if (!signals || !outfits::g_sitesOk) {
-        outfits::Drop("Outfits are not available on this game version");
-        return;
-    }
-    if (!g_host.gameTick || !g_host.gameTick(&outfits::GameTick)) {
-        outfits::Drop("Outfits are not available on this game version (no game-thread hook)");
-        return;
-    }
-    static int (*form)() = nullptr;
-    static ULONGLONG nextLook = 0;
-    if (!form && t >= nextLook) {
-        nextLook = t + 2000;
-        if (HMODULE m = N3ModW(L"Nioh3BossRematch"))
-            form = reinterpret_cast<int (*)()>(GetProcAddress(m, "Nioh3BossRematch_PadBlockActive"));
-    }
-    outfits::Gate g;
-    g.sitesOk = signals;
-    g.gameMenu = g_gameMenuOpen != 0;
-    g.controlOff = g_ctlOff != 0;
-    g.online = !g_host.onlineNow || g_host.onlineNow();  // no detector: treat as online (never change the look)
-    g.soulCoreForm = form && form() != 0;
-    outfits::PublishGate(g, g_host.playerNow ? g_host.playerNow() : -1, t);
-}
-void PauseDetect(ULONGLONG t) {
-    if (!g_anyb.pause || !g_host.base) return;
-    uint64_t gp = 0;
-    uint8_t flags = 0;
-    bool haveFlags = false;
-    PauseReadFlags(t, gp, flags, haveFlags);
-    // stop-flag path (58B / 58C stop game time; kept as the fallback signal)
-    constexpr uint8_t kHard = 0x23;  // 588, 589, 58D: shutdown / system stops - never show the hint for those
-    const bool cand = haveFlags && (flags & g_cfg.pauseMask) && !(flags & kHard & ~g_cfg.pauseMask) && t - g_frameAdvAt < 300;
-    if (!cand) {
-        g_pauseCandSince = 0;
-        g_stopPaused = false;
-    } else {
-        if (!g_pauseCandSince) g_pauseCandSince = t;
-        if (!g_stopPaused && t - g_pauseCandSince >= 250) g_stopPaused = true;
-    }
-    // the game's own "a menu is open" signal (the one its frame generation uses to pause itself)
-    bool menuNow = false;
-    PauseMenuSignal(menuNow);
-    ReadInputBlocks();  // #192 the field's own pad gate (stick D-pad pulses)
-    if (menuNow) {
-        if (!g_menuSince) g_menuSince = t;
-        g_menuLastOpen = t;
-    } else {
-        g_menuSince = 0;
-    }
-    g_menuShown = (g_menuSince && t - g_menuSince >= 120) || (g_menuShown && t - g_menuLastOpen < 150);
-    g_pauseReason = PauseReasonOf(g_menuShown, g_stopPaused, haveFlags && (flags & 0x04));  // GH #297: a level load wins (pause_reason_calc.h)
-    // #137478: menus that keep game time running (shrine, blacksmith) raise neither signal above, but they take control from the
-    // player. #183: only the control-off bit the game's own getter reads (bit 0) counts; gameplay keeps other reasons on (menurepeat.h).
-    bool ctlNow = false;
-    uint32_t ctlAgg = 0;
-    PauseControlOff(ctlNow, ctlAgg);
-    const bool ctlShown = g_ctlDeb.Update(ctlNow, t);
-    g_ctlOff = ctlShown ? 1 : 0;
-    g_gameMenuOpen = (g_menuShown || g_stopPaused || ctlShown) ? 1 : 0;
-    g_gameMenuLive = menurepeat::StickPulseLive(menuNow, g_blkCount, g_blkSeen.Update(menuNow, g_blkCount), g_stopPaused, ctlNow, g_blkStickType) ? 1 : 0;  // #192 stick D-pad pulses stop the moment the field takes the pad
-    g_ovMenuGate = (g_menuShown || ctlShown) ? 1 : 0;  // #156832: a stop flag alone is not a menu (Practice freeze F9 raises 58B too)  // #137071 hold-repeat gate (pad thread)
-    g_gameMenuStick = menurepeat::StickHeldBack(g_menuShown, g_stopPaused, g_blkStickType) ? 1 : 0;  // #140978 / #196 left stick centred for the game (pad thread)
-    PauseGateSnapshot(ctlShown, ctlAgg);
-    const bool useMenu = g_cfg.pauseSrc != 1 && g_menuSigOk, useStop = g_cfg.pauseSrc != 0 || !g_menuSigOk;
-    g_paused = (useMenu && g_menuShown) || (useStop && g_stopPaused);
+    g_menuShown = g.menuShown;
+    g_stopPaused = g.stopPaused;
+    g_paused = g.paused;
+    g_pauseReason = g.reason;
+    g_ctlOff = g.controlOff ? 1 : 0;
+    g_gameMenuOpen = g.open ? 1 : 0;
+    g_gameMenuLive = g.live ? 1 : 0;
+    g_ovMenuGate = g.overlay ? 1 : 0;
+    g_gameMenuStick = g.stick ? 1 : 0;
+    PauseGateSnapshot(g, s.control_mask);
 }
 
 // Direct settings sliders have no modal edit session. While a value is being
@@ -448,45 +115,30 @@ bool TryPadClose(uint32_t pressed, ULONGLONG now) {
 void RowLabel(int id, char* out, int cap) {
     if (!out || cap < 1) return;
     if (id >= 0 && id < kCount) snprintf(out, (size_t)cap, "%s", kItems[id].plain);
+    else if (secs::IsRow(id)) { const N3SectionRow* r = secs::RowOf(id); snprintf(out, (size_t)cap, "%s", r ? r->label : "row"); }
     else if (id == kBackRow) snprintf(out, (size_t)cap, "Back");
     else if (id == kModMenuRow) snprintf(out, (size_t)cap, "Mod menu");
     else if (id == kCloseTopRow) snprintf(out, (size_t)cap, "Close");
     else if (id == kReportRow) snprintf(out, (size_t)cap, "Report");
     else if (id == kRematchRow) snprintf(out, (size_t)cap, "Boss Matches");
     else if (id == kBossRushRow) snprintf(out, (size_t)cap, "Boss Rush");
+    else if (id == kCarnageRow) snprintf(out, (size_t)cap, "Carnage Select");
+    else if (id == kSavesTabRow) snprintf(out, (size_t)cap, "Saves");
+    else if (id == kFrameMeterTabRow) snprintf(out, (size_t)cap, "Frame Meter");
+    else if (id == kColorFiltersTabRow) snprintf(out, (size_t)cap, "Color Filter");
+    else if (id == kCamKiTabRow) snprintf(out, (size_t)cap, "Camera Customization");
     else if (id == kPracticeRow) snprintf(out, (size_t)cap, "Training");
     else if (id == kPlayerRow) snprintf(out, (size_t)cap, "Player");
     else if (id == kQolTabRow) snprintf(out, (size_t)cap, "QoL Settings");
     else if (id == kPtclTabRow) snprintf(out, (size_t)cap, "Particles");
     else if (id == kHotkeysTabRow) snprintf(out, (size_t)cap, "Active Hotkeys");
     else if (id == kOutfitsTabRow) snprintf(out, (size_t)cap, "Outfits");
-    else if (id == kOutfitOrigRow) snprintf(out, (size_t)cap, "Original look");
-    else if (id >= kOutfitRowFirst && id < kOutfitRowFirst + kOutfitRowMax) {
-        const int idx = id - kOutfitRowFirst;
-        snprintf(out, (size_t)cap, "%s", idx < outfits::g_count ? outfits::g_list[idx].name : "outfit");
-    }
-    else if (id >= kOutfitSecFirst && id < kOutfitSecFirst + kOutfitSecMax) snprintf(out, (size_t)cap, "%s", outfits::SectionName(id - kOutfitSecFirst));
-    else if (id >= kOutfitSlotOrigFirst && id < kOutfitSlotOrigFirst + 5) snprintf(out, (size_t)cap, "Original %s", outfits::SectionName(1 + id - kOutfitSlotOrigFirst));
-    else if (id >= kOutfitPieceFirst && id < kOutfitPieceFirst + kOutfitPieceMax) {
-        const int g = (id - kOutfitPieceFirst) / kOutfitRowMax, idx = (id - kOutfitPieceFirst) % kOutfitRowMax;
-        snprintf(out, (size_t)cap, "%s%s%s", idx < outfits::g_count ? outfits::g_list[idx].name : "outfit", g < 5 ? " - " : "", g < 5 ? outfits::SectionName(1 + g) : "");
-    }
+    else if (id == kOutfitBodyTabRow) snprintf(out, (size_t)cap, "Outfit Body");
     else if (id >= kHotkeyRowFirst && id < kHotkeyRowFirst + kHotkeyRowMax) {
         const int idx = id - kHotkeyRowFirst;
         snprintf(out, (size_t)cap, "%s", idx < hotkeys::Count() ? hotkeys::g_entries[idx].action.c_str() : "hotkey");
     }
     else if (id == kResetPageRow) snprintf(out, (size_t)cap, "Reset to defaults");
-    else if (id == kPlayerLogRow) snprintf(out, (size_t)cap, "Player log");
-    else if (id == kBossKiDrainRow) snprintf(out, (size_t)cap, "Boss Ki drain");
-    else if (id == kHoldKiBreakRow) snprintf(out, (size_t)cap, "Hold Ki break");
-    else if (id == kLockOnCamRow) snprintf(out, (size_t)cap, "Lock-on camera");
-    else if (id == kCamYawRow) snprintf(out, (size_t)cap, "Rotate camera");
-    else if (id == kCamPitchRow) snprintf(out, (size_t)cap, "Tilt camera");
-    else if (id == kCamMarginRow) snprintf(out, (size_t)cap, "Camera floor gap");
-    else if (id >= kLookRowFirst && id < kLookRowFirst + kLookRowN) {
-        static const char* const kLookLabels[kLookRowN] = {"Color filter", "Filter saturation", "Filter contrast", "Filter brightness", "Filter warmth", "Sharpening"};
-        snprintf(out, (size_t)cap, "%s", kLookLabels[id - kLookRowFirst]);
-    }
     else if (id == kShareDataRow) snprintf(out, (size_t)cap, "Share data");
     else if (id == kModsTabRow || (id >= kModTabFirst && id < kModTabFirst + kModTabMax)) snprintf(out, (size_t)cap, "%s", TabName(id));  // TASK #197309
     else if (id >= kModsOnFirst && id < kModsOnFirst + kModsOnMax)
@@ -496,6 +148,7 @@ void RowLabel(int id, char* out, int cap) {
         const bool ok = g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size() && r < (int)modtabs::g_tabs[g_modTab].m.rows.size();
         snprintf(out, (size_t)cap, "%s", ok ? modtabs::g_tabs[g_modTab].m.rows[r].label.c_str() : "row");
     }
+    else if (id == kModPageRow) { const N3PageProvider* p = ModTabProvider(g_modTab); snprintf(out, (size_t)cap, "%s", p && p->title ? p->title : "page"); }
     else if (id == kPatchNotesRow) snprintf(out, (size_t)cap, "Patch notes");
     else if (id >= kPatchRelFirst && id < kPatchRelFirst + patchnotes::kReleaseN) snprintf(out, (size_t)cap, "%s", patchnotes::kReleases[id - kPatchRelFirst].tag);
     else if (id >= kPatchLineFirst && id < kPatchLineFirst + kPatchLineMax) snprintf(out, (size_t)cap, "line %d", id - kPatchLineFirst + 1);
@@ -570,6 +223,7 @@ static void PollMouse(ULONGLONG t, bool allowActions);
 void PromptTick(ULONGLONG t);      // menu/overlayprompt.h
 void OverlayKeyTick(ULONGLONG t);
 
+constexpr uint32_t kActBits = N_OK | N_LEFT | N_RIGHT;  // presses that change the selected row
 void OnPresentImpl() {
     if (!g_btnStyleChecked) RefreshButtonStyle();  // UO #10: first frame, pad glyphs for the overlays too
     hudhide::Sync();
@@ -581,12 +235,20 @@ void OnPresentImpl() {
             hudhide::g_master, hudhide::g_call, hudhide::g_target,
             (unsigned)hudhide::g_weaponsId, (unsigned)hudhide::g_weaponIconId, (unsigned)hudhide::g_soulCoresId);
     }
-    savefiles::Poll();
-    if(savefiles::TakeMenuCloseRequest()&&g_open)Close("live title reset");
-    if((g_pages.page==pSaveFiles||g_pages.page==pSaveActions)&&!savefiles::Pending()&&!savefiles::Allowed()){EnterFirstTab();g_saveConfirm=0;}
     const ULONGLONG t = Now();
-    g_rematchRendererTick.store(t); // resolver may attach only after an actual usable Present
+    // No hosted page on screen: Boss Rematch's provider is the home host (it may open its own page from the Return object). It is
+    // attached here, so only after an actual usable Present.
+    if (!g_rematchPage && !g_rematchAwait) ActivateHome();
     const bool rematchReady = RefreshRematchHost(t);
+    if (HiddenPageWantsClose(g_open != 0, t) && g_open) Close("a page that is not on screen asked for it");
+    if (g_rematchPage && g_hostTab == kSavesTabRow && !HostedModLoaded(kSavesTabRow) && !(g_rematchView.flags & rmb::CloseRequested)) {
+        CloseRematchHostPage();  // the title screen is over: its tab is gone
+        EnterFirstTab();
+    }
+    if (g_rematchPage && g_hostPendingAct) {  // a provider attached a moment ago: post its open once it has a snapshot
+        if (rematchReady && PostRematchAction(g_hostPendingAct)) g_hostPendingAct = 0;
+        else if (t >= g_hostPendingUntil) { MLOG("page provider: no first snapshot in 1.5 s, tab closed"); g_hostPendingAct = 0; CloseRematchHostPage(); }
+    }
     if((g_rematchView.flags & rmb::CoverActive) &&
        !(g_rematchView.coverToken==g_coverTombstone.load() && g_rematchView.session==g_coverTombstoneSession.load())) {
         const bool captureHooks=(g_padHooked || !ControllerFeaturesOn()) && g_keyHooked && !g_disabled;
@@ -608,10 +270,8 @@ void OnPresentImpl() {
 
     g_lastPresent = (LONG64)t;
     OwnPolling(t);
-    SampleRates(t);
-    PauseDetect(t);  // also feeds the frame-generation status row (why FG is paused)
-    OutfitsTick(t);  // Outfits tab: a picked outfit is put on here, on a safe frame
-    ProcessRemote();  // vpad pipe: 'menu get / set' (1.7.37)
+    PauseDetect();  // also feeds the frame-generation status row (why FG is paused)
+    ProcessRemote();  // menustate / LiveCtl: 'menu get / set' (1.7.37)
     ProcessShrineReload();  // Shrine launcher live settings reload (zero-I/O fast path)
     // The add-on opened its own menu (arena Return gate page): the host draws and drives it, so open the host menu on the Rematch page.
     // Without this the add-on's menu state was 'open' but nothing was drawn and no input reached it (user: Return / Fight again did nothing).
@@ -629,6 +289,7 @@ void OnPresentImpl() {
     }
     OverlayKeyTick(t);  // [Menu] OverlayKey: show / hide the top-right reminder
     PromptTick(t);      // first-launch popup: shown only at a safe moment, hidden the moment that ends (also while the menu is open)
+    secs::Frame(g_open != 0);  // sections that save late are asked to save when the menu closes
     if (!g_open) {
         NoteSelection();
         InterlockedExchange(&g_pressed, 0);
@@ -639,21 +300,23 @@ void OnPresentImpl() {
         g_mouseLeftDown = false;
         g_mouseRightDown = false;
         g_mouseHostSteps = 0;
-        g_mouseHostPendingAct = 0;
+        hostclick::Stop();
         g_rep[0] = g_rep[1] = g_rep[2] = g_rep[3] = 0;
         return;
     }
     const uint32_t pressed = (uint32_t)InterlockedExchange(&g_pressed, 0);
     const uint32_t padPressed = (uint32_t)InterlockedExchange(&g_padPressed, 0) & pressed;
     if (padPressed) g_mouseVisible = false;
-    if (pressed) { g_mouseHostSteps = 0; g_mouseHostPendingAct = 0; }
+    if (pressed) { g_mouseHostSteps = 0; hostclick::Stop(); }
     g_okFromPad = (padPressed & N_OK) != 0;
     if (rbox::g_on) {  // #64882 Report box: owns every edge while open (nothing typed goes to the input ring)
         uint32_t heldNow = 0;
         for (int i = 0; i < 4; ++i)
             if (t - (ULONGLONG)g_padHeldAt[i] < 300) heldNow |= PadNav((uint32_t)g_padHeld[i]);
         if (!g_rbKeyMsg && t - (ULONGLONG)g_keyHeldAt < 300) heldNow |= KeyNav((uint32_t)g_keyHeld);
-        rbox::Handle(pressed, padPressed, heldNow, t);
+        const uint32_t can = look::RowSeen() ? ~0u : ~kActBits;
+        rbox::Handle(pressed & can, padPressed & can, heldNow & can, t);
+        if (rbox::g_on && look::Showing()) PollMouse(t, true);
         g_rbOn = rbox::g_on;
         return;
     }
@@ -662,10 +325,11 @@ void OnPresentImpl() {
             {N_OK, "ok"}, {N_BACK, "back"}, {N_PAGEUP, "pgup"}, {N_PAGEDOWN, "pgdn"}, {N_CLOSE, "close"}, {N_HOME, "home"},
             {N_TAB_PREV, "tab_prev"}, {N_TAB_NEXT, "tab_next"}, {N_SUB_PREV, "sub_prev"}, {N_SUB_NEXT, "sub_next"}, {N_X, "x"}};
         for (const auto& k : kNames)
-            if (pressed & k.bit) reportsend::NoteInput((padPressed & k.bit) ? "pad" : "key", k.name);
+            if (pressed & k.bit) reports::NoteInput((padPressed & k.bit) ? "pad" : "key", k.name);
     }
     if (TryPadHome(pressed)) return;
     if (TryPadClose(pressed,t)) return;
+    if (g_rematchPage && g_hostPendingAct) return;  // waiting for that provider's first snapshot (draw shows "Waiting")
     if (g_rematchPage) {
         if (!rematchReady) {
             Close("rematch worker stale/unavailable");
@@ -678,7 +342,24 @@ void OnPresentImpl() {
             // falls back to the mod menu's first page (that second screen is where the player got stuck).
             const bool toHost = (g_rematchView.flags & rmb::HostMenu) != 0;  // #38077: hosted 'Mod menu' row
             const bool back = g_rematchLastAction == rmb::Back || toHost, fromAddon = g_rematchFromAddon && !toHost;
+            // pages_abi.h cross-tab jump: the provider closed its page asking for another provider's tab (Training > Boss Matches)
+            const char* gotoSvc = nullptr;
+            if (g_activeHost >= 0 && (g_provGotoFlags & pageroute::kFlagGoto) && g_prov[g_activeHost].p && N3PAGES_HAS(g_prov[g_activeHost].p, goto_tab) &&
+                g_prov[g_activeHost].p->goto_tab)
+                gotoSvc = g_prov[g_activeHost].p->goto_tab(g_rematchSession.load());
+            const int gotoTab = HostedRowOfSlot(pageroute::SlotOfSvc(gotoSvc));
+            const bool modTabPage = g_hostTab >= kModTabFirst && g_hostTab < kModTabFirst + kModTabMax;
+            const bool closeReq = (g_rematchView.flags & rmb::CloseRequested) != 0;
             CloseRematchHostPage();
+            if (modTabPage && !closeReq) {  // B on the mod's own page: back to its tab (pModPage)
+                for (auto& repeat : g_rep) repeat = 0;
+                return;
+            }
+            if (gotoSvc) {
+                const bool ok = gotoTab >= 0 && HostedModLoaded(gotoTab) && OpenTabDest(gotoTab, "page provider jump");
+                MLOG("page provider jump to %s: %s", gotoSvc, ok ? "opened" : "target absent, ignored");
+                if (ok) return;
+            }
             if (toHost) EnterFirstTab();
             else if (!back) CloseRematchAction();
             else if (fromAddon || !g_cfg.layout) Close(fromAddon ? "B on the Return object page" : "B / Esc");
@@ -691,7 +372,9 @@ void OnPresentImpl() {
         // One normalized edge per frame; Back wins, then paging/navigation.
         // The addon worker rechecks the displayed generation before dispatch.
         // #44232: bumpers switch tabs, except inside a value editor and on the Return object's own page (that page is the whole menu).
-        const uint32_t acts = NavRepeat(pressed, t);  // held pad/key repeats here too (400 ms, then 90 ms)
+        uint32_t acts = NavRepeat(pressed, t);  // held pad/key repeats here too (400 ms, then 90 ms)
+        const bool unseen = ((pressed | acts) & kActBits) && !look::RowSeen();  // no press on a row that is not on screen yet
+        if (unseen) acts &= ~kActBits;
         const uint32_t tab = pressed & (N_TAB_PREV | N_TAB_NEXT);
         const uint32_t sub = pressed & (N_SUB_PREV | N_SUB_NEXT);
         if (pressed & N_BACK) PostRematchAction(rmb::Back);
@@ -703,7 +386,7 @@ void OnPresentImpl() {
         else if (acts & N_DOWN) PostRematchNav(rmb::Down);
         else if (acts & N_LEFT) PostRematchNav(rmb::Left);
         else if (acts & N_RIGHT) PostRematchNav(rmb::Right);
-        else if (pressed & N_OK) { CaptureRematchAction(); PostRematchNav(rmb::Accept); }
+        else if ((pressed & N_OK) && !unseen) { CaptureRematchAction(); PostRematchNav(rmb::Accept); }
         else if (DrainMouseHostSteps()) return;
         else {
             PollMouse(t, true);
@@ -730,14 +413,16 @@ void OnPresentImpl() {
         else if ((pressed & (N_PAGEUP | N_PAGEDOWN)) == N_PAGEDOWN) MovePage(1);
         return;
     }
-    const uint32_t acts = NavRepeat(pressed, t);
+    uint32_t acts = NavRepeat(pressed, t);
+    const bool unseen = ((pressed | acts) & kActBits) && !look::RowSeen();  // no press on a row that is not on screen yet
+    if (unseen) acts &= ~kActBits;
     for (int d = 0; d < 4; ++d) {
         if (!(acts & kNavDirs[d])) continue;
         if (d == 0) Move(-1);
         else if (d == 1) Move(+1);
         else ChangeLogged(g_sel, d == 2 ? -1 : +1);
     }
-    if (pressed & N_OK) ChangeLogged(g_sel, 0);
+    if ((pressed & N_OK) && !unseen) ChangeLogged(g_sel, 0);
     PollMouse(t, pressed == 0 && acts == 0);
     NoteSelection();
 }
@@ -769,12 +454,11 @@ static void CopyMenuLabel(char* dst, size_t n, const char* s) {
     while (k && dst[k - 1] == ' ') dst[--k] = 0;
 }
 
-static void TellTrainingMenuAction() {
-    using Fn = void (*)(const char*, const char*);
-    HMODULE m = CoreModule(L"Nioh3Training");
-    Fn fn = m ? (Fn)GetProcAddress(m, "Nioh3Training_SetMenuAction") : nullptr;
-    if (fn) fn(g_actPage, g_actRow[0] ? g_actRow : "(no row)");
-}
+// 2.0.28 layers audit: kept here for the menustate service's take_action (tool_services.h); Training takes it on Fight now.
+// No call into Training (was Nioh3Training_SetMenuAction).
+menu_action::Slot g_menuAction;
+static void PublishMenuAction() { g_menuAction.Put(g_actPage, g_actRow[0] ? g_actRow : "(no row)", GetTickCount64()); }
+int TakeMenuAction(char* page, int pageCap, char* row, int rowCap) { return g_menuAction.Take(page, pageCap, row, rowCap, GetTickCount64()); }
 
 static void CaptureRematchAction() {
     g_actPage[0] = 0;
@@ -794,13 +478,13 @@ static void CaptureRematchAction() {
         const char* tab = TabName(g_hostTab);
         CopyMenuLabel(g_actPage, sizeof g_actPage, tab && tab[0] ? tab : "Boss Matches");
     }
-    for (uint32_t i = 0; i < g_rematchView.rowCount; ++i) {
-        if (!g_rematchView.rows[i].selected) continue;
-        CopyMenuLabel(g_actRow, sizeof g_actRow, g_rematchView.rows[i].text);
+    for (uint32_t i = 0; i < HostRowCount(); ++i) {
+        if (!HostRow(i).selected) continue;
+        CopyMenuLabel(g_actRow, sizeof g_actRow, HostRow(i).text);
         break;
     }
     if (!g_actRow[0]) snprintf(g_actRow, sizeof g_actRow, "(no row)");
-    TellTrainingMenuAction();
+    PublishMenuAction();
 }
 
 static void CloseRematchAction() {
@@ -814,6 +498,7 @@ static void CloseRematchAction() {
 
 static bool DrainMouseHostSteps() {
     if (!g_rematchPage || g_rematchAwait || !(g_rematchView.flags & rmb::Open)) return false;
+    if (hostclick::Step()) return true;  // a click on a row: its cursor is on the way there
     if (g_mouseHostSteps > 0) {
         --g_mouseHostSteps;
         PostRematchNav(rmb::Down);
@@ -822,14 +507,6 @@ static bool DrainMouseHostSteps() {
     if (g_mouseHostSteps < 0) {
         ++g_mouseHostSteps;
         PostRematchNav(rmb::Up);
-        return true;
-    }
-    if (g_mouseHostPendingAct) {
-        const int act = g_mouseHostPendingAct;
-        g_mouseHostPendingAct = 0;
-        if (act == 2) PostRematchNav(rmb::Left);
-        else if (act == 3) PostRematchNav(rmb::Right);
-        else { CaptureRematchAction(); PostRematchNav(rmb::Accept); }
         return true;
     }
     return false;
@@ -852,8 +529,24 @@ static bool HandleMouse(float mx, float my, bool lClick, bool rClick, int wheelS
     g_mouseHoverHit = hit;
     if (!allowActions || (!lClick && !rClick && wheelSteps == 0)) return false;
     g_mouseHostSteps = 0;
-    g_mouseHostPendingAct = 0;
+    hostclick::Stop();
     if (!inPanel) return false;
+    if (rbox::g_on) {  // the Report box: only its buttons and keys
+        if (!lClick || hit < 0) return false;
+        if (g_hits[hit].kind == kHitKey) {
+            if (!rbox::g_grid) return false;
+            rbox::g_focus = rbox::fGrid;
+            rbox::g_gr = g_hits[hit].id / rbox::kGridCols;
+            rbox::g_gc = g_hits[hit].id % rbox::kGridCols;
+            rbox::GridPress();
+            return true;
+        }
+        if (g_hits[hit].kind != kHitButton) return false;
+        rbox::g_grid = false;
+        rbox::g_focus = g_hits[hit].id;
+        rbox::Activate(g_hits[hit].id, false);
+        return true;
+    }
     if (InputTrusted(1, 0, true)) ModalityToKey(0, true);
     if (wheelSteps != 0) {
         if (g_rematchPage) {
@@ -880,13 +573,7 @@ static bool HandleMouse(float mx, float my, bool lClick, bool rClick, int wheelS
                 return true;
             }
             if (r.kind == kHitHostRow && r.stepper && g_rematchPage && !g_rematchAwait && (g_rematchView.flags & rmb::Open)) {
-                if (r.id == g_mouseHostCurSelIdx) PostRematchNav(rmb::Left);
-                else {
-                    g_mouseHostSteps = r.id - g_mouseHostCurSelIdx;
-                    g_mouseHostPendingAct = 2;
-                    DrainMouseHostSteps();
-                }
-                return true;
+                return hostclick::Click(r.id, 2);
             }
         }
         if (g_rematchPage) PostRematchAction(rmb::Back);
@@ -903,6 +590,12 @@ static bool HandleMouse(float mx, float my, bool lClick, bool rClick, int wheelS
         case kHitSubPrev: if (canSwitchTab) SwitchSubTab(-1); return true;
         case kHitSubNext: if (canSwitchTab) SwitchSubTab(1); return true;
         case kHitSub: if (canSwitchTab) SwitchToSub(r.id); return true;
+        case kHitScroll: {
+            const bool up = my < r.y + r.h * 0.5f;
+            if (!g_rematchPage) { MovePage(up ? -1 : 1); NoteSelection(); }
+            else if (!g_rematchAwait && (g_rematchView.flags & rmb::Open)) PostRematchNav(up ? rmb::PageUp : rmb::PageDown);
+            return true;
+        }
         case kHitFlatRow: {
             const bool wasSel = (g_sel == r.id);
             g_sel = r.id;
@@ -917,17 +610,7 @@ static bool HandleMouse(float mx, float my, bool lClick, bool rClick, int wheelS
         }
         case kHitHostRow: {
             if (!g_rematchPage || g_rematchAwait || !(g_rematchView.flags & rmb::Open)) return false;
-            const int act = r.stepper ? (mx >= r.valX ? (mx < r.valMidX ? 2 : 3) : (r.id == g_mouseHostCurSelIdx ? 1 : 0)) : 1;
-            if (r.id == g_mouseHostCurSelIdx) {
-                if (act == 2) PostRematchNav(rmb::Left);
-                else if (act == 3) PostRematchNav(rmb::Right);
-                else if (act == 1) { CaptureRematchAction(); PostRematchNav(rmb::Accept); }
-            } else {
-                g_mouseHostSteps = r.id - g_mouseHostCurSelIdx;
-                g_mouseHostPendingAct = act;
-                DrainMouseHostSteps();
-            }
-            return true;
+            return hostclick::Click(r.id, r.stepper ? (mx >= r.valX ? (mx < r.valMidX ? 2 : 3) : 0) : 1);
         }
         default: return false;
     }
@@ -942,6 +625,7 @@ static void PollMouse(ULONGLONG t, bool allowActions) {
         InterlockedExchange(&g_mouseCursorInPanel, 0);
         g_mouseLeftDown = false;
         g_mouseRightDown = false;
+        look::DragEnd();
         return;
     }
     POINT pt{};
@@ -958,5 +642,9 @@ static void PollMouse(ULONGLONG t, bool allowActions) {
     const bool rClick = rDown && !g_mouseRightDown;
     g_mouseLeftDown = lDown;
     g_mouseRightDown = rDown;
+    if (look::DragMouse(mx, my, lClick && allowActions, lDown, t)) {
+        HandleMouse(mx, my, false, false, 0, moved || lDown, t, false);  // the pointer only
+        return;
+    }
     HandleMouse(mx, my, lClick, rClick, wheel, moved, t, allowActions);
 }

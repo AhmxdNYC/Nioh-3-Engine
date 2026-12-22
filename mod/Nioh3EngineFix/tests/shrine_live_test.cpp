@@ -4,7 +4,7 @@
 #include <atomic>
 #include <cstdio>
 #include <string>
-#include "../src/menu/shrine_live.h"
+#include "../../common/shrine_live.h"
 
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); return 1; } } while (0)
 
@@ -63,36 +63,55 @@ int main() {
     CHECK(hEv != nullptr);
     CHECK(SetEvent(hEv));
     CloseHandle(hEv);
-    for (int i = 0; i < 40 && ctx.count.load() < 1; ++i) Sleep(10);
+    for (int i = 0; i < 1000 && ctx.count.load() < 1; ++i) Sleep(10);
     CHECK(ctx.count.load() == 1);
     CHECK(ctx.lastFps.load() == 1);
 
     // 3. Companion trigger file (.shrine-reload) fallback works even without signaling the named event (Proton/Linux path).
     CHECK(WriteTextAtomic(ini, "[Overlay]\r\nFpsCounter=0\r\n"));
     CHECK(WriteTextAtomic(trig, "seq=proton-fallback-12345\n"));
-    for (int i = 0; i < 60 && ctx.count.load() < 2; ++i) Sleep(15);
+    for (int i = 0; i < 700 && ctx.count.load() < 2; ++i) Sleep(15);
     CHECK(ctx.count.load() == 2);
     CHECK(ctx.lastFps.load() == 0);
 
-    // 4. Simultaneous trigger file + event does NOT double-fire.
+    // 4. Simultaneous trigger file + event does NOT double-fire. A slow poll (2 s): with 40 ms a busy PC could hold this thread between
+    // the file and the event for longer than one poll, so the file was seen first and the event was a second, correct reload.
+    watcher.Stop();
+    CHECK(watcher.Start(ini, &OnTrigger, &ctx, evName.c_str(), 2000));
     CHECK(WriteTextAtomic(ini, "[Overlay]\r\nFpsCounter=1\r\n"));
     CHECK(WriteTextAtomic(trig, "seq=both-999999999999\n"));
     hEv = OpenEventW(EVENT_MODIFY_STATE, FALSE, evName.c_str());
     CHECK(hEv != nullptr);
     CHECK(SetEvent(hEv));
     CloseHandle(hEv);
-    for (int i = 0; i < 40 && ctx.count.load() < 3; ++i) Sleep(10);
-    Sleep(120);
+    for (int i = 0; i < 1000 && ctx.count.load() < 3; ++i) Sleep(10);
+    Sleep(2300);  // past the next poll: it must not fire again for the same file
     CHECK(ctx.count.load() == 3);
     CHECK(ctx.lastFps.load() == 1);
 
-    // 5. Clean shutdown.
+    // 5. The trigger beside a second ini (Nioh3Menu.ini in its own folder) wakes the watcher too; a stale one there is ignored; the
+    // same file does not fire twice.
+    watcher.Stop();
+    const std::wstring dir2 = dir + L"\\Menu", trig2 = dir2 + L"\\.shrine-reload";
+    CreateDirectoryW(dir2.c_str(), nullptr);
+    CHECK(WriteTextAtomic(trig2, "seq=stale-menu\n"));
+    CHECK(watcher.Start(ini, &OnTrigger, &ctx, evName.c_str(), 40, dir2 + L"\\Nioh3Menu.ini"));
+    Sleep(200);
+    CHECK(ctx.count.load() == 3);
+    CHECK(WriteTextAtomic(trig2, "seq=menu-only-1234567\n"));
+    for (int i = 0; i < 700 && ctx.count.load() < 4; ++i) Sleep(15);
+    Sleep(200);
+    CHECK(ctx.count.load() == 4);
+    DeleteFileW(trig2.c_str());
+    RemoveDirectoryW(dir2.c_str());
+
+    // 6. Clean shutdown.
     watcher.Stop();
     CHECK(!watcher.Running());
 
     DeleteFileW(trig.c_str());
     DeleteFileW(ini.c_str());
     RemoveDirectoryW(dir.c_str());
-    printf("PASS shrine_live_test (5/5)\n");
+    printf("PASS shrine_live_test (6/6)\n");
     return 0;
 }

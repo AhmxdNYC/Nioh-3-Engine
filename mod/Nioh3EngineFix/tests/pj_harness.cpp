@@ -42,10 +42,7 @@
 
 #include "../../perf/psojournal.h"
 #include "../../perf/psojournal_test.h"
-#include "../../perf/psoswap.h"
 #include "pl_proxy_device.h"
-// [Look] color filter (#194017): psoswap_look.inc routes PSO binds through gpuopt; the harness has no gpuopt.cpp
-namespace gpuopt { void SetLookBind(bool) {} }
 
 static int g_fail = 0;
 #define CHECK(c, ...)                         \
@@ -58,7 +55,30 @@ static int g_fail = 0;
         }                                     \
     } while (0)
 
-// psoswap::Start asks skipfx::IniWants (SkipFx / XHALF); the runner links the real src/skipfx_ini.cpp (#159687).
+// The Pso tool's part PJ needs (pso_client.h on_device; the tool itself: mod/tools/pso/tests): every device this exe creates through
+// its own d3d12.dll import slot is reported to pj::OnDevice.
+static PFN_D3D12_CREATE_DEVICE s_realCreate = nullptr;
+static HRESULT WINAPI ToolCreate(IUnknown* a, D3D_FEATURE_LEVEL fl, REFIID iid, void** pp) {
+    const HRESULT hr = s_realCreate(a, fl, iid, pp);
+    if (SUCCEEDED(hr) && pp && *pp) pj::OnDevice(*pp);
+    return hr;
+}
+static void ToolDevice(bool wanted) {
+    if (!wanted || s_realCreate) return;
+    auto* base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
+    auto* nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    void* real = reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"d3d12.dll"), "D3D12CreateDevice"));
+    auto* imp = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress);
+    for (; imp->Name; ++imp)
+        for (void** slot = reinterpret_cast<void**>(base + imp->FirstThunk); *slot; ++slot) {
+            DWORD old = 0;
+            if (*slot != real || !VirtualProtect(slot, sizeof *slot, PAGE_READWRITE, &old)) continue;
+            s_realCreate = reinterpret_cast<PFN_D3D12_CREATE_DEVICE>(real);
+            *slot = reinterpret_cast<void*>(&ToolCreate);
+            VirtualProtect(slot, sizeof *slot, old, &old);
+            return;
+        }
+}
 
 // the mod logs from its own threads (gate, PL open / close, writer, prewarm) while main() reads the text: one lock (v2.0.16)
 static std::string g_logBuf;
@@ -261,7 +281,7 @@ struct Engine {
         cs = Compile(kCs, "cs_5_0");
     }
     IDXGIAdapter* warp = nullptr;
-    // the engine's own D3D12CreateDevice: through the exe's IAT slot (d3d12.dll import), where psoswap's hook sits
+    // the engine's own D3D12CreateDevice: through the exe's IAT slot (d3d12.dll import), where the Pso tool's hook sits
     ID3D12Device* CreateAgain() {
         ID3D12Device* d = nullptr;
         D3D12CreateDevice(warp, D3D_FEATURE_LEVEL_11_0, __uuidof(ID3D12Device), (void**)&d);
@@ -453,12 +473,7 @@ static int PlMain(const std::string& mode, const std::wstring& dir) {
     si.quietMs = 300;
     si.bootMin = 0;  // no game boot list in these launches: the fallback quiet gate after any create
     pj::Start(si);
-    psoswap::StartInfo pi;
-    pi.log = &Log;
-    pi.iniPath = ini.c_str();
-    pi.onDevice = &pj::OnDevice;
-    pi.observeOnly = pj::Wanted(ini.c_str());
-    psoswap::Start(pi);
+    ToolDevice(pj::Wanted(ini.c_str()));
     const bool proxy = mode == "plsl" || mode == "plsl2";
     PlProxyDevice* px = nullptr;
     if (proxy) {  // the engine only ever sees the wrapper (as with sl.interposer): hooks, library and creates go through it
@@ -598,6 +613,8 @@ static uint64_t __cdecl FakeExec(void* req, void* a2, void* a3, void* a4) {
 using FakeExecFn = uint64_t(__cdecl*)(void*, void*, void*, void*);
 static void* g_fakeVt[3] = {nullptr, (void*)&FakeExec, nullptr};
 
+#include <atomic>
+namespace pj::detail { extern std::atomic<int> g_blPhase; }
 static int BlMain(const std::string& mode, const std::wstring& dir) {
     const std::wstring ini = dir + L"\\test.ini";
     const bool pl = mode == "plbl";
@@ -622,12 +639,7 @@ static int BlMain(const std::string& mode, const std::wstring& dir) {
     si.folder = dir.c_str();
     si.quietMs = 200;  // fallback minimum stays 4000 creates: only the list's return can open the gate here
     pj::Start(si);
-    psoswap::StartInfo pi;
-    pi.log = &Log;
-    pi.iniPath = ini.c_str();
-    pi.onDevice = &pj::OnDevice;
-    pi.observeOnly = pj::Wanted(ini.c_str());
-    psoswap::Start(pi);
+    ToolDevice(pj::Wanted(ini.c_str()));
     ID3D12Device* again = e.CreateAgain();
     if (again) again->Release();
     if (pl) CHECK(pj::WaitPlReadyForTest(10000), "PL ready");
@@ -640,6 +652,11 @@ static int BlMain(const std::string& mode, const std::wstring& dir) {
     e.rt1 = DXGI_FORMAT_R8G8B8A8_UNORM;
     Sleep(500);
     CHECK(!pj::WaitBootForTest(0), "the gate stayed closed before the list (quiet %d ms after 1 create)", 500);
+    // the moment between the hook's two writes, held for a few looks of the gate: running, no start time yet
+    pj::detail::g_blPhase = 1;
+    Sleep(350);
+    CHECK(!pj::WaitBootForTest(0), "the gate stayed closed while the list had no start time yet");
+    pj::detail::g_blPhase = 0;
     alignas(16) uint8_t req[0x100] = {};
     const uint64_t ret = reinterpret_cast<FakeExecFn>(g_fakeVt[1])(req, (void*)0x2222, (void*)0x3333, (void*)0x4444);
     CHECK(ret == 0x1234, "Execute's result passed through (%llx)", (unsigned long long)ret);
@@ -696,7 +713,7 @@ static int BlMain(const std::string& mode, const std::wstring& dir) {
 }
 
 // #159687 the PJ / PJH ini combinations, no device: PJ decides, PJH applies only on top of PJ = 1.
-//   pjoff  PJ = 0 + PJH = 1  -> nothing runs (no prewarm, no hand-over, psoswap not armed for PJ)
+//   pjoff  PJ = 0 + PJH = 1  -> nothing runs (no prewarm, no hand-over, no device asked for)
 //   pj2h   PJ = 2 + PJH = 1  -> journal only: no prewarm, so no hand-over
 //   pjdef  no PJ / PJH keys  -> shipped defaults PJ = 1 + PJH = 1: prewarm + hand-over
 static int IniMain(const std::string& mode, const std::wstring& dir) {
@@ -782,7 +799,7 @@ int main(int argc, char** argv) {
 
     Engine e;
     e.Init();
-    // spy first (below PJ), then PJ (outermost), as psoswap + PJ are ordered in the mod
+    // spy first (below PJ), then PJ (outermost), as the Pso tool + PJ are ordered in the mod
     void** vt = *reinterpret_cast<void***>(e.dev);
     PatchSlot(vt, 10, (void*)&SpyGfx, (void**)&s_gfx);
     PatchSlot(vt, 11, (void*)&SpyCs, (void**)&s_cs);
@@ -796,20 +813,13 @@ int main(int argc, char** argv) {
     si.quietMs = 200;
     si.bootMin = 0;  // no game boot list in these launches: the fallback quiet gate after any create
     pj::Start(si);
-    // as dllmain: psoswap armed observe-only ([ShaderSwap] Enabled = 0, no GPUProf) reports the device to PJ
-    psoswap::StartInfo pi;
-    pi.log = &Log;
-    pi.iniPath = ini.c_str();
-    pi.onDevice = &pj::OnDevice;
-    pi.observeOnly = pj::Wanted(ini.c_str());
-    psoswap::Start(pi);
-    CHECK(g_logText.find("IAT hook on d3d12.dll!D3D12CreateDevice armed") != std::string::npos, "psoswap IAT hook armed");
-    CHECK(psoswap::GetState() == psoswap::State::Off, "psoswap stays off in observe-only mode");
+    // as in the mod: the Pso tool reports the device to PJ
+    ToolDevice(pj::Wanted(ini.c_str()));
+    CHECK(s_realCreate != nullptr, "D3D12CreateDevice import slot hooked");
     ID3D12Device* again = e.CreateAgain();  // the runtime returns the same device for the same adapter
     CHECK(again == e.dev, "same device");
     if (again) again->Release();
     pj::OnDevice(e.dev);  // a second report of the same device hooks nothing twice
-    CHECK(g_logText.find("PSOSWAP: hooked device") == std::string::npos, "psoswap hooked nothing itself");
     pj::Stats st;
     e.CreateRs();  // every launch, as the engine does (the D3D12 runtime returns the same object for the same blob)
     // the boot PSO list: created in every launch before the title, never journaled
@@ -829,7 +839,7 @@ int main(int argc, char** argv) {
         CHECK(pj::WaitIdleForTest(10000), "writer idle");
         CHECK(pj::WaitPrewarmForTest(10000), "prewarm finished (nothing to do on the first launch)");
         pj::GetStats(st);
-        CHECK(st.hooked, "hooked via psoswap's D3D12CreateDevice hook");
+        CHECK(st.hooked, "hooked via the D3D12CreateDevice hook");
         CHECK(st.seen == 5 && st.bootCreates == 1, "engine creates seen %llu boot %llu (want 5/1)", (unsigned long long)st.seen,
               (unsigned long long)st.bootCreates);
         CHECK(st.fileRecs == 0 && st.newRecs == 3, "records file %u new %u (want 0/3: padding garbage must not split a desc)",

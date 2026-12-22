@@ -19,8 +19,11 @@ import os
 from typing import Dict, List, Optional, Set, Tuple
 import uuid
 
+import forge_layout
+import mod_catalog
 import shrine_lib as lib
 import shrine_settings as settings_mod
+import ini_defaults
 
 MAX_THIRD_PARTY_INI_BYTES = 262144  # 256 KB fail-soft cap
 
@@ -470,7 +473,7 @@ for _k in KeyMap.ALL_KEYS:
 NON_KEY_GENERIC_NAMES: Set[str] = {
     n.lower() for n in (
         "PadListGuard", "PadMapLock", "HoldKeyGap", "ButtonStyle", "PadDebug", "PadLatency",
-        "PadLatencyReportSec", "VirtualPad", "VirtualPadIdleReleaseSec", "SteamKeyboard",
+        "PadLatencyReportSec", "SteamKeyboard",
         "BindFlushProbe", "MergeAcrossBinds", "IK_PadWaitCapMs", "PadPollFast", "KeyScanFast",
         "ComboMs", "ComboStep", "ComboBonus", "ComboBonusStep", "ComboBonusMax",
         "OverlayMenu", "FormKey", "FormSizeTriggerX", "FormHugeTriggerX", "Hotkeys",
@@ -736,7 +739,7 @@ class KeybindStore:
 
     def _rel(self, full_path: str) -> str:
         try:
-            return os.path.relpath(full_path, self.root).replace("\\", "/")
+            return (forge_layout.rel(self.root, full_path) or os.path.relpath(full_path, self.root)).replace("\\", "/")
         except ValueError:
             return os.path.basename(full_path)
 
@@ -792,27 +795,48 @@ class KeybindStore:
         try:
             ef_ini = settings_store.resolve_module_ini("Nioh3EngineFix")
             ef_exists = os.path.isfile(ef_ini) or is_mod_on("EngineFix", "Nioh3EngineFix.asi")
+            ef_on = is_mod_on("EngineFix", "Nioh3EngineFix.asi")
+            # the mod menu: in Engine Fix's ini, or a module with its own
+            menu_ini = settings_store.ini_of("Nioh3EngineFix", "Menu", "Key")
+            own_menu = _norm_path(menu_ini) != _norm_path(ef_ini)
+            menu_dll = own_menu and os.path.isfile(os.path.splitext(menu_ini)[0] + ".dll")
+            # no Menu module: Engine Fix runs the menu
+            ef_runs_menu = not own_menu or (not menu_dll and mod_catalog.dir_of_stem(mod_catalog.MENU_STEM) is None)
+            menu_mod, menu_name = ("EngineFix", "Engine Fix") if ef_runs_menu else ("Menu", "Mod Menu")
+            menu_on = ef_on if ef_runs_menu else (menu_dll and engine_asi_on)
+            menu_enabled = read_ini(menu_ini, "Menu", "Enabled", "1") != "0"
             if ef_exists:
                 covered_inis.add(_norm_path(ef_ini))
-                ef_on = is_mod_on("EngineFix", "Nioh3EngineFix.asi")
-                menu_enabled = read_ini(ef_ini, "Menu", "Enabled", "1") != "0"
-                ef_disp = self._rel(ef_ini)
+            if ef_exists if ef_runs_menu else (menu_dll or os.path.isfile(menu_ini)):
+                covered_inis.add(_norm_path(menu_ini))
+                menu_disp = self._rel(menu_ini)
                 self._add_entry(KeybindEntry(
-                    id="EngineFix:Menu.Key", mod_key="EngineFix", mod_display_name="Engine Fix",
-                    is_mod_enabled=ef_on, is_feature_enabled=menu_enabled, priority=1,
+                    id="EngineFix:Menu.Key", mod_key=menu_mod, mod_display_name=menu_name,
+                    is_mod_enabled=menu_on, is_feature_enabled=menu_enabled, priority=1,
                     label="Open in-game Mod Menu", help="Opens and closes the main in-game overlay menu.",
-                    ini_path=ef_ini, ini_display=ef_disp, section="Menu", key="Key",
-                    default_value="F10", raw_value=read_ini(ef_ini, "Menu", "Key", "F10"),
+                    ini_path=menu_ini, ini_display=menu_disp, section="Menu", key="Key",
+                    default_value="F10", raw_value=read_ini(menu_ini, "Menu", "Key", "F10"),
                     format=KeybindFormat.KEY_NAME, restrict_to_engine_keys=True, needs_engine_signal=True,
                 ))
                 self._add_entry(KeybindEntry(
-                    id="EngineFix:Menu.KeyTripleTap", mod_key="EngineFix", mod_display_name="Engine Fix",
-                    is_mod_enabled=ef_on, is_feature_enabled=menu_enabled, priority=1,
+                    id="EngineFix:Menu.KeyTripleTap", mod_key=menu_mod, mod_display_name=menu_name,
+                    is_mod_enabled=menu_on, is_feature_enabled=menu_enabled, priority=1,
                     label="Triple-tap Mod Menu key", help="Press 3 times quickly to open or close the mod menu.",
-                    ini_path=ef_ini, ini_display=ef_disp, section="Menu", key="KeyTripleTap",
-                    default_value="Escape", raw_value=read_ini(ef_ini, "Menu", "KeyTripleTap", "Escape"),
+                    ini_path=menu_ini, ini_display=menu_disp, section="Menu", key="KeyTripleTap",
+                    default_value="Escape", raw_value=read_ini(menu_ini, "Menu", "KeyTripleTap", "Escape"),
                     format=KeybindFormat.KEY_NAME, is_triple_tap=True, needs_engine_signal=False,
                 ))
+                self._add_entry(KeybindEntry(
+                    id="EngineFix:Menu.HoldButton", mod_key=menu_mod, mod_display_name=menu_name,
+                    is_mod_enabled=menu_on, is_feature_enabled=menu_enabled, priority=1,
+                    label="Gamepad Mod Menu gesture",
+                    help="Controller button or combo (e.g. Start, Back+Start, L3+R3) for the mod menu.",
+                    ini_path=menu_ini, ini_display=menu_disp, section="Menu", key="HoldButton",
+                    default_value="Start", raw_value=read_ini(menu_ini, "Menu", "HoldButton", "Start"),
+                    format=KeybindFormat.GAMEPAD, needs_engine_signal=False,
+                ))
+            if ef_exists:
+                ef_disp = self._rel(ef_ini)
                 self._add_entry(KeybindEntry(
                     id="EngineFix:Menu.FrameGenToggle", mod_key="EngineFix", mod_display_name="Engine Fix",
                     is_mod_enabled=ef_on, is_feature_enabled=True, priority=1,
@@ -820,15 +844,6 @@ class KeybindStore:
                     ini_path=ef_ini, ini_display=ef_disp, section="Menu", key="FrameGenToggle",
                     default_value="0", raw_value=read_ini(ef_ini, "Menu", "FrameGenToggle", "0"),
                     format=KeybindFormat.VK_DECIMAL, needs_engine_signal=False,
-                ))
-                self._add_entry(KeybindEntry(
-                    id="EngineFix:Menu.HoldButton", mod_key="EngineFix", mod_display_name="Engine Fix",
-                    is_mod_enabled=ef_on, is_feature_enabled=menu_enabled, priority=1,
-                    label="Gamepad Mod Menu gesture",
-                    help="Controller button or combo (e.g. Start, Back+Start, L3+R3) for the mod menu.",
-                    ini_path=ef_ini, ini_display=ef_disp, section="Menu", key="HoldButton",
-                    default_value="Start", raw_value=read_ini(ef_ini, "Menu", "HoldButton", "Start"),
-                    format=KeybindFormat.GAMEPAD, needs_engine_signal=False,
                 ))
         except Exception:
             pass
@@ -840,7 +855,7 @@ class KeybindStore:
             if br_exists:
                 covered_inis.add(_norm_path(br_ini))
                 br_on = is_mod_on("BossRematch", "Nioh3BossRematch.asi")
-                overlay_on = read_ini(br_ini, "Menu", "Overlay", "1") != "0"
+                overlay_on = True  # B8: [Menu] Overlay is gone (the Mods page entry is the only on/off)
                 br_disp = self._rel(br_ini)
                 self._add_entry(KeybindEntry(
                     id="BossRematch:Menu.Hotkey", mod_key="BossRematch", mod_display_name="Boss Rematch",
@@ -1140,6 +1155,7 @@ class KeybindStore:
         self.recompute_conflicts()
 
     def _scan_third_party_mod_inis(self, mods: List[lib.Mod], covered_inis: Set[str]) -> None:
+        first_seen = ini_defaults.load(self.root)
         for m in mods:
             if m.is_module:
                 continue
@@ -1184,7 +1200,7 @@ class KeybindStore:
                             help=f"Auto-detected shortcut from {rel_disp}.",
                             ini_path=ini_path, ini_display=rel_disp,
                             section=sec_name, key=key_name,
-                            default_value=val_str, raw_value=val_str,
+                            default_value=ini_defaults.lookup(first_seen, rel_disp, sec_name, key_name, val_str), raw_value=val_str,
                             format=fmt, supports_modifiers=(fmt == KeybindFormat.RESHADE_TUPLE),
                         ))
             except Exception:
@@ -1227,6 +1243,8 @@ class KeybindStore:
             group_id += 1
 
     def _write_keybind_value(self, entry: KeybindEntry, formatted: str) -> None:
+        if entry.id.startswith("ThirdParty:"):
+            ini_defaults.record_if_missing(self.root, entry.ini_display, entry.section, entry.key, entry.default_value)
         if entry.format == KeybindFormat.SKILL_MOD_YAML:
             write_skill_mod_yaml_menu_key(self.root, entry.ini_path, formatted)
         else:
@@ -1316,6 +1334,25 @@ class KeybindStore:
             wrote_trigger=wrote_trigger,
             message=f"{entry.mod_display_name} · {entry.label} reset to {entry.display_key}.",
         )
+
+    def disable_entry(self, entry: KeybindEntry) -> settings_mod.SaveOutcome:
+        if entry is not None and entry.format == KeybindFormat.GAMEPAD:
+            return self.rebind_gamepad(entry, "None")
+        return self.rebind_keyboard(entry, 0)
+
+    def reset_all(self, mod_display_name: str = "") -> settings_mod.SaveOutcome:
+        """Every changed keybind back to its default, or only those of one mod."""
+        want = mod_display_name.lower()
+        targets = [e for e in self.entries if e.editable and e.is_modified and (not want or e.mod_display_name.lower() == want)]
+        label = f"{mod_display_name} keybinds" if want else "All mod keybinds"
+        running = settings_mod.is_game_running()
+        if not targets:
+            return settings_mod.SaveOutcome(running, False, False, f"{label} are already at defaults.")
+        live = wrote_trigger = False
+        for e in targets:
+            res = self.reset_entry(e)
+            live, wrote_trigger = live or res.applied_live, wrote_trigger or res.wrote_trigger
+        return settings_mod.SaveOutcome(running, live, wrote_trigger, f"{label} reset to defaults ({len(targets)} changed).")
 
     def auto_resolve_conflicts(self) -> ResolveOutcome:
         outcome = ResolveOutcome()

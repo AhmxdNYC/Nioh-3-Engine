@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <assert.h>
 #include <stdlib.h>
-#include "../../move_catalog.h"
+#include "../../common/move_catalog.h"
 static int LinearFind(uint32_t chr, uint32_t id) { for (int i = 0; i < g_n3cat_n; ++i) if (g_n3cat[i].chr == chr && g_n3cat[i].id == id) return i; return -1; }
 static int LinearMotion(uint32_t chr, uint32_t id) { for (int i = 0; i < g_n3mo_n; ++i) if (g_n3mo[i].chr == chr && g_n3mo[i].id == id) return i; return -1; }
 int main(void) {

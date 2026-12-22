@@ -1,8 +1,16 @@
+static int FightNowEntryRun(uint32_t mission);
+enum { FN_WAITS = -100 };  // started nothing: an earlier pick's switch is still waiting for black
+// The Trips tool owns the trip state (Boss Rematch's gear protection, Extra Weapons' wait): told here when a trip starts and when it was
+// refused. Refused with the native entry armed is not the end: the mission request that follows carries the same trip.
 static int FightNowEntry(uint32_t mission) {
+    const ArenaRow* kr = g_pick && g_pick->mission == mission ? g_pick : FindRow(mission);
+    KeepGearBegin(mission, kr ? kr->world : 0);
+    const int ok = FightNowEntryRun(mission);
+    if ((!ok && !g_en.active) || ok == FN_WAITS) KeepGearRefused();  // FN_WAITS: the switch that already waits for black keeps its own trip
+    return ok != 0;
+}
+static int FightNowEntryRun(uint32_t mission) {
     g_en.active = 0; // a new pick supersedes any pending warp/fallback
-    { const ArenaRow* kr = g_pick && g_pick->mission == mission ? g_pick : FindRow(mission);
-      g_kg.mission = mission; g_kg.world = kr && kr->world ? kr->world : -1; g_kg.arrived = 0; g_kg.t = GetTickCount();
-      Log("KEEPGEAR trip 0x%X world 0x%02X%s: script item/gear changes are skipped until Return", mission, g_kg.world & 0xFF, g_kg.world >= 0 && as_kg_worlds[g_kg.world] ? " (item/gear scripts in that world)" : ""); }
     if (g_xr.active && g_xr.watch) { g_xr.active = 0; Log("XWORLD return watch: cancelled by Fight now (the late put-back no longer applies)"); }  // #9920
     if (!g_xw_busy && !g_fd.inside && !g_xw.active && !g_xr.active && !g_rh.active) { float p[4] = {0}; if (PlayerPos(p)) DrHome(CurWorld(), p, "Fight now"); }  // #6779
     ArenaRow* r = FindRow(mission);
@@ -10,7 +18,7 @@ static int FightNowEntry(uint32_t mission) {
     if (!g_cfg_fade || !g_fd_ok || g_xw_busy || g_fd.inside || !g_cfg_enable) {
         EntryLsBegin(r); int ok = FightNowImpl(mission); if (!ok) EntryLs(0, "refused"); else g_el.tSwap = GetTickCount(); return ok;
     }
-    if (g_fd.pend) return 1;  // a switch is already waiting for black; its entry screen stays up
+    if (g_fd.pend) return FN_WAITS;  // a switch is already waiting for black; its entry screen stays up
     if (r && DrOn() && CurWorld() >= 0 && (CurWorld() != r->world || g_xw.active)) {  // cross-world (or claiming a prewarm)
         EntryLsBegin(r);
         int ok = FightNowImpl(mission);
@@ -23,29 +31,9 @@ static int FightNowEntry(uint32_t mission) {
     g_fd.pend = 1; g_fd.cross = 0; g_fd.mission = mission; g_fd.rushArena = 0; g_fd.tPend = GetTickCount(); g_fd.phase = 0; FadeWant(1, "same-world switch");
     return 1;
 }
-// Boss Rush (Boss Rematch): the run's next boss in the run's arena with Fight now's own same-world transition: the entry loading screen
-// (EntryLsBegin), fade to black, the in-place arena swap at black (RushSwapImpl -> FightNowPlace), hold until the arena settled, fade in.
-// Without the fade overlay: the entry loading screen and the swap at once (FightNowEntry's own fallback). 1 = started / pending.
-N3T_API int Nioh3Training_RushFight(uint32_t bossMission, uint32_t arenaMission) {
-    if (!FightResolved()) return 0;
-    if (TrDlcBlockMission(bossMission)) { Log("RUSH boss 0x%X: refused (Buy DLC support Team Ninja!)", bossMission); return 0; }
-    ArenaRow* rb = FindRow(bossMission);
-    ArenaRow* ra = FindRow(arenaMission);
-    if (ra && SwapGate(ra)) { Log("RUSH boss 0x%X in %s's arena: refused (%s)", bossMission, ra->id, SwapGate(ra)); return 0; }
-    g_en.active = 0;  // as Fight now: a new pick supersedes any pending warp / fallback
-    RushSuppressSet(ra);  // training_rush_flow.h: the arena's native boss stays deleted while the run uses it
-    TripOwnSet(N3TRIP_BOSS_RUSH, bossMission, arenaMission, "Boss Rush fight");
-    {   float p[4] = {0}; PlayerPos(p); char w[200];
-        snprintf(w, sizeof w, "fight: boss 0x%X (%s) in arena 0x%X (%s), same-world swap, player at %.0f %.0f %.0f", bossMission, rb ? rb->name : "?", arenaMission, ra ? ra->id : "?", p[0], p[1], p[2]);
-        RushTraceBegin(w); }
-    if (!g_cfg_fade || !g_fd_ok || g_xw_busy || g_fd.inside || !g_cfg_enable) {
-        EntryLsBegin(rb ? rb : ra); int ok = RushSwapImpl(bossMission, arenaMission); if (!ok) EntryLs(0, "refused"); else g_el.tSwap = GetTickCount(); return ok;
-    }
-    if (g_fd.pend) return 0;  // a switch is already waiting for black
-    EntryLsBegin(rb ? rb : ra);
-    g_fd.pend = 1; g_fd.cross = 0; g_fd.mission = bossMission; g_fd.rushArena = arenaMission; g_fd.tPend = GetTickCount(); g_fd.phase = 0; FadeWant(1, "same-world switch (Boss Rush)");
-    return 1;
-}
+// Boss Rush (Boss Rematch): the run's next boss in the run's arena with Fight now's own same-world transition. C1 slice 2: the body moved
+// to the Trips tool (tools/trips/trips_rush.h TpRushFight, the "trips" service's rush_fight); kept one release as a thin forwarder.
+N3T_API int Nioh3Training_RushFight(uint32_t bossMission, uint32_t arenaMission) { return g_tv ? g_tv->RushFight(bossMission, arenaMission) : 0; }
 // bridge 6473: 1 while a prewarm world request is running or landed and not claimed yet (GAMESTATE[2] is 1 then, Boss Rematch must not refuse 'loading')
 static DWORD WINAPI RmPipeThread(LPVOID p) {
     char* cmd = (char*)p; HANDLE h = CreateFileA("\\\\.\\pipe\\nioh3bossrematch", GENERIC_READ | GENERIC_WRITE, 0, 0, OPEN_EXISTING, 0, 0);
@@ -132,104 +120,15 @@ N3T_API int Nioh3Training_SetTuning(int which, int value, int persist) {
 // user #7118: legacy aliases of Get/SetAutoRetry (jumpfix 'Instant respawn on death'); same flag, persisted as [Summon] AutoRetryOnDeath.
 N3T_API int Nioh3Training_GetInstantRespawn(void) { return Nioh3Training_GetAutoRetry(); }
 N3T_API void Nioh3Training_SetInstantRespawn(int on, int persist) { Nioh3Training_SetAutoRetry(on, persist); }
-// user #6779: 'Return to where I was' (Boss Rematch menu): ends the arena session (boss, boss mode, BGM, bar, NoDeath) and puts the player back at g_home, after a kill,
-// with no boss or mid-swap. A running cross-world swap / prewarm is cancelled through the bridge 6541/6550 abort path (XwCancel -> XwCancelTick WarpOtherWorld back
-// -> XrTick puts the player on the spot), aimed at g_home; another world without a swap running uses the same WarpOtherWorld trip; the same world is a plain warp.
-// Fade to black around it like Fight now. Game thread (pump); the export only queues.
-static void RhDone(const char* why) { g_rh_quiet = 0; g_kg.mission = 0; Log("RETURN done (%s) +%lu ms", why, GetTickCount() - g_rh.t0); g_rh.active = 0; g_rh.phase = 0; RhLoadScreen(0); FadeWant(0, "return to where I was"); }
-static inline __attribute__((always_inline, nodebug)) void RhStart(const DWORD now) {
-    g_rh.active = 1; g_rh.phase = 1; g_rh.t0 = g_rh.tPh = now; g_rh.tStable = 0; g_rh.arena = g_tr.active && g_tr.arena;  // phase 1 ends the session, so remember an arena session here
-    Log("RETURN requested (Boss Rematch menu, #6779): home world 0x%02X %.0f %.0f %.0f mission 0x%X; now world 0x%02X, swap %d (claimed %d), switch pending %d, session %d (round %d, beaten boss %d)",
-        g_home.world, g_home.pos[0], g_home.pos[1], g_home.pos[2], g_home.mission, CurWorld(), g_xw.active, g_xw.claimed, g_fd.pend, g_tr.active, g_tr.round, g_tr.tWin != 0);
-    g_fd.pend = 0; g_fd.phase = 0;  // a same-world switch still waiting for black is dropped
-    // #9920: a Return picked while the F9 freeze holds game time never runs the world switch (it ran only after F9 was released, 2 min later): release it first
-    if (g_dbg_frozen) { DbgFreeze(0); Log("RETURN: F9 debug freeze released first (game time was stopped: time scale now %.3f)", DbgTimeScale()); }
-    if (g_menu_frozen) MenuFreeze(0, "Return to where I was");  // user #13274: the menu pause never holds a return
-    if (g_fz_hold) FzHoldSet(0, "Return to where I was");  // user #22589: the Practice freeze never holds a return
-    if (g_xr.active) { Log("RETURN: an older return put-back (watch %d) dropped for this return", g_xr.watch); g_xr.active = 0; }
-    if (g_xw.active) {
-        g_xw.oWorld = g_home.world; g_xw.oJourney = g_home.journey; g_xw.oMode = g_home.mode; g_xw.oStart = g_home.start; memcpy(g_xw.oPos, g_home.pos, sizeof g_xw.oPos);
-        g_xw.claimed = 0; g_xw.cancel = 0; DrCancel("Return to where I was");
-    }
-    if (g_home.valid) { FadeWant(1, "return to where I was"); RhLoadScreen(1); }
-}
-static inline __attribute__((always_inline)) void RhWorldTrip(const DWORD now) {
-    uint64_t mm = 0, ms = 0; if (!GrRd64(Grva(0x47514D0), &mm) || !mm || !Rd64(mm + 8, &ms) || !ms) { Log("RETURN: mission state unreadable, world 0x%02X not left", CurWorld()); RhDone("mission state unreadable"); return; }
-    __attribute__((aligned(16))) uint8_t prm[32] = {0};
-    ((void (*)(void*))GrFn(0x1BF7D68))(prm); prm[7] = 0; prm[0xA] = 0; prm[0xE] = 1;  // as XwCancelTick
-    ((void (*)(uint32_t, uint32_t, uint32_t))GrFn(0x3B28FC))(2, 0, 0);
-    memset(&g_xr, 0, sizeof g_xr); g_xr.world = g_home.world; g_xr.start = DrReturnStart(g_home.world, g_home.pos, g_home.start); g_xr.t0 = now; memcpy(g_xr.pos, g_home.pos, sizeof g_xr.pos); g_xr.active = 1; { int ne = DrEvSnap(g_xr.ev); if (ne) Log("RETURN: %d event scene(s) running before the world trip (cleared if they hold the load)", ne); }
-    Log("RETURN: world 0x%02X -> home world 0x%02X start %u (WarpOtherWorld), put back on the spot once its cells are loaded", CurWorld(), g_home.world, g_xr.start);
-    g_ps_row = 0; DrStreamStart("RETURN", g_home.world); g_xs.maxMs = 180000;  // xworld-return-1790: same streaming relief as Fight now (area-objects gate, cell cap); without it the home world needs minutes (load flag stays set)
-    ((void (*)(uint8_t, uint8_t, uint32_t, uint32_t, void*))GrFn(0x22399B8))(g_xr.world, g_home.journey, g_xr.start, g_home.mode, prm);
-    g_rh.phase = 3;
-}
-static void RhTick(void) {
-    DWORD now = GetTickCount();
-    if (InterlockedExchange(&g_rh.want, 0) && !g_rh.active) {
-        RhStart(now);
-    }
-    if (!g_rh.active) return;
-    if (now - g_rh.t0 > (g_rh.phase == 3 ? 200000u : 90000u)) { Log("RETURN: not finished after 90 s (phase %d), giving up", g_rh.phase); RhDone("timeout"); return; }
-    if (g_rh.phase == 1) {
-        if (g_xw.active) return;  // XwCancelTick: waits for the request to land, then sends the player back (g_xr)
-        TrainStop("return to where I was"); g_sp.active = 0; g_vf.active = 0; g_vf.respawnAt = 0; g_ar.active = 0; g_en.active = 0;
-        if (g_xr.active) { g_rh.phase = 3; g_home.valid = 0; return; }
-        g_rh.phase = 2; g_rh.tPh = now;
-    }
-    if (g_rh.phase == 2) {
-        const uint8_t* st = GameState();
-        if (!g_home.valid) { Log("RETURN: no stored spot (no Fight now since the game started / last return): session ended, player not moved"); RhDone("nothing stored"); return; }
-        if (!st || st[2] || !PlayerChar() || StageState() != 5) return;
-        if (FdAlpha() < 255 && now - g_rh.tPh < (DWORD)g_cfg_fade_out + 400) return;  // black first (or the ramp + 400 ms when the overlay cannot draw)
-        { uint64_t cm = CharMgr(), c0 = 0; if (cm && Rd64(cm, &c0) && c0 && *(uint8_t*)(c0 + (TrIsDlc2() ? 0x26C2u : 0x26AAu))) BossModeEnd("return to where I was: boss mode still on"); }
-        uint32_t mis = 0, mode = 0; uint8_t jr = 0;
-        // xworld-return-1790: inside a cross-world Fight now arena (no mission load) the mission reads 0: that is the arena, not a mission exit
-        if (g_home.mission && MsRead(&mis, &jr, &mode) && mis != g_home.mission && !(mis == 0 && g_rh.arena && CurWorld() != g_home.world)) { Log("RETURN: the mission changed 0x%X -> 0x%X since Fight now: not moved (the game's own mission exit applies)", g_home.mission, mis); g_home.valid = 0; RhDone("mission changed"); return; }
-        if (g_home.mission && CurWorld() != g_home.world) { g_homeKeep.valid = 1; g_homeKeep.world = g_home.world; g_homeKeep.journey = g_home.journey; g_homeKeep.mode = g_home.mode; g_homeKeep.mission = g_home.mission; }
-        g_home.valid = 0;
-        if (CurWorld() == g_home.world) {
-            int w = Warp(g_home.pos[0], g_home.pos[1], g_home.pos[2], g_home.pos[3], 1);
-            Log("RETURN: same world 0x%02X, player put back at %.0f %.0f %.0f -> %d", g_home.world, g_home.pos[0], g_home.pos[1], g_home.pos[2], w);
-            g_rh.phase = 4; g_rh.tPh = now; return;
-        }
-        RhWorldTrip(now); return;
-    }
-    if (g_rh.phase == 3) {
-        if (g_xr.active && now - g_rh.tPh < 190000u) return;  // xworld-return-1790: keep black until the home world is in and the player is put back (was lifted at 60 s into a still-loading world)
-        if (g_xr.active) Log("RETURN: position fix still pending after 60 s of game time: loading screen lifted, the put-back watch keeps running");
-        g_rh.phase = 4; g_rh.tPh = now;
-    }
-    if (g_rh.phase == 4) {  // hold black until the spot has settled (as the Fight now fade), at most 15 s
-        if (now - g_rh.tPh > 15000) { RhDone("settle 15 s cap"); return; }
-        if (!FadeSettled()) { g_rh.tStable = 0; return; }
-        if (!g_rh.tStable) g_rh.tStable = now;
-        if (now - g_rh.tStable >= (DWORD)g_cfg_fade_stable) RhDone("back where the player was");
-    }
-}
+// user #6779 'Return to where I was' / user 20261018 'Leave arena': C1b moved RhDone, RhStart, RhWorldTrip, RhTick, the export bodies and
+// LeaveTick to the Trips tool (tools/trips/trips_return.h); Training's session pieces are its host hooks (trips_fill.h). The pump still
+// calls RhTick / LeaveTick at their old places; the exports stay one release as thin forwarders.
+static void RhTick(void) { if (g_tv) g_tv->RhTick(); }
+static void LeaveTick(void) { if (g_tv) g_tv->LeaveTick(); }
 // 1 = queued, 2 = no stored spot: only the running session / swap is ended, 0 = nothing to do (no spot, no session, no swap), -1 = a return is already running
-N3T_API int Nioh3Training_ReturnHome(void) {
-    if (g_rh.active || g_rh.want) return -1;
-    if (!g_home.valid && !g_tr.active && !g_xw.active && !g_fd.pend) return 0;
-    int had = g_home.valid; InterlockedExchange(&g_rh.want, 1); return had ? 1 : 2;
-}
-// user 20261018: a save made inside a Fight-now arena reloads the player IN the arena with no mission (mission 0, open world) and the native area script
-// starts BossBattleMode with no boss: no exit, no fast travel, no return record. 'Leave arena': on the game thread end any arena session, end the native
-// boss mode (BossBattleModeEnd steps, as 'bbmend') so the map fast travel / shrine works again, and run 'Return to where I was' if a spot is stored.
+N3T_API int Nioh3Training_ReturnHome(void) { return g_tv || TpPublish() ? g_tv->ReturnHome() : 0; }
 // 1 = queued, -1 = already queued.
-static volatile LONG g_leave;
-static void LeaveTick(void) {
-    if (!InterlockedExchange(&g_leave, 0)) return;
-    const uint32_t bbmOff = TrIsDlc2() ? 0x26C2u : 0x26AAu;
-    uint64_t cm = CharMgr(), c0 = 0; int bbm = cm && Rd64(cm, &c0) && c0 && *(uint8_t*)(c0 + bbmOff);
-    uint32_t mis = 0, mode = 0; uint8_t jr = 0; MsRead(&mis, &jr, &mode);
-    Log("LEAVE ARENA requested: mission 0x%X world 0x%02X, native boss mode %d, session %d, stored spot %d", mis, CurWorld(), bbm, g_tr.active, g_home.valid);
-    TrainStop("leave arena"); g_sp.active = 0; g_vf.active = 0; g_vf.respawnAt = 0; g_ar.active = 0; g_en.active = 0;
-    BgmEnd(); BossModeEnd("leave arena"); g_bm.active = 0; FakeGaugeHide("leave arena");
-    if (g_home.valid && !g_rh.active) InterlockedExchange(&g_rh.want, 1);
-    c0 = 0; Log("LEAVE ARENA done: native boss mode now %d; %s", cm && Rd64(cm, &c0) && c0 ? *(uint8_t*)(c0 + bbmOff) : -1, g_home.valid ? "returning to the stored spot" : "no stored spot: use the map / a shrine to travel");
-}
-N3T_API int Nioh3Training_LeaveArena(void) { return InterlockedExchange(&g_leave, 1) ? -1 : 1; }
+N3T_API int Nioh3Training_LeaveArena(void) { return g_tv || TpPublish() ? g_tv->LeaveArena() : -1; }
 // Boss Rematch menu state: 1 a spot is stored, 2 the session's boss is defeated, 4 session running with no boss in the world, 8 a swap is running, 16 a return is running
 N3T_API int Nioh3Training_ReturnInfo(void) {
     int f = g_home.valid ? 1 : 0;

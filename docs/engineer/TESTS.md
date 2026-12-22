@@ -71,9 +71,9 @@ Four patterns cover nearly all of `mod/*/tests`:
    and pump bodies. Consequence: **renaming or moving a marker in the source breaks the test with a `ValueError` from
    `index()`.** That is the intended tripwire (it forces you to look at the test). Update the marker; do not delete the test.
 2. **Header-only logic.** Cores live in headers (`mod/Nioh3Training/src/frame_meter.h`,
-   `mod/Nioh3EngineFix/src/vpad_core.h`, `perfsnap_core.h`, `titlegate_core.h`, `updatecheck_core.h`,
+   `mod/tools/testkit/vpad_core.h`, `perfsnap_core.h`, `titlegate_core.h`, `updatecheck_core.h`,
    `mod/Nioh3BossRematch/src/rematch_core.h`) so a test can `#include` them directly.
-3. **Real object, fake world.** Harnesses such as `mod/Nioh3EngineFix/tests/vpad_harness.cpp` link the real `.cpp` (hook
+3. **Real object, fake world.** Harnesses such as `mod/tools/testkit/tests/vpad_harness.cpp` link the real `.cpp` (hook
    installer, named-pipe server, IAT hook) and give it a fake 60 Hz game thread, fake IAT slots and real pipe clients.
 4. **Data audits.** Tests that parse the shipped `.tsv` and `.json` tables and assert invariants, for example
    `mod/Nioh3Training/tests/arena_safety_test.py` (parses `Nioh3Training_arenas.tsv`),
@@ -91,19 +91,20 @@ Each runner builds its `*_harness.cpp` or `*_test.cpp` and ends with `ALL PASSED
 
 | Group | Runners and tests | What they prove |
 |---|---|---|
-| Hot-patch plumbing | `run_gimerge_harness.py`, `run_motionguard_harness.py`, `run_aichainguard_harness.py`, `run_assertguard_harness.py`, `run_resinfoguard_harness.py`, `run_pollfix_harness.py`, `run_readfix_harness.py`, `run_psoswap_harness.py`, `run_psomemo_harness.py` | each code cave or guard behaves on synthetic inputs; a caller that is not listed reaches the original instruction |
-| Pad and input | `run_padguard_harness.py`, `run_padmap_harness.py`, `run_padlat_harness.py`, `run_pad_family_test.py`, `run_padcard_test.py`, `run_padrec_test.py`, `run_holdkeygap_harness.py`, `menu_pad_input_offline.py`, `nav_repeat_axis_offline.py`, `inputlog_test.cpp`, `inputhist_test.cpp` | list-walk guards, the map-miss cave, pad family detection, input ring and history, menu pad gestures and repeat |
-| VirtualPad | `run_vpad_harness.py` (`vpad_harness.cpp`) | command parser, the real XInput IAT hook on fake slots (exclusive, merge, disarm), a real named-pipe server with several clients, keys hidden while unfocused, the `KeepRunningUnfocused` thunk run natively and disassembled |
+| Hot-patch plumbing | `run_gimerge_harness.py`, `run_motionguard_harness.py`, `run_aichainguard_harness.py`, `run_assertguard_harness.py`, `run_resinfoguard_harness.py`, `run_pollfix_harness.py`, `run_psomemo_harness.py` | each code cave or guard behaves on synthetic inputs; a caller that is not listed reaches the original instruction |
+| Pad and input | `run_padguard_harness.py`, `run_padmap_harness.py`, `run_padlat_harness.py`, `run_pad_family_test.py`, `run_padcard_test.py`, `run_holdkeygap_harness.py`, `menu_pad_input_offline.py`, `nav_repeat_axis_offline.py`, `inputlog_test.cpp`, `inputhist_test.cpp` | list-walk guards, the map-miss cave, pad family detection, input ring and history, menu pad gestures and repeat |
+| TestKit (`mod/tools/testkit/tests`) | `run_vpad_harness.py`, `run_tour_harness.py`, `run_testkit_harness.py` (the built DLL in a stand-in game, one case per missing partner), `run_inrec_test.py`, `run_padrec_test.py`, `test_tk_sites.py` | command parser, the real XInput IAT hook on fake slots (exclusive, merge, disarm), a real named-pipe server with several clients, keys hidden while unfocused, the pad hook in both load orders, the tour's save block |
+| Engine Fix without TestKit | `test_no_testkit.py`, `menu_remote_svc_test.cpp`, `run_unfocused_test.py` | none of the helpers is left in Engine Fix; the menu's write functions do nothing without a test tool; the `KeepRunningUnfocused` thunk run natively and disassembled |
 | Menu | `run_menu_harness.py`, `run_menu_defaults_test.py`, `run_menu_prompts_test.py`, `run_menu_tabbar_test.py`, `run_btnstyle_migrate_test.py`, `run_settings_preservation.py`, `menu_*_test.cpp` | page order, the shipped-defaults header, prompts, tab bar, button-style migration, user settings are not overwritten by an update |
-| Loading and streaming | `run_loadstats_harness.py`, `run_loadmem_harness.py`, `run_flp_load_harness.py`, `run_tilestats_harness.py`, `test_drainwait_native.py`, `test_meshletwait_binding.py`, `run_zinflate_test.py` | synthetic call sites and heaps; the inflate replacement against Python `zlib` (valid and corrupt streams) |
-| Reports and crash | `run_crashblame_test.py`, `run_crashupload_test.py`, `run_reportsend_test.py`, `test_dxgidiag_report.py`, `run_perfsnap_test.py`, `run_applybatch_failure_audit.py` | crash attribution, report size caps, upload payloads, perf snapshot maths |
-| Updater, title, misc | `run_updatecheck.py`, `run_titlegate_test.py`, `run_walkfix_default_test.py`, `run_thrsched_harness.py`, `run_timerres_harness.py`, `run_tour_harness.py`, `run_sbm_harness.py`, `run_samelook_harness.py`, `run_vrr_floor_harness.py`, `vrs_*_test.cpp` | each feature's pure logic |
-| Pattern and RVA | `test_patterns.py`, `test_padguard.py`, `site_perf_check.py` | see section 5 |
-| Real D3D12 device | `run_gp_harness.py`, `run_hot_harness.py` | GPU pass profiler and shader hot-swap against a real adapter. Not for hosted CI without a GPU |
+| Loading and streaming | in `mod/streaming/tests`: `run_loadstats_harness.py`, `run_loadmem_harness.py`, `run_readfix_harness.py`, `run_readprobe_harness.py`, `run_prefetch_harness.py`, `run_bootio_wccap_test.py`, `run_zinflate_test.py`, `test_zinflate_patterns.py`, `test_st_sites.py`, `test_st_ini.py`, `st_boot_calc_test.cpp`; FramePacing: `run_flp_load_harness.py`; EngineFix: `run_tilestats_harness.py`, `test_drainwait_native.py`, `test_meshletwait_binding.py` | synthetic call sites and heaps; the inflate replacement against Python `zlib` (valid and corrupt streams); Streaming finds every address on both game dumps, reads only its own ini and starts with or without EngineFix |
+| Reports and crash | `run_crashblame_test.py`, `run_crashupload_test.py`, `run_reportsend_test.py`, `run_reports_core_tests.py`, `mod/diagnostics/tests/test_dxgidiag_report.py`, `mod/diagnostics/tests/run_perfsnap_test.py`, `run_applybatch_failure_audit.py` | crash attribution, report size caps, upload payloads, perf snapshot maths |
+| Updater, title, misc | `run_updatecheck.py`, `run_titlegate_test.py`, `run_walkfix_default_test.py`, `run_thrsched_harness.py`, `run_timerres_harness.py`, `run_sbm_harness.py`, `run_samelook_harness.py`, `run_vrr_floor_harness.py`, `vrs_*_test.cpp` | each feature's pure logic |
+| Pattern and RVA | `test_patterns.py`, `test_padguard.py`, `mod/diagnostics/tests/site_perf_check.py` | see section 5 |
+| Real D3D12 device | `mod/diagnostics/tests/run_gp_harness.py`, `mod/fpsshader/tests/run_fs_harness.py` | GPU pass profiler, and shader swap / hot-swap (the built Shader Optimizer on the built Pso tool) against a real adapter. Not for hosted CI without a GPU |
 | Benchmarks and witnesses | `run_cbf_bench.py`, `run_cbs_bench.py`, `run_cbvupload_recreation_witness.py` | measurements and counterexample reproducers. A witness's exit 0 means it reproduced the modelled counterexample, not that production behaviour is safe |
 
 Test files with no runner: about 25 `*_test.cpp` and `*_harness.cpp` files (for example `inputlog_test.cpp`,
-`menu_mode_test.cpp`, `loop_breaker_test.cpp`, `vrs_menu_test.cpp`, `savelib_harness.cpp`) are not referenced by name in
+`menu_mode_test.cpp`, `vrs_menu_test.cpp`, `savelib_harness.cpp`) are not referenced by name in
 any `run_*.py` (unverified: a runner that globs could still pick one up). Their header comment usually gives a build line
 you can run by hand. They are **not** covered by the regression suite in section 8 unless you add a runner.
 
@@ -158,6 +159,23 @@ fight log, player clock and speed) are.
 `run_gdi_stroke_tests.py` builds `gdi_stroke_test.c` with MSVC: the vector text and shape renderer used by overlays.
 `known_build_test.c` covers `mod/shared/known_build.h`.
 
+`ini_defaults_test_body.h` checks `mod/shared/ini_defaults.h` with a mod's shipped-defaults table. Each mod builds it with its own
+table: `mod/Nioh3BossRematch/tests/ini_defaults_br_test.c` and `mod/Nioh3Training/tests/ini_defaults_tr_test.c`. No runner builds
+them: they need Windows and a folder with the ini of every release.
+
+### 4.5 Two modules at once (`mod/tests/contracts`)
+
+A test belongs to the module whose code it tests, and a module's build never reads another module's files (`test_isolation.py`; there
+is no list of exceptions). A check that needs two modules is a contract test: `py -I mod/tests/contracts/run_contract_tests.py`, suite
+`contracts:cross_module`, which fastrel runs every time. Each side is compiled from its own files, and they are linked through
+`mod/shared/tests/contract_seams.h`, so nothing is a copy.
+
+| Case | Boss Rush's test | With |
+|---|---|---|
+| `rush_presets` | `boss_rush_test.cpp` (its build runs it without the list) | Boss Rematch's `Nioh3BossRematch_bosses.tsv` |
+| `rush_phases` | `rush_phases_test.cpp` | the Combat tool's `rush_speed.h` |
+| `rush_style` | `rush_style_test.cpp` | the Style Meter's `style_meter.h` and `style_result.h` |
+
 ## 5. Generated files and dump checks
 
 The mods keep game addresses and tables in data files and generate headers from them. A stale header is a silent bug, so
@@ -169,7 +187,9 @@ each generator has a check mode that exits non-zero if the committed file differ
 | Pattern table per mod | `py -I mod/<Mod>/tools/gen_rvas.py --check` | every fixed RVA used in that mod's source has a pattern in `rvas.json`, and `src/rvas_gen.h` is current |
 | Site table | `mod/Nioh3BossRematch/tools/derive_sites.py` (exercised by `test_sites.py`) | `sites.json` against `src/sites_gen.h` |
 | Menu catalogue | `py -I mod/settings/generate_catalog.py --check` | `mod/settings/catalog.json` against the menu sources |
-| Profiles | `py -I release/make_profiles.py --check` | `release/profiles.json` |
+| Recorded values | `py -I release/check_release.py` | `release/profiles.json` against the shipped inis |
+| Changed defaults | `py -I tools/gen_ini_defaults.py --check` | `ini_defaults_gen.h` of each table against the inis and the released history |
+| Patch notes | `py -I tools/gen_patch_notes.py --check` | `mod/overlay/patchnotes_gen.h` against `release/patch_notes.json` |
 | Boss catalogue | `py -I tools/rematch_catalog.py --check` | `mod/Nioh3BossRematch/Nioh3BossRematch_bosses.tsv` and its CSV against a rebuild |
 | Move and arena tables | `tools/gen_boss_moves.py`, `tools/gen_move_motion.py`, `tools/gen_summon_rows.py` | compared inside `run_move_toggle_tests.py` |
 | Fixed RVAs | `py -I tools/check_fixed_rvas.py` | lists every hard-coded `base + 0xRVA` that is not resolved by pattern; exit 1 unless the use is in `tools/fixed_rvas_allow.txt`. `--tests` includes test sources. `--json` output feeds `tools/aob_audit.py`, which proposes a unique byte pattern for each |
@@ -197,8 +217,8 @@ location). Never commit or share the dump.
   this public checkout the pin names a commit that does not exist; run it against your own history or re-pin it.
 * **`release/check_release.py`.** Quick mode: ini lint (duplicate keys, repeated sections, control characters), every
   base-ini key is read by the source, the profiles check, `MOD_VERSION` from `mod/Nioh3EngineFix/src/dllmain.cpp` appears
-  in the built ASI and in `MODLOG.md`, the built ini equals the source ini, and the Boss Rematch ASI really contains
-  soul-core support (`--br PATH` runs only this gate). `--full` adds `test_patterns.py` and every
+  in the built ASI and in `MODLOG.md`, the built ini equals the source ini, and `Nioh3SoulCores.dll` really contains
+  soul-core support (`--sc PATH` runs only this gate). `--full` adds `test_patterns.py` and every
   `tests/run_*_harness.py` of EngineFix. `--strict` also fails on warnings. Quick mode needs a built ASI.
 * **`release/tests`.** `test_install_mod.py` (installer keeps saves and settings, verifies hashes, backs up),
   `test_restore_vanilla.py` (the "Restore Vanilla Game" and "Put the mod back" shortcuts), `test_scrub_pdb.py` (PE privacy:
@@ -290,10 +310,10 @@ from lines the mods write to their own logs. They never use OS-level input.
 
 | Pipe | Mod and switch | Commands |
 |---|---|---|
-| `\\.\pipe\nioh3vpad` | Nioh3EngineFix, `[Debug] VirtualPad = 1` (exclusive: slot 0 is virtual, slots 1 to 3 report not connected) or `2` (merge with real pads). `[Debug] KeepRunningUnfocused = 1` stops the game ignoring pads while unfocused | one line in, one reply line (`ok ...` or `err ...`): `press <btn[+btn]> [ms]`, `hold`, `release <btn\|all>`, `stick L\|R x y [ms]`, `trigger L\|R v [ms]`, `key <name> [ms]`, `pad` (whole pad state in one step), `menu get\|set <KEY> [v]`, `state`, `realpads on\|off`, `arm`, `disarm`, `wait`, `log`, `ping`, `help` |
+| `\\.\pipe\nioh3vpad` | TestKit (`Mods\Tools\TestKit`, installed by hand), `[Debug] VirtualPad = 1` in `Nioh3TestKit.ini` (exclusive: slot 0 is virtual, slots 1 to 3 report not connected) or `2` (merge with real pads). `[Debug] KeepRunningUnfocused = 1` in `Nioh3EngineFix.ini` stops the game ignoring pads while unfocused | one line in, one reply line (`ok ...` or `err ...`): `press <btn[+btn]> [ms]`, `hold`, `release <btn\|all>`, `stick L\|R x y [ms]`, `trigger L\|R v [ms]`, `key <name> [ms]`, `pad` (whole pad state in one step), `menu get\|set <KEY> [v]`, `state`, `realpads on\|off`, `arm`, `disarm`, `wait`, `log`, `ping`, `help` |
 | `\\.\pipe\nioh3bossrematch` | Nioh3BossRematch, `[Remote] Pipe = 1` (default 0; local clients only) | see below |
 
-Source: `mod/Nioh3EngineFix/src/vpad.cpp`, `vpad.h`, `vpad_core.h` (the VirtualPad pipe);
+Source: `mod/tools/testkit/vpad.cpp`, `vpad.h`, `vpad_core.h` (the VirtualPad pipe);
 `mod/Nioh3BossRematch/src/remote.cpp` (the pipe server) and `mod/Nioh3BossRematch/src/rematch.cpp` (the command table, in
 the function `Command`).
 
@@ -324,7 +344,7 @@ wrappers.
 | `open`, `scroll` | open the menu page; the scroll request |
 | `hostfight [row]` | hosted Fight-now test path; needs `[Remote] HostedFightTest = 1` as well |
 
-There are also developer commands (`scrollctl`, `spirit`, `tenshin`, `peek`) used for reverse engineering, not for tests.
+There are also developer commands (`scrollctl`, `peek`) used for reverse engineering, not for tests. The soul core ones (`spirit`, `tenshin`) are on Soul Cores' own pipe `\\.\pipe\nioh3soulcores` (`[Remote] Pipe = 1` in `Nioh3SoulCores.ini`).
 Row ids come from `Nioh3BossRematch_bosses.tsv`: a route letter then the mission or index, for example `R1CBC`.
 
 **Training command file.** `Nioh3Training.cmd` in the game folder takes one command per line, consumed on the game
@@ -364,7 +384,7 @@ then sends `exit`. Afterwards run `tools/harvest_fightstart.py` and `tools/auto_
 
 `arena_walk_run.ps1 -Rows R1CBC` is the wrapper and the reference proof run. It closes the game, takes the lock, backs up the
 save folder, copies the inis and the Boss Rematch ASI, sets `Pipe = 1` in the Boss Rematch ini, forces `VirtualPad` in the
-EngineFix ini, launches through Steam, waits for the VirtualPad pipe, presses through title and Continue until `field=1`,
+TestKit ini, launches through Steam, waits for the VirtualPad pipe, presses through title and Continue until `field=1`,
 runs the walk test as a child process, copies logs and the CSV into a run folder, then restores inis, ASI and saves exactly,
 releases the lock and relaunches the game for the player with VirtualPad off. Time limit: 14 minutes. Both files are
 , as is `tools/testmatrix/vpad.py`.
@@ -406,8 +426,8 @@ releases the lock and relaunches the game for the player with VirtualPad off. Ti
 * **`tools/testmatrix/vpad_live.ps1`.** Smoke test of VirtualPad with the game unfocused: title to field, toggle one menu
   row and back, push the stick forward and require the player position to change, close normally, restore.
 * **`tools/testmatrix/padrec.py`.** Records a real pad session to JSONL (polling XInput from its own process) and replays it
-  through the `pad` command. Off unless started; the mod has no recorder.
-* **`tools/tour/run_tour.ps1`.** Runs the Tour mode (EngineFix `src/tour.cpp`, `[Debug] Tour*` keys), which visits mission
+  through the `pad` command. Off unless started. TestKit's `[Debug] InputRecord = 1` records the same format from inside the game.
+* **`tools/tour/run_tour.ps1`.** Runs the Tour mode (TestKit `tour.cpp`, `[Debug] Tour*` keys in `Nioh3TestKit.ini`), which visits mission
   maps for stability and performance sampling. No input is sent. Mode 1 filters to unlocked or cleared missions; `-Passes 2`
   adds a leak comparison. It backs up and restores saves, captures PresentMon and mod logs, and handles bounded crashes
   and stalls. `report_tour.ps1` summarises; `-DryRun` uses `fake_game.ps1`. It cannot replace manual combat, retry, menu
@@ -445,7 +465,7 @@ need PresentMon and real hardware, and the numbers depend on the machine; publis
 * **No hosted CI.** The public repository has no active workflow. A portable lane could start with
   `py -I -B mod/Nioh3EngineFix/tools/gen_header.py --check` and the synthetic-input harnesses (`run_loadstats_harness.py`,
   `run_loadmem_harness.py`), which do not read a dump. Anything needing a real D3D12 device (`run_gp_harness.py`,
-  `run_hot_harness.py`) or the dump cannot run on a hosted runner. Not validated on a hosted runner (unverified).
+  `run_fs_harness.py`) or the dump cannot run on a hosted runner. Not validated on a hosted runner (unverified).
 * **Hard-coded environment.** Many runners assume a portable MSVC tree at `tools/msvc/setup_x64.bat`, the default Steam
   install path (`NIOH3_DIR` overrides it in `arena_walk_test.py`), or a location on the original maintainer's disk.
   `regsuite.py` and several tests hold such constants. They need parameterising before outside use.

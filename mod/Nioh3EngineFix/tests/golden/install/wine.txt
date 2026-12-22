@@ -1,0 +1,1113 @@
+# wine: the shipped ini under Wine / Proton
+# game dump 3.00.02, sha256 1377193cc714f93b
+# made by py -I mod/Nioh3EngineFix/tests/golden_ef.py regen; do not edit
+
+## install, in order
+call   core.ctx_set ef.cfg.controller_features = 1
+call   core.ctx_set ef.boot = 1
+thread
+log    [info][core] Nioh3EngineFix <version> (built <date>) - native port of the live-tested Nioh 3 engine patches
+log    [info][core] OS: Proton/Wine; ini keys set to -1 (auto) resolve by OS:
+log    [info][core]   auto R1 = 1 (Proton/Wine: Wine: render-begin latency poll becomes a timed wait (#169134); Windows: stock poll)
+log    [info][core]   auto L1OnWine = 1 (Proton/Wine: Wine: L1/DS high-resolution timer sleeps (#169134); Windows: not read)
+log    [info][core]   auto FGOnWine = 1 (Proton/Wine: Wine: F1 presenter timer sleep instead of a QPC spin (#169134); Windows: not read)
+log    [info][core]   auto W3_TimeoutMs = 3 (Proton/Wine: Wine: pump poll 3 ms instead of 1 (notes/cpu-hotspots-ally.md row 4); Windows keeps 1)
+log    [info][core]   auto W6 = 1 (Proton/Wine: present-wait spin -> WaitOnAddress; Wine: power goes to the GPU; Windows PC2 -0.2..-0.5 cores, no hitches (#124475/#124575))
+log    [info][fps]   auto GF = 1 (Proton/Wine: Wine: removes ~0.6 core of fence spin; Windows: +0.38 pct fps, below the keep bar)
+log    [info][fps]   auto MQ = 1 (Proton/Wine: Wine: bit-exact, CPU power only; Windows: no fps gain measured)
+log    [info][fps] RD = -1 (auto): 8 physical cores (16 logical, cap 4) -> RD 0
+log    [info][fps] FewCoresOnly = 1: 8 physical cores (16 logical, cap 4) -> many cores, gated waits stay stock | AW 1->1 AX 1->0 PD 1->0 LW 2->1
+thread
+log    [info][core] Nioh3.exe at <img+0>: TimeDateStamp 6B223E95 SizeOfImage 567B000 -> known build (3.00.02)
+thread
+log    [info][load] PJ: PL = 1 off: Proton/Wine (vkd3d-proton keeps its own pipeline cache)
+thread
+thread
+log    [info][load] PJ: PJ = 1 (journal + title-screen prewarm), journal folder <dir>\mod\Nioh3EngineFix_pj, max 64 MB / 32768 PSOs, quiet 3000 ms, title gate G+58Ah; PJH = 1 (hand-over ON, keep <= 4096)
+log    [info][load] PSO: the Pso tool is not loaded (no "pso" service v1): VRS per-PSO metadata, the PSO journal,  stay off
+log    [info][fps] KC: KidstsCap sees 16 CPUs (of 16 logical) -> WorkerCap 0
+call   core.ctx_set ef.boot.worker_cap = 0
+log    [info][stream] POOLOPT: auto on 8 physical cores (16 logical, cap 4) -> PoolConsolidate=0 PrioFix=0 (auto)
+log    [info][stream] POOLOPT: enabled (MeshletCap=4, PoolConsolidate=0 [workers=4, bg=3], HybridPin=1 [SingleCCD=0], PrioFix=0) - arming boot hooks
+log    [info][fps] GPUUP auto-cap migration (v1.9.19): ini unchanged (was 0)
+log    [info][fps] GPUUP: enabled ([Patches] GpuUploadHeap = 1, MaxMB = auto)
+log    [warn][fps] GPUUP: Wine/Proton detected - boot hook skipped (vkd3d-proton manages UPLOAD heap placement)
+phase  wait round
+phase  wait round
+phase  code readable
+log    [info][stream] AS: renderer already initialised (async slot table is live) - boot slots NOT added
+log    [info][load] PTS: other game build - present thread entry found by pattern at RVA 1C73D24
+write  +1C73D2D 7 bytes E8 {near1+0} 66 90
+log    [err][crash] PTS: present thread waits for its wake event before the first Present (game start race, crash 1A822CC)
+write  +3580420 8 bytes #90c01579a46b {near0+0}
+log    [info][stream] POOLOPT: hook installed SchedCreateFixedPool (+0x32474BC, 7 stolen bytes)
+write  +3589938 8 bytes #816c951f0aa9 {near0+40}
+log    [info][stream] POOLOPT: hook installed KidsWorkerCreator (+0x3250F88, 5 stolen bytes)
+write  +323EEA0 8 bytes #9b8cc675c117 {near0+80}
+log    [info][stream] POOLOPT: hook installed SynDispCreate (+0x2EECF9C, 5 stolen bytes)
+write  +568E0C 7 bytes E9 {near0+C0} 66 90
+log    [info][stream] POOLOPT: hook installed AppThreadCreate (+0x5B7434, 7 stolen bytes)
+log    [info][stream] POOLOPT: boot install complete (4 hook(s) active; SizeWorkerPools_ran=12, GameMain=already_init)
+call   core.ctx_set ef.boot.worker_cap = 0
+call   core.ctx_set ef.boot = 2
+log    [info][core] code is decrypted (200 ms after start)
+log    [warn][core] game RVAs (rvas.json, 333 entries): 332 resolved by pattern on this build (0 with a hook on them, 0 imports by name), 1 missing: 1A82298, 0 without a pattern (known build only) [0 ms]
+log    [info][core] resolving sites:
+log    [info][fps]   W1   OK at RVA 35E114
+log    [info][core]   W2a  OK at RVA 46F15B
+log    [info][core]   W2b  OK at RVA 46F1A5
+log    [info][core]   W2c  OK at RVA 46F1F0
+log    [info][core]   W2d  OK at RVA 46F23A
+log    [info][core]   P3a  OK at RVA 31EE3A
+log    [info][core]   P3b  OK at RVA 1E893D
+log    [info][core]   P3c  OK at RVA 6F900B
+log    [info][core]   P3d  OK at RVA 1E7F8A
+log    [info][core]   P3e  OK at RVA 63BB61
+log    [info][core]   P3f  OK at RVA 2B9A886
+log    [info][core]   P3g  OK at RVA 6F9210
+log    [info][core]   P6   OK at RVA 3263C8
+log    [info][core]   P8a  OK at RVA 1679AB
+log    [info][core]   P8b  OK at RVA 63BA3A
+log    [info][core]   P8c  OK at RVA 63BB1A
+log    [info][core]   P8d  OK at RVA 63BB37
+log    [info][core]   P9   OK at RVA 63C07B
+log    [info][core]   P2   OK at RVA 63BE8A
+log    [info][core]   P4   OK at RVA 63C040
+log    [info][core]   P1   OK at RVA 63BE57
+log    [info][core]   P11  OK at RVA 81634C
+log    [info][fps]   HV   OK at RVA 2B98DE0
+log    [info][fps]   W3   OK at RVA 1C659C1
+log    [info][core]   R1   OK at RVA 385802
+log    [info][core]   R1j  OK at RVA 385813
+log    [info][fps]   L1   OK at RVA 1BC01FE
+log    [info][fps]   F1   OK at RVA 3A8A8A0
+log    [info][core]   FGQ1 OK at RVA 3A89EAA
+log    [info][core]   FGU1 OK at RVA 3A87B27
+log    [info][core]   WK   OK at RVA 9BBDA
+log    [info][core]   B    OK at RVA 101E9B
+log    [info][core]   PP   OK at RVA E7A47
+log    [info][fps]   FPC  OK at RVA 3C0BEB0
+log    [info][fps]   AABB OK at RVA 487E0
+log    [info][core]   M2a  OK at RVA A0CD9
+log    [info][core]   M2b  OK at RVA A0D66
+log    [info][core]   M2c  OK at RVA A0F81
+log    [info][core]   M2d  OK at RVA A105D
+log    [info][core]   M2e  OK at RVA 9D0AA
+log    [info][core]   J1a  OK at RVA 9C2BE
+log    [info][core]   J1b  OK at RVA 9C2FF
+log    [info][core]   J1c  OK at RVA 9C53F
+log    [info][core]   J1d  OK at RVA 9C43D
+log    [info][core]   J1e  OK at RVA 9BA39
+log    [info][core]   J1f  OK at RVA 9B621
+log    [info][core]   J1g  OK at RVA 9A325
+log    [info][core]   J1h  OK at RVA 9A351
+log    [info][core]   E1A  OK at RVA 5ABBF0
+log    [info][core]   E1B  OK at RVA 2E354F
+log    [info][core]   MWR  OK at RVA 9AD5A
+log    [info][core]   MWW  OK at RVA 9FED31
+log    [info][core]   AJR  OK at RVA 38723B
+log    [info][core]   ARR  OK at RVA 1B6EC28
+log    [info][core]   AWW  OK at RVA 1C72590
+log    [info][fps]   W6   OK at RVA 87E26
+log    [info][core]   W6W  OK at RVA 1C73D65
+log    [info][core]   S1   OK at RVA EA568
+log    [info][core]   RWb  OK at RVA 1C2EB8E
+log    [info][core]   ESM1 OK at RVA 963222
+log    [info][menu]   IK   OK at RVA 63B6E7
+log    [info][core]   IKc  OK at RVA 1602AA
+log    [info][core]   WS0  OK at RVA 9BC94
+log    [info][core]   WS2  OK at RVA A0A77
+log    [info][core]   WS3  OK at RVA A0AFB
+log    [info][core]   WS4  OK at RVA A0370
+log    [info][core]   WS5  OK at RVA A0B4C
+log    [info][core]   WSs  OK at RVA 1C656D9
+log    [info][core]   EDk  OK at RVA 2183DA
+log    [info][core]   EDj  OK at RVA 21838B
+log    [info][core]   GF1  OK at RVA 87D96
+log    [info][core]   GF2  OK at RVA 11A683
+log    [info][fps]   WL   OK at RVA 3857F4
+log    [info][fps]   DS   OK at RVA 1C69626
+log    [info][core]   CP   OK at RVA 4E3D0
+log    [info][fps]   DL   OK at RVA 4E625
+log    [info][fps]   MQ   OK at RVA 175600
+log    [info][core]   PT1a OK at RVA 11AB6C
+log    [info][core]   PT1r OK at RVA 11ABB2
+log    [info][core]   PT1b OK at RVA 8B315
+log    [info][core]   PT1c OK at RVA 8B4F2
+log    [info][core]   PT1d OK at RVA 8B577
+log    [info][core]   GL1a OK at RVA EE31C0
+log    [info][core]   GL1b OK at RVA EE3042
+log    [info][core]   LWa  OK at RVA 9D528
+log    [info][core]   LWb  OK at RVA 9D84E
+log    [info][core]   LWc  OK at RVA 9D9E1
+log    [info][core]   LWs  OK at RVA 13E0AC5
+log    [info][fps]   SPF  OK at RVA 53639
+log    [info][core]   LKO1 OK at RVA C2C59
+log    [info][core]   LKO2 OK at RVA C2CC5
+log    [info][core]   LKO3 OK at RVA 975AF
+log    [info][core]   LKM1 OK at RVA 9F9D1
+log    [info][core]   LKM2 OK at RVA 9F9E6
+log    [info][core]   LKM3 OK at RVA 9FB94
+log    [info][core]   LKM4 OK at RVA 9FBA5
+log    [info][core]   LKM5 OK at RVA 55C12
+log    [info][core]   LKM6 OK at RVA 55D30
+log    [info][core]   LKM7 OK at RVA 55D41
+log    [info][core]   LKM8 OK at RVA 55D60
+log    [info][core]   LKM9 OK at RVA 55DA1
+log    [info][core]   LKJ1 OK at RVA 9BAC1
+log    [info][core]   LKJ2 OK at RVA 9BBA2
+log    [info][core]   LKJ4 OK at RVA 37883
+log    [info][core]   LKJ5 OK at RVA 9C4CF
+log    [info][core]   LKJ6 OK at RVA 9C3BD
+log    [info][core]   MA1a OK at RVA 9F14C
+log    [info][core]   MA1b OK at RVA 9F163
+log    [info][core]   MA1c OK at RVA 9F17A
+log    [info][core]   MA1d OK at RVA 9F407
+log    [info][core]   MA1e OK at RVA 9F4E4
+log    [info][core]   MA1f OK at RVA 817F1
+log    [info][core]   MA1g OK at RVA 81804
+log    [info][core]   MA1h OK at RVA 81817
+log    [info][core]   MA2a OK at RVA 9CA98
+log    [info][core]   MA2b OK at RVA 9CAC0
+log    [info][core]   MA2c OK at RVA 9CAD8
+log    [info][core]   MA2d OK at RVA 9CAE8
+log    [info][core]   MA2e OK at RVA 9CAFA
+log    [info][core]   MA2f OK at RVA 9CB0A
+log    [info][core]   MA2g OK at RVA 9CB1A
+log    [info][core]   MA2h OK at RVA 9CB2A
+log    [info][core]   MA2i OK at RVA 9CB4A
+log    [info][core]   MA2j OK at RVA 9CB5C
+log    [info][core]   MA2k OK at RVA 9CB73
+log    [info][core]   MA2l OK at RVA 9CB7C
+log    [info][core]   MA2m OK at RVA 9CB9D
+log    [info][core]   MA2n OK at RVA 9CBA6
+log    [info][core]   MA2o OK at RVA 9CBC2
+log    [info][core]   MA2p OK at RVA 9CC2B
+log    [info][core]   MA3  OK at RVA 1C39B0
+log    [info][core]   BPOQA OK at RVA 4A570
+log    [info][core]   BPOQB OK at RVA 4A6C8
+log    [info][core]   BPOL1 OK at RVA 4A422
+log    [info][core]   BPOL2 OK at RVA 129BD0
+log    [info][core]   BPOV1 OK at RVA 4A979
+log    [info][core]   BPOV2 OK at RVA 4A985
+log    [info][core]   BPOV3 OK at RVA 4A9AF
+log    [info][core]   BPOV4 OK at RVA 4AB75
+log    [info][core]   BPOV5 OK at RVA 4AB83
+log    [info][core]   BPOV6 OK at RVA 4ABB0
+log    [info][core]   RS1  OK at RVA 13E9E54
+log    [info][core]   RCO1 OK at RVA 6406FE
+log    [info][core]   GIS1 OK at RVA 282BDA
+log    [info][core]   GIS2 OK at RVA 282BE4
+log    [info][core]   GIS3 OK at RVA 282BF1
+log    [info][core]   GIS4 OK at RVA 282BFF
+log    [info][core]   EPL1 OK at RVA 5F0DA5
+log    [info][core]   EPF1 OK at RVA 47E03A
+log    [info][core]   EPF2 OK at RVA 47E042
+log    [info][core]   PAM1 OK at RVA 70F63
+log    [info][core]   PAM2 OK at RVA 70F7C
+log    [info][core]   EPK1 OK at RVA 74E5E
+log    [info][core]   EPK2 OK at RVA 386232
+log    [info][core]   EPK3 OK at RVA 321E4D0
+log    [info][core]   EPK4 OK at RVA 321E853
+log    [info][core]   RDD1 OK at RVA A43CB
+log    [info][core]   RDD2 OK at RVA 6869B
+log    [info][core]   RDD3 OK at RVA 66DFB
+log    [info][core]   RDD4 OK at RVA C8914
+log    [info][core]   RDD5 OK at RVA C8929
+log    [info][core]   RDP1 OK at RVA 1A3593
+log    [info][core]   RDP2 OK at RVA 1A35BF
+log    [info][core]   RDP3 OK at RVA 1A2353
+log    [info][core]   RDP4 OK at RVA 42F4EA
+log    [info][core]   RDP5 OK at RVA 2E4925
+log    [info][core]   RDP6 OK at RVA 2E76C3
+log    [info][core]   RDP7 OK at RVA 4CC412
+log    [info][core]   RDP8 OK at RVA 1F613E
+log    [info][core]   RDP9 OK at RVA 222DF8A
+log    [info][core]   RDP10 OK at RVA 222E02C
+log    [info][core]   RDC1 OK at RVA 326CD7
+log    [info][core]   RDF1 OK at RVA 38E10F
+log    [info][core]   WF1a OK at RVA A0A0B
+log    [info][core]   WF1b OK at RVA A0A38
+log    [info][core]   WF2a OK at RVA A0AAB
+log    [info][core]   WF2b OK at RVA A0ACF
+log    [info][core]   J2p1 OK at RVA 9BEED
+log    [info][core]   J2p2 OK at RVA 9B1C2
+log    [info][core]   J2p3 OK at RVA 9934D
+log    [info][core]   J2p4 OK at RVA 9C714
+log    [info][core]   J2p5 OK at RVA 9C754
+log    [info][core]   J2l1 OK at RVA 9BBE3
+log    [info][core]   J2l2 OK at RVA 9BC42
+log    [info][core]   J2l3 OK at RVA A09FE
+log    [info][core]   J2l4 OK at RVA A0A25
+log    [info][core]   J2l5 OK at RVA A0A99
+log    [info][core]   J2l6 OK at RVA A0ABF
+log    [info][core]   J2l7 OK at RVA A02B1
+log    [info][core]   J2l8 OK at RVA A0310
+log    [info][core]   J2l9 OK at RVA A0B1B
+log    [info][core]   J2l10 OK at RVA 37974
+log    [info][core]   MLM1 OK at RVA 9E37D
+log    [info][core]   TSQr OK at RVA 13E0A6D
+log    [info][core]   TSQt OK at RVA 13E0AAE
+log    [info][core]   TSMa OK at RVA 9D794
+log    [info][core]   TSMb OK at RVA 9D7F0
+log    [info][core]   UTM1 OK at RVA 4A66B9
+log    [info][core]   SFA1 OK at RVA 97620
+log    [info][core]   SFB1 OK at RVA 421FE
+log    [info][core]   LRL2 OK at RVA C2CB8
+log    [info][core]   LRL3 OK at RVA 12A491
+log    [info][core]   OBJN1 OK at RVA 131934
+log    [info][core]   OPF1 OK at RVA 19FCBF
+log    [info][core]   OPF2a OK at RVA 19E3AB
+log    [info][core]   OPF2b OK at RVA 129C62
+log    [info][core]   OPF3 OK at RVA 12DC60
+log    [info][core]   OPF4a OK at RVA 13C65ED
+log    [info][core]   OPF4b OK at RVA 129685
+log    [info][core] near page at <near2+0>
+write  +35E114 22 bytes #82eab1b15470  [W1/W1]
+log    [info][fps]   W1   RVA 35E114   patched: as written
+log    [info][fps] W1: applied (1 site(s), <n> attempt(s))
+write  +46F15B 14 bytes #5a0907ce0d6e  [W2/W2a]
+log    [info][core]   W2a  RVA 46F15B   patched: as written
+log    [info][core] W2a: applied (1 site(s), <n> attempt(s))
+write  +46F1A5 14 bytes #28151d7d9751  [W2/W2b]
+log    [info][core]   W2b  RVA 46F1A5   patched: as written
+log    [info][core] W2b: applied (1 site(s), <n> attempt(s))
+write  +46F1F0 14 bytes #bd783a459cc9  [W2/W2c]
+log    [info][core]   W2c  RVA 46F1F0   patched: as written
+log    [info][core] W2c: applied (1 site(s), <n> attempt(s))
+write  +46F23A 25 bytes #effb5c38d3f6  [W2/W2d]
+log    [info][core]   W2d  RVA 46F23A   patched: as written
+log    [info][core] W2d: applied (1 site(s), <n> attempt(s))
+log    [info][fps] VRR tier  30: armed=1 clamp 20..30 fps, limiter cap 30
+log    [info][fps] VRR tier  60: armed=1 clamp 24..60 fps, limiter cap 60
+log    [info][fps] VRR tier 120: armed=1 clamp 48..120 fps, limiter cap 120
+log    [info][fps] VRR TimeEffectArm=0: the 120 tier runs stock (fixed 1/120 s steps) while the game's time effect runs (GH #155)
+write  +31EE3A 6 bytes #b6d88c42abb9 {near2+0}  [VRR/P3a]
+write  +1E893D 6 bytes #b6d88c42abb9 {near2+0}  [VRR/P3b]
+write  +6F900B 6 bytes #b6d88c42abb9 {near2+0}  [VRR/P3c]
+write  +1E7F8A 6 bytes #b6d88c42abb9 {near2+0}  [VRR/P3d]
+write  +63BB61 6 bytes #b6d88c42abb9 {near2+0}  [VRR/P3e]
+write  +2B9A886 6 bytes #b6d88c42abb9 {near2+0}  [VRR/P3f]
+write  +6F9210 6 bytes #b6d88c42abb9 {near2+0}  [VRR/P3g]
+write  +3263C8 6 bytes #b6d88c42abb9 {near2+4}  [VRR/P6]
+write  +1679AB 5 bytes E8 {caveTier}  [VRR/P8a]
+write  +63BA3A 5 bytes E8 {caveTier}  [VRR/P8b]
+write  +63BB1A 5 bytes E8 {caveTier}  [VRR/P8c]
+write  +63BB37 5 bytes E8 {caveGov}  [VRR/P8d]
+write  +63C07B 6 bytes E8 {caveTier} 90  [VRR/P9]
+write  +63BE8A 8 bytes E8 {caveScale} 0F 1F 00  [VRR/P2]
+write  +63C040 6 bytes E8 {caveLim} 90  [VRR/P4]
+write  +63BE57 7 bytes E8 {caveFps} 66 90  [VRR/P1]
+log    [info][core]   P3a  RVA 31EE3A   patched: as written
+log    [info][core]   P3b  RVA 1E893D   patched: as written
+log    [info][core]   P3c  RVA 6F900B   patched: as written
+log    [info][core]   P3d  RVA 1E7F8A   patched: as written
+log    [info][core]   P3e  RVA 63BB61   patched: as written
+log    [info][core]   P3f  RVA 2B9A886  patched: as written
+log    [info][core]   P3g  RVA 6F9210   patched: as written
+log    [info][core]   P6   RVA 3263C8   patched: as written
+log    [info][core]   P8a  RVA 1679AB   patched: as written
+log    [info][core]   P8b  RVA 63BA3A   patched: as written
+log    [info][core]   P8c  RVA 63BB1A   patched: as written
+log    [info][core]   P8d  RVA 63BB37   patched: as written
+log    [info][core]   P9   RVA 63C07B   patched: as written
+log    [info][core]   P2   RVA 63BE8A   patched: as written
+log    [info][core]   P4   RVA 63C040   patched: as written
+log    [info][core]   P1   RVA 63BE57   patched: as written
+log    [info][fps] VRR: applied (16 site(s), <n> attempt(s))
+write  +81634C 5 bytes E8 {caveHitStop}  [VRRHS/P11]
+log    [info][core]   P11  RVA 81634C   patched: as written
+log    [info][fps] VRR hit-stop (P11): applied (1 site(s), <n> attempt(s))
+log    [info][fps] VRR HitStopFix=1: hit-stop timers drain by real time while armed - P11 installed, ON (GH #159, live menu switch)
+write  +1C659C1 6 bytes 90 E8 {hookPeek}  [W3/W3]
+log    [info][fps]   W3   RVA 1C659C1  patched: as written
+log    [info][fps] W3: applied (1 site(s), <n> attempt(s))
+write  +385802 6 bytes #158d96453386 {near2+8}  [R1/R1]
+write  +385813 2 bytes #ecada22e6ab2  [R1/R1j]
+log    [info][core]   R1   RVA 385802   patched: as written
+log    [info][core]   R1j  RVA 385813   patched: as written
+log    [info][core] R1: applied (2 site(s), <n> attempt(s))
+log    [info][core] running under Wine/Proton 10.0
+log    [info][fps] W3: Wine/Proton -> empty-queue wait is Sleep(3 ms) (Wine returns from MsgWaitForMultipleObjectsEx at once)
+write  +1BC01FE 10 bytes E8 {caveL1} 0F 1F 44 00 00  [L1/L1]
+log    [info][fps]   L1   RVA 1BC01FE  patched: as written
+log    [info][fps] L1: applied (1 site(s), <n> attempt(s))
+log    [info][fps] FgSpinTrim: off (fixed margin) (F1 spin margin adapts to the timer's measured lateness, floor 200 us, guard 150 us, ceiling 1000 us)
+write  +3A8A8A0 5 bytes E8 {fgWait}  [FG/F1]
+log    [info][fps]   F1   RVA 3A8A8A0  patched: as written
+log    [info][fps] F1: applied (1 site(s), <n> attempt(s))
+write  +9BBDA 7 bytes E8 {caveWakeGate} 66 90  [WK/WK]
+log    [info][core]   WK   RVA 9BBDA    patched: as written
+log    [info][core] WK: applied (1 site(s), <n> attempt(s))
+write  +9AD5A 6 bytes 90 E8 {caveMW}  [MW/MWR]
+write  +9FED31 7 bytes 90 90 E8 {caveMWWake}  [MW/MWW]
+log    [info][fps] MW install diagnostics: <counts>
+log    [info][fps] MW thread lifetime: <counts>
+log    [info][core]   MWR  RVA 9AD5A    patched: as written
+log    [info][core]   MWW  RVA 9FED31   patched: as written
+log    [info][fps] MW: applied (2 site(s), <n> attempt(s))
+log    [info][fps] MW: ON (paired meshlet completion wait/wake; startup-only; no job work skipped)
+write  +38723B 6 bytes 90 E8 {caveAJ}  [AW/AJR]
+write  +1B6EC28 6 bytes 90 E8 {caveAR}  [AW/ARR]
+write  +1C72590 5 bytes E8 {caveAWWake}  [AW/AWW]
+log    [info][stream] AW install diagnostics: <counts>
+log    [info][stream] AW thread lifetime: <counts>
+log    [info][core]   AJR  RVA 38723B   patched: as written
+log    [info][core]   ARR  RVA 1B6EC28  patched: as written
+log    [info][core]   AWW  RVA 1C72590  patched: as written
+log    [info][stream] AW: applied (3 site(s), <n> attempt(s))
+log    [info][stream] AW: ON (paired KIDS task wait/wake: LLCulling join 3EB38 + ReqMap 4A4F1C; startup-only; no work skipped)
+write  +2B98DE0 8 bytes E9 {caveHapSleep} 0F 1F 00  [HV/HV]
+log    [info][fps]   HV   RVA 2B98DE0  patched: as written
+log    [info][fps] HV: applied (1 site(s), <n> attempt(s))
+log    [info][fps] HV: installed (haptic stream loop 2975210: 1 ms sleep per pass instead of a spin; #165354)
+write  +87E26 8 bytes E8 {caveW6} 0F 1F 00  [W6/W6]
+log    [info][fps]   W6   RVA 87E26    patched: as written
+log    [info][fps] W6: applied (1 site(s), <n> attempt(s))
+write  +1C73D65 7 bytes E8 {caveW6Wake} 66 90  [W6W/W6W]
+log    [info][core]   W6W  RVA 1C73D65  patched: as written
+log    [info][core] W6W: applied (1 site(s), <n> attempt(s))
+log    [warn][fps] W6: hybrid present wait on (spin 50 us, then WaitOnAddress, 1 ms timeout); waker at the Present thread's flag clear installed
+write  +101E9B 5 bytes E9 {caveGallop}  [B/B]
+log    [info][core]   B    RVA 101E9B   patched: as written
+log    [info][core] B: applied (1 site(s), <n> attempt(s))
+write  +E7A47 5 bytes E8 {cavePP}  [PP/PP]
+log    [info][core]   PP   RVA E7A47    patched: as written
+log    [info][core] PP: applied (1 site(s), <n> attempt(s))
+write  +3C0BEB0 8 bytes {caveFPC}  [FPC/FPC]
+log    [info][fps]   FPC  RVA 3C0BEB0  patched: as written
+log    [info][fps] FPC: applied (1 site(s), <n> attempt(s))
+write  +487E0 5 bytes E9 {caveAabb}  [AABB/AABB]
+log    [info][fps]   AABB RVA 487E0    patched: as written
+log    [info][fps] AABB: applied (1 site(s), <n> attempt(s))
+log    [info][fps] AABB: SSE character AABB cave installed, switch ON
+write  +A0CD9 9 bytes #4f5689afd542  [M2/M2a]
+write  +A0D66 6 bytes #db9e49a36ffe  [M2/M2b]
+write  +A0F81 5 bytes #d3d82ef5cf80  [M2/M2c]
+write  +A105D 6 bytes #db9e49a36ffe  [M2/M2d]
+write  +9D0AA 4 bytes #c7a43a33bd2c  [M2/M2e]
+log    [info][core]   M2a  RVA A0CD9    patched: as written
+log    [info][core]   M2b  RVA A0D66    patched: as written
+log    [info][core]   M2c  RVA A0F81    patched: as written
+log    [info][core]   M2d  RVA A105D    patched: as written
+log    [info][core]   M2e  RVA 9D0AA    patched: as written
+log    [info][core] M2: applied (5 site(s), <n> attempt(s))
+write  +9C2BE 6 bytes #ef7ce5f96794  [J1/J1a]
+write  +9C2FF 6 bytes #e7090aa24be0  [J1/J1b]
+write  +9C53F 6 bytes #ef7ce5f96794  [J1/J1c]
+write  +9C43D 6 bytes #e7090aa24be0  [J1/J1d]
+write  +9BA39 6 bytes #7a2264fe3a27  [J1/J1e]
+write  +9B621 9 bytes #f3e728e6688d  [J1/J1f]
+write  +9A325 6 bytes #0186550ed5e5  [J1/J1g]
+write  +9A351 6 bytes #11b5e088d248  [J1/J1h]
+log    [info][core]   J1a  RVA 9C2BE    patched: as written
+log    [info][core]   J1b  RVA 9C2FF    patched: as written
+log    [info][core]   J1c  RVA 9C53F    patched: as written
+log    [info][core]   J1d  RVA 9C43D    patched: as written
+log    [info][core]   J1e  RVA 9BA39    patched: as written
+log    [info][core]   J1f  RVA 9B621    patched: as written
+log    [info][core]   J1g  RVA 9A325    patched: as written
+log    [info][core]   J1h  RVA 9A351    patched: as written
+log    [info][core] J1: applied (8 site(s), <n> attempt(s))
+write  +5ABBF0 5 bytes E9 {caveE1A}  [E1/E1A]
+write  +2E354F 5 bytes E8 {caveE1B}  [E1/E1B]
+log    [info][core]   E1A  RVA 5ABBF0   patched: as written
+log    [info][core]   E1B  RVA 2E354F   patched: as written
+log    [info][core] E1: applied (2 site(s), <n> attempt(s))
+write  +EA568 17 bytes #f694dd5fa4a1  [S1/S1]
+log    [info][core]   S1   RVA EA568    patched: as written
+log    [info][core] S1: applied (1 site(s), <n> attempt(s))
+write  +3A89EAA 7 bytes E8 {caveFgQueue} 66 90  [FGQ/FGQ1]
+log    [info][core]   FGQ1 RVA 3A89EAA  patched: as written
+log    [info][core] FGQ: applied (1 site(s), <n> attempt(s))
+log    [info][fps] FgQueue: ON (game may queue 1 more real frame(s) under FSR frame generation)
+log    [info][fps] FgAsync: off (stock)
+write  +3A87B27 6 bytes E8 {own function} 90  [FGU/FGU1]
+log    [info][core]   FGU1 RVA 3A87B27  patched: as written
+log    [info][core] FGU: applied (1 site(s), <n> attempt(s))
+log    [info][fps] FgUiWait: ON (game queue waits for the frame-gen composite one Present older)
+write  +1C2EB8E 6 bytes E9 {near3+0} 90  [RWb/RWb]
+log    [info][core] RWb: applied (1 site(s), <n> attempt(s))
+write  +963222 3 bytes #e32f796c208f  [ESM1/ESM1]
+log    [info][core]   ESM1 RVA 963222   patched: as written
+log    [info][core] ESM1: applied (1 site(s), <n> attempt(s))
+write  +EE31C0 5 bytes E9 {caveGl1A}  [GL1/GL1a]
+write  +EE3042 9 bytes E9 {caveGl1B} 0F 1F 40 00  [GL1/GL1b]
+log    [info][core]   GL1a RVA EE31C0   patched: as written
+log    [info][core]   GL1b RVA EE3042   patched: as written
+log    [info][fps] GL1: applied (2 site(s), <n> attempt(s))
+log    [info][fps] GL1: task-list prefetch installed (E266D1 proximity pass, E26690 task-state pass)
+write  +9D528 6 bytes E8 {caveLdWait} 90  [LW/LWa]
+write  +9D84E 6 bytes E8 {caveLdWait} 90  [LW/LWb]
+write  +9D9E1 6 bytes E8 {caveLdWait} 90  [LW/LWc]
+write  +13E0AC5 8 bytes E9 {caveLdSig} 0F 1F 00  [LW/LWs]
+log    [info][core]   LWa  RVA 9D528    patched: as written
+log    [info][core]   LWb  RVA 9D84E    patched: as written
+log    [info][core]   LWc  RVA 9D9E1    patched: as written
+log    [info][core]   LWs  RVA 13E0AC5  patched: as written
+log    [info][fps] LW: applied (4 site(s), <n> attempt(s))
+log    [warn][fps] LW: loader managers wait on an event (1 ms timeout) instead of Sleep(1); ResourceStepJob completion signals it
+write  +9E37D 6 bytes E9 {caveMlm} 90  [MLM/MLM1]
+log    [info][core]   MLM1 RVA 9E37D    patched: as written
+log    [info][stream] MLM: applied (1 site(s), <n> attempt(s))
+log    [info][stream] MLM: ON ([App]MuscleLoadManager 1FFD0D zero-erase spin -> Sleep(1) after mutex unlock)
+write  +13E0A6D 6 bytes E9 {caveTsqReq} 90  [TSQ/TSQr]
+write  +13E0AAE 6 bytes E9 {caveTsqSync} 90  [TSQ/TSQt]
+log    [info][core]   TSQr RVA 13E0A6D  patched: as written
+log    [info][core]   TSQt RVA 13E0AAE  patched: as written
+log    [info][stream] TSQ: applied (2 site(s), <n> attempt(s))
+log    [info][stream] TSQ: ON (RequestLoadJob 1343CDD & TrySyncJob 1343D1E no-progress Sleep(1) + wake skip; LW=ON)
+write  +9D794 6 bytes E9 {caveTsmStep} 90  [TSM/TSMa]
+write  +9D7F0 5 bytes E9 {caveTsmCheck}  [TSM/TSMb]
+log    [info][core]   TSMa RVA 9D794    patched: as written
+log    [info][core]   TSMb RVA 9D7F0    patched: as written
+log    [info][stream] TSM: applied (2 site(s), <n> attempt(s))
+log    [info][stream] TSM: ON ([App]TrySyncManager 1FF0D2/1FF12E progress-gated Sleep(1) fallthrough; LW=ON)
+write  +4A66B9 5 bytes E9 {caveUtm}  [UTM/UTM1]
+log    [info][core]   UTM1 RVA 4A66B9   patched: as written
+log    [info][stream] UTM: applied (1 site(s), <n> attempt(s))
+log    [info][stream] UTM: ON (KTGLGraph.Cache.UpdateTileMapping 126689 ring-full spin -> Sleep(1) after SRWLock release)
+write  +97620 8 bytes E9 {caveSfa} 0F 1F 00  [SFA/SFA1]
+log    [info][core]   SFA1 RVA 97620    patched: as written
+log    [info][fps] SFA: applied (1 site(s), <n> attempt(s))
+log    [info][fps] SFA: ON (ObjCountValidSlots 428E0 register-built 8B slot record)
+write  +421FE 5 bytes E9 {caveSfbFull}  [SFB/SFB1]
+log    [info][core]   SFB1 RVA 421FE    patched: as written
+log    [info][fps] SFB: applied (1 site(s), <n> attempt(s))
+log    [info][fps] SFB: ON (ObjUpdateEntryList CE29E Full-SSE inlined CE5F0 + transpose + origin-delta + prefetch)
+write  +C2CB8 8 bytes #753b8bcf1540  [LRL/LRL2]
+write  +12A491 7 bytes #9ae11669a3e2  [LRL/LRL3]
+log    [info][core]   LRL2 RVA C2CB8    patched: as written
+log    [info][core]   LRL3 RVA 12A491   patched: as written
+log    [info][stream] LRL: applied (2 site(s), <n> attempt(s))
+log    [info][stream] LRL: ON (ObjHandleResolve 1A1928 + ObjUpdatePerObject 1A83D1 read-only lock cmpxchg -> plain mov)
+write  +131934 9 bytes E9 {caveObjn} 0F 1F 40 00  [OBJN/OBJN1]
+log    [info][core]   OBJN1 RVA 131934   patched: as written
+log    [info][stream] OBJN: applied (1 site(s), <n> attempt(s))
+log    [info][stream] OBJN: ON (per-object loop: a null or non-canonical table entry at 131934 skips that item instead of faulting at 131957)
+write  +19FCBF 9 bytes E9 {caveOpf1} 0F 1F 40 00  [OPF/OPF1]
+write  +19E3AB 7 bytes E9 {caveOpf2a} 66 90  [OPF/OPF2a]
+write  +129C62 6 bytes E9 {caveOpf2b} 90  [OPF/OPF2b]
+write  +12DC60 7 bytes E9 {caveOpf3} 66 90  [OPF/OPF3]
+write  +13C65ED 9 bytes E9 {caveOpf4a} 0F 1F 40 00  [OPF/OPF4a]
+write  +129685 6 bytes E9 {caveOpf4b} 90  [OPF/OPF4b]
+log    [info][core]   OPF1 RVA 19FCBF   patched: as written
+log    [info][core]   OPF2a RVA 19E3AB   patched: as written
+log    [info][core]   OPF2b RVA 129C62   patched: as written
+log    [info][core]   OPF3 RVA 12DC60   patched: as written
+log    [info][core]   OPF4a RVA 13C65ED  patched: as written
+log    [info][core]   OPF4b RVA 129685   patched: as written
+log    [info][stream] OPF: applied (6 site(s), <n> attempt(s))
+log    [info][stream] OPF: ON (6 KIDS object-loop software prefetch caves: 204584/2040A0/1A7B38/1A7BF0->3AF00/13233B0/1A7408)
+write  +890FB 11 bytes E8 {near4+0} 66 0F 1F 44 00 00
+log    [info][fps] DXB: ClearState installed (CmdListRingClose +0x490D9B: skip redundant ClearState(NULL) before Close)
+write  +111A90 16 bytes #fbf27ffae446 {near4+20}
+write  +324D0A0 16 bytes #fbf27ffae446 {near4+60}
+log    [info][fps] DXB: ClearBatch installed (2/2 hooks: SynClearRtvDsvTracked +0x4591DC, SynTokClearRtvDsv05 +0x2EFBDA4)
+write  +8618C 5 bytes E9 {near4+A0}
+log    [info][fps] DXB: CopyBatch installed (SynUpdateBufferCopyA +0x7F6574)
+write  +1179B0 16 bytes #d27c76a10d39 {near4+E0}
+log    [info][fps] DXB: RtBatch installed (SynFlushGfxStateForDraw +0x118235 -> +0x1182C1)
+write  +114BFC 8 bytes E9 {near4+100} 0F 1F 00
+write  +91F8E0 8 bytes #673dfce64585 {near4+140}
+log    [info][fps] DXB: UavBatch installed (2/2 hooks: SynTokUavBarrier +0x113A0C, SynTokComputeEnd +0x8988A8)
+log    [info][fps] DXB: active mask 0x1F (requested 0x1F: ClearState=1 ClearBatch=1 CopyBatch=1 RtBatch=1 UavBatch=1)
+write  +63B6E7 5 bytes E8 {caveIkKick}  [IK/IK]
+write  +1602AA 5 bytes E8 {caveIkPadWait}  [IK/IKc]
+log    [info][menu]   IK   RVA 63B6E7   patched: as written
+log    [info][core]   IKc  RVA 1602AA   patched: as written
+log    [info][menu] IK: applied (2 site(s), <n> attempt(s))
+log    [info][menu] IK: input kick at the logic-frame start (pad-stage wait cap 0 ms)
+write  +9BC94 6 bytes 90 E8 {caveWs0}  [WS/WS0]
+write  +A0A77 6 bytes 90 E8 {caveWs2}  [WS/WS2]
+write  +A0AFB 6 bytes 90 E8 {caveWs3}  [WS/WS3]
+write  +A0370 6 bytes 90 E8 {caveWs4}  [WS/WS4]
+write  +A0B4C 6 bytes 90 E8 {caveWs5}  [WS/WS5]
+write  +1C656D9 6 bytes 90 E8 {caveWsSleep}  [WS/WSs]
+log    [info][core]   WS0  RVA 9BC94    patched: as written
+log    [info][core]   WS2  RVA A0A77    patched: as written
+log    [info][core]   WS3  RVA A0AFB    patched: as written
+log    [info][core]   WS4  RVA A0370    patched: as written
+log    [info][core]   WS5  RVA A0B4C    patched: as written
+log    [info][core]   WSs  RVA 1C656D9  patched: as written
+log    [info][fps] WS: applied (6 site(s), <n> attempt(s))
+log    [info][fps] WG: wake gate on the wake-one sites 48C6B / 48D06 installed (switch ON, MaxPending 1, window 2000 us); worker sleep 1A6BC35 wrapped
+write  +2183DA 5 bytes E8 {caveEdKick}  [ED/EDk]
+write  +21838B 5 bytes E8 {caveEdJoin}  [ED/EDj]
+log    [info][core]   EDk  RVA 2183DA   patched: as written
+log    [info][core]   EDj  RVA 21838B   patched: as written
+log    [info][fps] ED: applied (2 site(s), <n> attempt(s))
+log    [info][fps] ED: EffectDisp empty-list skip installed, switch ON
+write  +87D96 8 bytes E8 {caveGf1} 0F 1F 00  [GF/GF1]
+write  +11A683 8 bytes E8 {caveGf2} 0F 1F 00  [GF/GF2]
+log    [info][core]   GF1  RVA 87D96    patched: as written
+log    [info][core]   GF2  RVA 11A683   patched: as written
+log    [info][fps] GF: applied (2 site(s), <n> attempt(s))
+log    [info][fps] GF: GPU-fence waits use SetEventOnCompletion + an event wait (100 ms rounds) instead of Sleep(0)
+write  +3857F4 6 bytes E8 {caveWL} 90  [WL/WL]
+log    [info][fps]   WL   RVA 3857F4   patched: as written
+log    [info][fps] WL: applied (1 site(s), <n> attempt(s))
+write  +1C69626 6 bytes 90 E8 {caveDs}  [DS/DS]
+log    [info][fps]   DS   RVA 1C69626  patched: as written
+log    [info][fps] DS: applied (1 site(s), <n> attempt(s))
+log    [info][fps] DS: 1 ms retry spin of the main loop (1A74BDA) sleeps on a timer, margin 150 us (switch ON)
+write  +C2C59 4 bytes #91facfe45bd8  [LK/LKO1]
+write  +C2CC5 5 bytes #0b02b29bfd48  [LK/LKO2]
+write  +975AF 9 bytes #62b355d0fd34  [LK/LKO3]
+write  +9F9D1 6 bytes #e6b993379a3f  [LK/LKM1]
+write  +9F9E6 9 bytes #da6a78a2e3d7  [LK/LKM2]
+write  +9FB94 6 bytes #9f4d000f085d  [LK/LKM3]
+write  +9FBA5 9 bytes #da6a78a2e3d7  [LK/LKM4]
+write  +55C12 6 bytes #58b4f45cc821  [LK/LKM5]
+write  +55D30 6 bytes #8c876e931435  [LK/LKM6]
+write  +55D41 6 bytes #645714a997d9  [LK/LKM7]
+write  +55D60 6 bytes #0b429b92aebe  [LK/LKM8]
+write  +55DA1 7 bytes #1b38d486da06  [LK/LKM9]
+write  +9BAC1 5 bytes #f5e5478b29ea  [LK/LKJ1]
+write  +9BBA2 5 bytes #2fcd3891886d  [LK/LKJ2]
+write  +37883 6 bytes #a2328e518b0c  [LK/LKJ4]
+write  +9C4CF 5 bytes #4cefc218d4b2  [LK/LKJ5]
+write  +9C3BD 5 bytes #067674bc590a  [LK/LKJ6]
+log    [info][core]   LKO1 RVA C2C59    patched: as written
+log    [info][core]   LKO2 RVA C2CC5    patched: as written
+log    [info][core]   LKO3 RVA 975AF    patched: as written
+log    [info][core]   LKM1 RVA 9F9D1    patched: as written
+log    [info][core]   LKM2 RVA 9F9E6    patched: as written
+log    [info][core]   LKM3 RVA 9FB94    patched: as written
+log    [info][core]   LKM4 RVA 9FBA5    patched: as written
+log    [info][core]   LKM5 RVA 55C12    patched: as written
+log    [info][core]   LKM6 RVA 55D30    patched: as written
+log    [info][core]   LKM7 RVA 55D41    patched: as written
+log    [info][core]   LKM8 RVA 55D60    patched: as written
+log    [info][core]   LKM9 RVA 55DA1    patched: as written
+log    [info][core]   LKJ1 RVA 9BAC1    patched: as written
+log    [info][core]   LKJ2 RVA 9BBA2    patched: as written
+log    [info][core]   LKJ4 RVA 37883    patched: as written
+log    [info][core]   LKJ5 RVA 9C4CF    patched: as written
+log    [info][core]   LKJ6 RVA 9C3BD    patched: as written
+log    [info][core] LK: applied (17 site(s), <n> attempt(s))
+write  +9F14C 6 bytes #e6b993379a3f  [MA/MA1a]
+write  +9F163 6 bytes #e6b993379a3f  [MA/MA1b]
+write  +9F17A 6 bytes #e6b993379a3f  [MA/MA1c]
+write  +9F407 6 bytes #e6b993379a3f  [MA/MA1d]
+write  +9F4E4 6 bytes #e6b993379a3f  [MA/MA1e]
+write  +817F1 6 bytes #e6b993379a3f  [MA/MA1f]
+write  +81804 6 bytes #e6b993379a3f  [MA/MA1g]
+write  +81817 6 bytes #e6b993379a3f  [MA/MA1h]
+write  +9CA98 8 bytes #3b93136cf64a  [MA/MA2a]
+write  +9CAC0 5 bytes #e87b952c9779  [MA/MA2b]
+write  +9CAD8 6 bytes #96c875570fab  [MA/MA2c]
+write  +9CAE8 6 bytes #96c875570fab  [MA/MA2d]
+write  +9CAFA 6 bytes #96c875570fab  [MA/MA2e]
+write  +9CB0A 6 bytes #96c875570fab  [MA/MA2f]
+write  +9CB1A 6 bytes #96c875570fab  [MA/MA2g]
+write  +9CB2A 6 bytes #96c875570fab  [MA/MA2h]
+write  +9CB4A 8 bytes #5e2360a1e686  [MA/MA2i]
+write  +9CB5C 5 bytes #e87b952c9779  [MA/MA2j]
+write  +9CB73 5 bytes #e87b952c9779  [MA/MA2k]
+write  +9CB7C 5 bytes #e87b952c9779  [MA/MA2l]
+write  +9CB9D 5 bytes #e87b952c9779  [MA/MA2m]
+write  +9CBA6 5 bytes #e87b952c9779  [MA/MA2n]
+write  +9CBC2 5 bytes #e87b952c9779  [MA/MA2o]
+write  +9CC2B 5 bytes #e87b952c9779  [MA/MA2p]
+write  +1C39B0 5 bytes #6eb3865474bd  [MA/MA3]
+log    [info][core]   MA1a RVA 9F14C    patched: as written
+log    [info][core]   MA1b RVA 9F163    patched: as written
+log    [info][core]   MA1c RVA 9F17A    patched: as written
+log    [info][core]   MA1d RVA 9F407    patched: as written
+log    [info][core]   MA1e RVA 9F4E4    patched: as written
+log    [info][core]   MA1f RVA 817F1    patched: as written
+log    [info][core]   MA1g RVA 81804    patched: as written
+log    [info][core]   MA1h RVA 81817    patched: as written
+log    [info][core]   MA2a RVA 9CA98    patched: as written
+log    [info][core]   MA2b RVA 9CAC0    patched: as written
+log    [info][core]   MA2c RVA 9CAD8    patched: as written
+log    [info][core]   MA2d RVA 9CAE8    patched: as written
+log    [info][core]   MA2e RVA 9CAFA    patched: as written
+log    [info][core]   MA2f RVA 9CB0A    patched: as written
+log    [info][core]   MA2g RVA 9CB1A    patched: as written
+log    [info][core]   MA2h RVA 9CB2A    patched: as written
+log    [info][core]   MA2i RVA 9CB4A    patched: as written
+log    [info][core]   MA2j RVA 9CB5C    patched: as written
+log    [info][core]   MA2k RVA 9CB73    patched: as written
+log    [info][core]   MA2l RVA 9CB7C    patched: as written
+log    [info][core]   MA2m RVA 9CB9D    patched: as written
+log    [info][core]   MA2n RVA 9CBA6    patched: as written
+log    [info][core]   MA2o RVA 9CBC2    patched: as written
+log    [info][core]   MA2p RVA 9CC2B    patched: as written
+log    [info][core]   MA3  RVA 1C39B0   patched: as written
+log    [info][core] MA: applied (25 site(s), <n> attempt(s))
+log    [info][core] MA: 25 main-thread locked atomic loads -> plain loads (4AA34 x5, 4B104 x3, 419A8 x16, 1E835B x1)
+write  +A0A0B 7 bytes #5f87258c26ce  [WF/WF1a]
+write  +A0A38 7 bytes #f06500dbbe22  [WF/WF1b]
+write  +A0AAB 7 bytes #0d6fe0ac3fb3  [WF/WF2a]
+write  +A0ACF 7 bytes #aff79821ed7a  [WF/WF2b]
+log    [info][core]   WF1a RVA A0A0B    patched: as written
+log    [info][core]   WF1b RVA A0A38    patched: as written
+log    [info][core]   WF2a RVA A0AAB    patched: as written
+log    [info][core]   WF2b RVA A0ACF    patched: as written
+log    [info][fps] WF: applied (4 site(s), <n> attempt(s))
+log    [info][fps] WF: Wake-Forward installed (JobWakeOneInPool 48B9C + JobWakeOne 48C84 scan 0..N-1; Worker 0 first)
+write  +9BEED 8 bytes E9 {caveJ2Prio1} 0F 1F 00  [J2/J2p1]
+write  +9B1C2 8 bytes E9 {caveJ2Prio2} 0F 1F 00  [J2/J2p2]
+write  +9934D 8 bytes E9 {caveJ2Prio3} 0F 1F 00  [J2/J2p3]
+write  +9C714 5 bytes E9 {caveJ2Prio4}  [J2/J2p4]
+write  +9C754 5 bytes E9 {caveJ2Prio5}  [J2/J2p5]
+write  +9BBE3 5 bytes #72c689d02a17  [J2/J2l1]
+write  +9BC42 5 bytes #5a129179ed00  [J2/J2l2]
+write  +A09FE 5 bytes #72c689d02a17  [J2/J2l3]
+write  +A0A25 5 bytes #791934a38cce  [J2/J2l4]
+write  +A0A99 6 bytes #69b8af7b90fa  [J2/J2l5]
+write  +A0ABF 6 bytes #ecc9945c48e6  [J2/J2l6]
+write  +A02B1 6 bytes #69b8af7b90fa  [J2/J2l7]
+write  +A0310 6 bytes #414dd111d279  [J2/J2l8]
+write  +A0B1B 6 bytes #414dd111d279  [J2/J2l9]
+write  +37974 9 bytes #e5a7b70a3aed  [J2/J2l10]
+log    [info][core]   J2p1 RVA 9BEED    patched: as written
+log    [info][core]   J2p2 RVA 9B1C2    patched: as written
+log    [info][core]   J2p3 RVA 9934D    patched: as written
+log    [info][core]   J2p4 RVA 9C714    patched: as written
+log    [info][core]   J2p5 RVA 9C754    patched: as written
+log    [info][core]   J2l1 RVA 9BBE3    patched: as written
+log    [info][core]   J2l2 RVA 9BC42    patched: as written
+log    [info][core]   J2l3 RVA A09FE    patched: as written
+log    [info][core]   J2l4 RVA A0A25    patched: as written
+log    [info][core]   J2l5 RVA A0A99    patched: as written
+log    [info][core]   J2l6 RVA A0ABF    patched: as written
+log    [info][core]   J2l7 RVA A02B1    patched: as written
+log    [info][core]   J2l8 RVA A0310    patched: as written
+log    [info][core]   J2l9 RVA A0B1B    patched: as written
+log    [info][core]   J2l10 RVA 37974    patched: as written
+log    [info][fps] J2: applied (15 site(s), <n> attempt(s))
+log    [info][fps] J2: savedPriority double-xchg plain-load guard (5 sites) + 10 extended plain-load atomics installed
+write  +4A570 6 bytes E9 {caveBpoQA} 90  [BPO/BPOQA]
+write  +4A6C8 7 bytes E9 {caveBpoQB} 66 90  [BPO/BPOQB]
+write  +4A422 5 bytes E9 {caveBpoL1}  [BPO/BPOL1]
+write  +129BD0 6 bytes E9 {caveBpoL2} 90  [BPO/BPOL2]
+write  +4A979 5 bytes E8 {caveBpoV}  [BPO/BPOV1]
+write  +4A985 5 bytes E8 {caveBpoV}  [BPO/BPOV2]
+write  +4A9AF 5 bytes E8 {caveBpoV}  [BPO/BPOV3]
+write  +4AB75 5 bytes E8 {caveBpoV}  [BPO/BPOV4]
+write  +4AB83 5 bytes E8 {caveBpoV}  [BPO/BPOV5]
+write  +4ABB0 5 bytes E8 {caveBpoV}  [BPO/BPOV6]
+log    [info][core]   BPOQA RVA 4A570    patched: as written
+log    [info][core]   BPOQB RVA 4A6C8    patched: as written
+log    [info][core]   BPOL1 RVA 4A422    patched: as written
+log    [info][core]   BPOL2 RVA 129BD0   patched: as written
+log    [info][core]   BPOV1 RVA 4A979    patched: as written
+log    [info][core]   BPOV2 RVA 4A985    patched: as written
+log    [info][core]   BPOV3 RVA 4A9AF    patched: as written
+log    [info][core]   BPOV4 RVA 4AB75    patched: as written
+log    [info][core]   BPOV5 RVA 4AB83    patched: as written
+log    [info][core]   BPOV6 RVA 4ABB0    patched: as written
+log    [info][fps] BPO: applied (10 site(s), <n> attempt(s))
+log    [info][fps] BPO: BoundsFromPartObbs caves installed (quaternion memo yes with 16384 entries, plain ready loads yes, Vec4CopyW0 copy yes), switch ON
+write  +4E3D0 7 bytes E9 {caveCP} 66 90  [CP/CP]
+write  +4E625 8 bytes E9 {caveDL} 0F 1F 00  [CP/DL]
+log    [info][core]   CP   RVA 4E3D0    patched: as written
+log    [info][fps]   DL   RVA 4E625    patched: as written
+log    [info][core] CP: applied (2 site(s), <n> attempt(s))
+write  +53639 7 bytes E9 {caveSPF} 66 90  [SPF/SPF]
+log    [info][fps]   SPF  RVA 53639    patched: as written
+log    [info][fps] SPF: applied (1 site(s), <n> attempt(s))
+log    [info][core] CP/SPF: worker prefetch caves installed: CP ON, SPF ON
+log    [info][fps] DL: dead first part-map lookup (D83F4, CP group) switch off
+write  +175600 10 bytes E9 {caveMQ} 0F 1F 44 00 00  [MQ/MQ]
+log    [info][fps]   MQ   RVA 175600   patched: as written
+log    [info][fps] MQ: applied (1 site(s), <n> attempt(s))
+log    [info][fps] MQ: MatrixFromScaleQuatTrans SSE cave installed, switch ON
+write  +6406FE 6 bytes E8 {caveRco} 90  [RCO/RCO1]
+log    [info][core]   RCO1 RVA 6406FE   patched: as written
+log    [info][fps] RCO: applied (1 site(s), <n> attempt(s))
+log    [info][fps] EXTRA: render-config options installed (XCLD 0, XFOG 0, XSHD 0, XSHF 0, XTER 0, XAO 0, XFOGS 0, XSSR 0, XSHARP 0 = game, SkipRenewFilter 0)
+log    [info][fps] EXTRA: SSR half-size flag installed (XSSR 0; RLR object lookup <img+2CB134>, table global <img+4EBD120> +538)
+log    [info][fps] EXTRA: GI gather scale installed (XGI 0 = x1.00)
+write  +282BDA 5 bytes E8 {caveGiScale}  [GIS/GIS1]
+write  +282BE4 5 bytes E8 {caveGiScale}  [GIS/GIS2]
+write  +282BF1 5 bytes E8 {caveGiScale}  [GIS/GIS3]
+write  +282BFF 5 bytes E8 {caveGiScale}  [GIS/GIS4]
+log    [info][core]   GIS1 RVA 282BDA   patched: as written
+log    [info][core]   GIS2 RVA 282BE4   patched: as written
+log    [info][core]   GIS3 RVA 282BF1   patched: as written
+log    [info][core]   GIS4 RVA 282BFF   patched: as written
+log    [info][core] GIS: applied (4 site(s), <n> attempt(s))
+log    [info][fps] EXTRA: meshlet LOD scale installed (XLOD 0 = x1.0)
+write  +5F0DA5 5 bytes E8 {caveMeshLod}  [EPL/EPL1]
+log    [info][core]   EPL1 RVA 5F0DA5   patched: as written
+log    [info][core] EPL: applied (1 site(s), <n> attempt(s))
+log    [info][fps] EXTRA: GPU particle share installed (XPRT 0 = x1.00; globals <img+4898710> / <img+4898714>)
+write  +47E03A 8 bytes E8 {caveFxSim} 0F 1F 00  [EPF/EPF1]
+write  +47E042 8 bytes E8 {caveFxDraw} 0F 1F 00  [EPF/EPF2]
+log    [info][core]   EPF1 RVA 47E03A   patched: as written
+log    [info][core]   EPF2 RVA 47E042   patched: as written
+log    [info][core] EPF: applied (2 site(s), <n> attempt(s))
+write  +74E5E 10 bytes E8 {caveFxKeepA} 0F 1F 44 00 00  [EPK/EPK1]
+write  +386232 10 bytes E8 {caveFxKeepB} 0F 1F 44 00 00  [EPK/EPK2]
+write  +321E4D0 10 bytes E8 {caveFxKeepC} 0F 1F 44 00 00  [EPK/EPK3]
+write  +321E853 10 bytes E8 {caveFxKeepD} 0F 1F 44 00 00  [EPK/EPK4]
+log    [info][core]   EPK1 RVA 74E5E    patched: as written
+log    [info][core]   EPK2 RVA 386232   patched: as written
+log    [info][core]   EPK3 RVA 321E4D0  patched: as written
+log    [info][core]   EPK4 RVA 321E853  patched: as written
+log    [info][core] EPK: applied (4 site(s), <n> attempt(s))
+log    [info][fps] EXTRA: GPU particle even thinning installed (XPRTMode 0, keep x1.000)
+write  +70F63 8 bytes E8 {caveParticleSpawn} 0F 1F 00  [PAM/PAM1]
+write  +70F7C 5 bytes E8 {caveParticleStore}  [PAM/PAM2]
+log    [info][core]   PAM1 RVA 70F63    patched: as written
+log    [info][core]   PAM2 RVA 70F7C    patched: as written
+log    [info][core] PAM: applied (2 site(s), <n> attempt(s))
+log    [info][fps] EXTRA: particle amount installed (ParticleAmount 100%)
+log    [info][fps] EXTRA: entity draw distance installed (x1.00, GetDrawDistanceLimit <img+683DC>)
+write  +A43CB 5 bytes E8 {caveDrawLimit}  [RDD/RDD1]
+write  +6869B 5 bytes E8 {caveDrawLimit}  [RDD/RDD2]
+write  +66DFB 5 bytes E8 {caveDrawLimit}  [RDD/RDD3]
+write  +C8914 5 bytes E8 {caveDrawLimit}  [RDD/RDD4]
+write  +C8929 5 bytes E8 {caveDrawLimit}  [RDD/RDD5]
+log    [info][core]   RDD1 RVA A43CB    patched: as written
+log    [info][core]   RDD2 RVA 6869B    patched: as written
+log    [info][core]   RDD3 RVA 66DFB    patched: as written
+log    [info][core]   RDD4 RVA C8914    patched: as written
+log    [info][core]   RDD5 RVA C8929    patched: as written
+log    [info][fps] RDD: applied (5 site(s), <n> attempt(s))
+log    [info][fps] EXTRA: placeable draw distance installed (x1.00, GetPlaceableDrawDistance <img+1A23D4>)
+write  +1A3593 5 bytes E8 {cavePlaceDist}  [RDP/RDP1]
+write  +1A35BF 5 bytes E8 {cavePlaceDist}  [RDP/RDP2]
+write  +1A2353 5 bytes E8 {cavePlaceDist}  [RDP/RDP3]
+write  +42F4EA 5 bytes E8 {cavePlaceDist}  [RDP/RDP4]
+write  +2E4925 5 bytes E8 {cavePlaceDist}  [RDP/RDP5]
+write  +2E76C3 5 bytes E8 {cavePlaceDist}  [RDP/RDP6]
+write  +4CC412 5 bytes E8 {cavePlaceDist}  [RDP/RDP7]
+write  +1F613E 5 bytes E8 {cavePlaceDist}  [RDP/RDP8]
+write  +222DF8A 5 bytes E8 {cavePlaceDist}  [RDP/RDP9]
+write  +222E02C 5 bytes E8 {cavePlaceDist}  [RDP/RDP10]
+log    [info][core]   RDP1 RVA 1A3593   patched: as written
+log    [info][core]   RDP2 RVA 1A35BF   patched: as written
+log    [info][core]   RDP3 RVA 1A2353   patched: as written
+log    [info][core]   RDP4 RVA 42F4EA   patched: as written
+log    [info][core]   RDP5 RVA 2E4925   patched: as written
+log    [info][core]   RDP6 RVA 2E76C3   patched: as written
+log    [info][core]   RDP7 RVA 4CC412   patched: as written
+log    [info][core]   RDP8 RVA 1F613E   patched: as written
+log    [info][core]   RDP9 RVA 222DF8A  patched: as written
+log    [info][core]   RDP10 RVA 222E02C  patched: as written
+log    [info][fps] RDP: applied (10 site(s), <n> attempt(s))
+log    [info][fps] EXTRA: foliage view distance installed (x1.00, property copy <img+C41680>)
+write  +38E10F 5 bytes E8 {cavePropDist}  [RDF/RDF1]
+log    [info][core]   RDF1 RVA 38E10F   patched: as written
+log    [info][fps] RDF: applied (1 site(s), <n> attempt(s))
+log    [info][fps] RenderDistance: entities on, placeables on, characters off, foliage on (x1.00)
+write  +11AB6C 6 bytes E8 {capPt1Acq} 90  [PT1/PT1a]
+write  +11ABB2 6 bytes E8 {capPt1Rel} 90  [PT1/PT1r]
+write  +8B315 7 bytes E9 {cavePt1B} 66 90  [PT1/PT1b]
+write  +8B4F2 7 bytes E9 {cavePt1C} 66 90  [PT1/PT1c]
+write  +8B577 10 bytes E9 {cavePt1D} 0F 1F 44 00 00  [PT1/PT1d]
+log    [info][core]   PT1a RVA 11AB6C   patched: as written
+log    [info][core]   PT1r RVA 11ABB2   patched: as written
+log    [info][core]   PT1b RVA 8B315    patched: as written
+log    [info][core]   PT1c RVA 8B4F2    patched: as written
+log    [info][core]   PT1d RVA 8B577    patched: as written
+log    [info][fps] PT1: applied (5 site(s), <n> attempt(s))
+log    [info][fps] PT1: pool lock held once per texture in TextureStreamRequestTiles, switch ON
+log    [info][fps] TG: tick governor available (switch off, floor 30 ticks/s, ratio 125 %)
+write  +13E9E54 5 bytes E8 {caveRs}  [RS/RS1]
+log    [info][core]   RS1  RVA 13E9E54  patched: as written
+log    [info][crash] RS: applied (1 site(s), <n> attempt(s))
+log    [info][crash] RS: display reset result log installed (DisplaySettingsWatcher -> 226D140; grep RESET)
+thread
+log    [info][fps] VRR: VRROnline = -1 (auto) - suspended while an online session is detected
+thread
+thread
+log    [warn][core] P1E7: texture loop of 1E7050 (1E72C0..1E732E) differs from v2.02 (another mod?) - skipped
+write  +35E114 22 bytes E9 {caveW1b} CC..  [W1/W1]
+write  +1C69691 5 bytes E9 {caveDq}
+write  +283AB0 5 bytes E9 {caveRpa}
+log    [info][fps] DQ: main-loop retry quantum 1 ms -> 200 us at 1A74C45 (switch ON)
+log    [info][fps] W1B: glyph padding clear 61BAC -> plain stores (switch ON; off = W1 rep stosd)
+log    [info][fps] RPA: RenderParamsAssign 247950 -> 21 range copies (switch ON)
+write  +9CA58 5 bytes E9 {own function}
+log    [info][core] C419: MeshletUpdateEntryFlags 419A8 -> one CAS per changed entry, none when unchanged (MA body, switch ON)
+log    [info][stream] AS: nothing to switch live (no switchable slot added or kept synchronous)
+write  +11B051 5 bytes E8 {near7+0}
+log    [info][fps] PCM: graphics-PSO lookup memo installed at PsoGetOrCreateGfx 1196BD (4096 slots), switch ON
+log    [info][fps] VFX: telemetry active (EffectMgr +0x48EC648, EffectThrMgr +0x4EB3118, GpuEff +0x48ECD90)
+log    [warn][fps] CBU: SynFlushCbvTables / SynUploadCbvTable / ShaderVisibleDescRingAlloc differ from v2.02/DLC2 (another mod?) - not installed
+thread
+log    [info][menu] MENU: pause hint source Both
+log    [info][menu] MENU: frame generation: status only; change it in the game's Options
+log    [info][menu] MENU: enabled - key F10, controller triple-tap Start (window 900 ms, gap 300 ms, swallow 1), scale auto, pause hint on
+thread
+log    [info][menu] MENU: Shrine live-reload bridge active (event + .shrine-reload watcher)
+thread
+thread
+call   core.ctx_set pso.allow_proxy_lists = 0
+log    [info][fps] GPUOPT: VRS wide exclude=0x0 (#119730; modes 1/2 only; 0=plain whole frame; bits unknown1 blend2 noDepth4 depthOnly8 forward16 motion32 skinned64 gbuffer128)
+log    [info][fps] GPUOPT: VRS KeepCharacters=0 (mode3; conservative: only audited world VS + empty readable input layout + indirect calls can be coarse; direct/IA/unknown stay1x1; reject2048)
+log    [info][fps] GPUOPT: VRS v4 layouts=7 rate=2x2 skipSkinned=0 (mode3 only; skin bits weight1 indices2; reject bits layout512 skinned1024; unknown/generic skin identity not inferred)
+log    [info][fps] GPUOPT: VRS selective=1 GBufferMotion1x1=0 (captured 6/7/8RT surface layouts use blend-only material policy; other layouts/alpha-blend/particles/post/UI remain 1x1; guard1 excludes whole motion MRT draw)
+log    [info][fps] GPUOPT: VRS ceiling mode=3 (0=off 1=2x2 2=4x4 with Tier2+additional else 2x2 3=selective VrsRate; started off = restart to turn on, started on = menu changes it live)
+log    [info][fps] GPUOPT: Barriers=0 MergeAcrossBinds=1 DropDuplicateUav=1 DropUndoPairs=0 MaxBatch=64 DeferThreads="SynergisticDispatcher" AnyCaller=0 TraceRecords=0 R2a=0 R2b=0 R1=0, wine 10.0
+thread
+log    [info][load] LoadOnlyCpuFixes = 0 (off, GF/W6/RWb follow their own keys); user GF 1 W6 1 RWb 1
+call   core.ctx_set ef.loader_cap = 10
+call   core.ctx_set ef.boot = 3
+log    [info][fps] IATS: GetSystemTimeAsFileTime slot RVA 3BF0270 -> <fn:GetSystemTimeAsFileTime> is not loader code, left alone
+log    [info][fps] IATS: Sleep slot RVA 3BF0338 -> <fn:Sleep> is not loader code, left alone
+log    [info][fps] IATS: GetCurrentProcessId slot RVA 3BF0498 -> <fn:GetCurrentProcessId> is not loader code, left alone
+log    [info][fps] IATS: CreateEventW slot RVA 3BF05A0 -> <fn:CreateEventW> is not loader code, left alone
+log    [info][fps] IATS: CreateEventA slot RVA 3BF05C8 -> <fn:CreateEventA> is not loader code, left alone
+log    [info][fps] IATS: AcquireSRWLockExclusive slot RVA 3BF0618 -> <fn:RtlAcquireSRWLockExclusive> is not loader code, left alone
+log    [info][fps] IATS: GetSystemInfo slot RVA 3BF06C0 -> <fn:GetSystemInfo> is not loader code, left alone
+log    [info][fps] IATS: 7 wanted kernel32 imports found, 0 pointed into the ASI loader, 0 restored, 0 not restored
+log    [warn][menu] PADGUARD: pad map guard #96 not installed (at() bytes or its pad calls differ - another patch or build)
+log    [warn][menu] PADGUARD: pad map guard #115 not installed (at() bytes or its pad calls differ - another patch or build)
+write  +4E4B52 5 bytes E9 {near8+0}
+write  +4E4BEA 9 bytes E9 {near8+40} 90 90 90 90
+write  +4E519D 9 bytes E9 {near8+80} 90 90 90 90
+write  +4E5234 10 bytes E9 {near8+C0} 90 90 90 90 90
+write  +4E532A 10 bytes E9 {near8+100} 90 90 90 90 90
+write  +4E53AD 10 bytes E9 {near8+140} 90 90 90 90 90
+write  +4E54AD 10 bytes E9 {near8+180} 90 90 90 90 90
+write  +214F0C 6 bytes E9 {near8+1C0} 90
+write  +4E3F4B 5 bytes E9 {near8+200}
+write  +2150B1 9 bytes E9 {near8+240} 90 90 90 90
+write  +2151E0 9 bytes E9 {near8+280} 90 90 90 90
+write  +215857 10 bytes E9 {near8+2C0} 90 90 90 90 90
+write  +2158EB 10 bytes E9 {near8+300} 90 90 90 90 90
+write  +4E466E 9 bytes E9 {near8+340} 90 90 90 90
+write  +4E49F0 9 bytes E9 {near8+380} 90 90 90 90
+write  +4E4A76 5 bytes E9 {near8+3C0}
+thread
+log    [info][menu] PADGUARD: installed at 16 of 16 pad list walks (v2.02) - 4E4B52 4E4BEA 4E519D 4E5234 4E532A 4E53AD 4E54AD 214F0C 4E3F4B 2150B1 2151E0 215857 2158EB 4E466E 4E49F0 4E4A76; unwind NOT registered - [General] PadListGuard = 1 (#79/#55: a null link ends that walk for the frame instead of crashing)
+write  +1B59F10 8 bytes #d9c349293c49 {own function}
+log    [info][menu] SonyPad: installed (PadPollDevices 1B59F11 -> ScePadReadState B92AB0): while the mod menu is open a PlayStation pad read through the game's HID path is hidden from the game like the XInput pad (GitHub #223)
+write  +320C32 5 bytes E8 {own function}
+write  +320C3E 5 bytes E8 {own function}
+write  +13E42B4 5 bytes E9 {own function}
+write  +13E4444 5 bytes E9 {own function}
+log    [info][menu] PADMAPLOCK: installed - key map rebuilds +13E42B4 / +13E4444 and the pad walks (calls at +320C32 / +320C3E) share one lock (#51 / #87 / #88: no half-rebuilt pad map)
+thread
+call   AddVectoredExceptionHandler
+thread
+log    [info][core] AICHAINGUARD: installed at +5D60A (v2.02) - [General] AiChainGuard = 1 (#95/#30: a boss AI chain list that runs into unreadable memory ends the copy at the last readable row instead of crashing)
+log    [info][core] CHARHELP: off ([Perf] CharHelpWait = 0) - character phase-6 join 90CA90 sleeps as stock
+call   AddVectoredExceptionHandler
+thread
+log    [warn][crash] MOTIONGUARD: installed (v2.02) - root-motion track +4D3550 on, motion key list +69728E on - [General] MotionGuard = 1 (#143/#144: missing or freed motion data reads as 'no motion data' instead of crashing)
+write  +31ABC 8 bytes #ffc818269657
+log    [info][crash] RESINFOGUARD: installed at +31ABC (v2.02) - a resource header whose sizes do not add up is rejected instead of closing the game (#145) - [General] ResInfoGuard = 1
+write  +2055378 7 bytes E9 {near11+0} 90 90
+write  +1FF813F 7 bytes E9 {near11+60} 90 90
+write  +20791D4 7 bytes E9 {near11+C0} 90 90
+write  +2060290 7 bytes E9 {near11+120} 90 90
+log    [info][core] COREGUARD: installed at 4 of 4 places (list +2055378): a soul core the game has no data for is skipped instead of crashing (#307)
+write  +58AE96 5 bytes E8 {cpp:Guard}
+log    [warn][crash] BANNERGUARD: installed at +58AE96 (v2.02) - an area banner whose area is missing (id 0 after a pause closed it) skips its text instead of crashing at +3A0130 (#213) - [General] BannerGuard = 1
+write  +13E9E60 7 bytes E8 {drgRs} 90 90
+write  +1C69417 5 bytes E8 {DrgFrame}
+write  +1C6913A 6 bytes E8 {drgPre} 90
+write  +3857EA 7 bytes E8 {drgRfbSwap} 90 90
+write  +38591D 7 bytes E8 {drgRfbDev} 90 90
+write  +1C69457 7 bytes E8 {drgPostA} 90 90
+write  +1C69470 6 bytes E8 {drgPostB} 90
+write  +3251D6A 7 bytes E8 {drgFlush} 90 90
+log    [warn][crash] DEVRESETGUARD: installed (v2.02) - a display reset that fails after a VSync / Frame Generation change is retried by the game every 30 ticks while frames are held (no crash at +2526D1 / +4A5335 / +3D2D09 / +2F13EA5 / +2EE8479, GitHub #215 / #227 / #256 / #257) - [General] DeviceResetGuard = 1
+log    [info][menu] HidPollOnChange = 0 (off): game pad HID rescans stay every 500 ms
+call   AddVectoredExceptionHandler
+thread
+log    [info][crash] ASSERTGUARD: installed at +B86EDB (v2.02) - a game assert logs its message and the game continues instead of closing on the debug break (#153) - [General] AssertGuard = 1
+write  +32C030 16 bytes #ffe4e73d1770 {own function}
+log    [warn][menu] HOLDKEYGAP: installed at +32C034 (known build) - [General] HoldKeyGap = 3 (a move key between two uneven frames is tested instead of skipped; max gap 4.0 frames)
+log    [info][core] auto MaxFrameLatency = 1 (Proton/Wine)
+log    [info][core] MaxFrameLatency=1 (applied to waitable swapchains as they present)
+log    [warn][core] PRESENT: the Present tool is missing or too old (Mods\Tools\Present) - FrameWarp, MaxFrameLatency, PadLatency, the tick governor (TG) and the GPU-queue features do nothing this session; every other fix works
+call   core.svc_publish efstatus v1 EngineFix
+log    [info][meters] OSD: FpsCounter=1 FrameTime=1 SpeedFactor=1 StartupPopup=1 Position=0 Scale=1.00 Offset=0,0 (px at 1080p)
+log    [warn][meters] OSD: Present tool missing (Mods\Tools\Present) - no menu and no overlay this session
+thread
+log    [warn][menu] MENU: disabled: the Present tool is missing
+log    [warn][core] RB: Wine / Proton 10.0 - Resizable BAR check skipped (vkd3d-proton places UPLOAD heaps itself)
+log    [info][core] done: 65 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+call   core.ctx_set ef.boot = 3
+
+## memory near the game (caves): number, size, hash
+0 1000 42647A4E
+1 1000 DA1DF934
+2 1000 2F6FFFA9
+3 1000 513163D7
+4 1000 3FAB26A6
+5 1000 A32722F4
+6 1000 B82E4E8E
+7 1000 629FB0AD
+8 1000 2E5B22E5
+9 1000 15FA58FB
+10 1000 70BC4FF9
+11 1000 9EA5182C
+12 1000 986A7A1E
+13 1000 6AD50969
+14 1000 F2AD9B49
+
+## pages whose protection is not what it was
+
+## words the caves read
+aabb_enable = 1
+aabb_resume = img+487E5
+as_and_off = FFFFFFFF
+as_and_on = FFFFFFFF
+aw_setbits = img+9D0A0
+bpo_enable = 1
+bpo_imask = 3FFF
+bpo_mask = 7
+bpo_resL1 = img+4A427
+bpo_resL2 = img+129BD6
+bpo_resQB = img+4A6E4
+bpo_resQH = img+4A6E4
+bpo_resQS = img+4A576
+bpo_tbl = ptr
+bpo_vStock = img+4BCD0
+cp_enable = 1
+cp_resume = img+4E3D7
+dl_fn = img+4E62D
+dl_resume = img+4E68D
+dp_dq_enable = 1
+dp_dq_exit = img+1C69696
+dp_dq_loop = img+1C6961C
+dp_dq_quantum = <set>
+dp_p1e7_enable = 1
+dp_rpa_enable = 1
+dp_rpa_resume = img+283AB5
+dp_w1b_enable = 1
+dp_w1b_resume = img+35E12A
+dp_w1b_w1 = 1
+e1_aback = img+5ABBF5
+e1_enable = 1
+e1_enq = img+79B430
+e1_mask = 1
+e1_scale = 40000000
+ed_enable = 1
+ed_joinFn = img+21840C
+ed_kickFn = img+21248C
+ep_drawOrig = img+683DC
+ep_fxKeep16 = 10000
+ep_fxMul = 3F800000
+ep_giMul = 3F800000
+ep_giOrig = img+280E1C
+ep_lodOrig = img+2FCA38
+ep_pDrawFrac = img+4898714
+ep_pSimFrac = img+4898710
+ep_pamMul = 3F800000
+ep_placeOrig = img+1A23D4
+ep_propOrig = img+C41680
+ep_rdMul = 3F800000
+ep_resMul = 3F800000
+ep_vfxGpuBase = img+48ECD90
+fgq_sub = 3
+fpc_enable = 1
+fpc_epoch = 1
+fpc_gaddr = img+48ECDC8
+fpc_orig = img+416C1C
+fpc_rhi = img+47E363C
+fpc_rlo = img+3BF0000
+gal_enable = 1
+gal_resume = img+101EA0
+gl1_endA = img+EE31D9
+gl1_endB = img+EE317E
+gl1_resA = img+EE31C5
+gl1_resB = img+EE304B
+gov_getFps = img+A3088
+hs_callee = img+8165B4
+hv_enable = 1
+hv_exit = img+2B98DE8
+hv_loop = img+2B98766
+j2_res_3F075 = img+99355
+j2_res_3FFFE = img+9B1CA
+j2_res_40E64 = img+9BEF5
+j2_res_41659 = img+9C719
+j2_res_41699 = img+9C759
+j2_skip_3F089 = img+99369
+j2_skip_40012 = img+9B1DE
+j2_skip_40E83 = img+9BF14
+l1_callee = img+995BC8
+lat_ik = 1
+lat_inputKick = img+5A90E0
+lat_padEvent = img+48F6490
+lat_padWait1 = img+4C4954
+lat_padWaitN = img+4C497C
+lat_qpcNow = img+1A0B60
+lw_event = <set>
+lw_mode = 1
+lw_pSet = fn:SetEvent
+lw_pSleep = fn:Sleep
+lw_pWait = fn:WaitForSingleObject
+lw_resSig = img+13E0ACD
+mlm_enable = 1
+mlm_exit = img+9E383
+mlm_loop = img+9E1D2
+mlm_pSleep = fn:Sleep
+mq_enable = 1
+mq_resume = img+17560A
+ns_pauses = 8
+ns_yieldEvery = 20
+objn_ret = img+13193D
+objn_skip = img+1346A3
+opf1_ret = img+19FCC8
+opf2a_ret = img+19E3B2
+opf2b_ret = img+129C68
+opf3_ret = img+12DC67
+opf4a_ret = img+13C65F6
+opf4b_ret = img+12968B
+pp_enable = 1
+pp_mask = 3
+pp_target = img+E9240
+pt1_enable = 1
+pt1_jeD = img+8B607
+pt1_pAcq = fn:RtlAcquireSRWLockShared
+pt1_pRel = fn:RtlReleaseSRWLockShared
+pt1_resB = img+8B31C
+pt1_resC = img+8B4F9
+pt1_resD = img+8B581
+pt1_ret = img+8B4C2
+rs_target = img+24ED198
+sfa_exit = img+97696
+sfb_exit = img+42458
+spf_enable = 1
+spf_gworld = img+48EC668
+spf_resume = img+53640
+tsm_chkFall = img+9D7F5
+tsm_chkSkip = img+9D854
+tsm_enable = 1
+tsm_stepRes = img+9D7AD
+tsq_enable = 1
+tsq_needsSync = img+9D8DC
+tsq_pSleep = fn:Sleep
+tsq_reqExit = img+13E0A88
+tsq_reqRec = img+13E0A7C
+tsq_syncExit = img+13E0B05
+tsq_syncRec = img+13E0ABD
+utm_enable = 1
+utm_exit = img+4A66E4
+utm_fn = img+4A5F80
+utm_loop = img+4A6690
+utm_pRelSrw = fn:RtlReleaseSRWLockExclusive
+utm_pSleep = fn:Sleep
+vrr_arm = 100000001 1
+vrr_cap = 3C0000001E 78
+vrr_capCur = 3C
+vrr_enable = 1
+vrr_floorHoldNs = 77359400
+vrr_floorProbeNs = 6FC23AC00
+vrr_hold60 = 1
+vrr_hsK = 3F800000
+vrr_hsOn = 1
+vrr_maxNs = 2FAF080 27BC86A 13DE435
+vrr_minNs = 1FCA055 FE502A 7F2815
+vrr_pNear = near2+0
+vrr_scale = 3F800000
+vrr_tier = 3C
+w6_wakeAll = fn:RtlWakeAddressAll
+wg_installed = 1
+wk_enable = 1
+wl_closeHandle = <set>
+wl_enable = 1
+ws_iatSetEvent = img+3BF0350
+ws_iatWait = img+3BF0348
+ws_ret = img+9B12A img+9B57A img+378DD

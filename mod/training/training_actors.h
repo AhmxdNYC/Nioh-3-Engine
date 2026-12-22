@@ -1,8 +1,4 @@
-static float CamYawDeg(void) {
-    void* cam = ((void* (*)(int))GrFn(0x20A914))(0);
-    if (!cam) return 0.0f;
-    return ((float (*)(void*))GrFn(0x356018))(cam) * 57.2957764f;
-}
+static float CamYawDeg(void) { return N3CamYawDeg(); }  // common/boss_spawn.h
 static int g_fwdmode = 0, g_autogauge = 1;
 static void FwdVec(float yawDeg, float* dx, float* dz) {
     float y = yawDeg * 0.01745329252f, s = sinf(y), c = cosf(y);
@@ -435,9 +431,10 @@ static int HookDeathBlowCond(void) {
     FlushInstructionCache(GetCurrentProcess(), stub, sizeof code);
     o_cond = (CondFn)prev;
     int32_t rel = (int32_t)((intptr_t)stub - (intptr_t)(site + 5));
-    DWORD old; VirtualProtect(site, 5, PAGE_EXECUTE_READWRITE, &old);
+    N3Page pg;
+    if (!N3PageOpen(&pg, site, 5, PAGE_EXECUTE_READWRITE)) { Log("DEATHBLOW hook 787004: page not writable, not hooked"); return 0; }
     InterlockedExchange((volatile LONG*)(site + 1), rel);
-    VirtualProtect(site, 5, old, &old);
+    N3PageClose(&pg);
     FlushInstructionCache(GetCurrentProcess(), site, 5);
     Log("DEATHBLOW hook 787004 ok: cond 0x27 revive call -> stub %p (previous target rva %llX)", stub, (unsigned long long)(prev - B));
     return 1;
@@ -502,6 +499,6 @@ typedef void (*LogFn)(const char*, ...);
 typedef void (*PlugFn)(uintptr_t, const char*, LogFn);
 static PlugFn g_plug;
 // ---- spawn <charId> [dist] : Load::Character request (3F9E58 id,2,0), wait until resource entry +2C8 is ready, then CreateDynamic
-static int g_cfg_ownwait;
+// g_cfg_ownwait: the Arena Trip tool owns it (trips_access.h)
 static void SummonFinish(uint32_t h, uint32_t bgm);
 static struct { uint32_t id, owner, bgm; float dist; DWORD t0, tOwn; int active, boss, slot; } g_sp;

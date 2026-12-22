@@ -1,0 +1,198 @@
+# everything_off: every switch 0, old migrations already done
+# game dump 3.00.02, sha256 1377193cc714f93b
+# made by py -I mod/Nioh3EngineFix/tests/golden_ef.py regen; do not edit
+
+## install, in order
+call   core.ctx_set ef.cfg.controller_features = 0
+call   core.ctx_set ef.boot = 1
+thread
+log    [info][core] Nioh3EngineFix <version> (built <date>) - native port of the live-tested Nioh 3 engine patches
+log    [info][core] OS: native Windows; ini keys set to -1 (auto) resolve by OS:
+log    [info][core]   auto W3_TimeoutMs = 1 (native Windows: Wine: pump poll 3 ms instead of 1 (notes/cpu-hotspots-ally.md row 4); Windows keeps 1)
+thread
+log    [info][core] Nioh3.exe at <img+0>: TimeDateStamp 6B223E95 SizeOfImage 567B000 -> known build (3.00.02)
+thread
+log    [info][load] PSO: nothing in EngineFix needs PSO creation (no GP2 / SkipFx / FGS3 / FrameCap tracking, VRS capture, PJ or particle twins)
+call   core.ctx_set ef.boot.worker_cap = 0
+phase  wait round
+phase  wait round
+phase  code readable
+call   core.ctx_set ef.boot.worker_cap = 0
+call   core.ctx_set ef.boot = 2
+log    [info][core] code is decrypted (260 ms after start)
+log    [info][core] game RVAs (rvas.json, 333 entries): 333 resolved by pattern on this build (0 with a hook on them, 0 imports by name), 0 missing, 0 without a pattern (known build only) [0 ms]
+log    [info][core] resolving sites:
+log    [info][core]   P3a  OK at RVA 31EE3A
+log    [info][core]   P3b  OK at RVA 1E893D
+log    [info][core]   P3c  OK at RVA 6F900B
+log    [info][core]   P3d  OK at RVA 1E7F8A
+log    [info][core]   P3e  OK at RVA 63BB61
+log    [info][core]   P3f  OK at RVA 2B9A886
+log    [info][core]   P3g  OK at RVA 6F9210
+log    [info][core]   P6   OK at RVA 3263C8
+log    [info][core]   P8a  OK at RVA 1679AB
+log    [info][core]   P8b  OK at RVA 63BA3A
+log    [info][core]   P8c  OK at RVA 63BB1A
+log    [info][core]   P8d  OK at RVA 63BB37
+log    [info][core]   P9   OK at RVA 63C07B
+log    [info][core]   P2   OK at RVA 63BE8A
+log    [info][core]   P4   OK at RVA 63C040
+log    [info][core]   P1   OK at RVA 63BE57
+log    [info][core]   P11  OK at RVA 81634C
+log    [info][fps]   W3   OK at RVA 1C659C1
+log    [info][core]   R1   OK at RVA 385802
+log    [info][core]   R1j  OK at RVA 385813
+log    [info][fps]   L1   OK at RVA 1BC01FE
+log    [info][fps]   F1   OK at RVA 3A8A8A0
+log    [info][core]   WK   OK at RVA 9BBDA
+log    [info][core] near page at <near0+0>
+log    [info][fps] VRR tier  30: armed=1 clamp 20..30 fps, limiter cap 30
+log    [info][fps] VRR tier  60: armed=1 clamp 24..60 fps, limiter cap 60
+log    [info][fps] VRR tier 120: armed=1 clamp 48..120 fps, limiter cap 120
+log    [info][fps] VRR TimeEffectArm=0: the 120 tier runs stock (fixed 1/120 s steps) while the game's time effect runs (GH #155)
+write  +31EE3A 6 bytes #b6d88c42abb9 {near0+0}  [VRR/P3a]
+write  +1E893D 6 bytes #b6d88c42abb9 {near0+0}  [VRR/P3b]
+write  +6F900B 6 bytes #b6d88c42abb9 {near0+0}  [VRR/P3c]
+write  +1E7F8A 6 bytes #b6d88c42abb9 {near0+0}  [VRR/P3d]
+write  +63BB61 6 bytes #b6d88c42abb9 {near0+0}  [VRR/P3e]
+write  +2B9A886 6 bytes #b6d88c42abb9 {near0+0}  [VRR/P3f]
+write  +6F9210 6 bytes #b6d88c42abb9 {near0+0}  [VRR/P3g]
+write  +3263C8 6 bytes #b6d88c42abb9 {near0+4}  [VRR/P6]
+write  +1679AB 5 bytes E8 {caveTier}  [VRR/P8a]
+write  +63BA3A 5 bytes E8 {caveTier}  [VRR/P8b]
+write  +63BB1A 5 bytes E8 {caveTier}  [VRR/P8c]
+write  +63BB37 5 bytes E8 {caveGov}  [VRR/P8d]
+write  +63C07B 6 bytes E8 {caveTier} 90  [VRR/P9]
+write  +63BE8A 8 bytes E8 {caveScale} 0F 1F 00  [VRR/P2]
+write  +63C040 6 bytes E8 {caveLim} 90  [VRR/P4]
+write  +63BE57 7 bytes E8 {caveFps} 66 90  [VRR/P1]
+log    [info][core]   P3a  RVA 31EE3A   patched: as written
+log    [info][core]   P3b  RVA 1E893D   patched: as written
+log    [info][core]   P3c  RVA 6F900B   patched: as written
+log    [info][core]   P3d  RVA 1E7F8A   patched: as written
+log    [info][core]   P3e  RVA 63BB61   patched: as written
+log    [info][core]   P3f  RVA 2B9A886  patched: as written
+log    [info][core]   P3g  RVA 6F9210   patched: as written
+log    [info][core]   P6   RVA 3263C8   patched: as written
+log    [info][core]   P8a  RVA 1679AB   patched: as written
+log    [info][core]   P8b  RVA 63BA3A   patched: as written
+log    [info][core]   P8c  RVA 63BB1A   patched: as written
+log    [info][core]   P8d  RVA 63BB37   patched: as written
+log    [info][core]   P9   RVA 63C07B   patched: as written
+log    [info][core]   P2   RVA 63BE8A   patched: as written
+log    [info][core]   P4   RVA 63C040   patched: as written
+log    [info][core]   P1   RVA 63BE57   patched: as written
+log    [info][fps] VRR: applied (16 site(s), <n> attempt(s))
+write  +81634C 5 bytes E8 {caveHitStop}  [VRRHS/P11]
+log    [info][core]   P11  RVA 81634C   patched: as written
+log    [info][fps] VRR hit-stop (P11): applied (1 site(s), <n> attempt(s))
+log    [info][fps] VRR HitStopFix=0: hit-stop timers drain by real time while armed - P11 installed, OFF (GH #159, live menu switch)
+write  +1C659C1 6 bytes 90 E8 {hookPeek}  [W3/W3]
+log    [info][fps]   W3   RVA 1C659C1  patched: as written
+log    [info][fps] W3: applied (1 site(s), <n> attempt(s))
+write  +385802 6 bytes #158d96453386 {near0+8}  [R1/R1]
+write  +385813 2 bytes #ecada22e6ab2  [R1/R1j]
+log    [info][core]   R1   RVA 385802   patched: as written
+log    [info][core]   R1j  RVA 385813   patched: as written
+log    [info][core] R1: applied (2 site(s), <n> attempt(s))
+write  +1BC01FE 10 bytes E8 {caveL1} 0F 1F 44 00 00  [L1/L1]
+log    [info][fps]   L1   RVA 1BC01FE  patched: as written
+log    [info][fps] L1: applied (1 site(s), <n> attempt(s))
+log    [info][fps] FgSpinTrim: off (fixed margin) (F1 spin margin adapts to the timer's measured lateness, floor 200 us, guard 150 us, ceiling 1000 us)
+write  +3A8A8A0 5 bytes E8 {fgWait}  [FG/F1]
+log    [info][fps]   F1   RVA 3A8A8A0  patched: as written
+log    [info][fps] F1: applied (1 site(s), <n> attempt(s))
+write  +9BBDA 7 bytes E8 {caveWakeGate} 66 90  [WK/WK]
+log    [info][core]   WK   RVA 9BBDA    patched: as written
+log    [info][core] WK: applied (1 site(s), <n> attempt(s))
+log    [info][fps] FgQueue: off (stock; [Patches] FgQueue=1 or Settings > Frame Gen to try it)
+log    [info][fps] FgAsync: off (stock)
+log    [info][fps] FgUiWait: off (stock)
+log    [info][fps] TG: tick governor available (switch off, floor 30 ticks/s, ratio 125 %)
+thread
+log    [info][fps] VRR: VRROnline = -1 (auto) - suspended while an online session is detected
+thread
+thread
+log    [info][fps] VFX: telemetry active (EffectMgr +0x48EC648, EffectThrMgr +0x4EB3118, GpuEff +0x48ECD90)
+thread
+log    [info][menu] MENU: pause hint source Both
+log    [info][menu] MENU: frame generation: status only; change it in the game's Options
+log    [info][menu] MENU: off in ini ([Menu] Enabled=0)
+thread
+thread
+call   core.ctx_set pso.allow_proxy_lists = 0
+log    [info][fps] GPUOPT: VRS wide exclude=0x0 (#119730; modes 1/2 only; 0=plain whole frame; bits unknown1 blend2 noDepth4 depthOnly8 forward16 motion32 skinned64 gbuffer128)
+log    [info][fps] GPUOPT: VRS KeepCharacters=1 (mode3; conservative: only audited world VS + empty readable input layout + indirect calls can be coarse; direct/IA/unknown stay1x1; reject2048)
+log    [info][fps] GPUOPT: VRS v4 layouts=7 rate=2x2 skipSkinned=1 (mode3 only; skin bits weight1 indices2; reject bits layout512 skinned1024; unknown/generic skin identity not inferred)
+log    [info][fps] GPUOPT: VRS selective=0 GBufferMotion1x1=0 (captured 6/7/8RT surface layouts use blend-only material policy; other layouts/alpha-blend/particles/post/UI remain 1x1; guard1 excludes whole motion MRT draw)
+log    [info][fps] GPUOPT: VRS ceiling mode=0 (0=off 1=2x2 2=4x4 with Tier2+additional else 2x2 3=selective VrsRate; started off = restart to turn on, started on = menu changes it live)
+log    [warn][fps] GPUOPT: Barriers=0: command-list hooks NOT installed (no per-call cost on the replay thread, #180459); the GPU barrier batching menu row installs them when switched on
+log    [info][load] LoadOnlyCpuFixes = 0 (off, GF/W6/RWb follow their own keys); user GF 0 W6 0 RWb 0
+call   core.ctx_set ef.loader_cap = 10
+call   core.ctx_set ef.boot = 3
+log    [info][menu] PADGUARD: off ([General] PadListGuard = 0) - the pad list walks are stock
+log    [info][menu] PADMAPLOCK: off ([General] PadMapLock = 0) - key map rebuilds and pad walks run unlocked (stock)
+log    [info][core] AICHAINGUARD: off ([General] AiChainGuard = 0) - the boss AI chain copy is stock
+log    [info][core] CHARHELP: off ([Perf] CharHelpWait = 0) - character phase-6 join 90CA90 sleeps as stock
+log    [info][crash] MOTIONGUARD: off ([General] MotionGuard = 0) - the game's motion reads are stock
+log    [info][crash] RESINFOGUARD: off ([General] ResInfoGuard = 0) - a bad resource header still hits the game breakpoint
+write  +2055378 7 bytes E9 {near1+0} 90 90
+write  +1FF813F 7 bytes E9 {near1+60} 90 90
+write  +20791D4 7 bytes E9 {near1+C0} 90 90
+write  +2060290 7 bytes E9 {near1+120} 90 90
+log    [info][core] COREGUARD: installed at 4 of 4 places (list +2055378): a soul core the game has no data for is skipped instead of crashing (#307)
+log    [err][crash] BANNERGUARD: off ([General] BannerGuard = 0) - an area banner closed while it starts can still crash the game (+3A0130)
+log    [err][crash] DEVRESETGUARD: off ([General] DeviceResetGuard = 0) - a failed display reset after a VSync / Frame Generation change can still crash the game (+2526D1 / +4A5335)
+log    [info][menu] HidPollOnChange = 0 (off): game pad HID rescans stay every 500 ms
+log    [info][crash] ASSERTGUARD: off ([General] AssertGuard = 0) - a game assert still hits the game's debug break and closes it
+log    [info][core] auto MaxFrameLatency = 0 (native Windows)
+log    [warn][core] PRESENT: the Present tool is missing or too old (Mods\Tools\Present) - FrameWarp, MaxFrameLatency, PadLatency, the tick governor (TG) and the GPU-queue features do nothing this session; every other fix works
+call   core.svc_publish efstatus v1 EngineFix
+log    [info][meters] OSD: FpsCounter=0 FrameTime=1 SpeedFactor=1 StartupPopup=1 Position=0 Scale=1.00 Offset=0,0 (px at 1080p)
+log    [warn][meters] OSD: Present tool missing (Mods\Tools\Present) - no menu and no overlay this session
+thread
+log    [info][core] RB: [General] ReBarNotice = 0 - Resizable BAR check off
+log    [info][core] done: 7 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+call   core.ctx_set ef.boot = 3
+
+## memory near the game (caves): number, size, hash
+0 1000 9E83C84F
+1 1000 9EA5182C
+
+## pages whose protection is not what it was
+
+## words the caves read
+as_and_off = FFFFFFFF
+as_and_on = FFFFFFFF
+bpo_mask = 7
+dp_dq_quantum = <set>
+e1_mask = 1
+e1_scale = 40000000
+ep_fxKeep16 = 10000
+ep_fxMul = 3F800000
+ep_giMul = 3F800000
+ep_pamMul = 3F800000
+ep_rdMul = 3F800000
+ep_resMul = 3F800000
+ep_vfxGpuBase = img+48ECD90
+fgq_sub = 1
+fpc_epoch = 1
+gov_getFps = img+A3088
+hs_callee = img+8165B4
+l1_callee = img+995BC8
+lat_cap = 2
+ns_pauses = 8
+ns_yieldEvery = 20
+pp_mask = 3
+vrr_arm = 100000001 1
+vrr_cap = 3C0000001E 78
+vrr_capCur = 3C
+vrr_floorHoldNs = 77359400
+vrr_floorProbeNs = 6FC23AC00
+vrr_hold60 = 1
+vrr_hsK = 3F800000
+vrr_maxNs = 2FAF080 27BC86A 13DE435
+vrr_minNs = 1FCA055 FE502A 7F2815
+vrr_pNear = near0+0
+vrr_scale = 3F800000
+vrr_tier = 3C

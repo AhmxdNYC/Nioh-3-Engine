@@ -1,0 +1,680 @@
+{
+ "_comment": "golden_ef.py matrix: what each switch may change at install when it alone goes from on to off. own = its own groups, writes and cave words; dependants = other fixes, each with the reason. always = groups no switch removes.",
+ "always": {
+  "group:CP": "always installed so the menu switch works live; its setting is a word the cave reads",
+  "group:F1": "always installed so the menu switch works live; its setting is a word the cave reads",
+  "group:IK": "always installed so the menu switch works live; its setting is a word the cave reads",
+  "group:L1": "always installed so the menu switch works live; its setting is a word the cave reads",
+  "group:R1": "always installed so the menu switch works live; its setting is a word the cave reads",
+  "group:RCO": "always installed so the menu switch works live; its setting is a word the cave reads",
+  "group:VRR": "always installed so the menu switch works live; its setting is a word the cave reads",
+  "group:VRR hit-stop (P11)": "always installed so the menu switch works live; its setting is a word the cave reads",
+  "group:W3": "always installed so the menu switch works live; its setting is a word the cave reads",
+  "group:WK": "always installed so the menu switch works live; its setting is a word the cave reads",
+  "group:WS": "always installed so the menu switch works live; its setting is a word the cave reads"
+ },
+ "keys": {
+  "Debug.ResetLog": {
+   "own": [
+    "group:RS",
+    "state:rs_target",
+    "write:RS/*"
+   ]
+  },
+  "ExtraPerf.Enabled": {
+   "own": [
+    "group:EPF",
+    "group:EPK",
+    "group:EPL",
+    "group:GIS",
+    "group:PAM",
+    "group:RDD",
+    "group:RDF",
+    "group:RDP",
+    "state:ep_*",
+    "write:EPF/*",
+    "write:EPK/*",
+    "write:EPL/*",
+    "write:GIS/*",
+    "write:PAM/*",
+    "write:RDD/*",
+    "write:RDF/*",
+    "write:RDP/*"
+   ]
+  },
+  "General.AiChainGuard": {
+   "own": [
+    "call:AddVectoredExceptionHandler",
+    "threads"
+   ]
+  },
+  "General.AssertGuard": {
+   "own": [
+    "call:AddVectoredExceptionHandler",
+    "threads"
+   ]
+  },
+  "General.BannerGuard": {
+   "own": [
+    "write:+58AE96"
+   ]
+  },
+  "General.ControllerFeatures": {
+   "own": [
+    "call:core.ctx_set",
+    "write:+1B59F10"
+   ],
+   "dependants": {
+    "group:HV": "the controller part owns HV",
+    "write:HV/HV": "the controller part owns HV",
+    "state:hv_*": "the controller part owns HV",
+    "group:X1": "the controller part owns X1",
+    "write:X1/X1": "the controller part owns X1",
+    "state:x1_*": "the controller part owns X1",
+    "state:lat_ik": "the controller part owns IK",
+    "write:+32C030": "the controller part owns HoldKeyGap"
+   }
+  },
+  "General.DeviceResetGuard": {
+   "own": [
+    "write:+13E9E60",
+    "write:+1C6913A",
+    "write:+1C69417",
+    "write:+1C69457",
+    "write:+1C69470",
+    "write:+3251D6A",
+    "write:+3857EA",
+    "write:+38591D"
+   ]
+  },
+  "General.HoldKeyGap": {
+   "own": [
+    "write:+32C030"
+   ]
+  },
+  "General.MotionGuard": {
+   "own": [
+    "call:AddVectoredExceptionHandler",
+    "threads"
+   ]
+  },
+  "General.PadListGuard": {
+   "own": [
+    "threads",
+    "write:+214F0C",
+    "write:+2150B1",
+    "write:+2151E0",
+    "write:+215857",
+    "write:+2158EB",
+    "write:+4E3F4B",
+    "write:+4E466E",
+    "write:+4E49F0",
+    "write:+4E4A76",
+    "write:+4E4B52",
+    "write:+4E4BEA",
+    "write:+4E519D",
+    "write:+4E5234",
+    "write:+4E532A",
+    "write:+4E53AD",
+    "write:+4E54AD"
+   ]
+  },
+  "General.PadMapLock": {
+   "own": [
+    "threads",
+    "write:+13E42B4",
+    "write:+13E4444",
+    "write:+320C32",
+    "write:+320C3E"
+   ]
+  },
+  "General.ReBarNotice": {
+   "own": [
+    "threads"
+   ]
+  },
+  "General.ResInfoGuard": {
+   "own": [
+    "write:+31ABC"
+   ]
+  },
+  "Menu.Enabled": {
+   "own": [
+    "threads"
+   ]
+  },
+  "Patches.AABB": {
+   "own": [
+    "group:AABB",
+    "state:aabb_*",
+    "write:AABB/*"
+   ]
+  },
+  "Patches.AW": {
+   "own": [
+    "group:AW",
+    "state:aw_setbits",
+    "write:AW/*"
+   ],
+   "dependants": {
+    "group:AX": "AX waits on the task AW signals: needs AW",
+    "write:AX/*": "AX waits on the task AW signals: needs AW"
+   }
+  },
+  "Patches.AX": {
+   "own": [
+    "group:AX",
+    "write:AX/*"
+   ]
+  },
+  "Patches.B": {
+   "own": [
+    "group:B",
+    "state:gal_*",
+    "write:B/*"
+   ]
+  },
+  "Patches.BPO": {
+   "own": [
+    "group:BPO",
+    "state:bpo_*",
+    "write:BPO/*"
+   ]
+  },
+  "Patches.C419": {
+   "own": [
+    "write:+9CA58"
+   ]
+  },
+  "Patches.CP": {
+   "own": [
+    "state:cp_enable"
+   ]
+  },
+  "Patches.CpuStats": {
+   "own": [],
+   "dependants": {
+    "state:dl_count": "CpuStats turns the DL counter on",
+    "state:mq_count": "CpuStats turns the MQ counter on"
+   }
+  },
+  "Patches.DL": {
+   "own": [
+    "state:dl_enable"
+   ]
+  },
+  "Patches.DQ": {
+   "own": [
+    "state:dp_dq_enable",
+    "state:dp_dq_exit",
+    "state:dp_dq_loop",
+    "write:+1C69691"
+   ]
+  },
+  "Patches.DS": {
+   "own": [
+    "group:DS",
+    "write:DS/*"
+   ]
+  },
+  "Patches.DXB": {
+   "own": [
+    "write:+111A90",
+    "write:+114BFC",
+    "write:+1179B0",
+    "write:+324D0A0",
+    "write:+8618C",
+    "write:+890FB",
+    "write:+91F8E0"
+   ]
+  },
+  "Patches.E1": {
+   "own": [
+    "group:E1",
+    "state:e1_*",
+    "write:E1/*"
+   ]
+  },
+  "Patches.ED": {
+   "own": [
+    "group:ED",
+    "state:ed_*",
+    "write:ED/*"
+   ]
+  },
+  "Patches.ESM1": {
+   "own": [
+    "group:ESM1",
+    "write:ESM1/*"
+   ]
+  },
+  "Patches.FGC": {
+   "own": [
+    "group:FGC",
+    "state:fgc_target",
+    "write:FGC/*"
+   ]
+  },
+  "Patches.FPC": {
+   "own": [
+    "group:FPC",
+    "state:fpc_*",
+    "write:FPC/FPC"
+   ]
+  },
+  "Patches.FgQueue": {
+   "own": [
+    "group:FGQ",
+    "state:fgq_sub",
+    "write:FGQ/*"
+   ]
+  },
+  "Patches.FgUiWait": {
+   "own": [
+    "group:FGU",
+    "write:FGU/*"
+   ]
+  },
+  "Patches.GF": {
+   "own": [
+    "group:GF",
+    "write:GF/*"
+   ]
+  },
+  "Patches.GIMerge": {
+   "own": [
+    "threads",
+    "write:+3BF0E18"
+   ]
+  },
+  "Patches.GL1": {
+   "own": [
+    "group:GL1",
+    "state:gl1_*",
+    "write:GL1/*"
+   ]
+  },
+  "Patches.GpuUploadHeap": {
+   "own": [
+    "write:+3BF0E18"
+   ],
+   "dependants": {
+    "order": "both hook the same import slot: one write less there"
+   }
+  },
+  "Patches.HV": {
+   "own": [
+    "group:HV",
+    "state:hv_*",
+    "write:HV/*"
+   ]
+  },
+  "Patches.IK": {
+   "own": [
+    "state:lat_ik"
+   ]
+  },
+  "Patches.J1": {
+   "own": [
+    "group:J1",
+    "write:J1/*"
+   ]
+  },
+  "Patches.J2": {
+   "own": [
+    "group:J2",
+    "state:j2_*",
+    "write:J2/*"
+   ]
+  },
+  "Patches.LC": {
+   "own": [
+    "group:LC",
+    "write:LC/*"
+   ],
+   "dependants": {
+    "call:core.ctx_set": "ef.loader_cap: Streaming reads the loader cap LC asks for (16 or 10)"
+   }
+  },
+  "Patches.LK": {
+   "own": [
+    "group:LK",
+    "write:LK/*"
+   ]
+  },
+  "Patches.LRL": {
+   "own": [
+    "group:LRL",
+    "write:LRL/*"
+   ]
+  },
+  "Patches.LW": {
+   "own": [
+    "group:LW",
+    "state:lw_*",
+    "write:LW/*"
+   ]
+  },
+  "Patches.M1": {
+   "own": [
+    "group:M1",
+    "state:m1_*",
+    "write:M1/*"
+   ]
+  },
+  "Patches.M2": {
+   "own": [
+    "group:M2",
+    "write:M2/*"
+   ]
+  },
+  "Patches.MA": {
+   "own": [
+    "group:MA",
+    "write:MA/*"
+   ]
+  },
+  "Patches.MLM": {
+   "own": [
+    "group:MLM",
+    "state:mlm_*",
+    "write:MLM/*"
+   ]
+  },
+  "Patches.MQ": {
+   "own": [
+    "group:MQ",
+    "state:mq_*",
+    "write:MQ/*"
+   ]
+  },
+  "Patches.MW": {
+   "own": [
+    "group:MW",
+    "write:MW/*"
+   ]
+  },
+  "Patches.NS": {
+   "own": [
+    "group:NS",
+    "state:ns_*",
+    "write:NS/*"
+   ]
+  },
+  "Patches.OBJN": {
+   "own": [
+    "group:OBJN",
+    "state:objn_*",
+    "write:OBJN/*"
+   ]
+  },
+  "Patches.OPF": {
+   "own": [
+    "group:OPF",
+    "state:opf1_ret",
+    "state:opf2a_ret",
+    "state:opf2b_ret",
+    "state:opf3_ret",
+    "state:opf4a_ret",
+    "state:opf4b_ret",
+    "write:OPF/*"
+   ]
+  },
+  "Patches.P12": {
+   "own": [
+    "write:+226C372"
+   ]
+  },
+  "Patches.P1E7": {
+   "own": [
+    "state:dp_p1e7_enable"
+   ]
+  },
+  "Patches.PCM": {
+   "own": [
+    "write:+11B051"
+   ]
+  },
+  "Patches.PD": {
+   "own": [
+    "group:PD",
+    "state:pd_resume",
+    "write:PD/*"
+   ]
+  },
+  "Patches.PFG": {
+   "own": [
+    "group:PFG",
+    "write:PFG/*"
+   ]
+  },
+  "Patches.PJ": {
+   "own": [
+    "threads"
+   ]
+  },
+  "Patches.PP": {
+   "own": [
+    "group:PP",
+    "state:pp_*",
+    "write:PP/*"
+   ]
+  },
+  "Patches.PT1": {
+   "own": [
+    "group:PT1",
+    "state:pt1_*",
+    "write:PT1/*"
+   ]
+  },
+  "Patches.RD": {
+   "own": [
+    "group:RD",
+    "state:rd_resume",
+    "write:RD/*"
+   ]
+  },
+  "Patches.RPA": {
+   "own": [
+    "state:dp_rpa_enable",
+    "state:dp_rpa_resume",
+    "write:+283AB0"
+   ]
+  },
+  "Patches.RWb": {
+   "own": [
+    "group:RWb",
+    "write:RWb/*"
+   ]
+  },
+  "Patches.S1": {
+   "own": [
+    "group:S1",
+    "write:S1/*"
+   ]
+  },
+  "Patches.SFA": {
+   "own": [
+    "group:SFA",
+    "state:sfa_exit",
+    "write:SFA/*"
+   ]
+  },
+  "Patches.SFB": {
+   "own": [
+    "group:SFB",
+    "state:sfb_exit",
+    "write:SFB/*"
+   ]
+  },
+  "Patches.SPF": {
+   "own": [
+    "group:SPF",
+    "state:spf_*",
+    "write:SPF/*"
+   ]
+  },
+  "Patches.SPR": {
+   "own": [
+    "group:SPR",
+    "state:spr_*",
+    "write:SPR/*"
+   ]
+  },
+  "Patches.SRT": {
+   "own": [
+    "threads",
+    "write:+117DC8",
+    "write:+117F18"
+   ]
+  },
+  "Patches.TS": {
+   "own": [
+    "group:TS",
+    "state:lat_iatSetEvent",
+    "state:lat_latMarker",
+    "state:lat_ts",
+    "write:TS/*"
+   ]
+  },
+  "Patches.TSM": {
+   "own": [
+    "group:TSM",
+    "state:tsm_*",
+    "write:TSM/*"
+   ]
+  },
+  "Patches.TSQ": {
+   "own": [
+    "group:TSQ",
+    "state:tsq_*",
+    "write:TSQ/*"
+   ]
+  },
+  "Patches.UTM": {
+   "own": [
+    "group:UTM",
+    "state:utm_*",
+    "write:UTM/*"
+   ]
+  },
+  "Patches.VRR": {
+   "own": [
+    "state:vrr_enable"
+   ]
+  },
+  "Patches.VSMA": {
+   "own": [
+    "group:VSMA",
+    "write:VSMA/*"
+   ]
+  },
+  "Patches.W1": {
+   "own": [
+    "group:W1",
+    "write:W1/*"
+   ],
+   "dependants": {
+    "state:dp_w1b_w1": "W1B sits on the W1 site and keeps W1 as its off state",
+    "write:+35E114": "W1B sits on the W1 site and keeps W1 as its off state",
+    "order": "W1B then is the only write at that site"
+   }
+  },
+  "Patches.W1B": {
+   "own": [
+    "state:dp_w1b_enable",
+    "state:dp_w1b_resume"
+   ],
+   "dependants": {
+    "state:dp_w1b_w1": "W1B sits on the W1 site",
+    "write:W1/W1": "W1B writes over W1 at the same site",
+    "order": "the last write at the W1 site goes away"
+   }
+  },
+  "Patches.W2": {
+   "own": [
+    "group:W2a",
+    "group:W2b",
+    "group:W2c",
+    "group:W2d",
+    "write:W2/*"
+   ]
+  },
+  "Patches.W6": {
+   "own": [
+    "group:W6",
+    "group:W6W",
+    "state:w6_wakeAll",
+    "write:W6/*",
+    "write:W6W/*"
+   ]
+  },
+  "Patches.WF": {
+   "own": [
+    "group:WF",
+    "write:WF/*"
+   ]
+  },
+  "Patches.WG": {
+   "own": [
+    "state:wg_installed"
+   ]
+  },
+  "Patches.WK": {
+   "own": [
+    "state:wk_enable"
+   ]
+  },
+  "Patches.WL": {
+   "own": [
+    "group:WL",
+    "state:wl_*",
+    "write:WL/*"
+   ]
+  },
+  "Patches.WakeStats": {
+   "own": [
+    "state:ws_enable"
+   ]
+  },
+  "Patches.X1": {
+   "own": [
+    "group:X1",
+    "state:x1_*",
+    "write:X1/*"
+   ]
+  },
+  "Perf.CharHelpWait": {
+   "own": [
+    "threads",
+    "write:+5A98D0"
+   ]
+  },
+  "VRR.HitStopFix": {
+   "own": [
+    "state:vrr_hsOn"
+   ]
+  },
+  "Patches.PTS": {
+   "own": [
+    "write:+1C73D2D"
+   ]
+  },
+  "Patches.HybridPin": {
+   "own": [
+    "write:+323EEA0",
+    "write:+568E0C"
+   ]
+  },
+  "Patches.PoolConsolidate": {
+   "own": [
+    "write:+3580528"
+   ]
+  },
+  "Patches.PrioFix": {
+   "own": [
+    "write:+3241E80"
+   ]
+  }
+ }
+}

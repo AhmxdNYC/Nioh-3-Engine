@@ -9,6 +9,7 @@ input modality: it switches only on trusted press edges (VPad virtual pad/keys n
 to keyboard are snapshotted, so returning to the pad gives no phantom press, repeat or held state.
 Nothing in src/ is changed: the text is cut out of menu.cpp at fixed markers, so a refactor that moves a marker fails here.
 """
+import sys, pathlib; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import menu_src  # where the menu is
 import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 from pathlib import Path
 import os
@@ -17,8 +18,7 @@ import re
 import subprocess
 
 root = Path(__file__).resolve().parents[1]
-import sys; sys.path.insert(0, str(root / 'tools')); import unit_source  # menu.cpp + its src/menu/ parts (rewrite M4)
-src = unit_source.read(EfSrc(root) / "menu.cpp")
+src = menu_src.unit()
 
 
 def cut(begin, end):
@@ -33,9 +33,9 @@ key_feed = cut('void KeyFeed(uint8_t* keys, bool own) {', '\nvoid KeyFeedSafe(')
 nav_repeat = cut('static const uint32_t kNavDirs[4]', '\nvoid OnPresentImpl()')
 consts = cut('enum : uint32_t { N_UP = 1', 'volatile LONG g_open = 0;')
 
-# The stub Cfg uses the SHIPPED tap defaults, and they must agree in all three places: Nioh3EngineFix.ini, the Cfg struct
+# The stub Cfg uses the SHIPPED tap defaults, and they must agree in all three places: Nioh3Menu.ini, the Cfg struct
 # default and the GetPrivateProfileIntW fallback in menu.cpp. TapGapMs is pinned to 300 (a change must be a deliberate test edit).
-ini = (root / 'Nioh3EngineFix.ini').read_text(encoding='utf-8-sig')
+ini = (root.parent / 'tools/menu/Nioh3Menu.ini').read_text(encoding='utf-8-sig')
 shipped = {}
 for key, field in (('TapWindowMs', 'tapWindowMs'), ('TapGapMs', 'tapGapMs'), ('SwallowTaps', 'swallowTaps')):
     in_ini = int(re.search(r'^' + key + r'\s*=\s*(\d+)', ini, re.M).group(1))
@@ -74,6 +74,7 @@ struct Cfg {
     uint32_t holdMask = XINPUT_GAMEPAD_START; int holdMs = 5000; int gesture = 1;
     int tapWindowMs = TAPWINDOW, tapGapMs = TAPGAP, swallowTaps = SWALLOW; uint8_t escDik = 0x01;  // shipped defaults (checked below)
     int gmRepeat = 1, gmRepeatSpeed = 1;  // #137071 game menu hold-repeat (shipped: on, Normal)
+    uint8_t ovDik = 0; int ovPad = 1;     // the top-right reminder: no key, pad chord on (as in menu/config.h)
 };
 Cfg g_cfg;
 volatile LONG g_disabled = 0;
@@ -151,7 +152,7 @@ int main() {
     CHECK(PadNav(B_SU) == N_UP && PadNav(B_SD) == N_DOWN && PadNav(B_SL) == N_LEFT && PadNav(B_SR) == N_RIGHT);
     CHECK(PadNav(A) == N_OK && PadNav(B) == N_BACK && PadNav(Y) == N_CLOSE && PadNav(BACK) == N_HOME && PadNav(X) == N_X);
     CHECK(PadNav(LB) == N_TAB_PREV && PadNav(RB) == N_TAB_NEXT);
-    CHECK(PadNav(START) == 0 && PadNav(B_LT | B_RT) == 0);  // #44181 Start does nothing in the menu; triggers are not navigation
+    CHECK(PadNav(START) == 0 && PadNav(B_LT) == N_SUB_PREV && PadNav(B_RT) == N_SUB_NEXT);  // #44181 Start does nothing in the menu; triggers = pages of the open tab
     CHECK(KeyNav(K_ENTER) == N_OK && KeyNav(K_NPENTER) == N_OK && KeyNav(K_ESC) == N_BACK && KeyNav(K_BACKSP) == N_BACK);
     CHECK(KeyNav(K_PAGEUP) == N_PAGEUP && KeyNav(K_PAGEDOWN) == N_PAGEDOWN && KeyNav(K_TOGGLE) == 0);
 
@@ -252,8 +253,8 @@ int main() {
     Feed(1144, A); CHECK(TakePressed() == N_OK);
     Feed(1160, A | B); CHECK(TakePressed() == N_BACK);                           // only the new button is an edge
     Feed(1176, 0); Feed(1192, A | B); CHECK(TakePressed() == (N_OK | N_BACK));
-    Feed(1208, 0, 0, 0, 0, 0, 200, 200); CHECK(TakePressed() == 0 && (g_padHeld[0] & (B_LT | B_RT)) == (B_LT | B_RT));
-    Feed(1224, 0, 0, 0, 0, 0, 30, 31); CHECK((g_padHeld[0] & B_LT) == 0 && (g_padHeld[0] & B_RT));  // trigger threshold > 30
+    Feed(1208, 0, 0, 0, 0, 0, 200, 200); CHECK(TakePressed() == (N_SUB_PREV | N_SUB_NEXT) && (g_padHeld[0] & (B_LT | B_RT)) == (B_LT | B_RT));
+    Feed(1224, 0, 0, 0, 0, 0, 30, 41); CHECK((g_padHeld[0] & B_LT) == 0 && (g_padHeld[0] & B_RT));  // open menu: on above 100, off at 40 or less (no accidental page switch)
     // per-pad slots are independent: a press on pad 1 is an edge even while pad 0 holds the same button
     ResetAll(); g_open = 1;
     Feed(1000, A); TakePressed(); Feed(1016, A, 0, 0, 0, 0, 0, 0, false, true, 1); CHECK(TakePressed() == N_OK);
@@ -400,7 +401,7 @@ int main() {
     ResetAll(); Keys(1000, {0x44}, false, false); CHECK(g_toggleReq == 0);  // overlay not presenting: no request
     ResetAll(); Keys(1000, {DIK_UP}); CHECK(g_keys[DIK_UP] == 0x80 && g_pressed == 0);  // closed: arrows go to the game
     ResetAll(); g_open = 1;
-    Keys(1000, {DIK_UP, DIK_W}); CHECK(g_keys[DIK_UP] == 0 && g_keys[DIK_W] == 0x80 && TakePressed() == N_UP);
+    Keys(1000, {DIK_UP, DIK_T}); CHECK(g_keys[DIK_UP] == 0 && g_keys[DIK_T] == 0x80 && TakePressed() == N_UP);
     Keys(1016, {DIK_UP}); CHECK(TakePressed() == 0);  // held: no new edge
     // nav keys held when the menu closes stay hidden until released (g_keyLatch)
     g_keyLatch = K_UP; g_open = 0;
@@ -541,7 +542,8 @@ int main() {
     ResetAll(); Keys(1000, {}); Down(VK_F10, 1020); Keys(1100, {}); CHECK(g_toggleReq == 1);
     ResetAll(); Keys(1000, {}); Down(VK_DOWN, 1020); Keys(1100, {}); CHECK(TakePressed() == 0);
     // keys the menu does not use are not latched
-    ResetAll(); g_open = 1; Keys(1000, {}); Down('W', 1020); Keys(1100, {}); CHECK(TakePressed() == 0 && g_keyMsgEdge == 0);
+    ResetAll(); g_open = 1; Keys(1000, {}); Down('T', 1020); Keys(1100, {}); CHECK(TakePressed() == 0 && g_keyMsgEdge == 0);
+    ResetAll(); g_open = 1; Keys(1000, {}); Down('W', 1020); Keys(1100, {}); CHECK(TakePressed() == N_UP);  // WASD = arrows
     // ---- #159254: SendInput-injected keys (LL hook LLKHF_INJECTED -> NoteKeyDown) drive the menu but never switch modality ----
     ResetAll(); g_open = 1;
     NoteKeyDown(VK_DOWN, false, true); Keys(1000, {DIK_DOWN});
@@ -563,7 +565,7 @@ int main() {
     ResetAll(); NoteKeyDown(VK_RETURN, true, true); CHECK(g_keyInjected == (LONG)K_NPENTER);
     NoteKeyDown(VK_RETURN, false, true); CHECK(g_keyInjected == (LONG)(K_NPENTER | K_ENTER));
     NoteKeyDown(VK_RETURN, true, false); CHECK(g_keyInjected == (LONG)K_ENTER);
-    NoteKeyDown('W', false, true); CHECK(g_keyInjected == (LONG)K_ENTER);
+    NoteKeyDown('T', false, true); CHECK(g_keyInjected == (LONG)K_ENTER);
     // the held-pad snapshot still holds on the way back after an injected key: injected keys never take a snapshot
     ResetAll(); g_open = 1; Feed(1000, A); TakePressed(); NoteKeyDown(VK_DOWN, false, true); Keys(1050, {DIK_DOWN});
     CHECK(g_modality == MOD_PAD && g_pad[0].modalSnap == 0);

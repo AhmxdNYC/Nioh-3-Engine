@@ -19,9 +19,13 @@ import re
 import struct
 import sys
 
-import capstone
-from capstone import x86
-import numpy as np
+try:
+    import capstone
+    from capstone import x86
+    import numpy as np
+except ImportError as e:
+    print("SKIP test_padguard: Python module '%s' not installed (py -m pip install capstone numpy, without --user: py -I does not see user packages)" % e.name)
+    sys.exit(0)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"re\Nioh3.dump.exe")

@@ -13,10 +13,9 @@
 // memory" = discrete (not UMA) AND GPUUploadHeapSupported not TRUE AND non-local usage >= 600 MB (the engine's UPLOAD +
 // READBACK heaps alone are 800 MB; with ReBAR the RX 9070 and pc2 show 160-212 MB, without it pc2 shows 900-1200 MB).
 // Skipped (log line only): Wine / Proton (vkd3d-proton places UPLOAD in host-visible VRAM itself; the Ally is UMA anyway),
-// UMA / APUs, [Profiler] VSForceSysUpload A/B runs (the layout is forced), hands-free test sessions ([Debug] Tour or
-// VirtualPad on: no toast, the log line stays).
+// UMA / APUs, [Profiler] VSForceSysUpload A/B runs (the layout is forced).
 //
-// Notice: one log line "RB: Resizable BAR / Smart Access Memory is off: ..." and an OSD toast (osd::ShowNotice, needs the
+// Notice: one log line "RB: Resizable BAR / Smart Access Memory is off: ..." and a toast (service "overlay", notice_show; needs the
 // overlay's Present hook, i.e. FPS counter / popup / menu on). The toast stays 25 s (or until the mod menu is opened while it
 // shows) and is then never shown again: the marker file Nioh3EngineFix.rebarnotice next to the ASI is written once it was on
 // screen. Delete the marker to see it again. [General] ReBarNotice: 1 (default) = check + notice, 0 = never check.
@@ -27,10 +26,11 @@ namespace rebar {
 
 struct StartInfo {
     void (*log)(const char* fmt, ...) = nullptr;
-    const wchar_t* iniPath = nullptr;     // [General] ReBarNotice, [Debug] Tour / VirtualPad, [Profiler] MemStats / VSForceSysUpload
+    const wchar_t* iniPath = nullptr;     // [General] ReBarNotice
     const wchar_t* markerPath = nullptr;  // Nioh3EngineFix.rebarnotice (written after the toast was shown)
     uintptr_t base = 0;                   // Nioh3.exe image base
     bool knownBuild = false;              // 3.00.02 or (gamerva::SitesOk) any DLC2 build: the engine's D3D12 device is read for the adapter LUID
+    int64_t (*lastPresent)() = nullptr;   // QPC of the newest Present, 0 = none yet (the toast needs the overlay to draw)
     const char* wine = nullptr;           // wine_get_version() or nullptr
 };
 

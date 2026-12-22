@@ -21,7 +21,8 @@ def main(src, out):
         with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED) as z:
             z.write(ROOT / "tools/setup/setup.py", "setup.py")
             z.writestr("__main__.py", "import sys, setup\nsys.exit(setup.main())\n")
-            z.write(ROOT / "release/install_mod.py", "install_mod.py")
+            for name in ("install_mod.py", "engine_layout.py", "clean_install.py"):
+                z.write(ROOT / "release" / name, name)
             z.write(ROOT / "tools/updater/updater.py", "updater.py")
             z.write(src, "payload.zip", compress_type=zipfile.ZIP_STORED)
             z.writestr("version.txt", version)

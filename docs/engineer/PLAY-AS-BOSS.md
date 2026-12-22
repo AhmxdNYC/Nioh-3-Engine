@@ -24,7 +24,7 @@ Related reading already in this repo: [README.md](../../README.md), [CONTRIBUTIN
 |---|---|---|
 | `Nioh3Training` (C, `training.c`) | `mod/Nioh3Training/src/` | Spawns, tracks, despawns and controls bosses next to the player. The closest thing to a boss-control toolbox. |
 | `Nioh3BossRematch` (C++) | `mod/Nioh3BossRematch/src/` | Boss replay menu; hosts the mod menu pages for Training; implements the soul-core "form" feature (player hidden, yokai puppeted); `rm` pipe commands for probes. |
-| `Nioh3EngineFix` | `mod/Nioh3EngineFix/src/` | Performance fixes plus the virtual pad (`vpad.cpp`), the overlay menu host, and the AI-chain crash guard. |
+| `Nioh3EngineFix` | `mod/Nioh3EngineFix/src/` | Performance fixes, the overlay menu host, and the AI-chain crash guard. |
 | `Nioh3CamKiProbe` | `mod/Nioh3CamKiProbe/src/probe.cpp` | Camera hook (distance, lens, offsets, soul-form vertical follow). |
 
 Training exports a C API (`Nioh3Training_FightNow`, `_FightNowChr`, `_CanSummon`, `_SetMoveAllowed`, `_SetMoveRepeat`, `_DespawnSlot`, `_SlotChr`, ...) that Boss Rematch calls. Boss Rematch reads Training's generated move data through `Nioh3Training_AutoMoves`. New work should follow that split: native game code lives in a mod with its hooks and sites in `rvas.json`, UI lives in Boss Rematch's menu pages (`mod/Nioh3BossRematch/src/*_menu.h`, `mod/settings/catalog.json`).
@@ -38,7 +38,7 @@ All three mods are ASI plugins. Hooks are inline 12-byte `movabs rax; jmp rax` p
 ### 2.1 Facts about the object model (static unless noted)
 
 - **Actor table.** Every live actor is linked through `actor+0xE0` into 16 hash buckets at `[[0x4745348]+0xB98+8]`; each bucket is `{head, count}`. `Actors()` in `training.c` walks it. This is the ground truth for "is this pointer still alive" (**live**).
-- **Player lookup.** `[[0x4745348] + 0xCD*0x18]` is player 0 (`PlayerChar()` in `training.c`; also `kRvaPlayerTab` in `mod/Nioh3EngineFix/src/vpad.cpp`). The stride suggests more player slots follow (co-op). **guess**: slots 1..3 are the other players.
+- **Player lookup.** `[[0x4745348] + 0xCD*0x18]` is player 0 (`PlayerChar()` in `training.c`; also `kRvaPlayerTab` in `mod/tools/testkit/vpad.cpp`). The stride suggests more player slots follow (co-op). **guess**: slots 1..3 are the other players.
 - **Character manager.** `[0x45B9E40]`. `ActorFindById` (`0x135B78`) searches a sorted `{id, ..., pointer}` array and returns a **wrapper**, not necessarily a live Character. `wrapper[0]` is the live Character or null. Placement-created enemies have wrappers; dynamically created ones do not (**live**: `FindWrapper` fails on a `CreateDynamic` handle).
 - **Handle.** An actor's handle is the dword at `actor+4`. `CreateDynamic` returns `(slot<<28)|ownerPlacementId`; the actor with that handle appears in the table 15 to 22 ms later (**live**).
 - **Resource entries.** A character's resources are an entry in the object manager (`[0x45B9E60]`) keyed by `0x3_00000000 | charId`. `entry+0x2C8 != 0` means loaded (**live**: this is what Training polls). Linked characters (arms, phase models, summons) come along through a dependency closure; companions are keyed `0x4_00000000 | id`. Ready-check of only the main id can race a late companion (**static**, `notes/noload-boss-spawn-*.md`).
@@ -161,7 +161,7 @@ Position `+0x110`, facing rows `+0x120..`, HP/Ki as above, side object `+0xB0`, 
 
 | Mechanism | Where | Status |
 |---|---|---|
-| **Virtual pad** over a named pipe | `mod/Nioh3EngineFix/src/vpad.cpp`, `[Debug] VirtualPad = 1` (exclusive) or `2` (merge). Pipe `\\.\pipe\nioh3vpad`, one text line per command: `press`, `hold`, `release`, `stick L\|R x y [ms]`, `trigger`, `key`, `menu get\|set`, `state`, `ping`. It hooks the game's `XInputGetState` IAT slot, so the game cannot tell it from a real pad. | **live**. Walked the player 367 units unfocused. |
+| **Virtual pad** over a named pipe | `mod/tools/testkit/vpad.cpp` (TestKit, a developer tool that is never shipped), `[Debug] VirtualPad = 1` (exclusive) or `2` (merge). Pipe `\\.\pipe\nioh3vpad`, one text line per command: `press`, `hold`, `release`, `stick L\|R x y [ms]`, `trigger`, `key`, `menu get\|set`, `state`, `ping`. It hooks the game's `XInputGetState` IAT slot, so the game cannot tell it from a real pad. | **live**. Walked the player 367 units unfocused. |
 | `pad <btn hex> <lt> <rt> <lx> <ly> <rx> <ry>` sets a whole state in one step; used by the input recorder/replayer `tools/testmatrix/padrec.py` | `vpad_core.h` | |
 | **Keep running unfocused** | `[Debug] KeepRunningUnfocused = 1`; retargets the three `IsAppActive` pad/pause callers (`0x436758`, `0x436A20`, `0x89B2FD`) to a thunk | **live** |
 | **Button masking while a form plays** | `FormBlockPad` (default `0xFF4F`), `FormBlockRT`, `FormBlockLS` in `bosslog.cpp`: an IAT hook on `XInputGetState` clears buttons and triggers so the player cannot act while hidden. The IAT slot is taken on the first form start so it sits outside EngineFix's pad hooks. Keyboard is not masked. | **live** (shipped) |

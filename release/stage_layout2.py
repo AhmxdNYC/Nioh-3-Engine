@@ -4,16 +4,20 @@ py -I release/stage_layout2.py --out DIR [--zip] [--manifest VERSION NEWS BASE_U
 
 Every name comes from install_mod.FILES (the installer and the updater use the same table). EngineFix, BossRematch
 and Training are still built as .asi; layout 2 ships the same bytes as the module .dll (modlist.h step 1).
-Refuses: a missing loader/Core/module DLL, a Boss Rematch DLL without soul-core forms, two files with one asset name.
+Refuses: a missing loader/Core/module DLL, a Soul Cores DLL without the forms, two files with one asset name.
+audit() is the check of a finished package (full_install_zip.py check, tools/fastrel/package.py).
 Offline only: writes DIR, publishes nothing.
 """
 import argparse
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
+import re
 import shutil
 import sys
+import tarfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,51 +25,18 @@ _spec = importlib.util.spec_from_file_location("install_mod", ROOT / "release" /
 layout = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(layout)
 
+_spec = importlib.util.spec_from_file_location("gen_modules", ROOT / "release" / "gen_modules.py")
+gen_modules = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(gen_modules)
+
 M = ROOT / "mod"
-# Built file -> where it comes from in the repo (after each module's build.bat).
+# Built file -> where it comes from in the repo (after each module's build.bat): the loader, then every module by its manifest.ini
+# (+ ship.ini, gen_modules.py). What may ship is install_mod.FILES: gate() refuses a file that is not in it.
 SOURCES = {
     "Nioh3Engine.asi": M / "n3engine/bin/Nioh3Engine.asi",
     "Common/Core.dll": M / "n3engine/bin/Common/Core.dll",
-    "Mods/ColorFilters/Nioh3ColorFilters.dll": M / "colorfilters/build/Nioh3ColorFilters.dll",
-    "Mods/Weather/Nioh3Weather.dll": M / "weather/build/Nioh3Weather.dll",
-    "Mods/Weather/manifest.ini": M / "weather/manifest.ini",
-    "Performance/Diagnostics/Nioh3Diagnostics.dll": M / "diagnostics/build/Nioh3Diagnostics.dll",
-    "Performance/FramePacing/Nioh3FramePacing.dll": M / "framepacing/build/Nioh3FramePacing.dll",
-    "Performance/Streaming/Nioh3Streaming.dll": M / "streaming/build/Nioh3Streaming.dll",
-    "Performance/FpsShaders/Nioh3FpsShaders.dll": M / "fpsshader/build/Nioh3FpsShaders.dll",
-    "Performance/EngineFix/Nioh3EngineFix.dll": M / "Nioh3EngineFix/bin/Nioh3EngineFix.asi",
-    "Performance/EngineFix/manifest.ini": M / "Nioh3EngineFix/manifest.ini",
-    "Mods/SoulCores/Nioh3SoulCores.dll": M / "soulcores/build/Nioh3SoulCores.dll",
-    "Mods/BossRematch/Nioh3BossRematch.dll": M / "Nioh3BossRematch/bin/Nioh3BossRematch.asi",
-    "Mods/DarkRealm/Nioh3DarkRealm.dll": M / "darkrealm/build/Nioh3DarkRealm.dll",
-    "Mods/BossInsert/Nioh3BossInsert.dll": M / "bossinsert/build/Nioh3BossInsert.dll",
-    "Mods/EnemyAI/Nioh3EnemyAI.dll": M / "enemyai/build/Nioh3EnemyAI.dll",
-    "Mods/StyleMeter/Nioh3StyleMeter.dll": M / "stylemeter/build/Nioh3StyleMeter.dll",
-    "Mods/StyleMeter/manifest.ini": M / "stylemeter/manifest.ini",
-    "Mods/FrameMeter/Nioh3FrameMeter.dll": M / "framemeter/build/Nioh3FrameMeter.dll",
-    "Mods/DpsMeter/Nioh3DpsMeter.dll": M / "dpsmeter/build/Nioh3DpsMeter.dll",
-    "Mods/DpsMeter/manifest.ini": M / "dpsmeter/manifest.ini",
-    "Mods/ExtraWeapons/Nioh3ExtraWeapons.dll": M / "extraweapons/build/Nioh3ExtraWeapons.dll",
-    "Mods/ExtraWeapons/manifest.ini": M / "extraweapons/manifest.ini",
-    "Mods/ArtsProficiency/Nioh3ArtsProficiency.dll": M / "artsproficiency/build/Nioh3ArtsProficiency.dll",
-    "Mods/ArtsProficiency/manifest.ini": M / "artsproficiency/manifest.ini",
-    "Mods/PlayerLog/Nioh3PlayerLog.dll": M / "playerlog/build/Nioh3PlayerLog.dll",
-    "Mods/PlayerLog/manifest.ini": M / "playerlog/manifest.ini",
-    "Mods/TokoyamiWatch/Nioh3TokoyamiWatch.dll": M / "tokoyamiwatch/build/Nioh3TokoyamiWatch.dll",
-    "Mods/TokoyamiWatch/manifest.ini": M / "tokoyamiwatch/manifest.ini",
-    "Mods/Training/Nioh3Training.dll": M / "Nioh3Training/Nioh3Training.asi",
-    "Mods/CamKi/Nioh3CamKiProbe.dll": M / "Nioh3CamKiProbe/bin/Mods/CamKi/Nioh3CamKiProbe.dll",
-    "Mods/CamKi/manifest.ini": M / "Nioh3CamKiProbe/manifest.ini",
-    "Mods/Jumpscare/Nioh3Jumpscare.dll": M / "jumpscare/build/Nioh3Jumpscare.dll",
-    "Mods/Jumpscare/manifest.ini": M / "jumpscare/manifest.ini",
-    "Performance/EngineFix/Nioh3EngineFix.ini": M / "Nioh3EngineFix/Nioh3EngineFix.ini",
-    "Mods/BossRematch/Nioh3BossRematch.ini": M / "Nioh3BossRematch/Nioh3BossRematch.ini",
-    "Mods/BossRematch/Nioh3BossRematch_bosses.tsv": M / "Nioh3BossRematch/Nioh3BossRematch_bosses.tsv",
-    "Mods/Training/Nioh3Training.ini": M / "Nioh3Training/Nioh3Training.ini",
-    "Mods/CamKi/Nioh3CamKiProbe.ini": M / "Nioh3CamKiProbe/Nioh3CamKiProbe.ini",
+    **gen_modules.sources(ROOT),
 }
-for _n in ("action_records", "actionsets", "arenas", "bgm"):
-    SOURCES[f"Mods/Training/Nioh3Training_{_n}.tsv"] = M / f"Nioh3Training/Nioh3Training_{_n}.tsv"
 R = ROOT / "release"
 OPTIONAL = {  # shipped when present (built elsewhere or added by the release flow)
     "dinput8.dll": None, "Nioh3Engine.ini": None, "Nioh3Updater.exe": ROOT / "tools/updater/dist/Nioh3Updater.exe",
@@ -77,11 +48,16 @@ OPTIONAL = {  # shipped when present (built elsewhere or added by the release fl
     "put-mod-back.sh": R / "put-mod-back.sh",
 }
 SOULCORE_MARKER = b"SoulCoreForms"
-CROUCHCANCEL_MARKER = b"Nioh3SoulCores_CcGetApi"
+CROUCHCANCEL_MARKER = b"Nioh3SoulCores_CcGet"
 
 
 def asset_name(rel):
-    """GitHub release assets are flat: the file's own name, with manifest.ini prefixed by its module folder."""
+    """GitHub release assets are flat: the file's own name, with manifest.ini prefixed by its module folder and a file in a
+    folder of a module (Mods/X/helpers/a.pyz) by that folder."""
+    for mod, names in layout.MODULE_DATA.items():
+        for n in names:
+            if "/" in n and rel == layout.module_path(mod, n):
+                return n.replace("/", "-")
     parts = rel.rsplit("/", 2)
     if parts[-1] == "manifest.ini" and len(parts) >= 2:
         return f"{parts[-2]}-manifest.ini"
@@ -96,16 +72,86 @@ def gate(files):
     missing = [rel for rel in SOURCES if rel not in files or not Path(files[rel]).is_file()]
     if missing:
         raise ValueError("package refused, missing: " + ", ".join(missing))
-    if SOULCORE_MARKER not in Path(files["Mods/BossRematch/Nioh3BossRematch.dll"]).read_bytes():
-        raise ValueError("package refused: Nioh3BossRematch.dll has no SoulCoreForms (stale build, soul cores missing)")
-    if CROUCHCANCEL_MARKER not in Path(files["Mods/SoulCores/Nioh3SoulCores.dll"]).read_bytes():
-        raise ValueError("package refused: Nioh3SoulCores.dll has no Nioh3SoulCores_CcGetApi (stale build, crouch cancel missing)")
+    # S25: the soul-core forms live in Nioh3SoulCores.dll (Boss Rematch no longer has them)
+    sc = Path(files["Mods/SoulCores/Nioh3SoulCores.dll"]).read_bytes()
+    if SOULCORE_MARKER not in sc:
+        raise ValueError("package refused: Nioh3SoulCores.dll has no SoulCoreForms (stale build, soul cores missing)")
+    if CROUCHCANCEL_MARKER not in sc:
+        raise ValueError("package refused: Nioh3SoulCores.dll has no Nioh3SoulCores_CcGet (stale build, crouch cancel missing)")
     seen = {}
     for rel in files:
         a = asset_name(rel)
-        if a in seen:
-            raise ValueError(f"package refused: {rel} and {seen[a]} share the asset name {a}")
-        seen[a] = rel
+        if a.lower() in seen:
+            raise ValueError(f"package refused: {rel} and {seen[a.lower()]} share the asset name {a}")
+        seen[a.lower()] = rel
+
+
+# What an installer zip holds beside install_mod.FILES: read by a person or run once, never installed.
+INSTALLER = {
+    **{n: R / n for n in ("install_mod.py", "engine_layout.py", "Install-Mod.cmd", "install-mod.sh", "USER_GUIDE.md", "FIRST_TIME_INSTALL.md")},
+    "update-linux.sh": ROOT / "tools/updater/update-linux.sh", "LICENSE-UltimateASILoader.txt": None, "INSTALL.txt": None, "SHA256SUMS.txt": None,
+}
+NOT_FOR_PLAYERS = re.compile(r"(^|/)(tests?|golden|dumps?|__pycache__)/|(^|/)test_|_tests?\.|_harness\.|\.(pdb|dmp|dump|map|obj|lib|exp|ilk|log|bak|tmp|pyc)$", re.I)
+ARCHIVES = (".tar.gz", ".pyz", ".zip")
+
+
+def _rules():
+    """tools/fastrel/tests/test_rules.py: the same private-data matchers the commit check uses"""
+    spec = importlib.util.spec_from_file_location("test_rules", ROOT / "tools/fastrel/tests/test_rules.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def _strings(data):
+    """the readable text of a binary, 8-bit and UTF-16, one piece per line"""
+    return "\n".join([s.decode("latin-1") for s in re.findall(rb"[\x20-\x7e]{6,}", data)]
+                     + [s.decode("utf-16-le") for s in re.findall(rb"(?:[\x20-\x7e]\x00){6,}", data)])
+
+
+def _inside(name, data):
+    """the files in an archive member, [] for any other"""
+    if name.endswith(".tar.gz"):
+        with tarfile.open(fileobj=io.BytesIO(data)) as t:
+            return [(f"{name}!{m.name}", t.extractfile(m).read()) for m in t.getmembers() if m.isfile()]
+    if name.endswith(ARCHIVES):
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            return [(f"{name}!{n}", z.read(n)) for n in z.namelist() if not n.endswith("/")]
+    return []
+
+
+def audit(files, player_inis=True):
+    """A finished package against the manifests. files: name -> bytes, SHA256SUMS.txt left out or in. player_inis: False for the update zip,
+    which leaves the settings files out. Returns what is wrong, [] = nothing."""
+    bad = []
+    want = {n for n in SOURCES if player_inis or not layout.is_player_ini(n)}
+    bad += [f"missing: {n}" for n in sorted(want - set(files))]
+    bad += [f"belongs to no module and no installer list: {n}" for n in sorted(set(files) - set(layout.FILES) - set(INSTALLER))]
+    if not player_inis:
+        bad += [f"a settings file in the update zip: {n}" for n in sorted(files) if layout.is_player_ini(n)]
+    old = set(layout.RETIRED) | set(layout.RELOCATED) | set(layout.LEGACY)
+    bad += [f"left from an old layout: {n}" for n in sorted(set(files) & old)]
+    owner = {}
+    for m in gen_modules.modules(ROOT):
+        for n in m.files():
+            if owner.setdefault(asset_name(n).lower(), m.name) != m.name:
+                bad.append(f"{asset_name(n)} belongs to {owner[asset_name(n).lower()]} and {m.name}")
+        man = f"{m.folder}/manifest.ini"
+        if man in files and files[man].replace(b"\r", b"") != (m.src / "manifest.ini").read_bytes().replace(b"\r", b""):
+            bad.append(f"{man} is not this source tree's manifest")
+    rules = _rules()
+    who = rules.me()
+    todo = sorted(files.items())
+    while todo:
+        name, data = todo.pop(0)
+        todo += _inside(name, data)
+        if NOT_FOR_PLAYERS.search(name):
+            bad.append(f"a test, dump or build file: {name}")
+        text = bool(rules.TEXT.search(name)) or b"\0" not in data[:4096]
+        for n, what in rules.private_hits(name if text else "binary", data.decode("utf-8", "replace") if text else _strings(data), who):
+            if text or what != "a mail address":  # in a binary: a library's licence text
+                bad.append(f"{name}{f':{n}' if text else ''} has {what}")
+    return list(dict.fromkeys(bad))
 
 
 def collect(loader=None, sources=None):
@@ -168,7 +214,7 @@ def main(argv=None):
     if args.manifest:
         m = manifest(sums, *args.manifest)
         (args.out.parent / (args.out.name + "-stable2.json")).write_text(json.dumps(m, indent=2) + "\n", encoding="utf-8")
-    print(f"PASS layout 2: {len(sums)} files staged in {args.out}, SoulCoreForms present, asset names unique")
+    print(f"PASS layout 2: {len(sums)} files staged in {args.out}, SoulCoreForms in Nioh3SoulCores.dll, asset names unique")
     return 0
 
 

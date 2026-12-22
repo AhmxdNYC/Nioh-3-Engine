@@ -1,0 +1,2944 @@
+== install: known build, the hooks do not go in
+main   menu off: no hook
+main   ef upmirror stopped
+main   ef scenemirror stopped
+main   ef cbvupload stopped
+main   ef gpuopt install at 1500 ms
+main   ef pso install
+== install: unknown build, they never load
+main   menu input hooks
+main   ef gpuopt install at 130000 ms
+main   ef pso install
+== install: unknown build, d3d12 + dxgi after 40 s
+main   menu input hooks
+main   ef gpuopt install at 50000 ms
+main   ef pso install
+== install: known build, the counter never moves
+main   menu input hooks
+main   ef gpuopt install at 300000 ms
+main   ef pso install
+== install: known build, the engine renders after 5 s
+main   menu input hooks
+main   ef gpuopt install at 5500 ms
+main   ef pso install
+== frame generation off
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+work   ef tilestats CQ n1 game1
+work   ef scenemirror CQ
+work   ef cbvstage CQ
+work   ef upmirror CQ
+work   D3D12 submit CQ [c]
+game   diag event 2
+game   diag event 1
+game   ef new device
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 1 flags 0 -> 00000000
+game   menu cover presented 00000000 same1
+main   -> 00000000
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+work   ef tilestats CQ n1 game1
+work   ef scenemirror CQ
+work   ef cbvstage CQ
+work   ef upmirror CQ
+work   D3D12 submit CQ [c]
+game   diag event 2
+game   diag event 1
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 1 flags 0 -> 00000000
+game   menu cover presented 00000000 same1
+main   -> 00000000
+== every kind of submit
+work   ef tilestats GQ n1 game0
+work   ef cbvstage GQ
+work   D3D12 submit GQ [mw]
+work   ef tilestats GQ n3 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   D3D12 submit GQ [cbv a b c]
+work   D3D12 signal GQ
+work   ef tilestats GQ n1 game0
+work   ef cbvstage GQ
+work   D3D12 submit GQ [cbv mw]
+work   D3D12 signal GQ
+work   ef tilestats GQ n3 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef tilestats EFQ n1 game0
+work   ef cbvstage EFQ
+work   D3D12 submit EFQ [cbv]
+work   D3D12 wait GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b c]
+work   ef tilestats GQ n1 game0
+work   ef cbvstage GQ
+work   ef tilestats EFQ n1 game0
+work   ef cbvstage EFQ
+work   D3D12 submit EFQ [cbv]
+work   D3D12 wait GQ
+work   D3D12 submit GQ [mw]
+work   ef tilestats GQ n3 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [mirror a b c]
+work   D3D12 signal GQ
+work   ef tilestats GQ n1 game0
+work   ef cbvstage GQ
+work   D3D12 submit GQ [mw]
+work   ef tilestats GQ n3 game1
+work   ef scenemirror GQ
+work   D3D12 wait GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b c]
+work   ef tilestats GQ n1 game0
+work   ef cbvstage GQ
+work   D3D12 submit GQ [mw]
+work   ef fgstamp before GQ
+work   ef tilestats GQ n5 game1
+work   diag submit GQ n5 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [t0 a b c t1]
+work   diag submit done
+work   ef fgstamp after
+work   D3D12 signal GQ
+work   ef fgstamp before GQ
+work   ef tilestats GQ n3 game0
+work   diag submit GQ n3 game0
+work   ef cbvstage GQ
+work   D3D12 submit GQ [t0 mw t1]
+work   diag submit done
+work   ef fgstamp after
+work   D3D12 signal GQ
+work   ef fgstamp before GQ
+work   ef tilestats GQ n5 game1
+work   diag submit GQ n5 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   D3D12 submit GQ [cbv t0 a b c t1]
+work   D3D12 signal GQ
+work   diag submit done
+work   ef fgstamp after
+work   D3D12 signal GQ
+work   ef fgstamp before GQ
+work   ef tilestats GQ n3 game0
+work   diag submit GQ n3 game0
+work   ef cbvstage GQ
+work   D3D12 submit GQ [cbv t0 mw t1]
+work   D3D12 signal GQ
+work   diag submit done
+work   ef fgstamp after
+work   D3D12 signal GQ
+work   ef tilestats GQ n70 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   D3D12 submit GQ [cbv]
+work   D3D12 submit GQ [a b c d e f g h i j k l m n o p q r s t u v w x y z #26 #27 #28 #29 #30 #31 #32 #33 #34 #35 #36 #37 #38 #39 #40 #41 #42 #43 #44 #45 #46 #47 #48 #49 #50 #51 #52 #53 #54 #55 #56 #57 #58 #59 #60 #61 #62 #63 #64 #65 #66 #67 #68 #69]
+work   D3D12 signal GQ
+work   ef tilestats GQ n0 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   D3D12 submit GQ [cbv]
+work   D3D12 signal GQ
+== half a second: rates
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+work   ef tilestats CQ n1 game1
+work   ef scenemirror CQ
+work   ef cbvstage CQ
+work   ef upmirror CQ
+work   D3D12 submit CQ [c]
+game   diag event 2
+game   diag event 1
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 1 flags 0 -> 00000000
+game   menu cover presented 00000000 same1
+main   -> 00000000
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+work   ef tilestats CQ n1 game1
+work   ef scenemirror CQ
+work   ef cbvstage CQ
+work   ef upmirror CQ
+work   D3D12 submit CQ [c]
+game   diag event 2
+game   diag event 1
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 1 flags 0 -> 00000000
+game   menu cover presented 00000000 same1
+main   -> 00000000
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+work   ef tilestats CQ n1 game1
+work   ef scenemirror CQ
+work   ef cbvstage CQ
+work   ef upmirror CQ
+work   D3D12 submit CQ [c]
+game   diag event 2
+game   diag event 1
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 1 flags 0 -> 00000000
+game   menu cover presented 00000000 same1
+main   -> 00000000
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+work   ef tilestats CQ n1 game1
+work   ef scenemirror CQ
+work   ef cbvstage CQ
+work   ef upmirror CQ
+work   D3D12 submit CQ [c]
+game   diag event 2
+game   diag event 1
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 1 flags 0 -> 00000000
+game   menu cover presented 00000000 same1
+main   -> 00000000
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+work   ef tilestats CQ n1 game1
+work   ef scenemirror CQ
+work   ef cbvstage CQ
+work   ef upmirror CQ
+work   D3D12 submit CQ [c]
+game   diag event 2
+game   diag event 1
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 1 flags 0 -> 00000000
+game   menu cover presented 00000000 same1
+main   -> 00000000
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+work   ef tilestats CQ n1 game1
+work   ef scenemirror CQ
+work   ef cbvstage CQ
+work   ef upmirror CQ
+work   D3D12 submit CQ [c]
+game   diag event 2
+game   diag event 1
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 1 flags 0 -> 00000000
+game   menu cover presented 00000000 same1
+main   -> 00000000
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+work   ef tilestats CQ n1 game1
+work   ef scenemirror CQ
+work   ef cbvstage CQ
+work   ef upmirror CQ
+work   D3D12 submit CQ [c]
+game   diag event 2
+game   diag event 1
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 1 flags 0 -> 00000000
+game   menu cover presented 00000000 same1
+main   -> 00000000
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+work   ef tilestats CQ n1 game1
+work   ef scenemirror CQ
+work   ef cbvstage CQ
+work   ef upmirror CQ
+work   D3D12 submit CQ [c]
+game   diag event 2
+game   diag event 1
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 1 flags 0 -> 00000000
+game   menu cover presented 00000000 same1
+main   -> 00000000
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+work   ef tilestats CQ n1 game1
+work   ef scenemirror CQ
+work   ef cbvstage CQ
+work   ef upmirror CQ
+work   D3D12 submit CQ [c]
+game   diag event 2
+game   diag event 1
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 1 flags 0 -> 00000000
+game   menu cover presented 00000000 same1
+main   -> 00000000
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+work   ef tilestats CQ n1 game1
+work   ef scenemirror CQ
+work   ef cbvstage CQ
+work   ef upmirror CQ
+work   D3D12 submit CQ [c]
+game   diag event 2
+game   diag event 1
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 1 flags 0 -> 00000000
+game   menu cover presented 00000000 same1
+main   -> 00000000
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+work   ef tilestats CQ n1 game1
+work   ef scenemirror CQ
+work   ef cbvstage CQ
+work   ef upmirror CQ
+work   D3D12 submit CQ [c]
+game   diag event 2
+game   diag event 1
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   ef rates 22.5 ticks 22.5
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 1 flags 0 -> 00000000
+game   menu cover presented 00000000 same1
+main   -> 00000000
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+work   ef tilestats CQ n1 game1
+work   ef scenemirror CQ
+work   ef cbvstage CQ
+work   ef upmirror CQ
+work   D3D12 submit CQ [c]
+game   diag event 2
+game   diag event 1
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 1 flags 0 -> 00000000
+game   menu cover presented 00000000 same1
+main   -> 00000000
+== filters: rewritten, refused, a test Present, Present1
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+work   ef tilestats CQ n1 game1
+work   ef scenemirror CQ
+work   ef cbvstage CQ
+work   ef upmirror CQ
+work   D3D12 submit CQ [c]
+game   diag event 2
+game   diag event 1
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 0 flags 200 -> 00000000
+game   menu cover presented 00000000 same1
+main   -> 00000000
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+work   ef tilestats CQ n1 game1
+work   ef scenemirror CQ
+work   ef cbvstage CQ
+work   ef upmirror CQ
+work   D3D12 submit CQ [c]
+game   diag event 2
+game   diag event 1
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 0 flags 200 -> refused
+game   filter refused
+game   DXGI present A sync 1 flags 0 -> 00000000
+game   menu cover presented 00000000 same1
+main   -> 00000000
+game   DXGI present A sync 0 flags 1 -> 00000000
+main   -> 00000000
+game   diag event 2
+game   diag event 1
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 1 flags 0 -> 00000000
+game   menu cover presented 00000000 same1
+== another overlay loops through the hook
+game   diag event 2
+game   diag event 1
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 1 flags 0 -> 00000000
+game   menu cover presented 00000000 same1
+main   -> 00000000
+game   diag event 2
+game   diag event 1
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 1 flags 0 -> 00000000
+game   menu cover presented 00000000 same1
+main   -> 00000000
+game   diag event 2
+game   diag event 1
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   menu cover presented 00000000 same1
+main   -> 00000000
+== FrameWarp
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+work   ef tilestats CQ n1 game1
+work   ef scenemirror CQ
+work   ef cbvstage CQ
+work   ef upmirror CQ
+work   D3D12 submit CQ [c]
+game   diag event 2
+game   diag event 1
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   ef framewarp bottom
+game   ef framewarp apply A on GQ
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 1 flags 0 -> 00000000
+game   menu cover presented 00000000 same1
+main   -> 00000000
+== FSR frame generation starts: the presenter first, then the proxy is found
+game   ef tilestats GQ n1 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a]
+fsr    D3D12 wait FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n1 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a]
+fsr    D3D12 wait FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n1 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a]
+fsr    D3D12 wait FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n1 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a]
+fsr    D3D12 wait FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n1 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a]
+fsr    D3D12 wait FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n1 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a]
+fsr    D3D12 wait FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n1 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a]
+fsr    D3D12 wait FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n1 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a]
+fsr    D3D12 wait FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n1 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a]
+fsr    D3D12 wait FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n1 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a]
+fsr    D3D12 wait FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n1 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a]
+fsr    D3D12 wait FQ
+fsr    ef framewarp reset
+fsr    ef new device
+fsr    ef frame: padlat FQ
+fsr    ef frame: gpuopt
+fsr    ef frame: gimerge
+fsr    ef frame: samelook
+fsr    diag event 3
+fsr    ef frame: fgstamp
+fsr    menu tick
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    menu cover drawn on B
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+fsr    menu cover presented 00000000 same1
+main   -> 00000000
+game   ef tilestats GQ n1 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a]
+fsr    D3D12 wait FQ
+fsr    ef frame: padlat FQ
+fsr    ef frame: gpuopt
+fsr    ef frame: gimerge
+fsr    ef frame: samelook
+fsr    diag event 3
+fsr    ef frame: fgstamp
+fsr    menu tick
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    menu cover drawn on B
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+fsr    menu cover presented 00000000 same1
+main   -> 00000000
+game   ef tilestats GQ n1 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a]
+fsr    D3D12 wait FQ
+fsr    ef frame: padlat FQ
+fsr    ef frame: gpuopt
+fsr    ef frame: gimerge
+fsr    ef frame: samelook
+fsr    diag event 3
+fsr    ef frame: fgstamp
+fsr    menu tick
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    menu cover drawn on B
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+fsr    menu cover presented 00000000 same1
+main   -> 00000000
+game   ef tilestats GQ n1 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a]
+fsr    D3D12 wait FQ
+fsr    ef frame: padlat FQ
+fsr    ef frame: gpuopt
+fsr    ef frame: gimerge
+fsr    ef frame: samelook
+fsr    diag event 3
+fsr    ef frame: fgstamp
+fsr    menu tick
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    menu cover drawn on B
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+fsr    menu cover presented 00000000 same1
+main   -> 00000000
+game   ef tilestats GQ n1 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a]
+fsr    D3D12 wait FQ
+fsr    ef frame: padlat FQ
+fsr    ef frame: gpuopt
+fsr    ef frame: gimerge
+fsr    ef frame: samelook
+fsr    diag event 3
+fsr    ef frame: fgstamp
+fsr    menu tick
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    menu cover drawn on B
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+fsr    menu cover presented 00000000 same1
+main   -> 00000000
+game   ef tilestats GQ n1 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a]
+fsr    D3D12 wait FQ
+fsr    ef frame: padlat FQ
+fsr    ef frame: gpuopt
+fsr    ef frame: gimerge
+fsr    ef frame: samelook
+fsr    diag event 3
+fsr    ef frame: fgstamp
+fsr    ef rates 60.0 ticks 60.0
+fsr    menu tick
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    menu cover drawn on B
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+fsr    menu cover presented 00000000 same1
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef framewarp reset
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef new device
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   ef framewarp proxy, queue GQ
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on P
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+game   menu cover presented 00000000 same1
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    ef new device
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef fgstamp before GQ
+game   ef tilestats GQ n4 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   D3D12 submit GQ [cbv t0 a b t1]
+game   D3D12 signal GQ
+game   ef fgstamp after
+game   D3D12 signal GQ
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef fgstamp before FQ
+work   ef tilestats FQ n3 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [t0 mw t1]
+work   ef fgstamp after
+work   D3D12 signal FQ
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef fgstamp before FQ
+fsr    ef tilestats FQ n3 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [t0 OV t1]
+fsr    ef fgstamp after
+fsr    D3D12 signal FQ
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef fgstamp before FQ
+work   ef tilestats FQ n3 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [t0 mw t1]
+work   ef fgstamp after
+work   D3D12 signal FQ
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef fgstamp before FQ
+fsr    ef tilestats FQ n3 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [t0 OV t1]
+fsr    ef fgstamp after
+fsr    D3D12 signal FQ
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+== FSR: rates
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   ef rates 22.5 ticks 22.5
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   ef rates 20.0 ticks 20.0
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+== FSR paused in a menu: the proxy passes frames through on the game's thread
+game   ef tilestats GQ n1 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+game   filter sync 1 flags 0 role 0
+game   DXGI present B sync 1 flags 0 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n1 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+game   filter sync 1 flags 0 role 0
+game   DXGI present B sync 1 flags 0 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n1 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+game   filter sync 1 flags 0 role 0
+game   DXGI present B sync 1 flags 0 -> 00000000
+main   -> 00000000
+== frame generation off again: a new swapchain, queues from before it are not used
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+work   ef tilestats CQ n1 game1
+work   ef scenemirror CQ
+work   ef cbvstage CQ
+work   ef upmirror CQ
+work   D3D12 submit CQ [c]
+game   diag event 2
+game   diag event 1
+game   ef framewarp reset
+game   ef new device
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 1 flags 0 -> 00000000
+game   menu cover presented 00000000 same1
+main   -> 00000000
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+work   ef tilestats CQ n1 game1
+work   ef scenemirror CQ
+work   ef cbvstage CQ
+work   ef upmirror CQ
+work   D3D12 submit CQ [c]
+game   diag event 2
+game   diag event 1
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on A
+game   filter sync 1 flags 0 role 0
+game   DXGI present A sync 1 flags 0 -> 00000000
+game   menu cover presented 00000000 same1
+main   -> 00000000
+== FSR frame generation again: rates of the first half second
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef framewarp reset
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef new device
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats GQ n1 game0
+game   ef cbvstage GQ
+game   D3D12 submit GQ [OV]
+game   D3D12 signal GQ
+game   menu cover drawn on P
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+game   menu cover presented 00000000 same1
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   ef rates 20.0 ticks 20.0
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+game   ef tilestats GQ n2 game1
+game   ef scenemirror GQ
+game   ef cbvstage GQ
+game   ef upmirror GQ
+game   D3D12 submit GQ [a b]
+game   diag event 1
+game   diag event 2
+game   ef frame: padlat GQ
+game   ef frame: gpuopt
+game   ef frame: gimerge
+game   ef frame: samelook
+game   diag event 3
+game   ef frame: fgstamp
+game   menu tick
+game   proxy present P
+game   D3D12 wait GQ
+game   D3D12 signal GQ
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+work   ef tilestats FQ n1 game0
+work   ef cbvstage FQ
+work   D3D12 submit FQ [mw]
+fsr    D3D12 wait FQ
+fsr    diag event 4 1920x1080
+fsr    overlay draw
+fsr    ef tilestats FQ n1 game0
+fsr    ef cbvstage FQ
+fsr    D3D12 submit FQ [OV]
+fsr    D3D12 signal FQ
+fsr    filter sync 0 flags 200 role 1
+fsr    DXGI present B sync 0 flags 200 -> 00000000
+main   -> 00000000
+== DLSS: a pacer presents a swapchain that names no queue
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+pacer  ef tilestats DQ n1 game0
+pacer  ef cbvstage DQ
+pacer  D3D12 submit DQ [mw]
+pacer  diag event 2
+pacer  diag event 1
+pacer  ef framewarp reset
+pacer  filter sync 0 flags 0 role 0
+pacer  DXGI present C sync 0 flags 0 -> 00000000
+main   -> 00000000
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+pacer  ef tilestats DQ n1 game0
+pacer  ef cbvstage DQ
+pacer  D3D12 submit DQ [mw]
+pacer  diag event 2
+pacer  diag event 1
+pacer  filter sync 0 flags 0 role 0
+pacer  DXGI present C sync 0 flags 0 -> 00000000
+main   -> 00000000
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+pacer  ef tilestats DQ n1 game0
+pacer  ef cbvstage DQ
+pacer  D3D12 submit DQ [mw]
+pacer  diag event 2
+pacer  diag event 1
+pacer  filter sync 0 flags 0 role 0
+pacer  DXGI present C sync 0 flags 0 -> 00000000
+main   -> 00000000
+== the device is removed
+work   ef tilestats GQ n2 game1
+work   ef scenemirror GQ
+work   ef cbvstage GQ
+work   ef upmirror GQ
+work   D3D12 submit GQ [a b]
+pacer  ef tilestats DQ n1 game0
+pacer  ef cbvstage DQ
+pacer  D3D12 submit DQ [mw]
+pacer  diag event 2
+pacer  diag event 1
+pacer  filter sync 0 flags 0 role 0
+pacer  DXGI present C sync 0 flags 0 -> 887A0005
+main   -> 887A0005

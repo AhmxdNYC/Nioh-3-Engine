@@ -925,8 +925,7 @@
       "rva": "0x1C2EB8E",
       "len": 22,
       "orig": "8B 95 A8 03 00 00 48 8B CD E8 0C 1E 47 FE FF C3 84 DB 75 08 33 C9",
-      "kind": "bytes",
-      "new": "FF C3 84 DB 75 16 8B 95 A8 03 00 00 48 8B CD E8 06 1E 47 FE 33 C9",
+      "kind": "check",
       "pattern": "8B 95 A8 03 00 00 48 8B CD E8 ?? ?? ?? ?? FF C3 84 DB 75 08 33 C9",
       "offset": 0
     },
@@ -1881,213 +1880,6 @@
       "offset": 0
     },
     {
-      "id": "GPr1",
-      "group": "GP",
-      "rva": "0x3B25E",
-      "len": 6,
-      "orig": "38 99 62 2A 00 00",
-      "kind": "check",
-      "pattern": "38 99 62 2A 00 00",
-      "offset": 0,
-      "what": "GfxBeginMarker 1D3AD8: cmp [rcx+2A62h],bl - record flag (never written by the game)"
-    },
-    {
-      "id": "GPr2",
-      "group": "GP",
-      "rva": "0x3ADDC",
-      "len": 7,
-      "orig": "80 B9 62 2A 00 00 00",
-      "kind": "check",
-      "pattern": "80 B9 62 2A 00 00 00",
-      "offset": 0,
-      "what": "GfxEndMarker entry: cmp byte [rcx+2A62h],0"
-    },
-    {
-      "id": "GPp1",
-      "group": "GP",
-      "rva": "0x3B147",
-      "len": 7,
-      "orig": "44 38 B1 42 05 00 00",
-      "kind": "check",
-      "pattern": "44 38 B1 42 05 00 00",
-      "offset": 0,
-      "what": "SynBeginEvent 113E64: cmp [rcx+542h],r14b - replay flag (SynCtx = g+10h)"
-    },
-    {
-      "id": "GPb",
-      "group": "GP",
-      "rva": "0x3B203",
-      "len": 6,
-      "orig": "FF 90 C8 01 00 00",
-      "kind": "check",
-      "pattern": "FF 90 C8 01 00 00 48 8B 8C",
-      "offset": 0,
-      "what": "SynBeginEvent: call [rax+1C8h] = ID3D12GraphicsCommandList::BeginEvent(colour, UTF-16 name, bytes)"
-    },
-    {
-      "id": "GPe1",
-      "group": "GP",
-      "rva": "0x3AE09",
-      "len": 7,
-      "orig": "80 B9 42 05 00 00 00",
-      "kind": "check",
-      "pattern": "80 B9 42 05 00 00 00 74 3D",
-      "offset": 0,
-      "what": "SynTokEndEvent 113FC8: cmp byte [rcx+542h],0"
-    },
-    {
-      "id": "GPe2",
-      "group": "GP",
-      "rva": "0x3AE49",
-      "len": 6,
-      "orig": "FF 90 D0 01 00 00",
-      "kind": "check",
-      "pattern": "80 B9 42 05 00 00 00 74 3D 83 B9 58 24 00 00 00 74 05 E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 13 48 8B 01 48 8B 93 80 05 00 00 48 83 C4 20 5B 48 FF 60 08 48 8B 8B 80 05 00 00 48 8B 01 FF 90 D0 01 00 00",
-      "offset": 64,
-      "what": "SynTokEndEvent: call [rax+1D0h] = EndEvent"
-    },
-    {
-      "id": "GPe3",
-      "group": "GP",
-      "rva": "0x3AE5E",
-      "len": 7,
-      "orig": "80 B9 42 05 00 00 00",
-      "kind": "check",
-      "pattern": "80 B9 42 05 00 00 00 48",
-      "offset": 0,
-      "what": "second EndEvent path 113F70: cmp byte [rcx+542h],0"
-    },
-    {
-      "id": "GPe4",
-      "group": "GP",
-      "rva": "0x3AEA1",
-      "len": 6,
-      "orig": "FF 90 D0 01 00 00",
-      "kind": "check",
-      "pattern": "48 8B D9 74 3D 83 B9 58 24 00 00 00 74 05 E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 13 48 8B 01 48 8B 93 80 05 00 00 48 83 C4 20 5B 48 FF 60 08 48 8B 8B 80 05 00 00 48 8B 01 FF 90 D0 01 00 00",
-      "offset": 60,
-      "what": "113F70: call [rax+1D0h] = EndEvent"
-    },
-    {
-      "id": "GPa0",
-      "group": "GP",
-      "rva": "0xB43CE1",
-      "len": 7,
-      "orig": "44 88 81 42 05 00 00",
-      "kind": "check",
-      "pattern": "44 88 81 42 05 00 00",
-      "offset": 0,
-      "what": "tok 0xA0 handler: the engine's own replay-flag setter (from the stream; nothing emits it)"
-    },
-    {
-      "id": "LG1",
-      "group": "LG",
-      "rva": "0x3C14B3",
-      "len": 5,
-      "orig": "E8 64 01 00 00",
-      "kind": "check",
-      "callee": "0x3C161C",
-      "pattern": "48 81 C1 00 05 00 00 E8 ?? ?? ?? ?? 33 DB",
-      "offset": 7,
-      "what": "LoadIsLoadEnd 3B3424 gate call, probe LG: G1 StagePathInitStep: path/navmesh init step (stage+500h), al=1 passes"
-    },
-    {
-      "id": "LG2",
-      "group": "LG",
-      "rva": "0x3C14D0",
-      "len": 5,
-      "orig": "E8 2B C1 63 00",
-      "kind": "check",
-      "callee": "0x9FD600",
-      "pattern": "E8 ?? ?? ?? ?? 84 C0 0F 85 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 48 81 C1 50 04 00 00",
-      "offset": 0,
-      "what": "LoadIsLoadEnd 3B3424 gate call, probe LG: G2 StageAreaListBusy (stage+540h), al=0 passes"
-    },
-    {
-      "id": "LG3",
-      "group": "LG",
-      "rva": "0x3C14EB",
-      "len": 5,
-      "orig": "E8 AC 0B 00 00",
-      "kind": "check",
-      "callee": "0x3C209C",
-      "pattern": "E8 ?? ?? ?? ?? 84 C0 0F 85 ?? ?? ?? ?? 38 1D ?? ?? ?? ??",
-      "offset": 0,
-      "what": "LoadIsLoadEnd 3B3424 gate call, probe LG: G3 StageRequestQueueBusy (stage+450h), al=0 passes"
-    },
-    {
-      "id": "LG4",
-      "group": "LG",
-      "rva": "0x3C1500",
-      "len": 5,
-      "orig": "E8 57 0B 00 00",
-      "kind": "check",
-      "callee": "0x3C205C",
-      "pattern": "38 1D ?? ?? ?? ?? 74 0D E8 ?? ?? ?? ??",
-      "offset": 8,
-      "what": "LoadIsLoadEnd 3B3424 gate call, probe LG: G4 UiLoadPairReady (only if byte 45C6F2C), al=1 passes"
-    },
-    {
-      "id": "LG5",
-      "group": "LG",
-      "rva": "0x3C1514",
-      "len": 5,
-      "orig": "E8 0B 04 00 00",
-      "kind": "check",
-      "callee": "0x3C1924",
-      "pattern": "E8 ?? ?? ?? ?? 84 C0 0F 85 ?? ?? ?? ?? 4C 8B 1D ?? ?? ?? ?? 41 83 BB 04 05 00 00 FF",
-      "offset": 0,
-      "what": "LoadIsLoadEnd 3B3424 gate call, probe LG: G5 ObjectListAnyNotReady ([45B9E60]), al=0 passes"
-    },
-    {
-      "id": "LG6",
-      "group": "LG",
-      "rva": "0x3C1540",
-      "len": 5,
-      "orig": "E8 AF 85 CA FF",
-      "kind": "check",
-      "callee": "0x69AF4",
-      "pattern": "41 8B 93 04 05 00 00 49 8D 8B 40 05 00 00 E8 ?? ?? ?? ??",
-      "offset": 14,
-      "what": "LoadIsLoadEnd 3B3424 gate call, probe LG: G6 current-area getter (only if stage+504h != -1), rax != 0 passes"
-    },
-    {
-      "id": "LG7",
-      "group": "LG",
-      "rva": "0x3C1558",
-      "len": 5,
-      "orig": "E8 D7 89 E3 FF",
-      "kind": "check",
-      "callee": "0x1F9F34",
-      "pattern": "E8 ?? ?? ?? ?? 84 C0 0F 84 96 00 00 00 41 83",
-      "offset": 0,
-      "what": "LoadIsLoadEnd 3B3424 gate call, probe LG: G7 LoadEndBlockerScan, al=1 passes"
-    },
-    {
-      "id": "LG8",
-      "group": "LG",
-      "rva": "0x3C156E",
-      "len": 5,
-      "orig": "E8 7D F0 FF FF",
-      "kind": "check",
-      "callee": "0x3C05F0",
-      "pattern": "41 83 C8 FF 33 D2 49 8B CB E8 ?? ?? ?? ??",
-      "offset": 9,
-      "what": "LoadIsLoadEnd 3B3424 gate call, probe LG: G8 StageAreasObjectsReady, al=1 passes"
-    },
-    {
-      "id": "LG9",
-      "group": "LG",
-      "rva": "0x3C15C1",
-      "len": 5,
-      "orig": "E8 CA 0E 00 00",
-      "kind": "check",
-      "callee": "0x3C2490",
-      "pattern": "48 8D 88 20 FF FF FF 48 85 C9 74 09 E8 ?? ?? ?? ??",
-      "offset": 12,
-      "what": "LoadIsLoadEnd 3B3424 gate call, probe LG: G9 LoadCharacterReady per character, al!=0 passes"
-    },
-    {
       "id": "VP0",
       "group": "VP",
       "rva": "0x321178",
@@ -2108,7 +1900,7 @@
       "callee": "0x321178",
       "pattern": "E8 ?? ?? ?? ?? 45 33 ED 84 C0 75 1F 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 13",
       "offset": 0,
-      "what": "KeepRunningUnfocused: PadMgrUpdate 43671C -> IsAppActive (inactive and options+3Eh = 0: the 4 pad slots are reset); vpad.cpp retargets it to the thunk"
+      "what": "KeepRunningUnfocused: PadMgrUpdate 43671C -> IsAppActive (inactive and options+3Eh = 0: the 4 pad slots are reset); unfocused.cpp retargets it to the thunk"
     },
     {
       "id": "VP2",
@@ -2120,7 +1912,7 @@
       "callee": "0x321178",
       "pattern": "48 83 EC 28 E8 ?? ?? ?? ?? 84 C0 75 16 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0A 80 78 3E 00",
       "offset": 4,
-      "what": "KeepRunningUnfocused: pad slot read 436A1C -> IsAppActive (inactive: no state); vpad.cpp retargets it to the thunk"
+      "what": "KeepRunningUnfocused: pad slot read 436A1C -> IsAppActive (inactive: no state); unfocused.cpp retargets it to the thunk"
     },
     {
       "id": "VP3",
@@ -2132,19 +1924,7 @@
       "callee": "0x321178",
       "pattern": "84 DB 75 1D E8 ?? ?? ?? ??",
       "offset": 4,
-      "what": "KeepRunningUnfocused: 89B230 (FrameDtSetup) focus-loss pause: options+3Bh set and inactive -> PadMgr+69B08 = 1 -> pause menu; r9/r10/r11 live across the call; vpad.cpp retargets it to the thunk (al + flags only)"
-    },
-    {
-      "id": "AC1",
-      "group": "AC",
-      "rva": "0x1F25AD1",
-      "len": 5,
-      "orig": "E8 02 A2 13 FE",
-      "kind": "check",
-      "callee": "0x5FCD8",
-      "pattern": "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 84 C0 74 26 E8 ?? ?? ?? ?? 84 C0 75 1D E8",
-      "offset": 9,
-      "what": "AutoContinueLoad: TipPageConfirmCheck 1CECAE4 call -> ConfirmPressed 283950 (GameMain+3Eh||+3Fh); autocont.cpp retargets it to a thunk that answers 1 while the switch is on"
+      "what": "KeepRunningUnfocused: 89B230 (FrameDtSetup) focus-loss pause: options+3Bh set and inactive -> PadMgr+69B08 = 1 -> pause menu; r9/r10/r11 live across the call; unfocused.cpp retargets it to the thunk (al + flags only)"
     },
     {
       "id": "BN1",
@@ -2359,324 +2139,6 @@
       "what": "PadListGuard: loop head `cmp rdi, r15 ; je 433F09` of a pad list walk in 433A4C; padguard.cpp jumps to a cave that ends the walk (same exit, same flags) when the node is null"
     },
     {
-      "id": "TT1",
-      "group": "TR",
-      "rva": "0x539FBC",
-      "len": 5,
-      "orig": "E8 5F F5 FF FF",
-      "kind": "check",
-      "callee": "0x539520",
-      "pattern": "E8 ?? ?? ?? ?? 48 8B D3 E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ??",
-      "offset": 0,
-      "what": "Tour tick: PerFrameUpdater 5651D0 -> FastTravelSeqTickCall 3B29E4 (game thread, once per pass); tour.cpp retargets it to a thunk that saves rcx/rdx/r8-r11/rax/xmm0-5, runs the tour state machine and jumps to the original ([Debug] Tour != 0 only)"
-    },
-    {
-      "id": "SB1",
-      "group": "TR",
-      "rva": "0x5688A0",
-      "len": 5,
-      "orig": "E8 3B 0E 00 00",
-      "kind": "check",
-      "callee": "0x5696E0",
-      "pattern": "48 8D 4D 80 E8 ?? ?? ?? ?? 8A D8",
-      "offset": 4,
-      "what": "Tour save block: SaveWriteStep 5B6D68 -> SaveFileWriteAtomic 5B7BB4 (the only user-save writer: SAVEDATA.BIN via %s.tmp + MoveFileExW); tour.cpp skips it (al = 1, *err = 0) while [Debug] Tour != 0"
-    },
-    {
-      "id": "SB2",
-      "group": "TR",
-      "rva": "0x226858E",
-      "len": 5,
-      "orig": "E8 49 A8 FF FF",
-      "kind": "check",
-      "callee": "0x2262DDC",
-      "pattern": "E8 ?? ?? ?? ?? 4D 8B C7 49 8B D6 48 8B CE E8 ?? ?? ?? ?? 48 8B 07",
-      "offset": 0,
-      "what": "Tour save block: SaveDataLoadBin 1FDF158 -> BackupBinWrite 1FD9A48 (BACKUP.BIN); skipped (al = 1) while [Debug] Tour != 0"
-    },
-    {
-      "id": "SB3",
-      "group": "TR",
-      "rva": "0x22688E9",
-      "len": 5,
-      "orig": "E8 EE A4 FF FF",
-      "kind": "check",
-      "callee": "0x2262DDC",
-      "pattern": "E8 ?? ?? ?? ?? 48 8B 8C 24 50 04 00 00 48 33 CC E8 ?? ?? ?? ?? 48 8B 9C 24 98 04 00 00",
-      "offset": 0,
-      "what": "Tour save block: 1FDF578 -> BackupBinWrite 1FD9A48 (BACKUP.BIN); skipped (al = 1) while [Debug] Tour != 0"
-    },
-    {
-      "id": "RP1",
-      "group": "RP",
-      "rva": "0x910DB",
-      "len": 6,
-      "orig": "FF 15 DF F2 B5 03",
-      "kind": "check",
-      "iat_disp_at": 2,
-      "iat_name": "KERNEL32.DLL!ReadFile",
-      "pattern": "FF 15 ?? ?? ?? ?? 85 C0 0F 84 B3 00",
-      "offset": 0,
-      "what": "RP R1 ReadFile site 0: FileStreamReadStep 311BFC archive read (LoadStats archive)"
-    },
-    {
-      "id": "RP2",
-      "group": "RP",
-      "rva": "0x914F6",
-      "len": 6,
-      "orig": "FF 15 C4 EE B5 03",
-      "kind": "check",
-      "iat_disp_at": 2,
-      "iat_name": "KERNEL32.DLL!ReadFile",
-      "pattern": "FF 15 ?? ?? ?? ?? 85 C0 74 16",
-      "offset": 0,
-      "what": "RP R1 ReadFile site 1: archive synchronous read (LoadStats archive)"
-    },
-    {
-      "id": "RP3",
-      "group": "RP",
-      "rva": "0x8F8D2",
-      "len": 6,
-      "orig": "FF 15 E8 0A B6 03",
-      "kind": "check",
-      "iat_disp_at": 2,
-      "iat_name": "KERNEL32.DLL!ReadFile",
-      "pattern": "41 89 41 14 45 33 C9 FF 15 ?? ?? ?? ??",
-      "offset": 7,
-      "what": "RP R1 ReadFile site 2: FileReadAsyncSubmit 312F7C overlapped archive read (LoadStats archive)"
-    },
-    {
-      "id": "RP4",
-      "group": "RP",
-      "rva": "0x8F94E",
-      "len": 6,
-      "orig": "FF 15 6C 0A B6 03",
-      "kind": "check",
-      "iat_disp_at": 2,
-      "iat_name": "KERNEL32.DLL!ReadFile",
-      "pattern": "FF 15 ?? ?? ?? ?? 85 C0 75 0D FF 15",
-      "offset": 0,
-      "what": "RP R1 ReadFile site 3: 313098 overlapped archive read (LoadStats archive)"
-    },
-    {
-      "id": "RP5",
-      "group": "RP",
-      "rva": "0x8FE7E",
-      "len": 6,
-      "orig": "FF 15 3C 05 B6 03",
-      "kind": "check",
-      "iat_disp_at": 2,
-      "iat_name": "KERNEL32.DLL!ReadFile",
-      "pattern": "49 8B 14 3F FF 15 ?? ?? ?? ??",
-      "offset": 4,
-      "what": "RP R1 ReadFile site 4: FileReadBatchLocked 7401F0 batch read (LoadStats other)"
-    },
-    {
-      "id": "RP6",
-      "group": "RP",
-      "rva": "0x2263033",
-      "len": 6,
-      "orig": "FF 15 87 D3 98 01",
-      "kind": "check",
-      "iat_disp_at": 2,
-      "iat_name": "KERNEL32.DLL!ReadFile",
-      "pattern": "48 8B C8 FF 15 ?? ?? ?? ?? 48 8B CE",
-      "offset": 3,
-      "what": "RP R1 ReadFile site 5: FileReadWholeByPath 1FD9C58 SAVEDATA.BIN (LoadStats other)"
-    },
-    {
-      "id": "RP7",
-      "group": "RP",
-      "rva": "0x358E282",
-      "len": 6,
-      "orig": "FF 15 38 21 66 00",
-      "kind": "check",
-      "iat_disp_at": 2,
-      "iat_name": "KERNEL32.DLL!ReadFile",
-      "pattern": "FF 15 ?? ?? ?? ?? 85 C0 75 3C FF 15",
-      "offset": 0,
-      "what": "RP R1 ReadFile site 6: FileStreamBounceRead 3256334 (LoadStats other)"
-    },
-    {
-      "id": "RP8",
-      "group": "RP",
-      "rva": "0xBA2A16",
-      "len": 6,
-      "orig": "FF 15 A4 D9 04 03",
-      "kind": "check",
-      "iat_disp_at": 2,
-      "iat_name": "KERNEL32.DLL!ReadFile",
-      "pattern": "FF 15 ?? ?? ?? ?? 85 C0 75 4A",
-      "offset": 0,
-      "what": "RP R1 ReadFile site 7: device read with timeout"
-    },
-    {
-      "id": "RP9",
-      "group": "RP",
-      "rva": "0xC8A076",
-      "len": 6,
-      "orig": "FF 15 44 63 F6 02",
-      "kind": "check",
-      "iat_disp_at": 2,
-      "iat_name": "KERNEL32.DLL!ReadFile",
-      "pattern": "FF 15 ?? ?? ?? ?? 85 C0 74 74",
-      "offset": 0,
-      "what": "RP R1 ReadFile site 8"
-    },
-    {
-      "id": "RP10",
-      "group": "RP",
-      "rva": "0xCA68B5",
-      "len": 6,
-      "orig": "FF 15 05 9B F4 02",
-      "kind": "check",
-      "iat_disp_at": 2,
-      "iat_name": "KERNEL32.DLL!ReadFile",
-      "pattern": "FF 15 ?? ?? ?? ?? 85 C0 74 75",
-      "offset": 0,
-      "what": "RP R1 ReadFile site 9"
-    },
-    {
-      "id": "RP11",
-      "group": "RP",
-      "rva": "0xCA6A77",
-      "len": 6,
-      "orig": "FF 15 43 99 F4 02",
-      "kind": "check",
-      "iat_disp_at": 2,
-      "iat_name": "KERNEL32.DLL!ReadFile",
-      "pattern": "FF 15 ?? ?? ?? ?? 85 C0 0F 84 0A 01 00 00 83 BC",
-      "offset": 0,
-      "what": "RP R1 ReadFile site 10"
-    },
-    {
-      "id": "RP12",
-      "group": "RP",
-      "rva": "0xCA6D15",
-      "len": 6,
-      "orig": "FF 15 A5 96 F4 02",
-      "kind": "check",
-      "iat_disp_at": 2,
-      "iat_name": "KERNEL32.DLL!ReadFile",
-      "pattern": "FF 15 ?? ?? ?? ?? 85 C0 0F 84 9F 00 00 00 83 BC",
-      "offset": 0,
-      "what": "RP R1 ReadFile site 11"
-    },
-    {
-      "id": "RP13",
-      "group": "RP",
-      "rva": "0xCA73F7",
-      "len": 6,
-      "orig": "FF 15 C3 8F F4 02",
-      "kind": "check",
-      "iat_disp_at": 2,
-      "iat_name": "KERNEL32.DLL!ReadFile",
-      "pattern": "FF 15 ?? ?? ?? ?? 85 C0 0F 84 ED 00",
-      "offset": 0,
-      "what": "RP R1 ReadFile site 12"
-    },
-    {
-      "id": "RP14",
-      "group": "RP",
-      "rva": "0x31C81",
-      "len": 6,
-      "orig": "FF 15 41 EA BB 03",
-      "kind": "check",
-      "iat_disp_at": 2,
-      "iat_name": "KERNEL32.DLL!ReadFileEx",
-      "pattern": "48 89 5B 28 48 8B CD FF 15 ?? ?? ?? ??",
-      "offset": 7,
-      "what": "RP R1 site 13: the only ReadFileEx call"
-    },
-    {
-      "id": "RP15",
-      "group": "RP",
-      "rva": "0x90A11",
-      "len": 6,
-      "orig": "FF 15 B1 FB B5 03",
-      "kind": "check",
-      "iat_disp_at": 2,
-      "iat_name": "KERNEL32.DLL!CreateEventA",
-      "pattern": "FF 15 ?? ?? ?? ?? 49 89 07 48",
-      "offset": 0,
-      "what": "RP R2 / EP: FileReqAlloc 311E50 CreateEventA(NULL, TRUE, FALSE, NULL) per OVERLAPPED (EP pool source)"
-    },
-    {
-      "id": "RP16",
-      "group": "RP",
-      "rva": "0x91245",
-      "len": 6,
-      "orig": "FF 15 4D F1 B5 03",
-      "kind": "check",
-      "iat_disp_at": 2,
-      "iat_name": "KERNEL32.DLL!CloseHandle",
-      "pattern": "FF 15 ?? ?? ?? ?? 48 8D 7F 08",
-      "offset": 0,
-      "what": "RP R2 / EP: FileReqFree 311F58 CloseHandle(event[i]) after FileReqWaitAll (EP pool return)"
-    },
-    {
-      "id": "RP17",
-      "group": "RP",
-      "rva": "0x9141D",
-      "len": 6,
-      "orig": "FF 15 AD F1 B5 03",
-      "kind": "check",
-      "iat_disp_at": 2,
-      "iat_name": "KERNEL32.DLL!WaitForMultipleObjects",
-      "pattern": "FF 15 ?? ?? ?? ?? 85 C0 40 0F B6 F6",
-      "offset": 0,
-      "what": "RP R2: FileReqWaitAll 312754 WaitForMultipleObjects(n, events, TRUE, INFINITE)"
-    },
-    {
-      "id": "RP18",
-      "group": "RP",
-      "rva": "0x1B0658C",
-      "len": 5,
-      "orig": "E8 17 FD 7B 01",
-      "kind": "check",
-      "callee": "0x32C62A8",
-      "pattern": "48 8B 49 70 4C 8B 4F 58 89 44 24 20 E8 ?? ?? ?? ?? 85 C0 0F 8E",
-      "offset": 12,
-      "what": "RP R3: call FsReadCacheLookup 2F77A6C (5 args, eax > 0 = hit; jle follows) - counted by a register-neutral asm thunk"
-    },
-    {
-      "id": "RP19",
-      "group": "RP",
-      "rva": "0x8F349",
-      "len": 6,
-      "orig": "FF 15 31 10 B6 03",
-      "kind": "check",
-      "iat_disp_at": 2,
-      "iat_name": "KERNEL32.DLL!CreateFileW",
-      "pattern": "FF 15 ?? ?? ?? ?? 48 89 07 48 8B C8 48 83 F8 FF",
-      "offset": 0,
-      "what": "1.7.24 ReadFix: FileOpenWin32 314144 CreateFileW (7 args, 7-arg save thunk): resets the handle's table entry (RC handle-reuse guard)"
-    },
-    {
-      "id": "RP20",
-      "group": "RP",
-      "rva": "0x9077E",
-      "len": 6,
-      "orig": "FF 15 14 FC B5 03",
-      "kind": "check",
-      "iat_disp_at": 2,
-      "iat_name": "KERNEL32.DLL!CloseHandle",
-      "pattern": "49 8B CC FF 15 ?? ?? ?? ?? 49 8B CF FF 15",
-      "offset": 3,
-      "what": "1.7.24 ReadFix: file close CloseHandle(old [f+18h]) after `or [f+18h],-1` (RC handle-reuse guard)"
-    },
-    {
-      "id": "RP21",
-      "group": "RP",
-      "rva": "0x8F331",
-      "len": 5,
-      "orig": "25 00 02 00 00",
-      "kind": "check",
-      "pattern": "25 00 02 00 00 45 33 C9 C1 E0 15",
-      "offset": 0,
-      "what": "1.7.24 SH: FileOpenWin32 `and eax,200h` (open-mode bit 0x200 -> FILE_FLAG_OVERLAPPED); SH=1 writes imm 0 at boot (Wine only, readfix.cpp)"
-    },
-    {
       "id": "DQ",
       "group": "DQ",
       "rva": "0x1C69691",
@@ -2697,160 +2159,6 @@
       "pattern": "41 3B 7E 18 7D 4B 49 8B 04 36 48 85 C0 74 42 48 8B 48 68 48 85 C9 74 39",
       "offset": 6,
       "what": "1.7.32 P1E7 (drawprep.cpp): 1E7050 texture loop `mov r14,[r12]; mov r8,[r11+1C8h]` -> jmp caveP1e7 + nop6 (prefetch next texture object)"
-    },
-    {
-      "id": "FP1",
-      "group": "FP",
-      "rva": "0x7CEC08",
-      "len": 5,
-      "orig": "48 89 5C 24 18",
-      "kind": "check",
-      "pattern": "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 B8 C0 3D 00",
-      "offset": 0,
-      "what": "FnProbe default entry (remaining-work 10.1, Unknown_GridBuild15KStack_4F9750): first 5 bytes relocated by the probe thunk"
-    },
-    {
-      "id": "FP2",
-      "group": "FP",
-      "rva": "0x318EA8",
-      "len": 5,
-      "orig": "48 89 5C 24 20",
-      "kind": "check",
-      "pattern": "48 89 5C 24 20 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 20 FF FF FF 48 81 EC E0 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 D0 00 00 00 33 FF",
-      "offset": 0,
-      "what": "FnProbe default entry (remaining-work 10.1, Unknown_VisibilityResolveLarge_556118): first 5 bytes relocated by the probe thunk"
-    },
-    {
-      "id": "FP3",
-      "group": "FP",
-      "rva": "0x5FC2F0",
-      "len": 7,
-      "orig": "48 8B C4 48 89 58 08",
-      "kind": "check",
-      "pattern": "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 83 EC 60 33 DB 0F",
-      "offset": 0,
-      "what": "FnProbe default entry (remaining-work 10.1, Unknown_FloatMath_59f498): first 7 bytes relocated by the probe thunk"
-    },
-    {
-      "id": "FP4",
-      "group": "FP",
-      "rva": "0x39BC10",
-      "len": 5,
-      "orig": "48 89 5C 24 10",
-      "kind": "check",
-      "pattern": "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8B EC 48 83 EC 40 4D 8B F8 48 8B D9 E8 D2 F7 F8 FF",
-      "offset": 0,
-      "what": "FnProbe default entry (remaining-work 10.1, Unknown_Object_383800): first 5 bytes relocated by the probe thunk"
-    },
-    {
-      "id": "FP5",
-      "group": "FP",
-      "rva": "0x4D817C",
-      "len": 5,
-      "orig": "40 55 53 56 57",
-      "kind": "check",
-      "pattern": "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 C8 C2 FF FF B8 38 3E 00 00 E8 ?? ?? ?? ?? 48 2B E0 0F 29 B4 24 20 3E 00 00 0F 29 BC 24 10 3E 00 00 44 0F 29 84 24 00 3E 00 00 44 0F 29 8C 24 F0 3D 00 00 44 0F 29 94 24 E0 3D 00 00",
-      "offset": 0,
-      "what": "FnProbe default entry (remaining-work 10.1, Unknown_Object_471e68): first 5 bytes relocated by the probe thunk"
-    },
-    {
-      "id": "FP6",
-      "group": "FP",
-      "rva": "0x50F7B8",
-      "len": 6,
-      "orig": "40 53 48 83 EC 40",
-      "kind": "check",
-      "pattern": "40 53 48 83 EC 40 45 33 D2 0F 29 74",
-      "offset": 0,
-      "what": "FnProbe default entry (remaining-work 10.1, Unknown_FloatMath_7d48d4): first 6 bytes relocated by the probe thunk"
-    },
-    {
-      "id": "FP7",
-      "group": "FP",
-      "rva": "0xBFD58",
-      "len": 5,
-      "orig": "48 89 5C 24 08",
-      "kind": "check",
-      "pattern": "48 89 5C 24 08 57 48 83 EC 20 89 11 4C 8D 0D ?? ?? ?? ??",
-      "offset": 0,
-      "what": "FnProbe default entry (remaining-work 10.1, Unknown_Object_167c50): first 5 bytes relocated by the probe thunk"
-    },
-    {
-      "id": "FP8",
-      "group": "FP",
-      "rva": "0x4226F4",
-      "len": 5,
-      "orig": "48 89 5C 24 18",
-      "kind": "check",
-      "pattern": "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 48 81 EC 50 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 40 01 00 00 4C 63 D2",
-      "offset": 0,
-      "what": "FnProbe default entry (remaining-work 10.1, Unknown_Draw_57da04): first 5 bytes relocated by the probe thunk"
-    },
-    {
-      "id": "FP9",
-      "group": "FP",
-      "rva": "0x7B3C10",
-      "len": 7,
-      "orig": "48 8B C4 48 89 58 18",
-      "kind": "check",
-      "pattern": "48 8B C4 48 89 58 18 4C 89 48 20 48 89 50 10 48 89 48 08 55 56 57 41 54 41 55 41 56 41 57 48 8D 68 C1 48 81 EC 00 01 00 00",
-      "offset": 0,
-      "what": "FnProbe default entry (remaining-work 10.1, Unknown_FloatMath_398a54): first 7 bytes relocated by the probe thunk"
-    },
-    {
-      "id": "FP10",
-      "group": "FP",
-      "rva": "0x9D1374",
-      "len": 7,
-      "orig": "48 8B C4 48 89 58 18",
-      "kind": "check",
-      "pattern": "48 8B C4 48 89 58 18 55 56 57 41 54 41 55 41 56 41 57 48 8D 68 88 48 81 EC 40 01 00 00 0F 29 70 B8 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 20 48 8B 42 08",
-      "offset": 0,
-      "what": "FnProbe default entry (remaining-work 10.1, Unknown_Resource_93aec4): first 7 bytes relocated by the probe thunk"
-    },
-    {
-      "id": "FP11",
-      "group": "FP",
-      "rva": "0x42BF70",
-      "len": 5,
-      "orig": "48 8B C4 55 53",
-      "kind": "check",
-      "pattern": "48 8B C4 55 53 56 57 41 54 41 55 41 56 41 57 48 8D A8 08 FF FF FF 48 81 EC B8 01 00 00 0F 29 70 A8 0F 29 78 98 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 80 00 00 00 48 8B F9",
-      "offset": 0,
-      "what": "FnProbe default entry (remaining-work 10.1, Unknown_Vec_23bf1c): first 5 bytes relocated by the probe thunk"
-    },
-    {
-      "id": "FP12",
-      "group": "FP",
-      "rva": "0x9E654",
-      "len": 5,
-      "orig": "48 89 5C 24 20",
-      "kind": "check",
-      "pattern": "48 89 5C 24 20 48 89 54 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8B EC 48 83 EC 40",
-      "offset": 0,
-      "what": "FnProbe default entry (remaining-work 10.1, Unknown_Resource_2002d4): first 5 bytes relocated by the probe thunk"
-    },
-    {
-      "id": "FP13",
-      "group": "FP",
-      "rva": "0x263180",
-      "len": 5,
-      "orig": "48 8B C4 55 53",
-      "kind": "check",
-      "pattern": "48 8B C4 55 53 56 57 41 54 41 55 41 56 41 57 48 8D A8 A8 F5 FF FF",
-      "offset": 0,
-      "what": "FnProbe default entry (remaining-work 10.1, Unknown_Generic_f68d8): first 5 bytes relocated by the probe thunk"
-    },
-    {
-      "id": "FP14",
-      "group": "FP",
-      "rva": "0x2F84F30",
-      "len": 7,
-      "orig": "48 8B C4 48 89 58 20",
-      "kind": "check",
-      "pattern": "48 8B C4 48 89 58 20 55 56 57 41 54 41 55 41 56 41 57 48 8D A8 08 F3 FF FF 48 81 EC C0 0D 00 00 0F 29 70 B8 0F 29 78 A8 44 0F 29 40 98 44 0F 29 48 88 44 0F 29 90 78 FF FF FF 44 0F 29 98 68 FF FF FF 44 0F 29 A0 58 FF FF FF 44 0F 29 A8 48 FF FF FF 44 0F 29 B0 38 FF FF FF 44 0F 29 B8 28 FF FF FF 48 8B 05 ?? ?? 86 01",
-      "offset": 0,
-      "what": "FnProbe default entry (remaining-work 10.1, Unknown_Math_2c5aa6c): first 7 bytes relocated by the probe thunk"
     },
     {
       "id": "BPOQA",
@@ -2975,77 +2283,6 @@
       "offset": 8
     },
     {
-      "id": "JTc",
-      "group": "JT",
-      "rva": "0x9BEDF",
-      "len": 5,
-      "orig": "48 8B CB FF D2",
-      "kind": "call",
-      "target": "caveJtJob",
-      "call_at": 0,
-      "pattern": "48 8B CB FF D2 48 8B F0 33 C9 48 89 4B 08",
-      "offset": 0,
-      "what": "JT (1.7.40, measurement only): JobWorkerPoll 40800 job call `mov rcx,rbx; call rdx` (rbx = job, rdx = [[job]+8]); the cave does both with QPC stamps around the call"
-    },
-    {
-      "id": "JTw",
-      "group": "JT",
-      "rva": "0xC0EAE7",
-      "len": 6,
-      "orig": "FF 15 5B 1B FE 02",
-      "kind": "call",
-      "target": "caveJtWait",
-      "call_at": 1,
-      "iat_disp_at": 2,
-      "iat_name": "KERNEL32.DLL!SleepConditionVariableSRW",
-      "pattern": "48 83 C2 08 48 83 C1 08 45 33 C9 41 83 C8 FF FF 15 ?? ?? ?? ?? 85 C0 74 05",
-      "offset": 15,
-      "what": "JT: STL condition_variable win7 wait (vtable 3942338 slot 0, INFINITE); fast path = tail-jump through the IAT slot unless the caller is the watched thread"
-    },
-    {
-      "id": "JTx",
-      "group": "JT",
-      "rva": "0xC0EB27",
-      "len": 6,
-      "orig": "FF 15 1B 1B FE 02",
-      "kind": "call",
-      "target": "caveJtWait",
-      "call_at": 1,
-      "iat_disp_at": 2,
-      "iat_name": "KERNEL32.DLL!SleepConditionVariableSRW",
-      "pattern": "48 83 C2 08 48 83 C1 08 45 33 C9 FF 15 ?? ?? ?? ?? 85 C0 0F 95 C0",
-      "offset": 11,
-      "what": "JT: STL condition_variable win7 wait_for (vtable 3942338 slot 1)"
-    },
-    {
-      "id": "JTn1",
-      "group": "JT",
-      "rva": "0xC0EAA4",
-      "len": 7,
-      "orig": "48 FF 25 4D 1C FE 02",
-      "kind": "jmp",
-      "target": "caveJtWake1",
-      "iat_jmp_at": 3,
-      "iat_jmp_name": "KERNEL32.DLL!WakeConditionVariable",
-      "pattern": "CC 48 83 C1 08 48 FF 25 ?? ?? ?? ?? CC 48 83 EC 28 48 83 C2 08 48 83 C1 08 41 83 C8 FF FF 15",
-      "offset": 5,
-      "what": "JT: STL condition_variable win7 notify_one (vtable 3942338 slot 2) `jmp [WakeConditionVariable]` after `add rcx,8`; fast path unless rcx is the CV the watched thread sleeps on"
-    },
-    {
-      "id": "JTn2",
-      "group": "JT",
-      "rva": "0xC0EA8C",
-      "len": 7,
-      "orig": "48 FF 25 AD 1B FE 02",
-      "kind": "jmp",
-      "target": "caveJtWakeAll",
-      "iat_jmp_at": 3,
-      "iat_jmp_name": "KERNEL32.DLL!WakeAllConditionVariable",
-      "pattern": "CC 48 83 C1 08 48 FF 25 ?? ?? ?? ?? CC 48 83 C1 08 48 FF 25 ?? ?? ?? ?? CC 48 83 C1 08 48 FF 25 ?? ?? ?? ?? CC 48 83 EC 28",
-      "offset": 5,
-      "what": "JT: STL condition_variable win7 notify_all (vtable 3942338 slot 3) `jmp [WakeAllConditionVariable]`"
-    },
-    {
       "id": "W1B",
       "group": "W1B",
       "rva": "0x35E114",
@@ -3067,32 +2304,6 @@
       "pattern": "48 89 5C 24 08 57 48 83 EC 20 48 8B FA 48 8B D9 E8 ?? ?? ?? ?? 8B 87 70 01 00 00",
       "offset": 0,
       "what": "1.7.42 RPA (drawprep.cpp): RenderParamsAssign entry `mov [rsp+8],rbx` -> jmp caveRpa (resume 247955); on = 21 exact byte-range copies"
-    },
-    {
-      "id": "PMw",
-      "group": "PM",
-      "rva": "0x13E955A",
-      "len": 6,
-      "orig": "89 81 4C 42 00 00",
-      "kind": "call",
-      "target": "caveSiW",
-      "call_at": 0,
-      "pattern": "89 81 4C 42 00 00",
-      "offset": 0,
-      "what": "PM (1.7.44, measurement only; notes/vrr-present.md): DisplaySettingsWatcher 1350210 store of the VSync slot into GfxDevice+424Ch (Present SyncInterval) `mov [rcx+424Ch],eax` -> call caveSiW (same store, then value/device/sequence recorded; flags and registers preserved)"
-    },
-    {
-      "id": "PMs",
-      "group": "PM",
-      "rva": "0x323DA8C",
-      "len": 6,
-      "orig": "89 91 4C 42 00 00",
-      "kind": "call",
-      "target": "caveSiS",
-      "call_at": 0,
-      "pattern": "85 D2 B0 01 41 0F 48 D0 89 91 4C 42 00 00 EB 02 32 C0",
-      "offset": 8,
-      "what": "PM: SyncInterval setter 2EEBB50 (no static reference: called through a pointer) store `mov [rcx+424Ch],edx` -> call caveSiS (same store, then value/device/caller return address [rsp+38h] recorded)"
     },
     {
       "id": "RS1",
@@ -4382,43 +3593,11 @@
   ],
   "deps": [
     {
-      "group": "RP",
-      "rva": "0x90A05",
-      "bytes": "45 33 C9 45 33 C0 33 C9 41 8D 51 01",
-      "what": "EP: FileReqAlloc CreateEventA args r9d=0 (no name), r8d=0 (not signalled), ecx=0 (no SA), edx=1 (manual reset): pooled events match (readprobe.cpp re-checks)",
-      "pattern": "4D 8B FE 45 33 C9 45 33 C0 33 C9 41 8D 51 01",
-      "poff": 3
-    },
-    {
-      "group": "RP",
-      "rva": "0x91214",
-      "bytes": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8B D9 E8 A0 01 00 00 48 8B 33 33 FF 39 7B 18 76 1B 8B 6B 18 48 8B 4B 08 48 8B 0C 39 FF 15",
-      "what": "EP: FileReqFree calls FileReqWaitAll 312754 (WFMO all, INFINITE) before its CloseHandle loop over [req+18h] events at [req+8]",
-      "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 48 8B 33 33 FF 39 7B 18 76 1B 8B 6B 18 48 8B 4B 08 48 8B 0C 39 FF 15",
-      "poff": 0
-    },
-    {
-      "group": "RP",
+      "group": "LO",
       "rva": "0x1C2EB8E",
       "bytes": "8B 95 A8 03 00 00 48 8B CD E8 0C 1E 47 FE FF C3 84 DB 75 08 33 C9 FF 15 8E 17 FC 01",
       "what": "LO: RWb site + the Sleep(0) call (loadonly.cpp switchable cave; only the first 6 bytes are rewritten, jmp cave; test_patterns LO simulates both orders)",
       "pattern": "8B 95 A8 03 00 00 48 8B CD E8 ?? ?? ?? ?? FF C3 84 DB 75 08 33 C9 FF 15 ?? ?? ?? ??",
-      "poff": 0
-    },
-    {
-      "group": "AC",
-      "rva": "0x1F25AC8",
-      "bytes": "40 53 48 83 EC 20 48 8B D9 E8 02 A2 13 FE 84 C0 74 26 E8 E5 A1 13 FE 84 C0 75 1D E8 FC DA B2 00 84 C0 75 14 E8 8B 14 62 00 48 8B 03 33 D2 48 8B CB FF 50 38 B0 01",
-      "what": "TipPageConfirmCheck: ConfirmPressed && !GameMain+3Fh (28393C) && !SystemMessageQueued (27FBC44) -> 22C5248 + vfunc +38h(0) close, al=1 (autocont.cpp verifies these bytes)",
-      "pattern": "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 84 C0 74 26 E8 ?? ?? ?? ?? 84 C0 75 1D E8 ?? ?? ?? ?? 84 C0 75 14 E8 ?? ?? ?? ?? 48 8B 03 33 D2 48 8B CB FF 50 38 B0 01",
-      "poff": 0
-    },
-    {
-      "group": "AC",
-      "rva": "0x1F25B08",
-      "bytes": "40 53 48 81 EC B0 00 00 00 80 B9 1B 07 00 00 00",
-      "what": "TipPageLoadDoneTick: returns until the load-done byte [page+71Bh] is set (TipPageSetLoadDone 1D010E4, mission sequencer state 0Bh)",
-      "pattern": "40 53 48 81 EC B0 00 00 00 80 B9 1B 07 00 00 00",
       "poff": 0
     },
     {
@@ -5126,36 +4305,6 @@
       "poff": 0
     },
     {
-      "group": "GP",
-      "rva": "0x3B1D2",
-      "bytes": "48 83 CB FF 44 8B CB FF 15 49 51 BB 03 48 8B 8F 80 05 00 00 48 8D 54 24 30 48 8B 01 48 FF C3 66 44 39 34 5A 75 F6 44 8D 0C 1B 8B D6 4C 8D 44 24 30",
-      "what": "SynBeginEvent: name -> UTF-16, list = [SynCtx+580h], Size = 2 x length, Metadata = colour",
-      "pattern": "48 83 CB FF 44 8B CB FF 15 ?? ?? ?? ?? 48 8B 8F 80 05 00 00 48 8D 54 24 30 48 8B 01 48 FF C3 66 44 39 34 5A 75 F6 44 8D 0C 1B 8B D6 4C 8D 44 24 30",
-      "poff": 0
-    },
-    {
-      "group": "GP",
-      "rva": "0x3AE97",
-      "bytes": "48 8B 8B 80 05 00 00 48 8B 01",
-      "what": "113F70: EndEvent on [SynCtx+580h]",
-      "pattern": "CC 40 53 48 83 EC 20 80 B9 42 05 00 00 00 48 8B D9 74 3D 83 B9 58 24 00 00 00 74 05 E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 13 48 8B 01 48 8B 93 80 05 00 00 48 83 C4 20 5B 48 FF 60 08 48 8B 8B 80 05 00 00 48 8B 01",
-      "poff": 64
-    },
-    {
-      "group": "GP",
-      "rva": "0x3AE3F",
-      "bytes": "48 8B 8B 80 05 00 00 48 8B 01",
-      "what": "SynTokEndEvent: EndEvent on [SynCtx+580h]",
-      "pattern": "00 74 3D 83 B9 58 24 00 00 00 74 05 E8 48 AC 7E 00 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 13 48 8B 01 48 8B 93 80 05 00 00 48 83 C4 20 5B 48 FF 60 08 48 8B 8B 80 05 00 00 48 8B 01",
-      "poff": 48
-    },
-    {
-      "group": "RP",
-      "rva": "0x4EE0364",
-      "bytes": "03 00 00 00 04 00 00 00",
-      "what": "1.7.24 TSY: PoolTable 4B722D0 pool 9 (TrySync) count u8 = 3, weight i32 = 4 (SizeWorkerPools 1FE2FD4: count = (int)(min(base,12) / 13.0f * weight)); readfix.cpp writes the weight at boot"
-    },
-    {
       "group": "DQ",
       "rva": "0x1C68F30",
       "bytes": "F3 0F 10 35 28 D3 28 02",
@@ -5266,40 +4415,6 @@
       "poff": 15
     },
     {
-      "group": "JT",
-      "rva": "0x36C10",
-      "len": 232,
-      "fnv1a": "0xD30D7943",
-      "what": "JT: JobNodeExecute (inner callback = vfunc +8 of [[job+48h]+28h], read by jt.cpp)",
-      "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 56 48 83 EC 20 45 33 E4 4C 8D 71 38 33 C0 48 8B D9 F0 45 0F B1 26 48 8B 51 08 8B E8 8B F0 48 8B BA 40 04 00 00 81 E5 00 00 00 80 75 6D 48 8B 49 48 48 8B 51 28 48 85 D2 74 0A 4C 8B C3 E8 ?? ?? ?? ?? EB 38 48 3B 5F 18 75 32 48 8B D3 48 8B CF E8 ?? ?? ?? ?? 84 C0 74 12 BA 00 00 00 80 49 8B CE 44 8B C2 E8 ?? ?? ?? ?? EB 4F 33 C0 F0 45 0F B1 26 8B E8 8B F0 81 E5 00 00 00 80 81 E6 FF FF FF 00 4C 8B C7 FF C6 8B D5 87 73 34 83 4B 24 01 48 8B CB E8 ?? ?? ?? ?? EB 22 4C 8B C7 8B D5 E8 ?? ?? ?? ?? 48 8B CB E8 ?? ?? ?? ?? 48 8D 4F 48 BA FF FF 0F 00 E8 ?? ?? ?? ?? 33 C0 48 8B 5C 24 40 48 8B 6C 24 48 48 8B 74 24 50 48 83 C4 20 41 5E 41 5C 5F C3",
-      "poff": 0
-    },
-    {
-      "group": "JT",
-      "rva": "0x36A5C",
-      "len": 231,
-      "fnv1a": "0x9736984A",
-      "what": "JT: JobInvokeTimed (the callback call cb vfunc +8)",
-      "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 83 EC 20 48 8B 79 38 45 33 F6 49 8B F0 48 8B DA 48 85 FF 0F 84 ?? ?? ?? ?? E8 ?? ?? ?? ?? 4C 8B 0B 48 8B D6 48 8B CB 48 8B E8 41 FF 51 08 E8 ?? ?? ?? ?? 48 8B F0 45 8D 7E 01 41 8B DE EB 08 33 C9 FF 15 ?? ?? ?? ?? 33 C0 F0 44 0F B1 3F 74 09 41 03 DF 84 DB 75 F0 EB E6 48 8B 4F 20 48 2B F5 48 B8 CD CC CC CC CC CC CC CC 48 F7 E1 48 C1 EA 03 48 8D 04 92 48 03 C0 48 2B C8 8B C1 48 89 74 C7 30 48 3B 77 10 77 3E 48 3B 77 18 72 3E 4C 01 7F 20 85 C9 74 21 41 8B C7 F0 44 0F B1 37 48 8B 5C 24 40 48 8B 6C 24 48 48 8B 74 24 50 48 83 C4 20 41 5F 41 5E 5F C3 48 8B CF E8 ?? ?? ?? ?? F2 0F 11 47 28 EB D0 48 89 77 10 EB BC 48 89 77 18 EB BC",
-      "poff": 0
-    },
-    {
-      "group": "JT",
-      "rva": "0x19FB84",
-      "len": 288,
-      "fnv1a": "0xE9F8A0E4",
-      "what": "JT: JobParallelForSplit head (fn +50h, range [+70h,+74h), grain +78h, split while grain < range)",
-      "pattern": "48 8B C4 48 89 58 10 48 89 70 18 48 89 78 20 55 41 54 41 55 41 56 41 57 48 8D A8 48 FF FF FF 48 81 EC 90 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 80 00 00 00 44 8B 79 7C BF 01 00 00 00 48 8B F1 44 84 FF 0F 85 ?? ?? ?? ?? 41 8B C7 0B C7 89 41 7C 4C 8B 71 40 48 8B 41 38 4C 8B 51 50 44 8B 61 78 44 8B 6E 74 41 8B DD 4D 8B 0E 4D 8B 46 08 4D 8B 5E 10 49 8B 56 18 48 89 45 A8 8B 41 64 89 44 24 68 8B 41 68 89 44 24 6C 8B 41 6C 8B 49 70 2B D9 4C 89 4C 24 60 4C 89 45 80 4C 89 5D 88 48 89 54 24 50 4C 89 54 24 58 89 44 24 70 89 4C 24 48 89 5C 24 44 44 3B E3 0F 82 ?? ?? ?? ?? 48 8B 46 08 33 FF 89 7D A0 44 8B F7 4C 8B 68 10 4C 89 6C 24 78 85 DB 0F 84 ?? ?? ?? ?? 8B C3 44 03 F1 4F 8B 3C F0 4C 89 7D 18 4D 85 FF 0F 84 ?? ?? ?? ?? 47 8B 24 B3 45 85 E4 74 3F 4D 85 D2 74 3A 48 85 D2 74 35 4E 8B 04 F2 4D 85 C0 74 2C 4D 85 C9 74 27 48 8D 05 ?? ?? ?? ?? 4C 3B D0 74 1B",
-      "poff": 0
-    },
-    {
-      "group": "JT",
-      "rva": "0x1225E8",
-      "len": 128,
-      "fnv1a": "0x20318118",
-      "what": "JT: ObjRangeJobSplitInvoke head (range [+48h,+4Ch), grain +50h)"
-    },
-    {
       "group": "W1B",
       "rva": "0x35E084",
       "len": 144,
@@ -5356,54 +4471,6 @@
       "bytes": "44 8A FF 40 8A C7 8B 35 F0 3B 62 04 88 83 55 20 00 00",
       "what": "FGP: pause path stores 1 into RenderConfig S+2055h (FSR FG paused: real frames only, no swapchain rebuild)",
       "pattern": "44 8A FF 40 8A C7 8B 35 ?? ?? ?? ?? 88 83 55 20 00 00",
-      "poff": 0
-    },
-    {
-      "group": "PM",
-      "rva": "0x32340CD",
-      "bytes": "C7 87 4C 42 00 00 01 00 00 00",
-      "what": "PM: GfxDevice ctor default `mov dword [rdi+424Ch],1` (the third writer, attributed by the C++ side, not hooked)",
-      "pattern": "C7 87 4C 42 00 00 01 00 00 00",
-      "poff": 0
-    },
-    {
-      "group": "PM",
-      "rva": "0x78ED9",
-      "bytes": "45 84 2E 74 08 45 8A E5 44 8B EE EB 0A 44 8B AF 4C 42 00 00",
-      "what": "PM: GfxDevicePresent SyncInterval = (params bit0) ? 0 : GfxDevice+424Ch (r13d -> Present edx / present-thread +7738h)",
-      "pattern": "45 84 2E 74 08 45 8A E5 44 8B EE EB 0A 44 8B AF 4C 42 00 00",
-      "poff": 0
-    },
-    {
-      "group": "PM",
-      "rva": "0x13E952C",
-      "bytes": "8B 05 9A 44 50 03 3B 83 C8 01 00 00 74 26 89 83 C8 01 00 00 49 8B 4F 70 48 39 B9 38 25 00 00 74 08 39 B9 44 25 00 00 7D 0B 85 C0 0F 48 C7",
-      "what": "PM: watcher head before PMw: VSync slot 45BAF3C vs cache w+1C0 (cache updated BEFORE the guard), guard d+2538 != 0 && d+2544 >= 0 skips the store (rcx = d = g+70h, eax = slot, rbx = 0)",
-      "pattern": "8B 05 ?? ?? ?? ?? 3B 83 C8 01 00 00 74 26 89 83 C8 01 00 00 49 8B 4F 70 48 39 B9 38 25 00 00 74 08 39 B9 44 25 00 00 7D 0B 85 C0 0F 48 C7",
-      "poff": 0
-    },
-    {
-      "group": "PM",
-      "rva": "0x323DA74",
-      "bytes": "48 83 EC 28 E8 F7 A6 A3 FE 45 33 C0 84 C0 75 10 85 D2 B0 01 41 0F 48 D0",
-      "what": "PM: setter head before PMs: sub rsp,28h (caller return at [rsp+38h] inside caveSiS), guard 1A7C6EC, max(edx,0)",
-      "pattern": "48 83 EC 28 E8 ?? ?? ?? ?? 45 33 C0 84 C0 75 10 85 D2 B0 01 41 0F 48 D0",
-      "poff": 0
-    },
-    {
-      "group": "PM",
-      "rva": "0x323DA92",
-      "bytes": "EB 02 32 C0 48 83 C4 28 C3",
-      "what": "PM: setter tail after PMs (flags dead: ret)",
-      "pattern": "89 91 4C 42 00 00 EB 02 32 C0 48 83 C4 28 C3",
-      "poff": 6
-    },
-    {
-      "group": "PM",
-      "rva": "0x1C78174",
-      "bytes": "33 C0 48 39 81 38 25 00 00 74 0A 39 81 44 25 00 00 7C 02 B0 01 C3",
-      "what": "PM: setter guard (true = d+2538 != 0 && d+2544 >= 0 -> the setter refuses to write)",
-      "pattern": "33 C0 48 39 81 38 25 00 00 74 0A 39 81 44 25 00 00 7C 02 B0 01 C3",
       "poff": 0
     },
     {
@@ -5943,12 +5010,12 @@
     },
     {
       "group": "VRRMENU",
-      "resolve": "cfg.vrr != 0 && cfg.menuQuantize != 0",
+      "resolve": "vrr::set.vrr != 0 && vrr::set.menuQuantize != 0",
       "why": ""
     },
     {
       "group": "VRRHOLD",
-      "resolve": "cfg.vrr != 0 && cfg.holdWindowFix != 0",
+      "resolve": "vrr::set.vrr != 0 && vrr::set.holdWindowFix != 0",
       "why": ""
     },
     {
@@ -5968,12 +5035,12 @@
     },
     {
       "group": "L1",
-      "resolve": "!(g_wineEarly && !cfg.l1OnWine)",
+      "resolve": "!(g_wineEarly && !framewaits::set.l1OnWine)",
       "why": "L1 and FG stay unresolved under Proton unless the OnWine key is 1 (the menu says why)."
     },
     {
       "group": "FG",
-      "resolve": "!(g_wineEarly && !cfg.fgOnWine)",
+      "resolve": "!(g_wineEarly && !framewaits::set.fgOnWine)",
       "why": "L1 and FG stay unresolved under Proton unless the OnWine key is 1 (the menu says why)."
     },
     {
@@ -5983,62 +5050,62 @@
     },
     {
       "group": "B",
-      "resolve": "cfg.b != 0",
+      "resolve": "cpucaves::set.b != 0",
       "why": "experimental: a group installs only when its own bytes match (DepsOk). knownBuild is not required."
     },
     {
       "group": "PP",
-      "resolve": "cfg.pp != 0",
+      "resolve": "cpucaves::set.pp != 0",
       "why": ""
     },
     {
       "group": "FPC",
-      "resolve": "cfg.fpc != 0",
+      "resolve": "cpucaves::set.fpc != 0",
       "why": ""
     },
     {
       "group": "AABB",
-      "resolve": "cfg.aabb != 0",
+      "resolve": "cpucaves::set.aabb != 0",
       "why": ""
     },
     {
       "group": "M1",
-      "resolve": "cfg.m1 != 0",
+      "resolve": "cpucaves::set.m1 != 0",
       "why": ""
     },
     {
       "group": "M2",
-      "resolve": "cfg.m2 != 0 || cfg.m2s != 0",
+      "resolve": "cpucaves::set.m2 != 0 || cpucaves::set.m2s != 0",
       "why": ""
     },
     {
       "group": "M2S",
-      "resolve": "cfg.m2s != 0 && cfg.m2 == 0",
+      "resolve": "cpucaves::set.m2s != 0 && cpucaves::set.m2 == 0",
       "why": ""
     },
     {
       "group": "J1",
-      "resolve": "cfg.j1 != 0",
+      "resolve": "cpucaves::set.j1 != 0",
       "why": ""
     },
     {
       "group": "X1",
-      "resolve": "cfg.x1 != 0",
+      "resolve": "cpucaves::set.x1 != 0",
       "why": ""
     },
     {
       "group": "E1",
-      "resolve": "cfg.e1 != 0",
+      "resolve": "cpucaves::set.e1 != 0",
       "why": ""
     },
     {
       "group": "W6",
-      "resolve": "cfg.w6 != 0",
+      "resolve": "presentwaits::set.w6 != 0",
       "why": ""
     },
     {
       "group": "W6W",
-      "resolve": "cfg.w6 != 0",
+      "resolve": "presentwaits::set.w6 != 0",
       "why": ""
     },
     {
@@ -6083,7 +5150,7 @@
     },
     {
       "group": "S1",
-      "resolve": "cfg.s1 != 0",
+      "resolve": "cpucaves::set.s1 != 0",
       "why": ""
     },
     {
@@ -6103,12 +5170,12 @@
     },
     {
       "group": "IK",
-      "resolve": "cfg.ik != 0 || cfg.ts != 0",
+      "resolve": "latency::set.ik != 0 || latency::set.ts != 0",
       "why": "the K/C sites carry the TS stamps too"
     },
     {
       "group": "TS",
-      "resolve": "cfg.ts != 0",
+      "resolve": "latency::set.ts != 0",
       "why": ""
     },
     {
@@ -6123,17 +5190,12 @@
     },
     {
       "group": "GF",
-      "resolve": "cfg.gf != 0",
+      "resolve": "presentwaits::set.gf != 0",
       "why": ""
     },
     {
       "group": "WL",
-      "resolve": "cfg.wl != 0",
-      "why": ""
-    },
-    {
-      "group": "PM",
-      "resolve": "cfg.pmLog != 0",
+      "resolve": "presentwaits::set.wl != 0",
       "why": ""
     },
     {
@@ -6143,42 +5205,42 @@
     },
     {
       "group": "DS",
-      "resolve": "cfg.ds != 0",
+      "resolve": "framewaits::set.ds != 0",
       "why": ""
     },
     {
       "group": "LK",
-      "resolve": "cfg.lk != 0",
+      "resolve": "objopt::set.lk != 0",
       "why": ""
     },
     {
       "group": "MA",
-      "resolve": "cfg.ma != 0",
+      "resolve": "objopt::set.ma != 0",
       "why": ""
     },
     {
       "group": "BPO",
-      "resolve": "cfg.bpo != 0",
+      "resolve": "objopt::set.bpo != 0",
       "why": ""
     },
     {
       "group": "CP",
-      "resolve": "cfg.cp != 0 || cfg.dl != 0",
+      "resolve": "cpucaves::set.cp != 0 || cpucaves::set.dl != 0",
       "why": "DL is a second site of the CP group"
     },
     {
       "group": "MQ",
-      "resolve": "cfg.mq != 0",
+      "resolve": "cpucaves::set.mq != 0",
       "why": ""
     },
     {
       "group": "PT1",
-      "resolve": "cfg.pt1 != 0",
+      "resolve": "cpucaves::set.pt1 != 0",
       "why": ""
     },
     {
       "group": "SPF",
-      "resolve": "cfg.spf != 0",
+      "resolve": "cpucaves::set.spf != 0",
       "why": ""
     },
     {
@@ -6188,12 +5250,12 @@
     },
     {
       "group": "ESM1",
-      "resolve": "cfg.esm1 != 0",
+      "resolve": "cpucaves::set.esm1 != 0",
       "why": ""
     },
     {
       "group": "MPCS",
-      "resolve": "cfg.mpcs != 0",
+      "resolve": "cpucaves::set.mpcs != 0",
       "why": ""
     },
     {
@@ -6268,7 +5330,7 @@
     },
     {
       "group": "GL1",
-      "resolve": "cfg.gl1 != 0",
+      "resolve": "cpucaves::set.gl1 != 0",
       "why": ""
     },
     {
@@ -6303,47 +5365,32 @@
     },
     {
       "group": "SFA",
-      "resolve": "cfg.sfa != 0",
+      "resolve": "objopt::set.sfa != 0",
       "why": ""
     },
     {
       "group": "SFB",
-      "resolve": "cfg.sfb != 0",
+      "resolve": "objopt::set.sfb != 0",
       "why": ""
     },
     {
       "group": "LRL",
-      "resolve": "cfg.lrl != 0",
+      "resolve": "objopt::set.lrl != 0",
       "why": ""
     },
     {
       "group": "OPF",
-      "resolve": "cfg.opf != 0",
+      "resolve": "objopt::set.opf != 0",
       "why": ""
     },
     {
       "group": "OBJN",
-      "resolve": "cfg.objn != 0",
+      "resolve": "objopt::set.objn != 0",
       "why": ""
     },
     {
       "group": "SPR",
       "resolve": "cfg.spr != 0",
-      "why": ""
-    },
-    {
-      "group": "LG",
-      "resolve": "false",
-      "why": "LoadGates probe sites: verified offline (test_patterns), hooked by loadstats.cpp"
-    },
-    {
-      "group": "FP",
-      "resolve": "false",
-      "why": "FnProbe entry sites: verified offline (test_patterns), hooked by fnprobe.cpp"
-    },
-    {
-      "group": "AC",
-      "resolve": "false",
       "why": ""
     },
     {
@@ -6379,27 +5426,12 @@
     {
       "group": "VP",
       "resolve": "false",
-      "why": "KeepRunningUnfocused IsAppActive call sites: verified offline (test_patterns), hooked by vpad.cpp"
+      "why": "KeepRunningUnfocused IsAppActive call sites: verified offline (test_patterns), hooked by unfocused.cpp"
     },
     {
-      "group": "TR",
+      "group": "LO",
       "resolve": "false",
-      "why": "Tour tick + save-writer sites: verified offline (test_patterns), hooked by tour.cpp"
-    },
-    {
-      "group": "RP",
-      "resolve": "false",
-      "why": "ReadProbe / EP sites: verified offline (test_patterns), hooked by readprobe.cpp  // AutoContinueLoad tip-page site: verified offline (test_patterns), hooked by autocont.cpp"
-    },
-    {
-      "group": "GP",
-      "resolve": "cfg.gpuProf != 0 || cfg.gpuMarkers != 0",
-      "why": "check sites: verified, never written"
-    },
-    {
-      "group": "JT",
-      "resolve": "cfg.jt != 0",
-      "why": "1.7.40 job-timing probe (measurement only)"
+      "why": "LoadOnlyCpuFixes cave site: verified offline (test_patterns LO), hooked by loadonly.cpp"
     },
     {
       "group": "FGC",

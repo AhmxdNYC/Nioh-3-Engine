@@ -357,6 +357,15 @@
    ]
   },
   {
+   "rva": "0x283950",
+   "kind": "code",
+   "pattern": "48 8B 0D ?? ?? ?? ?? 33 C0 48 85 C9 74 0C 38 41 3E 75 05 38",
+   "offset": 0,
+   "used_in": [
+    "tools/trips/trips_tip.h"
+   ]
+  },
+  {
    "rva": "0x2A3264",
    "kind": "code",
    "pattern": "48 83 EC 28 44 8B DA 4C 8B D1 E8 ?? ?? ?? ?? 84 C0 74 09 E8",
@@ -2139,6 +2148,33 @@
    ]
   },
   {
+   "rva": "0x1CECAE4",
+   "kind": "code",
+   "pattern": "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 84 C0 74 26 E8 ??",
+   "offset": 0,
+   "used_in": [
+    "tools/trips/trips_tip.h"
+   ]
+  },
+  {
+   "rva": "0x1CECAED",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 84 C0 74 26 E8 ?? ?? ?? ?? 84 C0 75 1D E8 ??",
+   "offset": 0,
+   "used_in": [
+    "tools/trips/trips_tip.h"
+   ]
+  },
+  {
+   "rva": "0x1CECB24",
+   "kind": "code",
+   "pattern": "40 53 48 81 EC B0 00 00 00 80 B9 1B",
+   "offset": 0,
+   "used_in": [
+    "tools/trips/trips_tip.h"
+   ]
+  },
+  {
    "rva": "0x1CEE8C8",
    "kind": "code",
    "pattern": "40 53 48 83 EC 20 48 8B 51 08 48 8B D9 48 8B 09 E8 ?? ?? ?? ?? 48 8B 03 48 89 43 08 48 83 C4 20 5B C3 CC CC 48 8B 01 48 89 41 08 C3 48 8B 01 48 89 41 08 C3 40 53 48 83 EC 20 48 8B 51 08 48 8B D9 48 8B 09 E8 ?? ?? ?? ?? 48 8B 03 48 89 43 08 48 83 C4 20 5B C3 CC CC 40 53 48 83 EC 20 48 8B",
@@ -2605,6 +2641,20 @@
    "what": "mov rax, qword ptr [rip + 0x42b5cef]",
    "used_in": [
     "darkrealm_game.h"
+   ]
+  },
+  {
+   "rva": "0x45BC420",
+   "kind": "global",
+   "pattern": "48 8D 0D ?? ?? ?? ?? 41 B8 A0 01 00 00 E8 ?? ??",
+   "offset": 0,
+   "anchor": "0xB8E392",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 0,
+   "what": "lea rcx, [rip + 0x432b987] (mission request queue, read by the native Fight now)",
+   "used_in": [
+    "tools/trips/trips.c"
    ]
   },
   {

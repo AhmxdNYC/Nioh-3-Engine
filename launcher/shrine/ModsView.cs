@@ -43,8 +43,7 @@ namespace Shrine {
             ActivityLog.Record(library.Root, "DEPS_CONFIRM", what + " -> " + list);
             if (ConfirmDependentsOverride != null) return ConfirmDependentsOverride(text);
             if (ForgeAudio.HeadlessSilent) return true;
-            return MessageBox.Show(Window, text, "Turn off " + what + "?", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
-                == MessageBoxResult.Yes;
+            return AskYesNo("Turn off " + what + "?", text, deps.Count == 1 ? "Turn both off" : "Turn them off");
         }
 
         public int DisableOutdatedMods() {
@@ -64,7 +63,7 @@ namespace Shrine {
                 ActivityLog.Record(library.Root, "COMPAT_DISABLE_OUTDATED", "disabled=" + disabled);
                 Refresh();
                 RefreshTools();
-                Say("Disabled " + disabled + " outdated mod" + (disabled == 1 ? "" : "s") + " for DLC2 safety.");
+                Say("Turned off " + disabled + " mod" + (disabled == 1 ? "" : "s") + " made for an older game version.");
             }
             return disabled;
         }
@@ -80,27 +79,6 @@ namespace Shrine {
                 Say("Safely parked extra ASI loader (" + string.Join(", ", parked.ToArray()) + " -> *.shrine-off); kept " + kept + " active.");
             }
             return parked.Count;
-        }
-
-        public void SetModsFilter(string mode) {
-            modsFilterMode = string.IsNullOrEmpty(mode) ? "all" : mode.ToLowerInvariant();
-            ForgeAudio.Play(ForgeSound.Tab);
-            SyncModsFilterButtons();
-            Run(Refresh);
-        }
-
-        void SyncModsFilterButtons() {
-            StyleFilterBtn(Find<Button>("ModsFilterAll"), modsFilterMode == "all");
-            StyleFilterBtn(Find<Button>("ModsFilterOn"), modsFilterMode == "on");
-            StyleFilterBtn(Find<Button>("ModsFilterOff"), modsFilterMode == "off");
-        }
-
-        void StyleFilterBtn(Button btn, bool active) {
-            if (btn == null) return;
-            btn.BorderThickness = new Thickness(0);
-            btn.Foreground = Brush(active ? "#EFE9DE" : "#8A847A");
-            btn.Background = Brush(active ? "#2C2925" : "#00000000");
-            btn.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
         }
 
         public void SetName(string file, string custom) {
@@ -129,10 +107,10 @@ namespace Shrine {
             activeIconPopup = popup;
 
             var outer = new Border {
-                Background = Brush("#1C1A18"),
-                BorderBrush = Brush("#3A3630"),
+                Background = Brush(Theme.Panel),
+                BorderBrush = Brush(Theme.Edge),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = new CornerRadius(Theme.RadiusCard),
                 Padding = new Thickness(12, 10, 12, 10),
                 Width = 376,
                 MaxHeight = 380
@@ -142,8 +120,8 @@ namespace Shrine {
             var clearBtn = new Button {
                 Content = "Clear",
                 Padding = new Thickness(9, 3, 9, 3),
-                FontSize = 11.5,
-                Foreground = Brush("#F29194"),
+                FontSize = Theme.FontSmall,
+                Foreground = Brush(Theme.ErrorText),
                 ToolTip = "Remove custom icon from this mod"
             };
             DockPanel.SetDock(clearBtn, Dock.Right);
@@ -159,9 +137,9 @@ namespace Shrine {
             head.Children.Add(clearBtn);
             head.Children.Add(new TextBlock {
                 Text = "Choose icon · " + names.Shown(item.Name, item.DisplayName),
-                Foreground = Brush("#EFE9DE"),
+                Foreground = Brush(Theme.Text),
                 FontWeight = FontWeights.SemiBold,
-                FontSize = 12.5,
+                FontSize = Theme.FontControl,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 8, 0)
@@ -177,8 +155,8 @@ namespace Shrine {
             foreach (var grp in ModIcons.Library) {
                 groupsPanel.Children.Add(new TextBlock {
                     Text = grp.Title,
-                    Foreground = Brush("#8A847A"),
-                    FontSize = 11.5,
+                    Foreground = Brush(Theme.TextDim),
+                    FontSize = Theme.FontSmall,
                     FontWeight = FontWeights.SemiBold,
                     Margin = new Thickness(2, groupsPanel.Children.Count == 0 ? 0 : 8, 2, 4)
                 });
@@ -190,15 +168,15 @@ namespace Shrine {
                         Content = new TextBlock {
                             Text = chosen,
                             FontFamily = new FontFamily("Segoe UI Emoji, Segoe UI Symbol, Segoe UI"),
-                            FontSize = 17,
+                            FontSize = Theme.FontMod,
                             HorizontalAlignment = HorizontalAlignment.Center,
                             VerticalAlignment = VerticalAlignment.Center
                         },
                         Width = 38, Height = 34,
                         Padding = new Thickness(0),
                         Margin = new Thickness(0, 0, 4, 4),
-                        Background = Brush(isSel ? "#2E2B27" : "#24221F"),
-                        BorderBrush = Brush(isSel ? "#D4A553" : "#302D28")
+                        Background = Brush(isSel ? Theme.EdgeSoft : Theme.PanelRaised),
+                        BorderBrush = Brush(isSel ? Theme.Accent : Theme.EdgeSoft)
                     };
                     btn.Click += delegate {
                         popup.IsOpen = false;
@@ -221,10 +199,10 @@ namespace Shrine {
             var applyCustom = new Button {
                 Content = "Use",
                 Padding = new Thickness(10, 4, 10, 4),
-                FontSize = 12,
+                FontSize = Theme.FontNote,
                 Margin = new Thickness(6, 0, 0, 0),
-                BorderBrush = Brush("#3E3A34"),
-                Foreground = Brush("#EFE9DE")
+                BorderBrush = Brush(Theme.EdgeStrong),
+                Foreground = Brush(Theme.Text)
             };
             DockPanel.SetDock(applyCustom, Dock.Right);
             var customBox = new TextBox {
@@ -232,7 +210,7 @@ namespace Shrine {
                 MaxLength = 12,
                 Padding = new Thickness(7, 4, 7, 4),
                 FontFamily = new FontFamily("Segoe UI Emoji, Segoe UI"),
-                FontSize = 13,
+                FontSize = Theme.FontButton,
                 ToolTip = "Paste any emoji (press Win + . on Windows)"
             };
             Action commitCustom = delegate {
@@ -250,8 +228,8 @@ namespace Shrine {
             };
             customRow.Children.Add(new TextBlock {
                 Text = "Custom (Win+.):",
-                Foreground = Brush("#8A847A"),
-                FontSize = 11.5,
+                Foreground = Brush(Theme.TextDim),
+                FontSize = Theme.FontSmall,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 8, 0)
             });
@@ -270,6 +248,16 @@ namespace Shrine {
             var field = Find<TextBox>("CategoryName");
             field.Clear();
             if (open) field.Focus();
+        }
+
+        // Notices hidden with "Not now": back at the next start of Mod Forge or after the next game launch.
+        readonly HashSet<string> hiddenNotices = new HashSet<string>(StringComparer.Ordinal);
+        void ShowNotice(string title, string why, string actionLabel, Action onClick) {
+            string key = title + "|" + why;
+            if (hiddenNotices.Contains(key)) return;
+            warningCount++;
+            warnings.Children.Add(ActionSeal(title, why, actionLabel, onClick,
+                delegate { Run(delegate { hiddenNotices.Add(key); Refresh(); Say("Hidden until the next launch."); }); }));
         }
 
         void AddCategory() {
@@ -349,7 +337,7 @@ namespace Shrine {
                 };
                 banner.MouseLeave += delegate {
                     if (banner.Visibility != Visibility.Visible) return;
-                    string curAccent = "#D4A553";
+                    string curAccent = Theme.Accent;
                     var bar = Find<Border>("ImportNoticeProgress");
                     var scb = bar != null ? bar.Background as SolidColorBrush : null;
                     if (scb != null) curAccent = scb.Color.ToString();
@@ -357,22 +345,22 @@ namespace Shrine {
                 };
             }
             body.Children.Clear();
-            bool isWarn = accentHex == "#E0A44B";
-            bool isOk = accentHex == "#4CC38A";
-            banner.BorderBrush = Brush(isWarn ? "#4F3D23" : isOk ? "#2D4A3B" : "#3A3630");
-            banner.Background = Brush(isWarn ? "#211B14" : isOk ? "#16201B" : "#1C1A18");
+            bool isWarn = accentHex == Theme.Warn;
+            bool isOk = accentHex == Theme.Ok;
+            banner.BorderBrush = Brush(isWarn ? Theme.Edge : isOk ? Theme.OkEdge : Theme.Edge);
+            banner.Background = Brush(isWarn ? Theme.Panel : isOk ? Theme.OkBgBanner : Theme.Panel);
             body.Children.Add(new TextBlock {
                 Text = title,
-                Foreground = Brush(isWarn ? "#E5B567" : isOk ? "#8AD9B0" : "#EFE9DE"),
+                Foreground = Brush(isWarn ? Theme.WarnText : isOk ? Theme.OkText : Theme.Text),
                 FontWeight = FontWeights.SemiBold,
-                FontSize = 13.5,
+                FontSize = Theme.FontLabel,
                 TextWrapping = TextWrapping.Wrap
             });
             foreach (string line in details) {
                 body.Children.Add(new TextBlock {
                     Text = "• " + line,
-                    Foreground = Brush("#AAA398"),
-                    FontSize = 12,
+                    Foreground = Brush(Theme.TextMuted),
+                    FontSize = Theme.FontNote,
                     TextWrapping = TextWrapping.Wrap,
                     Margin = new Thickness(4, 3, 0, 0)
                 });
@@ -385,7 +373,10 @@ namespace Shrine {
             if (library == null) { Say("Choose the game folder before importing mods."); return; }
             // Library.ImportDrop holds the routing (same rules as linux/shrine_lib.py import_paths): every file type is
             // accepted, unknown layouts are mirrored into the game folder, and only safety refusals end up in Errors.
+            int outfitsBefore = RdbSkins.ReadAll(library.Root).Count();
             var drop = library.ImportDrop(paths, prefs.AutoFixLoader);
+            if (RdbSkins.ReadAll(library.Root).Count() > outfitsBefore) expandedPacks.Add(Library.PackSlug(Library.OutfitPack));  // show the new one
+            if (drop.AddedAsi.Count > 0) expandedPacks.Add(Arrangement.Ungrouped);
             int ok = drop.Ok;
             bool anyAutoFix = drop.AnyAutoFix;
             var errors = drop.Errors;
@@ -414,19 +405,19 @@ namespace Shrine {
                 string accent;
                 if (ok == 0 && errors.Count > 0) {
                     heading = "Could not import dropped item";
-                    accent = "#E0A44B";
+                    accent = Theme.Warn;
                     ForgeAudio.Play(ForgeSound.Warn);
                 } else if (anyAutoFix && errors.Count == 0) {
                     heading = "Auto-fixed for coexistence & imported (starts Off)";
-                    accent = "#D4A553";
+                    accent = Theme.Accent;
                     ForgeAudio.Play(ForgeSound.ForgeImport);
                 } else if (errors.Count > 0) {
                     heading = "Imported with " + errors.Count + " skipped item" + (errors.Count == 1 ? "" : "s");
-                    accent = "#E0A44B";
+                    accent = Theme.Warn;
                     ForgeAudio.Play(ForgeSound.Warn);
                 } else {
                     heading = "Imported cleanly (starts Off — toggle On when ready)";
-                    accent = "#4CC38A";
+                    accent = Theme.Ok;
                     ForgeAudio.Play(ForgeSound.ForgeImport);
                 }
                 ShowImportNotice(heading, accent, noticeLines);
@@ -456,13 +447,14 @@ namespace Shrine {
 
         void Refresh() {
             bool ready = library != null;
-            foreach (var name in new[] { "Browse", "Play", "Refresh", "NewCategory" }) Find<Button>(name).IsEnabled = ready;
-            Find<TextBlock>("Folder").Text = ready ? library.Root : "No folder yet";
+            foreach (var name in new[] { "Browse", "InstallMod", "Play", "Refresh", "NewCategory", "MoreNewCategory", "NewModPack", "OpenGameFolder" }) Find<Button>(name).IsEnabled = ready;
             rows.Children.Clear();
             warnings.Children.Clear();
             warningCount = 0;
             fixNote = null;
+            int loaderNotices = 0;  // problems with the loader files, not with one mod
             var mods = ready ? library.Read() : new List<Mod>();
+            currentMods = mods;
             string dupNote = null;
             if (ready && prefs.AutoFixLoader && !LiveBridge.IsGameRunning()) {
                 // Two Ultimate ASI Loaders (e.g. dinput8.dll + winmm.dll) load every .asi twice: keep dinput8.dll, park the rest.
@@ -483,32 +475,31 @@ namespace Shrine {
                         fixNote = fix.Text;
                         if (fix.Held) {
                             warningCount++;
+                            loaderNotices++;
                             warnings.Children.Add(Seal("Loader settings left unchanged", fix.Text));
                         }
                     }
                 }
                 if (dupNote != null) fixNote = string.IsNullOrEmpty(fixNote) ? dupNote : dupNote + " " + fixNote;
                 if (currentCompat.EnabledOutdated.Count > 0) {
-                    warningCount++;
                     string badNames = string.Join(", ", currentCompat.EnabledOutdated.Select(x => names.Shown(x.ModName)).ToArray());
-                    string msg = badNames + " uses pre-DLC2 memory offsets and will crash or hang on Nioh 3 DLC2. Disable until updated.";
-                    warnings.Children.Add(ActionSeal(
-                        "Outdated mod" + (currentCompat.EnabledOutdated.Count == 1 ? "" : "s") + " incompatible with DLC2",
+                    bool one = currentCompat.EnabledOutdated.Count == 1;
+                    string msg = badNames + (one ? " was" : " were") + " made for an older game version. Check for an update, or turn " + (one ? "it" : "them") + " off if something acts up.";
+                    ShowNotice(
+                        (one ? "A mod" : "Some mods") + " may not be compatible with your game version",
                         msg,
-                        "Disable outdated",
-                        "#E5484D", "#241616", "#F29194", "#2E1A1A",
-                        delegate { Run(delegate { DisableOutdatedMods(); }); }));
+                        one ? "Turn it off" : "Turn them off",
+                        delegate { Run(delegate { DisableOutdatedMods(); }); });
                 }
                 if (currentCompat.DuplicateLoaders.Count > 0) {
-                    warningCount++;
+                    loaderNotices++;
                     string dupList = string.Join(", ", currentCompat.AllUalLoaders.ToArray());
                     string extraList = string.Join(", ", currentCompat.DuplicateLoaders.ToArray());
-                    warnings.Children.Add(ActionSeal(
+                    ShowNotice(
                         "Duplicate ASI loader detected (" + dupList + ")",
                         "Multiple Ultimate ASI Loaders can load every .asi twice and cause freezes or crashes. Click to safely park " + extraList + " and keep " + currentCompat.PrimaryLoader + ".",
                         "Remove extra loader",
-                        "#E0A44B", "#211B14", "#E5B567", "#2B2217",
-                        delegate { Run(delegate { RemoveDuplicateLoaders(); }); }));
+                        delegate { Run(delegate { RemoveDuplicateLoaders(); }); });
                 }
                 foreach (Clash clash in ClashReport.Read(library.Root)) {
                     // Suppress duplicate passive two-loader banner when the 1-click Duplicate ASI Loader banner above is already shown
@@ -518,6 +509,7 @@ namespace Shrine {
                         continue;
                     }
                     warningCount++;
+                    loaderNotices++;
                     string detail = !string.IsNullOrWhiteSpace(clash.Why)
                         ? clash.Why
                         : (prefs.AutoFixLoader ? "Both are in the folder." : "Both are in the folder (Auto-fix ASI / dinput8 is Off).");
@@ -528,432 +520,107 @@ namespace Shrine {
                 warningCount++;
                 warnings.Children.Add(Seal(ClashTitle(mod), "Both copies are in the folder. Turn one off, or launch anyway."));
             }
+            // Keep keybinds in sync before drawing, so conflicts are up to date.
+            if (ready && keybindStore != null && settingsStore != null) {
+                try { keybindStore.Reload(library, settingsStore); } catch { }
+                UpdateKeybindTabBadge();
+            }
+            drawnState = ready ? WarningState() : null;
+            problems = new Dictionary<string, List<Problem>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var mod in mods) {
+                var found = ProblemsOf(mod);
+                if (found.Count > 0) problems[mod.Name] = found;
+            }
             string query = Find<TextBox>("SearchBox").Text;
             bool searching = !string.IsNullOrWhiteSpace(query);
             bool filtering = modsFilterMode != "all";
             Func<Mod, bool> passesFilter = m =>
                 modsFilterMode == "on" ? (m.Enabled && !m.Conflict)
                 : modsFilterMode == "off" ? (!m.Enabled && !m.Conflict)
+                : modsFilterMode == "attention" ? problems.ContainsKey(m.Name)
                 : true;
-            int hits = mods.Count(mod => names.Matches(mod.Name, query, mod.DisplayName) && passesFilter(mod));
             int activeMods = mods.Count(m => m.Enabled && !m.Conflict);
-            Find<TextBlock>("Count").Text = (searching || filtering)
-                ? hits + " of " + mods.Count + " mods"
-                : activeMods + " active · " + mods.Count + (mods.Count == 1 ? " mod" : " mods");
             var play = Find<Button>("Play");
-            play.Content = warningCount > 0 ? "Launch anyway" : "Launch Nioh 3";
             play.IsEnabled = ready;
+            play.ToolTip = warningCount > 0 ? "Launches with your mods. See Needs attention first: " + warningCount + (warningCount == 1 ? " notice there." : " notices there.") : "Launch with your mods";
             var toggleAllBtn = Find<Button>("ToggleAllModsBtn");
-            if (toggleAllBtn != null) {
-                var toggleable = mods.Where(m => !m.Conflict).ToList();
-                bool anyOn = toggleable.Any(m => m.Enabled);
-                toggleAllBtn.IsEnabled = ready && toggleable.Count > 0;
-                toggleAllBtn.Content = anyOn ? "Disable all mods" : "Enable all mods";
-                toggleAllBtn.BorderBrush = Brush("#302D28");
-                toggleAllBtn.Foreground = Brush(anyOn ? "#EFE9DE" : "#AAA398");
-                toggleAllBtn.ToolTip = anyOn
-                    ? "Turn off all " + activeMods + " enabled mods in one click"
-                    : "Turn on all " + toggleable.Count + " mods in one click";
-            }
-            if (mods.Count == 0) {
-                rows.Children.Add(new TextBlock {
-                    Text = ready ? "Nothing here yet. Drop a mod above." : "Choose the game folder.",
-                    Margin = new Thickness(0, 8, 0, 0),
-                    Foreground = Brush("#8A847A"),
-                    TextWrapping = TextWrapping.Wrap
-                });
-            }
-            if (!ready) return;
-            // Keep keybinds in sync BEFORE rendering mod cards so conflict/key chips are live!
-            if (keybindStore != null && settingsStore != null) {
-                try { keybindStore.Reload(library, settingsStore); } catch { }
-                UpdateKeybindTabBadge();
-            }
-            if ((searching || filtering) && hits == 0 && mods.Count > 0)
-                rows.Children.Add(new TextBlock {
-                    Text = searching
-                        ? "No mods match \"" + query.Trim() + "\". Press Esc to clear the search."
-                        : "No " + (modsFilterMode == "on" ? "active" : "disabled") + " mods found.",
-                    Margin = new Thickness(0, 8, 0, 0), Foreground = Brush("#8A847A"), TextWrapping = TextWrapping.Wrap
-                });
-            // Built-in In-Game Mod Menu feature strip (clearly presented as a native Mod Forge + Engine capability, not a standalone mod)
-            bool hasEngineFix = mods.Any(m =>
-                string.Equals(m.ModuleKey, "EngineFix", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(m.Name, "Nioh3EngineFix.asi", StringComparison.OrdinalIgnoreCase));
-            if (hasEngineFix && !searching && !filtering) {
-                rows.Children.Add(BuildInGameMenuFeatureBanner());
-            }
-            var byFile = mods.ToDictionary(mod => mod.Name, StringComparer.OrdinalIgnoreCase);
-            List<Category> groups;
-            try { groups = Arrangement.Read(library.Root, byFile.Keys.OrderBy(name => name, StringComparer.OrdinalIgnoreCase)); }
-            catch (Exception error) {
-                Say("Could not read library layout. " + error.Message);
-                foreach (var mod in mods.Where(item => names.Matches(item.Name, query, item.DisplayName) && passesFilter(item))) rows.Children.Add(ModRow(mod, null));
+            var toggleable = mods.Where(m => !m.Conflict).ToList();
+            bool anyOn = toggleable.Any(m => m.Enabled);
+            toggleAllBtn.IsEnabled = ready && toggleable.Count > 0;
+            toggleAllBtn.Content = anyOn ? "Disable all mods" : "Enable all mods";
+            toggleAllBtn.ToolTip = anyOn
+                ? "Turn off all " + activeMods + " enabled mods in one click"
+                : "Turn on all " + toggleable.Count + " mods in one click";
+            Find<TextBlock>("Count").Text = activeMods + " of " + mods.Count + " active";
+            Find<Grid>("DropArea").Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
+            Find<Button>("ExpandAll").IsEnabled = false;
+            if (!ready) {
+                SyncModsNav(mods, 0);
+                var start = new StackPanel { Margin = new Thickness(6, 40, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+                start.Children.Add(new TextBlock { Text = "Choose the game folder.", Foreground = Brush(Theme.Text), FontSize = Theme.FontCount, Margin = new Thickness(0, 0, 0, 14) });
+                var pick = new Button { Content = "Choose folder", FontSize = Theme.FontFooter, Padding = new Thickness(18, 8, 18, 9), HorizontalAlignment = HorizontalAlignment.Left,
+                    ToolTip = "Pick the folder that has Nioh3.exe" };
+                pick.Click += delegate { ChooseGameFolder(); };
+                start.Children.Add(pick);
+                rows.Children.Add(start);
                 return;
             }
-            foreach (var group in groups) {
-                var files = group.Mods.Where(byFile.ContainsKey).ToList();
-                if (searching || filtering) {
-                    files = files.Where(file => names.Matches(file, query, byFile[file].DisplayName) && passesFilter(byFile[file])).ToList();
-                    if (files.Count == 0) continue;
-                }
-                int groupActive = files.Count(f => byFile[f].Enabled && !byFile[f].Conflict);
-                var heading = new DockPanel {
-                    Background = Brushes.Transparent,
-                    ToolTip = "Drop a mod here to organize it into " + group.Name
-                };
-                var hint = new TextBlock {
-                    Text = files.Count == 0 ? "Drop mods here" : (groupActive + " / " + files.Count + " active"),
-                    Foreground = Brush("#8A847A"),
-                    FontFamily = files.Count == 0 ? new FontFamily("Segoe UI") : new FontFamily("Consolas"),
-                    FontSize = 11.5,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(8, 0, 2, 0)
-                };
-                DockPanel.SetDock(hint, Dock.Right);
-                heading.Children.Add(hint);
-                heading.Children.Add(new TextBlock {
-                    Text = group.Name,
-                    Foreground = Brush("#AAA398"),
-                    FontWeight = FontWeights.SemiBold,
-                    FontSize = 12.5,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(2, 0, 8, 0)
-                });
-                var headBorder = new Border {
-                    Child = heading,
-                    Background = Brushes.Transparent,
-                    BorderBrush = Brush("#26231F"),
-                    BorderThickness = new Thickness(0, 0, 0, 1),
-                    Padding = new Thickness(0, 4, 0, 6),
-                    Margin = new Thickness(0, rows.Children.Count == 0 ? 4 : 16, 0, 8)
-                };
-                rows.Children.Add(DropTarget(headBorder, group.Name, null));
-                // Group mods that belong to a Mod Pack (2+ mods sharing a PackId) into a single collapsible Mod Pack card
-                var packCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                foreach (var file in files) {
-                    string pid = byFile[file].PackId;
-                    if (string.IsNullOrEmpty(pid)) continue;
-                    int cur;
-                    packCounts[pid] = packCounts.TryGetValue(pid, out cur) ? (cur + 1) : 1;
-                }
-                var emittedPacks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var file in files) {
-                    var item = byFile[file];
-                    if (!string.IsNullOrEmpty(item.PackId) && packCounts.ContainsKey(item.PackId) && packCounts[item.PackId] >= 2) {
-                        if (!emittedPacks.Add(item.PackId)) continue;
-                        var members = files.Where(f => string.Equals(byFile[f].PackId, item.PackId, StringComparison.OrdinalIgnoreCase))
-                            .Select(f => byFile[f]).ToList();
-                        rows.Children.Add(ModPackCard(item.PackId, item.PackName ?? item.PackId, members, group.Name, searching || filtering));
-                    } else {
-                        rows.Children.Add(ModRow(item, group.Name));
-                    }
-                }
+            if (mods.Count == 0) rows.Children.Add(ListNote("Nothing here yet. Drop a mod below."));
+            try { modIcons.AutoPick(mods); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            ShowMenuChip();
+            List<Category> groups;
+            try { groups = Arrangement.Read(library.Root, mods.OrderBy(mod => mod.Name, StringComparer.OrdinalIgnoreCase)); }
+            catch (Exception error) {
+                Say("Could not read library layout. " + error.Message);
+                SyncModsNav(mods, loaderNotices);
+                foreach (var mod in mods.Where(item => names.Matches(item.Name, query, item.DisplayName) && passesFilter(item))) rows.Children.Add(ModRow(mod, null, null, false));
+                return;
             }
+            RenderMods(mods, groups, query, searching, passesFilter);
+            SyncModsNav(mods, loaderNotices);
+            var inList = modsCategory == null ? mods : mods.Where(m => groups.First(g => g.Name.Equals(modsCategory, StringComparison.OrdinalIgnoreCase)).Mods.Contains(m.Name, StringComparer.OrdinalIgnoreCase)).ToList();
+            int hits = inList.Count(mod => names.Matches(mod.Name, query, mod.DisplayName) && passesFilter(mod));
+            Find<TextBlock>("Count").Text = searching || filtering
+                ? hits + " of " + inList.Count + " mods"
+                : inList.Count(m => m.Enabled && !m.Conflict) + " of " + inList.Count + " active";
+            if ((searching || filtering) && hits == 0 && mods.Count > 0)
+                rows.Children.Add(ListNote(searching ? "No mods match \"" + query.Trim() + "\". Press Esc to clear the search."
+                    : modsFilterMode == "attention" ? (loaderNotices > 0 ? "No single mod needs attention. See the notice above." : "All good. Nothing needs your attention.")
+                    : "No " + (modsFilterMode == "on" ? "active" : "disabled") + " mods found."));
             if (activeTab == "keybinds") RefreshKeybinds();
         }
 
-        FrameworkElement BuildInGameMenuFeatureBanner() {
-            string kbKey = "F10";
-            string padKey = "Start \u00d73";
-            if (keybindStore != null && keybindStore.Entries != null) {
-                var menuKb = keybindStore.Entries.FirstOrDefault(e =>
-                    e != null && e.IsActive && !string.IsNullOrWhiteSpace(e.DisplayKey)
-                    && e.Label != null && e.Label.IndexOf("menu", StringComparison.OrdinalIgnoreCase) >= 0
-                    && e.Label.IndexOf("gamepad", StringComparison.OrdinalIgnoreCase) < 0
-                    && e.ModDisplayName != null && e.ModDisplayName.IndexOf("Engine Fix", StringComparison.OrdinalIgnoreCase) >= 0);
-                if (menuKb != null) kbKey = menuKb.DisplayKey;
-                var menuPad = keybindStore.Entries.FirstOrDefault(e =>
-                    e != null && e.IsActive && !string.IsNullOrWhiteSpace(e.DisplayKey)
-                    && e.Label != null && e.Label.IndexOf("gamepad", StringComparison.OrdinalIgnoreCase) >= 0
-                    && e.Label.IndexOf("menu", StringComparison.OrdinalIgnoreCase) >= 0
-                    && e.ModDisplayName != null && e.ModDisplayName.IndexOf("Engine Fix", StringComparison.OrdinalIgnoreCase) >= 0);
-                if (menuPad != null) {
-                    padKey = menuPad.DisplayKey.Equals("Start", StringComparison.OrdinalIgnoreCase)
-                        ? "Start \u00d73"
-                        : menuPad.DisplayKey;
-                }
-            }
-            string hotkeyLabel = kbKey + " · " + padKey;
-
-            var dock = new DockPanel { LastChildFill = true };
-            var card = new Border {
-                Child = dock,
-                Margin = new Thickness(0, 0, 0, 8),
-                CornerRadius = new CornerRadius(8),
-                BorderThickness = new Thickness(1),
-                Background = Brush("#191715"),
-                BorderBrush = Brush("#2A2723"),
-                Padding = new Thickness(12, 7, 12, 7)
-            };
-
-            var rightActions = new StackPanel {
-                Orientation = Orientation.Horizontal,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(12, 0, 0, 0)
-            };
-            DockPanel.SetDock(rightActions, Dock.Right);
-
-            var menuSetBtn = new Button {
-                Content = "Menu settings",
-                Padding = new Thickness(10, 4, 10, 4),
-                Margin = new Thickness(0, 0, 6, 0),
-                FontSize = 12,
-                ToolTip = "Configure the in-game mod menu overlay (style, font size, auto-tabs)"
-            };
-            menuSetBtn.Click += delegate {
-                ForgeAudio.Play(ForgeSound.Tab);
-                if (settingsStore != null && settingsStore.Categories != null) {
-                    var menuCat = settingsStore.Categories.FirstOrDefault(c =>
-                        (c.Name != null && c.Name.IndexOf("Menu", StringComparison.OrdinalIgnoreCase) >= 0)
-                        || (c.Id != null && c.Id.IndexOf("menu", StringComparison.OrdinalIgnoreCase) >= 0))
-                        ?? settingsStore.Categories.FirstOrDefault(c => c.Group != null && c.Group.IndexOf("Engine", StringComparison.OrdinalIgnoreCase) >= 0);
-                    if (menuCat != null) SelectCategory(menuCat.Id);
-                }
-                SwitchTab("settings");
-            };
-            rightActions.Children.Add(menuSetBtn);
-
-            var hotkeyBtn = new Button {
-                Content = "Hotkey",
-                Padding = new Thickness(10, 4, 10, 4),
-                FontSize = 12,
-                ToolTip = "Change the keybind used to open the in-game mod menu"
-            };
-            hotkeyBtn.Click += delegate {
-                ForgeAudio.Play(ForgeSound.Tab);
-                SwitchTab("keybinds");
-            };
-            rightActions.Children.Add(hotkeyBtn);
-            dock.Children.Add(rightActions);
-
-            var head = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            head.Children.Add(new TextBlock {
-                Text = "In-game Mod Menu",
-                Foreground = Brush("#EFE9DE"),
-                FontWeight = FontWeights.SemiBold,
-                FontSize = 13,
-                VerticalAlignment = VerticalAlignment.Center
-            });
-            head.Children.Add(Keycap(kbKey, "Press " + kbKey + " in-game to open the live overlay"));
-            head.Children.Add(Keycap(padKey, "Tap " + padKey + " on controller to open the live overlay"));
-            head.Children.Add(new TextBlock {
-                Text = "Live overlay tabs for every installed mod",
-                Foreground = Brush("#8A847A"),
-                FontSize = 12,
-                Margin = new Thickness(10, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center
-            });
-            dock.Children.Add(head);
-            return card;
+        TextBlock ListNote(string text) {
+            return new TextBlock { Text = text, Margin = new Thickness(6, 22, 0, 0), FontSize = Theme.FontInput, Foreground = Brush(Theme.TextCount), TextWrapping = TextWrapping.Wrap };
         }
 
-        FrameworkElement ModPackCard(string packId, string packName, List<Mod> members, string category, bool forceExpand, bool isSubPack = false) {
-            int total = members.Count;
-            int active = members.Count(m => m.Enabled && !m.Conflict);
-            bool anyOn = active > 0;
-            bool allOn = active == total && total > 0;
-            bool anyConflict = members.Any(m => m.Conflict);
-            bool anyKbConflict = members.Any(m => m.Enabled && KeybindsForMod(m).Any(k => k.ConflictGroup > 0));
-            bool anyDisarmed = library != null && members.Any(m => m.Enabled && !m.Conflict && library.ReadDisarmedAtStart(m) != null);
-            bool anyOutdated = currentCompat != null && members.Any(m => {
-                var c = currentCompat.ForMod(m.Name);
-                return m.Enabled && !m.Conflict && c != null && c.Kind == ModCompatKind.OutdatedKnownBroken;
-            });
-            bool anyPrePatch = currentCompat != null && members.Any(m => {
-                var c = currentCompat.ForMod(m.Name);
-                return m.Enabled && !m.Conflict && c != null && c.Kind == ModCompatKind.BuiltBeforeGamePatch;
-            });
-            bool isExpanded = forceExpand || expandedPacks.Contains(packId);
+        // The in-game menu is not a mod with a card: the More menu says which key opens it, when it is installed.
+        void ShowMenuChip() {
+            var chip = Find<Button>("MenuChip");
+            Func<string, KeybindEntry> menuEntry = key => keybindStore == null || keybindStore.Entries == null ? null
+                : keybindStore.Entries.FirstOrDefault(e => e != null && e.Id == "EngineFix:Menu." + key);
+            chip.Visibility = menuEntry("Key") != null ? Visibility.Visible : Visibility.Collapsed;
+            if (chip.Visibility != Visibility.Visible) return;
+            string kbKey = "F10";
+            string padKey = "Start \u00d73";
+            var menuKb = menuEntry("Key");
+            if (menuKb.IsActive && !string.IsNullOrWhiteSpace(menuKb.DisplayKey)) kbKey = menuKb.DisplayKey;
+            var menuPad = menuEntry("HoldButton");
+            if (menuPad != null && menuPad.IsActive && !string.IsNullOrWhiteSpace(menuPad.DisplayKey) && !menuPad.DisplayKey.Equals("Start", StringComparison.OrdinalIgnoreCase)) padKey = menuPad.DisplayKey;
+            Find<TextBlock>("MenuChipKey").Text = kbKey + " or " + padKey;
+            chip.ToolTip = "Press " + kbKey + " in the game (" + padKey + " on a controller) to change your mods while you play. Click for its settings; change the key in Hotkeys.";
+        }
 
-            var outerStack = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
-            var headerRow = new DockPanel { LastChildFill = true };
-            var card = new Border {
-                Child = headerRow,
-                CornerRadius = new CornerRadius(8),
-                BorderThickness = new Thickness(1)
-            };
-            AttachRowHover(card,
-                anyConflict ? "#211B14" : "#1C1A18",
-                anyConflict ? "#4F3D23" : "#2A2723",
-                anyConflict ? "#282017" : "#22201D",
-                anyConflict ? "#6B522D" : "#3A3630");
-
-            // Expand/collapse chevron + quiet status dot
-            var chevron = new TextBlock {
-                Text = isExpanded ? "▾" : "▸",
-                Foreground = Brush("#8A847A"),
-                FontSize = 13,
-                Width = 20,
-                TextAlignment = TextAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(10, 0, 4, 0),
-                Cursor = Cursors.Hand
-            };
-            headerRow.Children.Add(chevron);
-
-            string dotHex = anyConflict ? "#E0A44B" : allOn ? "#4CC38A" : anyOn ? "#D4A553" : "#504C46";
-            var emblem = new Border {
-                Width = 8, Height = 8,
-                CornerRadius = new CornerRadius(4),
-                Margin = new Thickness(2, 0, 2, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                Background = Brush(dotHex),
-                Cursor = Cursors.Hand
-            };
-            headerRow.Children.Add(emblem);
-
-            // Right-side Edit (for custom packs) + master pack toggle button
-            var rightWrap = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 12, 0) };
-            DockPanel.SetDock(rightWrap, Dock.Right);
-            if (library != null && library.IsCustomPack(packName)) {
-                var editPackBtn = new Button {
-                    Content = "Edit",
-                    Padding = new Thickness(10, 5, 10, 5),
-                    FontSize = 12,
-                    Margin = new Thickness(0, 0, 6, 0),
-                    ToolTip = "Edit, rename, or ungroup this custom Mod Pack"
-                };
-                string capEditName = packName;
-                editPackBtn.Click += delegate(object sender, RoutedEventArgs e) {
-                    e.Handled = true;
-                    OpenModPackDialog(capEditName);
-                };
-                rightWrap.Children.Add(editPackBtn);
+        void OpenMenuSettings() {
+            ForgeAudio.Play(ForgeSound.Tab);
+            if (settingsStore != null && settingsStore.Categories != null) {
+                var menuCat = settingsStore.Categories.FirstOrDefault(c =>
+                    (c.Name != null && c.Name.IndexOf("Menu", StringComparison.OrdinalIgnoreCase) >= 0)
+                    || (c.Id != null && c.Id.IndexOf("menu", StringComparison.OrdinalIgnoreCase) >= 0))
+                    ?? settingsStore.Categories.FirstOrDefault(c => c.Group != null && c.Group.IndexOf("Engine", StringComparison.OrdinalIgnoreCase) >= 0);
+                if (menuCat != null) SelectCategory(menuCat.Id);
             }
-            var masterBtn = new Button {
-                Content = allOn ? "On" : anyOn ? ("On (" + active + "/" + total + ")") : "Off",
-                MinWidth = 76,
-                Padding = new Thickness(12, 5, 12, 5),
-                FontWeight = anyOn ? FontWeights.SemiBold : FontWeights.Normal,
-                FontSize = 12.5,
-                ToolTip = anyOn ? "Click to turn all modules in this pack Off" : "Click to turn all modules in this pack On"
-            };
-            StyleToggleButton(masterBtn, anyOn);
-            var capMembers = members;
-            string capPackName = packName;
-            bool targetNext = !anyOn;
-            masterBtn.Click += delegate(object sender, RoutedEventArgs e) {
-                e.Handled = true;
-                if (!targetNext && !ConfirmDependentsOff(capMembers.Where(m => m.Enabled), capPackName)) return;
-                Run(delegate {
-                    int changed = library.TogglePack(capMembers, targetNext);
-                    var depNotes = library.LastDepChanges ?? new List<string>();
-                    if (capMembers.Any(m => m.IsFeature) && settingsStore != null) {
-                        try { settingsStore.Reload(); } catch { }
-                    }
-                    ForgeAudio.Play(targetNext ? ForgeSound.ToggleOn : ForgeSound.ToggleOff);
-                    ActivityLog.Record(library.Root, "PACK_TOGGLE", capPackName + " -> " + (targetNext ? "ON" : "OFF") + " (" + changed + ")"
-                        + (depNotes.Count > 0 ? "; " + string.Join("; ", depNotes.ToArray()) : ""));
-                    Refresh();
-                    Say(capPackName + " turned " + (targetNext ? "On" : "Off") + " (" + changed + " module" + (changed == 1 ? "" : "s") + ")."
-                        + (depNotes.Count > 0 ? " " + string.Join("; ", depNotes.ToArray()) + "." : ""));
-                });
-            };
-            rightWrap.Children.Add(masterBtn);
-            headerRow.Children.Add(rightWrap);
-
-            // Center title, pills & summary subtitle
-            var body = new StackPanel { Margin = new Thickness(10, 10, 8, 10), VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
-            var titleBar = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            titleBar.Children.Add(new TextBlock {
-                Text = packName,
-                Foreground = Brush(anyOn ? "#EFE9DE" : "#AAA398"),
-                FontWeight = FontWeights.SemiBold,
-                FontSize = 14,
-                VerticalAlignment = VerticalAlignment.Center
-            });
-            titleBar.Children.Add(Pill(active + "/" + total + " on", anyOn ? "#AAA398" : "#8A847A", "#24221F",
-                "Click this pack to expand and toggle individual modules"));
-            if (anyKbConflict) {
-                var kbP = Pill("Keybind conflict", "#E5B567", "#211B14",
-                    "A module inside this pack has a keybind conflict — open Keybinds to auto-resolve");
-                kbP.BorderBrush = Brush("#4F3D23");
-                titleBar.Children.Add(kbP);
-            }
-            if (anyDisarmed) {
-                var disP = Pill("Starts off in-game", "#E5B567", "#211B14",
-                    "A module inside this pack starts disarmed in-game — expand pack to enable at start");
-                disP.BorderBrush = Brush("#4F3D23");
-                titleBar.Children.Add(disP);
-            }
-            if (anyOutdated) {
-                var op = Pill("Outdated for DLC2", "#F29194", "#241616",
-                    "A mod inside this pack is known-incompatible with Nioh 3 DLC2 — expand pack to disable it");
-                op.BorderBrush = Brush("#522B2B");
-                titleBar.Children.Add(op);
-            } else if (anyPrePatch) {
-                var pp = Pill("Pre-DLC2 build", "#E5B567", "#211B14",
-                    "A mod inside this pack was compiled before Nioh 3's DLC2 patch");
-                pp.BorderBrush = Brush("#4F3D23");
-                titleBar.Children.Add(pp);
-            }
-            body.Children.Add(titleBar);
-
-            string subText;
-            var subPackGroups = !isSubPack
-                ? members.Where(m => !string.IsNullOrEmpty(m.SubPackId))
-                    .GroupBy(m => m.SubPackId, StringComparer.OrdinalIgnoreCase)
-                    .OrderBy(g => g.Key == "subpack:qol" ? 0 : g.Key == "subpack:hud" ? 1 : g.Key == "subpack:combat" ? 2 : 3)
-                    .ThenBy(g => g.First().SubPackName ?? g.Key, StringComparer.OrdinalIgnoreCase)
-                    .ToList()
-                : null;
-            if (subPackGroups != null && subPackGroups.Count > 0) {
-                var subLabels = subPackGroups.Select(g => g.First().SubPackName + " (" + g.Count() + ")").ToArray();
-                subText = string.Join(" · ", subLabels);
-            } else {
-                var previewNames = members.Select(m => names.Shown(m.Name, m.DisplayName)).Take(6).ToList();
-                subText = string.Join(" · ", previewNames.ToArray());
-                if (members.Count > 6) subText += " +" + (members.Count - 6) + " more";
-            }
-            body.Children.Add(new TextBlock {
-                Text = subText,
-                Foreground = Brush("#8A847A"),
-                FontSize = 12,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                Margin = new Thickness(0, 2, 0, 0)
-            });
-            headerRow.Children.Add(body);
-
-            string capPackId = packId;
-            MouseButtonEventHandler toggleExpand = delegate(object sender, MouseButtonEventArgs e) {
-                e.Handled = true;
-                if (expandedPacks.Contains(capPackId)) expandedPacks.Remove(capPackId);
-                else expandedPacks.Add(capPackId);
-                ForgeAudio.Play(ForgeSound.Tab);
-                Run(Refresh);
-            };
-            body.MouseLeftButtonUp += toggleExpand;
-            chevron.MouseLeftButtonUp += toggleExpand;
-            emblem.MouseLeftButtonUp += toggleExpand;
-
-            outerStack.Children.Add(card);
-            if (isExpanded) {
-                var childHost = new Border {
-                    Margin = new Thickness(18, 6, 0, 2),
-                    Padding = new Thickness(12, 2, 0, 0),
-                    BorderBrush = Brush("#2A2723"),
-                    BorderThickness = new Thickness(1, 0, 0, 0)
-                };
-                var childStack = new StackPanel();
-                if (subPackGroups != null && subPackGroups.Count > 0) {
-                    foreach (var g in subPackGroups) {
-                        var subMembers = g.ToList();
-                        childStack.Children.Add(ModPackCard(g.Key, subMembers[0].SubPackName, subMembers, category, forceExpand, true));
-                    }
-                    foreach (var ungrouped in members.Where(m => string.IsNullOrEmpty(m.SubPackId))) {
-                        childStack.Children.Add(ModRow(ungrouped, category));
-                    }
-                } else {
-                    foreach (var child in members) {
-                        childStack.Children.Add(ModRow(child, category));
-                    }
-                }
-                childHost.Child = childStack;
-                outerStack.Children.Add(childHost);
-            }
-            return outerStack;
+            SwitchTab("settings");
         }
 
         void OpenModPackDialog(string editPackName) {
@@ -974,8 +641,8 @@ namespace Shrine {
                 Width = 480,
                 Height = 520,
                 ResizeMode = ResizeMode.NoResize,
-                Background = Brush("#161513"),
-                Foreground = Brush("#EFE9DE")
+                Background = Brush(Theme.Dialog),
+                Foreground = Brush(Theme.Text)
             };
             var root = new DockPanel { Margin = new Thickness(18) };
 
@@ -983,38 +650,38 @@ namespace Shrine {
             DockPanel.SetDock(header, Dock.Top);
             header.Children.Add(new TextBlock {
                 Text = isEdit ? "Edit custom mod pack" : "Create custom mod pack",
-                FontSize = 16,
+                FontSize = Theme.FontInput,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = Brush("#EFE9DE")
+                Foreground = Brush(Theme.Text)
             });
             header.Children.Add(new TextBlock {
                 Text = "Group 2 or more installed mods into one collapsible pack card with a shared On/Off switch.",
-                FontSize = 12,
-                Foreground = Brush("#8A847A"),
+                FontSize = Theme.FontNote,
+                Foreground = Brush(Theme.TextDim),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 4, 0, 10)
             });
             header.Children.Add(new TextBlock {
                 Text = "Pack name",
-                FontSize = 12,
-                Foreground = Brush("#AAA398"),
+                FontSize = Theme.FontNote,
+                Foreground = Brush(Theme.TextMuted),
                 Margin = new Thickness(0, 0, 0, 4)
             });
             var nameBox = new TextBox {
                 Text = isEdit ? editPackName : "",
                 MaxLength = 60,
                 Padding = new Thickness(9, 6, 9, 6),
-                FontSize = 13,
-                Background = Brush("#1C1A18"),
-                Foreground = Brush("#EFE9DE"),
-                BorderBrush = Brush("#302D28"),
-                CaretBrush = Brush("#D4A553")
+                FontSize = Theme.FontButton,
+                Background = Brush(Theme.Panel),
+                Foreground = Brush(Theme.Text),
+                BorderBrush = Brush(Theme.EdgeSoft),
+                CaretBrush = Brush(Theme.Accent)
             };
             header.Children.Add(nameBox);
             var errText = new TextBlock {
                 Text = "",
-                Foreground = Brush("#E5B567"),
-                FontSize = 12,
+                Foreground = Brush(Theme.WarnText),
+                FontSize = Theme.FontNote,
                 Margin = new Thickness(0, 6, 0, 0),
                 Visibility = Visibility.Collapsed
             };
@@ -1027,10 +694,10 @@ namespace Shrine {
                 var ungroupBtn = new Button {
                     Content = "Ungroup pack",
                     Padding = new Thickness(12, 6, 12, 6),
-                    FontSize = 12,
-                    Background = Brush("#241616"),
-                    BorderBrush = Brush("#522B2B"),
-                    Foreground = Brush("#F29194"),
+                    FontSize = Theme.FontNote,
+                    Background = Brush(Theme.ErrorBg),
+                    BorderBrush = Brush(Theme.ErrorEdge),
+                    Foreground = Brush(Theme.ErrorText),
                     ToolTip = "Remove the pack grouping (no mod files are deleted)"
                 };
                 DockPanel.SetDock(ungroupBtn, Dock.Left);
@@ -1047,16 +714,16 @@ namespace Shrine {
                 footer.Children.Add(ungroupBtn);
             }
             var btnRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            var cancelBtn = new Button { Content = "Cancel", Padding = new Thickness(14, 6, 14, 6), FontSize = 12.5, Margin = new Thickness(0, 0, 8, 0) };
+            var cancelBtn = new Button { Content = "Cancel", Padding = new Thickness(14, 6, 14, 6), FontSize = Theme.FontControl, Margin = new Thickness(0, 0, 8, 0) };
             cancelBtn.Click += delegate { dlg.Close(); };
             var saveBtn = new Button {
                 Content = isEdit ? "Save pack" : "Create pack",
                 Padding = new Thickness(16, 6, 16, 6),
-                FontSize = 12.5,
+                FontSize = Theme.FontControl,
                 FontWeight = FontWeights.SemiBold,
-                Background = Brush("#EFE9DE"),
-                BorderBrush = Brush("#EFE9DE"),
-                Foreground = Brush("#12110F")
+                Background = Brush(Theme.Text),
+                BorderBrush = Brush(Theme.Text),
+                Foreground = Brush(Theme.Ink)
             };
             btnRow.Children.Add(cancelBtn);
             btnRow.Children.Add(saveBtn);
@@ -1073,8 +740,8 @@ namespace Shrine {
                 var cb = new CheckBox {
                     Content = label + meta,
                     IsChecked = preChecked,
-                    Foreground = Brush("#EFE9DE"),
-                    FontSize = 12.5,
+                    Foreground = Brush(Theme.Text),
+                    FontSize = Theme.FontControl,
                     Margin = new Thickness(4, 4, 4, 4)
                 };
                 checkMap.Add(Tuple.Create(cb, m));
@@ -1083,13 +750,13 @@ namespace Shrine {
             var scroll = new ScrollViewer {
                 Content = listStack,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                Background = Brush("#191715")
+                Background = Brush(Theme.PanelDeep)
             };
             var listBorder = new Border {
                 Child = scroll,
-                BorderBrush = Brush("#2A2723"),
+                BorderBrush = Brush(Theme.EdgeFaint),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(6)
+                CornerRadius = new CornerRadius(Theme.RadiusButton)
             };
             root.Children.Add(listBorder);
 
@@ -1110,10 +777,10 @@ namespace Shrine {
                     library.SaveCustomPackExact(isEdit ? editPackName : null, newName, selected);
                     // Keep all pack members in the same category so they collapse together cleanly
                     try {
-                        var cats = Arrangement.Read(library.Root, allMods.Select(x => x.Name));
+                        var cats = Arrangement.Read(library.Root, library.Read());
                         var anchorObj = cats.FirstOrDefault(c => c.Mods.Contains(selected[0], StringComparer.OrdinalIgnoreCase));
-                        string anchorCat = anchorObj != null ? anchorObj.Name : Arrangement.Ungrouped;
-                        foreach (string modName in selected.Skip(1)) {
+                        string anchorCat = !isEdit ? Arrangement.DefaultPacks : anchorObj != null ? anchorObj.Name : Arrangement.Ungrouped;
+                        foreach (string modName in isEdit ? selected.Skip(1) : selected) {
                             Arrangement.Move(library, modName, anchorCat, null, false);
                         }
                     } catch { }
@@ -1158,25 +825,32 @@ namespace Shrine {
                 if (item.DisplayName.Equals("OptiScaler", StringComparison.OrdinalIgnoreCase))
                     return settingsStore.Categories.FirstOrDefault(c => !string.IsNullOrEmpty(c.IniPath) && Path.GetFileName(c.IniPath).Equals("OptiScaler.ini", StringComparison.OrdinalIgnoreCase));
             }
-            if (stem.Equals("Nioh3EngineFix", StringComparison.OrdinalIgnoreCase) || key.Equals("EngineFix", StringComparison.OrdinalIgnoreCase))
-                return settingsStore.Categories.FirstOrDefault(c => c.Group == "Engine Fix");
-            if (stem.Equals("Nioh3BossRematch", StringComparison.OrdinalIgnoreCase) || key.Equals("BossRematch", StringComparison.OrdinalIgnoreCase))
-                return settingsStore.Categories.FirstOrDefault(c => c.Group == "Boss Rematch");
-            if (stem.Equals("Nioh3CamKiProbe", StringComparison.OrdinalIgnoreCase) || key.Equals("CamKi", StringComparison.OrdinalIgnoreCase))
-                return settingsStore.Categories.FirstOrDefault(c => c.Id == "CamKi:Camera");
-            if (stem.Equals("Nioh3Training", StringComparison.OrdinalIgnoreCase) || key.Equals("Training", StringComparison.OrdinalIgnoreCase))
-                return settingsStore.Categories.FirstOrDefault(c => c.Group == "Training");
             if (stem.Equals("Nioh3SkillMod", StringComparison.OrdinalIgnoreCase))
                 return settingsStore.Categories.FirstOrDefault(c => c.Id == "SkillMod:SkillMod.yaml");
-            var byIni = settingsStore.Categories.FirstOrDefault(c =>
-                !string.IsNullOrEmpty(c.IniPath)
-                && Path.GetFileNameWithoutExtension(c.IniPath).Equals(stem, StringComparison.OrdinalIgnoreCase));
-            if (byIni != null) return byIni;
-            return settingsStore.Categories.FirstOrDefault(c =>
-                c.Id.Equals("Manifest:" + key, StringComparison.OrdinalIgnoreCase));
+            stem = IniStem(item);
+            // Its own pages come before the manifest rows of other mods that share its
+            // ini; last, the page of another mod that shows its rows (Streaming's are on Engine Fix's pages).
+            Func<string, bool> isIts = ini => !string.IsNullOrEmpty(ini) && Path.GetFileNameWithoutExtension(ini).Equals(stem, StringComparison.OrdinalIgnoreCase);
+            return settingsStore.Categories.FirstOrDefault(c => isIts(c.IniPath) && !c.Id.StartsWith("Manifest:", StringComparison.Ordinal))
+                ?? settingsStore.Categories.FirstOrDefault(c => c.Id.Equals("Manifest:" + key, StringComparison.OrdinalIgnoreCase))
+                ?? settingsStore.Categories.FirstOrDefault(c => isIts(c.IniPath))
+                ?? settingsStore.Categories.FirstOrDefault(c => c.Items.Any(it => isIts(it.IniPath)));
         }
 
-        string FindSettingCategoryForMod(Mod item) {
+        // The name of a mod's settings file, without extension: its DLL's ("Performance/Streaming" -> Nioh3Streaming).
+        static string IniStem(Mod item) {
+            var m = ModCatalog.ShippedFind(item.ModuleKey);
+            return m != null ? m.Stem : Path.GetFileNameWithoutExtension(item.Name.Replace('/', '\\'));
+        }
+
+        // The rows of `page` that are this mod's own: all of them, or the few it has on another mod's page.
+        static List<SettingItem> OwnRows(SettingCategory page, Mod item) {
+            string stem = IniStem(item);
+            var own = page.Items.Where(it => !string.IsNullOrEmpty(it.IniPath) && Path.GetFileNameWithoutExtension(it.IniPath).Equals(stem, StringComparison.OrdinalIgnoreCase)).ToList();
+            return own.Count > 0 ? own : page.Items;
+        }
+
+        internal string FindSettingCategoryForMod(Mod item) {
             var cat = FindSettingCategoryObjForMod(item);
             return cat != null ? cat.Id : null;
         }
@@ -1189,11 +863,11 @@ namespace Shrine {
             }
             try {
                 string rel = item.Name.Replace('/', '\\');
-                string onPath = Path.Combine(library.Root, rel);
+                string onPath = EngineLayout.At(library.Root, rel);
                 string offPath = onPath + Library.Parked;
                 string actual = File.Exists(onPath) ? onPath : (File.Exists(offPath) ? offPath : null);
                 if (actual == null && item.IsModule && !string.IsNullOrEmpty(item.SourceFile)) {
-                    string mp = Path.Combine(library.Root, item.SourceFile.Replace('/', '\\'));
+                    string mp = EngineLayout.At(library.Root, item.SourceFile.Replace('/', '\\'));
                     if (File.Exists(mp)) actual = mp;
                 }
                 if (actual == null) return "";
@@ -1219,283 +893,75 @@ namespace Shrine {
             return list;
         }
 
-        FrameworkElement ModRow(Mod item, string category) {
-                var row = new DockPanel { LastChildFill = true };
-                var card = new Border {
-                    Child = row,
-                    CornerRadius = new CornerRadius(8),
-                    BorderThickness = new Thickness(1),
-                    Margin = new Thickness(0, 0, 0, 6)
-                };
+        List<Mod> currentMods = new List<Mod>();  // the list the rows were built from (mod combos read the other mods' state)
+
+        // Small hover text: what a category holds, or what one of our packs does.
+        internal static string HelpFor(string name) {
+            switch (name) {
+                case "pack:engine-fix": return "Makes Nioh 3 run better: fewer stutters, freezes and crashes, faster loading, and up to 120 FPS.";
+                case "pack:side-mods": return "Optional extras: boss rematch, training, damage and style meters, weather, camera and more. Turn on only what you want.";
+                case Arrangement.DefaultSkins: return "Mods that change how outfits look. Drop in outfit mods as .zip, .rar, .7z or a folder. Addresses are converted for you automatically.";
+                case Arrangement.DefaultPacks: return "Several mods grouped into one card, like our Nioh 3 fixes and extras. Click + Mod Pack to make your own.";
+                case Arrangement.DefaultOverlays: return "Mods that change the picture. Supports ReShade, OptiScaler and RenoDX (.dll, .addon64).";
+                case Arrangement.Ungrouped: return "Everything else. Supports .asi mods and plugins.";
+                default: return "Your own category. Drag mods here to sort them.";
+            }
+        }
+
+        void SetHelp(FrameworkElement on, string text) {
+            on.ToolTip = text;
+            ToolTipService.SetInitialShowDelay(on, 250);
+            ToolTipService.SetShowDuration(on, 20000);
+        }
+
+        // An emoji drawn as a shape fitted to one box: as text, each emoji has its own size and offset.
+        System.Windows.Shapes.Path GlyphShape(string glyph, double size) {
+#pragma warning disable 618
+            var shape = new FormattedText(glyph, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                new Typeface("Segoe UI Emoji, Segoe UI Symbol, Segoe UI"), 40, Brush(Theme.White)).BuildGeometry(new Point());
+#pragma warning restore 618
+            return new System.Windows.Shapes.Path {
+                Data = shape, Fill = Brush(Theme.IconEmoji), Stretch = Stretch.Uniform, Width = size, Height = size,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            };
+        }
+
+        // Everything about one mod, shown under its line: icon, type, keys, file, options and what to look at.
+        FrameworkElement ModDetails(Mod item) {
                 ModCompatIssue compatIssue = currentCompat != null ? currentCompat.ForMod(item.Name) : null;
-                bool isOutdatedBroken = compatIssue != null && compatIssue.Kind == ModCompatKind.OutdatedKnownBroken;
-                bool isOutdatedOn = isOutdatedBroken && item.Enabled && !item.Conflict;
-                AttachRowHover(card,
-                    isOutdatedOn ? "#241616" : item.Conflict ? "#211B14" : "#1C1A18",
-                    isOutdatedOn ? "#522B2B" : item.Conflict ? "#4F3D23" : "#2A2723",
-                    isOutdatedOn ? "#2C1B1B" : item.Conflict ? "#282017" : "#22201D",
-                    isOutdatedOn ? "#7A3A3A" : item.Conflict ? "#6B522D" : "#3A3630");
-
-                if (category != null) {
-                    row.Children.Add(new TextBlock {
-                        Text = "\u283f", Foreground = Brush("#5E5A53"), Cursor = Cursors.SizeAll,
-                        Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-                        ToolTip = "Drag to move or reorder this mod"
-                    });
-                    row.Tag = item.Name;
-                    row.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e) {
-                        pressedRow = row;
-                        pressPoint = e.GetPosition(Window);
-                    };
-                }
-
-                // Quiet status dot (or user-picked custom emoji) — still clickable to open icon picker
-                string pickedIcon = modIcons.Get(item.Name);
-                bool hasIcon = !string.IsNullOrEmpty(pickedIcon);
-                var emblem = new Border {
-                    Width = hasIcon ? 30 : 24,
-                    Height = hasIcon ? 30 : 24,
-                    CornerRadius = new CornerRadius(6),
-                    BorderThickness = new Thickness(1),
-                    Margin = new Thickness(category != null ? 8 : 12, 8, 0, 8),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Cursor = Cursors.Hand,
-                    ToolTip = hasIcon
-                        ? "Click to change or clear icon"
-                        : "Click to choose an icon from the emoji library"
-                };
-                string emNormBg = hasIcon ? "#24221F" : "#00000000";
-                string emNormBd = hasIcon ? "#302D28" : "#00000000";
-                AttachRowHover(emblem, emNormBg, emNormBd, "#24221F", "#3A3630");
-                if (hasIcon) {
-                    emblem.Child = new TextBlock {
-                        Text = pickedIcon,
-                        FontFamily = new FontFamily("Segoe UI Emoji, Segoe UI Symbol, Segoe UI"),
-                        Foreground = Brush("#EFE9DE"),
-                        FontSize = 16,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        VerticalAlignment = VerticalAlignment.Center
-                    };
-                } else {
-                    string dotHex = isOutdatedOn ? "#E5484D" : item.Conflict ? "#E0A44B" : "#443F38";
-                    emblem.Child = new Border {
-                        Width = 7,
-                        Height = 7,
-                        CornerRadius = new CornerRadius(3.5),
-                        Background = Brush(dotHex),
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        VerticalAlignment = VerticalAlignment.Center
-                    };
-                }
-                emblem.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) {
-                    e.Handled = true;
-                    OpenIconPicker(item, emblem);
-                };
-                row.Children.Add(emblem);
-
-                var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 8, 12, 8) };
-                DockPanel.SetDock(actions, Dock.Right);
-
-                SettingCategory settingCat = FindSettingCategoryObjForMod(item);
-                if (settingCat != null) {
-                    string targetCat = settingCat.Id;
-                    int setCount = settingCat.Items.Count;
-                    var gearBtn = new Button {
-                        Content = "\u2699",
-                        Width = 32,
-                        Padding = new Thickness(0, 4, 0, 4),
-                        Margin = new Thickness(0, 0, 6, 0),
-                        FontSize = 13.5,
-                        Foreground = Brush("#AAA398"),
-                        ToolTip = "Open " + setCount + " settings for " + names.Shown(item.Name, item.DisplayName) + " (" + settingCat.IniDisplay + ")"
-                    };
-                    gearBtn.Click += delegate {
-                        ForgeAudio.Play(ForgeSound.Tab);
-                        SelectCategory(targetCat);
-                        SwitchTab("settings");
-                    };
-                    actions.Children.Add(gearBtn);
-                }
-
-                if (!item.IsFeature) {
-                    var delBtn = new Button {
-                        Content = "\u2715",
-                        Width = 32,
-                        Padding = new Thickness(0, 5, 0, 5),
-                        Margin = new Thickness(0, 0, 6, 0),
-                        FontSize = 12,
-                        Foreground = Brush("#8A847A"),
-                        BorderBrush = Brush("#302D28"),
-                        Background = Brush("#1C1A18"),
-                        ToolTip = "Delete " + names.Shown(item.Name, item.DisplayName) + "..."
-                    };
-                    delBtn.Click += delegate { ConfirmAndDeleteMod(item); };
-                    actions.Children.Add(delBtn);
-                }
-
-                string label = item.Conflict ? "Conflict" : item.Enabled ? "On" : "Off";
-                var button = new Button {
-                    Content = label,
-                    Width = 82,
-                    Padding = new Thickness(10, 5, 10, 5),
-                    IsEnabled = !item.Conflict,
-                    FontWeight = item.Enabled ? FontWeights.SemiBold : FontWeights.Normal
-                };
-                if (item.Conflict) {
-                    button.Background = Brush("#211B14");
-                    button.BorderBrush = Brush("#4F3D23");
-                    button.Foreground = Brush("#E5B567");
-                } else {
-                    StyleToggleButton(button, item.Enabled);
-                }
-                button.Click += delegate {
-                    if (item.Conflict) return;
-                    if (item.IsModule && item.Enabled && !ConfirmDependentsOff(new[] { item }, names.Shown(item.Name, item.DisplayName))) return;
-                    Run(delegate {
-                        library.LastDepChanges = new List<string>();
-                        bool now = library.Toggle(item);
-                        var depNotes = library.LastDepChanges ?? new List<string>();
-                        ForgeAudio.Play(now ? ForgeSound.ToggleOn : ForgeSound.ToggleOff);
-                        ActivityLog.Record(library.Root, item.IsFeature ? "FEATURE_TOGGLE" : "MOD_TOGGLE", item.Name + " -> " + (now ? "ON" : "OFF")
-                            + (depNotes.Count > 0 ? "; " + string.Join("; ", depNotes.ToArray()) : ""));
-                        if (item.IsFeature && settingsStore != null) {
-                            try { settingsStore.Reload(); } catch { }
-                        }
-                        Refresh();
-                        bool liveNow = item.IsFeature && item.FeatureLive && LiveBridge.IsGameRunning();
-                        List<SkinOverlapInfo> nowOvs;
-                        string overlapNote = item.IsSkin && now && currentSkinOverlaps != null && currentSkinOverlaps.TryGetValue(item.Name, out nowOvs) && nowOvs.Count > 0
-                            ? " Shares pieces with " + string.Join(", ", nowOvs.Select(o => o.OtherName).ToArray()) + "; this outfit's are used." : "";
-                        Say(names.Shown(item.Name, item.DisplayName) + (now
-                            ? (liveNow ? " enabled — applied live in-game." : " enabled — ready for launch.")
-                            : (liveNow ? " disabled — applied live in-game." : " disabled.")) + overlapNote
-                            + (depNotes.Count > 0 ? " " + string.Join("; ", depNotes.ToArray()) + "." : ""));
-                    });
-                };
-                actions.Children.Add(button);
-                row.Children.Add(actions);
-
-                var text = new StackPanel { Margin = new Thickness(10, 9, 4, 9), VerticalAlignment = VerticalAlignment.Center };
+                bool compatOn = compatIssue != null && compatIssue.Kind != ModCompatKind.Ok && item.Enabled && !item.Conflict;
+                Library.DisarmedAtStartInfo disarmed = item.Enabled && !item.Conflict && library != null ? library.ReadDisarmedAtStart(item) : null;
                 string shown = names.Shown(item.Name, item.DisplayName);
-                var titleBar = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                var title = new TextBlock {
-                    Text = shown,
-                    Foreground = Brush(item.Enabled ? "#EFE9DE" : "#AAA398"),
-                    FontWeight = FontWeights.SemiBold,
-                    FontSize = 14,
-                    Cursor = Cursors.Hand,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    ToolTip = "Click to rename this mod"
-                };
-                title.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) {
-                    e.Handled = true;
-                    BeginRename(item, titleBar, title);
-                };
-                titleBar.Children.Add(title);
-
-                // Quiet format tag (suppress redundant section-matching tags like "Overlay" in Graphics & Overlays or "Skin" in Skins)
+                var text = new StackPanel { Margin = new Thickness(NameX, 0, 24, 14) };
+                var titleBar = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+                string pickedIcon = modIcons.Get(item.Name);
+                var emblem = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(Theme.RadiusTag), BorderThickness = new Thickness(1), Cursor = Cursors.Hand,
+                    Child = pickedIcon.Length > 0 ? (UIElement)GlyphShape(pickedIcon, 18) : LineIcon("Box", 18, 18, Theme.TextMuted),
+                    ToolTip = pickedIcon.Length > 0 ? "Click to change this icon" : "Click to choose an icon" };
+                AttachRowHover(emblem, Theme.Toast, Theme.EdgeStrong, Theme.AccentIconBg, Theme.Accent);
+                emblem.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) { e.Handled = true; OpenIconPicker(item, emblem); };
+                titleBar.Children.Add(emblem);
                 string typeLabel = item.IsFeature ? "Built-in" : item.IsSkin ? "Skin" : item.IsOverlay ? "Overlay" : item.IsModule ? "Module" : item.Name.StartsWith("plugins/", StringComparison.OrdinalIgnoreCase) ? "Plugin" : "ASI";
-                bool redundantTag = (item.IsOverlay && string.Equals(category, "Graphics & Overlays", StringComparison.OrdinalIgnoreCase))
-                    || (item.IsSkin && string.Equals(category, "Skins", StringComparison.OrdinalIgnoreCase));
-                if (!redundantTag) {
-                    titleBar.Children.Add(Pill(typeLabel, "#8A847A", "#24221F",
-                        item.IsFeature ? ("Built-in feature inside " + (item.ParentModuleKey ?? "EngineFix") + (item.FeatureLive ? " · supports live hot-reload" : "")) : ("Mod format: " + typeLabel)));
-                }
-                if (item.IsFeature && item.Enabled && !item.ParentEnabled) {
-                    var parPill = Pill("Needs " + (item.ParentModuleKey ?? "host") + " on", "#E5B567", "#211B14",
-                        "This built-in feature runs inside " + (item.ParentModuleName ?? item.ParentModuleKey) + " — enable the host module for it to take effect.");
-                    parPill.BorderBrush = Brush("#4F3D23");
-                    titleBar.Children.Add(parPill);
-                }
-                // Skin slot overlap badge if two enabled outfits modify the same game model/texture hash
-                List<SkinOverlapInfo> skinOvs;
-                if (item.IsSkin && item.Enabled && currentSkinOverlaps != null && currentSkinOverlaps.TryGetValue(item.Name, out skinOvs) && skinOvs.Count > 0) {
-                    string firstOther = skinOvs[0].OtherName;
-                    string tip = string.Join("; ", skinOvs.Select(o => "Shares " + o.SharedAssets + " asset(s) with " + o.OtherName
-                        + (o.Wins ? " — this outfit's pieces are used (turned On later)" : " — " + o.OtherName + "'s pieces are used (turned On later)")).ToArray())
-                        + ". Toggle one Off if the mix looks wrong.";
-                    var ovPill = Pill("Overlaps " + firstOther, "#E5B567", "#211B14", tip);
-                    ovPill.BorderBrush = Brush("#4F3D23");
-                    titleBar.Children.Add(ovPill);
-                }
-
-                // Keybind / Conflict chip (clickable -> opens Keybinds!)
+                titleBar.Children.Add(Pill(typeLabel, Theme.TextMuted, Theme.PanelRaised,
+                    item.IsFeature ? ("Built-in feature inside " + (item.ParentModuleKey ?? "EngineFix") + (item.FeatureLive ? " · supports live hot-reload" : "")) : ("Mod format: " + typeLabel)));
                 var modKeys = KeybindsForMod(item);
                 if (modKeys.Count > 0) {
-                    var clashEntry = modKeys.FirstOrDefault(k => k.ConflictGroup > 0);
-                    if (clashEntry != null) {
-                        var kbPill = Pill(clashEntry.DisplayKey + " conflict", "#E5B567", "#211B14",
-                            "Keybind conflict with " + string.Join(", ", clashEntry.ConflictsWith.ToArray()) + " — click to resolve in Keybinds");
-                        kbPill.BorderBrush = Brush("#4F3D23");
-                        kbPill.Cursor = Cursors.Hand;
-                        kbPill.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) {
-                            e.Handled = true;
-                            ForgeAudio.Play(ForgeSound.Tab);
-                            SwitchTab("keybinds");
-                        };
-                        titleBar.Children.Add(kbPill);
-                    } else {
-                        string previewKeys = string.Join(", ", modKeys.Take(2).Select(k => k.DisplayKey).Distinct().ToArray());
-                        if (modKeys.Count > 2) previewKeys += " +" + (modKeys.Count - 2);
-                        var kbPill = Keycap(previewKeys, "Active shortcuts — click to edit in Keybinds");
-                        kbPill.Cursor = Cursors.Hand;
-                        kbPill.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) {
-                            e.Handled = true;
-                            ForgeAudio.Play(ForgeSound.Tab);
-                            SwitchTab("keybinds");
-                        };
-                        titleBar.Children.Add(kbPill);
-                    }
+                    string previewKeys = string.Join(", ", modKeys.Take(2).Select(k => k.DisplayKey).Distinct().ToArray());
+                    if (modKeys.Count > 2) previewKeys += " +" + (modKeys.Count - 2);
+                    var kbPill = Keycap(previewKeys, "Active shortcuts — click to edit in Hotkeys");
+                    kbPill.Cursor = Cursors.Hand;
+                    kbPill.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) { e.Handled = true; ForgeAudio.Play(ForgeSound.Tab); SwitchTab("keybinds"); };
+                    titleBar.Children.Add(kbPill);
                 }
-                // Disarmed-at-start warning pill (e.g. Cancel Mod's cancel.ini ships with enabled_at_start=0)
-                Library.DisarmedAtStartInfo disarmed = (item.Enabled && !item.Conflict && library != null)
-                    ? library.ReadDisarmedAtStart(item) : null;
-                if (disarmed != null) {
-                    var capDisarmed = disarmed;
-                    var disarmPill = Pill("Starts off in-game", "#E5B567", "#211B14",
-                        capDisarmed.IniName + " has enabled_at_start=0 — stays off in-game until you press " + capDisarmed.HotkeyLabel + ". Click to set enabled_at_start=1.");
-                    disarmPill.BorderBrush = Brush("#4F3D23");
-                    disarmPill.Cursor = Cursors.Hand;
-                    disarmPill.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) {
-                        e.Handled = true;
-                        Run(delegate {
-                            Library.EnableModAtStart(library.Root, capDisarmed.IniPath, capDisarmed.Section);
-                            ForgeAudio.Play(ForgeSound.ToggleOn);
-                            ActivityLog.Record(library.Root, "ENABLE_AT_START", capDisarmed.IniName + " -> enabled_at_start=1");
-                            Refresh();
-                            Say("Set enabled_at_start=1 in " + capDisarmed.IniName + " — it will now start active in-game.");
-                        });
-                    };
-                    titleBar.Children.Add(disarmPill);
+                SettingCategory settingCat = FindSettingCategoryObjForMod(item);
+                if (settingCat != null) {
+                    var own = OwnRows(settingCat, item);
+                    var gearBtn = new Button { Content = "Settings (" + own.Count + ")", Padding = new Thickness(10, 3, 10, 4), Margin = new Thickness(8, 0, 0, 0), FontSize = Theme.FontNote, VerticalAlignment = VerticalAlignment.Center,
+                        ToolTip = "Open " + own.Count + " settings for " + shown + " (" + (own.Count > 0 ? own[0].IniDisplay : settingCat.IniDisplay) + ")" };
+                    gearBtn.Click += delegate { OpenModSettings(settingCat); };
+                    titleBar.Children.Add(gearBtn);
                 }
-                // DLC2+ mod compatibility badges (Tier 1 known-broken & Tier 2 pre-patch build)
-                if (compatIssue != null) {
-                    if (compatIssue.Kind == ModCompatKind.OutdatedKnownBroken) {
-                        var outPill = Pill(compatIssue.Badge, "#F29194", "#241616",
-                            compatIssue.Detail + (item.Enabled ? " Click to disable now." : ""));
-                        outPill.BorderBrush = Brush("#522B2B");
-                        if (item.Enabled && !item.Conflict) {
-                            outPill.Cursor = Cursors.Hand;
-                            var capMod = item;
-                            outPill.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) {
-                                e.Handled = true;
-                                Run(delegate {
-                                    library.Toggle(capMod);
-                                    ForgeAudio.Play(ForgeSound.ToggleOff);
-                                    ActivityLog.Record(library.Root, "COMPAT_DISABLE_OUTDATED", capMod.Name);
-                                    Refresh();
-                                    RefreshTools();
-                                    Say("Disabled outdated mod " + names.Shown(capMod.Name, capMod.DisplayName) + " for DLC2 safety.");
-                                });
-                            };
-                        }
-                        titleBar.Children.Add(outPill);
-                    } else if (compatIssue.Kind == ModCompatKind.BuiltBeforeGamePatch) {
-                        var prePill = Pill(compatIssue.Badge, "#E5B567", "#211B14", compatIssue.Detail);
-                        prePill.BorderBrush = Brush("#4F3D23");
-                        titleBar.Children.Add(prePill);
-                    }
-                }
+                if (compatIssue != null && !item.Enabled) titleBar.Children.Add(WarnPill(compatIssue.Badge, compatIssue.Detail));
                 text.Children.Add(titleBar);
 
                 // Clean metadata subtitle (real filename as its own TextBlock + file size + status)
@@ -1506,23 +972,26 @@ namespace Shrine {
                     if (showRealName) {
                         text.Children.Add(new TextBlock {
                             Text = item.Name,
-                            Foreground = Brush("#8A847A"),
-                            FontSize = 11.5,
+                            Foreground = Brush(Theme.TextDim),
+                            FontSize = Theme.FontSmall,
                             Margin = new Thickness(0, 2, 0, 0)
                         });
                     }
                     text.Children.Add(new TextBlock {
                         Text = ClashTitle(item),
-                        Foreground = Brush("#E5B567"),
-                        FontSize = 12,
+                        Foreground = Brush(Theme.WarnText),
+                        FontSize = Theme.FontNote,
                         Margin = new Thickness(0, 3, 0, 0)
                     });
+                    text.Children.Add(FixLine("Both copies are in the folder. Keep the one you want and delete the other.", "Show the files", delegate {
+                        Process.Start("explorer.exe", "/select,\"" + EngineLayout.At(library.Root, (item.SourceFile ?? item.Name).Replace('/', '\\')) + "\"");
+                    }));
                 } else {
                     if (!string.IsNullOrWhiteSpace(item.Description)) {
                         text.Children.Add(new TextBlock {
                             Text = item.Description,
-                            Foreground = Brush("#AAA398"),
-                            FontSize = 12,
+                            Foreground = Brush(Theme.TextMuted),
+                            FontSize = Theme.FontNote,
                             TextWrapping = TextWrapping.Wrap,
                             Margin = new Thickness(0, 2, 0, 0)
                         });
@@ -1534,8 +1003,8 @@ namespace Shrine {
                     if (!string.IsNullOrEmpty(metaLeft)) {
                         subRow.Children.Add(new TextBlock {
                             Text = metaLeft,
-                            Foreground = Brush("#8A847A"),
-                            FontSize = 11.5
+                            Foreground = Brush(Theme.TextDim),
+                            FontSize = Theme.FontSmall
                         });
                     }
                     var tailParts = new List<string>();
@@ -1545,18 +1014,37 @@ namespace Shrine {
                     if (tailParts.Count > 0) {
                         subRow.Children.Add(new TextBlock {
                             Text = (!string.IsNullOrEmpty(metaLeft) ? "  ·  " : "") + string.Join("  ·  ", tailParts.ToArray()),
-                            Foreground = Brush("#8A847A"),
-                            FontSize = 11.5
+                            Foreground = Brush(Theme.TextDim),
+                            FontSize = Theme.FontSmall
                         });
                     }
                     if (subRow.Children.Count > 0) text.Children.Add(subRow);
+                    // Mod combos (ModCombos / n3combo_calc.h): a small line per bonus with another mod. Lit when that mod is
+                    // installed and on, dim with "(turn on X)" when it is off, no line when it is not installed.
+                    foreach (var combo in ModCombos.LinesFor(item, currentMods)) {
+                        bool lit = combo.State == ModCombos.State.Lit;
+                        text.Children.Add(new TextBlock {
+                            Text = "\u2726 " + combo.Shown,
+                            Foreground = Brush(lit ? Theme.AccentLight : Theme.TextFaint),
+                            FontSize = Theme.FontSmall,
+                            TextWrapping = TextWrapping.Wrap,
+                            Margin = new Thickness(0, 2, 0, 0),
+                            Tag = lit ? "combo:lit" : "combo:dim",
+                            ToolTip = lit ? "Both mods are on: this bonus is active."
+                                          : "Optional bonus: turn on " + combo.OtherName + " to get it. Both mods also work alone."
+                        });
+                    }
                     if (item.IsSkin) {
                         var skinRec = RdbSkins.LoadSkin(library.Root, RdbSkins.TryParseSlug(item.Name));
+                        // Outfit | Body sub-tabs: the outfit's own info/options, or per-region body part overrides
+                        var outfitPane = new StackPanel();
+                        if (skinRec != null) text.Children.Add(OutfitSubTabs(item, skinRec, outfitPane));
+                        text.Children.Add(outfitPane);
                         string replaces = skinRec != null ? ArmorIndex.Summary(skinRec.AssetHashes) : "";
                         if (replaces.Length > 0) {
-                            text.Children.Add(new TextBlock {
+                            outfitPane.Children.Add(new TextBlock {
                                 Text = replaces + " — equip one of these to see it.",
-                                Foreground = Brush("#B9B2A6"), FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0),
+                                Foreground = Brush(Theme.TextBody), FontSize = Theme.FontSmall, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0),
                                 ToolTip = "Worked out from the outfit's model/texture files. (M) = male, (F) = female appearance."
                             });
                         }
@@ -1568,9 +1056,9 @@ namespace Shrine {
                                 int featIndex = fi;
                                 optRow.Children.Add(new TextBlock {
                                     Text = (string.IsNullOrWhiteSpace(feat.Name) ? feat.Directory : feat.Name) + " ",
-                                    Foreground = Brush("#C9C2B6"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center
+                                    Foreground = Brush(Theme.TextSoft), FontSize = Theme.FontNote, VerticalAlignment = VerticalAlignment.Center
                                 });
-                                var combo = new ComboBox { MinWidth = 140, FontSize = 12, Margin = new Thickness(0, 0, 14, 0),
+                                var combo = new ComboBox { MinWidth = 140, FontSize = Theme.FontNote, Margin = new Thickness(0, 0, 14, 0),
                                     ToolTip = "Outfit option (folder " + feat.Directory + "/<option>). Changing it rebuilds the outfit." };
                                 var values = new List<string>();
                                 if (feat.Optional) values.Add("");
@@ -1592,30 +1080,26 @@ namespace Shrine {
                                 };
                                 optRow.Children.Add(combo);
                             }
-                            text.Children.Add(optRow);
+                            outfitPane.Children.Add(optRow);
                         }
                     }
-                    if (disarmed != null) {
-                        text.Children.Add(new TextBlock {
-                            Text = "Starts disarmed in-game (" + disarmed.IniName + ": enabled_at_start=0) — press " + disarmed.HotkeyLabel + " in-game or click the warning badge to enable at start.",
-                            Foreground = Brush("#E5B567"),
-                            FontSize = 11.5,
-                            TextWrapping = TextWrapping.Wrap,
-                            Margin = new Thickness(0, 3, 0, 0)
-                        });
-                    }
-                    if (isOutdatedOn) {
-                        text.Children.Add(new TextBlock {
-                            Text = compatIssue.ShortReason + " — click the badge or Off to disable until updated for DLC2.",
-                            Foreground = Brush("#F29194"),
-                            FontSize = 11.5,
-                            TextWrapping = TextWrapping.Wrap,
-                            Margin = new Thickness(0, 3, 0, 0)
-                        });
-                    }
+                    if (disarmed != null)
+                        text.Children.Add(FixLine("Starts off in-game (" + disarmed.IniName + ": enabled_at_start=0) until you press " + disarmed.HotkeyLabel + ".",
+                            "Start it on", delegate { EnableAtStart(disarmed); }));
+                    if (compatOn)
+                        text.Children.Add(FixLine(compatIssue.ShortReason + ". Check its page for an update.", "Turn it off", delegate { TurnOffOutdated(item); }));
                 }
-                row.Children.Add(text);
-                return category == null ? (FrameworkElement)card : DropTarget(card, category, item.Name);
+                return text;
+        }
+
+        // A warning in a mod's details, with the button that fixes it.
+        FrameworkElement FixLine(string text, string label, Action fix) {
+            var line = new WrapPanel { Margin = new Thickness(0, 5, 0, 0) };
+            line.Children.Add(new TextBlock { Text = text, Foreground = Brush(Theme.WarnText), FontSize = Theme.FontSmall, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
+            var button = new Button { Content = label, Padding = new Thickness(10, 3, 10, 4), FontSize = Theme.FontNote, VerticalAlignment = VerticalAlignment.Center };
+            button.Click += delegate(object sender, RoutedEventArgs e) { e.Handled = true; Run(fix); };
+            line.Children.Add(button);
+            return line;
         }
 
         void ConfirmAndDeleteMod(Mod item) {
@@ -1639,22 +1123,22 @@ namespace Shrine {
                 SizeToContent = SizeToContent.Height,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 ResizeMode = ResizeMode.NoResize,
-                Background = Brush("#161513"),
-                Foreground = Brush("#EFE9DE")
+                Background = Brush(Theme.Dialog),
+                Foreground = Brush(Theme.Text)
             };
 
             var stack = new StackPanel { Margin = new Thickness(20) };
             stack.Children.Add(new TextBlock {
                 Text = "Delete mod",
-                Foreground = Brush("#F29194"),
-                FontSize = 12,
+                Foreground = Brush(Theme.ErrorText),
+                FontSize = Theme.FontNote,
                 FontWeight = FontWeights.SemiBold,
                 Margin = new Thickness(0, 0, 0, 6)
             });
             stack.Children.Add(new TextBlock {
                 Text = "Permanently remove \"" + shown + "\" from your Nioh 3 folder?",
-                Foreground = Brush("#EFE9DE"),
-                FontSize = 14.5,
+                Foreground = Brush(Theme.Text),
+                FontSize = Theme.FontPack,
                 FontWeight = FontWeights.SemiBold,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 6)
@@ -1662,8 +1146,8 @@ namespace Shrine {
             stack.Children.Add(new TextBlock {
                 Text = "File: " + item.Name + (item.Enabled ? " (currently On)" : " (currently Off)")
                     + (item.IsModule ? " — removes the module subfolder." : " — cannot be undone without re-importing the mod."),
-                Foreground = Brush("#8A847A"),
-                FontSize = 12,
+                Foreground = Brush(Theme.TextDim),
+                FontSize = Theme.FontNote,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 12)
             });
@@ -1673,8 +1157,8 @@ namespace Shrine {
                 cfgBox = new CheckBox {
                     Content = "Also delete companion config file (" + Path.GetFileName(cfgPath) + ")",
                     IsChecked = false,
-                    Foreground = Brush("#AAA398"),
-                    FontSize = 12,
+                    Foreground = Brush(Theme.TextMuted),
+                    FontSize = Theme.FontNote,
                     Margin = new Thickness(0, 0, 0, 14)
                 };
                 stack.Children.Add(cfgBox);
@@ -1689,9 +1173,9 @@ namespace Shrine {
                 IsCancel = true,
                 Padding = new Thickness(14, 7, 14, 7),
                 Margin = new Thickness(0, 0, 8, 0),
-                Background = Brush("#24221F"),
-                Foreground = Brush("#EFE9DE"),
-                BorderBrush = Brush("#302D28"),
+                Background = Brush(Theme.PanelRaised),
+                Foreground = Brush(Theme.Text),
+                BorderBrush = Brush(Theme.EdgeSoft),
                 Cursor = Cursors.Hand
             };
             cancelBtn.Click += delegate { dlg.Close(); };
@@ -1699,9 +1183,9 @@ namespace Shrine {
             var okBtn = new Button {
                 Content = "Delete mod",
                 Padding = new Thickness(14, 7, 14, 7),
-                Background = Brush("#5A2022"),
-                Foreground = Brush("#FFF5F5"),
-                BorderBrush = Brush("#8C3438"),
+                Background = Brush(Theme.ErrorBgDelete),
+                Foreground = Brush(Theme.ErrorTextDelete),
+                BorderBrush = Brush(Theme.ErrorEdgeDelete),
                 FontWeight = FontWeights.SemiBold,
                 Cursor = Cursors.Hand
             };
@@ -1722,7 +1206,7 @@ namespace Shrine {
             Run(delegate {
                 var removed = library.Delete(item, deleteCfg);
                 try { names.Set(item.Name, ""); } catch { }
-                try { if (modIcons != null) modIcons.Set(item.Name, ""); } catch { }
+                try { if (modIcons != null) modIcons.Forget(item.Name); } catch { }
                 ForgeAudio.Play(ForgeSound.ToggleOff);
                 ActivityLog.Record(library.Root, "MOD_DELETE", item.Name + " removed=" + string.Join(",", removed.ToArray()));
                 Refresh();
@@ -1731,31 +1215,50 @@ namespace Shrine {
             });
         }
 
-        internal void DragMod(string file, Action<DataObject> send) {
-            draggingFile = file;
-            try { send(new DataObject(DragFormat, file)); }
-            finally { draggingFile = null; }
+        // What the player is dragging: one mod (File), or a whole pack (File is null, From is the category it is in).
+        internal sealed class DragUnit {
+            public string File, PackId, From, Shown;
         }
 
-        internal DataObject DragData(string file) {
-            draggingFile = file;
-            return new DataObject(DragFormat, file);
+        void MakeDraggable(DockPanel row, DragUnit unit) {
+            row.Tag = unit;
+            row.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e) {
+                pressedRow = row;
+                pressPoint = e.GetPosition(Window);
+            };
+        }
+
+        void DragMod(DragUnit unit, Action<DataObject> send) {
+            try { send(DragData(unit)); }
+            finally { dragging = null; }
+        }
+
+        internal DataObject DragData(DragUnit unit) {
+            dragging = unit;
+            return new DataObject(DragFormat, unit.File ?? unit.PackId);
         }
 
         bool IsRowDrag(DragEventArgs e) {
-            return draggingFile != null && e.Data.GetDataPresent(DragFormat, false);
+            return dragging != null && e.Data.GetDataPresent(DragFormat, false);
         }
 
-        Border DropTarget(FrameworkElement content, string category, string anchor) {
+        // Rows inside an open pack only take mods of that pack; anything else goes above or below the pack.
+        bool IsRowDrag(DragEventArgs e, string pack, bool isPackCard) {
+            if (!IsRowDrag(e)) return false;
+            return pack == null || isPackCard
+                || (dragging.File != null && string.Equals(dragging.PackId, pack, StringComparison.OrdinalIgnoreCase));
+        }
+
+        Border DropTarget(FrameworkElement content, string category, string anchor, string pack, bool isPackCard) {
             var target = new Border {
                 Child = content, Background = Brushes.Transparent, BorderBrush = Brushes.Transparent,
-                BorderThickness = new Thickness(0, 1, 0, 1), Tag = anchor ?? category
+                BorderThickness = new Thickness(0, 1, 0, 1), Tag = isPackCard ? pack : anchor ?? category
             };
             DragEventHandler hover = delegate(object sender, DragEventArgs e) {
-                if (!IsRowDrag(e)) return;
+                if (!IsRowDrag(e, pack, isPackCard)) return;
                 bool below = anchor != null && e.GetPosition(target).Y >= target.ActualHeight / 2;
                 target.BorderThickness = new Thickness(0, below ? 0 : 2, 0, below ? 2 : 0);
-                target.BorderBrush = Brush("#D4A553");
+                target.BorderBrush = Brush(Theme.Accent);
                 e.Effects = DragDropEffects.Move;
                 e.Handled = true;
             };
@@ -1763,16 +1266,17 @@ namespace Shrine {
             target.DragOver += hover;
             target.DragLeave += delegate { target.BorderBrush = Brushes.Transparent; };
             target.Drop += delegate(object sender, DragEventArgs e) {
-                if (!IsRowDrag(e)) return;
+                if (!IsRowDrag(e, pack, isPackCard)) return;
                 target.BorderBrush = Brushes.Transparent;
-                string file = draggingFile;
+                var unit = dragging;
                 bool below = e.GetPosition(target).Y >= target.ActualHeight / 2;
                 e.Handled = true;
                 e.Effects = DragDropEffects.None;
                 Run(delegate {
-                    Arrangement.Move(library, file, category, anchor, below);
+                    if (!(unit.File != null ? Arrangement.Move(library, unit.File, category, anchor, below)
+                        : Arrangement.MovePack(library, unit.PackId, unit.From, category, anchor, below))) return;  // dropped on itself
                     Refresh();
-                    Say(names.Shown(file) + " moved to " + category + ".");
+                    Say(unit.Shown + " moved to " + category + ".");
                     e.Effects = DragDropEffects.Move;
                 });
             };
@@ -1788,62 +1292,39 @@ namespace Shrine {
 
         FrameworkElement Seal(string title, string why) {
             var row = new DockPanel { LastChildFill = true };
-            row.Children.Add(new Border {
-                Width = 8, Height = 8, CornerRadius = new CornerRadius(4),
-                Background = Brush("#E0A44B"),
-                VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 5, 10, 0)
-            });
-            var text = new StackPanel();
-            text.Children.Add(new TextBlock { Text = title, Foreground = Brush("#EFE9DE"), FontWeight = FontWeights.SemiBold, FontSize = 12.5 });
-            text.Children.Add(new TextBlock { Text = why, Foreground = Brush("#E5B567"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
-            row.Children.Add(text);
-            return new Border {
-                Child = row,
-                Background = Brush("#211B14"),
-                BorderBrush = Brush("#4F3D23"),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(12, 9, 12, 9),
-                Margin = new Thickness(0, 0, 0, 6)
-            };
+            row.Children.Add(WarnIcon());
+            row.Children.Add(NoticeText(title, why));
+            return NoticeCard(row);
         }
 
-        FrameworkElement ActionSeal(string title, string why, string actionLabel, string accentHex, string bgHex, string btnFgHex, string btnBgHex, Action onClick) {
+        FrameworkElement ActionSeal(string title, string why, string actionLabel, Action onClick, Action onDismiss) {
             var row = new DockPanel { LastChildFill = true };
+            var laterBtn = new Button {
+                Content = "Not now",
+                Padding = new Thickness(12, 5, 12, 5),
+                FontSize = Theme.FontNote,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0),
+                ToolTip = "Hide this until you launch the game or open Mod Forge again"
+            };
+            DockPanel.SetDock(laterBtn, Dock.Right);
+            laterBtn.Click += delegate { onDismiss(); };
+            row.Children.Add(laterBtn);
             var actionBtn = new Button {
                 Content = actionLabel,
                 Padding = new Thickness(12, 5, 12, 5),
-                FontSize = 12,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = Brush(btnFgHex),
-                Background = Brush(btnBgHex),
-                BorderBrush = Brush(accentHex),
+                FontSize = Theme.FontNote,
+                Background = Brushes.Transparent,  // a plain, quiet outline
+                BorderBrush = Brush(Theme.AccentLine),
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(12, 0, 0, 0)
             };
             DockPanel.SetDock(actionBtn, Dock.Right);
             actionBtn.Click += delegate { if (onClick != null) onClick(); };
             row.Children.Add(actionBtn);
-            row.Children.Add(new Border {
-                Width = 8, Height = 8, CornerRadius = new CornerRadius(4),
-                Background = Brush(accentHex),
-                VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 5, 10, 0)
-            });
-            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            text.Children.Add(new TextBlock { Text = title, Foreground = Brush(btnFgHex), FontWeight = FontWeights.SemiBold, FontSize = 12.5 });
-            text.Children.Add(new TextBlock { Text = why, Foreground = Brush("#AAA398"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
-            row.Children.Add(text);
-            return new Border {
-                Child = row,
-                Background = Brush(bgHex),
-                BorderBrush = Brush(accentHex == "#E5484D" ? "#522B2B" : "#4F3D23"),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(12, 9, 12, 9),
-                Margin = new Thickness(0, 0, 0, 6)
-            };
+            row.Children.Add(WarnIcon());
+            row.Children.Add(NoticeText(title, why));
+            return NoticeCard(row);
         }
 
         void BeginRename(Mod item, Panel container, TextBlock title) {
@@ -1853,7 +1334,7 @@ namespace Shrine {
             if (index < 0) return;
             var box = new TextBox {
                 Text = names.HasCustom(item.Name) ? names.Shown(item.Name) : "",
-                FontSize = 14,
+                FontSize = Theme.FontBase,
                 Padding = new Thickness(6, 3, 6, 3),
                 MinWidth = 240,
                 VerticalAlignment = VerticalAlignment.Center

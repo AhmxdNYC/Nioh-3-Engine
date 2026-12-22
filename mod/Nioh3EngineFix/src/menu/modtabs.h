@@ -7,10 +7,12 @@
 #pragma once
 #include <string>
 #include <vector>
+#include "../../../common/engine_paths.h"  // our own files: engine root / Mods folder in either layout
 #include "../../../shared/n3manifest.h"
 #include "../../../shared/n3modlist.h"
 #include "../../../shared/n3requires.h"  // report #304: Requires= between mods
 #include "../../../shared/n3autocfg.h"  // TASK #197722: tabs from other people's ini/yaml
+#include "modstate_calc.h"
 #include "modcharts.h"                  // Auto PNG reference chart viewer for community mods
 
 namespace modtabs {
@@ -46,19 +48,25 @@ struct ModEntry {
 inline std::vector<Tab> g_tabs;           // user-facing mod settings sub-pages (community first, then manifest mods)
 inline std::vector<ModEntry> g_mods;      // Mods page enable/disable rows (grouped by pack/sub-pack, internal helpers hidden)
 inline std::vector<std::string> g_names;  // parallel key list (matches g_mods)
+// 2.0.28 audit #8: every manifest's [Hotkey] blocks (built-in modules too), for the Hotkeys page. Built-ins in load order
+// (shared/n3modlist.h), then the others by folder. title = the manifest's Tab (the Hotkeys page group), ini = its settings file.
+struct HotkeyMod { std::string name, title, iniName; std::wstring ini, dllStem; std::vector<n3m::Hotkey> keys; };
+inline std::vector<HotkeyMod> g_hotkeyMods;
 inline std::vector<std::string> g_disp;   // parallel display list
 inline std::vector<std::string> g_vers;   // parallel version list
 inline std::vector<int> g_on;             // [Mods] value per g_mods, read when the Mods tab opens
 inline std::vector<int> g_vals;           // values of the open mod settings sub-page
 inline std::vector<n3req::Dep> g_deps;    // report #304: Requires= of every manifest + n3requires.h (read with the manifests)
 inline std::vector<std::string> g_needOff;  // per g_names: a Requires= target set off in [Mods] ("" = none)
-inline std::vector<std::pair<std::string, std::string>> g_dllOf;  // mod name -> its dll file name (kMods + manifests)
+struct Fact { std::string name, dll; bool liveToggle = false; };
+inline std::vector<Fact> g_facts;         // every mod's DLL file name and manifest switches (Load)
+inline std::vector<std::string> g_offAtStart;  // lower case: [Mods] names that were 0 when the game started (NoteStart)
 inline bool g_loaded = false;
 inline const char* Disp(int i) { return i >= 0 && i < (int)g_disp.size() ? g_disp[i].c_str() : i >= 0 && i < (int)g_names.size() ? g_names[i].c_str() : "?"; }
 inline const char* GroupOf(int i) { return i >= 0 && i < (int)g_mods.size() ? g_mods[i].group.c_str() : ""; }
 inline bool IsInternalHelper(const std::string& name) {
     const std::string l = n3m::Lower(name);
-    return l == "darkrealm" || l == "bossinsert" || l == "enemyai" || l == "tokoyamiwatch" || l == "artsproficiency" || l == "playerlog";
+    return l == "tokoyamiwatch" || l == "playerlog";  // hidden tools. Own rows (2.0.28): Arts Proficiency, Enemy AI, Boss Insert
 }
 inline const char* BuiltinDisplayName(const std::string& name) {
     const std::string l = n3m::Lower(name);
@@ -135,12 +143,34 @@ inline char g_note[200] = "";
 inline std::wstring g_dirOverride;  // tests: a fake game folder
 
 inline std::wstring Dir() { return g_dirOverride.empty() ? reversemods::GameDir() : g_dirOverride; }
-inline std::wstring EngineIni() { return Dir() + L"Nioh3Engine.ini"; }
+// Our own files and the Mods folder (common/engine_paths.h). Dir() stays the game folder: other mods' .asi files and plugins\.
+inline std::wstring EngineDir() {
+    wchar_t p[MAX_PATH * 2];
+    if (!g_dirOverride.empty() || !N3P_EngineExeW(p, MAX_PATH * 2)) return Dir();
+    const std::wstring s = p;
+    return s.substr(0, s.find_last_of(L'\\') + 1);
+}
+inline std::wstring ModsDir() {
+    wchar_t p[MAX_PATH * 2];
+    return g_dirOverride.empty() && N3P_ModsDirW(p, MAX_PATH * 2) ? std::wstring(p) : Dir() + L"Mods\\";
+}
+// "Mods\X\X.dll" / "Performance\X\X.dll" / "Nioh3X.ini" (ours) -> its full path in this install
+inline std::wstring OurPath(const std::wstring& rel) { return _wcsnicmp(rel.c_str(), L"Mods\\", 5) == 0 ? ModsDir() + rel.substr(5) : EngineDir() + rel; }
+inline std::wstring EngineIni() { return EngineDir() + L"Nioh3Engine.ini"; }
 inline std::wstring W(const std::string& s) { return std::wstring(s.begin(), s.end()); }
 inline std::string N(const std::wstring& w) {
     std::string s;
     for (wchar_t c : w) s.push_back(c > 0 && c < 128 ? (char)c : '?');
     return s;
+}
+// Once, while the game starts: a mod that only starts with the game runs as its switch was then, whatever it says now.
+inline void NoteStart() {
+    std::vector<wchar_t> b(32768);
+    const DWORD n = GetPrivateProfileSectionW(L"Mods", b.data(), (DWORD)b.size(), EngineIni().c_str());
+    g_offAtStart.clear();
+    for (const wchar_t* p = b.data(); n && *p; p += wcslen(p) + 1)
+        if (const wchar_t* eq = wcschr(p, L'='))
+            if (eq[1] && _wtoi(eq + 1) == 0) g_offAtStart.push_back(n3m::Lower(n3m::Trim(N(std::wstring(p, eq)))));
 }
 inline std::string Ascii(const std::string& s) {
     std::string o;
@@ -164,7 +194,7 @@ inline bool ReadSmall(const std::wstring& path, std::string& out) {
 // Launcher nickname (shrine-names.json) or custom pack assignment (.shrine-packs.json, key = launcher module name). "" = none.
 inline std::string LookupJsonMap(const std::wstring& file, const std::string& module) {
     std::string j;
-    if (module.empty() || !ReadSmall(Dir() + file, j)) return "";
+    if (module.empty() || !ReadSmall(EngineDir() + file, j)) return "";
     auto str = [&](size_t& i, std::string& out) {
         out.clear();
         if (i >= j.size() || j[i] != '"') return false;
@@ -400,7 +430,11 @@ inline void AddAuto(const std::wstring& dir, const std::wstring& rel, const std:
     if ((int)g_tabs.size() >= kModTabMax) return;
     const size_t bs = rel.rfind(L'\\');
     const std::wstring file = bs == std::wstring::npos ? rel : rel.substr(bs + 1);
-    const std::wstring modDir = dir + (bs == std::wstring::npos ? L"" : rel.substr(0, bs + 1));
+    const std::wstring head = bs == std::wstring::npos ? L"" : rel.substr(0, bs + 1);
+    const bool inMods = _wcsnicmp(head.c_str(), L"Mods\\", 5) == 0;
+    const std::wstring modDir = inMods ? OurPath(head) : dir + head;
+    // shown path: "Mods\\X\\X.ini" wherever the Mods folder is
+    auto shown = [&](const std::wstring& p) { return N(inMods ? L"Mods\\" + p.substr(ModsDir().size()) : p.substr(dir.size())); };
     const std::string stem = StemOf(file);
     std::vector<std::wstring> configs, pngs;
     FindModAssets(modDir, stem, ownFolder, configs, pngs);
@@ -439,7 +473,7 @@ inline void AddAuto(const std::wstring& dir, const std::wstring& rel, const std:
         t.module = module;
         t.m.name = stem;
         t.m.tab = baseM.tab;
-        t.m.ini = N(cfg.substr(dir.size()));
+        t.m.ini = shown(cfg);
         t.items = std::move(parsed);
         RowsFromItems(t);
         t.subTitle = HumanizeConfigSubTab(cfg.substr(cs + 1), built.empty());
@@ -453,7 +487,7 @@ inline void AddAuto(const std::wstring& dir, const std::wstring& rel, const std:
         ct.module = module;
         ct.m.name = stem;
         ct.m.tab = "Charts";
-        ct.m.ini = N(pngs[0].substr(dir.size()));
+        ct.m.ini = shown(pngs[0]);
         ct.subTitle = "Charts";
         ct.title = "Charts";
         for (const auto& p : pngs) {
@@ -518,21 +552,21 @@ inline void LoadAuto(const std::wstring& dir) {
         } while (FindNextFileW(h, &fd));
         FindClose(h);
     }
-    h = FindFirstFileW((dir + L"Mods\\*").c_str(), &fd);
+    h = FindFirstFileW((ModsDir() + L"*").c_str(), &fd);
     if (h != INVALID_HANDLE_VALUE) {
         do {
             if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == L'.') continue;
             const std::wstring folder = std::wstring(L"Mods\\") + fd.cFileName + L"\\";
-            if (GetFileAttributesW((dir + folder + L"manifest.ini").c_str()) != INVALID_FILE_ATTRIBUTES) continue;
+            if (GetFileAttributesW((OurPath(folder) + L"manifest.ini").c_str()) != INVALID_FILE_ATTRIBUTES) continue;
             bool ours = false;
             for (auto& m : kMods) ours = ours || _wcsnicmp(m.rel, folder.c_str(), folder.size()) == 0;
             if (ours) continue;
             WIN32_FIND_DATAW d2;
-            HANDLE h2 = FindFirstFileW((dir + folder + L"*.dll").c_str(), &d2);
+            HANDLE h2 = FindFirstFileW((OurPath(folder) + L"*.dll").c_str(), &d2);
             if (h2 == INVALID_HANDLE_VALUE) continue;
             do {
                 if (!HasExt(d2.cFileName, L".dll") || IsOurStem(StemOf(d2.cFileName))) continue;
-                AddAuto(dir, folder + d2.cFileName, N(folder + d2.cFileName), dir + folder);
+                AddAuto(dir, folder + d2.cFileName, N(folder + d2.cFileName), OurPath(folder));
                 break;  // one tab per folder
             } while (FindNextFileW(h2, &d2));
             FindClose(h2);
@@ -554,8 +588,11 @@ inline bool RefreshAuto(Tab& t) {
 //   prefer the Layout-2 module folder copy if present, else fall back to <game>\<Ini> if present, else use the Layout-2 folder
 //   when that module DLL is present on disk, else <game>\<Ini>.
 inline std::wstring ResolveManifestIni(const std::wstring& dir, const n3m::Manifest& m) {
-    if (!m.iniRoot) return dir + L"Mods\\" + W(m.folder) + L"\\" + W(m.ini);
-    const std::wstring rootPath = dir + W(m.ini);
+    // dir = Dir() (the running install, either layout), or a test's own folder
+    const bool live = dir == Dir();
+    auto at = [&](const std::wstring& rel) { return live ? OurPath(rel) : dir + rel; };
+    if (!m.iniRoot) return at(L"Mods\\" + W(m.folder) + L"\\" + W(m.ini));
+    const std::wstring rootPath = at(W(m.ini));
     const std::string iniStem = n3m::Lower(StemOf(W(m.ini)));
     for (auto& km : kMods) {
         const std::wstring rel = km.rel;
@@ -563,44 +600,62 @@ inline std::wstring ResolveManifestIni(const std::wstring& dir, const n3m::Manif
         if (bs == std::wstring::npos) continue;
         const std::wstring file = rel.substr(bs + 1);
         if (n3m::Lower(StemOf(file)) != iniStem) continue;
-        const std::wstring modPath = dir + rel.substr(0, bs + 1) + W(m.ini);
+        const std::wstring modPath = at(rel.substr(0, bs + 1) + W(m.ini));
         if (GetFileAttributesW(modPath.c_str()) != INVALID_FILE_ATTRIBUTES) return modPath;
         if (GetFileAttributesW(rootPath.c_str()) != INVALID_FILE_ATTRIBUTES) return rootPath;
-        if (GetFileAttributesW((dir + rel).c_str()) != INVALID_FILE_ATTRIBUTES) return modPath;
+        if (GetFileAttributesW(at(rel).c_str()) != INVALID_FILE_ATTRIBUTES) return modPath;
         return rootPath;
     }
-    return rootPath;
+    return dir + W(m.ini);  // another author's mod: its DLL looks next to Nioh3.exe in either layout
 }
 // Scans Mods/*/manifest.ini (and Performance/*/manifest.ini) the way the loader + Mod Forge do.
 inline void Load() {
     g_loaded = true;
-    g_tabs.clear(); g_mods.clear(); g_names.clear(); g_disp.clear(); g_vers.clear();
+    g_tabs.clear(); g_mods.clear(); g_names.clear(); g_disp.clear(); g_vers.clear(); g_hotkeyMods.clear();
     std::vector<n3m::Found> found;
     WIN32_FIND_DATAW fd;
     const std::wstring dir = Dir();
     for (const wchar_t* base : {L"Mods\\", L"Performance\\"}) {
-        HANDLE h = FindFirstFileW((dir + base + L"*").c_str(), &fd);
+        HANDLE h = FindFirstFileW((OurPath(base) + L"*").c_str(), &fd);
         if (h == INVALID_HANDLE_VALUE) continue;
         do {
             if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == L'.') continue;
             std::string text, err;
             n3m::Found f;
             f.folder = N(fd.cFileName);
-            if (!ReadSmall(dir + base + fd.cFileName + L"\\manifest.ini", text)) continue;
+            if (!ReadSmall(OurPath(base) + fd.cFileName + L"\\manifest.ini", text)) continue;
             if (!n3m::Parse(text, f.m, err)) { MLOG("mod tabs: %ls%s\\manifest.ini skipped: %s", base, f.folder.c_str(), err.c_str()); continue; }
+            for (const auto& ig : f.m.ignored)  // a key from a newer release: skipped, the tab stays
+                MLOG("mod tabs: %ls%s\\manifest.ini: %s (ignored: not known to this version)", base, f.folder.c_str(), ig.c_str());
             f.m.folder = f.folder;
+            f.base = N(base);
             found.push_back(f);
         } while (FindNextFileW(h, &fd) && found.size() < 64);
         FindClose(h);
     }
-    g_deps = n3req::Table(found);
-    g_dllOf.clear();
-    for (auto& m : kMods) {
-        const std::wstring rel = m.rel;
-        const size_t sl = rel.find_last_of(L"\\/");
-        g_dllOf.push_back({N(m.name), N(sl == std::wstring::npos ? rel : rel.substr(sl + 1))});
+    {   // two folders with one mod name: only the one the loader takes counts (n3m::LoadOrder is the loader's own rule)
+        std::vector<n3m::Known> known;
+        for (auto& m : kMods) {
+            const std::string rel = N(m.rel);
+            known.push_back({N(m.name), rel.substr(0, rel.find_last_of('\\') + 1), GetFileAttributesW(OurPath(m.rel).c_str()) != INVALID_FILE_ATTRIBUTES});
+        }
+        std::vector<n3m::Found> kept;
+        std::vector<bool> drop(found.size(), false);
+        for (const auto& it : n3m::LoadOrder(found, known))
+            if (it.found >= 0 && it.duplicate) drop[(size_t)it.found] = true;
+        for (size_t i = 0; i < found.size(); ++i) {
+            if (!drop[i]) kept.push_back(found[i]);
+            else MLOG("mod tabs: %s%s\\manifest.ini skipped: the loader takes another folder for %s", found[i].base.c_str(), found[i].folder.c_str(), found[i].m.name.c_str());
+        }
+        found.swap(kept);
     }
-    for (auto& f : found) g_dllOf.push_back({f.m.name, f.m.dll});
+    g_deps = n3req::Table(found);
+    g_facts.clear();
+    for (auto& f : found) g_facts.push_back({f.m.name, f.m.dll, f.m.liveToggle});
+    for (auto& m : kMods) {  // one without a readable manifest
+        const std::string rel = N(m.rel);
+        g_facts.push_back({N(m.name), rel.substr(rel.find_last_of("\\/") + 1)});
+    }
     std::vector<std::string> builtin;
     for (auto& m : kMods) {
         const std::string key = N(m.name);
@@ -615,6 +670,23 @@ inline void Load() {
         g_mods.push_back(e);
     }
     std::vector<Tab> manifestSubTabs;
+    {   // [Hotkey] blocks: built-ins first in load order, then the rest in Plan (folder) order
+        std::vector<std::pair<int, HotkeyMod>> hk;
+        for (auto& p : n3m::Plan(found, builtin)) {
+            if (p.second == n3m::kDuplicate) continue;
+            const n3m::Manifest& m = found[p.first].m;
+            if (m.hotkeys.empty()) continue;
+            int order = (int)builtin.size() + (int)hk.size();
+            for (size_t b = 0; b < builtin.size(); ++b) if (n3m::Lower(builtin[b]) == n3m::Lower(m.name)) order = (int)b;
+            HotkeyMod h;
+            h.name = m.name; h.title = m.tab; h.iniName = m.ini; h.ini = ResolveManifestIni(dir, m); h.keys = m.hotkeys;
+            h.dllStem = W(m.dll.size() > 4 ? m.dll.substr(0, m.dll.size() - 4) : m.dll);
+            hk.push_back({order, h});
+        }
+        for (size_t i = 1; i < hk.size(); ++i)
+            for (size_t j = i; j > 0 && hk[j - 1].first > hk[j].first; --j) std::swap(hk[j], hk[j - 1]);
+        for (auto& e : hk) g_hotkeyMods.push_back(std::move(e.second));
+    }
     for (auto& p : n3m::Plan(found, builtin)) {
         if (p.second == n3m::kDuplicate) continue;
         const n3m::Manifest& m = found[p.first].m;
@@ -702,11 +774,7 @@ inline void ReadOn() {
 }
 inline void WriteOn(const std::string& name, int v) {
     WritePrivateProfileStringW(L"Mods", W(name).c_str(), v ? L"1" : L"0", EngineIni().c_str());
-    if (n3m::Lower(name) == "training") {
-        // Keep internal Training helper modules automatically synced with Training (matches Mod Forge)
-        for (const wchar_t* hlp : {L"DarkRealm", L"BossInsert", L"EnemyAI", L"TokoyamiWatch", L"ArtsProficiency", L"PlayerLog"})
-            WritePrivateProfileStringW(L"Mods", hlp, v ? L"1" : L"0", EngineIni().c_str());
-    }
+    // 2.0.28 (rule 13): Training's switch moves no other mod; Enemy AI and Boss Insert have their own rows (matches Mod Forge).
     for (size_t j = 0; j < g_names.size() && j < g_on.size(); ++j)
         if (n3m::Lower(g_names[j]) == n3m::Lower(name)) g_on[j] = v;
 }
@@ -715,11 +783,13 @@ inline const char* DispOf(const std::string& name) {
         if (n3m::Lower(g_names[j]) == n3m::Lower(name)) return Disp((int)j);
     return name.c_str();
 }
-inline void ToggleOn(int i, int dir) {
-    if (i < 0 || i >= (int)g_names.size()) return;
+struct Toggled { std::vector<std::string> names; std::string extra; int on = 0; };  // names[0] = the row's mod, then what had to follow
+inline Toggled ToggleOn(int i, int dir) {
+    Toggled t;
+    if (i < 0 || i >= (int)g_names.size()) return t;
     if (g_on.size() != g_names.size()) ReadOn();
     const int v = dir > 0 ? 1 : dir < 0 ? 0 : !g_on[i];
-    if (v == g_on[i]) return;
+    if (v == g_on[i]) return t;
     const std::string name = g_names[i];
     WriteOn(name, v);
     // report #304, same rules as Mod Forge: on = what it Requires comes on too; off = what Requires it goes off too
@@ -727,46 +797,87 @@ inline void ToggleOn(int i, int dir) {
     for (auto& m : kMods) if (!n3req::Has(known, N(m.name))) known.push_back(N(m.name));
     for (auto& k : known)
         if (GetPrivateProfileIntW(L"Mods", W(k).c_str(), 1, EngineIni().c_str()) != 0) on.push_back(k);
-    std::string extra;
+    std::string& extra = t.extra;
+    t.on = v;
+    t.names.push_back(name);
     if (v) {
         for (auto& r : n3req::ToTurnOn(g_deps, name, on)) {
             if (!n3req::Has(known, r)) { extra += (extra.empty() ? "" : ", ") + std::string("needs ") + r + " (not installed)"; continue; }
             WriteOn(r, 1);
+            t.names.push_back(r);
             extra += (extra.empty() ? "" : ", ") + std::string(DispOf(r)) + " on too (needed)";
         }
     } else {
         for (auto& d : n3req::ToTurnOff(g_deps, name, on)) {
             WriteOn(d, 0);
+            t.names.push_back(d);
             extra += (extra.empty() ? "" : ", ") + std::string(DispOf(d)) + " off too (needs it)";
         }
     }
-    if (extra.empty())
-        snprintf(g_note, sizeof g_note, "%s %s at the next game start ([Mods] %s=%d). Restart the game to apply.", Disp(i),
-                 v ? "loads" : "stays off", name.c_str(), v);
-    else
-        snprintf(g_note, sizeof g_note, "%s %s at the next game start; %s. Restart the game to apply.", Disp(i),
-                 v ? "loads" : "stays off", extra.c_str());
     ReadNeedOff();
     MLOG("mod tabs: [Mods] %s=%d%s%s", name.c_str(), v, extra.empty() ? "" : "; ", extra.c_str());
+    return t;
 }
-// Report #304 UX: is a mod's DLL running in this game? (module .dll, or its layout-1 root .asi). Mod Forge / [Mods] decide what
-// loads at start; this menu shows what is live, so a tab never looks on while its mod (or a mod it Requires=) is not running.
-inline bool Running(const std::string& name) {
-    for (auto& d : g_dllOf) {
-        if (n3m::Lower(d.first) != n3m::Lower(name)) continue;
-        if (GetModuleHandleW(W(d.second).c_str())) return true;
-        const size_t dot = d.second.find_last_of('.');
-        if (dot != std::string::npos && GetModuleHandleW(W(d.second.substr(0, dot) + ".asi").c_str())) return true;
+// Report #304 UX: what is live in this game, so a tab never looks on while its mod (or a mod it Requires=) is not running. Loaded = the
+// loader's module table says so (Core service "modules"); an older Core has none: the DLL, or its layout-1 root .asi, is in the process.
+inline bool Loaded(const Fact& f) {
+    const Nioh3CoreApi* c = CoreApi();
+    const auto* t = NIOH3_CORE_HAS_V4(c) ? static_cast<const N3ModulesApi*>(N3SvcGet(c, N3_MODULES_SVC, N3_MODULES_VERSION)) : nullptr;
+    bool listed = false;
+    for (int32_t i = 0, n = t ? t->count() : 0; i < n; ++i) {
+        const N3ModuleInfo* m = t->get(i, (uint32_t)sizeof(N3ModuleInfo));
+        if (!m || m->kind == N3MOD_KIND_TOOL || n3m::Lower(m->name) != n3m::Lower(f.name)) continue;
+        if (m->image && m->state != N3MOD_FAULTED) return true;
+        listed = listed || !(m->flags & N3MOD_F_OLD_COPY);
     }
+    if (GetModuleHandleW(W(StemOf(W(f.dll)) + ".asi").c_str())) return true;  // an old root copy the ASI loader took
+    return !listed && GetModuleHandleW(W(f.dll).c_str()) != nullptr;
+}
+inline modstate::Facts FactsOf(const std::string& name) {
+    modstate::Facts s;
+    for (const Fact& f : g_facts) {
+        if (n3m::Lower(f.name) != n3m::Lower(name)) continue;
+        s.loaded = Loaded(f);
+        s.liveToggle = f.liveToggle;
+        break;
+    }
+    for (const auto& o : g_offAtStart) s.offAtStart = s.offAtStart || o == n3m::Lower(name);
+    s.flag = CoreFlag(name.c_str());
+    return s;
+}
+inline modstate::Facts FactsOf(int i) { return i >= 0 && i < (int)g_names.size() ? FactsOf(g_names[i]) : modstate::Facts{}; }
+inline bool Running(const std::string& name) { return modstate::Of(FactsOf(name)) == modstate::kRunning; }
+inline bool LiveToggle(int i) {  // its manifest says the switch works during the game
+    for (const Fact& f : g_facts)
+        if (i >= 0 && i < (int)g_names.size() && n3m::Lower(f.name) == n3m::Lower(g_names[i])) return f.liveToggle;
     return false;
+}
+// The line under the Mods page after a switch: what applies now, and what waits for a restart.
+inline void ToggleNote(int i, const Toggled& t) {
+    if (t.names.empty()) return;
+    const char* extra = t.extra.empty() ? "" : "; ";
+    const auto me = FactsOf(i);
+    bool now = true;
+    for (const auto& n : t.names) now = now && modstate::Applies(FactsOf(n), t.on != 0);
+    if (LiveToggle(i) && !me.loaded)
+        snprintf(g_note, sizeof g_note, "%s is not loaded this session. %s at the next start%s%s.", Disp(i), t.on ? "It loads" : "It stays off", extra, t.extra.c_str());
+    else if (now)
+        snprintf(g_note, sizeof g_note, "%s is %s now%s%s. Saved (same switch as Mod Forge).", Disp(i), t.on ? "on" : "off", extra, t.extra.c_str());
+    else if (modstate::Live(me))
+        snprintf(g_note, sizeof g_note, "%s is %s now%s%s. Restart the game to apply the rest.", Disp(i), t.on ? "on" : "off", extra, t.extra.c_str());
+    else
+        snprintf(g_note, sizeof g_note, "%s %s at the next game start%s%s. Restart the game to apply.", Disp(i), t.on ? "loads" : "stays off", extra, t.extra.c_str());
 }
 inline std::string LoadNote(const Tab& t) {
     if (t.autoTab || t.chartTab || t.m.name.empty() || t.m.dll.empty()) return std::string();
     const std::string me = t.m.display.empty() ? t.m.name : t.m.display;
-    if (!Running(t.m.name)) return "Not loaded: turn on " + me + " in Mod Forge (restart)";
+    const modstate::State st = modstate::Of(FactsOf(t.m.name));
+    if (st == modstate::kIdle) return "Off: turn on " + me + " on the Mods page";
+    if (st != modstate::kRunning) return "Not loaded: turn on " + me + " in Mod Forge (restart)";
     if (const auto* nd = n3req::NeedsOf(g_deps, t.m.name))
         for (const auto& r : *nd)
-            if (!Running(r)) return "Not working: " + me + " needs " + r + " - turn on " + r + " in Mod Forge (restart)";
+            if (!Running(r))
+                return "Not working: " + me + " needs " + r + " - turn on " + r + (modstate::Live(FactsOf(r)) ? " on the Mods page" : " in Mod Forge (restart)");
     return std::string();
 }
 // Mods page: the first mod this one Requires= that is set off for the next start ("" = none), so an [ON] row that would do
@@ -845,15 +956,8 @@ inline void ChangeAuto(Tab& t, int row, int dir) {
              t.m.ini.c_str(), want.key.c_str(), nv.c_str());
     MLOG("mod tabs: %s [%s] %s: %s -> %s", t.m.ini.c_str(), want.group.c_str(), want.key.c_str(), want.value.c_str(), nv.c_str());
 }
-inline void ChangeRow(int tab, int row, int dir) {
-    if (tab < 0 || tab >= (int)g_tabs.size()) return;
-    if (g_tabs[tab].chartTab) { ChangeChart(g_tabs[tab], row, dir); return; }
-    if (g_tabs[tab].autoTab) { ChangeAuto(g_tabs[tab], row, dir); return; }
-    const Tab& t = g_tabs[tab];
-    if (row < 0 || row >= (int)t.m.rows.size()) return;
-    if (g_vals.size() != t.m.rows.size()) ReadVals(tab);
+inline void StoreRow(const Tab& t, int row, int v) {  // a manifest row's new value: live copy, the mod's ini, the note
     const n3m::Row& r = t.m.rows[row];
-    const int v = n3m::Step(r, g_vals[row], dir);
     if (v == g_vals[row]) return;
     g_vals[row] = v;
     wchar_t b[16];
@@ -862,6 +966,26 @@ inline void ChangeRow(int tab, int row, int dir) {
     snprintf(g_note, sizeof g_note, "Saved: %s [%s] %s=%d. The mod applies it when it re-reads its settings.", t.m.ini.c_str(),
              r.section.c_str(), r.key.c_str(), v);
     MLOG("mod tabs: %s [%s] %s=%d", t.m.ini.c_str(), r.section.c_str(), r.key.c_str(), v);
+}
+inline bool IsSliderRow(int tab, int row) {
+    return tab >= 0 && tab < (int)g_tabs.size() && !g_tabs[tab].chartTab && !g_tabs[tab].autoTab && row >= 0 &&
+           row < (int)g_tabs[tab].m.rows.size() && g_tabs[tab].m.rows[row].type == n3m::kSlider;
+}
+inline void SetSlider(int tab, int row, float frac) {  // 0..1 of the range (mouse drag), on the row's own steps
+    if (!IsSliderRow(tab, row)) return;
+    if (g_vals.size() != g_tabs[tab].m.rows.size()) ReadVals(tab);
+    const n3m::Row& r = g_tabs[tab].m.rows[row];
+    const int step = std::max(1, r.step), n = (int)std::lround(std::clamp(frac, 0.f, 1.f) * (float)(r.hi - r.lo) / (float)step);
+    StoreRow(g_tabs[tab], row, frac >= 1.f ? r.hi : std::min(r.hi, r.lo + n * step));
+}
+inline void ChangeRow(int tab, int row, int dir) {
+    if (tab < 0 || tab >= (int)g_tabs.size()) return;
+    if (g_tabs[tab].chartTab) { ChangeChart(g_tabs[tab], row, dir); return; }
+    if (g_tabs[tab].autoTab) { ChangeAuto(g_tabs[tab], row, dir); return; }
+    const Tab& t = g_tabs[tab];
+    if (row < 0 || row >= (int)t.m.rows.size()) return;
+    if (g_vals.size() != t.m.rows.size()) ReadVals(tab);
+    StoreRow(t, row, n3m::Step(t.m.rows[row], g_vals[row], dir));
 }
 // value text for a manifest row
 inline void ValueText(int tab, int row, char* out, size_t cap) {

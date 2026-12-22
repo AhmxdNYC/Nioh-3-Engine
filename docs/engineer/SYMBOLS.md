@@ -224,7 +224,7 @@ BossRematch hooks and calls many game functions, so its table is richer. `mod/Ni
 | `global` | a `.data` pointer or array resolved from a rip-relative reference; target = ip + len + disp32 + addend |
 | `check` | a code reference that proves struct offsets; resolved, never patched |
 
-Each site has a `group` (`PUMP`, `FIGHT`, `BOSSLOG`, `RLOG`, `KEEPGEAR`, `STAGED` and others). A group self-disables when any of its sites fails to resolve. Resolution is in `mod/Nioh3BossRematch/src/sites.cpp`:
+Each site has a `group` (`PUMP`, `FIGHT`, `BOSSLOG`, `RLOG`, `STAGED` and others). A group self-disables when any of its sites fails to resolve. Resolution is in `mod/Nioh3BossRematch/src/sites.cpp`:
 a site is checked at its v2.02 RVA first (fast path); otherwise, or if that fails, the executable sections are scanned and the pattern must match **exactly once**.
 A site already hooked by another module still resolves because the head is skipped in the match, and `hooks.cpp` chains onto the other module's jump.
 Soul-core sites (groups `SC`, `ACANCEL`) are compiled out of the release line by `BR_SOULCORE=0` in `addon.h`.
@@ -327,7 +327,7 @@ functions or data slots. The count is exact-RVA only and was made by comparing t
 Good places to start:
 
 - BossRematch `native` sites: the script-native name already tells you what the function does (`Mission::BossBattleMode`, `Character::IsDeathGroupEnemy`, `Item::AddItem`); the database may only have an anonymous row or none.
-- EngineFix entries whose `used_in` is `loadstats.cpp`, `thrsched.cpp`, `drawprep.cpp`, `savefiles.cpp` or `menu.cpp`: each is a well-defined subsystem with a research note.
+- EngineFix entries whose `used_in` is `loadstats.cpp`, `thrsched.cpp`, `drawprep.cpp` or `menu.cpp`: each is a well-defined subsystem with a research note.
 - `global` entries in `rvas.json`: add `global` and `struct_field` rows.
 
 ## 8. Open problems / known gaps

@@ -1,0 +1,64 @@
+# empty: an empty ini: the built-in defaults
+# made by py -I mod/Nioh3EngineFix/tests/golden_ef.py regen; do not edit
+
+## resolved settings that differ from shipped
+skipOds = 0   (shipped 1)
+
+## keys read here but not for shipped, or the other way round
+
+## writes to the ini, in order
+Nioh3EngineFix.ini Patches VrrOnlineSaveFixV 1
+Nioh3EngineFix.ini Patches SpinCutDefaultV 1
+Nioh3EngineFix.ini Patches RedFlagCleanV 1
+Nioh3EngineFix.ini Patches WalkFixDefaultV 1
+Nioh3EngineFix.ini Patches MWDefaultV 1
+Nioh3EngineFix.ini Patches AWDefaultV 1
+Nioh3EngineFix.ini Patches WaitsDefaultV 1
+Nioh3EngineFix.ini Perf VrsHandheldDefaultV 1
+Nioh3EngineFix.ini Perf VrsGuardFixV 1
+Nioh3EngineFix.ini Perf VrsLayouts 7
+Nioh3EngineFix.ini Perf VrsRate 0
+Nioh3EngineFix.ini Perf VrsKeepCharacters 0
+Nioh3EngineFix.ini Perf VrsSkipSkinned 0
+Nioh3EngineFix.ini Perf VrsWideExclude 0
+Nioh3EngineFix.ini Perf VrsCeiling 3
+Nioh3EngineFix.ini Perf VrsL2DefaultV 1
+Nioh3EngineFix.ini Patches HoldKeyGapDefaultV 1
+Nioh3EngineFix.ini Patches CpuFixDefaultV 1
+Nioh3EngineFix.ini Patches PLDefaultV 1
+Nioh3EngineFix.ini Patches PerfDefaultV 2
+Nioh3EngineFix.ini Patches TGDefaultV 1
+Nioh3EngineFix.ini Patches FewCoreOptDefaultV 1
+Nioh3EngineFix.ini Patches FewCoreOptDefaultV 2
+Nioh3EngineFix.ini Patches PerfDefaultV 4
+Nioh3EngineFix.ini Patches DSDefaultV 1
+
+## the ini file afterwards
++
++[Patches]
++VrrOnlineSaveFixV=1
++SpinCutDefaultV=1
++RedFlagCleanV=1
++WalkFixDefaultV=1
++MWDefaultV=1
++AWDefaultV=1
++WaitsDefaultV=1
++HoldKeyGapDefaultV=1
++CpuFixDefaultV=1
++PLDefaultV=1
++PerfDefaultV=4
++TGDefaultV=1
++FewCoreOptDefaultV=2
++DSDefaultV=1
++[Perf]
++VrsHandheldDefaultV=1
++VrsGuardFixV=1
++VrsLayouts=7
++VrsRate=0
++VrsKeepCharacters=0
++VrsSkipSkinned=0
++VrsWideExclude=0
++VrsCeiling=3
++VrsL2DefaultV=1
+
+## log

@@ -108,8 +108,8 @@ Handhelds and APUs (ROG Ally, Steam Deck) share memory with the processor; this 
   toggle, B (or triple-tap Start) to close. The game ignores the pad while the menu is open.
 - Every live fix can be switched on/off; rows marked `* restart` apply on the next launch. **Save to ini** keeps choices.
 - Top-left overlay: fps, frame-generation fps, frame time and game speed (1.00x = real time). Turn off with
-  `[Overlay] FpsCounter = 0`; startup popup with `[General] StartupPopup = 0`.
-- Loads: turn on "Skip loading tip screen" in the mod menu (or `[General] AutoContinueLoad = 1`) and the "press button" tip page closes by itself when the load is done. Off by default (it only
+  `[Overlay] FpsCounter = 0`; startup popup with `[General] StartupPopup = 0` (both in `Nioh3Menu.ini`).
+- Loads: turn on "Skip load tip screen" in the mod menu (or `[General] AutoContinueLoad = 1` in `Nioh3SkipLoadPrompt.ini`) and the "press button" tip page closes by itself when the load is done. Off by default (it only
   saves the press).
 
 ## Optional shaders (same picture, less GPU time)

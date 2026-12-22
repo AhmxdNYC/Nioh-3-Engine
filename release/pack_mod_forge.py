@@ -3,7 +3,7 @@
 
 Outputs into --out (default: release/dist/mod-forge):
   - Nioh3ModForge.exe             (standalone Windows binary, zero Python dependency)
-  - Nioh3-Mod-Forge-Linux.tar.gz  (Linux/SteamOS: native nioh3-mod-forge build + Python sources + tests)
+  - Nioh3-Mod-Forge-Linux.tar.gz  (Linux/SteamOS: native nioh3-mod-forge build + Python sources)
   - SHA256SUMS.txt
 """
 import argparse

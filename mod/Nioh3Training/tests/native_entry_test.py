@@ -4,16 +4,17 @@ from pathlib import Path
 import subprocess, sys, tempfile
 root=Path(__file__).resolve().parents[1]
 s=training_source()
-a=s.index('static int g_native_fallback,');b=s.index('// bridge 6047: stage cell',a)
+a=s.index('static int g_native_fallback,');b=s.index('// C2: the stream window notes (bridge 6047',a)  # Trips C2 moved the bridge 6047 stream notes + LoadGates to tools/trips/trips_xworld.h
 production=s[a:s.index('// Exact placement and spawn-key identity;',a)]+s[s.index('// EnterTick helpers (split #164067)',a):b]  # #162913 recut undid the EnterTick split (#160394)
 production=production.replace('__attribute__((noinline)) ', '')
 # #89329: the Dojo waves export (fight-log start/win) sits inside this range but is not part of the entry handshake; drop it.
-w=production.index('N3T_API void Nioh3Training_WavesFight(');e=production.index('{',w);d=1;e+=1
+w=production.index('static void TrWavesFight(');e=production.index('{',w);d=1;e+=1
 while d: d+=(production[e]=='{')-(production[e]=='}');e+=1
 production=production[:w]+production[e:]
 preamble=r"""
 #include <stdint.h>
 static uint32_t g_practice_arena_mission; // human #121995 mock: no Practice arena pick in these cases
+static uint32_t TpTravel(void){return 0;} // trips_access.h mock: no Boss Rush travel pending
 #include <stdio.h>
 #include <string.h>
 #include <assert.h>
@@ -29,6 +30,7 @@ static NativeEntryBox testBox={111,{20,30,40,50}};static int boxEntry;
 static const NativeEntryBox* NativeEntryBoxFor(const ArenaRow*r){return boxEntry?&testBox:0;}
 static int noBossMode;static int NativeEntryNoBossMode(uint32_t mission,uint32_t placement){(void)mission;(void)placement;return noBossMode;}
 static int g_ph_anchor_dead;
+static int tripRefused;static void KeepGearRefused(void){++tripRefused;}
 static DWORD tick;static uint8_t state[3];static int ready=5,world=9,player=1,readable=1,warpOk=1;
 static uint32_t running=123;static int actor,warps,fallbacks,g_cfg_enable=1,g_cfg_fn_summon=1,g_cfg_bossdist=900,g_cfg_anchor=1;
 static ArenaRow* g_pick;
@@ -85,7 +87,7 @@ int main(void){
  row.b[0]=100;Reset();Land();tick=14000;EnterTick();assert(warps==1&&!g_en.moved);tick=33999;EnterTick();assert(!fallbacks);tick=34000;EnterTick();assert(fallbacks==1);row.b[0]=5000; // already close: no move
  Reset();Land();placed=1;tick=4300;EnterTick();assert(!g_en.active&&g_en.route==2&&g_en.dormant&&warps==1);tick=40000;EnterTick();assert(warps==1&&!fallbacks); // dormant teacher: no move, no fallback, no delete
  Reset();Land();placed=1;tick=4300;EnterTick();assert(g_en.dormant&&!g_en.active&&g_en.route==2);
- Nioh3Training_NativeGateOpened(123);assert(g_en.active&&g_en.gated&&g_en.route==1&&!g_en.dormant&&!g_en.anchored);
+ TrNativeGateOpened(123);assert(g_en.active&&g_en.gated&&g_en.route==1&&!g_en.dormant&&!g_en.anchored);
  tick=4600;EnterTick();assert(g_en.active&&g_en.route==1); // door reopens the watch; idle body is not native-alive
  Reset();Land();g_en.gated=1;g_en.tGate=tick;placed=1;tick=4300;EnterTick();assert(g_en.active&&!g_en.dormant); // after the door, idle catalogue body waits for AI
  Reset();Land();assert(warps==1);tick=4300;EnterTick();pos[1]=-400;tick=4600;EnterTick();assert(warps==1&&!g_en.fell);tick=4900;EnterTick();assert(warps==1&&!g_en.fell); // one drop is not a fall
@@ -109,16 +111,27 @@ int main(void){
  Reset();Land();sequencePlacement=456;tick=4300;EnterTick();assert(g_en.active); // can't end entry before grant
  g_en.gated=1;g_en.tGate=tick;tick=4600;EnterTick();assert(!g_en.active&&g_en.route==2&&strstr(lastLog,"native script prerequisite"));
  sequencePlacement=0;tick=200000;EnterTick();assert(!fallbacks); // ordinary-enemy sequence retains native ownership
+ // a refused request ends the trip that began with it, once; another mission's answer or a refused second click on a running trip does not
+ Reset();g_en.confirmed=0;tripRefused=0;Nioh3Training_NativeEntryResult(row.mission+1,0);assert(!tripRefused&&g_en.active);
+ Nioh3Training_NativeEntryResult(row.mission,0);assert(tripRefused==1&&!g_en.active);Nioh3Training_NativeEntryResult(row.mission,0);assert(tripRefused==1);
+ Reset();g_en.active=1;Nioh3Training_NativeEntryResult(row.mission,1);assert(tripRefused==1&&g_en.confirmed);Nioh3Training_NativeEntryResult(row.mission,0);assert(tripRefused==1);
  puts("PASS native-entry: near-boss move, routing, admission, ready timer, native boss, intro, wrong mission, load/player/world/read failures, warp failure, timeout, one-shot synchronous fallback");
 }
 """
 # Integration guards: real caller must choose native before deferred fade/cross-world routes.
-entry=s[s.index('static int FightNowEntry(uint32_t mission) {'):s.index('static int XwPrewarm(')]
+i=s.index('static int FightNowEntryRun(uint32_t mission) {');e=s.index('{',i)+1;d=1
+while d: d+=(s[e]=='{')-(s[e]=='}');e+=1
+entry=s[i:e]  # FightNowEntry's body (XwPrewarm, which followed it, moved to the Trips tool in C2)
+# the trip state is the Trips tool's: told at the start, taken back only when no native entry took the trip over
+wrap=s[s.index('static int FightNowEntry(uint32_t mission) {'):i]
+assert wrap.index('KeepGearBegin(mission') < wrap.index('FightNowEntryRun(mission)') < wrap.index('KeepGearRefused();')
+# a second pick while a switch waits for black starts nothing: the waiting switch keeps its own trip
+assert 'if (g_fd.pend) return FN_WAITS;' in entry
 assert entry.index('if (NativeFirst(r))') < entry.index('if (!g_cfg_fade')
 assert 'g_en.active = 0;' in entry
 assert 'NativeListed' not in s and 'g_native_list' not in s
-assert 'NativeMissionRow(xr) || g_cfg_xprewarm < 2' in s
-br=(root.parent/'Nioh3BossRematch/src/rematch.cpp').read_text()
+assert 'NativeMissionRow(xr) || g_cfg_xprewarm < 2' in (root.parent/'tools'/'trips'/'trips_xworld.h').read_text(encoding='utf-8')  # XwPrewarm moved to Trips (C2)
+br=(root.parent/'boss_rematch/rematch.cpp').read_text()
 execbody=br[br.index('void ExecDirect('):br.index('// E (row >=')]
 assert execbody.index('UnbeatenArm(')<execbody.index('CallRequestById(')
 assert 'TrainingEntryAdmission entryAdmission{r.missionId}' in execbody
@@ -129,7 +142,24 @@ assert 'entryAdmission.accepted = true' in armfight
 assert br.count('ExecDirectArmFight(')==2  # definition + one call
 assert execbody.index('ExecDirectArmFight(')>execbody.index('if (!AttemptMatch(')
 assert 's.msOk && s.queueOk && !s.st[2] && g_attemptPhase.load() == aNone' in br
+waits=r'''#include <assert.h>
+#include <stdint.h>
+typedef struct { int world; uint32_t mission; } ArenaRow;
+static ArenaRow row={7,0x34};static ArenaRow* g_pick;static struct{int active;}g_en;static int run,began,refused;
+static ArenaRow* FindRow(uint32_t m){return m==row.mission?&row:0;}
+static void KeepGearBegin(uint32_t m,int w){(void)m;(void)w;++began;}static void KeepGearRefused(void){++refused;}
+static int FightNowEntryRun(uint32_t m){(void)m;return run;}
+'''+s[s.index('enum { FN_WAITS'):s.index('\n',s.index('enum { FN_WAITS'))+1]+wrap+r'''
+int main(void){
+ run=1;assert(FightNowEntry(0x34)==1&&began==1&&!refused);          // started
+ run=FN_WAITS;assert(FightNowEntry(0x34)==1&&began==2&&refused==1); // the waiting switch goes on, under its own trip
+ run=0;assert(FightNowEntry(0x34)==0&&refused==2);g_en.active=1;assert(FightNowEntry(0x34)==0&&refused==2);return 0;
+}
+'''
 with tempfile.TemporaryDirectory() as d:
- p=Path(d);(p/'entry.c').write_text(preamble+production+main)
+ p=Path(d);(p/'waits.c').write_text(waits)
+ subprocess.run([sys.executable,'-m','ziglang','cc','-O1','-UNDEBUG',str(p/'waits.c'),'-o',str(p/'waits.exe')],check=True)
+ subprocess.run([str(p/'waits.exe')],check=True)
+ (p/'entry.c').write_text(preamble+production+main)
  subprocess.run([sys.executable,'-m','ziglang','cc','-O2','-UNDEBUG',str(p/'entry.c'),'-o',str(p/'entry.exe')],check=True)
  subprocess.run([str(p/'entry.exe')],check=True)

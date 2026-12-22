@@ -1,0 +1,38 @@
+#!/bin/sh
+# Rule lint: a commit is refused when it breaks a rule the build would refuse later anyway (a few seconds):
+#   links    the commit adds a link between modules that nothing declares (tools/arch; docs/engineer/ARCH-TOOL.md). Every other new
+#            link is printed as a note and does not stop the commit
+#   private  player data (Steam id, user folder, mail address, token) in a file being committed
+#   vendor   a graphics vendor id compared without "vendor-fact: <reason>"
+#   calc     a *_calc.h without a test
+# Install once per clone: sh tools/hooks/install.sh. A branch without a check, or a commit it does not concern, is left alone.
+top=$(git rev-parse --show-toplevel) || exit 0
+if command -v py >/dev/null 2>&1; then python="py"; else python="python3"; fi
+bad=0
+run() {  # <what to do about it> <script> [args]
+  help=$1; shift
+  [ -f "$top/$1" ] || return 0
+  script="$top/$1"; shift
+  out=$("$python" -I -B "$script" "$@" 2>&1) && return 0
+  printf '%s\n' "$out" | grep -v ': 0 hit(s)$' >&2
+  echo "pre-commit: $help" >&2
+  bad=1
+}
+code=0; links=0
+staged=$(git diff --cached --name-only)
+printf '%s\n' "$staged" | grep -qE '^mod/|^tools/fastrel/(owners|suites)\.json$|^tools/fastrel/fastrel\.py$' && links=1
+printf '%s\n' "$staged" | grep -qE '^mod/.*(\.(c|cpp|h|hpp|inc)|manifest(\.hold)?\.ini)$|^tools/fastrel/owners\.json$' && code=1
+rules=tools/fastrel/tests/test_rules.py
+run "player data must never be committed, commit refused. Remove it (tests use made-up values)." $rules --staged private
+if [ $links -eq 1 ] && [ -f "$top/tools/arch/arch.py" ]; then
+  if ! "$python" -I -B "$top/tools/arch/arch.py" hook >&2; then
+    echo "pre-commit: this commit adds a link that breaks a rule, commit refused. The Fix: part of each line says what to do." >&2
+    bad=1
+  fi
+elif [ $code -eq 1 ]; then
+  run "undeclared link between mods, commit refused. Declare it in the manifest (Combo= / Uses=) or go through Core." tools/fastrel/tests/test_links.py
+fi
+if [ $code -eq 1 ]; then
+  run "a rule check failed, commit refused (what each one wants: top of $rules)." $rules --staged vendor calc
+fi
+exit $bad

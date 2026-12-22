@@ -28,6 +28,7 @@ struct Res {
     uintptr_t addr = 0;
     const char* why = nullptr;  // failure
     bool hookedByOther = false;
+    const sites::Older* older = nullptr;  // found by an older build's pattern (its own head length)
 };
 Res g_res[sites::kCount];
 std::string g_why[sites::kCount];
@@ -285,7 +286,12 @@ void ResolveOne(int i) {
     }
     if (!at) {
         uintptr_t hit = 0;
-        const int n = Scan(pt, hit);
+        int n = Scan(pt, hit);
+        for (const sites::Older& o : sites::kOlder) {  // the same function as an older build compiled it (starts at the pattern)
+            if (n || strcmp(o.name, d.name)) continue;
+            n = Scan(Parse(o.pattern), hit);
+            if (n == 1) r.older = &o, hit -= d.offset;
+        }
         if (n == 0) {  // #159253: the site's group turns off; one line in the Report text (feature = sites table group + site name)
             char f[128];
             snprintf(f, sizeof f, "BossRematch %s (site %s)", d.group, d.name);
@@ -324,7 +330,13 @@ bool CodeReady() {
         const Pat pt = Parse(d.pattern);
         if (g_img.knownBuild) {
             uint8_t buf[128];
-            if (pt.b.size() > sizeof(buf) || !Copy(buf, g_img.base + d.rva - d.offset, pt.b.size()) || !MatchAt(buf, pt)) return false;
+            bool ok = pt.b.size() <= sizeof(buf) && Copy(buf, g_img.base + d.rva - d.offset, pt.b.size()) && MatchAt(buf, pt);
+            for (const sites::Older& o : sites::kOlder) {
+                if (ok || strcmp(o.name, d.name)) continue;
+                const Pat op = Parse(o.pattern);
+                ok = op.b.size() <= sizeof(buf) && Copy(buf, g_img.base + d.rva, op.b.size()) && MatchAt(buf, op);
+            }
+            if (!ok) return false;
         } else {
             uintptr_t hit = 0;
             if (Scan(pt, hit) != 1) return false;
@@ -387,6 +399,13 @@ int SiteIndex(const char* name) {
     for (int i = 0; i < sites::kCount; ++i)
         if (!strcmp(sites::kDefs[i].name, name)) return i;
     return -1;
+}
+unsigned SiteHead(int i, const char** pattern, unsigned* offset) {
+    const sites::Def& d = sites::kDefs[i];
+    const sites::Older* o = g_res[i].older;
+    *pattern = o ? o->pattern : d.pattern;
+    *offset = o ? 0u : d.offset;
+    return o ? o->head : d.head;
 }
 bool SiteHookedByOther(int i) { return i >= 0 && g_res[i].hookedByOther; }
 

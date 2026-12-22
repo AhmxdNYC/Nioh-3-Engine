@@ -11,13 +11,19 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
-#include "../../controller_features.h"
+#include "controller_features_ini.h"  // reads [General] ControllerFeatures (Nioh3Menu.ini) and publishes it (audit #10)
 #include "patch_defaults.h"
 #include "../../shared/gamerva.h"
 #include "patcher.h"
-#include "gametick.h"  // Outfits tab: game-thread per-frame callback
+#include "ef_runtime.h"
+#include "ef_features.h"  // the fixes that live in their own files, in install order
 #include "../../shared/pattern_skip.h"  // #159253: report line per feature skipped for a missing pattern
+#include "../../n3engine/src/core_api.h"  // audit #25: Core v4 ctx_set for the ef.* keys
+#include "../../shared/ef_ctx_keys.h"
+#include "../../shared/fp_ctx_keys.h"
+namespace efctx { const Nioh3CoreApi* Core(); DWORD WINAPI Thread(LPVOID); void PublishControllerFeatures(); void Set(const char* key, int64_t v); }  // audit #25 / #10, defined after Nioh3EngineFix_HitStopInfo
 #include <tlhelp32.h>
+#include "../../shared/codepatch.h"  // FreezeGuard, PageUnlock
 #include <intrin.h>
 
 #include <algorithm>
@@ -34,84 +40,59 @@
 #include "../../perf/skipfx.h"
 #include "../../perf/gpuopt.h"
 #include "../../perf/vrs_menu.h"  // VRS strength default flip (release dllmain gets it via gpuopt.h)
-#include "../../perf/gpuprof.h"
 #include "../../perf/fgstamp.h"
-#include "../../overlay/hitchlog.h"
-#include "../../overlay/perfsnap.h"
-#include "../../perf/livectl.h"
-#include "../../perf/sp.h"
-#include "../../perf/psoswap.h"
+#include "../../perf/diag_site.h"
+#include "../../shared/n3abort.h"
+#include "diag_feed.h"
+#include "../../perf/pso_client.h"
 #include "../../perf/psojournal.h"
-#include "../../overlay/memstats.h"
+#include "../../perf/mirrorhooks.h"
 #include "../../perf/tilestats.h"
-#include "../../loading/loadmem.h"
-#include "../../loading/loadstats.h"
-#include "../../loading/zinflate.h"
-#include "../../perf/fhlinger.h"
 #include "patches_gen.h"
 #include "menu.h"
+#include "ef_rows.h"
 #include "../../overlay/padcard.h"  // HV log (#165609): pad names / family
+#include "../../common/pad_list.h"
 #include "updatecheck.h"
+#include "game_build_note.h"
 #include "../../crash_guards/titlegate.h"
-#include "../../overlay/osd.h"
+#include "ef_overlay.h"
+#include "ef_present.h"
 #include "install_check_calc.h"  // GH #298 incomplete-install check
-#include "../../loading/fnprobe.h"
+#include "install_notice.h"
+#include "../../common/menu_link.h"  // the menu and the overlay, asked through Core's services
 #include "../../perf/ossprobe.h"
 #include "../../perf/uimirror.h"
-#include "../../perf/mlprobe.h"
 #include "../../perf/dsubcount.h"
 #include "iatshim.h"
 #include "pts_seed.h"  // #292: 1A82298 from its PTS-hooked form
-#include "../../common/logprev_calc.h"  // #292: previous session log -> -prev
-#include "../../perf/fgpace.h"  // #189943 FgSpinTrim
 #include "../../perf/fewcores.h"  // #185936 few-cores gate for AX/PD/LW2 (+AW); LW2 re-gated #191526 (1% lows -14% at 12 CPUs, GH #225)
 #include "../../input/padlat.h"
-#include "../../input/tour.h"
-#include "../../input/vpad.h"
-#include "../../loading/autocont.h"
-#include "../../overlay/bootnotice.h"
+#include "../../input/unfocused.h"
+#include "../../loading/bootnotice.h"
 #include "../../crash_guards/padguard.h"
 #include "../../input/sonypad.h"
 #include "../../input/padmaplock.h"
 #include "../../fps120/aichainguard.h"
-#include "../../fps120/aitimer120.h"
-#include "../../fps120/fullrate120.h"
-#include "../../fps120/groupthink120.h"
 #include "../../fps120/charhelp.h"
 #include "../../crash_guards/motionguard.h"
 #include "../../crash_guards/resinfoguard.h"
+#include "../../crash_guards/coreguard.h"
 #include "../../crash_guards/bannerguard.h"
 #include "../../crash_guards/devresetguard.h"
 #include "../../input/hidpoll.h"
 #include "../../crash_guards/assertguard.h"
 #include "../../input/holdkeygap.h"
-#include "../../input/inputlog.h"
-#include "../../crash_guards/crashreport.h"
-#include "assetlog.h"  // LOADTIME + ASSETS: per-load times and asset failures for reports
-#include "../../crash_guards/devremoved.h"  // GitHub #215/#216 RS: GetDeviceRemovedReason on a failed display reset
-#include "heartbeat.h"
-#include "../../crash_guards/reportsend.h"
+#include "reports_client.h"  // the Reports tool: log lines, state and sections for its reports
+#include "steam_text.h"
 #include "../../perf/drawprep.h"
-#include "../../perf/dswake.h"
 #include "../../perf/meshflags.h"
 #include "../../perf/asyncslots.h"
 #include "../../loading/loadonly.h"
-#include "../../loading/bootio.h"
-#include "../../loading/ioctx_make.h"
 #include "platform.h"
-#include "../../loading/readfix.h"
 #include "../../loading/ptstart.h"
-#include "../../loading/readhook.h"
-#include "../../loading/readprobe.h"
-#include "../../perf/jt.h"
-#include "../../perf/pmode.h"
-#include "../../perf/timerres.h"
-#include "../../perf/thrsched.h"
 #include "../../perf/psomemo.h"
-#include "../../overlay/bkstats.h"
-#include "../../perf/rnt.h"
-#include "../../perf/frameoverlap.h"
-#include "../../perf/replayprof.h"
+#include "../../perf/bkstats.h"
 #include "../../perf/cbvupload.h"
 #include "../../perf/samelook.h"
 #include "../../perf/extraperf.h"
@@ -123,12 +104,10 @@
 #include "../../perf/meshletwait.h"
 #include "../../perf/drainwait.h"
 
-#include "../../crash_guards/crashupload.h"
-#include "../../perf/shaderfile.h"
 #include "../../perf/poolopt.h"
 #include "../../perf/dxb_pack.h"
 #include "../../perf/gpu_uploadheap.h"
-#include "../../overlay/vfxstats.h"
+#include "../../perf/vfxstats.h"
 #include "../../shared/known_build.h"
 
 #define MOD_NAME "Nioh3EngineFix"
@@ -137,7 +116,6 @@
 // 1.7.32: drawprep.cpp (DQ retry quantum / P1E7 texture-loop prefetch, notes\mainthread-25.md)
 // 1.7.34: fnprobe.cpp (FnProbe live function probe, notes\remaining-work.md 10.1; tools\playsession)
 // 1.7.35: padlat.cpp (PadLatency controller input -> Present / GPU-done latency, notes\pad-latency.md)
-// 1.7.36: tour.cpp (Tour mode: automatic stage / point tour with saves blocked, notes\tour-mode.md)
 // 1.7.39: MA (main-thread atomic-load idiom -> plain loads, 25 byte sites; notes\pc-cpu-next.md)
 // 1.7.40: BPO (BoundsFromPartObbs 71C60: quaternion memo + plain ready loads + forwarding copy; notes\bounds-partobbs.md)
 // 1.7.40: rematch.cpp (boss rematch Phase 1 MVP, route R-a, [Rematch] Enable = 0; notes\boss-rematch-build.md)
@@ -198,89 +176,24 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "2.0.27"
+#define MOD_VERSION "2.0.28"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
-void caveFps();
-void caveScale();
-void caveLim();
-void caveTier();
-void caveGov();
-void caveHold();
-void caveHitStop();
 void caveFgQueue();
 extern uint64_t fgq_sub;  // #165005 FgQueue: 1 = stock (waitable armed at framesSent-1)
 #include "../../perf/fguiwait.h"
 static uint64_t g_fguSub = 0;  // #170894 FgUiWait: 0 = stock CompositionFence value, 2 = one Present older
 // FGU1 site (0x3774CC7): same rcx = game queue, rdx = CompositionFence, r8 = framesSent as the stock Wait call
 static long caveFgUiWait(void* queue, void* fence, uint64_t framesSent) { return fguiwait::CallQueueWait(queue, fence, framesSent, g_fguSub); }
-extern uint64_t gov_getFps, gov_obj;  // GovFpsFix / GovTrace (GitHub #98)
-extern uint32_t gov_fix, gov_fps;
-void caveMenu();
-void caveL1();
-extern uint64_t vrr_minNs[3];
-extern uint64_t vrr_maxNs[3];
-extern uint64_t vrr_pNear;
-extern uint64_t vrr_getDelta60;
-extern uint64_t l1_callee;
-extern uint32_t vrr_enable;
-extern uint32_t vrr_tier;
-extern uint32_t vrr_capCur;
-extern uint64_t vrr_floorNs, vrr_floorHoldNs, vrr_floorProbeNs;  // Tier120Floor (GitHub #98)
-extern uint32_t vrr_floorOn, vrr_floorEnters;
-extern uint32_t vrr_arm[3];
-extern uint32_t vrr_cap[3];
-BOOL WINAPI hookPeek(LPMSG msg, HWND wnd, UINT fmin, UINT fmax, UINT remove);
-int L1Wait(uint64_t now, uint64_t last, uint64_t ticksPerFrame, uint64_t freq);
-void fgWait(int64_t target);
 void caveWakeGate();
 extern uint32_t wk_enable, wk_skipped, wk_kept, wk_rescued;  // wkgate.asm; wk_rescued = #183411 head re-check keeps
-// experimental CPU-power caves (caves.asm, second half)
-void caveGallop();
-void cavePP();
-void caveFPC();
-void caveAabb();
-void caveM1();
-void caveX1();
-void caveE1A();
-void caveE1B();
-void caveW6();
-void caveW6Wake();
-void W6Wait(uint8_t* ctx);
 // 1.7.44 FSR FG under Proton (notesg-proton-fix.md): FGC copy-job null guard, FGP FG pause switch
 void caveFgcSrc();
 void caveFgcDst();
 void caveFgp();
 extern uint64_t fgc_target, fgp_target;
 extern uint32_t fgc_src, fgc_srcNull, fgc_dstNull, fgp_pause, fgp_hits;
-extern uint32_t gal_enable;
-extern uint64_t gal_resume;
-extern uint32_t pp_enable, pp_mask, pp_ran, pp_skipped;
-extern uint64_t pp_target;
-extern uint32_t fpc_enable, fpc_tid;
-extern uint64_t fpc_rlo, fpc_rhi, fpc_gaddr, fpc_orig, fpc_epoch, fpc_hits, fpc_misses, fpc_bypass;
-extern uint32_t aabb_enable;
-extern uint64_t aabb_resume;
-extern uint32_t m1_enable, m1_refresh;
-extern uint64_t m1_resume, m1_stock;
-extern uint32_t x1_enable, x1_skip, x1_pass;
-extern uint64_t x1_pmgr, x1_iat;
-extern uint32_t e1_enable, e1_mask, e1_pass;
-extern float e1_scale;
-extern uint64_t e1_upd, e1_skip, e1_aback, e1_enq;
-extern uint32_t w6_waiting;
-// input latency (IK / TS)
-void caveIkKick();
-void caveIkPadWait();
-void caveTsL();
-void caveTsW();
-void caveTsB();
-void caveTsP();
-extern uint32_t lat_ik, lat_ts, lat_iklatch;
-extern uint64_t lat_cap, lat_qpcNow, lat_inputKick, lat_padWait1, lat_padWaitN, lat_padEvent, lat_latMarker, lat_iatSetEvent;
-extern uint64_t lat_lastkick, lat_agesum, lat_agecnt, lat_agemax, lat_timeouts, lat_ringidx, lat_kstock, lat_kik;
-extern uint8_t lat_ring[];
 // worker wakes (WS counters, ED EffectDisp skip)
 void caveWs0();
 void caveWs1();
@@ -291,66 +204,22 @@ void caveWs5();
 void caveWsSleep();
 void caveEdKick();
 void caveEdJoin();
-// 1.7.40 JT job-timing probe (jt.asm)
-void caveJtJob();
-void caveJtWait();
-void caveJtWake1();
-void caveJtWakeAll();
-// 1.7.44 PM: SyncInterval writer probes (pmode.asm)
-void caveSiW();
-void caveSiS();
 // GitHub #215/#216 RS: display-reset result probe (pmode.asm)
 void caveRs();
 extern uint64_t rs_target;
-// 1.7.47 MPCS: MPC tail skip (mpcskip.asm)
-void caveMpcsA();
-void caveMpcsB();
-void caveMpcsC();
-extern uint32_t mpcs_enable;
-extern uint64_t mpcs_resB, mpcs_skipB, mpcs_resC, mpcs_skipC, mpcs_n28, mpcs_n26, mpcs_seen;
 extern uint32_t ws_enable, ed_enable;
 extern uint64_t ws_iatSetEvent, ws_iatWait, ws_ret[3], ed_kickFn, ed_joinFn, ed_kicked, ed_skipped;
 extern uint64_t ws_set[48], ws_sleeps, ws_sleepPool[64], ws_chk[32];
-// GF: GPU-fence waits
-void caveGf1();
-void caveGf2();
-void GfWait(void** fence, uint64_t value);
-// WL: waitable-handle leak fix
-void caveWL();
-extern uint32_t wl_enable;
-extern uint64_t wl_prev, wl_prevSc, wl_closed, wl_dropped, wl_closeHandle;
-extern uint64_t w6_wakeAll, w6_wakes;
-// 1.6.0: TG tick governor (caveLim), WG wake gate (WS2/WS3/WSs), DS, CP, SPF
-extern uint32_t tg_cap;
-extern uint32_t vrr_fpsOut;
-extern uint32_t vrr_teArm;  // GH #155: stay armed through the 120 tier's time effect (G[620] == 60)
-extern uint32_t vrr_dtShift;  // DtSmooth (GitHub #98): EMA shift for the VRR frame interval, 0 = off
-extern uint32_t vrr_hsOn;     // GH #159 HitStopFix: hit-stop drain scaled to real time while VRR is armed
-extern uint64_t hs_callee;    // GH #159: stock hit-stop drain 0x7D13EC (from the P11 call)
+// 1.6.0: TG tick governor (caveLim), WG wake gate (WS2/WS3/WSs), DS
 extern uint32_t wg_installed;
-void caveDs();
-void caveCP();
-void caveSPF();
-extern uint32_t cp_enable, spf_enable;
 // SPR: runtime PSO create / upload-heap fallback timing (measurement only)
 void caveSprG();
 void caveSprU();
 extern uint64_t spr_gfxFn, spr_ufFn, spr_slow, spr_gN, spr_gSum, spr_gMax, spr_gSlow, spr_uN, spr_uSum, spr_uMax, spr_uSlow;
-extern uint64_t cp_resume, spf_resume, spf_gworld;
-// 1.7.12: MQ (SSE matrix build), PT1 (pool lock once per texture), DL (dead part-map lookup; group CP)
-void caveMQ();
-void caveDL();
-void capPt1Acq();
-void capPt1Rel();
-void cavePt1B();
-void cavePt1C();
-void cavePt1D();
-// 1.7.14: GL1 (prefetch in the mission task-list walks), LW (loader managers wait on an event); LC is a byte patch
-void caveGl1A();
-void caveGl1B();
+// 1.7.14: LW (loader managers wait on an event); LC is a byte patch
 void caveLdWait();
 void caveLdSig();
-extern uint64_t gl1_resA, gl1_endA, gl1_resB, gl1_endB, lw_event, lw_pWait, lw_pSleep, lw_pSet, lw_resSig;
+extern uint64_t lw_event, lw_pWait, lw_pSleep, lw_pSet, lw_resSig;
 extern uint32_t lw_waiting, lw_signals, lw_mode, lw_armed;
 // Streaming & cache spin-lock fixes (streamspin_caves.asm): MLM, TSQ, TSM, UTM
 void caveMlm();
@@ -365,32 +234,8 @@ extern uint64_t tsq_pSleep, tsq_needsSync, tsq_reqRec, tsq_reqExit, tsq_syncRec,
 extern uint64_t tsq_reqSleeps, tsq_reqProg, tsq_syncSleeps, tsq_syncProg;
 extern uint64_t tsm_stepRes, tsm_chkFall, tsm_chkSkip, tsm_prog, tsm_noProg, tsm_erased, tsm_urgYield;
 extern uint64_t utm_fn, utm_pRelSrw, utm_pSleep, utm_loop, utm_exit, utm_sleeps, utm_prog;
-// KIDS object-update micro-optimizations (kids_micro.asm): SFA, SFB (Full-SSE CE1E0), OPF
-void caveSfa();
-void caveSfbFull();
-void caveOpf1();
-void caveOpf2a();
-void caveOpf2b();
-void caveOpf3();
-void caveOpf4a();
-void caveOpf4b();
-void caveObjn();
-extern uint64_t objn_ret, objn_skip;
-extern uint64_t sfa_exit, sfb_exit, opf1_ret, opf2a_ret, opf2b_ret, opf3_ret, opf4a_ret, opf4b_ret;
-extern uint32_t mq_enable, mq_count, dl_count, dl_enable, pt1_enable, pt1_owner, pt1_claims, pt1_saved;
-extern uint64_t mq_resume, mq_calls, dl_fn, dl_resume, dl_skips;
-extern uint64_t pt1_pAcq, pt1_pRel, pt1_ret, pt1_resB, pt1_resC, pt1_resD, pt1_jeD;
-// 1.7.40: BPO (BoundsFromPartObbs 71C60: quaternion memo, plain ready-word loads, forwarding-friendly Vec4CopyW0)
-void caveBpoQA();
-void caveBpoQB();
-void caveBpoL1();
-void caveBpoL2();
-void caveBpoV();
-extern uint32_t bpo_enable, bpo_mask;
-extern uint64_t bpo_imask, bpo_tbl, bpo_resQS, bpo_resQH, bpo_resQB, bpo_resL1, bpo_resL2, bpo_vStock;
 BOOL WgWake(HANDLE ev, uint8_t* slot);
 DWORD WgSleep(HANDLE ev, DWORD ms, uint8_t* pool, uint8_t* slot);
-BOOL DsQpc(LARGE_INTEGER* now, int64_t start);
 // KIDS Job Scheduler Batch 1: J2 (savedPriority plain-load guard) and NS (NoSleepFlag PAUSE/yield backoff)
 void caveJ2Prio1();
 void caveJ2Prio2();
@@ -404,74 +249,21 @@ extern uint32_t ns_pauses, ns_yieldEvery;
 extern uint64_t ns_iatSleep, ns_pSwitchToThread;
 }
 
-namespace fp { bool Bound(); }  // Nioh3FramePacing.dll table is bound (TASK #196252). Missing DLL = stock pacing.
-namespace st { bool Loaded(); }  // Nioh3Streaming.dll is present (TASK #196279). Missing DLL = stock loads.
-namespace fs { bool Loaded(); }  // Nioh3FpsShaders.dll is present (TASK #196308). Missing DLL = stock shaders.
-
-// Log() below lives in an anonymous namespace. The Diagnostics shim calls this pointer.
-void (*N3EngineFix_Log)(const char* fmt, ...) = nullptr;
+using efrt::Log;
+using efrt::SelfPathWithExt;
 
 namespace {
 
 // ---- near page layout (within +-2 GB of Nioh3.exe) ------------------------------------------------------------
-struct NearData {
-    volatile uint32_t ticks120;   // P3 x7: mov eax,[ticks120]
-    volatile uint32_t ticks60;    // P6:    mov eax,[ticks60]
-    volatile uint32_t r1Timeout;  // R1:    mov edx,[r1Timeout]  (0 = stock poll)
-    uint32_t pad;
-};
+using ef::NearData;
 constexpr size_t kTrampOff = 0x40;
 constexpr size_t kTrampSize = 16;
 constexpr size_t kNearSize = 0x1000;
 
-HMODULE g_self = nullptr;
 uint8_t* g_base = nullptr;
 size_t g_imageSize = 0;
 uint8_t* g_near = nullptr;
-FILE* g_log = nullptr;
-bool g_skipOds = false;  // 1.7.45 [Debug] SkipDebugString: log lines go to the file only (no OutputDebugStringA)
 
-// W3 / L1 runtime state (the W3/L1/F1/WK/VRR/R1 switches below are also flipped live by the mod menu, menu.cpp)
-using PeekMessageA_t = BOOL(WINAPI*)(LPMSG, HWND, UINT, UINT, UINT);
-PeekMessageA_t* g_peekSlot = nullptr;  // the game's IAT slot (keeps overlay hooks in the chain)
-volatile LONG g_w3Enable = 0;
-DWORD g_w3Ms = 1;
-// Under Wine/Proton MsgWaitForMultipleObjectsEx(QS_ALLINPUT, MWMO_INPUTAVAILABLE) returns almost immediately (measured
-// on a ROG Ally / Bazzite: ~24,000 wakes/s, each with a wineserver round trip), so W3 sleeps there instead.
-volatile LONG g_w3UseSleep = 0;
-volatile LONG g_l1Enable = 0;
-HANDLE g_l1Timer = nullptr;
-uint64_t g_l1MarginUs = 1000;
-uint64_t g_l1MinUs = 500;
-volatile LONG g_w3Count = 0;
-volatile LONG g_l1Count = 0;
-// F1 (FSR frame-generation presenter pacing wait) runtime state
-volatile LONG g_fgEnable = 0;
-HANDLE g_fgTimer = nullptr;
-int64_t g_fgThreshTicks = 0;  // sleep only when more than margin+min remain
-int64_t g_fgMarginTicks = 0;  // the last margin is the original QPC spin
-int64_t g_qpcFreq = 0;
-volatile LONG g_fgCount = 0;
-// #189943 FgSpinTrim (fgpace.h): adaptive F1 spin margin; presenter thread only (fgWait has one caller thread)
-bool g_fgTrimOn = false;
-fgpace::Trim g_fgTrim;
-int64_t g_fgMinTicks = 0;              // L1_MinSleepUs in ticks (threshold = current margin + this)
-volatile LONG64 g_fgSpinTicks = 0;     // QPC ticks spun after the timer wake (or whole waits too short to sleep)
-volatile LONG64 g_fgPaceWaits = 0;     // fgWait calls with time left
-// W6 (present wait, experimental) runtime state
-using WaitOnAddress_t = BOOL(WINAPI*)(volatile VOID*, PVOID, SIZE_T, DWORD);
-WaitOnAddress_t g_waitOnAddress = nullptr;
-volatile uint32_t g_w6Enable = 0;
-int64_t g_w6SpinTicks = 0;
-DWORD g_w6TimeoutMs = 1;
-volatile LONG g_w6Waits = 0, g_w6Sleeps = 0;
-volatile LONG64 g_w6Ticks = 0;
-// GF (GPU-fence waits) runtime state
-volatile uint32_t g_gfEnable = 0;
-DWORD g_gfTls = TLS_OUT_OF_INDEXES;  // per-thread auto-reset event (created lazily, never closed)
-DWORD g_gfTimeoutMs = 100;           // per wait round; the engine's loop re-checks the fence after every return
-volatile long g_gfWaits = 0, g_gfFallbacks = 0;
-volatile long long g_gfTicks = 0;
 
 // ---- WG (1.6.0): wake gate on the wake-one sites (WS2 48C6B, WS3 48D06) -----------------------------------------
 // Per worker (pool slot id x worker index) a state word: kWgWaiting while the worker is inside WgSleep (the wrapper
@@ -498,91 +290,14 @@ LONG g_wgMax = 1;
 uint64_t g_wgWindowTsc = 0;
 volatile LONG64 g_wgSkipped = 0, g_wgCounted = 0, g_wgStale = 0, g_wgCalls = 0;
 
-// ---- TG (1.6.0, opt-in experiment): logic tick governor. The limiter cap (caveLim) follows the rendered rate with a
-// floor, so the game logic does not run ticks whose result is never shown. Needs VRR armed (variable dt keeps the game
-// speed) and L1 active (otherwise the limiter slack would be spun, not slept).
-volatile uint32_t g_tgEnable = 0;
-volatile long g_tgState = 0;      // 0 off, 1 governing (cap > 0), 2 refused: L1 not active, 3 VRR not armed, 4 nothing to govern
-int g_tgFloor = 30, g_tgRatioPct = 125;
 bool g_lwOn = false;              // #163749: LW applied (LoadStats leaves the 3 Sleep sites to it)
 int g_loaderCap = 10;            // 1.7.14: resource-load in-flight cap (16 when LC is applied), for LoadStats
 int g_lcCapWanted = 16;          // 1.7.30: LC = 1 -> 16, LC = 11..64 -> that cap (BuildRepl rewrites the LCa/LCb immediates)
-bool g_tgL1 = false;              // L1 installed this session
-bool g_govTrace = false;          // [VRR] GovTrace (GitHub #98): log the P8d frame governor once per second when it changes
 
-void Log(const char* fmt, ...);
-static bool GovRead(uint64_t obj, int32_t v[3]) {  // level +5C, accumulator +60, cooldown +64; obj is the game's
-    __try { memcpy(v, (const void*)(uintptr_t)(obj + 0x5C), 12); return true; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
-}
 
-// Called from the OSD stats tick. Threshold = fps*1000/30 with the value P8d handed over (the game's imul + /30).
-extern "C" void GovTraceTick() {
-    if (!g_govTrace) return;
-    static ULONGLONG last = 0;
-    static int32_t prev[3] = {-1, -1, -1};
-    static uint32_t prevFps = 0;
-    const ULONGLONG now = GetTickCount64();
-    if (now - last < 1000) return;
-    last = now;
-    const uint64_t obj = *(volatile uint64_t*)&gov_obj;
-    const uint32_t fps = *(volatile uint32_t*)&gov_fps;
-    int32_t v[3];
-    if (!obj || !GovRead(obj, v)) return;
-    if (!memcmp(v, prev, sizeof(v)) && fps == prevFps) return;
-    memcpy(prev, v, sizeof(v));
-    prevFps = fps;
-    Log("GOV: level %d acc %d thr %d (fps in %u, %s) cooldown %d", v[0], v[1], (int)((int64_t)fps * 1000 / 30), fps,
-        gov_fix ? "stock GetFps" : "tier", v[2]);
-}
-volatile double g_tgRendered = 0, g_tgTicks = 0;
-ULONGLONG g_tgLowerSince = 0;
-
-// ---- DS (1.6.0, opt-in): high-resolution timer sleep inside the main loop's 1 ms retry spin ----------------------
-volatile uint32_t g_dsEnable = 0;
-HANDLE g_dsTimer = nullptr;
-uint64_t g_dsTimerSlot = 0;  // #194914: g_base + Grva(kRvaEngineTimer), set by the DS prep only when found
-volatile LONG g_dsTid = 0;
-int64_t g_dsMarginUs = 150;
-bool g_dsAdaptiveWake = false;  // #169820: [Tuning] DS_AdaptiveWake, 0 = old fixed-length sleep (default)
-int64_t g_dsDqMarginUs = 80;  // margin when DQ's short quantum is the spin's period (#96142)
-volatile long g_dsLate = 0;   // DQ mode: timer woke after the quantum had already run out
-int64_t g_qpcFreqDs = 0;
-volatile long g_dsWaits = 0;
-volatile long long g_dsTicks = 0;
-volatile long g_dsSkipped = 0;    // #169686: wait shorter than the timer's learned wake overshoot -> spun, not slept
-volatile long g_dsProbes = 0;     // #169686: calibration sleeps (<= 1/s) while skipping
-volatile long g_dsOvershootUs = 0; // #169686: learned wake overshoot (EWMA)
-constexpr uint32_t kRvaEngineTimer = 0x45BA780;  // DS: engine timer object (+12h QPC mode byte, +18h frequency)
 
 // v2.02 engine addresses used by the experimental caves (verified by tests/test_patterns.py deps / the live scripts)
 constexpr uint32_t kRvaGfxGlobal = 0x45BA588;   // GfxDevice/KtglContext* g (FPC: g+3C60h stream generation)
-constexpr uint32_t kRvaPadMgr = 0x45BA1E0;      // pad manager pointer (X1: +69850h + i*14h connected bytes)
-
-// ---- logging ---------------------------------------------------------------------------------------------------
-void Log(const char* fmt, ...) {
-    char buf[1024];
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, sizeof(buf), fmt, ap);
-    va_end(ap);
-    SYSTEMTIME st;
-    GetLocalTime(&st);
-    char line[1100];
-    snprintf(line, sizeof(line), "[%02u:%02u:%02u.%03u] %s\n", st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, buf);
-    // 1.7.45 SkipDebugString: under Proton every OutputDebugStringA is a raised exception + a DBWIN mapping lookup through
-    // wineserver (91 calls/s in the Ally PROTON_LOG run, all from this function); keep it only when a debugger listens
-    if (!g_skipOds || IsDebuggerPresent()) OutputDebugStringA(line);
-    crashreport::NoteLog(line);
-    if (g_log) {
-        fputs(line, g_log);
-        fflush(g_log);
-    }
-}
-struct N3LogExport {
-    N3LogExport() { N3EngineFix_Log = &Log; }
-};
-static N3LogExport g_n3LogExport;
 
 // ---- GitHub #215/#216 RS: display-reset result (caveRs, pmode.asm) ----------------------------------------------
 // DisplaySettingsWatcher 1350210 runs DisplayResetRebuildSwapchain 226D140 (FG / resolution / display-mode / HDR / window
@@ -622,21 +337,17 @@ extern "C" void RsNote(uint32_t result) {
     const LONG f = InterlockedIncrement(&g_rsFails);
     if (f > 20) return;
     char why[512];
-    devremoved::Describe(why, sizeof why);
+    reports::GpuRemovedText(why, sizeof why);  // GitHub #215/#216: GetDeviceRemovedReason
     for (size_t k = strlen(why); k && (why[k - 1] == 10 || why[k - 1] == 13); --k) why[k - 1] = 0;  // drop the trailing newline
     Log("RESET: swapchain recreate result FAIL (%ld, failure %ld) - the game ignores it: device %p left with swapchain %p, "
         "stream %p (null = torn down; the next frame faults), FRAME_GENERATION %d, VSYNC %d; %s",
         n, f, (void*)s.dev, (void*)s.sc, (void*)s.stream, s.fg, s.vs, why[0] ? why : "GetDeviceRemovedReason n/a");
 }
 
-std::wstring SelfPathWithExt(const wchar_t* ext) {
-    wchar_t p[MAX_PATH * 2] = {};
-    DWORD n = GetModuleFileNameW(g_self, p, (DWORD)(sizeof(p) / sizeof(p[0])));
-    std::wstring s(p, n);
-    size_t dot = s.find_last_of(L'.');
-    size_t sep = s.find_last_of(L"\\/");
-    if (dot != std::wstring::npos && (sep == std::wstring::npos || dot > sep)) s.resize(dot);
-    return s + ext;
+// Nioh3Menu.ini (shared/menu_ini.h): the settings of the menu and overlay code that is still in this DLL
+std::wstring MenuIni() {
+    wchar_t p[MAX_PATH * 2];
+    return std::wstring(p, N3Menu_IniW(p, MAX_PATH * 2));
 }
 
 static bool s_asyncKnown = false, s_as0Applied = false;  // AS0 / async-queue stats (stats thread)
@@ -694,76 +405,35 @@ static int g_hvState = 0;  // HV log (#165609): 0 = HV=0 in the ini, 1 = install
 
 struct Config {
     int mw = 0, rd = 0;
-    int fgTrim = 0, fgTrimFloorUs = 200, fgTrimGuardUs = 150;  // #189943 [Perf] FgSpinTrim (fgpace.h), next launch, default 0 (#190466)
     int aw = 0;  // #751 KIDS worker-task waits (0 stock, 1 wait/wake, 2 = 1 + kick once per round)
     int ax = 0;  // #185491 AW extras SRJ + MWC (needs AW installed)
     int pd = 0;  // #185491 present-queue drain spin backoff
     int fc = 1, fcMaxCpus = 4;  // #185936 FewCoresOnly gate (0 off, 1 AX/PD/LW2, 2 + AW) + FewCores_MaxCpus
     int hv = 1;  // #165354 (report #193): HV sleeps 1 ms per pass of the PlayStation-pad haptic stream loop (stock: spins a core)
     int fwp = 0, fwpSpinUs = 200, fwpSleepUs = 100;  // #101247 frame-wait park (0 stock, 1 park, 2 measure-only)
-    int m2s = 0;  // narrow completion-CAS seed loads, startup only; full M2 unchanged
     int fga = 0;  // #167320 FSR frame generation: FgAsync (frame interpolation on the FI proxy's async compute queue, not after the game frame on the game queue). Opt-in
     int fgu = 0;  // #170894 FSR frame generation: FgUiWait (game queue waits for the composite one Present older). Opt-in diagnostic, needs FgAsync 0
     int fgq = 1;  // #165005 FSR frame generation: FgQueue (extra real frames the game may queue). Default 1 since 1.8.72 (human #172592; was opt-in per #165815; Ally boss A/B #165789)
     int enabled = 1, log = 1, decryptWaitSec = 60;
-    int vrrOnline = -1, w1 = 1, w2 = 1, vrr = 1, w3 = 1, r1 = 1, l1 = 1, l1OnWine = 0, fg = 1, fgOnWine = 0, p12 = 0, w3WineSleep = 1, wk = 1, workerCap = 0, kidstsCapCpus = 0, as0 = 0;
-    int arm[3] = {1, 1, 1};
-    int minF[3] = {20, 24, 48};
-    int maxF[3] = {30, 60, 120};
-    int maxFps = 120, menuQuantize = 0;
-    int t120Floor = 0, t120FloorHoldMs = 2000, t120FloorProbeS = 30;  // GitHub #98 stopgap, 0 = off
-    int timeEffectArm = 0;  // GH #155: 1 = VRR stays armed (real-time dt) while the game's time effect halves G[620] in the 120 tier
-    int dtSmooth = 0;  // GitHub #98 (pc/1 #113171): VRR game dt = EMA of the frame interval, weight 1/2^N (0 = off, 1..6)
-    int holdWindowFix = 0;  // GitHub #98 (DeepSeek #112736): P10 ages the player notice list in real 60 Hz ticks while VRR is armed
-    int hitStopFix = 1;  // GH #159: P11 drains the motion hit-stop timers by real time while VRR is armed (stock: per frame = slow-mo below the cap)
-    int govFpsFix = 0, govTrace = 0;  // GitHub #98 (DeepSeek #112015): P8d governor threshold uses the stock GetFps / log it
-    char stockSites[128] = {};  // GitHub #98 bisection (test only): VRR site ids left stock, e.g. "P3a,P3b" (P3a-g, P6, P8a-d, P9)
-    int w3Ms = 1, r1Ms = 2, l1MarginUs = 1000, l1MinUs = 500;
-    // experimental CPU-power patches (known build only; 0 = not installed)
-    int b = 0, pp = 1, fpc = 0, aabb = 0, m1 = 0, m2 = 0, j1 = 0, x1 = 0, e1 = 0, w6 = 0, s1 = 0;
-    int ppPeriod = 4, e1N = 2, w6SpinUs = 50, w6TimeoutMs = 1;
-    // input latency (1.2.0)
-    int ik = 0, ts = 0, ikCapMs = 0;
-    bool tsForPad = false;  // 1.7.35: TS probes on only because [Debug] PadLatency needs their frame stamps
+    int w1 = 1, w2 = 1, p12 = 0, wk = 1, workerCap = 0, kidstsCapCpus = 0, as0 = 0;
     // worker wakes (1.3.0)
     int wakeStats = 0, ed = 0;
-    // GPU-fence waits (1.4.0)
-    int gf = 0, gfTimeoutMs = 100;
-    // waitable-handle leak fix (1.5.0): on by default (Windows leaks one handle per frame; never triggers under Proton)
-    int wl = 1;
-    // 1.7.44 [Debug] PresentModeLog (pmode.cpp): 1 = present-mode change lines + the PM SyncInterval writer probes (measurement only)
     int skipOds = 0;  // 1.7.45 [Debug] SkipDebugString (notes\game-logic-audit.md 4)
-    int pmLog = 1;
     // GitHub #215/#216 [Debug] ResetLog: log the result of every display reset (swapchain/device recreate); measurement only
     int rsLog = 1;
     // 1.6.0 (notes\cpu-hotspots-ally.md, notes\worker-jobs-opt.md): all opt-in, 0 = off / not installed
     int wg = 0, wgMaxPending = 1, wgWindowUs = 2000;
-    int tg = 0, tgFloor = 30, tgRatioPct = 125;
-    int ds = 1, dsMarginUs = 150, dsDqMarginUs = 80;  // DS default on (#96048; -5.5% CPU at a 60 fps cap, #96036)
-    int dsAdaptiveWake = 0;  // #169820: DS_AdaptiveWake off (Main PC: no fps gain, main thread spins)
-    int lk = 0, cp = 0, spf = 0;
-    int ma = 0;  // 1.7.39: main-thread locked "atomic loads" (code bytes, next launch)
-    int bpo = 0, bpoMask = 7, bpoTableBits = 14;  // 1.7.40: BoundsFromPartObbs (1 = on, 2 = installed off; mask 1 Q, 2 L, 4 V)
-    int mq = 0, pt1 = 0, dl = 0, cpuStats = 0;  // 1.7.12 (DL rides the CP group)
     int rwb = 0, spr = 0;
-    int mpcs = 0;  // 1.7.47 MPCS: MPC tail skip in MeshletPreculling (code caves, next launch; needs the mpc shader build; notes\meshlet-frontend.md)
-    int esm1 = 0;  // 1.7.44 ESM1: directional ESM render target capped at 1024^2 (code bytes, next launch; notes\gpu-resolution-audit.md)
     // 1.7.23 LO (loadonly.cpp): GF/W6/RWb installed but on only inside 58A; *User = the keys as written in the ini
-    int loadOnly = 0, gfUser = 0, w6User = 0, rwbUser = 0;
+    int loadOnly = 0, rwbUser = 0;
     int iats = 1;  // #180786/#914 [Perf] IATS (undo the ASI loader IAT shims; default on since #203269); ini only, next launch
-    int gl1 = 0, lc = 0, lw = 0;  // 1.7.14 (loading / game-logic; ini only, next launch)
+    int lc = 0, lw = 0;  // 1.7.14 (loading / game-logic; ini only, next launch)
     int mlm = 1, tsq = 1, tsm = 1, utm = 1;  // v1.9.18 streaming & cache spin-lock fixes (default ON)
-    // 1.7.0: GP GPU pass profiler ([Profiler]; gpuprof.cpp reads its own keys, these only decide the code checks)
-    int gpuProf = 0, gpuMarkers = 0;
-    int jt = 0;  // 1.7.40 JT job-timing probe ([Profiler] JT; measurement only, sites written only when 1)
     // Legacy FrameGenToggle=3 retains only the independent Proton FGC crash guard.
     int fgc = 0, fgToggle = 0;
     // v1.9.18 KIDS Job Scheduler Batch 1 (WF/J2 default ON; NS/PFG opt-in)
     int wf = 1, j2 = 1, ns = 0, pfg = 0;
     int nsPauses = 8, nsYieldEvery = 32;
-    // v1.9.18 KIDS-MicroOpt (Angle B, default ON, 100% bit-exact)
-    int sfa = 1, sfb = 1, lrl = 1, opf = 1;
-    int objn = 1;  // null/invalid table entry in the per-object update skips the item (stops Nioh3.exe+0x131957 crash)
 };
 
 // OS-auto keys (ini value -1): resolved here, logged right after the version line (the log is not open yet).
@@ -786,69 +456,38 @@ Config LoadConfig() {
         g_autoNote += b;
         return v;
     };
+    ef::LoadCtx lc;
+    lc.iniPath = f;
+    lc.wine = wineHost;
+    lc.controllerFeatures = ControllerFeaturesOn();
+    lc.num = I;
+    lc.log = &Log;
+    lc.autoNum = A;
+    lc.padLatency = [](const wchar_t* iniPath) { return padlat::Wanted(iniPath); };
+    // a fix in its own file reads its keys at the place its keys have always been read (the reads can write log lines)
     c.enabled = I(L"General", L"Enabled", c.enabled);
     c.log = I(L"General", L"Log", c.log);
     c.decryptWaitSec = std::clamp(I(L"General", L"DecryptWaitSeconds", c.decryptWaitSec), 1, 600);
     c.w1 = I(L"Patches", L"W1", c.w1);
     c.w2 = I(L"Patches", L"W2", c.w2);
-    c.vrr = I(L"Patches", L"VRR", c.vrr);
-    c.vrrOnline = I(L"Patches", L"VRROnline", c.vrrOnline);
-    // GH #311: prior versions wrote VRR=0 to INI if the mod menu saved while VRROnline had temporarily suspended VRR.
-    // Restore VRR=1 once for existing INIs with VRR=0 and VRROnline=-1 so affected players get real game speed back.
-    if (I(L"Patches", L"VrrOnlineSaveFixV", 0) == 0) {
-        if (c.vrr == 0 && c.vrrOnline == -1) {
-            c.vrr = 1;
-            WritePrivateProfileStringW(L"Patches", L"VRR", L"1", f);
-            Log("ini migrate: VRR 0->1 (GH #311 online-save bug fix; VrrOnlineSaveFixV=1)");
-        }
-        WritePrivateProfileStringW(L"Patches", L"VrrOnlineSaveFixV", L"1", f);
-    }
-    c.w3 = I(L"Patches", L"W3", c.w3);
+    effeatures::Load(lc, {&vrr::kVRR});
     // #169145: R1 / L1OnWine / FGOnWine shipped 0 and now ship -1 (auto); flip an upgraded ini's stale 0 once (patch_defaults.h)
     const std::string spinCutNote = patchdef::MigrateSpinCutDefaults(f);
     // Rewrite v2 one-time red-flag cleanup: turns off risky/experimental switches left ON in old INIs (RedFlagCleanV = 1).
     const std::string redFlagNote = patchdef::MigrateRedFlagOff(f);
-    using patchdef::SpinCutAuto;
-    c.r1 = A(L"Patches", L"R1", c.r1, SpinCutAuto(L"R1", true), SpinCutAuto(L"R1", false),
-             "Wine: render-begin latency poll becomes a timed wait (#169134); Windows: stock poll");
-    c.l1 = I(L"Patches", L"L1", c.l1);
-    c.l1OnWine = A(L"Patches", L"L1OnWine", c.l1OnWine, SpinCutAuto(L"L1OnWine", true), SpinCutAuto(L"L1OnWine", false),
-                   "Wine: L1/DS high-resolution timer sleeps (#169134); Windows: not read");
-    c.fg = I(L"Patches", L"FG", c.fg);
-    c.fgOnWine = A(L"Patches", L"FGOnWine", c.fgOnWine, SpinCutAuto(L"FGOnWine", true), SpinCutAuto(L"FGOnWine", false),
-                   "Wine: F1 presenter timer sleep instead of a QPC spin (#169134); Windows: not read");
+    effeatures::Load(lc, {&framewaits::kR1, &framewaits::kL1, &framewaits::kF1, &fgopts::kFGC});
     c.fgc = I(L"Patches", L"FGC", c.fgc);
     c.fgToggle = I(L"Menu", L"FrameGenToggle", c.fgToggle);
     c.p12 = I(L"Patches", L"P12", c.p12);
-    c.w3WineSleep = I(L"Patches", L"W3WineSleep", c.w3WineSleep);
+    effeatures::Load(lc, {&jobwakes::kWK});
     c.wk = I(L"Patches", L"WK", c.wk);
     c.workerCap = I(L"Patches", L"WorkerCap", c.workerCap);
-    // Walk-fix defaults (v1.8.19, Ally PASS #105500): KidstsCap and FileLoadPrio default 1 (both no-ops on a full-affinity
-    // PC with more than FileLoadPrio_MaxCpus CPUs). Shipped inis up to v1.8.18 wrote 0; flip an explicit 0 to 1 once and
-    // stamp WalkFixDefaultV = 1 (same pattern as FpwDefaultV #104185); with the marker present the keys are never touched
-    // again (a later manual 0 sticks). Runs before thrsched reads FileLoadPrio.
+    // Walk-fix defaults (v1.8.19, Ally PASS #105500): KidstsCap defaults to 1 (a no-op on a full-affinity PC). Shipped
+    // inis up to v1.8.18 wrote 0; flip an explicit 0 to 1 once and stamp WalkFixDefaultV = 1; with the marker present the key
+    // is never touched again (a later manual 0 sticks).
     if (I(L"Patches", L"WalkFixDefaultV", 0) < 1) {
         if (I(L"Patches", L"KidstsCap", 1) == 0) WritePrivateProfileStringW(L"Patches", L"KidstsCap", L"1", f);
-        if (I(L"Patches", L"FileLoadPrio", 1) == 0) WritePrivateProfileStringW(L"Patches", L"FileLoadPrio", L"1", f);
         WritePrivateProfileStringW(L"Patches", L"WalkFixDefaultV", L"1", f);
-    }
-    // Loading-fix defaults (v1.8.22, PC2 #109923 FileLoad+Poll 31 -> 8.9 CPU-s/min, Ally #110220 no regression): PollFix
-    // default 1, RC default 2. Inis up to v1.8.21 shipped RC = 0 (opt-in experiment); flip an explicit 0 once and stamp
-    // LoadFixDefaultV = 1 (same pattern as WalkFixDefaultV); with the marker present a later manual 0 sticks.
-    // Runs before readfix/thrsched read RC and PollFix. Inflate stays opt-in (no measured gain, #109757).
-    if (I(L"Patches", L"LoadFixDefaultV", 0) < 1) {
-        if (I(L"Patches", L"RC", 2) == 0) WritePrivateProfileStringW(L"Patches", L"RC", L"2", f);
-        if (I(L"Patches", L"PollFix", 1) == 0) WritePrivateProfileStringW(L"Patches", L"PollFix", L"1", f);
-        WritePrivateProfileStringW(L"Patches", L"LoadFixDefaultV", L"1", f);
-    }
-    // 4c/8t streaming defaults (#150427, pc2 0xFF walk worst hitch 402-696 -> 124-132 ms, fps flat): FileLoadPoll_MaxCpus 6 -> 8
-    // and FileLoadPrio_Stream 0 -> 1 (FileLoadPrio_MaxCpus has no ini line; its code default moved to 8). Both stay no-ops on
-    // more than 8 CPUs. Inis up to v1.8.62 wrote 6 / 0; flip those exact values once and stamp StreamFixDefaultV = 1 (same
-    // pattern as LoadFixDefaultV); with the marker present a later manual value sticks. Runs before thrsched reads them.
-    if (I(L"Patches", L"StreamFixDefaultV", 0) < 1) {
-        if (GetPrivateProfileIntW(L"Tuning", L"FileLoadPoll_MaxCpus", 8, f) == 6) WritePrivateProfileStringW(L"Tuning", L"FileLoadPoll_MaxCpus", L"8", f);
-        if (GetPrivateProfileIntW(L"Tuning", L"FileLoadPrio_Stream", 1, f) == 0) WritePrivateProfileStringW(L"Tuning", L"FileLoadPrio_Stream", L"1", f);
-        WritePrivateProfileStringW(L"Patches", L"StreamFixDefaultV", L"1", f);
     }
     // MW default on (#185131 4C/4T Main PC +82% fps, flat on 4C/8T/6C/12T; regression #185146). Inis up to v1.8.97 shipped
     // MW = 0 (opt-in experiment); flip that exact 0 once and stamp MWDefaultV = 1; with the marker present a later manual 0 sticks.
@@ -921,7 +560,7 @@ Config LoadConfig() {
     }
     // Held attack fix default (human #143300): inis since v1.8.24 shipped [General] HoldKeyGap = 0 (opt-in). Mode 3 is live-proven
     // (Main PC keyboard late MA 7/16 -> 0/16, pad 9/16 -> 1/32, notes/hold-re-120730.md). Flip an explicit 0 once and stamp
-    // HoldKeyGapDefaultV = 1 (same pattern as LoadFixDefaultV); with the marker present a later manual 0 sticks.
+    // HoldKeyGapDefaultV = 1 (same pattern as WalkFixDefaultV); with the marker present a later manual 0 sticks.
     // Runs here, before holdkeygap reads the key at install.
     if (I(L"Patches", L"HoldKeyGapDefaultV", 0) < 1) {
         if (GetPrivateProfileIntW(L"General", L"HoldKeyGap", 3, f) == 0) WritePrivateProfileStringW(L"General", L"HoldKeyGap", L"3", f);
@@ -931,9 +570,6 @@ Config LoadConfig() {
     // to the shipped value once and stamp CpuFixDefaultV = 1 (same pattern as DSDefaultV); with the marker present a later manual 0
     // sticks. Runs before any of the six keys is read (here and drawprep DQ). Logged after the version line.
     g_migrateNote = patchdef::MigrateCpuFixDefaults(f) + spinCutNote + redFlagNote;
-    // #192866: [Debug] Dred shipped 0 and now ships 1 (DRED page-fault data, GH #237); an upgraded ini's explicit 0 flips once
-    // (DredDefaultV stamp), a later manual 0 sticks. Runs before crashreport::Start -> devremoved::Start reads it.
-    g_migrateNote += patchdef::MigrateDiagDefaults(f);
     // v2.0.16: PL ships 1; an upgraded ini's explicit PL = 0 flips once (PLDefaultV stamp; not on Proton). Before pj::Start.
     g_migrateNote += patchdef::MigratePLDefault(f, platform::IsWine());
     // 1.8.72 (#172164): AS, C419 and FgUiWait shipped 0 and now ship 1 (PC2 AS +2.4% #172002, C419 #172019, Ally FG
@@ -954,9 +590,7 @@ Config LoadConfig() {
             g_migrateNote += patchdef::MigrateWrite(L"Patches", L"FgQueue", L"1", f);
         WritePrivateProfileStringW(L"Patches", L"PerfDefaultV", L"2", f);
     }
-    // human #177828: FullRate120 and AiStepReal ship 0. Do not flip an explicit 0 back to 1 (the 1.8.75
-    // PerfDefaultV step 3 did that for FullRate120). A missing key stays missing and reads as 0. A later manual 1 sticks.
-    // human #188739: TG switched off once for everyone (GH #256); TGDefaultV stamp keeps a later manual 1. Runs before c.tg is read.
+    // human #188739: TG switched off once for everyone (GH #256); TGDefaultV stamp keeps a later manual 1. Runs before TG is read.
     g_migrateNote += patchdef::MigrateTGOff(f);
     // GH #258: RD and PrioFix shipped 0 and now ship -1 (auto: on on <= 4 physical cores, off above).
     // GH #269: PoolConsolidate caused 100%-CPU TrySync/slot-3 freezes on 4-core CPUs, so FewCoreOptDefaultV = 2
@@ -1003,48 +637,13 @@ Config LoadConfig() {
         }
     }
     c.as0 = I(L"Patches", L"AS0", c.as0);
-    const wchar_t* armK[3] = {L"Tier30", L"Tier60", L"Tier120"};
-    const wchar_t* minK[3] = {L"Min30", L"Min60", L"Min120"};
-    const wchar_t* maxK[3] = {L"Max30", L"Max60", L"Max120"};
-    for (int i = 0; i < 3; ++i) {
-        c.arm[i] = I(L"VRR", armK[i], c.arm[i]);
-        c.minF[i] = I(L"VRR", minK[i], c.minF[i]);
-        c.maxF[i] = I(L"VRR", maxK[i], c.maxF[i]);
-    }
-    c.maxFps = I(L"VRR", L"MaxFps", c.maxFps);
-    c.menuQuantize = I(L"VRR", L"MenuQuantize", c.menuQuantize);
-    c.t120Floor = I(L"VRR", L"Tier120Floor", c.t120Floor);
-    c.t120Floor = c.t120Floor <= 0 ? 0 : std::clamp(c.t120Floor, 61, 119);
-    c.govFpsFix = I(L"VRR", L"GovFpsFix", c.govFpsFix) ? 1 : 0;
-    c.holdWindowFix = I(L"VRR", L"HoldWindowFix", c.holdWindowFix) ? 1 : 0;
-    c.hitStopFix = I(L"VRR", L"HitStopFix", c.hitStopFix) ? 1 : 0;
-    c.dtSmooth = std::clamp(I(L"VRR", L"DtSmooth", c.dtSmooth), 0, 6);
-    c.timeEffectArm = I(L"VRR", L"TimeEffectArm", c.timeEffectArm) ? 1 : 0;
-    c.govTrace = I(L"VRR", L"GovTrace", c.govTrace) ? 1 : 0;
-    {
-        wchar_t w[128] = {};
-        GetPrivateProfileStringW(L"VRR", L"StockSites", L"", w, 128, f);
-        for (int i = 0; i < 127 && w[i]; ++i) c.stockSites[i] = (w[i] < 128) ? (char)w[i] : '?';
-    }
-    c.t120FloorHoldMs = std::clamp(I(L"VRR", L"Tier120FloorHoldMs", c.t120FloorHoldMs), 250, 30000);
-    c.t120FloorProbeS = std::clamp(I(L"VRR", L"Tier120FloorProbeS", c.t120FloorProbeS), 5, 600);
-    c.w3Ms = std::clamp(A(L"Tuning", L"W3_TimeoutMs", c.w3Ms, 3, 1, "Wine: pump poll 3 ms instead of 1 (notes/cpu-hotspots-ally.md row 4); Windows keeps 1"), 0, 16);
-    c.r1Ms = std::clamp(I(L"Tuning", L"R1_TimeoutMs", c.r1Ms), 0, 16);
-    c.l1MarginUs = std::clamp(I(L"Tuning", L"L1_MarginUs", c.l1MarginUs), 200, 20000);
-    c.l1MinUs = std::clamp(I(L"Tuning", L"L1_MinSleepUs", c.l1MinUs), 0, 20000);
-    c.b = I(L"Patches", L"B", c.b);
-    c.pp = I(L"Patches", L"PP", c.pp);
-    c.fpc = I(L"Patches", L"FPC", c.fpc);
-    c.aabb = I(L"Patches", L"AABB", c.aabb);
-    c.m1 = I(L"Patches", L"M1", c.m1);
-    c.m2 = I(L"Patches", L"M2", c.m2);
-    c.m2s = I(L"Patches", L"M2S", c.m2s);
+    effeatures::Load(lc, {&framewaits::kW3});
+    effeatures::Load(lc, {&cpucaves::kB, &cpucaves::kPP, &cpucaves::kFPC, &cpucaves::kAABB, &cpucaves::kM1, &cpucaves::kM2, &cpucaves::kM2S, &fgopts::kFGQ, &fgopts::kFGA, &fgopts::kFGU});
     c.fgq = std::clamp(I(L"Patches", L"FgQueue", c.fgq), 0, 2);
     c.fga = std::clamp(I(L"Patches", L"FgAsync", 0), 0, 1);
     c.fgu = std::clamp(I(L"Patches", L"FgUiWait", 0), 0, 1);
-    c.j1 = I(L"Patches", L"J1", c.j1);
-    c.x1 = I(L"Patches", L"X1", c.x1);
-    c.e1 = I(L"Patches", L"E1", c.e1);
+    effeatures::Load(lc, {&cpucaves::kJ1, &cpucaves::kX1, &cpucaves::kE1});
+    effeatures::Load(lc, {&kidswaits::kRD, &kidswaits::kMW, &kidswaits::kAW, &kidswaits::kAX, &kidswaits::kPD, &haptics::kHV, &kidswaits::kFWP});
     c.rd = std::clamp(I(L"Patches", L"RD", -1), -1, 1);  // startup-only paired renderer drain (-1 = auto on <= FewCores_MaxCpus physical cores)
     c.mw = I(L"Patches", L"MW", 1);  // default on (#185146); 0 = stock, never Auto
     c.aw = std::clamp(I(L"Patches", L"AW", 1), 0, 2);  // #751 default on (#185444); 0 = stock, never Auto
@@ -1053,58 +652,26 @@ Config LoadConfig() {
     c.fc = std::clamp(I(L"Patches", L"FewCoresOnly", 1), 0, 2);  // #185936; default 1 (gated waits only on few cores)
     c.fcMaxCpus = std::clamp(I(L"Tuning", L"FewCores_MaxCpus", 4), 1, 64);
     c.hv = I(L"Patches", L"HV", c.hv) ? 1 : 0;
-    c.fgTrim = I(L"Perf", L"FgSpinTrim", c.fgTrim) ? 1 : 0;      // #189943 startup-only
-    c.fgTrimFloorUs = std::clamp(I(L"Tuning", L"FgSpinTrim_FloorUs", c.fgTrimFloorUs), 50, 2000);
-    c.fgTrimGuardUs = std::clamp(I(L"Tuning", L"FgSpinTrim_GuardUs", c.fgTrimGuardUs), 50, 2000);
     c.fwp = I(L"Patches", L"FWP", 0);  // explicit opt-in, never Auto
     c.fwpSpinUs = std::clamp(I(L"Patches", L"FWP_SpinUs", 200), 0, 2000);
     c.fwpSleepUs = std::clamp(I(L"Patches", L"FWP_SleepUs", 100), 20, 1000);
-    c.w6 = A(L"Patches", L"W6", c.w6, 1, 1, "present-wait spin -> WaitOnAddress; Wine: power goes to the GPU; Windows PC2 -0.2..-0.5 cores, no hitches (#124475/#124575)");
-    c.s1 = I(L"Patches", L"S1", c.s1);
-    c.ppPeriod = I(L"Tuning", L"PP_Period", c.ppPeriod);
-    if (c.ppPeriod != 2 && c.ppPeriod != 4 && c.ppPeriod != 8 && c.ppPeriod != 16) c.ppPeriod = 4;
-    c.e1N = I(L"Tuning", L"E1_N", c.e1N);
-    if (c.e1N != 1 && c.e1N != 2 && c.e1N != 4 && c.e1N != 8) c.e1N = 2;
-    c.w6SpinUs = std::clamp(I(L"Tuning", L"W6_SpinUs", c.w6SpinUs), 0, 2000);
-    c.w6TimeoutMs = std::clamp(I(L"Tuning", L"W6_TimeoutMs", c.w6TimeoutMs), 1, 16);
-    c.ik = I(L"Patches", L"IK", c.ik);
-    c.ts = I(L"Patches", L"TS", c.ts);
-    if (!c.ts && ControllerFeaturesOn() && padlat::Wanted(f)) c.ts = 1, c.tsForPad = true;  // PadLatency reads the TS ring (C/L/W/P); measurement only
-    c.ikCapMs = std::clamp(I(L"Tuning", L"IK_PadWaitCapMs", c.ikCapMs), 0, 8);
+    effeatures::Load(lc, {&presentwaits::kW6, &cpucaves::kS1});
+    effeatures::Load(lc, {&latency::kIK, &latency::kTS});
+    effeatures::Load(lc, {&jobwakes::kWS, &jobwakes::kED});
     c.wakeStats = I(L"Patches", L"WakeStats", c.wakeStats);
     c.ed = I(L"Patches", L"ED", c.ed);
-    c.gf = A(L"Patches", L"GF", c.gf, 1, 0, "Wine: removes ~0.6 core of fence spin; Windows: +0.38 pct fps, below the keep bar");
-    c.wl = I(L"Patches", L"WL", c.wl);
-    c.pmLog = std::clamp(I(L"Debug", L"PresentModeLog", c.pmLog), 0, 2);
+    effeatures::Load(lc, {&presentwaits::kGF, &presentwaits::kWL});
     c.rsLog = I(L"Debug", L"ResetLog", c.rsLog);
     c.skipOds = I(L"Debug", L"SkipDebugString", c.skipOds);
-    c.gfTimeoutMs = std::clamp(I(L"Tuning", L"GF_TimeoutMs", c.gfTimeoutMs), 1, 1000);
+    effeatures::Load(lc, {&jobwakes::kWG, &vrr::kTG});
     c.wg = I(L"Patches", L"WG", c.wg);
-    c.tg = I(L"Patches", L"TG", c.tg);
-    // One-time versioned default (#96048): installs updated from <=1.8.13 keep the old shipped DS = 0 in their ini. Flip an
-    // explicit 0 to 1 once, then stamp DSDefaultV = 1 so a later manual DS = 0 sticks.
-    if (I(L"Patches", L"DSDefaultV", 0) < 1) {
-        if (patchdef::PatchIniInt(L"DS", 1, f) == 0) WritePrivateProfileStringW(L"Patches", L"DS", L"1", f);
-        WritePrivateProfileStringW(L"Patches", L"DSDefaultV", L"1", f);
-    }
-    c.ds = I(L"Patches", L"DS", c.ds);
-    c.lk = I(L"Patches", L"LK", c.lk);
-    c.ma = I(L"Patches", L"MA", c.ma);
-    c.bpo = I(L"Patches", L"BPO", c.bpo);
-    c.bpoMask = std::clamp(I(L"Tuning", L"BPO_Mask", c.bpoMask), 1, 7);
-    c.bpoTableBits = std::clamp(I(L"Tuning", L"BPO_TableBits", c.bpoTableBits), 10, 18);
-    c.cp = I(L"Patches", L"CP", c.cp);
-    c.spf = I(L"Patches", L"SPF", c.spf);
-    c.mq = A(L"Patches", L"MQ", c.mq, 1, 0, "Wine: bit-exact, CPU power only; Windows: no fps gain measured");
-    c.pt1 = I(L"Patches", L"PT1", c.pt1);
-    c.dl = I(L"Patches", L"DL", c.dl);
-    c.cpuStats = I(L"Patches", L"CpuStats", c.cpuStats);
+    effeatures::Load(lc, {&framewaits::kDS});
+    effeatures::Load(lc, {&objopt::kLK, &objopt::kMA, &objopt::kBPO, &cpucaves::kCP, &cpucaves::kSPF, &cpucaves::kMQ, &cpucaves::kPT1, &cpucaves::kDL});
+    effeatures::Load(lc, {&jobwakes::kRWb, &cpucaves::kESM1, &cpucaves::kMPCS, &cpucaves::kGL1});
     c.rwb = I(L"Patches", L"RWb", c.rwb);
-    c.esm1 = I(L"Patches", L"ESM1", c.esm1);
-    c.mpcs = I(L"Patches", L"MPCS", c.mpcs);
     c.spr = I(L"Patches", L"SPR", c.spr);
-    c.gl1 = I(L"Patches", L"GL1", c.gl1);
     c.iats = I(L"Perf", L"IATS", c.iats);
+    effeatures::Load(lc, {&loaderwaits::kLC, &loaderwaits::kLW, &loaderwaits::kMLM, &loaderwaits::kTSQ, &loaderwaits::kTSM, &loaderwaits::kUTM});
     c.lc = I(L"Patches", L"LC", c.lc);
     c.lw = std::clamp(I(L"Patches", L"LW", c.lw), 0, 2);  // 2 = signal once per armed wait (#185491)
     c.mlm = I(L"Patches", L"MLM", c.mlm);
@@ -1113,35 +680,18 @@ Config LoadConfig() {
     c.utm = I(L"Patches", L"UTM", c.utm);
     c.wgMaxPending = std::clamp(I(L"Tuning", L"WG_MaxPending", c.wgMaxPending), 1, 8);
     c.wgWindowUs = std::clamp(I(L"Tuning", L"WG_WindowUs", c.wgWindowUs), 100, 100000);
-    c.tgFloor = std::clamp(I(L"Tuning", L"TG_Floor", c.tgFloor), 24, 60);
-    c.tgRatioPct = std::clamp(I(L"Tuning", L"TG_RatioPct", c.tgRatioPct), 100, 200);
-    c.dsMarginUs = std::clamp(I(L"Tuning", L"DS_MarginUs", c.dsMarginUs), 50, 900);
-    c.dsDqMarginUs = std::clamp(I(L"Tuning", L"DS_DqMarginUs", c.dsDqMarginUs), 20, 150);
-    c.dsAdaptiveWake = I(L"Tuning", L"DS_AdaptiveWake", c.dsAdaptiveWake) ? 1 : 0;
+    effeatures::Load(lc, {&jobwakes::kWF, &jobwakes::kJ2, &jobwakes::kNS, &jobwakes::kPFG, &objopt::kSFA, &objopt::kSFB, &objopt::kLRL, &objopt::kOPF, &objopt::kOBJN});
     c.wf = I(L"Patches", L"WF", c.wf);
     c.j2 = I(L"Patches", L"J2", c.j2);
     c.ns = I(L"Patches", L"NS", c.ns);
     c.pfg = I(L"Patches", L"PFG", c.pfg);
-    c.sfa = I(L"Patches", L"SFA", c.sfa);
-    c.sfb = I(L"Patches", L"SFB", c.sfb);
-    c.lrl = I(L"Patches", L"LRL", c.lrl);
-    c.opf = I(L"Patches", L"OPF", c.opf);
-    c.objn = I(L"Patches", L"OBJN", c.objn);
     c.nsPauses = std::clamp(I(L"Tuning", L"NS_Pauses", c.nsPauses), 0, 256);
     c.nsYieldEvery = std::clamp(I(L"Tuning", L"NS_YieldEvery", c.nsYieldEvery), 0, 4096);
-    c.gpuProf = I(L"Profiler", L"GPUProf", c.gpuProf);
-    c.gpuMarkers = I(L"Profiler", L"GPUProf_Markers", c.gpuMarkers);
-    c.jt = I(L"Profiler", L"JT", I(L"Patches", L"JT", c.jt));  // [Patches] JT too: the abba2 harness writes unknown arm keys there
     c.loadOnly = I(L"Patches", L"LoadOnlyCpuFixes", c.loadOnly);
-    c.gfUser = c.gf;
-    c.w6User = c.w6;
+    presentwaits::ApplyLoadOnly(c.loadOnly != 0);
     c.rwbUser = c.rwb;
-    if (c.loadOnly) {  // install GF/W6 regardless (their words follow gfUser/w6User outside loads); RWb goes to loadonly's cave
-        if (!c.gf) c.gf = 1;
-        if (!c.w6) c.w6 = 1;
-        c.rwb = 0;
-    }
-    if (!ControllerFeaturesOn()) c.x1 = 0, c.ik = 0, c.hv = 0;  // human 2026-12-13: the game reads its pads at the stock time, on stock code
+    if (c.loadOnly) c.rwb = 0;  // RWb goes to loadonly's cave
+    if (!ControllerFeaturesOn()) c.hv = 0;  // human 2026-12-13: the game reads its pads at the stock time, on stock code
     return c;
 }
 
@@ -1185,7 +735,9 @@ void WriteTrampolines() {
 // ---- site resolution: patcher.{h,cpp} --------------------------------------------------------------------------
 using patcher::Item;
 bool Resolve(const gen::Site& s, const std::vector<Range>& ranges, bool known, Item& it) {
-    return patcher::Resolve(g_base, s, ranges, known, it, Log);
+    if (!patcher::Resolve(g_base, s, ranges, known, it, Log)) return false;
+    it.seen.assign(it.addr, it.addr + s.len);
+    return true;
 }
 // #330: what the out-of-date note still names on another game build: the EngineFix features in <asi>.skipped.txt
 // ("skipped, pattern not found: EngineFix <feature> (...)"), comma separated, "" = none
@@ -1216,7 +768,7 @@ static std::string SkippedFeatureList() {
 static bool g_knownBuild = false;  // #330: DepsOk checks fixed RVAs on the known build, patterns elsewhere
 bool DepsOk(const char* group) { return patcher::DepsOk(g_base, group, g_knownBuild, Log); }
 // #anybuild: set once gamerva::Verify ran (the code is decrypted): a game-address lookup on another build is only made after
-// it - a lookup on still-encrypted code would be cached as "not found"
+// it - before that a lookup can still read 0 on encrypted code (such a miss is not kept, shared/gamerva_impl.h)
 static volatile LONG s_rvaReady = 0;
 static const char* const kAnyBuildTitlegate[] = {"titlegate.h", "titlegate_core.h", nullptr};  // TITLEGATE's address files
 // #anybuild: a boot-time patches.json site (P12 / WC / AS0) on another DLC2 build, found by its pattern in the executable
@@ -1247,77 +799,6 @@ bool GameAddr(uint32_t rva, uint64_t& out, const char* group, const char* iniNam
     return true;
 }
 
-// ---- TS: per-stage medians from the probe ring (patcher\latency_live.fsx `stats`). Ids: 1 K pad kick, 2 C pad
-// consumed, 3 W render begin, 4 B after the waitable wait, 5 P present hand-off, 6 L limiter exit.
-// Input -> display on vkd3d = B(n+1) - K(n): with the latency-1 waitable, B of the next render frame is released when
-// frame n was presented (vkWaitForPresentKHR). Add half a refresh for mid-screen. Menu shows it (g_tsInDispUs).
-volatile LONG g_tsInDispUs = -1;
-void TsAnalyse(bool logIt, double freq) {
-    const uint64_t idx = lat_ringidx;
-    const uint64_t n = std::min<uint64_t>(idx, 4096);
-    struct Ev {
-        int64_t q;
-        int t;
-    };
-    std::vector<Ev> ev;
-    ev.reserve((size_t)n);
-    const volatile int64_t* ring = reinterpret_cast<const volatile int64_t*>(lat_ring);
-    for (uint64_t k = idx - n; k < idx; ++k) {
-        const size_t s = (size_t)(k & 4095) * 2;
-        const int64_t q = ring[s];
-        const int t = (int)(ring[s + 1] & 0xFF);
-        if (q > 0 && t >= 1 && t <= 6) ev.push_back({q, t});
-    }
-    std::sort(ev.begin(), ev.end(), [](const Ev& a, const Ev& b) { return a.q < b.q; });
-    std::vector<int64_t> T[7];
-    for (const Ev& e : ev) T[e.t].push_back(e.q);
-    auto next = [&](int t, int64_t from) -> int64_t {
-        if (from < 0) return -1;
-        auto it = std::upper_bound(T[t].begin(), T[t].end(), from);
-        return it == T[t].end() ? -1 : *it;
-    };
-    auto prev = [&](int t, int64_t before) -> int64_t {
-        auto it = std::lower_bound(T[t].begin(), T[t].end(), before);
-        return it == T[t].begin() ? -1 : *(it - 1);
-    };
-    const double toMs = 1000.0 / freq;
-    auto med = [](std::vector<double>& v) -> double {
-        if (v.empty()) return -1;
-        std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end());
-        return v[v.size() / 2];
-    };
-    auto gaps = [&](int a, int b) {
-        std::vector<double> v;
-        for (int64_t q : T[a]) {
-            const int64_t q2 = next(b, q);
-            if (q2 >= 0) v.push_back((double)(q2 - q) * toMs);
-        }
-        return v;
-    };
-    auto diffs = [&](int t) {
-        std::vector<double> v;
-        for (size_t i = 1; i < T[t].size(); ++i) v.push_back((double)(T[t][i] - T[t][i - 1]) * toMs);
-        return v;
-    };
-    std::vector<double> kc, kp, k2b;
-    for (int64_t c : T[2]) {
-        const int64_t k = prev(1, c);
-        if (k < 0) continue;
-        kc.push_back((double)(c - k) * toMs);
-        const int64_t l = next(6, c), w = next(3, l), p = next(5, w), b2 = next(4, p);
-        if (p >= 0) kp.push_back((double)(p - k) * toMs);
-        if (b2 >= 0) k2b.push_back((double)(b2 - k) * toMs);
-    }
-    std::vector<double> cl = gaps(2, 6), lw = gaps(6, 3), wb = gaps(3, 4), bp = gaps(4, 5), cc = diffs(2), pp = diffs(5);
-    const double mK2b = med(k2b);
-    InterlockedExchange(&g_tsInDispUs, mK2b >= 0 ? (LONG)(mK2b * 1000.0) : -1);
-    if (!logIt) return;
-    const double mKc = med(kc), mCl = med(cl), mLw = med(lw), mWb = med(wb), mBp = med(bp), mCc = med(cc), mPp = med(pp), mKp = med(kp);
-    Log("stats latency (TS medians over the last %zu probes, ms): K->C input age %.2f | C->L update+limiter %.2f | L->W %.2f | "
-        "W->B waitable wait %.2f | B->P render %.2f | C->C logic frame %.2f | P->P present %.2f | K->P sample->present %.2f | "
-        "input->display B(n+1)-K(n) %.2f (+ half a refresh for mid-screen; vkd3d latency-1 semantics)",
-        ev.size(), mKc, mCl, mLw, mWb, mBp, mCc, mPp, mKp, mK2b);
-}
 
 // ---- WS: 30 s wake summary. Real SetEvents per site, worker sleeps (per pool), wake checks at 40A4C split by the caller
 // of JobWorkerPoll 40800, and the waste estimate from notes\worker-power.md: wasted ~= sleeps - checks from 3FE14 (a
@@ -1387,137 +868,11 @@ void GpuOptRefresh() {
 }
 const char* GpuOptStatus(char* buf, size_t n) {
     AcquireSRWLockShared(&g_gpuStatusLock);
-    snprintf(buf, n, "%s", g_gpuStatus[0] ? g_gpuStatus : gpuopt::StateName(gpuopt::GetState()));
+    snprintf(buf, n, "%s", gpuopt::GetState() == gpuopt::State::Off ? "" : g_gpuStatus[0] ? g_gpuStatus : gpuopt::StateName(gpuopt::GetState()));
     ReleaseSRWLockShared(&g_gpuStatusLock);
     return buf;
 }
 
-// ---- TG governor (1.6.0). Runs on the Present-hook thread after each osd stats window (~0.5 s) with the rendered
-// (real, FG excluded) fps and the engine's ticks/s. Publishes tg_cap, which caveLim applies as the limiter target while
-// VRR is armed. Raises at once, lowers only after the target stayed >2 below the cap for 2 s. Never engages without
-// L1 (the limiter slack would otherwise be spun, not slept) or without VRR armed (stock dt would slow the game).
-void TgOnRates(double rendered, double ticks) {
-    g_tgRendered = rendered;
-    g_tgTicks = ticks;
-    const ULONGLONG now = GetTickCount64();
-    static const char* const kNames[] = {"off", "governing", "refused - L1 is not active (it must be installed and switched "
-                                         "on; under Proton L1OnWine = 1)", "waiting - VRR not armed", "idle - nothing to govern"};
-    auto set = [&](long st, uint32_t cap) {
-        tg_cap = cap;
-        const long old = InterlockedExchange(&g_tgState, st);
-        if (old != st) Log("TG: %s%s", kNames[st], st == 1 ? "" : " (logic ticks: stock limiter)");
-    };
-    if (!g_tgEnable) { g_tgLowerSince = 0; set(0, 0); return; }
-    if (!g_tgL1 || !g_l1Enable) { g_tgLowerSince = 0; set(2, 0); return; }
-    if (!vrr_enable || !vrr_fpsOut) { g_tgLowerSince = 0; set(3, 0); return; }
-    const int cap = (int)vrr_capCur;
-    const int idx = vrr_tier == 30 ? 0 : vrr_tier == 120 ? 2 : 1;
-    const int minF = vrr_maxNs[idx] ? (int)((1000000000ull + vrr_maxNs[idx] - 1) / vrr_maxNs[idx]) : 24;
-    const int floorT = std::max(g_tgFloor, minF + 1);  // stay inside the VRR clamp (tier 60: 24 -> floor 30)
-    int target = fewcores::TgTarget(rendered, g_tgRatioPct, g_tgRatioPct <= 105 ? 1 : 2, floorT);
-    if (rendered < 1.0 || target >= cap) { g_tgLowerSince = 0; set(4, 0); return; }
-    const int cur = tg_cap ? (int)tg_cap : cap;
-    int next = cur;
-    if (target > cur) {
-        next = target;
-        g_tgLowerSince = 0;
-    } else if (target + 2 < cur) {
-        if (!g_tgLowerSince) g_tgLowerSince = now;
-        else if (now - g_tgLowerSince >= 2000) { next = target; g_tgLowerSince = 0; }
-    } else {
-        g_tgLowerSince = 0;
-    }
-    if (next >= cap) set(4, 0);
-    else set(1, (uint32_t)next);
-}
-
-
-// ---- VRR online guard (1.7.27): variable-dt timing is offline-only, so it is suspended while an online / co-op session
-// is detected and restored afterwards. Signals: notes\online-session-detect.md #1 (net manager connected byte) and #2
-// (play-mode object mode word). No hook, no call: only two data loads under SEH and a write of the caves' own
-// vrr_enable switch (the same one the mod menu flips), so no register-safety exposure (notes\hook-register-audit.md).
-static volatile long g_vrrOnlineState = 0;  // 0 offline/not watching, 1 suspended (online), 2 forced on, 3 forced off
-static volatile uint32_t g_vrrUserEnable = 1;  // user's saved VRR preference; never zeroed by VrrOnlineWatch (GH #311)
-static bool OnlineNow(bool* fault) {
-    *fault = false;
-    __try {
-        const uint8_t* net = *reinterpret_cast<uint8_t* const*>(g_base + Grva(0x45C84F8));
-        if (net && net[0x1DC]) return true;
-        const uint8_t* pm = *reinterpret_cast<uint8_t* const*>(g_base + Grva(0x4709B50));
-        if (pm && *reinterpret_cast<const int32_t*>(pm + 0x34) != 0) return true;
-        return false;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        *fault = true;
-        return true;  // can't read -> treat as online
-    }
-}
-// Outfits tab (menu/outfits.h): online detector, "is a player loaded", and a one-shot signature scan of the game's code.
-static bool MenuOnlineNow() {
-    bool fault;
-    return OnlineNow(&fault);
-}
-static int MenuPlayerNow() {
-    const uint32_t r = Grva(0x4745348);  // player table pointer (aitimer120.cpp / tour.cpp kPlayerTabPtr)
-    if (!r) return -1;
-    __try {
-        const uintptr_t t = *reinterpret_cast<const uintptr_t*>(g_base + r);
-        if (!t) return 0;
-        return *reinterpret_cast<const uintptr_t*>(t + gamerva::g_playerSlot0Off) ? 1 : 0;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return -1;
-    }
-}
-static int MenuFindSig(const char* sig, uint8_t** first) {
-    patcher::Pattern p;
-    if (!g_base || !patcher::ParsePattern(sig, p)) return 0;
-    return patcher::FindPattern(p, patcher::ExecRanges(g_base), first);
-}
-static bool MenuGameTick(void (*fn)()) { return gametick::Install(g_base, &MenuFindSig, fn, &Log); }
-static DWORD WINAPI VrrOnlineWatch(LPVOID) {
-    const int ticksToRearm = 50;  // 5 s of clean polls before restoring (a flicker must not re-arm mid-session)
-    bool suspended = false;
-    int clean = 0;
-    for (;;) {
-        Sleep(100);
-        bool fault;
-        const bool on = OnlineNow(&fault);
-        if (on) {
-            clean = 0;
-            if (!suspended) {
-                suspended = true;
-                vrr_enable = 0;
-                g_vrrOnlineState = 1;
-                Log("VRR: online session detected%s - variable-dt timing suspended (stock timing), will restore when offline", fault ? " (unreadable state)" : "");
-            }
-        } else if (suspended && ++clean >= ticksToRearm) {
-            suspended = false;
-            const uint32_t want = g_vrrUserEnable ? 1u : 0u;
-            vrr_enable = want;
-            g_vrrOnlineState = 0;
-            Log("VRR: back offline - variable-dt timing restored (%s)", want ? "on" : "off as before");
-        }
-    }
-}
-
-// TG watchdog: drops the cap at once when TG is switched off, L1 goes off, VRR is switched off, or the game's presents
-// stall for more than 250 ms (loading / no 3D frames: the governor gets no new rate then).
-DWORD WINAPI TgWatchdog(LPVOID) {
-    LARGE_INTEGER f;
-    QueryPerformanceFrequency(&f);
-    for (;;) {
-        Sleep(100);
-        if (!tg_cap) continue;
-        bool off = !g_tgEnable || !g_tgL1 || !g_l1Enable || !vrr_enable;
-        LARGE_INTEGER n;
-        QueryPerformanceCounter(&n);
-        const int64_t last = osd::LastPresentQpc();
-        if (!off && (!last || n.QuadPart - last > f.QuadPart / 4)) off = true;
-        if (off) {
-            tg_cap = 0;
-            g_tgLowerSince = 0;
-        }
-    }
-}
 
 bool BuildRepl(Item& it) {
     const gen::Site& s = *it.s;
@@ -1594,7 +949,7 @@ bool BuildRepl(Item& it) {
 // - Census (MW, RD): kernel thread enumeration (NtGetNextThread) for both the retained handles and a bounded census
 //   while frozen; any thread it cannot account for rejects the attempt; meshletwait::Publish writes, reads back and
 //   rolls back before resume; an uncertain publication is never retried and is reported through *uncertain.
-// No heap / CRT / loader use while threads are suspended.
+// No heap / CRT / loader use while threads are suspended. Both take the caller's FreezeGuard: no other module may be suspending threads.
 enum class Writer { Frozen, Census };
 
 using NextThreadFn = LONG(NTAPI*)(HANDLE, HANDLE, ACCESS_MASK, ULONG, ULONG, PHANDLE);
@@ -1607,38 +962,15 @@ struct MWInstallDiag {
     const char* stage="none"; const char* site="none";
 };
 
-// One Frozen attempt: true when every item was written.
-bool FrozenAttempt(std::vector<Item*>& items, DWORD self, DWORD pid) {
-    std::vector<HANDLE> hs;
-    std::vector<DWORD> tids;
-    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-    if (snap != INVALID_HANDLE_VALUE) {
-        THREADENTRY32 te{};
-        te.dwSize = sizeof(te);
-        BOOL ok = Thread32First(snap, &te);
-        for (; ok; ok = Thread32Next(snap, &te))
-            if (te.th32OwnerProcessID == pid && te.th32ThreadID != self) tids.push_back(te.th32ThreadID);
-        CloseHandle(snap);
-    }
-    hs.reserve(tids.size());
-    for (DWORD tid : tids)
-        if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, tid)) hs.push_back(h);
-    std::vector<uint8_t> suspended(hs.size(), 0);
-    bool written = false;
-    // ---- frozen section: no allocation from here until resume ----
-    for (size_t i = 0; i < hs.size(); ++i) suspended[i] = (SuspendThread(hs[i]) != (DWORD)-1);
-    bool clash = false;
-    for (size_t i = 0; i < hs.size() && !clash; ++i) {
-        if (suspended[i] != 1) continue;
-        CONTEXT ctx{};
-        ctx.ContextFlags = CONTEXT_CONTROL;
-        if (!GetThreadContext(hs[i], &ctx)) continue;
-        for (Item* it : items) {
-            uintptr_t a = (uintptr_t)it->addr;
-            if (ctx.Rip > a && ctx.Rip < a + it->s->len) { clash = true; break; }
-        }
-    }
-    if (!clash) {
+// One Frozen attempt: true when every item was written. *stop = a store faulted (never retry it). codepatch::FrozenTry resumes every
+// thread in that case too.
+bool FrozenAttempt(const codepatch::FreezeGuard& freeze, std::vector<Item*>& items, bool* stop) {
+    auto clash = [&](uintptr_t rip) {
+        for (const Item* it : items)
+            if (rip > (uintptr_t)it->addr && rip < (uintptr_t)it->addr + it->s->len) return true;
+        return false;
+    };
+    auto write = [&] {
         for (Item* it : items) {
             if (it->s->kind == gen::Kind::VPtr)  // vtable slot: one aligned 8-byte store
                 InterlockedExchange64(reinterpret_cast<volatile LONG64*>(it->addr), *reinterpret_cast<const LONG64*>(it->repl.data()));
@@ -1646,18 +978,15 @@ bool FrozenAttempt(std::vector<Item*>& items, DWORD self, DWORD pid) {
                 memcpy(it->addr, it->repl.data(), it->repl.size());
         }
         FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
-        written = true;
-    }
-    for (size_t i = 0; i < hs.size(); ++i)
-        if (suspended[i] == 1) ResumeThread(hs[i]);
-    // ---- end frozen section ----
-    for (HANDLE h : hs) CloseHandle(h);
-    return written;
+    };
+    const int r = codepatch::FrozenTry(freeze, clash, write);
+    if (r < 0) *stop = true;
+    return r > 0;
 }
 
 // One Census attempt: true when meshletwait::Publish applied every site. *stop = the publication is uncertain
 // (never retry it).
-bool CensusAttempt(std::vector<Item*>& items, std::vector<meshletwait::Site>& mwSites, NextThreadFn nextThread,
+bool CensusAttempt(const codepatch::FreezeGuard&, std::vector<Item*>& items, std::vector<meshletwait::Site>& mwSites, NextThreadFn nextThread,
                    DWORD self, DWORD pid, MWInstallDiag& md, bool* uncertain, bool* stop) {
     std::vector<HANDLE> hs;
     std::vector<DWORD> tids;
@@ -1699,8 +1028,9 @@ bool CensusAttempt(std::vector<Item*>& items, std::vector<meshletwait::Site>& mw
         }
     }
     std::vector<uint8_t> suspended(hs.size(), 0);
-    bool written = false;
+    bool written = false, publishing = false;
     // ---- frozen section: no allocation from here until resume ----
+    auto frozen = [&] {
     for (size_t i = 0; i < hs.size(); ++i) {
         const DWORD state=WaitForSingleObject(hs[i],0);
         if(state==WAIT_OBJECT_0){suspended[i]=2;++md.terminated;md.terminatedTid=tids[i];continue;}
@@ -1750,6 +1080,7 @@ bool CensusAttempt(std::vector<Item*>& items, std::vector<meshletwait::Site>& mw
     if (!clash) {
         bool originalMismatch=false;
         for(Item* it:items) if(memcmp(it->addr,it->s->orig,it->repl.size())){originalMismatch=true;++md.original;md.stage="OriginalMismatch";md.site=it->s->id;}
+        publishing = true;
         const auto result = meshletwait::Publish(mwSites.data(), mwSites.size(), [&]() {
             return FlushInstructionCache(GetCurrentProcess(), nullptr, 0) != FALSE;
         });
@@ -1757,6 +1088,13 @@ bool CensusAttempt(std::vector<Item*>& items, std::vector<meshletwait::Site>& mw
         if(!written && !originalMismatch){++md.rollback;md.stage="PublicationRollback";}
         *uncertain = result == meshletwait::Publication::Uncertain;
         if (*uncertain) *stop = true; // never retry an uncertain write
+    }
+    };
+    if (!codepatch::RunCaught(frozen)) {  // a fault in there must not leave the game stopped: the resume below runs either way
+        written = false;
+        *stop = true;
+        *uncertain = publishing;
+        md.stage = "Fault";
     }
     for (size_t i = 0; i < hs.size(); ++i)
         if (suspended[i] == 1) ResumeThread(hs[i]);
@@ -1768,6 +1106,12 @@ bool CensusAttempt(std::vector<Item*>& items, std::vector<meshletwait::Site>& mw
 // Writes a group's sites with the given writer. Census needs `uncertain` (the group's publication flag).
 bool ApplyBatch(const char* name, std::vector<Item*>& items, Writer writer, bool* uncertain) {
     if (items.empty()) return true;
+    for (Item* it : items)  // two groups can share a place (AWK / FWP): the second must not write over the first
+        if (memcmp(it->addr, it->seen.data(), it->seen.size()) != 0) {
+            Log("%s: %s at RVA %X no longer has the bytes it was found with (another option already changed this place) - group skipped, nothing written",
+                name, it->s->id, (unsigned)(it->addr - g_base));
+            return false;
+        }
     const bool census = writer == Writer::Census;
     NextThreadFn nextThread = nullptr;
     if (census) {
@@ -1780,31 +1124,43 @@ bool ApplyBatch(const char* name, std::vector<Item*>& items, Writer writer, bool
 
     std::vector<meshletwait::Site> mwSites;
     if (census) for (Item* it : items) mwSites.push_back({it->addr, it->s->orig, it->repl.data(), it->repl.size()});
-    std::vector<DWORD> oldProt(items.size());
-    for (size_t i = 0; i < items.size(); ++i)
-        if (!VirtualProtect(items[i]->addr, items[i]->s->len, PAGE_EXECUTE_READWRITE, &oldProt[i])) {
-            Log("%s: VirtualProtect failed (%lu) - group skipped", name, GetLastError());
-            for (size_t j = 0; j < i; ++j) { DWORD t; VirtualProtect(items[j]->addr, items[j]->s->len, oldProt[j], &t); }
-            return false;
-        }
-
     const DWORD self = GetCurrentThreadId(), pid = GetCurrentProcessId();
     MWInstallDiag md;
-    bool written = false;
+    bool written = false, unlocked = false, stop = false;
     int attempts = 0;
-    for (; attempts < 200 && !written; ++attempts) {
-        bool stop = false;
-        written = census ? CensusAttempt(items, mwSites, nextThread, self, pid, md, uncertain, &stop)
-                         : FrozenAttempt(items, self, pid);
-        if (stop) attempts = 200;  // the loop's ++ still runs, as before (the failure line then says 201)
-        if (!written) Sleep(1 + attempts % 4);
+    DWORD err = 0;
+    {
+        // From before the pages are unlocked until they are locked again: another module's writer on the same page would restore it to
+        // read-only in between, and two freezers at once can suspend each other for good. No log line in here: every other patcher
+        // waits for this guard, and a disk that stalls would make them give up.
+        const codepatch::FreezeGuard freeze;
+        std::vector<DWORD> oldProt(items.size());
+        const auto range = [&](size_t i) { return codepatch::CodeRange{items[i]->addr, items[i]->s->len}; };
+        unlocked = freeze && codepatch::UnlockAll(freeze, range, items.size(), oldProt.data());
+        if (!unlocked) err = GetLastError();
+        for (; unlocked && attempts < 200 && !written && !stop; ++attempts) {
+            written = census ? CensusAttempt(freeze, items, mwSites, nextThread, self, pid, md, uncertain, &stop)
+                             : FrozenAttempt(freeze, items, &stop);
+            if (!written && !stop) Sleep(1 + attempts % 4);
+        }
+        if (unlocked) codepatch::RelockAll(freeze, range, items.size(), oldProt.data());  // last first: two sites can share a page
     }
-    for (size_t i = 0; i < items.size(); ++i) { DWORD t; VirtualProtect(items[i]->addr, items[i]->s->len, oldProt[i], &t); }
+    if (!unlocked) {
+        Log("%s: %s (%lu) - group skipped", name,
+            err == ERROR_TIMEOUT ? "another mod kept the threads of the game stopped" : "VirtualProtect failed", err);
+        return false;
+    }
     if(census) Log("%s install diagnostics: snapshot=%u open=%u owner=%u suspend=%u context=%u rip=%u census=%u census_api=%u census_unknown=%u census_bound=%u original=%u rollback=%u last=%s tid=%lu error=%lu status=%08lX site=%s rip=%llX",
         name,md.snapshot,md.open,md.owner,md.suspend,md.context,md.rip,md.census,md.censusApi,md.censusUnknown,md.censusBound,md.original,md.rollback,md.stage,md.tid,md.error,md.status,md.site,static_cast<unsigned long long>(md.ip));
     if(census) Log("%s thread lifetime: positively signaled observations=%u last_terminated_tid=%lu (no exit-code-only exclusion)",name,md.terminated,md.terminatedTid);
     // the group's own publication flag (#161490, behaviour change 7: this read g_mwInstallUncertain for RD too)
-    if (!written) { Log("%s: not installed after %d attempts; %s", name, attempts, census && *uncertain ? "UNRESOLVED rollback/cache flush - do not claim stock" : "no writes retained"); return false; }
+    if (!written) {
+        Log("%s: not installed after %d attempts; %s", name, attempts,
+            census && *uncertain ? "UNRESOLVED rollback/cache flush - do not claim stock"
+            : !census && stop    ? "a write FAULTED - do not claim stock"
+                                 : "no writes retained");
+        return false;
+    }
     // Census readback and any rollback happened before resume, not after publication.
     if (!census) for (Item* it : items)
         if (memcmp(it->addr, it->repl.data(), it->repl.size()) != 0) { Log("%s: READ-BACK MISMATCH at %s", name, it->s->id); return false; }
@@ -1827,41 +1183,6 @@ bool ApplyGroup(const char* name, std::vector<Item*>& items) {
     return ApplyBatch(name, items, Writer::Frozen, nullptr);
 }
 
-// ---- VRR configuration (mirrors ft_vrr_patch.fsx v2 + maxFps / P9) ---------------------------------------------
-void ConfigureVrr(const Config& c) {
-    static const int tiers[3] = {30, 60, 120};
-    const int maxFpsCfg = c.maxFps <= 0 ? 1000 : std::max(120, c.maxFps);
-    for (int i = 0; i < 3; ++i) {
-        int maxF = tiers[i] == 120 ? (maxFpsCfg > 120 ? maxFpsCfg : std::min(120, std::max(1, c.maxF[i])))
-                                   : std::min(tiers[i], std::max(1, c.maxF[i]));
-        int minF = std::clamp(c.minF[i], 1, maxF);
-        vrr_arm[i] = c.arm[i] ? 1u : 0u;
-        vrr_cap[i] = (uint32_t)maxF;
-        vrr_minNs[i] = 1000000000ull / (uint64_t)maxF;  // shortest interval
-        vrr_maxNs[i] = 1000000000ull / (uint64_t)minF;  // longest interval
-        Log("VRR tier %3d: armed=%u clamp %d..%d fps, limiter cap %d", tiers[i], vrr_arm[i], minF, maxF, maxF);
-    }
-    vrr_dtShift = (uint32_t)c.dtSmooth;
-    vrr_teArm = (uint32_t)c.timeEffectArm;
-    Log("VRR TimeEffectArm=%d: %s (GH #155)", c.timeEffectArm,
-        c.timeEffectArm ? "the 120 tier stays real-time while the game's time effect runs" : "the 120 tier runs stock (fixed 1/120 s steps) while the game's time effect runs");
-    if (c.dtSmooth) Log("VRR DtSmooth=%d: game dt = EMA of the frame interval (weight 1/%d, GitHub #98)", c.dtSmooth, 1 << c.dtSmooth);
-    vrr_floorNs = c.t120Floor ? 1000000000ull / (uint64_t)c.t120Floor : 0;
-    vrr_floorHoldNs = (uint64_t)c.t120FloorHoldMs * 1000000ull;
-    vrr_floorProbeNs = (uint64_t)c.t120FloorProbeS * 1000000000ull;
-    if (c.t120Floor)
-        Log("VRR Tier120Floor: below %d fps for %d ms the 120 tier runs as the 60 tier for %d s, then re-measures (GitHub #98)",
-            c.t120Floor, c.t120FloorHoldMs, c.t120FloorProbeS);
-    // stock-equivalent values until the first P1 frame (tier assumed 60 there; overwritten every frame by caveFps)
-    auto nd = reinterpret_cast<NearData*>(g_near);
-    nd->ticks120 = 2;
-    nd->ticks60 = 1;
-    vrr_tier = 60;
-    vrr_capCur = 60;
-    vrr_pNear = (uint64_t)(uintptr_t)g_near;
-    vrr_enable = 1;
-}
-
 bool InModule(uintptr_t a) { return a >= (uintptr_t)g_base && a < (uintptr_t)g_base + g_imageSize; }
 
 bool g_wineEarly = false;
@@ -1871,33 +1192,9 @@ bool g_fgcOn = false;  // independent FG copy-job null guard
 // PP cave's mask (read on every sweep decision); the same-look values are read per clipmap visit / frame (samelook.cpp).
 // Everything else in [Tuning] is consumed at boot (relaunch-required; notes\fast-testing.md has the table).
 static bool LiveTuning(const char* key, const char* val, char* reply, size_t n) {
-    if (!_stricmp(key, "AssetLog")) {  // menu row "Asset loading log" ([Debug] AssetLog): the assetlog poller applies it between loads
-        const bool ok = assetlog::SetMode(atoi(val), reply, n);
-        Log("LIVE tuning: %s", reply);
-        return ok;
-    }
-    if (!_stricmp(key, "PP_Period")) {
-        const int v = atoi(val);
-        if (v != 2 && v != 4 && v != 8 && v != 16) {
-            snprintf(reply, n, "PP_Period must be 2, 4, 8 or 16 (got %s)", val);
-            return false;
-        }
-        InterlockedExchange(reinterpret_cast<volatile LONG*>(&pp_mask), (LONG)(v - 1));
-        snprintf(reply, n, "PP_Period = %d", v);
-        Log("LIVE tuning: %s", reply);
-        return true;
-    }
-    if (!_stricmp(key, "Look")) {  // #194017 color filter test hook: "filter:sat:contrast:bright:warm[:sharpen]"
-        int v[6] = {0, 0, 0, 0, 0, 0};
-        char tmp[64];
-        snprintf(tmp, sizeof tmp, "%s", val);
-        for (char* c = tmp; *c; ++c) if (*c == ',' || *c == ':' || *c == ';') *c = ' ';  // "2:0:0:0:0" (fastab splits items on ',')
-        sscanf_s(tmp, "%d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]);
-        psoswap::LookApply(v[0], v[1], v[2], v[3], v[4], v[5]);
-        char st[200];
-        snprintf(reply, n, "Look = %d,%d,%d,%d,%d,%d (%s)", v[0], v[1], v[2], v[3], v[4], v[5], psoswap::LookStatus(st, sizeof st));
-        Log("LIVE tuning: %s", reply);
-        return true;
+    if (!_stricmp(key, "Look")) {  // 2.0.28: Color Filters owns the look (its page / Nioh3ColorFilters.ini; cf_look.cpp draws it)
+        snprintf(reply, n, "Look: the color filter is Color Filters' now (its page or Nioh3ColorFilters.ini [Look])");
+        return false;
     }
     if (!_stricmp(key, "NS_Pauses")) {
         const int v = std::clamp(atoi(val), 0, 256);
@@ -1924,10 +1221,10 @@ static bool LiveTuning(const char* key, const char* val, char* reply, size_t n) 
     static const lever::TuningFn kLeverTuning[] = {
         &gpuopt::SetVrsTuning,     // #119730 VrsMode / VrsWideExclude (vrs_ceiling.cpp)
         &bkstats::SetTuning,       // 1.7.58-bk1 KL_Div (bkstats.cpp)
-        &frameoverlap::SetTuning,  // 1.7.59-fo1 FO / FO_Pct (frameoverlap.cpp)
-        &replayprof::SetTuning,    // 1.7.59-rpf1 RPF on/off (replayprof.cpp)
+        &diag::Tuning,             // the profilers' own keys (Probe tool sink)
         &cbvupload::SetTuning,     // 1.7.60-cbu1 CBS / CBN / CBT / CBSTATS (cbvupload.cpp)
         &samelook::SetTuning,
+        &effeatures::Tuning,       // the fixes in their own files (ef_features.cpp)
     };
     for (lever::TuningFn f : kLeverTuning)
         if (f(key, val, reply, n)) return true;
@@ -1996,7 +1293,9 @@ static void HvLogTick(int sec, HvGetDescFn getDesc) {
     if (!busy && sec != 30 && sec % 300 != 0) return;
     char pads[200] = "none";
     uint16_t vid[8], pidv[8];
-    const int n = menu::ConnectedPads(vid, pidv, 8);
+    padcard::PadId ids[8];
+    const int n = padlist::Connected(ids, 8);
+    for (int i = 0; i < n; ++i) { vid[i] = ids[i].vid; pidv[i] = ids[i].pid; }
     int off = 0;
     for (int i = 0; i < n && off < (int)sizeof(pads) - 48; ++i) {
         const char* nm = padcard::Name(vid[i], pidv[i]);
@@ -2015,7 +1314,8 @@ static void HvLogTick(int sec, HvGetDescFn getDesc) {
 
 DWORD WINAPI Worker(LPVOID) {
     Config cfg = LoadConfig();
-    g_skipOds = cfg.skipOds != 0;
+    if (HANDLE h = CreateThread(nullptr, 0, ::efctx::Thread, nullptr, 0, nullptr)) CloseHandle(h);  // audit #25: ef.* Fight Context keys
+    efrt::SkipDebugString(cfg.skipOds != 0);
     {  // 1.7.49 same-look package: ini only here; the VSMA / RCO groups are installed with the experimental patches
         samelook::StartInfo sl;
         sl.log = &Log;
@@ -2028,36 +1328,18 @@ DWORD WINAPI Worker(LPVOID) {
         extraperf::Configure(ep);
     }
     const char* prevNote = nullptr;  // #292: what happened to the previous session's log (logged right after the banner)
-    if (cfg.log) {
-        std::wstring lp = SelfPathWithExt(L".log");
-        // #292: keep the previous session's log as <name>-prev.log (like the heartbeat's -prev file). "w" alone wiped it, so a
-        // hang + Alt+F4 left the next report without that session's STALL lines.
-        if (GetFileAttributesW(lp.c_str()) != INVALID_FILE_ATTRIBUTES) {
-            const std::wstring prev = logprev::PrevPath(lp);
-            if (MoveFileExW(lp.c_str(), prev.c_str(), MOVEFILE_REPLACE_EXISTING)) prevNote = "kept as Nioh3EngineFix-prev.log";
-            else if (CopyFileW(lp.c_str(), prev.c_str(), FALSE)) prevNote = "copied to Nioh3EngineFix-prev.log (the old file was busy)";
-            else prevNote = "could not be kept (file busy) - overwritten";
-        }
-        g_log = _wfsopen(lp.c_str(), L"w", _SH_DENYWR);
-    }
+    if (cfg.log) prevNote = efrt::OpenLog();
+    diagfeed::LogReady();
     Log(MOD_NAME " " MOD_VERSION " (built " __DATE__ ") - native port of the live-tested Nioh 3 engine patches");
     if (prevNote) Log("LOG: previous session's log %s", prevNote);
-    if (!st::Loaded()) {
-        // LoadConfig already forced GF and W6 on and RWb off when LoadOnlyCpuFixes is set.
-        // The gate thread lives in the streaming DLL. Without it, put the user's values back.
-        if (cfg.loadOnly) {
-            cfg.gf = cfg.gfUser;
-            cfg.w6 = cfg.w6User;
-            cfg.rwb = cfg.rwbUser;
-            cfg.loadOnly = 0;
-        }
-    }
-    fs::Loaded();  // one log line when Nioh3FpsShaders.dll is missing; shader swap stays stock
     Log("OS: %s; ini keys set to -1 (auto) resolve by OS%s", IsWineHost() ? "Proton/Wine" : "native Windows", g_autoNote.empty() ? " - none are -1 in this ini" : ":");
-    for (const auto& o : shaderfile::Results()) Log("%s", o.line.c_str());
     for (size_t p = 0, q; p < g_autoNote.size(); p = q + 1) { q = g_autoNote.find('\n', p); if (q == std::string::npos) q = g_autoNote.size(); Log("%s", g_autoNote.substr(p, q - p).c_str()); }
     for (size_t p = 0, q; p < g_migrateNote.size(); p = q + 1) { q = g_migrateNote.find('\n', p); if (q == std::string::npos) q = g_migrateNote.size(); Log("%s", g_migrateNote.substr(p, q - p).c_str()); }
-    if (!cfg.enabled) { Log("disabled in ini ([General] Enabled=0)"); return 0; }
+    if (!cfg.enabled) {
+        Log("disabled in ini ([General] Enabled=0)");
+        diagfeed::SetSession({MOD_VERSION, "", 0, 0, 0, 0});  // nothing is installed: a profiler need not wait for it
+        return 0;
+    }
     int logicalCpus = 0;
     const int physCores = fewcores::PhysicalCoresForProcess(&logicalCpus);
     if (cfg.rd < 0) {
@@ -2073,12 +1355,9 @@ DWORD WINAPI Worker(LPVOID) {
             r.before.ax, k.ax, r.before.pd, k.pd, r.before.lw, k.lw);
     }
 
-    // one instance per process (e.g. both an ASI loader and Nioh3ModLoader present)
-    wchar_t mtx[64];
-    swprintf(mtx, 64, L"Local\\Nioh3EngineFix.%lu", GetCurrentProcessId());
-    HANDLE hm = CreateMutexW(nullptr, FALSE, mtx);
-    if (hm && GetLastError() == ERROR_ALREADY_EXISTS) { Log("another Nioh3EngineFix instance is already active - this copy does nothing"); return 0; }
+    if (!efrt::ClaimInstance()) return 0;
 
+    menulink::Start(&Log);  // before the first hook that asks the menu
     g_base = (uint8_t*)GetModuleHandleW(nullptr);
     auto nt = Nt(g_base);
     g_imageSize = nt->OptionalHeader.SizeOfImage;
@@ -2092,8 +1371,8 @@ DWORD WINAPI Worker(LPVOID) {
         known ? "known build (3.00.02)" : nt->FileHeader.TimeDateStamp >= 0x6B1FC343ul ? "OTHER BUILD (DLC2 layout: game addresses by pattern)" : "UNKNOWN BUILD (older than 3.00.01)");
     // every fixed game address goes through Grva() (gamerva.h): identity here on v2.02, pattern lookup on another build
     gamerva::Init((uintptr_t)g_base, known, &Log);
-    updatecheck::SetGameBuild(nt->FileHeader.TimeDateStamp, N3KB_STAMP, known);  // #330: menu note when Nioh 3 is older/newer than the fixes target
-    if (!known) Log("game version note: %s", updatecheck::GameBuildNotice(nt->FileHeader.TimeDateStamp, N3KB_STAMP, known));
+    updatecheck::SetGameNote(gamebuild::GameBuildNotice(nt->FileHeader.TimeDateStamp, N3KB_STAMP, known));  // #330: menu note when Nioh 3 is older/newer than the fixes target
+    if (!known) Log("game version note: %s", gamebuild::GameBuildNotice(nt->FileHeader.TimeDateStamp, N3KB_STAMP, known));
     if (!known) {
         // #94070: say which kind of variant this is; the safe, byte-verified groups stay on either way
         Log("exe variant: TimeDateStamp %08lX / SizeOfImage %zu (%s); known is %08X / %u", nt->FileHeader.TimeDateStamp, g_imageSize,
@@ -2125,33 +1404,36 @@ DWORD WINAPI Worker(LPVOID) {
     }
     g_wineEarly = platform::IsWine();
 
-    // PSO bytecode swap / shader dump (notes\gpu-post-exe.md): early, so the IAT slot swap beats the engine's device creation
+    // 2.0.28: what EngineFix needs from PSO creation (tracking, VRS per-PSO metadata, PJ's device, particle twins) it registers
+    // with the Pso tool (pso_client.h); early, before the engine creates its device. ShaderSwap / ShaderHot are FpsShaders'.
     {
-        psoswap::StartInfo pi;
+        psotool::StartInfo pi;
         pi.log = &Log;
         std::wstring psoIni = SelfPathWithExt(L".ini");
         pi.iniPath = psoIni.c_str();
         // 1.7.31 PJ (psojournal.h, [Patches] PJ = 1 shipped, 0 = off even with PJH = 1): PSO journal + title-screen prewarm;
-        // psoswap reports the device
+        // the Pso tool reports the device
         pj::StartInfo ji;
         ji.log = &Log;
         ji.iniPath = psoIni.c_str();
         ji.base = (uintptr_t)g_base;
         ji.knownBuild = known;
         ji.wine = g_wineEarly;
+        ji.shaderSwap = psotool::ShaderSwapOn();
         pj::Start(ji);
         pi.onDevice = &pj::OnDevice;
-        pi.observeOnly = pj::Wanted(psoIni.c_str(), g_wineEarly);
-        pi.wine = nullptr;
-        if (HMODULE nt = GetModuleHandleW(L"ntdll.dll"))
-            if (auto wgv = reinterpret_cast<const char*(__cdecl*)()>(GetProcAddress(nt, "wine_get_version"))) pi.wine = wgv();
-        psoswap::Start(pi);
-        // 1.7.29 GI gather light-group probe / merge (gimerge.cpp; [Debug] GIProbe = 0, [Patches] GIMerge = 0): after
-        // psoswap so its D3D12CreateDevice import hook chains psoswap's; does nothing with both keys 0
+        pi.pjWanted = pj::Wanted(psoIni.c_str(), g_wineEarly);
+        pi.wine = g_wineEarly;
+        const char* wineVer = nullptr;
+        if (HMODULE ntd = GetModuleHandleW(L"ntdll.dll"))
+            if (auto wgv = reinterpret_cast<const char*(__cdecl*)()>(GetProcAddress(ntd, "wine_get_version"))) wineVer = wgv();
+        psotool::Start(pi);
+        // 1.7.29 GI gather light-group probe / merge (gimerge.cpp; [Debug] GIProbe = 0, [Patches] GIMerge = 0): does nothing
+        // with both keys 0
         gimerge::StartInfo gm;
         gm.log = &Log;
         gm.iniPath = psoIni.c_str();
-        gm.wine = pi.wine;
+        gm.wine = wineVer;
         gimerge::Start(gm);
     }
 
@@ -2188,10 +1470,10 @@ DWORD WINAPI Worker(LPVOID) {
         }
         uint8_t* a = p12At;
         if (memcmp(a, p12->orig, p12->len) != 0) return;
-        DWORD old, t;
-        if (!VirtualProtect(a, p12->len, PAGE_EXECUTE_READWRITE, &old)) { Log("P12: VirtualProtect failed (%lu)", GetLastError()); p12Pending = false; return; }
+        codepatch::PageUnlock page(a, p12->len);
+        if (!page) { Log("P12: VirtualProtect failed (%lu)", GetLastError()); p12Pending = false; return; }
         memcpy(a, gen::repl_P12, p12->len);
-        VirtualProtect(a, p12->len, old, &t);
+        page.Close();
         FlushInstructionCache(GetCurrentProcess(), a, p12->len);
         p12Pending = false;
         Log("P12: worker-pool penalty lifted (KIDS_RESOURCE/StageUpdate keep 3 more threads on CPUs with <= 12 threads)");
@@ -2236,11 +1518,11 @@ DWORD WINAPI Worker(LPVOID) {
         uint8_t* a = wcAt[0];
         uint8_t* b = wcAt[1];
         if (memcmp(a, wca->orig, wca->len) != 0 || memcmp(b, wcb->orig, wcb->len) != 0) return;
-        DWORD old, t;
-        if (!VirtualProtect(a, 0x10, PAGE_EXECUTE_READWRITE, &old)) { Log("WC: VirtualProtect failed (%lu)", GetLastError()); wcPending = false; return; }
+        codepatch::PageUnlock page(a, 0x10);
+        if (!page) { Log("WC: VirtualProtect failed (%lu)", GetLastError()); wcPending = false; return; }
         b[1] = (uint8_t)cfg.workerCap;  // `mov al,cap` first: a half-written state still behaves like stock
         a[3] = (uint8_t)cfg.workerCap;  // `cmp r11d,cap`
-        VirtualProtect(a, 0x10, old, &t);
+        page.Close();
         FlushInstructionCache(GetCurrentProcess(), a, 0x10);
         wcPending = false;
         wcApplied = true;
@@ -2285,25 +1567,18 @@ DWORD WINAPI Worker(LPVOID) {
             Log("AS0: renderer already initialised (async slot table is live) - NOT applied");
             as0Pending = false; return;
         }
-        DWORD old, t;
-        if (!VirtualProtect(a, as0s->len, PAGE_EXECUTE_READWRITE, &old)) { Log("AS0: VirtualProtect failed (%lu)", GetLastError()); as0Pending = false; return; }
+        codepatch::PageUnlock page(a, as0s->len);
+        if (!page) { Log("AS0: VirtualProtect failed (%lu)", GetLastError()); as0Pending = false; return; }
         memcpy(a, gen::repl_AS0, as0s->len);
-        VirtualProtect(a, as0s->len, old, &t);
+        page.Close();
         FlushInstructionCache(GetCurrentProcess(), a, as0s->len);
         as0Pending = false;
         s_as0Applied = true;
         Log("AS0: slot 0 forced on (async effects queue on a non-NVIDIA GPU; EXPERIMENT - KT disabled it on purpose: faster, slower, one-frame effect lag, corruption or a GPU hang are all possible)");
     };
-    // M3 I-F17: one context for the IO modules (bootio here; readprobe / readhook / readfix / prefetch / loadstats / zinflate at
-    // the IO start block, which fills its ini values); ioctx.h
-    const std::wstring ioIni = SelfPathWithExt(L".ini");
-    ioctx::Ctx io = ioctx::Make(&Log, ioIni.c_str(), reinterpret_cast<uintptr_t>(g_base), known);
-    // 1.7.25 TSY (TrySync pool threads) / SH (synchronous archive handles): boot-time like P12/WC (bootio.cpp)
-    bootio::BootCfg rfBoot;
-    io.otherBuildRc = !known;  // #330: ReadFix finds its sites by pattern on another build (readfix.cpp / readhook.cpp)
-    bool rfPending = bootio::BootWanted(io, rfBoot);  // #330: TSY / SH addresses by Grva pattern + value / byte checks
-    const int rfCap = wcPending ? cfg.workerCap : 0;  // the cap WC is expected to apply; bootio::WcSettled corrects it
-    auto tryRF = [&]() { rfPending = bootio::BootTry(io, rfBoot, rfCap, logical); };
+    // Streaming (a mod of its own) sizes the game's TrySync pool for the worker cap; it reads the cap we are about to write here,
+    // and the one really in force below (shared/ef_ctx_keys.h)
+    efctx::Set(N3CTX_EF_WORKER_CAP, wcPending ? cfg.workerCap : 0);
     // PTS (crash #86): the Present thread must not start before its wake event exists (ptstart.h); boot-time, before the renderer
     // #anybuild: another DLC2 build - ptstart finds the thread entry by its 39-byte context (scanned until decrypted)
     bool ptsPending = bootAny && ptstart::BootWanted(SelfPathWithExt(L".ini").c_str());
@@ -2312,10 +1587,9 @@ DWORD WINAPI Worker(LPVOID) {
         PSkip_UnknownBuild("EngineFix", "PTS", "PTS");
     }
     auto tryPTS = [&]() { ptsPending = ptstart::BootTry(reinterpret_cast<uintptr_t>(g_base), &Log); };
-    // 1.7.48 VS: D3D12CreateDevice IAT hook before the device exists ([Profiler] MemStats = 2). #anybuild: any DLC2 build - the
-    // IAT slot is found by import name (no code bytes); the engine reads wait for memstats::Start (after decryption)
-    bool vsPending = bootAny;
     const std::wstring vsIni = SelfPathWithExt(L".ini");
+    // CbvMirror / SceneBufMirror: device hooks before the engine creates its device (any DLC2 build)
+    if (bootAny) mirrorhooks::Boot(reinterpret_cast<uintptr_t>(g_base), vsIni.c_str(), &Log);
     bool poPending = poolopt::BootInit(reinterpret_cast<uintptr_t>(g_base), vsIni.c_str(), known, &Log);
     if (GetPrivateProfileIntW(L"Tuning", L"GpuUpAutoCapV", 0, vsIni.c_str()) < 1) {
         const int curCap = (int)GetPrivateProfileIntW(L"Tuning", L"GpuUploadHeap_MaxMB", 0, vsIni.c_str());
@@ -2332,12 +1606,10 @@ DWORD WINAPI Worker(LPVOID) {
     const DWORD t0 = GetTickCount();
     bool ready = false;
     while (!ready) {
-        if (vsPending) vsPending = !memstats::BootIat(reinterpret_cast<uintptr_t>(g_base), vsIni.c_str(), &Log);
         if (p12Pending) tryP12();
         if (wcPending) tryWC();
         if (as0Pending && known) tryAS0();
         if (asPending) asPending = asyncslots::BootTry(reinterpret_cast<uintptr_t>(g_base), asBoot, &Log);
-        if (rfPending) tryRF();
         if (ptsPending) tryPTS();
         if (poPending) poPending = poolopt::BootTry();
         if (known) {
@@ -2351,16 +1623,14 @@ DWORD WINAPI Worker(LPVOID) {
         if (ready || GetTickCount() - t0 > (DWORD)cfg.decryptWaitSec * 1000) break;
         const bool earlyBoot = (GetTickCount() - t0) < 2000;
         // #anybuild: another build polls P12 / WC / PTS every 20 ms too (they must land before the pools / renderer start)
-        Sleep((earlyBoot && (p12Pending || wcPending || (as0Pending && known) || asPending || rfPending || ptsPending || poPending)) ? 0
+        Sleep((earlyBoot && (p12Pending || wcPending || (as0Pending && known) || asPending || ptsPending || poPending)) ? 0
               : (known || p12Pending || wcPending || ptsPending) ? 20 : 250);
     }
-    if (vsPending) vsPending = !memstats::BootIat(reinterpret_cast<uintptr_t>(g_base), vsIni.c_str(), &Log);
-    if (wcPending) tryWC();  // before TSY's last attempt: WC's outcome is final after this
+    if (wcPending) tryWC();
     if (poPending) poPending = poolopt::BootTry();
     if (poPending) poolopt::BootGiveUp();
-    if (rfPending) tryRF();
-    if (rfPending) bootio::BootGiveUp(io, rfBoot);
-    bootio::WcSettled(io, wcApplied ? cfg.workerCap : 0);  // #161490: TSY's weight for the cap really in force
+    efctx::Set(N3CTX_EF_WORKER_CAP, wcApplied ? cfg.workerCap : 0);  // WC's outcome is final now
+    efctx::Set(N3CTX_EF_BOOT, N3EF_BOOT_POOLS);
     if (p12Pending) tryP12();
     if (as0Pending && known) tryAS0();
     if (as0Pending && known) { Log("AS0: site not in its original state after decryption - skipped"); PSkip_Off("EngineFix", "AS0", "AS0"); }  // #163749
@@ -2381,9 +1651,6 @@ DWORD WINAPI Worker(LPVOID) {
     // first, or Verify reports it missing ("game address +1A82298 not found") although PTS found and patched it.
     if (!known && ptstart::Applied() && !gamerva::ResolveAs(pts_seed::kEntryRva, pts_seed::kHookedEntryPattern))
         Log("PTS: present thread entry not found again in its patched form (1A82298 stays unresolved)");
-    // #299: FileLinger (fhlinger.cpp) is opt-in ([Patches] FileLinger = 1). Off: none of its 7 addresses (incl. the vt+8 RefRelease
-    // pattern) may turn into a Report / skipped.txt line on a build where a pattern misses - fhlinger::Start installs nothing then.
-    if (patchdef::PatchIniInt(L"FileLinger", 0, SelfPathWithExt(L".ini").c_str()) != 1) gamerva::QuietFile("fhlinger.cpp");
     gamerva::Verify();  // log: every rvas.json entry at its v2.02 place (known build) / resolved by pattern (other build)
     InterlockedExchange(&s_rvaReady, 1);  // #anybuild: game-address lookups are safe from here on (TITLEGATE waits for it)
     if (!known) s_asyncKnown = Grva(0x45C0460) != 0;  // the stats thread's async slot-table line
@@ -2445,216 +1712,12 @@ DWORD WINAPI Worker(LPVOID) {
 
     int applied = 0, skipped = 0;
     std::string skippedNames;  // OSD popup
-    osd::State l1State = osd::State::Off, f1State = osd::State::Off;
     auto run = [&](const char* name, std::vector<Item*> v, bool ok) {
         if (v.empty()) return false;
         if (!ok || !ApplyGroup(name, v)) { ++skipped; skippedNames += name; skippedNames += ' '; Log("%s: SKIPPED", name); return false; }
         ++applied;
         return true;
     };
-
-    // W1: in place
-    if (cfg.w1) { auto v = collect("W1"); run("W1", v, allFound(v)); }
-    // W2a-d: in place, independent
-    if (cfg.w2)
-        for (Item* it : collect("W2")) {
-            std::vector<Item*> one{it};
-            run(it->s->id, one, it->found);
-        }
-    // VRR: all-or-nothing. Always installed; cfg.vrr 0 leaves the stock timing path (the cave checks vrr_enable).
-    bool vrrDone = false, hsDone = false;  // hsDone: P11 hit-stop cave installed (GH #159)
-    {
-        auto v = collect("VRR");
-        bool ok = allFound(v) && g_near;
-        if (ok) {  // P8d -> caveGov: remember the stock GetFps call target (site still unpatched here; the AOB pins E8)
-            for (Item* it : v)
-                if (!strcmp(it->s->id, "P8d") && it->addr[0] == 0xE8) {
-                    int32_t rel;
-                    memcpy(&rel, it->addr + 1, 4);
-                    gov_getFps = (uint64_t)(uintptr_t)(it->addr + 5 + rel);
-                }
-            gov_fix = (cfg.govFpsFix && gov_getFps) ? 1u : 0u;
-            g_govTrace = cfg.govTrace != 0;
-            if (cfg.govFpsFix || cfg.govTrace)
-                Log("VRR GovFpsFix=%d GovTrace=%d: frame governor threshold (P8d) uses %s (GetFps RVA %X; GitHub #98)", (int)gov_fix,
-                    cfg.govTrace, gov_fix ? "the stock GetFps" : "the tier", gov_getFps ? (unsigned)(gov_getFps - (uint64_t)(uintptr_t)g_base) : 0u);
-        }
-        if (!allFound(v)) Log("VRR: not every site was found - the whole group is skipped (a partial VRR install would run the game at the wrong speed)");
-        if (ok && cfg.stockSites[0]) {  // GitHub #98 bisection: drop listed tick/tier sites so they keep the stock code
-            static const char* kStockable[] = {"P3a", "P3b", "P3c", "P3d", "P3e", "P3f", "P3g", "P6", "P8a", "P8b", "P8c", "P8d", "P9"};
-            auto listed = [&](const char* id) {
-                for (const char* p = cfg.stockSites; *p;) {
-                    while (*p == ',' || *p == ' ') ++p;
-                    const char* e = p;
-                    while (*e && *e != ',' && *e != ' ') ++e;
-                    if (e > p && strlen(id) == (size_t)(e - p) && !_strnicmp(id, p, e - p)) return true;
-                    p = e;
-                }
-                return false;
-            };
-            std::vector<Item*> keep;
-            std::string left;
-            for (Item* it : v) {
-                bool stockable = false;
-                for (const char* k : kStockable) stockable |= !strcmp(k, it->s->id);
-                if (stockable && listed(it->s->id)) { left += it->s->id; left += ' '; continue; }
-                keep.push_back(it);
-            }
-            v.swap(keep);
-            Log("VRR StockSites=%s: left stock (GitHub #98 bisection, test only): %s", cfg.stockSites, left.empty() ? "none" : left.c_str());
-        }
-        if (ok) {
-            ConfigureVrr(cfg);
-            // ConfigureVrr sets vrr_enable to 1. A missing FramePacing DLL leaves the caves installed and the switch off.
-            g_vrrUserEnable = (fp::Bound() && cfg.vrr) ? 1u : 0u;
-            vrr_enable = g_vrrUserEnable;
-        }
-        // keep the scripts' safe order: data-only users first, P1 (activation) last; written together anyway
-        vrrDone = run("VRR", v, ok);
-        if (vrrDone && cfg.vrr && cfg.menuQuantize) {
-            auto m = collect("VRRMENU");
-            bool mok = allFound(m);
-            if (mok) {
-                uint8_t* a = m[0]->addr;
-                uintptr_t callee = (uintptr_t)(a + 5 + *(int32_t*)(a + 1));
-                mok = InModule(callee);
-                if (mok) vrr_getDelta60 = callee;
-            }
-            run("VRR menu quantize (P7)", m, mok);
-        }
-        if (vrrDone && cfg.vrr && cfg.holdWindowFix) {
-            auto h = collect("VRRHOLD");
-            bool hok = run("VRR hold window (P10)", h, allFound(h));
-            Log("VRR HoldWindowFix=1: player notice window in real 60 Hz ticks %s (GitHub #98)", hok ? "installed" : "NOT installed");
-        }
-        if (vrrDone) {  // GH #159: P11 is a no-op while vrr_hsOn = 0, so it installs with VRR and the menu switches it live
-            auto h = collect("VRRHS");
-            bool hok = allFound(h);
-            if (hok) {
-                uint8_t* a = h[0]->addr;
-                uintptr_t callee = (uintptr_t)(a + 5 + *(int32_t*)(a + 1));
-                hok = InModule(callee);
-                if (hok) hs_callee = callee;
-            }
-            hok = run("VRR hit-stop (P11)", h, hok);
-            hsDone = hok;
-            vrr_hsOn = (hok && cfg.hitStopFix) ? 1u : 0u;
-            Log("VRR HitStopFix=%d: hit-stop timers drain by real time while armed - P11 %s, %s (GH #159, live menu switch)",
-                cfg.hitStopFix, hok ? "installed" : "NOT installed", vrr_hsOn ? "ON" : "OFF");
-        }
-    }
-    // W3: message pump. Always installed; cfg.w3 0 leaves the stock pump (the hook checks g_w3Enable).
-    bool w3Done = false, r1Done = false, wkDone = false;
-    {
-        auto v = collect("W3");
-        bool ok = allFound(v) && g_near;
-        if (ok) {
-            uint8_t* a = v[0]->addr;  // FF 15 disp32
-            auto slot = reinterpret_cast<PeekMessageA_t*>(a + 6 + *(int32_t*)(a + 2));
-            ok = InModule((uintptr_t)slot) && *slot != nullptr;
-            if (ok) {
-                g_peekSlot = slot;
-                g_w3Ms = (DWORD)cfg.w3Ms;
-                g_w3Enable = cfg.w3 ? 1 : 0;
-            } else {
-                Log("W3: IAT slot looks wrong - skipped");
-                PSkip_Off("EngineFix", "W3", "W3");  // #163749
-            }
-        }
-        w3Done = run("W3", v, ok);
-    }
-    // R1: render-begin wait (two sites). R1=0 still installs the hook with timeout 0 (stock poll) so the menu row is live.
-    {
-        auto v = collect("R1");
-        bool ok = allFound(v) && g_near;
-        if (ok) reinterpret_cast<NearData*>(g_near)->r1Timeout = cfg.r1 ? (uint32_t)cfg.r1Ms : 0;
-        r1Done = run("R1", v, ok);
-    }
-    // L1: frame limiter. Under Wine/Proton the high-resolution timer flag may be accepted but not honoured, which
-    // would make the limiter overshoot - so L1 stays off there unless L1OnWine=1.
-    const char* wine = nullptr;
-    if (HMODULE ntdll = GetModuleHandleW(L"ntdll.dll"))
-        if (auto wgv = reinterpret_cast<const char*(__cdecl*)()>(GetProcAddress(ntdll, "wine_get_version"))) wine = wgv();
-    if (wine) Log("running under Wine/Proton %s", wine);
-    if (wine && g_w3Enable && cfg.w3WineSleep) {
-        g_w3UseSleep = 1;
-        Log("W3: Wine/Proton -> empty-queue wait is Sleep(%lu ms) (Wine returns from MsgWaitForMultipleObjectsEx at once)",
-            g_w3Ms ? g_w3Ms : 1);
-    }
-    if (wine && !cfg.l1OnWine) { Log("L1: skipped under Wine/Proton (set [Patches] L1OnWine=1 to try it)"); l1State = osd::State::WineSkipped; }
-    else {
-        auto v = collect("L1");
-        bool ok = allFound(v) && g_near;
-        if (ok) {
-            g_l1Timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
-            if (!g_l1Timer) {
-                Log("L1: high-resolution waitable timer not supported here (older Windows / Wine-Proton?) - L1 skipped, stock limiter kept");
-                ok = false;
-            }
-        }
-        if (ok) {
-            uint8_t* a = v[0]->addr;  // 33 D2 48 8B CE E8 rel32
-            uintptr_t callee = (uintptr_t)(a + 10 + *(int32_t*)(a + 6));
-            ok = InModule(callee);
-            if (!ok) PSkip_Off("EngineFix", "L1", "L1");  // #163749: call target outside the module (L1: SKIPPED below)
-            if (ok) {
-                l1_callee = callee;
-                g_l1MarginUs = (uint64_t)cfg.l1MarginUs;
-                g_l1MinUs = (uint64_t)cfg.l1MinUs;
-                g_l1Enable = cfg.l1 ? 1 : 0;
-            }
-        }
-        l1State = run("L1", v, ok) ? osd::State::On : osd::State::Failed;
-    }
-    // F1: FSR frame-generation presenter pacing wait (only runs with FSR frame generation on). Same timer caveat
-    // under Wine/Proton as L1. The hook stays in when FG=0; g_fgEnable is the switch.
-    if (wine && !cfg.fgOnWine) { Log("F1: skipped under Wine/Proton (set [Patches] FGOnWine=1 to try it)"); f1State = osd::State::WineSkipped; }
-    else {
-        auto v = collect("FG");
-        bool ok = allFound(v) && g_near;
-        if (ok) {
-            uint8_t* a = v[0]->addr;  // E8 rel32 -> the stock waitUntil(QPC): push rbx; ...; QueryPerformanceCounter loop
-            uintptr_t callee = (uintptr_t)(a + 5 + *(int32_t*)(a + 1));
-            ok = InModule(callee);
-            if (!ok) {
-                Log("F1: call target outside the module - skipped");
-                PSkip_Off("EngineFix", "F1", "FG");  // #163749
-            }
-        }
-        if (ok) {
-            g_fgTimer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
-            LARGE_INTEGER f;
-            QueryPerformanceFrequency(&f);
-            g_qpcFreq = f.QuadPart;
-            if (!g_fgTimer || g_qpcFreq <= 0) {
-                Log("F1: high-resolution waitable timer not supported here - F1 skipped, stock wait kept");
-                ok = false;
-            } else {
-                g_fgMarginTicks = (int64_t)cfg.l1MarginUs * g_qpcFreq / 1000000;
-                g_fgThreshTicks = (int64_t)(cfg.l1MarginUs + cfg.l1MinUs) * g_qpcFreq / 1000000;
-                g_fgMinTicks = (int64_t)cfg.l1MinUs * g_qpcFreq / 1000000;
-                g_fgTrim.Init(g_fgMarginTicks, (int64_t)cfg.fgTrimFloorUs * g_qpcFreq / 1000000,
-                              (int64_t)cfg.fgTrimGuardUs * g_qpcFreq / 1000000);
-                g_fgTrimOn = cfg.fgTrim != 0;
-                g_fgEnable = cfg.fg ? 1 : 0;
-                Log("FgSpinTrim: %s (F1 spin margin adapts to the timer's measured lateness, floor %d us, guard %d us, ceiling %d us)",
-                    g_fgTrimOn ? "ON" : "off (fixed margin)", cfg.fgTrimFloorUs, cfg.fgTrimGuardUs, cfg.l1MarginUs);
-            }
-        }
-        f1State = run("F1", v, ok) ? osd::State::On : osd::State::Failed;
-    }
-    // WK: job-system wake gate (skip the futile "wake one more worker" when no queue of the pool holds work)
-    {  // WK=0 still installs the gate so the menu can turn it on; wk_enable 0 is the stock wake
-        auto v = collect("WK");
-        bool ok = allFound(v) && g_near;
-        if (ok) wk_enable = cfg.wk ? 1u : 0u;
-        wkDone = run("WK", v, ok);
-    }
-
-    // ---- EXPERIMENTAL CPU-power patches (ini default 0). The caves use the DLC2 engine offsets (3.00.01 = 3.00.02 layout);
-    // on another build a group runs only when its sites and deps are found by pattern (patcher::Resolve / DepsOk).
-    // Each group: every site found + original bytes + its patches.json deps, then one frozen write (ApplyBatch).
-    bool exDone[menu::kNumExp] = {};
     auto findItem = [&](const char* id) -> Item* {
         for (Item& it : items)
             if (!strcmp(it.s->id, id)) return &it;
@@ -2670,6 +1733,61 @@ DWORD WINAPI Worker(LPVOID) {
     };
     // M3 D-F1: the install switch of a group is its patches.json resolve condition (one place, cannot drift).
     auto expOn = [&](const char* g, const std::function<bool()>& prep) { return expGroup(g, groupOn(g), prep); };
+    const char* wine = nullptr;
+    if (HMODULE ntdll = GetModuleHandleW(L"ntdll.dll"))
+        if (auto wgv = reinterpret_cast<const char*(__cdecl*)()>(GetProcAddress(ntdll, "wine_get_version"))) wine = wgv();
+    // the fixes that live in their own files (ef_feature.h) install through this
+    ef::InstallCtx fixCtx;
+    fixCtx.group = expGroup;
+    fixCtx.on = expOn;
+    fixCtx.item = findItem;
+    fixCtx.run = run;
+    fixCtx.sites = collect;
+    fixCtx.allFound = allFound;
+    fixCtx.depsOk = &DepsOk;
+    fixCtx.gameAddr = &GameAddr;
+    fixCtx.inModule = &InModule;
+    fixCtx.log = &Log;
+    fixCtx.base = g_base;
+    fixCtx.nearPage = g_near;
+    fixCtx.known = known;
+    fixCtx.wine = g_wineEarly;
+    fixCtx.wineVersion = wine;
+    {
+        LARGE_INTEGER freq;
+        QueryPerformanceFrequency(&freq);
+        fixCtx.qpcFreq = freq.QuadPart;
+    }
+
+    // W1: in place
+    if (cfg.w1) { auto v = collect("W1"); run("W1", v, allFound(v)); }
+    // W2a-d: in place, independent
+    if (cfg.w2)
+        for (Item* it : collect("W2")) {
+            std::vector<Item*> one{it};
+            run(it->s->id, one, it->found);
+        }
+    {
+        const Nioh3CoreApi* core = efctx::Core();
+        fixCtx.framePacingReady = core && core->ctx_get && core->ctx_get(N3CTX_FP_VRR_READY, 0);
+    }
+    fixCtx.physCores = physCores;
+    fixCtx.fewCoresMax = cfg.fcMaxCpus;
+    fixCtx.lastPresent = &efpresent::LastPresent;
+    effeatures::InstallTo(framewaits::kF1, fixCtx);
+    bool wkDone = false;
+    // WK: job-system wake gate (skip the futile "wake one more worker" when no queue of the pool holds work)
+    {  // WK=0 still installs the gate so the menu can turn it on; wk_enable 0 is the stock wake
+        auto v = collect("WK");
+        bool ok = allFound(v) && g_near;
+        if (ok) wk_enable = cfg.wk ? 1u : 0u;
+        wkDone = run("WK", v, ok);
+    }
+
+    // ---- EXPERIMENTAL CPU-power patches (ini default 0). The caves use the DLC2 engine offsets (3.00.01 = 3.00.02 layout);
+    // on another build a group runs only when its sites and deps are found by pattern (patcher::Resolve / DepsOk).
+    // Each group: every site found + original bytes + its patches.json deps, then one frozen write (ApplyBatch).
+    bool exDone[efrows::kNumExp] = {};
     if (cfg.rd) {
         HMODULE kb = GetModuleHandleW(L"kernelbase.dll");
         auto wait = kb ? reinterpret_cast<meshletwait::WaitFn>(GetProcAddress(kb, "WaitOnAddress")) : nullptr;
@@ -2787,6 +1905,10 @@ DWORD WINAPI Worker(LPVOID) {
         g_fwpOn = expGroup("FWP", true, [&]() {
             Item* it = findItem("FWP");
             if (!it || !it->addr) return false;
+            if (memcmp(it->addr, it->seen.data(), it->seen.size()) != 0) {
+                Log("FWP: AW = 2 (AWK) already changed the same place - FWP refused; use AW = 1 to run FWP");
+                return false;
+            }
             const uint8_t* a = it->addr;  // 48 8B 8F C8 01 00 00 | E8 rel32 (kick) | FF C3 84 DB | 0F 85 rel32 (loop head)
             if (a[7] != 0xE8 || a[16] != 0x0F || a[17] != 0x85) { PSkip_Off("EngineFix", "FWP", "FWP"); return false; }  // #163749
             const uintptr_t kick = (uintptr_t)(a + 12) + *reinterpret_cast<const int32_t*>(a + 8);
@@ -2806,7 +1928,7 @@ DWORD WINAPI Worker(LPVOID) {
             return true;
         });
         Log("FWP: %s (RenderWaitForFrame job spin 4A4F1C; mode %d = %s, spin %d us, sleep step %d us)",
-            g_fwpOn ? "installed" : "NOT installed (stock)", g_fwpMode, g_fwpMode == 1 ? "kick once + timer park" : "measure-only stock loop",
+            g_fwpOn ? "installed" : "NOT installed", g_fwpMode, g_fwpMode == 1 ? "kick once + timer park" : "measure-only stock loop",
             g_fwpSpinUs, g_fwpSleepUs);
     }
     // Independent FG copy-job crash guard; does not change game settings.
@@ -2825,119 +1947,8 @@ DWORD WINAPI Worker(LPVOID) {
     LARGE_INTEGER qf;
     QueryPerformanceFrequency(&qf);
     // W6 first (the main thread's present wait - the biggest Ally lever)
-    if (cfg.w6) {  // #anybuild: any build - W6 / W6W sites by pattern + original bytes, deps by their own patterns (DepsOk)
-        HMODULE kb = GetModuleHandleW(L"kernelbase.dll");
-        if (!kb) kb = LoadLibraryW(L"api-ms-win-core-synch-l1-2-0.dll");
-        auto wait = kb ? reinterpret_cast<WaitOnAddress_t>(GetProcAddress(kb, "WaitOnAddress")) : nullptr;
-        auto wake = kb ? GetProcAddress(kb, "WakeByAddressAll") : nullptr;
-        if (!wait || !wake) Log("W6: WaitOnAddress/WakeByAddressAll not available - skipped");
-        exDone[menu::kExpW6] = expGroup("W6", wait && wake, [&]() {
-            if (!known) {  // #anybuild: the replaced call (xor ecx,ecx ; call [rip+x]) must still be Sleep(0) on another build
-                Item* w = findItem("W6");
-                const uint8_t* c = w ? w->addr + 2 : nullptr;  // FF 15 disp32
-                void* const* slot = c && c[0] == 0xFF && c[1] == 0x15 ? reinterpret_cast<void* const*>(c + 6 + *(const int32_t*)(c + 2)) : nullptr;
-                // #292: by WHICH import slot the call reads (the import directory's KERNEL32.dll!Sleep), not by the pointer the slot
-                // holds right now: the ASI loader shims that slot until IATS undoes it (later in this function), so the old
-                // "*slot == kernel32!Sleep" test refused W6 on every other build that runs behind Ultimate ASI Loader.
-                void* const* sleepSlot = patcher::ImportSlot(g_base, "KERNEL32.dll", "Sleep");
-                if (!slot || !InModule((uintptr_t)slot) || slot != sleepSlot) {
-                    Log("W6: the replaced call is not KERNEL32 Sleep on this game build - skipped");
-                    PSkip_Off("EngineFix", "W6", "W6");
-                    return false;
-                }
-            }
-            g_waitOnAddress = wait;
-            w6_wakeAll = (uint64_t)(uintptr_t)wake;
-            g_w6SpinTicks = (int64_t)cfg.w6SpinUs * qf.QuadPart / 1000000;
-            g_w6TimeoutMs = (DWORD)cfg.w6TimeoutMs;
-            g_w6Enable = cfg.w6User ? 1u : 0u;  // LoadOnlyCpuFixes: off outside loads unless W6 is set in the ini
-            return true;
-        });
-        if (exDone[menu::kExpW6]) {
-            if (expGroup("W6W", true, nullptr))
-                Log("W6: hybrid present wait on (spin %d us, then WaitOnAddress, %d ms timeout); waker at the Present "
-                    "thread's flag clear installed", cfg.w6SpinUs, cfg.w6TimeoutMs);
-            else
-                Log("W6: waker NOT installed - waits end by the %d ms WaitOnAddress timeout instead", cfg.w6TimeoutMs);
-        }
-    }
-    exDone[menu::kExpB] = expOn("B", [&]() {
-        gal_resume = (uint64_t)(uintptr_t)(findItem("B")->addr + 5);  // 3BC1C: the original binary search
-        gal_enable = 1;
-        return true;
-    });
-    exDone[menu::kExpPP] = expOn("PP", [&]() {
-        const uintptr_t t = calleeOf(findItem("PP")->addr);
-        if (t != findItem("PP")->expect) { PSkip_Off("EngineFix", "PP", "PP"); return false; }  // #163749
-        pp_target = t;
-        pp_mask = (uint32_t)(cfg.ppPeriod - 1);
-        pp_enable = 1;
-        return true;
-    });
-    exDone[menu::kExpFPC] = expOn("FPC", [&]() {
-        auto ntH = Nt(g_base);
-        auto sec = IMAGE_FIRST_SECTION(ntH);
-        for (WORD i = 0; i < ntH->FileHeader.NumberOfSections; ++i, ++sec)
-            if (!memcmp(sec->Name, ".rdata\0", 7)) {
-                fpc_rlo = (uint64_t)(uintptr_t)(g_base + sec->VirtualAddress);
-                fpc_rhi = fpc_rlo + sec->Misc.VirtualSize;
-            }
-        if (!fpc_rlo) { Log("FPC: no .rdata section - skipped"); return false; }
-        if (!GameAddr(kRvaGfxGlobal, fpc_gaddr, "FPC")) return false;
-        fpc_orig = (uint64_t)findItem("FPC")->expect;
-        fpc_tid = 0;  // filled in by the stats thread once [App]Game exists and frames advance
-        fpc_enable = 1;
-        return true;
-    });
-    exDone[menu::kExpAABB] = expOn("AABB", [&]() {
-        aabb_resume = (uint64_t)(uintptr_t)(findItem("AABB")->addr + 5);  // 6EA55 push rbp
-        aabb_enable = cfg.aabb == 1 ? 1u : 0u;  // 2 = installed with the switch off (live A/B from the menu / vpad)
-        return true;
-    });
-    if (exDone[menu::kExpAABB]) Log("AABB: SSE character AABB cave installed, switch %s", aabb_enable ? "ON" : "off");
-    exDone[menu::kExpM1] = expOn("M1", [&]() {
-        uint8_t* a = findItem("M1")->addr;
-        m1_stock = (uint64_t)(uintptr_t)(a + 7);              // 49138
-        m1_resume = (uint64_t)(uintptr_t)(a + (0x491AC - 0x49131));  // 491AC
-        m1_enable = 1;
-        return true;
-    });
-    exDone[menu::kExpM2] = expGroup("M2", cfg.m2 != 0, nullptr);
-    // Reuse M2e's single manifest row so overlapping byte patches cannot coexist.
-    // Both seed loads reach an unconditional retained locked CAS before any other memory access.
-    // Full M2 takes precedence if explicitly requested; do not partially combine the two groups.
-    if (cfg.m2s && cfg.m2) Log("M2S: skipped because full M2 is requested; no extra seed site installed");
-    if (cfg.m2s && !cfg.m2) {
-        std::vector<Item*> seed{findItem("M2e"), findItem("M2S0")};
-        bool ok = seed[0] && seed[1] && allFound(seed) && DepsOk("M2S");  // #anybuild: sites + deps by pattern on another build
-        if (run("M2S", seed, ok))
-            Log("M2S: ON (2 completion seed loads; retained locked CAS barriers; startup-only)");
-    }
-    exDone[menu::kExpJ1] = expOn("J1", nullptr);
-    exDone[menu::kExpX1] = expOn("X1", [&]() {
-        uint8_t* a = findItem("X1")->addr;  // FF 15 disp32
-        uint8_t* slot = a + 6 + *(int32_t*)(a + 2);
-        if (!InModule((uintptr_t)slot) || !*(void**)slot) {
-            Log("X1: IAT slot looks wrong");
-            PSkip_Off("EngineFix", "X1", "X1");  // #163749
-            return false;
-        }
-        if (!GameAddr(kRvaPadMgr, x1_pmgr, "X1")) return false;
-        x1_iat = (uint64_t)(uintptr_t)slot;
-        x1_enable = 1;
-        return true;
-    });
-    exDone[menu::kExpE1] = expOn("E1", [&]() {
-        const uintptr_t enq = calleeOf(findItem("E1B")->addr);
-        if (enq != findItem("E1B")->expect) { PSkip_Off("EngineFix", "E1", "E1"); return false; }  // #163749
-        e1_enq = enq;
-        e1_aback = (uint64_t)(uintptr_t)(findItem("E1A")->addr + 5);  // 7E82B9
-        e1_mask = (uint32_t)(cfg.e1N - 1);
-        e1_scale = (float)cfg.e1N;
-        e1_enable = 1;
-        return true;
-    });
-    exDone[menu::kExpS1] = expOn("S1", nullptr);
+    effeatures::InstallTo(presentwaits::kW6, fixCtx);
+    effeatures::InstallTo(cpucaves::kS1, fixCtx);
     // #165005 FSR frame generation (docs/dev/fg-re-1-waitable.md). FgQueue: the FG proxy arms the game's frame-latency
     // waitable when the previous pair's generated frame is presented (framesSent-1); N lets the game start N more real
     // frames ahead (framesSent-1-2N). Default 1 since 1.8.72 (#172592; opt-in before, #165815); Ally boss A/B #165789 stock FG 18 real fps /
@@ -2973,35 +1984,19 @@ DWORD WINAPI Worker(LPVOID) {
     } else {
         Log("FgUiWait: off (stock)");
     }
-    // RWb (notes\stutter.md 3.5): 22 code bytes at ResStateWaitSwap's cold spin; the wake moves behind the Sleep(0) wrap test
-    // (one futile pool-1 wake per 256 spins instead of one per spin). Next launch only; no menu item.
-    expOn("RWb", nullptr);
-    // ESM1 (notes\gpu-resolution-audit.md): EsmLevelFromRes 147324 maps RS+16D8 (2048 at SHADOW HIGH) to the directional-ESM
-    // array index 3 (2048^2); the 3-byte patch at 14733E (setge al -> xor eax,eax) makes it index 2 (1024^2) for any size >= 1024.
-    // The ESM only feeds volumetric fog in-scattering and LPV indirect. Next launch only; no menu item.
-    expOn("ESM1", nullptr);
-    // GL1 (1.7.14, notes\gamelogic.md): software prefetch of the task 3 entries ahead in the two mission task-list walks
-    // (E266D1 proximity pass, E26690 task-state pass). No architectural effect. Next launch only; no menu item.
-    if (expOn("GL1", [&]() {
-            uint8_t* a = findItem("GL1a")->addr;  // DLC2: cmp rbx,[rdi] (3) / je rel8 (2)
-            uint8_t* b = findItem("GL1b")->addr;  // DLC2: cmp rbx,[rsi] (3) / je rel32 (6)
-            if (a[3] != 0x74 || b[3] != 0x0F || b[4] != 0x84) {
-                Log("GL1: loop exits are not where the cave expects them");
-                PSkip_Off("EngineFix", "GL1", "GL1");  // #163749
-                return false;
-            }
-            gl1_resA = (uint64_t)(uintptr_t)(a + 5);
-            gl1_endA = (uint64_t)(uintptr_t)(a + 5 + *(int8_t*)(a + 4));
-            gl1_resB = (uint64_t)(uintptr_t)(b + 9);
-            gl1_endB = (uint64_t)(uintptr_t)(b + 9 + *(int32_t*)(b + 5));
-            if (!InModule((uintptr_t)gl1_endA) || !InModule((uintptr_t)gl1_endB)) {
-                Log("GL1: loop exits are not where the cave expects them");
-                PSkip_Off("EngineFix", "GL1", "GL1");  // #163749
-                return false;
-            }
-            return true;
-        }))
-        Log("GL1: task-list prefetch installed (E266D1 proximity pass, E26690 task-state pass)");
+    // RWb (notes\stutter.md 3.5): ResStateWaitSwap's cold spin; the wake moves behind the Sleep(0) wrap test (one futile pool-1
+    // wake per 256 spins instead of one per spin). Next launch only; no menu item. The cave of loading/loadonly.cpp, always on.
+    if (groupOn("RWb")) {
+        if (allFound(collect("RWb")) && DepsOk("RWb") && loadonly::InstallRwb(reinterpret_cast<uintptr_t>(g_base), true, &Log)) {
+            ++applied;
+            Log("RWb: applied (1 site(s), 1 attempt(s))");
+        } else {
+            ++skipped;
+            skippedNames += "RWb ";
+            Log("RWb: SKIPPED");
+        }
+    }
+    effeatures::InstallTo(cpucaves::kGL1, fixCtx);
     // LC (1.7.14, notes\loading.md 3 row 4): resource-load managers keep up to 16 requests in flight instead of 10
     // (the boot-flag value 1 stays 1). Same requests and queue order, only more of them started at once.
     // 1.7.30: LC = 1 -> 16 (as before), LC = 11..64 -> that cap (Ally G8 = manager A draining ~1000 queued requests at cap 10,
@@ -3115,52 +2110,7 @@ DWORD WINAPI Worker(LPVOID) {
         Log("UTM: %s (KTGLGraph.Cache.UpdateTileMapping 126689 ring-full spin -> Sleep(1) after SRWLock release)",
             s_utmDone ? "ON" : "NOT installed (stock)");
     }
-    // KIDS-MicroOpt (Angle B): SFA, SFB (Full-SSE CE1E0), LRL (1A1928 + 1A83D1), OPF (6 prefetch caves)
-    if (cfg.sfa) {
-        const bool ok = expGroup("SFA", true, [&]() {
-            uint8_t* a = findItem("SFA1")->addr;
-            sfa_exit = (uint64_t)(uintptr_t)(a + 0x76);  // 42956
-            return true;
-        });
-        Log("SFA: %s (ObjCountValidSlots 428E0 register-built 8B slot record)", ok ? "ON" : "NOT installed");
-    }
-    if (cfg.sfb) {
-        const bool ok = expGroup("SFB", true, [&]() {
-            uint8_t* a = findItem("SFB1")->addr;
-            sfb_exit = (uint64_t)(uintptr_t)(a + 0x25A);  // CE4F8
-            return true;
-        });
-        Log("SFB: %s (ObjUpdateEntryList CE29E Full-SSE inlined CE5F0 + transpose + origin-delta + prefetch)", ok ? "ON" : "NOT installed");
-    }
-    if (cfg.lrl) {
-        const bool ok = expGroup("LRL", true, [&]() { return true; });
-        Log("LRL: %s (ObjHandleResolve 1A1928 + ObjUpdatePerObject 1A83D1 read-only lock cmpxchg -> plain mov)", ok ? "ON" : "NOT installed");
-    }
-    if (cfg.objn) {
-        // Skip target = the game's own continue, read from the failed-item-check je at site-0x208 (13172C: 84 C0 0F 84 rel32).
-        const bool ok = expGroup("OBJN", true, [&]() {
-            const uint8_t* site = findItem("OBJN1")->addr;
-            const uint8_t* je = site - 0x208;
-            if (je[-2] != 0x84 || je[-1] != 0xC0 || je[0] != 0x0F || je[1] != 0x84) return false;
-            int32_t rel; memcpy(&rel, je + 2, 4);
-            objn_skip = (uint64_t)(uintptr_t)(je + 6 + rel);   // 1346A3
-            objn_ret  = (uint64_t)(uintptr_t)(site + 9);       // 13193D
-            return true;
-        });
-        Log("OBJN: %s (per-object loop: a null or non-canonical table entry at 131934 skips that item instead of faulting at 131957)", ok ? "ON" : "NOT installed");
-    }
-    if (cfg.opf) {
-        const bool ok = expGroup("OPF", true, [&]() {
-            opf1_ret  = (uint64_t)(uintptr_t)(findItem("OPF1")->addr  + 9);   // 2046C8
-            opf2a_ret = (uint64_t)(uintptr_t)(findItem("OPF2a")->addr + 7);   // 204102
-            opf2b_ret = (uint64_t)(uintptr_t)(findItem("OPF2b")->addr + 6);   // 1A7B9C
-            opf3_ret  = (uint64_t)(uintptr_t)(findItem("OPF3")->addr  + 7);   // 1ABBA7
-            opf4a_ret = (uint64_t)(uintptr_t)(findItem("OPF4a")->addr + 9);   // 13233E6
-            opf4b_ret = (uint64_t)(uintptr_t)(findItem("OPF4b")->addr + 6);   // 1A75D4
-            return true;
-        });
-        Log("OPF: %s (6 KIDS object-loop software prefetch caves: 204584/2040A0/1A7B38/1A7BF0->3AF00/13233B0/1A7408)", ok ? "ON" : "NOT installed");
-    }
+    effeatures::InstallTo(objopt::kOPF, fixCtx);
     {  // #anybuild: DXB on the known build and on another DLC2 build whose dxb_pack.cpp addresses are all found by pattern (every
        // hook site is still signature-checked by dxb_pack before it is written)
         uint32_t miss = 0;
@@ -3198,56 +2148,7 @@ DWORD WINAPI Worker(LPVOID) {
         return true;
     });
 
-    // ---- input latency (notes\input-latency.md): IK late input kick (sites K 5AB6CF + C 5ACAAA) and TS timestamp
-    // probes (L/W/B/P; K and C stamp too). The K/C caves are installed for either key; with IK off they behave stock.
-    static bool s_ikDone = false, s_tsDone = false;
-    s_ikDone = expOn("IK", [&]() {
-        Item* k = findItem("IK");
-        Item* c = findItem("IKc");
-        const uintptr_t kick = calleeOf(k->addr), wait1 = calleeOf(c->addr);
-        if (kick != k->expect || wait1 != c->expect) {
-            PSkip_Off("EngineFix", "IK", cfg.ik ? "IK" : "TS");  // #163749
-            return false;
-        }
-        uint8_t* w = reinterpret_cast<uint8_t*>(wait1);  // 86C018: lea rcx,[padStageEvent] @+17h; call KtglEventWaitFor @+1Eh
-        const uintptr_t ev = (uintptr_t)(w + 0x1E + *(int32_t*)(w + 0x1A));
-        const uintptr_t waitN = calleeOf(w + 0x1E);
-        if (!InModule(ev) || !InModule(waitN)) {
-            Log("IK: pad-stage event / wait function out of the module");
-            PSkip_Off("EngineFix", "IK", cfg.ik ? "IK" : "TS");  // #163749
-            return false;
-        }
-        lat_inputKick = kick;
-        lat_padWait1 = wait1;
-        lat_padEvent = ev;
-        lat_padWaitN = waitN;
-        if (!GameAddr(0x205530, lat_qpcNow, "IK", cfg.ik ? "IK" : "TS")) return false;  // QpcNow (deps-checked)
-        lat_cap = (uint64_t)cfg.ikCapMs;
-        lat_ik = cfg.ik ? 1u : 0u;
-        return true;
-    });
-    if (cfg.ts && !s_ikDone) Log("TS: needs the IK sites (the K/C stamps) - skipped");
-    if (s_ikDone)
-        s_tsDone = expOn("TS", [&]() {
-            Item* b = findItem("TSb");
-            Item* p = findItem("TSp");
-            const uintptr_t marker = calleeOf(b->addr);
-            if (marker != b->expect) { PSkip_Off("EngineFix", "TS", "TS"); return false; }  // #163749
-            uint8_t* slot = p->addr + 6 + *(int32_t*)(p->addr + 2);  // FF 15 disp32 -> SetEvent IAT slot
-            if (!InModule((uintptr_t)slot) || !*(void**)slot) {
-                Log("TS: SetEvent IAT slot looks wrong");
-                PSkip_Off("EngineFix", "TS", "TS");  // #163749
-                return false;
-            }
-            lat_latMarker = marker;
-            lat_iatSetEvent = (uint64_t)(uintptr_t)slot;
-            lat_ts = 1;
-            return true;
-        });
-    if (s_ikDone) Log("IK: input kick %s (pad-stage wait cap %d ms)%s%s", cfg.ik ? "at the logic-frame start" : "stock (switch off)",
-                      cfg.ikCapMs, s_tsDone ? "; TS probes on" : "", s_tsDone && cfg.tsForPad ? " (for [Debug] PadLatency)" : "");
-    exDone[menu::kExpIK] = s_ikDone;
-    exDone[menu::kExpTS] = s_tsDone;
+    effeatures::InstallTo(latency::kTS, fixCtx);
 
     // ---- worker wakes (notes\worker-power.md): WS counters (measurement only) and ED EffectDisp empty-list skip
     static bool s_wsDone = false;
@@ -3304,9 +2205,9 @@ DWORD WINAPI Worker(LPVOID) {
         Log("WG: wake gate on the wake-one sites 48C6B / 48D06 installed (switch %s, MaxPending %ld, window %d us); worker "
             "sleep 1A6BC35 wrapped", g_wgEnable ? "ON" : "off", g_wgMax, cfg.wgWindowUs);
     if (cfg.wg && !s_wsDone) Log("WG: needs the WS sites - not installed");
-    exDone[menu::kExpWS] = s_wsDone;
-    exDone[menu::kExpWG] = s_wsDone && wg_installed;
-    exDone[menu::kExpED] = expOn("ED", [&]() {
+    exDone[efrows::kExpWS] = s_wsDone;
+    exDone[efrows::kExpWG] = s_wsDone && wg_installed;
+    exDone[efrows::kExpED] = expOn("ED", [&]() {
         Item* k = findItem("EDk");
         Item* j = findItem("EDj");
         const uintptr_t kick = calleeOf(k->addr), join = calleeOf(j->addr);
@@ -3319,58 +2220,13 @@ DWORD WINAPI Worker(LPVOID) {
         ed_enable = cfg.ed == 1 ? 1u : 0u;  // 2 = installed with the switch off (live A/B from the menu)
         return true;
     });
-    if (exDone[menu::kExpED]) Log("ED: EffectDisp empty-list skip installed, switch %s", ed_enable ? "ON" : "off");
+    if (exDone[efrows::kExpED]) Log("ED: EffectDisp empty-list skip installed, switch %s", ed_enable ? "ON" : "off");
 
-    // ---- GF: GPU-fence Sleep(0) spins (7D9E66 main-thread FenceWait, 117D9F worker fence poll) -> event wait
-    static bool s_gfDone = false;
-    s_gfDone = expOn("GF", [&]() {
-        g_gfTls = TlsAlloc();
-        if (g_gfTls == TLS_OUT_OF_INDEXES) { Log("GF: TlsAlloc failed"); return false; }
-        g_gfTimeoutMs = (DWORD)cfg.gfTimeoutMs;
-        g_gfEnable = cfg.gfUser ? 1u : 0u;  // LoadOnlyCpuFixes: off outside loads unless GF is set in the ini
-        return true;
-    });
-    exDone[menu::kExpGF] = s_gfDone;
-    if (s_gfDone) Log("GF: GPU-fence waits use SetEventOnCompletion + an event wait (%lu ms rounds) instead of Sleep(0)", g_gfTimeoutMs);
-
-    // ---- WL: close the previous frame's frame-latency waitable handle (4A5338; notes\memory-leaks.md 5.3)
-    static bool s_wlDone = false;
-    s_wlDone = expOn("WL", [&]() {
-        HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
-        auto ch = k32 ? GetProcAddress(k32, "CloseHandle") : nullptr;
-        if (!ch) { Log("WL: CloseHandle not found"); return false; }
-        wl_closeHandle = (uint64_t)(uintptr_t)ch;
-        wl_enable = 1;
-        return true;
-    });
-    exDone[menu::kExpWL] = s_wlDone;
+    effeatures::InstallTo(presentwaits::kWL, fixCtx);
 
     // ---- 1.6.0 opt-in items ---------------------------------------------------------------------------------------
-    // DS: the main loop's 1 ms retry spin sleeps on its own high-resolution timer (needs L1: the timer is proven usable
-    // on this system only when L1 is installed - under Proton that means L1OnWine = 1)
-    static bool s_dsDone = false;
-    if (cfg.ds && l1State != osd::State::On)
-        Log("DS: needs L1 installed (high-resolution timer; under Proton set L1OnWine = 1) - skipped");
-    s_dsDone = expGroup("DS", cfg.ds != 0 && l1State == osd::State::On, [&]() {
-        if (!GameAddr(kRvaEngineTimer, g_dsTimerSlot, "DS")) return false;  // DsQpc reads [slot]+18h
-        g_dsTimer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
-        if (!g_dsTimer) { Log("DS: high-resolution waitable timer not available"); return false; }
-        g_dsMarginUs = cfg.dsMarginUs;
-        g_dsDqMarginUs = cfg.dsDqMarginUs;
-        g_dsAdaptiveWake = cfg.dsAdaptiveWake != 0;
-        g_qpcFreqDs = qf.QuadPart;
-        g_dsEnable = cfg.ds == 1 ? 1u : 0u;
-        return true;
-    });
-    if (s_dsDone) Log("DS: 1 ms retry spin of the main loop (1A74BDA) sleeps on a timer, margin %d us (switch %s)", cfg.dsMarginUs,
-                      g_dsEnable ? "ON" : "off");
-    exDone[menu::kExpDS] = s_dsDone;
-    // LK: 18 locked "atomic loads" -> plain loads (code bytes, next launch)
-    exDone[menu::kExpLK] = expOn("LK", nullptr);
-    // MA (1.7.39): the same idiom on the main thread ([App]Game): meshlet bookkeeping 4AA34 / 4B104 / 419A8 and the per-draw
-    // residency read in DrawEmit 1E835B. 25 in-place byte sites, all-or-nothing, code bytes (next launch), no menu row.
-    if ((exDone[menu::kExpMA] = expOn("MA", nullptr)))
-        Log("MA: 25 main-thread locked atomic loads -> plain loads (4AA34 x5, 4B104 x3, 419A8 x16, 1E835B x1)");
+    effeatures::InstallTo(framewaits::kDS, fixCtx);
+    effeatures::InstallTo(objopt::kMA, fixCtx);
     // KIDS Job Scheduler Batch 1 (installed after WS/WG, J1, LK, WK so deps stay clean)
     if (expGroup("WF", cfg.wf != 0, nullptr))
         Log("WF: Wake-Forward installed (JobWakeOneInPool 48B9C + JobWakeOne 48C84 scan 0..N-1; Worker 0 first)");
@@ -3406,102 +2262,8 @@ DWORD WINAPI Worker(LPVOID) {
         Log("NS: JobHelpStep NoSleepFlag PAUSE/yield backoff installed (NS_Pauses=%u, NS_YieldEvery=%u)", ns_pauses, ns_yieldEvery);
     if (expGroup("PFG", cfg.pfg != 0, nullptr))
         Log("PFG: ObjUpdateJobRoot JobParallelForSplit grainSize 1 -> 16 installed (18296B)");
-    // BPO (1.7.40): BoundsFromPartObbs 71C60 on the logic thread (notes\bounds-partobbs.md). Live switch; 2 = installed off.
-    exDone[menu::kExpBPO] = expOn("BPO", [&]() {
-        if (!IsProcessorFeaturePresent(37 /*PF_SSE4_1_INSTRUCTIONS_AVAILABLE*/)) { Log("BPO: needs SSE4.1"); return false; }
-        // V: the six 71C60 call sites must call Vec4CopyW0 174610 (the cave falls back to it)
-        const uintptr_t v = calleeOf(findItem("BPOV1")->addr);
-        if (v != findItem("BPOV1")->expect) {
-            Log("BPO: 72310 does not call 174610");
-            PSkip_Off("EngineFix", "BPO", "BPO");  // #163749
-            return false;
-        }
-        bpo_vStock = v;
-        // quaternion memo: 2^BPO_TableBits x 32-byte seqlock entries, zero = empty (default 16384 = 512 KB, never freed)
-        const uint64_t entries = 1ull << cfg.bpoTableBits;
-        void* tbl = VirtualAlloc(nullptr, (SIZE_T)(entries * 32), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-        if (!tbl) { Log("BPO: table allocation failed"); return false; }
-        bpo_tbl = (uint64_t)(uintptr_t)tbl;
-        bpo_imask = entries - 1;
-        bpo_resQS = (uint64_t)(uintptr_t)(findItem("BPOQA")->addr + 6);
-        bpo_resQB = (uint64_t)(uintptr_t)(findItem("BPOQB")->addr + 0x1C);
-        bpo_resQH = bpo_resQB;
-        bpo_resL1 = (uint64_t)(uintptr_t)(findItem("BPOL1")->addr + 5);                // 71DB7
-        bpo_resL2 = (uint64_t)(uintptr_t)(findItem("BPOL2")->addr + 6);                // 1A7AE6
-        bpo_mask = (uint32_t)cfg.bpoMask;
-        bpo_enable = cfg.bpo == 1 ? 1u : 0u;
-        return true;
-    });
-    if (exDone[menu::kExpBPO])
-        Log("BPO: BoundsFromPartObbs caves installed (quaternion memo %s with %llu entries, plain ready loads %s, Vec4CopyW0 copy %s), "
-            "switch %s", (bpo_mask & 1) ? "yes" : "no", (unsigned long long)(bpo_imask + 1), (bpo_mask & 2) ? "yes" : "no",
-            (bpo_mask & 4) ? "yes" : "no", bpo_enable ? "ON" : "off");
-    // CP / DL / SPF: worker loop prefetch + dead-lookup skip caves (live switches; 2 = installed, switched off).
-    exDone[menu::kExpCP] = expOn("CP", [&]() {
-        cp_resume = (uint64_t)(uintptr_t)(findItem("CP")->addr + 7);
-        dl_fn = (uint64_t)(uintptr_t)(findItem("DL")->addr + 8);           // 4E62D (stock first-search continue)
-        dl_resume = (uint64_t)(uintptr_t)(g_base + Grva(0xD8400));         // 4E68D (skip first inlined search)
-        cp_enable = cfg.cp == 1 ? 1u : 0u;
-        dl_enable = cfg.dl == 1 ? 1u : 0u;
-        dl_count = cfg.cpuStats ? 1u : 0u;
-        return true;
-    });
-    static bool s_dlDone = false, s_mqDone = false, s_ptDone = false, s_cpuStats = false;
-    static bool s_mpcsDone = false;
-    s_cpuStats = cfg.cpuStats != 0;
-    s_dlDone = exDone[menu::kExpDL] = exDone[menu::kExpCP];
-    exDone[menu::kExpSPF] = expOn("SPF", [&]() {
-        uint8_t* a = findItem("SPF")->addr;  // 48 8B 05 rel32: mov rax,[rip+rel] = g_CollisionWorld
-        const uintptr_t gw = (uintptr_t)(a + 7 + *(int32_t*)(a + 3));
-        if (gw != (uintptr_t)(g_base + Grva(0x45B9E58))) {
-            Log("SPF: g_CollisionWorld reference differs");
-            PSkip_Off("EngineFix", "SPF", "SPF");  // #163749
-            return false;
-        }
-        spf_gworld = gw;
-        spf_resume = (uint64_t)(uintptr_t)(a + 7);  // DB8C6
-        spf_enable = cfg.spf == 1 ? 1u : 0u;
-        return true;
-    });
-    if (exDone[menu::kExpCP] || exDone[menu::kExpSPF])
-        Log("CP/SPF: worker prefetch caves installed: CP %s, SPF %s", !exDone[menu::kExpCP] ? "-" : cp_enable ? "ON" : "off",
-            !exDone[menu::kExpSPF] ? "-" : spf_enable ? "ON" : "off");
-    if (exDone[menu::kExpDL]) Log("DL: dead first part-map lookup (D83F4, CP group) switch %s", dl_enable ? "ON" : "off");
-    // MQ (1.7.12): bit-exact SSE MatrixFromScaleQuatTrans (88780); the cave falls back to the stock body when off
-    s_mqDone = exDone[menu::kExpMQ] = expOn("MQ", [&]() {
-        mq_resume = (uint64_t)(uintptr_t)(findItem("MQ")->addr + 10);  // 8878A
-        if (!IsProcessorFeaturePresent(37 /*PF_SSE4_1_INSTRUCTIONS_AVAILABLE*/)) { Log("MQ: needs SSE4.1"); return false; }
-        mq_enable = cfg.mq == 1 ? 1u : 0u;
-        mq_count = cfg.cpuStats ? 1u : 0u;
-        return true;
-    });
-    if (exDone[menu::kExpMQ]) Log("MQ: MatrixFromScaleQuatTrans SSE cave installed, switch %s", mq_enable ? "ON" : "off");
-    // MPCS (1.7.47, notes\meshlet-frontend.md 3): with the `mpc` build of 0x29ee0902.file MeshletPreculling 5301FC records MPC #28-#31
-    // (1 <= cnt <= 1024) and #26 (#23 dispatched) only as no-ops; the caves drop those dispatches + their UAV barrier tokens via the
-    // engine's own bind-failed paths. Refused without that exact file (sha256). Next launch only; no menu item. 2 = installed, switch off.
-    if (cfg.mpcs) {
-        char why[200];
-        const bool fileOk = mlprobe::MpcFileOk(why, sizeof why);
-        if (!fileOk) Log("MPCS: NOT installed - %s (install the mpc item first: gpu-shaders\\apply_sweep.ps1 -Item mpc)", why);
-        s_mpcsDone = expGroup("MPCS", fileOk, [&]() {
-            uint8_t* a = findItem("MPCSa")->addr;
-            uint8_t* b = findItem("MPCSb")->addr;
-            uint8_t* c = findItem("MPCSc")->addr;
-            if (a + 0x11 != b || c - b != 0x53C) {
-                Log("MPCS: sites are not where the caves expect them");
-                PSkip_Off("EngineFix", "MPCS", "MPCS");  // #163749
-                return false;
-            }
-            if (!GameAddr(0x5313C5, mpcs_skipB, "MPCS") || !GameAddr(0x5315C5, mpcs_skipC, "MPCS")) return false;  // deps-checked: the #24 section / #26 bind-failed path
-            mpcs_resB = (uint64_t)(uintptr_t)(b + 8);                // 530FEC: #28 PSO bind
-            mpcs_resC = (uint64_t)(uintptr_t)(c + 8);                // 531528: #26 PSO bind
-            mpcs_enable = cfg.mpcs == 1 ? 1u : 0u;
-            return true;
-        });
-        if (s_mpcsDone)
-            Log("MPCS: MPC tail skip installed (%s), switch %s: MeshletPreculling drops #28-#31 when 1 <= cnt <= 1024 and #26 when #23 was dispatched",
-                why, mpcs_enable ? "ON" : "off");
-    }
+    effeatures::InstallTo(objopt::kBPO, fixCtx);
+    effeatures::InstallTo(cpucaves::kMPCS, fixCtx);
     // 1.7.49 VSMA (samelook.cpp, notes\same-look-package.md): VSM batch-loop draws of waiting tiles past the marked + front tiles
     // on 1 visit out of VSMA_K. Live row; 2 = installed, switch off. Original call targets verified against the expected RVAs.
     if (samelook::VsmaIni()) {
@@ -3544,79 +2306,8 @@ DWORD WINAPI Worker(LPVOID) {
     // 1.7.59 Extra performance (extraperf.cpp, notes\extra-performance-settings.md): GI gather scale, meshlet LOD scale, GPU
     // particle share. All levels 0 = pass-through; the menu rows switch them live. Callees verified against the v2.02 RVAs.
     if (extraperf::Wanted()) extraperf::InstallSites(epHost);
-    // PT1 (1.7.12): TextureStreamRequestTiles holds the pool lock once per texture. A live switch only gates new
-    // textures (the bytes are never restored mid-loop), so switching off is always safe.
-    s_ptDone = exDone[menu::kExpPT1] = expOn("PT1", [&]() {
-        auto slotOf = [&](const char* id) -> uint8_t* {  // FF 15 disp32 at the site
-            uint8_t* a = findItem(id)->addr;
-            return a + 6 + *(int32_t*)(a + 2);
-        };
-        uint8_t* sa = slotOf("PT1a");
-        uint8_t* sr = slotOf("PT1r");
-        if (sa != g_base + Grva(0x38E2628) || sr != g_base + Grva(0x38E2630) || !*(void**)sa || !*(void**)sr) {
-            Log("PT1: SRW lock IAT slots look wrong");
-            PSkip_Off("EngineFix", "PT1", "PT1");  // #163749
-            return false;
-        }
-        if (!GameAddr(0x1297FE, pt1_ret, "PT1") || !GameAddr(0x129658, pt1_resB, "PT1") || !GameAddr(0x129835, pt1_resC, "PT1") ||
-            !GameAddr(0x1298BD, pt1_resD, "PT1") || !GameAddr(0x129943, pt1_jeD, "PT1"))
-            return false;
-        pt1_pAcq = (uint64_t)(uintptr_t)*(void**)sa;
-        pt1_pRel = (uint64_t)(uintptr_t)*(void**)sr;
-        pt1_enable = cfg.pt1 == 1 ? 1u : 0u;
-        return true;
-    });
-    if (exDone[menu::kExpPT1]) Log("PT1: pool lock held once per texture in TextureStreamRequestTiles, switch %s", pt1_enable ? "ON" : "off");
-    // TG: no site of its own (caveLim reads tg_cap). Available whenever VRR is installed; the ini only sets the start
-    // state. It never engages without L1 (refused + logged by the governor).
-    g_tgL1 = l1State == osd::State::On;
-    g_tgFloor = cfg.tgFloor;
-    g_tgRatioPct = fewcores::EffectiveTgRatioPct(cfg.tgRatioPct, physCores, cfg.fcMaxCpus);
-    g_tgEnable = (vrrDone && cfg.tg == 1) ? 1u : 0u;
-    exDone[menu::kExpTG] = vrrDone;
-    if (cfg.tg && !vrrDone) Log("TG: needs VRR installed - not available");
-    else if (vrrDone) {
-        if (g_tgRatioPct != cfg.tgRatioPct)
-            Log("TG: tick governor available (switch %s, floor %d ticks/s, ratio %d %% [clamped from %d %% on %d physical cores])%s",
-                g_tgEnable ? "ON" : "off", cfg.tgFloor, g_tgRatioPct, cfg.tgRatioPct, physCores,
-                g_tgL1 ? "" : " - L1 is not installed, so TG will refuse to engage (Proton: L1OnWine = 1)");
-        else
-            Log("TG: tick governor available (switch %s, floor %d ticks/s, ratio %d %%)%s", g_tgEnable ? "ON" : "off", cfg.tgFloor,
-                g_tgRatioPct, g_tgL1 ? "" : " - L1 is not installed, so TG will refuse to engage (Proton: L1OnWine = 1)");
-    }
-    // ---- 1.7.0 GP: verify the engine's marker code (check sites, deps, token table) before gpuprof writes the two flags
-    static bool s_gpCodeOk = false;
-    if (cfg.gpuProf || cfg.gpuMarkers) {  // #anybuild: any build - check sites + deps by pattern, token table + handlers by Grva
-        auto v = collect("GP");
-        bool ok = allFound(v) && DepsOk("GP");
-        const uint32_t rTok = Grva(0x3C02220), rA5 = Grva(0x114024), rA6 = Grva(0x113FC8);
-        if (ok && (!rTok || !rA5 || !rA6)) {
-            Log("GP: the marker token table / handlers were not found on this game build - GP off");
-            PSkip_Off("EngineFix", "GP", cfg.gpuProf ? "GPUProf" : "GPUProf_Markers");
-            ok = false;
-        }
-        const uint64_t* tok = reinterpret_cast<const uint64_t*>(g_base + rTok);  // KtglTokenHandlerTable
-        if (ok && (tok[0xA5] != (uint64_t)(uintptr_t)(g_base + rA5) || tok[0xA6] != (uint64_t)(uintptr_t)(g_base + rA6))) {
-            Log("GP: the marker token handlers (A5/A6) are not the engine's - GP off");
-            PSkip_Off("EngineFix", "GP", cfg.gpuProf ? "GPUProf" : "GPUProf_Markers");  // #163749
-            ok = false;
-        }
-        s_gpCodeOk = ok;
-        Log("GP: engine marker code %s (%zu check sites, deps, token table)", ok ? "verified" : "NOT as expected - GP off", v.size());
-    }
-    // ---- 1.7.40 JT: job-timing / logic-join probe (jt.cpp, jt.asm; notes\gq-jt-probes.md). Measurement only.
-    if (expOn("JT", [&]() {
-            const std::wstring jtIni = SelfPathWithExt(L".ini");
-            jt::StartInfo ji;
-            ji.log = &Log;
-            ji.iniPath = jtIni.c_str();   // Prepare reads its keys right away
-            ji.base = g_base;
-            return jt::Prepare(ji, findItem("JTw")->addr, findItem("JTx")->addr, findItem("JTn1")->addr, findItem("JTn2")->addr);
-        }))
-        jt::Start();
-    // ---- 1.7.44 PM: who writes the engine's Present SyncInterval (GfxDevice+424Ch). Measurement only: the two caves do the
-    // original store and record it; pmode.cpp reports it with the present-mode change lines (notes\vrr-present.md).
-    pmode::SetWriterProbes(expOn("PM", nullptr));
+    effeatures::InstallTo(cpucaves::kPT1, fixCtx);
+    effeatures::InstallTo(vrr::kTG, fixCtx);
     // ---- GitHub #215/#216 RS: the display-settings watcher ignores DisplayResetRebuildSwapchain's result, so a failed
     // swapchain/device recreate leaves the device torn down and the next RenderFrameBegin faults. caveRs calls the original
     // unchanged and logs the result (RsNote). Measurement only: no frame gate, no retry.
@@ -3634,42 +2325,19 @@ DWORD WINAPI Worker(LPVOID) {
         }))
         Log("RS: display reset result log installed (DisplaySettingsWatcher -> 226D140; grep RESET)");
 
-    static bool s_tgAvail = false;
-    s_tgAvail = vrrDone;
-    if (vrrDone) {
-        osd::SetRateSink(&TgOnRates);  // the governor runs on the Present-hook thread after each stats window
-        if (HANDLE h = CreateThread(nullptr, 0, TgWatchdog, nullptr, 0, nullptr)) CloseHandle(h);
-        if (!fp::Bound()) {
-            vrr_enable = 0;
-        } else if (cfg.vrrOnline == 0) {
-            vrr_enable = 0;
-            g_vrrOnlineState = 3;
-            Log("VRR: VRROnline = 0 - variable-dt timing forced off (stock timing)");
-        } else if (cfg.vrrOnline == 1) {
-            g_vrrOnlineState = 2;
-            Log("VRR: VRROnline = 1 - forced on, online detection ignored (use at your own risk online)");
-        } else {
-            Log("VRR: VRROnline = -1 (auto) - suspended while an online session is detected");
-            if (HANDLE h = CreateThread(nullptr, 0, VrrOnlineWatch, nullptr, 0, nullptr)) CloseHandle(h);
-        }
-    }
+    effeatures::InstallTo(vrr::kVRRStart, fixCtx);
 
     // periodic stats so a log from a handheld shows the wake rates and the experimental patches working without a
     // profiler. The same thread finds the [App]Game thread for FPC.
-    static bool s_fpcWanted = false, s_anyExp = false;
+    static bool s_anyExp = false;
     for (bool d : exDone) s_anyExp |= d;
-    s_fpcWanted = exDone[menu::kExpFPC];
+    s_anyExp |= effeatures::AnyRowInstalled();
     if (HANDLE h = CreateThread(nullptr, 0, [](LPVOID) -> DWORD {
             struct Snap {
-                LONG w3, l1, fg, w6w, w6s;
-                LONG64 w6t;
-                uint32_t ks, kk, ppr, pps, m1r, x1s, x1p, e1p;
-                uint64_t fh, fm, fb, e1u, e1s, w6k;
+                uint32_t ks, kk;
             };
             auto take = []() {
-                return Snap{g_w3Count, g_l1Count, g_fgCount, g_w6Waits, g_w6Sleeps, g_w6Ticks, wk_skipped, wk_kept,
-                            pp_ran, pp_skipped, m1_refresh, x1_skip, x1_pass, e1_pass, fpc_hits, fpc_misses, fpc_bypass,
-                            e1_upd, e1_skip, w6_wakes};
+                return Snap{wk_skipped, wk_kept};
             };
             LARGE_INTEGER f;
             QueryPerformanceFrequency(&f);
@@ -3677,43 +2345,24 @@ DWORD WINAPI Worker(LPVOID) {
             HMODULE k = GetModuleHandleW(L"kernelbase.dll");
             if (!k) k = GetModuleHandleW(L"kernel32.dll");
             auto getDesc = k ? reinterpret_cast<GetDescFn>(GetProcAddress(k, "GetThreadDescription")) : nullptr;
-            uint32_t lastEpoch = 0;
-            bool haveEpoch = false;
-            DWORD candTid = 0;
             Snap p = take();
-            uint64_t ikAgeSum = lat_agesum, ikAgeCnt = lat_agecnt, ikTo = lat_timeouts, ikKs = lat_kstock, ikKi = lat_kik;
-            updatecheck::Configure(SelfPathWithExt(L".ini").c_str());
+            framewaits::StatsBegin();
+            latency::StatsBegin();
+            presentwaits::StatsBegin();
+            updatecheck::Configure(MenuIni().c_str());
             updatecheck::LaunchModForgeOnce();
             for (int sec = 1;; ++sec) {
                 Sleep(1000);
-                updatecheck::Tick(MOD_VERSION);
-                if (s_tsDone && sec % 2 == 0) TsAnalyse(sec % 30 == 0, (double)f.QuadPart);
-                if (s_ikDone && sec % 30 == 0) {
-                    const uint64_t s = lat_agesum - ikAgeSum, n = lat_agecnt - ikAgeCnt;
-                    Log("stats latency: IK %s, kicks/s at frame end %llu / at frame start %llu, input age K->C mean %.2f ms "
-                        "(max since start %.2f ms), pad-stage wait timeouts %llu",
-                        lat_ik ? "ON" : "off", (unsigned long long)((lat_kstock - ikKs) / 30), (unsigned long long)((lat_kik - ikKi) / 30),
-                        n ? (double)s * 1000.0 / (double)f.QuadPart / (double)n : 0.0, (double)lat_agemax * 1000.0 / (double)f.QuadPart,
-                        (unsigned long long)(lat_timeouts - ikTo));
-                    ikAgeSum = lat_agesum; ikAgeCnt = lat_agecnt; ikTo = lat_timeouts; ikKs = lat_kstock; ikKi = lat_kik;
-                }
+                updatecheck::Tick(MOD_VERSION, &updatecheck::HttpsGet);
                 if (sec % 2 == 0) GpuOptRefresh();
                 if (sec % 30 == 0 && gpuopt::GetState() != gpuopt::State::Off) {
                     char b[256];
                     Log("stats/s gpuopt: %s", GpuOptStatus(b, sizeof(b)));
                 }
                 if (sec % 30 == 0 && gimerge::WantsHooks()) gimerge::LogLine();  // 1.7.29 GIProbe / GIMerge
-                if (sec % 30 == 0 && psoswap::LookArmed()) {  // #194017 color filter: captured composites, twins, binds
-                    char lb[200];
-                    Log("stats/s look: %s", psoswap::LookStatus(lb, sizeof lb));
-                }
-                if (sec % 30 == 0 && psoswap::PtclArmed()) {  // Particle visibility / size: GPU particle kernel twins, binds
+                if (sec % 30 == 0 && psotool::PtclArmed()) {  // Particle visibility / size: GPU particle kernel twins, binds
                     char pb[200];
-                    Log("stats/s particles: %s", psoswap::PtclStatus(pb, sizeof pb));
-                }
-                if (sec % 30 == 0 && psoswap::HotEnabled()) {  // fast-testing ShaderHot (diagnostic): per-set state + binds
-                    char hb[1024];
-                    Log("stats/s shaderhot: %s", psoswap::HotStatus(hb, sizeof hb));
+                    Log("stats/s particles: %s", psotool::PtclStatus(pb, sizeof pb));
                 }
                 if (sec % 30 == 0) {  // 1.7.32 DQ / P1E7 (drawprep.cpp); empty when neither is installed
                     char b[160];
@@ -3725,42 +2374,6 @@ DWORD WINAPI Worker(LPVOID) {
                 }
                 if (s_wsDone && ws_enable && sec % 30 == 0) WakeStatsLog();
                 if (s_sprDone && sec % 30 == 0) SprLog();
-                if (sec % 30 == 0) {  // #189943 InputHistCache (only counts while the input display is on)
-                    static uint64_t pH = 0, pM = 0;
-                    uint64_t h = 0, m = 0;
-                    osd::InputHistCacheStats(&h, &m);
-                    if (h + m != pH + pM)
-                        Log("stats IHC: per 30 s input history panel replayed %llu, rebuilt %llu (%.0f%% replayed)", (unsigned long long)(h - pH),
-                            (unsigned long long)(m - pM), 100.0 * (double)(h - pH) / (double)(h - pH + m - pM));
-                    pH = h; pM = m;
-                }
-                if (g_fgTimer && sec % 30 == 0) {  // #189943 F1 pacing spin (FSR frame generation only)
-                    // #190466: raises/lowers/overshoots are per 30 s like the other numbers (they were totals since boot, which read as a
-                    // runaway: 8 -> 124 -> 197 was 8, 116, 73 per 30 s)
-                    static int64_t pS = 0, pW = 0;
-                    static uint64_t pR = 0, pL = 0, pO = 0;
-                    const int64_t sp = g_fgSpinTicks, pw = g_fgPaceWaits;
-                    const uint64_t r = g_fgTrim.raises, l = g_fgTrim.lowers, o = g_fgTrim.overshoots;
-                    if (pw != pW)
-                        Log("stats F1: per 30 s pacing waits %lld, spun %.1f ms/s (%.3f core), margin %.0f us (trim %s; raises %llu lowers %llu overshoots %llu)",
-                            (long long)(pw - pW), (double)(sp - pS) * 1e3 / (double)g_qpcFreq / 30.0, (double)(sp - pS) / (double)g_qpcFreq / 30.0,
-                            (double)(g_fgTrimOn ? g_fgTrim.margin : g_fgMarginTicks) * 1e6 / (double)g_qpcFreq, g_fgTrimOn ? "ON" : "off",
-                            (unsigned long long)(r - pR), (unsigned long long)(l - pL), (unsigned long long)(o - pO));
-                    pS = sp; pW = pw; pR = r; pL = l; pO = o;
-                }
-                if (sec % 30 == 0 && (s_mqDone || s_ptDone || s_dlDone)) {
-                    static uint64_t pMq = 0, pDl = 0;
-                    static uint32_t pCl = 0, pSv = 0;
-                    const uint64_t mqc = mq_calls, dls = dl_skips;
-                    const uint32_t cl = pt1_claims, sv = pt1_saved;
-                    Log("stats cpu: MQ %s, calls %llu (+%llu in 30 s) | PT1 %s, textures claimed %u (+%u), lock pairs saved %u (+%u) | DL %s, "
-                        "lookups skipped %llu (+%llu)%s",
-                        s_mqDone ? (mq_enable ? "ON" : "off") : "-", (unsigned long long)mqc, (unsigned long long)(mqc - pMq),
-                        s_ptDone ? (pt1_enable ? "ON" : "off") : "-", cl, cl - pCl, sv, sv - pSv,
-                        s_dlDone ? (dl_enable ? "ON" : "off") : "-", (unsigned long long)dls, (unsigned long long)(dls - pDl),
-                        s_cpuStats ? "" : " (MQ/DL counters need [Patches] CpuStats = 1)");
-                    pMq = mqc; pDl = dls; pCl = cl; pSv = sv;
-                }
                 if (wg_installed && sec % 30 == 0) {
                     static LONG64 pS = 0, pC = 0, pT = 0;
                     const LONG64 s = g_wgSkipped, c = g_wgCounted, t = g_wgStale;
@@ -3773,17 +2386,6 @@ DWORD WINAPI Worker(LPVOID) {
                         "pending now %ld (max per pool %ld), switch %s",
                         (s - pS) / 30, (c - pC) / 30, (t - pT) / 30, pend, peak, g_wgEnable ? "ON" : "off");
                     pS = s; pC = c; pT = t;
-                }
-                if (s_tgAvail && sec % 30 == 0) {
-                    static long pL1 = 0;
-                    const long l1 = g_l1Count;
-                    static const char* const kTgSt[] = {"off", "governing", "REFUSED: L1 not active", "VRR not armed",
-                                                        "nothing to govern (rendered near the cap)"};
-                    const long st = g_tgState;
-                    Log("stats/s TG: switch %s, state %s, logic tick cap %u (0 = stock), game ticks %.1f/s vs rendered %.1f/s, "
-                        "L1 timer sleeps %ld/s", g_tgEnable ? "ON" : "off", kTgSt[st >= 0 && st <= 4 ? st : 0], tg_cap,
-                        (double)g_tgTicks, (double)g_tgRendered, (l1 - pL1) / 30);
-                    pL1 = l1;
                 }
                 if (sec % 30 == 0) HvLogTick(sec, getDesc);  // HV proof line (#165609, report #193)
                 if (g_fwpOn && sec % 30 == 0) {
@@ -3829,20 +2431,6 @@ DWORD WINAPI Worker(LPVOID) {
                         (unsigned long long)pr, (unsigned long long)(pr - pP));
                     pS = s; pP = pr;
                 }
-                if (s_dsDone && sec % 30 == 0) {
-                    static long pW = 0;
-                    static long long pT = 0;
-                    const long w = g_dsWaits;
-                    const long long tk = g_dsTicks;
-                    static long pL = 0;
-                    const long late = g_dsLate;
-                    static long pS = 0, pR = 0;
-                    const long sk = g_dsSkipped, pr = g_dsProbes;
-                    Log("stats/s DS: retry-spin timer sleeps %ld, avg %.0f us, late wakes (past the DQ quantum) %ld/30s, skipped (timer too coarse) %ld/s, probes %ld/30s, wake overshoot %ld us (switch %s)", (w - pW) / 30,
-                        w > pW ? (double)(tk - pT) * 1e6 / (double)f.QuadPart / (double)(w - pW) : 0.0, late - pL, (sk - pS) / 30, pr - pR,
-                        (long)g_dsOvershootUs, g_dsEnable ? "ON" : "off");
-                    pW = w; pT = tk; pL = late; pS = sk; pR = pr;
-                }
                 if (s_asyncKnown && sec % 30 == 0) {  // async compute queues the engine created (live slot table, .bss 0x45C0460)
                     const uint8_t* tb = g_base + Grva(0x45C0460);
                     int n = 0; char sl[64] = ""; size_t o = 0;
@@ -3859,33 +2447,18 @@ DWORD WINAPI Worker(LPVOID) {
                     if (w != s_ptsLogged) { Log("PTS: present thread start waits %ld round(s) of 1 ms for its event", w); s_ptsLogged = w; }
                 }
                 if (sec % 30 == 0) tilestats::LogLine();  // no-op unless TileStats / TileBatch != 0
-                if (sec % 30 == 0) memstats::LogLine();  // no-op unless [Profiler] MemStats = 1
                 if (sec % 30 == 0) { dxb::LogStats(); gpu_uploadheap::LogStats(); }
-                memstats::Tick1s();                      // 1.7.48 VS: no-op unless [Profiler] MemStats = 2
-                if (sec % 30 == 0) loadmem::LogLine();  // no-op unless [Memory] LM = 1
+                mirrorhooks::Tick1s();                   // no-op unless [GpuOpt] CbvMirror != 0
                 if (sec % 30 == 0) fgstamp::LogLine();   // no-op unless [Profiler] FgStamp != 0
-                if (sec % 30 == 0) gp::LogLine();        // no-op unless [Profiler] GPUProf = 1
                 if (sec % 30 == 0) dsubcount::LogLine();  // no-op unless [Profiler] DrawSubmitCount = 1
-                if (sec % 30 == 0) mlprobe::LogLine();   // no-op unless [Profiler] MeshletProbe = 1 (CPU half)
                 if (sec % 30 == 0) scenemirror::LogLine();   // no-op unless SceneBufMirror / SceneBufProbe != 0
-                if (s_mpcsDone && sec % 30 == 0) {       // 1.7.47 MPCS
-                    static uint64_t p28 = 0, p26 = 0, pSeen = 0;
-                    const uint64_t a = mpcs_n28, b = mpcs_n26, c = mpcs_seen;
-                    Log("stats/s MPCS: MPC tail decisions %.1f/s, #28-#31 tails skipped %.1f/s (4 dispatches + 8 UAV barriers each), #26 skipped %.1f/s "
-                        "(switch %s)", (double)(c - pSeen) / 30.0, (double)(a - p28) / 30.0, (double)(b - p26) / 30.0, mpcs_enable ? "ON" : "off");
-                    p28 = a; p26 = b; pSeen = c;
-                }
                 if (sec % 30 == 0) pj::LogLine();        // no-op unless [Patches] PJ != 0
                 if (sec % 30 == 0) {                     // M5 F2: the levers' 30 s lines, one table (lever.h); each is empty when off
                     static const lever::StatusRow kLeverStats[] = {
                         {"%s", 1024, [](char* b, unsigned n) { samelook::StatusLine(b, n, 30); }},  // 1.7.49 VSMA / LPVR / SKYR / FOGT / CLDR
                         {"%s", 1024, [](char* b, unsigned n) { extraperf::StatusLine(b, n); }},     // 1.7.59 Extra performance levels + counts
-                        {"stats/s %s", 512, [](char* b, unsigned n) { timerres::StatusLine(b, n, 30); }},  // [Patches] TR
                         {"stats/s %s", 512, [](char* b, unsigned n) { psomemo::StatusLine(b, n, 30); }},   // 1.7.58 [Patches] PCM
                         {"stats/s %s", 256, [](char* b, unsigned n) { cbvupload::StatusLine(b, n); }},     // 1.7.60-cbu1 CBU keys
-                        {"stats/s %s", 768, [](char* b, unsigned n) { frameoverlap::StatusLine(b, n, 30); }},  // 1.7.59-fo1 FrameOverlap
-                        {"stats %s", 768, [](char* b, unsigned n) { thrsched::RtpStatusLine(b, n); }},     // 1.7.58 [Patches] RTP
-                        {"stats %s", 768, [](char* b, unsigned n) { thrsched::FlpStatusLine(b, n); }},     // FLP / FPW / PollFix
                     };
                     for (const lever::StatusRow& r : kLeverStats) {
                         char b[1024];  // largest row cap; a bigger cap is clamped (cx-ops #158913 nit)
@@ -3894,55 +2467,7 @@ DWORD WINAPI Worker(LPVOID) {
                     }
                     vfxstats::LogLine();
                 }
-                if (s_wlDone && sec % 30 == 0) {
-                    static uint64_t pC = 0;
-                    const uint64_t cl = wl_closed;
-                    Log("stats/s WL: waitable handles closed %llu (total %llu, switch %s; 0 = no waitable swapchain, e.g. Proton); "
-                        "dropped unclosed on a swapchain change %llu",
-                        (unsigned long long)((cl - pC) / 30), (unsigned long long)cl, wl_enable ? "ON" : "off",
-                        (unsigned long long)wl_dropped);
-                    pC = cl;
-                }
-                if (s_gfDone && sec % 30 == 0) {
-                    static long pW = 0, pF = 0;
-                    static long long pT = 0;
-                    const long w = g_gfWaits, fb = g_gfFallbacks;
-                    const long long tk = g_gfTicks;
-                    Log("stats/s GF: fence waits %ld, avg wait %.0f us, fallbacks to Sleep(0) %ld (switch %s)", (w - pW) / 30,
-                        w > pW ? (double)(tk - pT) * 1e6 / (double)f.QuadPart / (double)(w - pW) : 0.0, (fb - pF) / 30,
-                        g_gfEnable ? "ON" : "off");
-                    pW = w; pF = fb; pT = tk;
-                }
-                // FPC: cache only on [App]Game, and only once its frames advance (g+3C60h moving), like the script's `on`
-                if (s_fpcWanted && !fpc_tid && sec % 2 == 0 && getDesc) {
-                    if (!candTid) {
-                        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-                        if (snap != INVALID_HANDLE_VALUE) {
-                            THREADENTRY32 te{};
-                            te.dwSize = sizeof(te);
-                            for (BOOL ok = Thread32First(snap, &te); ok && !candTid; ok = Thread32Next(snap, &te)) {
-                                if (te.th32OwnerProcessID != GetCurrentProcessId()) continue;
-                                if (HANDLE th = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, te.th32ThreadID)) {
-                                    PWSTR d = nullptr;
-                                    if (SUCCEEDED(getDesc(th, &d)) && d) {
-                                        if (!wcscmp(d, L"[App]Game")) candTid = te.th32ThreadID;
-                                        LocalFree(d);
-                                    }
-                                    CloseHandle(th);
-                                }
-                            }
-                            CloseHandle(snap);
-                        }
-                    }
-                    const uint64_t g = *reinterpret_cast<volatile uint64_t*>(fpc_gaddr);
-                    const uint32_t ep = g ? *reinterpret_cast<volatile uint32_t*>(g + 0x3C60) : 0;
-                    if (candTid && g && haveEpoch && ep != lastEpoch) {
-                        fpc_tid = candTid;
-                        Log("FPC: [App]Game is TID %lu and frames advance - the FindParam cache is live", candTid);
-                    }
-                    lastEpoch = ep;
-                    haveEpoch = g != 0;
-                }
+                effeatures::Tick((unsigned)sec);
                 if (g_fgcOn) {  // 1.7.44: a skipped null texture = a crash the guard prevented; log it within a second
                     static uint32_t s_nullSeen = 0;
                     const uint32_t nn = fgc_srcNull + fgc_dstNull;
@@ -3977,138 +2502,88 @@ DWORD WINAPI Worker(LPVOID) {
                 Snap n = take();
                 static uint32_t s_pRescued = 0;  // #183411: lost wakes the list-head re-check kept (count per 30 s, not /s)
                 const uint32_t rescued = wk_rescued;
-                Log("stats/s: W3 waits %ld (%s), L1 timer sleeps %ld, F1 timer sleeps %ld, WK wakes kept %u / skipped %u "
-                    "(head re-check kept %u in 30 s)",
-                    (n.w3 - p.w3) / 30, g_w3UseSleep ? "Sleep" : "MsgWait", (n.l1 - p.l1) / 30, (n.fg - p.fg) / 30,
-                    (n.kk - p.kk) / 30, (n.ks - p.ks) / 30, rescued - s_pRescued);
+                // one fix per part; a fix in its own file hands in its own text (ef_feature.h stats)
+                auto part = [](const ef::Feature& fix, const char* fmt, auto... v) {
+                    char t[256];
+                    snprintf(t, sizeof t, fmt, v...);
+                    return effeatures::Rate(fix, t);
+                };
+                const std::string rates =
+                    "stats/s: " + effeatures::Rate(framewaits::kW3) +
+                    ", " + effeatures::Rate(framewaits::kL1) +
+                    ", " + effeatures::Rate(framewaits::kF1) +
+                    ", " + part(jobwakes::kWK, "WK wakes kept %u / skipped %u (head re-check kept %u in 30 s)", (n.kk - p.kk) / 30,
+                                (n.ks - p.ks) / 30, rescued - s_pRescued);
+                Log("%s", rates.c_str());
                 s_pRescued = rescued;
-                const LONG w6n = n.w6w - p.w6w;
-                const double w6us = w6n > 0 ? (double)(n.w6t - p.w6t) * 1e6 / (double)f.QuadPart / w6n : 0.0;
-                const uint64_t fh = n.fh - p.fh, fm = n.fm - p.fm;
-                if (s_anyExp) Log("stats/s exp: W6 waits %ld avg %.0f us (slept %ld, spun %ld, wakes %llu) | PP scans %u skipped %u | "
-                    "FPC hits %llu misses %llu (%.0f %%) bypass %llu | M1 refreshes %u | X1 skipped %u passed %u | "
-                    "E1 passes %u updated %llu skipped %llu",
-                    w6n / 30, w6us, (n.w6s - p.w6s) / 30, (w6n - (n.w6s - p.w6s)) / 30,
-                    (unsigned long long)((n.w6k - p.w6k) / 30), (n.ppr - p.ppr) / 30, (n.pps - p.pps) / 30,
-                    (unsigned long long)(fh / 30), (unsigned long long)(fm / 30), fh + fm ? 100.0 * fh / (fh + fm) : 0.0,
-                    (unsigned long long)((n.fb - p.fb) / 30), (n.m1r - p.m1r) / 30, (n.x1s - p.x1s) / 30,
-                    (n.x1p - p.x1p) / 30, (n.e1p - p.e1p) / 30, (unsigned long long)((n.e1u - p.e1u) / 30),
-                    (unsigned long long)((n.e1s - p.e1s) / 30));
+                const std::string exp =
+                    "stats/s exp: " + effeatures::Rate(presentwaits::kW6) +
+                    " | " + effeatures::Rate(cpucaves::kPP) + " | " + effeatures::Rate(cpucaves::kFPC) + " | " + effeatures::Rate(cpucaves::kM1) +
+                    " | " + effeatures::Rate(cpucaves::kX1) + " | " + effeatures::Rate(cpucaves::kE1);
+                if (s_anyExp) Log("%s", exp.c_str());
                 p = n;
             }
         }, nullptr, 0, nullptr)) CloseHandle(h);
     {  // in-game overlay: FPS counter + startup popup (osd.cpp) + mod menu (menu.cpp)
         std::wstring iniPath = SelfPathWithExt(L".ini");
+        const std::wstring menuIni = MenuIni();
         menu::Host mh;
+        efrows::RowHost rh;  // Engine Fix's own menu rows (ef_rows.h)
         mh.version = MOD_VERSION;
         mh.tuning = &LiveTuning;
         mh.log = &Log;
         mh.iniPath = iniPath.c_str();
+        mh.menuIniPath = menuIni.c_str();
         mh.base = g_base;
         mh.knownBuild = known;
-        mh.wine = wine != nullptr;
-        mh.onlineNow = &MenuOnlineNow;
-        mh.playerNow = &MenuPlayerNow;
-        mh.findSig = &MenuFindSig;
-        mh.gameTick = &MenuGameTick;
-        if (vrrDone) {
-            mh.vrrEnable = reinterpret_cast<volatile uint32_t*>(&vrr_enable);
-            mh.vrrUserEnable = &g_vrrUserEnable;
-            mh.vrrOnlineState = &g_vrrOnlineState;
-        }
-        if (hsDone) mh.hitStopOn = reinterpret_cast<volatile uint32_t*>(&vrr_hsOn);  // GH #159 HitStopFix live switch
-        if (w3Done) {
-            mh.w3Enable = &g_w3Enable;
-            mh.w3UseSleep = &g_w3UseSleep;
-        }
-        if (r1Done) {
-            mh.r1Timeout = &reinterpret_cast<NearData*>(g_near)->r1Timeout;
-            mh.r1Default = (uint32_t)cfg.r1Ms;
-        }
-        if (l1State == osd::State::On) mh.l1Enable = &g_l1Enable;
-        if (f1State == osd::State::On) mh.fgEnable = &g_fgEnable;
-        if (wkDone) mh.wkEnable = reinterpret_cast<volatile uint32_t*>(&wk_enable);
-        mh.l1 = l1State == osd::State::On ? menu::FixState::Installed
-                : l1State == osd::State::WineSkipped ? menu::FixState::WineSkipped : menu::FixState::NotInstalled;
-        mh.f1 = f1State == osd::State::On ? menu::FixState::Installed
-                : f1State == osd::State::WineSkipped ? menu::FixState::WineSkipped : menu::FixState::NotInstalled;
-        mh.w3Count = &g_w3Count;
-        mh.l1Count = &g_l1Count;
-        mh.fgCount = &g_fgCount;
-        mh.wkKept = reinterpret_cast<volatile uint32_t*>(&wk_kept);
-        mh.wkSkipped = reinterpret_cast<volatile uint32_t*>(&wk_skipped);
-        mh.workerCap = cfg.workerCap;
-        mh.p12 = cfg.p12;
-        mh.l1OnWine = cfg.l1OnWine;
-        mh.fwp = cfg.fwp;
-        mh.fgOnWine = cfg.fgOnWine;
-        mh.fgQueue = cfg.fgq;
+        rh.log = mh.log;
+        rh.iniPath = mh.iniPath;
+        rh.base = mh.base;
+        rh.knownBuild = known;
+        rh.wine = wine != nullptr;
+        vrr::FillRows(rh);
+        framewaits::FillRows(rh);
+        if (wkDone) rh.wkEnable = reinterpret_cast<volatile uint32_t*>(&wk_enable);
+        rh.wkKept = reinterpret_cast<volatile uint32_t*>(&wk_kept);
+        rh.wkSkipped = reinterpret_cast<volatile uint32_t*>(&wk_skipped);
+        rh.workerCap = cfg.workerCap;
+        rh.p12 = cfg.p12;
+        rh.fwp = cfg.fwp;
+        rh.fgQueue = cfg.fgq;
         // experimental patches: live switch when installed (M2/J1/S1 are code bytes only: next launch)
         auto U = [](uint32_t& v) { return reinterpret_cast<volatile uint32_t*>(&v); };
-        volatile uint32_t* sw[menu::kNumExp] = {};
-        sw[menu::kExpW6] = &g_w6Enable;
-        sw[menu::kExpB] = U(gal_enable);
-        sw[menu::kExpPP] = U(pp_enable);
-        sw[menu::kExpFPC] = U(fpc_enable);
-        sw[menu::kExpAABB] = U(aabb_enable);
-        sw[menu::kExpM1] = U(m1_enable);
-        sw[menu::kExpX1] = U(x1_enable);
-        sw[menu::kExpE1] = U(e1_enable);
-        sw[menu::kExpIK] = U(lat_ik);
-        sw[menu::kExpTS] = U(lat_ts);
-        sw[menu::kExpWS] = U(ws_enable);
-        sw[menu::kExpED] = U(ed_enable);
-        sw[menu::kExpGF] = &g_gfEnable;
-        sw[menu::kExpWL] = U(wl_enable);
-        sw[menu::kExpWG] = &g_wgEnable;
-        sw[menu::kExpTG] = &g_tgEnable;
-        sw[menu::kExpDS] = &g_dsEnable;
-        sw[menu::kExpCP] = U(cp_enable);
-        sw[menu::kExpSPF] = U(spf_enable);
-        sw[menu::kExpMQ] = U(mq_enable);
-        sw[menu::kExpPT1] = U(pt1_enable);
-        sw[menu::kExpDL] = U(dl_enable);
-        sw[menu::kExpBPO] = U(bpo_enable);
-        const int iniv[menu::kNumExp] = {cfg.w6User, cfg.b, cfg.pp, cfg.fpc, cfg.aabb, cfg.m1, cfg.x1, cfg.e1, cfg.m2, cfg.j1, cfg.s1,
-                                         cfg.ik, cfg.ts, cfg.wakeStats, cfg.ed, cfg.gfUser, cfg.wl,
-                                         cfg.wg, cfg.tg, cfg.ds, cfg.lk, cfg.cp, cfg.spf, cfg.mq, cfg.pt1, cfg.dl,
-                                         0, 0, cfg.ma, cfg.bpo, 0, 0, 0};  // DQ / P1E7 / W1B / RPA / AS: set after drawprep::Start below
-        for (int i = 0; i < menu::kNumExp; ++i) {
-            mh.exp[i].ini = iniv[i] ? 1 : 0;
-            mh.exp[i].applied = exDone[i];
-            if (exDone[i]) mh.exp[i].enable = sw[i];
+        volatile uint32_t* sw[efrows::kNumExp] = {};
+        sw[efrows::kExpWS] = U(ws_enable);
+        sw[efrows::kExpED] = U(ed_enable);
+        sw[efrows::kExpWG] = &g_wgEnable;
+        const int iniv[efrows::kNumExp] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                                         0, 0, cfg.wakeStats, cfg.ed, 0, 0,
+                                         cfg.wg, 0, 0, 0, 0, 0, 0, 0, 0,
+                                         0, 0, 0, 0, 0, 0, 0};  // 0: DQ .. AS are set after drawprep::Start below, the rest by effeatures::FillRows
+        for (int i = 0; i < efrows::kNumExp; ++i) {
+            rh.exp[i].ini = iniv[i] ? 1 : 0;
+            rh.exp[i].applied = exDone[i];
+            if (exDone[i]) rh.exp[i].enable = sw[i];
         }
-        mh.ppRan = U(pp_ran);
-        mh.ppSkipped = U(pp_skipped);
-        mh.m1Refresh = U(m1_refresh);
-        mh.x1Skip = U(x1_skip);
-        mh.e1Skip = reinterpret_cast<volatile uint64_t*>(&e1_skip);
-        mh.e1Upd = reinterpret_cast<volatile uint64_t*>(&e1_upd);
-        mh.fpcHits = reinterpret_cast<volatile uint64_t*>(&fpc_hits);
-        mh.fpcMisses = reinterpret_cast<volatile uint64_t*>(&fpc_misses);
-        mh.w6Waits = &g_w6Waits;
-        mh.w6Sleeps = &g_w6Sleeps;
-        mh.w6Ticks = &g_w6Ticks;
-        mh.tsInDispUs = &g_tsInDispUs;
-        mh.gpuStatus = &GpuOptStatus;
-        mh.gpStatus = &gp::StatusLine;
-        mh.gfWaits = &g_gfWaits;
-        mh.gfTicks = &g_gfTicks;
-        mh.gfFallbacks = &g_gfFallbacks;
-        mh.wgSkipped = &g_wgSkipped;
-        mh.tgCap = U(tg_cap);
-        mh.tgState = &g_tgState;
-        mh.dsWaits = &g_dsWaits;
-        {  // skip the post-load "press to continue" tip page (autocont.cpp, [General] AutoContinueLoad = 0 by default)
-            autocont::StartInfo ai;
-            ai.log = &Log;
-            ai.iniPath = iniPath.c_str();
-            ai.base = reinterpret_cast<uintptr_t>(g_base);
-            ai.knownBuild = known;
-            ai.coverPermission = &menu::CoverTipAllowed;
-            mh.autoContinue = autocont::Start(ai);
-            mh.autoContinueCount = &autocont::Count;
-        }
+        effeatures::FillRows(rh);
+        rh.ppRan = U(pp_ran);
+        rh.ppSkipped = U(pp_skipped);
+        rh.m1Refresh = U(m1_refresh);
+        rh.x1Skip = U(x1_skip);
+        rh.e1Skip = reinterpret_cast<volatile uint64_t*>(&e1_skip);
+        rh.e1Upd = reinterpret_cast<volatile uint64_t*>(&e1_upd);
+        rh.fpcHits = reinterpret_cast<volatile uint64_t*>(&fpc_hits);
+        rh.fpcMisses = reinterpret_cast<volatile uint64_t*>(&fpc_misses);
+        rh.w6Waits = &presentwaits::g_w6Waits;
+        rh.w6Sleeps = &presentwaits::g_w6Sleeps;
+        rh.w6Ticks = &presentwaits::g_w6Ticks;
+        rh.tsInDispUs = &latency::g_tsInDispUs;
+        rh.gpuStatus = &GpuOptStatus;
+        rh.gpStatus = &diag::GpuStatus;
+        rh.gfWaits = &presentwaits::g_gfWaits;
+        rh.gfTicks = &presentwaits::g_gfTicks;
+        rh.gfFallbacks = &presentwaits::g_gfFallbacks;
+        rh.wgSkipped = &g_wgSkipped;
         {  // 1.7.32 DQ main-loop retry quantum / P1E7 texture-loop prefetch (drawprep.cpp, [Patches] DQ = P1E7 = 0).
            // After the DS group: DS checks the loop bytes DQ overwrites as its dependency.
             drawprep::StartInfo di;
@@ -4125,12 +2600,12 @@ DWORD WINAPI Worker(LPVOID) {
             meshflags::Start(mi);
             // 1.7.39: live menu rows for the two drawprep switches (same in-launch A/B as the other experimental rows)
             const struct { int e; const wchar_t* key; volatile uint32_t* sw; } dpRows[] = {
-                {menu::kExpDQ, L"DQ", drawprep::DqSwitch()}, {menu::kExpP1E7, L"P1E7", drawprep::P1e7Switch()},
-                {menu::kExpW1B, L"W1B", drawprep::W1bSwitch()}, {menu::kExpRPA, L"RPA", drawprep::RpaSwitch()}};  // 1.7.42
+                {efrows::kExpDQ, L"DQ", drawprep::DqSwitch()}, {efrows::kExpP1E7, L"P1E7", drawprep::P1e7Switch()},
+                {efrows::kExpW1B, L"W1B", drawprep::W1bSwitch()}, {efrows::kExpRPA, L"RPA", drawprep::RpaSwitch()}};  // 1.7.42
             for (const auto& r : dpRows) {
-                mh.exp[r.e].ini = patchdef::PatchIniInt(r.key, 0, iniPath.c_str()) ? 1 : 0;
-                mh.exp[r.e].applied = r.sw != nullptr;
-                mh.exp[r.e].enable = r.sw;
+                rh.exp[r.e].ini = patchdef::PatchIniInt(r.key, 0, iniPath.c_str()) ? 1 : 0;
+                rh.exp[r.e].applied = r.sw != nullptr;
+                rh.exp[r.e].enable = r.sw;
             }
         }
         {  // 1.7.44 AS (asyncslots.cpp, [Patches] AS = 0): live producer switch for the async slots added at boot
@@ -4140,47 +2615,30 @@ DWORD WINAPI Worker(LPVOID) {
             ai.knownBuild = known;
             ai.boot = &asBoot;
             asyncslots::Start(ai);
-            mh.exp[menu::kExpAS].ini = asBoot.mode ? 1 : 0;
-            mh.exp[menu::kExpAS].applied = asyncslots::Switch() != nullptr;
-            mh.exp[menu::kExpAS].enable = asyncslots::Switch();
+            rh.exp[efrows::kExpAS].ini = asBoot.mode ? 1 : 0;
+            rh.exp[efrows::kExpAS].applied = asyncslots::Switch() != nullptr;
+            rh.exp[efrows::kExpAS].enable = asyncslots::Switch();
         }
-        {  // PJH (psojournal.h, [Patches] PJH = 1): live switch of the PSO hand-over (pj::Start ran with psoswap, above)
-            mh.exp[menu::kExpPJH].ini = patchdef::PatchIniInt(L"PJH", 1, iniPath.c_str()) == 1 ? 1 : 0;
-            mh.exp[menu::kExpPJH].applied = pj::HandoverSwitch() != nullptr;
-            mh.exp[menu::kExpPJH].enable = pj::HandoverSwitch();
-        }
-        {  // 1.7.45 TR (timerres.cpp, [Patches] TR = 0): hold 1 ms once, skip the HID threads' per-loop timeBeginPeriod pairs
-            timerres::StartInfo ti;
-            ti.log = &Log;
-            ti.iniPath = iniPath.c_str();
-            ti.base = reinterpret_cast<uintptr_t>(g_base);
-            timerres::Start(ti);
-            mh.exp[menu::kExpTR].ini = patchdef::PatchIniInt(L"TR", 0, iniPath.c_str()) == 1 ? 1 : 0;
-            mh.exp[menu::kExpTR].applied = timerres::Switch() != nullptr;
-            mh.exp[menu::kExpTR].enable = timerres::Switch();
+        {  // PJH (psojournal.h, [Patches] PJH = 1): live switch of the PSO hand-over (pj::Start ran with psotool::Start, above)
+            rh.exp[efrows::kExpPJH].ini = patchdef::PatchIniInt(L"PJH", 1, iniPath.c_str()) == 1 ? 1 : 0;
+            rh.exp[efrows::kExpPJH].applied = pj::HandoverSwitch() != nullptr;
+            rh.exp[efrows::kExpPJH].enable = pj::HandoverSwitch();
         }
         {  // 1.7.49 same-look package rows (samelook.cpp): VSMA + the four update-rate knobs
             const struct { int e; int ini; volatile uint32_t* sw; } rows[] = {
-                {menu::kExpVSMA, samelook::VsmaIni(), samelook::VsmaSwitch()},
-                {menu::kExpLPVR, (int)patchdef::PatchIniInt(L"LPVR", 0, iniPath.c_str()), samelook::KnobSwitch(samelook::kLpv)},
-                {menu::kExpSKYR, (int)patchdef::PatchIniInt(L"SKYR", 0, iniPath.c_str()), samelook::KnobSwitch(samelook::kSky)},
-                {menu::kExpFOGT, (int)patchdef::PatchIniInt(L"FOGT", 0, iniPath.c_str()), samelook::KnobSwitch(samelook::kFogT)},
-                {menu::kExpCLDR, (int)patchdef::PatchIniInt(L"CLDR", 0, iniPath.c_str()), samelook::KnobSwitch(samelook::kCloud)},
+                {efrows::kExpVSMA, samelook::VsmaIni(), samelook::VsmaSwitch()},
+                {efrows::kExpLPVR, (int)patchdef::PatchIniInt(L"LPVR", 0, iniPath.c_str()), samelook::KnobSwitch(samelook::kLpv)},
+                {efrows::kExpSKYR, (int)patchdef::PatchIniInt(L"SKYR", 0, iniPath.c_str()), samelook::KnobSwitch(samelook::kSky)},
+                {efrows::kExpFOGT, (int)patchdef::PatchIniInt(L"FOGT", 0, iniPath.c_str()), samelook::KnobSwitch(samelook::kFogT)},
+                {efrows::kExpCLDR, (int)patchdef::PatchIniInt(L"CLDR", 0, iniPath.c_str()), samelook::KnobSwitch(samelook::kCloud)},
             };
             for (const auto& r : rows) {
-                mh.exp[r.e].ini = r.ini == 1 ? 1 : 0;
-                mh.exp[r.e].applied = r.sw != nullptr;
-                mh.exp[r.e].enable = r.sw;
+                rh.exp[r.e].ini = r.ini == 1 ? 1 : 0;
+                rh.exp[r.e].applied = r.sw != nullptr;
+                rh.exp[r.e].enable = r.sw;
             }
         }
-        {  // 1.7.58 TSTATE census ([Profiler] ThreadState = 0) + RTP render-thread priority ([Patches] RTP = 0, live row);
-           // thrsched.cpp, notes\cpu-bound-midrange.md
-            thrsched::StartInfo ti;
-            ti.log = &Log;
-            ti.iniPath = iniPath.c_str();
-            ti.base = reinterpret_cast<uintptr_t>(g_base);
-            ti.presentTid = &osd::GamePresentTid;
-            thrsched::Start(ti);
+        {
             psomemo::StartInfo pmi;  // 1.7.58 PCM graphics-PSO lookup memo ([Patches] PCM = 0; psomemo.cpp, live row)
             pmi.log = &Log;
             pmi.iniPath = iniPath.c_str();
@@ -4194,90 +2652,35 @@ DWORD WINAPI Worker(LPVOID) {
             bki.knownBuild = known;
             bkstats::Start(bki);
             vfxstats::Start(reinterpret_cast<uintptr_t>(g_base), known, &Log);
-            rnt::StartInfo rni;  // render-node timer ([Profiler] NodeTimer = 0, F11). No code patch.
-            rni.log = &Log;
-            rni.iniPath = iniPath.c_str();
-            rni.base = reinterpret_cast<uintptr_t>(g_base);
-            rni.knownBuild = known;
-            rnt::Start(rni);
-            frameoverlap::StartInfo foi;  // 1.7.59-fo1 FO frame overlap ([GpuOpt] FrameOverlap = 0; frameoverlap.cpp)
-            foi.log = &Log;
-            foi.iniPath = iniPath.c_str();
-            foi.base = reinterpret_cast<uintptr_t>(g_base);
-            foi.knownBuild = known;
-            frameoverlap::Start(foi);
-            replayprof::StartInfo rpi;  // 1.7.59-rpf1 RPF replay-thread profiler ([Profiler] ReplayProf = 0; replayprof.cpp)
-            rpi.log = &Log;
-            rpi.iniPath = iniPath.c_str();
-            rpi.base = reinterpret_cast<uintptr_t>(g_base);
-            rpi.knownBuild = known;
-            replayprof::Start(rpi);
             cbvupload::StartInfo cbi;  // 1.7.60-cbu1 CBU constant uploads ([Patches] CBS / CBN / CBT = 0; cbvupload.cpp)
             cbi.log = &Log;
             cbi.iniPath = iniPath.c_str();
             cbi.base = reinterpret_cast<uintptr_t>(g_base);
             cbi.knownBuild = known;
             cbvupload::Start(cbi);
-            mh.exp[menu::kExpPCM].ini = patchdef::PatchIniInt(L"PCM", 0, iniPath.c_str()) == 1 ? 1 : 0;
-            mh.exp[menu::kExpPCM].applied = psomemo::Switch() != nullptr;
-            mh.exp[menu::kExpPCM].enable = psomemo::Switch();
-            mh.exp[menu::kExpRTP].ini = patchdef::PatchIniInt(L"RTP", 0, iniPath.c_str()) == 1 ? 1 : 0;
-            mh.exp[menu::kExpRTP].applied = thrsched::RtpSwitch() != nullptr;
-            mh.exp[menu::kExpRTP].enable = thrsched::RtpSwitch();
+            rh.exp[efrows::kExpPCM].ini = patchdef::PatchIniInt(L"PCM", 0, iniPath.c_str()) == 1 ? 1 : 0;
+            rh.exp[efrows::kExpPCM].applied = psomemo::Switch() != nullptr;
+            rh.exp[efrows::kExpPCM].enable = psomemo::Switch();
         }
         menu::Configure(mh);  // copies everything; must run before osd::Start (which asks menu::Enabled)
+        efrows::Start(rh);
         {  // GPU barrier batching (gpuopt.cpp, [GpuOpt]); returns at once, does nothing with Barriers = 0. Before osd::Start:
            // the osd install thread calls gpuopt::InstallNow() once the engine renders.
-            gp::StartInfo pi;  // GP profiler (gpuprof.cpp): markers + timestamp queries through gpuopt's hooks
-            pi.log = &Log;
-            pi.iniPath = iniPath.c_str();
-            pi.base = g_base;
-            pi.codeOk = s_gpCodeOk;
-            pi.wine = wine;
-            gp::Start(pi);
             fgstamp::Start(&Log, iniPath.c_str(), g_base);  // #168393 FGS ([Profiler] FgStamp = 0)
             skipfx::StartInfo sk;  // [Debug] SkipFx diagnostic (cost-vs-looks skip list; default 0 = nothing installed)
             sk.log = &Log;
             sk.iniPath = iniPath.c_str();
+            sk.gameFrames = &efpresent::Frames;
             skipfx::Start(sk);
             gpuopt::StartInfo gi;
             gi.log = &Log;
             gi.iniPath = iniPath.c_str();
             gi.wine = wine;
-            gi.gpuProf = gp::WantsHooks();
+            gi.gpuProf = diag::WantsHooks();        // a GPU profiler rides on gpuopt's command-list thunks (Probe tool sink)
             gi.giMerge = gimerge::WantsHooks();  // 1.7.29: GIProbe / GIMerge ride on gpuopt's command-list thunks
             gi.skipFx = skipfx::WantsHooks();
             gi.fgStamp = fgstamp::WantsHooks();     // #168566 FgStamp = 3: per-list stamps tagged by first PSO
-            gi.shaderHot = psoswap::HotEnabled();  // fast-testing: twin-PSO rebind (diagnostic, default off)
-            if (gi.shaderHot && gimerge::WantsHooks())
-                Log("ShaderHot: WARNING GIProbe / GIMerge is on - a Dispatch it holds and replays keeps the game's own PSO");
             gpuopt::Start(gi);
-        }
-        {  // fast-testing LiveCtl ([Debug] LiveCtl = 0 by default): control-file transport for one-launch A/B windows
-            livectl::StartInfo li;
-            li.log = &Log;
-            li.iniPath = iniPath.c_str();
-            li.remote = &menu::Remote;
-            li.tuning = &LiveTuning;
-            li.hotSet = &psoswap::HotSet;
-            li.hotGet = &psoswap::HotGet;
-            livectl::Start(li);
-        }
-        {  // sampling profiler (sp.cpp, [Profiler] SP = 0 by default; ReportTop = 1 light sampler for reports): measurement only
-            sp::StartInfo pi;
-            pi.log = &Log;
-            pi.iniPath = iniPath.c_str();
-            pi.base = reinterpret_cast<uintptr_t>(g_base);
-            pi.presentQpc = &osd::LastPresentQpc;
-            sp::Start(pi);  // #169553: with SP = 0 still the light report top-5 sampler ([Profiler] ReportTop = 1)
-        }
-        {  // memory line (memstats.cpp, [Profiler] MemStats = 0 by default): measurement only
-            memstats::StartInfo mi;
-            mi.log = &Log;
-            mi.iniPath = iniPath.c_str();
-            mi.base = reinterpret_cast<uintptr_t>(g_base);
-            mi.knownBuild = known;
-            memstats::Start(mi);
         }
         {  // tile-mapping / queue-sync census (tilestats.cpp; [Profiler] TileStats = 0, [GpuOpt] TileBatch = 0)
             tilestats::StartInfo ti;
@@ -4285,68 +2688,30 @@ DWORD WINAPI Worker(LPVOID) {
             ti.iniPath = iniPath.c_str();
             tilestats::Start(ti);
         }
-        {  // load-memory sweeper (loadmem.cpp, [Memory] LM = 0 by default; notesoad-memory.md)
-            loadmem::StartInfo li;
-            li.log = &Log;
-            li.iniPath = iniPath.c_str();
-            li.base = reinterpret_cast<uintptr_t>(g_base);
-            li.knownBuild = known;
-            loadmem::Start(li);
-        }
-        {  // #117226 FileLinger: keep released archive handles open ([Patches] FileLinger = 0; fhlinger.cpp)
-            fhlinger::StartInfo fl;
-            fl.log = &Log;
-            fl.iniPath = iniPath.c_str();
-            fl.base = reinterpret_cast<uintptr_t>(g_base);
-            fl.knownBuild = known;
-            fhlinger::Start(fl);
-        }
-        // M3 I-F17: the keys several IO modules decide on (LoadStats, ReadProbe, RC, AQ, SR, PF), read once here
-        io.ini = ioctx::ReadIni(io.iniPath);
-        // #108787 Inflate: libdeflate for the 16 KiB zlib chunks ([Patches] Inflate = 0; zinflate.cpp). Patches its own call
-        // sites; before LoadStats, which then leaves them alone (with LoadStats on they go through its timing hook).
-        // #anybuild: loadstats::Wants includes LoadStats' own address gate (known build or any DLC2 exe with its sites found)
-        zinfl::Start(io, loadstats::Wants(io) ? &loadstats::InflateTimer : nullptr);
-        {  // per-load measurement (loadstats.cpp, [Profiler] LoadStats = 0 by default; notes\loading.md)
-            const bool readsByProbe = readhook::WantsReads(io);  // #anybuild: the modules gate on their own addresses
-            // #161252: LoadStats alone - the dispatcher patches its 7 read sites first (loadstats::Start counts them)
-            readhook::StartLoadStats(io);
-            const bool lsOn = loadstats::Start(io, g_loaderCap, readsByProbe);
-            // 1.7.23: RP read probe ([Profiler] ReadProbe, needs LoadStats) + EP event pool ([Patches] EP); readprobe.cpp
-            readprobe::Start(io, lsOn);
-            // the read-site dispatcher (readhook.cpp): starts readfix (RC / AQ / SR) and prefetch (PF), then patches the 14
-            // read sites with the probe (if readprobe::Start turned it on) and LoadStats feed as further consumers
-            readhook::Start(io, lsOn);
-        }
-        {  // LOADTIME (always on, polling) + ASSETS ([Debug] AssetLog = 1, default 0: failures + 30 s summary); report sections
-            assetlog::StartInfo al;
-            al.log = &Log;
-            al.iniPath = iniPath.c_str();
-            al.base = reinterpret_cast<uintptr_t>(g_base);
-            assetlog::Start(al);
-            crashreport::SetLoadingText(&assetlog::LoadTimesText, &assetlog::AssetText);
-        }
         bool loOn = false;
         if (cfg.loadOnly) {  // 1.7.23 LO: GF/W6/RWb only inside the 58A load window (loadonly.cpp; #anybuild: its own SitesOk gate)
             loadonly::StartInfo oi;
             oi.log = &Log;
             oi.base = reinterpret_cast<uintptr_t>(g_base);
             oi.knownBuild = known;
-            oi.gf = exDone[menu::kExpGF] ? &g_gfEnable : nullptr;
-            oi.w6 = exDone[menu::kExpW6] ? &g_w6Enable : nullptr;
+            oi.gf = presentwaits::GfSwitch();
+            oi.w6 = presentwaits::W6Switch();
             oi.rwbUser = (uint32_t)(cfg.rwbUser != 0);
             loOn = loadonly::Start(oi);
         }
         Log("LoadOnlyCpuFixes = %d (%s); user GF %d W6 %d RWb %d", cfg.loadOnly,
-            cfg.loadOnly ? (loOn ? "gate thread started" : "not started, see the LO: line") : "off, GF/W6/RWb follow their own keys", cfg.gfUser,
-            cfg.w6User, cfg.rwbUser);
+            cfg.loadOnly ? (loOn ? "gate thread started" : "not started, see the LO: line") : "off, GF/W6/RWb follow their own keys", presentwaits::set.gfUser,
+            presentwaits::set.w6User, cfg.rwbUser);
+        // our load-related patches are in (LC, LW, LO, asset hooks): Streaming may put its hooks on the same code now
+        efctx::Set(N3CTX_EF_LOADER_CAP, g_loaderCap);
+        efctx::Set(N3CTX_EF_BOOT, N3EF_BOOT_DONE);
         {  // 1.7.41: BossLog / RematchLog / InvLog and [Rematch] moved to Nioh3BossRematch.asi (its own ini); say so if the old keys are set
             const wchar_t* moved[][2] = {{L"Debug", L"BossLog"}, {L"Debug", L"RematchLog"}, {L"Debug", L"InvLog"}, {L"Rematch", L"Enable"}};
             for (auto& k : moved)
                 if (GetPrivateProfileIntW(k[0], k[1], 0, iniPath.c_str()))
                     Log("[%ls] %ls: moved to Nioh3BossRematch (set it in Nioh3BossRematch.ini; this ASI has no boss hooks since 1.7.41)", k[0], k[1]);
         }
-        if (cfg.iats || livectl::Enabled()) {  // #180786/#914 IATS (iatshim.h, [Perf] IATS = 1 by default, #203269): undo the ASI loader's call shims on a few kernel32 import slots.
+        if (cfg.iats || diag::LiveControl()) {  // #180786/#914 IATS (iatshim.h, [Perf] IATS = 1 by default, #203269): undo the ASI loader's call shims on a few kernel32 import slots.
             // Runs here, after code decryption and the whole install phase, i.e. long after the loader has loaded every ASI.
             // With LiveCtl on and IATS = 0 the slots are only recorded, so a one-launch A/B can flip them (Tuning.IATS).
             iatshim::Hooks ih;
@@ -4365,14 +2730,6 @@ DWORD WINAPI Worker(LPVOID) {
             di.knownBuild = known;
             dsubcount::Start(di);
         }
-        {  // 1.7.47 MLP CPU half (mlprobe.cpp, [Profiler] MeshletProbe = 0 by default; notes\meshlet-frontend.md): measurement only
-            mlprobe::StartInfo mi;
-            mi.log = &Log;
-            mi.iniPath = iniPath.c_str();
-            mi.base = reinterpret_cast<uintptr_t>(g_base);
-            mi.knownBuild = known;
-            mlprobe::Start(mi);
-        }
         {  // 1.7.57 SBM meshlet scene-buffer mirror ([GpuOpt] SceneBufMirror = 0, [Profiler] SceneBufProbe = 0; scenemirror.cpp,
            // notes\rebar-fix-v3.md): installs the 5D417 call-site hook only when one of the keys is on
             scenemirror::StartInfo si2;
@@ -4382,21 +2739,13 @@ DWORD WINAPI Worker(LPVOID) {
             si2.knownBuild = known;
             scenemirror::Start(si2);
         }
-        {  // FnProbe (fnprobe.cpp, [Debug] FnProbe = 0 by default; notes\remaining-work.md 10.1): measurement only
-            fnprobe::StartInfo fi;
-            fi.log = &Log;
-            fi.iniPath = iniPath.c_str();
-            fi.base = reinterpret_cast<uintptr_t>(g_base);
-            fi.knownBuild = known;
-            fnprobe::Start(fi);
-        }
         {  // OSS probe (ossprobe.cpp, [Debug] OctreeProbe/StreamPumpProbe/SaveSnapProbe = 0 by default; #152382/#152387/#152396)
             ossprobe::StartInfo oi;
             oi.log = &Log;
             oi.iniPath = iniPath.c_str();
             oi.base = reinterpret_cast<uintptr_t>(g_base);
             oi.knownBuild = known;
-            oi.gameFrames = &osd::GameFrames;
+            oi.gameFrames = &efpresent::Frames;
             ossprobe::Start(oi);
         }
         {  // UQ UiQuadMirror (uimirror.cpp, [Debug] UiQuadMirror = 0 by default; #170805): UI quad build on a cached vertex copy
@@ -4407,20 +2756,13 @@ DWORD WINAPI Worker(LPVOID) {
             ui.knownBuild = known;
             uimirror::Start(ui);
         }
-        {  // VirtualPad / KeepRunningUnfocused (vpad.cpp, [Debug] both 0 by default; notes\virtual-input.md). Before padlat /
-           // osd: our XInputGetState IAT hook then sits innermost, the mod menu and PadLatency see the virtual pad like a real one
-            vpad::StartInfo vi;
-            vi.log = &Log;
-            vi.iniPath = iniPath.c_str();
-            vi.base = g_base;
-            vi.knownBuild = known;
-            vi.version = MOD_VERSION;
-            vi.menuRemote = &menu::Remote;
-            vi.hudIdsRemote = &menu::RemoteHudIds;
-            vi.pauseReason = &menu::GamePauseReason;
-            vi.menuRepeatGate = &menu::GameMenuRepeatGate;
-            if (ControllerFeaturesOn()) vpad::Start(vi);
-            if (vpad::KeysWanted()) { menu::SetKeyFilter(&vpad::KeyFilter); menu::SetInputVirtual(&vpad::InputVirtual); }
+        {  // KeepRunningUnfocused (unfocused.cpp, [Debug] 0 by default)
+            unfocused::StartInfo ui;
+            ui.log = &Log;
+            ui.iniPath = iniPath.c_str();
+            ui.base = g_base;
+            ui.knownBuild = known;
+            if (ControllerFeaturesOn()) unfocused::Start(ui);
         }
         {  // PadLatency (padlat.cpp, [Debug] PadLatency = 0 by default; notes\pad-latency.md): measurement only
             padlat::StartInfo li;
@@ -4428,48 +2770,14 @@ DWORD WINAPI Worker(LPVOID) {
             li.iniPath = iniPath.c_str();
             li.base = g_base;
             li.knownBuild = known;
-            if (exDone[menu::kExpTS]) {
+            if (latency::TsInstalled()) {
                 li.tsRing = reinterpret_cast<const volatile int64_t*>(lat_ring);
                 li.tsRingIdx = &lat_ringidx;
                 li.tsOn = &lat_ts;
             }
-            if (ControllerFeaturesOn()) padlat::Start(li);  // before osd::Start: osd asks padlat::WantsPresentHook()
+            if (ControllerFeaturesOn()) padlat::Start(li);  // before efpresent::Start: it asks padlat::WantsPresentHook()
         }
-        {  // Tour mode (tour.cpp, [Debug] Tour = 0 by default; notes\tour-mode.md): blocks save writes for the session when on
-            tour::StartInfo ti;
-            ti.log = &Log;
-            ti.iniPath = iniPath.c_str();
-            ti.base = reinterpret_cast<uintptr_t>(g_base);
-            ti.knownBuild = known;
-            tour::Start(ti);
-        }
-        {  // [Debug] CrashReport (crashreport.cpp, default on): crash/abort/fatal-popup report file beside the .asi; CrashTest = forced-crash hook
-            crashreport::StartInfo cri;
-            cri.log = &Log;
-            cri.iniPath = iniPath.c_str();
-            cri.selfModule = g_self;
-            cri.base = reinterpret_cast<uintptr_t>(g_base);
-            cri.knownBuild = known;
-            cri.modVersion = MOD_VERSION;
-            crashreport::Start(cri);
-        }
-        {  // #192866 freeze heartbeat ([Debug] Heartbeat = 1): 1 line/s ring in Nioh3EngineFix-heartbeat.txt (write-through, in place)
-            heartbeat::StartInfo hbi;
-            hbi.log = &Log;
-            hbi.iniPath = iniPath.c_str();
-            hbi.selfModule = g_self;
-            heartbeat::Start(hbi);
-            crashreport::SetHeartbeatText(&heartbeat::Text);
-        }
-        {  // #64882 menu Report box sender: reads [Report] ReportUrl / ReportBypass / InstallId; sends only when the player presses Send
-            reportsend::StartInfo rsi;
-            rsi.log = &Log;
-            rsi.iniPath = iniPath.c_str();
-            rsi.selfModule = g_self;
-            rsi.modVersion = MOD_VERSION;
-            rsi.menuOpenMs = &menu::ReportAnchorMs;  // GH #228/#238: AI lines end where game time last ran before the Report box
-            reportsend::Start(rsi);
-        }
+        steamtext::Start(&Log, iniPath.c_str());  // the Report box: typing with a controller
         {  // PadListGuard (padguard.cpp, [General] PadListGuard = 1): a null `next` link in the pad manager's list walks ends
            // the walk for that frame instead of crashing (GitHub #79 / #55; game-side race, see padguard_cave.h)
             padguard::StartInfo pgi;
@@ -4484,7 +2792,8 @@ DWORD WINAPI Worker(LPVOID) {
             sonypad::StartInfo spi;
             spi.log = &Log;
             spi.base = reinterpret_cast<uintptr_t>(g_base);
-            spi.menuOpen = &menu::IsOpen;
+            spi.menuOpen = [] { return menulink::MenuOpen() == 1; };
+            spi.owner = "EngineFix";
             if (ControllerFeaturesOn()) sonypad::Start(spi);
         }
         {  // PadMapLock (padmaplock.cpp, [General] PadMapLock = 1): the key-config rebuild of the pad maps (worker thread) and the
@@ -4504,37 +2813,6 @@ DWORD WINAPI Worker(LPVOID) {
             agi.base = reinterpret_cast<uintptr_t>(g_base);
             agi.knownBuild = known;
             aichainguard::Start(agi);
-        }
-        {  // AiTimer120 (aitimer120.cpp, [General] AiTimer120 = 1): at the 120 fps cap the game runs a character's AI step every
-           // 2nd frame but six AI cooldown timers still subtract 1/fps per step (2x long); they now count the step's real time
-            aitimer120::StartInfo ati;
-            ati.log = &Log;
-            ati.iniPath = iniPath.c_str();
-            ati.base = reinterpret_cast<uintptr_t>(g_base);
-            ati.knownBuild = known;
-            ati.tgTicks = &g_tgTicks;
-            ati.tgRendered = &g_tgRendered;
-            ati.tgCap = &tg_cap;
-            ati.tgState = &g_tgState;
-            aitimer120::Start(ati);
-        }
-        {  // FullRate120 (fullrate120.cpp, [General] FullRate120, default 0, human #177828): the 120 fps cap uses the game's full-rate frame
-           // mode flags, so no character runs its update every 2nd frame and every half-rate timer counts real time (#166345)
-            fullrate120::StartInfo fri;
-            fri.log = &Log;
-            fri.iniPath = iniPath.c_str();
-            fri.base = reinterpret_cast<uintptr_t>(g_base);
-            fri.knownBuild = known;
-            fullrate120::Start(fri);
-        }
-        {  // GroupTimer120 (groupthink120.cpp, [General] GroupTimer120 = 1): enemy group-AI timers add a fixed count per tick that
-           // ignores the real fps (2.2x long at the 120 cap and 55 fps); the count now follows real time (stock at full speed)
-            groupthink120::StartInfo gti;
-            gti.log = &Log;
-            gti.iniPath = iniPath.c_str();
-            gti.base = reinterpret_cast<uintptr_t>(g_base);
-            gti.knownBuild = known;
-            groupthink120::Start(gti);
         }
         {  // CharHelpWait (charhelp.cpp, [Perf] CharHelpWait = 0): Scheduler0 help-runs the character phase-6 jobs at the
            // CharacterUpdateEventJoin 90CA90 (same JobHelpStep as the phase-5 join) instead of sleeping (TASK #170620)
@@ -4563,6 +2841,7 @@ DWORD WINAPI Worker(LPVOID) {
             rii.knownBuild = known;
             resinfoguard::Start(rii);
         }
+        coreguard::Start(reinterpret_cast<uintptr_t>(g_base), &Log);  // coreguard.h (#307): a soul core with no game data is skipped
         {  // BannerGuard (bannerguard.cpp, [General] BannerGuard = 1): an area-name banner closed by a pause while it starts
            // (key reset to id 0) skips its text instead of reading a missing area record (GitHub #213; game-side)
             bannerguard::StartInfo bgi;
@@ -4605,12 +2884,12 @@ DWORD WINAPI Worker(LPVOID) {
             hki.iniPath = iniPath.c_str();
             hki.base = reinterpret_cast<uintptr_t>(g_base);
             hki.knownBuild = known;
-            hki.setState = &crashreport::SetState;  // GH #154 last held presses in the report
-            hki.lastRelease = &inputlog::LastRelease;  // GH #154 player presses vs AI
-            hki.anyDown = &inputlog::AnyDown;  // human 2026-12-08: no stall time while no key / button is down (native PS pad)
+            hki.setState = &reports::SetState;  // GH #154 last held presses in the report
+            hki.lastRelease = &menulink::LastRelease;  // GH #154 player presses vs AI
+            hki.anyDown = &menulink::AnyDown;  // human 2026-12-08: no stall time while no key / button is down (native PS pad)
             if (ControllerFeaturesOn()) holdkeygap::Start(hki);
         }
-        {  // 1.7.48 SkipBootNotice (bootnotice.cpp, [Debug] SkipBootNotice = -1: on only when Tour or VirtualPad is on):
+        {  // 1.7.48 SkipBootNotice (bootnotice.cpp, [Debug] SkipBootNotice, off by default):
            // skips the every-boot autosave notice + the "reset settings?" warning, logs the boot sequencer state
             bootnotice::StartInfo bi;
             bi.log = &Log;
@@ -4619,73 +2898,43 @@ DWORD WINAPI Worker(LPVOID) {
             bi.knownBuild = known;
             bootnotice::Start(bi);
         }
-        {  // [Debug] HitchLog (hitchlog.cpp, default 1, measurement only; before osd::Start: osd asks hitchlog::Enabled())
-            hitchlog::StartInfo hi;
-            hi.log = &Log;
-            hi.iniPath = iniPath.c_str();
-            hi.c.w3 = &g_w3Count;  // the existing wait counters (stats line); the line logs their deltas over the gap
-            hi.c.l1 = &g_l1Count;
-            hi.c.f1 = &g_fgCount;
-            hi.c.w6 = &g_w6Waits;
-            hi.c.w6Ticks = &g_w6Ticks;
-            hi.c.gf = &g_gfWaits;
-            hi.c.gfTicks = &g_gfTicks;
-            hi.c.ds = &g_dsWaits;
-            hi.c.dsTicks = &g_dsTicks;
-            hitchlog::Start(hi);
-        }
-        {  // #97638 performance snapshot in every player report / crash record (perfsnap.cpp; osd's Present hook feeds it, no new hook)
-            perfsnap::StartInfo pi;
-            pi.log = &Log;
-            pi.iniPath = iniPath.c_str();
-            pi.base = reinterpret_cast<uintptr_t>(g_base);
-            pi.knownBuild = known;
-            pi.l1 = &g_l1Count;
-            pi.w6Ticks = &g_w6Ticks;
-            pi.gfTicks = &g_gfTicks;
-            pi.dsTicks = &g_dsTicks;
-            pi.backendWaitsMs = &bkstats::CumWaitsMs;
-            pi.gpuPasses = &gp::StatusLine;
-            pi.menuOpen = &menu::ReportWindowHeld;  // #98365/GH #238: the 10 s before the menu stopped the game or the Report box opened
-            pi.lastFrameDraws = &bkstats::LastFrameDraws;  // #169553: engine draws per frame in every report
-            pi.mainTop = &sp::MainTopText;                 // #169553: [App]Game top 5 functions ([Profiler] ReportTop = 1)
-            pi.vfxSample = &vfxstats::SampleForPerfsnap;
-            perfsnap::Start(pi);
-            crashupload::SetPerfJson(&perfsnap::Json);
-            crashreport::SetPerfText(&perfsnap::Text);
-        }
-        {  // 1.7.44 present mode log + [Latency] VrrPresent (pmode.cpp; before osd::Start: osd asks pmode::WantsPresentHook())
-            pmode::StartInfo pmi;
-            pmi.log = &Log;
-            pmi.iniPath = iniPath.c_str();
-            pmi.base = g_base;
-            pmi.knownBuild = known;
-            pmi.wine = wine;
-            pmode::Start(pmi);
-        }
-        osd::StartupInfo si;
+        N3PbSession ses{};
+        ses.version = MOD_VERSION;
+        static const std::string s_skippedNames = skippedNames;
+        ses.skipped_names = s_skippedNames.c_str();
+        ses.applied = applied;
+        ses.skipped = skipped;
+        ses.vrr = vrr::Installed();
+        diagfeed::SetSession(ses);
+        efpresent::StartInfo pr;  // Engine Fix's queue and frame code, as clients of the Present tool
+        pr.log = &Log;
+        pr.iniPath = iniPath.c_str();
+        pr.base = g_base;
+        pr.knownBuild = known;
+        pr.wine = wine;
+        if (vrr::Installed()) pr.onRates = &vrr::TgOnRates, pr.onRatesLost = &vrr::TgRatesLost;
+        efpresent::Start(pr);
+        efoverlay::StartInfo si;  // the overlay, with the menu in it, and what its startup popup says about Engine Fix
+        si.core = efctx::Core();
         si.version = MOD_VERSION;
         si.log = &Log;
-        si.iniPath = iniPath.c_str();
+        si.iniPath = menuIni.c_str();
         si.base = g_base;
         si.knownBuild = known;
         si.applied = applied;
         si.skipped = skipped;
         si.skippedNames = skippedNames.c_str();
-        si.wine = wine;
-        si.vrr = vrrDone;
-        si.l1 = l1State;
-        si.f1 = f1State;
-        osd::Start(si);  // copies everything; returns at once
+        si.vrr = vrr::Installed();
+        efoverlay::Start(si);  // copies everything; returns at once
         if (!known) {  // #330: the out-of-date note names only what still can't run (again later: some features start late)
             static DWORD s_stamp = 0;
             s_stamp = nt->FileHeader.TimeDateStamp;
-            updatecheck::SetGameBuildMissing(s_stamp, N3KB_STAMP, false, SkippedFeatureList().c_str());
+            updatecheck::SetGameNote(gamebuild::GameBuildNoticeMissing(s_stamp, N3KB_STAMP, false, SkippedFeatureList().c_str()).c_str());
             if (HANDLE h = CreateThread(nullptr, 0, [](LPVOID) -> DWORD {
                     Sleep(90000);
-                    const std::string m = SkippedFeatureList();
-                    updatecheck::SetGameBuildMissing(s_stamp, N3KB_STAMP, false, m.c_str());
-                    Log("game version note: %s", updatecheck::GameBuildNoticeMissing(s_stamp, N3KB_STAMP, false, m.c_str()).c_str());
+                    const std::string note = gamebuild::GameBuildNoticeMissing(s_stamp, N3KB_STAMP, false, SkippedFeatureList().c_str());
+                    updatecheck::SetGameNote(note.c_str());
+                    Log("game version note: %s", note.c_str());
                     return 0;
                 }, nullptr, 0, nullptr)) CloseHandle(h);
         }
@@ -4698,12 +2947,13 @@ DWORD WINAPI Worker(LPVOID) {
             ri.base = reinterpret_cast<uintptr_t>(g_base);
             ri.knownBuild = known;
             ri.wine = wine;
+            ri.lastPresent = &efpresent::LastPresent;
             rebar::Start(ri);  // copies the strings; returns at once
         }
         {  // GH #298: a 2.0 EngineFix that runs as a root .asi with no Nioh3Engine.asi loader and no Mods\ folder (old 1.x updater
            // install): log line, report "install:" line, and one in-game notice per launch (install_check_calc.h)
             wchar_t sp[MAX_PATH * 2] = {}, ep[MAX_PATH * 2] = {};
-            const DWORD sn = GetModuleFileNameW(g_self, sp, MAX_PATH * 2), en = GetModuleFileNameW(nullptr, ep, MAX_PATH * 2);
+            const DWORD sn = GetModuleFileNameW(efrt::Self(), sp, MAX_PATH * 2), en = GetModuleFileNameW(nullptr, ep, MAX_PATH * 2);
             if (sn && sn < MAX_PATH * 2 && en && en < MAX_PATH * 2) {
                 const installcheck::Facts f = installcheck::Gather(
                     sp, ep, GetModuleHandleW(L"Nioh3Engine.asi") != nullptr,
@@ -4715,24 +2965,22 @@ DWORD WINAPI Worker(LPVOID) {
                         const DWORD a = GetFileAttributesW(p.c_str());
                         return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY) != 0;
                     });
-                crashreport::SetInstallText(installcheck::ReportValue(f));
+                reports::SetState("install", installcheck::ReportValue(f));
                 if (installcheck::Incomplete(f)) {
                     Log("%s", installcheck::kLogLine);
                     if (HANDLE h = CreateThread(nullptr, 0, [](LPVOID) -> DWORD {
                             // the toast needs the overlay's Present hook; wait for it (20 min max), then take the notice slot (the
                             // ReBAR notice may hold it: wait for that one to finish)
-                            for (int i = 0; i < 1200 && osd::LastPresentQpc() == 0; ++i) Sleep(1000);
-                            if (osd::LastPresentQpc() == 0) {
+                            for (int i = 0; i < 1200 && efpresent::LastPresent() == 0; ++i) Sleep(1000);
+                            if (efpresent::LastPresent() == 0) {
                                 Log("INSTALL: overlay not hooked - the incomplete-install notice stays a log line");
                                 return 0;
                             }
                             static const char* const kLines[2] = {installcheck::kNotice1, installcheck::kNotice2};
-                            for (int i = 0; i < 2400; ++i) {
-                                if (osd::ShowNotice(kLines, 2, 30.0f)) {
-                                    Log("INSTALL: incomplete-install notice queued (shows once the startup popup is gone, 30 s)");
-                                    return 0;
-                                }
-                                Sleep(500);
+                            switch (installnotice::Queue(&menulink::NoticeBox, [](DWORD ms) { Sleep(ms); }, kLines, 2, 30.0f)) {
+                            case installnotice::End::Queued: Log("INSTALL: incomplete-install notice queued (shows once the startup popup is gone, 30 s)"); break;
+                            case installnotice::End::NoOverlay: Log("INSTALL: no overlay that can show notices - the incomplete-install notice stays a log line"); break;
+                            case installnotice::End::Busy: break;
                             }
                             return 0;
                         }, nullptr, 0, nullptr)) CloseHandle(h);
@@ -4742,6 +2990,13 @@ DWORD WINAPI Worker(LPVOID) {
     }
     Log("done: %d group(s) applied, %d skipped. Patches live until the game exits (nothing is written to disk).", applied, skipped);
     return 0;
+}
+
+// The start, with ef.boot at DONE on every way out (disabled in the ini, second copy, unknown build): Streaming waits for it.
+DWORD WINAPI WorkerMain(LPVOID p) {
+    const DWORD r = Worker(p);
+    efctx::Set(N3CTX_EF_BOOT, N3EF_BOOT_DONE);
+    return r;
 }
 
 bool HostIsNioh3() {
@@ -4754,169 +3009,6 @@ bool HostIsNioh3() {
 }
 
 }  // namespace
-
-// ---- W3: PeekMessageA, and when the queue was empty, block until input or W3_TimeoutMs ---------------------------
-extern "C" BOOL WINAPI hookPeek(LPMSG msg, HWND wnd, UINT fmin, UINT fmax, UINT remove) {
-    BOOL r = (*g_peekSlot)(msg, wnd, fmin, fmax, remove);
-    // mod menu: drop the menu key (F10 would put Windows into system-menu mode) and, while the menu is open, the
-    // navigation keys, before the game translates/dispatches them
-    if (r && msg && (remove & PM_REMOVE) && msg->message >= WM_KEYDOWN && msg->message <= WM_SYSKEYUP &&
-        menu::SwallowMessage(msg))
-        msg->message = WM_NULL;
-    if (!r && g_w3Enable) {
-        const int64_t ht0 = hitchlog::Enabled() ? hitchlog::Now() : 0;
-        if (g_w3UseSleep)
-            Sleep(g_w3Ms ? g_w3Ms : 1);  // Wine: ~1 kHz cap; window messages are picked up on the next Peek
-        else
-            MsgWaitForMultipleObjectsEx(0, nullptr, g_w3Ms, 0x4FF /* QS_ALLINPUT (Win7-era mask, as in the script) */,
-                                        MWMO_INPUTAVAILABLE);
-        if (ht0) hitchlog::NoteWait(hitchlog::kW3, ht0, hitchlog::Now());
-        InterlockedIncrement(&g_w3Count);
-    }
-    return r;
-}
-
-// ---- L1: sleep on a high-resolution waitable timer until (deadline - margin) when enough slack is left ------------
-extern "C" int L1Wait(uint64_t now, uint64_t last, uint64_t ticksPerFrame, uint64_t freq) {
-    if (!g_l1Enable || freq == 0) return 0;
-    const uint64_t elapsed = now - last;  // caller guarantees now > last
-    if (ticksPerFrame <= elapsed) return 0;
-    const uint64_t remaining = ticksPerFrame - elapsed;
-    uint64_t hi;
-    uint64_t rem;
-    uint64_t lo = _umul128(g_l1MarginUs + g_l1MinUs, freq, &hi);
-    const uint64_t thresh = _udiv128(hi, lo, 1000000ull, &rem);
-    if (remaining <= thresh) return 0;
-    lo = _umul128(g_l1MarginUs, freq, &hi);
-    const uint64_t margin = _udiv128(hi, lo, 1000000ull, &rem);
-    const uint64_t sleepTicks = remaining - margin;
-    lo = _umul128(sleepTicks, 10000000ull, &hi);
-    if (hi >= freq) return 0;  // absurd interval, don't sleep
-    const uint64_t units100ns = _udiv128(hi, lo, freq, &rem);
-    LARGE_INTEGER due;
-    due.QuadPart = -(LONGLONG)units100ns;
-    if (!SetWaitableTimer(g_l1Timer, &due, 0, nullptr, nullptr, FALSE)) {
-        g_l1Enable = 0;  // timer unusable: stock limiter from now on (as the script's cave did)
-        return 0;
-    }
-    const int64_t ht0 = hitchlog::Enabled() ? hitchlog::Now() : 0;
-    WaitForSingleObject(g_l1Timer, 100);
-    if (ht0) hitchlog::NoteWait(hitchlog::kL1, ht0, hitchlog::Now());
-    InterlockedIncrement(&g_l1Count);
-    return 1;
-}
-
-// ---- F1: replaces the FSR presenter's waitUntil(t) = `do QueryPerformanceCounter(&now) while (now < t)` -----------
-// Sleeps on a high-resolution waitable timer until (t - margin) when enough time is left, then spins the rest
-// exactly like the original, so frame-generation pacing accuracy is unchanged.
-extern "C" void fgWait(int64_t target) {
-    LARGE_INTEGER now;
-    QueryPerformanceCounter(&now);
-    if (now.QuadPart >= target) return;  // stock loop: one QPC read, no wait
-    const bool trim = g_fgTrimOn;
-    const int64_t margin = trim ? g_fgTrim.margin : g_fgMarginTicks;
-    const int64_t thresh = trim ? margin + g_fgMinTicks : g_fgThreshTicks;
-    int64_t spinFrom = now.QuadPart;
-    if (g_fgEnable && target - now.QuadPart > thresh && target - now.QuadPart < g_qpcFreq) {
-        const int64_t sleepTicks = target - now.QuadPart - margin;
-        LARGE_INTEGER due;
-        due.QuadPart = -(sleepTicks * 10000000 / g_qpcFreq);  // relative, 100 ns units (sleepTicks < ~1 s here)
-        if (SetWaitableTimer(g_fgTimer, &due, 0, nullptr, nullptr, FALSE)) {
-            const int64_t ht0 = hitchlog::Enabled() ? hitchlog::Now() : 0;
-            WaitForSingleObject(g_fgTimer, 100);
-            if (ht0) hitchlog::NoteWait(hitchlog::kF1, ht0, hitchlog::Now());
-            InterlockedIncrement(&g_fgCount);
-            LARGE_INTEGER w;
-            QueryPerformanceCounter(&w);
-            spinFrom = w.QuadPart;
-            if (trim) g_fgTrim.Note(w.QuadPart - (now.QuadPart + sleepTicks), w.QuadPart >= target);
-        } else {
-            g_fgEnable = 0;  // timer unusable: plain spin from now on
-        }
-    }
-    do QueryPerformanceCounter(&now);
-    while (now.QuadPart < target);
-    g_fgSpinTicks += now.QuadPart > spinFrom ? now.QuadPart - spinFrom : 0;  // presenter thread only
-    ++g_fgPaceWaits;
-}
-
-// ---- W6: replaces the Sleep(0) of 7D9E90 `while ([ctx+7728h]) Sleep(0)` (the main thread waiting for the Present
-// thread to return from Present). Hybrid: pause-spin for W6_SpinUs, then WaitOnAddress on the flag byte with a
-// W6_TimeoutMs timeout per round until it clears (the timeout bounds the latency if a wake is ever missed). The waker
-// (caveW6Wake at the clear, 1A822D9) calls WakeByAddressAll when w6_waiting > 0. Switched off: one Sleep(0), as stock.
-extern "C" void W6Wait(uint8_t* ctx) {
-    volatile uint8_t* flag = ctx + 0x7728;
-    if (!g_w6Enable) {
-        Sleep(0);
-        return;
-    }
-    LARGE_INTEGER t0, now;
-    QueryPerformanceCounter(&t0);
-    bool slept = false;
-    if (g_w6SpinTicks > 0) {
-        const int64_t end = t0.QuadPart + g_w6SpinTicks;
-        for (unsigned i = 1; *flag; ++i) {
-            _mm_pause();
-            if ((i & 15) == 0) {
-                QueryPerformanceCounter(&now);
-                if (now.QuadPart >= end) break;
-            }
-        }
-    }
-    for (;;) {
-        uint8_t v = *flag;
-        if (!v) break;
-        InterlockedIncrement(reinterpret_cast<volatile LONG*>(&w6_waiting));  // full barrier before the re-check
-        if (*flag) {
-            g_waitOnAddress(flag, &v, 1, g_w6TimeoutMs);
-            slept = true;
-        }
-        InterlockedDecrement(reinterpret_cast<volatile LONG*>(&w6_waiting));
-    }
-    QueryPerformanceCounter(&now);
-    InterlockedIncrement(&g_w6Waits);
-    if (slept) InterlockedIncrement(&g_w6Sleeps);
-    InterlockedAdd64(&g_w6Ticks, now.QuadPart - t0.QuadPart);
-    hitchlog::NoteWait(hitchlog::kW6, t0.QuadPart, now.QuadPart);
-}
-
-// ---- GF: replaces the Sleep(0) of `while (fence->GetCompletedValue() < value) Sleep(0)` (7D9E1C event == NULL path,
-// 117D6C p2 == NULL path). Registers a per-thread auto-reset event with ID3D12Fence::SetEventOnCompletion (vtbl+48h,
-// the call the engine itself makes when it has an event) and waits on it. The caller's loop re-checks the fence after
-// every return, so a timeout or a stale signal only costs one more round. If SetEventOnCompletion fails, or no event
-// can be made, it falls back to the stock Sleep(0) for that round. Switched off: Sleep(0), as stock.
-extern "C" void GfWait(void** pf, uint64_t value) {
-    if (!g_gfEnable) {
-        Sleep(0);
-        return;
-    }
-    void* fence = pf ? *pf : nullptr;
-    HANDLE ev = g_gfTls != TLS_OUT_OF_INDEXES ? (HANDLE)TlsGetValue(g_gfTls) : nullptr;
-    if (!ev && g_gfTls != TLS_OUT_OF_INDEXES) {
-        ev = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-        if (ev) TlsSetValue(g_gfTls, ev);
-    }
-    if (!fence || !ev) {
-        InterlockedIncrement(&g_gfFallbacks);
-        Sleep(0);
-        return;
-    }
-    using SetEvOnCompl = HRESULT(STDMETHODCALLTYPE*)(void* self, UINT64 value, HANDLE ev);
-    auto setEv = reinterpret_cast<SetEvOnCompl>((*reinterpret_cast<void***>(fence))[9]);  // ID3D12Fence vtbl+48h
-    LARGE_INTEGER t0, t1;
-    QueryPerformanceCounter(&t0);
-    const HRESULT hr = setEv(fence, value, ev);
-    if (FAILED(hr)) {
-        InterlockedIncrement(&g_gfFallbacks);
-        Sleep(0);
-        return;
-    }
-    WaitForSingleObject(ev, g_gfTimeoutMs);
-    QueryPerformanceCounter(&t1);
-    InterlockedIncrement(&g_gfWaits);
-    InterlockedAdd64(&g_gfTicks, t1.QuadPart - t0.QuadPart);
-    hitchlog::NoteWait(hitchlog::kGF, t0.QuadPart, t1.QuadPart);
-}
 
 // ---- WG (1.6.0): wake gate. Worker slot layout (v2.02, deps-checked): slot = pool->workers ([pool+10h]) + i*458h,
 // [slot] = WorkerThread (+8 event, +10h bit0 "sleeping, wake me"), [slot+440h] = pool, [pool+34h] = pool id.
@@ -4992,9 +3084,6 @@ extern "C" DWORD WgSleep(HANDLE ev, DWORD ms, uint8_t* pool, uint8_t* slot) {
     return r;
 }
 
-// ---- DS (1.6.0): replaces the QueryPerformanceCounter call of the main loop's 1 ms retry spin (1A74BDA). Reads the
-// clock as before; when switched on and more than 200 us of the millisecond (minus DS_MarginUs) is left, it first
-// sleeps on its own high-resolution timer and reads the clock again. The spin's exit test is the game's, unchanged.
 // ---- HV (#165354): called from caveHapSleep on [App]AdvancedVibrationThread before each further pass of the haptic
 // stream loop (XAudio2 GetState + WAV refill). One 1 ms sleep replaces the busy spin; the voice keeps >= 1 buffer queued.
 static void HvMax(volatile LONG* m, LONG v) {
@@ -5030,72 +3119,34 @@ extern "C" void HvPace() {
     HvMax(&g_hvPauseMaxUs, (LONG)(pu > 0x7FFFFFFF ? 0x7FFFFFFF : pu));
 }
 
-extern "C" BOOL DsQpc(LARGE_INTEGER* now, int64_t start) {
-    QueryPerformanceCounter(now);
-    if (!g_dsEnable || !g_dsTimer || !g_qpcFreqDs) return TRUE;
-    const LONG tid = (LONG)GetCurrentThreadId();
-    if (g_dsTid != tid) {  // one thread only ([App]Game): the timer object is not shared
-        if (g_dsTid || InterlockedCompareExchange(&g_dsTid, tid, 0) != 0) return TRUE;
+
+BOOL APIENTRY DllMain(HMODULE mod, DWORD reason, LPVOID reserved) {
+    if (reason == DLL_PROCESS_DETACH && efrt::Self()) menu::ReleaseFreeze();
+    if (reason == DLL_PROCESS_DETACH && efrt::Self()) hidpoll::Stop(reserved != nullptr);
+    if (reason == DLL_PROCESS_ATTACH) {
+        efrt::SetSelf(mod);
+        DisableThreadLibraryCalls(mod);
+        if (!HostIsNioh3()) return TRUE;  // loaded into something else: do nothing
+        efctx::PublishControllerFeatures();  // audit #10: before the loader loads any mod that reads it (shared/n3modlist.h order)
+        efctx::Set(N3CTX_EF_BOOT, N3EF_BOOT_STARTING);
+        if (HANDLE h = CreateThread(nullptr, 0, WorkerMain, nullptr, 0, nullptr)) CloseHandle(h);
+        else efctx::Set(N3CTX_EF_BOOT, N3EF_BOOT_DONE);
     }
-    if (!g_dsTimerSlot) return TRUE;  // #194914: engine timer global not found on this build (DS prep refuses it too)
-    uint8_t* tm = *reinterpret_cast<uint8_t* volatile*>((uintptr_t)g_dsTimerSlot);  // g_base + Grva(kRvaEngineTimer)
-    if (!tm) return TRUE;
-    const int64_t freq = *reinterpret_cast<volatile int64_t*>(tm + 0x18);  // the spin divides by this
-    const int64_t elapsed = now->QuadPart - start;
-    if (freq <= 0 || elapsed < 0) return TRUE;
-    const int64_t qUs = drawprep::DqQuantumUs();  // 1.7.32: DQ on -> the spin's quantum is DQ_QuantumUs, not 1 ms
-    // DQ on: the quantum is short (200 us), so the 150 us margin left nothing to sleep (#96130: DS never slept, DQ spun a core).
-    // Use the smaller DQ margin and a 30 us floor; late wakes are counted so DQ's pacing can be checked.
-    const int64_t marginUs = qUs ? std::min<int64_t>(g_dsDqMarginUs, qUs / 2) : g_dsMarginUs;
-    const int64_t left = (qUs ? freq * qUs / 1000000 : freq / 1000) - elapsed - freq * marginUs / 1000000;  // engine ticks
-    if (left <= (qUs ? freq / 33333 : freq / 5000)) return TRUE;
-    // #169686: the timer wakes late (~0.5 ms on Windows); sleep only when the wait is longer than the learned overshoot,
-    // shortened by it, else return to the spin (DQ polls at its quantum as designed). src/dswake.h, tests/dswake_test.cpp.
-    // #169820: DS_AdaptiveWake is off by default (Main PC 12-03: late wakes ~10,500 -> 27 per 30 s, but no fps gain
-    // and [App]Game spins on QPC instead of idling); 0 keeps the old fixed-length sleep below.
-    static dswake::State s_wake;  // one thread only (g_dsTid)
-    const int64_t qf = g_qpcFreqDs;
-    LARGE_INTEGER due;
-    int64_t reqUs = 0, nowUs = 0;
-    bool probe = false;
-    if (g_dsAdaptiveWake) {
-        nowUs = now->QuadPart / qf * 1000000 + now->QuadPart % qf * 1000000 / qf;
-        reqUs = dswake::Plan(s_wake, left * 1000000 / freq, nowUs, &probe);
-        if (reqUs <= 0) { InterlockedIncrement(&g_dsSkipped); return TRUE; }
-        due.QuadPart = -(reqUs * 10);
-    } else {
-        const int64_t leftQpc = left * qf / freq;
-        due.QuadPart = -(leftQpc * 10000000 / qf);
-        if (due.QuadPart >= 0) return TRUE;
-    }
-    if (!SetWaitableTimer(g_dsTimer, &due, 0, nullptr, nullptr, FALSE)) return TRUE;
-    WaitForSingleObject(g_dsTimer, 2);
-    const int64_t before = now->QuadPart;
-    QueryPerformanceCounter(now);
-    if (g_dsAdaptiveWake) {
-        dswake::Learn(s_wake, reqUs, (now->QuadPart - before) * 1000000 / qf, nowUs + (now->QuadPart - before) * 1000000 / qf);
-        g_dsOvershootUs = (long)s_wake.overshootUs;
-        if (probe) InterlockedIncrement(&g_dsProbes);
-    }
-    InterlockedIncrement(&g_dsWaits);
-    InterlockedAdd64(&g_dsTicks, now->QuadPart - before);
-    if (qUs && (now->QuadPart - start) * 1000000 > (int64_t)g_qpcFreqDs * qUs) InterlockedIncrement(&g_dsLate);
-    hitchlog::NoteWait(hitchlog::kDS, before, now->QuadPart);
     return TRUE;
 }
 
-BOOL APIENTRY DllMain(HMODULE mod, DWORD reason, LPVOID reserved) {
-    if (reason == DLL_PROCESS_DETACH && g_self) menu::ReleaseFreeze();
-    if (reason == DLL_PROCESS_DETACH && g_self) heartbeat::Stop();  // #192866: mark a clean end in the heartbeat file
-    if (reason == DLL_PROCESS_DETACH && g_self) hidpoll::Stop(reserved != nullptr);
-    if (reason == DLL_PROCESS_ATTACH) {
-        g_self = mod;
-        DisableThreadLibraryCalls(mod);
-        if (!HostIsNioh3()) return TRUE;  // loaded into something else: do nothing
-        shaderfile::RunAtStartup(mod);   // #165259 ShaderFiles: before the game opens shader_dx12 (lines logged by Worker)
-        if (HANDLE h = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr)) CloseHandle(h);
-    }
-    return TRUE;
+// The loader calls this right after the load, before it loads the next mod (shared/n3modlist.h order): the overlay and menustate
+// services are in Core's registry before any other mod starts, so none has to look this DLL up (menu's tool_services.h).
+namespace toolsvc { bool PublishNow(const Nioh3CoreApi* c); }
+extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
+    if (!efrt::Self()) return 0;
+    N3Abort_Install(api, "EngineFix");
+    diagfeed::Wiring w;  // the counters this mod keeps anyway, for a profiler (Probe tool)
+    w.counters = {&framewaits::g_w3Count, &framewaits::g_l1Count, &framewaits::g_fgCount, &presentwaits::g_w6Waits, &presentwaits::g_gfWaits, &framewaits::g_dsWaits, &presentwaits::g_w6Ticks, &presentwaits::g_gfTicks, &framewaits::g_dsTicks};
+    w.log = &Log;
+    w.tuning = &LiveTuning;
+    diagfeed::Publish(api, w);
+    return toolsvc::PublishNow(api) ? 1 : 0;
 }
 
 // #135494 (human #135492): hit-stop lines in the Player log. Nioh3Training detects the player's hit-stop (ctrl+0x3CC speed) and asks
@@ -5111,3 +3162,79 @@ extern "C" __declspec(dllexport) int Nioh3EngineFix_HitStopInfo(int* out, int n)
     for (int i = 0; i < m; ++i) out[i] = v[i];
     return m;
 }
+
+// Audit #25 (rule 13): the same values (and the [VRR] MaxFps / [Patches] FG / [Menu] FrameGenToggle the Player Log's SET line shows)
+// as Core Fight Context keys (shared/ef_ctx_keys.h), so readers need neither this .asi's exports nor its ini. EngineFix has no Core
+// tick: a small thread writes every 100 ms, only the keys whose value changed (a Core v4 lookup each; nothing with no Core v4).
+namespace efctx {
+const Nioh3CoreApi* Core() {
+    static const Nioh3CoreApi* c = nullptr;
+    if (!c) {
+        HMODULE m = GetModuleHandleW(L"Core.dll");
+        auto get = m ? reinterpret_cast<Nioh3Core_GetApi_t>(GetProcAddress(m, "Nioh3Core_GetApi")) : nullptr;
+        const Nioh3CoreApi* t = get ? get(NIOH3_CORE_API_VERSION) : nullptr;
+        if (NIOH3_CORE_HAS_V4(t) && t->ctx_set) c = t;
+    }
+    return c;
+}
+// Audit #10: [General] ControllerFeatures as this session runs it, once, from DllMain (Core.dll is loaded: Core loads us) and again
+// from Thread (a Core that came up later). Mods read ef.cfg.controller_features instead of this ini (controller_features.h).
+void PublishControllerFeatures() {
+    if (const Nioh3CoreApi* c = Core()) c->ctx_set(N3CTX_EF_CTLFEAT, ControllerFeaturesOn() ? 1 : 0);
+}
+void Set(const char* key, int64_t v) {
+    if (const Nioh3CoreApi* c = Core()) c->ctx_set(key, v);
+}
+// For the Reports tool: its sections and input ring (once), and what its freeze lines ask for: the level load, the boot list,
+// the mod menu.
+void PublishForReports(const Nioh3CoreApi* c) {
+    reports::Register();
+    static int64_t lastBoot = 0;
+    static int lastMenu = -1;  // -1: publish "closed" once too, no key = nobody can say
+    const int menuOpen = menulink::MenuOpen();
+    if (menuOpen >= 0 && menuOpen != lastMenu) c->ctx_set(N3CTX_EF_MENU_OPEN, lastMenu = menuOpen);
+    static bool bootDone = false;  // nothing changes after the boot gate
+    if (bootDone) return;
+    pj::Stats ps;
+    pj::GetStats(ps);
+    if (!ps.mode && !ps.pl) return;
+    bootDone = ps.bootDone && ps.listPhase != 1;
+    const int64_t boot = (int64_t)(ps.bootN << 8) | 1 | (ps.bootDone ? 2 : 0) | (ps.listPhase == 1 ? 4 : 0);
+    if (boot != lastBoot) c->ctx_set(N3CTX_EF_PSO_BOOT, lastBoot = boot);
+}
+DWORD WINAPI Thread(LPVOID) {
+    PublishControllerFeatures();
+    static const char* const kKeys[12] = {N3CTX_EF_HS_FIX, N3CTX_EF_HS_P11, N3CTX_EF_VRR_FPS, N3CTX_EF_VRR_TIER, N3CTX_EF_HS_K1000,
+                                         N3CTX_EF_MAXFPS, N3CTX_EF_FG, N3CTX_EF_FGTOGGLE,
+                                         N3CTX_EF_TG_TICKS, N3CTX_EF_TG_RENDERED, N3CTX_EF_TG_CAP, N3CTX_EF_TG_STATE};
+    int64_t last[12], v[12];
+    for (auto& x : last) x = N3CTX_EF_NONE;
+    const std::wstring ini = SelfPathWithExt(L".ini");
+    for (unsigned i = 0;; ++i) {
+        const Nioh3CoreApi* c = Core();
+        if (!c) {
+            if (i >= 1200) { Log("CTX: no Core v4 after 2 min: ef.* Fight Context keys not published"); return 0; }
+            Sleep(100);
+            continue;
+        }
+        int hs[5] = {0, 0, 0, 0, 0};
+        Nioh3EngineFix_HitStopInfo(hs, 5);
+        for (int k = 0; k < 5; ++k) v[k] = hs[k];
+        if (last[5] == N3CTX_EF_NONE || i % 10 == 0) {  // the saved ini, once a second (the menu saves to it)
+            v[5] = (int)GetPrivateProfileIntW(L"VRR", L"MaxFps", -1, ini.c_str());
+            v[6] = (int)GetPrivateProfileIntW(L"Patches", L"FG", -1, ini.c_str());
+            v[7] = (int)GetPrivateProfileIntW(L"Menu", L"FrameGenToggle", -1, ini.c_str());
+        } else for (int k = 5; k < 8; ++k) v[k] = last[k];
+        for (int k = 8; k < 12; ++k) v[k] = last[k];
+        if (vrr::g_tgSeen) {  // the governor's rates, for Frame Pacing's AILOG lines
+            v[8] = (int64_t)(vrr::g_tgTicks * 1000.0 + 0.5);
+            v[9] = (int64_t)(vrr::g_tgRendered * 1000.0 + 0.5);
+            v[10] = tg_cap;
+            v[11] = vrr::g_tgState;
+        }
+        for (int k = 0; k < 12; ++k) if (v[k] != last[k]) { c->ctx_set(kKeys[k], v[k]); last[k] = v[k]; }
+        PublishForReports(c);
+        Sleep(100);
+    }
+}
+}  // namespace efctx

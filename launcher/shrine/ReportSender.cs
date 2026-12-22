@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
 namespace Shrine {
-    // Mod Forge "Report" = the in-game Report box (mod/Nioh3EngineFix/src/reportsend.cpp): same JSON body
+    // Mod Forge "Report" = the in-game Report box (mod/tools/reports/src/reportsend.cpp): same JSON body
     // (kind=player, id, ver, via, t, player_text, snapshot, events, input), same endpoint ([Report] ReportUrl, else
     // [Report] Url + /api/report), same X-Nioh3-Install / bypass headers, same local copy (Nioh3Reports\report-*.json)
     // and the same status lines, so reports land in the same inbox. via = "modforge".
@@ -26,13 +26,16 @@ namespace Shrine {
         public sealed class Config {
             public string Url;
             public string Bypass = "";
-            public string IniPath;     // EngineFix ini (holds [Report] InstallId), may be null
+            public string IniPath;     // the Reports tool's ini (ReportsIni), may be null
             public string InstallId;   // 32 lowercase hex, or null until EnsureInstallId
         }
 
         public sealed class Result {
             public bool Ok;
-            public int Code;           // HTTP status, -1 no connection, -2 bad URL, -3 too large, 0 not attempted
+            public int Code;           // HTTP status, -1 no HTTP answer (NetReason says why), -2 bad URL, -3 too large, 0 not attempted
+            public string NetReason = ""; // Code -1: why, in plain words ("secure connection failed (...)")
+            public string NetDetail = ""; // Code -1: WebExceptionStatus + inner exception type/message (activity log)
+            public string AttachNetDetail = "";
             public string Ref = "";
             public string Error = "";
             public string Status = ""; // the line shown to the player
@@ -57,14 +60,21 @@ namespace Shrine {
 
         public static string EngineFixIni(string root) {
             if (string.IsNullOrEmpty(root)) return null;
-            string l2 = Path.Combine(root, "Performance", "EngineFix", "Nioh3EngineFix.ini");
+            string l2 = EngineLayout.At(root, "Performance", "EngineFix", "Nioh3EngineFix.ini");
             if (File.Exists(l2) && !AtomicIo.IsLink(l2)) return l2;
-            string l1 = Path.Combine(root, "Nioh3EngineFix.ini");
+            string l1 = EngineLayout.At(root, "Nioh3EngineFix.ini");
             return File.Exists(l1) && !AtomicIo.IsLink(l1) ? l1 : null;
         }
 
+        // The game's Reports tool owns Share data, the site address and the install id. Null without it: the defaults, and nothing is stored.
+        public static string ReportsIni(string root) {
+            if (string.IsNullOrEmpty(root)) return null;
+            string p = EngineLayout.At(root, "Mods", "Tools", "Reports", "Nioh3Reports.ini");
+            return File.Exists(p) && !AtomicIo.IsLink(p) ? p : null;
+        }
+
         public static Config ReadConfig(string root) {
-            var c = new Config { IniPath = EngineFixIni(root) };
+            var c = new Config { IniPath = ReportsIni(root) };
             string url = "", baseUrl = DefaultBase;
             if (c.IniPath != null) {
                 try {
@@ -136,6 +146,7 @@ namespace Shrine {
         }
 
         public static string BuildSnapshot(string root, Library library, KeybindStore keybinds, CrashRecord crash, string category, Origin origin, string preview) {
+            ForgeScrub.Game = root ?? "";
             origin = origin ?? new Origin();
             var sb = new StringBuilder();
             sb.AppendLine("Nioh 3 Mod Forge report");
@@ -199,7 +210,7 @@ namespace Shrine {
                     foreach (var o in comp.EnabledOutdated) sb.AppendLine("  outdated: " + o.ModName + " - " + o.ShortReason);
                     foreach (var o in comp.EnabledPrePatch) sb.AppendLine("  built before the game patch: " + o.ModName + " - " + o.ShortReason);
                     foreach (string n in new[] { "dinput8.dll", "winmm.dll", "version.dll", "dxgi.dll", "d3d12.dll" }) {
-                        string off = Path.Combine(root, n + ".shrine-off");
+                        string off = EngineLayout.At(root, n + ".shrine-off");
                         if (File.Exists(off)) sb.AppendLine("  parked loader: " + n + ".shrine-off");
                     }
                 } catch (Exception ex) { sb.AppendLine("(clash check failed: " + ex.Message + ")"); }
@@ -214,7 +225,7 @@ namespace Shrine {
                         }
                         var ms = RdbSkins.LastMaskSync;
                         if (ms != null) sb.AppendLine("  body masks: " + (ms.LayerActive ? ms.RowsChanged + " row(s)" : "no layer") + (ms.Notes.Count > 0 ? "; " + string.Join("; ", ms.Notes.ToArray()) : ""));
-                        sb.AppendLine("  mask layer 31 present: " + BodyPartMasks.LayerPresent(root) + ", paused copy: " + File.Exists(Path.Combine(root, "archive", "lfm_order_31.bin.stale")));
+                        sb.AppendLine("  mask layer 31 present: " + BodyPartMasks.LayerPresent(root) + ", paused copy: " + File.Exists(EngineLayout.At(root, "archive", "lfm_order_31.bin.stale")));
                     }
                 } catch { }
             }
@@ -236,22 +247,23 @@ namespace Shrine {
                 }
             } catch { }
             if (!string.IsNullOrEmpty(root) && Directory.Exists(root)) {
+                sb.AppendLine();
+                sb.Append(DiagnosticsBundle.OwnInisActive(root));  // before the logs: a report that is too long loses its end
                 string ini = EngineFixIni(root);
                 var files = new List<Tuple<string, int>> {
-                    Tuple.Create(Path.Combine(root, ActivityLog.LogFileName), 16000),
-                    Tuple.Create(Path.Combine(root, "Nioh3Engine.log"), 24000),
-                    Tuple.Create(Path.Combine(root, "Nioh3EngineFix.log"), 40000),
-                    Tuple.Create(Path.Combine(root, "Nioh3EngineFix-prev.log"), 20000),  // #292: the session before (hang + Alt+F4 kept)
-                    Tuple.Create(Path.Combine(root, "Nioh3EngineFix-report-latest.txt"), 30000),
-                    Tuple.Create(Path.Combine(root, "Nioh3EngineFix-crash-latest.txt"), 18000),
-                    Tuple.Create(Path.Combine(root, CrashGuard.GameCrashLogFile), 12000),
+                    Tuple.Create(EngineLayout.At(root, ActivityLog.LogFileName), 16000),
+                    Tuple.Create(EngineLayout.At(root, "Nioh3Engine.log"), 24000),
+                    Tuple.Create(EngineLayout.At(root, "Nioh3EngineFix.log"), 40000),
+                    Tuple.Create(EngineLayout.At(root, "Nioh3EngineFix-prev.log"), 20000),  // #292: the session before (hang + Alt+F4 kept)
+                    Tuple.Create(EngineLayout.At(root, "Nioh3EngineFix-report-latest.txt"), 30000),
+                    Tuple.Create(EngineLayout.At(root, "Nioh3EngineFix-crash-latest.txt"), 18000),
+                    Tuple.Create(EngineLayout.At(root, CrashGuard.GameCrashLogFile), 12000),
                 };
                 if (ini != null) {
                     string d = Path.GetDirectoryName(ini);
                     if (!string.Equals(d.TrimEnd('\\'), root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) {
                         files.Add(Tuple.Create(Path.Combine(d, "Nioh3EngineFix.log"), 40000));
                         files.Add(Tuple.Create(Path.Combine(d, "Nioh3EngineFix-prev.log"), 20000));  // #292
-                        files.Add(Tuple.Create(Path.Combine(d, "Nioh3EngineFix-report-latest.txt"), 30000));
                     }
                 }
                 foreach (var f in files) {
@@ -260,18 +272,6 @@ namespace Shrine {
                     sb.AppendLine();
                     sb.AppendLine("-- " + RelTo(root, f.Item1) + (f.Item1.EndsWith(ActivityLog.LogFileName, StringComparison.OrdinalIgnoreCase) ? " (Mod Forge activity, UTC," : " (") + " last part) --");
                     sb.AppendLine(t);
-                }
-                if (ini != null) {
-                    try {
-                        sb.AppendLine();
-                        sb.AppendLine("-- mod settings (" + RelTo(root, ini) + ", active keys) --");
-                        foreach (string l in File.ReadAllLines(ini)) {
-                            string t = l.Trim();
-                            if (t.Length == 0 || t.StartsWith(";") || t.StartsWith("#")) continue;
-                            if (Regex.IsMatch(t, @"(?i)^(InstallId|ReportBypass|CrashBypass)\s*=")) continue;   // never echo the id / secrets
-                            sb.AppendLine(t);
-                        }
-                    } catch { }
                 }
             }
             string snap = Scrub(sb.ToString());
@@ -283,8 +283,7 @@ namespace Shrine {
         }
 
         static string RelTo(string root, string p) {
-            string r = root.TrimEnd('\\') + "\\";
-            return p.StartsWith(r, StringComparison.OrdinalIgnoreCase) ? p.Substring(r.Length) : Path.GetFileName(p);
+            return EngineLayout.Rel(root, p) ?? Path.GetFileName(p);
         }
 
         public static string BuildBody(string id, string text, string snapshot) {
@@ -304,13 +303,11 @@ namespace Shrine {
             return json;
         }
 
-        // Nioh3Reports\report-<stamp>.json next to the EngineFix ini (where the game keeps its copies).
+        // Nioh3Reports\report-<stamp>.json in the engine folder (where the game keeps its copies).
         public static string SaveLocalCopy(string root, string body) {
             try {
                 if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return null;
-                string ini = EngineFixIni(root);
-                string baseDir = ini != null ? Path.GetDirectoryName(ini) : root;
-                string dir = Path.Combine(baseDir, "Nioh3Reports");
+                string dir = EngineLayout.At(root, "Nioh3Reports");
                 if (Directory.Exists(dir) && AtomicIo.IsLink(dir)) return null;
                 Directory.CreateDirectory(dir);
                 string path = Path.Combine(dir, "report-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-modforge.json");
@@ -319,12 +316,30 @@ namespace Shrine {
             } catch { return null; }
         }
 
-        // One HTTP POST. Returns the status (-1 = no connection) and the reply text.
-        static int Http(Uri u, string contentType, Dictionary<string, string> headers, byte[] bytes, out string reply) {
+        // Wait before the one automatic retry of a transient failure (selftest sets 0).
+        internal static int RetryDelayMs = 2000;
+
+        // One HTTP POST with one automatic retry: after RetryDelayMs on a transient failure (timeout, connection reset or
+        // dropped), at once with TLS 1.3 off on a secure-channel failure (antivirus/proxy HTTPS scanning that mangles 1.3).
+        // Returns the status (-1 = no HTTP answer; fail = why, in plain words, + the technical detail) and the reply text.
+        static int Http(Uri u, string contentType, Dictionary<string, string> headers, byte[] bytes, out string reply, out ForgeNet.Failure fail) {
+            int code = HttpOnce(u, contentType, headers, bytes, out reply, out fail);
+            if (code != -1) return code;
+            bool tlsRetry = fail.Status == WebExceptionStatus.SecureChannelFailure && ForgeNet.Tls13On;
+            if (!fail.Transient && !tlsRetry) return code;
+            if (tlsRetry) ForgeNet.DisableTls13();
+            else if (RetryDelayMs > 0) System.Threading.Thread.Sleep(RetryDelayMs);
+            var first = fail;
+            code = HttpOnce(u, contentType, headers, bytes, out reply, out fail);
+            if (code == -1) fail.Detail += "; retried" + (tlsRetry ? " without TLS 1.3" : "") + " after " + first.Status;
+            return code;
+        }
+
+        static int HttpOnce(Uri u, string contentType, Dictionary<string, string> headers, byte[] bytes, out string reply, out ForgeNet.Failure fail) {
             reply = "";
+            fail = null;
             try {
-                ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2
-                var req = (HttpWebRequest)WebRequest.Create(u);
+                var req = ForgeNet.Request(u);
                 req.Method = "POST";
                 req.ContentType = contentType;
                 req.UserAgent = "Nioh3ModForge/report";
@@ -342,10 +357,10 @@ namespace Shrine {
                 }
             } catch (WebException wex) {
                 var resp = wex.Response as HttpWebResponse;
-                if (resp == null) return -1;
+                if (resp == null) { fail = ForgeNet.Describe(wex); return -1; }
                 try { using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) reply = sr.ReadToEnd(); } catch { }
                 return (int)resp.StatusCode;
-            } catch { return -1; }
+            } catch (Exception ex) { fail = ForgeNet.Describe(ex); return -1; }
         }
 
         public static Result Post(string url, string bypass, string installId, string body) {
@@ -356,8 +371,9 @@ namespace Shrine {
             var h = new Dictionary<string, string> { { "X-Nioh3-Install", installId ?? "" } };
             if (!string.IsNullOrEmpty(bypass)) h["x-vercel-protection-bypass"] = bypass;
             string reply;
-            r.Code = Http(u, "application/json", h, new UTF8Encoding(false).GetBytes(body), out reply);
-            if (r.Code == -1) return r;
+            ForgeNet.Failure fail;
+            r.Code = Http(u, "application/json", h, new UTF8Encoding(false).GetBytes(body), out reply, out fail);
+            if (r.Code == -1) { r.NetReason = fail.Reason; r.NetDetail = fail.Detail; return r; }
             try {
                 var obj = new JavaScriptSerializer().DeserializeObject(reply) as Dictionary<string, object>;
                 if (obj != null) {
@@ -397,11 +413,13 @@ namespace Shrine {
                 if (!string.IsNullOrEmpty(bypass)) hd["x-vercel-protection-bypass"] = bypass;
                 string reply = "";
                 int code = -1;
-                for (int tries = 0; tries < 2 && (code < 200 || code >= 300); tries++) code = Http(new Uri(r.AttachUrl), "application/zip", hd, chunk, out reply);
+                ForgeNet.Failure fail = null;
+                for (int tries = 0; tries < 2 && (code < 200 || code >= 300); tries++) code = Http(new Uri(r.AttachUrl), "application/zip", hd, chunk, out reply, out fail);
                 if (code < 200 || code >= 300) {
                     string err = "";
                     try { var o = new JavaScriptSerializer().DeserializeObject(reply) as Dictionary<string, object>; if (o != null && o.ContainsKey("error")) err = ": " + o["error"]; } catch { }
-                    return code == -1 ? "no connection while uploading part " + (i + 1) + "/" + n : "site answered " + code + err + " on part " + (i + 1) + "/" + n;
+                    if (code == -1 && fail != null) { r.AttachNetDetail = fail.Detail; return "couldn't reach the report site while uploading part " + (i + 1) + "/" + n + ": " + fail.Reason; }
+                    return "site answered " + code + err + " on part " + (i + 1) + "/" + n;
                 }
             }
             return "";
@@ -411,8 +429,7 @@ namespace Shrine {
         public static string SaveBundleCopy(string root, string jsonCopy, byte[] zip) {
             try {
                 if (string.IsNullOrEmpty(root) || !Directory.Exists(root) || zip == null) return null;
-                string ini = EngineFixIni(root);
-                string dir = Path.Combine(ini != null ? Path.GetDirectoryName(ini) : root, "Nioh3Reports");
+                string dir = EngineLayout.At(root, "Nioh3Reports");
                 if (Directory.Exists(dir) && AtomicIo.IsLink(dir)) return null;
                 Directory.CreateDirectory(dir);
                 string name = jsonCopy != null ? Path.GetFileNameWithoutExtension(jsonCopy) + ".zip" : "report-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-modforge.zip";
@@ -426,6 +443,26 @@ namespace Shrine {
             } catch { return null; }
         }
 
+        public const int SummaryCap = 6 * 1024;
+        public const string SummaryHeader = "-- report summary (REPORT_INDEX.json in the logs bundle) --";
+
+        // The SUMMARY.md text as the first section of the report text (cut to SummaryCap). Its file:line refs point into the
+        // logs bundle (report.txt there is the text without this section, so its line numbers stay right).
+        public static string WithSummary(string snapshot, string summaryMd) {
+            if (string.IsNullOrEmpty(summaryMd)) return snapshot;
+            string sm = summaryMd.Replace("\r\n", "\n").Replace("\n", "\r\n").TrimEnd();
+            if (sm.Length > SummaryCap) {
+                int cut = sm.LastIndexOf("\r\n", SummaryCap, StringComparison.Ordinal);
+                sm = sm.Substring(0, cut > 0 ? cut : SummaryCap) + "\r\n...(summary cut; the whole one is SUMMARY.md in the logs bundle)";
+            }
+            string all = SummaryHeader + "\r\n" + sm + "\r\n\r\n" + (snapshot ?? "");
+            if (Encoding.UTF8.GetByteCount(all) > SnapshotCap) {  // the site's cap: the end goes (as in BuildSnapshot)
+                while (Encoding.UTF8.GetByteCount(all) > SnapshotCap - 64) all = all.Substring(0, all.Length * 9 / 10);
+                all += "\n...(cut to fit 220 KB)";
+            }
+            return all;
+        }
+
         static string SizeText(long bytes) {
             return bytes >= 1024 * 1024 ? (bytes / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture) + " MB" : Math.Max(1, bytes / 1024) + " KB";
         }
@@ -436,7 +473,7 @@ namespace Shrine {
             int modCount = 0;
             try { if (library != null) modCount = library.Read().Count; } catch { }
             string snap = BuildSnapshot(root, library, keybinds, crash, category, origin, null);
-            return ReportBundleBuilder.Build(root, origin.Settings, snap, modCount);
+            return ReportBundleBuilder.Build(root, origin.Settings, snap, modCount, null, ReportBundleBuilder.MaxZipBytes, false);
         }
 
         // The whole flow (call off the UI thread). share = the player ticked "attach logs" (in-game: Share data).
@@ -453,17 +490,22 @@ namespace Shrine {
             // logged before the snapshot is built, so the report itself shows how it was filed
             try { ActivityLog.Record(root, "REPORT_SEND_START", origin + "; category " + (category ?? Categories[0]) + "; text " + (text ?? "").Trim().Length + " chars"); } catch { }
             string snap = BuildSnapshot(root, library, keybinds, crash, category, origin, preview);
+            // The logs bundle first: its REPORT_INDEX.json / SUMMARY.md (built from the whole logs) goes on top of the report
+            // text, so the issue itself opens with versions, mods, likely area and file:line refs into the zip.
+            ReportBundle bundle = null;
+            string bundleError = "";
+            try {
+                int modCount = 0;
+                try { if (library != null) modCount = library.Read().Count; } catch { }
+                bundle = ReportBundleBuilder.Build(root, origin.Settings, snap, modCount, text, ReportBundleBuilder.MaxZipBytes);
+            } catch (Exception ex) { bundleError = "bundle failed: " + ex.Message; }
+            snap = WithSummary(snap, bundle != null ? bundle.SummaryMd : null);
             string body = BuildBody(id, Scrub(ComposeText(category, text, contact)), snap);
             string copy = SaveLocalCopy(root, body);
             var r = Post(cfg.Url, cfg.Bypass, id, body);
             r.LocalCopy = copy;
-            ReportBundle bundle = null;
-            try {
-                int modCount = 0;
-                try { if (library != null) modCount = library.Read().Count; } catch { }
-                bundle = ReportBundleBuilder.Build(root, origin.Settings, snap, modCount);
-                r.BundleBytes = bundle.Zip.LongLength;
-            } catch (Exception ex) { r.BundleError = "bundle failed: " + ex.Message; }
+            r.BundleError = bundleError;
+            if (bundle != null) r.BundleBytes = bundle.Zip.LongLength;
             if (r.Ok) {
                 if (bundle != null) {
                     r.BundleError = UploadBundle(r, cfg.Bypass, id, bundle.Zip);
@@ -477,7 +519,7 @@ namespace Shrine {
                     + (copy != null || string.IsNullOrEmpty(root) ? "" : " (local copy failed)");
             } else {
                 if (bundle != null) r.BundleCopy = SaveBundleCopy(root, copy, bundle.Zip);
-                string why = r.Code == -1 ? "no connection to the report site" : r.Code == -2 ? "bad [Report] ReportUrl" : r.Code == -3 ? "report too large"
+                string why = r.Code == -1 ? "couldn't reach the report site: " + (r.NetReason.Length > 0 ? r.NetReason : "no connection") : r.Code == -2 ? "bad [Report] ReportUrl" : r.Code == -3 ? "report too large"
                     : r.Code == 429 ? "too many reports, try again in a few minutes"
                     : "site answered " + r.Code + (r.Error.Length > 0 ? ": " + r.Error : "");
                 r.Status = "Not sent: " + why + ". " + (copy != null ? "Saved a copy: " + copy : "Copy not saved") + (r.BundleCopy != null ? " (+ logs bundle " + r.BundleCopy + ")" : "");
@@ -485,9 +527,187 @@ namespace Shrine {
             try {
                 ActivityLog.Record(root, "REPORT_SEND", "http=" + r.Code + " ref=" + r.Ref + " bytes=" + Encoding.UTF8.GetByteCount(body) + (copy != null ? " copy=" + copy : "")
                     + " bundle=" + SizeText(r.BundleBytes) + (r.BundleSent ? " uploaded" : r.BundleCopy != null ? " kept " + r.BundleCopy : "") + (r.BundleError.Length > 0 ? " (" + r.BundleError + ")" : "")
-                    + " from " + origin);
+                    + " from " + origin
+                    + (r.NetDetail.Length > 0 ? " net=" + r.NetDetail : "") + (r.AttachNetDetail.Length > 0 ? " attach_net=" + r.AttachNetDetail : "")
+                    + " tls=" + ForgeNet.TlsText());
             } catch { }
             return r;
         }
+    }
+
+
+    // Mod Forge's HTTPS setup and network-failure wording, shared by every request it makes (report, report-attach
+    // upload, emergency freeze report, update check / downloads).
+    public static class ForgeNet {
+        const int Tls12 = 3072, Tls13 = 12288;
+        static readonly object gate = new object();
+        static bool tls13Off;
+
+        // No test may reach the real report site. Every request calls this first. In a test run (--selftest, or
+        // N3_NO_REAL_SEND in the environment) only this PC may be reached, so an address that was not set or not read
+        // is refused here and does not fall through to the default site. Same rule as mod/shared/send_gate.h.
+        static readonly bool testRun = Environment.GetCommandLineArgs().Any(a => a.Equals("--selftest", StringComparison.OrdinalIgnoreCase))
+            || Environment.GetEnvironmentVariable("N3_NO_REAL_SEND") != null;
+        public static bool Allowed(Uri u) { return !testRun || (u != null && u.IsLoopback && !u.IsFile); }
+        public static HttpWebRequest Request(Uri u) {
+            EnsureTls();
+            if (!Allowed(u)) throw new WebException("blocked", new InvalidOperationException("a test run may only reach this PC"), WebExceptionStatus.RequestCanceled, null);
+            return (HttpWebRequest)WebRequest.Create(u);
+        }
+
+        // Call before every request (SecurityProtocol is process-wide and other code may have changed it).
+        // SystemDefault (0) stays as is: Windows then picks, TLS 1.3 included where it has it. Otherwise TLS 1.2 is
+        // always added, and TLS 1.3 only on Windows 11 / Server 2022+ (Windows 10's client TLS 1.3 is off or
+        // experimental) when this .NET knows the value; otherwise TLS 1.2 alone, never a throw.
+        public static void EnsureTls() {
+            lock (gate) {
+                try {
+                    int p = (int)ServicePointManager.SecurityProtocol;
+                    if (p == 0 && !tls13Off) return;
+                    if (p == 0) p = Tls12;
+                    int want = p | Tls12;
+                    if (tls13Off) want &= ~Tls13;
+                    else if (OsHasTls13()) want |= Tls13;
+                    if (want == p) return;
+                    try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)want; }
+                    catch { ServicePointManager.SecurityProtocol = (SecurityProtocolType)((want & ~Tls13) | Tls12); }
+                } catch { }
+            }
+        }
+
+        // TLS 1.3 may be in use: asked for, or SystemDefault on an OS that has it.
+        internal static void ResetForTest() { lock (gate) tls13Off = false; }
+
+        public static bool Tls13On {
+            get {
+                try { int p = (int)ServicePointManager.SecurityProtocol; return p == 0 ? OsHasTls13() : (p & Tls13) != 0; } catch { return false; }
+            }
+        }
+
+        // After a secure-channel failure with TLS 1.3 on: stay on TLS 1.2 for the rest of this run.
+        public static void DisableTls13() {
+            lock (gate) {
+                tls13Off = true;
+                try {
+                    int p = (int)ServicePointManager.SecurityProtocol;
+                    if (p == 0) p = Tls12;   // SystemDefault: pin TLS 1.2
+                    ServicePointManager.SecurityProtocol = (SecurityProtocolType)((p & ~Tls13) | Tls12);
+                } catch { }
+            }
+        }
+
+        public static string TlsText() {
+            try {
+                int p = (int)ServicePointManager.SecurityProtocol;
+                if (p == 0) return "system-default";
+                var parts = new List<string>();
+                if ((p & 48) != 0) parts.Add("ssl3");
+                if ((p & 192) != 0) parts.Add("1.0");
+                if ((p & 768) != 0) parts.Add("1.1");
+                if ((p & Tls12) != 0) parts.Add("1.2");
+                if ((p & Tls13) != 0) parts.Add("1.3");
+                return string.Join("+", parts.ToArray());
+            } catch { return "?"; }
+        }
+
+        internal static int? OsBuildOverride;   // selftest
+        public static bool OsHasTls13() {
+            int build = OsBuildOverride ?? OsBuild();
+            return build >= 20348;  // Server 2022 = 20348, Windows 11 = 22000+
+        }
+
+        static int OsBuild() {
+            try {
+                using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion")) {
+                    int b;
+                    if (k != null && int.TryParse(Convert.ToString(k.GetValue("CurrentBuildNumber"), CultureInfo.InvariantCulture), out b)) return b;
+                }
+            } catch { }
+            try { return Environment.OSVersion.Version.Build; } catch { return 0; }
+        }
+
+        public sealed class Failure {
+            public WebExceptionStatus Status = WebExceptionStatus.UnknownError;
+            public string Reason = "";    // plain words for the player
+            public string Detail = "";    // status + inner exception type: message, for the activity log
+            public bool Transient;        // worth one automatic retry (timeout, connection reset / dropped)
+        }
+
+        // Why a request got no HTTP answer. Wording: "couldn't reach the report site: " + Reason.
+        public static Failure Describe(Exception ex) {
+            var f = new Failure();
+            var wex = ex as WebException;
+            var sock = FindInner<System.Net.Sockets.SocketException>(ex);
+            if (wex == null) {
+                f.Status = WebExceptionStatus.UnknownError;
+                f.Reason = sock != null ? SocketReason(sock, out f.Transient) : "unexpected error (" + ex.GetType().Name + ": " + OneLine(ex.Message) + ")";
+            } else {
+                f.Status = wex.Status;
+                switch (wex.Status) {
+                    case WebExceptionStatus.NameResolutionFailure:
+                        f.Reason = "DNS lookup failed (no internet, or DNS blocked)"; break;
+                    case WebExceptionStatus.ProxyNameResolutionFailure:
+                        f.Reason = "the proxy server's name could not be found (check Windows proxy settings)"; break;
+                    case WebExceptionStatus.ConnectFailure:
+                        f.Reason = sock != null ? SocketReason(sock, out f.Transient) : "could not connect (no internet, or a firewall/antivirus blocked it?)"; break;
+                    case WebExceptionStatus.Timeout:
+                        f.Reason = "timed out (slow or unstable connection?)"; f.Transient = true; break;
+                    case WebExceptionStatus.TrustFailure:
+                        f.Reason = "the site's certificate was not trusted (antivirus/proxy HTTPS scanning, or a wrong PC clock?)"; break;
+                    case WebExceptionStatus.SecureChannelFailure:
+                        f.Reason = "secure connection failed (antivirus/proxy HTTPS scanning?)"; break;
+                    case WebExceptionStatus.ConnectionClosed:
+                    case WebExceptionStatus.KeepAliveFailure:
+                    case WebExceptionStatus.ReceiveFailure:
+                    case WebExceptionStatus.SendFailure:
+                    case WebExceptionStatus.PipelineFailure:
+                        f.Reason = sock != null && sock.SocketErrorCode == System.Net.Sockets.SocketError.ConnectionReset
+                            ? "connection was reset (network, firewall or antivirus?)" : "connection dropped (network, firewall or antivirus?)";
+                        f.Transient = true; break;
+                    case WebExceptionStatus.ServerProtocolViolation:
+                        f.Reason = "the reply was not a valid web reply (a proxy or antivirus in the way?)"; break;
+                    case WebExceptionStatus.RequestProhibitedByProxy:
+                        f.Reason = "a proxy server blocked it"; break;
+                    case WebExceptionStatus.RequestCanceled:
+                        f.Reason = "the request was canceled"; break;
+                    default:
+                        f.Reason = "network error (" + wex.Status + ")"; break;
+                }
+            }
+            var d = new StringBuilder(wex != null ? f.Status.ToString() : "NotWeb");
+            for (Exception e = wex != null ? ex.InnerException : ex; e != null && d.Length < 600; e = e.InnerException) {
+                d.Append(" | ").Append(e.GetType().Name);
+                var se = e as System.Net.Sockets.SocketException;
+                if (se != null) d.Append("(").Append(se.SocketErrorCode).Append(")");
+                d.Append(": ").Append(OneLine(e.Message));
+            }
+            f.Detail = d.Length > 600 ? d.ToString(0, 600) : d.ToString();
+            return f;
+        }
+
+        static string SocketReason(System.Net.Sockets.SocketException s, out bool transient) {
+            transient = false;
+            switch (s.SocketErrorCode) {
+                case System.Net.Sockets.SocketError.ConnectionRefused: return "connection refused (a firewall/antivirus or proxy blocked it?)";
+                case System.Net.Sockets.SocketError.TimedOut: transient = true; return "timed out (slow or unstable connection?)";
+                case System.Net.Sockets.SocketError.ConnectionReset:
+                case System.Net.Sockets.SocketError.ConnectionAborted: transient = true; return "connection was reset (network, firewall or antivirus?)";
+                case System.Net.Sockets.SocketError.NetworkUnreachable:
+                case System.Net.Sockets.SocketError.NetworkDown:
+                case System.Net.Sockets.SocketError.HostUnreachable: return "no route to the site (no internet?)";
+                case System.Net.Sockets.SocketError.HostNotFound:
+                case System.Net.Sockets.SocketError.TryAgain:
+                case System.Net.Sockets.SocketError.NoData: return "DNS lookup failed (no internet, or DNS blocked)";
+                case System.Net.Sockets.SocketError.AccessDenied: return "access denied by a firewall/antivirus";
+                default: return "could not connect (" + s.SocketErrorCode + ")";
+            }
+        }
+
+        static T FindInner<T>(Exception ex) where T : Exception {
+            for (Exception e = ex; e != null; e = e.InnerException) { var t = e as T; if (t != null) return t; }
+            return null;
+        }
+
+        static string OneLine(string s) { return Regex.Replace(s ?? "", @"\s+", " ").Trim(); }
     }
 }

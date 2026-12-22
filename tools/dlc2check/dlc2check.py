@@ -23,7 +23,7 @@ overlapping matches counted.
   (EngineFix deps are read at their v2.02 RVA only, so a moved dep is BYTES: its group stays off until deps are re-derived.)
 --simulate-patch shifts .text by 16 bytes as a self-test; BossRematch natives then show BYTES because the simulated shift does
 not relocate the native table's pointers (a real game patch does), so read natives from a real new dump only.
-Tables: mod/<mod>/rvas.json (all four), EngineFix patches.json sites + deps, BossRematch sites.json.
+Tables: mod/<mod>/rvas.json (every mod that has one), EngineFix patches.json sites + deps, BossRematch sites.json.
 
 Exit 0 = PASS: on the dump every entry is FOUND (a v2.02 dump must give that); on a new build exit 1 lists what moved or is
 missing, which is the to-do list (rerun gen_rvas.py / derive_sites.py / derive_patterns on the new dump for MOVED-with-
@@ -38,8 +38,12 @@ import struct
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-MODS = ["Nioh3EngineFix", "Nioh3BossRematch", "Nioh3Training", "Nioh3CamKiProbe"]
-SHORT = {"Nioh3EngineFix": "EF", "Nioh3BossRematch": "BR", "Nioh3Training": "TR", "Nioh3CamKiProbe": "CamKi"}
+sys.path.insert(0, str(ROOT / "tools"))
+import modlist  # noqa: E402
+
+MODS = modlist.rva_tables()  # every folder below mod/ with an rvas.json
+SHORT = {m: {"Nioh3EngineFix": "EF", "Nioh3BossRematch": "BR", "Nioh3Training": "TR", "Nioh3CamKiProbe": "CamKi"}.get(m, m) for m in MODS}
+DLL = {m.folder: pathlib.PurePath(m.dll).stem for m in modlist.mods()}
 PASS_STATES = {"FOUND", "NOPAT", "FIXED"}
 
 
@@ -370,7 +374,7 @@ def dump_matches_exe(dump: Image, exe: Image, exe_bytes: bytes):
 
 
 def asi_coverage(rows, asi_dir: pathlib.Path):
-    """every pattern string of a mod's tables is inside its .asi"""
+    """every pattern string of a mod's tables is inside its .asi / .dll"""
     pats = {}
     for mod, short in SHORT.items():
         ps = set()
@@ -383,8 +387,8 @@ def asi_coverage(rows, asi_dir: pathlib.Path):
         pats[short] = ps
     out = {}
     for mod, short in SHORT.items():
-        p = asi_dir / (mod + ".asi")
-        if not p.exists():
+        p = next((q for x in (".asi", ".dll") for q in [asi_dir / (DLL.get(mod, mod) + x)] if q.exists()), None)
+        if p is None:
             out[short] = None
             continue
         b = p.read_bytes()

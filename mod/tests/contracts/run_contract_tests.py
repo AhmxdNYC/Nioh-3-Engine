@@ -1,0 +1,65 @@
+"""Checks that need two modules at once: one's numbers on the other's real rules, or a module's rules on another's shipped table.
+
+No module's build runs them, because then a change to one module would rebuild the other (docs/handoff-228/USER-RULES.md, rule 12).
+Each side is compiled from its own files only and the two are linked through mod/shared/tests/contract_seams.h, so nothing is a copy.
+The suite "contracts:cross_module" runs this every time.   py -I mod/tests/contracts/run_contract_tests.py [name]
+"""
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+MOD = Path(__file__).resolve().parents[2]
+CC = [sys.executable, "-m", "ziglang"]
+RUSH = MOD / "bossrush"
+# name: (Boss Rush's test, the other module's side or None, arguments, a line that shows the part that needs the other module ran)
+CASES = {
+    "rush_presets": ("boss_rush_test.cpp", None, [MOD / "Nioh3BossRematch/Nioh3BossRematch_bosses.tsv"], r"^preset .+ \([1-9]\d*\): \w+="),
+    "rush_phases": ("rush_phases_test.cpp", MOD / "tools/combat/tests/rush_step_seam.c", [], r"^phases tier 2: "),
+    "rush_style": ("rush_style_test.cpp", MOD / "stylemeter/tests/grade_run_seam.c", [], r"^rush_style: "),
+}
+
+
+def run(cmd):
+    r = subprocess.run([str(c) for c in cmd], cwd=RUSH, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return r.returncode, r.stdout + r.stderr
+
+
+def one(name, tmp):
+    """what went wrong ("" = fine), and the test's last line"""
+    test, other, args, ran = CASES[name]
+    exe, objs = tmp / f"{name}.exe", []
+    if other:
+        objs = [tmp / f"{name}_seam.o"]
+        rc, out = run([*CC, "cc", "-O1", "-UNDEBUG", "-c", other, "-o", objs[0]])
+        if rc:
+            return f"{other.relative_to(MOD)} did not build\n{out}", ""
+    rc, out = run([*CC, "c++", "-std=c++17", "-O1", "-UNDEBUG", "-I", MOD, RUSH / "tests" / test, *objs, "-o", exe])
+    if rc:
+        return f"{test} did not build\n{out}", ""
+    rc, out = run([exe, *args])
+    last = re.findall(r"^.*: \d+ checks, \d+ failed", out, re.M)
+    if rc or not last or not last[-1].endswith(" 0 failed"):
+        return f"{test} failed (exit {rc})\n{out[-3000:]}", ""
+    if not re.search(ran, out, re.M):
+        return f"{test}: the part that needs the other module did not run\n{out[-3000:]}", ""
+    return "", last[-1]
+
+
+def main(argv):
+    names, bad = argv or list(CASES), 0
+    if set(names) - set(CASES):
+        print("names: " + ", ".join(CASES))
+        return 2
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        for n in names:
+            err, last = one(n, Path(tmp))
+            print(f"FAIL {n}: {err}" if err else f"OK   {n}: {last}", flush=True)
+            bad += bool(err)
+    print("contract tests: " + (f"{bad} of {len(names)} FAILED" if bad else f"OK ({len(names)})"))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

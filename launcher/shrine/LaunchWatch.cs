@@ -16,7 +16,7 @@ namespace Shrine {
         static bool clickHandlerOn;
 
         void WireLaunchWatch() {
-            var link = Find<TextBlock>("LastLaunchDetails");
+            var link = Find<StackPanel>("LastLaunchRow");
             if (link != null) link.MouseLeftButtonUp += delegate { Run(ShowLaunchDetails); };
             lastLaunch = LaunchTracker.Load(settingsPath);
             ShowLaunchLine();
@@ -97,14 +97,14 @@ namespace Shrine {
         }
 
         void ShowLaunchLine() {
-            var row = Find<WrapPanel>("LastLaunchRow");
+            var row = Find<StackPanel>("LastLaunchRow");
             var text = Find<TextBlock>("LastLaunchText");
             if (row == null || text == null) return;
             if (lastLaunch == null || string.IsNullOrEmpty(lastLaunch.Summary)) { row.Visibility = Visibility.Collapsed; return; }
             row.Visibility = Visibility.Visible;
-            text.Text = lastLaunch.Summary;
+            text.Text = LaunchTracker.Short(lastLaunch).Replace("Last launch: ", "");
             bool bad = lastLaunch.Failed.Count > 0 || lastLaunch.Crashes.Count > 0 || lastLaunch.Status == "no-loader-log" || lastLaunch.Status == "incomplete";
-            text.Foreground = Brush(bad ? "#E0A44B" : "#8A847A");
+            text.Foreground = Brush(bad ? Theme.WarnTextLaunch : Theme.TextBar);
         }
 
         void ShowLaunchDetails() {
@@ -115,7 +115,7 @@ namespace Shrine {
             string body = lastLaunch.Summary + Environment.NewLine + Environment.NewLine + string.Join(Environment.NewLine, lastLaunch.Details.ToArray());
             var dlg = new Window {
                 Title = "Last launch - what loaded", Owner = Window, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Width = 760, Height = 520, Background = Brush("#161513"), Foreground = Brush("#EFE9DE")
+                Width = 760, Height = 520, Background = Brush(Theme.Dialog), Foreground = Brush(Theme.Text)
             };
             var dock = new DockPanel { Margin = new Thickness(14) };
             var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
@@ -126,9 +126,9 @@ namespace Shrine {
             btns.Children.Add(close);
             dock.Children.Add(btns);
             var box = new TextBox {
-                Text = ForgeScrub.Text(body), IsReadOnly = true, FontFamily = new FontFamily("Consolas"), FontSize = 12, TextWrapping = TextWrapping.NoWrap,
+                Text = ForgeScrub.Text(body), IsReadOnly = true, FontFamily = new FontFamily("Consolas"), FontSize = Theme.FontNote, TextWrapping = TextWrapping.NoWrap,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                Background = Brush("#1C1A18"), Foreground = Brush("#EFE9DE"), BorderBrush = Brush("#302D28")
+                Background = Brush(Theme.Panel), Foreground = Brush(Theme.Text), BorderBrush = Brush(Theme.EdgeSoft)
             };
             dock.Children.Add(box);
             dlg.Content = dock;

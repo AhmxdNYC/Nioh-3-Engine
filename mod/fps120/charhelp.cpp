@@ -10,6 +10,7 @@
 #include "charhelp_calc.h"
 #include "charhelp_sites.h"
 #include "../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
+#include "../shared/freeze_guard.h"
 
 namespace charhelp {
 namespace {
@@ -115,8 +116,8 @@ bool Retarget(uintptr_t site, uintptr_t to) {
     if (!fit8 && site + 5 > w16 + 16) return false;
     void* win = fit8 ? (void*)w8 : (void*)w16;
     const size_t wlen = fit8 ? 8 : 16;
-    DWORD old = 0;
-    if (!VirtualProtect(win, wlen, PAGE_EXECUTE_READWRITE, &old)) return false;
+    codepatch::PageUnlock page(win, wlen);
+    if (!page) return false;
     bool ok;
     if (fit8) {
         volatile LONG64* q = (volatile LONG64*)w8;
@@ -131,7 +132,7 @@ bool Retarget(uintptr_t site, uintptr_t to) {
         memcpy((uint8_t*)nw + (site - w16), nb, 5);
         ok = _InterlockedCompareExchange128(q, nw[1], nw[0], cur) != 0;
     }
-    VirtualProtect(win, wlen, old, &old);
+    page.Close();
     FlushInstructionCache(GetCurrentProcess(), win, wlen);
     return ok;
 }

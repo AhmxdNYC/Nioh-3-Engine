@@ -54,11 +54,19 @@
 #include "../../common/game_read.h"  // ActorCtrl / GameRead for every header below (rewrite M8 follow-up #158766)
 #include "../../common/game_readers.h"  // gap-2 readers: PlayerChar, stage, GameState, SeqState, ActorByHandle (section 3.5 step 1)
 #include "../../common/boss_spawn.h"  // shared with Nioh3Jumpscare: resources, CreateDynamic + team fix, owner pick, delete / fade, actor HP
+#include "../../common/boss_gauge.h"  // the boss HP bar game calls, shared with the Bosses tool (tools/bosses; batch A2)
+#include "../../common/tool_bind.h"  // hidden tools (Core v4 services): the Bosses tool owns FindWrapper when installed
+#include "../../shared/gate_ctx.h"  // gate.* / fight.lesson / training.retry ctx keys: Training never looks Boss Rematch up
+#include "../../shared/sc_actor_ctx.h"  // sc.actor.* ctx slots: soul-core yokai for 'Soul core damage'
+#include "../../common/ef_svc.h"  // the overlay / menustate services (batch D)
+#include "../../shared/session_ctx.h"  // session.mode / training.* ctx keys EngineFix reads instead of our exports (2.0.28 layers audit)
+#include "../../shared/abi/bosses_abi.h"
 #include "../../common/scene_read.h"  // shared with Weather / Nioh3Jumpscare: online / co-op and event-scene checks
 #include "../../training/dr_access.h"  // step 4c: DarkRealm objects live in Nioh3DarkRealm.dll
-#include "../../training/bi_access.h"  // TASK #195783: boss insert lives in Nioh3BossInsert.dll
-#include "../../training/sc_access.h"  // TASK #195806: soul-core swap lives in Nioh3SoulCores.dll
-#include "../../training/ea_access.h"  // TASK #195909: enemy AI lives in Nioh3EnemyAI.dll
+#include "../../training/trips_access.h"  // batch C: the arena place engine + arena table live in Nioh3Trips.dll (tools/trips)
+#include "../../common/boss_gauge_calc.h"  // the boss bar owner / row rules (one copy; the Bosses tool uses the same)
+#include "../../training/aggro_decl.h"  // Training's boss aggro (training/aggro.h, included from training_pump.h)
+#include "../../training/combat_access.h"  // the fight hooks + Boss Rush modifiers live in the Combat tool (tools/combat, Nioh3Combat.dll)
 
 #include "../../training/training_actors.h"  // player/actor table access, perception + aware fixes, despawn, kill, CreateDynamic/Load trace hooks
 #include "../../training/training_spawn.h"  // boss creation, boss gauge + second bar, spawn candidates and the spawn tick
@@ -79,4 +87,8 @@
 #include "../../training/training_nofinisher.h"  // no-finisher / HP damage / AI-off / stagger hooks and NfTick
 #include "../../training/training_debug.h"  // debug shots + freeze thread, menu pause thread
 #include "../../training/training_field.h"  // catalog merge, field arrive, slots, AI cooldown boss list
+#include "../../training/report_ctx_game.h"  // report state as Core ctx keys (shared/report_ctx.h): EngineFix's crash report reads them
+#include "../../training/trips_fill.h"  // batch C: Training's host table for the Trips tool, TpPublish
+#include "../../shared/n3abort.h"
 #include "../../training/training_pump.h"  // game-thread pump hook, Worker thread (ini + hook install), DllMain
+#include "../../training/menu/tr_pages_bridge.h"  // the C side of Training's menu tabs (menu/training_pages.cpp)

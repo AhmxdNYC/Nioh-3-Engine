@@ -1,7 +1,9 @@
 // GH #152: GpuOpt only patches command-list vtables that live in the D3D12 runtime, never a proxy's (ReShade dxgi.dll).
 #include <d3d12.h>
 #include <stdio.h>
-#include "../../perf/listowner.h"
+#include <map>
+#include <string>
+#include "../../common/listowner.h"
 #pragma comment(lib, "d3d12.lib")
 
 static int g_fail = 0;
@@ -11,7 +13,25 @@ static void Check(bool ok, const char* what) {
 }
 static void* g_fakeVtable[4] = {};  // a "wrapper" vtable in a non-runtime module (this exe)
 
+static std::map<std::string, int64_t> g_ctx;
+static void CtxSet(const char* k, int64_t v) { g_ctx[k] = v; }
+static int64_t CtxGet(const char* k, int64_t def) { return g_ctx.count(k) ? g_ctx[k] : def; }
+
 int main() {
+    {   // the player's AllowProxyLists goes from Engine Fix to the Pso tool through Core; without either the answer is no
+        Nioh3CoreApi core{};
+        Check(!listowner::Override(nullptr) && !listowner::Override(&core), "no Core / an old Core: no override");
+        listowner::PublishOverride(nullptr, true);
+        core.version = NIOH3_CORE_API_VERSION;
+        core.size = sizeof core;
+        core.ctx_set = CtxSet;
+        core.ctx_get = CtxGet;
+        Check(!listowner::Override(&core), "Engine Fix absent: no override");
+        listowner::PublishOverride(&core, false);
+        Check(!listowner::Override(&core), "AllowProxyLists = 0");
+        listowner::PublishOverride(&core, true);
+        Check(listowner::Override(&core), "AllowProxyLists = 1 reaches the tool");
+    }
     Check(!listowner::InD3D12Runtime(nullptr), "null is not the runtime");
     Check(!listowner::InD3D12Runtime(g_fakeVtable), "vtable in a non-runtime image is a wrapper");
     if (HMODULE dx = LoadLibraryW(L"dxgi.dll"))

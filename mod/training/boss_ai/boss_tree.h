@@ -365,11 +365,11 @@ static int BtHook(uintptr_t rva, uint8_t* site, const uint8_t* pro, int (*tramp)
     uint8_t* tr = (uint8_t*)VirtualAlloc(0, BT_TR_SIZE, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!tr) { Log("BTREE: %s trampoline allocation failed", tag); return -1; }
     tramp(tr, (uint64_t)site); FlushInstructionCache(GetCurrentProcess(), tr, BT_TR_SIZE);
-    DWORD old;
-    if (!VirtualProtect(site, 12, PAGE_EXECUTE_READWRITE, &old)) { VirtualFree(tr, 0, MEM_RELEASE); Log("BTREE: %s protection failed", tag); return -1; }
+    N3Page pg;
+    if (!N3PageOpen(&pg, site, 12, PAGE_EXECUTE_READWRITE)) { VirtualFree(tr, 0, MEM_RELEASE); Log("BTREE: %s protection failed", tag); return -1; }
     *orig = tr; MemoryBarrier();
     uint8_t patch[12]; BtEntryPatch(patch, (uint64_t)detour);
-    memcpy(site, patch, 12); VirtualProtect(site, 12, old, &old); FlushInstructionCache(GetCurrentProcess(), site, 12);
+    memcpy(site, patch, 12); N3PageClose(&pg); FlushInstructionCache(GetCurrentProcess(), site, 12);
     return 1;
 }
 // Reads [BossTree] Log / Edit, loads and checks every edit file, hooks the parser when there is something to do. Fail closed: a bad

@@ -1,0 +1,119 @@
+# all_on_new: every switch on, no migration done yet (red flags go off)
+# made by py -I mod/Nioh3EngineFix/tests/golden_ef.py regen; do not edit
+
+## resolved settings that differ from shipped
+as0 = 1   (shipped 0)
+cpuStats = 1   (shipped 0)
+dl = 1   (shipped 0)
+dtSmooth = 3   (shipped 0)
+fgOnWine = 1   (shipped 0)
+fgTrim = 1   (shipped 0)
+fgc = 1   (shipped 0)
+gf = 1   (shipped 0)
+gfUser = 1   (shipped 0)
+govTrace = 1   (shipped 0)
+kidstsCapCpus = 0   (shipped 16)
+l1OnWine = 1   (shipped 0)
+lc = 1   (shipped 0)
+m1 = 1   (shipped 0)
+mpcs = 1   (shipped 0)
+mq = 1   (shipped 0)
+p12 = 1   (shipped 0)
+r1 = 1   (shipped 0)
+rd = 1   (shipped -1)
+spr = 1   (shipped 0)
+t120Floor = 90   (shipped 0)
+ts = 1   (shipped 0)
+vrrOnline = 1   (shipped -1)
+wakeStats = 1   (shipped 0)
+workerCap = 8   (shipped 0)
+x1 = 1   (shipped 0)
+
+## keys read here but not for shipped, or the other way round
+
+## writes to the ini, in order
+Nioh3EngineFix.ini Patches VrrOnlineSaveFixV 1
+Nioh3EngineFix.ini Patches SpinCutDefaultV 1
+Nioh3EngineFix.ini Patches PoolConsolidate 0
+Nioh3EngineFix.ini Patches TG 0
+Nioh3EngineFix.ini Patches LPVR 0
+Nioh3EngineFix.ini Patches SKYR 0
+Nioh3EngineFix.ini Patches FOGT 0
+Nioh3EngineFix.ini Patches CLDR 0
+Nioh3EngineFix.ini Patches NS 0
+Nioh3EngineFix.ini Patches PFG 0
+Nioh3EngineFix.ini Patches RedFlagCleanV 1
+Nioh3EngineFix.ini Patches WalkFixDefaultV 1
+Nioh3EngineFix.ini Patches MWDefaultV 1
+Nioh3EngineFix.ini Patches AWDefaultV 1
+Nioh3EngineFix.ini Patches FewCoresOnly 1
+Nioh3EngineFix.ini Patches WaitsDefaultV 1
+Nioh3EngineFix.ini Perf VrsHandheldDefaultV 1
+Nioh3EngineFix.ini Perf VrsGuardFixV 1
+Nioh3EngineFix.ini Perf VrsLayouts 7
+Nioh3EngineFix.ini Perf VrsRate 0
+Nioh3EngineFix.ini Perf VrsKeepCharacters 0
+Nioh3EngineFix.ini Perf VrsSkipSkinned 0
+Nioh3EngineFix.ini Perf VrsWideExclude 0
+Nioh3EngineFix.ini Perf VrsCeiling 3
+Nioh3EngineFix.ini Perf VrsL2DefaultV 1
+Nioh3EngineFix.ini Patches HoldKeyGapDefaultV 1
+Nioh3EngineFix.ini Patches CpuFixDefaultV 1
+Nioh3EngineFix.ini Patches PLDefaultV 1
+Nioh3EngineFix.ini Patches PerfDefaultV 2
+Nioh3EngineFix.ini Patches TGDefaultV 1
+Nioh3EngineFix.ini Patches FewCoreOptDefaultV 1
+Nioh3EngineFix.ini Patches FewCoreOptDefaultV 2
+Nioh3EngineFix.ini Patches PerfDefaultV 4
+Nioh3EngineFix.ini Patches DSDefaultV 1
+
+## the ini file afterwards
+-FewCoresOnly = 0
++FewCoresOnly =1
+-NS = 1
+-PFG = 1
++NS =0
++PFG =0
+-TG = 1
++TG =0
+-LPVR = 1
+-SKYR = 1
+-FOGT = 1
+-CLDR = 1
++LPVR =0
++SKYR =0
++FOGT =0
++CLDR =0
+-PoolConsolidate = 1
++PoolConsolidate =0
++VrrOnlineSaveFixV=1
++SpinCutDefaultV=1
++RedFlagCleanV=1
++WalkFixDefaultV=1
++MWDefaultV=1
++AWDefaultV=1
++WaitsDefaultV=1
++HoldKeyGapDefaultV=1
++CpuFixDefaultV=1
++PLDefaultV=1
++PerfDefaultV=4
++TGDefaultV=1
++FewCoreOptDefaultV=2
++DSDefaultV=1
+-VrsCeiling = 0
+-VrsLayouts = 7
+-VrsRate = 0
+-VrsSkipSkinned = 1
+-VrsKeepCharacters = 1
++VrsCeiling =3
++VrsLayouts =7
++VrsRate =0
++VrsSkipSkinned =0
++VrsKeepCharacters =0
+-VrsWideExclude = 0
++VrsWideExclude =0
++VrsHandheldDefaultV=1
++VrsGuardFixV=1
++VrsL2DefaultV=1
+
+## log

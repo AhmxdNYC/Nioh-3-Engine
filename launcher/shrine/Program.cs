@@ -28,29 +28,50 @@ namespace Shrine {
             Environment.Exit(RealMain(args));
         }
 
+        // The self-test and its pictures: a Nioh3.exe that happens to run on this PC (the real one, or the stand-in of the mods' own
+        // tests) is not looked at, signalled or ended. It put its "Nioh 3 running" badge into one of two pictures that must be the same.
+        static void NoGame() {
+            LiveBridge.GamePidsOverride = () => new int[0];
+            LiveBridge.EventNameOverride = "Local\\Nioh3Selftest_NoGame_" + Guid.NewGuid().ToString("N");
+        }
+
         static int RealMain(string[] args) {
             string shot = Value(args, "--shot");
             string log = Value(args, "--log");
             string root = Value(args, "--root");
+            if (!string.IsNullOrEmpty(root)) root = EngineLayout.FindGame(root) ?? root;
             string settings = Value(args, "--settings");
             if (Has(args, "--selftest")) {
                 ForgeAudio.HeadlessSilent = true;
+                NoGame();
                 AttachConsole(-1);
                 var app = new Application();
                 return Verify.Run(app, shot, log);
             }
             if (shot != null) {
                 ForgeAudio.HeadlessSilent = true;
+                NoGame();
                 if (string.IsNullOrEmpty(root)) return 2;
                 var app = new Application();
                 var desktop = new Desktop(settings ?? Path.GetTempFileName(), root, false);
                 string tab = Value(args, "--tab");
                 if (tab != null) desktop.SwitchTab(tab);
+                if (Has(args, "--expand")) desktop.SetAllGroupsOpen(true);  // pictures of the list opened, filtered, or with a mod's details
+                if (Value(args, "--open") != null) desktop.OpenGroup(Value(args, "--open"));
+                if (Value(args, "--filter") != null) desktop.SetModsFilter(Value(args, "--filter"));
+                if (Value(args, "--details") != null) desktop.ShowModDetails(Value(args, "--details"), true);
+                if (Has(args, "--categories")) desktop.ShowCategories(true);
                 string search = Value(args, "--search");  // #197566: picture of the list with a search typed
                 if (search != null) {
                     string box = desktop.ActiveTab == "settings" ? "SettingsSearchBox"
                         : desktop.ActiveTab == "keybinds" ? "KeybindsSearchBox" : "SearchBox";
                     desktop.Find<TextBox>(box).Text = search;
+                }
+                string warning = Value(args, "--warning");  // after a click on a warning: a mod file or a group key
+                if (warning != null) {
+                    var tags = desktop.WarningsOn(warning);
+                    if (tags.Count == 0) return 3;
+                    tags[Has(args, "--last") ? tags.Count - 1 : 0].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                 }
                 desktop.Capture(shot);
                 return 0;

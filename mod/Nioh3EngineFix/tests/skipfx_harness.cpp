@@ -1,5 +1,5 @@
 // skipfx_harness.cpp - offline logic test of src/skipfx.cpp (the [Debug] SkipFx diagnostic): PSO / stage-qualified / marker
-// matching, live control-file reload, ack file, ClearMode. Fake psoswap map and fake command-list methods. Not a game test.
+// matching, live control-file reload, ack file, ClearMode. Fake Pso-tool map and fake command-list methods. Not a game test.
 // Built and run by tests/run_skipfx_harness.py.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -10,11 +10,11 @@
 #include <string>
 
 #include "../../overlay/osd.h"
-#include "../../perf/psoswap.h"
+#include "../../perf/pso_client.h"
 #include "../../perf/skipfx.h"
 
-// ---- fake psoswap ---------------------------------------------------------------------------------------------------------
-namespace psoswap {
+// ---- fake psotool ---------------------------------------------------------------------------------------------------------
+namespace psotool {
 bool Tracking() { return true; }
 uint32_t PsoSetId(const void* p) {
     switch ((uintptr_t)p) {
@@ -35,13 +35,11 @@ int DescribeSet(uint32_t id, char* b, size_t n) {
     return (int)strlen(b);
 }
 uint32_t SetCount() { return 4; }
-}  // namespace psoswap
+}  // namespace psotool
 
-// ---- fake osd frame counter (#66661 half-rate) ----
+// ---- fake frame counter (#66661 half-rate) ----
 static int64_t g_frames = 0;
-namespace osd {
-int64_t GameFrames() { return g_frames; }
-}  // namespace osd
+static int64_t GameFrames() { return g_frames; }
 
 static int g_fail = 0, g_clears = 0;
 static void Check(bool ok, const char* what) {
@@ -98,6 +96,7 @@ int main() {
 
     skipfx::StartInfo si;
     si.log = &Log;
+    si.gameFrames = &GameFrames;
     si.iniPath = ini.c_str();
     skipfx::Start(si);
     Check(skipfx::WantsHooks(), "SkipFx = 1 wants the hooks");

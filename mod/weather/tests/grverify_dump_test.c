@@ -2,7 +2,7 @@
 //   grverify_dump_test ENC_EXE DUMP_EXE new   Weather's boot order: GrInit, GrCodeReady on the encrypted image (must say
 //                                              not ready and cache nothing), decrypted bytes appear, GrCodeReady, GrVerify,
 //                                              then the 4 Weather RVAs resolve and the hook site bytes check out.
-//   grverify_dump_test ENC_EXE DUMP_EXE old   the old order: Grva() while .text is still encrypted caches 0 for good.
+//   grverify_dump_test ENC_EXE DUMP_EXE old   the old order: Grva() while .text is still encrypted must still be found later (it was 0 for good).
 //   grverify_dump_test - DUMP_EXE new         no encrypted exe: map the dump only (ready check, GrVerify, RVAs).
 // The image is mapped by section headers (file -> VirtualAddress), so a dump with PointerToRawData == VirtualAddress works too.
 // Exit 0 = PASS.
@@ -76,11 +76,12 @@ int main(int argc, char** argv) {
         if (oldOrder) {
             const uint32_t early = Grva(0x39B67D);  // what the old worker did on its first loop pass
             DecryptFrom(img, dump, nd);
+            Sleep(40);
             const uint32_t late = Grva(0x39B67D);
             GrVerify();
             printf("OLD ORDER: Grva(39B67D) before decrypt %X, after decrypt %X, after GrVerify %X -> %s\n", early, late, Grva(0x39B67D),
                    Grva(0x39B67D) ? "resolved" : "STUCK AT 0 (the #204525 bug)");
-            return Grva(0x39B67D) == 0 ? 0 : 1;  // PASS = the old bug reproduces offline
+            return !early && late && Grva(0x39B67D) == late ? 0 : 1;
         }
         const int r0 = GrCodeReady(kSent, 2);
         const int i0 = GrIndex(0x39B67D), i1 = GrIndex(0x39BEA4);

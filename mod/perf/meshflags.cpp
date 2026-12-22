@@ -5,6 +5,7 @@
 #include "../shared/gamerva.h"
 #include <intrin.h>
 #include <tlhelp32.h>
+#include "../shared/codepatch.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -76,71 +77,6 @@ struct Write {
     uint8_t bytes[24];
     unsigned len;
 };
-// One Write per drawprep group (DQ, P1E7, W1B, RPA). FrozenWrite's saved-protection array is sized from this constant:
-// 1.7.42 grew Start's Write array to 4 while FrozenWrite kept `DWORD oldProt[2]`, so with three or four groups on
-// VirtualProtect wrote past it into the spilled `w` pointer ([rsp+38h] in the 1.7.42 build); the clash check then read
-// through that garbage pointer while every game thread was suspended: access violation in the frozen section = boot hang,
-// no window, 0 CPU (run8 Block A, all four groups on). tests\test_patterns.py checks the sizes.
-constexpr int kMaxWrites = 1;
-
-// Same scheme as dllmain.cpp ApplyBatch: all other threads suspended, none stopped strictly inside a site (a thread at
-// a site's first byte is at an instruction boundary in both encodings). No heap / CRT use while threads are suspended.
-bool FrozenWrite(Write* w, int n) {
-    if (n < 0 || n > kMaxWrites) return false;
-    DWORD oldProt[kMaxWrites] = {};
-    for (int i = 0; i < n; ++i)
-        if (!VirtualProtect(w[i].at, w[i].len, PAGE_EXECUTE_READWRITE, &oldProt[i])) {
-            for (int j = 0; j < i; ++j) { DWORD t; VirtualProtect(w[j].at, w[j].len, oldProt[j], &t); }
-            return false;
-        }
-    const DWORD self = GetCurrentThreadId(), pid = GetCurrentProcessId();
-    constexpr int kMaxT = 1024;
-    static DWORD tids[kMaxT];
-    static HANDLE hs[kMaxT];
-    static bool sus[kMaxT];
-    bool written = false;
-    for (int attempt = 0; attempt < 200 && !written; ++attempt) {
-        int nt = 0;
-        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-        if (snap != INVALID_HANDLE_VALUE) {
-            THREADENTRY32 te{};
-            te.dwSize = sizeof(te);
-            for (BOOL ok = Thread32First(snap, &te); ok && nt < kMaxT; ok = Thread32Next(snap, &te))
-                if (te.th32OwnerProcessID == pid && te.th32ThreadID != self) tids[nt++] = te.th32ThreadID;
-            CloseHandle(snap);
-        }
-        int nh = 0;
-        for (int i = 0; i < nt; ++i)
-            if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, tids[i])) hs[nh++] = h;
-        // ---- frozen section ----
-        for (int i = 0; i < nh; ++i) sus[i] = SuspendThread(hs[i]) != (DWORD)-1;
-        bool clash = false;
-        for (int i = 0; i < nh && !clash; ++i) {
-            if (!sus[i]) continue;
-            CONTEXT ctx{};
-            ctx.ContextFlags = CONTEXT_CONTROL;
-            if (!GetThreadContext(hs[i], &ctx)) continue;
-            for (int k = 0; k < n; ++k)
-                if (ctx.Rip > (uintptr_t)w[k].at && ctx.Rip < (uintptr_t)w[k].at + w[k].len) { clash = true; break; }
-        }
-        if (!clash) {
-            for (int k = 0; k < n; ++k) memcpy(w[k].at, w[k].bytes, w[k].len);
-            FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
-            written = true;
-        }
-        for (int i = 0; i < nh; ++i)
-            if (sus[i]) ResumeThread(hs[i]);
-        // ---- end frozen section ----
-        for (int i = 0; i < nh; ++i) CloseHandle(hs[i]);
-        if (!written) Sleep(1 + attempt % 4);
-    }
-    for (int i = 0; i < n; ++i) { DWORD t; VirtualProtect(w[i].at, w[i].len, oldProt[i], &t); }
-    if (!written) return false;
-    for (int i = 0; i < n; ++i)
-        if (memcmp(w[i].at, w[i].bytes, w[i].len) != 0) return false;
-    return true;
-}
-
 // #194914: Grva() 0 (pattern missing on another build) is a mismatch, never a compare / hash of the PE header
 bool Same(uintptr_t base, uint32_t rva, const uint8_t* b, size_t n) {
     return Grva(rva) && memcmp((const void*)(base + Grva(rva)), b, n) == 0;
@@ -219,7 +155,7 @@ void Start(const StartInfo& info) {
     w.bytes[0] = 0xE9;
     const int32_t r2 = (int32_t)dSite;
     memcpy(w.bytes + 1, &r2, 4);
-    if (!FrozenWrite(&w, 1)) {
+    if (!codepatch::FrozenWrite<1>(&w, 1)) {
         g_log("C419: site write failed (a thread kept sitting inside 419A8..419AC) - not installed");
         PSkip_Off("EngineFix", "C419 (site write failed)", "C419");  // #169683
         g_enable = 0;

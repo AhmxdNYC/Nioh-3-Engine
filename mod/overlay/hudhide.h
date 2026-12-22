@@ -96,6 +96,7 @@ inline bool Sync() {
         PSkip_Off("EngineFix", "Hide game HUD", "HideGameHud");  // #163749
         return false;
     }
+    N3Page page = {};  // not PageUnlock: __try and a destructor cannot share a function
     __try {
         uint8_t expected[8];
         memcpy(expected, g_masterOrig, sizeof(expected));
@@ -113,13 +114,13 @@ inline bool Sync() {
         else memcpy(nb, g_masterOrig, 3);
         uint32_t nv;
         memcpy(&nv, nb, 4);
-        DWORD old = 0, t = 0;
-        if (!VirtualProtect(p, 4, PAGE_EXECUTE_READWRITE, &old)) { g_bad = 1; return false; }
+        if (!N3PageOpen(&page, p, 4, PAGE_EXECUTE_READWRITE)) { g_bad = 1; return false; }
         InterlockedExchange((volatile LONG*)p, (LONG)nv);
-        VirtualProtect(p, 4, old, &t);
+        N3PageClose(&page);
         FlushInstructionCache(GetCurrentProcess(), p, 4);
         g_applied = g_want;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
+        N3PageClose(&page);
         g_bad = 1;
         return false;
     }
@@ -246,10 +247,10 @@ inline bool Redirect(bool on) {
         g_idsBad = 1;
         return false;
     }
-    DWORD old = 0, t = 0;
-    if (!VirtualProtect(r, 4, PAGE_EXECUTE_READWRITE, &old)) return false;
+    codepatch::PageUnlock page(r, 4);
+    if (!page) return false;
     InterlockedExchange((volatile LONG*)r, on ? thunk : orig);
-    VirtualProtect(r, 4, old, &t);
+    page.Close();
     FlushInstructionCache(GetCurrentProcess(), r, 4);
     g_redirected = on ? 1 : 0;
     return true;

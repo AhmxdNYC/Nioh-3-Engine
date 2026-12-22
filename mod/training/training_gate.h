@@ -16,7 +16,7 @@ static int NativeArenaOnlyOwns(void) {
     return g_en.confirmed && g_en.arenaOnly && g_en.route == 6 && g_en.row && MsRead(&mission, &journey, &mode) &&
         mission == g_en.row->mission && CurWorld() == g_en.row->world;
 }
-N3T_API uint32_t Nioh3Training_NativeGateMission(void) {
+static uint32_t TrNativeGateMission(void) {
     const uint8_t* st = GameState();
     if (!st || st[2] || g_rh.active || g_rh.want || !g_en.warped || !(NativePhaseMatches() || NativeFallbackOwns() || NativeArenaOnlyOwns())) return 0;
     return g_en.row->mission;
@@ -114,23 +114,26 @@ static int GateRushCleared(DWORD now) {
 }
 static int GateBossAlive(void) { int f = Nioh3Training_ReturnInfo(); return !(f & 2) && !(f & 4); }
 N3T_API int Nioh3Training_GetIdleHold(void);  // idle_hold.h (included further down)
-// gate used: Boss Rematch opens its 2-option page (Return to where I was / Fight again); without it (old Rematch, no menu) return directly. 2 = choice shown.
+// gate used: a live gate page owner (shared/gate_ctx.h: today Boss Rematch's 2-option page, Return to where I was / Fight again) opens
+// its page when gate.use changes; with no fresh gate.page.beat (no page owner) return directly. 2 = choice shown. Never a module lookup.
 static volatile LONG g_gate_again; static volatile DWORD g_gate_tUse;  // #10022: last time our gate page was requested (dialog hook window)
 static int GateUse(void) {
     g_gate_tUse = GetTickCount();
-    HMODULE rm = N3ModA("Nioh3BossRematch");
-    int (*choice)(void) = rm ? (int (*)(void))GetProcAddress(rm, "Nioh3BossRematch_GateChoice") : 0;
-    if (choice && choice()) return 2;
-    Log("GATE: Boss Rematch gate choice not available, returning directly"); return Nioh3Training_ReturnHome();
+    const Nioh3CoreApi* c = N3ToolCore();
+    if (NIOH3_CORE_HAS_V4(c) && c->ctx_get && c->ctx_set && N3GateBeatFresh(c->ctx_get(N3CTX_GATE_PAGE_BEAT, 0), GetTickCount64())) {
+        c->ctx_set(N3CTX_GATE_USE, c->ctx_get(N3CTX_GATE_USE, 0) + 1);
+        return 2;
+    }
+    Log("GATE: no gate page owner (gate.page.beat), returning directly"); return Nioh3Training_ReturnHome();
 }
 // #9664/#9670 [Return] ReturnGateOpenOnA (default 1): raw pad A (XInputGetState read directly from xinput1_4, not through the game's hooked IAT
 // slot, so the EngineFix mask does not hide it from us) near the gate opens our page. GateMenuOpen: EngineFix_MenuOpen (0 when the export is missing).
 static int g_cfg_gate_opena = 1;
-// #170153 with [StyleMeter] PadPollFast = 1 the gate's pad reads share one snapshot per pump tick (style_padpoll.h): connected slots
+// #170153 with [StyleMeter] PadPollFast = 1 the gate's pad reads share one snapshot per pump tick (common/pad_poll.h): connected slots
 // read once per tick, empty slots re-asked every 2 s. Old reads: 4 XInputGetState per call, each empty slot a device re-enumeration
 // (DeviceIoControl) on KIDSTaskScheduler0 every tick while the Return gate is up. 0 (default) = the old reads.
-#include "../shared/sm_abi.h"  // pad snapshot (style_padpoll.h). Training does not include the meter (TASK #196044).
-static int g_cfg_sm_padfast;     // #169692 [StyleMeter] PadPollFast (read in style_meter_game.h)
+#include "../shared/sm_abi.h"  // pad snapshot (common/pad_poll.h). Training does not include the meter (TASK #196044).
+static int g_cfg_sm_padfast;     // #169692 [StyleMeter] PadPollFast (read in training_pump.h; the Style Meter reads its own copy)
 static volatile LONG g_ticks;    // ++ per pump tick (h_pump)
 static int GatePadSnapButtons(SmXgsFn xgs) {  // every answering pad's buttons OR'd, from this tick's snapshot
     static SmPadPoll p; static int init; if (!init) { init = 1; SmPadPollInit(&p); }
@@ -146,14 +149,8 @@ static int GatePadA(void) {
     return 0;
 }
 static int GateMenuOpen(void) {
-    static int (*mo)(void); static int tried; if (!mo && !tried) { tried = 1; HMODULE ef = N3ModA("Nioh3EngineFix"); mo = ef ? (int (*)(void))GetProcAddress(ef, "Nioh3EngineFix_MenuOpen") : 0; }
+    int (*mo)(void) = N3Ef()->menu_open;  // EngineFix menustate
     return mo ? mo() : 0;
-}
-// human #156704: 1 while a game menu is open and EngineFix's [Menu] HideOverlaysInGameMenus is on (Nioh3EngineFix_OverlayHide: the
-// game menu gate, mod menu closed). The frame meter, style meter and negative Ki meter hide then. 0 without that export (older EngineFix).
-static int OvGameMenuHide(void) {
-    static int (*oh)(void); static int tried; if (!oh && !tried) { tried = 1; HMODULE ef = N3ModA("Nioh3EngineFix"); oh = ef ? (int (*)(void))GetProcAddress(ef, "Nioh3EngineFix_OverlayHide") : 0; }
-    return oh ? oh() : 0;
 }
 #include "gate_zone.h"
 // user #13796 [Return] ReturnGateZone (1), ReturnGateOpenButtons (0x1000 = A), ReturnGateTapMs (350): see gate_zone.h
@@ -166,15 +163,13 @@ static int GatePadButtons(void) {  // raw XInput (xinput1_4 directly, not the ga
     int b = 0; for (DWORD i = 0; i < 4; ++i) { uint8_t st[16] = {0}; if (xgs(i, st) == 0) b |= *(uint16_t*)(st + 4); }
     return b;
 }
-static void* GateEf(const char* name) { HMODULE ef = N3ModA("Nioh3EngineFix"); return ef ? (void*)GetProcAddress(ef, name) : 0; }
-static void GateMenuClose(void) { static int (*mc)(const char*); static int tried; if (!mc && !tried) { tried = 1; mc = (int (*)(const char*))GateEf("Nioh3EngineFix_MenuClose"); } if (mc) mc("native box at the Return object"); }
-// safety net: a native modal (the game's own Yes/No box) is open. EngineFix answers from the game's own UI state (Nioh3EngineFix_NativeModal);
-// our dialog hooks below also stamp g_gate_nat_t when they see a box they let through.
+static void GateMenuClose(void) { int (*mc)(const char*) = N3Ef()->menu_close; if (mc) mc("native box at the Return object"); }  // EngineFix menustate
+// safety net: a native modal (the game's own Yes/No box) is open. Our dialog hooks below stamp g_gate_nat_t when they see a box they
+// let through. (2.0.28, tools batch D: the old lookup of an EngineFix "Nioh3EngineFix_NativeModal" export is gone: EngineFix never
+// exported it, so it always came back NULL. A real game-UI check would be Menu State's native_modal, not in menustate v1.)
 static volatile DWORD g_gate_nat_t; static const char* g_gate_nat_why = "?";
 static int GateNativeModal(void) {
-    static int (*nm)(void); static DWORD tTry; DWORD now = GetTickCount();
-    if (!nm && (!tTry || now - tTry > 5000)) { tTry = now; nm = (int (*)(void))GateEf("Nioh3EngineFix_NativeModal"); }
-    if (nm && nm()) { g_gate_nat_why = "game UI modal flag"; return 1; }
+    const DWORD now = GetTickCount();
     if (g_gate_nat_t && now - g_gate_nat_t < 500) { g_gate_nat_why = "native dialog hook"; return 1; }
     return 0;
 }
@@ -240,7 +235,8 @@ static void RqTick(void) {
         SlotDespawn(s, 0);  // replaced at once: the new summon may need the old actor gone
         char tok[32]; const char* t = SummonTok(g_rq_mission);  // user #22984: the row's own id (R04DF, D084F ...) / a roster character
         if (g_rq_chr) snprintf(tok, sizeof tok, "%u", g_rq_chr); else if (t) snprintf(tok, sizeof tok, "%s", t); else snprintf(tok, sizeof tok, "R%04X", g_rq_mission);
-        g_sp_slot_next = s; int ok = SummonStart(tok, 400.0f + 150.0f * (float)(s % 5));  // #14309: letters spread 4 / 5.5 / 7 / 8.5 / 10 m if (!ok) g_sp_slot_next = -1;
+        g_sp_slot_next = s; int ok = SummonStart(tok, 400.0f + 150.0f * (float)(s % 5));  // #14309: letters spread 4 / 5.5 / 7 / 8.5 / 10 m
+        if (!ok) g_sp_slot_next = -1;  // refused: the letter must not stick to the next summon (the session boss would take it)
         Log("MENU summon slot %c %s -> %d", 'A' + s, tok, ok);
     } else if (op == 2) { DespawnAll("menu"); for (int k = 0; k < N3T_SLOTS; ++k) { if (g_slot_native[k]) continue; g_slot_native[k] = 0; g_slot_act[k] = 0; g_slot_chr[k] = 0; g_slot_ih[k] = 0; g_sph[k].phase = 0; } SumNoDeathRelease("despawn all"); TrainStopIfNoBoss("despawn all"); }
     else if (op == 3) { const int had = SlotAlive(s); SlotDespawn(s, 1); Log("MENU despawn slot %c", 'A' + s); if (had) TrainStopIfNoBoss("last boss removed"); }
@@ -383,7 +379,7 @@ N3T_API int Nioh3Training_SetSummonPassive(int ms, int persist) {
     if (persist) SUMMON_SAVE1("SummonPassiveMs", g_cfg_sum_passive);
     return ms;
 }
-N3T_API int Nioh3Training_GateFightAgain(void) { if (!g_tr.active || g_rh.active) return 0; InterlockedExchange(&g_gate_again, 1); return 1; }
+static int TrGateFightAgain(void) { if (!g_tr.active || g_rh.active) return 0; InterlockedExchange(&g_gate_again, 1); return 1; }
 static void GateTick(void) {
     if (g_en.confirmed) return; // native mission trips use the real exit, including fallback fights
     if (InterlockedExchange(&g_gate_again, 0) && g_tr.active && !g_rh.active) { Log("GATE: Fight again (Boss Rematch gate page)"); TrainRetry("gate: fight again"); }
@@ -414,8 +410,8 @@ static void GateTick(void) {
     // 'end the mission' prompt (alone, or under our page after standing 1500 ms = both). Now: (1) the export is re-resolved here if it was missing at
     // start; (2) a pad A press within ReturnGateMaskRadius opens OUR gate page at once (ReturnGateOpenOnA, raw XInput read, not the game's), unless the
     // mod menu is already open (EngineFix_MenuOpen) or a page was opened < 1.5 s ago; (3) the mask lease covers the whole radius as before.
-    if (g_gate.up && !p_osdMask) { static DWORD tRes; if (!tRes || now - tRes > 5000) { tRes = now; HMODULE ef = N3ModA("Nioh3EngineFix");
-        p_osdMask = ef ? (int (*)(int, int))GetProcAddress(ef, "Nioh3EngineFix_MaskGameButtons") : 0; static int nl; if (!p_osdMask && nl++ < 2) Log("GATE: EngineFix MaskGameButtons export MISSING: install the matching Nioh3EngineFix.asi or A near the gate can still open the native end-mission prompt"); } }
+    if (g_gate.up && !p_osdMask) { static DWORD tRes; if (!tRes || now - tRes > 5000) { tRes = now; 
+        p_osdMask = N3Ef()->mask_buttons; static int nl; if (!p_osdMask && nl++ < 2) Log("GATE: no menustate service (Engine Fix off or old): A near the gate can still open the native end-mission prompt"); } }
     // #9909 (user log 02:58:12-02:58:16, mark_025821_305_freeze.jpg: our gate page AND the native 'This will end the mission. Proceed?' box): right after the
     // lost-round teleport onto the round-1 spot (220 u from the gate) the mask flickered off for 1.3 s (02:58:13.318 'away' -> 02:58:14.593 'near') while
     // the player stood in the gadget's interact range; an A in that gap (or an A held through it: unmasking a held A is a fresh press for the game) opened

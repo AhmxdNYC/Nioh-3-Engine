@@ -29,11 +29,10 @@ CALL = re.compile(r"\bPSkip_(Off|Note|NoteGroup|NoteAddr|NoteKind|UnknownBuild)\
 WRAPPERS = ["SiteOff", "LootOff", "HeadMatches", "NfPatchCall", "TmrPatchLeaf", "BtHook", "OutCallSiteKnown"]
 # (file suffix, text in the line) -> reason. Each entry is a reviewed non-site.
 NOT_A_SITE = [  # keep only live entries: the audit fails on an entry that matches nothing or has empty text
-    ("frame_meter/frame_meter_game.h", "IFRAMEPR", "result never used; log only"),
+    ("common/player_read.h", "IFRAMEPR", "result never used; log only"),
     ("training/training_nofinisher.h", "nofintrace", "debug command refused, no feature turns off"),
     ("style_meter/style_meter_game.h", "STYLE PURIFY", "consequence of the KIFLAG hook miss, which writes the line"),
-    ("perf/frameoverlap.cpp", "bytes differ", "FO verify loop; its 'not installed (byte / table check failed)' exit writes the one FO line"),
-    ("Nioh3EngineFix/src/dllmain.cpp", "each patch is installed only when its own bytes match", "info line; every site miss below writes its own line"),
+    ("framepacing/frameoverlap.cpp", "bytes differ", "FO verify loop; its 'not installed (byte / table check failed)' exit writes the one FO line"),
     ("overlay/osd/draw_ctx.h", "D3D12SerializeRootSignature not found", "d3d12.dll export, not a game byte pattern"),
     ("perf/fwarp.cpp", "ffxDispatch (0x18DFDF4) bytes mismatch", "optional diagnostic Prepare capture hook (off by default); Mode B FrameWarp works without it"),
 ]

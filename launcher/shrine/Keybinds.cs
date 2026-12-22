@@ -60,6 +60,9 @@ namespace Shrine {
             }
         }
 
+        // Names for the page itself: a search for one of these shows every row.
+        static readonly HashSet<string> PageWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "hotkey", "hotkeys", "keybind", "keybinds", "shortcut", "shortcuts" };
+
         public bool Matches(string query) {
             if (string.IsNullOrWhiteSpace(query)) return true;
             string hay = string.Join("|", new[] {
@@ -68,7 +71,7 @@ namespace Shrine {
                 ConflictGroup > 0 ? "conflict clash duplicate" : ""
             });
             foreach (string word in query.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
-                if (hay.IndexOf(word, StringComparison.OrdinalIgnoreCase) < 0) return false;
+                if (!PageWords.Contains(word) && hay.IndexOf(word, StringComparison.OrdinalIgnoreCase) < 0) return false;
             return true;
         }
     }
@@ -396,7 +399,7 @@ namespace Shrine {
 
         static readonly HashSet<string> NonKeyGenericNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "PadListGuard", "PadMapLock", "HoldKeyGap", "ButtonStyle", "PadDebug", "PadLatency",
-            "PadLatencyReportSec", "VirtualPad", "VirtualPadIdleReleaseSec", "SteamKeyboard",
+            "PadLatencyReportSec", "SteamKeyboard",
             "BindFlushProbe", "MergeAcrossBinds", "IK_PadWaitCapMs", "PadPollFast", "KeyScanFast",
             "ComboMs", "ComboStep", "ComboBonus", "ComboBonusStep", "ComboBonusMax",
             "OverlayMenu", "FormKey", "FormSizeTriggerX", "FormHugeTriggerX", "Hotkeys",
@@ -408,10 +411,8 @@ namespace Shrine {
         }
 
         string RelPath(string fullPath) {
-            string prefix = Root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            if (fullPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                return fullPath.Substring(prefix.Length).Replace('\\', '/');
-            return Path.GetFileName(fullPath);
+            string rel = EngineLayout.Rel(Root, fullPath);
+            return rel != null ? rel.Replace('\\', '/') : Path.GetFileName(fullPath);
         }
 
         public void Reload(Library library, SettingsStore settingsStore) {
@@ -421,9 +422,9 @@ namespace Shrine {
 
             var mods = library.Read();
             var enabledMods = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-            bool anyLayout2 = File.Exists(Path.Combine(Root, Library.EngineAsi))
-                || File.Exists(Path.Combine(Root, Library.EngineAsi + Library.Parked));
-            bool engineAsiOn = File.Exists(Path.Combine(Root, Library.EngineAsi));
+            bool anyLayout2 = File.Exists(EngineLayout.At(Root, Library.EngineAsi))
+                || File.Exists(EngineLayout.At(Root, Library.EngineAsi + Library.Parked));
+            bool engineAsiOn = File.Exists(EngineLayout.At(Root, Library.EngineAsi));
 
             foreach (var m in mods) {
                 if (!string.IsNullOrEmpty(m.ModuleKey)) {
@@ -458,29 +459,46 @@ namespace Shrine {
 
             var coveredInis = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            // 1. Engine Fix
+            // 1. Engine Fix, and the mod menu: in Engine Fix's ini, or a module with its own (SettingsStore.IniOf)
             string efIni = settingsStore.ResolveModuleIni("Nioh3EngineFix");
+            string menuIni = settingsStore.IniOf("Nioh3EngineFix", "Menu", "Key");
             bool efExists = File.Exists(efIni) || isModOn("EngineFix", "Nioh3EngineFix.asi");
-            if (efExists) {
-                coveredInis.Add(Path.GetFullPath(efIni));
-                bool efOn = isModOn("EngineFix", "Nioh3EngineFix.asi");
-                bool menuEnabled = readIni(efIni, "Menu", "Enabled", "1") != "0";
+            bool efOn = isModOn("EngineFix", "Nioh3EngineFix.asi");
+            bool ownMenu = !menuIni.Equals(efIni, StringComparison.OrdinalIgnoreCase), menuDll = ownMenu && File.Exists(Path.ChangeExtension(menuIni, ".dll"));
+            bool efRunsMenu = !ownMenu || (!menuDll && ModCatalog.DirOfStem(ModCatalog.MenuStem) == null);  // no Menu module: Engine Fix runs the menu
+            string menuMod = efRunsMenu ? "EngineFix" : "Menu", menuName = efRunsMenu ? "Engine Fix" : "Mod Menu";
+            bool menuOn = efRunsMenu ? efOn : menuDll && engineAsiOn;
+            bool menuEnabled = readIni(menuIni, "Menu", "Enabled", "1") != "0";
+            if (efExists) coveredInis.Add(Path.GetFullPath(efIni));
+            if (efRunsMenu ? efExists : menuDll || File.Exists(menuIni)) {
+                coveredInis.Add(Path.GetFullPath(menuIni));
                 AddEntry(new KeybindEntry {
-                    Id = "EngineFix:Menu.Key", ModKey = "EngineFix", ModDisplayName = "Engine Fix",
-                    IsModEnabled = efOn, IsFeatureEnabled = menuEnabled, Priority = 1,
+                    Id = "EngineFix:Menu.Key", ModKey = menuMod, ModDisplayName = menuName,
+                    IsModEnabled = menuOn, IsFeatureEnabled = menuEnabled, Priority = 1,
                     Label = "Open in-game Mod Menu", Help = "Opens and closes the main in-game overlay menu.",
-                    IniPath = efIni, IniDisplay = RelPath(efIni), Section = "Menu", Key = "Key",
-                    DefaultValue = "F10", RawValue = readIni(efIni, "Menu", "Key", "F10"),
-                    Format = KeybindFormat.KeyName, RestrictToEngineKeys = true, NeedsEngineSignal = true
+                    IniPath = menuIni, IniDisplay = RelPath(menuIni), Section = "Menu", Key = "Key",
+                    DefaultValue = "F10", RawValue = readIni(menuIni, "Menu", "Key", "F10"),
+                    // audit LS #16: the menu reads [Menu] Key once at startup (menu.cpp), so it is not "applied live"
+                    Format = KeybindFormat.KeyName, RestrictToEngineKeys = true, NeedsEngineSignal = false
                 });
                 AddEntry(new KeybindEntry {
-                    Id = "EngineFix:Menu.KeyTripleTap", ModKey = "EngineFix", ModDisplayName = "Engine Fix",
-                    IsModEnabled = efOn, IsFeatureEnabled = menuEnabled, Priority = 1,
+                    Id = "EngineFix:Menu.KeyTripleTap", ModKey = menuMod, ModDisplayName = menuName,
+                    IsModEnabled = menuOn, IsFeatureEnabled = menuEnabled, Priority = 1,
                     Label = "Triple-tap Mod Menu key", Help = "Press 3 times quickly to open or close the mod menu.",
-                    IniPath = efIni, IniDisplay = RelPath(efIni), Section = "Menu", Key = "KeyTripleTap",
-                    DefaultValue = "Escape", RawValue = readIni(efIni, "Menu", "KeyTripleTap", "Escape"),
+                    IniPath = menuIni, IniDisplay = RelPath(menuIni), Section = "Menu", Key = "KeyTripleTap",
+                    DefaultValue = "Escape", RawValue = readIni(menuIni, "Menu", "KeyTripleTap", "Escape"),
                     Format = KeybindFormat.KeyName, IsTripleTap = true, NeedsEngineSignal = false
                 });
+                AddEntry(new KeybindEntry {
+                    Id = "EngineFix:Menu.HoldButton", ModKey = menuMod, ModDisplayName = menuName,
+                    IsModEnabled = menuOn, IsFeatureEnabled = menuEnabled, Priority = 1,
+                    Label = "Gamepad Mod Menu gesture", Help = "Controller button or combo (e.g. Start, Back+Start, L3+R3) for the mod menu.",
+                    IniPath = menuIni, IniDisplay = RelPath(menuIni), Section = "Menu", Key = "HoldButton",
+                    DefaultValue = "Start", RawValue = readIni(menuIni, "Menu", "HoldButton", "Start"),
+                    Format = KeybindFormat.Gamepad, NeedsEngineSignal = false
+                });
+            }
+            if (efExists) {
                 AddEntry(new KeybindEntry {
                     Id = "EngineFix:Menu.FrameGenToggle", ModKey = "EngineFix", ModDisplayName = "Engine Fix",
                     IsModEnabled = efOn, IsFeatureEnabled = true, Priority = 1,
@@ -488,14 +506,6 @@ namespace Shrine {
                     IniPath = efIni, IniDisplay = RelPath(efIni), Section = "Menu", Key = "FrameGenToggle",
                     DefaultValue = "0", RawValue = readIni(efIni, "Menu", "FrameGenToggle", "0"),
                     Format = KeybindFormat.VkDecimal, NeedsEngineSignal = false
-                });
-                AddEntry(new KeybindEntry {
-                    Id = "EngineFix:Menu.HoldButton", ModKey = "EngineFix", ModDisplayName = "Engine Fix",
-                    IsModEnabled = efOn, IsFeatureEnabled = menuEnabled, Priority = 1,
-                    Label = "Gamepad Mod Menu gesture", Help = "Controller button or combo (e.g. Start, Back+Start, L3+R3) for the mod menu.",
-                    IniPath = efIni, IniDisplay = RelPath(efIni), Section = "Menu", Key = "HoldButton",
-                    DefaultValue = "Start", RawValue = readIni(efIni, "Menu", "HoldButton", "Start"),
-                    Format = KeybindFormat.Gamepad, NeedsEngineSignal = false
                 });
             }
 
@@ -505,7 +515,7 @@ namespace Shrine {
             if (brExists) {
                 coveredInis.Add(Path.GetFullPath(brIni));
                 bool brOn = isModOn("BossRematch", "Nioh3BossRematch.asi");
-                bool overlayOn = readIni(brIni, "Menu", "Overlay", "1") != "0";
+                bool overlayOn = true;  // B8: [Menu] Overlay is gone (the Mods page entry is the only on/off)
                 AddEntry(new KeybindEntry {
                     Id = "BossRematch:Menu.Hotkey", ModKey = "BossRematch", ModDisplayName = "Boss Rematch",
                     IsModEnabled = brOn, IsFeatureEnabled = overlayOn, Priority = 2,
@@ -612,15 +622,15 @@ namespace Shrine {
             }
 
             // 5. OptiScaler (when OptiScaler.ini is present in game root)
-            string optiIni = Path.Combine(Root, "OptiScaler.ini");
+            string optiIni = EngineLayout.At(Root, "OptiScaler.ini");
             if (File.Exists(optiIni)) {
                 coveredInis.Add(Path.GetFullPath(optiIni));
                 bool optiMenuOn = !string.Equals(readIni(optiIni, "Menu", "OverlayMenu", "auto"), "false", StringComparison.OrdinalIgnoreCase);
-                bool optiProxyPresent = File.Exists(Path.Combine(Root, "dxgi.dll"))
-                    || File.Exists(Path.Combine(Root, "OptiScaler.dll"))
-                    || File.Exists(Path.Combine(Root, "winmm.dll"))
-                    || File.Exists(Path.Combine(Root, "version.dll"))
-                    || File.Exists(Path.Combine(Root, "OptiScaler.asi"));
+                bool optiProxyPresent = File.Exists(EngineLayout.At(Root, "dxgi.dll"))
+                    || File.Exists(EngineLayout.At(Root, "OptiScaler.dll"))
+                    || File.Exists(EngineLayout.At(Root, "winmm.dll"))
+                    || File.Exists(EngineLayout.At(Root, "version.dll"))
+                    || File.Exists(EngineLayout.At(Root, "OptiScaler.asi"));
                 bool optiOn = optiProxyPresent;
                 var optiKeys = new[] {
                     new[] { "ShortcutKey", "Insert", "OptiScaler overlay menu" },
@@ -641,13 +651,13 @@ namespace Shrine {
             }
 
             // 6. ReShade (when ReShade.ini is present in game root)
-            string reshadeIni = Path.Combine(Root, "ReShade.ini");
+            string reshadeIni = EngineLayout.At(Root, "ReShade.ini");
             if (File.Exists(reshadeIni)) {
                 coveredInis.Add(Path.GetFullPath(reshadeIni));
-                bool reshadeOn = File.Exists(Path.Combine(Root, "dxgi.dll"))
-                    || File.Exists(Path.Combine(Root, "d3d12.dll"))
-                    || File.Exists(Path.Combine(Root, "ReShade64.dll"))
-                    || File.Exists(Path.Combine(Root, "ReShade.asi"));
+                bool reshadeOn = File.Exists(EngineLayout.At(Root, "dxgi.dll"))
+                    || File.Exists(EngineLayout.At(Root, "d3d12.dll"))
+                    || File.Exists(EngineLayout.At(Root, "ReShade64.dll"))
+                    || File.Exists(EngineLayout.At(Root, "ReShade.asi"));
                 AddEntry(new KeybindEntry {
                     Id = "ReShade:INPUT.KeyOverlay", ModKey = "ReShade", ModDisplayName = "ReShade",
                     IsModEnabled = reshadeOn, IsFeatureEnabled = true, Priority = 5,
@@ -678,7 +688,7 @@ namespace Shrine {
 
             // 7. Known third-party mods tested with Shrine (Nioh3SkillMod, YokaiMorphRevival, Nioh3fps)
             bool skillModInstalled = mods.Any(m => m.Name.Equals("Nioh3SkillMod.asi", StringComparison.OrdinalIgnoreCase));
-            string skillDir = Path.Combine(Root, "Nioh3SkillMod");
+            string skillDir = EngineLayout.At(Root, "Nioh3SkillMod");
             string skillYaml = SkillModFiles.ActiveSettingsYaml(skillDir);
             string skillYamlDisplay = "Nioh3SkillMod/" + Path.GetFileName(skillYaml);
             string skillDefaultYaml = Path.Combine(skillDir, "SkillMod.default.yaml");
@@ -698,7 +708,7 @@ namespace Shrine {
                 });
             }
 
-            string yokaiIni = Path.Combine(Root, "plugins", "YokaiMorphRevival.ini");
+            string yokaiIni = EngineLayout.At(Root, "plugins", "YokaiMorphRevival.ini");
             bool yokaiInstalled = File.Exists(yokaiIni) || mods.Any(m => m.Name.Equals("plugins/YokaiMorphRevival.dll", StringComparison.OrdinalIgnoreCase));
             if (yokaiInstalled && File.Exists(yokaiIni)) {
                 coveredInis.Add(Path.GetFullPath(yokaiIni));
@@ -728,10 +738,10 @@ namespace Shrine {
                 }
             }
 
-            string niohFpsIni = Path.Combine(Root, "nioh3fps.ini");
+            string niohFpsIni = EngineLayout.At(Root, "nioh3fps.ini");
             if (File.Exists(niohFpsIni)) {
                 coveredInis.Add(Path.GetFullPath(niohFpsIni));
-                bool fpsOn = File.Exists(Path.Combine(Root, "dinput8.dll")) || File.Exists(Path.Combine(Root, "nioh3fps.asi"));
+                bool fpsOn = File.Exists(EngineLayout.At(Root, "dinput8.dll")) || File.Exists(EngineLayout.At(Root, "nioh3fps.asi"));
                 bool fpsFeatOn = readIni(niohFpsIni, "nioh3fps", "Enabled", "1") != "0";
                 var fpsKeys = new[] {
                     new[] { "ToggleKey", "F10", "Nioh3fps toggle smoothing" },
@@ -765,7 +775,7 @@ namespace Shrine {
 
         void ScanRootModInis(List<Mod> mods, HashSet<string> coveredInis) {
             try {
-                foreach (string iniPath in Directory.EnumerateFiles(Root, "*.ini").OrderBy(f => f, StringComparer.OrdinalIgnoreCase)) {
+                foreach (string iniPath in EngineLayout.TopFiles(Root, "*.ini").OrderBy(f => f, StringComparer.OrdinalIgnoreCase)) {
                     try {
                         string fileName = Path.GetFileName(iniPath);
                         if (IgnoredRootInis.Contains(fileName)) continue;
@@ -865,9 +875,9 @@ namespace Shrine {
                     string fullModPath;
                     if (m.Name.StartsWith(Library.PluginPrefix, StringComparison.OrdinalIgnoreCase)) {
                         string rel = m.Name.Substring(Library.PluginPrefix.Length);
-                        fullModPath = Path.Combine(Root, "plugins", rel);
+                        fullModPath = EngineLayout.At(Root, "plugins", rel);
                     } else {
-                        fullModPath = Path.Combine(Root, m.Name);
+                        fullModPath = EngineLayout.At(Root, m.Name);
                     }
                     string iniPath = Path.ChangeExtension(fullModPath, ".ini");
                     if (string.IsNullOrEmpty(iniPath) || !File.Exists(iniPath)) continue;
@@ -1026,7 +1036,7 @@ namespace Shrine {
         }
 
         public SaveOutcome RebindKeyboard(KeybindEntry entry, int vk, bool ctrl, bool shift, bool alt) {
-            if (entry == null) throw new IOException("No keybind selected.");
+            if (entry == null) throw new IOException("No hotkey selected.");
             if (!entry.Editable) throw new IOException(entry.Label + " is read-only.");
             if (entry.Format == KeybindFormat.Gamepad) throw new IOException("Use the gamepad selector for " + entry.Label + ".");
             if (!entry.SupportsModifiers) {
@@ -1067,7 +1077,7 @@ namespace Shrine {
         }
 
         public SaveOutcome RebindGamepad(KeybindEntry entry, string rawValue) {
-            if (entry == null) throw new IOException("No keybind selected.");
+            if (entry == null) throw new IOException("No hotkey selected.");
             if (!entry.Editable || entry.Format != KeybindFormat.Gamepad)
                 throw new IOException(entry.Label + " is not an editable gamepad binding.");
             string clean = string.IsNullOrWhiteSpace(rawValue) ? "None" : rawValue.Trim();
@@ -1084,7 +1094,7 @@ namespace Shrine {
         }
 
         public SaveOutcome DisableEntry(KeybindEntry entry) {
-            if (entry == null) throw new IOException("No keybind selected.");
+            if (entry == null) throw new IOException("No hotkey selected.");
             if (!entry.Editable) throw new IOException(entry.Label + " is read-only.");
             if (entry.Format == KeybindFormat.Gamepad)
                 return RebindGamepad(entry, "None");
@@ -1092,7 +1102,7 @@ namespace Shrine {
         }
 
         public SaveOutcome ResetEntry(KeybindEntry entry) {
-            if (entry == null || !entry.Editable) throw new IOException("Cannot reset this keybind.");
+            if (entry == null || !entry.Editable) throw new IOException("Cannot reset this hotkey.");
             WriteKeybindValue(entry, entry.DefaultValue);
             entry.RawValue = entry.DefaultValue;
             ParseEntry(entry);
@@ -1111,12 +1121,12 @@ namespace Shrine {
         public SaveOutcome ResetMod(string modDisplayName) {
             var targets = Entries.Where(e => e.Editable && e.IsModified
                 && string.Equals(e.ModDisplayName, modDisplayName, StringComparison.OrdinalIgnoreCase)).ToList();
-            return ResetEntriesBatch(targets, modDisplayName + " keybinds");
+            return ResetEntriesBatch(targets, modDisplayName + " hotkeys");
         }
 
         public SaveOutcome ResetAll() {
             var targets = Entries.Where(e => e.Editable && e.IsModified).ToList();
-            return ResetEntriesBatch(targets, "All mod keybinds");
+            return ResetEntriesBatch(targets, "All mod hotkeys");
         }
 
         SaveOutcome ResetEntriesBatch(List<KeybindEntry> targets, string label) {

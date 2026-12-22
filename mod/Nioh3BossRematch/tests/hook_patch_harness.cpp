@@ -20,6 +20,11 @@ bool Copy(void* d, uint64_t s, size_t n) {
     memcpy(d, (const void*)s, n);
     return true;
 }
+unsigned SiteHead(int i, const char** pattern, unsigned* offset) {
+    *pattern = sites::kDefs[i].pattern;
+    *offset = sites::kDefs[i].offset;
+    return sites::kDefs[i].head;
+}
 int SiteIndex(const char* name) {
     for (int i = 0; i < sites::kCount; ++i)
         if (!strcmp(sites::kDefs[i].name, name)) return i;

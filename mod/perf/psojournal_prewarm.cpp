@@ -303,7 +303,9 @@ void BootGate() {
         in.quietMs = last ? (double)(now - last) * g_qpcMs : -1.0;
         in.creates = g_bN.load(std::memory_order_relaxed);
         in.titleIdle = TitleIdle();
-        if (in.listPhase) in.sinceListStartMs = (double)(now - g_blStartQpc.load()) * g_qpcMs;
+        // the hook sets the phase first, then the time: 0 = it began this moment, not "when the PC started"
+        const int64_t began = g_blStartQpc.load(std::memory_order_acquire);
+        if (in.listPhase && began) in.sinceListStartMs = (double)(now - began) * g_qpcMs;
         if (in.listPhase == 2) in.sinceListEndMs = (double)(now - g_blEndQpc.load()) * g_qpcMs;
         r = gate::Decide(in, g_cfg.gate);
         if (r) break;

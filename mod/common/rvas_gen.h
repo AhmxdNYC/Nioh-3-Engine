@@ -54,6 +54,7 @@ static const GrDef k_grdefs[] = {
     {0x20F030, GRV_CODE, "48 83 EC 28 65 48 8B 04 25 58 00 00 00 BA 18 00 00 00 48 8B 08 8B 04 0A 39 05 ?? ?? ?? ?? 0F 8F ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 83 C4 28 C3 48 83 39 00", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x257F68, GRV_CODE, "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 10 FB FF FF 48 81 EC F0", 0, 0x0, 0, 0, 0, ""},  // boss_tree.h
     {0x2757A8, GRV_CODE, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 8B 81 B4 0F 00 00 33 DB 48", 0, 0x0, 0, 0, 0, ""},  // boss_ai_cd.h
+    {0x283950, GRV_CODE, "48 8B 0D ?? ?? ?? ?? 33 C0 48 85 C9 74 0C 38 41 3E 75 05 38", 0, 0x0, 0, 0, 0, ""},  // tools/trips/trips_tip.h
     {0x2A3264, GRV_CODE, "48 83 EC 28 44 8B DA 4C 8B D1 E8 ?? ?? ?? ?? 84 C0 74 09 E8", 0, 0x0, 0, 0, 0, ""},  // frame_meter_game.h
     {0x2A3764, GRV_CODE, "48 8B 81 E0 00 00 00 48 8B 90 A0 03 00 00 48 B8 00 00 00 00 00 00 02 00", 0, 0x0, 0, 0, 0, ""},  // frame_meter_game.h
     {0x2B30E2, GRV_CODE, "48 83 3B 00 74 18 4C 8B C7 8B D6 48", 0, 0x0, 0, 0, 0, ""},  // frame_probe_game.h
@@ -251,6 +252,9 @@ static const GrDef k_grdefs[] = {
     {0x1C2A3CC, GRV_CODE, "48 89 5C 24 08 57 48 83 EC 30 48 8B F9 0F 29 74 24 20 48 8B D1 48 8B 0D", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x1CA885C, GRV_CODE, "48 83 EC 28 8A D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 75 04 32 C0 EB 0E 48 81 C1 E0 14 00 00 E8 ?? ??", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x1CEC2E0, GRV_CODE, "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 4C 89 60 20 55 41 56 41 57 48 8D 68 A1 48 81 EC D0 00 00 00 48 8B 81 C8 03 00 00 48 8B", 0, 0x0, 0, 0, 0, ""},  // training.c
+    {0x1CECAE4, GRV_CODE, "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 84 C0 74 26 E8 ??", 0, 0x0, 0, 0, 0, ""},  // tools/trips/trips_tip.h
+    {0x1CECAED, GRV_CODE, "E8 ?? ?? ?? ?? 84 C0 74 26 E8 ?? ?? ?? ?? 84 C0 75 1D E8 ??", 0, 0x0, 0, 0, 0, ""},  // tools/trips/trips_tip.h
+    {0x1CECB24, GRV_CODE, "40 53 48 81 EC B0 00 00 00 80 B9 1B", 0, 0x0, 0, 0, 0, ""},  // tools/trips/trips_tip.h
     {0x1CEE8C8, GRV_CODE, "40 53 48 83 EC 20 48 8B 51 08 48 8B D9 48 8B 09 E8 ?? ?? ?? ?? 48 8B 03 48 89 43 08 48 83 C4 20 5B C3 CC CC 48 8B 01 48 89 41 08 C3 48 8B 01 48 89 41 08 C3 40 53 48 83 EC 20 48 8B 51 08 48 8B D9 48 8B 09 E8 ?? ?? ?? ?? 48 8B 03 48 89 43 08 48 83 C4 20 5B C3 CC CC 40 53 48 83 EC 20 48 8B", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x1D115D4, GRV_CODE, "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 44 8B D1 48 8B 88 B0 00 00 00 48 85 C9", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x1D220B5, GRV_CODE, "E8 ?? ?? ?? ?? 49 8B 8E E8 00 00 00 E8 ?? ?? ?? ?? 49 8B CE", 0, 0x0, 0, 0, 0, ""},  // training.c
@@ -298,6 +302,7 @@ static const GrDef k_grdefs[] = {
     {0x45BA21C, GRV_GLOBAL, "8B 15 ?? ?? ?? ?? 83 FA 0A 75 1A 48 8B 03 83 88", 0, 0x227B79, 2, 6, 0, ""},  // training.c
     {0x45BA228, GRV_GLOBAL, "4C 8B 05 ?? ?? ?? ?? 8B F0 49 83 B8 A0 00 00 00 00 75 2D 49 8B C8 E8 ?? ?? ?? ?? 4C 8B 05 ?? ?? ?? ?? 49 8B C8 E8 ?? ?? ?? ?? 84 C0 74 12 E8 ?? ?? ?? ?? 48 85 C0 74 08 48 8B C8 E8 ?? ?? ?? ?? 49 8B 80 A0 00 00 00 48 63 5C 24 24", 0, 0x91078, 3, 7, 0, ""},  // frame_meter_game.h, training.c
     {0x45BC1A8, GRV_GLOBAL, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 1A 0F 28 44 24 30 48 8D 54", 0, 0x3064B2, 3, 7, 0, ""},  // darkrealm_game.h
+    {0x45BC420, GRV_GLOBAL, "48 8D 0D ?? ?? ?? ?? 41 B8 A0 01 00 00 E8 ?? ??", 0, 0xB8E392, 3, 7, 0, ""},  // tools/trips/trips.c
     {0x45BC428, GRV_GLOBAL, "38 05 ?? ?? ?? ?? 74 02 B0 01 C3 CC CC CC 48 83", 0, 0x24B7746, 2, 6, 0, ""},  // training.c
     {0x45BC42C, GRV_GLOBAL, "8B 05 ?? ?? ?? ?? 89 41 14 8B 0D ?? ?? ?? ?? E8", 0, 0x24BBED8, 2, 6, 0, ""},  // training.c
     {0x45C6F2C, GRV_GLOBAL, "38 1D ?? ?? ?? ?? 74 0D E8 ?? ?? ??", 0, 0x3B3488, 2, 6, 0, ""},  // training.c

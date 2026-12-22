@@ -1,9 +1,20 @@
 // #137071: hold-to-repeat in game menus (menurepeat.h) - timing, gating, one-poll release at any poll rate.
 #include "../../input/menurepeat.h"
+#include "../../common/game_gate_calc.h"
 #include <cstdio>
 static int g_fail = 0, g_n = 0;
 #define CHECK(x) do { ++g_n; if (!(x)) { ++g_fail; printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)
 using namespace menurepeat;
+using namespace gamegate;
+// The GameState tool's debounce in short: on after 120 ms, off after 150 ms (its own tests: tools/gamestate/tests).
+struct Debounce {
+    uint64_t since = 0, last = 0;
+    bool shown = false;
+    bool Update(bool now, uint64_t t) {
+        if (now) { if (!since) since = t; last = t; } else since = 0;
+        return shown = (since && t - since >= 120) || (shown && t - last < 150);
+    }
+};
 
 // simulate polls every `step` ms for `ms` ms while holding `raw`; count released->pressed edges the game sees
 static int Edges(State& s, uint32_t raw, bool active, uint64_t& t, int ms, int step, int speed, uint32_t bit, bool* sawPress = nullptr) {
@@ -76,39 +87,12 @@ int main() {
         for (int i = 0; i < 200; ++i, t += 8) r |= Step(s, kDDown, false, t, 1);
         CHECK(r == 0);
     }
-    {   // #137478 control-off gate; #183: only bit 0 (the game's own getter 0x27A8B8) counts, no reason ids / mask lists
-        CHECK(!ControlOff(false, 0x7));
-        CHECK(!ControlOff(true, 0));
-        // real control-off reasons seen in PC1 logs: 9A load 007, FE fade-out 187, 48 SetControlOff 2905, 9A+9C 1807
-        CHECK(ControlOff(true, 0x007) && ControlOff(true, 0x187) && ControlOff(true, 0x2905) && ControlOff(true, 0x1807) && ControlOff(true, 0x2907));
-        // play reasons the game keeps on while the player plays: 9C 1800 + 9F 2040 (fights), 39 1AC0 (after a win), 17 794 (soul core form)
-        CHECK(!ControlOff(true, 0x1800) && !ControlOff(true, 0x2040) && !ControlOff(true, 0x3840));
-        CHECK(!ControlOff(true, 0x1AC0) && !ControlOff(true, 0x794));
-        CHECK(!ControlOff(true, 0x3FD4));  // form inside a boss fight (17 + 9C + 9F): still gameplay (was counted as a menu before #183)
-        CHECK(ControlOff(true, 0x3FD5) && ControlOff(true, 0x1AC7));  // a real control-off on top of play reasons still counts
-        // any play-only combination of the 13 other bits stays off: no unknown play reason can arm the gate (#183)
-        bool anyOn = false;
-        for (uint32_t m = 0; m < 0x4000u; m += 2) anyOn |= ControlOff(true, m);
-        CHECK(!anyOn);
-    }
-    {   // debounce: a short blip (< 120 ms) never arms; 120 ms continuous does; off ~150 ms after it clears
-        Debounce d; uint64_t t = 1000; bool any = false;
-        for (int i = 0; i < 12; ++i, t += 8) any |= d.Update(true, t);   // 96 ms
-        CHECK(!any);
-        for (int i = 0; i < 10; ++i, t += 8) any |= d.Update(false, t);
-        CHECK(!any);
-        for (int i = 0; i < 20; ++i, t += 8) any = d.Update(true, t);    // 160 ms
-        CHECK(any);
-        bool on = true; int n = 0;
-        for (; on && n < 100; ++n, t += 8) on = d.Update(false, t);
-        CHECK(n >= 18 && n <= 20);
-    }
     {   // shrine case end to end: control-off on, menu getters off -> a held D-down repeats; field (aggregate 0) never
         Debounce d; State s; uint64_t t = 1000; uint32_t r = 0;
-        for (int i = 0; i < 200; ++i, t += 8) r |= Step(s, kDDown, d.Update(ControlOff(true, 0x7), t), t, 1);
+        for (int i = 0; i < 200; ++i, t += 8) r |= Step(s, kDDown, d.Update((0x7 & 1u) != 0, t), t, 1);
         CHECK(r == kDDown && s.repeats >= 8);
         State g; Debounce e; uint32_t q = 0;
-        for (int i = 0; i < 200; ++i, t += 8) q |= Step(g, kDDown, e.Update(ControlOff(true, 0), t), t, 1);
+        for (int i = 0; i < 200; ++i, t += 8) q |= Step(g, kDDown, e.Update((0 & 1u) != 0, t), t, 1);
         CHECK(q == 0);
     }
     {   // #183 end to end: after the death screen / in a fight / in a soul core form a play reason stays on (bit 0 clear) and the
@@ -118,14 +102,14 @@ int main() {
             Debounce d; StickState ss; State s; uint64_t t = 1000; uint32_t dp = 0, rel = 0;
             const uint32_t dirs[] = {kSU, kSR, kSD, kSL};
             for (int i = 0; i < 400; ++i, t += 8) {
-                const bool act = d.Update(ControlOff(true, m), t);
+                const bool act = d.Update((m & 1u) != 0, t);
                 dp |= StickStep(ss, dirs[(i / 8) % 4], 0, act, t, 1);
                 rel |= Step(s, kDLeft, act, t, 1);
             }
             CHECK(dp == 0 && ss.pulses == 0 && rel == 0);
         }
         Debounce d; StickState ss; uint64_t t = 1000; uint32_t dp = 0;  // a real control-off menu (bit 0) still steps from the stick
-        for (int i = 0; i < 100; ++i, t += 8) dp |= StickStep(ss, (i / 30) % 2 ? kSD : 0, 0, d.Update(ControlOff(true, 0x187), t), t, 1);
+        for (int i = 0; i < 100; ++i, t += 8) dp |= StickStep(ss, (i / 30) % 2 ? kSD : 0, 0, d.Update((0x187 & 1u) != 0, t), t, 1);
         CHECK(dp == kDDown && ss.pulses >= 1);
     }
     {   // #138311 left stick = D-pad; #138487: a fresh tilt steps at once, then nothing more before 400 ms, then ~1 press per period
@@ -181,19 +165,12 @@ int main() {
         CHECK(!StickHeldBack(false, false));  // gameplay, or control-off only (shrine / blacksmith: the game takes control itself)
     }
     {   // #196 the BACK map (input block type 6) keeps its analog stick; the Start menu (type 3 only) still holds it back
-        const uint32_t start[] = {0x2E, 3};
-        const uint32_t map[] = {0x2E, 3, 0x42, 6};
-        const uint32_t idSix[] = {6, 3};  // a screen id of 6 is not a type
-        CHECK(!InputBlocksHaveType(start, 1, kInputBlockStickType));
-        CHECK(InputBlocksHaveType(map, 2, kInputBlockStickType));
-        CHECK(!InputBlocksHaveType(map, 1, kInputBlockStickType));  // only the entries in the list count
-        CHECK(!InputBlocksHaveType(idSix, 1, kInputBlockStickType));
-        CHECK(!InputBlocksHaveType(nullptr, 3, kInputBlockStickType));
-        CHECK(StickHeldBack(true, false, InputBlocksHaveType(start, 1, kInputBlockStickType)));   // Start: character must not walk
-        CHECK(!StickHeldBack(true, false, InputBlocksHaveType(map, 2, kInputBlockStickType)));    // map: stick pans
+        // (which entry types are in the list: the GameState tool's bit N3GS_STICK_SCREEN, tools/gamestate/tests)
+        CHECK(StickHeldBack(true, false, false));   // Start: character must not walk
+        CHECK(!StickHeldBack(true, false, true));   // map: stick pans
         CHECK(!StickHeldBack(false, false, true));
         // pulses: map (type 6) none, whatever the other signals say; Start (2E/3 only) as before
-        const bool m6 = InputBlocksHaveType(map, 2, kInputBlockStickType), s6 = InputBlocksHaveType(start, 1, kInputBlockStickType);
+        const bool m6 = true, s6 = false;
         CHECK(!StickPulseLive(true, 2, true, false, false, m6));
         CHECK(!StickPulseLive(true, 2, true, true, true, m6));
         CHECK(StickPulseLive(true, 1, true, false, false, s6));

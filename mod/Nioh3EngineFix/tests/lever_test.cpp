@@ -4,36 +4,30 @@
 #include "../../perf/lever.h"
 #include "../../perf/cbvupload.h"
 #include "../../perf/extraperf.h"
-#include "../../perf/frameoverlap.h"
 #include "../../perf/gimerge.h"
 #include "../../perf/gpuopt.h"
-#include "../../perf/gpuprof.h"
-#include "../../overlay/perfsnap.h"
 #include "../../perf/psojournal.h"
-#include "../../perf/psoswap.h"
-#include "../../perf/replayprof.h"
-#include "../../perf/thrsched.h"
-#include "../../overlay/bkstats.h"
+#include "../../perf/pso_client.h"
+#include "../../perf/bkstats.h"
 #include "../../perf/samelook.h"
-#include "../../perf/timerres.h"
 #include "../../perf/psomemo.h"
 #include <cstdio>
 #include <cstring>
 #include <type_traits>
 
 #define BASED(ns) static_assert(std::is_base_of<lever::Base, ns::StartInfo>::value, #ns "::StartInfo lacks lever::Base")
-BASED(cbvupload); BASED(extraperf); BASED(frameoverlap); BASED(gimerge); BASED(gpuopt); BASED(gp);
-BASED(perfsnap); BASED(pj); BASED(psoswap); BASED(replayprof); BASED(thrsched);
+BASED(cbvupload); BASED(extraperf); BASED(gimerge); BASED(gpuopt);
+BASED(pj); BASED(psotool);
 
 // Same signatures dllmain puts in kLeverTuning / kLeverStats (unevaluated: nothing is linked or called).
 #define TUNES(f) static_assert(std::is_same<decltype(&f), lever::TuningFn>::value, #f " is not a lever::TuningFn")
-TUNES(gpuopt::SetVrsTuning); TUNES(bkstats::SetTuning); TUNES(frameoverlap::SetTuning);
-TUNES(replayprof::SetTuning); TUNES(cbvupload::SetTuning); TUNES(samelook::SetTuning);
+TUNES(gpuopt::SetVrsTuning); TUNES(bkstats::SetTuning);
+TUNES(cbvupload::SetTuning); TUNES(samelook::SetTuning);
 #define LINE(call) static_assert(std::is_same<decltype(call), void>::value, #call)
 LINE(samelook::StatusLine((char*)0, 0u, 30u)); LINE(extraperf::StatusLine((char*)0, 0u));
-LINE(timerres::StatusLine((char*)0, 0u, 30u)); LINE(psomemo::StatusLine((char*)0, 0u, 30u));
-LINE(cbvupload::StatusLine((char*)0, 0u)); LINE(frameoverlap::StatusLine((char*)0, 0u, 30u));
-LINE(thrsched::RtpStatusLine((char*)0, 0u)); LINE(thrsched::FlpStatusLine((char*)0, 0u));
+LINE(psomemo::StatusLine((char*)0, 0u, 30u));
+LINE(cbvupload::StatusLine((char*)0, 0u));
+
 static void Fill(char* b, unsigned n) { std::snprintf(b, n, "%s", "abcdefghij"); }
 static void Quiet(char* b, unsigned) { b[0] = 0; }
 

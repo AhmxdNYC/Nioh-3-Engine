@@ -100,7 +100,7 @@ int main(int argc, char** argv) {
     // 4) #155817: keys an older one-time migration already flipped (its stamp present) keep a later manual 0
     for (const auto& o : patchdef::kOlderMigrationKeys)
         for (const wchar_t* k : patchdef::kCpuFixMigrateKeys) CHECK(_wcsicmp(o[0], k) != 0);  // never in both lists
-    CHECK(sizeof(patchdef::kOlderMigrationKeys) / sizeof(patchdef::kOlderMigrationKeys[0]) >= 6);  // DS RC PollFix KidstsCap FileLoadPrio FileLoadPoll
+    CHECK(sizeof(patchdef::kOlderMigrationKeys) / sizeof(patchdef::kOlderMigrationKeys[0]) >= 6);  // R1 L1OnWine FGOnWine DS RC KidstsCap ...
     const std::wstring d = Temp(L"stale_ini_155817_manual0.ini");
     CHECK(CopyFileW(old.c_str(), d.c_str(), FALSE));
     WritePrivateProfileStringW(L"Patches", L"CpuFixDefaultV", nullptr, d.c_str());

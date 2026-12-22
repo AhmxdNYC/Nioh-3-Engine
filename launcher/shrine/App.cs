@@ -28,10 +28,9 @@ namespace Shrine {
         readonly TextBlock status;
         readonly StackPanel rows;
         readonly StackPanel warnings;
-        readonly Border zone;
         readonly DispatcherTimer liveTimer;
         const string DragFormat = "Shrine.LibraryMod";
-        string draggingFile;
+        DragUnit dragging;
         DockPanel pressedRow;
         Point pressPoint;
         int warningCount;
@@ -167,33 +166,30 @@ namespace Shrine {
                 var swStyle = Window.TryFindResource("ForgeSwitchButton") as Style;
                 if (swStyle != null) {
                     btn.Style = swStyle;
-                    btn.Width = 44;
-                    btn.Height = 22;
+                    btn.Width = 50;
+                    btn.Height = 26;
                     btn.Padding = new Thickness(0);
                     btn.VerticalAlignment = VerticalAlignment.Center;
                     return;
                 }
             }
-            btn.Background = Brush(on ? "#18241E" : "#1C1A18");
-            btn.BorderBrush = Brush(on ? "#2D4A3B" : "#302D28");
-            btn.Foreground = Brush(on ? "#8AD9B0" : "#8A847A");
+            btn.Background = Brush(on ? Theme.OkBg : Theme.Panel);
+            btn.BorderBrush = Brush(on ? Theme.OkEdge : Theme.EdgeSoft);
+            btn.Foreground = Brush(on ? Theme.OkText : Theme.TextDim);
         }
 
         void SyncPrefButtons() {
             var autoBtn = Find<Button>("AutoFixToggleBtn");
             if (autoBtn != null) {
                 autoBtn.Content = prefs.AutoFixLoader ? "Auto-fix ASI / dinput8: On" : "Auto-fix ASI / dinput8: Off";
-                autoBtn.Background = Brush(prefs.AutoFixLoader ? "#24221F" : "#1C1A18");
-                autoBtn.BorderBrush = Brush(prefs.AutoFixLoader ? "#38342E" : "#2D2A25");
-                autoBtn.Foreground = Brush(prefs.AutoFixLoader ? "#EFE9DE" : "#8A847A");
+                autoBtn.Foreground = Brush(prefs.AutoFixLoader ? Theme.Text : Theme.TextMuted);
             }
             var toolsAuto = Find<Button>("ToolsAutoFixBtn");
             if (toolsAuto != null) { toolsAuto.Content = prefs.AutoFixLoader ? "On" : "Off"; StyleToggleButton(toolsAuto, prefs.AutoFixLoader); }
             var sndBtn = Find<Button>("SoundToggleBtn");
             if (sndBtn != null) {
                 sndBtn.Content = prefs.SoundEnabled ? "Sound: On" : "Sound: Off";
-                sndBtn.BorderBrush = Brush("#302D28");
-                sndBtn.Foreground = Brush(prefs.SoundEnabled ? "#EFE9DE" : "#8A847A");
+                sndBtn.Foreground = Brush(prefs.SoundEnabled ? Theme.Text : Theme.TextDim);
             }
             var toolsSnd = Find<Button>("ToolsSoundBtn");
             if (toolsSnd != null) { toolsSnd.Content = prefs.SoundEnabled ? "On" : "Off"; StyleToggleButton(toolsSnd, prefs.SoundEnabled); }
@@ -217,9 +213,9 @@ namespace Shrine {
                 if (DwmSetWindowAttribute(hwnd, 20, ref on, sizeof(int)) != 0)
                     DwmSetWindowAttribute(hwnd, 19, ref on, sizeof(int));
                 // Win11 exact caption/text/border colors (COLORREF is 0x00BBGGRR)
-                int captionBgr = 0x000F1112; // #12110F
-                int textBgr = 0x00DEE9EF;    // #EFE9DE
-                int borderBgr = 0x0023272A;  // #2A2723
+                int captionBgr = Theme.PanelDeepBgr;
+                int textBgr = Theme.TextBgr;
+                int borderBgr = Theme.EdgeFaintBgr;
                 DwmSetWindowAttribute(hwnd, 35, ref captionBgr, sizeof(int));
                 DwmSetWindowAttribute(hwnd, 36, ref textBgr, sizeof(int));
                 DwmSetWindowAttribute(hwnd, 34, ref borderBgr, sizeof(int));
@@ -232,34 +228,32 @@ namespace Shrine {
             ForgeAudio.Enabled = prefs.SoundEnabled;
             using (var stream = typeof(Desktop).Assembly.GetManifestResourceStream("Shrine.Window.xaml")) {
                 if (stream == null) throw new InvalidOperationException("Window.xaml is missing from the build.");
-                Window = (Window)XamlReader.Load(stream);
+                // The window's colors, sizes and corners are names (@name@) that Theme fills in from theme.json.
+                using (var reader = new StreamReader(stream, System.Text.Encoding.UTF8))
+                    Window = (Window)XamlReader.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Theme.Fill(reader.ReadToEnd()))));
             }
             Window.SourceInitialized += delegate { ApplyDarkTitleBar(Window); };
             try {
-                using (var pngStream = typeof(Desktop).Assembly.GetManifestResourceStream("Shrine.icon.png")) {
-                    if (pngStream != null) {
-                        var ms = new MemoryStream();
-                        pngStream.CopyTo(ms);
-                        ms.Position = 0;
-                        Window.Icon = BitmapFrame.Create(ms, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                    }
-                }
-                if (Window.Icon == null) {
-                    using (var iconStream = typeof(Desktop).Assembly.GetManifestResourceStream("Shrine.shrine.ico")) {
-                        if (iconStream != null) {
-                            var ms = new MemoryStream();
-                            iconStream.CopyTo(ms);
-                            ms.Position = 0;
-                            var dec = new IconBitmapDecoder(ms, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                            Window.Icon = dec.Frames.OrderByDescending(f => f.PixelWidth).FirstOrDefault();
-                        }
-                    }
+                using (var iconStream = typeof(Desktop).Assembly.GetManifestResourceStream("Shrine.shrine.ico")) {
+                    var ms = new MemoryStream();
+                    iconStream.CopyTo(ms);
+                    ms.Position = 0;
+                    // The .ico has its own 16, 24, 32 ... pictures: Windows takes the sharp small one for the title bar.
+                    var dec = new IconBitmapDecoder(ms, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                    Window.Icon = dec.Frames.OrderByDescending(f => f.PixelWidth).First();
                 }
             } catch { }
+            // The dialogs are separate windows: give them the same hover note style.
+            if (Application.Current != null) Application.Current.Resources[typeof(ToolTip)] = Window.Resources[typeof(ToolTip)];
+            Find<Image>("HeaderLogo").Source = Window.Icon;
+            using (var art = typeof(Desktop).Assembly.GetManifestResourceStream("Shrine.sidebar-art.jpg")) {
+                if (art != null) Find<Image>("SidebarArt").Source = BitmapFrame.Create(art, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            }
             rows = Find<StackPanel>("Rows");
             warnings = Find<StackPanel>("Warnings");
             status = Find<TextBlock>("Status");
-            zone = Find<Border>("DropZone");
+            WireWindowFrame();
+            WireMoreMenu();
             Window.PreviewMouseLeftButtonDown += delegate { pressedRow = null; };
             Window.PreviewMouseLeftButtonUp += delegate { pressedRow = null; };
             Window.PreviewMouseMove += delegate(object sender, MouseEventArgs e) {
@@ -270,7 +264,7 @@ namespace Shrine {
                     Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
                 var source = pressedRow;
                 pressedRow = null;
-                DragMod((string)source.Tag, data => DragDrop.DoDragDrop(source, data, DragDropEffects.Move));
+                DragMod((DragUnit)source.Tag, data => DragDrop.DoDragDrop(source, data, DragDropEffects.Move));
             };
             Find<Button>("NewModPack").Click += delegate { OpenModPackDialog(null); };
             Find<Button>("NewCategory").Click += delegate { EditCategory(true); };
@@ -280,16 +274,11 @@ namespace Shrine {
                 if (e.Key == Key.Enter) { e.Handled = true; Run(AddCategory); }
                 if (e.Key == Key.Escape) { e.Handled = true; EditCategory(false); }
             };
-            Find<Button>("Choose").Click += delegate {
-                var dlg = new System.Windows.Forms.FolderBrowserDialog {
-                    Description = "Choose the folder containing Nioh3.exe",
-                    ShowNewFolderButton = false
-                };
-                using (dlg) if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-                    Run(delegate { Select(dlg.SelectedPath, true); });
-            };
+            Find<Button>("Choose").Click += delegate { ChooseGameFolder(); };
             Find<TextBox>("SearchBox").TextChanged += delegate {
                 Find<TextBlock>("SearchHint").Visibility = Find<TextBox>("SearchBox").Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                closedInView.Clear();
+                if (activeTab != "mods") SwitchTab("mods");
                 Run(Refresh);
             };
             Find<TextBox>("SearchBox").KeyDown += delegate(object sender, KeyEventArgs e) {
@@ -299,32 +288,32 @@ namespace Shrine {
             Find<Button>("DismissImportNotice").Click += delegate {
                 DismissImportNoticeNow();
             };
-            Find<Button>("Browse").Click += delegate {
-                var dlg = new OpenFileDialog {
-                    Multiselect = true,
-                    Filter = "Mods & Outfits (*.asi, *.zip, *.rar, *.7z)|*.asi;*.zip;*.rar;*.7z;*.json;*.fdata|All files|*.*"
-                };
-                if (dlg.ShowDialog(Window) == true) Import(dlg.FileNames);
-            };
-            Find<TextBlock>("DetailsToggle").MouseLeftButtonUp += delegate { ToggleDetails(); };
-            Find<TextBlock>("Source").MouseLeftButtonUp += delegate {
+            Find<Button>("Browse").Click += delegate { BrowseForMods(); };
+            Find<Button>("InstallMod").Click += delegate { BrowseForMods(); };
+            Find<Grid>("DropArea").MouseLeftButtonUp += delegate { if (library != null) BrowseForMods(); };
+            Find<Button>("SourceBtn").Click += delegate {
                 Process.Start(new ProcessStartInfo("https://github.com/AhmxdNYC/Nioh-3-Engine") { UseShellExecute = true });
             };
-            Find<StackPanel>("GameFolderStatus").MouseLeftButtonUp += delegate {
+            Find<Button>("OpenGameFolder").Click += delegate {
                 if (library != null && Directory.Exists(library.Root))
                     Process.Start("explorer.exe", "\"" + library.Root + "\"");
             };
+            Find<Button>("MenuChip").Click += delegate { OpenMenuSettings(); };
             Find<Button>("TabMods").Click += delegate { ForgeAudio.Play(ForgeSound.Tab); SwitchTab("mods"); };
             Find<Button>("TabSettings").Click += delegate { ForgeAudio.Play(ForgeSound.Tab); SwitchTab("settings"); };
             Find<Button>("TabKeybinds").Click += delegate { ForgeAudio.Play(ForgeSound.Tab); SwitchTab("keybinds"); };
+            Find<Button>("NavKeybinds").Click += delegate { ForgeAudio.Play(ForgeSound.Tab); SwitchTab("keybinds"); };
             Find<Button>("ModsFilterAll").Click += delegate { SetModsFilter("all"); };
             Find<Button>("ModsFilterOn").Click += delegate { SetModsFilter("on"); };
             Find<Button>("ModsFilterOff").Click += delegate { SetModsFilter("off"); };
+            Find<Button>("ModsFilterAttention").Click += delegate { SetModsFilter("attention"); };
+            Find<Button>("CategoriesToggle").Click += delegate { ForgeAudio.Play(ForgeSound.Tab); ShowCategories(!categoriesOpen); };
+            Find<Button>("ExpandAll").Click += delegate { ForgeAudio.Play(ForgeSound.Tab); SetAllGroupsOpen(!shownGroups.All(GroupOpen)); };
             Find<Button>("KeybindCaptureCancel").Click += delegate {
                 capturingKeybind = null;
                 ForgeAudio.Play(ForgeSound.ToggleOff);
                 RefreshKeybinds();
-                Say("Keybind change cancelled.");
+                Say("Hotkey change cancelled.");
             };
             Find<Button>("KeybindCaptureUnbind").Click += delegate {
                 var target = capturingKeybind;
@@ -400,9 +389,11 @@ namespace Shrine {
             Window.Activated += delegate {
                 liveTimer.Interval = TimeSpan.FromSeconds(5);
                 UpdateLiveBadge(false);
+                RefreshIfChangedWhileAway();
             };
             Window.Deactivated += delegate {
                 liveTimer.Interval = TimeSpan.FromSeconds(10);
+                MarkAway();
             };
             Window.Closed += delegate {
                 liveTimer.Stop();
@@ -442,6 +433,7 @@ namespace Shrine {
                     bool vanilla = VanillaLaunch.IsVanillaMode(library != null ? library.Root : null);
                     if (LaunchGameConfigured("LAUNCH_GAME", vanilla ? "Launch (Vanilla mode active)" : "Launch (Modded)")) {
                         ForgeAudio.Play(ForgeSound.Launch);
+                        hiddenNotices.Clear();  // "Not now" lasts until this launch
                         Say(LaunchWith.Method == LaunchMethod.Steam ? "Launch requested through Steam."
                             : "Launch requested with " + GameLauncher.Plan(LaunchWith, library != null ? library.Root : null).Description + ".");
                     }
@@ -454,7 +446,8 @@ namespace Shrine {
                 Run(delegate {
                     string path = null;
                     if (File.Exists(settingsFile)) path = File.ReadAllText(settingsFile).Trim();
-                    if (string.IsNullOrEmpty(path))
+                    path = EngineLayout.FindGame(path) ?? EngineLayout.FindGame(AppDomain.CurrentDomain.BaseDirectory);
+                    if (path == null)
                         path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam", "steamapps", "common", "Nioh3");
                     if (File.Exists(Path.Combine(path, "Nioh3.exe"))) Select(path, false);
                 });
@@ -467,31 +460,71 @@ namespace Shrine {
         }
 
 
-        bool dropZoneHighlighted;
-
+        // Files held over the window: the whole page says "Release to install".
         void SetDropZoneHighlight(bool active) {
-            if (active == dropZoneHighlighted) return;
-            dropZoneHighlighted = active;
-            zone.Background = Brush(active ? "#24201A" : "#191715");
-            var dash = Find<System.Windows.Shapes.Rectangle>("DropZoneDash");
-            if (dash != null) {
-                dash.Stroke = Brush(active ? "#D4A553" : "#34302B");
-                dash.StrokeThickness = active ? 1.5 : 1.0;
+            Find<Border>("DropOverlay").Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void ChooseGameFolder() {
+            var dlg = new System.Windows.Forms.FolderBrowserDialog {
+                Description = "Choose the folder containing Nioh3.exe",
+                ShowNewFolderButton = false
+            };
+            using (dlg) if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                Run(delegate { Select(dlg.SelectedPath, true); });
+        }
+
+        void BrowseForMods() {
+            var dlg = new OpenFileDialog {
+                Multiselect = true,
+                Filter = "Mods & Outfits (*.asi, *.dll, *.addon64, *.zip, *.rar, *.7z)|*.asi;*.dll;*.addon;*.addon64;*.zip;*.rar;*.7z;*.json;*.fdata|All files|*.*"
+            };
+            if (dlg.ShowDialog(Window) != true) return;
+            SwitchTab("mods");  // the import result shows there
+            Import(dlg.FileNames);
+        }
+
+        // Our own title bar buttons. A maximized window hangs a few pixels over the screen edge: pull the content back in.
+        void WireWindowFrame() {
+            Find<Button>("WinMin").Click += delegate { Window.WindowState = WindowState.Minimized; };
+            Find<Button>("WinMax").Click += delegate { Window.WindowState = Window.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; };
+            Find<Button>("WinClose").Click += delegate { Window.Close(); };
+            Window.StateChanged += delegate {
+                bool max = Window.WindowState == WindowState.Maximized;
+                Find<Grid>("Shell").Margin = new Thickness(max ? 7 : 0);
+                Find<System.Windows.Shapes.Path>("WinMaxIcon").Data = Geometry.Parse(max ? "M0.5,3.5 H10.5 V13.5 H0.5 Z M3.5,3.5 V0.5 H13.5 V10.5 H10.5" : "M0.5,0.5 H13.5 V13.5 H0.5 Z");
+                Find<Button>("WinMax").ToolTip = max ? "Restore" : "Maximize";
+            };
+        }
+
+        void WireMoreMenu() {
+            var popup = Find<Popup>("MorePopup");
+            var more = Find<Button>("MoreBtn");
+            popup.PlacementTarget = more;
+            DateTime closed = DateTime.MinValue;
+            popup.Closed += delegate { closed = DateTime.UtcNow; };
+            // A click on More while the menu is open already closed it; do not open it again.
+            more.Click += delegate { if ((DateTime.UtcNow - closed).TotalMilliseconds > 250) popup.IsOpen = true; };
+            Find<StackPanel>("MoreItems").AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(delegate(object sender, RoutedEventArgs e) {
+                var button = e.OriginalSource as Button;
+                if (button != null && button.Name != "AutoFixToggleBtn" && button.Name != "SoundToggleBtn") popup.IsOpen = false;
+            }));
+            foreach (string page in new[] { "Settings", "Keybinds", "Saves", "Folders", "Tools" }) {
+                string tab = page.ToLowerInvariant();
+                Find<Button>("More" + page).Click += delegate { ForgeAudio.Play(ForgeSound.Tab); SwitchTab(tab); };
             }
-            var iconBox = Find<Border>("DropIconBox");
-            if (iconBox != null) {
-                iconBox.Background = Brush(active ? "#2C261D" : "#24221F");
-                iconBox.BorderBrush = Brush(active ? "#D4A553" : "#302D28");
-            }
-            var title = Find<TextBlock>("DropZoneTitle");
-            if (title != null) {
-                title.Text = active ? "Release to import into Nioh 3" : "Drop mods, skins, or archives here";
-                title.Foreground = Brush(active ? "#D4A553" : "#EFE9DE");
-            }
+            Find<Button>("MoreNewCategory").Click += delegate { StartNewCategory(); };
+            Window.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
+                if (e.Key != Key.F || Keyboard.Modifiers != ModifierKeys.Control || capturingKeybind != null) return;
+                e.Handled = true;
+                var box = Find<TextBox>(activeTab == "settings" ? "SettingsSearchBox" : activeTab == "keybinds" ? "KeybindsSearchBox" : "SearchBox");
+                box.Focus();
+                box.SelectAll();
+            };
         }
 
         public void Select(string path, bool persist) {
-            var candidate = new Library(path);
+            var candidate = new Library(EngineLayout.FindGame(path) ?? path);  // picking Nioh3Engine\ means the game above it
             candidate.Read();
             names.Bind(candidate.Root);
             modIcons.Bind(candidate.Root);
@@ -507,7 +540,6 @@ namespace Shrine {
                 }
             }
             library = candidate;
-            connectedPatchLabel = DetectPatchLabel(candidate.Root);
             LaunchGuard.SyncGameLaunchSetting(candidate.Root, prefs.LaunchWithGame, typeof(Desktop).Assembly.Location);
             lastLiveBadgeState = -1;
             lastConnectedRoot = null;
@@ -532,8 +564,9 @@ namespace Shrine {
             capturingKeybind = null;
             string next = "mods";
             if (string.Equals(tab, "settings", StringComparison.OrdinalIgnoreCase)) next = "settings";
-            else if (string.Equals(tab, "keybinds", StringComparison.OrdinalIgnoreCase)) next = "keybinds";
+            else if (string.Equals(tab, "keybinds", StringComparison.OrdinalIgnoreCase) || string.Equals(tab, "hotkeys", StringComparison.OrdinalIgnoreCase)) next = "keybinds";
             else if (string.Equals(tab, "saves", StringComparison.OrdinalIgnoreCase)) next = "saves";
+            else if (string.Equals(tab, "folders", StringComparison.OrdinalIgnoreCase)) next = "folders";
             else if (string.Equals(tab, "tools", StringComparison.OrdinalIgnoreCase)) next = "tools";
             activeTab = next;
 
@@ -541,6 +574,7 @@ namespace Shrine {
             bool isSettings = activeTab == "settings";
             bool isKeybinds = activeTab == "keybinds";
             bool isSaves = activeTab == "saves";
+            bool isFolders = activeTab == "folders";
             bool isTools = activeTab == "tools";
 
             Find<Grid>("ModsView").Visibility = isMods ? Visibility.Visible : Visibility.Collapsed;
@@ -548,50 +582,115 @@ namespace Shrine {
             Find<Grid>("KeybindsView").Visibility = isKeybinds ? Visibility.Visible : Visibility.Collapsed;
             Find<Grid>("SavesView").Visibility = isSaves ? Visibility.Visible : Visibility.Collapsed;
             Find<Grid>("ToolsView").Visibility = isTools ? Visibility.Visible : Visibility.Collapsed;
+            Find<Grid>("FoldersView").Visibility = isFolders ? Visibility.Visible : Visibility.Collapsed;
 
-            Brush activeUnderline = (Window.TryFindResource("TabActiveGlowBrush") as Brush) ?? Brush("#F6D86B");
-            Find<Border>("TabModsBar").BorderBrush = isMods ? activeUnderline : Brushes.Transparent;
-            Find<Border>("TabSettingsBar").BorderBrush = isSettings ? activeUnderline : Brushes.Transparent;
-            Find<Border>("TabKeybindsBar").BorderBrush = isKeybinds ? activeUnderline : Brushes.Transparent;
-            Find<Border>("TabSavesBar").BorderBrush = isSaves ? activeUnderline : Brushes.Transparent;
-            Find<Border>("TabToolsBar").BorderBrush = isTools ? activeUnderline : Brushes.Transparent;
+            Find<StackPanel>("ModsNav").Visibility = isMods ? Visibility.Visible : Visibility.Collapsed;
+            Find<StackPanel>("PagesNav").Visibility = isMods ? Visibility.Collapsed : Visibility.Visible;
+            Find<Grid>("SettingsSearch").Visibility = isSettings ? Visibility.Visible : Visibility.Collapsed;
+            Find<Grid>("KeybindsSearch").Visibility = isKeybinds ? Visibility.Visible : Visibility.Collapsed;
+            Find<Grid>("ModsSearch").Visibility = isSettings || isKeybinds ? Visibility.Collapsed : Visibility.Visible;
+            var pageTitle = Find<TextBlock>("PageTitle");
+            pageTitle.Visibility = isMods ? Visibility.Collapsed : Visibility.Visible;
+            pageTitle.Text = isKeybinds ? "Hotkeys" : char.ToUpperInvariant(activeTab[0]) + activeTab.Substring(1);
 
             StyleTabButton(Find<Button>("TabMods"), isMods);
             StyleTabButton(Find<Button>("TabSettings"), isSettings);
             StyleTabButton(Find<Button>("TabKeybinds"), isKeybinds);
             StyleTabButton(Find<Button>("TabSaves"), isSaves);
             StyleTabButton(Find<Button>("TabTools"), isTools);
+            StyleTabButton(Find<Button>("TabFolders"), isFolders);
 
             UpdateLiveBadge();
             if (isSettings && settingsStore != null) {
-                Run(delegate { settingsStore.Reload(); RefreshSettings(); SyncKeybinds(); });
+                Run(delegate { settingsStore.Reload(); RefreshSettings(); });
+                // The shortcut conflict count can wait until the page is on screen.
+                Window.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(delegate { Run(SyncKeybinds); }));
             } else if (isKeybinds && keybindStore != null && library != null && settingsStore != null) {
                 Run(delegate { settingsStore.Reload(); keybindStore.Reload(library, settingsStore); RefreshKeybinds(); });
             } else if (isSaves) {
                 Run(RefreshSaves);
+            } else if (isFolders) {
+                Run(RefreshFolders);
             } else if (isTools) {
                 Run(RefreshTools);
+            } else if (isMods && library != null && WarningState() != drawnState) {
+                Run(Refresh);  // a hotkey or setting changed on another page: its warning may be gone
             }
         }
 
+        // Audit M14: the game (in-game menu, Mods page) writes the same inis. When Forge gets focus back and any ini it shows
+        // changed while it was in the background, re-read the open view so it never acts on stale values.
+        long awaySignature;
+
+        public long DiskSignature() {
+            if (library == null) return 0;
+            var paths = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            paths.Add(EngineLayout.At(library.Root, Library.EngineIni));
+            if (settingsStore != null)
+                foreach (var c in settingsStore.Categories)
+                    if (!string.IsNullOrEmpty(c.IniPath)) paths.Add(c.IniPath);
+            long sig = 17;
+            foreach (string p in paths) {
+                try {
+                    var fi = new System.IO.FileInfo(p);
+                    sig = unchecked(sig * 31 + (fi.Exists ? fi.LastWriteTimeUtc.Ticks ^ fi.Length : 0));
+                } catch { }
+            }
+            return sig;
+        }
+
+        public void MarkAway() { awaySignature = DiskSignature(); }
+
+        public bool RefreshIfChangedWhileAway() {
+            if (library == null || awaySignature == 0) return false;
+            long now = DiskSignature();
+            if (now == awaySignature) return false;
+            awaySignature = now;
+            if (activeTab == "mods") {
+                Run(Refresh);
+            } else if (activeTab == "settings" && settingsStore != null) {
+                Run(delegate { settingsStore.Reload(); RefreshSettings(); SyncKeybinds(); });
+            } else if (activeTab == "keybinds" && keybindStore != null && settingsStore != null) {
+                Run(delegate { settingsStore.Reload(); keybindStore.Reload(library, settingsStore); RefreshKeybinds(); });
+            } else {
+                return false;
+            }
+            return true;
+        }
+
         void StyleTabButton(Button btn, bool active) {
-            btn.Background = Brushes.Transparent;
-            btn.Foreground = Brush(active ? "#EFE9DE" : "#8A847A");
-            btn.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
+            btn.Tag = active ? "on" : null;
         }
 
 
-        string connectedPatchLabel = "Nioh 3";
         string lastConnectedRoot;
         int lastLiveBadgeState = -1;
         int livePollTick;
 
-        static string DetectPatchLabel(string root) {
-            uint ts, sz;
-            if (!string.IsNullOrEmpty(root) && DiagnosticsBundle.TryReadPeHeader(Path.Combine(root, "Nioh3.exe"), out ts, out sz)) {
-                return GameBuilds.Badge(ts);
-            }
-            return "Nioh 3";
+        // Header: every game version we support, the player's own one lit.
+        void ShowGameVersions(string root) {
+            var bar = Find<StackPanel>("GameVersions");
+            bar.Children.Clear();
+            uint mine, size;
+            if (string.IsNullOrEmpty(root) || !DiagnosticsBundle.TryReadPeHeader(EngineLayout.At(root, "Nioh3.exe"), out mine, out size)) mine = 0;
+            bar.Visibility = string.IsNullOrEmpty(root) ? Visibility.Collapsed : Visibility.Visible;
+            bar.Children.Add(new TextBlock { Text = "Supported game versions", Foreground = Brush(Theme.TextDim), FontSize = Theme.FontSmall, Margin = new Thickness(0, 0, 0, 5) });
+            foreach (var v in GameBuilds.Supported) bar.Children.Add(VersionChip(v.Value, v.Key == mine, "Mod Forge and its mods support Nioh 3 " + v.Value));
+            if (mine != 0 && !GameBuilds.IsKnown(mine)) bar.Children.Add(VersionChip(GameBuilds.Short(mine), true, GameBuilds.UnknownNote));
+            var footer = Find<TextBlock>("FooterVersion");
+            string build = mine == 0 ? "" : GameBuilds.Short(mine);
+            footer.Text = string.IsNullOrEmpty(root) ? "No game folder yet" : mine == 0 ? "Installed version: unknown"
+                : "Installed version: " + build + (build.StartsWith("DLC2 ") ? "  (game: " + build.Substring(5) + ")" : "");
+            footer.ToolTip = mine == 0 ? null : GameBuilds.IsKnown(mine) ? "Your game version is supported" : GameBuilds.UnknownNote;
+        }
+        Border VersionChip(string version, bool mine, string tip) {
+            // Green = all good. Gold is for tags and buttons. A version we don't know yet stays plain, without the check mark.
+            bool known = mine && GameBuilds.Supported.Any(v => v.Value == version);
+            var chip = Pill((known ? "\u2713 " : "") + version + (mine ? "  \u00B7  your game" : ""), known ? Theme.OkText : mine ? Theme.Text : Theme.TextDim, known ? Theme.OkBg : Theme.Panel, tip);
+            if (known) chip.BorderBrush = Brush(Theme.OkEdge);
+            chip.Margin = new Thickness(0, 0, 0, 4);
+            chip.HorizontalAlignment = HorizontalAlignment.Left;
+            return chip;
         }
 
         public void UpdateLiveBadge() { UpdateLiveBadge(false); }
@@ -600,18 +699,19 @@ namespace Shrine {
             string curRoot = library != null ? library.Root : null;
             if (!string.Equals(curRoot, lastConnectedRoot, StringComparison.OrdinalIgnoreCase)) {
                 lastConnectedRoot = curRoot;
+                ShowGameVersions(curRoot);
                 var folderDot = Find<Border>("GameFolderDot");
                 var folderLabel = Find<TextBlock>("GameFolderLabel");
                 if (library == null) {
                     folderDot.Visibility = Visibility.Visible;
-                    folderDot.Background = Brush("#E0A44B");
+                    folderDot.Background = Brush(Theme.Warn);
                     folderLabel.Text = "No Nioh 3 folder selected — click Choose folder";
-                    folderLabel.Foreground = Brush("#E0A44B");
+                    folderLabel.Foreground = Brush(Theme.Warn);
                     folderLabel.ToolTip = "Click Choose folder and select the folder containing Nioh3.exe";
                 } else {
                     folderDot.Visibility = Visibility.Collapsed;
-                    folderLabel.Text = connectedPatchLabel + "  ·  " + library.Root;
-                    folderLabel.Foreground = Brush("#969086");
+                    folderLabel.Text = library.Root;
+                    folderLabel.Foreground = Brush(Theme.TextWhy);
                     folderLabel.ToolTip = "Connected to " + library.Root + " (click to open in Explorer)";
                 }
             }
@@ -625,45 +725,108 @@ namespace Shrine {
             if (state == lastLiveBadgeState) return;
             lastLiveBadgeState = state;
 
-            Find<Border>("LiveDot").Background = Brush(liveHook ? "#4CC38A" : running ? "#E0A44B" : "#6E6A63");
+            Find<Border>("LiveDot").Background = Brush(liveHook ? Theme.Ok : running ? Theme.Warn : Theme.TextFaint);
             var text = Find<TextBlock>("LiveBadgeText");
             text.Text = liveHook
-                ? "Nioh 3 running · Live apply ready"
-                : running ? "Nioh 3 running · Edits apply next launch" : "Pre-launch · Edits save to INI";
-            text.Foreground = Brush(liveHook ? "#EFE9DE" : running ? "#AAA398" : "#8A847A");
-            Find<Border>("LiveBadge").BorderBrush = Brush(liveHook ? "#2D4A3B" : "#2A2723");
+                ? "Nioh 3 running · Live"
+                : running ? "Nioh 3 running · Next launch" : "";
+            text.Foreground = Brush(liveHook ? Theme.Text : running ? Theme.TextMuted : Theme.TextDim);
+            Find<Border>("LiveBadge").Visibility = running ? Visibility.Visible : Visibility.Collapsed;  // only worth a badge while the game runs
+            Find<Border>("LiveBadge").ToolTip = liveHook ? "Changes apply right away" : "Changes apply the next time you launch the game";
+            Find<Border>("LiveBadge").BorderBrush = Brush(liveHook ? Theme.OkEdge : Theme.EdgeFaint);
         }
 
+
+        // Every "look at this" tag: a quiet tag with an amber dot.
+        Border WarnPill(string text, string tip) {
+            var line = new StackPanel { Orientation = Orientation.Horizontal };
+            line.Children.Add(new Border { Width = 6, Height = 6, CornerRadius = new CornerRadius(Theme.RadiusDot), Background = Brush(Theme.Warn),
+                Margin = new Thickness(0, 1, 6, 0), VerticalAlignment = VerticalAlignment.Center });
+            line.Children.Add(new TextBlock { Text = text, Foreground = Brush(Theme.TextSoft), FontSize = Theme.FontTiny, FontWeight = FontWeights.Medium });
+            return new Border { Child = line, Background = Brush(Theme.EdgeFaint), CornerRadius = new CornerRadius(Theme.RadiusMenu), Padding = new Thickness(8, 2, 9, 2),
+                Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = tip };
+        }
+
+        // The round "!" at the left of a notice.
+        Border WarnIcon() {
+            return new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(Theme.RadiusRound), Background = Brush(Theme.WarnBgIcon), Margin = new Thickness(0, 0, 12, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock { Text = "!", Foreground = Brush(Theme.AccentLight), FontSize = Theme.FontFooter, FontWeight = FontWeights.Bold,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+        }
+
+        Border NoticeCard(UIElement child) {
+            return new Border { Child = child, Background = Brush(Theme.Panel), BorderBrush = Brush(Theme.Edge), BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(Theme.RadiusPanel), Padding = new Thickness(14, 11, 14, 11), Margin = new Thickness(0, 0, 0, 6) };
+        }
+
+        StackPanel NoticeText(string title, string why) {
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock { Text = title, Foreground = Brush(Theme.Text), FontWeight = FontWeights.SemiBold, FontSize = Theme.FontButton, TextWrapping = TextWrapping.Wrap });
+            text.Children.Add(new TextBlock { Text = why, Foreground = Brush(Theme.TextWhy), FontSize = Theme.FontNote, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+            return text;
+        }
+
+        // Our own yes/no question, in place of the plain Windows message box. Enter = no change (Cancel).
+        bool AskYesNo(string title, string text, string yesLabel) {
+            bool yes = false;
+            var body = new StackPanel();
+            var head = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+            head.Children.Add(WarnIcon());
+            head.Children.Add(new TextBlock { Text = title, Foreground = Brush(Theme.Text), FontSize = Theme.FontInput, FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
+            body.Children.Add(head);
+            body.Children.Add(new TextBlock { Text = text, Foreground = Brush(Theme.TextBody), FontSize = Theme.FontButton, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(40, 0, 0, 18) });
+            var dlg = new Window {
+                Title = title, Owner = Window, Width = 460, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize,
+                FontFamily = Window.FontFamily, UseLayoutRounding = true
+            };
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            var no = new Button { Content = "Cancel", IsCancel = true, IsDefault = true, Style = (Style)Window.Resources[typeof(Button)], Padding = new Thickness(16, 7, 16, 7) };
+            var ok = new Button { Content = yesLabel, Style = (Style)Window.Resources["ForgePrimaryButton"], Padding = new Thickness(16, 7, 16, 7), FontSize = Theme.FontButton, Margin = new Thickness(8, 0, 0, 0) };
+            no.Click += delegate { dlg.Close(); };
+            ok.Click += delegate { yes = true; dlg.Close(); };
+            row.Children.Add(no);
+            row.Children.Add(ok);
+            body.Children.Add(row);
+            var card = new Border { Child = body, Background = Brush(Theme.Panel), BorderBrush = Brush(Theme.Edge), BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(Theme.RadiusDialog), Padding = new Thickness(20) };
+            card.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e) { if (e.ButtonState == MouseButtonState.Pressed) dlg.DragMove(); };
+            dlg.Content = card;
+            dlg.ShowDialog();
+            return yes;
+        }
 
         Border Pill(string text, string fg, string bg, string tip) {
             return new Border {
                 Background = Brush(bg),
-                BorderBrush = Brush("#2D2A25"),
+                BorderBrush = Brush(Theme.EdgeSoft),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(4),
+                CornerRadius = new CornerRadius(Theme.RadiusChip),
                 Padding = new Thickness(6, 1, 6, 1),
                 Margin = new Thickness(8, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 ToolTip = tip,
-                Child = new TextBlock { Text = text, Foreground = Brush(fg), FontSize = 11, FontWeight = FontWeights.Medium }
+                Child = new TextBlock { Text = text, Foreground = Brush(fg), FontSize = Theme.FontTiny, FontWeight = FontWeights.Medium }
             };
         }
 
         Border Keycap(string text, string tip = null) {
             return new Border {
-                Background = Brush("#24221F"),
-                BorderBrush = Brush("#3A3630"),
+                Background = Brush(Theme.PanelRaised),
+                BorderBrush = Brush(Theme.Edge),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(4),
+                CornerRadius = new CornerRadius(Theme.RadiusChip),
                 Padding = new Thickness(6, 2, 6, 2),
                 Margin = new Thickness(6, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 ToolTip = tip,
                 Child = new TextBlock {
                     Text = text,
-                    Foreground = Brush("#EFE9DE"),
+                    Foreground = Brush(Theme.Text),
                     FontFamily = new FontFamily("Consolas"),
-                    FontSize = 11.5,
+                    FontSize = Theme.FontSmall,
                     FontWeight = FontWeights.Medium
                 }
             };
@@ -699,18 +862,6 @@ namespace Shrine {
             Dispatcher.PushFrame(frame);
             Window.Close();
             if (error != null) throw error;
-        }
-
-        void ToggleDetails() {
-            var body = Find<StackPanel>("DetailsBody");
-            bool open = body.Visibility != Visibility.Visible;
-            body.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-            Find<TextBlock>("DetailsToggle").Text = open ? "Hide details" : "Details";
-        }
-
-        void Say(string message) {
-            status.Text = message;
-            status.ToolTip = message;
         }
 
         void Run(Action action) {

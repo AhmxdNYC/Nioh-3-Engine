@@ -46,8 +46,8 @@ namespace Shrine {
             showDisabledKeybinds = show;
             var btn = Find<Button>("ShowDisabledKeybinds");
             btn.Content = show ? "Disabled mods: On" : "Disabled mods: Off";
-            btn.BorderBrush = Brush(show ? "#3E3A34" : "#302D28");
-            btn.Foreground = Brush(show ? "#EFE9DE" : "#AAA398");
+            btn.BorderBrush = Brush(show ? Theme.EdgeStrong : Theme.EdgeSoft);
+            btn.Foreground = Brush(show ? Theme.Text : Theme.TextMuted);
             Run(RefreshKeybinds);
         }
 
@@ -61,11 +61,12 @@ namespace Shrine {
 
         void UpdateKeybindTabBadge() {
             int count = keybindStore != null ? keybindStore.Conflicts.Count : 0;
-            var pill = Find<Border>("KeybindConflictPill");
-            var txt = Find<TextBlock>("KeybindConflictPillText");
-            pill.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            txt.Text = count.ToString(CultureInfo.InvariantCulture);
-            pill.ToolTip = count + (count == 1 ? " active shortcut conflict" : " active shortcut conflicts");
+            foreach (string name in new[] { "KeybindConflictPill", "NavKeybindConflictPill" }) {
+                var pill = Find<Border>(name);
+                pill.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                Find<TextBlock>(name + "Text").Text = count.ToString(CultureInfo.InvariantCulture);
+                pill.ToolTip = count + (count == 1 ? " active shortcut conflict" : " active shortcut conflicts");
+            }
         }
 
         public void ResetAllKeybinds() {
@@ -114,7 +115,7 @@ namespace Shrine {
 
             if (key == Key.Escape) {
                 RefreshKeybinds();
-                Say("Keybind change cancelled.");
+                Say("Hotkey change cancelled.");
                 return;
             }
             if (key == Key.Back) {
@@ -173,6 +174,7 @@ namespace Shrine {
             var resolveBtn = Find<Button>("AutoResolveKeybinds");
             var resetAllBtn = Find<Button>("ResetAllKeybinds");
             kRows.Children.Clear();
+            keyRows.Clear();
             bannerList.Children.Clear();
             capBody.Children.Clear();
             UpdateKeybindTabBadge();
@@ -180,10 +182,10 @@ namespace Shrine {
             if (capturingKeybind != null) {
                 capBanner.Visibility = Visibility.Visible;
                 capBody.Children.Add(new TextBlock {
-                    Text = "PRESS ANY KEY NOW  —  Rebinding: " + capturingKeybind.ModDisplayName + " › " + capturingKeybind.Label,
-                    Foreground = Brush("#EFE9DE"),
+                    Text = "Press the new key for " + capturingKeybind.ModDisplayName + " › " + capturingKeybind.Label,
+                    Foreground = Brush(Theme.Text),
                     FontWeight = FontWeights.SemiBold,
-                    FontSize = 13,
+                    FontSize = Theme.FontButton,
                     TextWrapping = TextWrapping.Wrap
                 });
                 string capSub = "Current key: " + capturingKeybind.DisplayKey + "  ·  " + capturingKeybind.IniDisplay + " [" + capturingKeybind.Section + "] " + capturingKeybind.Key;
@@ -191,8 +193,8 @@ namespace Shrine {
                     capSub += "  ·  Resolves conflict with: " + string.Join(", ", capturingKeybind.ConflictsWith.ToArray());
                 capBody.Children.Add(new TextBlock {
                     Text = capSub,
-                    Foreground = Brush("#AAA398"),
-                    FontSize = 12,
+                    Foreground = Brush(Theme.TextMuted),
+                    FontSize = Theme.FontNote,
                     TextWrapping = TextWrapping.Wrap,
                     Margin = new Thickness(0, 3, 0, 0)
                 });
@@ -207,7 +209,7 @@ namespace Shrine {
                 if (resetAllBtn != null) resetAllBtn.IsEnabled = false;
                 kRows.Children.Add(new TextBlock {
                     Text = "Choose the game folder to inspect mod shortcuts and resolve conflicts.",
-                    Foreground = Brush("#8A847A"), Margin = new Thickness(4, 8, 4, 8)
+                    Foreground = Brush(Theme.TextDim), Margin = new Thickness(4, 8, 4, 8)
                 });
                 return;
             }
@@ -217,20 +219,13 @@ namespace Shrine {
             summary.Text = activeCount + " active · " + (conflictCount == 0
                 ? "0 conflicts"
                 : conflictCount + (conflictCount == 1 ? " conflict" : " conflicts"));
-            summary.Foreground = Brush(conflictCount > 0 ? "#E5B567" : "#8A847A");
+            summary.Foreground = Brush(conflictCount > 0 ? Theme.WarnText : Theme.TextDim);
             resolveBtn.IsEnabled = conflictCount > 0;
             if (resetAllBtn != null)
                 resetAllBtn.IsEnabled = keybindStore.Entries.Any(e => e.Editable && e.IsModified);
 
             if (conflictCount > 0) {
                 banner.Visibility = Visibility.Visible;
-                bannerList.Children.Add(new TextBlock {
-                    Text = (conflictCount == 1
-                        ? "1 active shortcut conflict — pick which mod to rebind, or click Auto-resolve:"
-                        : conflictCount + " active shortcut conflicts — pick which mod to rebind, or click Auto-resolve:"),
-                    Foreground = Brush("#E5B567"), FontWeight = FontWeights.SemiBold, FontSize = 12.5,
-                    Margin = new Thickness(0, 0, 0, 6)
-                });
                 int conflictIdx = 0;
                 foreach (var c in keybindStore.Conflicts) {
                     var cDock = new DockPanel { LastChildFill = true };
@@ -241,16 +236,15 @@ namespace Shrine {
                         bool isThisCap = ReferenceEquals(capturingKeybind, capturedEntry);
                         var pickBtn = new Button {
                             Content = isThisCap
-                                ? ("Listening: " + capturedEntry.ModDisplayName + "...")
-                                : ("Rebind " + capturedEntry.ModDisplayName),
-                            Padding = new Thickness(10, 4, 10, 4),
-                            FontSize = 11.5,
-                            Margin = new Thickness(6, 0, 0, 0),
+                                ? "Press a key\u2026"
+                                : ("Change " + capturedEntry.ModDisplayName),
+                            Padding = new Thickness(12, 5, 12, 5),
+                            FontSize = Theme.FontNote,
+                            Margin = new Thickness(8, 0, 0, 0),
                             IsEnabled = capturedEntry.Editable,
-                            Background = Brush(isThisCap ? "#2C2925" : "#24221F"),
-                            BorderBrush = Brush(isThisCap ? "#D4A553" : "#3A3630"),
-                            Foreground = Brush(isThisCap ? "#EFE9DE" : "#AAA398"),
-                            FontWeight = isThisCap ? FontWeights.SemiBold : FontWeights.Normal,
+                            Background = Brush(isThisCap ? Theme.EdgeSoft : Theme.PanelRaised),
+                            BorderBrush = Brush(isThisCap ? Theme.Accent : Theme.Edge),
+                            Foreground = Brush(Theme.Text),
                             ToolTip = capturedEntry.Editable
                                 ? ("Click to rebind " + capturedEntry.ModDisplayName + " · " + capturedEntry.Label + " away from " + c.DisplayKey)
                                 : "This mod's shortcut is read-only — rebind the other mod instead"
@@ -259,22 +253,16 @@ namespace Shrine {
                         pickRow.Children.Add(pickBtn);
                     }
                     cDock.Children.Add(pickRow);
-                    var cHead = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                    var cKey = Keycap(c.DisplayKey);
-                    cKey.Margin = new Thickness(0, 0, 8, 0);
-                    cHead.Children.Add(cKey);
-                    string members = string.Join("  ·  ", c.Entries.Select(e => e.ModDisplayName + " (" + e.Label + ")").ToArray());
-                    cHead.Children.Add(new TextBlock {
-                        Text = members,
-                        Foreground = Brush("#EFE9DE"), FontSize = 12.5, FontWeight = FontWeights.SemiBold,
-                        VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap
-                    });
-                    cDock.Children.Add(cHead);
+                    var mods = c.Entries.Select(e => e.ModDisplayName).Distinct().ToArray();
+                    string who = mods.Length == 1 ? mods[0] + " twice"
+                        : string.Join(", ", mods.Take(mods.Length - 1).ToArray()) + " and " + mods[mods.Length - 1];
+                    cDock.Children.Add(WarnIcon());
+                    cDock.Children.Add(NoticeText(c.DisplayKey + " is used by " + who, "Pressing it sets off " + (c.Entries.Count == 2 ? "both" : "all of them") + ". Change one here, or let Auto-resolve pick a free key."));
                     bannerList.Children.Add(new Border {
                         Child = cDock,
-                        BorderBrush = Brush("#3B2E1B"),
+                        BorderBrush = Brush(Theme.EdgeSoft),
                         BorderThickness = new Thickness(0, conflictIdx == 0 ? 0 : 1, 0, 0),
-                        Padding = new Thickness(0, conflictIdx == 0 ? 2 : 7, 0, 4)
+                        Padding = new Thickness(0, conflictIdx == 0 ? 0 : 10, 0, conflictIdx == conflictCount - 1 ? 0 : 10)
                     });
                     conflictIdx++;
                 }
@@ -294,7 +282,7 @@ namespace Shrine {
                     Text = searching
                         ? "No shortcuts match \"" + query.Trim() + "\". Press Esc to clear."
                         : "No active shortcuts found for enabled mods. Toggle Disabled mods: On to inspect inactive mods.",
-                    Foreground = Brush("#8A847A"), Margin = new Thickness(4, 8, 4, 8), TextWrapping = TextWrapping.Wrap
+                    Foreground = Brush(Theme.TextDim), Margin = new Thickness(4, 8, 4, 8), TextWrapping = TextWrapping.Wrap
                 });
                 return;
             }
@@ -315,8 +303,8 @@ namespace Shrine {
                         var resetModBtn = new Button {
                             Content = "Reset defaults",
                             Padding = new Thickness(9, 2, 9, 2),
-                            FontSize = 11.5,
-                            Foreground = Brush("#AAA398"),
+                            FontSize = Theme.FontSmall,
+                            Foreground = Brush(Theme.TextMuted),
                             ToolTip = "Reset all modified shortcuts for " + capturedMod + " back to defaults"
                         };
                         DockPanel.SetDock(resetModBtn, Dock.Right);
@@ -337,9 +325,9 @@ namespace Shrine {
                     if (!string.IsNullOrWhiteSpace(entry.IniDisplay)) {
                         var iniMeta = new TextBlock {
                             Text = entry.IniDisplay,
-                            Foreground = Brush("#8A847A"),
+                            Foreground = Brush(Theme.TextDim),
                             FontFamily = new FontFamily("Consolas"),
-                            FontSize = 11.5,
+                            FontSize = Theme.FontSmall,
                             Margin = new Thickness(8, 0, modHasModified ? 10 : 0, 0),
                             VerticalAlignment = VerticalAlignment.Center
                         };
@@ -349,20 +337,20 @@ namespace Shrine {
                     var modLeft = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
                     modLeft.Children.Add(new TextBlock {
                         Text = entry.ModDisplayName,
-                        Foreground = Brush(entry.IsModEnabled ? "#AAA398" : "#8A847A"),
-                        FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center
+                        Foreground = Brush(entry.IsModEnabled ? Theme.TextMuted : Theme.TextDim),
+                        FontSize = Theme.FontControl, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center
                     });
                     if (string.Equals(entry.ModKey, "ReShade", StringComparison.OrdinalIgnoreCase)
                         || string.Equals(entry.ModKey, "OptiScaler", StringComparison.OrdinalIgnoreCase)) {
-                        modLeft.Children.Add(Pill("Graphics overlay", "#8A847A", "#24221F", "Graphics overlay shortcut"));
+                        modLeft.Children.Add(Pill("Graphics overlay", Theme.TextDim, Theme.PanelRaised, "Graphics overlay shortcut"));
                     }
                     if (!entry.IsModEnabled) {
-                        modLeft.Children.Add(Pill("Mod off", "#8A847A", "#24221F", "This mod is currently disabled in the Mods tab"));
+                        modLeft.Children.Add(Pill("Mod off", Theme.TextDim, Theme.PanelRaised, "This mod is currently disabled in the Mods tab"));
                     }
                     modHeader.Children.Add(modLeft);
                     var modHeaderBorder = new Border {
                         Child = modHeader,
-                        BorderBrush = Brush("#26231F"),
+                        BorderBrush = Brush(Theme.EdgeFaint),
                         BorderThickness = new Thickness(0, 0, 0, 1),
                         Padding = new Thickness(0, 0, 0, 5),
                         Margin = new Thickness(0, 0, 0, 6)
@@ -394,15 +382,15 @@ namespace Shrine {
             var row = new DockPanel { LastChildFill = true };
             var card = new Border {
                 Child = row,
-                CornerRadius = new CornerRadius(8),
+                CornerRadius = new CornerRadius(Theme.RadiusCard),
                 BorderThickness = new Thickness(1),
                 Margin = new Thickness(0, 0, 0, 6)
             };
             AttachRowHover(card,
-                isCapturing ? "#26221B" : highlighted ? "#18241E" : conflict ? "#211B14" : "#1C1A18",
-                isCapturing ? "#D4A553" : highlighted ? "#2D4A3B" : conflict ? "#4F3D23" : "#2A2723",
-                isCapturing ? "#2C271F" : highlighted ? "#1E2D25" : conflict ? "#282017" : "#22201D",
-                isCapturing ? "#E0B667" : highlighted ? "#3B614D" : conflict ? "#6B522D" : "#3A3630");
+                isCapturing ? Theme.EdgeFaint : highlighted ? Theme.OkBg : Theme.Panel,
+                isCapturing ? Theme.Accent : highlighted ? Theme.OkEdge : Theme.EdgeFaint,
+                isCapturing ? Theme.EdgeSoft : highlighted ? Theme.OkBgHover : Theme.PanelRaised,
+                isCapturing ? Theme.AccentBright : highlighted ? Theme.OkEdgeHover : Theme.Edge);
 
             var controls = new StackPanel {
                 Orientation = Orientation.Horizontal,
@@ -441,9 +429,9 @@ namespace Shrine {
                     var offBtn = new Button {
                         Content = "Off",
                         Padding = new Thickness(9, 4, 9, 4),
-                        FontSize = 12,
+                        FontSize = Theme.FontNote,
                         Margin = new Thickness(6, 0, 0, 0),
-                        Foreground = Brush("#AAA398"),
+                        Foreground = Brush(Theme.TextMuted),
                         ToolTip = "Turn off / unbind this gamepad shortcut"
                     };
                     offBtn.Click += delegate {
@@ -463,9 +451,9 @@ namespace Shrine {
                     var resetBtn = new Button {
                         Content = "Reset",
                         Padding = new Thickness(8, 4, 8, 4),
-                        FontSize = 12,
+                        FontSize = Theme.FontNote,
                         Margin = new Thickness(6, 0, 0, 0),
-                        Foreground = Brush("#AAA398"),
+                        Foreground = Brush(Theme.TextMuted),
                         ToolTip = "Reset to default (" + entry.DefaultValue + ")"
                     };
                     resetBtn.Click += delegate {
@@ -483,10 +471,10 @@ namespace Shrine {
             } else {
                 // Physical keycap badge (clickable to rebind when editable!)
                 var keycap = new Border {
-                    Background = Brush(highlighted ? "#18241E" : conflict ? "#2B2217" : "#24221F"),
-                    BorderBrush = Brush(isCapturing ? "#D4A553" : highlighted ? "#2D4A3B" : conflict ? "#6B522D" : "#3A3630"),
+                    Background = Brush(highlighted ? Theme.OkBg : Theme.PanelRaised),
+                    BorderBrush = Brush(isCapturing ? Theme.Accent : highlighted ? Theme.OkEdge : conflict ? Theme.AccentLine : Theme.Edge),
                     BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(5),
+                    CornerRadius = new CornerRadius(Theme.RadiusKey),
                     Padding = new Thickness(10, 4, 10, 4),
                     MinWidth = 76,
                     VerticalAlignment = VerticalAlignment.Center,
@@ -495,10 +483,10 @@ namespace Shrine {
                 };
                 keycap.Child = new TextBlock {
                     Text = isCapturing ? "Press key…" : entry.DisplayKey,
-                    Foreground = Brush(isCapturing ? "#D4A553" : highlighted ? "#8AD9B0" : conflict ? "#E5B567" : active ? "#EFE9DE" : "#8A847A"),
+                    Foreground = Brush(isCapturing ? Theme.Accent : highlighted ? Theme.OkText : conflict ? Theme.WarnText : active ? Theme.Text : Theme.TextDim),
                     FontFamily = new FontFamily("Consolas"),
                     FontWeight = FontWeights.SemiBold,
-                    FontSize = 12.5,
+                    FontSize = Theme.FontControl,
                     HorizontalAlignment = HorizontalAlignment.Center
                 };
                 if (entry.Editable) {
@@ -508,7 +496,7 @@ namespace Shrine {
                             capturingKeybind = null;
                             ForgeAudio.Play(ForgeSound.ToggleOff);
                             RefreshKeybinds();
-                            Say("Keybind change cancelled.");
+                            Say("Hotkey change cancelled.");
                         } else {
                             StartCapturingKeybind(capKeyEntry);
                         }
@@ -521,10 +509,10 @@ namespace Shrine {
                     var rebindBtn = new Button {
                         Content = isCapturing ? "Cancel" : "Rebind",
                         Padding = new Thickness(10, 4, 10, 4),
-                        FontSize = 12,
+                        FontSize = Theme.FontNote,
                         Margin = new Thickness(8, 0, 0, 0),
-                        BorderBrush = Brush(isCapturing ? "#D4A553" : "#302D28"),
-                        Foreground = Brush(isCapturing ? "#D4A553" : "#EFE9DE"),
+                        BorderBrush = Brush(isCapturing ? Theme.Accent : Theme.EdgeSoft),
+                        Foreground = Brush(isCapturing ? Theme.Accent : Theme.Text),
                         ToolTip = isCapturing ? "Press Esc to cancel or Backspace to unbind" : "Click then press any keyboard key (Backspace = Off, Esc = Cancel)"
                     };
                     rebindBtn.Click += delegate {
@@ -532,7 +520,7 @@ namespace Shrine {
                             capturingKeybind = null;
                             ForgeAudio.Play(ForgeSound.ToggleOff);
                             RefreshKeybinds();
-                            Say("Keybind change cancelled.");
+                            Say("Hotkey change cancelled.");
                         } else {
                             StartCapturingKeybind(captured);
                         }
@@ -544,9 +532,9 @@ namespace Shrine {
                         Content = "Off",
                         Width = 42,
                         Padding = new Thickness(0, 4, 0, 4),
-                        FontSize = 12,
+                        FontSize = Theme.FontNote,
                         Margin = new Thickness(6, 0, 0, 0),
-                        Foreground = Brush("#AAA398"),
+                        Foreground = Brush(Theme.TextMuted),
                         Visibility = active ? Visibility.Visible : Visibility.Hidden,
                         IsEnabled = active,
                         ToolTip = "Turn off / unbind this shortcut"
@@ -569,9 +557,9 @@ namespace Shrine {
                         var resetBtn = new Button {
                             Content = "Reset",
                             Padding = new Thickness(8, 4, 8, 4),
-                            FontSize = 12,
+                            FontSize = Theme.FontNote,
                             Margin = new Thickness(6, 0, 0, 0),
-                            Foreground = Brush("#AAA398"),
+                            Foreground = Brush(Theme.TextMuted),
                             ToolTip = "Reset to default (" + entry.DefaultValue + ")"
                         };
                         resetBtn.Click += delegate {
@@ -595,48 +583,56 @@ namespace Shrine {
             var head = new WrapPanel { Orientation = Orientation.Horizontal };
             head.Children.Add(new TextBlock {
                 Text = entry.Label,
-                Foreground = Brush(active || entry.IsModEnabled ? "#EFE9DE" : "#8A847A"),
+                Foreground = Brush(active || entry.IsModEnabled ? Theme.Text : Theme.TextDim),
                 FontWeight = FontWeights.SemiBold,
-                FontSize = 13.5,
+                FontSize = Theme.FontLabel,
                 VerticalAlignment = VerticalAlignment.Center
             });
             if (isCapturing) {
-                var capP = Pill("Listening — press key", "#12110F", "#D4A553", "Press any key now to bind " + entry.ModDisplayName + " · " + entry.Label);
-                capP.BorderBrush = Brush("#D4A553");
+                var capP = Pill("Listening — press key", Theme.Ink, Theme.Accent, "Press any key now to bind " + entry.ModDisplayName + " · " + entry.Label);
+                capP.BorderBrush = Brush(Theme.Accent);
                 head.Children.Add(capP);
             } else if (highlighted) {
-                var chP = Pill("Changed · " + changedDelta, "#8AD9B0", "#18241E", "Automatically updated to resolve shortcut conflict");
-                chP.BorderBrush = Brush("#2D4A3B");
+                var chP = Pill("Changed · " + changedDelta, Theme.OkText, Theme.OkBg, "Automatically updated to resolve shortcut conflict");
+                chP.BorderBrush = Brush(Theme.OkEdge);
                 head.Children.Add(chP);
             } else if (conflict) {
-                var cfP = Pill("CONFLICT", "#E5B567", "#2B2217", "Clashes with: " + string.Join(", ", entry.ConflictsWith.ToArray()));
-                cfP.BorderBrush = Brush("#4F3D23");
-                head.Children.Add(cfP);
+                // Goes to the next row with the same key.
+                var same = keybindStore.Entries.Where(k => k.ConflictGroup == entry.ConflictGroup).ToList();
+                var other = same[(same.IndexOf(entry) + 1) % same.Count];
+                string where = other.ModDisplayName + " (" + other.Label + ")";
+                var jump = WarnButton(WarnPill("Conflict", null), "Same key as " + string.Join(", ", entry.ConflictsWith.ToArray()) + ". Click to go to " + where + ".", delegate { RevealKeybind(other.Id); });
+                System.Windows.Automation.AutomationProperties.SetName(jump, "Conflict with " + where);
+                head.Children.Add(jump);
             } else if (!entry.IsModEnabled) {
-                head.Children.Add(Pill("Mod off", "#8A847A", "#24221F", "Mod is turned off"));
+                head.Children.Add(Pill("Mod off", Theme.TextDim, Theme.PanelRaised, "Mod is turned off"));
             } else if (!entry.IsFeatureEnabled) {
-                head.Children.Add(Pill("Feature off", "#8A847A", "#24221F", "Hotkey toggle is disabled in INI"));
+                head.Children.Add(Pill("Feature off", Theme.TextDim, Theme.PanelRaised, "Hotkey toggle is disabled in INI"));
             } else if (entry.Format == KeybindFormat.Gamepad) {
-                head.Children.Add(Pill("Gamepad", "#8A847A", "#24221F", "Controller shortcut"));
+                head.Children.Add(Pill("Gamepad", Theme.TextDim, Theme.PanelRaised, "Controller shortcut"));
             }
             text.Children.Add(head);
 
             string techInfo = entry.IniDisplay + "  [" + entry.Section + "] " + entry.Key;
             card.ToolTip = techInfo + (string.IsNullOrWhiteSpace(entry.Help) ? "" : (" — " + entry.Help));
             string sub = conflict
-                ? ("Clashes with " + string.Join(", ", entry.ConflictsWith.ToArray()))
+                ? ("Same key as " + string.Join(", ", entry.ConflictsWith.ToArray()))
                 : (entry.Help ?? "");
             if (!string.IsNullOrWhiteSpace(sub)) {
                 text.Children.Add(new TextBlock {
                     Text = sub,
-                    Foreground = Brush(conflict ? "#E5B567" : "#8A847A"),
-                    FontSize = 12,
+                    Foreground = Brush(Theme.TextDim),
+                    FontSize = Theme.FontNote,
                     TextWrapping = TextWrapping.Wrap,
                     Margin = new Thickness(0, 2, 0, 0)
                 });
             }
             row.Children.Add(text);
-            return card;
+            var box = new Grid();
+            box.Children.Add(card);
+            keyRows[entry.Id ?? ""] = box;
+            AddFlash(box, entry.Id ?? "", card.Margin);
+            return box;
         }
 
     }

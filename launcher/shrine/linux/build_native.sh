@@ -9,6 +9,7 @@ set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 shrine="$(dirname "$here")"
 out="${1:-$here/dist}"
+engine_layout="$here/../../../release"  # engine_layout.py lives there in the source tree, beside this script in the tarball
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 python3 -c "import tkinter; tkinter.Tcl()" || { echo "build python3 has no working tkinter" >&2; exit 1; }
@@ -17,9 +18,9 @@ if python3 -c "import tkinterdnd2" >/dev/null 2>&1; then dnd="--collect-all tkin
 # shellcheck disable=SC2086
 python3 -m PyInstaller --noconfirm --clean --onefile --name nioh3-mod-forge \
     --distpath "$out" --workpath "$work/build" --specpath "$work" \
-    --paths "$here" \
+    --paths "$here" --paths "$engine_layout" \
     --hidden-import shrine_web --hidden-import shrine_settings --hidden-import shrine_keybinds \
-    --hidden-import rdb_skins --hidden-import shrine_report --hidden-import shrine_launch --hidden-import tkinter.filedialog --hidden-import tkinter.font \
+    --hidden-import rdb_skins --hidden-import forge_layout --hidden-import mod_catalog --hidden-import engine_layout --hidden-import shrine_report --hidden-import report_index --hidden-import area_rules --hidden-import shrine_launch --hidden-import tkinter.filedialog --hidden-import tkinter.font \
     --add-data "$shrine/rules.json:." --add-data "$shrine/catalog.json:." \
     $dnd "$here/shrine_tk.py"
 echo "built $out/nioh3-mod-forge"

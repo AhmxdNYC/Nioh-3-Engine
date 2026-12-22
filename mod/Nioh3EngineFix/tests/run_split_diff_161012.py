@@ -62,7 +62,7 @@ MUTATIONS = [  # (file, split helper, old, new)
 DRIVERS = {  # driver -> (source file it proves, extra sources from src)
     "vpad_parse_diff": ("vpad_core.h", []),
     "psojournal_serstream_diff": ("psojournal_ser.cpp", ["psojournal.cpp", "psojournal_ser.cpp", "psojournal_file.cpp", "psojournal_pl.cpp",
-                                                         "psojournal_prewarm.cpp", "psoswap.cpp", "vrs_capture.cpp"]),
+                                                         "psojournal_prewarm.cpp"]),
     "crashreport_specs_diff": ("crashreport.cpp", []),
 }
 TUS = ["vpad.cpp", "psojournal_ser.cpp", "crashreport.cpp"]

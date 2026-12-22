@@ -1,5 +1,5 @@
 """Site reports 7 + 8, offline: the sandbox (tutorial / dojo) rows stay real arena trips (human #65467: fight them in their arena with
-your own gear; the gear is kept by Nioh3BossRematch's KeepGear veto, not by avoiding the arena), and Ibaraki has exactly one row."""
+your own gear; the gear is kept by the Trips tool's script guards, not by avoiding the arena), and Ibaraki has exactly one row."""
 from pathlib import Path
 import unittest
 

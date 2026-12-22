@@ -46,12 +46,14 @@ def offline_checks() -> list[Check]:
               "synthetic PE privacy/malformed/nonoverwrite checks; no real ASI touched", True),
         Check("hub-contract", "offline", "tools/testhub/test_hub.py", (),
               "execution boundary and failure/timeout reporting", True),
+        Check("report-triage", "offline", "tools/triage/test_triage.py", (),
+              "report triage on redacted real-report fixtures; no network, no gh", True),
     ]
 
 
 def catalog(root: Path = ROOT) -> list[Check]:
     checks = offline_checks()
-    for mod in ("Nioh3EngineFix", "Nioh3BossRematch"):
+    for mod in ("Nioh3EngineFix", "Nioh3BossRematch", "diagnostics"):
         folder = root / "mod" / mod / "tests"
         for path in sorted(folder.glob("run_*.py")):
             note = "Windows/MSVC; some need real D3D12, private dump, Capstone or helper inputs"

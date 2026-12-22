@@ -2,6 +2,7 @@
 // inline hook install (HOOK_SET / HOOK_IF / HookChainIf) and the guarded Rd64 read. Moved verbatim out of training.c
 // (TASK #186060 folder split); training.c includes it at the same place, so the compiled code is unchanged.
 
+#include "engine_paths.h"  // our own files: engine root / Mods folder in either layout
 static uintptr_t B;
 static char g_dir[MAX_PATH];
 static char g_game_dir[MAX_PATH];  // game exe folder (package/data scans, root fallback)
@@ -11,20 +12,25 @@ static CRITICAL_SECTION g_logcs;
 // player action), and with a ~100 MB log one NTFS write held the game's logic thread (KIDSTaskScheduler0) 0.55 s = a 654 ms
 // field freeze on Main PC. Now callers only copy the line into a memory queue; LogWriter (own thread) appends it to the
 // file in batches every <=50 ms with the same open/append/close, so an external delete or truncate still works.
-// Log over 64 MB is renamed to Nioh3Training.old.log (one generation). Queue full = line dropped and counted.
+// Log over 64 MB is renamed to <N3_LOG_NAME>.old.log (one generation). Queue full = line dropped and counted.
 #define LOGQ_CAP (1u << 20)
 #define LOG_ROTATE_BYTES (64ull << 20)
 static char g_logq[LOGQ_CAP], g_logw[LOGQ_CAP];
 static DWORD g_logqn;
 static volatile LONG g_logdrop, g_logthr;
 static HANDLE g_logev;
+// 2.0.28: every side mod names its own log (#define N3_LOG_NAME "Nioh3Jumpscare" before this include); default = Training's own
+// Nioh3Training. mod/common/tests/log_names_test.py checks each includer has its DLL's name.
+#ifndef N3_LOG_NAME
+#define N3_LOG_NAME "Nioh3Training"
+#endif
 static void LogAppendFile(const char* data, DWORD n) {
-    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\Nioh3Training.log", g_dir);
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\" N3_LOG_NAME ".log", g_dir);
     HANDLE h = CreateFileA(p, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, OPEN_ALWAYS, 0, 0);
     if (h == INVALID_HANDLE_VALUE) return;
     LARGE_INTEGER sz; int rot = GetFileSizeEx(h, &sz) && (unsigned long long)sz.QuadPart > LOG_ROTATE_BYTES;
     DWORD w; WriteFile(h, data, n, &w, 0); CloseHandle(h);
-    if (rot) { char o[MAX_PATH]; snprintf(o, sizeof o, "%s\\Nioh3Training.old.log", g_dir); MoveFileExA(p, o, MOVEFILE_REPLACE_EXISTING); }
+    if (rot) { char o[MAX_PATH]; snprintf(o, sizeof o, "%s\\" N3_LOG_NAME ".old.log", g_dir); MoveFileExA(p, o, MOVEFILE_REPLACE_EXISTING); }
 }
 static DWORD LogTake(void) {  // caller holds g_logcs
     DWORD n = g_logqn; memcpy(g_logw, g_logq, n); g_logqn = 0; return n;
@@ -39,11 +45,30 @@ static DWORD WINAPI LogWriter(LPVOID x) {
         if (n) LogAppendFile(g_logw, n);
     }
 }
+// 2.0.28 log tags: "[HH:MM:SS.mmm] [mod][level][area] msg" (n3logtag.h; mod = N3_LOG_NAME without "Nioh3", lower case)
+// default area = ReportArea= in the manifest.ini beside this DLL; none (a DLL copied without its manifest) = core
+#include "n3logtag.h"
+static int LogOwnArea(void) {
+    char p[MAX_PATH]; int area = -1; DWORD n = 0;
+    snprintf(p, sizeof p, "%s\\manifest.ini", g_dir);
+    HANDLE h = CreateFileA(p, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, OPEN_EXISTING, 0, 0);
+    if (h != INVALID_HANDLE_VALUE) {
+        char* t = (char*)HeapAlloc(GetProcessHeap(), 0, 16384);  // n3m::kMaxText: the loader takes no larger manifest
+        if (t && ReadFile(h, t, 16384, &n, 0)) area = n3lt_manifest_area(t, (int)n);
+        if (t) HeapFree(GetProcessHeap(), 0, t);
+        CloseHandle(h);
+    }
+    return area;
+}
 static void Log(const char* fmt, ...) {
-    char buf[1024];
+    static char s_mod[32]; static volatile LONG s_area = -1;
+    if (s_area < 0) { n3lt_mod_name(N3_LOG_NAME, s_mod, sizeof s_mod); const int own = LogOwnArea(); InterlockedExchange(&s_area, own >= 0 ? own : n3lt_mod_area(s_mod)); }
+    char m[1024], buf[1100];
+    va_list a; va_start(a, fmt); vsnprintf(m, sizeof m, fmt, a); va_end(a);
+    const char* msg = m; char tag[64]; n3lt_prefix(tag, sizeof tag, s_mod, (int)s_area, N3L_KEYWORD, &msg, 0);
     SYSTEMTIME t; GetLocalTime(&t);
-    int n = snprintf(buf, sizeof buf, "[%02d:%02d:%02d.%03d] ", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
-    va_list a; va_start(a, fmt); n += vsnprintf(buf + n, sizeof buf - n, fmt, a); va_end(a);
+    int n = snprintf(buf, sizeof buf, "[%02d:%02d:%02d.%03d] %s%s", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, tag, msg);
+    if (n < 0) n = 0;
     if (n > (int)sizeof buf - 2) n = sizeof buf - 2;
     buf[n++] = '\n';
     EnterCriticalSection(&g_logcs);
@@ -67,7 +92,7 @@ static void TrFilePath(char out[MAX_PATH], const char* name) {
     snprintf(out, MAX_PATH, "%s\\%s", g_dir, name);
     if (GetFileAttributesA(out) != INVALID_FILE_ATTRIBUTES) return;
     char root[MAX_PATH];
-    DWORD n = GetModuleFileNameA(0, root, sizeof root);
+    DWORD n = N3P_EngineExeA(root, sizeof root);
     if (n && n < sizeof root) {
         char* s = strrchr(root, '\\');
         if (s) {
@@ -89,7 +114,7 @@ static void TrIniPath(char ini[MAX_PATH]) {
     snprintf(ini, MAX_PATH, "%s\\Nioh3Training.ini", g_dir);
     if (GetFileAttributesA(ini) != INVALID_FILE_ATTRIBUTES) return;
     char root[MAX_PATH];
-    DWORD n = GetModuleFileNameA(0, root, sizeof root);
+    DWORD n = N3P_EngineExeA(root, sizeof root);
     if (n && n < sizeof root) {
         char* s = strrchr(root, '\\');
         if (s) {
@@ -113,7 +138,8 @@ static void TrIniPath(char ini[MAX_PATH]) {
 static int HookIfBytes(void** slot, uint32_t rva, const void* bytes, int nbytes, int ncopy, void* detour) {
     uintptr_t at = Grva(rva);
     if (at < HOOK_MIN_RVA || memcmp((void*)(B + at), bytes, nbytes)) return 0;
-    *slot = HookTr(at, ncopy); __sync_synchronize(); if (!*slot) return 0; HookPatch(at, ncopy, detour);
+    *slot = HookTr(at, ncopy); __sync_synchronize(); if (!*slot) return 0;
+    if (!HookPatch(at, ncopy, detour)) { *slot = 0; return 0; }
     return 1;
 }
 #define HOOK_IF(slot, rva, bytes, nbytes, ncopy, detour) HookIfBytes((void**)&(slot), (rva), (bytes), (nbytes), (ncopy), (void*)(detour))

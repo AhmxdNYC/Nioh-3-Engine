@@ -1,4 +1,4 @@
-// Version resource shared by our mods. CompanyName must equal crashblame::kOurCompany (Nioh3EngineFix/src/crashblame.h):
+// Version resource shared by our mods. CompanyName must equal crashblame::kOurCompany (tools/reports/src/crashblame.h):
 // the crash report blames a Nioh3*.asi on us only with this CompanyName (or none + one of our shipped names), #94704.
 1 VERSIONINFO
 FILEVERSION 1,9,33,0

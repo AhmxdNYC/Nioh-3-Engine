@@ -81,13 +81,20 @@ int main(void){
  puts("PASS fallback sequence: all resolved rosters, exact kills, final-only win, loss/quit, dedupe delay, native/single pass-through");
 }
 '''
-header=(root/'../training/fallback_rosters_gen.h').read_text()
+header=(root/'../common/fallback_rosters_gen.h').read_text()
 # Guard actual integration paths as well as extracted helper behavior.
 assert 'if (FallbackNext(now)) return;' in fn('static void TrainTick(void)')
 assert 'g_fb.index = 0;' in fn('static void TrainRetry(')
 assert 'memset(&g_fb, 0, sizeof g_fb);' in fn('static void TrainStop(')
-assert 'sequenceRow.chr = roster->chr[0]' in fn('static int FightNowImpl(uint32_t mission) {')  # #162913: FightNowImpl split undone, block is back inline
-assert 'if (roster && roster->count < 2)' in fn('static int FightNowImpl(uint32_t mission) {')
+# FightNowImpl lives in training/training_fightnow.h, a nested part (training_crossworld.h includes it) that training_source() does not expand
+_fn_src=(root/'../training/training_fightnow.h').read_text(encoding='utf-8',errors='replace')
+def fn_fightnow(signature):
+ a=_fn_src.index(signature); b=_fn_src.index('{',a); depth=1; i=b+1
+ while depth:
+  depth += (_fn_src[i]=='{')-(_fn_src[i]=='}'); i+=1
+ return _fn_src[a:i]
+assert 'sequenceRow.chr = roster->chr[0]' in fn_fightnow('static int FightNowImpl(uint32_t mission) {')  # #162913: FightNowImpl split undone, block is back inline
+assert 'if (roster && roster->count < 2)' in fn_fightnow('static int FightNowImpl(uint32_t mission) {')
 with tempfile.TemporaryDirectory() as folder:
  p=Path(folder);src=p/'sequence.c';exe=p/'sequence.exe'
  src.write_text(preamble+header+state+'\n'+''.join(fn(x) for x in ['static int FallbackMulti(', 'static void FallbackTracked(uint32_t handle, uint32_t chr) {','static int RosterDefeat(', 'static int RosterNextIndex(', 'static int FallbackDedupe(void) {','static int FightFinish(', 'static int FallbackNext(', 'static void FallbackSpawn('])+main)

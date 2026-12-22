@@ -125,10 +125,24 @@ static int AbActorRealm(uint64_t actor) {
     }
     return -1;
 }
-// Called only by the game-thread meter feed. Spawn index and Training slot are different namespaces.
+// Spawn index and Training slot are different namespaces.
 static int FmHumanBoss(uint64_t actor,uint32_t chr) {
     if(!g_cfg_ab || g_ab_state!=1 || !actor) return 0;
     for(int i=0;i<META_ACTORS;++i) if(g_abs[i].w.a==actor && g_abs[i].w.chr==chr)
         return g_abs[i].w.done && g_abs[i].composedHuman;
     return 0;
+}
+#include "../../shared/fight_ctx_keys.h"
+// tools batch B: the Frame / Style meters read "a composed human boss" from Core's Fight Context (shared/fight_ctx_keys.h
+// training.human.<actor> = 1), never from Training. Pump (meter_link.h TrMeterLinkTick): set for a bound human boss, back to 0 when
+// the entry ends or changes actor.
+static void AbHumanPublish(void (*set)(const char* key, int64_t v)) {
+    static uint64_t pub[META_ACTORS]; static int pv[META_ACTORS];
+    for (int i = 0; i < META_ACTORS; ++i) {
+        const uint64_t a = g_abs[i].w.a; const int v = a && FmHumanBoss(a, g_abs[i].w.chr);
+        char k[48];
+        if (pub[i] && pv[i] && (pub[i] != a || !v)) { N3CtxHumanKey(k, pub[i]); set(k, 0); }
+        if (a && v && !(pub[i] == a && pv[i])) { N3CtxHumanKey(k, a); set(k, 1); }
+        pub[i] = a; pv[i] = v;
+    }
 }

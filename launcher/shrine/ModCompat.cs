@@ -48,25 +48,6 @@ namespace Shrine {
 
         static readonly string[] LoaderCandidates = new[] { "dinput8.dll", "winmm.dll", "version.dll" };
 
-        // First-party Engine Fix suite standalone stems (already updated for DLC2 / version-aware).
-        static readonly HashSet<string> FirstPartyStems = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "Nioh3Engine",
-            "Nioh3EngineFix",
-            "Nioh3BossRematch",
-            "Nioh3Training",
-            "Nioh3CamKiProbe",
-            "Nioh3StyleMeter",
-            "Nioh3FrameMeter",
-            "Nioh3DpsMeter",
-            "Nioh3ColorFilters",
-            "Nioh3SoulCores",
-            "Nioh3Weather",
-            "Nioh3ExtraWeapons",
-            "Nioh3ArtsProficiency",
-            "Nioh3PlayerLog",
-            "Nioh3Jumpscare"
-        };
-
         // Verified patch-proof AOB mods audited clean on DLC2 (zero hardcoded RVA/struct offsets).
         static readonly HashSet<string> VerifiedPatchProofStems = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "cancel",
@@ -127,7 +108,7 @@ namespace Shrine {
         static string ResolveModBinaryPath(string root, Mod mod) {
             if (string.IsNullOrEmpty(root) || mod == null || string.IsNullOrEmpty(mod.Name)) return null;
             string rel = mod.Name.Replace('/', Path.DirectorySeparatorChar);
-            string active = Path.Combine(root, rel);
+            string active = EngineLayout.At(root, rel);
             if (File.Exists(active) && !AtomicIo.IsLink(active)) return active;
             string parked = active + Library.Parked;
             if (File.Exists(parked) && !AtomicIo.IsLink(parked)) return parked;
@@ -149,13 +130,13 @@ namespace Shrine {
             var reasons = new List<string>();
 
             // Check default-ON 318.enable.lua (writes 16 bytes to Character+0xB440 every 20ms on v1.9 P2.02)
-            string lua318 = Path.Combine(root, "Nioh3SkillMod", "scripts", "items", "318.enable.lua");
+            string lua318 = EngineLayout.At(root, "Nioh3SkillMod", "scripts", "items", "318.enable.lua");
             string text318 = ReadSmallText(lua318);
             if (!string.IsNullOrEmpty(text318) && SkillMod318OldOffset.IsMatch(text318) && !SkillMod318NewOffset.IsMatch(text318))
-                reasons.Add("scripts/items/318.enable.lua writes pre-DLC2 offset +0xB440 (corrupts live Character memory on DLC2)");
+                reasons.Add("scripts/items/318.enable.lua writes pre-DLC2 offset +0xB440");
 
             // Check 1.enable.lua for stale pre-DLC2 Character/slab offsets
-            string lua1 = Path.Combine(root, "Nioh3SkillMod", "scripts", "items", "1.enable.lua");
+            string lua1 = EngineLayout.At(root, "Nioh3SkillMod", "scripts", "items", "1.enable.lua");
             string text1 = ReadSmallText(lua1);
             if (!string.IsNullOrEmpty(text1) && SkillMod1OldOffsets.IsMatch(text1))
                 reasons.Add("scripts/items/1.enable.lua uses pre-DLC2 memory offsets");
@@ -172,10 +153,10 @@ namespace Shrine {
             return new ModCompatIssue {
                 ModName = mod.Name,
                 Kind = ModCompatKind.OutdatedKnownBroken,
-                Badge = "Outdated for DLC2",
-                ShortReason = "Pre-DLC2 Skill Mod — crashes / corrupts memory on DLC2",
-                Detail = "Nioh3SkillMod is built for an older Nioh 3 patch (" + string.Join("; ", reasons.ToArray())
-                    + "). On DLC2 (v3.00.01), pre-DLC2 offsets write into live game memory and cause crashes or infinite loads. Disable it until a DLC2 update is released.",
+                Badge = "May need an update",
+                ShortReason = "Made for an older game version, so it may not be fully compatible with yours",
+                Detail = "This version was made for an older Nioh 3 version (" + string.Join("; ", reasons.ToArray())
+                    + "), so it may not be fully compatible with yours. Check its page for a newer version. If something acts up, try turning it off.",
                 ModTimestamp = modStamp
             };
         }
@@ -212,7 +193,7 @@ namespace Shrine {
 
             // 1. Game patch timestamp
             uint gameStamp;
-            if (TryReadPeTimestamp(Path.Combine(root, "Nioh3.exe"), out gameStamp)) {
+            if (TryReadPeTimestamp(EngineLayout.At(root, "Nioh3.exe"), out gameStamp)) {
                 report.GameTimestamp = gameStamp;
                 report.IsDlc2OrNewer = GameBuilds.IsDlc2Era(gameStamp);
             }
@@ -251,7 +232,7 @@ namespace Shrine {
                 }
 
                 // Skip verified first-party suite, verified patch-proof AOB mods, and graphics overlays
-                if (FirstPartyStems.Contains(stem) || VerifiedPatchProofStems.Contains(stem) || OverlayStems.Contains(stem))
+                if (stem.Equals("Nioh3Engine", StringComparison.OrdinalIgnoreCase) || ModCatalog.IsOurStem(stem) || VerifiedPatchProofStems.Contains(stem) || OverlayStems.Contains(stem))
                     continue;
 
                 // Tier 2: Generic pre-DLC2 binary build timestamp warning
@@ -267,7 +248,7 @@ namespace Shrine {
                         Badge = "Pre-DLC2 build",
                         ShortReason = "Built " + builtDate + " (before Nioh 3's current DLC2 patch)",
                         Detail = mod.Name + " was compiled on " + builtDate + ", before Nioh 3's current DLC2 patch ("
-                            + FormatUtcDate(report.GameTimestamp) + "). If you hit freezes, crashes, or infinite loads, toggle it Off to test.",
+                            + FormatUtcDate(report.GameTimestamp) + "). It may work fine. If something acts up, try turning it off.",
                         ModTimestamp = modStamp
                     };
                     report.PerMod[mod.Name] = warn;
@@ -291,7 +272,7 @@ namespace Shrine {
             primaryKept = uals.FirstOrDefault(u => u.Equals("dinput8.dll", StringComparison.OrdinalIgnoreCase)) ?? uals[0];
             foreach (string extra in uals) {
                 if (extra.Equals(primaryKept, StringComparison.OrdinalIgnoreCase)) continue;
-                string src = Path.Combine(root, extra);
+                string src = EngineLayout.At(root, extra);
                 if (!File.Exists(src) || AtomicIo.IsLink(src)) continue;
                 string dst = src + Library.Parked;
                 if (File.Exists(dst)) {

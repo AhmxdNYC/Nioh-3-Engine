@@ -57,6 +57,7 @@ def render(doc):
 g.MOD, g.MODNAME = MOD, MOD.name
 g.JSON, g.HDR = MOD / "rvas.json", MOD.parent / "common" / "rvas_gen.h"
 g.SKIP = ()
+g.PER_FILE = False
 g.render = render
 if __name__ == "__main__":
     sys.exit(g.main())

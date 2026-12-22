@@ -12,6 +12,7 @@
 #include "../shared/gamerva.h"
 #include "ptstart.h"
 #include "../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
+#include "../shared/freeze_guard.h"
 
 namespace ptstart {
 
@@ -101,21 +102,21 @@ size_t BuildStub(uint8_t* p, void* sleepFn, volatile LONG* counter) {
 bool PatchAtomic8(uint8_t* p, const uint8_t* bytes, size_t len) {
     const uintptr_t a = (uintptr_t)p, w8 = a & ~uintptr_t(7);
     if (a + len <= w8 + 8) {
-        DWORD old = 0, t = 0;
-        if (!VirtualProtect((void*)w8, 8, PAGE_EXECUTE_READWRITE, &old)) return false;
+        codepatch::PageUnlock page((void*)w8, 8);
+        if (!page) return false;
         volatile LONG64* qw = (volatile LONG64*)w8;
         const LONG64 cur = *qw;
         LONG64 nw = cur;
         memcpy((uint8_t*)&nw + (a - w8), bytes, len);
         const bool ok = InterlockedCompareExchange64(qw, nw, cur) == cur;
-        VirtualProtect((void*)w8, 8, old, &t);
+        page.Close();
         FlushInstructionCache(GetCurrentProcess(), (void*)w8, 8);
         return ok;
     }
-    DWORD old = 0, t = 0;
-    if (!VirtualProtect(p, len, PAGE_EXECUTE_READWRITE, &old)) return false;
+    codepatch::PageUnlock page(p, len);
+    if (!page) return false;
     memcpy(p, bytes, len);
-    VirtualProtect(p, len, old, &t);
+    page.Close();
     FlushInstructionCache(GetCurrentProcess(), p, len);
     return true;
 }

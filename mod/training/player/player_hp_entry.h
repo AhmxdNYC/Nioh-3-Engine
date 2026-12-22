@@ -78,15 +78,15 @@ static int PhDamageEntryInstall(void) {
     uint8_t* j=trampoline+sizeof kPhDamagePrologue;
     j[0]=0xFF; j[1]=0x25; *(uint32_t*)(j+2)=0; *(uint64_t*)(j+6)=(uint64_t)(site+sizeof kPhDamagePrologue);
     FlushInstructionCache(GetCurrentProcess(),trampoline,64);
-    DWORD old;
-    if(!VirtualProtect(site,sizeof kPhDamagePrologue,PAGE_EXECUTE_READWRITE,&old)) {
+    N3Page pg;
+    if(!N3PageOpen(&pg,site,sizeof kPhDamagePrologue,PAGE_EXECUTE_READWRITE)) {
         VirtualFree(trampoline,0,MEM_RELEASE); g_ph_entry_state=-1; Log("INFHP ENTRY unavailable: site protection failed"); return 0;
     }
     // Publish original before redirecting the first possible native caller.
     g_ph_damage_original=(PhDamageFn)trampoline; MemoryBarrier();
     uint8_t patch[sizeof kPhDamagePrologue]; memset(patch,0x90,sizeof patch);
     patch[0]=0x48; patch[1]=0xB8; *(uint64_t*)(patch+2)=(uint64_t)PhDamageEntry; patch[10]=0xFF; patch[11]=0xE0;
-    memcpy(site,patch,sizeof patch); VirtualProtect(site,sizeof patch,old,&old);
+    memcpy(site,patch,sizeof patch); N3PageClose(&pg);
     FlushInstructionCache(GetCurrentProcess(),site,sizeof patch);
     g_ph_entry_state=1; Log("INFHP ENTRY 787268 installed: all HP-damage callers, player only, live toggle, heals/boss damage unchanged"); return 1;
 }

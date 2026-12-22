@@ -1,4 +1,4 @@
-// boss_hud_read.h - read-only boss HUD / mission readers shared by Training and the standalone meter host (mod/meterhost/meterhost.c,
+// boss_hud_read.h - read-only boss HUD / mission readers shared by Training (and once the meter host, deleted in tools batch B;
 // no Training loaded). Moved out of training_boss_mode.h (CharMgr, FindWrapper), training_crossworld.h (MsRead),
 // training_native_entry.h (NativeEntryActor) and training_ki_break.h (the HUD part of KbCollect) unchanged.
 // Needs B, Grva / GrFn / GrRd64, Rd64, PlayerChar, ActorByHandle, TrBossHudOff, and InSp (Training's own spawns; the host has none).
@@ -22,6 +22,17 @@ static __attribute__((noinline)) uint64_t NativeEntryActor(uint32_t placement, u
             *(uint32_t*)(rec + 4) != chr || ActorByHandle(placement) != a) return 0;
         return a;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+// 2026-12-19: the character id of a boss with no spawn record, from the actor itself. The game's own behaviour-tree setup
+// (v3.00.02 0x156E00..0x156E1F, the caller of the 'purpose' function boss_tree.h hooks at 71F1B0) passes chr = [actor+0] (u32) >> 4,
+// the id its resource lookup 21D2D4 takes; [actor+4] is the handle. Same id space as the spawn record's chr (rec+4) and the arena / roster
+// chr (Nue 311642). Checked against the record on every recorded boss admit (log 'actor chr .. record ..'). 0 = unreadable / implausible.
+static uint32_t NativeSlotActorChr(uint64_t actor) {
+    uint32_t v = 0;
+    if (!actor) return 0;
+    __try { v = *(volatile uint32_t*)actor; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    v >>= 4;
+    return v && v < 0x1000000u ? v : 0;
 }
 // Actors with a boss HP / Ki bar: gauge rows hud+0x3C0 (0x60 B each, +4 id -> FindWrapper), as BossGaugeRowsUpdate 1D21EF8 does.
 static __attribute__((noinline)) int KbCollectHud(uint64_t* out, int max, uint32_t* who) {

@@ -20,8 +20,11 @@ def function(text, signature):
 
 prepare = function(rematch, "bool Prepare()")
 assert "InstallPump(" not in prepare and "g_live = true" not in prepare
-assert prepare.index('L"Enable", 1') < prepare.index('L"SelfTest"')
-assert prepare.index('return false;') < prepare.index('g_cfg.hiddenDuels')
+# B8 (audit M20): no [Rematch] Enable / [General] Enabled / [Menu] Overlay switch: the Mods page entry is the only on/off
+assert 'L"Enable"' not in prepare and 'L"Enable"' not in function(main, "bool StartRematchPump()")
+assert prepare.index('g_cfg.hiddenDuels') < prepare.index('return false;')  # the flags are read before any refusal (the menu shows them live)
+assert 'GetPrivateProfileIntW(L"General", L"Enabled", 1' not in main and 'brmenu::MoveGeneralOff(genEnabled)' in main
+assert 'L"Overlay"' not in (ROOT / "../boss_rematch/ui.cpp").read_text()
 assert 'g_prepared = true;' in prepare
 assert main.count('InstallPump(') == 1
 # #163430: the FIGHT/BOSSLOG Feature calls moved into InitFeatures(), which Init calls after the pump starts.
@@ -38,7 +41,6 @@ config=configparser.ConfigParser()
 config.read(ROOT / "Nioh3BossRematch.ini")
 assert config.getint('Training','Observe') == 0
 assert config.getint('Training','Enable') == 0
-assert config.getint('Rematch','Enable') == 1
 training = (ROOT / "../boss_rematch/training.cpp").read_text()
 assert not any(x in training for x in ('Copy(', 'Wr', 'rematch::', 'sp['))
 code = r"""
@@ -61,7 +63,7 @@ void Tick() { ++ticks; }
 void Log(const char*, ...) {}
 int IniInt(const wchar_t* sec,const wchar_t* key,int def) {
     if (!wcscmp(sec,L"Training") && !wcscmp(key,L"Observe")) return observe;
-    if (!wcscmp(sec,L"Rematch") && !wcscmp(key,L"Enable")) return want;
+    if (!wcscmp(sec,L"Rematch") && !wcscmp(key,L"Enable")) return 0;  // B8: never read any more (a read would turn Rematch off here)
     return def;
 }
 bool GroupOk(const char*,const char** why) { ++groups; *why="group failure"; return groups!=failedGroup; }
@@ -101,10 +103,11 @@ int main() {
     for(bool obs : {false,true}) for(bool rm : {false,true})
     for(bool fi : {false,true}) for(bool pu : {false,true}) {
         reset(); observe=obs; want=rm; fightSuccess=fi; succeed=pu;
-        bool ol=obs && fi && pu, rl=rm && fi && pu;
+        (void)rm;  // B8: [Rematch] Enable is gone: Rematch always prepares (the stub IniInt answers 0 if it were still read)
+        bool ol=obs && fi && pu, rl=fi && pu;
         if(!check(StartRematchPump()==rl)) return 1;
-        if(!check(prepares==(rm ? 1:0) && nh==(obs ? 3:0))) return 1;
-        if(!check(installs==((obs || rm) && fi ? 1:0))) return 1;
+        if(!check(prepares==1 && nh==(obs ? 3:0))) return 1;
+        if(!check(installs==(fi ? 1:0))) return 1;
         if(!check(training::Live()==ol && rematch::Live()==rl && ticks==0)) return 1;
         auto initial=training::Counts();
         if(!check(initial.create==0 && initial.begin==0 && initial.end==0 && initial.pumps==0)) return 1;
@@ -127,9 +130,9 @@ int main() {
     // and any group that fails keeps Training off on a known or an unknown exe.
     for(bool known : {false,true}) for(int failure : {0,1,2,3}) {
         if (known && failure==0) continue;  // known exe, all groups ok = the main loop above
-        reset(); observe=true; want=false; g_img.knownBuild=known; failedGroup=failure;
+        reset(); observe=true; want=false; prepareSuccess=false; g_img.knownBuild=known; failedGroup=failure;  // B8: Rematch's own prepare fails
         const bool live = failure==0;
-        if(!check(!StartRematchPump() && training::Live()==live && nh==(live ? 3:0) && installs==(live ? 1:0) && prepares==0)) return 1;
+        if(!check(!StartRematchPump() && training::Live()==live && nh==(live ? 3:0) && installs==(live ? 1:0) && prepares==1)) return 1;
         if(!check(groups==(live ? 3:failure))) return 1;
     }
     reset(); g_img.knownBuild=true; failedGroup=0; observe=false;

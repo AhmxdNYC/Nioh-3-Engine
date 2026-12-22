@@ -15,7 +15,7 @@
 #include "logic.h"
 #include "rt.h"
 #include "screen.h"
-#include "../shared/n3modules.h"  // N3ModA/W: module .dll first, then the layout-1 root .asi (TASK #197037)
+#include "cam_soul.h"
 
 /*
  * Live fields, from the decompile of the third-person camera update 2aeaa8 (rcx = camera, same object as 2b0e4c):
@@ -109,7 +109,8 @@ void LoadCamIni(void) {
     float margin = 15.f;
     float dist = 0.f, fov = 0.f, offR = 0.f, offU = 0.f, lockF = 100.f, yaw = 0.f, pitch = 0.f;
     if (!BesideAsi(L"" CAMKI_INI_FILE, path)) return;
-    if (FILE* f = _wfopen(path, L"rb")) {
+    // turned off live = as an empty ini: every value goes back to the game's own camera
+    if (FILE* f = CamKiOn() ? _wfopen(path, L"rb") : nullptr) {
         while (fgets(line, (int)sizeof line, f)) {
             if (line[0] == ';' || line[0] == '#') continue;
             CamIniParse(line, sawDist, sawFov, dist, fov, offR, offU);
@@ -255,28 +256,8 @@ static void FovTouch(uint8_t* cam, uint64_t*) {
             (long)n, (unsigned long long)(uintptr_t)cam, TouchWord(st), cur, TouchWord(cst), copy);
 }
 
-// ---- soul-core follow: Nioh3BossRematch exports the transformed form's camera height target and size scale ----
-struct BossRematchCamera {
-    float (*target)() = nullptr;      // Nioh3BossRematch_CameraVerticalTarget
-    uint64_t (*session)() = nullptr;  // Nioh3BossRematch_CameraVerticalSession (0 = no transformation)
-    float (*scale)() = nullptr;       // Nioh3BossRematch_CameraSizeScale
-    ULONGLONG retryAt = 0;
-};
-static BossRematchCamera g_br;
-// BossRematch may load after us or be a build without one of the exports: look again once a second until found.
-static void FindBossRematchCamera() {
-    if (g_br.target && g_br.scale) return;
-    const ULONGLONG now = GetTickCount64();
-    if (now < g_br.retryAt) return;
-    g_br.retryAt = now + 1000;
-    HMODULE m = N3ModW(L"Nioh3BossRematch");
-    if (!m) return;
-    if (!g_br.target) {
-        g_br.target = (float (*)())GetProcAddress(m, "Nioh3BossRematch_CameraVerticalTarget");
-        g_br.session = (uint64_t (*)())GetProcAddress(m, "Nioh3BossRematch_CameraVerticalSession");
-    }
-    if (!g_br.scale) g_br.scale = (float (*)())GetProcAddress(m, "Nioh3BossRematch_CameraSizeScale");
-}
+// ---- soul-core follow: the transformed form's camera height target and size scale, from Soul Cores' service (cam_soul.h) ----
+static SoulFollow g_soulFollow;
 
 static uint64_t g_soulSession=0;
 static float g_soulTarget=0;
@@ -286,8 +267,8 @@ static float SoulVerticalOffset(int hold) {
     if(!freq.QuadPart)QueryPerformanceFrequency(&freq);
     const float dt=prior.QuadPart && freq.QuadPart ? (float)((double)(tick.QuadPart-prior.QuadPart)/freq.QuadPart) : 0;
     prior=tick;
-    g_soulSession=!hold && g_br.session ? g_br.session() : 0;
-    g_soulTarget=g_soulSession && g_br.target ? g_br.target() : 0;
+    g_soulSession=hold ? 0 : g_soulFollow.Session();
+    g_soulTarget=g_soulSession ? g_soulFollow.Target() : 0;
     static uint64_t press=0;static float pressMaxStep=0,rawMaxStep=0,priorTarget=0;const float before=spring.y;
     const float result=spring.Step(g_soulTarget,dt,g_soulSession!=0,g_soulSession);
     if(spring.started) {
@@ -308,11 +289,11 @@ static bool ApplySoulVertical(uint8_t* out,float y) {
     return Wr((uintptr_t)(out+0x14),&eye[1],4) && Wr((uintptr_t)(out+0x24),&target[1],4);
 }
 
-// pc2 #148479: during a soul transformation pull the eye back from the target by BossRematch's size scale (sqrt of the yokai's drawn size,
+// pc2 #148479: during a soul transformation pull the eye back from the target by Soul Cores' size scale (sqrt of the yokai's drawn size,
 // capped), eased so the start and end do not snap. Direction (yaw/pitch) and the target point are unchanged.
 static float g_soulDist=1.f;
 static bool ApplySoulDistance(uint8_t* out) {
-    float want=g_br.scale && g_soulSession ? g_br.scale() : 1.f;
+    float want=g_soulSession ? g_soulFollow.Scale() : 1.f;
     if(!std::isfinite(want)||want<1.f)want=1.f; if(want>6.f)want=6.f;
     const float d=want-g_soulDist; g_soulDist=(d<0.005f&&d>-0.005f)?want:g_soulDist+d*0.1f;
     if(g_soulDist<=1.0001f)return false;
@@ -418,8 +399,8 @@ static void OutTouch(uint8_t* out, uint64_t* retSlot) {
     LONG n;
     if (!retSlot || !g_outRetAbs || *retSlot != g_outRetAbs) return;
     InterlockedIncrement(&g_outCalls);
-    const int hold = ScreenHold();
-    FindBossRematchCamera();
+    const int hold = ScreenHold() || !CamKiOn();  // off live: also lets go of the soul-core follow
+    g_soulFollow.Bind(N3ToolCore(), GetTickCount64());
     const float soulY=SoulVerticalOffset(hold);
     const bool soulApplied=ApplySoulVertical(out,soulY);
     ApplySoulDistance(out);
@@ -718,7 +699,6 @@ static void LogChain(uint64_t base) {
         c344, b340, b341, b324, b610, f238, f23c, f364, i36c, b231);
 }
 
-static void LogCamNow(void);  // #123844, below
 void CameraHeartbeat(uint64_t base) {
     static LONG prevOrbit, prevFov;
     const LONG oc = g_orbitCalls, fc = g_fovCalls, ow = g_orbitWrites;
@@ -735,17 +715,13 @@ void CameraHeartbeat(uint64_t base) {
         g_offEyeSeen[0], g_offEyeSeen[1], g_offEyeSeen[2]);
     LogBoom(base);
     LogChain(base);
-    LogCamNow();  // #123844: the newest camera-history line
     prevOrbit = oc;
     prevFov = fc;
 }
 
-/* #123844: the camera history ring. The worker fills one CamRec a second; EF's report thread copies it out through
-   Nioh3CamKiProbeCamLog (main.cpp) under the same lock. Reads only, through Rd (no write, no scan). */
-static const int kCamRecCap = 30;
-static CamRec g_camRec[kCamRecCap];
-static int g_camRecHead, g_camRecN;
-static SRWLOCK g_camRecLock = SRWLOCK_INIT;
+/* #123844: the camera history. The worker takes one CamRec a second and writes it to CamKi's own log
+   (Nioh3CamKiProbe.log, "CAM -0s ..."); report bundles tail that side log, so no other mod reads CamKi's memory.
+   Reads only, through Rd (no write, no scan). */
 static DWORD g_camRecLast;
 
 void CamRecSample(uint64_t base) {
@@ -792,42 +768,9 @@ void CamRecSample(uint64_t base) {
     if (!Fin(r.fovDeg)) r.fovDeg = 0.f;
     if (!Fin(r.wallLen)) r.wallLen = 0.f;
     if (!Fin(r.lockBlend)) r.lockBlend = 0.f;
-    AcquireSRWLockExclusive(&g_camRecLock);
-    g_camRec[g_camRecHead] = r;
-    g_camRecHead = (g_camRecHead + 1) % kCamRecCap;
-    if (g_camRecN < kCamRecCap) ++g_camRecN;
-    ReleaseSRWLockExclusive(&g_camRecLock);
-}
-
-static void LogCamNow(void) {
-    CamRec r;
-    char line[512];
-    int have;
-    AcquireSRWLockShared(&g_camRecLock);
-    have = g_camRecN > 0;
-    if (have) r = g_camRec[(g_camRecHead + kCamRecCap - 1) % kCamRecCap];
-    ReleaseSRWLockShared(&g_camRecLock);
-    if (have && CamRecLine(&r, GetTickCount(), line, sizeof line) > 0) Log("%s", line);
-}
-
-int CamRecCopy(char* buf, int cap) {
-    CamRec copy[kCamRecCap];
-    int n, i, used = 0;
-    const DWORD now = GetTickCount();
-    if (!buf || cap < 2) return 0;
-    buf[0] = 0;
-    AcquireSRWLockShared(&g_camRecLock);
-    n = g_camRecN;
-    for (i = 0; i < n; ++i) copy[i] = g_camRec[(g_camRecHead + kCamRecCap - n + i) % kCamRecCap];
-    ReleaseSRWLockShared(&g_camRecLock);
-    for (i = 0; i < n; ++i) {
-        int w;
-        if (cap - used < 64) break;
-        w = CamRecLine(&copy[i], now, buf + used, cap - used - 1);
-        if (w <= 0) continue;
-        used += w;
-        buf[used++] = '\n';
-        buf[used] = 0;
+    {
+        char line[512];
+        if (CamRecLine(&r, now, line, sizeof line) > 0) Log("%s", line);
     }
-    return used;
 }
+

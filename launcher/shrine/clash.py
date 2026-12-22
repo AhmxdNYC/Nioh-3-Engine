@@ -58,7 +58,9 @@ def main(argv=None):
         if state.get("ini_errors"):
             sys.stdout.write("HELD\t%s\n" % HELD)
         return 0
-    backup = Path(root) / "shrine-coexist-backup"
+    home = Path(root) / "Nioh3Engine"  # the tidy layout keeps our files there (release/engine_layout.py)
+    tidy = not (Path(root) / "Common" / "Core.dll").is_file() and any((home / p).is_file() for p in ("Common/Core.dll", "Nioh3Engine.ini"))
+    backup = (home if tidy else Path(root)) / "shrine-coexist-backup"
     try:
         journal = modcoexist.apply(root, actions, backup)
     except RuntimeError:

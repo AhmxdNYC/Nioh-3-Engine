@@ -1,24 +1,22 @@
-"""Exact v2.02 MW bytes, stack/register ABI and atomic-install contract."""
+"""Exact 3.00.02 MW bytes, stack/register ABI and atomic-install contract."""
 import json
 import os
 import pathlib
-import subprocess
+import sys
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 def dump_path():
-    """re/Nioh3.dump.exe is git-ignored: NIOH3_DUMP, else this tree's re/, else the main checkout's re/ (a worktree has
-    none; #165770)."""
-    if os.environ.get('NIOH3_DUMP'):
-        return pathlib.Path(os.environ['NIOH3_DUMP'])
-    here = ROOT.parents[1] / 're/Nioh3.dump.exe'
-    if here.exists():
-        return here
-    common = subprocess.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd=ROOT,
-                            capture_output=True, text=True).stdout.strip()
-    return pathlib.Path(common).parent / 're/Nioh3.dump.exe' if common else here
+    """a decrypted 3.00.02 exe, the build patches.json is written for (raw offset == RVA)"""
+    return pathlib.Path(os.environ.get('NIOH3_DUMP_30002') or r'D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe')
+
+
+def source_text():
+    """every source file of the module: the wiring checked here may move out of dllmain.cpp"""
+    return '\n'.join(p.read_text(encoding='utf-8') for p in sorted((ROOT / 'src').rglob('*.cpp')))
+
 
 class Binding(unittest.TestCase):
     def test_native_sites_and_abi(self):
@@ -34,14 +32,14 @@ class Binding(unittest.TestCase):
             if d['group'] == 'MW':
                 a = int(d['rva'], 16); b = bytes.fromhex(d['bytes'])
                 self.assertEqual(dump[a:a+len(b)], b)
-        self.assertEqual(dump[0x3fd15:0x3fd1a], bytes.fromhex('56 48 83 EC 20'))
-        self.assertEqual(dump[0x9811f8:0x9811fe], bytes.fromhex('40 53 48 83 EC 20'))
+        self.assertEqual(dump[0x9ad0e:0x9ad13], bytes.fromhex('57 48 83 EC 20'))
+        self.assertEqual(dump[0x9fed18:0x9fed1e], bytes.fromhex('40 53 48 83 EC 20'))
         # Entry RSP%16=8; push nonvolatile =>0; sub20h retains0 and supplies home space.
         self.assertEqual((8-8-32) % 16, 0)
         asm = (ROOT / 'src/caves.asm').read_text()
         self.assertIn('caveMW PROC\n    mov rcx, rsi\n    jmp MWWait', asm)
         self.assertIn('caveMWWake PROC\n    mov rcx, rax\n    jmp MWComplete', asm)
-        source = (ROOT / 'src/dllmain.cpp').read_text()
+        source = source_text()
         self.assertIn('expGroup("MW", wait && wake', source)
         self.assertIn('if (!installed && !g_mwInstallUncertain) g_mw.enabled = false;', source)
         self.assertIn('c.mw = I(L"Patches", L"MW", 1)', source)
@@ -59,7 +57,7 @@ class Binding(unittest.TestCase):
         for i in ('AJR', 'ARR'):
             self.assertEqual(sites[i]['call_at'] + 5, sites[i]['len'])  # returns to the native jmp back to the re-check
         w = sites['AWW']; a = int(w['rva'], 16)
-        self.assertEqual(a + 5 + int.from_bytes(dump[a+1:a+5], 'little', signed=True), 0x42050)
+        self.assertEqual(a + 5 + int.from_bytes(dump[a+1:a+5], 'little', signed=True), 0x9d0a0)
         for i in ('AJK', 'ARK'):
             self.assertEqual(len(bytes.fromhex(sites[i]['new'])), sites[i]['len'])
         for d in doc['deps']:
@@ -70,7 +68,7 @@ class Binding(unittest.TestCase):
         self.assertIn('caveAJ PROC\n    mov rcx, [rdi+1D0h]\n    jmp AWWait', asm)
         self.assertIn('caveAR PROC\n    mov rcx, [rdi+1C8h]\n    jmp AWWait', asm)
         self.assertIn('call qword ptr [aw_setbits]\n    mov rcx, rbx', asm)
-        source = (ROOT / 'src/dllmain.cpp').read_text()
+        source = source_text()
         self.assertIn('expGroup("AW", wait && wake', source)
         self.assertIn('c.aw = std::clamp(I(L"Patches", L"AW", 1), 0, 2)', source)
         self.assertIn('if (I(L"Patches", L"AWDefaultV", 0) < 1)', source)
@@ -89,8 +87,8 @@ class Binding(unittest.TestCase):
             a = int(sites[i]['rva'], 16)
             self.assertEqual(sites[i]['call_at'] + 5, sites[i]['len'])  # returns to the native code after the Sleep call
             self.assertEqual(dump[a-2:a], bytes.fromhex('33 C9'))        # xor ecx,ecx: Sleep(0)
-        self.assertEqual(dump[0x19285FE:0x1928606], bytes.fromhex('45 33 C0 E9 64 FF FF FF'))  # r8 re-zeroed, jmp 192856A
-        self.assertEqual(dump[0x1927A1D:0x1927A1F], bytes.fromhex('EB C4'))                    # jmp 19279E3 re-check
+        self.assertEqual(dump[0x1B07CB3:0x1B07CBB], bytes.fromhex('45 33 C0 E9 64 FF FF FF'))  # r8 re-zeroed, jmp 1B07C1F
+        self.assertEqual(dump[0x1B0757E:0x1B07580], bytes.fromhex('EB CF'))                    # jmp 1B0754F re-check
         p = sites['PDS']; a = int(p['rva'], 16)
         self.assertEqual(p['len'], 5)
         self.assertEqual(dump[a-0x14:a-0x14+6], bytes.fromhex('8B 41 30 39 41 2C'))  # pd_resume = site - 14h
@@ -106,7 +104,7 @@ class Binding(unittest.TestCase):
         self.assertIn('    xor     eax, eax\n    xchg    dword ptr [lw_armed], eax\n    test    eax, eax\n    jz      ls_out', asm)
         self.assertIn('    cmp     dword ptr [lw_mode], 2\n    jne     lw_noarm\n    mov     dword ptr [lw_armed], 1\nlw_noarm:\n'
                       '    call    qword ptr [lw_pWait]', asm)
-        source = (ROOT / 'src/dllmain.cpp').read_text()
+        source = source_text()
         self.assertIn('const bool installed = expGroup("AX", true, nullptr);', source)
         self.assertIn('if (!awOn) Log("AX: skipped', source)
         self.assertIn('expGroup("PD", yield != nullptr', source)
@@ -117,4 +115,8 @@ class Binding(unittest.TestCase):
         self.assertIn('c.lw = std::clamp(I(L"Patches", L"LW", c.lw), 0, 2)', source)
         self.assertIn('lw_mode = (uint32_t)cfg.lw;', source)
 
-if __name__ == '__main__': unittest.main()
+if __name__ == '__main__':
+    if not dump_path().exists():
+        print('SKIP: dumps not found - NOTHING was checked (%s)' % dump_path())
+        sys.exit(0)
+    unittest.main()

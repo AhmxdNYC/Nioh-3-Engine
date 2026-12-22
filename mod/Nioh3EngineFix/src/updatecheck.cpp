@@ -1,6 +1,5 @@
 #include "updatecheck.h"
 #include <windows.h>
-#include <winhttp.h>
 #include <shellapi.h>
 #pragma comment(lib, "shell32.lib")
 #include <atomic>
@@ -8,7 +7,9 @@
 #include <cstring>
 #include <new>
 #include <string>
-#include "shellopen.h"
+#include "../../common/engine_paths.h"  // our own files: engine root / Mods folder in either layout
+#include "../../common/shellopen.h"
+#include "../../shared/send_gate.h"
 namespace updatecheck {
 namespace {
 SRWLOCK g_lock = SRWLOCK_INIT;
@@ -21,77 +22,22 @@ std::atomic<bool> g_forgeLaunched{false};
 std::atomic<ULONGLONG> g_next{0};
 bool g_enabled=true;
 bool g_launchModForge=true;
-std::wstring g_host=L"nioh3-mod-feedback.vercel.app",g_path=L"/version.json";
-INTERNET_PORT g_port=INTERNET_DEFAULT_HTTPS_PORT;
-bool SetEndpoint(const wchar_t* url) {
-    URL_COMPONENTS u{};u.dwStructSize=sizeof(u);
-    u.dwHostNameLength=u.dwUrlPathLength=u.dwExtraInfoLength=u.dwUserNameLength=u.dwPasswordLength=(DWORD)-1;
-    if(!url || wcslen(url)>1023 || !WinHttpCrackUrl(url,0,0,&u) ||
-       u.nScheme!=INTERNET_SCHEME_HTTPS || !u.dwHostNameLength ||
-       u.dwUserNameLength || u.dwPasswordLength || wcschr(url,L'#')) return false;
-    g_host.assign(u.lpszHostName,u.dwHostNameLength);
-    g_path=u.dwUrlPathLength?std::wstring(u.lpszUrlPath,u.dwUrlPathLength):L"/";
-    if(u.dwExtraInfoLength) g_path.append(u.lpszExtraInfo,u.dwExtraInfoLength);
-    g_port=u.nPort;return true;
-}
-struct HttpHandle {
-    HINTERNET value;
-    explicit HttpHandle(HINTERNET h) : value(h) {}
-    ~HttpHandle() { if(value) WinHttpCloseHandle(value); }
-    HttpHandle(const HttpHandle&)=delete;
-    HttpHandle& operator=(const HttpHandle&)=delete;
-};
-// Configured HTTPS endpoint; no identifiers, cookies, automatic credentials or redirects.
-bool Fetch(char (&body)[kMaxBody+1], size_t& length) {
-    length=0;
-    const ULONGLONG start=GetTickCount64();
-    HttpHandle session(WinHttpOpen(L"Nioh3EngineFix/update-check",WINHTTP_ACCESS_TYPE_NO_PROXY,
-        WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0));
-    if(!session.value || !WinHttpSetTimeouts(session.value,1000,2000,2000,2000)) return false;
-    DWORD retries=0;
-    if(!WinHttpSetOption(session.value,WINHTTP_OPTION_CONNECT_RETRIES,&retries,sizeof(retries))) return false;
-    HttpHandle connection(WinHttpConnect(session.value,g_host.c_str(),g_port,0));
-    if(!connection.value) return false;
-    const wchar_t* accept[]={L"application/json",nullptr};
-    HttpHandle request(WinHttpOpenRequest(connection.value,L"GET",g_path.c_str(),nullptr,
-        WINHTTP_NO_REFERER,accept,WINHTTP_FLAG_SECURE));
-    if(!request.value) return false;
-    DWORD redirect=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
-    DWORD disabled=WINHTTP_DISABLE_COOKIES|WINHTTP_DISABLE_AUTHENTICATION;
-    if(!WinHttpSetOption(request.value,WINHTTP_OPTION_REDIRECT_POLICY,&redirect,sizeof(redirect)) ||
-       !WinHttpSetOption(request.value,WINHTTP_OPTION_DISABLE_FEATURE,&disabled,sizeof(disabled))) return false;
-    if(!WinHttpSendRequest(request.value,L"Cache-Control: no-cache\r\n",(DWORD)-1L,
-           WINHTTP_NO_REQUEST_DATA,0,0,0) ||
-       !WinHttpReceiveResponse(request.value,nullptr)) return false;
-    DWORD status=0,bytes=sizeof(status);
-    if(!WinHttpQueryHeaders(request.value,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,
-        WINHTTP_HEADER_NAME_BY_INDEX,&status,&bytes,WINHTTP_NO_HEADER_INDEX) || status!=200) return false;
-    // One extra byte detects oversized bodies, including responses without Content-Length.
-    while(length<sizeof(body)) {
-        if(GetTickCount64()-start>=8000) return false;
-        DWORD got=0;
-        if(!WinHttpReadData(request.value,body+length,(DWORD)(sizeof(body)-length),&got)) return false;
-        if(!got) { body[length]='\0'; return true; }
-        length+=got;
-        if(length>kMaxBody) return false;
-    }
-    return false;
-}
+wchar_t g_url[1024]{};
 void Publish(std::string_view body,const char* installed) {
     Version remote{},local{};
     if(!ParseManifest(body,remote)||!ParseVersion(installed,local,true)) return;
     char notice[128]{};
-    if(Newer(remote,local)) std::snprintf(notice,sizeof(notice),"Update %u.%u.%u available: Mod Menu > Update + Page",
+    if(Newer(remote,local)) std::snprintf(notice,sizeof(notice),"Update %u.%u.%u available: Mod Menu > Report > Update + Page",
         remote.part[0],remote.part[1],remote.part[2]);
     AcquireSRWLockExclusive(&g_lock);
     std::memcpy(g_notice,notice,sizeof(g_notice));
     ReleaseSRWLockExclusive(&g_lock);
 }
-struct Context { HMODULE module{}; char installed[64]{}; };
+struct Context { HMODULE module{}; Transport get{}; wchar_t url[1024]{}; char installed[64]{}; };
 DWORD WINAPI Worker(LPVOID p) {
     auto* ctx=static_cast<Context*>(p);
     char body[kMaxBody+1]{};size_t length=0;
-    if(Fetch(body,length)) Publish(std::string_view(body,length),ctx->installed);
+    if(ctx->get(ctx->url,body,sizeof(body),&length)) Publish(std::string_view(body,length),ctx->installed);
     const HMODULE module=ctx->module;
     delete ctx;
     g_next.store(GetTickCount64()+kPollMs);
@@ -103,18 +49,20 @@ void Configure(const wchar_t* iniPath) {
     wchar_t url[1024]{};
     g_enabled=GetPrivateProfileIntW(L"Update",L"Check",1,iniPath)!=0;
     g_launchModForge=GetPrivateProfileIntW(L"Update",L"LaunchModForge",1,iniPath)!=0;
-    const DWORD n=GetPrivateProfileStringW(L"Update",L"Url",
-        L"https://nioh3-mod-feedback.vercel.app/version.json",url,1024,iniPath);
-    if(n>=1023 || !SetEndpoint(url)) g_enabled=false;
+    const DWORD n=GetPrivateProfileStringW(L"Update",L"Url",kDefaultUrl,url,1024,iniPath);
+    if(n>=1023) g_enabled=false;
+    wcscpy_s(g_url,url);
 }
-void Tick(const char* installedVersion) {
-    if(!g_enabled) return;
+void Tick(const char* installedVersion, Transport get) {
+    if(!g_enabled || !get) return;
     const ULONGLONG now=GetTickCount64();
     if(now<g_next.load()) return;
     bool expected=false;
     if(!g_busy.compare_exchange_strong(expected,true)) return;
     auto* ctx=new(std::nothrow) Context;
     if(ctx) {
+        ctx->get=get;
+        wcscpy_s(ctx->url,g_url);
         std::snprintf(ctx->installed,sizeof(ctx->installed),"%s",installedVersion);
         // Keep our code mapped only while the request thread runs, including during shutdown/unload.
         if(GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
@@ -159,6 +107,12 @@ void OpenWineFolder(const std::wstring& folder) {
     target.resize(count - 1);
     ShowFolderNotice(target);
 }
+std::wstring EngineDirNoSlash() {  // where Nioh3Updater.exe, Nioh3ModForge.exe and Forge's files are (common/engine_paths.h)
+    wchar_t p[MAX_PATH * 2];
+    if (!N3P_EngineExeW(p, MAX_PATH * 2)) return {};
+    const std::wstring s = p;
+    return s.substr(0, s.find_last_of(L'\\'));
+}
 void LaunchFixedPage(HMODULE module) {
     // Never use manifest or INI values as browser targets.
     const bool wine = IsWine();
@@ -172,7 +126,7 @@ void LaunchFixedPage(HMODULE module) {
     if (slash == std::wstring::npos) { if(wine) ShowFolderNotice(L"Use Steam > Manage > Browse local files"); return; }
     const std::wstring folder = path.substr(0, slash + 1);
     if (wine) { OpenWineFolder(folder); return; }
-    const std::wstring updater = folder + L"Nioh3Updater.exe";
+    const std::wstring updater = EngineDirNoSlash() + L"\\Nioh3Updater.exe";
     const DWORD attributes = GetFileAttributesW(updater.c_str());
     const bool exists = attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
     // Avoid a trailing backslash before the closing quote for the folder fallback.
@@ -236,10 +190,9 @@ bool LaunchModForgeSync(HMODULE module) {
     if (GetEnvironmentVariableW(L"NIOH3_FORGE_CHECKED", checked, 16) > 0 && checked[0] != L'0') return false;
     const std::wstring gameDir = ModuleDirNoSlash(nullptr);
     const std::wstring asiDir = ModuleDirNoSlash(module);
-    const std::wstring rootDir = !gameDir.empty() ? gameDir : asiDir;
+    const std::wstring engineDir = EngineDirNoSlash();
+    const std::wstring rootDir = !engineDir.empty() ? engineDir : !gameDir.empty() ? gameDir : asiDir;
     if (rootDir.empty()) return false;
-    const std::wstring rootIni = rootDir + L"\\Nioh3EngineFix.ini";
-    if (GetPrivateProfileIntW(L"Update", L"LaunchModForge", 1, rootIni.c_str()) == 0) return false;
 
     std::wstring forgeExe;
     const std::wstring inRoot = rootDir + L"\\Nioh3ModForge.exe";
@@ -252,7 +205,7 @@ bool LaunchModForgeSync(HMODULE module) {
         if (IsTrustedForgeExePath(pointed) && IsRegularFile(pointed)) forgeExe = pointed;
     }
     if (forgeExe.empty()) return false;
-    const std::wstring args = L"--check-update-prompt --root \"" + rootDir + L"\"";
+    const std::wstring args = L"--check-update-prompt --root \"" + (gameDir.empty() ? rootDir : gameDir) + L"\"";
     return shellopen::LaunchExe(forgeExe, args, rootDir);
 }
 DWORD WINAPI LaunchModForgeWorker(LPVOID module) {
@@ -305,44 +258,9 @@ bool CopyNotice(char* dst,size_t capacity) {
     ReleaseSRWLockShared(&g_lock);
     return dst[0]!=0;
 }
-const char* GameBuildNotice(unsigned long stamp,unsigned long known,bool isKnownBuild) {
-    if(isKnownBuild||!stamp||!known||stamp==known) return "";
-    // #anybuild: on a DLC2-layout exe (3.00.01 and later) every fix whose code is found by pattern runs; the note then names
-    // only what still can't (GameBuildNoticeMissing). Older exes: most fixes stay off.
-    if(stamp<known) return stamp==0x6B1FC343ul
-        ? "Nioh 3 is out of date (3.00.01): fixes run where this version supports them"
-        : stamp>0x6B1FC343ul ? "Nioh 3 is out of date: fixes run where this version supports them"
-        : "Nioh 3 is out of date: update it in Steam to turn on all fixes";
-    return "Nioh 3 is newer than this mod: fixes run where this version supports them";
-}
-// #330: once the features started on an other build, only what still can't run is named ("" = all of them run)
-std::string GameBuildNoticeMissing(unsigned long stamp,unsigned long known,bool isKnownBuild,const char* missing) {
-    const std::string base=GameBuildNotice(stamp,known,isKnownBuild);
-    if(base.empty()||!missing) return base;
-    const bool older=stamp<known;
-    const char* ver=stamp==0x6B1FC343ul?" (3.00.01)":"";
-    char out[160];
-    if(!*missing) {
-        if(older) std::snprintf(out,sizeof out,"Nioh 3 is out of date%s: all fixes run, but update it in Steam when you can",ver);
-        else return "";
-        return out;
-    }
-    std::string list(missing);
-    if(list.size()>70) { const size_t cut=list.rfind(',',67); list=list.substr(0,cut==std::string::npos?67:cut)+", ..."; }
-    if(older) std::snprintf(out,sizeof out,"Nioh 3 is out of date%s: update it in Steam to turn on %s",ver,list.c_str());
-    else std::snprintf(out,sizeof out,"Nioh 3 is newer than this mod: %s wait for a mod update",list.c_str());
-    return out;
-}
-void SetGameBuildMissing(unsigned long stamp,unsigned long known,bool isKnownBuild,const char* missing) {
-    const std::string t=GameBuildNoticeMissing(stamp,known,isKnownBuild,missing);
+void SetGameNote(const char* text) {
     AcquireSRWLockExclusive(&g_lock);
-    std::snprintf(g_gameNotice,sizeof(g_gameNotice),"%s",t.c_str());
-    ReleaseSRWLockExclusive(&g_lock);
-}
-void SetGameBuild(unsigned long stamp,unsigned long known,bool isKnownBuild) {
-    const char* t=GameBuildNotice(stamp,known,isKnownBuild);
-    AcquireSRWLockExclusive(&g_lock);
-    std::snprintf(g_gameNotice,sizeof(g_gameNotice),"%s",t);
+    std::snprintf(g_gameNotice,sizeof(g_gameNotice),"%s",text?text:"");
     ReleaseSRWLockExclusive(&g_lock);
 }
 }

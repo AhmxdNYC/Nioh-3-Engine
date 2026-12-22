@@ -31,7 +31,7 @@ def find(pat):
 
 
 g0, g1 = find(r"^constexpr LONG kWgWaiting"), find(r"^volatile LONG64 g_wgSkipped")
-e0, e1 = find(r"^// ---- WG \(1\.6\.0\): wake gate\. Worker slot"), find(r"^// ---- DS \(1\.6\.0\): replaces")
+e0, e1 = find(r"^// ---- WG \(1\.6\.0\): wake gate\. Worker slot"), find(r"^// ---- HV \(#165354\): called from")
 glob = "\n".join(SRC[g0:g1 + 1]) + "\n"
 ext = "\n".join(SRC[e0:e1]) + "\n"
 if "--negative" in sys.argv:

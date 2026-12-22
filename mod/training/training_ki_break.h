@@ -47,8 +47,8 @@ static void AlDump(void) {
     for (int i = 0; i < g_al_n; ++i) fprintf(f, "%u\t0x%X\t%u\t%u\t%lu\r\n", g_al[i].chr, g_al[i].id, g_al[i].entries, g_al[i].samples, (unsigned long)g_al[i].ms);
     fclose(f);
 }
-#include "../boss_moves.h"
-#include "../move_catalog.h"  // pc2 #23907: live move catalogue (runtime game data over the optional hand tables)
+#include "../common/boss_moves.h"
+#include "../common/move_catalog.h"  // pc2 #23907: live move catalogue (runtime game data over the optional hand tables)
 static int g_cfg_handmoves = 1;  // [Debug] HandMoves: 1 = seed the catalogue with the hand tables (fallback), 0 = nothing by hand
 // user #13786: one MOVE line per finished boss action of a catalogued boss (not capped like ACTLOG): what the boss actually did, its kind
 // (attack / wind-up / link / twitch / movement from boss_moves.h), how long it really ran and whether a Training REPEAT forced it.
@@ -193,8 +193,8 @@ static void AgDrillFace(uint64_t a);  // aggro.h, user #14147: Stand still + agg
 #define DR_HAND(chr, id, cur) MvHandFlow(chr, id, cur)  // human #122193: Stand still Flow
 #define DR_SEQ(chr) Nioh3Training_GetMoveRepeatSeq(chr)  // user #14546: a sequence repeat is forced by MvRepTick, not the drill
 #include "drill.h"  // user #13529: move drill in the Stand still stance
-#include "pl_access.h"  // human #122228 Player log ([Record] PlayerLog): Nioh3PlayerLog.dll (TASK #197465)
-// Boss aggro / Reset boss position live in Nioh3EnemyAI.dll (TASK #195909). Wrappers are in ea_access.h.
+// human #122228 Player log ([Record] PlayerLog): mod/playerlog (batch F: it ticks itself from Core, Training has no part in it)
+// Boss aggro / Reset boss position: training/aggro.h (declared in aggro_decl.h).
 static int IhIdleStance(void) { return InterlockedCompareExchange(&g_ih_idle_stance, 0, 0) != 0; }
 static int TrActive(void) { return g_tr.active; }
 static int SlotIdleDefault(void) { return g_tr.active && g_tr.practice; }

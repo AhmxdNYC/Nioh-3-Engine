@@ -7,7 +7,7 @@ static FmRingLayout FmRingGeom(int w, int H) {
     int cw,bh,lh,pad; FmGeom(w,H,&cw,&bh,&lh,&pad);
     const int panelW=cw*FM_DISPLAY_CELLS+lh*3+pad*2;
     FmRingLayout g;
-    const int size=PstClamp(PS_FRAME_SIZE,g_pst.v[PS_FRAME_SIZE]);
+    const int size=FmsClamp(PS_FRAME_SIZE,g_pst.v[PS_FRAME_SIZE]);
     const int diameter[]={160,210,260},minimum[]={128,154,180};
     g.d=H*diameter[size]/1080; if(g.d<minimum[size])g.d=minimum[size]; if(g.d>512)g.d=512;
     g.legendPx=H*12/1080; if(g.legendPx<9)g.legendPx=9;

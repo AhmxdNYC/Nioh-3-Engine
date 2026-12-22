@@ -11,7 +11,6 @@ inline const wchar_t* const kCpuFixMigrateKeys[] = {
     L"DQ",  // ships 1; 0 -> 1 in 1e794509
     L"E1",  // ships 1; 0 -> 1 in ce6bd0ec
     L"ED",  // ships 1; 0 -> 1 in 1e794509
-    L"EP",  // ships -1; 0 -> -1 in 54ec1070
     L"ESM1",  // ships 1; 0 -> 1 in ce6bd0ec
     L"FPC",  // ships 1; 0 -> 1 in 1e794509
     L"GF",  // ships -1; 0 -> -1 in 306f7382
@@ -34,7 +33,6 @@ inline const wchar_t* const kCpuFixMigrateKeys[] = {
     L"RWb",  // ships 1; 0 -> 1 in 1e794509
     L"S1",  // ships 1; 0 -> 1 in 1e794509
     L"SPF",  // ships 1; 0 -> 1 in 1e794509
-    L"SR",  // ships -1; 0 -> -1 in fc68df39
     L"W1B",  // ships 1; 0 -> 1 in 1e794509
     L"W6",  // ships -1; 0 -> -1 in 306f7382
     L"WG",  // ships 1; 0 -> 1 in 1e794509
@@ -48,15 +46,11 @@ inline const wchar_t* const kOlderMigrationKeys[][2] = {
     {L"FGOnWine", L"SpinCutDefaultV"},
     {L"FgQueue", L"PerfDefaultV"},
     {L"FgUiWait", L"PerfDefaultV"},
-    {L"FileLoadPoll", L"FpwDefaultV"},
-    {L"FileLoadPrio", L"WalkFixDefaultV"},
     {L"KidstsCap", L"WalkFixDefaultV"},
     {L"L1OnWine", L"SpinCutDefaultV"},
     {L"MW", L"MWDefaultV"},
-    {L"PollFix", L"LoadFixDefaultV"},
     {L"PrioFix", L"FewCoreOptDefaultV"},
     {L"R1", L"SpinCutDefaultV"},
-    {L"RC", L"LoadFixDefaultV"},
     {L"RD", L"FewCoreOptDefaultV"},
 };
 }  // namespace patchdef

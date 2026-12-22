@@ -24,6 +24,9 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import modlist  # noqa: E402
+
 ALLOW = ROOT / "tools" / "fixed_rvas_allow.txt"
 SIZE_OF_IMAGE = 0x52FB000  # Nioh3.exe 6AA7C106 (mod/Nioh3BossRematch/sites.json "build")
 MIN_RVA = 0x1001  # 0x1000 = start of .text (a range bound, same on every build)
@@ -68,18 +71,22 @@ def strip(src):
     return "".join(out)
 
 
-# #anybuild: EngineFix (and the streaming / FramePacing DLLs it hosts) compiles these top-level feature folders, not the old
+# #anybuild: EngineFix compiles these top-level feature folders, not the old
 # copies under mod/Nioh3EngineFix/src (tools/ef_src.py); their uses count for the EngineFix rvas.json.
-EF_FEATURES = ("perf", "fps120", "overlay", "crash_guards", "loading", "input", "diagnostics", "fpsshader", "framepacing", "streaming")
-# other shared folders -> the mod whose rvas.json (Grva table) they use
+EF_FEATURES = ("perf", "fps120", "overlay", "crash_guards", "loading", "input", "fpsshader", "framepacing")
+# Folders without a table of their own -> the mod whose rvas.json (Grva table) they use. A folder with an rvas.json is its own owner,
+# and every module folder is scanned: a new mod needs no entry here.
 OWNER = dict({d: "Nioh3EngineFix" for d in EF_FEATURES}, boss_rematch="Nioh3BossRematch", camki="Nioh3CamKiProbe",
              training="Nioh3Training", practice="Nioh3Training", common="Nioh3Training", frame_meter="Nioh3Training",
              weather="Nioh3Training")
+OWNER.update({d: d for d in modlist.rva_tables()})
+FOLDERS = sorted(set(OWNER) | {m.folder for m in modlist.mods()})
 
 
 def owner(rel):
     """mod (rvas.json owner) of a path relative to the repo root: mod/<Mod>/... or a shared folder in OWNER"""
-    d = rel.split("/")[1]
+    p = rel.split("/")
+    d = "/".join(p[1:3]) if p[1] == "tools" else p[1]
     return OWNER.get(d, d)
 
 
@@ -91,12 +98,14 @@ def stale_ef_copy(f):
 
 def files(tests):
     pats = ["mod/*/src/**/*.cpp", "mod/*/src/**/*.h", "mod/Nioh3Training/src/**/*.c", "mod/*.h", "mod/shared/**/*.h", "mod/shared/**/*.cpp"]
-    pats += ["mod/%s/**/*.%s" % (d, x) for d in OWNER for x in ("cpp", "h", "c")]
+    pats += ["mod/%s/**/*.%s" % (d, x) for d in FOLDERS for x in ("cpp", "h", "c", "inc")]
     if tests:
         pats += ["mod/*/tests/**/*.cpp", "mod/*/tests/**/*.h"]
     seen = set()
     for p in pats:
         for f in sorted(ROOT.glob(p)):
+            if "build" in f.relative_to(ROOT).parts:  # build output: a test's generated unit is not source
+                continue
             if f not in seen and f.name != "sites_gen.h" and (tests or "tests" not in f.relative_to(ROOT).parts) and not stale_ef_copy(f):
                 seen.add(f)
                 yield f

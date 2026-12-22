@@ -1,14 +1,15 @@
 #include "../shared/n3modules.h"  // N3ModA/W: module .dll first, then the layout-1 root .asi (TASK #197037)
-#include "../shared/meter_onoff.h"  // human 2026-12-19: frame meter loaded = on ([Mods] FrameMeter is the switch), PstLoadIni / PstIniPoll
+#include "../shared/meter_onoff_calc.h"  // human 2026-12-19: frame meter loaded = on ([Mods] FrameMeter is the switch), PstLoadIni / PstIniPoll
 // user #22389: Practice stats, game side. Included by training.c after boss_vitals_game.h; PstTick runs on the game thread (h_pump, after BvTick).
 // Decisions: practice_stats.h. Menu: Boss Rematch practice_stats_menu.h (Practice > Player page and the Boss pages).
-static const char* ScnLogName(unsigned itemId);  // TASK #148001: soul_core_swap_game.h, cached core name for log lines
+// soul-core names for log lines live in Nioh3SoulCores.dll (its own log); Training's lines keep the item id (no Soul Cores lookup, rule 13)
+static const char* ScnLogName(unsigned itemId) { (void)itemId; return "?"; }
 // Levers (notes/practice-stats-22389.md has the evidence table):
 //   Player infinite Ki : player status st = [player+0x3A0]. The game's own Player::RecoverStamina binding (23AACA4, slot 397EA60) does
 //                        GetPlayer 20A914(0) -> 5FB5C8([p+0x3A0]+0x98): cur +0x14 = max +0x18, i.e. st+0xAC = st+0xB0 (PROVEN, disasm). Same raw write
 //                        here (like the ninjutsu gauges, FullNinjutsuGauge), guarded by sanity bounds; the first read is logged once.
-//   Damage multipliers : PstDmgScale in NfHpDamage (HP damage 787268 at the hit apply 329890, HpDmgHookInstall), training.c; by attacker side.
-//   Ki damage I deal / One-hit Ki break (user #22588): PstKiDamage on the KiDamage 844604 call at 329E9D in the hit apply 327DEC (PstKiHookInstall).
+//   Damage multipliers : TrHpScale (training_nofinisher.h), a user of the Combat tool's HP damage hook 329890 (HpDmgHookInstall); by attacker side.
+//   Ki damage I deal / One-hit Ki break (user #22588): TrKiScale / TrKiAdjust / TrKiObserve, users of the Combat tool's Ki damage hook 329E9D.
 //   Boss Ki drain      : Training bosses (BvActor) lose BossKiDrainPerSec Ki per second via KiSetCur at 20 Hz, floor 0.5, never during a Ki break /
 //                        HP-0 window / infinite Ki.
 //   Hold Ki break      : user #22918, PstHoldBreak (break timers K+0x74 / K+0x7C / ctrl+0x1014 kept running, AI held off while a Training boss is broken).
@@ -18,7 +19,7 @@ static const char* ScnLogName(unsigned itemId);  // TASK #148001: soul_core_swap
 // moves the old [Practice] TimeOfDayMin / Weather keys into Nioh3Weather.ini on its first boot.
 static volatile LONG g_pst_logs; static DWORD g_pst_t; static int g_pst_kiFail, g_pst_kiSeen; static int g_pst_drainOn[N3T_SLOTS];
 static void PstLog(const char* fmt, ...) { if (InterlockedIncrement(&g_pst_logs) > 200) return; char m[400]; va_list ap; va_start(ap, fmt); vsnprintf(m, sizeof m, fmt, ap); va_end(ap); Log("%s", m); }
-#include "practice_stats_ini.h"  // [Practice] key names, PstLoadIni / PstSaveThread / PstIniPoll (shared with the standalone meter host)
+#include "practice_stats_ini.h"  // [Practice] key names, PstLoadIni / PstSaveThread / PstIniPoll (Training)
 static __attribute__((noinline)) void PstPlayerKi(void) {
     uint64_t me = PlayerChar(), st = 0;
     if (!me || !Rd64(me + 0x3A0, &st) || !st) return;
@@ -48,9 +49,10 @@ static __attribute__((noinline)) void PstBossDrain(int s, int dt) {
     __try { ((void (*)(uint64_t, float))GrFn(0x2F88D0))(st + 0x98, t); } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     if (!g_pst_drainOn[s]) { g_pst_drainOn[s] = 1; PstLog("PRACTICE Ki drain Boss %c %p: %d Ki per second (Ki %.1f / %.1f -> %.1f)", 'A' + s, (void*)a, g_pst.v[PS_BOSS_KI_DRAIN], kc, km, t); }
 }
-// Boss speed (notes/boss-speed-lever-22389.md): entry hook on ComputeMotionSpeed 134E68(ctrl, dl layer, r8b flag) -> xmm0; [ctrl+0xE0] is the actor.
-// Only a Training/Rematch boss (BvActor) gets native * pct / 100; everyone else and 100 % pass through. Takes effect at the boss's next motion start / layer refresh.
-typedef float (*PstSpdFn)(uint64_t, uint8_t, uint8_t); static PstSpdFn o_pstspd; static volatile LONG g_pst_spd_hooked, g_pst_spd_logs;
+// Boss speed (notes/boss-speed-lever-22389.md): ComputeMotionSpeed 134E68 is the Combat tool's hook (tools/combat/combat_speed.h); Training
+// answers its speed users: a Training/Rematch boss (BvActor) gets BossSpeedPct, the player PlayerSpeedPct, everyone else 100. A Boss Rush
+// boss while a rush is live takes the rush speed instead (the tool decides). Takes effect at the next motion start / layer refresh.
+static volatile LONG g_pst_spd_hooked;
 // #43283: a Boss Match is a Training session that is not Practice. g_bmd_on is the wrong flag: a loot or no-finisher menu change clears it. This never writes g_pst.v.
 static int PstBossMatchOn(void) { return g_tr.active ? !g_tr.practice : NativeSlotsActive(); }
 static __attribute__((noinline)) int PstIsBossActor(uint64_t a) {
@@ -58,28 +60,19 @@ static __attribute__((noinline)) int PstIsBossActor(uint64_t a) {
     for (int s = 0; s < N3T_SLOTS; ++s) if (BvActor(s) == a) return 1;
     return 0;
 }
-static int RushBossSpeedPct(void);  // rush_speed_game.h
-static void RushTick(int live);      // rush_speed_game.h
-static float PstSpdDetour(uint64_t ctrl, uint8_t layer, uint8_t flag) {
-    const float r = o_pstspd(ctrl, layer, flag);
-    const int rush = RushBossSpeedPct();  // Boss Rush (rush_speed_game.h): 50..150 % while a rush runs, replacing the Boss Match 100 % gate; 0 = off
-    const int bp = rush ? rush : PstBossMatchEffective(PS_BOSS_SPEED, g_pst.v[PS_BOSS_SPEED], PstBossMatchOn()), pp = g_pst.v[PS_PLAYER_SPEED];
-    if ((bp == 100 && pp == 100) || !g_pst_live) return r;
-    uint64_t a = 0;
-    if (!Rd64(ctrl + 0xE0, &a) || !a) return r;
-    const int pct = a == PlayerChar() ? pp : PstIsBossActor(a) ? bp : 100;
-    if (pct == 100) return r;
-    const float o = PstSpeedScale(pct, r);
-    if (o != r && InterlockedIncrement(&g_pst_spd_logs) <= 20) Log("PRACTICE %s speed %d %%: actor %p layer %d play rate %.3f -> %.3f", a == PlayerChar() ? "player" : "boss", pct, (void*)a, layer, r, o);
-    return o;
+static int TrSpeedPct(void* ctx, uint64_t a, int isPlayer) {
+    (void)ctx;
+    const int bp = PstBossMatchEffective(PS_BOSS_SPEED, g_pst.v[PS_BOSS_SPEED], PstBossMatchOn()), pp = g_pst.v[PS_PLAYER_SPEED];
+    if ((bp == 100 && pp == 100) || !g_pst_live) return 100;
+    return PstClamp(PS_PLAYER_SPEED, isPlayer ? pp : PstIsBossActor(a) ? bp : 100);
 }
 static void PstSpdHookInstall(void) {
-    if (g_pst_spd_hooked) return;
-    g_pst_spd_hooked = 2;
-    // 134E68: mov rax,rsp | mov [rax+8],rbx | mov [rax+10h],rbp | mov [rax+18h],rsi | mov [rax+20h],rdi (19 bytes, no rip-relative operand)
-    if (memcmp((void*)(B + Grva(0x134E68)), "\x48\x8B\xC4\x48\x89\x58\x08\x48\x89\x68\x10\x48\x89\x70\x18\x48\x89\x78\x20", 19)) { Log("hook ComputeMotionSpeed 134E68: bytes differ, boss speed off"); PSkip_Off("Training", "hook ComputeMotionSpeed 134E68", g_pst.v[PS_BOSS_SPEED] != 100 ? "BossSpeedPct" : "PlayerSpeedPct");  /* #163749 */ return; }
-    HOOK_SET(o_pstspd, Grva(0x134E68), 19, (void*)PstSpdDetour); g_pst_spd_hooked = 1;
-    Log("hook ComputeMotionSpeed 134E68: on (boss speed #22389)");
+    if (g_pst_spd_hooked == 1 || g_pst_spd_hooked == 2) return;
+    const uint32_t caps = TcbWant(N3CB_CAP_SPEED, g_pst.v[PS_BOSS_SPEED] != 100 ? "BossSpeedPct" : "PlayerSpeedPct");
+    if (!Tcb()) { g_pst_spd_hooked = 2; Log("hook ComputeMotionSpeed 134E68: the Combat tool is not loaded, boss / player speed off"); return; }
+    if (!(caps & N3CB_CAP_ATTACKER)) return;  // the tool waits for the game code: asked again next time
+    g_pst_spd_hooked = (caps & N3CB_CAP_SPEED) ? 1 : 2;
+    Log("hook ComputeMotionSpeed 134E68: %s (Combat tool; boss speed #22389)", g_pst_spd_hooked == 1 ? "on" : "not on this game version, boss / player speed off");
 }
 // user #23013 (Kagetoki / Jubei 'negative Ki'), notes/human-boss-negative-ki-23013.md. Static RE re-checked on re/Nioh3.dump.exe (decomp.cmd, 2026-10-22):
 //   KiFloor 2F89C8() : sub rsp,28h | mov rcx,[45B9E30] | mov edx,7E3Dh | mov rcx,[rcx+230h] | call 608530 -> rec ? (float)int[rec+10h] * float[rec+18h] : 0.0.
@@ -208,15 +201,13 @@ static __attribute__((noinline)) void KlHit(uint64_t K, float amt0, float amt, f
 //   329E1B..329E31  bl = 2A3758([victim+0x3A0]+0x98) = 'Ki <= 0' BEFORE the hit   (victim = 327DD4(hit), hit = r13)
 //   329E89          mov r14d,98h | movaps xmm1,xmm13 | mov rcx,[rax+3A0h] | add rcx,r14 | call 844604
 //   329F25..329F46  if !bl && 2A3758(K) (Ki <= 0 AFTER) -> the native Ki-break transition (78C530 ...)
-// Hook: the E8 at 329E9D -> stub 'mov r8, r13 (the hit); jmp PstKiDamage' (K in rcx, amount in xmm1, hit in r8 = the C argument order); r8 is volatile
-// across the call, so the site never reads it back. Attacker = 325F40(hit) like the HP damage multipliers. One-hit: the amount becomes cur + max(scaled, 1),
+// The hook at 329E9D and the attacker getter 325F40 are the Combat tool's (tools/combat/combat_hits.h); Training's users below. One-hit: the amount becomes cur + max(scaled, 1),
 // so the same hit crosses 0 = the native break (the NOFIN prime 0.5 relies on the same crossing, live #9319). Infinite boss Ki wins (no forced break).
-typedef uint8_t (*PstKiFn)(uint64_t, float); static volatile LONG g_pst_ki_hooked, g_pst_ki_logs;  // 0 not tried, 1 on, 2 failed
-static __attribute__((noinline)) float PstKiScale(uint64_t K, float amt, uint64_t hit) {
+static volatile LONG g_pst_ki_hooked, g_pst_ki_logs;  // 0 not asked / the tool not ready, 1 on, 2 not available
+static __attribute__((noinline)) float PstKiScale(uint64_t K, float amt, uint64_t hit, uint64_t atk) {
     const int kd = g_pst.v[PS_KI_DEALT], one = PstBossMatchEffective(PS_ONE_HIT_KI, g_pst.v[PS_ONE_HIT_KI], PstBossMatchOn()), dealt = g_pst.v[PS_DMG_DEALT], boss = g_pst.v[PS_DMG_TAKEN];
-    if (!g_pst_live || (kd == 100 && !one && dealt == 100 && boss == 100) || !K || !hit || !g_pst_atk_ok) return amt;
+    if (!g_pst_live || (kd == 100 && !one && dealt == 100 && boss == 100) || !K || !hit || !atk) return amt;
     uint64_t me = PlayerChar(), pst = 0; if (me) Rd64(me + 0x3A0, &pst);
-    const uint64_t atk = ((uint64_t (*)(uint64_t))GrFn(0x325F40))(hit);
     const int atkPlayer = me && atk == me, vicPlayer = pst && pst + 0x98 == K;
     // user #23924: a Training boss's hit on the player also scales the Ki damage (Damage boss deals); the boss's hit on anyone else is left alone
     if (!atkPlayer) {
@@ -240,40 +231,29 @@ static __attribute__((noinline)) float PstKiScale(uint64_t K, float amt, uint64_
         PstLog("PRACTICE Ki damage: player hit on %s, Ki %.1f, Ki damage %.1f -> %.1f (x%d.%02d%s)", slot >= 0 ? "a Training boss" : "a non-Training target", cur, amt, r, pct / 100, pct % 100, r > PstScaleKi(amt, pct) ? ", ONE-HIT Ki BREAK" : "");
     return r;
 }
-static void SmKiEvent(uint64_t K, float amt, uint64_t hit);  // style_meter_game.h: blocked hits (BlockPct), read only
-static volatile LONG g_dps_on; static void DpsKiEvent(uint64_t K, float amt, uint64_t hit);  // dps_meter_game.h: Ki damage the player deals (read only)
-static uint8_t PstKiDamage(uint64_t K, float amt, uint64_t hit) {
-    const float amt0 = amt; float c0 = 0.0f, s0 = 0.0f;
-    __try { SmKiEvent(K, amt0, hit); } __except (EXCEPTION_EXECUTE_HANDLER) { }
-    __try { amt = PstKiScale(K, amt, hit); } __except (EXCEPTION_EXECUTE_HANDLER) { }
-    __try { amt = BvKiDmgFloor(K, amt); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // #127382: delayed infinite boss Ki, no break from small hits
-    const int lg = g_pst.v[PS_KI_LOG] && g_pst_live && KfBossSlot(K) >= 0;  // user #23013 KiLog: one line per Ki-damage hit on a Training boss
-    if (lg) { __try { c0 = *(volatile float*)(K + 0x14); s0 = *(volatile float*)(K + 0x60); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
-    float d0 = 0.0f, d1 = 0.0f; const int dps = g_dps_on != 0;  // human 2026-12-08 DPS meter: only a hit that really took Ki counts
-    if (dps) { __try { d0 = *(volatile float*)(K + 0x14); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
-    const uint8_t r = ((PstKiFn)GrFn(0x844604))(K, amt);
-    if (dps) { __try { d1 = *(volatile float*)(K + 0x14); if (d1 != d0) DpsKiEvent(K, amt0, hit); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
-    if (lg) { __try { KlHit(K, amt0, amt, c0, s0, r); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
-    return r;
+// Combat Ki users (was PstKiDamage around the call 329E9D): the Practice Ki % (SCALE), the delayed infinite boss Ki floor (ADJUST,
+// then the KiLog snapshot right before the game's call) and the KiLog hit line (OBSERVE). The meters are Combat users themselves.
+static float g_kl_c0, g_kl_s0; static int g_kl_on;  // KiLog snapshot of this hit (game thread)
+static void TrKiScale(void* ctx, N3CbKiHit* h) { (void)ctx; h->amt = PstKiScale(h->K, h->amt, h->hit, h->attacker); }
+static void TrKiAdjust(void* ctx, N3CbKiHit* h) {
+    (void)ctx;
+    h->amt = BvKiDmgFloor(h->K, h->amt);  // #127382: delayed infinite boss Ki, no break from small hits
+    g_kl_on = g_pst.v[PS_KI_LOG] && g_pst_live && KfBossSlot(h->K) >= 0;  // user #23013 KiLog: one line per Ki-damage hit on a Training boss
+    if (g_kl_on) { __try { g_kl_c0 = *(volatile float*)(h->K + 0x14); g_kl_s0 = *(volatile float*)(h->K + 0x60); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
+}
+static void TrKiObserve(void* ctx, N3CbKiHit* h) {
+    (void)ctx;
+    if (g_kl_on) { g_kl_on = 0; __try { KlHit(h->K, h->raw, h->amt, g_kl_c0, g_kl_s0, (uint8_t)h->result); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
 }
 static void PstKiHookInstall(void) {
     if (g_pst_ki_hooked) return;
-    g_pst_ki_hooked = 2;
-    // 325F40 (attacker of a hit, same check as HpDmgHookInstall): mov rcx,[rcx+198h] | jmp 325F4C
-    if (!g_pst_atk_ok) g_pst_atk_ok = !memcmp((void*)(B + Grva(0x325F40)), "\x48\x8B\x89\x98\x01\x00\x00\xE9\x00\x00\x00\x00", 12);
-    const uint32_t ki_rva = Grva(0x329E9D);
-    uint8_t* site = (uint8_t*)(B + ki_rva);
-    // site - 20 (v2.02): mov r14d,98h | movaps xmm1,xmm13 | mov rcx,[rax+3A0h] | add rcx,r14 (then call 844604)
-    // site - 19 (DLC2):  mov edi,98h  | movaps xmm1,xmm13 | mov rcx,[rax+3A0h] | add rcx,rdi (then call 844604)
-    const int ki_ok = ki_rva && (!memcmp(site - 20, "\x41\xBE\x98\x00\x00\x00\x41\x0F\x28\xCD\x48\x8B\x88\xA0\x03\x00\x00\x49\x03\xCE", 20) ||
-                                 !memcmp(site - 19, "\xBF\x98\x00\x00\x00\x41\x0F\x28\xCD\x48\x8B\x88\xA0\x03\x00\x00\x48\x03\xCF", 19));
-    if (!g_pst_atk_ok || !ki_ok) {
-        Log("hook Ki damage 329E9D: bytes differ (attacker getter ok %d), Ki damage I deal / one-hit Ki break off", (int)g_pst_atk_ok); PSkip_Off("Training", "hook Ki damage 329E9D", "KiDamageDealtPct");  /* #163749 */ return; }
-    uint8_t* s = NearPage(site); if (!s) { Log("hook Ki damage 329E9D: no stub page, off"); return; }
-    uint8_t* p = s; *p++ = 0x4D; *p++ = 0x8B; *p++ = 0xC5;  // mov r8, r13 (the hit) = PstKiDamage's 3rd argument
-    p = E_mov_rax(p, (uint64_t)PstKiDamage); *p++ = 0xFF; *p++ = 0xE0; FlushInstructionCache(GetCurrentProcess(), s, 16);
-    if (NfPatchCall(site, B + Grva(0x844604), s, "Ki damage 329E9D")) { g_pst_ki_hooked = 1;
-        Log("hook Ki damage 329E9D: on (user #22588: Ki damage I deal %d %%, one-hit Ki break %d)", g_pst.v[PS_KI_DEALT], g_pst.v[PS_ONE_HIT_KI]); }
+    const uint32_t caps = TcbWant(N3CB_CAP_KI | N3CB_CAP_ATTACKER, "Ki damage I deal / one-hit Ki break / Ki users");
+    if (!Tcb()) { g_pst_ki_hooked = 2; Log("hook Ki damage 329E9D: the Combat tool is not loaded, Ki damage I deal / one-hit Ki break off"); return; }
+    if (!(caps & N3CB_CAP_ATTACKER)) return;  // the tool waits for the game code (or no attacker getter: see its log): asked again next time
+    g_pst_atk_ok = 1;
+    g_pst_ki_hooked = (caps & N3CB_CAP_KI) ? 1 : 2;
+    if (g_pst_ki_hooked == 1) Log("hook Ki damage 329E9D: on through the Combat tool (user #22588: Ki damage I deal %d %%, one-hit Ki break %d)", g_pst.v[PS_KI_DEALT], g_pst.v[PS_ONE_HIT_KI]);
+    else Log("hook Ki damage 329E9D: not on this game version (Combat tool), Ki damage I deal / one-hit Ki break off");
 }
 static __attribute__((noinline)) void PstPlayerNin(void) {
     uint64_t me = PlayerChar(), st = 0;
@@ -288,7 +268,7 @@ static __attribute__((noinline)) void PstPlayerNin(void) {
         } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     }
 }
-#include "soul_use_game.h"  // soul core use detection + infinite soul cores (shared with the standalone meter host)
+#include "../common/soul_use_game.h"  // soul core use detection + infinite soul cores (shared with the Style Meter's read-only use counter)
 // 'Reset fight' (user #22592): one press = every Training boss full HP + Ki (BV_REFILL) and back at its start point (Nioh3Training_ResetBossPos),
 // player full HP + Ki, player back at the Practice start (g_tr.pp, the round-1 player pose that TrainRetry / TrainLost also Warp to).
 // Boss parts reuse the existing exports (they queue to the game thread); the player parts run in PstResetFightTick on the game thread.
@@ -408,40 +388,30 @@ static __attribute__((noinline)) void PstHoldBreak(int s, int on) {
         }
     }
 }
-// Time of day / Weather (user #22942, #38871) live in the standalone Nioh3Weather.dll (Mods/Weather), which owns the 39B67D hook.
-// Training keeps no sky copy (#204526); its PracticeStat Get/Set for PS_TIME_OF_DAY / PS_WEATHER only relay to that module.
-static int PstWeatherModGet(int what) {
-    HMODULE wm = N3ModA("Nioh3Weather");
-    if (!wm) return -1;
-    int (*fn)(int) = (int (*)(int))GetProcAddress(wm, "Nioh3Weather_Get");
-    return fn ? fn(what) : -1;
-}
-static int PstWeatherModSet(int what, int value, int persist) {
-    HMODULE wm = N3ModA("Nioh3Weather");
-    if (!wm) return -1;
-    int (*fn)(int, int, int) = (int (*)(int, int, int))GetProcAddress(wm, "Nioh3Weather_Set");
-    return fn ? fn(what, value, persist) : -1;
-}
+// Time of day / Weather (user #22942, #38871) are the standalone Nioh3Weather.dll's own settings (its own tab, Nioh3Weather.ini). Training
+// keeps no sky copy (#204526) and no relay (2.0.28 layers audit #18): PracticeStat Get / Set answer -1 for PS_TIME_OF_DAY / PS_WEATHER.
 static void DrTick(int on); static void DrFail(void);  // darkrealm_game.h
-static void NkmTick(int live);  // user #23400 negative Ki meter (negki_meter_game.h)
 static void BnTick(int live);  // human 2026-12-03 boss HP / Ki numbers (boss_numbers_game.h)
 static void BhkTick(int live);  // human 2026-12-03 boss action keyboard shortcuts (boss_hotkeys_game.h)
+static void AssistCtxTick(void);  // assist_ctx_game.h: the assists as Core ctx keys (Boss Rush records)
+static void ReportCtxTick(void);  // training/report_ctx_game.h: report state as Core ctx keys (EngineFix crash report)
 static void PstTick(void) {
+    AssistCtxTick();
+    ReportCtxTick();
     const DWORD now = GetTickCount();
     if (now - g_pst_t < 50) return;
     const int dt = g_pst_t ? (int)(now - g_pst_t) : 50; g_pst_t = now;
-    if (GameState() && GameState()[2]) { __try { NkmTick(0); BnTick(0); } __except (EXCEPTION_EXECUTE_HANDLER) { } RushTick(0); return; }  // loading (#23400: no stale negative Ki meter over a load); Boss Rush: stock while loading
+    // training.frozen (the Combat tool's Boss Rush clock, the meters' clocks): published every frame by meter_link.h TrMeterLinkTick
+    if (GameState() && GameState()[2]) { __try { BnTick(0); } __except (EXCEPTION_EXECUTE_HANDLER) { } return; }  // loading (#23400: no stale negative Ki meter over a load)
     PstIniPoll();
     PstResetFightTick();
     int live = g_tr.active != 0;
     for (int s = 0; s < N3T_SLOTS && !live; ++s) if (BvActor(s)) live = 1;
     if (live != g_pst_live) { InterlockedExchange(&g_pst_live, live); InterlockedExchange(&g_pst_logs, 0); g_pst_kiSeen = 0; InterlockedExchange(&g_kl_lines, 0); InterlockedExchange(&g_kf_logs, 0); }
-    RushTick(live);  // Boss Rush modifiers (rush_speed_game.h; a live boss slot needed, stock otherwise)
     KfRefresh(live);  // user #23013: Training boss Ki structs for the floor hook / KiLog
-    __try { NkmTick(live); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // user #23400 negative Ki meter (read only; clears itself when not live)
     __try { BnTick(live); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // human 2026-12-03 boss HP / Ki numbers (read only)
     __try { BhkTick(live); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // human 2026-12-03 boss action keyboard shortcuts
-    if (g_pst.v[PS_PLAYER_INF_SOUL] || g_cfg_sm) PstPlayerSoul(g_pst.v[PS_PLAYER_INF_SOUL] != 0);  // pc #57367: everywhere (+ #126913 style meter, read only)
+    if (g_pst.v[PS_PLAYER_INF_SOUL]) PstPlayerSoul(1);  // pc #57367: everywhere (the Style Meter counts soul core uses itself)
     else memset(g_soul_have, 0, sizeof g_soul_have);
     if ((g_pst.v[PS_SOUL_DMG] != 100 || g_pst.v[PS_SOUL_DMG_TF] != 100) && !g_hpdmg_hooked) HpDmgHookInstall("soul core damage (TASK #136492)");  // everywhere, like infinite soul core
     __try { DrTick(g_pst.v[PS_DARK_REALM]); } __except (EXCEPTION_EXECUTE_HANDLER) { DrFail(); }  // human #156969/#156988 Dark Realm whole fight (any live boss, Training or Boss Match; before the !live return)
@@ -468,7 +438,7 @@ static void PstTick(void) {
 N3T_API int Nioh3Training_ResetFight(void) {
     int r = 0;
     for (int s = 0; s < N3T_SLOTS && s < BV_SLOTS; ++s) if (SlotAlive(s)) { Nioh3Training_BossVitalsSet(s, BV_REFILL, 0); r |= 1; }
-    if (Nioh3Training_ResetBossPos() > 0) r |= 2;
+    if (Nioh3Training_ResetBossPos() > 0) r |= 2;  // B10: -1 = EnemyAI missing, nothing was put back
     if (g_tr.active || r) {
         r |= 4;
         if (g_tr.active && g_tr.hasStart) { InterlockedExchange(&g_pst_reset_warp, 1); r |= 8; }
@@ -480,24 +450,21 @@ N3T_API int Nioh3Training_ResetFight(void) {
 // C API for Practice pages and Display time/weather rows. what = PS_* (practice_stats.h).
 // Get: the value (-1 = bad what). Set: value clamped (PS_PLAYER_INF_KI: -1 flips), persist = save [Practice] in Nioh3Training.ini; returns the new value.
 N3T_API int Nioh3Training_PracticeStatGet(int what) {
-    if (what == PS_TIME_OF_DAY || what == PS_WEATHER) return PstWeatherModGet(what);  // -1 no Weather module, -2 it could not hook this game
+    if (what == PS_TIME_OF_DAY || what == PS_WEATHER) return -1;  // the Weather mod's own settings (no relay)
     return what >= 0 && what < PS_N ? g_pst.v[what] : -1;
 }
 N3T_API int Nioh3Training_PracticeStatSet(int what, int value, int persist) {
     if (what < 0 || what >= PS_N) return -1;
-    if (what == PS_TIME_OF_DAY || what == PS_WEATHER) return PstWeatherModSet(what, value, persist);  // Nioh3Weather.ini, never [Practice]
+    if (what == PS_TIME_OF_DAY || what == PS_WEATHER) return -1;  // the Weather mod's own settings (no relay)
     if (PstIsToggle(what) && value < 0) value = !g_pst.v[what];
-    const int v = g_pst.v[what] = PstClamp(what, value);
-    if (what == PS_FRAME_METER) MeterOnLive(&g_pst_fm_sess, v);  // human 2026-12-19: the live Mods-page toggle; PstIniPoll keeps it
-    if (what == PS_FRAME_METER) {  // human #45946: the master 'Frame meter' switch must hide the whole meter (player row, I-FR row, Ki window), not just the boss row
-        g_pst.v[PS_PLAYER_METER] = v; g_pst.v[PS_FRAME_IFR] = v;
-        if (!v) g_pst.v[PS_KI_WINDOW] = 0;
+    if (persist) {  // B4: only what the player changed is saved (flag first, so a concurrent disk merge keeps the new value)
+        PsyMarkDirty(g_pst_dirty, what);
     }
+    const int v = g_pst.v[what] = PstClamp(what, value);
     if (what == PS_PLAYER_INF_KI) g_pst_kiFail = 0, g_pst_kiSeen = 0;
     if (what == PS_DMG_DEALT || what == PS_DMG_TAKEN || what == PS_SOUL_DMG || what == PS_SOUL_DMG_TF) InterlockedExchange(&g_pst_dmg_logs, 0);
     if (what == PS_KI_DEALT || what == PS_ONE_HIT_KI) InterlockedExchange(&g_pst_ki_logs, 0);
     if (what == PS_BOSS_KI_DRAIN) for (int s = 0; s < N3T_SLOTS; ++s) g_pst_drainOn[s] = 0;
-    if (what == PS_BOSS_SPEED || what == PS_PLAYER_SPEED) InterlockedExchange(&g_pst_spd_logs, 0);
     if (what == PS_KI_LOG || what == PS_KI_FLOOR) { InterlockedExchange(&g_kl_lines, 0); InterlockedExchange(&g_kf_logs, 0); }
     InterlockedExchange(&g_pst_logs, 0);
     Log("PRACTICE stats: %s -> %d%s", PstKey(what), v, persist ? " (saved to ini)" : "");

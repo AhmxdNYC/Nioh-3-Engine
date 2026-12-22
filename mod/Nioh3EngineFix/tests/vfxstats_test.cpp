@@ -3,7 +3,7 @@
 #include <cmath>
 #include <cstdio>
 
-#include "../../overlay/vfxstats.h"
+#include "../../perf/vfxstats.h"
 
 int main() {
     using namespace vfxstats;

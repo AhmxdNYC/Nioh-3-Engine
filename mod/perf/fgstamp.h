@@ -10,7 +10,7 @@
 // is split PER LIST: [T0] L0 [T1] L1 ... [Tn] in the same call, so Tj+1 - Tj = GPU time of list j (lists of one call run in
 // order on the queue; with no barrier between them a list's start can overlap the previous one's tail, so split times are
 // approximate, their sum is the call's time). Each list is tagged by its first PSO (Reset's initial PSO or the first
-// SetPipelineState / ClearState, via gpuopt's hooked slots 10 / 11 / 25) as a psoswap shader-set id (stable across launches,
+// SetPipelineState / ClearState, via gpuopt's hooked slots 10 / 11 / 25) as a shader-set id of the Pso tool (stable across launches,
 // "vs=.. ps=.." / "cs=.." in the log) plus its call ordinal in the frame and list index. "FGS3:" lines every 30 s: per
 // (ordinal, list, PSO set) and per PSO set alone, calls/s, GPU us p50/p90, GPU ms/s and ms per presented frame -> diff FG OFF vs ON.
 #pragma once

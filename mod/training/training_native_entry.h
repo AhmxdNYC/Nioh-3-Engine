@@ -74,8 +74,8 @@ static int g_native_fallback, g_native_roster;
 static int NativeMissionRow(const ArenaRow* r) { return r && r->mission && r->id[0] != 'S' && !g_native_roster; }
 // human #121995: a Training page 'Train in a boss arena' pick goes to the boss's arena (arena swap in place / cross-world switch) as a Practice
 // session. That mission skips native-first until the session attaches or the next pick, so the async swap / switch arrival keeps the arena route.
-// Boss Rush arena travel (g_rf.travel): never a native mission load, Training's in-place / cross-world arena route
-static int NativeFirst(const ArenaRow* r) { return g_cfg_enable && NativeMissionRow(r) && !g_native_fallback && !(r && g_practice_arena_mission && r->mission == g_practice_arena_mission) && !(r && g_rf.travel && r->mission == g_rf.travel); }
+// Boss Rush arena travel (the Trips tool's pending travel, TpTravel()): never a native mission load, Training's in-place / cross-world arena route
+static int NativeFirst(const ArenaRow* r) { return g_cfg_enable && NativeMissionRow(r) && !g_native_fallback && !(r && g_practice_arena_mission && r->mission == g_practice_arena_mission) && !(r && TpTravel() && r->mission == TpTravel()); }
 static __attribute__((noinline)) int MsRead(uint32_t* mission, uint8_t* journey, uint32_t* mode);
 static int FightNowImpl(uint32_t mission);
 // human #107514 'Train in this arena': set by Boss Rematch right before its Fight now request; consumed by that entry only.
@@ -83,7 +83,7 @@ static int FightNowImpl(uint32_t mission);
 static int g_arena_only_next;
 static struct { int active, confirmed, sawLoad, warped, fellBack, route, lateWarn, nudged, moved, fell, safeOk, dormant, waveOwned, drops, gated, anchored, anchorOk, noBossMode, arenaOnly; DWORD tGate; float safe[4], target[4], anchor[4], stableY, prevY; ArenaRow* row; DWORD t0, tReady, tWarp, tWatch, tStable, tFall; } g_en;
 // Boss Rematch calls this for a waves row only. 1 = the first wave group was checked. 2 = BossBattleModeEnd with no BossBattleMode.
-N3T_API void Nioh3Training_WavesFight(int phase) {
+static void TrWavesFight(int phase) {
     if (phase == 1) {
         if (g_wavesOn) return;
         FlEnsure();
@@ -170,11 +170,11 @@ N3T_API int Nioh3Training_NativeEntryRoute(uint32_t mission) {
 }
 N3T_API int Nioh3Training_FightNow(uint32_t mission);
 // #71926: BR opened the door this mission's boss script waits for; its intro and CreateAndWait run now, so hold the near-boss move and the fallback.
-N3T_API void Nioh3Training_NativeGatePending(uint32_t mission) {
+static void TrNativeGatePending(uint32_t mission) {
     g_en_doorMission = mission;
     Log("ENTER: boss door pending for mission 0x%X; roster extras are not the boss and no near-boss stand until the script's own boss", mission);
 }
-N3T_API void Nioh3Training_NativeGateOpened(uint32_t mission) {
+static void TrNativeGateOpened(uint32_t mission) {
     if (mission) g_en_doorMission = mission;
     // Route 2 can be an idle same-character body. The door still starts the real Create; resume the watch.
     if (!g_en.row || g_en.row->mission != mission || g_en.gated || g_en.fellBack) return;
@@ -188,7 +188,8 @@ static void EntryCoverBegin(ArenaRow* r);
 N3T_API void Nioh3Training_NativeEntryResult(uint32_t mission, int accepted) {
     if (!g_en.active || !g_en.row || g_en.row->mission != mission) return;
     if (accepted) { g_en.confirmed = 1; EntryCoverBegin(g_en.row); }
-    else { EntryCoverEnd("native request refused"); Log("ENTER %s: native request not admitted; auto-enter cancelled", g_en.row->id); g_en.active = 0; g_en.route = 0; g_en.confirmed = 0; }
+    else { if (!g_en.confirmed) KeepGearRefused();  // the trip this entry began never starts; a confirmed one still runs
+        EntryCoverEnd("native request refused"); Log("ENTER %s: native request not admitted; auto-enter cancelled", g_en.row->id); g_en.active = 0; g_en.route = 0; g_en.confirmed = 0; }
 }
 // Exact placement and spawn-key identity; no arbitrary same-character scan or story writes.
 static int NativePhaseMatches(void) {
@@ -222,7 +223,7 @@ static void RosterCapturePose(uint64_t a) {
 // Called on the script/game thread before native mission-clear wait mode starts.
 // A native member can die before the frame poll records it, so inspect exact roster
 // identities as well as the confirmed mask. Never treat a missing actor as dead.
-N3T_API int Nioh3Training_NativeRosterPending(void) {
+static int TrNativeRosterPending(void) {
     if (!NativePhaseMatches() || g_np.ended || !FallbackMulti() || !g_fb.native || g_fb.ended || g_fb.complete) return 0;
     for (unsigned i = 0; i < g_fb.row->count; ++i) {
         if (g_fb.killed & (1u << i)) continue;
@@ -507,31 +508,4 @@ static void EnterTick(void) {
     if (box) EnterTickBoxLog(box, r);
     Log("ENTER %s: native arena warp succeeded (+%lu ms); waiting up to 30 ready seconds for boss", r->id, now - g_en.t0);
 }
-// bridge 6047: stage cell streaming after a world switch. Per-cell update 31DFB8 (called for every cell of the set stage+0x500+0x40 by 31D480,
-// from the per-frame stage update 39FBF4 -> 31D28C) only STARTS a cell load (type 0 cells, record +0xD5 == 0) while
-//   (A) 1FBFA30(stage) + loading areas of list stage+0x19C0 < 4   (31E0B2: 83 F8 04 = cmp eax,4; 1FBFA30 = type-0 ids in stage+0x1A90 + release queue stage+0x1AA8)
-//   (B) map size [stage+0x1B48] < 4                              (31E0BB: 48 83 BB 48 1B 00 00 04)
-// so at most 4 cells load at once, and after a world switch the old world's releases count against the same 4 slots.
-// [ArenaSwap] CrossWorldCellLoads = N (5..64) raises both imm8 to N from the world request until the new world's cells are all loaded (or 60 s), then restores 4.
-// g_cfg_xcells, g_cfg_xblock, and g_xs live in Nioh3DarkRealm.dll (step 4c).
-// bridge 6047b (state numbers corrected in 6047c: 1 223BDB0, 2 223B3A8, 3 223B3F8, 4 223B8F0 world switch, 5 MissionLoadStep): mission load sequencer (handlers via 5A29F0, state mirrored in u32 B+0x45BA21C): 5 MissionLoadStep 223AF50 waits 1FC6674(stage+0x500) AND LoadIsLoadEnd
-// 3B3424 BEFORE it consumes the request (the world switch); 8 223C4A8 waits LoadIsLoadEnd again; 0xB 223BE08 UiLoadingScreenEnd; 0xF 223C308 fixed 30/100 dt60 timer, then
-// StopFlagSet(2,0) = GAMESTATE[2] cleared. LoadIsLoadEnd gate G5 = ObjectListAnyNotReady([45B9E60]) = any character resource entry with +0x2C8 == 0, i.e. the
-// boss resources requested by CrossWorldPreload hold state 1 (the world switch) until the boss model is loaded (Ally: switch at +6.5 s vs +0.1 s without).
-// SeqState lives in common/game_readers.h (gap 2).
-static __attribute__((noinline)) int LoadGates(void) {  // bit set = that LoadIsLoadEnd gate currently blocks (read-only predicates, game thread): 1 G2 area list, 2 G3 request queue, 4 G5 resource list, 8 G7 blocker list, 16 G8 area objects
-    uint64_t s = StageMgr(), rm = 0; int g = 0; if (!s) return -1;
-    __try {
-        if (((uint8_t (*)(uint64_t))GrFn(0x8B3868))(s + 0x540)) g |= 1;
-        if (((uint8_t (*)(uint64_t))GrFn(0x3B3974))(s + 0x450)) g |= 2;
-        if (GrRd64(Grva(0x45B9E60), &rm) && rm && ((uint8_t (*)(uint64_t))GrFn(0x13335C))(rm)) g |= 4;
-        uint32_t a = 0, b = 0; if (!((uint8_t (*)(uint32_t*, uint32_t*))GrFn(0x2BE284))(&a, &b)) g |= 8;
-        if (!((uint8_t (*)(uint64_t, uint8_t, int32_t))GrFn(0x3B3A28))(s, 0, -1)) g |= 16;
-        // pc2 #6801 extra predicates of 3B3424 / 223AF50 (read-only): 32 G1 3B35B4 not ready, 64 G4 UI pair 3B3934, 128 G6 D3958(stage+0x540,[stage+0x504]) null, 256 G9 3B2970, 512 1FC6674 (state 5 own gate)
-        if (*(volatile uint8_t*)(B + Grva(0x45C6F2C)) && !((uint8_t (*)(void))GrFn(0x3B3934))()) g |= 64;
-        if (*(volatile int32_t*)(s + 0x504) != -1 && !((uint64_t (*)(uint64_t, uint32_t))GrFn(0xD3958))(s + 0x540, *(volatile uint32_t*)(s + 0x504))) g |= 128;
-        if (((int (*)(void))GrFn(0x46518))() && ((uint8_t (*)(void))GrFn(0x3B2970))()) g |= 256;
-        if (!((uint8_t (*)(uint64_t))GrFn(0x1FC6674))(s + 0x500)) g |= 512;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return -2; }
-    return g;
-}
+// C2: the stream window notes (bridge 6047 / 6047b) and LoadGates moved to the Trips tool (tools/trips/trips_xworld.h) with the cross-world path.

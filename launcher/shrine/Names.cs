@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Web.Script.Serialization;
 
@@ -16,7 +17,7 @@ namespace Shrine {
 
         public void Bind(string gameFolder) {
             if (string.IsNullOrEmpty(gameFolder)) throw new IOException("Choose the game folder first.");
-            FilePath = Path.Combine(gameFolder, FileName);
+            FilePath = EngineLayout.At(gameFolder, FileName);
             map.Clear();
             if (!File.Exists(FilePath) || IsLink(FilePath)) return;
             try { Parse(File.ReadAllText(FilePath, Encoding.UTF8)); }
@@ -228,7 +229,7 @@ namespace Shrine {
 
         public void Bind(string gameFolder) {
             if (string.IsNullOrEmpty(gameFolder)) throw new IOException("Choose the game folder first.");
-            FilePath = Path.Combine(gameFolder, FileName);
+            FilePath = EngineLayout.At(gameFolder, FileName);
             map.Clear();
             if (!File.Exists(FilePath) || AtomicIo.IsLink(FilePath)) return;
             try {
@@ -241,10 +242,49 @@ namespace Shrine {
             } catch { }
         }
 
+        const string Cleared = "\u200B";  // the player removed the icon: stays empty, no new random one
+
         public string Get(string file) {
             if (string.IsNullOrEmpty(file)) return "";
             string v;
-            return map.TryGetValue(file, out v) ? (v ?? "") : "";
+            return map.TryGetValue(file, out v) && v != Cleared ? (v ?? "") : "";
+        }
+
+        // Every mod starts with a random icon (so the picker is found), from the group that fits the mod; kept in the file.
+        // Icons already in use are skipped while there are free ones. The tag icons (warning sign, tick...) are never picked.
+        public void AutoPick(IEnumerable<Mod> mods) {
+            if (string.IsNullOrEmpty(FilePath) || (File.Exists(FilePath) && AtomicIo.IsLink(FilePath))) return;
+            var fresh = mods.Where(m => !map.ContainsKey(m.Name)).ToList();
+            if (fresh.Count == 0) return;
+            var used = new HashSet<string>(map.Values);
+            var all = Library.Take(Library.Length - 1).SelectMany(g => g.Icons).ToArray();
+            var random = new Random();
+            foreach (var mod in fresh) {
+                string[] fit = Library[GroupFor(mod)].Icons;
+                var free = fit.Where(i => !used.Contains(i)).ToArray();
+                if (free.Length == 0) free = all.Where(i => !used.Contains(i)).ToArray();
+                if (free.Length == 0) free = fit;
+                string pick = free[random.Next(free.Length)];
+                map[mod.Name] = pick;
+                used.Add(pick);
+            }
+            Save();
+        }
+
+        static int GroupFor(Mod mod) {
+            string n = (mod.Name + " " + mod.DisplayName).ToLowerInvariant();
+            if (mod.IsSkin) return 3;
+            if (n.Contains("boss")) return 4;
+            if (n.Contains("yokai") || n.Contains("soul")) return 1;
+            if (mod.IsOverlay || mod.PackId == "pack:engine-fix" || mod.SubPackId == "subpack:hud") return 2;
+            return mod.SubPackId == "subpack:qol" ? 3 : 0;
+        }
+
+        public void Forget(string file) { if (map.Remove(file)) Save(); }
+
+        void Save() {
+            AtomicIo.WriteBytesAtomic(Path.GetDirectoryName(FilePath), FilePath,
+                new UTF8Encoding(false).GetBytes(new JavaScriptSerializer().Serialize(map)), "The icons file is a link.");
         }
 
         public void Set(string file, string icon) {
@@ -252,11 +292,8 @@ namespace Shrine {
             if (File.Exists(FilePath) && AtomicIo.IsLink(FilePath)) throw new IOException("The icons file is a link.");
             string clean = (icon ?? "").Replace("\r", "").Replace("\n", "").Trim();
             if (clean.Length > 12) clean = clean.Substring(0, 12);
-            map.Remove(file);
-            if (clean.Length > 0) map[file] = clean;
-            string root = Path.GetDirectoryName(FilePath);
-            string json = new JavaScriptSerializer().Serialize(map);
-            AtomicIo.WriteBytesAtomic(root, FilePath, new UTF8Encoding(false).GetBytes(json), "The icons file is a link.");
+            map[file] = clean.Length > 0 ? clean : Cleared;
+            Save();
         }
     }
 }

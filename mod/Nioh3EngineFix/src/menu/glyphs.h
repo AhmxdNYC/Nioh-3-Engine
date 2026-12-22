@@ -7,23 +7,7 @@ volatile LONG g_btnStyleChecked = 0;
 int (*g_enumPads)(padcard::PadId* out, int cap) = nullptr;  // tests: fake vendor / product ids
 int EnumPads(padcard::PadId* out, int cap) {  // also feeds the UO #8 status card
     if (g_enumPads) return g_enumPads(out, cap);
-    if (!ControllerFeaturesOn()) return 0;
-    RAWINPUTDEVICELIST list[64];
-    UINT n = 64;
-    n = GetRawInputDeviceList(list, &n, sizeof(RAWINPUTDEVICELIST));
-    if (n == (UINT)-1) return 0;
-    int k = 0;
-    for (UINT i = 0; i < n && k < cap; ++i) {
-        if (list[i].dwType != RIM_TYPEHID) continue;
-        RID_DEVICE_INFO info{};
-        info.cbSize = sizeof(info);
-        UINT sz = sizeof(info);
-        if (GetRawInputDeviceInfoW(list[i].hDevice, RIDI_DEVICEINFO, &info, &sz) == (UINT)-1) continue;
-        if (info.hid.usUsagePage != 1 || (info.hid.usUsage != 4 && info.hid.usUsage != 5)) continue;  // generic desktop joystick / gamepad
-        out[k].vid = (uint16_t)info.hid.dwVendorId;
-        out[k++].pid = (uint16_t)info.hid.dwProductId;
-    }
-    return k;
+    return padlist::Connected(out, cap);
 }
 const char* StyleName(int s) { return s == pad_family::kPlayStation ? "PlayStation" : s == pad_family::kNintendo ? "Nintendo" : "Xbox"; }
 void RefreshButtonStyle() {

@@ -25,6 +25,9 @@ namespace Shrine {
         public string MaskEra; // BodyPartMasks.EraLegacy / EraCurrent: row numbering the mask files were written for
         public List<SkinFeature> Features = new List<SkinFeature>();
         public long Bytes;
+        public uint BodyHide;  // player overrides (Body sub-tab, BodyRegions): bits forced hidden / shown on this outfit's mask rows
+        public uint BodyShow;
+        public bool HasBodyOverrides { get { return (BodyHide | BodyShow) != 0; } }
     }
 
     // nioh3modmanifest.json "features": the mod ships <directory>/<option>/ subfolders; exactly one option is used
@@ -48,7 +51,7 @@ namespace Shrine {
     }
 
     public sealed class SkinOverlapInfo {
-        public string OtherName;
+        public string OtherName, OtherMod;  // OtherMod = its name in the mod list
         public int SharedAssets;
         public bool Wins; // this outfit's copy of the shared assets is the one in the game (turned On later)
     }
@@ -499,7 +502,7 @@ namespace Shrine {
         public static List<string> NotInGame(string root, string skinDir) {
             var res = new List<string>();
             try {
-                string pkg = Path.Combine(root, "package"), rdb = Path.Combine(pkg, "root.rdb");
+                string pkg = EngineLayout.At(root, "package"), rdb = Path.Combine(pkg, "root.rdb");
                 if (File.Exists(rdb + OrigSuffix) && !AtomicIo.IsLink(rdb + OrigSuffix)) rdb += OrigSuffix;
                 if (!File.Exists(rdb) || AtomicIo.IsLink(rdb)) return res;
                 var byHash = new SortedDictionary<uint, string>();
@@ -526,7 +529,7 @@ namespace Shrine {
                 if (det == null)
                     throw new IOException("No Nioh 3 outfit/skin files (.yumiamod.json + .fdata or 0xXXXXXXXX.g1m/.g1t) found.");
 
-                string skinsRoot = Path.Combine(root, SkinsFolder);
+                string skinsRoot = EngineLayout.At(root, SkinsFolder);
                 Directory.CreateDirectory(skinsRoot);
                 string slug = MakeSlug(det.DisplayName, skinsRoot);
                 string skinDir = Path.Combine(skinsRoot, slug);
@@ -637,7 +640,7 @@ namespace Shrine {
         public static List<SkinRecord> ReadAll(string root) {
             var list = new List<SkinRecord>();
             if (string.IsNullOrEmpty(root)) return list;
-            string skinsRoot = Path.Combine(root, SkinsFolder);
+            string skinsRoot = EngineLayout.At(root, SkinsFolder);
             if (!Directory.Exists(skinsRoot) || AtomicIo.IsLink(skinsRoot)) return list;
 
             foreach (string dir in Directory.EnumerateDirectories(skinsRoot).OrderBy(d => Path.GetFileName(d), StringComparer.OrdinalIgnoreCase)) {
@@ -664,21 +667,21 @@ namespace Shrine {
                         if (setA.Contains(h)) shared++;
                     if (shared > 0) {
                         bool bWins = BakeOrder(new[] { a, b }).Last() == b;
-                        AddOverlap(result, SkinPrefix + a.Slug, b.DisplayName, shared, !bWins);
-                        AddOverlap(result, SkinPrefix + b.Slug, a.DisplayName, shared, bWins);
+                        AddOverlap(result, SkinPrefix + a.Slug, SkinPrefix + b.Slug, b.DisplayName, shared, !bWins);
+                        AddOverlap(result, SkinPrefix + b.Slug, SkinPrefix + a.Slug, a.DisplayName, shared, bWins);
                     }
                 }
             }
             return result;
         }
 
-        static void AddOverlap(Dictionary<string, List<SkinOverlapInfo>> map, string modName, string otherName, int shared, bool wins) {
+        static void AddOverlap(Dictionary<string, List<SkinOverlapInfo>> map, string modName, string otherMod, string otherName, int shared, bool wins) {
             List<SkinOverlapInfo> lst;
             if (!map.TryGetValue(modName, out lst)) {
                 lst = new List<SkinOverlapInfo>();
                 map[modName] = lst;
             }
-            lst.Add(new SkinOverlapInfo { OtherName = otherName, SharedAssets = shared, Wins = wins });
+            lst.Add(new SkinOverlapInfo { OtherMod = otherMod, OtherName = otherName, SharedAssets = shared, Wins = wins });
         }
 
         public static bool ToggleSkin(string root, string slug) {
@@ -686,7 +689,7 @@ namespace Shrine {
                 throw new IOException("Invalid skin identifier.");
             if (LiveBridge.IsGameRunning())
                 throw new IOException("Close Nioh 3 before toggling outfit/skin mods.");
-            string skinDir = Path.Combine(root, SkinsFolder, slug);
+            string skinDir = EngineLayout.At(root, SkinsFolder, slug);
             var rec = LoadSkinRecord(skinDir, slug);
             if (rec == null) throw new IOException("Skin metadata not found.");
             long oldAt = rec.EnabledAt;
@@ -710,7 +713,7 @@ namespace Shrine {
                 throw new IOException("Invalid skin identifier.");
             if (LiveBridge.IsGameRunning())
                 throw new IOException("Close Nioh 3 before deleting outfit/skin mods.");
-            string skinDir = Path.Combine(root, SkinsFolder, slug);
+            string skinDir = EngineLayout.At(root, SkinsFolder, slug);
             if (!Directory.Exists(skinDir) || AtomicIo.IsLink(skinDir))
                 throw new IOException("Skin folder not found.");
             var rec = LoadSkinRecord(skinDir, slug);
@@ -725,7 +728,7 @@ namespace Shrine {
         // as well as whenever any skin is toggled On/Off.
         public static void SyncPackageRdb(string root, bool forceVanilla) {
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return;
-            string pkgDir = Path.Combine(root, "package");
+            string pkgDir = EngineLayout.At(root, "package");
             string rdbPath = Path.Combine(pkgDir, "root.rdb");
             string rdxPath = Path.Combine(pkgDir, "root.rdx");
             if (!Directory.Exists(pkgDir) || !File.Exists(rdbPath) || !File.Exists(rdxPath)) {
@@ -804,7 +807,7 @@ namespace Shrine {
             var usedFdataHashes = new HashSet<uint>(vanillaFdataHashes);
 
             foreach (var sk in enabledSkins) {
-                string skinDir = Path.Combine(root, SkinsFolder, sk.Slug);
+                string skinDir = EngineLayout.At(root, SkinsFolder, sk.Slug);
                 ushort fdataIdx = ++maxIdx;
                 // Auto-remap colliding fdata_hash (e.g. multiple Nexus authors reusing 0x98989898) so they coexist cleanly!
                 uint fHash = sk.FdataHash;
@@ -892,7 +895,7 @@ namespace Shrine {
         // Outfits tab offers nothing from it and the next Mod Forge start with the game closed re-bakes.
         public static bool BakedWithLookPlan(string root) {
             try {
-                string pkgDir = Path.Combine(root, "package");
+                string pkgDir = EngineLayout.At(root, "package");
                 var st = LoadRdbState(Path.Combine(pkgDir, StateFileName));
                 return st.LookPlan >= 1 || st.ManagedFdatas.Count == 0;
             } catch {
@@ -909,7 +912,7 @@ namespace Shrine {
             var input = new List<LookPlan.Skin>();
             foreach (var sk in bakeOrder) {
                 var s = new LookPlan.Skin { Slug = sk.Slug, Name = sk.DisplayName };
-                if (sk.Kind == "loose") foreach (var kv in ActiveLooseFiles(Path.Combine(root, SkinsFolder, sk.Slug), sk)) s.Files[kv.Key] = kv.Value;
+                if (sk.Kind == "loose") foreach (var kv in ActiveLooseFiles(EngineLayout.At(root, SkinsFolder, sk.Slug), sk)) s.Files[kv.Key] = kv.Value;
                 else foreach (uint h in sk.AssetHashes) s.Files[h] = "";
                 input.Add(s);
             }
@@ -920,13 +923,13 @@ namespace Shrine {
         // game's root.rdb can't be read.
         public static LookPlan.Result PlanLooks(string root, IEnumerable<SkinRecord> enabled) {
             try {
-                string pkgDir = Path.Combine(root, "package");
+                string pkgDir = EngineLayout.At(root, "package");
                 string orig = Path.Combine(pkgDir, "root.rdb" + OrigSuffix);
                 string rdb = File.Exists(orig) ? orig : Path.Combine(pkgDir, "root.rdb");
                 if (!File.Exists(rdb)) return null;
                 var on = BakeOrder(enabled.Where(s => s.Enabled)).ToList();
                 var want = new HashSet<uint>();
-                foreach (var sk in on) if (sk.Kind == "loose") foreach (uint h in ActiveLooseFiles(Path.Combine(root, SkinsFolder, sk.Slug), sk).Keys) want.Add(h);
+                foreach (var sk in on) if (sk.Kind == "loose") foreach (uint h in ActiveLooseFiles(EngineLayout.At(root, SkinsFolder, sk.Slug), sk).Keys) want.Add(h);
                 byte[] bytes;
                 using (var fs = new FileStream(rdb, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
                     bytes = new byte[fs.Length];
@@ -945,21 +948,70 @@ namespace Shrine {
             return skins.OrderBy(s => s.EnabledAt).ThenBy(s => s.Slug, StringComparer.OrdinalIgnoreCase);
         }
 
+        static uint ParseUInt(object o) {
+            uint v;
+            return uint.TryParse(Convert.ToString(o, CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) ? v : 0u;
+        }
+
         static long ParseLong(object o) {
             long v;
             return long.TryParse(Convert.ToString(o, CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) ? v : 0L;
         }
 
+        // An outfit that can put something in the mask layer: its own mask files, options (may carry masks) or Body overrides.
+        static bool HasMaskInput(SkinRecord sk) {
+            return (sk.BodyPartMasks != null && sk.BodyPartMasks.Count > 0) || sk.Features.Count > 0 || sk.HasBodyOverrides;
+        }
+
+        // Body sub-tab: save one outfit's Hide/Show overrides (BodyRegions bits) and, when it is On, rebuild only the mask
+        // layer (root.rdb is not touched). Returns false when nothing changed.
+        public static bool SetBodyOverrides(string root, string slug, uint hide, uint show) {
+            if (string.IsNullOrEmpty(slug) || !ValidSlugRx.IsMatch(slug)) throw new IOException("Invalid skin identifier.");
+            string skinDir = EngineLayout.At(root, SkinsFolder, slug);
+            var rec = LoadSkinRecord(skinDir, slug);
+            if (rec == null) throw new IOException("Skin metadata not found.");
+            BodyRegions.Normalize(ref hide, ref show);
+            if (rec.BodyHide == hide && rec.BodyShow == show) return false;
+            bool vanilla = VanillaLaunch.IsVanillaMode(root);
+            bool live = false;
+            if (rec.Enabled && !vanilla && LiveBridge.IsGameRunning()) {
+                // the Outfits mod watches skin.json and the plan file and applies a change by itself (mod/outfits/of_run.h Files);
+                // the layer is rebuilt at the next Mod Forge start with the game closed (BodyPlan.Stale)
+                if (!new Library(root).ModuleRuns("Outfits") || !File.Exists(BodyPlan.PathOf(root)))
+                    throw new IOException("Close Nioh 3 before changing body parts of an outfit that is On. (With the Outfits mod on in the game, this works while you play.)");
+                live = true;
+            }
+            uint oldHide = rec.BodyHide, oldShow = rec.BodyShow;
+            rec.BodyHide = hide;
+            rec.BodyShow = show;
+            SaveSkinRecord(skinDir, rec);
+            if (live || !rec.Enabled || vanilla) return true;   // used when the outfit is turned On / mods are restored
+            try {
+                SyncAllBodyPartMasks(root, ReadAll(root), false);
+            } catch {
+                rec.BodyHide = oldHide;
+                rec.BodyShow = oldShow;
+                SaveSkinRecord(skinDir, rec);
+                throw;
+            }
+            return true;
+        }
+
         static void SyncAllBodyPartMasks(string root, List<SkinRecord> skins, bool forceVanilla) {
             var enabled = new List<BodyPartMasks.SkinMasks>();
+            var on = new List<BodyPartMasks.SkinMasks>();   // every outfit that is On (BodyPlan: the in-game Body page)
             foreach (var sk in BakeOrder(skins)) {
                 CleanMirroredMasks(root, sk.Slug);
-                if (forceVanilla || !sk.Enabled || ((sk.BodyPartMasks == null || sk.BodyPartMasks.Count == 0) && sk.Features.Count == 0)) continue;
-                enabled.Add(BodyPartMasks.LoadSkinMasks(Path.Combine(root, SkinsFolder, sk.Slug), sk));
+                if (forceVanilla || !sk.Enabled) continue;
+                var sm = BodyPartMasks.LoadSkinMasks(EngineLayout.At(root, SkinsFolder, sk.Slug), sk);
+                on.Add(sm);
+                if (HasMaskInput(sk)) enabled.Add(sm);
             }
             var res = BodyPartMasks.Sync(root, enabled);
             LastMaskSync = res;
-            OutfitWardrobe.Write(root, skins, forceVanilla);  // in-game Outfits tab (menu/outfits.h)
+            // the plan must describe what the game will load: our layer, or no layer when nothing changes the table
+            BodyPlan.Write(root, res.LayerActive || res.RowsChanged == 0 && !res.Notes.Any(n => n.Contains("skipped")) ? BodyPartMasks.BaseTable(root) : null, on);
+            OutfitWardrobe.Write(root, skins, forceVanilla);  // in-game Outfits tab (mod/outfits/outfits.h)
             if (res.LayerActive || res.Notes.Count > 0) {
                 try {
                     ActivityLog.Record(root, "BODY_MASKS", (res.LayerActive ? res.RowsChanged + " body mesh row set(s) applied" : "no body mask layer")
@@ -988,9 +1040,10 @@ namespace Shrine {
                 bool need = BodyPartMasks.NeedsRefresh(root);
                 if (!need) {
                     var skins = ReadAll(root);
-                    bool masked = skins.Any(sk => sk.Enabled && ((sk.BodyPartMasks != null && sk.BodyPartMasks.Count > 0) || sk.Features.Count > 0));
+                    bool masked = skins.Any(sk => sk.Enabled && HasMaskInput(sk));
                     bool mirror = skins.Any(sk => Directory.Exists(Path.Combine(root, "mods", "shrine-" + sk.Slug)));
-                    need = mirror || (vanilla ? BodyPartMasks.LayerPresent(root) : masked && !BodyPartMasks.LayerPresent(root));
+                    // body parts changed in the in-game menu since the last bake (skin.json), or no plan for it yet
+                    need = mirror || (!vanilla && BodyPlan.Stale(root, skins)) || (vanilla ? BodyPartMasks.LayerPresent(root) : masked && !BodyPartMasks.LayerPresent(root));
                 }
                 if (!vanilla && !BakedWithLookPlan(root) && ReadAll(root).Any(sk => sk.Enabled)) {
                     SyncPackageRdb(root, false);  // test7 and older bakes: one look could hold two mods' files (YoRHa crash)
@@ -1197,7 +1250,7 @@ namespace Shrine {
         // Pick an option for one feature of a loose skin ("" = none, only for optional features); re-bakes if the skin is On.
         public static void SetFeatureChoice(string root, string slug, int featureIndex, string choice) {
             if (string.IsNullOrEmpty(slug) || !ValidSlugRx.IsMatch(slug)) throw new IOException("Invalid skin identifier.");
-            string skinDir = Path.Combine(root, SkinsFolder, slug);
+            string skinDir = EngineLayout.At(root, SkinsFolder, slug);
             var rec = LoadSkinRecord(skinDir, slug);
             if (rec == null) throw new IOException("Skin metadata not found.");
             if (featureIndex < 0 || featureIndex >= rec.Features.Count) throw new IOException("Unknown option.");
@@ -1223,7 +1276,7 @@ namespace Shrine {
 
         public static SkinRecord LoadSkin(string root, string slug) {
             if (string.IsNullOrEmpty(root) || string.IsNullOrEmpty(slug) || !ValidSlugRx.IsMatch(slug)) return null;
-            return LoadSkinRecord(Path.Combine(root, SkinsFolder, slug), slug);
+            return LoadSkinRecord(EngineLayout.At(root, SkinsFolder, slug), slug);
         }
 
         static List<RdbReplacement> BuildLooseSkinFdata(
@@ -1473,7 +1526,7 @@ namespace Shrine {
         static HashSet<uint> ReadAllUsedFdataHashes(string root) {
             var used = new HashSet<uint>();
             try {
-                string rdx = Path.Combine(root, "package", "root.rdx");
+                string rdx = EngineLayout.At(root, "package", "root.rdx");
                 if (File.Exists(rdx) && !AtomicIo.IsLink(rdx)) {
                     foreach (var e in ParseRdx(File.ReadAllBytes(rdx))) used.Add(e.Item2);
                 }
@@ -1499,7 +1552,9 @@ namespace Shrine {
                 { "features", rec.Features.Select(f => (object)new Dictionary<string, object> {
                     { "name", f.Name ?? "" }, { "directory", f.Directory ?? "" }, { "optional", f.Optional },
                     { "options", f.Options.Select(o => (object)o).ToArray() }, { "choice", f.Choice ?? "" } }).ToArray() },
-                { "bytes", rec.Bytes }
+                { "bytes", rec.Bytes },
+                { "bodyHide", rec.BodyHide },
+                { "bodyShow", rec.BodyShow }
             };
             string json = new JavaScriptSerializer().Serialize(dict);
             AtomicIo.WriteBytesAtomic(skinDir, Path.Combine(skinDir, SkinManifestName),
@@ -1548,6 +1603,9 @@ namespace Shrine {
                     }
                 }
                 if (rec.AssetCount == 0) rec.AssetCount = rec.AssetHashes.Count;
+                uint bh = obj.ContainsKey("bodyHide") ? ParseUInt(obj["bodyHide"]) : 0u, bs = obj.ContainsKey("bodyShow") ? ParseUInt(obj["bodyShow"]) : 0u;
+                BodyRegions.Normalize(ref bh, ref bs);
+                rec.BodyHide = bh; rec.BodyShow = bs;
                 return rec;
             } catch {
                 return null;

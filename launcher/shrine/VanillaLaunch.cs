@@ -22,7 +22,7 @@ namespace Shrine {
 
         public static bool IsVanillaMode(string root) {
             if (string.IsNullOrEmpty(root)) return false;
-            return File.Exists(Path.Combine(root, JournalFile));
+            return File.Exists(EngineLayout.At(root, JournalFile));
         }
 
         public static VanillaResult EnterVanillaMode(string root) {
@@ -37,7 +37,7 @@ namespace Shrine {
             var moved = new List<Dictionary<string, object>>();
             try {
                 foreach (string name in LoaderCandidates) {
-                    string active = Path.Combine(root, name);
+                    string active = EngineLayout.At(root, name);
                     string parked = active + ParkedSuffix;
                     if (!File.Exists(active)) continue;
                     if (AtomicIo.IsLink(active))
@@ -55,16 +55,20 @@ namespace Shrine {
             } catch {
                 // Rollback any partial moves cleanly
                 foreach (var rec in moved) {
-                    string a = Path.Combine(root, (string)rec["name"]);
-                    string p = Path.Combine(root, (string)rec["parked"]);
+                    string a = EngineLayout.At(root, (string)rec["name"]);
+                    string p = EngineLayout.At(root, (string)rec["parked"]);
                     if (File.Exists(p) && !File.Exists(a)) File.Move(p, a);
                 }
                 throw;
             }
 
             bool hadSkins = RdbSkins.ReadAll(root).Any(s => s.Enabled);
+            // The Shader Optimizer's DLL is parked with the loader, so it cannot put the game's shader files back itself.
+            int shaders = ShaderFiles.PutBack(root, true);
+            string shaderText = shaders == 0 ? "" : shaders + " game shader file" + (shaders == 1 ? "" : "s") + " put back";
             if (moved.Count == 0 && !hadSkins) {
-                return new VanillaResult { IsVanilla = false, FilesMoved = 0, Message = "No active mod loader or outfit mod found — game is already vanilla." };
+                return new VanillaResult { IsVanilla = false, FilesMoved = 0, Message = "No active mod loader or outfit mod found — game is already vanilla."
+                    + (shaders == 0 ? "" : " " + shaderText + ".") };
             }
             if (hadSkins) {
                 RdbSkins.SyncPackageRdb(root, true);
@@ -77,13 +81,14 @@ namespace Shrine {
                 { "files", moved }
             };
             string json = new JavaScriptSerializer().Serialize(journal);
-            AtomicIo.WriteBytesAtomic(root, Path.Combine(root, JournalFile), new UTF8Encoding(false).GetBytes(json), "Vanilla journal is a link.");
+            AtomicIo.WriteBytesAtomic(root, EngineLayout.At(root, JournalFile), new UTF8Encoding(false).GetBytes(json), "Vanilla journal is a link.");
 
             return new VanillaResult {
                 IsVanilla = true,
                 FilesMoved = moved.Count,
                 Message = "Vanilla mode ready (" + moved.Count + " loader file" + (moved.Count == 1 ? "" : "s") + " sidelined"
-                    + (hadSkins ? " & outfit RDB restored to vanilla" : "") + "). Click Restore Mods anytime."
+                    + (hadSkins ? " & outfit RDB restored to vanilla" : "")
+                    + (shaders == 0 ? "" : ", " + shaderText) + "). Click Restore Mods anytime."
             };
         }
 
@@ -92,7 +97,7 @@ namespace Shrine {
                 throw new IOException("Choose the game folder first.");
             if (LiveBridge.IsGameRunning())
                 throw new IOException("Close Nioh 3 before restoring mods.");
-            string journalPath = Path.Combine(root, JournalFile);
+            string journalPath = EngineLayout.At(root, JournalFile);
             if (!File.Exists(journalPath)) {
                 return new VanillaResult { IsVanilla = false, FilesMoved = 0, Message = "Mods are already active." };
             }
@@ -110,8 +115,8 @@ namespace Shrine {
                 string name = Convert.ToString(rec["name"], CultureInfo.InvariantCulture);
                 string parkedName = Convert.ToString(rec["parked"], CultureInfo.InvariantCulture);
                 string expectedHash = Convert.ToString(rec["sha256"], CultureInfo.InvariantCulture);
-                string active = Path.Combine(root, name);
-                string parked = Path.Combine(root, parkedName);
+                string active = EngineLayout.At(root, name);
+                string parked = EngineLayout.At(root, parkedName);
                 AtomicIo.EnsureInsideRoot(root, active, "Restore path leaves the game folder.");
                 AtomicIo.EnsureInsideRoot(root, parked, "Parked path leaves the game folder.");
                 if (!File.Exists(parked)) continue;

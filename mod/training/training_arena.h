@@ -20,84 +20,21 @@ static int DoorCtl(uint32_t id, uint32_t mode) {
     Log("DOOR SetDoorControl(%u, mode %u) posted to registry %p", id, mode, (void*)reg);
     return 1;
 }
-static struct { int active, spawned, released, cross, xHeld, lsend, noBoss; uint32_t chr, placement; int world; float p[4], yaw, b[4], byaw; DWORD t0, tReady, tSpawn, lastLog, tOwn, lastAct; int lastState, lastCell, nact, actIdx; } g_ar;
-// ally #618/pc 05:48: cross-world swaps spawned the boss and released the player while the arena cells were still streaming and the game's own load cover
-// (GAMESTATE[2]) was up: ~11 s live fight on a black scene (Shingen, Ally). [Fade] AreaWaitCrossMs (default 15000, 0 = off): for CROSS-world arenas only, hold the
-// player at the arena and the boss unspawned until no cell is blocking and GAMESTATE[2] is 0, at most this long after 'ready'; the fade-in then waits for the
-// same condition within the same window. Same-world swaps are unchanged ([Fade] AreaWaitMs).
-static int g_cfg_fade_areawait_x = 15000, g_cfg_coverrel = -1;  // [ArenaSwap] CoverReleaseMs (pc2 #8619, default -1 = off): cross-world arena only, N ms after 'ready' clear GAMESTATE[2] (the game's load/control cover) by hand
-static int AreaObjPending(int* blocking, int* pending); static const uint8_t* GameState(void); static void AreaObjDetail(const char* why);
+// The arena place state and engine (g_ar, XArenaClear, OwnerActivateOne, ArenaNativeDuplicateOf, ArenaLoadEnd, ArenaTick, StartArenaEx)
+// moved to the Arena Trip tool (mod/tools/trips/trips_place.h, Nioh3Trips.dll, batch C). Training reaches them through trips_access.h.
+static int AreaObjPending(int* blocking, int* pending); static const uint8_t* GameState(void);
 // user #9133: with CoverReleaseMs 0 the player had control 0.5 s after the click but the screen stayed black ~30-40 s (pc 19:54/19:57: black ends exactly when
 // the mission sequencer leaves its load states, seq 15 -> 16/17, 19:55:30.2 / 19:57:47.2), and the boss (spawned at +0.3 s) attacked in the black.
 // [ArenaSwap] BossGraceAfterCoverMs (default 1500, -1 = off): every arena-swap boss spawns with its AI off (668D74) and gets it back (66982C) only
 // BossGraceAfterCoverMs after the screen is really visible = GAMESTATE[2] 0, mission seq state not 1..15 (the native load cover) and our fade overlay clear.
 // BossHoldMaxMs (default 60000) caps the hold.
 static int g_cfg_bossgrace = 1500, g_cfg_bosshold_max = 60000;
-// #9182 (notes/black-source-9182.md): the black after a cross-world Fight now is the game's own loading-screen widget, closed only when the mission
-// sequencer reaches state 0xB (223BE08 -> UiLoadingScreenEnd 3B1B6C, void(void)). [ArenaSwap] LoadingScreenEndMs (default -1 = off): cross-world arena
-// only, N ms after 'ready' call UiLoadingScreenEnd once per swap on the game thread (GAMESTATE[2] is left alone; CoverReleaseMs is independent).
-static int g_cfg_lsend = -1;
 static void FadeWant(int on, const char* why);
 static void EntryLs(int on, const char* why);
 static void EntryCoverEnd(const char* why);
 static void EntryCoverFight(void);
 static int EntryCoverProtect(void);
 static void BhStart(uint32_t handle);
-// pc 2026-10-16 (fnowvis3): on pc the arena 'ready' waited 9.3 s for sequencer state 5 (1912 open-world placeable loads); with
-// CrossWorldAreaObjSkipMs > 0 the game lifts its load cover while placeables still stream, so the hold/fade only wait for GAMESTATE[2] = 0.
-// user #8236/#8248 (pc2: Shingen arena cells 193960/439542/633740 are only requested at stage state 4->5, the old world is waited on in sequencer state 4):
-// [ArenaSwap] CrossWorldForceCells = 1: (a) sequencer state 4's StageAreasObjectsReady for the OLD world passes at once, (b) the stream centre is put on the
-// arena point at the click and again when the stage holds the target world, (c) the arena cells are admitted then directly (3A0534 with defer = 1, the
-// pending-list bypass) instead of waiting for state 5. 0 (default) = off.
-static int XArenaClear(int* b, int* p) { const uint8_t* gs = GameState(); *b = *p = 0; AreaObjPending(b, p); return (g_cfg_xaoskip > 0 || !*b) && !(gs && gs[2]); }
-static int OwnerActivateOne(void) {  // next registered placement with an enemy record and no live actor -> ActivatePlacement; 1 = one was tried
-    uint64_t cm = 0, c0 = 0; GrRd64(Grva(0x45B9E40), &cm); if (!cm) return 0; Rd64(cm, &c0); if (!c0) return 0;
-    uint64_t* reg = *(uint64_t**)(c0 + 0x48); uint64_t arr = reg[0], cnt = reg[1];
-    for (; (uint64_t)g_ar.actIdx < cnt; ++g_ar.actIdx) {
-        uint64_t i = g_ar.actIdx; uint32_t id = *(uint32_t*)(arr + i * 16); uint64_t w = *(uint64_t*)(arr + i * 16 + 8), live = 0, rec = 0;
-        if (id <= 1 || id >= 0x10000000 || !w || id == g_arena_placement) continue;
-        Rd64(w, &live); Rd64(w + 0x18, &rec);
-        if (live || !rec) continue;
-        ++g_ar.actIdx; ++g_ar.nact;
-        uint8_t r = ((uint8_t (*)(uint32_t, uint32_t, uint8_t, uint32_t))GrFn(0x1180740))(id, 0, 0, 0);
-        Log("ARENA owner-activate #%d: ActivatePlacement(%u) -> %u", g_ar.nact, id, r); return 1;
-    }
-    return 0;
-}
-// Site #8: the arena trigger can create its native placement as well as our
-// dynamic boss. Remove ONLY that exact placement, never other roster slots or
-// arbitrary actors with the same character/handle (dynamic handles are shared).
-static int CurWorld(void);
-// that exact native placement (record placement + character) live in `world`: delete it (deferred); 1 = it is (still) there
-static int ArenaNativeDuplicateOf(uint32_t placement, uint32_t chr, int world, const char* tag) {
-    if (!placement || CurWorld() != world) return 0;
-    uint64_t w = FindWrapper(placement), actor = 0, rec = 0;
-    if (!w || !Rd64(w, &actor) || !actor || actor == PlayerChar() || InSp(actor) ||
-        !Rd64(w + 0x18, &rec) || !rec || *(uint32_t*)rec != placement || *(uint32_t*)(rec + 4) != chr) return 0;
-    uint64_t cur[1024]; int n = Actors(cur, 1024), live = 0;
-    for (int i = 0; i < n; ++i) if (cur[i] == actor) live = 1;
-    if (!live) return 0;
-    static uint64_t last; static DWORD at;
-    DWORD now = GetTickCount();
-    if (actor != last || now - at >= 500) {
-        last = actor; at = now;
-        ActorDelete(actor);
-        Log("%s: native placement %u chr %u actor %p removed (delete, not force-kill)", tag, placement, chr, (void*)actor);
-    }
-    return 1; // deletion is deferred; do not create the dynamic boss until gone
-}
-static int ArenaNativeDuplicate(void) { return ArenaNativeDuplicateOf(g_ar.placement, g_ar.chr, g_ar.world, "ARENA dedupe"); }
-static int FallbackDedupe(void);
-static inline __attribute__((always_inline, nodebug)) void ArenaLoadEnd(const DWORD now, const DWORD dt) {
-    g_ar.lsend = 1;  // once per swap (g_ar is zeroed per swap); only while this cross-world swap is active
-    ((void (*)(void))GrFn(0x3B1B6C))();
-    // notes/loadscreen-state-study.md: the widget closes but the game's black fader [4758BA0] stays faded out until seq 0x12 (223ACF5
-    // BlackFadeIn(0, 30.0f, 0.0f)). Issue the same fade-in now and drop our own overlay; seq 0x12 re-issues both later (no-ops).
-    ((void (*)(uint32_t, float, float))GrFn(0x345508))(0, 30.0f, 0.0f);
-    FadeWant(0, "lsend");
-    EntryLs(0, "lsend");
-    Log("LSEND +%lu ms: UiLoadingScreenEnd + BlackFadeIn(0, 30, 0) + overlay off, %lu ms after ready (LoadingScreenEndMs %d)", dt, now - g_ar.tReady, g_cfg_lsend);
-}
 static inline __attribute__((always_inline)) void ArenaSpawn(float* b, const uint32_t owner, const DWORD now, const DWORD dt) {
     g_nsnap = Actors(g_snap, 1024);
     uint32_t r = CreateBoss(g_ar.chr, b, g_ar.byaw, owner, "ARENA");
@@ -111,91 +48,13 @@ static inline __attribute__((always_inline)) void ArenaSpawn(float* b, const uin
     if (r && g_cfg_bgm && g_ar_bgm) BgmStart(g_ar_bgm);
     if (r) BhStart(r);  // #9133 boss AI held until the screen is visible + BossGraceAfterCoverMs
 }
-static void ArenaTick(void) {
-    int duplicate = 0, holding = 0;
-    if (g_ar.active || (g_tr.active && g_tr.arena)) duplicate = FallbackDedupe();
-    if (!g_ar.active) return;
-    DWORD now = GetTickCount(), dt = now - g_ar.t0;
-    uint64_t s = StageMgr(); int st = StageState(), cell = s ? *(int32_t*)(s + 0x504) : -2;
-    if (st != g_ar.lastState || cell != g_ar.lastCell) { Log("ARENA +%lu ms stage state %d -> %d, cell %d -> %d", dt, g_ar.lastState, st, g_ar.lastCell, cell); g_ar.lastState = st; g_ar.lastCell = cell; }
-    if (g_cfg_lsend >= 0 && g_ar.cross && g_ar.tReady && !g_ar.lsend && now - g_ar.tReady >= (DWORD)g_cfg_lsend) {
-        ArenaLoadEnd(now, dt);
-    }
-    float pos[4] = {0}; PlayerPos(pos);
-    if (!g_ar.released) {
-        Warp(g_ar.p[0], g_ar.p[1], g_ar.p[2], g_ar.yaw, 0);  // hold until the cells around the arena are in
-        uint64_t e = g_ar.noBoss ? 0 : ResEntry(g_ar.chr); int res = g_ar.noBoss || (e && *(uint8_t*)(e + 0x2c8));  // Boss Rush travel: no boss to load
-        if (st == 5 && res && dt >= 300) {
-            if (!g_ar.tReady) { g_ar.tReady = now; Log("ARENA +%lu ms ready: stage state 5 and boss resources loaded", dt); StageLog("ARENA stage"); }
-            if (!g_ar.spawned && g_ar.cross && g_cfg_fade_areawait_x > 0) {  // cross-world: boss + control wait for the arena cells and the game's load cover
-                int cb, cp; const uint8_t* gs = GameState();
-                if (g_cfg_coverrel >= 0 && gs && gs[2] && now - g_ar.tReady >= (DWORD)g_cfg_coverrel) { ((volatile uint8_t*)gs)[2] = 0; static int once; if (once++ < 3) Log("COVER +%lu ms: GAMESTATE[2] cleared by hand %lu ms after ready (CoverReleaseMs %d)", dt, now - g_ar.tReady, g_cfg_coverrel); }
-                int clear = XArenaClear(&cb, &cp);
-                if (!clear && now - g_ar.tReady < (DWORD)g_cfg_fade_areawait_x) {
-                    { static DWORD tDet; if (!g_ar.xHeld || now - tDet >= 1000) { tDet = now; AreaObjDetail("ARENA hold"); } }
-                    if (!g_ar.xHeld) { g_ar.xHeld = 1; Log("ARENA +%lu ms cross-world: holding boss spawn + control until the arena cells are in (%d cells blocking, %d placeable loads, GAMESTATE[2] %u; AreaWaitCrossMs %d)", dt, cb, cp, gs ? gs[2] : 0xFF, g_cfg_fade_areawait_x); RushTrace(RT_HOLD, "cross-world hold: %d cells blocking, %d placeable loads, GAMESTATE[2] %u", cb, cp, gs ? gs[2] : 0xFF); }
-                    holding = 1;  // 2.0.16-test2 23:06:39.972: the no-boss release below ran in this same tick (rush_flow_calc.h RushArenaRelease)
-                    goto owner_wait;
-                }
-                if (g_ar.xHeld == 1) { g_ar.xHeld = 2; Log("ARENA +%lu ms cross-world hold over after %lu ms: %s (%d cells blocking, %d placeable loads, GAMESTATE[2] %u)", dt, now - g_ar.tReady, clear ? "arena cells in" : "TIMEOUT", cb, cp, gs ? gs[2] : 0xFF); RushTrace(RT_HOLD, "cross-world hold over after %lu ms: %s", now - g_ar.tReady, clear ? "arena cells in" : "TIMEOUT"); }
-                else if (!g_ar.xHeld) { g_ar.xHeld = 2; Log("ARENA +%lu ms cross-world: arena already clear at ready, no hold", dt); }
-            }
-            if (!g_ar.spawned && !g_ar.noBoss) {
-                if (duplicate) goto owner_wait;
-                __attribute__((aligned(16))) float b[4] = {g_ar.b[0], g_ar.b[1], g_ar.b[2], 1.0f};
-                uint32_t owner = PickOwner();
-                if (owner <= 1 && (g_cfg_ownwait > 0 || g_cfg_ownact)) {
-                    DWORD wait = g_cfg_ownwait > 0 ? (DWORD)g_cfg_ownwait : 4000;
-                    if (!g_ar.tOwn) { g_ar.tOwn = now; Log("ARENA +%lu ms no live owner yet: waiting up to %lu ms (OwnerActivate %d)", dt, wait, g_cfg_ownact); }
-                    if (g_cfg_ownact && g_ar.nact < 12 && now - g_ar.lastAct >= 250) { g_ar.lastAct = now; OwnerActivateOne(); }
-                    if (now - g_ar.tOwn < wait) goto owner_wait;
-                    Log("ARENA owner wait over after %lu ms", now - g_ar.tOwn);
-                } else if (owner > 1 && g_ar.tOwn) Log("ARENA owner %u found %lu ms after the wait began", owner, now - g_ar.tOwn);
-                if (owner <= 1) { Log("ARENA WARNING no live registered actor to own the boss: owner = player (%s)", g_cfg_teamfix ? "TeamFix 1: boss created on the enemy team" : "TeamFix 0: the boss will be passive"); DumpOwnerState("arena-no-owner"); g_dump_pending = 1; g_dump_owner = owner; }
-                ArenaSpawn(b, owner, now, dt);
-            }
-            owner_wait:
-            if (RushArenaRelease(g_ar.noBoss, duplicate, holding, g_ar.spawned, now - g_ar.tSpawn)) {
-                g_ar.released = 1;
-                if (g_ar.noBoss) Log("ARENA +%lu ms CONTROL: player released at %.0f %.0f %.0f, no boss (Boss Rush arena travel)", dt, pos[0], pos[1], pos[2]);
-                else Log("ARENA +%lu ms CONTROL: player released at %.0f %.0f %.0f (command -> control %.2f s)", dt, pos[0], pos[1], pos[2], dt / 1000.0);
-                RushTrace(RT_RELEASED, "control released, player %.0f %.0f %.0f%s", pos[0], pos[1], pos[2], g_ar.noBoss ? " (no boss)" : "");
-            }
-        } else if (dt > 30000) { Log("ARENA +%lu ms timeout: state %d res %d - releasing", dt, st, res); g_ar.released = 1; }
-    }
-    if (now - g_ar.lastLog >= 500) { g_ar.lastLog = now; Log("ARENA +%lu ms player %.0f %.0f %.0f state %d", dt, pos[0], pos[1], pos[2], st); }
-    if (g_ar.released && dt > 15000 + (g_ar.tReady ? g_ar.tReady - g_ar.t0 : 0)) { Log("ARENA monitor end"); g_ar.active = 0; }
-}
 
-static int g_cfg_enable = 1, g_cfg_preload = 1, g_cfg_preload_max = 3, g_cfg_hook = 0, g_cfg_ambient = 0, g_cfg_bossdist = 900, g_cfg_anchor = 1;
-// The arena's building block: warp the player to the arena pose and hold until the stage is in, then spawn the boss (ArenaTick).
-// noBoss (Boss Rush arena travel): the same warp / hold / settle, no boss and no boss resources; the arena's own native placement
-// (placement / chr) is deleted if the trigger makes it, and control waits until it is gone.
-static int StartArenaEx(uint32_t chr, const float* p, const float* b, float byaw, uint32_t placement, int noBoss) {
-    BgmStop("new swap");
-    for (int i = 0; i < g_nsp; ++i) if (g_sp_actor[i]) Despawn(i);  // one swapped-in boss at a time
-    memset(&g_ar, 0, sizeof g_ar); g_ar.noBoss = noBoss;
-    g_ar.placement = g_arena_placement = placement; g_ar.world = CurWorld();
-    g_ar.chr = chr; memcpy(g_ar.p, p, 3 * sizeof(float)); g_ar.yaw = p[3]; memcpy(g_ar.b, b, 3 * sizeof(float)); g_ar.byaw = byaw;
-    g_ar.t0 = GetTickCount(); g_ar.lastState = -9; g_ar.lastCell = -9; g_ar.cross = g_xw_busy;
-    StageLog("ARENA before");
-    uint64_t e = noBoss ? 0 : ResEntry(chr);
-    if (!noBoss && (!e || !*(uint8_t*)(e + 0x2c8))) { ResRequest(chr); PoolAdd(chr); }
-    int r = Warp(g_ar.p[0], g_ar.p[1], g_ar.p[2], g_ar.yaw, 1);
-    Log("ARENA start chr %u player -> %.0f %.0f %.0f yaw %.1f boss -> %.0f %.0f %.0f: warp %d (+%lu ms), resources %s", chr, g_ar.p[0], g_ar.p[1], g_ar.p[2], g_ar.yaw, g_ar.b[0], g_ar.b[1], g_ar.b[2], r, GetTickCount() - g_ar.t0,
-        noBoss ? "none (no boss)" : e && *(uint8_t*)(e + 0x2c8) ? "preloaded" : "loading");
-    { const float dx = g_ar.b[0] - g_ar.p[0], dy = g_ar.b[1] - g_ar.p[1], dz = g_ar.b[2] - g_ar.p[2];
-      RushTrace(RT_PLACED, "%s: player pose %.0f %.0f %.0f yaw %.1f, boss pose %.0f %.0f %.0f (%.1f m apart), world 0x%02X, cross-world %d, warp %d", noBoss ? "arena only (no boss)" : "arena + boss",
-                g_ar.p[0], g_ar.p[1], g_ar.p[2], g_ar.yaw, g_ar.b[0], g_ar.b[1], g_ar.b[2], sqrtf(dx * dx + dy * dy + dz * dz) / 100.0f, g_ar.world, g_ar.cross, r); }
-    g_ar.active = r == 1;
-    return r == 1;
-}
-static int StartArena(uint32_t chr, const float* p, const float* b, float byaw, uint32_t placement) { return StartArenaEx(chr, p, b, byaw, placement, 0); }
+static int g_cfg_enable = 1, g_cfg_preload = 1, g_cfg_preload_max = 3, g_cfg_hook = 0, g_cfg_ambient = 0;
 
 // ---- arena table (Nioh3Training_arenas.tsv, tools/gen_arena_table.py): mission, start, world, char, placement, player x y z yaw, boss x y z, kind, id, name
-#include "dr_api.h"  // ArenaRow. cells: optional 16th tsv column (comma list) = CrossWorldCellSkip whitelist
+#include "../shared/abi/darkrealm_abi.h"  // ArenaRow. cells: optional 16th tsv column (comma list) = CrossWorldCellSkip whitelist
 // #72056: generated identity roster for native door fights and timeout fallback.
-#include "fallback_rosters_gen.h"
+#include "../common/fallback_rosters_gen.h"
 #include "native_entry_boxes_gen.h"
 #include "native_entry_sequences_gen.h"
 #include "native_no_boss_mode_gen.h"
@@ -247,20 +106,14 @@ static int FallbackDedupe(void) {
     g_ar.placement = placement; g_ar.chr = chr;
     return duplicate;
 }
-// #23451: the table is generated from the game data by tools/auto_arena.py (every boss incl. DLC: one R/D row per mission, then S<chr> rows for every
-// further boss character, kind 'field' = an open-field placement with no arena trigger). MAXROWS leaves room for future DLC.
-#define MAXROWS 512
-static ArenaRow g_rows[MAXROWS]; static int g_nrows;
+// The arena table (g_rows, LoadTable, AsAddRow, FindRowChr) moved to the Arena Trip tool (tools/trips/trips_table.h, batch C);
+// Training reads it through trips_access.h. The summon-only roster (g_sum, AddSummonRow) and the Fight now pick (g_pick, FindRow) stay here.
+#define MAXROWS N3_ARENA_MAXROWS
 // user #22984: kind 'summon' rows (tools/gen_summon_rows.py) = summon-only bosses with no arena data, kept apart from g_rows so the Fight now /
 // world / preload scans never see them. mission != 0: a catalogue row (menu token R<mission>); mission 0: the per-boss roster (id S<chr>).
 static struct { uint32_t mission, chr; char id[16], name[64]; } g_sum[MAXROWS]; static int g_nsum, g_nroster;
-// #23436/#23447/#23451/#23479: rows derived in-process from the game's own data files (arena_scan.h, the C port of tools/auto_arena.py, no game
-// addresses). [ArenaSwap] AutoArena = 1 (default): after the TSV (= cache + override) every scanned row whose mission (R/D rows) or boss character
-// (S rows) the TSV does not have is added, so a game patch / DLC boss gets its arena with no table update; new characters also join the summon
-// roster (named 'Boss <chr>' until the TSV names them). 0 = TSV only; inventory safety scanning still runs.
-static int g_cfg_autoarena = 1;
 #define AS_LOG(...) Log(__VA_ARGS__)
-#include "arena/arena_scan.h"
+#include "../common/arena/arena_scan.h"
 #include "../common/arena_tsv.h"
 static void AddSummonRow(uint32_t mission, uint32_t chr, const char* id, const char* name) {
     // Cache + automatic scan may describe the same roster entry. Deliberate A/B
@@ -272,80 +125,6 @@ static void AddSummonRow(uint32_t mission, uint32_t chr, const char* id, const c
     snprintf(g_sum[g_nsum].name, sizeof g_sum[0].name, "%s", name);
     ++g_nsum; g_nroster += !mission;
 }
-static void AsAddRow(const AsRow* s, void* ctx) {
-    int* added = (int*)ctx;
-    if (!strcmp(s->kind, "summon")) {
-        const char* name = 0; char fallback[64];
-        for (int i = 0; i < g_nrows && !name; ++i) if (g_rows[i].mission == s->mission) name = g_rows[i].name;
-        snprintf(fallback, sizeof fallback, "Boss %u", s->chr);
-        AddSummonRow(s->mission, s->chr, s->id, name ? name : fallback);
-        return;
-    }
-    if (!g_cfg_autoarena) return;
-    for (int i = 0; i < g_nrows; ++i) {
-        if (s->id[0] != 'S' && g_rows[i].id[0] != 'S' && g_rows[i].mission == s->mission) return;  // the TSV has this mission
-        if (g_rows[i].chr == s->chr && (s->id[0] == 'S' || !_stricmp(g_rows[i].id, s->id))) return;  // or this boss character
-    }
-    if (g_nrows >= MAXROWS) return;
-    ArenaRow* r = &g_rows[g_nrows++]; memset(r, 0, sizeof *r);
-    r->mission = s->mission; r->start = s->start; r->world = s->world; r->chr = s->chr; r->placement = s->placement;
-    for (int i = 0; i < 4; ++i) r->p[i] = (float)s->p[i];
-    for (int i = 0; i < 3; ++i) r->b[i] = (float)s->b[i];
-    for (int i = 0; i < g_nrows - 1 && !r->nwcells; ++i) if (g_rows[i].wlOwn && g_rows[i].world == r->world) { memcpy(r->wcells, g_rows[i].wcells, sizeof r->wcells); r->nwcells = g_rows[i].nwcells; }  // was kCellsB1 for world 0xB1
-    snprintf(r->kind, sizeof r->kind, "%s", s->kind); snprintf(r->id, sizeof r->id, "%s", s->id);
-    const char* nm = 0; for (int i = 0; i < g_nsum && !nm; ++i) if (g_sum[i].chr == s->chr) nm = g_sum[i].name;
-    for (int i = 0; i < g_nrows - 1 && !nm; ++i) if (g_rows[i].chr == s->chr) nm = g_rows[i].name;
-    if (nm) snprintf(r->name, sizeof r->name, "%s", nm); else snprintf(r->name, sizeof r->name, "Boss %u", s->chr);
-    int inRoster = 0; for (int i = 0; i < g_nsum; ++i) if (g_sum[i].chr == s->chr) inRoster = 1;
-    if (r->id[0] == 'S' && !inRoster && g_nsum < MAXROWS) {
-        g_sum[g_nsum].mission = 0; g_sum[g_nsum].chr = s->chr; snprintf(g_sum[g_nsum].id, sizeof g_sum[0].id, "%s", r->id); snprintf(g_sum[g_nsum].name, sizeof g_sum[0].name, "%s", r->name); ++g_nsum; ++g_nroster;
-    }
-    Log("ARENASCAN: added %s %s mission 0x%X world 0x%02X chr %u (%s), not in the TSV", r->kind, r->id, r->mission, r->world, r->chr, r->name);
-    ++*added;
-}
-static void LoadTable(void) {
-    char path[MAX_PATH]; TrFilePath(path, "Nioh3Training_arenas.tsv");
-    FILE* f = fopen(path, "r"); char line[512];
-    if (!f) Log("arena table %s not found", path);
-    while (f && fgets(line, sizeof line, f) && g_nrows < MAXROWS) {
-        N3ArenaTsvRow t;  // common/arena_tsv.h (shared with Nioh3Jumpscare's roster)
-        if (!N3ArenaTsvParse(line, &t)) continue;
-        ArenaRow* r = &g_rows[g_nrows];
-        r->mission = t.mission; r->start = t.start; r->world = t.world; r->chr = t.chr; r->placement = t.placement;
-        for (int i = 0; i < 4; ++i) r->p[i] = t.p[i];
-        for (int i = 0; i < 3; ++i) r->b[i] = t.b[i];
-        snprintf(r->kind, sizeof r->kind, "%s", t.kind); snprintf(r->id, sizeof r->id, "%s", t.id); snprintf(r->name, sizeof r->name, "%s", t.name);
-        r->ncells = 0; r->nwcells = 0; r->wlOwn = 0;  // optional col 17 = wl_cells: whitelist for CrossWorldCellSkip / PlaceableSkip when it differs from col 16 (empty = col 16). Col 16, optional: comma list of arena cell ids (CrossWorldCellSkip whitelist)
-        if (t.cells) for (const char* q = t.cells; *q && r->ncells < 32; ) { char* e; unsigned long v = strtoul(q, &e, 0); if (e == q) { ++q; continue; } r->cells[r->ncells++] = (uint32_t)v; q = e; }
-        if (t.wcells) for (const char* q = t.wcells; *q && r->nwcells < 32; ) { char* e; unsigned long v = strtoul(q, &e, 0); if (e == q) { ++q; continue; } r->wcells[r->nwcells++] = (uint32_t)v; q = e; }
-        r->wlOwn = r->nwcells > 0;  // the row names a whitelist itself: scan-added rows of the same world copy it (AddScanRow)
-        if (!r->nwcells) { memcpy(r->wcells, r->cells, sizeof r->wcells); r->nwcells = r->ncells; }
-        if (!strcmp(r->kind, "summon")) {
-            AddSummonRow(r->mission, r->chr, r->id, r->name);
-            continue;
-        }
-        if (r->mission && r->chr) ++g_nrows;
-    }
-    if (f) fclose(f);
-    { char ini[MAX_PATH]; TrIniPath(ini); g_cfg_autoarena = GetPrivateProfileIntA("ArenaSwap", "AutoArena", 1, ini); }
-    if (g_cfg_autoarena) {
-        DWORD t0 = GetTickCount(); int added = 0, n = AsScan(g_game_dir[0] ? g_game_dir : g_dir, AsAddRow, &added);
-        Log("ARENASCAN (#23451, [ArenaSwap] AutoArena 1): %d rows from the game data, %d not in the TSV added (%lu ms)", n, added, GetTickCount() - t0);
-    }
-    if (!g_nrows) { Log("arena table empty: Fight now keeps the native load"); return; }
-
-    TrFilePath(path, "Nioh3Training_bgm.tsv");  // mission<TAB>0xHASH
-    int nb = 0; if ((f = fopen(path, "r"))) {
-        while (fgets(line, sizeof line, f)) {
-            if (line[0] == '#' || line[0] == '\n') continue;
-            char* t = strchr(line, '\t'); if (!t) continue; *t = 0;
-            uint32_t m = (uint32_t)strtoul(line, 0, 0), h = (uint32_t)strtoul(t + 1, 0, 0);
-            for (int i = 0; i < g_nrows; ++i) if (g_rows[i].mission == m && h) { g_rows[i].bgm = h; ++nb; }
-        }
-        fclose(f);
-    }
-    Log("arena table: %d bosses, %d with a boss BGM id; %d summon-only rows (%d roster)", g_nrows, nb, g_nsum, g_nroster);
-}
 // #23451: S<chr> rows (a further boss of a mission, or an open-field boss) share their mission id with the mission's own row (or are a region
 // mission no add-on ever requests), so a mission lookup only sees R/D rows; an S row is reached by its character through Nioh3Training_FightNowChr,
 // which pins it in g_pick for the Fight now that follows (FindRow then returns it for its mission until the next external Fight now).
@@ -355,11 +134,6 @@ static ArenaRow* FindRow(uint32_t mission) {
     if (g_pick && g_pick->mission == mission) return g_pick;
     for (int i = 0; i < g_nrows; ++i) if (g_rows[i].mission == mission && g_rows[i].id[0] != 'S') return &g_rows[i];
     return 0;
-}
-static ArenaRow* FindRowChr(uint32_t chr) {  // the boss's own mission row first, else its S<chr> row
-    ArenaRow* s = 0;
-    for (int i = 0; chr && i < g_nrows; ++i) if (g_rows[i].chr == chr) { if (g_rows[i].id[0] != 'S') return &g_rows[i]; if (!s) s = &g_rows[i]; }
-    return s;
 }
 // user #22984: summon token of a catalogue mission: the arena row's id, else a summon-only row's id (the menu built 'R%X', which missed
 // zero-padded ids like R04DF and every D-route row). 0 = this mission cannot be summoned.
@@ -472,7 +246,11 @@ static volatile LONG g_cd_online;  // game thread (InfHpTick) -> damage hooks / 
 // 1 online / co-op, 0 offline, -1 unknown: common/scene_read.h N3OnlineRead (shared with Nioh3Jumpscare); logs the check once.
 static int CdOnlineRead(void) {
     static int logged;
-    if (!logged) { logged = 1; Log("CANT DIE EVERYWHERE: online check 85930 %s", N3OnlineCheck() == 1 ? "found" : "bytes differ: treated as online, the key works only in a Training / Boss Match session"); }
+    if (!logged) {
+        logged = 1; const int found = N3OnlineCheck() == 1;
+        Log("CANT DIE EVERYWHERE: online check 85930 %s", found ? "found" : "bytes differ: treated as online, the key works only in a Training / Boss Match session");
+        if (!found && g_cfg_cd_all) PSkip_Off("Training", "CANT DIE EVERYWHERE online check 85930", "CantDieEverywhere");
+    }
     return N3OnlineRead();
 }
 static int PhSession(void);  // defined after g_bm / g_ar

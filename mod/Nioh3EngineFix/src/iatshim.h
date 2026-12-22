@@ -14,6 +14,8 @@
 #include <cstdint>
 #include <cstring>
 
+#include "../../shared/freeze_guard.h"
+
 namespace iatshim {
 
 inline constexpr const char* kNames[] = {"Sleep",         "AcquireSRWLockExclusive", "GetSystemTimeAsFileTime", "GetCurrentProcessId",
@@ -114,11 +116,10 @@ inline void* RealResolve(const char* name, void*) {
     return k ? (void*)GetProcAddress(k, name) : nullptr;
 }
 inline bool RealStore(void** slot, void* value, void*) {
-    DWORD old = 0;
-    if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old)) return false;
+    codepatch::PageUnlock page(slot, sizeof(void*), PAGE_READWRITE);
+    if (!page) return false;
     InterlockedExchangePointer(slot, value);
-    DWORD tmp;
-    VirtualProtect(slot, sizeof(void*), old, &tmp);
+    page.Close();
     return true;
 }
 

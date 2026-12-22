@@ -31,7 +31,7 @@ jobs:
           python -c "import tkinter; print('tk', tkinter.TkVersion)"
       - name: Unit tests (Tk tests on a virtual display)
         working-directory: launcher/shrine/linux
-        run: xvfb-run -a python -m unittest test_shrine
+        run: xvfb-run -a python -m unittest test_shrine test_log_tags
       - name: Build
         working-directory: launcher/shrine/linux
         run: |

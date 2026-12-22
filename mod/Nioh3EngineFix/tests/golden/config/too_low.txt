@@ -1,0 +1,196 @@
+# too_low: every number -1000
+# made by py -I mod/Nioh3EngineFix/tests/golden_ef.py regen; do not edit
+
+## resolved settings that differ from shipped
+aabb = -1000   (shipped 1)
+arm = -1000 -1000 -1000   (shipped 1 1 1)
+as0 = -1000   (shipped 0)
+aw = 0   (shipped 1)
+ax = 0   (shipped 1)
+b = -1000   (shipped 1)
+bpo = -1000   (shipped 1)
+bpoMask = 1   (shipped 7)
+bpoTableBits = 10   (shipped 14)
+cp = -1000   (shipped 1)
+cpuStats = -1000   (shipped 0)
+decryptWaitSec = 1   (shipped 60)
+dl = -1000   (shipped 0)
+ds = -1000   (shipped 1)
+dsAdaptiveWake = 1   (shipped 0)
+dsDqMarginUs = 20   (shipped 80)
+dsMarginUs = 50   (shipped 150)
+e1 = -1000   (shipped 1)
+ed = -1000   (shipped 1)
+enabled = -1000   (shipped 1)
+esm1 = -1000   (shipped 1)
+fc = 0   (shipped 1)
+fcMaxCpus = 1   (shipped 4)
+fg = -1000   (shipped 1)
+fgToggle = -1000   (shipped 0)
+fgTrim = 1   (shipped 0)
+fgc = -1000   (shipped 0)
+fgq = 0   (shipped 1)
+fgu = 0   (shipped 1)
+fpc = -1000   (shipped 1)
+gf = 1   (shipped 0)
+gfTimeoutMs = 1   (shipped 100)
+gl1 = -1000   (shipped 1)
+iats = -1000   (shipped 1)
+ik = -1000   (shipped 1)
+j1 = -1000   (shipped 1)
+j2 = -1000   (shipped 1)
+kidstsCapCpus = 0   (shipped 16)
+l1 = -1000   (shipped 1)
+l1MarginUs = 200   (shipped 1000)
+l1MinUs = 0   (shipped 500)
+lc = -1000   (shipped 0)
+lk = -1000   (shipped 1)
+loadOnly = -1000   (shipped 0)
+log = -1000   (shipped 1)
+lrl = -1000   (shipped 1)
+lw = 0   (shipped 2)
+m1 = -1000   (shipped 0)
+m2 = -1000   (shipped 1)
+m2s = -1000   (shipped 0)
+ma = -1000   (shipped 1)
+maxF = -1000 -1000 -1000   (shipped 30 60 120)
+maxFps = -1000   (shipped 120)
+menuQuantize = -1000   (shipped 0)
+minF = -1000 -1000 -1000   (shipped 20 24 48)
+mlm = -1000   (shipped 1)
+mpcs = -1000   (shipped 0)
+mw = -1000   (shipped 1)
+nsPauses = 0   (shipped 8)
+nsYieldEvery = 0   (shipped 32)
+objn = -1000   (shipped 1)
+opf = -1000   (shipped 1)
+p12 = -1000   (shipped 0)
+pd = 0   (shipped 1)
+pp = -1000   (shipped 1)
+pt1 = -1000   (shipped 1)
+r1Ms = 0   (shipped 2)
+rsLog = -1000   (shipped 1)
+rwb = 0   (shipped 1)
+rwbUser = -1000   (shipped 1)
+s1 = -1000   (shipped 1)
+sfa = -1000   (shipped 1)
+sfb = -1000   (shipped 1)
+skipOds = -1000   (shipped 1)
+spf = -1000   (shipped 1)
+spr = -1000   (shipped 0)
+t120FloorHoldMs = 250   (shipped 2000)
+t120FloorProbeS = 5   (shipped 30)
+tgFloor = 24   (shipped 30)
+tgRatioPct = 100   (shipped 125)
+ts = -1000   (shipped 0)
+tsm = -1000   (shipped 1)
+tsq = -1000   (shipped 1)
+utm = -1000   (shipped 1)
+vrr = -1000   (shipped 1)
+vrrOnline = -1000   (shipped -1)
+w1 = -1000   (shipped 1)
+w2 = -1000   (shipped 1)
+w3 = -1000   (shipped 1)
+w3WineSleep = -1000   (shipped 1)
+w6SpinUs = 0   (shipped 50)
+wakeStats = -1000   (shipped 0)
+wf = -1000   (shipped 1)
+wg = -1000   (shipped 1)
+wgWindowUs = 100   (shipped 2000)
+wk = -1000   (shipped 1)
+wl = -1000   (shipped 1)
+workerCap = -1000   (shipped 0)
+x1 = -1000   (shipped 0)
+
+## keys read here but not for shipped, or the other way round
+
+## writes to the ini, in order
+Nioh3EngineFix.ini Patches SpinCutDefaultV 1
+Nioh3EngineFix.ini Patches PoolConsolidate 0
+Nioh3EngineFix.ini Patches TG 0
+Nioh3EngineFix.ini Patches LPVR 0
+Nioh3EngineFix.ini Patches SKYR 0
+Nioh3EngineFix.ini Patches FOGT 0
+Nioh3EngineFix.ini Patches CLDR 0
+Nioh3EngineFix.ini Patches NS 0
+Nioh3EngineFix.ini Patches PFG 0
+Nioh3EngineFix.ini GpuOpt R2b 0
+Nioh3EngineFix.ini GpuOpt R1 0
+Nioh3EngineFix.ini Latency FrameWarp 0
+Nioh3EngineFix.ini Patches RedFlagCleanV 1
+Nioh3EngineFix.ini Patches WalkFixDefaultV 1
+Nioh3EngineFix.ini Patches MWDefaultV 1
+Nioh3EngineFix.ini Patches AWDefaultV 1
+Nioh3EngineFix.ini Patches WaitsDefaultV 1
+Nioh3EngineFix.ini Perf VrsHandheldDefaultV 1
+Nioh3EngineFix.ini Perf VrsGuardFixV 1
+Nioh3EngineFix.ini Perf VrsL2DefaultV 1
+Nioh3EngineFix.ini Patches HoldKeyGapDefaultV 1
+Nioh3EngineFix.ini Patches CpuFixDefaultV 1
+Nioh3EngineFix.ini Patches PLDefaultV 1
+Nioh3EngineFix.ini Patches PerfDefaultV 2
+Nioh3EngineFix.ini Patches TGDefaultV 1
+Nioh3EngineFix.ini Patches FewCoreOptDefaultV 1
+Nioh3EngineFix.ini Patches FewCoreOptDefaultV 2
+Nioh3EngineFix.ini Patches PerfDefaultV 4
+Nioh3EngineFix.ini Patches DSDefaultV 1
+
+## the ini file afterwards
+-NS = -1000
+-PFG = -1000
++NS =0
++PFG =0
+-TG = -1000
++TG =0
+-LPVR = -1000
+-SKYR = -1000
+-FOGT = -1000
+-CLDR = -1000
++LPVR =0
++SKYR =0
++FOGT =0
++CLDR =0
+-PoolConsolidate = -1000
++PoolConsolidate =0
+-SpinCutDefaultV = -1000
+-RedFlagCleanV = -1000
+-WalkFixDefaultV = -1000
++SpinCutDefaultV =1
++RedFlagCleanV =1
++WalkFixDefaultV =1
+-MWDefaultV = -1000
+-AWDefaultV = -1000
+-WaitsDefaultV = -1000
+-HoldKeyGapDefaultV = -1000
+-CpuFixDefaultV = -1000
+-PLDefaultV = -1000
+-PerfDefaultV = -1000
+-TGDefaultV = -1000
+-FewCoreOptDefaultV = -1000
+-DSDefaultV = -1000
++MWDefaultV =1
++AWDefaultV =1
++WaitsDefaultV =1
++HoldKeyGapDefaultV =1
++CpuFixDefaultV =1
++PLDefaultV =1
++PerfDefaultV =4
++TGDefaultV =1
++FewCoreOptDefaultV =2
++DSDefaultV =1
+-FrameWarp = -1000
++FrameWarp =0
+-R2b = -1000
+-R1 = -1000
++R2b =0
++R1 =0
+-VrsHandheldDefaultV = -1000
+-VrsGuardFixV = -1000
+-VrsL2DefaultV = -1000
+-
++VrsHandheldDefaultV =1
++VrsGuardFixV =1
++VrsL2DefaultV =1
++
+
+## log

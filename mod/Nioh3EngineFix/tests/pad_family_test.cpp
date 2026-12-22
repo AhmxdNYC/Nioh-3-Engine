@@ -24,7 +24,7 @@ int main() {
  CHECK(pf::ParseStyle("xbox") == pf::kXbox && pf::ParseStyle("PlayStation") == pf::kPlayStation && pf::ParseStyle("NINTENDO") == pf::kNintendo);
  // menu: Auto follows the fake pads at every open; overrides ignore them
  g_enumPads = FakeVids; g_btnStyleIni = pf::kAuto;
- savefiles::testAllowed=true;g_disabled=0;g_rematchSession=0;g_cfg.layout=0;g_rematchPage=false;g_modality=MOD_PAD;
+ SavesTab(true);g_disabled=0;g_rematchSession=0;g_cfg.layout=0;g_rematchPage=false;g_modality=MOD_PAD;
  struct Case { std::initializer_list<uint16_t> v; int want; const char* faceA; const char* view; };
  const Case cases[] = {{{0x054C}, 1, nullptr, "Create"}, {{0x057E}, 2, "B", "Minus"}, {{0x045E}, 0, "A", "View"}, {{}, 0, "A", "View"}, {{0x1234}, 0, "A", "View"}};
  for (const Case& c : cases) {

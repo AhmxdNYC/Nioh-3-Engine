@@ -1,14 +1,16 @@
 @echo off
 setlocal EnableExtensions
-rem Double-click in the Nioh 3 folder. Turns the mod back on. Does not touch saves or ini files.
+rem Double-click in the Nioh 3 folder or its Nioh3Engine folder. Turns the mod back on. Does not touch saves or ini files.
 rem A test may set NIOH3_RESTORE_SKIP_RUNNING_CHECK=1. A double-click never does.
 if not "%~1"=="" (pushd "%~1" || exit /b 3) else (pushd "%~dp0" || exit /b 3)
 set "ROOT=%CD%"
 popd
 set ROOT=%ROOT%\
+rem 2.0.28: this file may lie in the Nioh3Engine folder; the game is then the folder above.
+if not exist "%ROOT%Nioh3.exe" if exist "%ROOT%..\Nioh3.exe" for %%I in ("%ROOT%..") do set "ROOT=%%~fI\"
 
 if not exist "%ROOT%Nioh3.exe" (
-  echo Put this file in the Nioh 3 folder, next to Nioh3.exe.
+  echo Put this file in the Nioh 3 folder, next to Nioh3.exe, or in its Nioh3Engine folder.
   echo Nothing was changed.
   if not "%~2"=="--yes" pause
   exit /b 3

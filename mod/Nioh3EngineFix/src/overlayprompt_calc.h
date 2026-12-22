@@ -1,5 +1,5 @@
 // overlayprompt_calc.h - first-launch "keep the top-right shortcuts?" prompt: pure decision logic (no Windows, no game reads).
-// The top-right corner note is the mod menu reminder ("Mod menu: F10 / Esc x3 / Start x3", [Menu] PauseHint, menu row
+// The top-right corner note is the mod menu reminder ("Mod menu: F10 / Start x3 / Esc x3", [Menu] PauseHint, menu row
 // "Mod menu reminder (top-right)" on the Menu tab). Players kept asking how to remove it, so the first launch of a build with
 // this prompt asks once: Keep or Hide. Hide = PauseHint 0 (the row's OFF). Either answer sets [Menu] OverlayPromptShown = 1.
 //

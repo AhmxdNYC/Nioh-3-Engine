@@ -37,13 +37,13 @@ static void h_reqret(const uint32_t* p, uint8_t f) {
 typedef uint64_t (*EndConfFn)(void*, int);
 static EndConfFn o_endconf; static int g_cfg_gate_block = 1; static volatile LONG g_endconf_n;
 // #78735: a live Waves row owns the scroll's end object, the same box a Boss Match row owns.
+// shared/gate_ctx.h gate.waves.beat: fresh while the page owner's Waves row is live (no module lookup).
 static int ScrollGateLive(void) {
-    static int (*f)(void); static int tried;
-    if (!tried) { HMODULE rm = N3ModA("Nioh3BossRematch"); if (rm) { f = (int (*)(void))GetProcAddress(rm, "Nioh3BossRematch_WavesGate"); tried = 1; } }
-    return f ? f() : 0;
+    const Nioh3CoreApi* c = N3ToolCore();
+    return NIOH3_CORE_HAS_V4(c) && c->ctx_get && N3GateBeatFresh(c->ctx_get(N3CTX_GATE_WAVES_BEAT, 0), GetTickCount64());
 }
 static uint64_t h_endconf(void* ctx, int action) {
-    if (action == 0x2613 && g_cfg_gate_block && g_cfg_gate && (Nioh3Training_NativeGateMission() || ScrollGateLive())) {
+    if (action == 0x2613 && g_cfg_gate_block && g_cfg_gate && (TrNativeGateMission() || ScrollGateLive())) {
         if (!GateMenuOpen() && (!g_gate_tUse || GetTickCount() - g_gate_tUse >= 1500)) GateUse();
         Log("GATE: native Boss Match end-mission action replaced by our gate page");
         return 0;
@@ -177,7 +177,7 @@ static __attribute__((noinline)) int Cw2Peek(void* ctx, uint32_t* text, uint32_t
 }
 static __attribute__((noinline)) uint64_t h_cw2(void* ctx) {
     const int scroll = ScrollGateLive();
-    const int native = Nioh3Training_NativeGateMission() != 0 || scroll;
+    const int native = TrNativeGateMission() != 0 || scroll;
     if (scroll) { uint32_t tx = 0, sb = 0; uint64_t cu = 0; uint16_t nr = 0; static LONG nd; if (Cw2Peek(ctx, &tx, &sb, &cu, &nr) && tx != 0x3E0C230 && tx != 0x3E8D85E && InterlockedIncrement(&nd) <= 20) Log("GATE diag: scroll box text 0x%X not caught (gadget %p sub %u)", tx, (void*)cu, sb); }
     if (g_cfg_gate_cw2 && g_cfg_gate && !g_rh.active && (native || (!g_en.confirmed && g_gate.up && g_tr.active))) {
         uint32_t text = 0, sub = 0xFFFFFFFFu; uint64_t cur = 0; uint16_t nret = 0;
@@ -204,7 +204,4 @@ static __attribute__((noinline)) uint64_t h_cw2(void* ctx) {
 // user #6781: temporary gold boss Ki bar. Boss gauge Ki row: BossGaugeRowsUpdate 1D21EF8 calls KiBarStyle 5D4434(charParam) at 1D220C1 -> KiRowWidget 235F9A4 ->
 // KiWidgetAnimate 235F40C plays bar style anim 0x20 (style 1) or 0x21 (style 0). The colour itself lives in the layout's VertexColor FCurves (no direct colour field
 // found statically). This call-site hook only stamps 'boss Ki row drawn now' (native style kept); the tint itself is GoldQuad below (UiQuadBuild vertex colours).
-static int g_cfg_goldki = 1; static volatile DWORD g_ki_seen; static int g_gold_hooked;
-// #31 (reports-triage-79081): a garbage charParam (0x9000057B1) faulted inside KiBarStyle at [rcx+0x80]. Guard: reject non-canonical/low pointers and
-// catch a fault in the native call; then keep the last good style (or 0) so the HUD row still draws and the game does not crash.
-static volatile LONG g_ki_bad; static uint8_t g_ki_last;
+static int g_cfg_goldki = 1; static int g_gold_hooked;  // the hooks are the Combat tool's (tools/combat/combat_kibar.h)

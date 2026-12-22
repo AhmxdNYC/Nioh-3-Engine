@@ -18,7 +18,7 @@
 #include <string.h>
 #include <cmath>
 #include <cstdint>
-#include "../Nioh3EngineFix/src/menu_style.h"  // g_btnStyle; osd.h (DrawSprite)
+#include "menu_style.h"  // g_btnStyle; osd.h (DrawSprite)
 #include "padviz_atlas.h"
 #include "inputhist.h"
 

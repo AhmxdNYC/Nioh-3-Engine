@@ -7,10 +7,8 @@
 //   Nioh3Weather_Set(int what, int value, int save) sets live value and persists to Nioh3Weather.ini
 //   Nioh3Mod_Init(const void* api)                  Layout-2 module entrypoint (returns 7)
 //
-// Reads Nioh3Weather.ini in its own folder (Mods/Weather/Nioh3Weather.ini). Until [Weather] Migrated=1 is in it,
-// the first boot takes any saved [Practice] TimeOfDayMin / Weather from Mods/Training/Nioh3Training.ini or root
-// Nioh3Training.ini (Mod Forge may have written Nioh3Weather.ini with Stock defaults already), then deletes those
-// keys from the Training ini so no stale sky stays behind. Training has no sky code of its own (#204526).
+// Reads Nioh3Weather.ini in its own folder (Mods/Weather/Nioh3Weather.ini); it is made with the stock sky when missing.
+// Training has no sky code of its own (#204526).
 //
 // Boot order (#204525 item 1): GrInit in DllMain (PE header only); the worker waits until the hook site's raw bytes
 // show .text is decrypted (GrCodeReady never caches a lookup), then GrVerify fills the RVA table, and only then
@@ -25,12 +23,16 @@
 #include <math.h>
 #include "../common/gamerva.h"
 #include "../shared/hookchain.h"
+#define N3_LOG_NAME "Nioh3Weather"  // its own log, not the shared Nioh3Training.log name (2.0.28)
 #include "../common/mod_base.h"
 #include "../common/game_read.h"
 #include "../common/game_readers.h"
 #include "../common/scene_read.h"
 #include "../shared/pattern_skip.h"
-#include "../practice/practice_stats.h"
+#include "../shared/pst_ids.h"  // PS_TIME_OF_DAY / PS_WEATHER (the PracticeStat ids it answers)
+#include "../shared/livegate.h"  // [Mods] Weather, live
+#include "../common/env_weather.h"  // time of day / weather presets, sky field writes (shared with Training)
+#include "../shared/n3abort.h"
 
 typedef void (*WxEnvFn)(uint64_t);
 
@@ -68,10 +70,10 @@ static int WxPatchCall(uint8_t* site, uintptr_t expect, uint8_t* stub) {
         return 0;
     }
     int32_t rel = (int32_t)((intptr_t)stub - (intptr_t)(site + 5));
-    DWORD old = 0;
-    VirtualProtect(site, 5, PAGE_EXECUTE_READWRITE, &old);
+    N3Page pg;
+    if (!N3PageOpen(&pg, site, 5, PAGE_EXECUTE_READWRITE)) { Log("WEATHER hook 39B67D: page not writable, not hooked"); return 0; }
     InterlockedExchange((volatile LONG*)(site + 1), rel);
-    VirtualProtect(site, 5, old, &old);
+    N3PageClose(&pg);
     FlushInstructionCache(GetCurrentProcess(), site, 5);
     return 1;
 }
@@ -115,8 +117,9 @@ static __attribute__((noinline)) void WxApplyAll(uint64_t S) {
         "SkyClearly", "RainDropPrecipitation", "FogKeyLightScatter",
         "GustPower", "GustIntervalPower", "Tree2WindScaler"
     };
-    const int tod = (int)g_wx_tod;
-    const int wx = (int)g_wx_preset;
+    const int live_on = lg_on();  // turned off live: as Stock, so the values we wrote go back below
+    const int tod = live_on ? (int)g_wx_tod : 0;
+    const int wx = live_on ? (int)g_wx_preset : 0;
     int any = g_wx_fTod.wrote;
     for (int f = 0; f < PS_EF_N && !any; ++f) any = g_wx_fWx[f].wrote;
     if (!any && !tod && !wx) return;
@@ -213,13 +216,13 @@ static DWORD WINAPI WxSaveThread(LPVOID p) {
 
 static void WxLoadIni(int isPoll) {
     if (!g_wx_ini[0]) return;
-    const int wx = PstClamp(PS_WEATHER, (int)GetPrivateProfileIntA("Weather", "Weather", 0, g_wx_ini));
+    const int wx = PstWxClamp((int)GetPrivateProfileIntA("Weather", "Weather", 0, g_wx_ini));
     int tod = (int)GetPrivateProfileIntA("Weather", "TimeOfDaySlot", -999, g_wx_ini);
     if (tod == -999) {
         const int mins = (int)GetPrivateProfileIntA("Weather", "TimeOfDayMin", -1, g_wx_ini);
         tod = PstTodFromIni(mins);
     } else {
-        tod = PstClamp(PS_TIME_OF_DAY, tod);
+        tod = PstTodClamp(tod);
     }
     const LONG prevWx = InterlockedExchange(&g_wx_preset, wx);
     const LONG prevTod = InterlockedExchange(&g_wx_tod, tod);
@@ -230,51 +233,14 @@ static void WxLoadIni(int isPoll) {
     }
 }
 
-// 1 when [section] key exists in ini (a value, even an empty one)
-static int WxIniHas(const char* ini, const char* section, const char* key) {
-    char b[8];
-    GetPrivateProfileStringA(section, key, "\x01", b, sizeof b, ini);
-    return b[0] != 1;
-}
-
 static void WxBootstrapIni(void) {
     snprintf(g_wx_ini, sizeof g_wx_ini, "%s\\Nioh3Weather.ini", g_dir);
-    const int migrated = (int)GetPrivateProfileIntA("Weather", "Migrated", 0, g_wx_ini);
-    WxLoadIni(0);  // Nioh3Weather.ini values (Stock when missing)
-    // Legacy [Practice] TimeOfDayMin / Weather in the Training ini (Mods/Training first, then the root layout-1 file)
-    char root[MAX_PATH];
-    snprintf(root, sizeof root, "%s", g_dir);
-    for (int i = 0; i < 2; ++i) {
-        char* s = strrchr(root, '\\');
-        if (s) *s = 0;
-    }
-    char tries[2][MAX_PATH];
-    snprintf(tries[0], MAX_PATH, "%s\\Mods\\Training\\Nioh3Training.ini", root);
-    snprintf(tries[1], MAX_PATH, "%s\\Nioh3Training.ini", root);
-    int took = 0;
-    for (int i = 0; i < 2; ++i) {
-        const int hasTod = WxIniHas(tries[i], "Practice", "TimeOfDayMin"), hasWx = WxIniHas(tries[i], "Practice", "Weather");
-        if (!hasTod && !hasWx) continue;
-        if (!migrated && !took) {  // only the first boot takes the old sky; later the Weather ini is the truth
-            const int tod = PstTodFromIni((int)GetPrivateProfileIntA("Practice", "TimeOfDayMin", -1, tries[i]));
-            const int wx = PstClamp(PS_WEATHER, (int)GetPrivateProfileIntA("Practice", "Weather", 0, tries[i]));
-            InterlockedExchange(&g_wx_tod, tod);
-            InterlockedExchange(&g_wx_preset, wx);
-            took = 1;
-            Log("WEATHER: took Weather=%s, TimeOfDayMin=%d from %s", PstWeatherName(wx), PstTodToIni(tod), tries[i]);
-        }
-        // the keys are Weather's now: remove them so nothing can bring a stale sky back
-        WritePrivateProfileStringA("Practice", "TimeOfDayMin", NULL, tries[i]);
-        WritePrivateProfileStringA("Practice", "Weather", NULL, tries[i]);
-        WritePrivateProfileStringA(0, 0, 0, tries[i]);
-        Log("WEATHER: removed [Practice] TimeOfDayMin / Weather from %s", tries[i]);
-    }
-    if (!migrated || took) {
+    const int there = GetFileAttributesA(g_wx_ini) != INVALID_FILE_ATTRIBUTES;
+    WxLoadIni(0);  // stock for a missing file or key
+    if (!there) {
         WxWriteIni();
-        WritePrivateProfileStringA("Weather", "Migrated", "1", g_wx_ini);
         WritePrivateProfileStringA(0, 0, 0, g_wx_ini);
-        Log("WEATHER: Nioh3Weather.ini ready (Weather=%s, TimeOfDayMin=%d%s)",
-            PstWeatherName((int)g_wx_preset), PstTodToIni((int)g_wx_tod), took ? ", from the Training ini" : "");
+        Log("WEATHER: Nioh3Weather.ini created (stock)");
     }
     g_wx_iniStamp = WxIniStamp(g_wx_ini);
 }
@@ -290,6 +256,8 @@ static DWORD WINAPI WxWorker(LPVOID p) {
     while (!(ready = GrCodeReady(kSent, 2)) && GetTickCount() - t0 < 60000) Sleep(250);
     Log("WEATHER: %s after %lu ms", ready ? "code decrypted" : "decrypt wait gave up (hook site pattern not found)",
         (unsigned long)(GetTickCount() - t0));
+    // stock weather needs no hook, so it does not warn; same line as WxHookInstall's own miss: written once
+    if (!ready && (g_wx_tod || g_wx_preset)) PSkip_Off("Weather", "hook env 39B67D (RVA not found)", "Weather");
     GrVerify();  // fills the RVA table on an unknown build (DLC2); logs "game RVAs ..."
     InterlockedExchange(&g_wx_ready, 1);
     for (;;) {
@@ -320,7 +288,7 @@ __declspec(dllexport) int Nioh3Weather_Get(int what) {
 __declspec(dllexport) int Nioh3Weather_Set(int what, int value, int persist) {
     if (what != PS_TIME_OF_DAY && what != PS_WEATHER) return -1;
     if (g_wx_hooked == 2) return -2;
-    const int v = PstClamp(what, value);
+    const int v = what == PS_TIME_OF_DAY ? PstTodClamp(value) : PstWxClamp(value);
     volatile LONG* slot = what == PS_TIME_OF_DAY ? &g_wx_tod : &g_wx_preset;
     const LONG prev = InterlockedExchange(slot, v);
     InterlockedExchange(&g_wx_logs, 0);
@@ -341,7 +309,8 @@ __declspec(dllexport) int Nioh3Weather_Set(int what, int value, int persist) {
 }
 
 __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
-    (void)api;
+    N3Abort_Install(api, "Weather");
+    lg_bind((const Nioh3CoreApi*)api, "Weather");
     return 7;
 }
 

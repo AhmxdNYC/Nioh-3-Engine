@@ -1,5 +1,5 @@
 // skipfx_ini.cpp - the stateless [Debug] SkipFx / [ExtraPerf] XHALF ini readers of skipfx (#159687).
-// Split out of skipfx.cpp so psoswap (IniWants) and its offline harness link only these readers, not the SkipFx
+// Split out of skipfx.cpp so pso_client (psocfg.h, IniWants) and offline harnesses link only these readers, not the SkipFx
 // runtime and its osd frame counter. No state, no hooks: GetPrivateProfileIntW only.
 #include <windows.h>
 

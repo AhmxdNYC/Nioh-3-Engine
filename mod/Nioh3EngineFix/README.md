@@ -88,7 +88,7 @@ swapchain is rebuilt or the game restarts** (the menu says so). For an A/B set i
 value is logged; the setting is re-checked every 2 s, so rebuilt swapchains get it again. Live menu item *Max frame
 latency*: game / 1 / 2 / 3.
 
-`[Latency] VrrPresent` (1.7.44, default 0, Windows only; notes\vrr-present.md): the engine's Present SyncInterval
+`[Latency] VrrPresent` (in `Nioh3FramePacing.ini`, 1.7.44, default 0, Windows only; notes\vrr-present.md): the engine's Present SyncInterval
 (GfxDevice+424Ch) sometimes stays 1 for a whole launch, which turns VRR's independent flip into composed flip (+~7 ms
 display latency, 8-20 % presented frames never shown). 1 = the bottom-most Present hook sends SyncInterval 0 +
 `DXGI_PRESENT_ALLOW_TEARING` on swapchains created with ALLOW_TEARING that are not exclusive fullscreen (the exact
@@ -442,7 +442,7 @@ how the online sync code reacts. **For online co-op set `VRR = 0`** in the ini. 
 * 1.7.56: `[General] ReBarNotice` (1 default / 0): one Resizable BAR / SAM check ~40 s after the game first renders (log `RB:`);
   when a desktop GPU's UPLOAD heaps sit in system memory (no ReBAR), a 25 s overlay notice is shown ONCE (marker file
   `Nioh3EngineFix.rebarnotice` next to the ASI; delete it to see it again). Never on UMA / handhelds, under Proton, with
-  `VSForceSysUpload` A/B runs or (toast only) in Tour / VirtualPad sessions. Measured reason: RX 6650 XT ReBAR off -> on =
+  `VSForceSysUpload` A/B runs; test scripts set it to 0. Measured reason: RX 6650 XT ReBAR off -> on =
   32.5 -> 24.0 ms GPU per frame (notes\user-settings.md, notes\rebar-fix-v3.md).
 * 1.7.57 (EXPERIMENT, default 0, next launch, v2.02 only): `[GpuOpt] SceneBufMirror` (0 off / 1 auto = only without
   Resizable BAR, never UMA / Proton / 2 force) copies the meshlet scene buffers the CPU writes every frame (instances, LOD root
@@ -469,27 +469,15 @@ Test: `tests
 un_loadmem_harness.py` (synthetic heap in real memory: stability rule, page-interior bounds, lock held around every reset, real MEM_RESET leaves headers and live data intact).
 * Ally A/B: MangoHud (swap_used, ram, gpu_vram, frametime) + `MemStats = 1` over 3 loads with `LM = 0`, then the same route with `LM = 1`; compare the swap delta per load, the 40-134 ms frames in the first 12 s, load time and the working-set drop after the stage frees. Revert: `LM = 0`.
 
-## Shader dump / swap (`[ShaderSwap]`, 1.7.1)
+## Shader dump / swap
 
-Hooks D3D12 pipeline-state creation (before the engine creates its device) and logs every shader hash once
-(`psoswap:` lines; for exe-embedded shaders `exe <stage> <key> <size> rva=...`). Optional: `DumpMode = 1` writes the
-exe-embedded shader blobs, `DumpMode = 2` writes every shader the game builds, to `<Folder>\dump\<digest>.dxbc|.dxil`.
-If a file `<Folder>\<digest>.dxbc|.dxil` exists, that bytecode replaces the game's for the matching shader (a runtime
-that rejects it falls back to the game's own shader). No replacement files ship; this build observes and dumps.
-
-| Key | Default | Meaning |
-|---|---|---|
-| `Enabled` | 0 (main ini) | 1 = hook PSO creation. 0 = nothing is installed |
-| `Folder` | `Nioh3EngineFix_shaders` | relative to the ini's folder (the game folder) |
-| `DumpMode` | 0 | 0 off, 1 exe-embedded originals, 2 every shader |
-| `LogAll` | 0 | 1 = log non-exe shaders too (long at boot) |
-
-Design and proofs: `notes\gpu-post-exe.md`. There is no live switch: PSOs are built at boot, so restart the game.
+`[ShaderSwap]`, `[ShaderHot]` and `[Shaders] FileSwap` belong to the Shader Optimizer (`Nioh3FpsShaders.dll`, its own
+`Nioh3FpsShaders.ini`, source `mod\fpsshader`). Engine Fix only shows its rows on the Optimizations pages.
 
 ## GPU profiler, per-PSO mode (`GPUProf = 2`, 1.7.4)
 Why: with `GPUProf = 1` the engine's own debug markers cover only about 25 % of the Ally's GPU time (14.5 ms of a 59 ms frame, GPU 99 % busy). `GPUProf = 2` attributes the rest.
 
-How: gpuopt's command-list hooks also take `SetPipelineState`, `DrawInstanced`, `DrawIndexedInstanced`, `Dispatch`, `ExecuteIndirect`, `DispatchMesh`, the `Copy*` / `ResolveSubresource*` calls and `Clear*View`. Per command list the mod tracks the bound PSO and a current *bucket* (a PSO, or "copy / resolve / clear"). A GPU timestamp is written (1) at a list's first hooked call, (2) when the work changes bucket (the next draw or dispatch after a `SetPipelineState`, or a copy / clear), (3) at every marker begin / end, (4) just before `Close`. The GPU time between two timestamps of one list is billed to the bucket that was current, together with the enclosing marker name. PSO pointers are mapped to shader hashes by psoswap's creation hooks (`psoswap::PsoSetId`); the key is the set of container digests of all stages (`vs=... ps=...`, the same 32-hex names psoswap uses for replacement files). `GPUProf = 2` turns that tracking on by itself; with `[ShaderSwap] Enabled = 0` nothing is swapped, dumped or logged. PSOs created before the hook, or not through the device hooks, show as `(PSO not created through the hooks @xxxxxxx)`.
+How: gpuopt's command-list hooks also take `SetPipelineState`, `DrawInstanced`, `DrawIndexedInstanced`, `Dispatch`, `ExecuteIndirect`, `DispatchMesh`, the `Copy*` / `ResolveSubresource*` calls and `Clear*View`. Per command list the mod tracks the bound PSO and a current *bucket* (a PSO, or "copy / resolve / clear"). A GPU timestamp is written (1) at a list's first hooked call, (2) when the work changes bucket (the next draw or dispatch after a `SetPipelineState`, or a copy / clear), (3) at every marker begin / end, (4) just before `Close`. The GPU time between two timestamps of one list is billed to the bucket that was current, together with the enclosing marker name. PSO pointers are mapped to shader hashes by the Pso tool's creation hooks (`psotool::PsoSetId`); the key is the set of container digests of all stages (`vs=... ps=...`, the same 32-hex names psoswap uses for replacement files). `GPUProf = 2` turns that tracking on by itself; with `[ShaderSwap] Enabled = 0` nothing is swapped, dumped or logged. PSOs created before the hook, or not through the device hooks, show as `(PSO not created through the hooks @xxxxxxx)`.
 
 Readback: the same 8-slot ring as `GPUProf = 1`. The dispatcher records behind the Present thread and the GPU queues frames, so a slot is read on the Present thread 6 frames after it was current (never a wait). The PSO stamps have their own per-frame cap (`GPUProf2_MaxStamps`, default 8192) and a larger query heap (8 x (2 x MaxMarkers + MaxStamps + 16384) queries, about 1.8 MB of readback at the defaults). Failure is safe: an exception or a failed heap switches GP off and the hooks pass through.
 
@@ -500,7 +488,7 @@ Log, every 30 s:
 
 Accuracy caveat: `EndQuery(TIMESTAMP)` between draws on one queue measures *GPU-pipelined intervals*, i.e. the time from when everything before the previous stamp finished to when everything before this stamp finished. Draws of consecutive PSOs overlap on the GPU, so a PSO's number is an approximate cost (it includes the tail of the previous work that had not drained and any barrier wait recorded before the stamp), not an isolated one. The sums are exact; the per-PSO split is good for ranking, not for absolute savings. A marker boundary also splits an interval, so one PSO can appear under two markers.
 
-Test: `tests\run_gp_harness.py` runs mode 1, mode 2 and mode 3 (GP2 sampled 1 in 4, min run 2) on a real D3D12 device (two compute PSOs of different weight, hash names, dispatch counts, clears in the copy bucket, covered <= span).
+Test: `mod\diagnostics\tests\run_gp_harness.py` runs mode 1, mode 2 and mode 3 (GP2 sampled 1 in 4, min run 2) on a real D3D12 device (two compute PSOs of different weight, hash names, dispatch counts, clears in the copy bucket, covered <= span).
 
 ## Tile-mapping census / merge (`TileStats`, `TileBatch`, 1.7.2)
 
@@ -529,16 +517,11 @@ it). Main ini 0/0; Ally zip TileStats = 2, TileBatch = 2 (count only, nothing ch
   and per 30 s), average and max us, and calls >= 1 ms. Tells whether the PSO-cache or upload-ring fixes in
   `notes\stutter.md` are worth building. Undo: `SPR = 0`.
 
-## Load times: LoadStats (`[Profiler] LoadStats`, 1.7.11, v2.02 only)
+## Load times: LoadStats
 
-Measurement only, default 0 (Ally zip 1). Hooks 25 call sites (resource-manager `Sleep(1)` polls, the zlib inflate
-wrappers, PSO creation, `ReadFile`) with one interlocked write each, and polls the engine's loading stop flag (58A).
-For every loading window the log gets one summary: seconds, frames, process CPU, stage-ready time, loader occupancy
-(in-flight vs the cap of 10), load-end ready wait (timeout or not), event-scene seconds, MB read, inflate CPU time,
-PSOs created, plus the same split at "stage ready". `LoadStats = 2` adds one line per second inside the window.
-Sites another patch already owns are skipped (log "N skipped"). Next launch. `grep LoadStats` of the log is the whole
-result. Background: `notes\loading.md`. Checks: `tests
-un_loadstats_harness.py`, `re\scripts_load\ls_sites.py`.
+Moved to the Streaming mod (`mod/streaming`, `[Profiler] LoadStats` in `Nioh3Streaming.ini`, lines in `Nioh3Streaming.log`),
+with the read fixes, Inflate, prefetch, TSY / SH and the load-memory sweeper. EngineFix keeps `LC` / `LW`, `PTS` and
+`LoadOnlyCpuFixes`. `AutoContinueLoad` is the Skip Load Prompt mod (`mod/skiploadprompt`).
 
 ## In-game mod menu
 Change the fixes and the overlay while you play, with no restart. The menu opens at any time: in gameplay, in the
@@ -555,7 +538,7 @@ game's pause menu, or on the title screen.
 * A short Start press still goes to the game, so its pause menu opens as usual. While the mod menu is open the game
   sees a neutral controller and no arrow, Enter, Esc or Backspace keys. This lasts until you let go of the buttons
   after closing, so B doesn't also back out of the game's menu. The game never sees F10.
-* While **any game menu is open** (pause, options, title, ...), a reminder shows top-right: `Mod menu: F10 / Esc x3 / Start x3` (the whole time, never in gameplay; `Gesture = Hold` shows the hold text). 1.7.13 reads the game's own "a menu is open" signal (the two getters its frame generation uses to pause itself, `0x5A37D4` / `0xD63C0`, bytes checked at start-up). The old engine stop flags (G+58B / 58C) only change in the pause menu and at loads, which is why the reminder never showed on the PC before. `[Menu] PauseHintSource = Menu | StopFlags | Both` (default Both) picks the signal; the log prints `MENU: game menu signal now OPEN/closed`.
+* While **any game menu is open** (pause, options, title, ...), a reminder shows top-right: `Mod menu: F10 / Start x3 / Esc x3` (the whole time, never in gameplay; `Gesture = Hold` shows the hold text). 1.7.13 reads the game's own "a menu is open" signal (the two getters its frame generation uses to pause itself, `0x5A37D4` / `0xD63C0`, bytes checked at start-up). The old engine stop flags (G+58B / 58C) only change in the pause menu and at loads, which is why the reminder never showed on the PC before. `[Menu] PauseHintSource = Menu | StopFlags | Both` (default Both) picks the signal; the log prints `MENU: game menu signal now OPEN/closed`.
 * **Escape x3** (`[Menu] KeyTripleTap = Escape`, `None` = off): same logic as the controller's triple-tap (`TapWindowMs`, `TapGapMs`, `SwallowTaps`). The game reads Escape through DirectInput `GetDeviceState`, which the mod already hooks; the first presses are hidden from the game, a lone Escape (or two) is replayed to it after `TapGapMs` as one short press, and an Escape that is still held after the gap passes at once. So the game's own Esc menu opens ~0.3 s later than without the gesture; set `KeyTripleTap = None` to get the old timing. In the fallback mode (DirectInput not hooked) the presses cannot be hidden. With the mod menu open, a single Esc closes it.
 * All of this is configurable in `[Menu]`: key, hold button or combo (`Back+Start`, `L3+R3`, ...), hold time, text
   size, the reminder, and `FrameGenToggle` (see below).

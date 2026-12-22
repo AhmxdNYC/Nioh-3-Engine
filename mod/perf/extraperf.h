@@ -28,8 +28,7 @@
 //                                       4A5B76 / 4A5B7E) x 0.75 | 0.5 | 0.25 | 0 (off)
 //   XAO    ambient occlusion off        S+0x12F4 SSAORayNum = S+0x12F8 SSAOStepNum = 0, S+0x12D8 SSAOContrast = 0 (the game's
 //                                       AMBIENT_OCCLUSION OFF values, ApplyAmbientOcclusion 39B20C)
-//   XPOST  camera effects off           1: S+0x188C LensSimulationMotionBlur2Enable = 0 (MOTION_BLUR OFF, 39B4A4) + S+0x1700
-//                                       LensSimulationDOFFlag = 0 (DEPTH_OF_FIELD OFF); 2: + S+0x30 BloomWeight = 0 (BLOOM OFF)
+//   (XPOST camera effects off: CamKi's own feature since 2.0.28, mod/camki/cam_post.cpp; slot kRetiredPost keeps the indices)
 //   XRES   render size (#67206)         RenderDimsGet 5AC428 results at its 4 callers (XRS1-4: RenderResScaleApply 5AB9CC, XeSS
 //                                       config, AO, 28A7B50) x 0.9 | 0.8 | 0.7 | 0.6: the engine's own dynamic-resolution viewport
 //                                       path renders a smaller viewport of the fixed-size targets and the upscaler fills the output.
@@ -37,7 +36,7 @@
 //   XFOGS  fog grid scale (#67772)      S+0x13DC / S+0x13E0 x 0.75 | 0.5 (proportional, never raised, floor 16 x 8; ignored while
 //                                       XFOG is set): the same froxel volume at fewer cells, sampled by the engine's own trilinear
 //                                       froxel lookup (a smooth upsample of a low-frequency term)
-//   XSSR   SSR at half size (#67772)    the RLR parameter object (lookup 2386FC([[4759910]+530], 0xEF3D849D)) +0xB8 = 1, the flag
+//   XSSR   SSR at half size (#67772)    the RLR parameter object (lookup 2386FC([[4759910]+530|538], 0xEF3D849D)) +0xB8 = 1, the flag
 //                                       ApplySsrQuality 39B0E8 sets for SSR LIGHTEST..STANDARD (the engine's own half-size trace);
 //                                       2: + S+0x107C ray steps x 0.5. Written after ApplyGraphicsSettings every tick (RCO cave)
 //   XPRE   preset                       0 game (all 0), 1 Performance, 2 Potato, 3 Risky, 4 Extreme (= Risky + XRES 3),
@@ -66,7 +65,9 @@
 namespace extraperf {
 
 // #67772: kFogScale (XFOGS) and kSsr (XSSR) appended so the ini keys / menu rows of the first ten keep their order
-enum Opt { kClouds, kFog, kGi, kShadowDist, kShadowFilter, kGeometry, kTerrain, kParticles, kAO, kPost, kFogScale, kSsr, kNumOpts };
+// kRetiredPost: was XPOST (camera effects off), now CamKi's own (2.0.28). No key, no levels, never available or applied; the slot
+// stays so kFogScale / kSsr and EngineFix's kEp10 / kEp11 rows keep their numbers.
+enum Opt { kClouds, kFog, kGi, kShadowDist, kShadowFilter, kGeometry, kTerrain, kParticles, kAO, kRetiredPost, kFogScale, kSsr, kNumOpts };
 enum Preset { kPresetGame, kPresetPerformance, kPresetPotato, kPresetRisky, kPresetExtreme, kPresetExtremeHQ, kPresetHandheld, kPresetHandheldBalanced, kPresetHandheld60, kNumPresets };
 // #150301 / #897: Handheld presets (Balanced / Performance / 60) include World shading (VrsCeiling 1 + VrsWideExclude 70:
 // glitter guard + characters sharp) and SkipRenewFilter. VRS installs at start, so Preset = 6/7/8 in the ini turns it on at
@@ -121,9 +122,11 @@ uint32_t FxKeep16(int level, int mode);
 void SetFxKeepInstalled(bool ok);
 bool FxEven();                       // the caves are in and XPRTMode = 0
 
-// #67772 XSSR: the RLR parameter-object lookup ApplySsrQuality uses (2386FC(table, key)) and the global whose +0x530 is the
-// table (4759910). Both null = XSSR level 1/2 only scales the ray steps (level 2) and the half-size flag is not written.
-void SetSsrInstalled(void* const* mgrGlobal, uintptr_t lookup);
+// #67772 XSSR: the RLR parameter-object lookup ApplySsrQuality uses (2386FC(table, key)) and the global whose +tableOff is the
+// table (4759910). The offset is the game's own: the disp32 of its `mov rcx,[rcx+disp32]` (v2.02 0x530; 3.00.01 / 3.00.02 0x538,
+// re/ dumps 6AA7C106 / 6B1FC343 / 6B223E95), read by SsrTableOffset. Any null / 0 = XSSR level 1/2 only scales the ray steps
+// (level 2) and the half-size flag is not written.
+void SetSsrInstalled(void* const* mgrGlobal, uintptr_t lookup, uint32_t tableOff);
 bool SsrFlagAvailable();
 // #67772 XSHARP: FSR sharpness override. Not a preset field (read after the preset; ApplyPreset never touches it).
 constexpr int kSharpLevels = 6;      // 0 game, 1..5 = 0.0 / 0.25 / 0.5 / 0.75 / 1.0
@@ -138,8 +141,8 @@ int PvisPct();
 void SetPvisPct(int pct);
 void StepPvis(int dir);              // +1 more visible, -1 less, 0 = back to 100
 bool PvisAvailable();                // = the RCO cave is installed
-// ParticleSize (QoL & Visuals): GPU particle quad size x 100 / 80 / 60 / 40 / 25 % (Nioh3FpsShaders.dll patches the game's
-// particle vertex-builder kernels; psoswap_ptcl.inc). Live when armed at launch (any level < 100 or ParticleLive = 1).
+// ParticleSize (QoL & Visuals): GPU particle quad size x 100 / 80 / 60 / 40 / 25 % (pso_ptcl.cpp patches the game's
+// particle vertex-builder kernels). Live when armed at launch (any level < 100 or ParticleLive = 1).
 int SnapPsize(int pct);              // -> 100 / 80 / 60 / 40 / 25
 int PsizePct();
 void SetPsizePct(int pct);

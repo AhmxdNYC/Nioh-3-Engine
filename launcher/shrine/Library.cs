@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -14,6 +15,7 @@ namespace Shrine {
         public string DisplayName;
         public string Description;
         public string ModuleKey;
+        public bool OptIn;  // DefaultOn=0 in its manifest: off until the player turns it on by itself
         public string PackId;
         public string PackName;
         public string SubPackId;
@@ -36,6 +38,8 @@ namespace Shrine {
         public bool FeatureLive;
         // report #304: module keys this module needs loaded (manifest.ini Requires=, or ModDeps.BuiltInRequires without one)
         public string[] Requires = new string[0];
+        // mod combos this module declares (manifest.ini Combo=, or ModDeps.BuiltInCombos without one); ModCombos.LinesFor shows them
+        public ComboDef[] Combos = new ComboDef[0];
         public long Bytes;
         public bool IsModule { get { return !string.IsNullOrEmpty(ModuleKey); } }
     }
@@ -49,7 +53,7 @@ namespace Shrine {
         public Library(string path) {
             if (string.IsNullOrWhiteSpace(path)) throw new IOException("Choose the folder containing Nioh3.exe.");
             Root = Path.GetFullPath(path);
-            if (!File.Exists(Path.Combine(Root, "Nioh3.exe")))
+            if (!File.Exists(EngineLayout.At(Root, "Nioh3.exe")))
                 throw new IOException("Choose the folder containing Nioh3.exe.");
         }
 
@@ -122,7 +126,7 @@ namespace Shrine {
         }
 
         bool HasLayout2() {
-            return File.Exists(Path.Combine(Root, EngineAsi)) || File.Exists(Path.Combine(Root, EngineAsi + Parked));
+            return File.Exists(EngineLayout.At(Root, EngineAsi)) || File.Exists(EngineLayout.At(Root, EngineAsi + Parked));
         }
 
         static bool IsSafeDllName(string file) {
@@ -151,80 +155,18 @@ namespace Shrine {
 
         public const string CustomPacksFile = ".shrine-packs.json";
 
-        // Internal Layout-2 helper DLLs called by Training/BossRematch — never usable standalone, so kept hidden from
-        // the user mod list and synced automatically when Training is toggled.
-        static readonly HashSet<string> InternalHelperModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "DarkRealm", "BossInsert", "EnemyAI", "TokoyamiWatch", "ArtsProficiency", "PlayerLog"
-        };
+        // Retired modules (2.0.28: DarkRealm; install_mod.py RETIRED, LegacyAsiRepair.Retired): no longer shipped. A leftover old copy
+        // the installer / updater / Mod Forge start did not move out yet is never shown as a card.
+        static readonly HashSet<string> RetiredModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "DarkRealm" };
 
-        // First-party Layout-2 side mods grouped into the "Engine Fix Side Mods" collapsible Mod Pack,
-        // organized into nested sub-packs (QoL & Visuals, HUD & Meters, Combat & Gameplay).
-        static readonly HashSet<string> FirstPartySideMods = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "Weather", "ColorFilters", "CamKi",
-            "StyleMeter", "DpsMeter", "FrameMeter",
-            "BossRematch", "Training", "SoulCores", "ExtraWeapons", "Jumpscare"
-        };
-
-        static readonly Dictionary<string, string[]> FirstPartySubPacks = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase) {
-            { "Weather",      new[] { "subpack:qol",    "QoL & Visuals" } },
-            { "ColorFilters", new[] { "subpack:qol",    "QoL & Visuals" } },
-            { "CamKi",        new[] { "subpack:qol",    "QoL & Visuals" } },
-            { "StyleMeter",   new[] { "subpack:hud",    "HUD & Meters" } },
-            { "DpsMeter",     new[] { "subpack:hud",    "HUD & Meters" } },
-            { "FrameMeter",   new[] { "subpack:hud",    "HUD & Meters" } },
-            { "BossRematch",  new[] { "subpack:combat", "Combat & Gameplay" } },
-            { "Training",     new[] { "subpack:combat", "Combat & Gameplay" } },
-            { "SoulCores",    new[] { "subpack:combat", "Combat & Gameplay" } },
-            { "ExtraWeapons", new[] { "subpack:combat", "Combat & Gameplay" } },
-            { "Jumpscare",    new[] { "subpack:combat", "Combat & Gameplay" } }
-        };
-
-        // Human-readable display names & descriptions for built-in Layout-2 modules that do not ship a manifest.ini.
-        static readonly Dictionary<string, string> BuiltInModuleNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
-            { "EngineFix", "Nioh 3 Engine Fix" },
-            { "FramePacing", "Frame Pacing & 120 FPS" },
-            { "Streaming", "Fast Loading & Asset Streaming" },
-            { "FpsShaders", "Shader Optimizer & VRS" },
-            { "Diagnostics", "Performance & Freeze Diagnostics" },
-            { "Weather", "Weather & Time of Day" },
-            { "BossRematch", "Boss Rematch" },
-            { "Training", "Training & Practice Suite" },
-            { "ColorFilters", "Color Filters & Look" },
-            { "SoulCores", "Soul Core Forms & Crouch Cancel" },
-            { "FrameMeter", "Frame Meter" },
-            { "StyleMeter", "Style Meter" },
-            { "DpsMeter", "DPS Meter" },
-            { "ExtraWeapons", "Extra Weapons" },
-            { "CamKi", "Camera Customization" },
-            { "Jumpscare", "Jumpscare" }
-        };
-
-        // Display name of a first-party module folder (EngineFix -> "Nioh 3 Engine Fix"), or null.
+        // Display name of a module folder (EngineFix -> "Nioh 3 Engine Fix"), or null.
         public static string BuiltInModuleName(string key) {
-            string name;
-            return !string.IsNullOrEmpty(key) && BuiltInModuleNames.TryGetValue(key, out name) ? name : null;
+            var m = ModCatalog.Find(key);
+            return m != null && !string.IsNullOrEmpty(m.DisplayName) ? m.DisplayName : null;
         }
 
-        static readonly Dictionary<string, string> BuiltInModuleDescriptions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
-            { "EngineFix", "Core CPU/GPU fixes, crash guards & shared hook host for built-in QoL/HUD features" },
-            { "FramePacing", "Frame overlap, present pacing, timer resolution & 120 FPS logic" },
-            { "Streaming", "Faster level loads, inflate acceleration & stutter-free streaming" },
-            { "FpsShaders", "Variable Rate Shading (VRS) & shader performance swaps" },
-            { "Diagnostics", "Telemetry, crash diagnostics & 30s freeze capture" },
-            { "Weather", "Live time-of-day & weather control (Clear, Overcast, Rain, Storm, Snow) anywhere in-game" },
-            { "BossRematch", "Boss Rush (back-to-back boss runs with difficulty tiers, speed events & best times) + replay any boss, custom arenas & encounter presets" },
-            { "Training", "Practice lab, boss tools, Beyond Infinity timing trainer & Arts Proficiency HUD" },
-            { "ColorFilters", "Custom color grading, tone, warmth & sharpening presets" },
-            { "SoulCores", "Soul Core form transformations & crouch-cancel mechanics" },
-            { "FrameMeter", "Fighting-game startup, active & recovery frame bar" },
-            { "StyleMeter", "Live combat style rank & combo grade HUD" },
-            { "DpsMeter", "Real-time damage per second & fight breakdown overlay" },
-            { "ExtraWeapons", "Additional weapon equip slots & quick-swap support" },
-            { "CamKi", "Camera distance, FOV/lens, angle, floor margin & lock-on speed" },
-            { "Jumpscare", "Off by default. Rare surprise: a pack of random bosses appears around you during normal play" }
-        };
-
-        static string PackSlug(string name) {
+        public const string OutfitPack = "Modded Outfits";
+        internal static string PackSlug(string name) {
             if (string.IsNullOrWhiteSpace(name)) return "";
             string clean = name.Trim();
             if (clean.Equals("Nioh 3 Engine Fix", StringComparison.OrdinalIgnoreCase)) return "pack:engine-fix";
@@ -270,8 +212,14 @@ namespace Shrine {
             public string PackName;
             public string SubPackName;
             public bool IsInternal;
+            public int? Order, IniPollMs;  // null = the manifest does not say
+            public bool? DefaultOn;        // DefaultOn=0: a missing [Mods] key means off; pack switches never turn it on
+            public string ReportArea, ProfileGroup;
             public bool Exists;  // a manifest.ini was read (its Requires= is the truth, even when empty)
             public readonly List<string> Requires = new List<string>();
+            public readonly List<string> ComboValues = new List<string>();  // raw Combo= values (parsed once Name is known)
+            // keys / blocks this version does not know ("line 7: unknown [Mod] key FutureKey"): skipped, logged, never fatal
+            public readonly List<string> Ignored = new List<string>();
             public readonly List<ManifestFeatureDef> Features = new List<ManifestFeatureDef>();
         }
 
@@ -298,6 +246,21 @@ namespace Shrine {
             return file.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) && file.Length > 4;
         }
 
+        // The keys mod/shared/n3manifest.h knows (the loader / in-game menu parser). Anything else is from a newer release: it is
+        // skipped and logged, like the loader does, and never hides the mod. The guard tools/fastrel/tests/test_manifest_keys.py
+        // fails when these lists, n3manifest.h and linux/shrine_lib.py differ.
+        static readonly HashSet<string> KnownModKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "Name", "Version", "Dll", "DisplayName", "Description", "Tab", "Ini", "IniIn", "Internal", "Pack", "SubPack", "Tool", "Uses", "Requires", "Combo",
+            "Order", "LiveToggle", "LoadWhenOff", "LoadFirst", "DefaultOn", "ReportArea", "IniPollMs", "ProfileGroup",
+            "Log", "LogIn", "ReportFile", "ReportLogLines", "ReportIni" };
+        static readonly HashSet<string> KnownRowKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "Type", "Label", "Section", "Key", "Default", "Min", "Max", "Step", "Items", "Help" };
+        static readonly HashSet<string> KnownFeatureKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "Id", "DisplayName", "Description", "Pack", "SubPack", "Section", "Key", "Default", "OnValue", "OffValue", "Live", "Ini", "IniIn" };
+        static readonly HashSet<string> KnownHotkeyKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "Kind", "Label", "Section", "Key", "Default", "Pad", "When", "Shift", "Help" };
+        static readonly HashSet<string> LoggedIgnored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);  // once per file + line per run
+
         static ManifestInfo ReadManifestInfo(string dir) {
             var info = new ManifestInfo();
             string path = Path.Combine(dir, ManifestFile);
@@ -307,9 +270,11 @@ namespace Shrine {
                 info.Exists = true;
                 Encoding enc;
                 string text = DecodeIniBytes(File.ReadAllBytes(path), out enc);
-                int secKind = 0; // 1 = Mod, 2 = Feature
+                int secKind = 0; // 1 = Mod, 2 = Feature, 3 = Row, 4 = Hotkey (the last two: keys checked only)
                 ManifestFeatureDef curFeat = null;
+                int lineNo = 0;
                 foreach (string rawLine in text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)) {
+                    lineNo++;
                     string line = rawLine.Trim();
                     if (line.Length == 0 || line[0] == ';' || line[0] == '#') continue;
                     if (line[0] == '[') {
@@ -323,9 +288,16 @@ namespace Shrine {
                                 secKind = 2;
                                 curFeat = new ManifestFeatureDef();
                                 info.Features.Add(curFeat);
+                            } else if (sec.Equals("Row", StringComparison.OrdinalIgnoreCase)) {
+                                secKind = 3;  // menu rows: the in-game menu reads them, Mod Forge only checks the keys
+                                curFeat = null;
+                            } else if (sec.Equals("Hotkey", StringComparison.OrdinalIgnoreCase)) {
+                                secKind = 4;  // 2.0.28: the in-game Hotkeys page reads them (n3manifest.h), Mod Forge only checks the keys
+                                curFeat = null;
                             } else {
                                 secKind = 0;
                                 curFeat = null;
+                                if (info.Ignored.Count < 16) info.Ignored.Add("line " + lineNo + ": unknown block [" + sec + "]");
                             }
                         }
                         continue;
@@ -334,6 +306,9 @@ namespace Shrine {
                     if (eq <= 0) continue;
                     string k = line.Substring(0, eq).Trim();
                     string v = line.Substring(eq + 1).Trim();
+                    var known = secKind == 1 ? KnownModKeys : secKind == 2 ? KnownFeatureKeys : secKind == 3 ? KnownRowKeys : secKind == 4 ? KnownHotkeyKeys : null;
+                    if (known != null && !known.Contains(k) && info.Ignored.Count < 16)
+                        info.Ignored.Add("line " + lineNo + ": unknown [" + (secKind == 1 ? "Mod" : secKind == 2 ? "Feature" : secKind == 3 ? "Row" : "Hotkey") + "] key " + k);
                     if (secKind == 1) {
                         if (k.Equals("Name", StringComparison.OrdinalIgnoreCase) && IsValidModuleKey(v))
                             info.Name = v;
@@ -353,9 +328,24 @@ namespace Shrine {
                             info.SubPackName = CleanDisplayName(v);
                         else if (k.Equals("Internal", StringComparison.OrdinalIgnoreCase))
                             info.IsInternal = v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase) || v.Equals("yes", StringComparison.OrdinalIgnoreCase);
-                        else if (k.Equals("Requires", StringComparison.OrdinalIgnoreCase))
+                        else if (k.Equals("Order", StringComparison.OrdinalIgnoreCase)) {
+                            int n;
+                            if (int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out n) && n < 10000) info.Order = n;
+                        } else if (k.Equals("DefaultOn", StringComparison.OrdinalIgnoreCase))
+                            info.DefaultOn = !(v == "0" || v.Equals("false", StringComparison.OrdinalIgnoreCase));
+                        else if (k.Equals("ReportArea", StringComparison.OrdinalIgnoreCase))
+                            { if (ReportIndex.AreaIds.Contains(v.ToLowerInvariant())) info.ReportArea = v.ToLowerInvariant(); }
+                        else if (k.Equals("ProfileGroup", StringComparison.OrdinalIgnoreCase))
+                            info.ProfileGroup = v.ToLowerInvariant();
+                        else if (k.Equals("IniPollMs", StringComparison.OrdinalIgnoreCase)) {
+                            int n;
+                            if (int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out n)) info.IniPollMs = n;
+                        }
+                        else if (k.Equals("Requires", StringComparison.OrdinalIgnoreCase)) {
                             foreach (string r in ModDeps.ParseRequires(v))
                                 if (!info.Requires.Contains(r, StringComparer.OrdinalIgnoreCase)) info.Requires.Add(r);
+                        } else if (k.Equals("Combo", StringComparison.OrdinalIgnoreCase))
+                            info.ComboValues.Add(v);
                     } else if (secKind == 2 && curFeat != null) {
                         if (k.Equals("Id", StringComparison.OrdinalIgnoreCase) && IsValidModuleKey(v))
                             curFeat.Id = v;
@@ -393,7 +383,7 @@ namespace Shrine {
 
         Dictionary<string, string> ReadCustomPackMap() {
             var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            string path = Path.Combine(Root, CustomPacksFile);
+            string path = EngineLayout.At(Root, CustomPacksFile);
             if (!File.Exists(path) || IsLink(path)) return map;
             try {
                 string text = File.ReadAllText(path, Encoding.UTF8);
@@ -420,7 +410,7 @@ namespace Shrine {
                   .Append(string.Join(", ", items)).Append("]").AppendLine(i + 1 < keys.Count ? "," : "");
             }
             sb.AppendLine("}");
-            string path = Path.Combine(Root, CustomPacksFile);
+            string path = EngineLayout.At(Root, CustomPacksFile);
             AtomicIo.WriteBytesAtomic(Root, path, new UTF8Encoding(false).GetBytes(sb.ToString()), CustomPacksFile + " is a link.");
         }
 
@@ -521,9 +511,21 @@ namespace Shrine {
             return num != 0;
         }
 
+        // Is a shipped module switched on and loaded by the game that runs now? Windows lets nobody write to a DLL that is in use.
+        internal bool ModuleRuns(string key) {
+            var m = ModCatalog.ShippedFind(key);
+            bool on;
+            if (m == null || !(ReadEngineIniMods().TryGetValue(key, out on) ? on : m.DefaultOn)) return false;
+            string dll = EngineLayout.At(Root, m.Dir, m.Dll);
+            if (!File.Exists(dll) || !LiveBridge.IsGameRunning()) return false;
+            try { using (new FileStream(dll, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) return false; }
+            catch (IOException) { return true; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
         Dictionary<string, bool> ReadEngineIniMods() {
             var result = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-            string path = Path.Combine(Root, EngineIni);
+            string path = EngineLayout.At(Root, EngineIni);
             if (!File.Exists(path) || IsLink(path)) return result;
             try {
                 Encoding enc;
@@ -641,7 +643,7 @@ namespace Shrine {
         void WriteEngineIniMod(string key, bool enabled) {
             if (!IsValidModuleKey(key))
                 throw new IOException("Choose a module with a valid name.");
-            string path = Path.Combine(Root, EngineIni);
+            string path = EngineLayout.At(Root, EngineIni);
             if (Directory.Exists(path) || (File.Exists(path) && IsLink(path)))
                 throw new IOException("Nioh3Engine.ini is a link. It was left alone.");
             Encoding encoding = new UTF8Encoding(false);
@@ -694,16 +696,15 @@ namespace Shrine {
             if (name.StartsWith(PluginPrefix, StringComparison.OrdinalIgnoreCase)) {
                 string file = name.Substring(PluginPrefix.Length);
                 ValidatePlugin(file);
-                string dir = Path.Combine(Root, "plugins");
+                string dir = EngineLayout.At(Root, "plugins");
                 string pfull = Path.GetFullPath(Path.Combine(dir, file));
                 if (!string.Equals(Path.GetDirectoryName(pfull), dir, StringComparison.OrdinalIgnoreCase))
                     throw new IOException("The mod path leaves the plugins folder.");
                 return pfull;
             }
             if (!IsOverlayFileName(name)) Validate(name);
-            string full = Path.GetFullPath(Path.Combine(Root, name));
-            string root = Root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            string full = Path.GetFullPath(EngineLayout.At(Root, name));
+            if (!EngineLayout.Inside(Root, full))
                 throw new IOException("The mod path leaves the game folder.");
             return full;
         }
@@ -781,7 +782,7 @@ namespace Shrine {
                     Conflict = IsLink(path)
                 });
             }
-            string plugins = Path.Combine(Root, "plugins");
+            string plugins = EngineLayout.At(Root, "plugins");
             if (Directory.Exists(plugins) && !IsLink(plugins)) {
                 foreach (var path in Directory.EnumerateFiles(plugins)) {
                     string raw = Path.GetFileName(path);
@@ -806,8 +807,9 @@ namespace Shrine {
             if (layout2) {
                 var iniMods = ReadEngineIniMods();
                 var seenKeys = new Dictionary<string, Mod>(StringComparer.OrdinalIgnoreCase);
+                var installed = new List<ModInfo>();
                 foreach (string group in ModuleDirs) {
-                    string groupDir = Path.Combine(Root, group);
+                    string groupDir = EngineLayout.At(Root, group);
                     if (!Directory.Exists(groupDir) || IsLink(groupDir)) continue;
                     var subDirs = Directory.EnumerateDirectories(groupDir)
                         .OrderBy(d => Path.GetFileName(d), StringComparer.OrdinalIgnoreCase);
@@ -815,11 +817,17 @@ namespace Shrine {
                         string folder = Path.GetFileName(subDir);
                         if (string.IsNullOrEmpty(folder) || folder[0] == '.' || IsLink(subDir)) continue;
                         ManifestInfo mf = ReadManifestInfo(subDir);
+                        foreach (string ig in mf.Ignored) {  // a key from a newer release: skipped, the mod and its settings stay
+                            string what = group + "/" + folder + "/manifest.ini: " + ig;
+                            lock (LoggedIgnored) if (!LoggedIgnored.Add(Root + "|" + what)) continue;
+                            ActivityLog.Record(Root, "MANIFEST_KEY_IGNORED", what + " (not known to this Mod Forge version)");
+                        }
                         string dllPath = FindModuleDll(subDir, folder, mf.DllName);
                         if (dllPath == null) continue;
                         string key = !string.IsNullOrEmpty(mf.Name) ? mf.Name : (IsValidModuleKey(folder) ? folder : null);
                         if (key == null) continue;
-                        if (mf.IsInternal || InternalHelperModules.Contains(key)) continue;
+                        var known = ModCatalog.ShippedFind(key);  // what we shipped it with, for whatever its manifest does not say (missing, damaged or older)
+                        if (mf.IsInternal || (known != null && known.Hidden) || RetiredModules.Contains(key)) continue;
                         // Hide stale unmanifested legacy UI/Menu DLLs (the in-game mod menu is a built-in engine feature, not a standalone mod card).
                         if (group.Equals("UI", StringComparison.OrdinalIgnoreCase)
                             && key.Equals("Menu", StringComparison.OrdinalIgnoreCase)
@@ -833,16 +841,19 @@ namespace Shrine {
                         }
                         string modName = group + "/" + key;
                         string mDisplay = mf.DisplayName;
-                        if (string.IsNullOrEmpty(mDisplay)) {
-                            string builtInName;
-                            if (BuiltInModuleNames.TryGetValue(key, out builtInName)) mDisplay = builtInName;
-                        }
+                        if (string.IsNullOrEmpty(mDisplay) && known != null) mDisplay = known.DisplayName;
                         string modDesc = mf.Description;
-                        if (string.IsNullOrEmpty(modDesc)) {
-                            BuiltInModuleDescriptions.TryGetValue(key, out modDesc);
-                        }
+                        if (string.IsNullOrEmpty(modDesc) && known != null) modDesc = known.Description;
+                        bool defaultOn = mf.DefaultOn ?? (known == null || known.DefaultOn);
                         bool enabled;
-                        if (!iniMods.TryGetValue(key, out enabled)) enabled = true;
+                        if (!iniMods.TryGetValue(key, out enabled)) enabled = defaultOn;
+                        if (mf.Exists)
+                            installed.Add(new ModInfo {
+                                Name = key, Dll = Path.GetFileName(dllPath), Dir = group + "/" + folder, Order = mf.Order ?? (known != null ? known.Order : 10000),
+                                DisplayName = mDisplay ?? "", Description = modDesc ?? "", Pack = mf.PackName ?? "", SubPack = mf.SubPackName ?? "",
+                                ReportArea = mf.ReportArea ?? (known != null ? known.ReportArea : ""), IniPollMs = mf.IniPollMs ?? (known != null ? known.IniPollMs : 0),
+                                ProfileGroup = mf.ProfileGroup ?? (known != null ? known.ProfileGroup : ""), DefaultOn = defaultOn
+                            });
                         string packName = null;
                         string packId = null;
                         string subPackId = null;
@@ -861,14 +872,10 @@ namespace Shrine {
                         } else if (group.Equals("Performance", StringComparison.OrdinalIgnoreCase)) {
                             packName = "Nioh 3 Engine Fix";
                             packId = "pack:engine-fix";
-                        } else if (group.Equals("Mods", StringComparison.OrdinalIgnoreCase) && FirstPartySideMods.Contains(key)) {
-                            packName = "Engine Fix Side Mods";
-                            packId = "pack:side-mods";
-                            string[] sp;
-                            if (FirstPartySubPacks.TryGetValue(key, out sp)) {
-                                subPackId = sp[0];
-                                subPackName = sp[1];
-                            }
+                        } else if (group.Equals("Mods", StringComparison.OrdinalIgnoreCase) && known != null && known.Pack != "") {
+                            packName = known.Pack;
+                            packId = PackSlug(known.Pack);
+                            if (known.SubPack != "") { subPackName = known.SubPack; subPackId = SubPackSlug(known.SubPack); }
                         }
                         var mod = new Mod {
                             Name = modName,
@@ -881,7 +888,9 @@ namespace Shrine {
                             SubPackId = subPackId,
                             SubPackName = subPackName,
                             Enabled = enabled,
+                            OptIn = !defaultOn,
                             Requires = ModDeps.RequiresFor(key, mf.Exists, mf.Requires),
+                            Combos = ModDeps.CombosFor(key, mf.Exists, mf.ComboValues.Select(cv => ModDeps.ParseCombo(key, cv))),
                             Bytes = new FileInfo(dllPath).Length,
                             Conflict = IsLink(dllPath)
                         };
@@ -898,25 +907,13 @@ namespace Shrine {
                                     ? feat.IniName
                                     : (!string.IsNullOrEmpty(mf.IniName) ? mf.IniName : (key + ".ini"));
                                 bool iniInRoot = !string.IsNullOrEmpty(feat.IniName) ? feat.IniRoot : mf.IniRoot;
-                                string fIniPath = Path.Combine(iniInRoot ? Root : subDir, iniFile);
+                                string fIniPath = iniInRoot ? SettingsStore.OwnIni(Root, iniFile) : Path.Combine(subDir, iniFile);
                                 Dictionary<string, Dictionary<string, string>> parsedIni;
                                 if (!iniCache.TryGetValue(fIniPath, out parsedIni)) {
                                     parsedIni = IniFile.Read(fIniPath);
                                     iniCache[fIniPath] = parsedIni;
                                 }
-                                bool fEnabled = feat.DefaultEnabled;
-                                Dictionary<string, string> secVals;
-                                string rawVal;
-                                if (parsedIni.TryGetValue(feat.Section, out secVals) && secVals.TryGetValue(feat.Key, out rawVal)) {
-                                    bool customVals = !string.Equals(feat.OnValue, "1", StringComparison.Ordinal) ||
-                                                      !string.Equals(feat.OffValue, "0", StringComparison.Ordinal);
-                                    if (customVals) {
-                                        string clean = (rawVal ?? "").Split(';', '#')[0].Trim();
-                                        fEnabled = clean.Length > 0 && !clean.Equals(feat.OffValue, StringComparison.OrdinalIgnoreCase);
-                                    } else {
-                                        fEnabled = ParseIniEnabled(rawVal);
-                                    }
-                                }
+                                bool fEnabled = FeatureEnabledIn(parsedIni, feat.Section, feat.Key, feat.OnValue, feat.OffValue, feat.DefaultEnabled);
 
                                 string fPackName = null;
                                 string fPackId = null;
@@ -960,13 +957,14 @@ namespace Shrine {
                         }
                     }
                 }
+                ModCatalog.SetInstalled(installed);
             }
             // Managed outfit / skin mods (shrine-skins/<slug>/, Yumia RDB + loose .g1m/.g1t)
             foreach (var sk in RdbSkins.ReadAll(Root)) {
                 string sName = RdbSkins.SkinPrefix + sk.Slug;
                 if (mods.ContainsKey(sName)) continue;
                 string cPack;
-                customPacks.TryGetValue(sName, out cPack);
+                if (!customPacks.TryGetValue(sName, out cPack)) cPack = OutfitPack;  // outfits group by themselves; a pack the player made wins
                 string meta = sk.AssetCount + (sk.AssetCount == 1 ? " asset" : " assets")
                     + (sk.Kind == "yumia" ? " · RDB" : " · Loose→RDB")
                     + (string.IsNullOrWhiteSpace(sk.Description) ? "" : (" · " + sk.Description));
@@ -985,19 +983,81 @@ namespace Shrine {
             return mods.Values.ToList();
         }
 
-        void SyncTrainingInternalHelpers(bool enabled) {
-            string modsDir = Path.Combine(Root, "Mods");
-            if (!Directory.Exists(modsDir) || IsLink(modsDir)) return;
-            foreach (string helper in InternalHelperModules) {
-                string sub = Path.Combine(modsDir, helper);
-                if (Directory.Exists(sub) && !IsLink(sub)) {
-                    try { WriteEngineIniMod(helper, enabled); } catch { }
+        // A built-in [Feature]'s on/off state from its ini key (absent = the manifest Default).
+        static bool FeatureEnabledIn(Dictionary<string, Dictionary<string, string>> parsedIni, string section, string key,
+            string onValue, string offValue, bool defaultEnabled) {
+            bool fEnabled = defaultEnabled;
+            Dictionary<string, string> secVals;
+            string rawVal;
+            if (parsedIni != null && parsedIni.TryGetValue(section, out secVals) && secVals.TryGetValue(key, out rawVal)) {
+                bool customVals = !string.Equals(onValue, "1", StringComparison.Ordinal) ||
+                                  !string.Equals(offValue, "0", StringComparison.Ordinal);
+                if (customVals) {
+                    string clean = (rawVal ?? "").Split(';', '#')[0].Trim();
+                    fEnabled = clean.Length > 0 && !clean.Equals(offValue, StringComparison.OrdinalIgnoreCase);
+                } else {
+                    fEnabled = ParseIniEnabled(rawVal);
                 }
             }
+            // audit M13: the legacy ParticleAmount sets the same Particles level as XPRT and the stronger wins, so a feature
+            // on XPRT is on while either one reduces particles.
+            if (!fEnabled && IsParticleLevelKey(section, key) && ParticleAmountPct(parsedIni) < 100) fEnabled = true;
+            return fEnabled;
+        }
+
+        // [ExtraPerf] XPRT levels 0..4 and the legacy ParticleAmount percent they match (Nioh3EngineFix.ini, extraperf.cpp).
+        static readonly string[] ParticlePctByLevel = { "100", "75", "50", "25", "10" };
+
+        public static bool IsParticleLevelKey(string section, string key) {
+            return string.Equals(section, "ExtraPerf", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(key, "XPRT", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static string ParticleAmountForLevel(string xprt) {
+            int lv;
+            if (!int.TryParse((xprt ?? "").Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out lv)) lv = 0;
+            if (lv < 0) lv = 0;
+            if (lv >= ParticlePctByLevel.Length) lv = ParticlePctByLevel.Length - 1;
+            return ParticlePctByLevel[lv];
+        }
+
+        static int ParticleAmountPct(Dictionary<string, Dictionary<string, string>> parsedIni) {
+            Dictionary<string, string> sec;
+            string raw;
+            int pct;
+            if (parsedIni == null || !parsedIni.TryGetValue("ExtraPerf", out sec) || !sec.TryGetValue("ParticleAmount", out raw)) return 100;
+            if (!int.TryParse((raw ?? "").Split(';', '#')[0].Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out pct) || pct <= 0) return 100;
+            return pct;
+        }
+
+        // Audit M14: the list a click acts on may be stale (the in-game menu or Mods page changed the ini since it was read).
+        // Re-read the real on/off state from disk right before a toggle so the click always flips what is there now.
+        public void RefreshState(Mod mod) {
+            if (mod == null || mod.Conflict) return;
+            try {
+                if (mod.IsFeature) {
+                    if (string.IsNullOrWhiteSpace(mod.FeatureIniPath) || string.IsNullOrWhiteSpace(mod.FeatureSection)
+                        || string.IsNullOrWhiteSpace(mod.FeatureKey) || IsLink(mod.FeatureIniPath)) return;
+                    mod.Enabled = FeatureEnabledIn(IniFile.Read(mod.FeatureIniPath), mod.FeatureSection, mod.FeatureKey,
+                        mod.FeatureOnValue ?? "1", mod.FeatureOffValue ?? "0", mod.FeatureDefault);
+                } else if (mod.IsModule && IsValidModuleKey(mod.ModuleKey)) {
+                    bool on;
+                    mod.Enabled = ReadEngineIniMods().TryGetValue(mod.ModuleKey, out on) ? on : !mod.OptIn;
+                }
+            } catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
 
         public bool Toggle(Mod mod) {
             if (mod == null) throw new IOException("Choose a mod.");
+            // report #304 + B5: clear the last click's dependency notes first. The early return below (already changed in game)
+            // skips ApplyRequires, and the UI must not show the previous toggle's "X turned on/off" lines for this click.
+            LastDepChanges = new List<string>();
+            // A click asks for the opposite of what the player saw. If the file already holds that (changed in game since the
+            // list was read), there is nothing to write; this also keeps TogglePack's cached compare from flipping it back.
+            bool seen = mod.Enabled;
+            RefreshState(mod);
+            if (mod.Enabled != seen) return mod.Enabled;
             if (mod.IsFeature) {
                 if (mod.Conflict) throw new IOException("Resolve the conflict in the game folder.");
                 if (string.IsNullOrWhiteSpace(mod.FeatureIniPath) || string.IsNullOrWhiteSpace(mod.FeatureSection) || string.IsNullOrWhiteSpace(mod.FeatureKey))
@@ -1006,9 +1066,12 @@ namespace Shrine {
                 string writeVal = next
                     ? (string.IsNullOrEmpty(mod.FeatureOnValue) ? "1" : mod.FeatureOnValue)
                     : (string.IsNullOrEmpty(mod.FeatureOffValue) ? "0" : mod.FeatureOffValue);
-                IniFile.WriteAtomic(Root, mod.FeatureIniPath, new[] {
+                var featEdits = new List<IniEdit> {
                     new IniEdit { Section = mod.FeatureSection, Key = mod.FeatureKey, Value = writeVal }
-                });
+                };
+                if (IsParticleLevelKey(mod.FeatureSection, mod.FeatureKey))
+                    featEdits.Add(new IniEdit { Section = "ExtraPerf", Key = "ParticleAmount", Value = ParticleAmountForLevel(writeVal) });
+                IniFile.WriteAtomic(Root, mod.FeatureIniPath, featEdits);
                 if (mod.FeatureLive && LiveBridge.IsGameRunning()) {
                     try { LiveBridge.TrySignalEvent(); } catch { }
                     try { LiveBridge.WriteTriggerFile(Root, mod.FeatureIniPath, mod.FeatureSection, mod.FeatureKey); } catch { }
@@ -1053,6 +1116,7 @@ namespace Shrine {
             var keys = new List<string>();
             foreach (var mod in list) {
                 if (mod.IsModule) {
+                    if (targetEnabled && mod.OptIn) continue;  // B11: opt-in only (off turns it off)
                     keys.Add(mod.ModuleKey);
                     if (SetModuleRaw(mod.ModuleKey, targetEnabled)) changed++;
                 } else if (mod.Enabled != targetEnabled) {
@@ -1154,7 +1218,7 @@ namespace Shrine {
                 }
                 int copiedInis = 0;
                 foreach (string ini in inis) {
-                    string dst = Path.Combine(Root, Path.GetFileName(ini));
+                    string dst = EngineLayout.At(Root, Path.GetFileName(ini));
                     if (!File.Exists(dst) && !Directory.Exists(dst)) {
                         WriteNew(dst, File.ReadAllBytes(ini));
                         copiedInis++;
@@ -1174,21 +1238,21 @@ namespace Shrine {
             try {
                 if (mod.IsOverlay) {
                     if (string.Equals(mod.DisplayName, "ReShade", StringComparison.OrdinalIgnoreCase)) {
-                        string rs = Path.Combine(Root, "ReShade.ini");
+                        string rs = EngineLayout.At(Root, "ReShade.ini");
                         if (File.Exists(rs) && !IsLink(rs)) return rs;
                     } else if (string.Equals(mod.DisplayName, "OptiScaler", StringComparison.OrdinalIgnoreCase)) {
-                        string op = Path.Combine(Root, "OptiScaler.ini");
+                        string op = EngineLayout.At(Root, "OptiScaler.ini");
                         if (File.Exists(op) && !IsLink(op)) return op;
                     }
                     return null;
                 }
                 if (mod.Name.StartsWith(PluginPrefix, StringComparison.OrdinalIgnoreCase)) {
                     string rel = mod.Name.Substring(PluginPrefix.Length);
-                    string ini = Path.Combine(Root, "plugins", Path.GetFileNameWithoutExtension(rel) + ".ini");
+                    string ini = EngineLayout.At(Root, "plugins", Path.GetFileNameWithoutExtension(rel) + ".ini");
                     if (File.Exists(ini) && !IsLink(ini)) return ini;
                     return null;
                 }
-                string rootIni = Path.Combine(Root, Path.GetFileNameWithoutExtension(mod.Name) + ".ini");
+                string rootIni = EngineLayout.At(Root, Path.GetFileNameWithoutExtension(mod.Name) + ".ini");
                 if (File.Exists(rootIni) && !IsLink(rootIni)) return rootIni;
             } catch { }
             return null;
@@ -1340,17 +1404,15 @@ namespace Shrine {
                 return RdbSkins.DeleteSkin(Root, slug);
             }
             var removed = new List<string>();
-            string fullRoot = Root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-
             if (mod.IsModule || HasModulePrefix(mod.Name)) {
                 string key = mod.IsModule ? mod.ModuleKey : null;
                 if (string.IsNullOrEmpty(key) && !TryParseModuleName(mod.Name, out key))
                     throw new IOException("Choose a module with a valid name.");
                 if (string.IsNullOrWhiteSpace(mod.SourceFile))
                     throw new IOException("Could not locate module folder.");
-                string dllFull = Path.GetFullPath(Path.Combine(Root, mod.SourceFile.Replace('/', Path.DirectorySeparatorChar)));
+                string dllFull = Path.GetFullPath(EngineLayout.At(Root, mod.SourceFile.Replace('/', Path.DirectorySeparatorChar)));
                 string modDir = Path.GetDirectoryName(dllFull);
-                if (string.IsNullOrEmpty(modDir) || !modDir.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase)
+                if (string.IsNullOrEmpty(modDir) || !EngineLayout.Inside(Root, modDir) || (EngineLayout.Rel(Root, modDir) ?? "").IndexOf('\\') < 0
                     || string.Equals(modDir.TrimEnd(Path.DirectorySeparatorChar), Root.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
                     throw new IOException("Refused unsafe module delete path.");
                 if (!Directory.Exists(modDir) || IsLink(modDir))
@@ -1360,6 +1422,7 @@ namespace Shrine {
                 Directory.Delete(modDir, true);
                 removed.Add(mod.Name);
                 try { WriteEngineIniMod(key, false); } catch { }
+                ShaderFiles.PutBackIfModGone(Root);
                 return removed;
             }
 
@@ -1384,9 +1447,10 @@ namespace Shrine {
 
             if (!string.IsNullOrEmpty(cfgPath) && File.Exists(cfgPath) && !IsLink(cfgPath)) {
                 string fullCfg = Path.GetFullPath(cfgPath);
-                if (fullCfg.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase)) {
+                string cfgRel = EngineLayout.Rel(Root, fullCfg);
+                if (cfgRel != null) {
                     File.Delete(fullCfg);
-                    removed.Add(fullCfg.Substring(fullRoot.Length).Replace('\\', '/'));
+                    removed.Add(cfgRel.Replace('\\', '/'));
                 }
             }
             return removed;
@@ -1415,7 +1479,7 @@ namespace Shrine {
                 throw new IOException(name + " already exists. The existing mod was kept.");
             if (limit <= 0 || limit > MaxBytes) throw new IOException("Choose a mod between 1 byte and 256 MB.");
             if (length > limit || length == 0) throw new IOException("Choose a mod between 1 byte and 256 MB.");
-            string temp = Path.Combine(Root, ".shrine-" + Guid.NewGuid().ToString("N") + ".tmp");
+            string temp = EngineLayout.At(Root, ".shrine-" + Guid.NewGuid().ToString("N") + ".tmp");
             using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
                 try {
                     CopyCapped(input, output, length, limit);
@@ -1470,8 +1534,8 @@ namespace Shrine {
             if (outside.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase)
                 || rootPrefix.StartsWith(outside.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Drop the mod from outside the game folder.");
-            bool hadSkill = File.Exists(Path.Combine(Root, "Nioh3SkillMod.asi")) || File.Exists(Path.Combine(Root, "Nioh3SkillMod.asi" + Parked));
-            bool wasOn = File.Exists(Path.Combine(Root, "Nioh3SkillMod.asi"));
+            bool hadSkill = File.Exists(EngineLayout.At(Root, "Nioh3SkillMod.asi")) || File.Exists(EngineLayout.At(Root, "Nioh3SkillMod.asi" + Parked));
+            bool wasOn = File.Exists(EngineLayout.At(Root, "Nioh3SkillMod.asi"));
             string loaderName = LoaderDestination();   // null = an ASI loader is already there and is kept
             var addedSwitchable = new List<string>();
             string mirrored = Mirror(pack, ListFiles(pack), "", "Nioh3SkillMod", soft, addedSwitchable);
@@ -1494,11 +1558,11 @@ namespace Shrine {
             // One Ultimate ASI Loader only: a copy already at dinput8/winmm/version (any version) loads the new .asi too.
             // A second copy loads every .asi twice (the "Two ASI loaders" clash).
             if (ModCompat.ScanUalLoaders(Root).Count > 0) return null;
-            string dinput = Path.Combine(Root, "dinput8.dll");
+            string dinput = EngineLayout.At(Root, "dinput8.dll");
             if (!File.Exists(dinput) && !Directory.Exists(dinput)) return "dinput8.dll";
-            if (!File.Exists(Path.Combine(Root, "winmm.dll")) && !Directory.Exists(Path.Combine(Root, "winmm.dll")))
+            if (!File.Exists(EngineLayout.At(Root, "winmm.dll")) && !Directory.Exists(EngineLayout.At(Root, "winmm.dll")))
                 return "winmm.dll";
-            if (!File.Exists(Path.Combine(Root, "version.dll")) && !Directory.Exists(Path.Combine(Root, "version.dll")))
+            if (!File.Exists(EngineLayout.At(Root, "version.dll")) && !Directory.Exists(EngineLayout.At(Root, "version.dll")))
                 return "version.dll";
             throw new IOException("dinput8.dll, winmm.dll, and version.dll are already in the folder. The existing files were kept.");
         }
@@ -1574,7 +1638,7 @@ namespace Shrine {
             string plugDirSrc = PluginPackRoot(path, out owned);
             try {
                 if (plugDirSrc == null) throw new IOException("That folder or zip does not contain plugin DLLs.");
-                string dstPlugDir = Path.Combine(Root, "plugins");
+                string dstPlugDir = EngineLayout.At(Root, "plugins");
                 Directory.CreateDirectory(dstPlugDir);
                 var installedDlls = new List<string>();
                 int copiedSupport = 0;
@@ -1719,7 +1783,7 @@ namespace Shrine {
                         bool isOpti = IndexOf(bytes, Ascii("OptiScaler")) >= 0;
                         string targetName = name;
 
-                        string existingDxgi = Path.Combine(Root, "dxgi.dll");
+                        string existingDxgi = EngineLayout.At(Root, "dxgi.dll");
                         if (name.Equals("dxgi.dll", StringComparison.OrdinalIgnoreCase) && File.Exists(existingDxgi) && !IsLink(existingDxgi)) {
                             byte[] exBytes = File.ReadAllBytes(existingDxgi);
                             bool exOpti = IndexOf(exBytes, Ascii("OptiScaler")) >= 0;
@@ -1728,17 +1792,17 @@ namespace Shrine {
                             if (isReshade && exOpti && autoFixLoader) {
                                 targetName = "ReShade64.dll";
                                 notes.Add("OptiScaler already owns dxgi.dll — auto-chained ReShade as ReShade64.dll");
-                            } else if (isOpti && exReshade && autoFixLoader && !File.Exists(Path.Combine(Root, "ReShade64.dll"))) {
-                                File.Move(existingDxgi, Path.Combine(Root, "ReShade64.dll"));
+                            } else if (isOpti && exReshade && autoFixLoader && !File.Exists(EngineLayout.At(Root, "ReShade64.dll"))) {
+                                File.Move(existingDxgi, EngineLayout.At(Root, "ReShade64.dll"));
                                 targetName = "dxgi.dll";
                                 notes.Add("Moved existing ReShade dxgi.dll → ReShade64.dll so OptiScaler can own dxgi.dll and load ReShade");
-                            } else if (isReshade && !File.Exists(Path.Combine(Root, "d3d12.dll")) && autoFixLoader) {
+                            } else if (isReshade && !File.Exists(EngineLayout.At(Root, "d3d12.dll")) && autoFixLoader) {
                                 targetName = "d3d12.dll";
                                 notes.Add("dxgi.dll was occupied — installed ReShade as d3d12.dll");
                             }
                         }
 
-                        string dest = Path.Combine(Root, targetName);
+                        string dest = EngineLayout.At(Root, targetName);
                         if (!File.Exists(dest) && !Directory.Exists(dest)) {
                             WriteNew(dest, bytes);
                             installedFiles++;
@@ -1748,7 +1812,7 @@ namespace Shrine {
                     } else if (name.EndsWith(".addon", StringComparison.OrdinalIgnoreCase)
                         || name.EndsWith(".addon64", StringComparison.OrdinalIgnoreCase)
                         || name.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)) {
-                        string dest = Path.Combine(Root, name);
+                        string dest = EngineLayout.At(Root, name);
                         if (!File.Exists(dest) && !Directory.Exists(dest)) {
                             WriteNew(dest, File.ReadAllBytes(file));
                             installedFiles++;
@@ -1766,7 +1830,7 @@ namespace Shrine {
                         if (subName.Equals("reshade-shaders", StringComparison.OrdinalIgnoreCase)
                             || subName.Equals("Shaders", StringComparison.OrdinalIgnoreCase)
                             || subName.Equals("Textures", StringComparison.OrdinalIgnoreCase)) {
-                            string dstSub = Path.Combine(Root, subName);
+                            string dstSub = EngineLayout.At(Root, subName);
                             if (!Directory.Exists(dstSub) && !File.Exists(dstSub)) {
                                 CopyTree(sub, dstSub);
                                 installedFiles++;
@@ -1885,7 +1949,7 @@ namespace Shrine {
                 DisarmedAtStartInfo disarmedHint = null;
                 foreach (string ini in iniFiles) {
                     string iniName = Path.GetFileName(ini);
-                    string dstIni = Path.Combine(Root, iniName);
+                    string dstIni = EngineLayout.At(Root, iniName);
                     if (!File.Exists(dstIni) && !Directory.Exists(dstIni)) {
                         WriteNew(dstIni, File.ReadAllBytes(ini));
                         copiedInis++;
@@ -1958,10 +2022,10 @@ namespace Shrine {
         public static string DeriveStandaloneProxyAsiName(string root, byte[] dllBytes) {
             string stem = null;
             if (!string.IsNullOrEmpty(root) && Directory.Exists(root)) {
-                if (File.Exists(Path.Combine(root, "cancel.ini"))
+                if (File.Exists(EngineLayout.At(root, "cancel.ini"))
                     || (dllBytes != null && (IndexOf(dllBytes, Ascii("cancel.ini")) >= 0 || IndexOf(dllBytes, Ascii("CANCEL-MOD")) >= 0 || IndexOf(dllBytes, Ascii("cancel_mod")) >= 0)))
                     stem = "cancel";
-                else if (File.Exists(Path.Combine(root, "nioh3fps.ini"))
+                else if (File.Exists(EngineLayout.At(root, "nioh3fps.ini"))
                     || (dllBytes != null && IndexOf(dllBytes, Ascii("nioh3fps")) >= 0))
                     stem = "nioh3fps";
             }
@@ -1969,7 +2033,7 @@ namespace Shrine {
 
             for (int n = 1; n <= 99; n++) {
                 string candidate = n == 1 ? (stem + ".asi") : (stem + "-" + n + ".asi");
-                string active = Path.Combine(root, candidate);
+                string active = EngineLayout.At(root, candidate);
                 string parked = active + Parked;
                 if (File.Exists(active)) {
                     try {
@@ -1993,7 +2057,7 @@ namespace Shrine {
         public static string PreserveStandaloneProxyBeforeUal(string root, byte[] incomingUalBytes) {
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return null;
             if (!IsUltimateLoader(incomingUalBytes)) return null;
-            string dinput = Path.Combine(root, "dinput8.dll");
+            string dinput = EngineLayout.At(root, "dinput8.dll");
             if (!File.Exists(dinput) || IsLink(dinput)) return null;
             byte[] existing;
             try {
@@ -2006,7 +2070,7 @@ namespace Shrine {
             if (IsUltimateLoader(existing) || IsMicrosoftSystemDll(existing)) return null;
 
             if (IsKnownGraphicsProxy(existing)) {
-                string hooked = Path.Combine(root, "dinput8Hooked.dll");
+                string hooked = EngineLayout.At(root, "dinput8Hooked.dll");
                 if (!File.Exists(hooked) && !Directory.Exists(hooked)) {
                     AtomicIo.WriteBytesAtomic(root, hooked, existing, "dinput8Hooked.dll is a link.");
                     return "Preserved existing graphics proxy dinput8.dll as dinput8Hooked.dll.";
@@ -2016,7 +2080,7 @@ namespace Shrine {
 
             string asiName = DeriveStandaloneProxyAsiName(root, existing);
             if (string.IsNullOrEmpty(asiName)) return null;
-            string dest = Path.Combine(root, asiName);
+            string dest = EngineLayout.At(root, asiName);
             AtomicIo.WriteBytesAtomic(root, dest, existing, asiName + " is a link.");
             return "Preserved existing standalone proxy dinput8.dll as " + asiName + " so it loads alongside Engine Fix.";
         }

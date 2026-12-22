@@ -1,4 +1,4 @@
-// ---- remote control (vpad pipe -> Present thread) ---------------------------------------------------------------------------
+// ---- remote control (another thread -> Present thread) ---------------------------------------------------------------------------
 // One request at a time: the caller posts it (state 1), the Present thread takes it (2), runs it and marks it done (3).
 struct RemoteReq {
     char key[48];
@@ -10,6 +10,7 @@ RemoteReq g_rem;
 SRWLOCK g_remLock = SRWLOCK_INIT;  // serialises Remote() callers
 volatile LONG g_remState = 0;
 
+bool RemotePlace(RemoteReq& q);  // below
 void NormKey(const char* s, char* out, size_t n) {  // drop parentheses / spaces, upper case
     size_t k = 0;
     for (; *s && k + 1 < n; ++s)
@@ -19,7 +20,6 @@ void NormKey(const char* s, char* out, size_t n) {  // drop parentheses / spaces
 int FindItem(const char* key) {
     char want[48], have[48];
     NormKey(key, want, sizeof(want));
-    if (!strcmp(want, "AUTOCONTINUELOAD")) return kAutoCont;
     if (!strcmp(want, "FPS")) return kFps;
     if (!strcmp(want, "FRAMETIME")) return kFrameTime;
     if (!strcmp(want, "SPEED")) return kSpeed;
@@ -28,7 +28,7 @@ int FindItem(const char* key) {
         NormKey(kItems[id].tech, have, sizeof(have));
         if (!strcmp(want, have)) return id;
     }
-    for (int e = 0; e < kNumExp; ++e) {
+    for (int e = 0; e < kExpN; ++e) {
         char k[48];
         WideCharToMultiByte(CP_UTF8, 0, kExpIniKey[e], -1, k, (int)sizeof(k), nullptr, nullptr);
         NormKey(k, have, sizeof(have));
@@ -39,60 +39,12 @@ int FindItem(const char* key) {
 // current value of a remotely settable item; false = not settable remotely
 bool RemoteValue(int id, int& v) {
     osd::OverlaySettings& o = osd::Overlay();
-    if (IsExp(id)) {
-        const ExpFix& x = g_host.exp[id - kXW6];
-        v = x.enable ? (*x.enable != 0) : (g_expIni[id - kXW6] != 0);
-        return true;
-    }
-    if (IsEp(id)) {
-        v = extraperf::Level(id - kEp0);
-        return true;
-    }
-    if (id == kEpPre) {
-        v = extraperf::MatchPreset();  // -1 = custom
-        return true;
-    }
-    if (id == kRd) {
-        v = extraperf::RdPct();  // 50..100; 50 is distance 0.50
-        return true;
-    }
-    if (id == kPvis) {
-        v = extraperf::PvisPct();  // 100 / 60 / 35 / 15 / 5
-        return true;
-    }
-    if (id == kPsize) {
-        v = extraperf::PsizePct();  // 100 / 80 / 60 / 40 / 25
-        return true;
-    }
-    if (id == kPam) {
-        v = extraperf::PamPct();  // 100 / 75 / 50 / 25 / 10 = the Particles level
-        return true;
-    }
-    if (id == kSharp) {
-        v = extraperf::SharpLevel();  // 0 game, 1..5 = 0.0 .. 1.0
-        return true;
-    }
     switch (id) {
-        case kVrr: case kW3: case kW3Mode: case kL1: case kF1: case kWk: v = LiveBool(id) ? 1 : 0; return true;
-        case kHitStop: v = LiveBool(kHitStop) ? 1 : 0; return true;  // GH #159 live vrr_hsOn
-        case kR1: v = (int)*g_host.r1Timeout; return true;
-        case kLat: v = o.maxLatency; return true;
-        case kFrameWarp: v = fwarp::Mode(); return true;
-        case kGpu: v = gpuopt::Batching() ? 1 : 0; return true;
-        case kGR2a: case kGR2b: case kGR1: v = gpuopt::Rewrite(id - kGR2a) ? 1 : 0; return true;
         case kFps: v = o.fpsCounter ? 1 : 0; return true;
         case kFrameTime: v = o.frameTime ? 1 : 0; return true;
         case kSpeed: v = o.speed ? 1 : 0; return true;
-        case kAutoCont: v = *g_host.autoContinue ? 1 : 0; return true;
         case kHint: v = g_cfg.pauseHint; return true;
         case kFreeze: v = g_cfg.freezeGame; return true;
-        case kVrs: v = g_bootVrs ? 1 : 0; return true;
-        case kWorkerCap: v = g_bootWorkerCap; return true;
-        case kP12: v = g_bootP12; return true;
-        case kL1Wine: v = g_bootL1Wine; return true;
-        case kFgWine: v = g_bootFgWine; return true;
-        case kFwp: v = g_bootFwp; return true;
-        case kFgQueue: v = g_bootFgQueue; return true;
         default: return false;
     }
 }
@@ -145,67 +97,17 @@ static __forceinline void MarkSet(const int id) {
 }
 // every item without its own case: Extra performance levels, then bool items
 static __forceinline void RemoteSetDefault(RemoteReq& q, const int id, const int cur) {
-    if (IsEp(id)) {  // 1.7.59 Extra performance level (0 = game)
-        extraperf::SetLevel(id - kEp0, q.value);
-        MarkSet(id);
-        return;
-    }
     // bool items: one menu press when the state differs (logs 'MENU: <label> -> <value>')
     if ((cur != 0) != (q.value != 0)) Change(id, 0);
 }
-static void RemoteSet(RemoteReq& q, int id, int cur, osd::OverlaySettings& o) {
+static void RemoteSet(RemoteReq& q, int id, int cur) {
     switch (id) {
-        case kR1:
-            *g_host.r1Timeout = (uint32_t)std::clamp(q.value, 0, 16);
-            MarkSet(id);
-            break;
-        case kLat:
-            o.maxLatency = std::clamp(q.value, 0, 3);
-            MarkSet(id);
-            break;
-        case kFrameWarp:
-            fwarp::SetMode(std::clamp(q.value, 0, 2));
-            MarkSet(id);
-            break;
         case kFreeze:
             g_cfg.freezeGame = q.value ? 1 : 0;
             MarkSet(id);
             break;
-        case kHitStop:  // GH #159: 'menu set HitStopFix 0|1' writes vrr_hsOn live
-            SetLiveBool(kHitStop, q.value != 0);
-            MarkSet(kHitStop);
-            break;
         case kHint:
             g_cfg.pauseHint = std::clamp(q.value, 0, 2);
-            MarkSet(id);
-            break;
-        case kWorkerCap:
-            g_bootWorkerCap = q.value <= 0 ? 0 : std::clamp(q.value, 6, 31);
-            MarkSet(id);
-            break;
-        case kEpPre:  // 1.7.59: 0 game, 1 Performance, 2 Potato, 3 Risky, 4 Extreme, 5 Extreme HQ (#67772)
-            g_selectedEpPreset = std::clamp(q.value, 0, extraperf::kNumPresets - 1);
-            extraperf::ApplyPreset(g_selectedEpPreset);
-            MarkSet(id);
-            break;
-        case kRd:  // 50..100 percent. 50 = half distance. Snapped to 5.
-            extraperf::SetRdPct(q.value);
-            MarkSet(id);
-            break;
-        case kPvis:  // effect colour / opacity percent, snapped to 100 / 60 / 35 / 15 / 5
-            extraperf::SetPvisPct(q.value);
-            MarkSet(id);
-            break;
-        case kPsize:  // GPU particle size percent, snapped to 100 / 80 / 60 / 40 / 25
-            extraperf::SetPsizePct(q.value);
-            MarkSet(id);
-            break;
-        case kPam:  // #151195: percent -> the nearest Particles (XPRT) level (100 / 75 / 50 / 25 / 10)
-            extraperf::SetPamPct(q.value);
-            MarkSet(id);
-            break;
-        case kSharp:  // #67772: 0 game, 1..5 = FSR sharpness 0.0 / 0.25 / 0.5 / 0.75 / 1.0
-            extraperf::SetSharpLevel(q.value);
             MarkSet(id);
             break;
         default:
@@ -232,8 +134,7 @@ void RunRemote(RemoteReq& q) {
         return;
     }
     if (q.set) {
-        osd::OverlaySettings& o = osd::Overlay();
-        RemoteSet(q, id, cur, o);
+        RemoteSet(q, id, cur);
         SyncConfigFromLive(id);
         RemoteValue(id, cur);
     }
@@ -245,6 +146,34 @@ void RunRemote(RemoteReq& q) {
 }
 void ProcessRemote() {
     if (InterlockedCompareExchange(&g_remState, 2, 1) != 1) return;
-    RunRemote(g_rem);
+    if (!RemotePlace(g_rem)) RunRemote(g_rem);
     InterlockedExchange(&g_remState, 3);
+}
+// 'menu get / set <tag>' for a row a section gives: the same answers, from its owner. false = not such a row.
+bool RemotePlace(RemoteReq& q) {
+    const int id = FindItem(q.key);
+    if (!secs::PlaceOf(id)) return false;
+    q.rc = -1;
+    if (RemoteConfigRow(q)) return true;
+    modtabs::Ensure();  // the menu may never have been open: read the sections now
+    secs::Discover(modtabs::g_names);
+    secs::RefreshAll();
+    if (!Available(id)) {
+        const N3SectionRowV3* r = secs::AtPlace(id);
+        if (r) snprintf(q.reply, sizeof(q.reply), "'%s' (%s) is %s", q.key, r->v2.label, NaText(id));
+        else snprintf(q.reply, sizeof(q.reply), "'%s' is not shown this session", q.key);
+        return true;
+    }
+    if (ReadOnly(id)) {
+        snprintf(q.reply, sizeof(q.reply), "'%s' (%s) is not settable remotely", q.key, secs::AtPlace(id)->v2.label);
+        return true;
+    }
+    if (q.set) SetPlace(id, std::to_string(q.value).c_str());
+    const N3SectionRowV3* r = secs::AtPlace(id);
+    char v[64];
+    uint32_t c;
+    Value(id, v, sizeof(v), c);
+    snprintf(q.reply, sizeof(q.reply), "%s %s = %s (value %d)", r ? r->v2.label : "", kItems[id].tech, v, r ? atoi(r->raw) : 0);
+    q.rc = 0;
+    return true;
 }

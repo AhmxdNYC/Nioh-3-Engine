@@ -1,4 +1,5 @@
-// No network or game access: production Fetch and Publish use a deterministic WinHTTP fake.
+// No network or game access: every WinHTTP call of the real transport is a fake here except WinHttpCrackUrl, which only reads a
+// string. run_updatecheck.py checks that in the .exe's import table. The check with a handed-in transport: updatecheck_transport_test.cpp.
 #define NOMINMAX
 #include <windows.h>
 #include <winhttp.h>
@@ -49,7 +50,7 @@ static DWORD updaterAttributes = FILE_ATTRIBUTE_NORMAL;
 static bool pathTruncated=false, pathFailure=false;
 static HMODULE seenModule{};
 static DWORD FakeModulePath(HMODULE module, LPWSTR out, DWORD capacity) {
- seenModule=module;
+ if(module)seenModule=module;  // null = the game exe (common/engine_paths.h asks for that one)
  if(pathFailure)return 0;
  if(pathTruncated)return capacity;
  wcscpy_s(out,capacity,modulePath.c_str());return static_cast<DWORD>(modulePath.size());
@@ -113,12 +114,23 @@ static BOOL FakeCloseProcess(HANDLE){++processCloses;return TRUE;}
 #define WinHttpCloseHandle Close
 #define GetTickCount64 Clock
 #define CreateThread NoThread
-#include "../src/updatecheck.cpp"
+#include "../../shared/send_gate.h"
+static bool gateOpen=true;  // the whole WinHTTP is fake above, so this test may use other addresses
+static bool FakeAllowed(const wchar_t*){return gateOpen;}
+#define SendAllowed FakeAllowed
+namespace send_gate { using ::FakeAllowed; }
+#include "updatecheck.cpp"
+#include "updatecheck_https.cpp"
+#include "../src/game_build_note.h"
 #define CHECK(x) do{++checks;if(!(x)){std::printf("FAIL line %d: %s\n",__LINE__,#x);return 1;}}while(0)
 static int checks=0;
 static void reset(){response="{\"version\":\"1.8.0\"}";cursor=0;chunk=11;statusCode=200;calls=failAt=opened=closed=readFail=0;clockMs=100;deadline=false;}
+static const wchar_t* kUrl=L"https://example.com/version.json";
+static bool Fetch(char (&body)[updatecheck::kMaxBody+1],size_t& length){return updatecheck::HttpsGet(kUrl,body,sizeof(body),&length);}
+static bool noGet(const wchar_t*,char*,size_t,size_t*){std::abort();}  // no thread runs in this test
 int main(){
  using namespace updatecheck;
+ using namespace gamebuild;
  static_assert(kPollMs == 3600000ull, "Release poll must be hourly"); // hourly release polling; allocation/thread backoff below remains 30 minutes
  Version v{};
  CHECK(ParseManifest(R"({"notes":"hello\nworld","url":"https://example.com","version":"1.8.0"})",v));
@@ -129,22 +141,36 @@ int main(){
  // no notice, no download, and no installed file changes. Bodies over 512 bytes fail the same closed way.
  CHECK(!ParseManifest(R"({"version":"1.8.1","files":[{"name":"Nioh3BossRematch_bosses.tsv"}]})",v));
  CHECK(!Available(R"({"version":"1.8.1","files":[{"name":"Nioh3Training_arenas.tsv"}]})","1.8.1",v));
- CHECK(SetEndpoint(L"https://example.com:8443/check/version.json?q=1"));
- CHECK(g_host==L"example.com" && g_port==8443 && g_path==L"/check/version.json?q=1");
- CHECK(!SetEndpoint(L"http://example.com/version.json"));
- CHECK(!SetEndpoint(L"https://user:password@example.com/version.json"));
- CHECK(!SetEndpoint(L"https://example.com/version.json#fragment"));
- CHECK(SetEndpoint(L"https://nioh3-mod-feedback.vercel.app/version.json"));
+ {   // refused by the gate: no request is even opened
+  reset();gateOpen=false;char body[kMaxBody+1]{};size_t n=9;
+  CHECK(!HttpsGet(kDefaultUrl,body,sizeof(body),&n)&&n==0&&opened==0);gateOpen=true;
+ }
+ {
+  Endpoint e{};
+  CHECK(ParseUrl(L"https://example.com:8443/check/version.json?q=1",e));
+  CHECK(!wcscmp(e.host,L"example.com") && e.port==8443 && !wcscmp(e.path,L"/check/version.json?q=1"));
+  CHECK(ParseUrl(L"https://example.com",e) && e.port==443 && !wcscmp(e.path,L"/"));
+  CHECK(ParseUrl(kDefaultUrl,e));
+  CHECK(!wcscmp(e.host,L"nioh3-mod-feedback.vercel.app") && e.port==443 && !wcscmp(e.path,L"/version.json"));
+  CHECK(ParseUrl((L"https://e.co/"+std::wstring(1010,L'p')).c_str(),e) && wcslen(e.path)==1011);  // 1023 characters, the longest
+  // a refused address is refused before anything is opened
+  for(const wchar_t* bad:{L"",L"http://example.com/version.json",L"https://user:password@example.com/version.json",
+      L"https://example.com/version.json#fragment",L"not an address"}) {
+   char b[kMaxBody+1]{};size_t n=1;reset();
+   CHECK(!ParseUrl(bad,e));CHECK(!HttpsGet(bad,b,sizeof(b),&n));CHECK(n==0 && calls==0 && opened==0);
+  }
+  CHECK(!ParseUrl((L"https://e.co/"+std::wstring(1011,L'p')).c_str(),e));CHECK(!ParseUrl(nullptr,e));
+ }
  wchar_t tempDir[MAX_PATH]{},tempIni[MAX_PATH]{};
  CHECK(GetTempPathW(MAX_PATH,tempDir)>0);
  CHECK(GetTempFileNameW(tempDir,L"n3u",0,tempIni)!=0);
  CHECK(WritePrivateProfileStringW(L"Update",L"Check",L"0",tempIni));
- Configure(tempIni);g_next.store(0);g_busy.store(false);Tick("1.7.80");CHECK(threadAttempts==0);
+ Configure(tempIni);g_next.store(0);g_busy.store(false);Tick("1.7.80",noGet);CHECK(threadAttempts==0);
  CHECK(WritePrivateProfileStringW(L"Update",L"Check",L"1",tempIni));
- CHECK(WritePrivateProfileStringW(L"Update",L"Url",L"http://invalid.example/",tempIni));
+ CHECK(WritePrivateProfileStringW(L"Update",L"Url",(L"https://example.com/"+std::wstring(1100,L'x')).c_str(),tempIni));
  Configure(tempIni);CHECK(!g_enabled);
  CHECK(WritePrivateProfileStringW(L"Update",L"Url",L"https://example.com/version.json",tempIni));
- Configure(tempIni);CHECK(g_enabled && g_host==L"example.com");
+ Configure(tempIni);CHECK(g_enabled && !wcscmp(g_url,L"https://example.com/version.json"));
  CHECK(DeleteFileW(tempIni));
 
  CHECK(Available("{\"version\":\"1.8.0\"}","1.7.80-settings37433",v));
@@ -164,13 +190,13 @@ int main(){
  reset();response=std::string(512,' ');CHECK(Fetch(body,length));CHECK(length==512);CHECK(opened==closed);
  reset();deadline=true;chunk=1;CHECK(!Fetch(body,length));CHECK(opened==closed);
  char notice[128]{};
- Publish("{\"version\":\"1.8.0\"}","1.7.80");CHECK(CopyNotice(notice,sizeof(notice)));CHECK(std::string(notice)=="Update 1.8.0 available: Mod Menu > Update + Page");
+ Publish("{\"version\":\"1.8.0\"}","1.7.80");CHECK(CopyNotice(notice,sizeof(notice)));CHECK(std::string(notice)=="Update 1.8.0 available: Mod Menu > Report > Update + Page");
  Publish("<html>error</html>","1.7.80");CHECK(CopyNotice(notice,sizeof(notice))); // silent failure retains last validated result
  Publish("{\"version\":\"1.7.80\"}","1.7.80");CHECK(!CopyNotice(notice,sizeof(notice)));
  CHECK(!CopyNotice(nullptr,0));
  Publish("{\"version\":\"999999.999999.999999\"}","1.7.83");
  CHECK(CopyNotice(notice,sizeof(notice)));
- CHECK(std::string(notice)=="Update 999999.999999.999999 available: Mod Menu > Update + Page");
+ CHECK(std::string(notice)=="Update 999999.999999.999999 available: Mod Menu > Report > Update + Page");
  // #330: the game-version note: shown only when no mod update is pending, never on the known build
  CHECK(std::string(GameBuildNotice(0x6B223E95ul,0x6B223E95ul,true))=="");
  CHECK(std::string(GameBuildNotice(0x6B1FC343ul,0x6B223E95ul,false))=="Nioh 3 is out of date (3.00.01): fixes run where this version supports them");
@@ -184,16 +210,16 @@ int main(){
  CHECK(GameBuildNoticeMissing(0x6C000000ul,0x6B223E95ul,false,"")=="");
  CHECK(GameBuildNoticeMissing(0x6B223E95ul,0x6B223E95ul,true,"X")=="");
  CHECK(GameBuildNoticeMissing(0x6B1FC343ul,0x6B223E95ul,false,nullptr)=="Nioh 3 is out of date (3.00.01): fixes run where this version supports them");
- SetGameBuild(0x6B1FC343ul,0x6B223E95ul,false);CHECK(CopyNotice(notice,sizeof(notice)));CHECK(std::string(notice).rfind("Update 999999",0)==0);
+ SetGameNote(GameBuildNotice(0x6B1FC343ul,0x6B223E95ul,false));CHECK(CopyNotice(notice,sizeof(notice)));CHECK(std::string(notice).rfind("Update 999999",0)==0);
  Publish("{\"version\":\"1.7.83\"}","1.7.83");CHECK(CopyNotice(notice,sizeof(notice)));CHECK(std::string(notice).rfind("Nioh 3 is out of date (3.00.01)",0)==0);
- SetGameBuild(0x6B223E95ul,0x6B223E95ul,true);CHECK(!CopyNotice(notice,sizeof(notice)));
+ SetGameNote(GameBuildNotice(0x6B223E95ul,0x6B223E95ul,true));CHECK(!CopyNotice(notice,sizeof(notice)));
  Publish("{\"version\":\"999999.999999.999999\"}","1.7.83");
- reset();g_next.store(500);g_busy.store(false);Tick("1.7.80");CHECK(threadAttempts==0);
- g_next.store(0);g_busy.store(true);Tick("1.7.80");CHECK(threadAttempts==0);
- g_busy.store(false);Tick("1.7.80");CHECK(threadAttempts==1);CHECK(!g_busy.load());CHECK(g_next.load()==clockMs+30ull*60*1000);
- Tick("1.7.80");CHECK(threadAttempts==1);
+ reset();g_next.store(500);g_busy.store(false);Tick("1.7.80",noGet);CHECK(threadAttempts==0);
+ g_next.store(0);g_busy.store(true);Tick("1.7.80",noGet);CHECK(threadAttempts==0);
+ g_busy.store(false);Tick("1.7.80",noGet);CHECK(threadAttempts==1);CHECK(!g_busy.load());CHECK(g_next.load()==clockMs+30ull*60*1000);
+ Tick("1.7.80",noGet);CHECK(threadAttempts==1);
 
- CHECK(SetEndpoint(L"https://untrusted.example/manifest.json"));
+ wcscpy_s(g_url,L"https://untrusted.example/manifest.json");  // never a browser target
  HMODULE testModule=reinterpret_cast<HMODULE>(123);
  // The game's environment carries Steam's game id; the page and the folder must open without it.
  CHECK(SetEnvironmentVariableW(L"SteamAppId",L"3681010"));CHECK(SetEnvironmentVariableW(L"SteamGameId",L"3681010"));

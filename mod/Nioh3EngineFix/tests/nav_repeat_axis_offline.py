@@ -1,4 +1,5 @@
 """Exercise production NavRepeat with staggered diagonal holds (player report #40)."""
+import sys, pathlib; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import menu_src  # where the menu is
 from pathlib import Path
 import os
 import shutil
@@ -6,8 +7,7 @@ import subprocess
 import sys
 
 root = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(root / 'tools')); import unit_source  # noqa: E402  menu.cpp + its src/menu/ parts (rewrite M4)
-source = unit_source.read(root / 'src/menu.cpp')
+source = menu_src.unit()
 start = source.index('uint32_t NavRepeat(')
 body = source[start:source.index('\nvoid OnPresentImpl()', start)]
 test = r'''
@@ -15,7 +15,7 @@ test = r'''
 #include <cstdio>
 #include <cstdlib>
 using ULONGLONG = unsigned long long;
-constexpr uint32_t N_UP=1, N_DOWN=2, N_LEFT=4, N_RIGHT=8;
+constexpr uint32_t N_UP=1, N_DOWN=2, N_LEFT=4, N_RIGHT=8, N_OK=16;
 const uint32_t kNavDirs[4]={N_UP,N_DOWN,N_LEFT,N_RIGHT};
 uint32_t g_padHeld[4]={}, g_keyHeld=0;
 ULONGLONG g_padHeldAt[4]={}, g_keyHeldAt=0, g_rep[4]={};

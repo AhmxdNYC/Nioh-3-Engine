@@ -24,10 +24,10 @@ static void HgInstall(void) {
     MemoryBarrier();
     int mask=0;
     for(int i=0;i<4;i++) {
-        DWORD old; if(!VirtualProtect(sites[i],5,PAGE_EXECUTE_READWRITE,&old)) continue;
+        N3Page pg; if(!N3PageOpen(&pg,sites[i],5,PAGE_EXECUTE_READWRITE)) continue;
         int32_t rel=(int32_t)((intptr_t)(stub+(i==3 ? 32 : i ? 16 : 0))-(intptr_t)(sites[i]+5));
         InterlockedExchange((volatile LONG*)(sites[i]+1),rel);
-        VirtualProtect(sites[i],5,old,&old);FlushInstructionCache(GetCurrentProcess(),sites[i],5);mask|=1<<i;
+        N3PageClose(&pg);FlushInstructionCache(GetCurrentProcess(),sites[i],5);mask|=1<<i;
     }
     g_hg_installed=mask==15 ? 1 : -1;
     Log("HAZARD guard native world-death sites mask %X / F (combat damage untouched)",mask);

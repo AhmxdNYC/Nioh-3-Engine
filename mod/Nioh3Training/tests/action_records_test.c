@@ -3,7 +3,7 @@
 #include <assert.h>
 #include "../../training/action_records/action_records.h"
 #include "../../training/moves/auto_moves.h"
-#include "../../move_catalog.h"
+#include "../../common/move_catalog.h"
 // human #121846: a real action file with no archive rows (open-world Giant Toad chr 210803, archive_01/98/A3954455...; not in git, looked up in
 // data/extract like auto_moves_test.c, skipped when missing) must keep the hit counts of its own hitbox rows after ArApply.
 static int ToadCheck(const ArTable* table) {

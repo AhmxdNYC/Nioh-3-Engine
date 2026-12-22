@@ -17,6 +17,7 @@
 #include <cstring>
 #include <vector>
 
+#include "code_settle.h"
 #include "gamerva.h"  // the mod's rvas_gen.h (gamerva::rvas) is already included by its src/gamerva.cpp
 #include "pattern_skip.h"  // #159253
 
@@ -35,6 +36,13 @@ struct Sec {
 };
 std::vector<Sec> g_exec;
 std::atomic<uint32_t> g_cache[rvas::kCount];  // resolved rva + 1 (0 = not tried, 1 = failed)
+// A miss before Verify is not remembered for the session (the code may still be encrypted): g_miss[i] = the code sample it was
+// made on, scanned for again only once the code has changed. Verify ends this (g_settled): from then on a miss is final.
+std::atomic<uint32_t> g_miss[rvas::kCount];
+std::atomic<bool> g_settled{false};
+std::atomic<DWORD> g_sampleTick{0}, g_sampleSince{0};  // when the last sample was taken / when its id was first seen
+std::atomic<uint32_t> g_sampleId{0};                   // 0 = encrypted
+std::atomic<uint32_t> g_scans{0};       // whole-exe scans made (tests)
 uint32_t g_lo = 0, g_hi = 0;                 // image range
 // Source files (rvas.json used_in) of features that are off this session (QuietFile): an entry only they use is still
 // resolved, but a miss is not a Report / skipped.txt line (a feature that never runs must not warn the player).
@@ -86,6 +94,7 @@ int Scan(const Pat& p, const uint8_t** hit) {
     size_t ao, al;
     Anchor(p, ao, al);
     if (!al) return -1;
+    g_scans.fetch_add(1, std::memory_order_relaxed);
     int n = 0;
     for (const Sec& s : g_exec) {
         const uint8_t* lo = s.p;
@@ -164,11 +173,48 @@ int Index(uint32_t rva) {
     return f != e && f->rva == rva ? (int)(f - rvas::kDefs) : -1;
 }
 
+N3CodeSample SampleNow() {  // of the largest code section (.text)
+    const Sec* big = nullptr;
+    for (const Sec& s : g_exec)
+        if (!big || s.n > big->n) big = &s;
+    const N3CodeSample s = n3cs_sample(big ? big->p : nullptr, big ? big->n : 0);
+    const uint32_t id = s.encrypted ? 0 : s.id;
+    const DWORD now = GetTickCount();
+    if (g_sampleId.exchange(id, std::memory_order_relaxed) != id) g_sampleSince.store(now, std::memory_order_relaxed);
+    g_sampleTick.store(now, std::memory_order_release);
+    return s;
+}
+
+// Lookup of a code / global entry before Verify: 0 = not found yet, ask again.
+uint32_t ResolveUnsettled(int i) {
+    const DWORD now = GetTickCount();
+    if (g_sampleTick.load(std::memory_order_acquire) != now || !g_sampleId.load(std::memory_order_relaxed) ||
+        now - g_sampleSince.load(std::memory_order_relaxed) < N3CS_STABLE_MS)
+        SampleNow();
+    const uint32_t seen = g_sampleId.load(std::memory_order_relaxed);
+    if (!seen || seen == g_miss[i].load(std::memory_order_relaxed)) return 0;
+    for (int tries = 0; tries < 3; ++tries) {
+        const N3CodeSample before = SampleNow();
+        if (before.encrypted) return 0;
+        const uint32_t r = ResolveOne(i);
+        if (!r) {
+            g_miss[i].store(before.id, std::memory_order_relaxed);
+            return 0;
+        }
+        if (SampleNow().id != before.id) continue;  // code changed during the scan: "exactly one match" is not proven
+        g_cache[i].store(r + 1, std::memory_order_release);
+        return r;
+    }
+    return 0;
+}
+
 uint32_t Resolve(uint32_t rva) {
     const int i = Index(rva);
     if (i < 0) return 0;  // not in rvas.json: never guess on a foreign build
     uint32_t c = g_cache[i].load(std::memory_order_acquire);
     if (!c) {
+        const auto kind = rvas::kDefs[i].kind;
+        if ((kind == rvas::kCode || kind == rvas::kGlobal) && !g_settled.load(std::memory_order_acquire)) return ResolveUnsettled(i);
         c = ResolveOne(i) + 1;
         g_cache[i].store(c, std::memory_order_release);
     }
@@ -353,7 +399,13 @@ bool QuietOnly(uint32_t rva) { return QuietOnlyImpl(rva); }
 int Verify() {
     if (!g_base) return -1;
     const DWORD t0 = GetTickCount();
-    if (!g_known) ResolveAllBatch();
+    if (!g_known) {
+        // the caller says the code is ready; from here on a miss is final - unless it is plainly still encrypted (a wait gave up)
+        if (!SampleNow().encrypted) {
+            g_settled.store(true, std::memory_order_release);
+            ResolveAllBatch();
+        }
+    }
     int ok = 0, hooked = 0, iat = 0, none = 0, bad = 0, quiet = 0;
     char miss[512] = "";
     for (int i = 0; i < rvas::kCount; ++i) {

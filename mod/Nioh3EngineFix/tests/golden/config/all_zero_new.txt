@@ -1,0 +1,241 @@
+# all_zero_new: every switch 0, no migration done yet
+# made by py -I mod/Nioh3EngineFix/tests/golden_ef.py regen; do not edit
+
+## resolved settings that differ from shipped
+fg = 0   (shipped 1)
+hitStopFix = 0   (shipped 1)
+hv = 0   (shipped 1)
+iats = 0   (shipped 1)
+ik = 0   (shipped 1)
+j2 = 0   (shipped 1)
+l1 = 0   (shipped 1)
+lrl = 0   (shipped 1)
+mlm = 0   (shipped 1)
+objn = 0   (shipped 1)
+opf = 0   (shipped 1)
+rsLog = 0   (shipped 1)
+sfa = 0   (shipped 1)
+sfb = 0   (shipped 1)
+skipOds = 0   (shipped 1)
+tsm = 0   (shipped 1)
+tsq = 0   (shipped 1)
+utm = 0   (shipped 1)
+w1 = 0   (shipped 1)
+w2 = 0   (shipped 1)
+w3 = 0   (shipped 1)
+w3WineSleep = 0   (shipped 1)
+wf = 0   (shipped 1)
+wk = 0   (shipped 1)
+wl = 0   (shipped 1)
+
+## keys read here but not for shipped, or the other way round
+
+## writes to the ini, in order
+Nioh3EngineFix.ini Patches VRR 1
+Nioh3EngineFix.ini Patches VrrOnlineSaveFixV 1
+Nioh3EngineFix.ini Patches R1 -1
+Nioh3EngineFix.ini Patches L1OnWine -1
+Nioh3EngineFix.ini Patches FGOnWine -1
+Nioh3EngineFix.ini Patches SpinCutDefaultV 1
+Nioh3EngineFix.ini Patches RedFlagCleanV 1
+Nioh3EngineFix.ini Patches KidstsCap 1
+Nioh3EngineFix.ini Patches WalkFixDefaultV 1
+Nioh3EngineFix.ini Patches MW 1
+Nioh3EngineFix.ini Patches MWDefaultV 1
+Nioh3EngineFix.ini Patches AW 1
+Nioh3EngineFix.ini Patches AWDefaultV 1
+Nioh3EngineFix.ini Patches AX 1
+Nioh3EngineFix.ini Patches PD 1
+Nioh3EngineFix.ini Patches FewCoresOnly 1
+Nioh3EngineFix.ini Patches WaitsDefaultV 1
+Nioh3EngineFix.ini Perf VrsHandheldDefaultV 1
+Nioh3EngineFix.ini Perf VrsGuardFixV 1
+Nioh3EngineFix.ini Perf VrsLayouts 7
+Nioh3EngineFix.ini Perf VrsRate 0
+Nioh3EngineFix.ini Perf VrsKeepCharacters 0
+Nioh3EngineFix.ini Perf VrsSkipSkinned 0
+Nioh3EngineFix.ini Perf VrsWideExclude 0
+Nioh3EngineFix.ini Perf VrsCeiling 3
+Nioh3EngineFix.ini Perf VrsL2DefaultV 1
+Nioh3EngineFix.ini General HoldKeyGap 3
+Nioh3EngineFix.ini Patches HoldKeyGapDefaultV 1
+Nioh3EngineFix.ini Patches AABB 1
+Nioh3EngineFix.ini Patches B 1
+Nioh3EngineFix.ini Patches BPO 1
+Nioh3EngineFix.ini Patches CP 1
+Nioh3EngineFix.ini Patches DQ 1
+Nioh3EngineFix.ini Patches E1 1
+Nioh3EngineFix.ini Patches ED 1
+Nioh3EngineFix.ini Patches ESM1 1
+Nioh3EngineFix.ini Patches FPC 1
+Nioh3EngineFix.ini Patches GF -1
+Nioh3EngineFix.ini Patches GL1 1
+Nioh3EngineFix.ini Patches IK 1
+Nioh3EngineFix.ini Patches J1 1
+Nioh3EngineFix.ini Patches LK 1
+Nioh3EngineFix.ini Patches LW 2
+Nioh3EngineFix.ini Patches M2 1
+Nioh3EngineFix.ini Patches MA 1
+Nioh3EngineFix.ini Patches MQ -1
+Nioh3EngineFix.ini Patches P1E7 1
+Nioh3EngineFix.ini Patches PCM 1
+Nioh3EngineFix.ini Patches PJ 1
+Nioh3EngineFix.ini Patches PJH 1
+Nioh3EngineFix.ini Patches PL 1
+Nioh3EngineFix.ini Patches PP 1
+Nioh3EngineFix.ini Patches PT1 1
+Nioh3EngineFix.ini Patches RPA 1
+Nioh3EngineFix.ini Patches RWb 1
+Nioh3EngineFix.ini Patches S1 1
+Nioh3EngineFix.ini Patches SPF 1
+Nioh3EngineFix.ini Patches W1B 1
+Nioh3EngineFix.ini Patches W6 -1
+Nioh3EngineFix.ini Patches WG 1
+Nioh3EngineFix.ini Patches CpuFixDefaultV 1
+Nioh3EngineFix.ini Patches PLDefaultV 1
+Nioh3EngineFix.ini Patches AS 1
+Nioh3EngineFix.ini Patches C419 1
+Nioh3EngineFix.ini Patches FgUiWait 1
+Nioh3EngineFix.ini Patches FgQueue 1
+Nioh3EngineFix.ini Patches PerfDefaultV 2
+Nioh3EngineFix.ini Patches TGDefaultV 1
+Nioh3EngineFix.ini Patches RD -1
+Nioh3EngineFix.ini Patches PrioFix -1
+Nioh3EngineFix.ini Patches FewCoreOptDefaultV 1
+Nioh3EngineFix.ini Patches FewCoreOptDefaultV 2
+Nioh3EngineFix.ini Patches PerfDefaultV 4
+Nioh3EngineFix.ini Patches DS 1
+Nioh3EngineFix.ini Patches DSDefaultV 1
+
+## the ini file afterwards
+-HoldKeyGap = 0
++HoldKeyGap =3
+-MW = 0
+-AW = 0
+-AX = 0
+-PD = 0
+-FewCoresOnly = 0
+-RD = 0
++MW =1
++AW =1
++AX =1
++PD =1
++FewCoresOnly =1
++RD =-1
+-VRR = 0
++VRR =1
+-R1 = 0
++R1 =-1
+-KidstsCap = 0
++KidstsCap =1
+-AS = 0
++AS =1
+-L1OnWine = 0
++L1OnWine =-1
+-FGOnWine = 0
++FGOnWine =-1
+-FgQueue = 0
++FgQueue =1
+-FgUiWait = 0
++FgUiWait =1
+-W6 = 0
+-B = 0
+-PP = 0
+-FPC = 0
+-AABB = 0
++W6 =-1
++B =1
++PP =1
++FPC =1
++AABB =1
+-M2 = 0
++M2 =1
+-J1 = 0
++J1 =1
+-E1 = 0
+-S1 = 0
+-IK = 0
++E1 =1
++S1 =1
++IK =1
+-ED = 0
+-GF = 0
++ED =1
++GF =-1
+-WG = 0
++WG =1
+-DS = 0
+-DQ = 0
+-P1E7 = 0
+-LK = 0
+-MA = 0
+-C419 = 0
+-BPO = 0
+-W1B = 0
+-RPA = 0
+-CP = 0
+-SPF = 0
+-MQ = 0
+-PT1 = 0
++DS =1
++DQ =1
++P1E7 =1
++LK =1
++MA =1
++C419 =1
++BPO =1
++W1B =1
++RPA =1
++CP =1
++SPF =1
++MQ =-1
++PT1 =1
+-RWb = 0
+-ESM1 = 0
++RWb =1
++ESM1 =1
+-PCM = 0
++PCM =1
+-PJ = 0
++PJ =1
+-PJH = 0
++PJH =1
+-PL = 0
++PL =1
+-GL1 = 0
++GL1 =1
+-LW = 0
++LW =2
+-PrioFix = 0
++PrioFix =-1
++VrrOnlineSaveFixV=1
++SpinCutDefaultV=1
++RedFlagCleanV=1
++WalkFixDefaultV=1
++MWDefaultV=1
++AWDefaultV=1
++WaitsDefaultV=1
++HoldKeyGapDefaultV=1
++CpuFixDefaultV=1
++PLDefaultV=1
++PerfDefaultV=4
++TGDefaultV=1
++FewCoreOptDefaultV=2
++DSDefaultV=1
+-VrsCeiling = 0
+-VrsLayouts = 7
+-VrsRate = 0
+-VrsSkipSkinned = 1
+-VrsKeepCharacters = 1
++VrsCeiling =3
++VrsLayouts =7
++VrsRate =0
++VrsSkipSkinned =0
++VrsKeepCharacters =0
+-VrsWideExclude = 0
++VrsWideExclude =0
++VrsHandheldDefaultV=1
++VrsGuardFixV=1
++VrsL2DefaultV=1
+
+## log

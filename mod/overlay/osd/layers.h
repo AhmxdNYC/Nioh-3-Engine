@@ -16,7 +16,8 @@ float g_padScale = 0;
 // ---- external image layers (C API at the end of this file): finished premultiplied BGRA bitmaps from Nioh3Training (style
 // meter, boss fight result card), drawn into the game's own frame so OBS Game Capture / screenshots record them (a separate
 // topmost window is not part of the game's swapchain). One textured quad each, under the FPS counter and the mod menu.
-constexpr int kLayers = 5;  // 0 style meter, 1 result card, 2 Beyond Infinity trainer (2026-12-15), 3 Ki pulse trainer, 4 Boss Rush HUD (osd/rushhud.h)
+constexpr int kLayers = 6;  // 5 = the mod menu's picture (menu_layer.h), 0 style meter, 1 result card, 2 Beyond Infinity trainer (2026-12-15), 3 Ki pulse trainer, 4 Boss Rush HUD (osd/rushhud.h)
+constexpr int kMenuLayer = 5;     // drawn last, under the menu's own quads; not settable through the C API below
 constexpr int kLayerMax = 4096;   // largest side accepted
 constexpr int kLayerStaleMs = 1000;  // a layer the caller stopped refreshing (thread stuck, module gone) is hidden
 struct ExtLayer {
@@ -25,16 +26,20 @@ struct ExtLayer {
     int x = 0, y = 0, refW = 1, refH = 1;  // top-left in the caller's game-window client pixels, and that client size
     float alpha = 0;
     uint64_t gen = 0, stampMs = 0;
+    // menu picture only: lines [dirty0, dirty1) are all that changed after generation dirtyBase (dirty1 = 0: not known, whole image)
+    int dirty0 = 0, dirty1 = 0;
+    uint64_t dirtyBase = 0;
+    mutable volatile uint64_t dirtySeen = 0;  // generation the GPU copy was made of
     bool on = false;
 };
 SRWLOCK g_layerLock = SRWLOCK_INIT;
 ExtLayer g_layer[kLayers];
 int g_layerInst[kLayers];  // instance index of each layer's quad this frame (-1 = not drawn)
-volatile LONG g_layerFail = 0;  // GPU resources for a layer could not be created: the caller keeps its own window
+bool LayerFailed(int id);  // its GPU resources could not be created (layer_tex.h): the caller keeps its own window
 
-// the layer C API's bodies (osd.cpp Nioh3EngineFix_LayerSet / _LayerHide call these; osd/rushhud.h uses them directly)
+// the layer C API's bodies (osd.cpp LayerSet / LayerHide call these; osd/rushhud.h uses them directly)
 int LayerSetImpl(int id, int x, int y, int w, int h, int refW, int refH, const void* px, int stride, float alpha) {
-    if (id < 0 || id >= kLayers || w <= 0 || h <= 0 || w > kLayerMax || h > kLayerMax || refW <= 0 || refH <= 0) return 0;
+    if (id < 0 || id >= kLayers || id == kMenuLayer || w <= 0 || h <= 0 || w > kLayerMax || h > kLayerMax || refW <= 0 || refH <= 0) return 0;
     if (px && stride < w * 4) return 0;
     AcquireSRWLockExclusive(&g_layerLock);
     ExtLayer& L = g_layer[id];
@@ -65,14 +70,15 @@ int LayerSetImpl(int id, int x, int y, int w, int h, int refW, int refH, const v
         L.on = true;
     }
     ReleaseSRWLockExclusive(&g_layerLock);
-    return ok;
+    return ok;  // also while the layer has no texture (LayerLive says so): it shows when the next try works
 }
 void LayerHideImpl(int id) {
-    if (id < 0 || id >= kLayers) return;
+    if (id < 0 || id >= kLayers || id == kMenuLayer) return;
     AcquireSRWLockExclusive(&g_layerLock);
     g_layer[id].on = false;
     ReleaseSRWLockExclusive(&g_layerLock);
 }
+#include "menu_layer.h"
 
 constexpr uint32_t kWhite = 0xFFDEE9EF, kGray = 0xFF98A3AA, kGreen = 0xFFB0D98A, kYellow = 0xFF67B5E5,
                    kOrange = 0xFF9491F2, kCyan = 0xFFB8C4CE, kRed = 0xFF7070E8, kPanel = 0xE0131516;

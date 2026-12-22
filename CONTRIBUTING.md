@@ -84,6 +84,12 @@ Good first contributions:
 Longer findings (how a subsystem works, a structure layout, a performance discovery) can go in `docs/subsystems/`
 as a Markdown file in the same style as the existing ones.
 
+## Building and changing the mods
+
+To build a mod, run its tests, or send a code change, start with [docs/BUILDING.md](docs/BUILDING.md). It covers the
+toolchain, rebuilding only the module you changed, the test gates, and the any-build pattern rule every game address
+must follow.
+
 ## Mod bugs and hardware reports
 
 Open an issue with your GPU, CPU, OS (Windows or Proton), mod version, and `Nioh3EngineFix.log` or

@@ -40,7 +40,12 @@ fi
 if [ "${1:-}" = "--launch-game" ] || [ "${1:-}" = "--web" ]; then
     exec python3 "$here/shrine_web.py" "$@"
 fi
-if python3 -c "import tkinter" >/dev/null 2>&1; then
+selftest=0
+for arg in "$@"; do
+    case "$arg" in --selftest) selftest=1 ;; --) break ;; esac
+done
+# --selftest asks if the Tk window works: shrine_tk.py answers FAIL without tkinter, the web UI would open and never exit.
+if [ "$selftest" = 1 ] || python3 -c "import tkinter" >/dev/null 2>&1; then
     exec python3 "$here/shrine_tk.py" "$@"   # falls back to shrine_web.py itself if Tk cannot open a window
 fi
 NIOH3_FORGE_FALLBACK_REASON="tkinter is not installed for python3"

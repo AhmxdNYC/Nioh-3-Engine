@@ -9,6 +9,7 @@
    group PCM out of the byte-patch batch; the menu has the PCM row; the ini documents PCM (= 0 or 1).
 Must end ALL PASSED.
 """
+import sys, pathlib; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import menu_src  # where the menu is
 import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 import pathlib
 import re
@@ -50,9 +51,8 @@ src = lambda n: (EfSrc(ROOT) / n).read_text(encoding="utf-8", errors="replace")
 bb = (ROOT / "build.bat").read_text(encoding="utf-8", errors="replace")
 cm = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8", errors="replace")
 ini = (ROOT / "Nioh3EngineFix.ini").read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
-dm, mh = src("dllmain.cpp"), src("menu.h")
-# rw/m5 split the menu: rows/labels live in src/menu/*.h now, so read menu.cpp plus that folder
-mc = src("menu.cpp") + "".join(f.read_text(encoding="utf-8", errors="replace") for f in sorted((EfSrc(ROOT) / "menu").glob("*.h")))
+dm, mh = src("dllmain.cpp"), (ROOT.parent / "shared/ef/row_host.h").read_text(encoding="utf-8")
+mc = menu_src.all_text()
 # the ini must document PCM with the shipped default (menu_shipped_defaults.h; 0 -> 1 in 1e794509)
 pcm_default = re.search(r'\{"Patches", "PCM", "(\d)"\}', src("menu_shipped_defaults.h")).group(1)
 check("..\\perf\\psomemo.cpp" in bb and "build\\psomemo.obj" in bb, "build.bat compiles + links psomemo")

@@ -1,59 +1,97 @@
-// Nioh3BossInsert.dll (TASK #195783).
-// Bodies from boss_insert_game.h and the four probes. The common loader loads this before Training.
-// Training resolves the table. It does not link us. No Nioh3Mod_Init: the loader smoke stub supplies that.
+// Nioh3BossInsert.dll (TASK #195783; 2.0.28: its own mod, works with Training off).
+// [BossInsert] (boss_insert_game.h): spawn one extra boss into a chosen mission once its area is ready. The boss comes from the Summon
+// tool and its HP bar from the Bosses tool (Mods\Tools\Bosses, shared/abi/summon_abi.h / bosses_abi.h); this DLL ticks itself from
+// Core (game thread) and reads its own ini (Mods\BossInsert\Nioh3BossInsert.ini; Training's old [BossInsert] keys are carried over
+// once). Exports: Nioh3Mod_Init (Core), Nioh3BossInsert_InsertAt / _InsertActor (for tests and tools; no other mod calls them since
+// 2.0.28, when Training dropped its forwarders).
+#pragma clang diagnostic ignored "-Wunused-function"
 #define N3_BOSSINSERT_DLL
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
-#include "../training/bi_api.h"
 #include "../common/gamerva.h"
 #include "../shared/hookchain.h"
+#define N3_LOG_NAME "Nioh3BossInsert"  // its own log, not the shared Nioh3Training.log name (2.0.28)
 #include "../common/mod_base.h"
-
-static BiHost g_host;
-static BossInsertApi g_bi_api;
-static void (*const BiFileLog)(const char*, ...) = Log;
-
-#undef Log
-#define Log(...) do { if (g_host.Log) g_host.Log(__VA_ARGS__); } while (0)
-
 #include "../common/game_read.h"
 #include "../common/game_readers.h"
+#include "../common/boss_spawn.h"        // ActorDeadNow
+static int InSp(uint64_t a) { (void)a; return 0; }  // boss_hud_read.h: no Picture Scroll hint here
+#include "../common/boss_hud_read.h"     // KbCollectHud: the native boss HUD rows (wall release: another boss alive)
+#include "../common/stage_cells.h"       // MainCellId, CellStarOf, N3AreaObjPending (the ready gate)
 #include "../shared/pattern_skip.h"
+#include "../shared/n3modules.h"
+#include "../n3engine/src/core_api.h"
+#include "../shared/livegate.h"  // [Mods] BossInsert, live
+#include "../shared/abi/n3svc.h"
+#include "../shared/abi/bosses_abi.h"
+#include "../shared/abi/summon_abi.h"
+#define AS_LOG(...) Log(__VA_ARGS__)
+#include "../common/arena/arena_scan.h"  // AsScan / AsArenaWall: the mission's own arena walls (WallRelease)
 
-#define ResEntry g_host.ResEntry
-#define PickOwnerEx g_host.PickOwnerEx
-#define CreateBoss g_host.CreateBoss
-#define PoolAdd g_host.PoolAdd
-#define MainCellId g_host.MainCellId
-#define CellStarOf g_host.CellStarOf
-#define AreaObjPending g_host.AreaObjPending
-#define AreaObjDetail g_host.AreaObjDetail
-#define ActorDeadNow g_host.ActorDeadNow
-#define AsArenaWall g_host.AsArenaWall
-#define KbCollect g_host.KbCollect
-#define g_owner_resv (*g_host.owner_resv)
-#define g_cfg_bi_two (*g_host.cfg_two)
+static const Nioh3CoreApi* g_core;
+static const N3BossesApi* g_bs;
+static const N3SummonApi* g_su;
+static int g_bi_bar_on;
+static volatile LONG g_bi_ready;
 #define KB_MAX 4
 
-#include "../training/boss_insert/boss_insert_game.h"
+#include "boss_insert_game.h"
+#include "../shared/n3abort.h"
 
-__declspec(dllexport) BossInsertApi* Nioh3BossInsert_GetApi(void) { return &g_bi_api; }
+static char g_bi_self[MAX_PATH];  // this DLL's folder (no trailing backslash)
+static void BiIniPath(char out[MAX_PATH]) { snprintf(out, MAX_PATH, "%s\\Nioh3BossInsert.ini", g_bi_self); }
+static void BiCoreTick(void* ctx) {
+    (void)ctx;
+    if (!g_bi_ready) return;
+    __try { BossInsertTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("BOSSINSERT tick exception %08lX, off", GetExceptionCode()); BiDisarm(); }  // TASK #153750
+}
+static void BiArenaRow(const AsRow* r, void* ctx) { (void)r; (void)ctx; }  // rows are not used: only the walls the scan fills
+static DWORD WINAPI BiReadyThread(LPVOID p) {
+    (void)p;
+    static const uint32_t kSent[] = {0x47514D0, 0x45B9E58};  // the mission manager, the stage manager: decrypted once both resolve
+    const DWORD t0 = GetTickCount(); int ready = 0;
+    while (!(ready = GrCodeReady(kSent, 2)) && GetTickCount() - t0 < 120000) Sleep(250);
+    Log("BOSSINSERT: %s after %lu ms", ready ? "game code decrypted" : "decrypt wait gave up", (unsigned long)(GetTickCount() - t0));
+    GrVerify();
+    char ini[MAX_PATH]; BiIniPath(ini);
+    BiLoadIni(ini);
+    if (g_cfg_bi && g_cfg_bi_wr) {  // TASK #156432: the mission's own arena walls, from the game data (only when an insert is set up)
+        char game[MAX_PATH]; DWORD n = GetModuleFileNameA(0, game, sizeof game);
+        if (n && n < sizeof game) { char* s = strrchr(game, '\\'); if (s) *s = 0; AsScan(game, BiArenaRow, 0); }
+    }
+    g_bs = (const N3BossesApi*)N3SvcGet(g_core, N3_BOSSES_SVC, 1);
+    g_su = (const N3SummonApi*)N3SvcGet(g_core, N3_SUMMON_SVC, 1);
+    if (g_cfg_bi && g_core && g_core->svc_acquire) {
+        if (g_bs) g_core->svc_acquire(N3_BOSSES_SVC, "BossInsert");
+        if (g_su) g_core->svc_acquire(N3_SUMMON_SVC, "BossInsert");
+    }
+    InterlockedExchange(&g_bi_ready, 1);
+    const int t = NIOH3_CORE_HAS_V4(g_core) && g_core->tick_add ? g_core->tick_add(130, BiCoreTick, 0, 0, "BossInsert") : 0;
+    Log("BOSSINSERT: Summon tool %s, Bosses tool %s, own tick %s", g_su ? "bound" : "NOT loaded (no insert)", g_bs ? "bound" : "NOT loaded (no HP bar)",
+        t ? "on" : "REFUSED / no v4 Core (no insert)");
+    return 0;
+}
 
-__declspec(dllexport) void Nioh3BossInsert_Attach(const BiHost* h) {
-    if (!h) return;
-    g_host = *h;
-    g_bi_api.Tick = BossInsertTick;
-    g_bi_api.LoadIni = BiLoadIni;
-    g_bi_api.InsertActor = BiInsertActor;
-    g_bi_api.InsertAt = BiInsertAt;
-    g_bi_api.OwnerBusy = BiOwnerBusy;
-    g_bi_api.BarHideKind = BiBarHideKind;
-    g_bi_api.GaugeIds = BiGaugeIds;
-    g_bi_api.Bar2Id = BiBar2Id;
-    g_bi_api.Disarm = BiDisarm;
+__declspec(dllexport) int Nioh3BossInsert_InsertAt(uint32_t mission, float x, float y, float z, float yaw, uint32_t chr) {
+    const int r = BiInsertAt(mission, x, y, z, yaw, chr);
+    if (r && g_core && g_core->svc_acquire) {  // armed at run time: the tools stay live for it
+        static volatile LONG once;
+        if (!InterlockedExchange(&once, 1)) { g_core->svc_acquire(N3_BOSSES_SVC, "BossInsert"); g_core->svc_acquire(N3_SUMMON_SVC, "BossInsert"); }
+    }
+    return r;
+}
+__declspec(dllexport) uint64_t Nioh3BossInsert_InsertActor(void) { return BiInsertActor(); }
+
+__declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
+    N3Abort_Install(api, "BossInsert");
+    g_core = NIOH3_CORE_HAS_V4(api) ? api : NULL;
+    lg_bind(g_core, "BossInsert");
+    { HANDLE t = CreateThread(0, 0, BiReadyThread, 0, 0, 0); if (t) CloseHandle(t); }
+    if (!g_core) Log("BOSSINSERT: Core without the v4 tool registry: no Summon / Bosses tools, no insert");
+    return 7;
 }
 
 BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID x) {
@@ -62,10 +100,13 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID x) {
         DisableThreadLibraryCalls(h);
         InitializeCriticalSection(&g_logcs);
         B = (uintptr_t)GetModuleHandle(NULL);
-        GetModuleFileNameA(0, g_dir, sizeof g_dir);
+        GetModuleFileNameA(h, g_dir, sizeof g_dir);
         { char* s = strrchr(g_dir, '\\'); if (s) *s = 0; }
+        memcpy(g_bi_self, g_dir, sizeof g_bi_self);
         LogStart();
-        GrInit(B, BiFileLog);
+        GrInit(B, Log);
+        g_gr_mod = "BossInsert";
+        Log("Nioh3BossInsert loaded, base %p", (void*)B);
     } else if (reason == DLL_PROCESS_DETACH) {
         LogFlushAtDetach();
     }

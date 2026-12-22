@@ -11,8 +11,8 @@
 #include <cstring>
 #include "inputhist.h"
 #include "padviz.h"
-#include "../Nioh3EngineFix/src/menu_style.h"
-#include "../perf/hint_shapes.h"
+#include "menu_style.h"
+#include "hint_shapes.h"
 
 #include "inputhist_dpad.h"
 

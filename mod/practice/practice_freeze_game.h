@@ -5,8 +5,8 @@
 //   Step   : the call to the stop latch at 5AD64A (FrameDtSetup) is chained (E8 rel32 -> near stub -> h_fzlatch, installed on the game thread the
 //            first time the freeze is used). During an open step G+0x58B is cleared right after the latch, so the whole frame runs at the normal
 //            game time scale; afterwards the flag is put back to the counter's truth (never 1 with the counter at 0).
-//   Clock  : the frame meter's game clock g_fm_clock when the meter runs (so each step = exactly +1 meter cell), else the same game-time sum here.
-//   Pump   : FzTick (h_pump, after FpTick): requests, safety release, step accounting, log lines.
+//   Clock  : the game-time sum here (g_fz_own; the Frame Meter is its own mod and steps its own clock by the same game time: training.step).
+//   Pump   : FzTick (h_pump, after TrMeterLinkTick): requests, safety release, step accounting, log lines.
 //   Keys   : own thread FzKeyThread (game window in front, Practice live): [Practice] FreezeKey (default 120 = F9, the same key as the debug
 //            freeze: while Practice is live F9 drives this freeze), StepKey (default 117 = F6; hold = repeat after 350 ms, every 80 ms).
 //            The same thread is the watchdog: the hold is dropped if the game-thread pump has not ticked for 2 s.
@@ -59,9 +59,10 @@ static int FzLatchInstall(void) {
     stub[0] = 0x48; stub[1] = 0xB8; *(uint64_t*)(stub + 2) = (uint64_t)h_fzlatch; stub[10] = 0xFF; stub[11] = 0xE0;
     o_fzlatch = (FzLatchFn)prev;
     const int32_t rel = (int32_t)((intptr_t)stub - (intptr_t)(site + 5));
-    DWORD old; VirtualProtect(site, 5, PAGE_EXECUTE_READWRITE, &old);
+    N3Page pg;
+    if (!N3PageOpen(&pg, site, 5, PAGE_EXECUTE_READWRITE)) { Log("PRACTICE FREEZE: latch call page not writable, frame step OFF"); return 0; }
     InterlockedExchange((volatile LONG*)(site + 1), rel);
-    VirtualProtect(site, 5, old, &old); FlushInstructionCache(GetCurrentProcess(), site, 5);
+    N3PageClose(&pg); FlushInstructionCache(GetCurrentProcess(), site, 5);
     g_fz_latch_hooked = 1;
     Log("PRACTICE FREEZE: latch call 5AD64A chained (previous target rva %llX), frame step ready", (unsigned long long)(prev - B));
     return 1;
@@ -95,8 +96,8 @@ static void FzTick(void) {
     for (int s = 0; s < N3T_SLOTS; ++s) { const uint64_t a = BvActor(s); if (a) live = 1; if (g_fz.held && g_fz_boss[s]) { if (a != g_fz_boss[s]) bossSame = 0; else if (FzBossDead(a)) bossDead = 1; } }
     const uint64_t me = PlayerChar();
     const int reason = g_fz_off ? FZR_BUSY : FzSafeReason(live, MenuPauseBusy(), bossSame, bossDead, !g_fz.held || me == g_fz_player, g_fz.held ? GetTickCount() - g_fz_t0 : 0);
-    const int src = g_fp_hooked == 1 && (g_pst.v[PS_FRAME_METER] || g_pst.v[PS_PLAYER_METER] || g_pst.v[PS_KI_WINDOW]) && g_pst_live;  // 1 = the meter's clock
-    const double clk = src ? g_fm_clock : g_fz_own;
+    const int src = 0;  // tools batch B: always Training's own clock (the Frame Meter's clock is not Training's to read)
+    const double clk = g_fz_own;
     if (g_fz.held && src != g_fz_src) { const int64_t c = FzCell(clk); g_fz.cell0 += c - g_fz.cell; g_fz.target += c - g_fz.cell; g_fz.cell = c; }
     g_fz_src = src;
     const int wasOpen = g_fz.open, q = g_fz.queued; int done = 0;

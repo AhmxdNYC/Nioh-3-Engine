@@ -28,6 +28,9 @@ constexpr int kEndTagPx = 14, kEndTagTrack = 6, kEndTitlePx = 84, kEndStatsPx = 
 constexpr float kEndTagDy = -104.0f, kEndTitleBaseDy = 1.0f, kEndStatsDy = 46.0f, kEndBarDy = 82.0f, kEndBarW = 280.0f, kEndBarH = 5.0f;
 constexpr int kEndNotePx = 14;
 constexpr float kEndNoteDy = 92.0f;                            // "New best!": its cell top, just under the bar, inside the band
+constexpr int kEndStylePx = 16;                                // 2.0.28 the Style line (N3RushHud.style, version 4): the stats look, smaller
+constexpr float kEndStyleDy = 92.0f, kEndStyleShift = 24.0f;   // ... in the note's place under the bar; the note and the band's bottom move
+                                                               // down kEndStyleShift when it is there (nothing moves without it)
 // the title's baseline: the mock draws it 'mm' at cy - 18 with Palatino Linotype BI 84 px (FreeType ascent 62, descent 24) -> baseline
 // cy - 18 + (62 - 24) / 2 = cy + 1. Placed by baseline because GDI's cell metrics for Palatino differ (cell-centred sat 14 px low).
 constexpr float kBandUp = 120.0f, kBandDown = 110.0f;          // the soft band: centre line -120 .. +110
@@ -143,13 +146,14 @@ inline RunLayout PlaceRun(unsigned W, unsigned H, const Meas* m, const RunPlace&
 }
 
 // ---- end screen (Design B) ----
-enum { kETag = 0, kETitle, kEStats, kENote, kEndElems };
+enum { kETag = 0, kETitle, kEStats, kENote, kEStyle, kEndElems };
 enum { kSegPending = 0, kSegCleared = 1, kSegDied = 2 };
 struct EndText {
     char tag[16] = "BOSS RUSH";
     char title[32] = "";
     char stats[128] = "";
     char note[32] = "";      // "" = no line
+    char style[96] = "";     // the Style line ("" = no line; a version < 4 sender: none)
     int segs = 0;
     int seg[kMaxSegs] = {};
 };
@@ -171,6 +175,7 @@ inline bool BuildEndText(const N3RushHud& h, EndText& t) {
     const char* inf = (h.infHp & N3HUD_INFHP_ON) ? "   \xC2\xB7   infinite health" : (h.infHp & N3HUD_INFHP_CANTDIE) ? "   \xC2\xB7   can't die" : "";
     snprintf(t.stats, sizeof t.stats, "%d/%d bosses   \xC2\xB7   %s   \xC2\xB7   %s%s", h.cleared, h.total, tm, d, inf);
     snprintf(t.note, sizeof t.note, "%.*s", (int)sizeof h.note - 1, h.note);  // an older sender's snapshot reaches here with it zeroed (RushHudSet)
+    if (h.version >= 4) snprintf(t.style, sizeof t.style, "%.*s", (int)sizeof h.style - 1, h.style);  // likewise (zeroed); not terminated: cut
     t.segs = h.total < 0 ? 0 : h.total > kMaxSegs ? kMaxSegs : h.total;
     for (int i = 0; i < t.segs; ++i)
         t.seg[i] = i < n && h.split[i].state == N3HUD_SPLIT_CLEARED ? kSegCleared : i < n && h.split[i].state == N3HUD_SPLIT_DIED ? kSegDied : kSegPending;
@@ -201,10 +206,12 @@ inline EndLayout PlaceEnd(unsigned W, unsigned H, const Meas* m) {
     if (m[kETag].w > 0) L.e[kETag] = {cx - m[kETag].w / 2, cy + Px(kEndTagDy, u), m[kETag].w, m[kETag].h, true};
     if (m[kETitle].w > 0) L.e[kETitle] = {cx - m[kETitle].w / 2, cy + Px(kEndTitleBaseDy, u) - m[kETitle].asc, m[kETitle].w, m[kETitle].h, true};
     if (m[kEStats].w > 0) L.e[kEStats] = {cx - m[kEStats].w / 2, cy + Px(kEndStatsDy, u), m[kEStats].w, m[kEStats].h, true};
-    if (m[kENote].w > 0) L.e[kENote] = {cx - m[kENote].w / 2, cy + Px(kEndNoteDy, u), m[kENote].w, m[kENote].h, true};
+    const float styleDy = m[kEStyle].w > 0 ? kEndStyleShift : 0.0f;  // the Style line takes the place under the bar, the note goes under it
+    if (m[kEStyle].w > 0) L.e[kEStyle] = {cx - m[kEStyle].w / 2, cy + Px(kEndStyleDy, u), m[kEStyle].w, m[kEStyle].h, true};
+    if (m[kENote].w > 0) L.e[kENote] = {cx - m[kENote].w / 2, cy + Px(kEndNoteDy + styleDy, u), m[kENote].w, m[kENote].h, true};
     L.barW = Px(kEndBarW, u); L.barH = Px(kEndBarH, u); if (L.barH < 2) L.barH = 2;
     L.barX = cx - L.barW / 2; L.barY = cy + Px(kEndBarDy, u);
-    L.bandY0 = cy - Px(kBandUp, u); L.bandY1 = cy + Px(kBandDown, u);
+    L.bandY0 = cy - Px(kBandUp, u); L.bandY1 = cy + Px(kBandDown + styleDy, u);
     int y0 = L.bandY0, y1 = L.bandY1;
     for (const Elem& e : L.e) if (e.on) { if (e.y - L.blur < y0) y0 = e.y - L.blur; if (e.y + e.h + L.blur > y1) y1 = e.y + e.h + L.blur; }
     if (L.barY + L.barH + 2 > y1) y1 = L.barY + L.barH + 2;
@@ -239,7 +246,7 @@ inline uint64_t Key(const N3RushHud& h, unsigned W, unsigned H) {
         mix(t.tag, sizeof t.tag); mix(t.name, sizeof t.name); mix(t.num, sizeof t.num); mix(t.label, sizeof t.label); const uint8_t r = t.ramp; mix(&r, 1);
     } else if (h.mode == N3HUD_SUMMARY) {
         EndText t; BuildEndText(h, t);
-        mix(t.tag, sizeof t.tag); mix(t.title, sizeof t.title); mix(t.stats, sizeof t.stats); mix(t.note, sizeof t.note); mix(&t.segs, sizeof t.segs); mix(t.seg, sizeof t.seg);
+        mix(t.tag, sizeof t.tag); mix(t.title, sizeof t.title); mix(t.stats, sizeof t.stats); mix(t.note, sizeof t.note); mix(t.style, sizeof t.style); mix(&t.segs, sizeof t.segs); mix(t.seg, sizeof t.seg);
     }
     mix(&h.mode, sizeof h.mode); mix(&W, sizeof W); mix(&H, sizeof H);
     return k;

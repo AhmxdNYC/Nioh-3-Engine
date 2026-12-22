@@ -42,9 +42,14 @@ namespace Shrine {
 
         public sealed class SkinMasks {
             public string Name;
+            public string Slug;         // skin folder (BodyPlan: the in-game Body page finds skin.json by it)
             public string Era;          // EraLegacy / EraCurrent (fallback only)
             public List<MaskRule> Rules = new List<MaskRule>();
             public HashSet<uint> ReplacedKeys = new HashSet<uint>();   // row keys whose model the outfit replaces (ArmorIndex)
+            public uint OverrideHide;   // player's Body sub-tab (BodyRegions): forced on / off on every row this outfit masks
+            public uint OverrideShow;
+            public bool HasOverrides { get { return (OverrideHide | OverrideShow) != 0; } }
+            public bool HasInput { get { return Rules.Count > 0 || HasOverrides; } }
         }
 
         public sealed class SyncResult {
@@ -231,10 +236,28 @@ namespace Shrine {
         }
 
         // Applies every rule in order (later skins win on the same row). Returns the number of rows that differ from base.
-        public static int Apply(byte[] table, IEnumerable<SkinMasks> skins, List<string> notes) {
+        // A skin's Body overrides go on right after its own rules, on the rows those rules hit (or, for an outfit without a
+        // mask file, the armor rows it replaces), so with every region on Auto the result is exactly the mod's own mask.
+        public static int Apply(byte[] table, IEnumerable<SkinMasks> skins, List<string> notes) { return Apply(table, skins, notes, null); }
+
+        // One outfit's own rules on one row, composed into a single op: final = (mask | Hide) & ~Show (Hide, Show disjoint).
+        public sealed class RowOp { public int Row; public uint Hide, Show; }
+
+        // trace (optional): per outfit (SkinMasks.Name -> ops in row order) the rows its overrides go on and what its own
+        // rules do there; the in-game Body page replays this on the table in memory (BodyPlan, menu/outfitbody.h).
+        public static int Apply(byte[] table, IEnumerable<SkinMasks> skins, List<string> notes, Dictionary<SkinMasks, List<RowOp>> trace) {
             var baseMask = new Dictionary<int, uint>();
             int n = RowCount(table);
             foreach (var sk in skins) {
+                var touched = new List<int>();
+                var ops = new Dictionary<int, RowOp>();
+                Action<int> touch = row => { if (!touched.Contains(row)) touched.Add(row); };
+                Action<int, uint, uint> op = (row, h, s) => {
+                    RowOp o;
+                    if (!ops.TryGetValue(row, out o)) ops[row] = o = new RowOp { Row = row };
+                    o.Hide = (o.Hide | h) & ~s;
+                    o.Show = (o.Show & ~h) | s;
+                };
                 foreach (var r in sk.Rules) {
                     foreach (int idx in r.Indices) {
                         int row = PickRow(table, idx, sk, notes);
@@ -245,6 +268,8 @@ namespace Shrine {
                         uint m = RowMask(table, row);
                         if (!baseMask.ContainsKey(row)) baseMask[row] = m;
                         SetRowMask(table, row, (m | r.Hide) & ~r.Show);
+                        touch(row);
+                        op(row, r.Hide, r.Show);
                     }
                     // "Keys" name the row directly (no numbering guesswork); a key on several rows sets all of them
                     foreach (uint key in r.Keys) {
@@ -255,22 +280,39 @@ namespace Shrine {
                             uint m = RowMask(table, row);
                             if (!baseMask.ContainsKey(row)) baseMask[row] = m;
                             SetRowMask(table, row, (m | r.Hide) & ~r.Show);
+                            touch(row);
+                            op(row, r.Hide, r.Show);
                         }
                         if (!hit && notes != null) notes.Add(sk.Name + ": body mask key 0x" + key.ToString("X8", CultureInfo.InvariantCulture) + " is not in this game version");
                     }
                 }
+                if (touched.Count == 0 && sk.ReplacedKeys != null && (sk.HasOverrides || trace != null))
+                    for (int row = 0; row < n; row++) if (sk.ReplacedKeys.Contains(RowKey(table, row))) touched.Add(row);
+                if (trace != null) trace[sk] = touched.Select(row => { RowOp o; return ops.TryGetValue(row, out o) ? o : new RowOp { Row = row }; }).ToList();
+                if (!sk.HasOverrides) continue;
+                if (touched.Count == 0) {
+                    if (notes != null) notes.Add(sk.Name + ": body part overrides skipped (no mask rows and no known armor it replaces)");
+                    continue;
+                }
+                foreach (int row in touched) {
+                    uint m = RowMask(table, row);
+                    if (!baseMask.ContainsKey(row)) baseMask[row] = m;
+                    SetRowMask(table, row, BodyRegions.Merge(m, sk.OverrideHide, sk.OverrideShow));
+                }
+                if (notes != null) notes.Add(sk.Name + ": body parts " + BodyRegions.Describe(sk.OverrideHide, sk.OverrideShow) + " on " + touched.Count + " row(s)");
             }
             return baseMask.Count(kv => RowMask(table, kv.Key) != kv.Value);
         }
 
         // ---- sync with the game folder -------------------------------------------------------------------------------
-        static string ArchiveDir(string root) { return Path.Combine(root, "archive"); }
+        static string ArchiveDir(string root) { return EngineLayout.At(root, "archive"); }
         static string LayerFile(string root, string stem) {
             return Path.Combine(ArchiveDir(root), stem + "_" + Layer.ToString("00", CultureInfo.InvariantCulture) + ".bin");
         }
 
         public static SkinMasks LoadSkinMasks(string skinDir, SkinRecord rec) {
-            var sm = new SkinMasks { Name = rec.DisplayName, Era = string.IsNullOrEmpty(rec.MaskEra) ? EraLegacy : rec.MaskEra };
+            var sm = new SkinMasks { Name = rec.DisplayName, Slug = rec.Slug, Era = string.IsNullOrEmpty(rec.MaskEra) ? EraLegacy : rec.MaskEra,
+                OverrideHide = rec.BodyHide, OverrideShow = rec.BodyShow };
             foreach (var hit in ArmorIndex.Replaced(rec.AssetHashes)) if (hit.ModelHit) sm.ReplacedKeys.Add(hit.Key);
             foreach (string mn in rec.BodyPartMasks) {
                 string p = Path.Combine(skinDir, "masks", mn);
@@ -283,16 +325,28 @@ namespace Shrine {
             return sm;
         }
 
+        // What the outfit mod's own mask does (union of its rules' HideRows / ShowRows) for the Body sub-tab, and whether
+        // there are rows for Body overrides to go on (mask rows, or else the armor rows it replaces).
+        public static void ModBits(string root, SkinRecord rec, out uint hide, out uint show, out bool hasRows) {
+            hide = show = 0;
+            hasRows = false;
+            if (rec == null || string.IsNullOrEmpty(root)) return;
+            var sm = LoadSkinMasks(EngineLayout.At(root, RdbSkins.SkinsFolder, rec.Slug), rec);
+            foreach (var r in sm.Rules) { hide |= r.Hide; show |= r.Show; }
+            show &= ~hide;
+            hasRows = sm.Rules.Count > 0 || sm.ReplacedKeys.Count > 0;
+        }
+
         public static SyncResult Sync(string root, IList<SkinMasks> enabled) {
             var res = new SyncResult();
             string adir = ArchiveDir(root);
             if (!Directory.Exists(adir) || AtomicIo.IsLink(adir)) {
-                if (enabled.Any(s => s.Rules.Count > 0)) res.Notes.Add("archive folder not found: body masks skipped");
+                if (enabled.Any(s => s.HasInput)) res.Notes.Add("archive folder not found: body masks skipped");
                 return res;
             }
             var st = LoadState(root);
             bool ours = LayerIsOurs(root, st);
-            var wanted = enabled.Where(s => s.Rules.Count > 0).ToList();
+            var wanted = enabled.Where(s => s.HasInput).ToList();
             if (wanted.Count == 0) {
                 if (ours) RemoveLayer(root);
                 return res;
@@ -378,6 +432,16 @@ namespace Shrine {
                 string fp = Path.Combine(adir, FingerprintFileName);
                 return !File.Exists(fp) || File.ReadAllText(fp, Encoding.ASCII) != Fingerprint(adir);
             } catch { return false; }
+        }
+
+        // The shipped table under our layer (null when the archives can't be read): BodyPlan replays the bake on it.
+        public static byte[] BaseTable(string root) {
+            try {
+                string adir = ArchiveDir(root);
+                if (!Directory.Exists(adir) || AtomicIo.IsLink(adir)) return null;
+                byte[] t = Lfm.Read(adir, TablePath, Layer);
+                return IsMaskTable(t) ? t : null;
+            } catch { return null; }
         }
 
         public static bool LayerPresent(string root) { return File.Exists(LayerFile(root, "lfm_order")); }

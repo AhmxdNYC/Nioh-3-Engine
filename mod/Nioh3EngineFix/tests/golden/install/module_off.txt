@@ -1,0 +1,49 @@
+# module_off: [General] Enabled = 0
+# game dump 3.00.02, sha256 1377193cc714f93b
+# made by py -I mod/Nioh3EngineFix/tests/golden_ef.py regen; do not edit
+
+## install, in order
+call   core.ctx_set ef.cfg.controller_features = 1
+call   core.ctx_set ef.boot = 1
+thread
+log    [info][core] Nioh3EngineFix <version> (built <date>) - native port of the live-tested Nioh 3 engine patches
+log    [info][core] OS: native Windows; ini keys set to -1 (auto) resolve by OS:
+log    [info][core]   auto R1 = 0 (native Windows: Wine: render-begin latency poll becomes a timed wait (#169134); Windows: stock poll)
+log    [info][core]   auto L1OnWine = 0 (native Windows: Wine: L1/DS high-resolution timer sleeps (#169134); Windows: not read)
+log    [info][core]   auto FGOnWine = 0 (native Windows: Wine: F1 presenter timer sleep instead of a QPC spin (#169134); Windows: not read)
+log    [info][core]   auto W3_TimeoutMs = 1 (native Windows: Wine: pump poll 3 ms instead of 1 (notes/cpu-hotspots-ally.md row 4); Windows keeps 1)
+log    [info][core]   auto W6 = 1 (native Windows: present-wait spin -> WaitOnAddress; Wine: power goes to the GPU; Windows PC2 -0.2..-0.5 cores, no hitches (#124475/#124575))
+log    [info][fps]   auto GF = 0 (native Windows: Wine: removes ~0.6 core of fence spin; Windows: +0.38 pct fps, below the keep bar)
+log    [info][fps]   auto MQ = 0 (native Windows: Wine: bit-exact, CPU power only; Windows: no fps gain measured)
+log    [info][core] disabled in ini ([General] Enabled=0)
+call   core.ctx_set ef.boot = 3
+
+## memory near the game (caves): number, size, hash
+
+## pages whose protection is not what it was
+
+## words the caves read
+as_and_off = FFFFFFFF
+as_and_on = FFFFFFFF
+bpo_mask = 7
+dp_dq_quantum = <set>
+e1_mask = 1
+e1_scale = 40000000
+ep_fxKeep16 = 10000
+ep_fxMul = 3F800000
+ep_giMul = 3F800000
+ep_pamMul = 3F800000
+ep_rdMul = 3F800000
+ep_resMul = 3F800000
+fgq_sub = 1
+fpc_epoch = 1
+lat_cap = 2
+ns_pauses = 8
+ns_yieldEvery = 20
+pp_mask = 3
+vrr_capCur = 3C
+vrr_enable = 1
+vrr_hold60 = 1
+vrr_hsK = 3F800000
+vrr_scale = 3F800000
+vrr_tier = 3C

@@ -17,6 +17,7 @@ only writes a dep pattern after it; this test re-runs the cheap part on every bu
 import importlib.util
 import json
 import pathlib
+import re
 import struct
 import sys
 
@@ -158,6 +159,25 @@ def same_code(new, old, a, b, n=32):
     return bool(pat) and all(p is None or old.b[b + i] == p for i, p in enumerate(pat))
 
 
+def pacing_probe_errors(new, old):
+    source = (MOD.parent / "framepacing/pm_probes.cpp").read_text()
+    errors = []
+    for name, rva in (("Watcher", 0x13E955A), ("Setter", 0x323DA8C)):
+        pattern = re.search(r"k%s\[\] =\s*([^;]+);" % name, source).group(1)
+        pattern = "".join(re.findall(r'"([^"]*)"', pattern))
+        offset = int(re.search(r"k%sAt = (\d+);" % name, source).group(1))
+        hits = [img.find(pattern) for img in (new, old)]
+        if any(len(h) != 1 for h in hits) or hits[0][0] + offset != rva:
+            errors.append("%s writer site differs" % name)
+        elif not same_code(new, old, rva, hits[1][0] + offset, 6):
+            errors.append("%s store differs between builds" % name)
+    deps = re.search(r"kDeps\[\] = \{([^}]+)", source).group(1)
+    for pattern in re.findall(r'"([^"]+)"', deps):
+        if any(len(img.find(pattern)) != 1 for img in (new, old)):
+            errors.append("missing or ambiguous PM dependency: %s" % pattern)
+    return errors
+
+
 def main():
     if not NEW.exists() or not OLD.exists():
         print("SKIP: dumps not found (%s, %s)" % (NEW, OLD))
@@ -166,11 +186,16 @@ def main():
     assert new.stamp == 0x6B223E95 and old.stamp == 0x6B1FC343, "dumps: %X / %X" % (new.stamp, old.stamp)
     doc = json.loads((MOD / "patches.json").read_text(encoding="utf-8"))
     rvas = json.loads((MOD / "rvas.json").read_text(encoding="utf-8"))["rvas"]
+    own = {f: json.loads((MOD.parent / m / "rvas.json").read_text(encoding="utf-8"))["rvas"]  # features of a mod with its own table
+           for f, m in (("AiTimer120", "framepacing"), ("GroupTimer120", "framepacing"), ("ReadFix (RC)", "streaming"))}
     bad_total = 0
     runs = []
     for feat, need in FEATURES.items():
         bad = []
         for g in need.get("groups", []):
+            if g == "PM":
+                bad.extend(pacing_probe_errors(new, old))
+                continue
             sites = [s for s in doc["sites"] if s["group"] == g]
             if not sites and g != "AS":
                 bad.append("group %s has no sites" % g)
@@ -190,7 +215,8 @@ def main():
                 b, why = locate_dep(old, d, doc["deps"])
                 if b is None:
                     bad.append("dep %s on 3.00.01: %s" % (d["rva"], why))
-        wanted = [e for e in rvas if e["rva"] in need.get("grva", []) or set(e.get("used_in", [])) & set(need.get("grva", []))]
+        feature_rvas = own.get(feat, rvas)
+        wanted = [e for e in feature_rvas if e["rva"] in need.get("grva", []) or set(e.get("used_in", [])) & set(need.get("grva", []))]
         if need.get("grva") and not wanted:
             bad.append("no rvas.json entries for %s" % need["grva"])
         for e in wanted:

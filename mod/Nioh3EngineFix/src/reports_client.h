@@ -1,0 +1,42 @@
+// reports_client.h - Engine Fix's side of the Reports tool (service "reports", shared/abi/reports_abi.h). Reports owns crash capture,
+// the report text, every upload and the Share data setting. Engine Fix hands it facts (log lines, state, the level-load and asset
+// sections, the input ring) and draws the Report box and the Share data row. Without the tool every call here does nothing.
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+namespace reports {
+
+enum class State : int { Idle = 0, Sending = 1, Sent = 2, Failed = 3 };  // N3RP_*
+
+// What the Report box says when the tool is not there.
+constexpr const char* kMissing = "Needs the Reports tool, which is not installed or did not start.";
+
+bool Ready();
+
+// ---- facts ----
+bool Register();  // the sections and the input ring, once; true when done. Call again until then.
+void NoteLog(const char* line);
+void SetState(const char* key, const char* value);  // key 24, value 96 characters
+void SetStateF(const char* key, const char* fmt, ...);
+void NoteInput(const char* dev, const char* what);  // a menu step ("pad" / "key", "up" ...); never typed text
+size_t GpuRemovedText(char* out, size_t cap);       // why the game's device is gone; 0 and "" = nothing known
+
+// ---- Report box ----
+bool Snapshot(char* path, unsigned cap);  // up to 3 s
+// anchorMs = how long ago game time last ran (0 = it runs now). false: msg says why.
+bool Send(const char* text, const char* via, uint64_t anchorMs, char* msg, size_t cap);
+State Status(char* msg, size_t cap);
+void ClearStatus();
+const char* Url();  // "" without the tool
+bool CopyUrl();
+void OpenUrl();
+void OpenFolder(const char* report);
+std::string SentLog();  // one line per report this player sent, newest last
+
+// ---- Share data ----
+bool ShareData();  // false without the tool: nothing can be sent then
+void SetShareData(bool on);
+
+}  // namespace reports

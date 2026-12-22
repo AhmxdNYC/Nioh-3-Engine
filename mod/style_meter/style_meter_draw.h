@@ -1,5 +1,5 @@
 #include "../common/gdi_dib.h"
-#include "../shared/style_text.h"  // the meter's text look (pixel over, mask composite, pop-up font + shadow, rarity ramps), shared
+#include "../common/style_text.h"  // the meter's text look (pixel over, mask composite, pop-up font + shadow, rarity ramps), shared
 // #127085 style meter drawing, split out of style_meter_game.h so tests/style_meter_demo.c renders the real frames offline.
 // Needs before it: windows.h, style_meter.h, style_meter_fx.h, style_atlas_gen.h, wincodec.h (COBJMACROS), g_sm_png / g_sm_png_end,
 // int g_cfg_sm_scale, Log(fmt, ...).

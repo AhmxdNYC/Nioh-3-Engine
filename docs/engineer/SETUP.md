@@ -3,10 +3,12 @@
 **What this is.** An end-to-end setup guide for a new engineer on the Nioh 3 (Steam, v2.02) ASI mod project.
 It covers what to install, how each of the four mods is built, where files go in the game folder, how settings
 and logs work, how to put a dev build over a release and roll back, and how releases are packaged.
-**Truth source.** The current source tree (release 1.8.x). The `mod/` folder in this public repository is an older
-copy, so where a file or feature exists only in the current source it is marked.
+**Truth source.** Written against the 1.8.x tree. The public repository now carries the live source, and the mod has
+since split into 22 modules (a loader plus `Performance` and `Mods` DLLs). For the current toolchain, build commands,
+incremental builds and tests, use [docs/BUILDING.md](../BUILDING.md). It replaces sections 2.3, 4 and 4.6 below where
+they differ.
 **Read next.** [CONTRIBUTING.md](../../CONTRIBUTING.md) (decompiling workflow), [PUBLIC_EXCLUSIONS.md](../../PUBLIC_EXCLUSIONS.md)
-(what must never be committed), [docs/code-map.md](../code-map.md), [research/README.md](../../research/README.md).
+(what must never be committed), [docs/code-map.md](../code-map.md), [ARCH-TOOL.md](ARCH-TOOL.md) (links between modules, live warnings), [research/README.md](../../research/README.md).
 
 ---
 
@@ -17,7 +19,7 @@ is done in memory at run time; no game file is changed.
 
 | Mod | Language / compiler | Source | Role |
 |---|---|---|---|
-| `Nioh3EngineFix.asi` | C++17, MSVC + MASM (`ml64`) | `mod/Nioh3EngineFix/` | Engine fixes and CPU/GPU optimizations, overlay, the in-game mod menu (which also hosts the other mods' pages), crash guards, crash/report upload, update notice, save-slot helper. |
+| `Nioh3EngineFix.asi` | C++17, MSVC + MASM (`ml64`) | `mod/Nioh3EngineFix/` | Engine fixes and CPU/GPU optimizations, overlay, the in-game mod menu (which also hosts the other mods' pages), crash guards, crash/report upload, update notice. |
 | `Nioh3BossRematch.asi` | C++17, MSVC | `mod/Nioh3BossRematch/` | Boss logger, Boss Matches (rematch / "Fight now"), Practice catalogue, Spirit camera add-on, soul-core forms. Has its own overlay and an optional local pipe for tests. |
 | `Nioh3Training.asi` | C (clang via `zig cc`) | `mod/Nioh3Training/` | Training engine: arena swap, summon, drills, frame meter, style meter, boss vitals, player log. Driven by a command file and by the hosted menu. |
 | `Nioh3CamKiProbe.asi` | C++17, MSVC | `mod/Nioh3CamKiProbe/` | Read-only probe (camera / Ki); it ships with a self-test executable that the build runs. |
@@ -55,16 +57,15 @@ Individual patches also verify their own bytes, so a mismatch skips that patch i
 
 ### 2.3 How the build scripts find the compiler
 
-Each `build.bat` tries, in order:
+The lookup order differs per script (details and a template shim in [docs/BUILDING.md](../BUILDING.md#1-one-time-setup)):
 
-1. `cl` already on `PATH` (run it from a "x64 Native Tools" prompt and you are done).
-2. A portable MSVC wrapper at `tools/msvc/setup_x64.bat` if you have created one (the folder is not in the repo; it is
-   gitignored). Do not make it a junction or symlink: deleting a worktree can then delete the target.
-3. Visual Studio / Build Tools located with `vswhere` and its `vcvars64.bat` (EngineFix and BossRematch).
+- EngineFix and BossRematch: `cl` on `PATH`, then the machine-local wrapper `tools/msvc/setup_x64.bat`, then Visual
+  Studio / Build Tools through `vswhere` and `vcvars64.bat`.
+- CamKiProbe and the loader (`mod/n3engine`): `cl` on `PATH`, then the wrapper. No `vswhere`.
+- Diagnostics, FramePacing, Streaming and FpsShaders: **only** the wrapper. They stop if it is missing.
 
-The BossRematch and CamKiProbe scripts also look for a second hard-coded wrapper path inside the maintainer's
-checkout; ignore it, it simply does not exist on your machine. CamKiProbe's script has no `vswhere` fallback, so
-build it from a native tools prompt.
+The wrapper is not in the repo; every contributor creates their own. Do not make it a junction or symlink: deleting a
+worktree can then delete the target.
 
 If none is found the script prints `ERROR: no MSVC toolchain found` and exits 1.
 
@@ -138,15 +139,16 @@ and it stops at the first failing step (`|| exit /b 1`). In order, it:
 6. Assembles the `.asm` caves with `ml64`, compiles each `.cpp` with
    `/O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE`, compiles the resource file with `rc`,
    and links with `/DLL /DEBUG:FULL /OPT:REF /OPT:ICF /DYNAMICBASE /NXCOMPAT /MACHINE:X64` against `kernel32 user32 shell32 winhttp advapi32 bcrypt version`.
-7. Builds the Python save helpers (`tools/saves/build_package.py`, `build_live_package.py`) into `bin\save_helpers\`.
-   These are only used when `[SaveFiles] Native = 0`; the default native path needs no Python.
+
+The Saves mod (`mod\saves\build.bat`) builds the Python save helpers (`tools/saves/build_package.py`, `build_live_package.py`)
+into its `build\save_helpers\`. They are only used when `[SaveFiles] Native = 0`; the default native path needs no Python.
 
 Notes:
 
 - `CMakeLists.txt` also exists (it lists the sources and the same flags, and generates `patches_gen.h`) but `build.bat`
   is the supported path; the object list in `build.bat` is the one that ships. If you add a `.cpp`, add it to
   **both** `build.bat` (compile line and link line) and `CMakeLists.txt`.
-- `third_party/libdeflate` is compiled as C (C11) into the ASI.
+- `mod/common/third_party/libdeflate` is compiled as C (C11) into Nioh3Streaming.dll.
 - `mod/Nioh3EngineFix/.github/workflows/build.yml` is an older CI recipe that compiles only a few files; treat it as
   unverified for the current tree.
 - A version string lives in `#define MOD_VERSION` in `src/dllmain.cpp`. `release/check_release.py` compares it to the built
@@ -301,11 +303,16 @@ manifest with `--manifest HTTPS_URL` or `--config` (`[Update] ManifestUrl`).
 
 | File | Owner | Sections (from the shipped ini) |
 |---|---|---|
-| `Nioh3EngineFix.ini` | EngineFix | `General`, `Overlay`, `Menu`, `Patches`, `ExtraPerf`, `VRR`, `Tuning`, `Latency`, `GpuOpt`, `Profiler`, `ShaderSwap`, `ShaderHot`, `Memory`, `Report`, `Debug`, `Rematch` (legacy), `Update`, `SaveFiles`, `Perf` |
+| `Nioh3Menu.ini` (`Mods/Tools/Menu/`) | Menu & Overlay | `General` (`ControllerFeatures`, `StartupPopup*`), `Overlay`, `Menu`, `Perf` (`InputHistCache`), `Update` |
+| `Nioh3GameState.ini` (`Mods/Tools/GameState/`) | GameState tool | `Menu` (`PauseHintFlags` only) |
+| `Nioh3EngineFix.ini` | EngineFix | `General`, `Menu` (`FrameGenToggle` only), `Patches`, `ExtraPerf`, `VRR`, `Tuning`, `Latency`, `GpuOpt`, `Profiler`, `Memory`, `Report`, `Debug`, `Rematch` (legacy), `Perf` |
+| `Nioh3Saves.ini` | Saves | `SaveFiles` |
+| `Nioh3FpsShaders.ini` | FpsShaders (Shader Optimizer) | `Shaders`, `ShaderSwap`, `ShaderHot` |
+| `Nioh3SkipLoadPrompt.ini` | SkipLoadPrompt | `General` |
 | `Nioh3BossRematch.ini` | BossRematch | `General`, `Training`, `Rematch`, `Menu`, `Remote`, `Debug`, `Spirit`, `SealHits`, `SealDur`, `SealLastHit`, `SealLastHitA`, `SealHitsA`, `SoulCore` |
 | `Nioh3Training.ini` | Training | `ArenaSwap`, `Summon`, `Return`, `Fade`, `Record`, `Debug`, `Training`, `Practice`, `StyleMeter`, `Report` |
 | `Nioh3CamKiProbe.ini` | CamKiProbe | `CamKiProbe` |
-| `Nioh3EngineFix_live.ini` | EngineFix (`[Debug] LiveCtl = 1`) | Control file for one-launch A/B tests; name set by `[Debug] LiveCtlFile`. |
+| `Nioh3Diagnostics_live.ini` | Diagnostics (`[Debug] LiveCtl = 1`) | Control file for one-launch A/B tests; name set by `[Debug] LiveCtlFile`. |
 | `Nioh3EngineFix_skip.ini` | EngineFix | Skip-effects list; name set by `[Debug] SkipFxFile`. |
 
 The shipped ini files are heavily commented: every key has its meaning, default and the reason for the default.
@@ -316,7 +323,7 @@ Read the comment before changing a default. Conventions:
 - Most keys are read **once at startup** with `GetPrivateProfileIntW/StringW`; the comment says "Restart the game to apply".
 - A missing key means the default compiled in. Existing player ini files are preserved by installers and the updater,
   so a changed default in the repo does **not** reach an existing install unless a migration code path is added
-  (EngineFix has `LoadFixDefaultV`-style migrations in `dllmain.cpp`; see also `btnstyle_migrate.h`).
+  (EngineFix has `WalkFixDefaultV`-style migrations in `dllmain.cpp`; see also `btnstyle_migrate.h`).
 - `[General] Enabled = 0` turns a mod off while still loading it; the log says so.
 - Training `[Report]` and EngineFix `[Report]` differ: EngineFix posts to a report website; Training's `Url` is a placeholder
   that just creates a local zip (per the comment in the shipped ini).
@@ -351,10 +358,10 @@ mod/settings/catalog.json  --generate_catalog.py-->  mod/<Mod>/src/settings_cata
 
 ### 6.3 Release profiles
 
-`release/profiles.json` holds per-device overrides applied on top of `mod/Nioh3EngineFix/Nioh3EngineFix.ini`.
-`release/make_profiles.py` writes `release/profiles/Nioh3EngineFix.<NAME>.ini` (generated, gitignored; today one profile, `ALL`).
-Each override has a `status`: `kept` (measured and safe), `provisional` (recommended, still being measured; blocks `--final`),
-`off`. The profile text also feeds `PROFILE.txt` in the legacy EngineFix-only zip.
+`release/profiles.json` is the record of what was measured for each setting: its value, a `status` (`kept` = measured and safe,
+`provisional` = recommended, still being measured, `off`) and why. It changes nothing itself: the values ship in the modules' own
+inis, and `release/check_release.py` fails when a recorded value is not the shipped one. It warns about `provisional` entries;
+`--strict` refuses them.
 
 ### 6.4 Run-time flow, short version
 
@@ -379,12 +386,12 @@ rows that say "Saved."). Frame generation is status-only: the mod never changes 
 | `Nioh3Reports\report-<time>.json` | EngineFix `reportsend.cpp` | beside the `.asi` | Local copy of what the menu's Report box sent: your note plus tails of the mod logs. |
 | `Nioh3EngineFix.rebarnotice` | EngineFix | beside the `.asi` | Marker so the Resizable BAR notice shows once. Delete to see it again. |
 | `Nioh3BossRematch_favorites.txt` | BossRematch | beside the `.asi` | Menu favourites. |
-| `Nioh3EngineFix_mlp.csv`, `Nioh3EngineFix_cbvtrace.bin` | EngineFix profiling | beside the `.asi` | Only with the matching `[Profiler]` / `[Debug]` switches. |
+| `Nioh3Diagnostics_mlp.csv`, `Nioh3EngineFix_cbvtrace.bin` | Diagnostics (`_mlp.csv`), EngineFix (`_cbvtrace.bin`) profiling | beside the `.asi` | Only with the matching `[Profiler]` / `[Debug]` switches. |
 | `Nioh3EngineFix_pj\` | EngineFix PSO journal | beside the `.asi` | Only with `[Patches]` PJ options on. |
 | `Nioh3ModEvents.jsonl` | none | - | Referenced as a tail source by crash/report code but **no mod writes it** (see the comment in `crashupload.cpp`); do not rely on it. |
 
 Named pipes (all local only, off by default) are for scripted tests:
-`\\.\pipe\nioh3vpad` (EngineFix virtual pad, `vpad.cpp`) and `\\.\pipe\nioh3bossrematch` (`[Remote] Pipe = 1` in BossRematch).
+`\\.\pipe\nioh3vpad` (TestKit's virtual pad, `mod/tools/testkit`) and `\\.\pipe\nioh3bossrematch` (`[Remote] Pipe = 1` in BossRematch).
 `[Remote] HostedFightTest` needs `Pipe = 1` and a live EngineFix host.
 
 Logs are plain text and may contain your Windows user name through game paths. Redact before posting; the report box sends
@@ -436,7 +443,8 @@ Two separate pieces:
    A numeric downgrade is refused. After an update that changed files it sends only the old and new version numbers
    (`[Update] CountUpdate`, `--no-count`).
 
-`tools/updater/stage_site.py` stages immutable payloads plus a manifest (it deploys nothing). `site/` holds the website API
+`tools/fastrel/sitefeed.py stage` writes the manifest `stable2.json` for a release from the final file hashes (it deploys nothing) and refuses news
+that does not start with the new version or repeats the previous release's. `site/` holds the website API
 and `version.json`.
 
 ---
@@ -452,13 +460,9 @@ build 4 ASIs  ->  release gates  ->  full-install zip + combined (update) zip + 
 
 | Step | Script | Notes |
 |---|---|---|
-| Lint / regression | `release/check_release.py` (`--full`, `--strict`, `--br PATH`) | ini lint, source keys vs ini, profiles, `MOD_VERSION` vs built ASI, changelog mention, and with `--full` all harnesses. `--br` checks only the BossRematch soul-core gate. |
-| Profiles | `release/make_profiles.py` | Section 6.3. |
-| Legacy EngineFix-only zip | `release/package.py` (`--final`, `--full`, `--allow-stale`, `--out`) | Builds `Nioh3EngineFix-<ver>[-rc].zip` with `dinput8.dll`, the ASI, the profile ini, README/USER_GUIDE, `PROFILE.txt`, `SHA256SUMS.txt` and optional shaders. `--final` refuses provisional entries. The loader and shader replacements are local-only inputs, never committed. |
-| Combined offline candidate | `release/package_final.py --loader PATH` | Builds `Nioh3-<ver>-combined-rc.zip` from the four ASIs plus updater and re-verifies every archived hash. Treat it as an older flow: it asserts `[SaveFiles]` defaults that the current ini no longer has, so verify before relying on it. |
-| Fresh-install zip | `release/full_install_zip.py build / check / check-tag` | Rule: every GitHub release carries `Nioh3-<ver>-full-install.zip` that installs from scratch (loader, four ASIs, inis, installer, `INSTALL.txt`, `SHA256SUMS.txt`). `check` and `check-tag` refuse a zip that is missing any `REQUIRED` file. |
-| Public assets | `tools/updater/pack_public_assets.py` | Builds the asset folder (combined zip with `Nioh3Updater.exe` at its root and also as its own file, the `.tsv` lists, `stable.json`). The player settings files are deliberately **not** in the update zip, so unzipping it over the game folder cannot overwrite them. Refuses if `news` does not start with the new version or repeats the previous release's. |
-| Publish gate | `tools/updater/updater.py: publish_gate` | Refuses a package missing the four ASIs or `Nioh3CamKiProbe.ini`, or a BossRematch ASI built without the `SoulCoreForms` marker. |
+| Lint / regression | `release/check_release.py` (`--source`, `--full`, `--strict`, `--sc PATH`) | ini lint, source keys against every shipped ini, `profiles.json` against the shipped values, generated tables (ini defaults, patch notes), `MOD_VERSION` vs built ASI, changelog mention, and with `--full` all harnesses. `--source` leaves out what needs a build; `release.py` runs it first. `--sc` checks only the soul-core gate (`Nioh3SoulCores.dll`). |
+| Fresh-install zip | `release/full_install_zip.py build / check / check-tag` | Rule: every GitHub release carries `Nioh3-<ver>-full-install.zip` that installs from scratch (loader, `Nioh3Engine.asi`, `Common/Core.dll`, every module folder, installer, `INSTALL.txt`, `SHA256SUMS.txt`). What belongs in it comes from the manifests (`release/gen_modules.py`); `check` and `check-tag` refuse a missing or foreign file, one left from an old layout, test and dump files, secrets and personal paths (`stage_layout2.audit`). |
+| Release files | `tools/fastrel/package.py` (called by `tools/fastrel/release.py`) | The real release path: builds only the changed modules, takes the rest from the previous release, writes all assets and runs the same audit. Publishes only with `release.py --publish`. The player settings files are left out of the update (combined) zip, so unzipping it over the game folder cannot overwrite them. |
 | PDB path scrub | `release/scrub_pdb.py` | Writes a distinct PE copy with PDB pathnames replaced by a bare file name, so no home path ships in an ASI. Refuses a result that still contains path markers. |
 | Publish | `release/publish_github.py --tag vX.Y.Z --notes FILE --dir OUT [--dry-run]` | The only allowed target is the public repository; it refuses any other `--repo`, uploads every file in `SHA256SUMS.txt`, marks it Latest and re-checks the GitHub digests. A bare `gh release create` from a private checkout goes to the wrong repository. |
 | Source export | `tools/export_public.py` | Dry run by default: overlays the mod source onto a worktree of the public branch and gates for binaries, personal paths, newer-in-public files and soul-core code. A separate manual step pushes. |
@@ -508,10 +512,9 @@ before you rely on it".
 - **Raw fixed RVAs remain.** `tools/check_fixed_rvas.py` and `tools/fixed_rvas_allow.txt` track them; the audit is documented in the
   private notes `notes/aob-audit.md` and is only warn-only at build time. A game patch will break any site that is not pattern-resolved.
 - **Version coverage is single-build.** v2.02 only. The Steam-wrapper-removed exe is recognised by `known_build.h` but is a secondary path.
-- **Ini defaults do not reach existing installs.** Installers and the updater preserve player ini files, so a default flip needs an explicit
-  migration in code or it only affects fresh installs.
-- **Stale package script.** `release/package_final.py` encodes older `[SaveFiles]` assumptions; `release/package.py` is the EngineFix-only
-  legacy zip. The path actually used for releases is `full_install_zip.py` + `pack_public_assets.py` + `publish_github.py`.
+- **Ini defaults reach existing installs only through the history.** Installers and the updater preserve player ini files; `mod/shared/ini_defaults.h`
+  moves a changed default forward once, from tables made of `release/ini_defaults_history.json`. After every release run
+  `tools/gen_ini_defaults.py --collect` for its tag; `check_release.py` fails while the public Latest is missing.
 - **Version string.** `MOD_VERSION` in `mod/Nioh3EngineFix/src/dllmain.cpp` reads 1.8.38 in the tree this guide was written from, one
   behind the "1.8.39" release label. Unverified which is canonical; run `check_release.py` to see what the gate thinks.
 - **Hosted menu on handhelds.** The notes on the hosted Boss Matches/Practice menu say offline coverage does not prove rendering or
@@ -519,7 +522,7 @@ before you rely on it".
   causally diagnosed.
 - **Linux/Proton:** the updater and installer paths are tested with fakes (`test_linux_launcher.sh`); desktop behaviour (browser,
   file manager) needs a real session. `Open update page` under Wine only shows the website and folder path.
-- **Save-slot helper.** `[SaveFiles]` has a native path (default) and a legacy Python path; the live-title import and named-slot
+- **Save-slot helper.** `[SaveFiles]` in `Nioh3Saves.ini` has a native path (default) and a legacy Python path; the live-title import and named-slot
   features are described in the notes as partly experimental. Check the ini comments before enabling anything beyond the defaults.
 - **Local pipes and probes** (`[Remote]`, `LiveCtl`, `Nioh3Training.cmd`, `plug/`) are test tooling with no security model beyond
   "local only"; they are off by default and must stay off in a release ini.

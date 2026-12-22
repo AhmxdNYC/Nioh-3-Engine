@@ -200,7 +200,7 @@ namespace Shrine {
             var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (string.IsNullOrEmpty(root)) return map;
             try {
-                string path = Path.Combine(root, FileName);
+                string path = EngineLayout.At(root, FileName);
                 if (!File.Exists(path) || AtomicIo.IsLink(path)) return map;
                 var raw = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(path, Encoding.UTF8)) as Dictionary<string, object>;
                 if (raw == null) return map;
@@ -224,7 +224,7 @@ namespace Shrine {
                 string ck = CacheKey(iniDisplay, section, key);
                 if (map.ContainsKey(ck)) return;
                 map[ck] = originalDefault ?? "";
-                string path = Path.Combine(root, FileName);
+                string path = EngineLayout.At(root, FileName);
                 string json = new JavaScriptSerializer().Serialize(map);
                 AtomicIo.WriteBytesAtomic(root, path, new UTF8Encoding(false).GetBytes(json), FileName + " is a link.");
             } catch { }
@@ -520,9 +520,8 @@ namespace Shrine {
         public static bool WriteTriggerFile(string root, string engineIniPath, string section, string key) {
             string dir = Path.GetDirectoryName(engineIniPath);
             if (string.IsNullOrEmpty(dir)) return false;
-            string fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             string trig = Path.GetFullPath(Path.Combine(dir, ReloadTriggerFile));
-            if (!trig.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase)) return false;
+            if (!EngineLayout.Inside(root, trig)) return false;
             if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
             if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) return false;
             if (File.Exists(trig) && (File.GetAttributes(trig) & FileAttributes.ReparsePoint) != 0) return false;

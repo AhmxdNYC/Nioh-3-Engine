@@ -53,6 +53,14 @@ static const BossRealmRow kBossRealm[] = {
     {"RD617", 0},  // Hattori Hanzo;Saito Fuku;Tokugawa Kunimatsu;Yagyu Munenori
     {"R3B58", 1},  // Kanai Hanbei
     {"RD84E", 1},  // Kanai Hanbei;Kawara Jurobei;Kumagai Naoyoshi;Marubashi Chuya
+    {"RF8CE", -1},  // Amakusa Shiro
+    {"R916A", -1},  // Joseph;Onryoki
+    {"R7BAC", -1},  // Yamahime
+    {"REAED", -1},  // Arie Kenmotsu;Sagebari Kinsaku;Tsuchigumo
+    {"R4A21", 1},  // Beatrice the Prudent;Nue;Onryoki;Rodrigo;Ryomen Sukuna
+    {"R4419", -1},  // Joseph
+    {"R9C20", 0},  // Fabricated Warrior
+    {"R4811", 1},  // Joro-gumo;Tsuchigumo
     {"RC1D9", 0},  // Tokugawa Kunimatsu
     {"RF5E5", 0},  // Yagyu Munenori
     {"R6E65", 0},  // Yagyu Munenori
@@ -66,6 +74,8 @@ static const BossRealmRow kBossRealm[] = {
     {"RD22D", 0},  // Honda Tadakatsu
     {"RB3F8", 1},  // Minamoto no Yoshitsune
     {"RFB96", 0},  // Yagyu Jubei
+    {"RA7E8", -1},  // Tachibana Muneshige
+    {"R459A", -1},  // Sasaki Kojiro;Shishido Kagetoshi;Takada Matabei;Yoshioka Seijuro
     {"D084F", 0},  // Ito Ittosai
     {"DB90D", 0},  // Fuma Kotaro
     {"DCE5A", 0},  // Sugitani Zenjubo
@@ -76,6 +86,9 @@ static const BossRealmRow kBossRealm[] = {
     {"DA30C", 0},  // Takahashi Deishu
     {"D7BA1", 0},  // Nakane Masamori
     {"DA709", 0},  // Maeda Mitsutaka
+    {"D628C", -1},  // Miyamoto Musashi
+    {"D65D7", -1},  // Mochizuki Yoemon
+    {"D370B", -1},  // Yamada Emosaku
     {"E00", -1},  // -
     {"E01", -1},  // -
     {"E02", -1},  // -
@@ -112,10 +125,17 @@ static const BossRealmRow kBossRealm[] = {
     {"XIshikawaGoemon", 0},  // Ishikawa Goemon
     {"XKarasuTengu", 0},  // Karasu Tengu
     {"XRaiju", 0},  // Raiju
-    {"XShishidoKageto", 0},  // Shishido Kagetoshi
     {"XTakashimaShuha", 0},  // Takashima Shuhan
     {"XYamainu", 0},  // Yamainu
     {"RBAB8", 0},  // Anazawa Morihide;Mori Gentatsu;Yamada Shinryuken
+    {"XFourthBloodspu", -1},  // Fourth Blood-spurting Ogin
+    {"XIgnaciotheSche", -1},  // Ignacio the Schemer
+    {"XMatsukuraKatsu", -1},  // Matsukura Katsuie
+    {"XMoriSoiken", -1},  // Mori Soiken
+    {"XRemnantofCarna", -1},  // Remnant of Carnage
+    {"XRyuzojiTakanob", -1},  // Ryuzoji Takanobu
+    {"XTatarimokke", -1},  // Tatarimokke
+    {"XYatsunoKami", -1},  // Yatsu-no-Kami
     {"XTesso", 0},  // Tesso
     {"XNinjaYoki", 0},  // Ninja Yoki
     {"XBloodSpurtingO", 0},  // Blood-Spurting Ogin

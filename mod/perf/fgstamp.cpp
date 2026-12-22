@@ -9,8 +9,9 @@
 #include <tuple>
 #include <vector>
 #include "fgstamp.h"
-#include "psoswap.h"
+#include "pso_client.h"
 #include "../shared/gamerva.h"
+#include "../shared/freeze_guard.h"
 #include "fgvo_calc.h"
 
 namespace fgstamp {
@@ -83,7 +84,7 @@ volatile long g_frames = 0;        // Presents in this log window
 using Key3 = std::tuple<int, uint16_t, uint8_t, uint32_t>;   // queue, call ordinal in frame, list index, tag
 std::map<Key3, Agg>* g_agg3 = nullptr;
 std::map<uint32_t, Agg>* g_aggT = nullptr;                   // per tag (all ordinals / indices)
-constexpr uint32_t kTagNone = 0, kTagRaw = 0x80000000u;     // no PSO bound / PSO unknown to psoswap (raw pointer bits)
+constexpr uint32_t kTagNone = 0, kTagRaw = 0x80000000u;     // no PSO bound / PSO unknown to the Pso tool (raw pointer bits)
 
 LSlot* LFind(void* list, bool insert) {
     const uint32_t h = (uint32_t)((((uintptr_t)list >> 4) * 0x9E3779B97F4A7C15ull) >> 50);   // 14 bits
@@ -103,7 +104,7 @@ uint32_t TagOf(ID3D12CommandList* l) {
     LSlot* e = g_lt ? LFind(l, false) : nullptr;
     const uintptr_t pso = e ? e->pso : 0;
     if (!pso) return kTagNone;
-    const uint32_t id = psoswap::Tracking() ? psoswap::PsoSetId((const void*)pso) : 0;
+    const uint32_t id = psotool::Tracking() ? psotool::PsoSetId((const void*)pso) : 0;
     return id ? id : (kTagRaw | (uint32_t)((pso >> 4) & 0x7FFFFFFF));
 }
 
@@ -314,8 +315,8 @@ bool VoRetarget(uintptr_t site, uintptr_t to) {
     if (!fit8 && site + 5 > w16 + 16) return false;
     void* win = fit8 ? (void*)w8 : (void*)w16;
     const size_t wlen = fit8 ? 8 : 16;
-    DWORD old = 0;
-    if (!VirtualProtect(win, wlen, PAGE_EXECUTE_READWRITE, &old)) return false;
+    codepatch::PageUnlock page(win, wlen);
+    if (!page) return false;
     bool ok;
     if (fit8) {
         volatile LONG64* q = (volatile LONG64*)w8;
@@ -330,7 +331,7 @@ bool VoRetarget(uintptr_t site, uintptr_t to) {
         memcpy((uint8_t*)nw + (site - w16), nb, 5);
         ok = _InterlockedCompareExchange128(q, nw[1], nw[0], cur) != 0;
     }
-    VirtualProtect(win, wlen, old, &old);
+    page.Close();
     FlushInstructionCache(GetCurrentProcess(), win, wlen);
     return ok;
 }
@@ -602,10 +603,10 @@ void LogLine() {
     };
     auto tagStr = [](uint32_t t, char* buf, size_t n) {
         if (t == kTagNone) snprintf(buf, n, "none (no PSO bound)");
-        else if (t & kTagRaw) snprintf(buf, n, "raw %08X (PSO unknown to psoswap)", t & 0x7FFFFFFF);
+        else if (t & kTagRaw) snprintf(buf, n, "raw %08X (PSO unknown to the Pso tool)", t & 0x7FFFFFFF);
         else {
             int len = snprintf(buf, n, "set %u ", t);
-            if (len > 0 && (size_t)len < n) psoswap::DescribeSet(t, buf + len, n - (size_t)len);
+            if (len > 0 && (size_t)len < n) psotool::DescribeSet(t, buf + len, n - (size_t)len);
         }
         return buf;
     };

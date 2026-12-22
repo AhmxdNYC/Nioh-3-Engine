@@ -123,7 +123,7 @@ untested. Reports from other hardware are welcome; please attach `Nioh3EngineFix
 | [`launcher/shrine/`](launcher/shrine/) | **Nioh 3 Mod Forge** — Windows + Linux/SteamOS mod manager (drag-and-drop ASI/DLL/Skins, unified Settings & Keybinds, DLC2 compat & conflict auto-fix) |
 | [`tools/modder/`](tools/modder/) | **For other modders:** standalone Address Matcher & AOB Generator (`nioh3_address_matcher.py`) — port code + global RVAs across patches, generate unique AOBs, audit broken patterns, and diff struct offsets (zero dependencies) |
 | [`release/`](release/) | installer, uninstall/restore scripts, packaging and release checks, player guide |
-| [`tools/saves/`](tools/saves/) | the save-file helpers the engine fix's Saves page uses (built into the package by `build.bat`) |
+| [`tools/saves/`](tools/saves/) | the save-file helpers the Saves mod uses (built into the package by `mod/saves/build.bat`) |
 | [`symbols/`](symbols/) | symbol database: about 16,000 named functions, globals and structs in `Nioh3.exe` v2.02 (RVAs only), with x64dbg / IDA / Ghidra scripts |
 | [`research/`](research/) | our reverse-engineering notes: renderer (all 11 packages), frame timing, loading, jobs, profiles |
 | [`docs/engineer/`](docs/engineer/) | **start here if you are joining as a developer**: setup, symbol database, every mod feature, tests, play-as-a-boss brief |
@@ -217,14 +217,15 @@ Setup, priorities and how to send a pull request: [CONTRIBUTING.md](CONTRIBUTING
 
 ## Building
 
-New developer? Read [docs/engineer/](docs/engineer/README.md) first.
+**Build, test and troubleshoot guide: [docs/BUILDING.md](docs/BUILDING.md)** (toolchain, the `tools\msvc\setup_x64.bat`
+shim, which module to rebuild for which change, incremental stamps, tests, the any-build pattern rule).
+New developer? Also read [docs/engineer/](docs/engineer/README.md).
 
-The engine fix and the rematch add-on build with MSVC (x64 C++ tools) and the Windows SDK: run `build.bat` in the
-mod's folder (it finds Visual Studio / Build Tools through vswhere). The Training add-on builds with zig's clang:
-`mod/Nioh3Training/build.sh` (`pip install --user ziglang`). Offline tests live in each mod's `tests/` folder; tests
-that check byte patterns need your own copy of the game executable, passed on the command line. Paths such as
-`C:\nioh3-engine\...` in test scripts are the maintainers' defaults; pass your own. `release/package_final.py` and
-`release/check_release.py` build and verify a release zip.
+In short: each module under `mod/` has its own `build.bat`. The loader, EngineFix, BossRematch, CamKiProbe and the four
+`Performance` DLLs build with MSVC (x64 C++ tools) and the Windows SDK. Training and the small `Mods` DLLs build with
+zig's clang (`py -m pip install --user ziglang`). Each `build.bat` also runs that module's offline tests. Tests that
+check byte patterns need decrypted dumps of your own game install; without them they skip. Mod Forge builds with
+`launcher/shrine/build.ps1` (add `-Verify` to run its selftest).
 
 ## License and credits
 

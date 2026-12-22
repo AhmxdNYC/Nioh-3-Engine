@@ -33,7 +33,6 @@ struct Cfg {
     uint8_t ovDik = 0;
     char ovKeyName[16] = "None";
     int ovPad = 1;        // [Menu] OverlayPad: 1 = hold View / Back + press D-pad Down toggles the reminder like OverlayKey (0 = off)
-    uint8_t pauseMask = 0x18;  // bit i = G+0x588+i; default 58B + 58C (the two flags that stop game time)
     int pauseSrc = 2;          // [Menu] PauseHintSource: 0 Menu (the game's own "menu open" signal), 1 StopFlags (G+58B/58C), 2 Both
     int freezeGame = 1;        // [Menu] FreezeGame: request the 58B stop flag (game time stops) while the mod menu is open
     int gmRepeat = 1;          // [Menu] GameMenuRepeat: held D-pad / bumpers repeat, a held left stick pulses the D-pad (#138311; triggers untouched, #137566) in the game's own menus (#137069); the left stick is centred for the game while a time-running game menu is open (#140978)
@@ -46,6 +45,9 @@ struct Cfg {
     int panelPosY = 0;         // [Menu] PanelOffsetY: 0..100 (% of vertical travel; 0 = top, 50 = middle, 100 = bottom)
     int panelHeightPct = 66;   // [Menu] PanelHeight: 50..90 (% of screen height)
     int rememberPos = 1;       // [Menu] RememberPosition: reopening returns to the last tab / page / row (0 = always the first tab)
+    int lookHeightPct = 88;    // [Menu] LookHeight: PanelHeight of the new look, 50..96
+    int lookPosY = 50;         // [Menu] LookOffsetY: PanelOffsetY of the new look (50 = middle)
+    int look = 0;              // [Menu] Look: 0 = New (the MenuUi tool's picture), 1 = Classic (text menu)
     std::string tabOrder;      // [Menu] TabOrder: top tab labels in the player's order, '|'-separated (empty = default; menu/taborder.h)
     std::string tabHidden;     // [Menu] TabHidden: top tab labels the player hid, '|'-separated ("Menu" can never be hidden)
 };
@@ -54,17 +56,24 @@ Host g_host;
 // #anybuild: the menu's own game-address check, one flag per engine feature (AnyBuildCheck in Configure, which runs after
 // gamerva::Verify). A flag is on for 3.00.02 and for any other exe with the DLC2 layout whose fixed addresses for THAT feature
 // (rvas.json used_in of the named source files) were all found by byte pattern (gamerva::SitesOk); a failed check turns only that
-// feature off, with a log line. The game code the features call is byte-checked separately (RipSigAt / BytesAt, original bytes
-// with only the disp32 left free) and every read of game memory is guarded (Rd / __try / titlegate::GuardedRead).
+// feature off, with a log line. Every read of game memory is guarded (Rd / __try / titlegate::GuardedRead). Which game screen is up
+// comes from the GameState tool (common/game_gate_calc.h), which finds its own code.
 struct AnyBuildOk {
-    bool engineSlots = false;  // Frame Gen page rows: frame generation / frame-gen state / upscaler (the overlay's readouts)
     bool freeze = false;       // [Menu] FreezeGame: the frame manager's stop-request counter (freeze.h)
-    bool pause = false;        // pause detection (present.h): game menu / stop flags / control-off; feeds the outfit signals
     bool prompt = false;       // first-launch overlay prompt: the game's mode stack (titlegate.h / titlegate_core.h)
     bool xinputIat = false;    // hooks.h: XInputGetState IAT slot when the import walk does not find it
 };
 AnyBuildOk g_anyb;
-std::wstring g_ini;
+std::wstring g_ini;      // Nioh3EngineFix.ini
+std::wstring g_menuIni;  // Nioh3Menu.ini: the menu's and overlay's own settings
+// The ini a setting is saved in. Every read, save and reload of a setting goes through here or uses g_menuIni for a [Menu] key.
+const std::wstring& IniOf(const char* section, const char* key) { return N3Menu_Has(section, key) ? g_menuIni : g_ini; }
+std::string Ascii(const std::wstring& w) {  // section and key names are ASCII
+    std::string s;
+    for (const wchar_t c : w) s.push_back((char)c);
+    return s;
+}
+const wchar_t* IniOfRow(const setting_ui::Def& d) { return IniOf(d.section, d.key).c_str(); }
 bool g_configured = false;
 volatile LONG g_disabled = 0;
 volatile LONG g_shrineResyncBaseline = 0;

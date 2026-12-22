@@ -1085,4 +1085,8 @@ void Start(const StartInfo& info) {
     }
 }
 
+bool WantsSubmits() { return cbvstage::WantsEclHook(); }
+bool OnSubmit(ID3D12CommandQueue* q, unsigned n, ID3D12CommandList* const* lists, EclFn next) { return cbvstage::OnEcl(q, n, lists, next); }
+void StopSubmits() { cbvstage::Stop(); }
+
 }  // namespace cbvupload

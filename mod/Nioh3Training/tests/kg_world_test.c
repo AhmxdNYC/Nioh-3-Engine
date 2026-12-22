@@ -3,7 +3,7 @@
 #include <windows.h>
 #include <stdio.h>
 #define AS_LOG(...) ((void)0)
-#include "../../training/arena/arena_scan.h"
+#include "../../common/arena/arena_scan.h"
 static int nrow, ndf, nother;
 static void Row(const AsRow* r, void* ctx) { (void)ctx; ++nrow; if (as_kg_worlds[r->world]) { if (r->world == 0xDF) ++ndf; else ++nother; } }
 int main(int argc, char** argv) {
@@ -11,5 +11,6 @@ int main(int argc, char** argv) {
     int nw = 0; for (int w = 0; w < 256; ++w) if (as_kg_worlds[w]) { printf("item/gear-script world 0x%02X\n", w); ++nw; }
     printf("%d rows; %d rows in world 0xDF flagged, %d rows in other flagged worlds; %d flagged worlds\n", nrow, ndf, nother, nw);
     if (!as_kg_worlds[0xDF]) { printf("FAIL: world 0xDF (tutorial / dojo) not flagged\n"); return 1; }
+    if (nother) { printf("FAIL: bosses in another flagged world: add it to Boss Rematch's GearStrippingWorld (boss_rematch/trips_client.h)\n"); return 1; }
     printf("PASS\n"); return 0;
 }

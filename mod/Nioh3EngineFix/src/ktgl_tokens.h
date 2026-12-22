@@ -15,8 +15,8 @@ constexpr int kTokenCount = 185;
 // Wrappers in install order. StartWrapper(w) is the first call of each wrapper's Start; it returns false when a later wrapper
 // already started (wrong order), so the caller stays out of the table instead of installing over it.
 enum Wrapper : int { kWrapNone = 0, kWrapFO = 1, kWrapRPF = 2 };
-// One flag for the whole process. Frame overlap is Nioh3FramePacing.dll and the replay profiler
-// is Nioh3Diagnostics.dll, so this function stays in EngineFix and both DLLs call it.
+// One flag for the whole process, in the Ktgl tool (shared/abi/ktgl_abi.h): Frame Pacing's overlap first, then the replay
+// profiler (Nioh3Diagnostics.dll).
 bool StartWrapper(Wrapper w);
 
 }  // namespace ktgl

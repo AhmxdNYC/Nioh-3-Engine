@@ -24,12 +24,14 @@ MODNAME = MOD.name  # Nioh3EngineFix; mod/Nioh3Training/tools/gen_rvas.py reuses
 JSON = MOD / "rvas.json"
 HDR = MOD / "src" / "rvas_gen.h"
 SKIP = ("replayprof_names.h",)
+# #anybuild: the table carries kUses (gamerva::SitesOk per source file). Every mod that reuses this module gets it; Training (a C table) turns it off.
+PER_FILE = True
 
 
 def wanted(keys=()):
     uses, _ = check_fixed_rvas.scan()
     out = {}
-    if MODNAME == "Nioh3EngineFix":  # #anybuild: plus every rvas.json RVA a live source names (gamerva::SitesOk per file)
+    if PER_FILE:  # #anybuild: plus every rvas.json RVA a live source names (gamerva::SitesOk per file)
         for f, rs in check_fixed_rvas.mentions(MODNAME, set(keys)).items():
             if f not in SKIP:
                 for r in rs:
@@ -38,7 +40,7 @@ def wanted(keys=()):
         where = u.get("used_at", "%s:%d" % (u["file"], u["line"]))
         if u["kind"] == "bound" or any(s in u["file"] for s in SKIP):
             continue
-        if MODNAME == "Nioh3EngineFix":  # #anybuild: the compiled feature folders (perf, loading, ...) count, keyed by file name
+        if PER_FILE:  # #anybuild: the compiled feature folders (perf, loading, ...) count, keyed by file name
             if check_fixed_rvas.owner(where) != MODNAME:
                 continue
             out.setdefault(u["rva"], set()).add(where.rsplit(":", 1)[0].rsplit("/", 1)[-1])
@@ -51,7 +53,7 @@ def wanted(keys=()):
 
 def uses_table(doc):
     """#anybuild: (source file, RVA) for every entry, from used_in - gamerva::SitesOk(file) checks a feature's own addresses"""
-    if MODNAME != "Nioh3EngineFix":
+    if not PER_FILE:
         return []
     rows = sorted((f, int(e["rva"], 16)) for e in doc["rvas"] for f in e.get("used_in", []))
     return [
@@ -157,7 +159,7 @@ def main():
     for r, e in have.items():
         if r in want:
             e["used_in"] = sorted(want[r])
-        elif MODNAME == "Nioh3EngineFix":
+        elif PER_FILE:
             e.pop("used_in", None)  # #anybuild: no live source uses it any more (kUses must not name a file for it)
     doc["rvas"] = [have[r] for r in sorted(have)]
     JSON.write_text(json.dumps(doc, indent=1) + "\n")

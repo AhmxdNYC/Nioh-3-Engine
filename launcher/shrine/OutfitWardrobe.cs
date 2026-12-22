@@ -1,7 +1,7 @@
 // OutfitWardrobe.cs - "Outfits" tab in the in-game mod menu (human 2026-12-18 "Outfits tab in mod menu is goal").
 //
 // Mod Forge bakes outfit mods into the game's own armor (RdbSkins). To wear one without hunting for that armor, the in-game
-// menu (EngineFix menu/outfits.h) switches the armor slot's look with the game's own appearance-change state (transmog).
+// menu (Outfits mod, mod/outfits/outfits.h) switches the armor slot's look with the game's own appearance-change state (transmog).
 // For that it needs, per enabled outfit, the 16-bit item ids of armor whose look the outfit replaced and their slot keys.
 // This file writes them to <game>\shrine-outfits.tsv on every skin sync (and at Mod Forge start when missing/stale):
 //
@@ -119,7 +119,7 @@ namespace Shrine {
         }
 
         public static ItemIndex LoadIndex(string root) {
-            string adir = Path.Combine(root, "archive");
+            string adir = EngineLayout.At(root, "archive");
             if (!Directory.Exists(adir)) return null;
             // skip our own layer 31 (body masks only) - the item tables come from the game's layers
             return BuildIndex(Table(Lfm.Read(adir, ItemsPath, BodyPartMasks.Layer)), Table(Lfm.Read(adir, EquipPath, BodyPartMasks.Layer)));
@@ -177,7 +177,7 @@ namespace Shrine {
 
         public static string Format(IEnumerable<Outfit> outfits, IEnumerable<uint> unsafeLooks = null) {
             var sb = new StringBuilder();
-            sb.Append("# Mod Forge outfits for the in-game Outfits tab (generated; EngineFix menu/outfits.h reads it)\n");
+            sb.Append("# Mod Forge outfits for the in-game Outfits tab (generated; the Outfits mod reads it)\n");
             sb.Append("# outfit\tslug\tname\tsex\treplaces\titem-id:slot-key (hex)\tslot-key:look-key (hex)\t" + CheckedMark + "\tnote\n");
             foreach (var o in outfits) {
                 if (o.Picks.Count == 0 && o.Looks.Count == 0 && string.IsNullOrEmpty(o.Note)) continue;
@@ -201,7 +201,7 @@ namespace Shrine {
         // Writes (or removes, when nothing is wearable) <game>\shrine-outfits.tsv. Never throws.
         public static int Write(string root, IEnumerable<SkinRecord> skins, bool forceVanilla) {
             try {
-                string path = Path.Combine(root, FileName);
+                string path = EngineLayout.At(root, FileName);
                 List<uint> unsafeLooks = null;
                 var list = forceVanilla ? new List<Outfit>() : BuildList(root, skins, out unsafeLooks);
                 if (list == null) return -1;  // tables unreadable: keep the file there is rather than delete it
@@ -245,7 +245,7 @@ namespace Shrine {
         // Missing, or written before the per-look check (2.0.11-test7 and older).
         public static bool Stale(string root) {
             try {
-                string path = Path.Combine(root, FileName);
+                string path = EngineLayout.At(root, FileName);
                 if (!File.Exists(path)) return true;
                 return !File.ReadAllText(path).Contains("\t" + CheckedMark + "\t");  // test7 and older: no per-look check
             } catch {

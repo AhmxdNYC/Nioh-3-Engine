@@ -1,0 +1,1833 @@
+{
+ "_comment": "fastrel.py suites. module = runs when that module is affected (after its build); always = every run; in_build_of = already run by that module's build.bat gate when it is built; watch = also runs when a changed path starts with one of these; menu = also runs when the in-game menu changed, wherever its folder is (mod/Nioh3EngineFix/tests/menu_src.ini); pattern = a dump pattern test (SKIP detection); when=launcher = only when launcher/shrine changed or --full; protects = one plain sentence, required, shown by tools/arch (arch.py checks); group = its heading there when the id does not say it (tools/arch/archlib/checks.py); needs_file = SKIP when that build output is absent; all_built = runs every module's DLL together: after every build of this run, and modules never built in this checkout are built for it.",
+ "suites": [
+  {
+   "id": "matrix:mods",
+   "protects": "Any mod can be missing or switched off and every other mod still starts and runs, on the real built files.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tests/mod_matrix/run_mod_matrix.py"
+   ],
+   "all_built": true,
+   "watch": [
+    "mod/",
+    "release/stage_layout2.py"
+   ],
+   "est": 150,
+   "timeout": 1200
+  },
+  {
+   "id": "anybuild:EngineFix:test_anybuild_sites",
+   "protects": "Every Engine Fix feature finds its game code by byte pattern, and each pattern matches exactly one place.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/test_anybuild_sites.py"
+   ],
+   "always": true,
+   "in_build_of": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 60
+  },
+  {
+   "id": "anybuild:EngineFix:test_anybuild_boot_patterns",
+   "protects": "The patches Engine Fix makes while the game starts find the exact bytes they change on both DLC2 versions.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/test_anybuild_boot_patterns.py"
+   ],
+   "always": true,
+   "in_build_of": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 60
+  },
+  {
+   "id": "anybuild:EngineFix:test_anybuild_menu_sites",
+   "protects": "The game hooks behind the mod menu find and verify their code on both DLC2 versions.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/test_anybuild_menu_sites.py"
+   ],
+   "always": true,
+   "in_build_of": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 60
+  },
+  {
+   "id": "anybuild:EngineFix:test_anybuild_r292",
+   "protects": "The features a 3.00.01 player saw skipped (report 292) stay found there, and no pattern covers bytes the mod changed itself.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/test_anybuild_r292.py"
+   ],
+   "always": true,
+   "in_build_of": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 60
+  },
+  {
+   "id": "anybuild:EngineFix:test_r330_relocation",
+   "protects": "The features a 3.00.01 player saw skipped (report 330) find their code on that version and on 3.00.02.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/test_r330_relocation.py"
+   ],
+   "always": true,
+   "in_build_of": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 60
+  },
+  {
+   "id": "anybuild:BossRematch",
+   "protects": "Every game address Boss Rematch uses is found by its own byte pattern.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tools/anybuild_patterns.py",
+    "--name",
+    "BossRematch",
+    "--rvas",
+    "mod/Nioh3BossRematch/rvas.json",
+    "--sites",
+    "mod/boss_rematch/common/sites_gen.h",
+    "--absent",
+    "site fn:MissionFlagsFresh"
+   ],
+   "always": true,
+   "in_build_of": "Nioh3BossRematch",
+   "pattern": true,
+   "est": 40
+  },
+  {
+   "id": "anybuild:BossRematch:test_older_build_sites",
+   "protects": "Boss Rematch asks the game the right question for 'is this mission cleared', and finds that and the mission start on every game version.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3BossRematch/tests/test_older_build_sites.py"
+   ],
+   "module": "Nioh3BossRematch",
+   "watch": [
+    "mod/boss_rematch/sites.cpp",
+    "mod/boss_rematch/common/sites_gen.h",
+    "mod/Nioh3EngineFix/rvas.json"
+   ],
+   "pattern": true,
+   "est": 30
+  },
+  {
+   "id": "anybuild:SoulCores",
+   "protects": "Every game address Soul Cores uses is found by its own byte pattern.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tools/anybuild_patterns.py",
+    "--name",
+    "SoulCores",
+    "--rvas",
+    "mod/soulcores/rvas.json",
+    "--sites",
+    "mod/soulcores/sc_sites_gen.h"
+   ],
+   "always": true,
+   "in_build_of": "soulcores",
+   "pattern": true,
+   "est": 30
+  },
+  {
+   "id": "anybuild:Outfits",
+   "protects": "Every game address Outfits uses is found by its own byte pattern, and a missing one turns off only the part that needs it.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tools/anybuild_patterns.py",
+    "--name",
+    "Outfits",
+    "--rvas",
+    "mod/outfits/rvas.json"
+   ],
+   "always": true,
+   "in_build_of": "outfits",
+   "pattern": true,
+   "est": 20
+  },
+  {
+   "id": "anybuild:tools/testkit:patterns",
+   "protects": "TestKit finds every game address it uses by its byte pattern, on every supported game version.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tools/anybuild_patterns.py",
+    "--name",
+    "TestKit",
+    "--rvas",
+    "mod/tools/testkit/rvas.json"
+   ],
+   "always": true,
+   "pattern": true,
+   "est": 15
+  },
+  {
+   "id": "anybuild:tools/testkit:test_tk_sites",
+   "protects": "TestKit blocks the right save calls: the calls, the function starts and the file imports it changes are the expected ones.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/testkit/tests/test_tk_sites.py"
+   ],
+   "always": true,
+   "in_build_of": "tools/testkit",
+   "pattern": true,
+   "est": 15
+  },
+  {
+   "id": "anybuild:CamKiProbe",
+   "protects": "Every game address Camera Customization uses is found by its own byte pattern.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tools/anybuild_patterns.py",
+    "--name",
+    "CamKiProbe",
+    "--rvas",
+    "mod/Nioh3CamKiProbe/rvas.json"
+   ],
+   "always": true,
+   "in_build_of": "Nioh3CamKiProbe",
+   "pattern": true,
+   "est": 20
+  },
+  {
+   "id": "anybuild:Training:test_anybuild_patterns",
+   "protects": "Every game address Training, and the mods that share its address table, use is found by its own byte pattern.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tests/test_anybuild_patterns.py"
+   ],
+   "cwd": "mod/Nioh3Training",
+   "always": true,
+   "in_build_of": "Nioh3Training",
+   "pattern": true,
+   "est": 40
+  },
+  {
+   "id": "anybuild:tools/combat:rushki_patterns_test",
+   "protects": "The boss Ki bar colors find their game code on 3.00.01 and 3.00.02.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tests/rushki_patterns_test.py"
+   ],
+   "cwd": "mod/tools/combat",
+   "always": true,
+   "in_build_of": "tools/combat",
+   "pattern": true,
+   "est": 40
+  },
+  {
+   "id": "anybuild:tools/combat:rush_reallevel_patterns_test",
+   "protects": "Boss Rush's real boss level finds every game function it calls on 3.00.01 and 3.00.02.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tests/rush_reallevel_patterns_test.py"
+   ],
+   "cwd": "mod/tools/combat",
+   "always": true,
+   "in_build_of": "tools/combat",
+   "pattern": true,
+   "est": 40
+  },
+  {
+   "id": "anybuild:tools/gamestate:patterns_test",
+   "protects": "The GameState tool finds the game's menu, pause and loading state on 2.02, 3.00.01 and 3.00.02.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/gamestate/tests/gamestate_patterns_test.py"
+   ],
+   "always": true,
+   "in_build_of": "tools/gamestate",
+   "pattern": true,
+   "est": 15
+  },
+  {
+   "id": "anybuild:tools/present:patterns_test",
+   "protects": "The Present tool finds the game's frame counter and swapchain on 2.02, 3.00.01 and 3.00.02.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/present/tests/present_patterns_test.py"
+   ],
+   "always": true,
+   "in_build_of": "tools/present",
+   "pattern": true,
+   "est": 10
+  },
+  {
+   "id": "updater:unit",
+   "protects": "The updater downloads only over https, checks every file's hash, and gets through common network failures.",
+   "cmd": [
+    "{py}",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tools/updater"
+   ],
+   "always": true,
+   "est": 20
+  },
+  {
+   "id": "updater:exe-e2e",
+   "protects": "The packaged updater program completes an update against a made-up release.",
+   "cmd": [
+    "{py}",
+    "tools/updater/test_exe_e2e.py"
+   ],
+   "always": true,
+   "needs_file": "tools/updater/dist/Nioh3Updater.exe",
+   "est": 40
+  },
+  {
+   "id": "forge-linux:test_shrine",
+   "protects": "Mod Forge for Linux handles mods, settings and profiles correctly on made-up game folders.",
+   "cmd": [
+    "{py}",
+    "-m",
+    "unittest",
+    "test_shrine"
+   ],
+   "cwd": "launcher/shrine/linux",
+   "always": true,
+   "est": 80
+  },
+  {
+   "id": "forge:theme",
+   "protects": "Mod Forge's colors come from theme.json only, and the generated Theme.cs matches it.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "launcher/shrine/tests/test_theme.py"
+   ],
+   "always": true,
+   "est": 2
+  },
+  {
+   "id": "settings:test_catalog",
+   "protects": "The settings list matches the ini files: names, defaults and allowed values.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/settings/test_catalog.py"
+   ],
+   "always": true,
+   "est": 20
+  },
+  {
+   "id": "release:publish-guard",
+   "protects": "A release can never be published to the wrong repository.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "release/test_publish_github.py"
+   ],
+   "always": true,
+   "est": 2
+  },
+  {
+   "id": "release:fastrel-reuse",
+   "protects": "The fast release build reuses an old file only when nothing it is made from changed.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tools/fastrel/test_release.py"
+   ],
+   "always": true,
+   "est": 2
+  },
+  {
+   "id": "forge:build-verify",
+   "protects": "Mod Forge for Windows builds and passes its own self test.",
+   "cmd": [
+    "powershell",
+    "-NoProfile",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    "launcher/shrine/build.ps1",
+    "-Verify"
+   ],
+   "when": "launcher",
+   "always": true,
+   "est": 90
+  },
+  {
+   "id": "reports:our_modules",
+   "protects": "Reports know every module we ship: the generated list matches the manifests.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tools/gen_our_modules.py"
+   ],
+   "always": true,
+   "est": 2
+  },
+  {
+   "id": "release:test_gen_modules",
+   "protects": "A new mod folder reaches the installer and Mod Forge lists by itself, and nothing else does.",
+   "cmd": [
+    "{py}",
+    "-m",
+    "unittest",
+    "test_gen_modules"
+   ],
+   "cwd": "release/tests",
+   "watch": [
+    "mod/",
+    "release/",
+    "launcher/shrine/"
+   ],
+   "est": 5
+  },
+  {
+   "id": "release:test_mods_list",
+   "menu": true,
+   "protects": "The Mods page in the game lists the installed mods correctly, including mods it has never seen.",
+   "cmd": [
+    "{py}",
+    "-m",
+    "unittest",
+    "test_mods_list"
+   ],
+   "cwd": "release/tests",
+   "watch": [
+    "mod/shared/",
+    "mod/common/",
+    "release/tests/"
+   ],
+   "est": 20
+  },
+  {
+   "id": "release:test_install_mod",
+   "protects": "The installer puts every file in its place and keeps the player's settings.",
+   "cmd": [
+    "{py}",
+    "-m",
+    "unittest",
+    "test_install_mod"
+   ],
+   "cwd": "release/tests",
+   "watch": [
+    "release/",
+    "tools/setup/",
+    "tools/updater/"
+   ],
+   "est": 15
+  },
+  {
+   "id": "release:test_engine_layout",
+   "protects": "The installer, the mods and Mod Forge agree on where the files are.",
+   "cmd": [
+    "{py}",
+    "-m",
+    "unittest",
+    "test_engine_layout"
+   ],
+   "cwd": "release/tests",
+   "watch": [
+    "release/",
+    "tools/setup/",
+    "tools/updater/"
+   ],
+   "est": 15
+  },
+  {
+   "id": "release:test_clean_install",
+   "protects": "A clean install leaves a tidy game folder with nothing left over from older versions.",
+   "cmd": [
+    "{py}",
+    "-m",
+    "unittest",
+    "test_clean_install"
+   ],
+   "cwd": "release/tests",
+   "watch": [
+    "release/",
+    "tools/setup/",
+    "tools/updater/"
+   ],
+   "est": 15
+  },
+  {
+   "id": "release:test_mod_forge_ship",
+   "protects": "Mod Forge is packed, installed and updated together with the mods.",
+   "cmd": [
+    "{py}",
+    "-m",
+    "unittest",
+    "test_mod_forge_ship"
+   ],
+   "cwd": "release/tests",
+   "watch": [
+    "release/",
+    "tools/setup/",
+    "tools/updater/"
+   ],
+   "est": 15
+  },
+  {
+   "id": "release:test_restore_vanilla",
+   "protects": "The Restore Vanilla shortcut turns the mods off and on again without touching saves or settings.",
+   "cmd": [
+    "{py}",
+    "-m",
+    "unittest",
+    "test_restore_vanilla"
+   ],
+   "cwd": "release/tests",
+   "watch": [
+    "release/",
+    "tools/setup/",
+    "tools/updater/"
+   ],
+   "est": 15
+  },
+  {
+   "id": "release:test_scrub_pdb",
+   "protects": "Shipped programs carry no build paths of the developer's PC.",
+   "cmd": [
+    "{py}",
+    "-m",
+    "unittest",
+    "test_scrub_pdb"
+   ],
+   "cwd": "release/tests",
+   "watch": [
+    "release/",
+    "tools/setup/",
+    "tools/updater/"
+   ],
+   "est": 15
+  },
+  {
+   "id": "release:test_shaderfile_e2e",
+   "protects": "The game's own shader file comes back byte for byte when the Shader Optimizer is turned off or the game is restored.",
+   "cmd": [
+    "{py}",
+    "-m",
+    "unittest",
+    "test_shaderfile_e2e"
+   ],
+   "cwd": "release/tests",
+   "after_builds": [
+    "fpsshader",
+    "n3engine"
+   ],
+   "watch": [
+    "mod/n3engine/",
+    "mod/fpsshader/",
+    "release/",
+    "tools/setup/",
+    "tools/updater/"
+   ],
+   "est": 15
+  },
+  {
+   "id": "release:test_stage_layout2",
+   "protects": "Packing, installing and updating work one after the other on the new folder layout.",
+   "cmd": [
+    "{py}",
+    "-m",
+    "unittest",
+    "test_stage_layout2"
+   ],
+   "cwd": "release/tests",
+   "watch": [
+    "mod/style_meter/style_meter_game.h",
+    "mod/bossrush/",
+    "mod/boss_rematch/rematch.cpp",
+    "mod/training/menu/",
+    "mod/training/training_actors.h",
+    "mod/tools/combat/combat_rush.h",
+    "mod/tools/bosses/bosses.c",
+    "release/",
+    "tools/setup/",
+    "tools/updater/"
+   ],
+   "est": 15
+  },
+  {
+   "id": "EngineFix:run_coreguard_harness",
+   "protects": "The guard against the soul core crash (report 307) changes only the case that crashes.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_coreguard_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 30
+  },
+  {
+   "id": "EngineFix:run_menu_defaults_test",
+   "menu": true,
+   "protects": "The menu's default values are the ones we ship, and every settings page has exactly one reset row.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_menu_defaults_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_menu_harness",
+   "menu": true,
+   "protects": "The mod menu opens, navigates and gives the controller back to the game correctly.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_menu_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/boss_rematch/",
+    "mod/Nioh3BossRematch/tests/ui_harness.cpp"
+   ],
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_menu_home_test",
+   "menu": true,
+   "protects": "View always returns to the menu's Home page, also from pages other mods draw.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_menu_home_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_menu_prompts_test",
+   "menu": true,
+   "protects": "The button hints follow the device in use, keyboard or controller.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_menu_prompts_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_max_latency_test",
+   "protects": "The game's frame queue gets the length the player set, also with the overlay and menu off, and gets its own back.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_max_latency_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 10
+  },
+  {
+   "id": "EngineFix:run_ef_rows_test",
+   "menu": true,
+   "protects": "Engine Fix's own menu rows show, change, reset and save exactly what they did before they became page rows.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_ef_rows_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 20
+  },
+  {
+   "id": "EngineFix:run_menu_tabbar_test",
+   "menu": true,
+   "protects": "LB and RB walk through the tabs in order and skip a tab that cannot open.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_menu_tabbar_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_menu_look_test",
+   "menu": true,
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_menu_look_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60,
+   "protects": "The new menu look shows every page's rows, values, help and folds, and drag, click and scroll reach the row under the pointer."
+  },
+  {
+   "id": "EngineFix:menu_look_real_outfits",
+   "menu": true,
+   "protects": "The Outfits mod's own two pages show, fold and answer in the new menu look, with its real built file.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_menu_look_test.py",
+    "--outfits"
+   ],
+   "all_built": true,
+   "watch": [
+    "mod/outfits/",
+    "mod/shared/",
+    "mod/Nioh3EngineFix/"
+   ],
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_layer_tex_test",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_layer_tex_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 20,
+   "protects": "The menu picture arrives on screen whole, resizing it never waits for the graphics card, and one failed layer does not take the others down."
+  },
+  {
+   "id": "EngineFix:run_view_calc_test",
+   "menu": true,
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_view_calc_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60,
+   "protects": "Switches, sliders, folds, mouse drags and scrolling of the new menu look are worked out right, and painting never holds up the game."
+  },
+  {
+   "id": "EngineFix:run_menurepeat_test",
+   "menu": true,
+   "protects": "Holding a direction repeats in the game's menus, and only there.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_menurepeat_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_menu_calls_test",
+   "menu": true,
+   "protects": "Engine Fix starts and runs when the menu is missing, too old or late: no key is lost and no tap becomes a held attack.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_menu_calls_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 15
+  },
+  {
+   "id": "EngineFix:nav_repeat_axis_offline",
+   "menu": true,
+   "protects": "Holding a direction in the menu repeats at the set speed and follows the direction pressed last.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/nav_repeat_axis_offline.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 15
+  },
+  {
+   "id": "EngineFix:run_menu_link_test",
+   "menu": true,
+   "protects": "Frame warp, the Resizable BAR notice and the freeze log keep working when the menu is missing, older, late or gone.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_menu_link_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 15
+  },
+  {
+   "id": "EngineFix:run_menu_overlayprompt_test",
+   "menu": true,
+   "protects": "The first start asks about the overlay once, and the overlay key works.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_menu_overlayprompt_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_settings_preservation",
+   "menu": true,
+   "protects": "Saving in the menu keeps every setting it does not own.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_settings_preservation.py",
+    "--skip-build"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:golden_install",
+   "protects": "Engine Fix writes the same game code, in the same order, with the same log at every start on both DLC2 versions; any change has to be looked at first.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/golden_ef.py",
+    "check",
+    "install",
+    "--jobs",
+    "1"
+   ],
+   "module": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 50
+  },
+  {
+   "id": "EngineFix:golden_config",
+   "protects": "Players' old Engine Fix settings files, back to 1.8.24, still load, migrate and save to the same settings.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/golden_ef.py",
+    "check",
+    "config",
+    "--jobs",
+    "1"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 40
+  },
+  {
+   "id": "EngineFix:golden_matrix",
+   "protects": "Switching one Engine Fix fix off turns off that fix and nothing else, except what is declared with a reason.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/golden_ef.py",
+    "check",
+    "matrix",
+    "--jobs",
+    "1"
+   ],
+   "module": "Nioh3EngineFix",
+   "pattern": true,
+   "timeout": 3600,
+   "est": 230
+  },
+  {
+   "id": "EngineFix:waits_golden",
+   "protects": "Engine Fix's frame and GPU waits, its tick governor, the online guard and their 30 s log lines do exactly what they did before, on a fake clock.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/waits_golden.py",
+    "check"
+   ],
+   "module": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 25
+  },
+  {
+   "id": "EngineFix:run_wg_harness",
+   "protects": "The wake gate that saves needless worker wake-ups never leaves a job waiting forever, under a stress test of the game's job pools.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_wg_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 30
+  },
+  {
+   "id": "EngineFix:run_sonypad_test",
+   "protects": "A PlayStation pad does not move the game while the mod menu is open, and the one game call this changes is found on both DLC2 versions.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_sonypad_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/input/"
+   ],
+   "pattern": true,
+   "est": 15
+  },
+  {
+   "id": "EngineFix:run_bootnotice_harness",
+   "protects": "Skipping the start-up notices works on every game version we have, changes only its two calls, and stays off when the game code is not what it expects.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_bootnotice_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/loading/bootnotice"
+   ],
+   "pattern": true,
+   "est": 15
+  },
+  {
+   "id": "EngineFix:run_padlat_harness",
+   "menu": true,
+   "protects": "The controller delay measurement gives the true times, passes the pad through unchanged, and covers every way the game reads a pad.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_padlat_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/input/"
+   ],
+   "pattern": true,
+   "est": 20
+  },
+  {
+   "id": "EngineFix:run_unfocused_test",
+   "protects": "KeepRunningUnfocused changes only the answer to 'is the game window active', on every game version we have, and is off by default.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_unfocused_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/input/unfocused"
+   ],
+   "pattern": true,
+   "est": 20
+  },
+  {
+   "id": "EngineFix:run_bkstats_harness",
+   "protects": "The render thread report gives the true numbers, and its flush setting stays inside its limits and goes back to the game's own value.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_bkstats_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/perf/bkstats"
+   ],
+   "est": 20
+  },
+  {
+   "id": "mods:failsoft_audit",
+   "protects": "Every feature that turns itself off because the game code changed says so in the log and in the report.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tests/failsoft_audit.py"
+   ],
+   "watch": [
+    "mod/"
+   ],
+   "est": 3
+  },
+  {
+   "id": "EngineFix:run_wkgate_harness",
+   "protects": "The gate that skips needless wakes on empty job queues never loses a wake that a new job needs.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_wkgate_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 8
+  },
+  {
+   "id": "EngineFix:run_applybatch_uncertain_test",
+   "protects": "Two groups of patches can never overwrite each other's place, and when one fails the log tells that group's own state.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_applybatch_uncertain_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 7
+  },
+  {
+   "id": "EngineFix:test_meshletwait_binding",
+   "protects": "The fixes that replace the game's busy waits (MW, AW, AX, PD, LW) still fit the exact 3.00.02 code around them.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/test_meshletwait_binding.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 2
+  },
+  {
+   "id": "EngineFix:run_save_discipline",
+   "menu": true,
+   "protects": "A save in the game menu never undoes a change made in Mod Forge.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_save_discipline.py",
+    "--skip-build"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_updatecheck",
+   "menu": true,
+   "protects": "The update notice reads the release data correctly and stays quiet when the network fails.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_updatecheck.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_menu_parts_test",
+   "menu": true,
+   "protects": "The update notice, the PlayStation pad filter and the input record work in the menu's own DLL, without Engine Fix.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_menu_parts_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 15
+  },
+  {
+   "id": "reports:core_tests",
+   "protects": "Reports follow their rules, and every tool's shared interface works from C and from C++.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/reports/tests/run_reports_core_tests.py"
+   ],
+   "module": "tools/reports",
+   "watch": [
+    "mod/shared/abi/"
+   ],
+   "est": 20
+  },
+  {
+   "id": "reports:run_scrub_cases_test",
+   "protects": "Mod Forge, the capture script and the game take the same private things out of a report.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/reports/tests/run_scrub_cases_test.py"
+   ],
+   "module": "tools/reports",
+   "watch": [
+    "launcher/",
+    "tools/Nioh3-Emergency-Capture.cmd"
+   ],
+   "est": 10
+  },
+  {
+   "id": "reports:run_reportsend_test",
+   "protects": "The report box sends what it shows and copes with a failing server.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/reports/tests/run_reportsend_test.py"
+   ],
+   "module": "tools/reports",
+   "est": 60
+  },
+  {
+   "id": "saves:test_one_owner",
+   "protects": "The save code exists once, in the Saves mod, and it ships with everything it needs.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/saves/tests/test_one_owner.py"
+   ],
+   "module": "saves",
+   "watch": [
+    "mod/loading/",
+    "mod/crash_guards/titlegate_core.h",
+    "mod/common/shellopen.h",
+    "mod/Nioh3EngineFix/Nioh3EngineFix.ini",
+    "release/",
+    "tools/setup/",
+    "tools/updater/",
+    "launcher/shrine/",
+    "mod/n3engine/",
+    "mod/settings/"
+   ],
+   "est": 1
+  },
+  {
+   "id": "saves:test_same_saves",
+   "protects": "The Saves mod treats a save exactly as Engine Fix did, on a made-up save.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/saves/tests/test_same_saves.py"
+   ],
+   "module": "saves",
+   "watch": [
+    "mod/shared/gamerva.h",
+    "mod/shared/pattern_skip.h"
+   ],
+   "est": 80
+  },
+  {
+   "id": "saves:run_fault_test",
+   "protects": "A full disk, a crash or a read-only folder in the middle of a save operation never harms a save, and the next start works.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/saves/tests/run_fault_test.py"
+   ],
+   "module": "saves",
+   "est": 480
+  },
+  {
+   "id": "saves:run_savelib_harness",
+   "protects": "Backup, import and switching keep a made-up save intact.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/saves/tests/run_savelib_harness.py"
+   ],
+   "module": "saves",
+   "est": 25
+  },
+  {
+   "id": "fpsshader:run_fs_harness",
+   "protects": "The shader mod works with the Pso tool on a real graphics device.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/fpsshader/tests/run_fs_harness.py"
+   ],
+   "module": "fpsshader",
+   "after_builds": [
+    "tools/pso"
+   ],
+   "watch": [
+    "mod/tools/pso/"
+   ],
+   "est": 20
+  },
+  {
+   "id": "EngineFix:run_pj_harness",
+   "protects": "The shader warm-up remembers and rebuilds shaders correctly over several starts.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_pj_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "FramePacing:run_code_ready",
+   "protects": "Frame Pacing starts only when the game has unpacked all of its code, so its fixes are not lost for the session, and a missing check spot does not hold it up.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/framepacing/tests/run_code_ready.py"
+   ],
+   "watch": [
+    "mod/shared/code_ready.h",
+    "mod/shared/gamerva.h",
+    "mod/shared/gamerva_impl.h",
+    "mod/shared/code_settle.h",
+    "mod/shared/tests/"
+   ],
+   "module": "framepacing",
+   "pattern": true,
+   "est": 45
+  },
+  {
+   "id": "Diagnostics:run_code_ready",
+   "protects": "Diagnostics starts only when the game has unpacked all of its code, so loading times are measured, and a missing check spot does not hold it up.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/diagnostics/tests/run_code_ready.py"
+   ],
+   "watch": [
+    "mod/shared/code_ready.h",
+    "mod/shared/gamerva.h",
+    "mod/shared/gamerva_impl.h",
+    "mod/shared/code_settle.h",
+    "mod/shared/tests/"
+   ],
+   "module": "diagnostics",
+   "pattern": true,
+   "est": 45
+  },
+  {
+   "id": "Diagnostics:run_perfsnap_test",
+   "protects": "The performance part of a report is complete and valid.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/diagnostics/tests/run_perfsnap_test.py"
+   ],
+   "module": "diagnostics",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_extraperf_harness",
+   "menu": true,
+   "protects": "The extra performance options change only their own fields, and switching them off restores the game's values.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_extraperf_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_samelook_harness",
+   "menu": true,
+   "protects": "The same-look options skip only shadow work that cannot be seen, and off means the original game.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_samelook_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "pattern": true,
+   "est": 60
+  },
+  {
+   "id": "Streaming:run_bootio_wccap_test",
+   "protects": "The game's file loading threads are sized for the processor limit that is really in force.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/streaming/tests/run_bootio_wccap_test.py"
+   ],
+   "module": "streaming",
+   "est": 20
+  },
+  {
+   "id": "Streaming:run_loadmem_harness",
+   "protects": "Giving back unused loading memory never touches memory in use, on a made-up heap.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/streaming/tests/run_loadmem_harness.py"
+   ],
+   "module": "streaming",
+   "est": 20
+  },
+  {
+   "id": "Streaming:run_loadstats_harness",
+   "protects": "The loading counters only count: the game's own calls still get the same arguments, also while being patched.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/streaming/tests/run_loadstats_harness.py"
+   ],
+   "module": "streaming",
+   "est": 20
+  },
+  {
+   "id": "Streaming:run_prefetch_harness",
+   "protects": "Reading files ahead never changes what the game reads, and a damaged record of earlier loads is ignored.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/streaming/tests/run_prefetch_harness.py"
+   ],
+   "module": "streaming",
+   "est": 20
+  },
+  {
+   "id": "Streaming:run_readfix_harness",
+   "protects": "Faster file reads return the same bytes and errors as Windows itself, with 8 threads at once.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/streaming/tests/run_readfix_harness.py"
+   ],
+   "module": "streaming",
+   "est": 20
+  },
+  {
+   "id": "Streaming:run_readprobe_harness",
+   "protects": "Watching file reads changes nothing for the game, and reused wait events come back clean.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/streaming/tests/run_readprobe_harness.py"
+   ],
+   "module": "streaming",
+   "est": 20
+  },
+  {
+   "id": "Streaming:run_zinflate_test",
+   "protects": "The faster unpacker gives the same bytes as the standard one and refuses damaged data.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/streaming/tests/run_zinflate_test.py"
+   ],
+   "module": "streaming",
+   "est": 60
+  },
+  {
+   "id": "Streaming:test_zinflate_patterns",
+   "protects": "The faster unpacker finds the game functions it replaces on 3.00.01 and 3.00.02.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/streaming/tests/test_zinflate_patterns.py"
+   ],
+   "module": "streaming",
+   "pattern": true,
+   "est": 20
+  },
+  {
+   "id": "Streaming:test_st_sites",
+   "protects": "Streaming finds every place it changes by byte pattern on 3.00.01 and 3.00.02, and does not get in Engine Fix's way.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/streaming/tests/test_st_sites.py"
+   ],
+   "module": "streaming",
+   "pattern": true,
+   "est": 20
+  },
+  {
+   "id": "reports:run_crashreport_report_test",
+   "protects": "The report a player sends holds the right parts, with private data blanked.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/reports/tests/run_crashreport_report_test.py"
+   ],
+   "module": "tools/reports",
+   "est": 60
+  },
+  {
+   "id": "reports:run_crashupload_test",
+   "protects": "A crash is recorded and its upload is retried without losing it.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/reports/tests/run_crashupload_test.py"
+   ],
+   "module": "tools/reports",
+   "est": 60
+  },
+  {
+   "id": "EngineFix:test_no_testkit",
+   "protects": "The player's Engine Fix has no tour, virtual pad or pad recorder in it and needs none of them.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/test_no_testkit.py"
+   ],
+   "always": true,
+   "est": 3
+  },
+  {
+   "id": "EngineFix:run_controller_features_test",
+   "menu": true,
+   "protects": "One switch turns off everything the mods do with the controller.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_controller_features_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 60
+  },
+  {
+   "id": "SoulCores:run_offline",
+   "protects": "Soul Cores' moves, hits and form changes follow their rules, using the mod's real code.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/soulcores/tests/run_offline.py"
+   ],
+   "module": "soulcores",
+   "est": 240
+  },
+  {
+   "id": "Training:run_owned_registry_tests",
+   "protects": "Training cleans up only the bosses it summoned itself.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3Training/tests/run_owned_registry_tests.py"
+   ],
+   "module": "Nioh3Training",
+   "est": 60
+  },
+  {
+   "id": "Training:rush_flow_test",
+   "protects": "Boss Rush moves from arena to arena without handing over control too early or showing two loading covers.",
+   "cmd": [
+    "cmd",
+    "/d",
+    "/c",
+    "py -m ziglang cc -target x86_64-windows-gnu tests/rush_flow_test.c -o build/rush_flow_test.exe && build\\rush_flow_test.exe"
+   ],
+   "cwd": "mod/Nioh3Training",
+   "module": "Nioh3Training",
+   "est": 40
+  },
+  {
+   "id": "BossRematch:boss_realm_offline",
+   "protects": "The Dark Realm option shows only for bosses that have a Dark Realm.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3BossRematch/tests/boss_realm_offline.py"
+   ],
+   "module": "Nioh3BossRematch",
+   "after_build": false,
+   "est": 5
+  },
+  {
+   "id": "BossRematch:run_py_tests",
+   "protects": "Boss Rematch's rules and data tables stay correct, and no test file is forgotten.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3BossRematch/tests/run_py_tests.py"
+   ],
+   "watch": [
+    "mod/boss_rematch/",
+    "mod/training/",
+    "mod/common/",
+    "mod/shared/",
+    "mod/soulcores/",
+    "mod/soul_cores/",
+    "mod/tools/trips/"
+   ],
+   "module": "Nioh3BossRematch",
+   "est": 30
+  },
+  {
+   "id": "Training:run_py_tests",
+   "protects": "Training's rules and data tables stay correct, and no test file is forgotten.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3Training/tests/run_py_tests.py"
+   ],
+   "watch": [
+    "mod/boss_rematch/",
+    "mod/training/",
+    "mod/common/",
+    "mod/shared/",
+    "mod/soulcores/",
+    "mod/soul_cores/",
+    "mod/tools/trips/"
+   ],
+   "module": "Nioh3Training",
+   "est": 20
+  },
+  {
+   "id": "Trips:trips_leave_test",
+   "protects": "Your items and gear stay safe on an arena trip until you have really left it, and a real lesson you start afterwards runs as the game made it.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/trips/tests/run_trips_leave_test.py"
+   ],
+   "watch": [
+    "mod/tools/trips/",
+    "mod/common/",
+    "mod/shared/"
+   ],
+   "est": 15
+  },
+  {
+   "id": "common:run_catsec_test",
+   "protects": "Settings a mod adds to a menu page show and change the right values.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/common/tests/run_catsec_test.py"
+   ],
+   "watch": [
+    "mod/common/",
+    "mod/settings/",
+    "mod/shared/abi/"
+   ],
+   "est": 10
+  },
+  {
+   "id": "common:log_names_test",
+   "protects": "Every mod writes its own log file.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/common/tests/log_names_test.py"
+   ],
+   "watch": [
+    "mod/"
+   ],
+   "est": 5
+  },
+  {
+   "id": "shared:run_send_gate_test",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/shared/tests/run_send_gate_test.py"
+   ],
+   "watch": [
+    "mod/shared/",
+    "mod/common/gamerva.h"
+   ],
+   "est": 15,
+   "protects": "A test run can never send to the real report site."
+  },
+  {
+   "id": "shared:run_early_lookup",
+   "protects": "A mod that looks for game code before the game has unpacked it tries again later instead of giving up, and patches leave page protection as it was.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/shared/tests/run_early_lookup.py"
+   ],
+   "watch": [
+    "mod/shared/",
+    "mod/common/gamerva.h"
+   ],
+   "est": 30
+  },
+  {
+   "id": "shared:run_gdi_stroke_tests",
+   "protects": "Outlined overlay text is drawn as designed.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/shared/tests/run_gdi_stroke_tests.py"
+   ],
+   "watch": [
+    "mod/shared/"
+   ],
+   "est": 30
+  },
+  {
+   "id": "guard:new_mod",
+   "protects": "Adding a mod means adding its folder: the loader, the installer, Mod Forge, the reports and the test tools pick it up, and no list needs an entry.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "-B",
+    "tools/fastrel/tests/test_new_mod.py"
+   ],
+   "watch": [
+    "mod/",
+    "release/",
+    "tools/",
+    "launcher/shrine/",
+    "docs/BUILDING.md"
+   ],
+   "timeout": 1200,
+   "est": 240
+  },
+  {
+   "id": "triage:test_triage",
+   "protects": "Reading a player's report finds the right mod, and which settings differ from the defaults we ship.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tools/triage/test_triage.py"
+   ],
+   "watch": [
+    "tools/triage/",
+    "tools/modlist.py",
+    "release/gen_modules.py",
+    "mod/",
+    "launcher/shrine/linux/"
+   ],
+   "est": 5
+  },
+  {
+   "id": "anybuild:tables",
+   "protects": "Every mod with a table of game places finds each one by byte pattern, also a mod without a test of its own for it.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tools/anybuild_tables.py"
+   ],
+   "always": true,
+   "pattern": true,
+   "est": 20
+  },
+  {
+   "id": "contracts:cross_module",
+   "protects": "Boss Rush's presets, speed phases and style rank are right on the real boss list, Combat timer and Style Meter grading.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tests/contracts/run_contract_tests.py"
+   ],
+   "always": true,
+   "est": 30
+  },
+  {
+   "id": "guard:isolation",
+   "protects": "Changing one mod never rebuilds another one.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "-B",
+    "tools/fastrel/tests/test_isolation.py"
+   ],
+   "always": true,
+   "est": 10
+  },
+  {
+   "id": "guard:abi_lock",
+   "protects": "A shared interface can grow but never change its existing fields, so older and newer mods still understand each other.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "-B",
+    "tools/fastrel/tests/test_abi_lock.py"
+   ],
+   "always": true,
+   "est": 5
+  },
+  {
+   "id": "guard:links",
+   "protects": "A mod looks up another mod only when its manifest declares it.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "-B",
+    "tools/fastrel/tests/test_links.py"
+   ],
+   "always": true,
+   "est": 5
+  },
+  {
+   "id": "guard:rules",
+   "protects": "No player data, no unexplained graphics vendor check, no fixed game address and no untested rules file in the repo.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "-B",
+    "tools/fastrel/tests/test_rules.py"
+   ],
+   "always": true,
+   "est": 16
+  },
+  {
+   "id": "guard:menu_src",
+   "protects": "Every test finds the in-game menu through one setting, and a change to the menu runs all of its tests.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "-B",
+    "tools/fastrel/tests/test_menu_src.py"
+   ],
+   "always": true,
+   "est": 3
+  },
+  {
+   "id": "guard:arch",
+   "protects": "No new undeclared link of any kind between modules.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "-B",
+    "tools/arch/arch.py",
+    "check",
+    "--new"
+   ],
+   "always": true,
+   "est": 15
+  },
+  {
+   "id": "guard:arch_unit",
+   "protects": "The tool that finds the links finds every kind of link, and the numbers of old versions come from their source.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "-B",
+    "tools/arch/tests/test_arch.py"
+   ],
+   "always": true,
+   "est": 30
+  },
+  {
+   "id": "guard:links_unit",
+   "protects": "The check for undeclared lookups recognizes them in every spelling.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "-B",
+    "tools/fastrel/tests/test_links_unit.py"
+   ],
+   "always": true,
+   "est": 2
+  },
+  {
+   "id": "guard:manifest_keys",
+   "protects": "The loader and both Mod Forges know the same manifest settings, so a mod we ship is never reported as having unknown ones.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "-B",
+    "tools/fastrel/tests/test_manifest_keys.py"
+   ],
+   "always": true,
+   "est": 1
+  },
+  {
+   "id": "overlay:alone",
+   "protects": "The FPS counter, popup and everything mods draw work without Engine Fix and without the mod menu.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tools/overlay_alone/run.py"
+   ],
+   "watch": [
+    "mod/overlay/",
+    "mod/shared/",
+    "mod/common/",
+    "mod/tools/present/",
+    "mod/n3engine/src/core_api.h",
+    "tools/present_golden/tool_tu.c",
+    "tools/overlay_alone/"
+   ],
+   "est": 15
+  },
+  {
+   "id": "present:osd_golden",
+   "protects": "The game's Present and queue calls reach the overlay and Engine Fix's queue code in the recorded order, each submission once.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tools/present_golden/run.py"
+   ],
+   "watch": [
+    "mod/overlay/",
+    "mod/tools/present/",
+    "mod/shared/abi/present_abi.h",
+    "mod/Nioh3EngineFix/src/ef_present.cpp",
+    "mod/Nioh3EngineFix/src/ef_present.h",
+    "mod/Nioh3EngineFix/src/ef_overlay.cpp",
+    "mod/Nioh3EngineFix/src/ef_overlay.h",
+    "mod/perf/",
+    "tools/present_golden/"
+   ],
+   "est": 25
+  },
+  {
+   "id": "reports:run_crashblame_test",
+   "protects": "A crash report names the mod or file the crash happened in.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/reports/tests/run_crashblame_test.py"
+   ],
+   "module": "tools/reports",
+   "est": 20
+  },
+  {
+   "id": "reports:run_pattern_skip_test",
+   "protects": "A feature that switched itself off on a new game version is named at the top of a report.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/reports/tests/run_pattern_skip_test.py"
+   ],
+   "module": "tools/reports",
+   "est": 20
+  },
+  {
+   "id": "reports:run_reports_dll_test",
+   "protects": "Crash and player reports work without Engine Fix, and nothing is sent unless Share data is on (the built DLLs).",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/reports/tests/run_reports_dll_test.py"
+   ],
+   "module": "tools/reports",
+   "all_built": true,
+   "watch": [
+    "mod/n3engine/",
+    "mod/shared/abi/"
+   ],
+   "est": 80,
+   "timeout": 400
+  }
+ ],
+ "_only_in_game": [
+  "How it looks: the picture, menus and bars drawn over the game, flicker, upscalers and frame generation.",
+  "How it runs: frame rate, stutter, loading times and input delay on a real PC.",
+  "What the game does with our hooks: the pattern tests prove that the code is found, not that changing it has the intended effect in a fight.",
+  "A game version that comes out later: patterns are only tested against the versions we have a copy of.",
+  "Whole fights and trips from start to end, missions, and playing with others.",
+  "Other software on a player's PC: graphics drivers, ReShade, other overlays, antivirus, Linux and Proton.",
+  "A player's real saves: the save tests use made-up ones."
+ ],
+ "_not_included": {
+  "mod/tests run_rematch_bridge_tests, Training run_frame_meter_draw": "not in the release test set: they no longer compile (menu_bridge_impl.h SoulPairKeys, frame_meter_ini_test). Fix them before adding them here. (BossRematch run_transition_cover_tests / run_rematch_harness now run offline in BossRematch:run_py_tests; Training run_move_toggle_* read notes/*.csv and were removed.)"
+ },
+ "build_shards": {
+  "_protects": {
+   "gen_rvas.py": "Every fixed game address in Engine Fix has a byte pattern, and the generated table is current.",
+   "check_fixed_rvas.py": "No mod uses a fixed game address without a byte pattern; the few harmless ones are listed with a reason in tools/fixed_rvas_allow.txt."
+  },
+  "_comment": "slow self-contained py checks of a build.bat, run in parallel with it (tools/fastrel/pyshim.py): cwd + the exact py arguments build.bat uses",
+  "Nioh3EngineFix": [
+   [
+    "-I",
+    "tests\\test_anybuild_r292.py"
+   ],
+   [
+    "-I",
+    "tests\\test_anybuild_sites.py"
+   ],
+   [
+    "-I",
+    "tools\\gen_rvas.py",
+    "--check"
+   ],
+   [
+    "-I",
+    "tests\\test_r330_relocation.py"
+   ],
+   [
+    "-I",
+    "..\\..\\tools\\check_fixed_rvas.py"
+   ]
+  ]
+ }
+}

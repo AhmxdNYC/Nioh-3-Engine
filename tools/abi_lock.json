@@ -1,0 +1,4845 @@
+{
+ "_comment": "tools/abi_lock.py: ABI fields in order with types, and *_VERSION macros. Append only.",
+ "mod/n3engine/src/core_api.h": {
+  "structs": {
+   "Nioh3CoreApi": [
+    [
+     "version",
+     "uint32_t"
+    ],
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "log",
+     "void(*)(const char*,int,const char*,...)"
+    ],
+    [
+     "ini_int",
+     "int(*)(const wchar_t*,const char*,const char*,int)"
+    ],
+    [
+     "game_base",
+     "uintptr_t(*)(void)"
+    ],
+    [
+     "game_size",
+     "size_t(*)(void)"
+    ],
+    [
+     "sig_scan",
+     "uintptr_t(*)(const char*)"
+    ],
+    [
+     "hook_register",
+     "int(*)(uintptr_t,int,void*,const char*)"
+    ],
+    [
+     "hook_callbacks",
+     "int(*)(uintptr_t,void**,int)"
+    ],
+    [
+     "module",
+     "void*(*)(const wchar_t*)"
+    ],
+    [
+     "mod_flag",
+     "volatile long*(*)(const char*)"
+    ],
+    [
+     "mods_changed",
+     "void(*)(void)"
+    ],
+    [
+     "generation",
+     "uint32_t(*)(void)"
+    ],
+    [
+     "svc_publish",
+     "int(*)(const char*,uint32_t,const void*,uint32_t,const char*)"
+    ],
+    [
+     "svc_get",
+     "const void*(*)(const char*,uint32_t,uint32_t*)"
+    ],
+    [
+     "svc_acquire",
+     "int(*)(const char*,const char*)"
+    ],
+    [
+     "svc_release",
+     "int(*)(const char*,const char*)"
+    ],
+    [
+     "svc_refs",
+     "int(*)(const char*)"
+    ],
+    [
+     "svc_watch",
+     "int(*)(const char*,void(*)(void*,int),void*,const char*)"
+    ],
+    [
+     "hook_claim",
+     "int(*)(uintptr_t,uint32_t,const char*)"
+    ],
+    [
+     "hook_owner",
+     "const char*(*)(uintptr_t)"
+    ],
+    [
+     "tick_add",
+     "int(*)(int,void(*)(void*),void*,volatile long*,const char*)"
+    ],
+    [
+     "tick_remove",
+     "void(*)(int)"
+    ],
+    [
+     "tick_state",
+     "int(*)(void)"
+    ],
+    [
+     "ctx_set",
+     "void(*)(const char*,int64_t)"
+    ],
+    [
+     "ctx_get",
+     "int64_t(*)(const char*,int64_t)"
+    ]
+   ]
+  },
+  "versions": {
+   "NIOH3_CORE_API_VERSION": 4
+  }
+ },
+ "mod/shared/abi/arena_row_abi.h": {
+  "structs": {},
+  "versions": {}
+ },
+ "mod/shared/abi/bosses_abi.h": {
+  "structs": {
+   "N3BossInfo": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "slot",
+     "int32_t"
+    ],
+    [
+     "kind",
+     "int32_t"
+    ],
+    [
+     "state",
+     "int32_t"
+    ],
+    [
+     "chr",
+     "uint32_t"
+    ],
+    [
+     "handle",
+     "uint32_t"
+    ],
+    [
+     "actor",
+     "uint64_t"
+    ],
+    [
+     "hp",
+     "uint64_t"
+    ],
+    [
+     "hp_max",
+     "uint64_t"
+    ],
+    [
+     "owner_placement",
+     "uint32_t"
+    ],
+    [
+     "mission",
+     "uint32_t"
+    ],
+    [
+     "owner",
+     "char[16]"
+    ]
+   ],
+   "N3BossesApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "caps",
+     "uint32_t"
+    ],
+    [
+     "slots",
+     "int(*)(N3BossInfo*,int)"
+    ],
+    [
+     "slot_info",
+     "int(*)(int,N3BossInfo*)"
+    ],
+    [
+     "slot_add",
+     "int(*)(uint32_t,uint32_t,const char*)"
+    ],
+    [
+     "slot_drop",
+     "int(*)(int)"
+    ],
+    [
+     "counter",
+     "uint32_t(*)(int)"
+    ],
+    [
+     "on_event",
+     "int(*)(N3BossEventFn,void*,const char*)"
+    ],
+    [
+     "off_event",
+     "void(*)(int)"
+    ],
+    [
+     "bar_show",
+     "int(*)(int)"
+    ],
+    [
+     "bar_hide",
+     "int(*)(int)"
+    ],
+    [
+     "fw_add",
+     "int(*)(N3FwResolveFn,const char*)"
+    ],
+    [
+     "fw_orig",
+     "uint64_t(*)(uint64_t,uint32_t)"
+    ],
+    [
+     "name",
+     "int(*)(uint32_t,uint32_t,char*,int)"
+    ],
+    [
+     "hp_set",
+     "int(*)(uint32_t,int)"
+    ],
+    [
+     "catalogue",
+     "int(*)(char*,int)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_BOSSES_VERSION": 4
+  }
+ },
+ "mod/shared/abi/bossrush_abi.h": {
+  "structs": {
+   "N3BossRushSvc": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "result_hold",
+     "int32_t(*)(void)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_BOSSRUSH_SVC_VERSION": 1
+  }
+ },
+ "mod/shared/abi/colorfilters_abi.h": {
+  "structs": {
+   "N3CfGrade": [
+    [
+     "sat",
+     "float"
+    ],
+    [
+     "contrast",
+     "float"
+    ],
+    [
+     "bright",
+     "float"
+    ],
+    [
+     "warm",
+     "float"
+    ],
+    [
+     "black",
+     "float"
+    ],
+    [
+     "shadow",
+     "float[3]"
+    ],
+    [
+     "highlight",
+     "float[3]"
+    ]
+   ],
+   "N3CfSettings": [
+    [
+     "filter",
+     "int32_t"
+    ],
+    [
+     "saturation",
+     "int32_t"
+    ],
+    [
+     "contrast",
+     "int32_t"
+    ],
+    [
+     "brightness",
+     "int32_t"
+    ],
+    [
+     "warmth",
+     "int32_t"
+    ],
+    [
+     "sharpen",
+     "int32_t"
+    ]
+   ],
+   "N3ColorFiltersApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "filter_count",
+     "int32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "filter_names",
+     "const char*const*"
+    ],
+    [
+     "current",
+     "uint32_t(*)(N3CfSettings*,int32_t*)"
+    ],
+    [
+     "active",
+     "int32_t(*)(const N3CfSettings*)"
+    ],
+    [
+     "sanitize",
+     "void(*)(N3CfSettings*)"
+    ],
+    [
+     "resolve",
+     "void(*)(const N3CfSettings*,N3CfGrade*)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_COLORFILTERS_VERSION": 1
+  }
+ },
+ "mod/shared/abi/combat_abi.h": {
+  "structs": {
+   "N3CbBoss": [
+    [
+     "actor",
+     "uint64_t"
+    ],
+    [
+     "chr",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "name",
+     "char[48]"
+    ]
+   ],
+   "N3CbHpHit": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "stage",
+     "uint32_t"
+    ],
+    [
+     "hp",
+     "uint64_t"
+    ],
+    [
+     "hit",
+     "uint64_t"
+    ],
+    [
+     "attacker",
+     "uint64_t"
+    ],
+    [
+     "player",
+     "uint64_t"
+    ],
+    [
+     "raw",
+     "int32_t"
+    ],
+    [
+     "pct",
+     "int32_t"
+    ],
+    [
+     "scaled",
+     "int32_t"
+    ],
+    [
+     "dmg",
+     "int32_t"
+    ],
+    [
+     "keep",
+     "uint32_t"
+    ],
+    [
+     "flags",
+     "uint32_t"
+    ]
+   ],
+   "N3CbKiHit": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "stage",
+     "uint32_t"
+    ],
+    [
+     "K",
+     "uint64_t"
+    ],
+    [
+     "hit",
+     "uint64_t"
+    ],
+    [
+     "attacker",
+     "uint64_t"
+    ],
+    [
+     "player",
+     "uint64_t"
+    ],
+    [
+     "raw",
+     "float"
+    ],
+    [
+     "amt",
+     "float"
+    ],
+    [
+     "before",
+     "float"
+    ],
+    [
+     "after",
+     "float"
+    ],
+    [
+     "result",
+     "uint32_t"
+    ],
+    [
+     "flags",
+     "uint32_t"
+    ]
+   ],
+   "N3CombatApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "caps",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "caps_now",
+     "uint32_t(*)(void)"
+    ],
+    [
+     "hooks_want",
+     "uint32_t(*)(uint32_t,const char*)"
+    ],
+    [
+     "hp_add",
+     "int(*)(int,int,N3CbHpFn,void*,volatile long*,const char*)"
+    ],
+    [
+     "ki_add",
+     "int(*)(int,int,N3CbKiFn,void*,volatile long*,const char*)"
+    ],
+    [
+     "speed_add",
+     "int(*)(int,N3CbSpeedFn,void*,volatile long*,const char*)"
+    ],
+    [
+     "targets_add",
+     "int(*)(N3CbTargetsFn,void*,volatile long*,const char*)"
+    ],
+    [
+     "kibar_add",
+     "int(*)(int,N3CbWalkFn,N3CbQuadFn,void*,volatile long*,const char*)"
+    ],
+    [
+     "remove",
+     "void(*)(int)"
+    ],
+    [
+     "attacker",
+     "uint64_t(*)(uint64_t)"
+    ],
+    [
+     "mods_set",
+     "int(*)(const char*,const N3RushCfg*)"
+    ],
+    [
+     "mods_info",
+     "int(*)(int*,int*)"
+    ],
+    [
+     "kibar_tint",
+     "int(*)(const char*,int)"
+    ],
+    [
+     "move_cancel_state",
+     "int(*)(void)"
+    ],
+    [
+     "ki_row_seen",
+     "uint32_t(*)(void)"
+    ],
+    [
+     "ki_fill_is",
+     "int(*)(const uint8_t*)"
+    ],
+    [
+     "ki_strip_is",
+     "int(*)(const uint8_t*,float)"
+    ],
+    [
+     "ki_fill_tint",
+     "int(*)(uint8_t*,uint8_t,uint8_t,uint8_t)"
+    ],
+    [
+     "quad_paint",
+     "void(*)(uint8_t*,uint8_t,uint8_t,uint8_t)"
+    ],
+    [
+     "ki_strips_set",
+     "int(*)(const float*,int,int)"
+    ],
+    [
+     "decide_install",
+     "int(*)(int,int,const char*)"
+    ],
+    [
+     "decide_bosses",
+     "int(*)(const char*,const N3CbBoss*,int)"
+    ],
+    [
+     "decide_state",
+     "long(*)(void)"
+    ],
+    [
+     "boss_list",
+     "int(*)(N3CbBoss*,int)"
+    ]
+   ],
+   "N3RushCfg": [
+    [
+     "size",
+     "int"
+    ],
+    [
+     "version",
+     "int"
+    ],
+    [
+     "on",
+     "int"
+    ],
+    [
+     "basePct",
+     "int"
+    ],
+    [
+     "chancePct",
+     "int"
+    ],
+    [
+     "enrageHpPct",
+     "int"
+    ],
+    [
+     "enrageAddPct",
+     "int"
+    ],
+    [
+     "fastW",
+     "int"
+    ],
+    [
+     "fastPct",
+     "int"
+    ],
+    [
+     "fastMinMs",
+     "int"
+    ],
+    [
+     "fastMaxMs",
+     "int"
+    ],
+    [
+     "slowW",
+     "int"
+    ],
+    [
+     "slowPct",
+     "int"
+    ],
+    [
+     "slowMinMs",
+     "int"
+    ],
+    [
+     "slowMaxMs",
+     "int"
+    ],
+    [
+     "odW",
+     "int"
+    ],
+    [
+     "odPct",
+     "int"
+    ],
+    [
+     "odMinMs",
+     "int"
+    ],
+    [
+     "odMaxMs",
+     "int"
+    ],
+    [
+     "odCoolMs",
+     "int"
+    ],
+    [
+     "tempoW",
+     "int"
+    ],
+    [
+     "tempoSlowPct",
+     "int"
+    ],
+    [
+     "tempoSlowMs",
+     "int"
+    ],
+    [
+     "tempoFastPct",
+     "int"
+    ],
+    [
+     "tempoFastMs",
+     "int"
+    ],
+    [
+     "hpPct",
+     "int"
+    ],
+    [
+     "dmgPct",
+     "int"
+    ],
+    [
+     "recoveryPct",
+     "int"
+    ],
+    [
+     "seed",
+     "uint32_t"
+    ],
+    [
+     "cancelChancePct",
+     "int"
+    ],
+    [
+     "cancelCdMs",
+     "int"
+    ]
+   ]
+  },
+  "versions": {
+   "N3RUSH_VERSION": 1,
+   "N3_COMBAT_VERSION": 3
+  }
+ },
+ "mod/shared/abi/darkrealm_abi.h": {
+  "structs": {
+   "DarkRealmApi": [
+    [
+     "Start",
+     "int(*)(ArenaRow*,int)"
+    ],
+    [
+     "Cancel",
+     "void(*)(const char*)"
+    ],
+    [
+     "Prewarm",
+     "int(*)(uint32_t,const char*)"
+    ],
+    [
+     "ReturnStart",
+     "uint32_t(*)(uint8_t,const float*,uint32_t)"
+    ],
+    [
+     "Enabled",
+     "int(*)(void)"
+    ],
+    [
+     "StreamWindowClose",
+     "void(*)(const char*)"
+    ],
+    [
+     "Pending",
+     "int(*)(void)"
+    ],
+    [
+     "HomeCapture",
+     "void(*)(int,const float*,const char*)"
+    ],
+    [
+     "StreamStart",
+     "void(*)(const char*,int)"
+    ],
+    [
+     "EvSnap",
+     "int(*)(uint32_t*)"
+    ],
+    [
+     "Command",
+     "int(*)(const char*,const long long*,int)"
+    ]
+   ],
+   "DrHost": [
+    [
+     "TickRegister",
+     "void(*)(int,void(*)(void))"
+    ],
+    [
+     "Warp",
+     "int(*)(float,float,float,float,int)"
+    ],
+    [
+     "BossModeEnd",
+     "void(*)(const char*)"
+    ],
+    [
+     "CharMgr",
+     "uint64_t(*)(void)"
+    ],
+    [
+     "EntryLs",
+     "void(*)(int,const char*)"
+    ],
+    [
+     "FadeWant",
+     "void(*)(int,const char*)"
+    ],
+    [
+     "FightNowEntry",
+     "int(*)(uint32_t)"
+    ],
+    [
+     "FindRow",
+     "ArenaRow*(*)(uint32_t)"
+    ],
+    [
+     "LoadGates",
+     "int(*)(void)"
+    ],
+    [
+     "DbgTimeScale",
+     "float(*)(void)"
+    ],
+    [
+     "PsFarTick",
+     "void(*)(void)"
+    ],
+    [
+     "PoolAdd",
+     "void(*)(uint32_t)"
+    ],
+    [
+     "ResEntry",
+     "uint64_t(*)(uint32_t)"
+    ],
+    [
+     "NativeMissionRow",
+     "int(*)(const ArenaRow*)"
+    ],
+    [
+     "HomeCapture",
+     "void(*)(int,const float*,const char*)"
+    ],
+    [
+     "StageLog",
+     "void(*)(const char*)"
+    ],
+    [
+     "AreaObjPending",
+     "int(*)(int*,int*)"
+    ],
+    [
+     "dbg_frozen",
+     "volatile LONG*"
+    ],
+    [
+     "cfg_enable",
+     "int*"
+    ],
+    [
+     "cfg_fn_summon",
+     "int*"
+    ],
+    [
+     "native_roster",
+     "int*"
+    ],
+    [
+     "pick",
+     "ArenaRow**"
+    ],
+    [
+     "rows",
+     "ArenaRow*"
+    ],
+    [
+     "nrows",
+     "int*"
+    ],
+    [
+     "tr",
+     "void*"
+    ],
+    [
+     "rh",
+     "void*"
+    ],
+    [
+     "DlcBlockMission",
+     "int(*)(uint32_t)"
+    ]
+   ],
+   "DrStateView": [
+    [
+     "xw",
+     "DrXw*"
+    ],
+    [
+     "xr",
+     "DrXr*"
+    ],
+    [
+     "xs",
+     "DrXs*"
+    ],
+    [
+     "ps",
+     "DrPs*"
+    ],
+    [
+     "ps_row",
+     "const ArenaRow**"
+    ],
+    [
+     "ps_far",
+     "int*"
+    ],
+    [
+     "xw_busy",
+     "int*"
+    ],
+    [
+     "cfg_xearly",
+     "int*"
+    ],
+    [
+     "cfg_xcells",
+     "int*"
+    ],
+    [
+     "cfg_xaoskip",
+     "int*"
+    ],
+    [
+     "cfg_xforce",
+     "int*"
+    ],
+    [
+     "api",
+     "DarkRealmApi*"
+    ]
+   ]
+  },
+  "versions": {}
+ },
+ "mod/shared/abi/efstatus_abi.h": {
+  "structs": {
+   "N3EfStatus": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "mod_version",
+     "const char*"
+    ],
+    [
+     "skipped_names",
+     "const char*"
+    ],
+    [
+     "applied",
+     "int32_t"
+    ],
+    [
+     "skipped",
+     "int32_t"
+    ],
+    [
+     "vrr",
+     "int32_t"
+    ],
+    [
+     "reserved",
+     "int32_t"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_EFSTATUS_VERSION": 1
+  }
+ },
+ "mod/shared/abi/frames_abi.h": {
+  "structs": {
+   "N3FrKiFlag": [
+    [
+     "seq",
+     "volatile uint32_t"
+    ],
+    [
+     "pad",
+     "volatile uint32_t"
+    ],
+    [
+     "slot",
+     "struct { volatile uint64_t comp; volatile uint32_t f13c,pad2; }[8]"
+    ]
+   ],
+   "N3FramesApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "caps",
+     "uint32_t"
+    ],
+    [
+     "fp_stride",
+     "uint32_t"
+    ],
+    [
+     "fpw_stride",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "caps_now",
+     "uint32_t(*)(void)"
+    ],
+    [
+     "need",
+     "uint32_t(*)(const char*,uint32_t)"
+    ],
+    [
+     "feed_add",
+     "int(*)(int,N3FrFeedFn,void*,volatile long*,const char*)"
+    ],
+    [
+     "feed_remove",
+     "void(*)(int)"
+    ],
+    [
+     "fp",
+     "void*"
+    ],
+    [
+     "fpw",
+     "void*"
+    ],
+    [
+     "gms",
+     "const volatile double*"
+    ],
+    [
+     "frame",
+     "const volatile uint32_t*"
+    ],
+    [
+     "slot_actor",
+     "const uint64_t*"
+    ],
+    [
+     "slot_chr",
+     "const uint32_t*"
+    ],
+    [
+     "lock",
+     "int(*)(void)"
+    ],
+    [
+     "unlock",
+     "void(*)(void)"
+    ],
+    [
+     "ki_flag",
+     "const volatile void*"
+    ],
+    [
+     "log_set",
+     "void(*)(int)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_FRAMES_VERSION": 1
+  }
+ },
+ "mod/shared/abi/gamestate_abi.h": {
+  "structs": {
+   "N3GameState": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "known",
+     "uint32_t"
+    ],
+    [
+     "on",
+     "uint32_t"
+    ],
+    [
+     "reason",
+     "int32_t"
+    ],
+    [
+     "stop_flags",
+     "int32_t"
+    ],
+    [
+     "input_blocks",
+     "int32_t"
+    ],
+    [
+     "control_mask",
+     "uint32_t"
+    ],
+    [
+     "samples",
+     "uint32_t"
+    ],
+    [
+     "age_ms",
+     "uint32_t"
+    ]
+   ],
+   "N3GameStateApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "caps",
+     "uint32_t(*)(void)"
+    ],
+    [
+     "get",
+     "int32_t(*)(N3GameState*)"
+    ],
+    [
+     "stop_flags",
+     "int32_t(*)(void)"
+    ],
+    [
+     "menu_now",
+     "int32_t(*)(void)"
+    ],
+    [
+     "sample",
+     "int32_t(*)(void)"
+    ],
+    [
+     "pause_mask",
+     "uint32_t(*)(uint32_t)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_GAMESTATE_VERSION": 1
+  }
+ },
+ "mod/shared/abi/ktgl_abi.h": {
+  "structs": {
+   "N3KtglApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "token_count",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "start_wrapper",
+     "int32_t(*)(int32_t,const char*)"
+    ],
+    [
+     "started",
+     "int32_t(*)(void)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_KTGL_VERSION": 1
+  }
+ },
+ "mod/shared/abi/match_abi.h": {
+  "structs": {
+   "N3MatchSvc": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "in_match",
+     "int32_t(*)(void)"
+    ],
+    [
+     "phase",
+     "int32_t(*)(void)"
+    ],
+    [
+     "mode",
+     "int32_t(*)(void)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_MATCH_SVC_VERSION": 1
+  }
+ },
+ "mod/shared/abi/menustate_abi.h": {
+  "structs": {
+   "N3MenuStateApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "caps",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "game_menu_gate",
+     "int(*)(void)"
+    ],
+    [
+     "overlay_hide",
+     "int(*)(void)"
+    ],
+    [
+     "menu_open",
+     "int(*)(void)"
+    ],
+    [
+     "menu_close",
+     "int(*)(const char*)"
+    ],
+    [
+     "mask_buttons",
+     "int(*)(int,int)"
+    ],
+    [
+     "take_action",
+     "int(*)(char*,int,char*,int)"
+    ],
+    [
+     "last_right_stick",
+     "void(*)(int*,int*,uint64_t*)"
+    ],
+    [
+     "remote_get",
+     "int(*)(const char*,char*,uint32_t,uint32_t)"
+    ],
+    [
+     "remote_set",
+     "int(*)(const char*,int,const char*,char*,uint32_t,uint32_t)"
+    ],
+    [
+     "repeat_gate",
+     "int(*)(void)"
+    ],
+    [
+     "virtual_input",
+     "int(*)(int(*)(uint8_t*,int),int(*)(int,uint32_t))"
+    ],
+    [
+     "swallow_message",
+     "int(*)(const void*)"
+    ],
+    [
+     "report_held",
+     "int(*)(void)"
+    ],
+    [
+     "report_anchor_ms",
+     "uint64_t(*)(void)"
+    ],
+    [
+     "tip_skip_allowed",
+     "int(*)(void)"
+    ],
+    [
+     "last_release",
+     "int(*)(int64_t*,int64_t*)"
+    ],
+    [
+     "any_down",
+     "int(*)(void)"
+    ],
+    [
+     "input_tail",
+     "int(*)(char*,int,int,int*)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_MENUSTATE_VERSION": 5
+  }
+ },
+ "mod/shared/abi/menuui_abi.h": {
+  "structs": {
+   "N3MenuDialog": [
+    [
+     "title",
+     "const char*"
+    ],
+    [
+     "text",
+     "const char*"
+    ],
+    [
+     "input",
+     "const char*"
+    ],
+    [
+     "caret",
+     "int32_t"
+    ],
+    [
+     "buttons",
+     "const N3MenuRow*"
+    ],
+    [
+     "button_count",
+     "int32_t"
+    ],
+    [
+     "keys",
+     "const N3MenuKey*"
+    ],
+    [
+     "key_count",
+     "int32_t"
+    ],
+    [
+     "key_cols",
+     "int32_t"
+    ]
+   ],
+   "N3MenuHint": [
+    [
+     "keys",
+     "const char*"
+    ],
+    [
+     "text",
+     "const char*"
+    ]
+   ],
+   "N3MenuHit": [
+    [
+     "what",
+     "int32_t"
+    ],
+    [
+     "id",
+     "int32_t"
+    ],
+    [
+     "x",
+     "float"
+    ],
+    [
+     "y",
+     "float"
+    ],
+    [
+     "w",
+     "float"
+    ],
+    [
+     "h",
+     "float"
+    ]
+   ],
+   "N3MenuKey": [
+    [
+     "id",
+     "int32_t"
+    ],
+    [
+     "flags",
+     "uint32_t"
+    ],
+    [
+     "span",
+     "int32_t"
+    ],
+    [
+     "label",
+     "const char*"
+    ]
+   ],
+   "N3MenuPicture": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "bgra",
+     "const void*"
+    ],
+    [
+     "w",
+     "int32_t"
+    ],
+    [
+     "h",
+     "int32_t"
+    ],
+    [
+     "stride",
+     "int32_t"
+    ],
+    [
+     "generation",
+     "uint64_t"
+    ],
+    [
+     "hits",
+     "const N3MenuHit*"
+    ],
+    [
+     "hit_count",
+     "int32_t"
+    ],
+    [
+     "scroll",
+     "float"
+    ],
+    [
+     "rows_visible",
+     "int32_t"
+    ],
+    [
+     "scroll_max",
+     "float"
+    ],
+    [
+     "dirty_y0",
+     "int32_t"
+    ],
+    [
+     "dirty_y1",
+     "int32_t"
+    ],
+    [
+     "unfinished",
+     "int32_t"
+    ]
+   ],
+   "N3MenuRow": [
+    [
+     "id",
+     "int32_t"
+    ],
+    [
+     "kind",
+     "int32_t"
+    ],
+    [
+     "flags",
+     "uint32_t"
+    ],
+    [
+     "on",
+     "int32_t"
+    ],
+    [
+     "frac",
+     "float"
+    ],
+    [
+     "origin",
+     "float"
+    ],
+    [
+     "label",
+     "const char*"
+    ],
+    [
+     "value",
+     "const char*"
+    ],
+    [
+     "warn",
+     "const char*"
+    ],
+    [
+     "note",
+     "const char*"
+    ]
+   ],
+   "N3MenuTab": [
+    [
+     "id",
+     "int32_t"
+    ],
+    [
+     "flags",
+     "uint32_t"
+    ],
+    [
+     "gap",
+     "int32_t"
+    ],
+    [
+     "label",
+     "const char*"
+    ],
+    [
+     "badge",
+     "const char*"
+    ]
+   ],
+   "N3MenuUiApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "paint",
+     "int32_t(*)(const N3MenuView*,N3MenuPicture*)"
+    ]
+   ],
+   "N3MenuView": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "screen_w",
+     "int32_t"
+    ],
+    [
+     "screen_h",
+     "int32_t"
+    ],
+    [
+     "x",
+     "int32_t"
+    ],
+    [
+     "y",
+     "int32_t"
+    ],
+    [
+     "w",
+     "int32_t"
+    ],
+    [
+     "h",
+     "int32_t"
+    ],
+    [
+     "scale",
+     "float"
+    ],
+    [
+     "scroll",
+     "float"
+    ],
+    [
+     "mouse_x",
+     "float"
+    ],
+    [
+     "mouse_y",
+     "float"
+    ],
+    [
+     "title",
+     "const char*"
+    ],
+    [
+     "status",
+     "const char*"
+    ],
+    [
+     "page_title",
+     "const char*"
+    ],
+    [
+     "page_note",
+     "const char*"
+    ],
+    [
+     "tabs",
+     "const N3MenuTab*"
+    ],
+    [
+     "tab_count",
+     "int32_t"
+    ],
+    [
+     "rows",
+     "const N3MenuRow*"
+    ],
+    [
+     "row_count",
+     "int32_t"
+    ],
+    [
+     "help_title",
+     "const char*"
+    ],
+    [
+     "help_text",
+     "const char*"
+    ],
+    [
+     "hints",
+     "const N3MenuHint*"
+    ],
+    [
+     "hint_count",
+     "int32_t"
+    ],
+    [
+     "toast",
+     "const char*"
+    ],
+    [
+     "dialog",
+     "const N3MenuDialog*"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_MENUUI_VERSION": 3
+  }
+ },
+ "mod/shared/abi/modules_abi.h": {
+  "structs": {
+   "N3ModuleInfo": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "kind",
+     "int32_t"
+    ],
+    [
+     "flags",
+     "uint32_t"
+    ],
+    [
+     "state",
+     "volatile int32_t"
+    ],
+    [
+     "fault_code",
+     "volatile uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "image",
+     "void*volatile"
+    ],
+    [
+     "name",
+     "const char*"
+    ],
+    [
+     "version",
+     "const char*"
+    ],
+    [
+     "folder",
+     "const wchar_t*"
+    ],
+    [
+     "dll",
+     "const wchar_t*"
+    ],
+    [
+     "ini",
+     "const wchar_t*"
+    ],
+    [
+     "log",
+     "const wchar_t*"
+    ],
+    [
+     "report_file",
+     "const wchar_t*"
+    ],
+    [
+     "log_lines",
+     "uint32_t"
+    ],
+    [
+     "reserved2",
+     "uint32_t"
+    ],
+    [
+     "file",
+     "const char*"
+    ],
+    [
+     "file_size",
+     "uint64_t"
+    ],
+    [
+     "file_time",
+     "uint64_t"
+    ]
+   ],
+   "N3ModulesApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "count",
+     "int32_t(*)(void)"
+    ],
+    [
+     "get",
+     "const N3ModuleInfo*(*)(int32_t,uint32_t)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_MODULES_VERSION": 1
+  }
+ },
+ "mod/shared/abi/n3svc.h": {
+  "structs": {
+   "N3SvcHeader": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "version",
+     "uint32_t"
+    ]
+   ]
+  },
+  "versions": {}
+ },
+ "mod/shared/abi/overlay_abi.h": {
+  "structs": {
+   "N3OverlayApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "caps",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "layer_set",
+     "int(*)(int,int,int,int,int,int,int,const void*,int,float)"
+    ],
+    [
+     "layer_hide",
+     "void(*)(int)"
+    ],
+    [
+     "layer_live",
+     "int(*)(void)"
+    ],
+    [
+     "fade",
+     "int(*)(int,int)"
+    ],
+    [
+     "fade_alpha",
+     "int(*)(void)"
+    ],
+    [
+     "note",
+     "int(*)(const char*)"
+    ],
+    [
+     "entry_tip",
+     "int(*)(int)"
+    ],
+    [
+     "load_screen",
+     "int(*)(int,const char*,const char*)"
+    ],
+    [
+     "card",
+     "int(*)(const struct N3RushHud*)"
+    ],
+    [
+     "toast",
+     "int(*)(const char*,uint32_t,int)"
+    ],
+    [
+     "notice_show",
+     "int(*)(const char*const*,int,float)"
+    ],
+    [
+     "notice_done",
+     "int(*)(void)"
+    ],
+    [
+     "tip_allowed",
+     "int(*)(void)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_OVERLAY_VERSION": 3
+  }
+ },
+ "mod/shared/abi/pages_abi.h": {
+  "structs": {
+   "N3PageLine": [
+    [
+     "row",
+     "N3PageRow"
+    ],
+    [
+     "value_color",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ]
+   ],
+   "N3PageProvider": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "mod",
+     "const char*"
+    ],
+    [
+     "title",
+     "const char*"
+    ],
+    [
+     "caps",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "attach",
+     "int(*)(uint64_t,uint64_t*)"
+    ],
+    [
+     "detach",
+     "int(*)(uint64_t)"
+    ],
+    [
+     "post",
+     "int(*)(uint64_t,uint64_t,uint32_t)"
+    ],
+    [
+     "copy_snapshot",
+     "int(*)(uint64_t,N3PageSnapshot*,uint32_t)"
+    ],
+    [
+     "present_cover",
+     "int(*)(uint64_t,uint64_t)"
+    ],
+    [
+     "goto_tab",
+     "const char*(*)(uint64_t)"
+    ],
+    [
+     "copy_lines",
+     "int(*)(uint64_t,uint64_t,uint32_t,uint32_t,N3PageLine*,uint32_t,uint32_t*)"
+    ],
+    [
+     "menu_notes",
+     "int(*)(N3PageLine*,uint32_t,uint32_t,uint32_t*)"
+    ]
+   ],
+   "N3PageRow": [
+    [
+     "text",
+     "char[112]"
+    ],
+    [
+     "color",
+     "uint32_t"
+    ],
+    [
+     "selected",
+     "uint32_t"
+    ]
+   ],
+   "N3PageSnapshot": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "version",
+     "uint32_t"
+    ],
+    [
+     "generation",
+     "uint64_t"
+    ],
+    [
+     "session",
+     "uint64_t"
+    ],
+    [
+     "worker_tick_ms",
+     "uint64_t"
+    ],
+    [
+     "flags",
+     "uint32_t"
+    ],
+    [
+     "row_count",
+     "uint32_t"
+    ],
+    [
+     "rows",
+     "N3PageRow[N3PAGES_MAX_ROWS]"
+    ],
+    [
+     "footer",
+     "char[240]"
+    ],
+    [
+     "toast",
+     "char[160]"
+    ],
+    [
+     "toast_color",
+     "uint32_t"
+    ],
+    [
+     "cover_phase",
+     "uint32_t"
+    ],
+    [
+     "cover_token",
+     "uint64_t"
+    ],
+    [
+     "cover_deadline",
+     "uint64_t"
+    ],
+    [
+     "cover_reason",
+     "char[160]"
+    ]
+   ],
+   "N3PageSnapshotV3": [
+    [
+     "v2",
+     "N3PageSnapshot"
+    ],
+    [
+     "value_color",
+     "uint32_t[N3PAGES_MAX_ROWS]"
+    ]
+   ],
+   "N3PageSnapshotV4": [
+    [
+     "v3",
+     "N3PageSnapshotV3"
+    ],
+    [
+     "more_rows",
+     "N3PageRow[N3PAGES_MAX_ROWS_TALL - N3PAGES_MAX_ROWS]"
+    ],
+    [
+     "more_value_color",
+     "uint32_t[N3PAGES_MAX_ROWS_TALL - N3PAGES_MAX_ROWS]"
+    ],
+    [
+     "row_count",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ]
+   ]
+  },
+  "versions": {
+   "N3PAGES_SNAPSHOT_VERSION": 2,
+   "N3PAGES_VERSION": 5
+  }
+ },
+ "mod/shared/abi/present_abi.h": {
+  "structs": {
+   "N3PrCallBuf": [
+    [
+     "q",
+     "uint64_t[16]"
+    ]
+   ],
+   "N3PrFrame": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "stage",
+     "uint32_t"
+    ],
+    [
+     "flags",
+     "uint32_t"
+    ],
+    [
+     "result",
+     "int32_t"
+    ],
+    [
+     "call",
+     "uint64_t"
+    ],
+    [
+     "context",
+     "uint64_t"
+    ],
+    [
+     "generation",
+     "uint64_t"
+    ],
+    [
+     "qpc",
+     "int64_t"
+    ],
+    [
+     "swapchain",
+     "void*"
+    ],
+    [
+     "device",
+     "void*"
+    ],
+    [
+     "queue",
+     "void*"
+    ],
+    [
+     "proxy_queue",
+     "void*"
+    ],
+    [
+     "back_buffer",
+     "void*"
+    ],
+    [
+     "buffer_index",
+     "uint32_t"
+    ],
+    [
+     "width",
+     "uint32_t"
+    ],
+    [
+     "height",
+     "uint32_t"
+    ],
+    [
+     "format",
+     "uint32_t"
+    ],
+    [
+     "color_space",
+     "int32_t"
+    ],
+    [
+     "ticks",
+     "uint32_t"
+    ],
+    [
+     "rates",
+     "const N3PrRates*"
+    ]
+   ],
+   "N3PrFrameClient": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "order",
+     "int32_t"
+    ],
+    [
+     "fn",
+     "N3PrFrameFn"
+    ],
+    [
+     "off",
+     "N3PrOffFn"
+    ],
+    [
+     "ctx",
+     "void*"
+    ],
+    [
+     "gate",
+     "volatile long*"
+    ],
+    [
+     "stages",
+     "uint32_t"
+    ],
+    [
+     "flags",
+     "uint32_t"
+    ]
+   ],
+   "N3PrRates": [
+    [
+     "rendered",
+     "double"
+    ],
+    [
+     "displayed",
+     "double"
+    ],
+    [
+     "ratio",
+     "double"
+    ],
+    [
+     "ticks",
+     "double"
+    ],
+    [
+     "game_thread",
+     "double"
+    ],
+    [
+     "presenter",
+     "double"
+    ],
+    [
+     "proxy",
+     "double"
+    ],
+    [
+     "active",
+     "int32_t"
+    ],
+    [
+     "chains",
+     "int32_t"
+    ],
+    [
+     "presenter_recent",
+     "int32_t"
+    ],
+    [
+     "window",
+     "uint32_t"
+    ]
+   ],
+   "N3PrState": [
+    [
+     "hook",
+     "int32_t"
+    ],
+    [
+     "delivered",
+     "uint32_t"
+    ],
+    [
+     "removed_hr",
+     "int32_t"
+    ],
+    [
+     "presenters",
+     "uint32_t"
+    ],
+    [
+     "removed_qpc",
+     "int64_t"
+    ],
+    [
+     "frames",
+     "int64_t"
+    ],
+    [
+     "last_present",
+     "int64_t"
+    ],
+    [
+     "loops_direct",
+     "uint32_t"
+    ],
+    [
+     "loops_dropped",
+     "uint32_t"
+    ],
+    [
+     "bad_submits",
+     "uint32_t"
+    ],
+    [
+     "faults",
+     "uint32_t"
+    ],
+    [
+     "slow_calls",
+     "uint32_t"
+    ],
+    [
+     "busy_skips",
+     "uint32_t"
+    ]
+   ],
+   "N3PrSubmit": [
+    [
+     "queue",
+     "void*"
+    ],
+    [
+     "lists",
+     "void*const*"
+    ],
+    [
+     "count",
+     "uint32_t"
+    ],
+    [
+     "flags",
+     "uint32_t"
+    ],
+    [
+     "caller",
+     "const void*"
+    ]
+   ],
+   "N3PrSubmitClient": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "order",
+     "int32_t"
+    ],
+    [
+     "fn",
+     "N3PrSubmitFn"
+    ],
+    [
+     "off",
+     "N3PrOffFn"
+    ],
+    [
+     "ctx",
+     "void*"
+    ],
+    [
+     "gate",
+     "volatile long*"
+    ],
+    [
+     "flags",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ]
+   ],
+   "N3PrTrace": [
+    [
+     "ctx",
+     "void*"
+    ],
+    [
+     "gate",
+     "volatile long*"
+    ],
+    [
+     "passthrough",
+     "int32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "begin",
+     "void(*)(void*,N3PrCallBuf*,void*,uint32_t,uint32_t,uint32_t,uint32_t,const void*,const void*,const void*)"
+    ],
+    [
+     "mark",
+     "void(*)(void*,N3PrCallBuf*,uint32_t,uint32_t,uint32_t)"
+    ],
+    [
+     "result",
+     "void(*)(void*,N3PrCallBuf*,int32_t,void*)"
+    ],
+    [
+     "end",
+     "void(*)(void*,N3PrCallBuf*)"
+    ],
+    [
+     "note",
+     "void(*)(void*,uint32_t,uint32_t,const void*,const void*,int32_t,int32_t,uint64_t)"
+    ]
+   ],
+   "N3PresentApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "caps",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "filter_add",
+     "int32_t(*)(int32_t,N3PrFilterFn,N3PrRefusedFn,void*,volatile long*,const char*)"
+    ],
+    [
+     "wanted",
+     "int32_t(*)(void)"
+    ],
+    [
+     "present_tid",
+     "uint32_t(*)(void)"
+    ],
+    [
+     "site",
+     "const char*(*)(void)"
+    ],
+    [
+     "site_attach",
+     "int32_t(*)(const char*)"
+    ],
+    [
+     "filter",
+     "int32_t(*)(void*,uint32_t*,uint32_t*,const void*,int32_t)"
+    ],
+    [
+     "refused",
+     "void(*)(void*,int32_t)"
+    ],
+    [
+     "note_tid",
+     "void(*)(uint32_t)"
+    ],
+    [
+     "trace_set",
+     "int32_t(*)(const N3PrTrace*,const char*)"
+    ],
+    [
+     "observer_add",
+     "int32_t(*)(int32_t,N3PrObserverFn,void*,volatile long*,int32_t,const char*)"
+    ],
+    [
+     "last_present",
+     "int64_t(*)(void)"
+    ],
+    [
+     "hook_wanted",
+     "int32_t(*)(void)"
+    ],
+    [
+     "trace_on",
+     "int32_t(*)(void)"
+    ],
+    [
+     "trace_passthrough",
+     "int32_t(*)(void)"
+    ],
+    [
+     "trace_begin",
+     "void(*)(N3PrCallBuf*,void*,uint32_t,uint32_t,uint32_t,uint32_t,const void*,const void*,const void*)"
+    ],
+    [
+     "trace_mark",
+     "void(*)(N3PrCallBuf*,uint32_t,uint32_t,uint32_t)"
+    ],
+    [
+     "trace_result",
+     "void(*)(N3PrCallBuf*,int32_t,void*)"
+    ],
+    [
+     "trace_end",
+     "void(*)(N3PrCallBuf*)"
+    ],
+    [
+     "trace_note",
+     "void(*)(uint32_t,uint32_t,const void*,const void*,int32_t,int32_t,uint64_t)"
+    ],
+    [
+     "note_present",
+     "void(*)(int64_t)"
+    ],
+    [
+     "event",
+     "void(*)(int32_t,int64_t,int64_t)"
+    ],
+    [
+     "submit_add",
+     "int32_t(*)(const N3PrSubmitClient*,const char*)"
+    ],
+    [
+     "submit",
+     "void(*)(void*,uint32_t,void*const*)"
+    ],
+    [
+     "frame_add",
+     "int32_t(*)(const N3PrFrameClient*,const char*)"
+    ],
+    [
+     "delivered",
+     "uint32_t(*)(void)"
+    ],
+    [
+     "frames",
+     "int64_t(*)(void)"
+    ],
+    [
+     "rates",
+     "int32_t(*)(N3PrRates*,uint32_t)"
+    ],
+    [
+     "state",
+     "void(*)(N3PrState*,uint32_t)"
+    ],
+    [
+     "device",
+     "void*(*)(void)"
+    ],
+    [
+     "removed",
+     "int32_t(*)(void)"
+    ],
+    [
+     "site_delivers",
+     "void(*)(uint32_t)"
+    ],
+    [
+     "queue_submit",
+     "void(*)(void*,uint32_t,void*const*,const void*,uint32_t,N3PrEclFn)"
+    ],
+    [
+     "stage",
+     "int32_t(*)(N3PrFrame*,uint32_t)"
+    ],
+    [
+     "installed",
+     "void(*)(int32_t)"
+    ],
+    [
+     "note_call",
+     "uint32_t(*)(void*,int64_t,uint32_t)"
+    ],
+    [
+     "loop_enter",
+     "int32_t(*)(int32_t)"
+    ],
+    [
+     "loop_leave",
+     "void(*)(int32_t)"
+    ],
+    [
+     "note_device",
+     "void(*)(void*)"
+    ],
+    [
+     "forget_device",
+     "void(*)(void*)"
+    ],
+    [
+     "note_result",
+     "void(*)(int32_t)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_PRESENT_VERSION": 3
+  }
+ },
+ "mod/shared/abi/probe_abi.h": {
+  "structs": {
+   "N3PbCounters": [
+    [
+     "w3",
+     "volatile long*"
+    ],
+    [
+     "l1",
+     "volatile long*"
+    ],
+    [
+     "f1",
+     "volatile long*"
+    ],
+    [
+     "w6",
+     "volatile long*"
+    ],
+    [
+     "gf",
+     "volatile long*"
+    ],
+    [
+     "ds",
+     "volatile long*"
+    ],
+    [
+     "w6_ticks",
+     "volatile long long*"
+    ],
+    [
+     "gf_ticks",
+     "volatile long long*"
+    ],
+    [
+     "ds_ticks",
+     "volatile long long*"
+    ]
+   ],
+   "N3PbHooks": [
+    [
+     "mask",
+     "volatile uint8_t*"
+    ],
+    [
+     "slots",
+     "int32_t"
+    ],
+    [
+     "reserved",
+     "int32_t"
+    ],
+    [
+     "orig0",
+     "void*const*"
+    ],
+    [
+     "orig1",
+     "void*const*"
+    ],
+    [
+     "hold",
+     "void*volatile*"
+    ],
+    [
+     "batching",
+     "int32_t(*)(void)"
+    ]
+   ],
+   "N3PbPsoJournal": [
+    [
+     "mode",
+     "int32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "seen",
+     "uint64_t"
+    ],
+    [
+     "hand_miss",
+     "uint64_t"
+    ]
+   ],
+   "N3PbSession": [
+    [
+     "version",
+     "const char*"
+    ],
+    [
+     "skipped_names",
+     "const char*"
+    ],
+    [
+     "applied",
+     "int32_t"
+    ],
+    [
+     "skipped",
+     "int32_t"
+    ],
+    [
+     "vrr",
+     "int32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ]
+   ],
+   "N3PbVfx": [
+    [
+     "live",
+     "uint32_t"
+    ],
+    [
+     "disp",
+     "uint32_t"
+    ],
+    [
+     "nodisp",
+     "uint32_t"
+    ],
+    [
+     "gpu_grp",
+     "uint32_t"
+    ],
+    [
+     "gpu_part",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "emit_calls",
+     "uint64_t"
+    ],
+    [
+     "emit_part",
+     "uint64_t"
+    ]
+   ],
+   "N3ProbeApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "caps",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "feed_set",
+     "int32_t(*)(const N3ProbeFeed*,const char*)"
+    ],
+    [
+     "sink_set",
+     "int32_t(*)(const N3ProbeSink*,const char*)"
+    ],
+    [
+     "feed",
+     "const N3ProbeFeed*(*)(void)"
+    ],
+    [
+     "sink",
+     "const N3ProbeSink*(*)(void)"
+    ],
+    [
+     "part_add",
+     "int32_t(*)(const N3ProbePart*,const char*)"
+    ],
+    [
+     "part",
+     "const N3ProbePart*(*)(int32_t)"
+    ]
+   ],
+   "N3ProbeFeed": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "counters",
+     "N3PbCounters"
+    ],
+    [
+     "backend_waits",
+     "int32_t(*)(double[4])"
+    ],
+    [
+     "backend_last_frame",
+     "int32_t(*)(double[6])"
+    ],
+    [
+     "last_frame_draws",
+     "int32_t(*)(uint32_t*)"
+    ],
+    [
+     "pso_journal",
+     "int32_t(*)(N3PbPsoJournal*)"
+    ],
+    [
+     "vfx",
+     "int32_t(*)(N3PbVfx*,int32_t)"
+    ],
+    [
+     "vfx_emit_calls",
+     "uint64_t(*)(void)"
+    ],
+    [
+     "game_pause",
+     "int32_t(*)(void)"
+    ],
+    [
+     "report_window_held",
+     "int32_t(*)(void)"
+    ],
+    [
+     "session",
+     "int32_t(*)(N3PbSession*)"
+    ],
+    [
+     "settings",
+     "uint32_t(*)(const wchar_t*,wchar_t*,uint32_t)"
+    ],
+    [
+     "live_menu",
+     "int32_t(*)(const char*,int32_t,int32_t,char*,uint32_t,uint32_t)"
+    ],
+    [
+     "live_tuning",
+     "int32_t(*)(const char*,const char*,char*,uint32_t)"
+    ],
+    [
+     "live_hot_set",
+     "int32_t(*)(const char*,int32_t,char*,uint32_t)"
+    ],
+    [
+     "live_hot_get",
+     "int32_t(*)(const char*)"
+    ],
+    [
+     "log",
+     "void(*)(const char*)"
+    ],
+    [
+     "view_source",
+     "int32_t(*)(uint64_t*)"
+    ]
+   ],
+   "N3ProbePart": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "settings",
+     "uint32_t(*)(const wchar_t*,wchar_t*,uint32_t)"
+    ],
+    [
+     "loader_queues",
+     "int32_t(*)(int32_t[2],int32_t[2])"
+    ],
+    [
+     "inflates_now",
+     "int32_t(*)(void)"
+    ]
+   ],
+   "N3ProbeSink": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "wants_hooks",
+     "int32_t"
+    ],
+    [
+     "pso_map",
+     "int32_t"
+    ],
+    [
+     "live_control",
+     "int32_t"
+    ],
+    [
+     "forced_upload",
+     "int32_t"
+    ],
+    [
+     "list_heads",
+     "volatile long*"
+    ],
+    [
+     "barriers",
+     "volatile long*"
+    ],
+    [
+     "capture_lists",
+     "volatile long*"
+    ],
+    [
+     "capture_queues",
+     "volatile long*"
+    ],
+    [
+     "hooks_ready",
+     "void(*)(const N3PbHooks*)"
+    ],
+    [
+     "on_list_call",
+     "void(*)(void*,int32_t,int32_t,uintptr_t,uintptr_t,uintptr_t)"
+    ],
+    [
+     "on_list_head",
+     "void(*)(void*,int32_t)"
+    ],
+    [
+     "on_ecl",
+     "void(*)(void*,uint32_t,void*const*,void*,int32_t)"
+    ],
+    [
+     "on_ecl_done",
+     "void(*)(void)"
+    ],
+    [
+     "on_barrier",
+     "void(*)(void*,int32_t,uint32_t,const void*,int32_t,void*)"
+    ],
+    [
+     "capture_list_call",
+     "void(*)(void*,int32_t,int32_t,uintptr_t,uintptr_t,uintptr_t,uintptr_t*)"
+    ],
+    [
+     "gpu_status",
+     "const char*(*)(char*,size_t)"
+    ],
+    [
+     "slot_forwards",
+     "int32_t(*)(const void*,const void*)"
+    ],
+    [
+     "waits_on",
+     "volatile long*"
+    ],
+    [
+     "wait_note",
+     "void(*)(int32_t,int64_t,int64_t)"
+    ],
+    [
+     "last_frame",
+     "int32_t(*)(float*,int32_t*)"
+    ],
+    [
+     "perf_json",
+     "size_t(*)(char*,size_t,int32_t)"
+    ],
+    [
+     "perf_text",
+     "size_t(*)(char*,size_t,int32_t)"
+    ],
+    [
+     "window_mode",
+     "void(*)(int32_t)"
+    ],
+    [
+     "window_begin",
+     "void(*)(void)"
+    ],
+    [
+     "window_end",
+     "void(*)(const char*)"
+    ],
+    [
+     "window_log",
+     "void(*)(const char*)"
+    ],
+    [
+     "vram",
+     "int32_t(*)(double*,double*,double*,double*)"
+    ],
+    [
+     "tuning",
+     "int32_t(*)(const char*,const char*,char*,size_t)"
+    ],
+    [
+     "current_load",
+     "int32_t(*)(uint32_t*,uint32_t*)"
+    ],
+    [
+     "load_text",
+     "size_t(*)(char*,size_t,int32_t)"
+    ],
+    [
+     "asset_text",
+     "size_t(*)(char*,size_t,int32_t)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_PROBE_FEED_VERSION": 1,
+   "N3_PROBE_PART_VERSION": 1,
+   "N3_PROBE_SINK_VERSION": 2,
+   "N3_PROBE_VERSION": 2
+  }
+ },
+ "mod/shared/abi/pso_abi.h": {
+  "structs": {
+   "N3PsoApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "caps",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "observe",
+     "int(*)(int,N3PsoObserverFn,void*,const char*)"
+    ],
+    [
+     "rewrite",
+     "int(*)(const N3PsoRewriter*,const char*)"
+    ],
+    [
+     "track",
+     "void(*)(const char*)"
+    ],
+    [
+     "tracking",
+     "int(*)(void)"
+    ],
+    [
+     "set_id",
+     "uint32_t(*)(const void*)"
+    ],
+    [
+     "describe_set",
+     "int(*)(uint32_t,char*,size_t)"
+    ],
+    [
+     "on_device",
+     "int(*)(N3PsoDeviceFn,void*,const char*)"
+    ],
+    [
+     "create_raw",
+     "int32_t(*)(uint32_t,void*,const void*,void**)"
+    ],
+    [
+     "bind_add",
+     "int(*)(void*,void*,volatile long*,int32_t,volatile int64_t*)"
+    ],
+    [
+     "bind_alt",
+     "int(*)(int,void*)"
+    ],
+    [
+     "bind_route",
+     "void(*)(const char*,int)"
+    ],
+    [
+     "install_now",
+     "int(*)(void)"
+    ],
+    [
+     "state",
+     "int(*)(void)"
+    ],
+    [
+     "status",
+     "const char*(*)(char*,size_t)"
+    ],
+    [
+     "forwards_to",
+     "void*(*)(void*)"
+    ]
+   ],
+   "N3PsoCall": [
+    [
+     "kind",
+     "uint32_t"
+    ],
+    [
+     "from",
+     "uint32_t"
+    ],
+    [
+     "device",
+     "void*"
+    ],
+    [
+     "desc",
+     "const void*"
+    ],
+    [
+     "pso",
+     "void*"
+    ],
+    [
+     "rewritten",
+     "int32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ]
+   ],
+   "N3PsoRewriter": [
+    [
+     "ctx",
+     "void*"
+    ],
+    [
+     "plan",
+     "int(*)(void*,const N3PsoCall*,const void**)"
+    ],
+    [
+     "done",
+     "void(*)(void*,const N3PsoCall*,int32_t)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_PSO_VERSION": 1
+  }
+ },
+ "mod/shared/abi/reports_abi.h": {
+  "structs": {
+   "N3ReportCrash": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "wait_ms",
+     "uint32_t"
+    ],
+    [
+     "module",
+     "const char*"
+    ],
+    [
+     "reason",
+     "const char*"
+    ],
+    [
+     "record",
+     "const void*"
+    ],
+    [
+     "context",
+     "const void*"
+    ]
+   ],
+   "N3ReportFault": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "phase",
+     "int32_t"
+    ],
+    [
+     "module",
+     "const char*"
+    ],
+    [
+     "code",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "record",
+     "const void*"
+    ],
+    [
+     "context",
+     "const void*"
+    ]
+   ],
+   "N3ReportMessage": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "have_anchor",
+     "int32_t"
+    ],
+    [
+     "text",
+     "const char*"
+    ],
+    [
+     "via",
+     "const char*"
+    ],
+    [
+     "anchor_ms",
+     "uint64_t"
+    ]
+   ],
+   "N3ReportSection": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "order",
+     "int32_t"
+    ],
+    [
+     "owner",
+     "const char*"
+    ],
+    [
+     "title",
+     "const char*"
+    ],
+    [
+     "write",
+     "N3RpWriteFn"
+    ],
+    [
+     "ctx",
+     "void*"
+    ]
+   ],
+   "N3ReportsApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "note_log",
+     "void(*)(const char*,const char*)"
+    ],
+    [
+     "state_set",
+     "void(*)(const char*,const char*)"
+    ],
+    [
+     "section_add",
+     "int32_t(*)(const N3ReportSection*)"
+    ],
+    [
+     "section_remove",
+     "void(*)(int32_t)"
+    ],
+    [
+     "load_fault",
+     "int32_t(*)(const N3ReportFault*)"
+    ],
+    [
+     "submit",
+     "int32_t(*)(const N3ReportCrash*)"
+    ],
+    [
+     "gpu_removed_text",
+     "uint32_t(*)(void*,char*,uint32_t)"
+    ],
+    [
+     "snapshot",
+     "int32_t(*)(char*,uint32_t)"
+    ],
+    [
+     "send",
+     "int32_t(*)(const N3ReportMessage*,char*,uint32_t)"
+    ],
+    [
+     "status",
+     "int32_t(*)(char*,uint32_t)"
+    ],
+    [
+     "status_clear",
+     "void(*)(void)"
+    ],
+    [
+     "share_get",
+     "int32_t(*)(void)"
+    ],
+    [
+     "share_set",
+     "int32_t(*)(int32_t)"
+    ],
+    [
+     "source_set",
+     "int32_t(*)(int32_t,N3RpWriteFn,void*)"
+    ],
+    [
+     "site_url",
+     "const char*(*)(void)"
+    ],
+    [
+     "site_copy",
+     "int32_t(*)(void)"
+    ],
+    [
+     "site_open",
+     "void(*)(void)"
+    ],
+    [
+     "folder_open",
+     "void(*)(const char*)"
+    ],
+    [
+     "sent_log",
+     "uint32_t(*)(char*,uint32_t)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_REPORTS_VERSION": 2
+  }
+ },
+ "mod/shared/abi/saves_abi.h": {
+  "structs": {},
+  "versions": {
+   "N3_SAVES_CTX_VERSION": 1
+  }
+ },
+ "mod/shared/abi/sections_abi.h": {
+  "structs": {
+   "N3SectionHelp": [
+    [
+     "what",
+     "char[1024]"
+    ],
+    [
+     "effect",
+     "char[512]"
+    ],
+    [
+     "note",
+     "char[256]"
+    ],
+    [
+     "note_color",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ]
+   ],
+   "N3SectionLine": [
+    [
+     "text",
+     "char[240]"
+    ],
+    [
+     "color",
+     "uint32_t"
+    ]
+   ],
+   "N3SectionProvider": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "mod",
+     "const char*"
+    ],
+    [
+     "host",
+     "const char*"
+    ],
+    [
+     "caps",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "count",
+     "int(*)(uint32_t*)"
+    ],
+    [
+     "row",
+     "int(*)(uint32_t,N3SectionRow*,uint32_t)"
+    ],
+    [
+     "change",
+     "int(*)(uint32_t,int32_t,char*,uint32_t)"
+    ],
+    [
+     "reset",
+     "int(*)(char*,uint32_t)"
+    ],
+    [
+     "revision",
+     "int(*)(uint64_t*)"
+    ],
+    [
+     "help",
+     "int(*)(uint32_t,N3SectionHelp*,uint32_t)"
+    ],
+    [
+     "choice",
+     "int(*)(uint32_t,uint32_t,char*,uint32_t,char*,uint32_t)"
+    ],
+    [
+     "set",
+     "int(*)(uint32_t,const char*,char*,uint32_t)"
+    ],
+    [
+     "commit",
+     "int(*)(void)"
+    ],
+    [
+     "status",
+     "int(*)(N3SectionStatus*,uint32_t)"
+    ],
+    [
+     "title",
+     "const char*"
+    ]
+   ],
+   "N3SectionRow": [
+    [
+     "key",
+     "uint32_t"
+    ],
+    [
+     "flags",
+     "uint32_t"
+    ],
+    [
+     "label_color",
+     "uint32_t"
+    ],
+    [
+     "value_color",
+     "uint32_t"
+    ],
+    [
+     "header",
+     "char[48]"
+    ],
+    [
+     "label",
+     "char[64]"
+    ],
+    [
+     "tech",
+     "char[32]"
+    ],
+    [
+     "value",
+     "char[64]"
+    ],
+    [
+     "what",
+     "char[320]"
+    ],
+    [
+     "effect",
+     "char[160]"
+    ],
+    [
+     "anchor",
+     "char[48]"
+    ]
+   ],
+   "N3SectionRowV3": [
+    [
+     "v2",
+     "N3SectionRow"
+    ],
+    [
+     "kind",
+     "uint32_t"
+    ],
+    [
+     "choice_n",
+     "uint32_t"
+    ],
+    [
+     "choice",
+     "int32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "lo",
+     "double"
+    ],
+    [
+     "hi",
+     "double"
+    ],
+    [
+     "step",
+     "double"
+    ],
+    [
+     "raw",
+     "char[64]"
+    ]
+   ],
+   "N3SectionStatus": [
+    [
+     "save",
+     "uint32_t"
+    ],
+    [
+     "save_error",
+     "uint32_t"
+    ],
+    [
+     "line_n",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "line",
+     "N3SectionLine[N3SECTIONS_STATUS_LINES]"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_SECTIONS_VERSION": 3
+  }
+ },
+ "mod/shared/abi/soulcores_abi.h": {
+  "structs": {
+   "N3SoulCoresSvc": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "form_use_tick",
+     "uint32_t(*)(void)"
+    ],
+    [
+     "camera_session",
+     "uint64_t(*)(void)"
+    ],
+    [
+     "camera_target",
+     "float(*)(void)"
+    ],
+    [
+     "camera_scale",
+     "float(*)(void)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_SOULCORES_SVC_VERSION": 1
+  }
+ },
+ "mod/shared/abi/streaming_abi.h": {
+  "structs": {
+   "N3StreamingSvc": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "loader_queues",
+     "int32_t(*)(int32_t[2],int32_t[2])"
+    ],
+    [
+     "inflates_now",
+     "int32_t(*)(void)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_STREAMING_SVC_VERSION": 1
+  }
+ },
+ "mod/shared/abi/stylemeter_abi.h": {
+  "structs": {
+   "N3SmFight": [
+    [
+     "seq",
+     "uint32_t"
+    ],
+    [
+     "grade",
+     "int32_t"
+    ],
+    [
+     "score",
+     "float"
+    ],
+    [
+     "ms",
+     "uint32_t"
+    ],
+    [
+     "hits",
+     "uint32_t"
+    ],
+    [
+     "name",
+     "char[48]"
+    ],
+    [
+     "pts",
+     "float"
+    ],
+    [
+     "penalty",
+     "float"
+    ],
+    [
+     "rawAvg",
+     "float"
+    ],
+    [
+     "atRankMs",
+     "uint32_t[7]"
+    ]
+   ],
+   "N3SmFightLog": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "version",
+     "uint32_t"
+    ],
+    [
+     "on",
+     "int32_t"
+    ],
+    [
+     "rating",
+     "int32_t"
+    ],
+    [
+     "fightOn",
+     "int32_t"
+    ],
+    [
+     "endDelayMs",
+     "int32_t"
+    ],
+    [
+     "lastSeq",
+     "uint32_t"
+    ],
+    [
+     "n",
+     "int32_t"
+    ],
+    [
+     "f",
+     "N3SmFight[N3SMFIGHTLOG_MAX]"
+    ]
+   ],
+   "N3SmRunGradeIn": [
+    [
+     "atRankMs",
+     "double[7]"
+    ],
+    [
+     "ms",
+     "double"
+    ],
+    [
+     "area",
+     "double"
+    ],
+    [
+     "penalty",
+     "float"
+    ],
+    [
+     "capHits",
+     "uint32_t"
+    ]
+   ],
+   "N3SmRunGradeOut": [
+    [
+     "grade",
+     "int32_t"
+    ],
+    [
+     "score",
+     "float"
+    ]
+   ],
+   "N3StyleMeterSvc": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "fight_log",
+     "int(*)(uint32_t,N3SmFightLog*)"
+    ],
+    [
+     "grade_run",
+     "int(*)(const N3SmRunGradeIn*,N3SmRunGradeOut*)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3SMFIGHTLOG_VERSION": 1,
+   "N3_STYLEMETER_SVC_VERSION": 1
+  }
+ },
+ "mod/shared/abi/summon_abi.h": {
+  "structs": {
+   "N3SpawnReq": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "id",
+     "uint32_t"
+    ],
+    [
+     "flags",
+     "uint32_t"
+    ],
+    [
+     "pos",
+     "float[4]"
+    ],
+    [
+     "yaw",
+     "float"
+    ],
+    [
+     "dist",
+     "float"
+    ],
+    [
+     "owner",
+     "char[16]"
+    ]
+   ],
+   "N3SummonApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "caps",
+     "uint32_t"
+    ],
+    [
+     "chr_of",
+     "uint32_t(*)(uint32_t,uint32_t)"
+    ],
+    [
+     "can",
+     "int(*)(uint32_t,uint32_t,char*,int)"
+    ],
+    [
+     "spawn",
+     "int(*)(const N3SpawnReq*)"
+    ],
+    [
+     "despawn",
+     "int(*)(int,int)"
+    ],
+    [
+     "despawn_owner",
+     "int(*)(const char*,int)"
+    ],
+    [
+     "last_why",
+     "int(*)(char*,int)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_SUMMON_VERSION": 1
+  }
+ },
+ "mod/shared/abi/training_abi.h": {
+  "structs": {
+   "N3TrainingSvc": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "roster_pending",
+     "int(*)(void)"
+    ],
+    [
+     "native_phase",
+     "void(*)(int)"
+    ],
+    [
+     "native_roster_pending",
+     "int(*)(void)"
+    ],
+    [
+     "native_gate_pending",
+     "void(*)(uint32_t)"
+    ],
+    [
+     "native_gate_opened",
+     "void(*)(uint32_t)"
+    ],
+    [
+     "native_gate_mission",
+     "uint32_t(*)(void)"
+    ],
+    [
+     "waves_fight",
+     "void(*)(int)"
+    ],
+    [
+     "gate_fight_again",
+     "int(*)(void)"
+    ],
+    [
+     "train_here",
+     "int(*)(uint32_t)"
+    ],
+    [
+     "field_arrive",
+     "int(*)(float,float,float,float,uint32_t)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_TRAINING_SVC_VERSION": 2
+  }
+ },
+ "mod/shared/abi/trip_trace.h": {
+  "structs": {},
+  "versions": {}
+ },
+ "mod/shared/abi/trips_abi.h": {
+  "structs": {
+   "N3TripArenaPoint": [
+    [
+     "mission",
+     "uint32_t"
+    ],
+    [
+     "pos",
+     "float[4]"
+    ],
+    [
+     "kind",
+     "char[8]"
+    ]
+   ],
+   "N3TripLabel": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "version",
+     "uint32_t"
+    ],
+    [
+     "mode",
+     "int32_t"
+    ],
+    [
+     "bossMission",
+     "uint32_t"
+    ],
+    [
+     "arenaMission",
+     "uint32_t"
+    ],
+    [
+     "index",
+     "int32_t"
+    ],
+    [
+     "total",
+     "int32_t"
+    ],
+    [
+     "run",
+     "char[48]"
+    ],
+    [
+     "boss",
+     "char[48]"
+    ],
+    [
+     "arena",
+     "char[48]"
+    ]
+   ],
+   "N3TripReq": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "flags",
+     "uint32_t"
+    ],
+    [
+     "mode",
+     "int32_t"
+    ],
+    [
+     "boss_mission",
+     "uint32_t"
+    ],
+    [
+     "arena_mission",
+     "uint32_t"
+    ],
+    [
+     "level_sync",
+     "int32_t"
+    ],
+    [
+     "start_point",
+     "uint32_t"
+    ],
+    [
+     "owner",
+     "char[24]"
+    ]
+   ],
+   "N3TripsApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "caps",
+     "uint32_t"
+    ],
+    [
+     "can_start",
+     "int(*)(uint32_t,char*,int)"
+    ],
+    [
+     "fight_now",
+     "int(*)(const N3TripReq*)"
+    ],
+    [
+     "rush_fight",
+     "int(*)(const N3TripReq*)"
+    ],
+    [
+     "travel",
+     "int(*)(const N3TripReq*)"
+    ],
+    [
+     "state",
+     "int(*)(void)"
+    ],
+    [
+     "counter",
+     "int(*)(int)"
+    ],
+    [
+     "last_refusal",
+     "int(*)(char*,int)"
+    ],
+    [
+     "label",
+     "int(*)(const N3TripLabel*)"
+    ],
+    [
+     "flow_end",
+     "void(*)(const char*)"
+    ],
+    [
+     "return_home",
+     "int(*)(void)"
+    ],
+    [
+     "leave_arena",
+     "int(*)(void)"
+    ],
+    [
+     "preload",
+     "void(*)(uint32_t)"
+    ],
+    [
+     "preload_cancel",
+     "void(*)(void)"
+    ],
+    [
+     "native_route",
+     "int(*)(uint32_t)"
+    ],
+    [
+     "native_result",
+     "void(*)(uint32_t,int)"
+    ],
+    [
+     "prewarm_pending",
+     "int(*)(void)"
+    ],
+    [
+     "trip_began",
+     "void(*)(const N3TripReq*)"
+    ],
+    [
+     "host_api",
+     "const struct N3TripsHostApi*(*)(void)"
+    ],
+    [
+     "arena_points",
+     "int(*)(N3TripArenaPoint*,int)"
+    ],
+    [
+     "setting",
+     "int(*)(int)"
+    ],
+    [
+     "scroll_cover",
+     "int(*)(const char*,int)"
+    ],
+    [
+     "gear_refusal",
+     "const char*(*)(uint32_t,int)"
+    ],
+    [
+     "set_setting",
+     "int(*)(int,int)"
+    ],
+    [
+     "tip_state",
+     "int(*)(void)"
+    ],
+    [
+     "tip_skip",
+     "int(*)(int)"
+    ],
+    [
+     "tip_count",
+     "int(*)(void)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3TRIPLABEL_VERSION": 1,
+   "N3_TRIPS_VERSION": 10
+  }
+ },
+ "mod/shared/abi/trips_host_abi.h": {
+  "structs": {
+   "N3TripArena": [
+    [
+     "active",
+     "int"
+    ],
+    [
+     "spawned",
+     "int"
+    ],
+    [
+     "released",
+     "int"
+    ],
+    [
+     "cross",
+     "int"
+    ],
+    [
+     "xHeld",
+     "int"
+    ],
+    [
+     "lsend",
+     "int"
+    ],
+    [
+     "noBoss",
+     "int"
+    ],
+    [
+     "chr",
+     "uint32_t"
+    ],
+    [
+     "placement",
+     "uint32_t"
+    ],
+    [
+     "world",
+     "int"
+    ],
+    [
+     "p",
+     "float[4]"
+    ],
+    [
+     "yaw",
+     "float"
+    ],
+    [
+     "b",
+     "float[4]"
+    ],
+    [
+     "byaw",
+     "float"
+    ],
+    [
+     "t0",
+     "uint32_t"
+    ],
+    [
+     "tReady",
+     "uint32_t"
+    ],
+    [
+     "tSpawn",
+     "uint32_t"
+    ],
+    [
+     "lastLog",
+     "uint32_t"
+    ],
+    [
+     "tOwn",
+     "uint32_t"
+    ],
+    [
+     "lastAct",
+     "uint32_t"
+    ],
+    [
+     "lastState",
+     "int"
+    ],
+    [
+     "lastCell",
+     "int"
+    ],
+    [
+     "nact",
+     "int"
+    ],
+    [
+     "actIdx",
+     "int"
+    ]
+   ],
+   "N3TripEntryLs": [
+    [
+     "on",
+     "int"
+    ],
+    [
+     "left",
+     "int"
+    ],
+    [
+     "t0",
+     "uint32_t"
+    ],
+    [
+     "tSwap",
+     "uint32_t"
+    ],
+    [
+     "tStable",
+     "uint32_t"
+    ],
+    [
+     "title",
+     "char[64]"
+    ],
+    [
+     "stage",
+     "char[96]"
+    ]
+   ],
+   "N3TripFade": [
+    [
+     "pend",
+     "int"
+    ],
+    [
+     "phase",
+     "int"
+    ],
+    [
+     "inside",
+     "int"
+    ],
+    [
+     "areaSkip",
+     "int"
+    ],
+    [
+     "cross",
+     "int"
+    ],
+    [
+     "mission",
+     "uint32_t"
+    ],
+    [
+     "rushArena",
+     "uint32_t"
+    ],
+    [
+     "tPend",
+     "uint32_t"
+    ],
+    [
+     "tSwap",
+     "uint32_t"
+    ],
+    [
+     "tStable",
+     "uint32_t"
+    ],
+    [
+     "tWant",
+     "uint32_t"
+    ],
+    [
+     "tBase",
+     "uint32_t"
+    ]
+   ],
+   "N3TripHome": [
+    [
+     "valid",
+     "int"
+    ],
+    [
+     "world",
+     "uint8_t"
+    ],
+    [
+     "journey",
+     "uint8_t"
+    ],
+    [
+     "mission",
+     "uint32_t"
+    ],
+    [
+     "mode",
+     "uint32_t"
+    ],
+    [
+     "start",
+     "uint32_t"
+    ],
+    [
+     "pos",
+     "float[4]"
+    ]
+   ],
+   "N3TripHomeKeep": [
+    [
+     "valid",
+     "int"
+    ],
+    [
+     "world",
+     "uint8_t"
+    ],
+    [
+     "journey",
+     "uint8_t"
+    ],
+    [
+     "mission",
+     "uint32_t"
+    ],
+    [
+     "mode",
+     "uint32_t"
+    ]
+   ],
+   "N3TripReturn": [
+    [
+     "want",
+     "volatile long"
+    ],
+    [
+     "active",
+     "int"
+    ],
+    [
+     "phase",
+     "int"
+    ],
+    [
+     "arena",
+     "int"
+    ],
+    [
+     "t0",
+     "uint32_t"
+    ],
+    [
+     "tPh",
+     "uint32_t"
+    ],
+    [
+     "tStable",
+     "uint32_t"
+    ]
+   ],
+   "N3TripsHost": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "version",
+     "uint32_t"
+    ],
+    [
+     "FindRow",
+     "ArenaRow*(*)(uint32_t)"
+    ],
+    [
+     "FallbackDedupe",
+     "int(*)(void)"
+    ],
+    [
+     "SessionArena",
+     "int(*)(void)"
+    ],
+    [
+     "PickOwner",
+     "uint32_t(*)(void)"
+    ],
+    [
+     "OwnerMissing",
+     "void(*)(uint32_t)"
+    ],
+    [
+     "Spawn",
+     "void(*)(float*,uint32_t,uint32_t,uint32_t)"
+    ],
+    [
+     "DespawnAll",
+     "void(*)(const char*)"
+    ],
+    [
+     "OnWarp",
+     "void(*)(uint32_t)"
+    ],
+    [
+     "PoolAdd",
+     "void(*)(uint32_t)"
+    ],
+    [
+     "Trace",
+     "void(*)(int,const char*)"
+    ],
+    [
+     "FadeWant",
+     "void(*)(int,const char*)"
+    ],
+    [
+     "EntryLs",
+     "void(*)(int,const char*)"
+    ],
+    [
+     "AreaObjDetail",
+     "void(*)(const char*)"
+    ],
+    [
+     "FellPose",
+     "int(*)(float*)"
+    ],
+    [
+     "AttachArena",
+     "void(*)(const ArenaRow*,const float*,const float*,float)"
+    ],
+    [
+     "InSp",
+     "int(*)(uint64_t)"
+    ],
+    [
+     "XwBusy",
+     "int(*)(void)"
+    ],
+    [
+     "XaoSkip",
+     "int(*)(void)"
+    ],
+    [
+     "cfg_teamfix",
+     "int*"
+    ],
+    [
+     "cfg_fn_arena",
+     "int*"
+    ],
+    [
+     "AddSummonRow",
+     "void(*)(uint32_t,uint32_t,const char*,const char*)"
+    ],
+    [
+     "SummonName",
+     "const char*(*)(uint32_t)"
+    ],
+    [
+     "RosterAdd",
+     "void(*)(uint32_t,const char*,const char*)"
+    ],
+    [
+     "SumCount",
+     "int(*)(int)"
+    ],
+    [
+     "ReturnActive",
+     "int(*)(void)"
+    ],
+    [
+     "EntryCoverHeld",
+     "int(*)(void)"
+    ],
+    [
+     "EntryCoverTick",
+     "int(*)(void)"
+    ],
+    [
+     "ScrollTitle",
+     "int(*)(char*,int,char*,int)"
+    ],
+    [
+     "NativeEntryRow",
+     "int(*)(const ArenaRow*)"
+    ],
+    [
+     "SpawnBusy",
+     "int(*)(void)"
+    ],
+    [
+     "XwActive",
+     "int(*)(void)"
+    ],
+    [
+     "XwClaimed",
+     "int(*)(void)"
+    ],
+    [
+     "XEarly",
+     "int(*)(void)"
+    ],
+    [
+     "TraceOn",
+     "int(*)(void)"
+    ],
+    [
+     "TraceBegin",
+     "void(*)(const char*)"
+    ],
+    [
+     "CoverStep",
+     "int(*)(int)"
+    ],
+    [
+     "SmWnd",
+     "void*(*)(void)"
+    ],
+    [
+     "fd_wnd",
+     "void**"
+    ],
+    [
+     "FightNowImpl",
+     "int(*)(uint32_t)"
+    ],
+    [
+     "EntryAbort",
+     "void(*)(void)"
+    ],
+    [
+     "RushSessionNext",
+     "void(*)(int)"
+    ],
+    [
+     "Summon",
+     "int(*)(uint32_t)"
+    ],
+    [
+     "RosterMulti",
+     "int(*)(const ArenaRow*)"
+    ],
+    [
+     "TripReset",
+     "void(*)(void)"
+    ],
+    [
+     "WavesFightReset",
+     "void(*)(void)"
+    ],
+    [
+     "StopSession",
+     "void(*)(const char*)"
+    ],
+    [
+     "FightResolved",
+     "int(*)(void)"
+    ],
+    [
+     "DlcBlock",
+     "int(*)(uint32_t)"
+    ],
+    [
+     "ClearPicks",
+     "void(*)(void)"
+    ],
+    [
+     "SetPick",
+     "void(*)(ArenaRow*)"
+    ],
+    [
+     "FightNowEntry",
+     "int(*)(uint32_t)"
+    ],
+    [
+     "FightNowApi",
+     "int(*)(uint32_t,int)"
+    ],
+    [
+     "FlowEnd",
+     "void(*)(const char*)"
+    ],
+    [
+     "Counter",
+     "int(*)(int)"
+    ],
+    [
+     "ReturnInfo",
+     "int(*)(void)"
+    ],
+    [
+     "cfg_enable",
+     "int*"
+    ],
+    [
+     "Session",
+     "int(*)(int)"
+    ],
+    [
+     "Record",
+     "void(*)(const char*)"
+    ],
+    [
+     "FreezeRelease",
+     "void(*)(void)"
+    ],
+    [
+     "ReturnStop",
+     "void(*)(const char*)"
+    ],
+    [
+     "BossModeEnd",
+     "void(*)(const char*)"
+    ],
+    [
+     "ArenaEnd",
+     "void(*)(const char*)"
+    ],
+    [
+     "ReturnDone",
+     "void(*)(void)"
+    ],
+    [
+     "DrReady",
+     "int(*)(void)"
+    ],
+    [
+     "NativeEntryRoute",
+     "int(*)(uint32_t)"
+    ],
+    [
+     "NativeEntryResult",
+     "void(*)(uint32_t,int)"
+    ],
+    [
+     "Preload",
+     "void(*)(uint32_t)"
+    ],
+    [
+     "PracticeNext",
+     "void(*)(int)"
+    ],
+    [
+     "ScrollCover",
+     "int(*)(const char*,int)"
+    ]
+   ],
+   "N3TripsHostApi": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "version",
+     "uint32_t"
+    ],
+    [
+     "view",
+     "const N3TripsView*(*)(void)"
+    ],
+    [
+     "attach",
+     "void(*)(const N3TripsHost*)"
+    ],
+    [
+     "xw_state",
+     "DrStateView*(*)(void)"
+    ],
+    [
+     "xw_attach",
+     "void(*)(const DrHost*)"
+    ],
+    [
+     "xw_load_ini",
+     "void(*)(void)"
+    ],
+    [
+     "xw_cellcap_set",
+     "int(*)(int)"
+    ],
+    [
+     "xw_cell_stats",
+     "int(*)(uint64_t*,uint64_t*,uint64_t*,uint64_t*,uint64_t*)"
+    ]
+   ],
+   "N3TripsView": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "version",
+     "uint32_t"
+    ],
+    [
+     "ar",
+     "N3TripArena*"
+    ],
+    [
+     "cfg_fade_areawait_x",
+     "int*"
+    ],
+    [
+     "cfg_coverrel",
+     "int*"
+    ],
+    [
+     "cfg_lsend",
+     "int*"
+    ],
+    [
+     "cfg_ownwait",
+     "int*"
+    ],
+    [
+     "cfg_ownact",
+     "int*"
+    ],
+    [
+     "cfg_bossdist",
+     "int*"
+    ],
+    [
+     "cfg_anchor",
+     "int*"
+    ],
+    [
+     "arena_placement",
+     "uint32_t*"
+    ],
+    [
+     "ar_bgm",
+     "uint32_t*"
+    ],
+    [
+     "StartArenaEx",
+     "int(*)(uint32_t,const float*,const float*,float,uint32_t,int)"
+    ],
+    [
+     "ArenaTick",
+     "void(*)(void)"
+    ],
+    [
+     "ArenaNativeDuplicateOf",
+     "int(*)(uint32_t,uint32_t,int,const char*)"
+    ],
+    [
+     "XArenaClear",
+     "int(*)(int*,int*)"
+    ],
+    [
+     "Warp",
+     "int(*)(float,float,float,float,int)"
+    ],
+    [
+     "StageLog",
+     "void(*)(const char*)"
+    ],
+    [
+     "AreaObjPending",
+     "int(*)(int*,int*)"
+    ],
+    [
+     "FightNowPlace",
+     "int(*)(ArenaRow*)"
+    ],
+    [
+     "FightNowArenaAt",
+     "int(*)(ArenaRow*,const float*,const float*)"
+    ],
+    [
+     "rows",
+     "ArenaRow*"
+    ],
+    [
+     "nrows",
+     "int*"
+    ],
+    [
+     "cfg_autoarena",
+     "int*"
+    ],
+    [
+     "LoadTable",
+     "void(*)(void)"
+    ],
+    [
+     "FindRowChr",
+     "ArenaRow*(*)(uint32_t)"
+    ],
+    [
+     "fd",
+     "N3TripFade*"
+    ],
+    [
+     "el",
+     "N3TripEntryLs*"
+    ],
+    [
+     "fd_ok",
+     "int*"
+    ],
+    [
+     "fd_want",
+     "volatile long*"
+    ],
+    [
+     "cfg_fade",
+     "int*"
+    ],
+    [
+     "cfg_fade_out",
+     "int*"
+    ],
+    [
+     "cfg_fade_in",
+     "int*"
+    ],
+    [
+     "cfg_fade_min",
+     "int*"
+    ],
+    [
+     "cfg_fade_stable",
+     "int*"
+    ],
+    [
+     "cfg_fade_max",
+     "int*"
+    ],
+    [
+     "cfg_fade_areawait",
+     "int*"
+    ],
+    [
+     "cfg_fade_pwait",
+     "int*"
+    ],
+    [
+     "cfg_entry_ls",
+     "int*"
+    ],
+    [
+     "CoverInit",
+     "void(*)(void)"
+    ],
+    [
+     "FadeWant",
+     "void(*)(int,const char*)"
+    ],
+    [
+     "EntryLs",
+     "void(*)(int,const char*)"
+    ],
+    [
+     "EntryLsBegin",
+     "void(*)(ArenaRow*)"
+    ],
+    [
+     "FadeSettled",
+     "int(*)(void)"
+    ],
+    [
+     "FdAlpha",
+     "long(*)(void)"
+    ],
+    [
+     "FadeTick",
+     "void(*)(void)"
+    ],
+    [
+     "EntryLsTick",
+     "void(*)(void)"
+    ],
+    [
+     "TripOwnSet",
+     "void(*)(int,uint32_t,uint32_t,const char*)"
+    ],
+    [
+     "TripLabelForget",
+     "void(*)(int)"
+    ],
+    [
+     "TripLabel",
+     "int(*)(const struct N3TripLabel*)"
+    ],
+    [
+     "SwapGate",
+     "const char*(*)(const ArenaRow*)"
+    ],
+    [
+     "TravelArrival",
+     "int(*)(uint32_t)"
+    ],
+    [
+     "travel",
+     "uint32_t*"
+    ],
+    [
+     "RushSuppressTick",
+     "void(*)(void)"
+    ],
+    [
+     "RushFight",
+     "int(*)(uint32_t,uint32_t)"
+    ],
+    [
+     "RushTravel",
+     "int(*)(uint32_t,uint32_t)"
+    ],
+    [
+     "RushFlowEnd",
+     "void(*)(const char*)"
+    ],
+    [
+     "Counter",
+     "int(*)(int)"
+    ],
+    [
+     "home",
+     "N3TripHome*"
+    ],
+    [
+     "homeKeep",
+     "N3TripHomeKeep*"
+    ],
+    [
+     "rh",
+     "N3TripReturn*"
+    ],
+    [
+     "rh_ls_on",
+     "int*"
+    ],
+    [
+     "rh_quiet",
+     "int*"
+    ],
+    [
+     "cfg_rh_ls",
+     "int*"
+    ],
+    [
+     "HomeCapture",
+     "void(*)(int,const float*,const char*)"
+    ],
+    [
+     "RhLoadScreen",
+     "void(*)(int)"
+    ],
+    [
+     "RhTick",
+     "void(*)(void)"
+    ],
+    [
+     "LeaveTick",
+     "void(*)(void)"
+    ],
+    [
+     "ReturnHome",
+     "int(*)(void)"
+    ],
+    [
+     "LeaveArena",
+     "int(*)(void)"
+    ],
+    [
+     "KeepGearBegin",
+     "void(*)(uint32_t,int)"
+    ],
+    [
+     "KeepGearRefused",
+     "void(*)(void)"
+    ],
+    [
+     "KeepGear",
+     "int(*)(void)"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_TRIPS_HOST_VERSION": 8
+  }
+ }
+}

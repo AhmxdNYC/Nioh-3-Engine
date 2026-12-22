@@ -1,23 +1,16 @@
 {
   "_doc": [
     "ONE mod, ONE zip, ONE ini for every Windows PC and every Linux/Proton device (Steam Deck, Linux desktops, other handhelds).",
-    "make_profiles.py applies these overrides to mod\\Nioh3EngineFix\\Nioh3EngineFix.ini (comments kept) -> release\\profiles\\Nioh3EngineFix.<NAME>.ini; package.py writes Nioh3EngineFix-<ver>.zip.",
+    "This file is the record of what was measured, it changes no setting: every value here is the one a module's own ini ships (check_release.py compares them).",
     "A key whose best value differs by OS is '-1 = auto by OS' (ASI branch osauto; resolved at startup with wine_get_version, like SR/EP). The 'why' says where each side was MEASURED, never that it only works there.",
     "status: kept = measured and safe as a default; provisional = recommended, live A/B still open (flip to kept/drop after the final re-test); off = deliberately off (measured loss, neutral, or opt-in).",
-    "'optin' lists keys that stay off by default but are documented for users who want them (shown in PROFILE.txt, not applied).",
-    "Edit when a matrix verdict lands (tools\\testmatrix verdict_*.md), then run make_profiles.py and check_release.py. package.py --final refuses any 'provisional' entry."
+    "'optin' lists keys that stay off by default but are documented for users who want them (not checked against the inis).",
+    "Edit when a matrix verdict lands (tools\\testmatrix verdict_*.md), change the ini in the same commit, then run check_release.py. It warns about every 'provisional' entry; --strict refuses it."
   ],
   "ALL": {
     "title": "All devices: Windows PC and Linux/Proton (Steam Deck, Linux desktop, handhelds) - OS-dependent keys are -1 = auto by OS",
     "zip_suffix": "",
     "overrides": [
-      {
-        "section": "General",
-        "key": "AutoContinueLoad",
-        "value": "0",
-        "status": "off",
-        "why": "user option in the mod menu (Skip loading tip screen); off by default since 1.7.33"
-      },
       {
         "section": "Patches",
         "key": "W6",
@@ -70,16 +63,16 @@
       {
         "section": "Patches",
         "key": "B",
-        "value": "0",
-        "status": "off",
-        "why": "dropped on PC: 2026-10-08 ABBA -0.11 % fps, screenshots identical; the 1.7.16 +15.6 % was not reproducible; fps-neutral when GPU-bound (Ally)"
+        "value": "1",
+        "status": "kept",
+        "why": "ships on since 1e7945093 (0 -> 1); measured before that on PC: 2026-10-08 ABBA -0.11 % fps, screenshots identical; the 1.7.16 +15.6 % was not reproducible; fps-neutral when GPU-bound (Ally)"
       },
       {
         "section": "Patches",
         "key": "PP",
-        "value": "0",
-        "status": "off",
-        "why": "page-pool sweep every 4th frame: PC +5.3 % (one window), texture-sharpness gate still open; staleness argument weak at 16-30 fps (Ally). Opt-in"
+        "value": "1",
+        "status": "kept",
+        "why": "page-pool sweep every 4th frame; ships on since 1e7945093 (0 -> 1). Measured: PC +5.3 % (one window), a later Main PC A/B no measurable change (8e71ae8f8), Ally ABBA with P1E7 +6.0 % (f896c3948); no result of the texture-sharpness check is recorded"
       },
       {
         "section": "Patches",

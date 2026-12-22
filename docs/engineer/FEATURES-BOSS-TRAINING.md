@@ -205,7 +205,6 @@ box starts `BossBattleMode` on its own (about 2.7 s after arrival), so an arena-
 | `HiddenDuels` | 0 | List the three hidden duels in the replay list while the add-on opened it. |
 | `ShowAll` | 1 | List unbeaten bosses and no-route rows greyed with the reason. |
 | `ShowUnverified` | 0 | Allow rows not yet verified (direct records, hidden duels, scroll records). |
-| `KeepGearInArenas` | 1 | A Fight now into a sandbox mission keeps your items and gear (4.1). |
 | `FightNow` / `AnyBoss` | 1 / 1 | Fight now rows on (`AnyBoss` is a legacy key). |
 | `IgnoreProgress` | 0 | Developer bypass for other direct entry paths. Unbeaten Fight now always needs the clear veto. |
 | `FightNowWarp` | 1 | Arena entry. Fight now needs a native-at-fight start or a validated arena point; it never substitutes a shrine or gate-only route. |
@@ -230,7 +229,7 @@ Dojo rows are the missions whose class is `dojo-way` (9 rows). The script, not a
   `Mission::BossBattleMode(teacher)`. They behave like boss rows (single mission start point, no gate).
 - **Lesson dojos** (`fight_signal = waves`, footer "Lesson: defeat the waves, then follow the white dot and hold RB"): the script keeps the
   teacher dormant until `Character::IsDeathGroupEnemy` is true for the current lesson group. `HkLesson` hooks that native; the first check
-  on a waves row is treated as the fight start and calls `Nioh3Training_WavesFight(1)`; an unmatched `BossBattleModeEnd` is the win
+  on a waves row is treated as the fight start and calls `TrWavesFight(1)`; an unmatched `BossBattleModeEnd` is the win
   (`rcore::WavesFightStarts`, `WavesUnmatchedEndWins`). The hook never kills, warps or writes mission state. The lesson-end
   white dot (`UI::SetCompassDestination`) is logged for test tooling only.
 - Sandbox missions (tutorial, dojo) strip and re-give items and gear; section 4.1 handles that. A covered dojo entry is refused while
@@ -427,16 +426,36 @@ mutex). `fightlog.h` keeps the last 20 fights for the problem report (`[Report]`
 
 ## 4. Trip helpers
 
-### 4.1 Keep gear (`src/keepgear.cpp`)
+### 4.1 Keep gear (`mod/tools/trips/trips_guard.h`)
 
 Sandbox missions (tutorial, dojo) call `Item::ReserveAllItem{All,Dojo,Edo}` and `Item::ClearEquipment`, then give the mission's own kit
 (`Item::AddEquipment*`, `AddFixItem`, `AddItem*`, `AddMagicItem`, `SetShortCut`, `Player::EquipNinjutsu`, `Player::AddSkill*`,
-`Mission::NoDamageMode`, `Player::RequestStyleChange`). While `Nioh3Training_KeepGear()` is non-zero (a mod Fight now trip is running)
-those script natives are vetoed (`hooks.cpp` `InstallVeto`). Strip natives are always skipped during a trip and the first one marks the trip as a
-sandbox trip; kit natives are skipped only after that, so a normal boss mission's own script rewards are untouched. Decided by what the
-script calls, not by a boss or mission list. A safety net runs the game's own restore (what `Item::ResetReserveItem` does) if the reserve flag
-went up anyway. The trip state ends on Return or when you leave the trip's world, never by a timer while in the arena. Switch:
-`[Rematch] KeepGearInArenas`.
+`Mission::NoDamageMode`, `Player::RequestStyleChange`). The Trips tool guards those script natives itself (found by name in the game's
+script table) and skips them while a mod arena trip runs, whoever started it: Boss Matches, Boss Rush or Training, with every other mod
+off. Strip natives are always skipped during a trip and the first one marks the trip as a sandbox trip; kit natives are skipped only after
+that, or from the start in a world the game-data scan flags, so a normal boss mission's own script rewards are untouched. Decided by what
+the script calls, not by a boss or mission list. A safety net runs the game's own restore (what `Item::ResetReserveItem` does) if the
+reserve flag went up anyway: after the trip, once the player has stood for 3 s outside every world whose missions take gear, so never
+inside a real lesson.
+
+The trip state (`trips_keepgear.h`, rules in `trips_keepgear_calc.h`, Core ctx key `trip.keepgear`) ends when the player is put back by
+Return, leaves the trip's world, when the trip's own mission is over, at the title screen (no player and no load for 2 s), and when a
+mission of the player's own runs (`KgForeign`), never by a timer while in the arena. The last one is asked at every script call, not only by the tick, so a real lesson runs its own script
+from the first call. A Return that gives up in a gear-stripping arena leaves the protection on until the player has left. Tests:
+`trips_keepgear_test.c`, `trips_leave_test.c`.
+
+Switch: `[Rematch] KeepGearInArenas` in `Nioh3Trips.ini` (default 1, from the next start of the game). It is shown where it always was, with
+Boss Matches: in Mod Forge (catalog row with `"owner": "Trips"`) and on Boss Matches' settings page, which reads and sets it through the
+tool's service (`setting` / `set_setting`, version 9; `mod/boss_rematch/menu/owned_rows.h`). No tool or an older one: no row.
+
+Until all four strip natives are guarded, a mission load into a gear-stripping arena is refused with a message; every other arena still
+starts. `fight_now` refuses itself; a caller asks first through `N3GearGate` (`mod/common/gear_gate.h`), which also refuses when the tool is
+missing or too old. An in-place swap in the same world runs no mission script and is not refused. A switch into another world that takes gear is
+(`TpWorldRefusal`, asked in `XwStart`, which every caller's switch goes through): the world's own area script runs there, and whether that
+one takes gear is not known.
+
+A start at the mission's own shrine is the plain mission: no trip for Extra Weapons, gear protection only in a gear-stripping world
+(`N3TRIP_F_SHRINE`). Boss Rematch only logs new items that reach the inventory during a trip (`mod/boss_rematch/keepgear.cpp`).
 
 ### 4.2 Loot clear (`src/loot_clear.cpp`)
 

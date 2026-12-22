@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -13,12 +15,18 @@ using System.Windows.Input;
 
 namespace Shrine {
     static class Verify {
+        // Folders of made-up players, joined when the test runs: written out, they would sit in the shipped exe like a real one.
+        static readonly string Home = "C:\\Users\\", HomeD = "D:\\Users\\";
         static int fails;
+        static string shotDir;  // where the proof pictures go (the --shot file's folder)
         static readonly List<string> lines = new List<string>();
 
         public static int Run(Application app, string shot, string log) {
+            Environment.SetEnvironmentVariable("N3_NO_REAL_SEND", "1");   // the copies of Mod Forge started below may not reach the internet either (ForgeNet)
             fails = 0;
             lines.Clear();
+            app.ShutdownMode = ShutdownMode.OnExplicitShutdown;  // closing one test window must not close the next one
+            shotDir = string.IsNullOrEmpty(shot) ? null : Path.GetDirectoryName(Path.GetFullPath(shot));
             ActivityLog.RateLimitOn = false;   // ForgeReportChecks turns it on for its own rate-limit check
             string temp = Path.Combine(Path.GetTempPath(), "shrine-" + Guid.NewGuid().ToString("N"));
             try {
@@ -34,8 +42,10 @@ namespace Shrine {
                 if (fails == 0) SettingsUiTests(temp, shot);
                 if (fails == 0) KeybindsTests(temp);
                 if (fails == 0) KeybindsUiTests(temp, shot);
+                if (fails == 0) WarningClickTests(temp);
                 if (fails == 0) ToolsAndQolTests(temp, shot);
                 if (fails == 0) ForgeFoldersTests(temp);
+                if (fails == 0) EngineLayoutTests(temp);
                 if (fails == 0) CancelModScalingTests(temp);
                 if (fails == 0) ThirdPartySettingsTests(temp);
                 if (fails == 0) SkillModVersionedFileTests(temp);
@@ -43,6 +53,8 @@ namespace Shrine {
                 if (fails == 0) LaunchWithTests(temp);
                 if (fails == 0) ScenarioBCoexistenceTests(temp);
                 if (fails == 0) ManifestFeatureArchitectureTests(temp);
+                if (fails == 0) B5ForgeCatalogTests(temp);
+                if (fails == 0) SplitModuleTests(temp);
                 if (fails == 0) FixWindow(temp, shot);
                 Note(fails == 0 ? "SELFTEST " + PassCount() + "/" + PassCount() : "SELFTEST FAIL " + fails);
             } catch (Exception error) {
@@ -63,6 +75,315 @@ namespace Shrine {
         static void Pass(string name) { Note("PASS " + name); }
         static void Fail(string name) { fails++; Note("FAIL " + name); }
         static void Check(bool cond, string name) { if (cond) Pass(name); else Fail(name); }
+
+        // ---- Audit batch B5: one catalog, shipped Reset defaults, Training settings, fresh toggles, live signal + labels ----
+        static string FindRepoFile(string rel) {
+            foreach (string start in new[] { Path.GetDirectoryName(typeof(Verify).Assembly.Location), Environment.CurrentDirectory }) {
+                string dir = start;
+                for (int i = 0; i < 6 && !string.IsNullOrEmpty(dir); i++) {
+                    string cand = Path.Combine(dir, rel);
+                    if (File.Exists(cand)) return cand;
+                    dir = Path.GetDirectoryName(dir);
+                }
+            }
+            return null;
+        }
+
+        // Settings that left Engine Fix's ini for their own module's: every reader and writer follows the catalog's owner.
+        static void SplitModuleTests(string temp) {
+            string dir = Path.Combine(temp, "split-modules");
+            Action<string, string> file = (rel, text) => {
+                string p = Path.Combine(dir, rel.Replace('/', '\\'));
+                Directory.CreateDirectory(Path.GetDirectoryName(p));
+                File.WriteAllText(p, text, new UTF8Encoding(false));
+            };
+            file("Nioh3.exe", "MZ");
+            file("Nioh3Engine.asi", "ENGINE-ASI");
+            foreach (string n in new[] { "EngineFix", "Streaming", "FramePacing", "Diagnostics", "FpsShaders", "Outfits", "Training", "CamKi", "BossRematch" }) {
+                var m = ModCatalog.ShippedFind(n);
+                file(m.Dir + "/" + m.Dll, "DLL " + n);
+                file(m.Dir + "/manifest.ini", "[Mod]\r\nName=" + n + "\r\nDll=" + m.Dll + "\r\n");
+            }
+            const string ef = "Performance/EngineFix/Nioh3EngineFix.ini", st = "Performance/Streaming/Nioh3Streaming.ini";
+            Func<string, string, string, string> disk = (path, sec, key) => {
+                Dictionary<string, string> keys; string v;
+                return IniFile.Read(Path.Combine(dir, path.Replace('/', '\\'))).TryGetValue(sec, out keys) && keys.TryGetValue(key, out v) ? v : null;
+            };
+            LiveBridge.GameRunningOverride = () => false;
+            try {
+                var lib = new Library(dir);
+                var store = new SettingsStore(dir);
+                Func<string, SettingItem> row = id => store.Categories.SelectMany(c => c.Items).First(i => i.Id == id);
+
+                var rc = row("Nioh3EngineFix:Patches.RC");
+                string other = rc.DefaultValue == "0" ? "1" : "0";
+                store.SetValue(rc, other);
+                var snap = ProfileStore.SnapshotCurrent("Split", lib, store);
+                Check(snap.Settings.Any(s => s.ModBase == "Nioh3Streaming" && s.Key == "RC" && s.Value == other) && !snap.Settings.Any(s => s.ModBase == "Nioh3EngineFix" && s.Key == "RC"),
+                    "a saved profile names the module that owns a setting");
+                file(st, "");
+                var old = new ModProfile { Name = "Old" };  // saved before the split
+                old.Settings.Add(new ProfileIniSetting { ModBase = "Nioh3EngineFix", Section = "Patches", Key = "RC", Value = other });
+                old.Settings.Add(new ProfileIniSetting { ModBase = "Nioh3EngineFix", Section = "General", Key = "AiStepTime", Value = "7" });
+                ProfileStore.Apply(old, lib, store);
+                Check(disk(st, "Patches", "RC") == other && disk(ef, "Patches", "RC") == null && disk("Performance/FramePacing/Nioh3FramePacing.ini", "General", "AiStepTime") == "7",
+                    "an older profile's setting is written to the module that owns it now, also a key without a row");
+
+                var page = store.Categories.First(c => c.Items.Any(i => i.Id == rc.Id));
+                store.ResetCategory(page);
+                Check(disk(st, "Patches", "RC") == rc.DefaultValue && disk(ef, "Patches", "RC") == null, "resetting a page writes each row to its own module's ini");
+
+                var desk = new Desktop(Path.Combine(temp, "split-ui.txt"), dir, false);
+                var mods = lib.Read();
+                foreach (string n in new[] { "Streaming", "FramePacing", "Diagnostics", "FpsShaders" }) {
+                    string id = desk.FindSettingCategoryForMod(mods.First(m => m.ModuleKey == n));
+                    Check(id != null && store.Categories.First(c => c.Id == id).Items.Any(i => i.IniPath.EndsWith("Nioh3" + n + ".ini", StringComparison.OrdinalIgnoreCase)),
+                        n + "'s card opens the page that has its settings (" + id + ")");
+                }
+                Check(desk.FindSettingCategoryForMod(mods.First(m => m.ModuleKey == "Outfits")) == null, "Outfits has no settings, so its card has no Settings button");
+
+                var folders = ForgeFolders.Resolve(dir, Path.Combine(temp, "split-ui.txt"));
+                Check(new[] { "Streaming", "FramePacing", "Diagnostics", "FpsShaders" }.All(n => folders.Count(l => l.Label == "Performance\\" + n && l.Exists) == 1), "every performance module's folder is listed");
+
+                file(ef, "[Patches]\r\n; a comment\r\nE1 = 1\r\n[Report]\r\nInstallId = 0123456789abcdef0123456789abcdef\r\n");
+                file("Mods/Other/Nioh3Other.ini", "[Theirs]\r\nSecret = 1\r\n");
+                file("Nioh3Fix.ini", "[Theirs]\r\nSecret = 2\r\n");
+                string inis = DiagnosticsBundle.OwnInisActive(dir);
+                Check(inis.StartsWith("-- ", StringComparison.Ordinal) && inis.IndexOf("Nioh3EngineFix.ini", StringComparison.Ordinal) < inis.IndexOf("Nioh3Streaming.ini", StringComparison.Ordinal)
+                    && inis.Contains("AiStepTime") && !inis.Contains("a comment") && !inis.Contains("0123456789abcdef") && !inis.Contains("Secret"),
+                    "the emergency report has the settings of all our modules, no secrets, and none of another author's");
+
+                // the mod menu with an ini of its own: a catalog that says so is all it takes
+                string json;
+                using (var s = typeof(SettingsStore).Assembly.GetManifestResourceStream("Shrine.catalog.json"))
+                using (var r = new StreamReader(s, Encoding.UTF8)) json = r.ReadToEnd();
+                var ser = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 };
+                var cat = (Dictionary<string, object>)ser.DeserializeObject(json);
+                var efCat = (Dictionary<string, object>)cat["Nioh3EngineFix"];
+                foreach (Dictionary<string, object> r in (object[])efCat["settings"])
+                    if ((string)r["section"] == "Overlay" || ((string)r["section"] == "Menu" && (string)r["key"] != "FrameGenToggle" && (string)r["key"] != "PauseHintFlags")) r["owner"] = "Menu";
+                ((Dictionary<string, object>)efCat["ownerIniOnly"])["Menu"] = new object[] { "Update.LaunchModForge" };
+                file("Common/catalog.json", ser.Serialize(cat));
+                file(ef, "[Menu]\r\nKey = F7\r\nFrameGenToggle = 120\r\n[Overlay]\r\nFpsCounter = 0\r\n[Update]\r\nLaunchModForge = 0\r\n");
+                store.Reload();
+                string menuIni = store.IniOf("Nioh3EngineFix", "Menu", "Key");
+                string menuRel = EngineLayout.Rel(dir, menuIni);
+                Directory.CreateDirectory(Path.GetDirectoryName(menuIni));
+                File.WriteAllText(Path.ChangeExtension(menuIni, ".dll"), "MENU");
+                Check(Path.GetFileName(menuIni) == "Nioh3Menu.ini" && row("Nioh3EngineFix:Overlay.FpsCounter").IniPath == menuIni
+                    && row("Nioh3EngineFix:Overlay.FpsCounter").Value != "0", "the menu's rows are in Nioh3Menu.ini; an old value in Engine Fix's ini is not shown");
+                Check(EngineLayout.Rel(dir, store.IniOf("Nioh3EngineFix", "Menu", "PauseHintFlags")).Replace('\\', '/') == "Mods/Tools/GameState/Nioh3GameState.ini",
+                    "PauseHintFlags is in the GameState tool's own ini");
+                var kb = new KeybindStore(dir);
+                kb.Reload(lib, store);
+                Func<string, KeybindEntry> key = k => kb.Entries.First(e => e.Id == "EngineFix:Menu." + k);
+                Check(key("Key").IniPath == menuIni && key("Key").RawValue == "F10" && key("Key").IsModEnabled && key("HoldButton").IniPath == menuIni && key("KeyTripleTap").IniPath == menuIni
+                    && key("FrameGenToggle").RawValue == "120" && key("FrameGenToggle").ModKey == "EngineFix", "hotkeys follow the menu to its ini; the frame generation key stays with Engine Fix");
+                kb.RebindKeyboard(key("Key"), 0x77, false, false, false);
+                ProfileStore.Apply(ProfileStore.GetBuiltInProfiles().First(p => p.Id == "builtin:handheld60"), lib, store);
+                LaunchGuard.SyncGameLaunchSetting(dir, true, null);
+                Check(disk(menuRel, "Menu", "Key") == "F8" && disk(menuRel, "Overlay", "FrameTime") == "1" && disk(menuRel, "Update", "LaunchModForge") == "1"
+                    && disk(ef, "Menu", "Key") == "F7" && disk(ef, "Overlay", "FpsCounter") == "0" && disk(ef, "Update", "LaunchModForge") == "0" && disk(ef, "ExtraPerf", "Preset") == "8"
+                    && LaunchGuard.ReadGameLaunchSetting(dir, false), "hotkeys, profiles and the launch switch write Nioh3Menu.ini, and Engine Fix's keys stay in its own");
+                LiveBridge.GameRunningOverride = () => true;
+                var live = store.Categories.SelectMany(c => c.Items).First(i => i.Section == "Overlay" && i.Apply == ApplyMode.Live && i.Kind == SettingKind.Toggle);
+                store.SetValue(live, live.Value == "0" ? "1" : "0");
+                Check(File.Exists(Path.Combine(Path.GetDirectoryName(menuIni), LiveBridge.ReloadTriggerFile)) && !File.Exists(Path.Combine(dir, "Performance", "EngineFix", LiveBridge.ReloadTriggerFile)),
+                    "a live menu setting puts the reload signal beside Nioh3Menu.ini");
+            } finally { LiveBridge.GameRunningOverride = null; }
+        }
+
+        static void B5ForgeCatalogTests(string temp) {
+            // M4: the embedded catalog is the game's catalog, byte for byte, with the rows the old copy lacked
+            byte[] embedded;
+            using (var s = typeof(SettingsStore).Assembly.GetManifestResourceStream("Shrine.catalog.json"))
+            using (var ms = new MemoryStream()) { s.CopyTo(ms); embedded = ms.ToArray(); }
+            string gameCatalog = FindRepoFile(Path.Combine("mod", "settings", "catalog.json"));
+            if (gameCatalog != null)
+                Check(embedded.SequenceEqual(File.ReadAllBytes(gameCatalog)), "B5 M4: embedded catalog.json = mod/settings/catalog.json byte for byte");
+            else
+                Note("B5 M4: mod/settings/catalog.json not found next to the build (sparse checkout); byte check skipped");
+
+            string dir = Path.Combine(temp, "b5-catalog");
+            string efDir = Path.Combine(dir, "Performance", "EngineFix");
+            string trDir = Path.Combine(dir, "Mods", "Training");
+            string smDir = Path.Combine(dir, "Mods", "StyleMeter");
+            string tpDir = Path.Combine(dir, "Mods", "ThirdPartyThing");
+            foreach (string d in new[] { efDir, trDir, smDir, tpDir }) Directory.CreateDirectory(d);
+            File.WriteAllBytes(Path.Combine(dir, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(dir, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE-ASI"));
+            File.WriteAllBytes(Path.Combine(efDir, "Nioh3EngineFix.dll"), Encoding.ASCII.GetBytes("EF-DLL"));
+            File.WriteAllBytes(Path.Combine(trDir, "Nioh3Training.dll"), Encoding.ASCII.GetBytes("TR-DLL"));
+            File.WriteAllBytes(Path.Combine(smDir, "Nioh3StyleMeter.dll"), Encoding.ASCII.GetBytes("SM-DLL"));
+            File.WriteAllBytes(Path.Combine(tpDir, "ThirdPartyThing.dll"), Encoding.ASCII.GetBytes("TP-DLL"));
+            string efIni = Path.Combine(efDir, "Nioh3EngineFix.ini");
+            File.WriteAllText(efIni, "[Patches]\r\nE1 = 1\r\nESM1 = 1\r\nPoolConsolidate = 0\r\n[GpuOpt]\r\nBarriers = 0\r\n"
+                + "[ExtraPerf]\r\nXPRT = 0\r\nParticleAmount = 50\r\nRenderDistance = 1.00\r\n[Look]\r\nFilter = 3\r\n", new UTF8Encoding(false));
+            // a Particle Reducer that points at XPRT (mod/Nioh3EngineFix/manifest.ini) plus a plain feature
+            File.WriteAllText(Path.Combine(efDir, "manifest.ini"),
+                "[Mod]\r\nName=EngineFix\r\nDll=Nioh3EngineFix.dll\r\nIni=Nioh3EngineFix.ini\r\nIniIn=mod\r\n"
+                + "[Feature]\r\nId=ParticleAmount\r\nDisplayName=Particle Reducer\r\nSection=ExtraPerf\r\nKey=XPRT\r\nDefault=0\r\nOnValue=2\r\nOffValue=0\r\nLive=1\r\n"
+                + "[Feature]\r\nId=HideGameHud\r\nDisplayName=Clean HUD\r\nSection=Menu\r\nKey=HideGameHud\r\nDefault=0\r\nLive=1\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(trDir, "Nioh3Training.ini"),
+                "[Practice]\r\n; infinite Ki\r\nPlayerInfiniteKi=0\r\nBossHotkeys=1\r\n[Summon]\r\nTokoyamiLog=0\r\nSummonDistance=300\r\n"
+                + "[StyleMeter]\r\nStyleMeter=0\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(smDir, "manifest.ini"),
+                "[Mod]\r\nName=StyleMeter\r\nDll=Nioh3StyleMeter.dll\r\nIni=Nioh3Training.ini\r\nIniIn=root\r\n"
+                + "[Row]\r\nType=toggle\r\nLabel=Turn on\r\nSection=StyleMeter\r\nKey=StyleMeter\r\nDefault=0\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(tpDir, "manifest.ini"),
+                "[Mod]\r\nName=ThirdPartyThing\r\nDll=ThirdPartyThing.dll\r\n"
+                + "[Row]\r\nType=toggle\r\nLabel=Thing on\r\nSection=Thing\r\nKey=On\r\nDefault=0\r\n", new UTF8Encoding(false));
+
+            var prevRunning = LiveBridge.GameRunningOverride;
+            try {
+                LiveBridge.GameRunningOverride = () => false;
+                var store = new SettingsStore(dir);
+                Func<string, SettingItem> item = id => store.Categories.SelectMany(c => c.Items).FirstOrDefault(i => i.Id == id);
+                foreach (string id in new[] { "General.AiClock120", "Patches.OBJN", "ExtraPerf.ParticleVisibility", "ExtraPerf.ParticleSize",
+                                              "ExtraPerf.ParticleLive", "Debug.AssetLog" })
+                    Check(item("Nioh3EngineFix:" + id) != null, "B5 M4: Settings shows " + id + " (missing from the old Forge catalog)");
+                var pam = item("Nioh3EngineFix:ExtraPerf.ParticleAmount");
+                Check(pam != null && string.Join("|", pam.Choices.Select(c => c.Raw).ToArray()) == "100|75|50|25|10",
+                    "B5 M4: ParticleAmount offers the game's 100|75|50|25|10");
+
+                // M2: Reset writes the shipped values, and PoolConsolidate has no "-1 auto" (GH #269)
+                var e1 = item("Nioh3EngineFix:Patches.E1");
+                var esm1 = item("Nioh3EngineFix:Patches.ESM1");
+                var pool = item("Nioh3EngineFix:Patches.PoolConsolidate");
+                var barriers = item("Nioh3EngineFix:GpuOpt.Barriers");
+                Check(e1 != null && e1.DefaultValue == "1" && esm1 != null && esm1.DefaultValue == "1",
+                    "B5 M2: E1 / ESM1 reset to the shipped 1 (not the code default 0)");
+                Check(pool != null && pool.DefaultValue == "0" && pool.Kind == SettingKind.Toggle,  // choices 0|1 = an on/off switch
+                    "B5 M2: PoolConsolidate defaults to 0 with choices 0|1 (GH #269)");
+                Check(barriers != null && barriers.DefaultValue == "0",
+                    "B5 M2: Barriers resets to 0, what the PerfDefaultV migration leaves after the first boot");
+                File.WriteAllText(efIni, File.ReadAllText(efIni).Replace("E1 = 1", "E1 = 0"), new UTF8Encoding(false));
+                store.ResetItem(e1);
+                Check(IniFile.Read(efIni)["Patches"]["E1"] == "1", "B5 M2: Reset of E1 writes 1 to the ini");
+                var patchesCat = store.Categories.First(c => c.Items.Contains(e1));
+                store.ResetCategory(patchesCat);
+                Check(IniFile.Read(efIni)["Patches"]["E1"] == "1" && IniFile.Read(efIni)["Patches"]["ESM1"] == "1",
+                    "B5 M2: Reset section keeps E1 / ESM1 on");
+
+                // M27: the Pass 5 ExtraPerf rows are live and signal the engine
+                foreach (string k in new[] { "RenderDistance", "ParticleAmount", "ParticleVisibility", "ParticleSize", "SkipRenewFilter" }) {
+                    var it = item("Nioh3EngineFix:ExtraPerf." + k);
+                    Check(it != null && it.Apply == ApplyMode.Live && it.NeedsEngineSignal,
+                        "B5 M27: ExtraPerf." + k + " is live and signals the engine");
+                }
+                Check(item("Nioh3EngineFix:ExtraPerf.RenderDistance").Help.IndexOf("restart", StringComparison.OrdinalIgnoreCase) < 0,
+                    "B5 M27: the live RenderDistance row no longer says restart");
+                Check(item("Nioh3EngineFix:ExtraPerf.ParticleLive").Apply == ApplyMode.NextLaunch,
+                    "B5 M27: ParticleLive (a boot hook) stays next launch");
+                string trig = Path.Combine(efDir, LiveBridge.ReloadTriggerFile);
+                if (File.Exists(trig)) File.Delete(trig);
+                LiveBridge.GameRunningOverride = () => true;
+                var rdOut = store.SetValue(item("Nioh3EngineFix:ExtraPerf.RenderDistance"), "0.80");
+                Check(rdOut.AppliedLive && File.Exists(trig), "B5 M27: a RenderDistance edit while the game runs writes the reload trigger");
+                LiveBridge.GameRunningOverride = () => false;
+
+                // M5: Training's own sections show although manifests point at Nioh3Training.ini; manifest keys are not repeated
+                var trainCats = store.Categories.Where(c => c.Group == "Training").ToList();
+                Check(trainCats.Any(c => c.Id == "Training:Practice") && trainCats.Any(c => c.Id == "Training:Summon"),
+                    "B5 M5: Training settings categories show with Training-hosted manifests installed");
+                Check(!trainCats.SelectMany(c => c.Items).Any(i => i.Section == "StyleMeter" && i.Key == "StyleMeter")
+                    && store.Categories.SelectMany(c => c.Items).Count(i => i.Section == "StyleMeter" && i.Key == "StyleMeter") == 1,
+                    "B5 M5: a key a manifest row shows is not repeated in the Training categories");
+
+                // Truthful "Applies live" labels
+                var trItems = trainCats.SelectMany(c => c.Items).ToList();
+                var pik = trItems.FirstOrDefault(i => i.Key == "PlayerInfiniteKi");
+                var hot = trItems.FirstOrDefault(i => i.Key == "BossHotkeys");
+                var sumd = trItems.FirstOrDefault(i => i.Key == "SummonDistance");
+                Check(pik != null && pik.Apply == ApplyMode.Live && hot != null && hot.Apply == ApplyMode.NextLaunch
+                    && sumd != null && sumd.Apply == ApplyMode.NextLaunch && sumd.ApplyNote == "Applies on next launch",
+                    "B5 labels: only Training keys the game re-reads (polled [Practice]) say live");
+                var smRow = item("Manifest:StyleMeter:StyleMeter.StyleMeter");
+                var tpRow = item("Manifest:ThirdPartyThing:Thing.On");
+                Check(smRow != null && smRow.Apply == ApplyMode.Live && smRow.ApplyNote.StartsWith("Applies live", StringComparison.Ordinal),
+                    "B5 labels: Style Meter's manifest rows (polled) stay live");
+                Check(tpRow != null && tpRow.Apply == ApplyMode.NextLaunch && tpRow.ApplyNote == "Applies on next launch",
+                    "B5 labels: a third-party manifest row is not labelled live");
+                var filt = item("Look:Look.Filter");
+                Check(filt != null && filt.Apply == ApplyMode.NextLaunch && filt.ApplyNote == SettingsStore.LookNotArmedNote && !filt.NeedsEngineSignal
+                    && filt.IniPath.EndsWith("Nioh3ColorFilters.ini", StringComparison.OrdinalIgnoreCase) && filt.Value == "0",
+                    "B5 labels: color filter rows say when they are live while [Look] Live=0; they write Color Filters' own ini (audit #7)");
+                var rcRow = item("Nioh3EngineFix:Patches.RC");
+                Check(rcRow != null && rcRow.IniPath.EndsWith("Nioh3Streaming.ini", StringComparison.OrdinalIgnoreCase) && !rcRow.NeedsEngineSignal
+                    && rcRow.Label == "Repeat-read fix",
+                    "audit #1: Streaming's rows (catalog owner) write Nioh3Streaming.ini, keep their label, need no EngineFix signal");
+                var kgRow = item("Nioh3BossRematch:Rematch.KeepGearInArenas");
+                Check(kgRow != null && kgRow.IniPath.EndsWith("Nioh3Trips.ini", StringComparison.OrdinalIgnoreCase) && !kgRow.NeedsEngineSignal
+                    && kgRow.Label == "Keep my items and gear in arenas",
+                    "Keep gear in arenas: shown with Boss Matches, written to the Trips tool's own Nioh3Trips.ini");
+                var ssRow = item("Nioh3EngineFix:ShaderSwap.Enabled");
+                Check(ssRow != null && ssRow.IniPath.EndsWith("Nioh3FpsShaders.ini", StringComparison.OrdinalIgnoreCase) && !ssRow.NeedsEngineSignal
+                    && ssRow.Label == "Enable at next launch",
+                    "the Shader Optimizer's rows write Nioh3FpsShaders.ini, keep their label, need no EngineFix signal");
+                Directory.CreateDirectory(Path.GetDirectoryName(filt.IniPath));
+                File.WriteAllText(filt.IniPath, "[Look]\r\nLive = 1\r\n", new UTF8Encoding(false));
+                store.Reload();
+                Check(item("Look:Look.Filter").Apply == ApplyMode.Live, "B5 labels: color filter rows are live with [Look] Live=1");
+                var lib0 = new Library(dir);
+                var kb = new KeybindStore(dir);
+                kb.Reload(lib0, store);
+                var menuKey = kb.Entries.FirstOrDefault(e => e.Id == "EngineFix:Menu.Key");
+                Check(menuKey == null || !menuKey.NeedsEngineSignal, "B5 labels: the menu key is not claimed applied live (read once at startup)");
+
+                // M13: Particle Reducer on XPRT; ParticleAmount follows, and a reducing ParticleAmount counts as on
+                var lib = new Library(dir);
+                var pr = lib.Read().FirstOrDefault(m => m.Name == "Feature/EngineFix/ParticleAmount");
+                Check(pr != null && pr.Enabled, "B5 M13: Particle Reducer reads on while the legacy ParticleAmount reduces (XPRT 0, PAM 50)");
+                Check(!lib.Toggle(pr), "B5 M13: Particle Reducer off");
+                var ef = IniFile.Read(efIni)["ExtraPerf"];
+                Check(ef["XPRT"] == "0" && ef["ParticleAmount"] == "100", "B5 M13: off writes XPRT 0 and ParticleAmount 100 (really off)");
+                pr = lib.Read().First(m => m.Name == "Feature/EngineFix/ParticleAmount");
+                Check(lib.Toggle(pr), "B5 M13: Particle Reducer on");
+                ef = IniFile.Read(efIni)["ExtraPerf"];
+                Check(ef["XPRT"] == "2" && ef["ParticleAmount"] == "50", "B5 M13: on writes XPRT 2 and ParticleAmount 50");
+                string repoManifest = FindRepoFile(Path.Combine("mod", "Nioh3EngineFix", "manifest.ini"));
+                if (repoManifest != null) {
+                    string mf = File.ReadAllText(repoManifest);
+                    int at = mf.IndexOf("Id=ParticleAmount", StringComparison.Ordinal);
+                    string block = at >= 0 ? mf.Substring(at, Math.Min(400, mf.Length - at)) : "";
+                    Check(block.Contains("Key=XPRT") && block.Contains("OnValue=2") && block.Contains("OffValue=0"),
+                        "B5 M13: the shipped EngineFix manifest points Particle Reducer at XPRT");
+                }
+
+                // M14: toggles act on the file, not on the list Forge read earlier
+                var hud = lib.Read().First(m => m.Name == "Feature/EngineFix/HideGameHud");
+                Check(!hud.Enabled, "B5 M14: Clean HUD starts off");
+                IniFile.WriteAtomic(dir, efIni, new[] { new IniEdit { Section = "Menu", Key = "HideGameHud", Value = "1" } }); // the game turns it on
+                Check(lib.Toggle(hud) && IniFile.Read(efIni)["Menu"]["HideGameHud"] == "1",
+                    "B5 M14: a click on a stale Off row (already on in the file) leaves it on, not off");
+                var hudStale = new Mod { Name = hud.Name, IsFeature = true, Enabled = false, FeatureIniPath = hud.FeatureIniPath,
+                    FeatureSection = "Menu", FeatureKey = "HideGameHud", FeatureOnValue = "1", FeatureOffValue = "0" };
+                lib.TogglePack(new[] { hudStale }, true);
+                Check(IniFile.Read(efIni)["Menu"]["HideGameHud"] == "1", "B5 M14: a pack switch On with a stale cache keeps it on");
+                var trMod = lib.Read().First(m => m.IsModule && m.ModuleKey == "Training");
+                Check(trMod.Enabled, "B5 M14: Training module starts on");
+                File.WriteAllText(Path.Combine(dir, Library.EngineIni), "[Mods]\r\nTraining=0\r\n", new UTF8Encoding(false)); // off in game
+                Check(!lib.Toggle(trMod) && lib.Read().First(m => m.IsModule && m.ModuleKey == "Training").Enabled == false,
+                    "B5 M14: a click on a stale On module (already off in [Mods]) leaves it off");
+                var trNow = lib.Read().First(m => m.IsModule && m.ModuleKey == "Training");
+                Check(lib.Toggle(trNow) && lib.Read().First(m => m.IsModule && m.ModuleKey == "Training").Enabled,
+                    "B5 M14: a fresh click still flips the module");
+
+                // M14: Forge re-reads when it gets focus back and an ini changed while it was away
+                LiveBridge.GameRunningOverride = () => false;
+                var desktop = new Desktop(Path.Combine(temp, "b5-ui.txt"), null, false);
+                desktop.Select(dir, false);
+                desktop.MarkAway();
+                Check(!desktop.RefreshIfChangedWhileAway(), "B5 M14: focus back with nothing changed does not re-read");
+                desktop.MarkAway();
+                File.WriteAllText(Path.Combine(dir, Library.EngineIni), "[Mods]\r\nTraining=0\r\n", new UTF8Encoding(false));
+                File.SetLastWriteTimeUtc(Path.Combine(dir, Library.EngineIni), DateTime.UtcNow.AddSeconds(5));
+                Check(desktop.RefreshIfChangedWhileAway(), "B5 M14: focus back after the game changed [Mods] re-reads the list");
+                desktop.Window.Close();
+            } finally {
+                LiveBridge.GameRunningOverride = prevRunning;
+            }
+        }
 
         static void WriteLog(string log) {
             if (string.IsNullOrEmpty(log)) return;
@@ -364,6 +685,7 @@ namespace Shrine {
 
             var desktop = new Desktop(Path.Combine(temp, "l2-settings.txt"), null, false);
             desktop.Select(folder, false);
+            desktop.SetAllGroupsOpen(true);
             Check(RowShows(desktop.Find<StackPanel>("Rows"), "Style Meter") && RowShows(desktop.Find<StackPanel>("Rows"), "Mods/StyleMeter"),
                 "layout-2 UI shows manifest DisplayName above Mods/<Name>");
             var search = desktop.Find<TextBox>("SearchBox");
@@ -714,8 +1036,11 @@ namespace Shrine {
         static bool BlockShows(object node, string text) {
             var border = node as Border;
             if (border != null) return BlockShows(border.Child, text);
+            var warning = node as Button;
+            if (warning != null) return BlockShows(warning.Content, text);  // a warning tag
             var label = node as TextBlock;
-            if (label != null && label.Text == text) return true;
+            // A mod's file name is the first line of its hover note.
+            if (label != null && (label.Text == text || (label.ToolTip as string ?? "").Split('\r', '\n')[0] == text)) return true;
             var panel = node as Panel;
             if (panel == null) return false;
             foreach (object child in panel.Children)
@@ -781,7 +1106,19 @@ namespace Shrine {
             var desktop = new Desktop(settings, other, false);
             desktop.Select(demo, true);
             Check(File.ReadAllText(settings).Trim() == new Library(demo).Root, "chosen folder is saved and reread");
+            Check(!RowShows(desktop.Find<StackPanel>("Rows"), "Night training") && RowShows(desktop.Find<StackPanel>("Rows"), "Other mods")
+                && desktop.Find<Grid>("DropArea").Visibility == Visibility.Visible && desktop.Find<TextBlock>("ExpandAllText").Text == "Expand all", "every group starts closed, with the drop box under them");
+            desktop.Find<TextBox>("SearchBox").Text = "night";
+            Check(RowShows(desktop.Find<StackPanel>("Rows"), "Night training"), "a search looks inside closed groups");
+            desktop.Find<TextBox>("SearchBox").Text = "";
+            Check(!RowShows(desktop.Find<StackPanel>("Rows"), "Night training"), "clearing the search closes the groups again");
+            Click(desktop.Find<Button>("ExpandAll"));
+            Check(desktop.Find<TextBlock>("ExpandAllText").Text == "Collapse all" && desktop.Find<Grid>("DropArea").Visibility != Visibility.Visible, "Expand all opens every group and turns into Collapse all");
             Check(RowShows(desktop.Find<StackPanel>("Rows"), "Night training"), "shrine-names.json shows in the list");
+            Click(desktop.Find<Button>("ModsFilterAttention"));
+            Check(desktop.Find<StackPanel>("Warnings").Visibility == Visibility.Visible && desktop.Find<TextBlock>("NavAttentionCount").Text != "0"
+                && RowShows(desktop.Find<StackPanel>("Rows"), "Duplicate.asi") && !RowShows(desktop.Find<StackPanel>("Rows"), "Night training"), "Needs attention lists the notices and only the mods with a warning");
+            Click(desktop.Find<Button>("ModsFilterAll"));
             var search = desktop.Find<TextBox>("SearchBox");
             search.Text = "night";
             Check(RowShows(desktop.Find<StackPanel>("Rows"), "Night training") && !RowShows(desktop.Find<StackPanel>("Rows"), "Nioh3EngineFix.asi"), "typing a nickname filters the list live");
@@ -793,8 +1130,7 @@ namespace Shrine {
             search.Text = "";
             Check(RowShows(desktop.Find<StackPanel>("Rows"), "Night training") && RowShows(desktop.Find<StackPanel>("Rows"), "Nioh3EngineFix.asi"), "clearing the search shows every mod again");
             Check(desktop.Find<TextBlock>("Source").Text == "Source", "the source link is on the window");
-            Check((string)desktop.Find<Button>("Play").Content == "Launch anyway" && desktop.Find<Button>("Play").IsEnabled, "launch anyway stays available");
-            Check(desktop.Find<StackPanel>("DetailsBody").Visibility != Visibility.Visible, "the path and sizes stay behind details");
+            Check((string)desktop.Find<Button>("Play").Content == "Launch Nioh 3" && desktop.Find<Button>("Play").IsEnabled, "launch stays available with warnings");
             var dup = new Library(demo).Read().First(mod => mod.Name == "Duplicate.asi");
             Check(dup.SourceFile != null && dup.ClashWith != null && !dup.SourceFile.Equals(dup.ClashWith, StringComparison.OrdinalIgnoreCase), "the clash seal has both file names");
             desktop.Window.ShowActivated = false;
@@ -804,7 +1140,10 @@ namespace Shrine {
             desktop.Window.Show();
             desktop.Window.UpdateLayout();
             CategoryUi(desktop, temp, settings);
+            PackDragUi(temp);
             var restored = new Desktop(settings, null, true);
+            desktop.SetAllGroupsOpen(true);
+            restored.SetAllGroupsOpen(true);
             Check(RowOrder(restored).SequenceEqual(RowOrder(desktop)), "a fresh launcher restores category and row order from the selected folder");
             desktop.Window.Close();
             restored.Capture(shot);
@@ -819,7 +1158,7 @@ namespace Shrine {
             string restartShot = Path.Combine(temp, "restart.png");
             using (var child = Process.Start(new ProcessStartInfo {
                 FileName = typeof(Program).Assembly.Location, UseShellExecute = false,
-                Arguments = "--root \"" + demo + "\" --shot \"" + restartShot + "\""
+                Arguments = "--root \"" + demo + "\" --shot \"" + restartShot + "\" --expand"
             })) {
                 child.WaitForExit();
                 Check(child.ExitCode == 0 && Hash(shot) == Hash(restartShot), "a separate launcher process renders the identical arranged library");
@@ -827,6 +1166,36 @@ namespace Shrine {
             var info = new FileInfo(shot);
             Check(info.Exists && info.Length > 8000, "ui capture is a real png (" + info.Length + " bytes)");
             Check(Hash(Path.Combine(demo, "do-not-touch.txt")) == safe, "ui capture does not rewrite the demo folder");
+        }
+
+        static IEnumerable<Button> TaggedButtons(DependencyObject root) {
+            foreach (object c in LogicalTreeHelper.GetChildren(root)) {
+                var d = c as DependencyObject;
+                if (d == null) continue;
+                var b = d as Button;
+                if (b != null && b.Tag is string) yield return b;
+                foreach (var x in TaggedButtons(d)) yield return x;
+            }
+        }
+
+        // Visible as far as the element tree goes (the test window is never shown, so IsVisible is always false)
+        static bool ShownInTree(FrameworkElement e) {
+            for (DependencyObject d = e; d != null; d = LogicalTreeHelper.GetParent(d)) {
+                var u = d as UIElement;
+                if (u != null && !(u is Window) && u.Visibility != Visibility.Visible) return false;   // the window itself is never shown
+            }
+            return true;
+        }
+
+        static string TaggedText(DependencyObject root) {
+            var sb = new StringBuilder();
+            foreach (object c in LogicalTreeHelper.GetChildren(root)) {
+                var tb = c as TextBlock;
+                if (tb != null) sb.Append(tb.Text).Append('\n');
+                var d = c as DependencyObject;
+                if (d != null) sb.Append(TaggedText(d));
+            }
+            return sb.ToString();
         }
 
         static void Click(Button button) {
@@ -841,7 +1210,8 @@ namespace Shrine {
         // handlers as OLE without moving the player's pointer or focusing this test window.
         static DragDropEffects RouteDrag(Desktop desktop, DataObject data, string targetName, bool after) {
             desktop.Window.UpdateLayout();
-            var target = desktop.Find<StackPanel>("Rows").Children.OfType<Border>().Single(row => (string)row.Tag == targetName);
+            var target = desktop.Find<StackPanel>("Rows").Children.OfType<Border>().SingleOrDefault(row => (string)row.Tag == targetName)
+                ?? desktop.Find<StackPanel>("CategoryNav").Children.OfType<Border>().Single(row => (string)row.Tag == targetName);
             var position = new Point(8, target.ActualHeight * (after ? 0.75 : 0.25));
             var ctor = typeof(DragEventArgs).GetConstructors(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
                 .Single(info => info.GetParameters().Length == 5);
@@ -860,10 +1230,79 @@ namespace Shrine {
             return args.Effects;
         }
 
+        static void PackDragUi(string temp) {
+            string game = Path.Combine(temp, "packdrag-game");
+            Directory.CreateDirectory(game);
+            File.WriteAllBytes(Path.Combine(game, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            foreach (string name in new[] { "a1", "b1", "a2", "b2", "solo", "tail" })
+                File.WriteAllBytes(Path.Combine(game, name + ".asi"), Encoding.ASCII.GetBytes("ASI-" + name));
+            var lib = new Library(game);
+            lib.SaveCustomPackExact(null, "Pack A", new[] { "a1.asi", "a2.asi" });
+            lib.SaveCustomPackExact(null, "Pack B", new[] { "b1.asi", "b2.asi" });
+            Check(Arrangement.Read(game, lib.Read()).Single(g => g.Name == Arrangement.DefaultPacks).Mods.Count == 4, "other mod packs start in the Mod Packs category");
+            Arrangement.Add(lib, "Other");
+            foreach (string name in new[] { "a1", "b1", "a2", "b2", "solo", "tail" })
+                Arrangement.Move(lib, name + ".asi", Arrangement.Ungrouped, null, false);
+            var desk = new Desktop(Path.Combine(temp, "packdrag-ui.txt"), game, false);
+            desk.Window.ShowActivated = false;
+            desk.Window.ShowInTaskbar = false;
+            desk.Window.WindowStartupLocation = WindowStartupLocation.Manual;
+            desk.Window.Left = -16000;
+            desk.Window.Show();  // drops need real row heights
+            desk.ShowCategories(true);
+            desk.SetAllGroupsOpen(true);
+            string a = Library.PackSlug("Pack A"), b = Library.PackSlug("Pack B");
+            Func<string, string> list = category => string.Join(" ", Arrangement.Read(game, lib.Read())
+                .Single(g => g.Name == category).Mods.Select(m => m.Replace(".asi", "")).ToArray());
+            Func<string, string, string, bool, string> pack = (id, from, to, after) => {
+                RouteDrag(desk, desk.DragData(new Desktop.DragUnit { PackId = id, From = from, Shown = id }), to, after);
+                return list(Arrangement.Ungrouped);
+            };
+            Func<string, string, bool, string> mod = (file, to, after) => {
+                RouteDrag(desk, desk.DragData(new Desktop.DragUnit { File = file, Shown = file }), to, after);
+                return list(Arrangement.Ungrouped);
+            };
+            string start = list(Arrangement.Ungrouped);
+            Check(start == "a1 b1 a2 b2 solo tail" && RowOrder(desk).Contains(a) && RowOrder(desk).Contains(b), "mod packs are drop targets in the list");
+            Check(pack(a, Arrangement.Ungrouped, a, true) == start, "dropping a mod pack on itself changes nothing");
+            Check(pack(a, Arrangement.Ungrouped, b, true) == "b1 b2 a1 a2 solo tail", "a mod pack dragged below another pack moves as one block");
+            Check(pack(a, Arrangement.Ungrouped, "solo.asi", true) == "b1 b2 solo a1 a2 tail", "a mod pack drops below a single mod");
+            string above = mod("tail.asi", b, false), below = mod("tail.asi", b, true);
+            Check(above == "tail b1 b2 solo a1 a2" && below == "b1 b2 tail solo a1 a2",
+                "a single mod drops above or below a whole mod pack (" + above + " | " + below + ")");
+            Check(pack(b, Arrangement.Ungrouped, "Other", false) == "tail solo a1 a2" && list("Other") == "b1 b2",
+                "a mod pack dropped on a category title moves there with all its mods");
+            Func<string, string> tip = tag => {
+                return ((Button)desk.Find<StackPanel>("CategoryNav").Children.OfType<Border>().Single(row => (string)row.Tag == tag).Child).ToolTip as string ?? "";
+            };
+            Check(tip("Graphics & Overlays").Contains("ReShade") && tip("Skins").Contains("converted for you automatically") && tip("Mod Packs").Contains("+ Mod Pack")
+                && tip("Other").Contains("Your own category"), "hovering a category name says what it is for");
+            var note = new ToolTip { Content = desk.Find<TextBox>("SearchBox").ToolTip ?? "Search", PlacementTarget = desk.Find<TextBox>("SearchBox") };
+            note.IsOpen = true;
+            note.UpdateLayout();
+            var plate = System.Windows.Media.VisualTreeHelper.GetChildrenCount(note) == 1 ? System.Windows.Media.VisualTreeHelper.GetChild(note, 0) as Border : null;
+            Check(plate != null && plate.Background.ToString() == Theme.PanelRaised.Replace("#", "#FF"), "hover notes are dark, not the white Windows box");
+            note.IsOpen = false;
+            desk.Find<TextBox>("SearchBox").Text = "2.asi";
+            RouteDrag(desk, desk.DragData(new Desktop.DragUnit { PackId = a, From = Arrangement.Ungrouped, Shown = a }), "Other", false);
+            Check(list("Other") == "b1 b2 a1 a2", "a mod pack dragged while searching still moves all its mods");
+            desk.Find<TextBox>("SearchBox").Text = "";
+            var grip = desk.Find<StackPanel>("Rows").Children.OfType<Border>().Single(row => (string)row.Tag == a);
+            Check(((Grid)grip.Child).Children.OfType<DockPanel>().Single().Tag is Desktop.DragUnit, "a mod pack row can be dragged");
+            MenuPick(desk.GroupMenuFor(a), "Move to category", Arrangement.Ungrouped);
+            Check(list(Arrangement.Ungrouped).EndsWith("a1 a2") && list("Other") == "b1 b2", "a mod pack also moves from its menu");
+            MenuPick(desk.GroupMenuFor(a), "Turn all off");
+            Check(lib.Read().Where(m => m.PackId == a).All(m => !m.Enabled) && lib.Read().Where(m => m.PackId == b).All(m => m.Enabled), "a group menu switches just that group off");
+            desk.SetModsCategory("Other");
+            Check(desk.Find<TextBlock>("ModsTitle").Text == "Other" && RowOrder(desk).Contains(b) && !RowOrder(desk).Contains(a), "picking a category in the sidebar shows only its mods");
+            desk.Window.Close();
+        }
+
         static void CategoryUi(Desktop desktop, string temp, string settings) {
             Click(desktop.Find<Button>("NewCategory"));
             desktop.Find<TextBox>("CategoryName").Text = "Training";
             Click(desktop.Find<Button>("SaveCategory"));
+            desktop.SetAllGroupsOpen(true);
             Check(RowOrder(desktop).Contains("Training")
                 && Array.IndexOf(RowOrder(desktop), "Training") < Array.IndexOf(RowOrder(desktop), "Uncategorized"),
                 "Add Category displays an empty drop target");
@@ -873,20 +1312,20 @@ namespace Shrine {
             Check(RowOrder(desktop).Count(name => name == "Training") == 1 &&
                 desktop.Find<TextBlock>("Status").Text.Contains("already exists"), "duplicate category leaves the original intact");
             Click(desktop.Find<Button>("CancelCategory"));
-            Check(RowShows(desktop.Find<StackPanel>("Rows"), "Skins"), "Skins category is prebuilt by default");
-            RouteDrag(desktop, desktop.DragData("Nioh3Training.asi"), "Training", false);
-            RouteDrag(desktop, desktop.DragData("SkillMod.asi"), "Training", false);
+            Check(desktop.Find<StackPanel>("CategoryNav").Children.OfType<Border>().Any(row => (string)row.Tag == "Skins"), "Skins category is prebuilt by default");
+            RouteDrag(desktop, desktop.DragData(new Desktop.DragUnit { File = "Nioh3Training.asi", Shown = "Nioh3Training.asi" }), "Training", false);
+            RouteDrag(desktop, desktop.DragData(new Desktop.DragUnit { File = "SkillMod.asi", Shown = "SkillMod.asi" }), "Training", false);
             int trIdx = Array.IndexOf(RowOrder(desktop), "Training");
             Check(trIdx >= 0 && RowOrder(desktop).Skip(trIdx).Take(4).SequenceEqual(new[] { "Training", "Nioh3Training.asi", "SkillMod.asi", "Uncategorized" }),
                 "category header accepts row drops and appends in drop order");
-            RouteDrag(desktop, desktop.DragData("Nioh3Training.asi"), "SkillMod.asi", true);
+            RouteDrag(desktop, desktop.DragData(new Desktop.DragUnit { File = "Nioh3Training.asi", Shown = "Nioh3Training.asi" }), "SkillMod.asi", true);
             Check(RowOrder(desktop)[trIdx + 2] == "Nioh3Training.asi", "lower row half moves a mod after its neighbour");
-            RouteDrag(desktop, desktop.DragData("Nioh3Training.asi"), "SkillMod.asi", false);
+            RouteDrag(desktop, desktop.DragData(new Desktop.DragUnit { File = "Nioh3Training.asi", Shown = "Nioh3Training.asi" }), "SkillMod.asi", false);
             Check(RowOrder(desktop)[trIdx + 1] == "Nioh3Training.asi", "upper row half moves a mod before its neighbour");
-            RouteDrag(desktop, desktop.DragData("SkillMod.asi"), "Nioh3EngineFix.asi", false);
+            RouteDrag(desktop, desktop.DragData(new Desktop.DragUnit { File = "SkillMod.asi", Shown = "SkillMod.asi" }), "Nioh3EngineFix.asi", false);
             Check(RowOrder(desktop)[trIdx + 2] == "Uncategorized" && RowOrder(desktop).Last() == "Nioh3EngineFix.asi",
                 "drag onto a mod in another category inserts beside that mod");
-            RouteDrag(desktop, desktop.DragData("SkillMod.asi"), "Training", false);
+            RouteDrag(desktop, desktop.DragData(new Desktop.DragUnit { File = "SkillMod.asi", Shown = "SkillMod.asi" }), "Training", false);
             var training = desktop.Find<StackPanel>("Rows").Children.OfType<Border>().Single(row => (string)row.Tag == "Nioh3Training.asi");
             var toggle = FindButtons(training).Single(b => (string)b.Content == "On" || (string)b.Content == "Off");
             Click(toggle);
@@ -901,7 +1340,7 @@ namespace Shrine {
             Check(File.Exists(Path.Combine(root, "CameraTuning.asi.shrine-off")) &&
                 Array.IndexOf(RowOrder(desktop), "CameraTuning.asi") > Array.IndexOf(RowOrder(desktop), "Uncategorized"),
                 "external file drop on a category imports the mod disabled into Uncategorized");
-            Check((string)desktop.Find<Button>("Play").Content == "Launch anyway" &&
+            Check(desktop.Find<Button>("Play").IsEnabled &&
                 RowShows(desktop.Find<StackPanel>("Warnings"), "dxgi.dll and d3d12.dll"), "arrangement preserves conflict warnings and launch override");
         }
 
@@ -929,6 +1368,9 @@ namespace Shrine {
             string efIni = Path.Combine(root, "Performance", "EngineFix", "Nioh3EngineFix.ini");
             string origEf = "; Header comment\r\n[General]\r\n; keep enabled note\r\nEnabled = 1 ; inline note\r\nUnknownKey=keepme\r\n\r\n[Overlay]\r\nFpsCounter = 0 ; keep fps comment\r\nBrightness=1.0\r\n\r\n[CustomSection]\r\nFoo=Bar\r\n";
             File.WriteAllText(efIni, origEf, new UTF8Encoding(false));
+            string menuIni = Path.Combine(root, "Mods", "Tools", "Menu", "Nioh3Menu.ini");  // [Overlay] is the menu's
+            Directory.CreateDirectory(Path.GetDirectoryName(menuIni));
+            File.WriteAllText(menuIni, origEf, new UTF8Encoding(false));
 
             File.WriteAllText(Path.Combine(root, "Mods", "StyleMeter", "manifest.ini"),
                 "[Mod]\r\nName=StyleMeter\r\nDisplayName=Style Meter\r\nDll=Nioh3StyleMeter.dll\r\nTab=Style Meter\r\nIni=Nioh3Training.ini\r\nIniIn=root\r\n\r\n" +
@@ -975,21 +1417,22 @@ namespace Shrine {
 
                 // Pre-launch edit: atomic INI write preserves comments/unknown keys and writes NO trigger file
                 var pre = store.SetValue(fps, "1");
-                string trigPath = Path.Combine(root, "Performance", "EngineFix", LiveBridge.ReloadTriggerFile);
+                string trigPath = Path.Combine(Path.GetDirectoryName(menuIni), LiveBridge.ReloadTriggerFile);
                 Check(!pre.GameRunning && !pre.AppliedLive && !File.Exists(trigPath),
                     "pre-launch setting edit writes INI without creating .shrine-reload trigger");
-                string afterFps = File.ReadAllText(efIni);
+                string afterFps = File.ReadAllText(menuIni);
                 Check(afterFps.Contains("FpsCounter = 1 ; keep fps comment")
                     && afterFps.Contains("; Header comment")
                     && afterFps.Contains("UnknownKey=keepme")
                     && afterFps.Contains("[CustomSection]\r\nFoo=Bar"),
                     "atomic settings INI write preserves comments, spacing, inline comments, and unknown keys");
-                Check(!Directory.GetFiles(Path.Combine(root, "Performance", "EngineFix"), ".shrine-*.tmp").Any(),
+                Check(File.ReadAllText(efIni) == origEf, "a menu setting leaves Engine Fix's ini alone");
+                Check(!Directory.GetFiles(Path.GetDirectoryName(menuIni), ".shrine-*.tmp").Any(),
                     "atomic settings INI write leaves no temp files behind");
 
                 // Decimal slider rounding & clamping
                 store.SetValue(bright, "1.37");
-                Check(bright.Value == "1.4" && File.ReadAllText(efIni).Contains("Brightness=1.4"),
+                Check(bright.Value == "1.4" && File.ReadAllText(menuIni).Contains("Brightness=1.4"),
                     "decimal number setting snaps cleanly to step and writes exact value");
 
                 // Manifest toggle/slider/list write to Mods/Training/Nioh3Training.ini
@@ -1033,10 +1476,10 @@ namespace Shrine {
 
                 // UTF-16 LE BOM preservation on settings INI
                 var u16 = new UnicodeEncoding(false, true);
-                File.WriteAllText(efIni, "[Overlay]\r\n; \u6280\u80FD\r\nFpsCounter=0\r\n", u16);
+                File.WriteAllText(menuIni, "[Overlay]\r\n; \u6280\u80FD\r\nFpsCounter=0\r\n", u16);
                 LiveBridge.GameRunningOverride = () => false;
                 store.SetValue(fps, "1");
-                byte[] u16Raw = File.ReadAllBytes(efIni);
+                byte[] u16Raw = File.ReadAllBytes(menuIni);
                 Check(u16Raw.Length >= 2 && u16Raw[0] == 0xFF && u16Raw[1] == 0xFE
                     && Encoding.Unicode.GetString(u16Raw, 2, u16Raw.Length - 2).Contains("\u6280\u80FD")
                     && Encoding.Unicode.GetString(u16Raw, 2, u16Raw.Length - 2).Contains("FpsCounter=1"),
@@ -1083,13 +1526,13 @@ namespace Shrine {
                 Check(RowShows(desktop.Find<StackPanel>("CategoryList"), "On-screen overlay")
                     && RowShows(desktop.Find<StackPanel>("CategoryList"), "Style Meter"),
                     "Settings sidebar shows EngineFix categories and discovered manifest mods");
-                Check(desktop.Find<TextBlock>("LiveBadgeText").Text.Contains("Pre-launch"),
-                    "live badge shows Pre-launch when Nioh 3 is not running");
+                Check(desktop.Find<Border>("LiveBadge").Visibility != Visibility.Visible,
+                    "the badge is hidden when Nioh 3 is not running");
 
                 // Switch live state to running and verify badge updates
                 LiveBridge.GameRunningOverride = () => true;
                 desktop.UpdateLiveBadge();
-                Check(desktop.Find<TextBlock>("LiveBadgeText").Text.Contains("Nioh 3 running"),
+                Check(desktop.Find<Border>("LiveBadge").Visibility == Visibility.Visible && desktop.Find<TextBlock>("LiveBadgeText").Text.Contains("Nioh 3 running"),
                     "live badge shows Nioh 3 running when game is active");
 
                 // Select On-screen overlay category & verify LIVE badge and setting rows
@@ -1174,6 +1617,9 @@ namespace Shrine {
             kb.Reload(lib, settings);
 
             Check(kb.Conflicts.Count == 3, "detects all 3 cross-format conflicts (F10, F9, Home)");
+            var menuKey = kb.Entries.First(e => e.Id == "EngineFix:Menu.Key");
+            Check(menuKey.IsModEnabled && menuKey.IniPath == Path.Combine(folder, "Mods", "Tools", "Menu", "Nioh3Menu.ini") && !File.Exists(menuKey.IniPath),
+                "Engine Fix runs the menu: its default key is listed before Nioh3Menu.ini exists");
             Check(kb.Conflicts.Any(c => c.CanonicalKey == "KB:F9" && c.Entries.Count == 2),
                 "detects KeyName F9 clashing with VkDecimal 120 (F9)");
             Check(kb.Conflicts.Any(c => c.CanonicalKey == "KB:HOME" && c.Entries.Count == 2),
@@ -1342,7 +1788,7 @@ namespace Shrine {
 
             var kSearch = desktop.Find<TextBox>("KeybindsSearchBox");
             kSearch.Text = "conflict";
-            Check(RowShows(desktop.Find<StackPanel>("KeybindsRows"), "CONFLICT"),
+            Check(RowShows(desktop.Find<StackPanel>("KeybindsRows"), "Conflict"),
                 "typing 'conflict' filters directly to clashing shortcuts");
             kSearch.Text = "";
 
@@ -1351,6 +1797,185 @@ namespace Shrine {
                 && desktop.Find<Border>("KeybindConflictBanner").Visibility == Visibility.Collapsed
                 && desktop.Find<Border>("KeybindConflictPill").Visibility == Visibility.Collapsed,
                 "clicking Auto-Resolve Conflicts clears banner, badge, and all conflicts");
+            desktop.Window.Close();
+        }
+
+        // Lets the window finish drawing and scrolling.
+        static void Settle() {
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, new Action(delegate { frame.Continue = false; }));
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+        }
+
+        static bool Lit(FrameworkElement row) {
+            var grid = row as Grid;
+            return grid != null && grid.Children.OfType<Border>().Any(b => (b.Tag as string) == "flash" && b.Opacity > 0.9);
+        }
+
+        // All of the row is inside what the list shows right now.
+        static bool OnScreen(ScrollViewer scroll, FrameworkElement row) {
+            if (row == null || !row.IsDescendantOf(scroll)) return false;
+            double y = row.TransformToAncestor(scroll).Transform(new Point()).Y;
+            return y >= -1 && y + row.ActualHeight <= scroll.ViewportHeight + 1;
+        }
+
+        static void WriteOutfit(string game, string slug, string name, long at, params uint[] assets) {
+            string dir = EngineLayout.At(game, RdbSkins.SkinsFolder, slug);
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, RdbSkins.SkinManifestName), "{\"schema\":1,\"slug\":\"" + slug + "\",\"displayName\":\"" + name + "\",\"kind\":\"loose\",\"enabled\":true,\"enabledAt\":\""
+                + at + "\",\"assetCount\":" + assets.Length + ",\"assetHashes\":[" + string.Join(",", assets.Select(a => a.ToString()).ToArray()) + "]}", new UTF8Encoding(false));
+        }
+
+        // A click on any warning lands on the row where it is fixed: page, open group, on screen, lit up.
+        static void WarningClickTests(string temp) {
+            string g = Path.Combine(temp, "warning-clicks");
+            Directory.CreateDirectory(g);
+            WriteFakePe(Path.Combine(g, "Nioh3.exe"), DiagnosticsBundle.Dlc2Timestamp);
+            File.WriteAllBytes(Path.Combine(g, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE-ASI"));
+            for (int i = 10; i < 40; i++) File.WriteAllBytes(Path.Combine(g, "filler" + i + ".asi"), Encoding.ASCII.GetBytes("FILLER" + i));
+            File.WriteAllBytes(Path.Combine(g, "zz-double.asi"), Encoding.ASCII.GetBytes("ONE"));
+            File.WriteAllBytes(Path.Combine(g, "zz-double.asi.shrine-off"), Encoding.ASCII.GetBytes("TWO"));
+            WriteFakePe(Path.Combine(g, "zz-old.asi"), 0x65000000u);
+            WriteFakePe(Path.Combine(g, "Nioh3SkillMod.asi"), 0x65000000u);
+            Directory.CreateDirectory(Path.Combine(g, "Nioh3SkillMod"));
+            File.WriteAllText(Path.Combine(g, "Nioh3SkillMod", "SkillMod.default.yaml"), "general:\n  menu_key: F5\n", new UTF8Encoding(false));
+            File.WriteAllBytes(Path.Combine(g, "Nioh3BossRematch.asi"), Encoding.ASCII.GetBytes("BOSS-REMATCH"));
+            File.WriteAllText(Path.Combine(g, "Nioh3BossRematch.ini"), "[Menu]\r\nHotkey=116\r\n", new UTF8Encoding(false));
+            File.WriteAllBytes(Path.Combine(g, "cancel.asi"), Encoding.ASCII.GetBytes("CANCEL"));
+            File.WriteAllText(Path.Combine(g, "cancel.ini"), "[cancel]\r\n; enabled_at_start=0\r\n; hotkey_vk=118\r\ndodge=1\r\n", new UTF8Encoding(false));
+            string host = Path.Combine(g, "Mods", "BigHost");
+            Directory.CreateDirectory(host);
+            File.WriteAllBytes(Path.Combine(host, "BigHost.dll"), Encoding.ASCII.GetBytes("HOST-DLL"));
+            File.WriteAllText(Path.Combine(host, "BigHost.ini"), "[Main]\r\nExtra=1\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(host, "manifest.ini"), "[Mod]\r\nName=BigHost\r\nDisplayName=Big Host\r\nDll=BigHost.dll\r\nIni=BigHost.ini\r\nIniIn=mod\r\nPack=Big Pack\r\nSubPack=Hosts\r\n"
+                + "[Feature]\r\nId=Extra\r\nDisplayName=Extra Thing\r\nPack=Big Pack\r\nSubPack=Extras\r\nSection=Main\r\nKey=Extra\r\nDefault=1\r\nLive=1\r\n", new UTF8Encoding(false));
+            WriteOutfit(g, "aa-first", "AA First", 5, 1001, 1002);
+            for (int i = 10; i < 35; i++) WriteOutfit(g, "mid" + i, "Mid " + i, 6, (uint)(2000 + i));
+            WriteOutfit(g, "zz-last", "ZZ Last", 7, 1002, 1003);
+            var lib = new Library(g);
+            var hostMod = lib.Read().First(m => m.ModuleKey == "BigHost");
+            if (hostMod.Enabled) lib.Toggle(hostMod);
+            if (!lib.Read().First(m => m.IsFeature).Enabled) lib.Toggle(lib.Read().First(m => m.IsFeature));
+
+            var desktop = new Desktop(Path.Combine(temp, "warning-settings", "folder.txt"), null, false);
+            desktop.SetAutoFixLoader(false);
+            desktop.Select(g, false);
+            desktop.Window.ShowActivated = false;
+            desktop.Window.ShowInTaskbar = false;
+            desktop.Window.WindowStartupLocation = WindowStartupLocation.Manual;
+            desktop.Window.Left = -16000;
+            desktop.Window.Show();
+            Settle();
+            var list = desktop.Find<ScrollViewer>("LibraryScroll");
+            var keys = desktop.Find<ScrollViewer>("KeybindsScroll");
+            string other = Arrangement.Ungrouped, outfits = Library.PackSlug(Library.OutfitPack), pack = Library.PackSlug("Big Pack");
+            string feature = lib.Read().First(m => m.IsFeature).Name;
+            Func<string, string, Button> warning = (key, text) => desktop.WarningsOn(key).FirstOrDefault(b => WalkTextBlocks(b.Content).Any(t => t.Text.Contains(text)));
+            // Every group closed, the list at the top, nothing lit; then one group opened to reach a mod's own warning.
+            Action<string> start = open => {
+                desktop.SwitchTab("mods");
+                desktop.Find<TextBox>("SearchBox").Text = "";
+                desktop.SetModsFilter("all");
+                desktop.SetAllGroupsOpen(false);
+                if (open != null) desktop.OpenGroup(open);
+                list.ScrollToTop();
+                Settle();
+            };
+            Func<string, bool> landed = file => desktop.ActiveTab == "mods" && Lit(desktop.ModRowOf(file)) && OnScreen(list, desktop.ModRowOf(file));
+
+            start(null);
+            Check(desktop.ModRowOf("zz-old.asi") == null && warning(other, "warnings") != null && warning(outfits, "2 warnings") != null && warning(pack, "1 warning") != null, "closed groups carry their warning buttons");
+            Click(warning(outfits, "2 warnings"));
+            Settle();
+            Check(landed("skins/aa-first") && !Lit(desktop.ModRowOf("skins/zz-last")), "a group's warning opens the group and lights up its first problem mod");
+            start(null);
+            Click(warning(other, "warnings"));
+            Settle();
+            Check(new[] { "cancel.asi", "Nioh3BossRematch.asi" }.Any(landed), "the same for the Other mods group");
+            Check(list.VerticalOffset >= 0 && desktop.Find<TextBlock>("ModsTitle").Text == "All mods", "it stays in the list the player was looking at");
+            desktop.SetModsFilter("attention");
+            Settle();
+            Click(warning(outfits, "2 warnings"));
+            Settle();
+            Check(landed("skins/aa-first") && desktop.Find<TextBlock>("ModsTitle").Text == "Needs attention", "a group's warning also works inside Needs attention, where a click used to change nothing");
+            Click(desktop.Find<Button>("ModsFilterAttention"));
+            Check(desktop.ModRowOf("zz-old.asi") != null && desktop.ModRowOf("filler10.asi") == null, "Needs attention still lists only the mods with a warning");
+
+            start(other);
+            Click(warning("zz-double.asi", "Two copies"));
+            Settle();
+            Check(landed("zz-double.asi") && list.VerticalOffset > 0 && FindButtons(desktop.ModRowOf("zz-double.asi")).Any(b => (b.Content as string) == "Show the files"), "Two copies: scrolls to the mod, with its details and a button to the files");
+            start(other);
+            Click(warning("zz-old.asi", "Pre-DLC2"));
+            Settle();
+            Check(landed("zz-old.asi") && list.VerticalOffset > 0 && FindButtons(desktop.ModRowOf("zz-old.asi")).Any(b => (b.Content as string) == "Turn it off"), "Pre-DLC2 build: scrolls to the mod, with its details and Turn it off");
+            start(other);
+            Click(warning("Nioh3SkillMod.asi", "May need an update"));
+            Settle();
+            Check(landed("Nioh3SkillMod.asi") && new Library(g).Read().First(m => m.Name == "Nioh3SkillMod.asi").Enabled, "May need an update: shows the mod's details and does not switch it off by itself");
+            start(other);
+            Click(warning("cancel.asi", "Starts off"));
+            Settle();
+            var startOn = FindButtons(desktop.ModRowOf("cancel.asi")).FirstOrDefault(b => (b.Content as string) == "Start it on");
+            Check(landed("cancel.asi") && startOn != null, "Starts off in-game: shows the mod's details with Start it on");
+            if (startOn != null) Click(startOn);
+            Check(warning("cancel.asi", "Starts off") == null && File.ReadAllText(Path.Combine(g, "cancel.ini")).Contains("enabled_at_start=1"), "Start it on fixes it and the warning goes away");
+
+            start(outfits);
+            Click(warning("skins/aa-first", "Overlaps ZZ Last"));
+            Settle();
+            Check(landed("skins/zz-last") && list.VerticalOffset > 0 && Lit(desktop.ModRowOf("skins/aa-first")), "Overlaps: scrolls to the other outfit and lights up both");
+
+            start(pack);
+            desktop.Find<TextBox>("SearchBox").Text = "Extra Thing";
+            Settle();
+            Check(desktop.ModRowOf(hostMod.Name) == null, "the search hides the mod the feature needs");
+            Click(warning(feature, "Needs BigHost on"));
+            Settle();
+            Check(landed(hostMod.Name) && desktop.Find<TextBox>("SearchBox").Text == "", "Needs another mod on: goes to that mod's switch, even when a search hid it");
+
+            // A press on a warning must stay with it: the row under it starts a drag from a press.
+            start(other);
+            var held = warning("Nioh3BossRematch.asi", "F5 conflict");
+            held.Focusable = false;  // keeps the keyboard where it is during the test
+            var press = new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent };
+            held.RaiseEvent(press);
+            held.Focusable = true;
+            Check(press.Handled && held.Cursor == System.Windows.Input.Cursors.Hand && held.IsTabStop && ((string)held.ToolTip).Contains("Click to go to this key on the Hotkeys page"), "a warning is a real button: takes the press, hand cursor, Tab stop, says where it goes");
+            Check(desktop.Find<StackPanel>("Rows") != null && lib.Read().SelectMany(m => desktop.WarningsOn(m.Name)).All(b => ((string)b.ToolTip).Contains("Click to ")), "every warning says where a click goes");
+
+            desktop.SwitchTab("keybinds");
+            desktop.Find<TextBox>("KeybindsSearchBox").Text = "zzz";
+            desktop.SwitchTab("mods");
+            Click(warning("Nioh3BossRematch.asi", "F5 conflict"));
+            Settle();
+            const string bossKey = "BossRematch:Menu.Hotkey", skillKey = "Nioh3SkillMod:general.menu_key";
+            Check(desktop.ActiveTab == "keybinds" && desktop.Find<TextBox>("KeybindsSearchBox").Text == "" && Lit(desktop.KeyRowOf(bossKey)) && OnScreen(keys, desktop.KeyRowOf(bossKey)) && !Lit(desktop.KeyRowOf(skillKey)),
+                "Key conflict: lands on that exact row of the Hotkeys page");
+            Click(FindButtons(desktop.KeyRowOf(bossKey)).First(b => (b.ToolTip as string ?? "").StartsWith("Same key as")));
+            Settle();
+            Check(Lit(desktop.KeyRowOf(skillKey)) && OnScreen(keys, desktop.KeyRowOf(skillKey)) && !Lit(desktop.KeyRowOf(bossKey)), "Conflict on the Hotkeys page goes to the other row with the same key");
+            foreach (string word in new[] { "keybinds", "hotkeys" }) {
+                desktop.Find<TextBox>("KeybindsSearchBox").Text = word;
+                Check(desktop.KeyRowOf(bossKey) != null && desktop.KeyRowOf(skillKey) != null, "searching " + word + " finds the hotkeys");
+            }
+            desktop.Find<TextBox>("KeybindsSearchBox").Text = "";
+
+            // Sidebar entry
+            Click(desktop.Find<Button>("TabMods"));
+            Settle();
+            var nav = desktop.Find<Button>("NavKeybinds");
+            Check(nav.IsVisible && WalkTextBlocks(nav.Content).Any(t => t.Text == "Hotkeys") && nav.Style == desktop.Find<Button>("ModsFilterAll").Style
+                && desktop.Find<Border>("NavKeybindConflictPill").IsVisible && desktop.Find<TextBlock>("NavKeybindConflictPillText").Text == "1", "Hotkeys is in the Mods sidebar with the number of conflicts");
+            Click(nav);
+            Settle();
+            Check(desktop.ActiveTab == "keybinds" && keys.IsVisible && desktop.Find<TextBlock>("PageTitle").Text == "Hotkeys" && desktop.Find<Button>("TabMods").IsVisible
+                && (string)desktop.Find<Button>("MoreKeybinds").Content == "Hotkeys", "it opens the Hotkeys page, one click from the mods, under the same name everywhere");
+            Click(desktop.Find<Button>("AutoResolveKeybinds"));
+            Click(desktop.Find<Button>("TabMods"));
+            Settle();
+            Check(desktop.ActiveTab == "mods" && list.IsVisible && warning("Nioh3BossRematch.asi", "conflict") == null && desktop.ModRowOf("Nioh3BossRematch.asi") != null
+                && !desktop.Find<Border>("NavKeybindConflictPill").IsVisible, "back on the mods page a solved conflict no longer shows its warning");
             desktop.Window.Close();
         }
 
@@ -1384,7 +2009,7 @@ namespace Shrine {
             File.WriteAllText(Path.Combine(folder, "Performance", "EngineFix", "Nioh3EngineFix.ini"),
                 "[ExtraPerf]\r\nPreset = 2\r\n[Overlay]\r\nFpsCounter = 1\r\n", new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(folder, "Performance", "EngineFix", "Nioh3EngineFix.log"),
-                "Nioh3EngineFix 1.9.24 loaded from C:\\Users\\SecretPlayer\\Nioh3\r\n", new UTF8Encoding(false));
+                "Nioh3EngineFix 1.9.24 loaded from " + Home + "SecretPlayer\\Nioh3\r\n", new UTF8Encoding(false));
             File.WriteAllBytes(Path.Combine(fakeSave, "123456", "SAVEDATA00.BIN"), new byte[4096]);
 
             SaveSnapshotStore.SaveRootOverride = fakeSave;
@@ -1416,7 +2041,7 @@ namespace Shrine {
                     "custom profiles save, export to JSON, and re-import cleanly");
 
                 // 2. ActivityLog + HealthCheck (DLC2 PE detect) + Support Zip (username scrubbing + activity log) + Issue Markdown
-                ActivityLog.Record(folder, "MOD_TOGGLE", "Testing C:\\Users\\SecretPlayer\\Nioh3 toggle");
+                ActivityLog.Record(folder, "MOD_TOGGLE", "Testing " + Home + "SecretPlayer\\Nioh3 toggle");
                 var health = DiagnosticsBundle.RunHealthCheck(folder, lib, kb);
                 Check(health.DetectedPatch == "DLC2 (v3.00.01)" && health.ErrorCount == 0,
                     "HealthCheck detects DLC2 (v3.00.01) from PE TimeDateStamp with 0 errors");
@@ -1535,13 +2160,156 @@ namespace Shrine {
         }
 
         // Tools > Folders & files: every path comes from the same resolution the rest of Mod Forge uses.
+        // ---- The tidy folder (EngineLayout): shared vectors + every reader/writer on a fake tidy install ----
+        static void EngineLayoutTests(string temp) {
+            string vectors = FindRepoFile(Path.Combine("release", "tests", "engine_layout_vectors.tsv"));
+            if (vectors != null) {
+                int ran = 0;
+                var wrong = new List<string>();
+                foreach (string line in File.ReadAllLines(vectors, Encoding.UTF8)) {
+                    if (line.Length == 0 || line[0] == '#') continue;
+                    string[] c = line.Split('\t');
+                    string got;
+                    if (c[0] == "detect") got = EngineLayout.IsTidy(c[1] == "1", c[2] == "1", c[3] == "1") ? "tidy" : "classic";
+                    else if (c[0] == "folder") got = EngineLayout.DecodeModsFolder(c[1] == "-" ? "" : c[1]) ?? "-";
+                    else if (c[0] == "encode") got = EngineLayout.EncodeModsFolder(c[1]);
+                    else {
+                        bool tidy = c[1] != "classic";
+                        string engine = tidy ? "C:\\G\\Nioh3Engine" : "C:\\G";
+                        got = new EngineLayout { Game = "C:\\G", Engine = engine, Tidy = tidy, Mods = c[1] == "moved" ? "D:\\M" : engine + "\\Mods" }.Target(c[2]);
+                    }
+                    ran++;
+                    if (got != c[c.Length - 1]) wrong.Add(line + " -> " + got);
+                }
+                Check(ran > 50 && wrong.Count == 0, "EngineLayout follows all shared layout vectors (" + ran + ") " + string.Join(" | ", wrong));
+            }
+            string im = FindRepoFile(Path.Combine("release", "install_mod.py"));
+            if (im != null) {
+                var missing = System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(im), @"[/""](Nioh3[A-Za-z]+)\.(?:dll|asi)""")
+                    .Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[1].Value).Distinct()
+                    .Where(s => !EngineLayout.Stems.Contains(s)).ToList();
+                Check(missing.Count == 0, "EngineLayout knows every module name of install_mod.py " + string.Join(", ", missing));
+            }
+
+            foreach (bool moved in new[] { false, true }) {
+                string tag = moved ? "tidy, Mods folder elsewhere: " : "tidy: ";
+                string game = Path.Combine(temp, moved ? "tidy-moved" : "tidy-game", "Nioh3 \u00f6");
+                string home = Path.Combine(game, "Nioh3Engine");
+                string mods = moved ? Path.Combine(temp, "Mods \u30c7\u30c3\u30ad 100%") : Path.Combine(home, "Mods");
+                Directory.CreateDirectory(Path.Combine(home, "Common"));
+                Directory.CreateDirectory(Path.Combine(home, "Performance", "EngineFix"));
+                Directory.CreateDirectory(Path.Combine(mods, "Training"));
+                Directory.CreateDirectory(Path.Combine(game, "Mods", "LooseOutfit"));
+                WriteFakePe(Path.Combine(game, "Nioh3.exe"), DiagnosticsBundle.Dlc2Timestamp, 0x567A000);
+                File.WriteAllText(Path.Combine(game, "dinput8.dll"), "MZ Ultimate-ASI-Loader");
+                File.WriteAllText(Path.Combine(game, "Nioh3Engine.asi"), "ENGINE");
+                File.WriteAllText(Path.Combine(game, "Other.asi"), "OTHER");
+                File.WriteAllText(Path.Combine(home, "Common", "Core.dll"), "CORE");
+                string ini = Path.Combine(home, "Nioh3Engine.ini");
+                File.WriteAllText(ini, "[Mods]\r\nTraining=1\r\n[Paths]\r\nModsFolder=" + (moved ? EngineLayout.EncodeModsFolder(mods) : "") + "\r\n");
+                File.WriteAllText(Path.Combine(home, "Performance", "EngineFix", "Nioh3EngineFix.dll"), "EF");
+                string dll = Path.Combine(mods, "Training", "Nioh3Training.dll"), tini = Path.Combine(mods, "Training", "Nioh3Training.ini");
+                File.WriteAllText(dll, "TRAINING");
+                File.WriteAllText(tini, "[Training]\r\nMine=7\r\n");
+                File.WriteAllText(Path.Combine(mods, "Training", Library.ManifestFile), "[Module]\r\nName=Training\r\n");
+
+                var l = EngineLayout.Of(game);
+                Check(l.Tidy && l.Engine == home && l.Mods == mods && l.MissingMods == null, tag + "found, with its Mods folder");
+                Check(EngineLayout.At(game, "Mods/Training/Nioh3Training.dll") == dll && EngineLayout.At(game, "Nioh3Engine.ini") == ini
+                    && EngineLayout.At(game, "shrine-names.json") == Path.Combine(home, "shrine-names.json")
+                    && EngineLayout.At(game, "package", "root.rdb") == Path.Combine(game, "package", "root.rdb")
+                    && EngineLayout.At(game, "Nioh3Engine.asi") == Path.Combine(game, "Nioh3Engine.asi")
+                    && EngineLayout.At(game, "Other.asi.shrine-disabled") == Path.Combine(game, "Other.asi.shrine-disabled"),
+                    tag + "our files in Nioh3Engine, game files and .asi in the game folder");
+                Check(EngineLayout.Rel(game, dll) == @"Mods\Training\Nioh3Training.dll" && EngineLayout.Rel(game, ini) == "Nioh3Engine.ini"
+                    && EngineLayout.Rel(game, Path.Combine(game, "Nioh3.exe")) == "Nioh3.exe" && EngineLayout.Rel(game, temp) == null
+                    && EngineLayout.Inside(game, dll) && !EngineLayout.Inside(game, Path.Combine(temp, "x.dll")), tag + "names below the game folder and back");
+                Check(EngineLayout.FindGame(home) == game && EngineLayout.FindGame(home + "\\") == game && EngineLayout.FindGame(game) == game
+                    && EngineLayout.FindGame(mods) == null, tag + "Mod Forge inside Nioh3Engine finds the game");
+
+                var lib = new Library(game);
+                var list = lib.Read();
+                Mod training = list.FirstOrDefault(m => m.IsModule && m.ModuleKey == "Training");
+                Check(training != null && training.Enabled && list.Any(m => m.Name == "Other.asi"), tag + "module and other .asi are listed");
+                if (training == null) continue;
+                lib.Toggle(training);
+                bool off = File.ReadAllText(ini).Contains("Training=0") && !File.Exists(Path.Combine(game, "Nioh3Engine.ini"));
+                lib.Toggle(lib.Read().First(m => m.IsModule && m.ModuleKey == "Training"));
+                Check(off && File.ReadAllText(ini).Contains("Training=1"), tag + "a switch writes Nioh3Engine\\Nioh3Engine.ini");
+                Mod other = lib.Read().First(m => m.Name == "Other.asi");
+                lib.Toggle(other);
+                Check(!File.Exists(Path.Combine(game, "Other.asi")) && File.Exists(Path.Combine(game, "Other.asi" + Library.Parked)), tag + "another .asi is switched off in the game folder");
+
+                string zip = Path.Combine(temp, "tidy-update.zip");
+                WriteZip(zip, new[] { "dinput8.dll", "Nioh3Engine.asi", "Nioh3Engine.ini", "Common/Core.dll", "Performance/EngineFix/Nioh3EngineFix.dll",
+                        "Mods/Training/Nioh3Training.dll", "Mods/Training/Nioh3Training.ini", "Mods/Training/manifest.ini" },
+                    new[] { "MZ Ultimate-ASI-Loader v2", "ENGINE2", "[Mods]\r\nTraining=1\r\n", "CORE2", "EF2", "TRAINING2", "[Training]\r\nMine=0\r\n", "[Module]\r\nName=Training\r\n" }
+                        .Select(s => Encoding.ASCII.GetBytes(s)).ToArray());
+                UpdateChecker.ApplyModZipUpdate(game, zip, "9.9.9");
+                Check(File.ReadAllText(dll) == "TRAINING2" && File.ReadAllText(Path.Combine(home, "Common", "Core.dll")) == "CORE2"
+                    && File.ReadAllText(Path.Combine(game, "Nioh3Engine.asi")) == "ENGINE2" && File.ReadAllText(tini).Contains("Mine=7")
+                    && EngineLayout.Of(game).Mods == mods, tag + "a zip update lands in the same places and keeps settings");
+                TidyBodyPlanCheck(game, home, tag);
+                Check(!Directory.Exists(Path.Combine(game, "Common")) && !Directory.Exists(Path.Combine(game, "Performance"))
+                    && !Directory.Exists(Path.Combine(game, "Mods", "Training")) && Directory.Exists(Path.Combine(game, "Mods", "LooseOutfit"))
+                    && Directory.GetDirectories(game, "shrine-*").Length == 0 && Directory.GetFiles(game).Select(Path.GetFileName)
+                        .All(f => new[] { "Nioh3.exe", "dinput8.dll", "Nioh3Engine.asi", "Other.asi" + Library.Parked }.Contains(f)),
+                    tag + "nothing of ours lands in the game folder: " + string.Join(", ", Directory.GetFileSystemEntries(game).Select(Path.GetFileName)));
+
+                var locs = ForgeFolders.Resolve(game, Path.Combine(temp, "tidy-state", "game-folder.txt"));
+                Check(locs.Any(x => x.Label == "Mod folder" && x.Path == home) && locs.Any(x => x.Label == "Mods" && x.Path == mods && x.Exists),
+                    tag + "Tools > Folders shows the mod folder and the Mods folder");
+                string saved = Path.Combine(temp, "tidy-state", moved ? "m.txt" : "t.txt");
+                var d = new Desktop(saved, null, false);
+                d.Select(home, true);
+                Check(d.ConnectedRoot == game && File.ReadAllText(saved) == game, tag + "choosing the Nioh3Engine folder opens the game above it");
+                d.Window.Close();
+            }
+
+            string gone = Path.Combine(temp, "tidy-gone");
+            Directory.CreateDirectory(Path.Combine(gone, "Nioh3Engine", "Mods"));
+            File.WriteAllText(Path.Combine(gone, "Nioh3Engine", "Nioh3Engine.ini"), "[Paths]\r\nModsFolder=" + Path.Combine(temp, "not-there") + "\r\n");
+            var g = EngineLayout.Of(gone);
+            Check(g.Tidy && g.Mods == Path.Combine(gone, "Nioh3Engine", "Mods") && g.MissingMods == Path.Combine(temp, "not-there"),
+                "tidy: a Mods folder that is not there is reported and the own one used, as in the game");
+            Directory.CreateDirectory(Path.Combine(gone, "Common"));
+            File.WriteAllText(Path.Combine(gone, "Common", "Core.dll"), "x");
+            Check(!EngineLayout.Of(gone).Tidy, "a classic install beside a Nioh3Engine folder stays classic");
+        }
+
+        // Outfit Body: the plan the in-game menu reads and the overrides in skin.json are read and written in Nioh3Engine
+        static void TidyBodyPlanCheck(string game, string home, string tag) {
+            string skinDir = Path.Combine(home, RdbSkins.SkinsFolder, "tidy-body"), manifest = Path.Combine(skinDir, RdbSkins.SkinManifestName);
+            Directory.CreateDirectory(skinDir);
+            File.WriteAllText(manifest, "{\"schema\":1,\"slug\":\"tidy-body\",\"displayName\":\"Tidy\",\"kind\":\"loose\",\"enabled\":false}");
+            bool saved = RdbSkins.SetBodyOverrides(game, "tidy-body", 0x5u, 0x24000u);
+            var rec = RdbSkins.LoadSkin(game, "tidy-body");
+            var table = new byte[8 + 20];
+            table[1] = 0x22; table[2] = 0x04; table[3] = 0x20; table[4] = 1;
+            Buffer.BlockCopy(BitConverter.GetBytes(0xAAAA0001u), 0, table, 8, 4);
+            var sm = BodyPartMasks.LoadSkinMasks(skinDir, rec);
+            sm.ReplacedKeys.Add(0xAAAA0001u);
+            string plan = Path.Combine(home, BodyPlan.FileName);
+            BodyPlan.Write(game, table, new[] { sm });
+            var baked = BodyPlan.ReadBaked(game);
+            rec.Enabled = true;   // in memory only: Stale compares the outfits that are On with the plan
+            bool fresh = !BodyPlan.Stale(game, new[] { rec });
+            bool there = File.Exists(plan) && File.ReadAllText(manifest).Contains("\"bodyShow\":147456");
+            BodyPlan.Write(game, table, new BodyPartMasks.SkinMasks[0]);
+            Check(saved && rec.BodyHide == 0x5u && rec.BodyShow == 0x24000u && there && fresh && baked != null && baked.ContainsKey("tidy-body")
+                && baked["tidy-body"][0] == 0x5u && baked["tidy-body"][1] == 0x24000u && !File.Exists(plan)
+                && !File.Exists(Path.Combine(game, BodyPlan.FileName)) && !Directory.Exists(Path.Combine(game, RdbSkins.SkinsFolder)),
+                tag + "the outfit Body plan and overrides are read and written in Nioh3Engine");
+        }
+
         static void ForgeFoldersTests(string temp) {
             string folder = Path.Combine(temp, "folders-game");
             string fakeSave = Path.Combine(temp, "folders-save");
             string fakeSnaps = Path.Combine(temp, "folders-snaps");
             string settings = Path.Combine(temp, "folders-state", "game-folder.txt");
             string ef = Path.Combine(folder, "Performance", "EngineFix");
-            Directory.CreateDirectory(Path.Combine(ef, "Nioh3CrashReports"));
+            Directory.CreateDirectory(ef);
+            Directory.CreateDirectory(Path.Combine(folder, "Nioh3CrashReports"));
             Directory.CreateDirectory(Path.Combine(folder, "Mods", "Training"));
             Directory.CreateDirectory(Path.Combine(folder, "Mods", "BossRematch"));
             Directory.CreateDirectory(Path.Combine(folder, "Mods", ".hidden"));
@@ -1600,9 +2368,9 @@ namespace Shrine {
                 Check(by("Nioh3EngineFix.log") != null && by("Nioh3EngineFix.log").Path == Path.Combine(ef, "Nioh3EngineFix.log")
                     && by("Nioh3Engine.log") != null && by("Nioh3Engine.log").Group == ForgeFolders.GroupLogs,
                     "Folders: log files are listed from the game and module folders");
-                Check(by("Crash reports (Nioh3CrashReports)").Path == Path.Combine(ef, "Nioh3CrashReports") && by("Crash reports (Nioh3CrashReports)").Exists
-                    && by("Sent reports (Nioh3Reports)").Path == Path.Combine(ef, "Nioh3Reports"),
-                    "Folders: crash reports sit beside the Engine Fix DLL (Performance\\EngineFix\\Nioh3CrashReports)");
+                Check(by("Crash reports (Nioh3CrashReports)").Path == rel("Nioh3CrashReports") && by("Crash reports (Nioh3CrashReports)").Exists
+                    && by("Sent reports (Nioh3Reports)").Path == rel("Nioh3Reports"),
+                    "Folders: crash records and sent reports are in the engine folder, where the Reports tool writes them");
                 Check(by("Mod Forge crash logs").Path == Path.Combine(Path.GetDirectoryName(settings), "crashes")
                     && by("Mod Forge data folder").Path == Path.GetDirectoryName(settings),
                     "Folders: Mod Forge data and crash-log folders follow CrashGuard.StateDir");
@@ -1614,12 +2382,12 @@ namespace Shrine {
                 Check(by("Original root.rdb").IsFile && by("Original root.rdb").Exists && !by("Old .asi backups").Exists,
                     "Folders: original root.rdb backup found, missing Nioh3-old-asi-backup is not");
 
-                // Layout 1: Nioh3EngineFix.asi in the game folder, crash reports in <game>\Nioh3CrashReports
+                // a folder without Performance\EngineFix: the reports are in the same place
                 string l1 = Path.Combine(temp, "folders-l1");
                 Directory.CreateDirectory(Path.Combine(l1, "Nioh3CrashReports"));
                 File.WriteAllText(Path.Combine(l1, "Nioh3EngineFix.asi"), "EF");
-                Check(ForgeFolders.EngineFixDir(l1) == l1 && ForgeFolders.CrashReportsDir(l1) == Path.Combine(l1, "Nioh3CrashReports"),
-                    "Folders: layout-1 crash reports resolve to <game>\\Nioh3CrashReports");
+                Check(ForgeFolders.CrashReportsDir(l1) == Path.Combine(l1, "Nioh3CrashReports"),
+                    "Folders: crash reports do not need Engine Fix");
                 var l1Locs = ForgeFolders.Resolve(l1, settings);
                 Check(l1Locs.Any(l => l.Label == "Latest mod update backup" && l.Path == null && !l.Exists)
                     && l1Locs.Any(l => l.Label == "Performance\\EngineFix" && !l.Exists),
@@ -1642,7 +2410,13 @@ namespace Shrine {
 
                 var desktop = new Desktop(Path.Combine(temp, "folders-ui.txt"), null, false);
                 desktop.Select(folder, false);
-                Click(desktop.Find<Button>("TabTools"));
+                Click(desktop.Find<Button>("TabFolders"));
+                Check(desktop.ActiveTab == "folders" && desktop.Find<Grid>("FoldersView").Visibility == Visibility.Visible
+                    && desktop.Find<Grid>("ToolsView").Visibility == Visibility.Collapsed, "Folders has its own tab, apart from Tools");
+                DependencyObject up = desktop.Find<Button>("Browse");
+                while (up != null && up != desktop.Find<Grid>("FoldersView")) up = LogicalTreeHelper.GetParent(up);
+                Check(up != null,
+                    "Browse files is on the Folders tab, not in the drop box");
                 var rows = desktop.Find<StackPanel>("FolderRows");
                 var buttons = FindButtons(rows);
                 Check(RowShows(rows, "Nioh3Training.ini") && RowShows(rows, "Performance\\EngineFix") && RowShows(rows, "Nioh 3 save folder")
@@ -1650,7 +2424,7 @@ namespace Shrine {
                     && buttons.Any(b => "Open folder".Equals(b.Content) && b.IsEnabled)
                     && buttons.Any(b => "Show file".Equals(b.Content) && b.IsEnabled)
                     && buttons.Any(b => "Copy path".Equals(b.Content)),
-                    "Tools tab lists Folders & files with Open/Show/Copy path, missing ones greyed out as (not found)");
+                    "Folders tab lists Folders & files with Open/Show/Copy path, missing ones greyed out as (not found)");
                 desktop.Window.Close();
             } finally {
                 SaveSnapshotStore.SaveRootOverride = null;
@@ -2091,12 +2865,14 @@ namespace Shrine {
                 "Re-enabling AutoFixLoader resumes proxy auto-conversion safely");
 
             // Clicking the gear button on a mod row jumps straight to that mod's Settings page
+            desktop.SetAllGroupsOpen(true);
+            foreach (var m in new Library(folder).Read()) desktop.ShowModDetails(m.Name, true);
             var gearBtns = FindButtons(desktop.Find<StackPanel>("Rows"))
-                .Where(b => string.Equals(Convert.ToString(b.Content), "\u2699", StringComparison.Ordinal)).ToList();
-            Check(gearBtns.Count >= 1, "mod rows with config files expose a quick Settings gear button");
+                .Where(b => Convert.ToString(b.Content).StartsWith("Settings (", StringComparison.Ordinal)).ToList();
+            Check(gearBtns.Count >= 1, "the details of a mod with a config file have a Settings button");
             if (gearBtns.Count > 0) {
                 Click(gearBtns[0]);
-                Check(desktop.ActiveTab == "settings", "clicking a mod row gear button opens the Settings tab directly");
+                Check(desktop.ActiveTab == "settings", "clicking it opens the Settings page directly");
             }
 
             // Mods filter pills (All / Active / Off)
@@ -2137,13 +2913,13 @@ namespace Shrine {
             desktop.Select(folder, false);
             desktop.SwitchTab("keybinds");
             var pickBtns = FindButtons(desktop.Find<StackPanel>("KeybindConflictList"))
-                .Where(b => Convert.ToString(b.Content).StartsWith("Rebind ", StringComparison.Ordinal)).ToList();
+                .Where(b => Convert.ToString(b.Content).StartsWith("Change ", StringComparison.Ordinal)).ToList();
             Check(pickBtns.Count >= 2, "Keybind conflict banner lets you pick between each colliding mod directly");
             if (pickBtns.Count > 0) {
                 Click(pickBtns[0]);
                 Check(desktop.Find<Border>("KeybindCaptureBanner").Visibility == Visibility.Visible
                     && desktop.Find<StackPanel>("KeybindCaptureBody").Children.OfType<TextBlock>()
-                        .Any(tb => tb.Text != null && tb.Text.Contains("PRESS ANY KEY NOW") && tb.Text.Contains("Rebinding:")),
+                        .Any(tb => tb.Text != null && tb.Text.StartsWith("Press the new key for ") && tb.Text.Contains(" › ")),
                     "picking a conflicting mod shows the bright active KeybindCaptureBanner naming that mod");
                 Click(desktop.Find<Button>("KeybindCaptureCancel"));
                 Check(desktop.Find<Border>("KeybindCaptureBanner").Visibility == Visibility.Collapsed,
@@ -2231,12 +3007,9 @@ namespace Shrine {
                 .FirstOrDefault(tb => tb.Text == "cancel.asi");
             Check(cancelRowTitle != null, "finds cancel.asi title TextBlock for inline rename test");
             if (cancelRowTitle != null) {
-                var upArgs = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) {
-                    RoutedEvent = UIElement.MouseLeftButtonUpEvent
-                };
-                cancelRowTitle.RaiseEvent(upArgs);
+                MenuPick(desktop.ModMenu(new Library(folder).Read().First(m => m.Name == "cancel.asi"), Arrangement.Ungrouped), "Rename");
                 var renameBoxes = WalkTextBoxes(desktop.Find<StackPanel>("Rows"));
-                Check(renameBoxes.Count == 1, "clicking a mod title opens inline rename TextBox without crashing");
+                Check(renameBoxes.Count == 1, "Rename in a mod's menu opens the inline text box");
             }
 
             // Crash detection & recovery banner + ShareDiagnosticData toggle
@@ -2247,7 +3020,7 @@ namespace Shrine {
             Click(desktop.Find<Button>("ToolsDataSharingBtn"));
             Check(desktop.ShareDiagnosticData, "ToolsDataSharingBtn toggles ShareDiagnosticData back on");
 
-            desktop.HandleCaughtCrash(new InvalidOperationException("Simulated test crash in C:\\Users\\SecretPlayer\\Nioh3"));
+            desktop.HandleCaughtCrash(new InvalidOperationException("Simulated test crash in " + Home + "SecretPlayer\\Nioh3"));
             var loadedCrash = CrashGuard.LoadPendingCrash(settingsFile);
             Check(desktop.Find<Border>("CrashBanner").Visibility == Visibility.Visible
                 && loadedCrash != null
@@ -2269,6 +3042,13 @@ namespace Shrine {
             desktop.SetModIcon("cancel.asi", "");
             reloadedIcons.Bind(folder);
             Check(reloadedIcons.Get("cancel.asi") == "", "clearing a mod icon removes it cleanly");
+
+            var auto = new ModIcons();
+            auto.Bind(folder);
+            var autoMods = new Library(folder).Read();
+            Check(autoMods.Count > 1 && autoMods.All(m => auto.Get(m.Name).Length > 0 || m.Name == "cancel.asi")
+                && !autoMods.Any(m => ModIcons.Library.Last().Icons.Contains(auto.Get(m.Name))),
+                "every mod gets a random icon by itself (never a warning sign or tick), and a cleared one stays empty");
 
             // Mod-first collapsible Settings sidebar
             desktop.SwitchTab("settings");
@@ -2323,7 +3103,7 @@ namespace Shrine {
                 int[] found = LiveBridge.FilterGamePids(new[] {
                     G(10, "Nioh3", @"C:\Games\Nioh3\Nioh3.exe", false),
                     G(11, "nioh3", @"Z:\home\u\Nioh3\NIOH3.EXE", false),
-                    G(12, "Nioh3", "/home/u/Nioh3/Nioh3.exe", false),
+                    G(12, "Nioh3", "/home/deck/Nioh3/Nioh3.exe", false),
                     G(13, "Nioh3", null, false),                              // image not readable: trust the name
                     G(20, "Nioh3", @"C:\Games\Nioh3\Nioh3.exe", true),     // exited
                     G(21, "Nioh3", @"C:\Tools\Nioh3Launcher.exe", false),   // different image
@@ -2612,7 +3392,7 @@ namespace Shrine {
             Check(gfxMods.Any(m => m.IsOverlay && m.DisplayName == "OptiScaler" && m.Name == "dxgi.dll")
                 && gfxMods.Any(m => m.IsOverlay && m.DisplayName == "ReShade" && m.Name == "ReShade64.dll"),
                 "Library.Read surfaces OptiScaler and ReShade as toggleable overlay cards");
-            var gfxCats = Arrangement.Read(gfxGame, gfxMods.Select(m => m.Name));
+            var gfxCats = Arrangement.Read(gfxGame, gfxMods);
             var overlayCat = gfxCats.FirstOrDefault(c => c.Name == Arrangement.DefaultOverlays);
             Check(overlayCat != null && overlayCat.Mods.Contains("dxgi.dll") && overlayCat.Mods.Contains("ReShade64.dll"),
                 "Arrangement automatically places ReShade and OptiScaler under Graphics & Overlays");
@@ -2664,15 +3444,27 @@ namespace Shrine {
                 Directory.CreateDirectory(d);
                 File.WriteAllBytes(Path.Combine(d, "Nioh3" + pm + ".dll"), Encoding.ASCII.GetBytes("PERF-" + pm));
             }
-            foreach (string sm in new[] { "Weather", "ColorFilters", "BossRematch", "Training", "SoulCores", "StyleMeter" }) {
+            foreach (string sm in new[] { "Weather", "ColorFilters", "BossRematch", "Training", "SoulCores", "StyleMeter", "ArtsProficiency", "EnemyAI", "BossInsert" }) {
                 string d = Path.Combine(packGame, "Mods", sm);
                 Directory.CreateDirectory(d);
                 File.WriteAllBytes(Path.Combine(d, "Nioh3" + sm + ".dll"), Encoding.ASCII.GetBytes("SIDE-" + sm));
             }
-            foreach (string ih in new[] { "DarkRealm", "BossInsert", "EnemyAI", "TokoyamiWatch", "ArtsProficiency", "PlayerLog" }) {
+            foreach (string ih in new[] { "DarkRealm", "TokoyamiWatch", "PlayerLog" }) {  // TokoyamiWatch / PlayerLog: old 2.0.27 folders; DarkRealm: a retired module's leftover
                 string d = Path.Combine(packGame, "Mods", ih);
                 Directory.CreateDirectory(d);
                 File.WriteAllBytes(Path.Combine(d, "Nioh3" + ih + ".dll"), Encoding.ASCII.GetBytes("HELPER-" + ih));
+            }
+            {   // 2.0.28: Tokoyami Watch is a hidden tool (Mods\Tools\TokoyamiWatch, Tool=1): never a card, never in [Mods]
+                string d = Path.Combine(packGame, "Mods", "Tools", "TokoyamiWatch");
+                Directory.CreateDirectory(d);
+                File.WriteAllBytes(Path.Combine(d, "Nioh3TokoyamiWatch.dll"), Encoding.ASCII.GetBytes("TOOL-TokoyamiWatch"));
+                File.WriteAllText(Path.Combine(d, "manifest.ini"), "[Mod]\nName=TokoyamiWatch\nTool=1\nInternal=1\nDll=Nioh3TokoyamiWatch.dll\n");
+            }
+            {   // 2.0.28 (user): the Player Log is always-on logging, a hidden tool too (Mods\Tools\PlayerLog)
+                string d = Path.Combine(packGame, "Mods", "Tools", "PlayerLog");
+                Directory.CreateDirectory(d);
+                File.WriteAllBytes(Path.Combine(d, "Nioh3PlayerLog.dll"), Encoding.ASCII.GetBytes("TOOL-PlayerLog"));
+                File.WriteAllText(Path.Combine(d, "manifest.ini"), "[Mod]\nName=PlayerLog\nTool=1\nInternal=1\nDll=Nioh3PlayerLog.dll\n");
             }
             // Stale unmanifested legacy UI/Menu DLL must NOT show up as a standalone mod card
             string staleUiMenu = Path.Combine(packGame, "UI", "Menu");
@@ -2682,8 +3474,11 @@ namespace Shrine {
             var pmods = plib.Read();
             Check(!pmods.Any(m => m.Name.Equals("Nioh3Engine.asi", StringComparison.OrdinalIgnoreCase)),
                 "Layout-2 hides Nioh3Engine.asi root host loader from mod list");
-            Check(!pmods.Any(m => m.ModuleKey == "DarkRealm" || m.ModuleKey == "BossInsert" || m.ModuleKey == "EnemyAI" || m.ModuleKey == "TokoyamiWatch" || m.ModuleKey == "ArtsProficiency" || m.ModuleKey == "PlayerLog"),
-                "Layout-2 hides internal helper DLLs (including ArtsProficiency & PlayerLog) from mod list");
+            Check(!pmods.Any(m => m.ModuleKey == "DarkRealm" || m.ModuleKey == "TokoyamiWatch" || m.ModuleKey == "PlayerLog" || m.ModuleKey == "Tools"),
+                "Layout-2 hides the retired DarkRealm leftover and the Tokoyami Watch / Player Log tools (Mods\\Tools) from the mod list");
+            Check(pmods.Count(m => m.ModuleKey == "ArtsProficiency") == 1
+                && pmods.Count(m => m.ModuleKey == "EnemyAI") == 1 && pmods.Count(m => m.ModuleKey == "BossInsert") == 1,
+                "2.0.28: Arts Proficiency, Enemy AI and Boss Insert each have exactly one card of their own");
             Check(!pmods.Any(m => m.Name.Equals("UI/Menu", StringComparison.OrdinalIgnoreCase)),
                 "Layout-2 hides stale unmanifested UI/Menu DLL from mod list");
             var brMod = pmods.FirstOrDefault(m => m.ModuleKey == "BossRematch");
@@ -2697,17 +3492,86 @@ namespace Shrine {
             var sidePack = pmods.Where(m => m.PackId == "pack:side-mods").ToList();
             Check(perfPack.Count == 5 && perfPack.All(m => m.PackName == "Nioh 3 Engine Fix"),
                 "5 Performance/* modules group into Nioh 3 Engine Fix mod pack");
-            Check(sidePack.Count == 6 && sidePack.All(m => m.PackName == "Engine Fix Side Mods")
+            Check(sidePack.Count == 9 && sidePack.All(m => m.PackName == "Engine Fix Side Mods")
                 && sidePack.Count(m => m.SubPackId == "subpack:qol") == 2
-                && sidePack.Count(m => m.SubPackId == "subpack:hud") == 1
-                && sidePack.Count(m => m.SubPackId == "subpack:combat") == 3,
+                && sidePack.Count(m => m.SubPackId == "subpack:hud") == 2
+                && sidePack.Count(m => m.SubPackId == "subpack:combat") == 5,
                 "User-facing Mods/* modules group into Engine Fix Side Mods with nested QoL & Visuals, HUD & Meters, and Combat & Gameplay sub-packs");
-            // Toggling Training syncs internal helpers in Nioh3Engine.ini
+            // 2.0.28 (rule 13): toggling Training moves no other mod in Nioh3Engine.ini
             var trMod = sidePack.First(m => m.ModuleKey == "Training");
             plib.Toggle(trMod);
             string engIniTxt = File.ReadAllText(Path.Combine(packGame, "Nioh3Engine.ini"));
-            Check(engIniTxt.Contains("Training=0") && engIniTxt.Contains("DarkRealm=0") && engIniTxt.Contains("TokoyamiWatch=0") && engIniTxt.Contains("ArtsProficiency=0") && engIniTxt.Contains("PlayerLog=0"),
-                "Toggling Training off automatically syncs internal helper DLLs off in Nioh3Engine.ini");
+            Check(engIniTxt.Contains("Training=0") && !engIniTxt.Contains("BossInsert") && !engIniTxt.Contains("EnemyAI") && !engIniTxt.Contains("DarkRealm"),
+                "Toggling Training off writes only Training: Boss Insert and Enemy AI stay on; the retired DarkRealm gets no [Mods] key");
+            Check(!engIniTxt.Contains("ArtsProficiency=0") && !engIniTxt.Contains("PlayerLog=0") && !engIniTxt.Contains("TokoyamiWatch"),
+                "2.0.28: Training off leaves Arts Proficiency and the Tokoyami Watch / Player Log tools running (no [Mods] write)");
+            {   // Arts Proficiency's card toggles only its own mod; the Player Log tool never gets a [Mods] key
+                var apMod = plib.Read().First(m => m.ModuleKey == "ArtsProficiency");
+                plib.Toggle(apMod);
+                string a1 = File.ReadAllText(Path.Combine(packGame, "Nioh3Engine.ini"));
+                Check(a1.Contains("ArtsProficiency=0") && !a1.Contains("PlayerLog") && a1.Contains("Training=0") && !a1.Contains("TokoyamiWatch"),
+                    "Arts Proficiency's card turns off only Arts Proficiency");
+                plib.Toggle(plib.Read().First(m => m.ModuleKey == "ArtsProficiency"));
+                string a3 = File.ReadAllText(Path.Combine(packGame, "Nioh3Engine.ini"));
+                Check(a3.Contains("ArtsProficiency=1") && !a3.Contains("PlayerLog") && a3.Contains("Training=0") && !a3.Contains("BossInsert"),
+                    "Turning Arts Proficiency back on leaves Training and Boss Insert as they were");
+                plib.Toggle(plib.Read().First(m => m.ModuleKey == "EnemyAI"));
+                string a4 = File.ReadAllText(Path.Combine(packGame, "Nioh3Engine.ini"));
+                Check(a4.Contains("EnemyAI=0") && !a4.Contains("BossInsert") && a4.Contains("Training=0") && a4.Contains("ArtsProficiency=1"),
+                    "Enemy AI's card turns off only Enemy AI");
+                plib.Toggle(plib.Read().First(m => m.ModuleKey == "BossInsert"));
+                plib.Toggle(plib.Read().First(m => m.ModuleKey == "Training"));
+                string a5 = File.ReadAllText(Path.Combine(packGame, "Nioh3Engine.ini"));
+                Check(a5.Contains("BossInsert=0") && a5.Contains("EnemyAI=0") && a5.Contains("Training=1"),
+                    "Boss Insert's card turns off only Boss Insert; Training back on leaves both off (no sync)");
+                plib.Toggle(plib.Read().First(m => m.ModuleKey == "EnemyAI"));
+                plib.Toggle(plib.Read().First(m => m.ModuleKey == "BossInsert"));
+                plib.Toggle(plib.Read().First(m => m.ModuleKey == "Training"));
+            }
+            {   // built-in Mod Packs category
+                string layout = EngineLayout.At(plib.Root, "shrine-layout.json");
+                byte[] kept = File.Exists(layout) ? File.ReadAllBytes(layout) : null;
+                Func<string, string[]> inCat = title => Arrangement.Read(plib.Root, plib.Read()).Single(c => c.Name == title).Mods.OrderBy(n => n).ToArray();
+                string[] perfNames = perfPack.Select(m => m.Name).ToArray(), sideNames = sidePack.Select(m => m.Name).OrderBy(n => n).ToArray();
+                if (kept != null) File.Delete(layout);
+                string[] ours = perfNames.Concat(sideNames).OrderBy(n => n).ToArray();
+                Check(inCat("Mod Packs").SequenceEqual(ours) && !Arrangement.Read(plib.Root, plib.Read()).Any(c => c.Name == "Engine Fix"),
+                    "a fresh install puts Engine Fix and its side mods in Mod Packs, with no Engine Fix category");
+                Func<string> firstTwo = () => string.Join(", ", Arrangement.Read(plib.Root, plib.Read()).Take(2).Select(c => c.Name).ToArray());
+                Check(firstTwo() == "Mod Packs, Skins", "a fresh list starts with Mod Packs, then Skins");
+                var packDesk = new Desktop(Path.Combine(temp, "packtips-ui.txt"), plib.Root, false);
+                Func<string, string> packTip = id => {
+                    var card = (Grid)packDesk.Find<StackPanel>("Rows").Children.OfType<Border>().Single(row => (string)row.Tag == id).Child;
+                    var box = card.Children.OfType<DockPanel>().Single().Children.OfType<TextBlock>().First().ToolTip as string;
+                    return box ?? "";
+                };
+                Check(packTip("pack:engine-fix").Contains("run better") && packTip("pack:side-mods").Contains("Optional extras"), "hovering our two packs says what they do");
+                Check(!RowShows(packDesk.Find<StackPanel>("Rows"), "MOD PACK") && RowShows(packDesk.Find<StackPanel>("Rows"), "Engine Fix Side Mods"), "mod packs carry no MOD PACK tag");
+                var chip = packDesk.Find<Button>("MenuChip");
+                Check(chip.Visibility == Visibility.Visible && packDesk.Find<TextBlock>("MenuChipKey").Text.Contains(" or Start \u00d73") && (chip.ToolTip as string ?? "").Contains("in the game"),
+                    "the in-game menu key is in the More menu");
+                var ring = packDesk.Find<Button>("MoreBtn");
+                ring.ApplyTemplate();
+                var ringBefore = ((Border)ring.Template.FindName("chrome", ring)).BorderBrush.ToString();
+                ring.Focus();
+                Check(((Border)ring.Template.FindName("chrome", ring)).BorderBrush.ToString() == ringBefore && ring.FocusVisualStyle != null
+                    && !ring.Template.Triggers.OfType<Trigger>().Any(tr => tr.Property.Name == "IsKeyboardFocused"),
+                    "a clicked button keeps no gold ring; only keyboard focus draws one");
+                Check(packDesk.Find<Image>("HeaderLogo").Source != null && packDesk.Find<Image>("HeaderLogo").Source == packDesk.Window.Icon, "the header shows the app logo");
+                Click(chip);
+                Check(packDesk.ActiveTab == "settings", "clicking the in-game menu button opens its settings");
+                packDesk.Window.Close();
+                var js = new System.Web.Script.Serialization.JavaScriptSerializer();
+                File.WriteAllText(layout, js.Serialize(new[] {
+                    new Category { Name = "Mine", Mods = new List<string> { sideNames[0] } },
+                    new Category { Name = "Uncategorized", Mods = perfNames.Concat(sideNames.Skip(1)).ToList() } }));
+                Check(inCat("Mod Packs").SequenceEqual(ours.Where(n => n != sideNames[0])) && inCat("Mine").SequenceEqual(sideNames.Take(1)),
+                    "a list saved by an older version gets the Mod Packs category, and a mod the player filed stays there");
+                Check(firstTwo() == "Mod Packs, Skins", "an older saved list gets the same order");
+                Arrangement.MovePack(plib, "pack:engine-fix", "Mod Packs", "Uncategorized", null, false);
+                Check(inCat("Mod Packs").SequenceEqual(sideNames.Skip(1)) && perfNames.All(n => inCat("Uncategorized").Contains(n)), "a pack dragged out of its category stays out");
+                if (kept != null) File.WriteAllBytes(layout, kept); else File.Delete(layout);
+            }
             // Master TogglePack turns all 5 Performance modules off then back on
             int turnedOff = plib.TogglePack(perfPack, false);
             Check(turnedOff == 5 && plib.Read().Where(m => m.PackId == "pack:engine-fix").All(m => !m.Enabled),
@@ -2765,7 +3629,7 @@ namespace Shrine {
             Func<string, Mod> depM = k => depLib.Read().First(m => m.ModuleKey == k);
             Func<string, bool> depOn = k => depM(k).Enabled;
             Check(depM("StyleMeter").Requires.SequenceEqual(new[] { "Training" }) && depM("Training").Requires.Length == 0
-                && ModDeps.RequiresFor("EnemyAI", false, null).SequenceEqual(new[] { "Training" })
+                && ModDeps.RequiresFor("EnemyAI", false, null).Length == 0 && ModDeps.RequiresFor("BossInsert", false, null).Length == 0
                 && ModDeps.RequiresFor("EnemyAI", true, new string[0]).Length == 0
                 && ModDeps.ParseRequires(" Training ,BossRematch, training,bad name").SequenceEqual(new[] { "Training", "BossRematch" }),
                 "Requires= is read from manifest.ini (a manifest wins over the built-in list, even when it lists nothing)");
@@ -2818,20 +3682,244 @@ namespace Shrine {
             var offMods = depLib.Read();
             string smNote = Desktop.ModuleOffNote(new SettingCategory { Id = "Manifest:StyleMeter" }, offMods);
             string dpsNote = Desktop.ModuleOffNote(new SettingCategory { Id = "Manifest:DpsMeter" }, offMods);
-            string trNote = Desktop.ModuleOffNote(new SettingCategory { Id = "Training:Practice" }, offMods);
+            string trNote = Desktop.ModuleOffNote(new SettingCategory { Id = "Training:Practice", IniPath = "Nioh3Training.ini" }, offMods);
             string efNote = Desktop.ModuleOffNote(new SettingCategory { Id = "Overlay:Fps" }, offMods);
             Check(smNote != null && smNote.StartsWith("Style Meter needs Training & Practice Suite, which is off")
                 && dpsNote != null && dpsNote.StartsWith("DPS Meter is off") && trNote != null && trNote.StartsWith("Training & Practice Suite is off")
                 && efNote == null && Desktop.ModuleOffNote(new SettingCategory { Id = "Manifest:BossRematch" }, offMods) == null,
                 "Settings pages of a mod that is off, or needs a mod that is off, carry a note ('" + smNote + "')");
 
+            // B11: Jumpscare is opt-in only: a pack switch turned on skips it, turned off still turns it off
+            depMod("Mods", "Jumpscare", "[Mod]\r\nName=Jumpscare\r\nDll=Nioh3Jumpscare.dll\r\nPack=Engine Fix Side Mods\r\nSubPack=Combat & Gameplay\r\n");
+            File.WriteAllText(Path.Combine(depGame, "Nioh3Engine.ini"), "[Mods]\r\nGhostly=0\r\nJumpscare=0\r\nTraining=0\r\nBossRematch=0\r\n");
+            depLib.TogglePack(depLib.Read().Where(m => m.SubPackId == "subpack:combat"), true);
+            bool jsAfterOn = depOn("Jumpscare"), trAfterOn = depOn("Training");
+            File.WriteAllText(Path.Combine(depGame, "Nioh3Engine.ini"), "[Mods]\r\nGhostly=0\r\nJumpscare=1\r\n");
+            depLib.TogglePack(depLib.Read().Where(m => m.SubPackId == "subpack:combat"), false);
+            Check(!jsAfterOn && trAfterOn && !depOn("Jumpscare"), "Pack On never turns Jumpscare on (opt-in); Pack Off still turns it off");
+            // missing or from an older release: the card and the off-by-default rule stay as we shipped them
+            File.WriteAllText(Path.Combine(depGame, "Nioh3Engine.ini"), "[Mods]\r\n");
+            var jsOld = depM("Jumpscare");
+            File.Delete(Path.Combine(depGame, "Mods", "Jumpscare", "manifest.ini"));
+            var jsNone = depM("Jumpscare");
+            Check(new[] { jsOld, jsNone }.All(j => j.OptIn && !j.Enabled && j.DisplayName == "Jumpscare" && j.SubPackId == "subpack:combat"),
+                "A mod of ours with an older or missing manifest keeps its name, category and default state");
+
+            // 8b2. The Shader Optimizer's DLL is deleted, not turned off: Mod Forge puts the game's shader files back (test_shrine.py ShaderFilesModGone)
+            depMod("Performance", "FpsShaders", null);
+            string sfGame = Path.Combine(depGame, "shader_dx12", "0x29ee0902.file"), sfKeep = Path.Combine(depGame, "Nioh3Mod_shader_dx12");
+            Func<string, string> sfHash = t => { using (var h = System.Security.Cryptography.SHA256.Create()) return BitConverter.ToString(h.ComputeHash(Encoding.ASCII.GetBytes(t))).Replace("-", "").ToLowerInvariant(); };
+            Action<string, string> sfStage = (now, orig) => {
+                Directory.CreateDirectory(Path.GetDirectoryName(sfGame));
+                Directory.CreateDirectory(Path.Combine(sfKeep, "original"));
+                File.WriteAllText(sfGame, now, Encoding.ASCII);
+                File.WriteAllText(Path.Combine(sfKeep, "original", "0x29ee0902.file"), orig, Encoding.ASCII);
+                File.WriteAllText(Path.Combine(sfKeep, "shaders.txt"), "# table\r\n0x29ee0902.file " + sfHash("game") + " " + sfHash("ours") + "\r\n", Encoding.ASCII);
+            };
+            sfStage("ours", "game");
+            int sfInstalled = ShaderFiles.PutBack(depGame);
+            bool sfLeft = File.ReadAllText(sfGame) == "ours", sfRunning = LiveBridge.IsGameRunning();  // a running game is left alone
+            depLib.Delete(depM("FpsShaders"), false);
+            Check(sfInstalled == 0 && sfLeft && (sfRunning || File.ReadAllText(sfGame) == "game" && !Directory.Exists(sfKeep)),
+                "Deleting the Shader Optimizer puts the game's own shader files back; while it is installed they are left to it" + (sfRunning ? " (game running: not now)" : ""));
+            sfStage("ours", "game");
+            LegacyAsiRepair.Run(depGame);
+            Check(sfRunning || File.ReadAllText(sfGame) == "game", "Its DLL deleted by hand: the files are put back when Mod Forge starts" + (sfRunning ? " (game running: not now)" : ""));
+            sfStage("ours", "game");
+            Check(ShaderFiles.PutBack(depGame) == 1 && File.ReadAllText(sfGame) == "game" && !Directory.Exists(sfKeep)
+                && Directory.GetFiles(Path.GetDirectoryName(sfGame)).Length == 1, "The game's shader file is put back whole and nothing of ours is left");
+            sfStage("a newer game file", "game");
+            int sfNew = ShaderFiles.PutBack(depGame);
+            bool sfNewLeft = File.ReadAllText(sfGame) == "a newer game file";
+            sfStage("ours", "broken");
+            Check(sfNew == 0 && sfNewLeft && ShaderFiles.PutBack(depGame) == 0 && File.ReadAllText(sfGame) == "ours",
+                "A shader file the game updated, or a damaged original, is never touched");
+            Directory.Delete(sfKeep, true);
+            // Vanilla mode with the Shader Optimizer installed: its DLL does not run then, so Mod Forge puts the files back. A game folder of its own.
+            if (!sfRunning) {
+                string vanGame = Path.Combine(depGame, "van"), vanLoader = Path.Combine(vanGame, "winmm.dll"), vanDll = Path.Combine(vanGame, "Performance", "FpsShaders", "Nioh3FpsShaders.dll");
+                string depFile = sfGame, depKeep = sfKeep;
+                sfGame = Path.Combine(vanGame, "shader_dx12", "0x29ee0902.file");
+                sfKeep = Path.Combine(vanGame, "Nioh3Mod_shader_dx12");
+                Directory.CreateDirectory(Path.GetDirectoryName(vanDll));
+                File.WriteAllText(vanDll, "dll", Encoding.ASCII);
+                File.WriteAllText(vanLoader, "loader", Encoding.ASCII);
+                sfStage("ours", "game");
+                var sfVan = VanillaLaunch.EnterVanillaMode(vanGame);
+                Check(File.Exists(vanDll) && sfVan.IsVanilla && sfVan.Message.Contains("1 game shader file put back") && File.ReadAllText(sfGame) == "game" && !Directory.Exists(sfKeep),
+                    "Vanilla mode puts the game's own shader files back, with the Shader Optimizer still installed");
+                VanillaLaunch.RestoreMods(vanGame);
+                Check(File.Exists(vanLoader) && File.Exists(vanDll) && File.ReadAllText(sfGame) == "game", "Restore Mods leaves the shader files to the Shader Optimizer's next start");
+                sfStage("a newer game file", "game");
+                sfVan = VanillaLaunch.EnterVanillaMode(vanGame);
+                Check(sfVan.IsVanilla && !sfVan.Message.Contains("shader") && File.ReadAllText(sfGame) == "a newer game file", "Vanilla mode never touches a shader file the game updated");
+                VanillaLaunch.RestoreMods(vanGame);
+                File.Delete(vanLoader);
+                sfStage("ours", "game");
+                sfVan = VanillaLaunch.EnterVanillaMode(vanGame);
+                Check(!sfVan.IsVanilla && File.ReadAllText(sfGame) == "game" && sfVan.Message.Contains("shader file put back"), "With no loader left to park, the shader files are still put back");
+                Directory.Delete(vanGame, true);
+                sfGame = depFile; sfKeep = depKeep;
+            }
+
+            // 8c. A made-up mod folder with a manifest is a full mod, and no source file names it (test_shrine.py DroppedInModTests)
+            Check(ReportIndex.ModAreaOf("dropmod") == null, "A mod that is not installed has no report area");
+            depMod("Mods", "DropMod", "[Mod]\r\nName=DropMod\r\nDll=Nioh3DropMod.dll\r\nDisplayName=Dropped Mod\r\nDescription=Made up\r\n"
+                + "Pack=Engine Fix Side Mods\r\nSubPack=HUD & Meters\r\nOrder=145\r\nLiveToggle=1\r\nDefaultOn=0\r\nReportArea=meters\r\n"
+                + "IniPollMs=500\r\nProfileGroup=gameplay\r\n[Row]\r\nType=toggle\r\nLabel=Glow\r\nSection=Drop\r\nKey=Glow\r\nDefault=1\r\n");
+            depMod("Performance", "DropPerf", "[Mod]\r\nName=DropPerf\r\nDll=Nioh3DropPerf.dll\r\nPack=Nioh 3 Engine Fix\r\nReportArea=fps\r\n"
+                + "ProfileGroup=performance\r\n[Row]\r\nType=toggle\r\nLabel=Fast\r\nSection=Drop\r\nKey=Fast\r\nDefault=1\r\n");
+            var dropM = depM("DropMod");
+            var dropP = depM("DropPerf");
+            Check(dropM.DisplayName == "Dropped Mod" && dropM.Description == "Made up" && dropM.PackName == "Engine Fix Side Mods" && dropM.SubPackId == "subpack:hud"
+                && dropP.PackName == "Nioh 3 Engine Fix" && dropP.Enabled, "A dropped-in mod gets a card in the category its manifest names");
+            bool dropFirst = dropM.Enabled;
+            depLib.TogglePack(depLib.Read().Where(m => m.SubPackId == "subpack:hud"), true);
+            bool dropPack = depOn("DropMod");
+            depLib.Toggle(depM("DropMod"));
+            Check(!dropFirst && !dropPack && depOn("DropMod"), "DefaultOn=0: a dropped-in mod is off until the player turns it on by itself");
+            var dropRows = new SettingsStore(depGame).Categories.SelectMany(c => c.Items).ToList();
+            var dropGlow = dropRows.FirstOrDefault(i => i.Id == "Manifest:DropMod:Drop.Glow");
+            var dropFast = dropRows.FirstOrDefault(i => i.Id == "Manifest:DropPerf:Drop.Fast");
+            Check(dropGlow != null && dropGlow.ApplyNote == "Applies live (~0.5 s)" && dropFast != null && dropFast.ApplyNote == "Applies on next launch"
+                && dropFast.IniPath.EndsWith("\\Performance\\DropPerf\\DropPerf.ini", StringComparison.OrdinalIgnoreCase),
+                "The settings of a dropped-in mod show, in Mods and Performance, with a truthful apply note");
+            Check(ReportIndex.ModAreaOf("dropmod") == "meters" && ReportIndex.ModAreaOf("dropperf") == "fps"
+                && ReportIndex.SettingsFor("meters").Contains("Mods.DropMod") && ModCatalog.InProfileGroup("gameplay").Contains("DropMod")
+                && ModCatalog.InProfileGroup("performance").Contains("DropPerf"), "Reports and quick profiles know a dropped-in mod from its manifest");
+            Directory.Delete(Path.Combine(depGame, "Mods", "DropMod"), true);
+            depLib.Read();
+            Check(ReportIndex.ModAreaOf("dropmod") == null && !ModCatalog.InProfileGroup("gameplay").Contains("DropMod"), "A removed mod is forgotten");
+
+            // 8c. Mod combos: Combo=Partner|text (manifest.ini, or ModDeps.BuiltInCombos without one), shown on both mods' rows:
+            // lit when the other mod is installed and on, dim "(turn on X)" when off, hidden when not installed
+            Check(ModCombos.StateOf(false, true) == ModCombos.State.Hidden && ModCombos.StateOf(true, false) == ModCombos.State.Dim
+                && ModCombos.StateOf(true, true) == ModCombos.State.Lit
+                && ModCombos.Format("Boss Rematch", "x", ModCombos.State.Lit) == "With Boss Rematch: x"
+                && ModCombos.Format("Boss Rematch", "x", ModCombos.State.Dim) == "With Boss Rematch: x (turn on Boss Rematch)"
+                && ModCombos.Format("Boss Rematch", "x", ModCombos.State.Hidden) == "",
+                "Combo rule: hidden / dim / lit and the line text (same as n3combo_calc.h)");
+            var pc = ModDeps.ParseCombo("StyleMeter", " BossRematch | style rank ");
+            Check(pc != null && pc.Partner == "BossRematch" && pc.Text == "style rank" && pc.Mod == "StyleMeter"
+                && ModDeps.ParseCombo("A", "B") == null && ModDeps.ParseCombo("A", "|x") == null && ModDeps.ParseCombo("A", "Bad name|x") == null
+                && ModDeps.ParseCombo("A", "B|") == null && ModDeps.ParseCombo("A", "a|self") == null && ModDeps.ParseCombo("A", "B|x|y") == null
+                && ModDeps.ParseCombo("A", "B|caf\u00e9") == null && ModDeps.ParseCombo("A", "B|" + new string('x', 65)) == null
+                && ModDeps.ParseCombo("A", "B|" + new string('x', 64)) != null,
+                "Combo= parsing: Partner|text, ASCII, max 64, bad lines dropped (same as n3manifest.h ParseCombo)");
+            string cbGame = Path.Combine(temp, "combos-game");
+            Directory.CreateDirectory(cbGame);
+            File.WriteAllBytes(Path.Combine(cbGame, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(cbGame, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE-HOST"));
+            Action<string, string, string, string> cbMod = (grp, key, dll, manifest) => {
+                string d = Path.Combine(cbGame, grp, key);
+                Directory.CreateDirectory(d);
+                File.WriteAllBytes(Path.Combine(d, dll), Encoding.ASCII.GetBytes("DLL-" + key));
+                if (manifest != null) File.WriteAllText(Path.Combine(d, "manifest.ini"), manifest, new UTF8Encoding(false));
+            };
+            Func<string, string, string> shippedManifest0 = (folder, fallback) => {
+                string p = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(typeof(Verify).Assembly.Location), "..", "..", "..", "mod", folder, "manifest.ini"));
+                return File.Exists(p) ? File.ReadAllText(p) : fallback;
+            };
+            cbMod("Performance", "EngineFix", "Nioh3EngineFix.dll", null);
+            cbMod("Mods", "BossRematch", "Nioh3BossRematch.dll", shippedManifest0("Nioh3BossRematch",  // 2.0.28: its own manifest (Combo=Training)
+                "[Mod]\r\nName=BossRematch\r\nDisplayName=Boss Rematch\r\nDll=Nioh3BossRematch.dll\r\n"
+                + "Combo=Training|Training trips from Boss Matches; Return gate opens Training\r\n"));
+            cbMod("Mods", "Training", "Nioh3Training.dll", null);
+            cbMod("Mods", "BossRush", "Nioh3BossRush.dll", shippedManifest0("bossrush",
+                "[Mod]\r\nName=BossRush\r\nDisplayName=Boss Rush\r\nDll=Nioh3BossRush.dll\r\nPack=Engine Fix Side Mods\r\nSubPack=Combat & Gameplay\r\n"));
+            // the shipped manifests themselves (repo checkout next to the build), else the same Combo= lines
+            Func<string, string, string> shippedManifest = shippedManifest0;
+            cbMod("Mods", "StyleMeter", "Nioh3StyleMeter.dll", shippedManifest("stylemeter",
+                "[Mod]\r\nName=StyleMeter\r\nDisplayName=Style Meter\r\nDll=Nioh3StyleMeter.dll\r\nPack=Engine Fix Side Mods\r\nSubPack=HUD & Meters\r\n"
+                + "Combo=BossRematch|rank card after each boss fight\r\nCombo=BossRush|final style score and rank on the Boss Rush clear card\r\n"
+                + "Combo=SoulCores|Soul core points for the forms Soul Cores starts\r\n"));
+            cbMod("Mods", "CamKi", "Nioh3CamKiProbe.dll", shippedManifest("Nioh3CamKiProbe",
+                "[Mod]\r\nName=CamKi\r\nDisplayName=Camera Customization\r\nDll=Nioh3CamKiProbe.dll\r\nPack=Engine Fix Side Mods\r\nSubPack=QoL & Visuals\r\n"
+                + "Combo=SoulCores|camera follows big soul core forms\r\n"));
+            cbMod("Mods", "SoulCores", "Nioh3SoulCores.dll", null);
+            cbMod("Mods", "DpsMeter", "Nioh3DpsMeter.dll", "[Mod]\r\nName=DpsMeter\r\nDisplayName=DPS Meter\r\nDll=Nioh3DpsMeter.dll\r\nPack=Engine Fix Side Mods\r\nSubPack=HUD & Meters\r\n");
+            cbMod("Mods", "Lonely", "Lonely.dll", "[Mod]\r\nName=Lonely\r\nDll=Lonely.dll\r\nCombo=NotInstalled|never shown\r\n");
+            File.WriteAllText(Path.Combine(cbGame, "Nioh3Engine.ini"), "[Mods]\r\nTraining=0\r\n");
+            var cbLib = new Library(cbGame);
+            var cbMods = cbLib.Read();
+            Func<string, List<ModCombos.Line>> cbLines = k => ModCombos.LinesFor(cbMods.First(m => m.ModuleKey == k), cbMods);
+            var smL = cbLines("StyleMeter");
+            var brL = cbLines("BossRematch");
+            var trL = cbLines("Training");
+            Check(cbMods.First(m => m.ModuleKey == "StyleMeter").Combos.Length == 3 && cbMods.First(m => m.ModuleKey == "BossRematch").Combos.Length == 1
+                && cbMods.First(m => m.ModuleKey == "BossRematch").Combos[0].Partner == "Training"
+                && ModDeps.BuiltInCombos.Length == 0 && ModDeps.CombosFor("X", false, null).Length == 0,
+                "Combos come from manifest.ini Combo= lines (2.0.28: Boss Rematch ships one, no built-in combo is left)");
+            var rushL = cbLines("BossRush");
+            Check(smL.Count == 3 && smL.All(l => l.State == ModCombos.State.Lit) && smL[0].OtherKey == "BossRematch" && smL[1].OtherKey == "BossRush" && smL[2].OtherKey == "SoulCores"
+                && smL[1].Shown == "With Boss Rush: final style score and rank on the Boss Rush clear card",
+                "Style Meter's row: lit lines with Boss Rematch, Boss Rush and Soul Cores ('" + (smL.Count > 1 ? smL[1].Shown : "") + "')");
+            Check(rushL.Count == 1 && rushL[0].OtherKey == "StyleMeter" && rushL[0].State == ModCombos.State.Lit
+                && rushL[0].Shown == "With Style Meter: final style score and rank on the Boss Rush clear card",
+                "Boss Rush's row: the clear card's style line with Style Meter");
+            var scL = cbLines("SoulCores");
+            scL = scL.Where(l => l.OtherKey != "StyleMeter").ToList();  // + the Style Meter soul core points line (its Combo=SoulCores)
+            Check(cbLines("SoulCores").Count == 2 && scL.Count == 1 && scL[0].OtherKey == "CamKi" && scL[0].State == ModCombos.State.Lit
+                && scL[0].Shown == "With Camera Customization: camera follows big soul core forms"
+                && cbLines("CamKi").Count == 1 && cbLines("CamKi")[0].OtherKey == "SoulCores",
+                "Soul Cores' row: the camera combo with Camera Customization (Nioh3SoulCores_Camera* exports)");
+            Check(brL.Count == 2 && brL.Count(l => l.OtherKey == "StyleMeter") == 1 && !brL.Any(l => l.OtherKey == "CamKi")
+                && brL.Any(l => l.OtherKey == "Training" && l.Shown.Contains("Training trips from Boss Matches; Return gate opens Training")),
+                "Boss Rematch's row names Style Meter and Training (F-tr: Training trips / gate jumps); the camera combo is Soul Cores'");
+            Check(trL.Count == 1 && trL[0].OtherKey == "BossRematch" && cbLines("DpsMeter").Count == 0 && cbLines("Lonely").Count == 0,
+                "Training's row shows the Boss Rematch combo; no line for a mod without combos or whose partner is not installed");
+            cbLib.Toggle(cbMods.First(m => m.ModuleKey == "BossRematch"));  // off
+            cbMods = cbLib.Read();
+            smL = cbLines("StyleMeter");
+            Check(smL.Count == 3 && smL[0].State == ModCombos.State.Dim && smL[0].Shown.EndsWith(" (turn on Boss Rematch)")
+                && smL[1].State == ModCombos.State.Lit && smL[2].State == ModCombos.State.Lit,
+                "Turning Boss Rematch off dims Style Meter's Boss Rematch line (the Boss Rush line stays lit)");
+            cbLib.Toggle(cbMods.First(m => m.ModuleKey == "BossRematch"));  // back on
+            Directory.Delete(Path.Combine(cbGame, "Mods", "BossRematch"), true);
+            cbMods = cbLib.Read();
+            Check(cbLines("StyleMeter").Count == 2 && cbLines("StyleMeter")[0].OtherKey == "BossRush" && cbLines("CamKi").Count == 1,
+                "Boss Rematch not installed: its combo lines are hidden (Style Meter keeps its Boss Rush line, the camera combo stays)");
+            cbMod("Mods", "BossRematch", "Nioh3BossRematch.dll", shippedManifest0("Nioh3BossRematch",  // 2.0.28: its own manifest (Combo=Training)
+                "[Mod]\r\nName=BossRematch\r\nDisplayName=Boss Rematch\r\nDll=Nioh3BossRematch.dll\r\n"
+                + "Combo=Training|Training trips from Boss Matches; Return gate opens Training\r\n"));
+            cbLib.Toggle(cbLib.Read().First(m => m.ModuleKey == "CamKi"));  // off: Soul Cores' camera line goes dim
+            // forward compatible: a manifest key / block from a newer release is skipped and logged (once), the mod and its combos stay
+            cbMod("Mods", "Futurist", "Futurist.dll", "[Mod]\r\nName=Futurist\r\nDisplayName=Futurist Mod\r\nDll=Futurist.dll\r\nFutureKey=1\r\n"
+                + "Combo=BossRematch|future combo\r\n[Row]\r\nType=toggle\r\nLabel=L\r\nSection=S\r\nKey=K\r\nDefault=1\r\nGlow=2\r\n[Future]\r\nX=1\r\n"
+                + "[Hotkey]\r\nKind=pad\r\nLabel=H\r\nPad=Back\r\nHold=1\r\n");
+            var fut = cbLib.Read().FirstOrDefault(m => m.ModuleKey == "Futurist");
+            cbLib.Read();
+            string cbLog = File.Exists(ActivityLog.LogPath(cbGame)) ? File.ReadAllText(ActivityLog.LogPath(cbGame)) : "";
+            int ignoredLines = cbLog.Split(new[] { "MANIFEST_KEY_IGNORED" }, StringSplitOptions.None).Length - 1;
+            Check(fut != null && fut.DisplayName == "Futurist Mod" && fut.Combos.Length == 1 && ignoredLines == 4
+                && cbLog.Contains("Mods/Futurist/manifest.ini: line 5: unknown [Mod] key FutureKey (not known to this Mod Forge version)")
+                && cbLog.Contains("line 13: unknown [Row] key Glow") && cbLog.Contains("line 14: unknown block [Future]")
+                && cbLog.Contains("line 20: unknown [Hotkey] key Hold"),
+                "Unknown manifest keys and blocks are skipped and logged once; the mod still shows (" + ignoredLines + " log lines)");
+            Directory.Delete(Path.Combine(cbGame, "Mods", "Futurist"), true);
+            // the row itself (and a proof picture of it): Style Meter's row carries the lit line
+            var cbDesk = new Desktop(Path.Combine(temp, "combos-folder.txt"), cbGame, false);
+            cbDesk.Find<TextBox>("SearchBox").Text = "e";  // a search opens every pack, so each row is built
+            foreach (var m in cbLib.Read()) cbDesk.ShowModDetails(m.Name, true);
+            Check(RowShows(cbDesk.Find<StackPanel>("Rows"), "\u2726 With Boss Rematch: rank card after each boss fight")
+                && RowShows(cbDesk.Find<StackPanel>("Rows"), "\u2726 With Camera Customization: camera follows big soul core forms (turn on Camera Customization)"),
+                "Mod details show the combo lines (lit and dim)");
+            if (shotDir != null) {
+                string comboShot = Path.Combine(shotDir, "shrine-combos.png");
+                using (var child = Process.Start(new ProcessStartInfo {
+                    FileName = typeof(Program).Assembly.Location, UseShellExecute = false,
+                    Arguments = "--root \"" + cbGame + "\" --search e --shot \"" + comboShot + "\""
+                })) child.WaitForExit();
+                Check(File.Exists(comboShot) && new FileInfo(comboShot).Length > 8000, "combos picture is a real png");
+            }
+
             // 9. Emergency Freeze / Slow-Load Capture payload builder + username scrubbing + local backup
             File.WriteAllText(Path.Combine(packGame, "Nioh3EngineFix.log"),
-                "[12:00:00] Nioh3EngineFix 1.9.29\r\nC:\\Users\\TestPlayer99\\Nioh3\\secret.txt\r\n");
+                "[12:00:00] Nioh3EngineFix 1.9.29\r\n" + Home + "TestPlayer99\\Nioh3\\secret.txt\r\n");
             File.WriteAllText(Path.Combine(packGame, "Nioh3EngineFix-heartbeat.txt"),
                 "2026-12-17 12:00:05 #000001 gap 5000 | frame 16.7ms age 5000\r\n");
             var emPayload = DiagnosticsBundle.BuildEmergencyFreezePayload(
-                packGame, plib, "Stuck on autosave screen at C:\\Users\\TestPlayer99\\file",
+                packGame, plib, "Stuck on autosave screen at " + Home + "TestPlayer99\\file",
                 "launched via Steam", "still running at t=30s",
                 new List<string> { "t=1s: alive", "t=30s: alive" },
                 new List<string> { "Nioh3EngineFix.asi (4200000 B)" });
@@ -2912,14 +4000,24 @@ namespace Shrine {
 
             // Health Check integration surfaces all 3 findings
             var chealth = DiagnosticsBundle.RunHealthCheck(compatGame, compatLib, null);
-            Check(chealth.Items.Any(i => i.Severity == HealthSeverity.Error && i.Title.IndexOf("outdated for DLC2", StringComparison.OrdinalIgnoreCase) >= 0)
+            Check(chealth.Items.Any(i => i.Severity == HealthSeverity.Warn && i.Title.IndexOf("may not be compatible", StringComparison.OrdinalIgnoreCase) >= 0)
                 && chealth.Items.Any(i => i.Severity == HealthSeverity.Warn && i.Title.IndexOf("built before DLC2", StringComparison.OrdinalIgnoreCase) >= 0)
                 && chealth.Items.Any(i => i.Severity == HealthSeverity.Warn && i.Title.IndexOf("Duplicate ASI loader", StringComparison.OrdinalIgnoreCase) >= 0),
-                "RunHealthCheck reports Tier 1 Error, Tier 2 Warn, and Tier 3 Duplicate ASI Loader Warn");
+                "RunHealthCheck reports Tier 1 Warn, Tier 2 Warn, and Tier 3 Duplicate ASI Loader Warn");
 
             // Desktop UI 1-click DisableOutdatedMods & RemoveDuplicateLoaders
             var compatSettings = Path.Combine(temp, "compat-settings.txt");
             var compatDesk = new Desktop(compatSettings, compatGame, false);
+            var compatNotices = compatDesk.Find<StackPanel>("Warnings");
+            Check(RowShows(compatNotices, "A mod may not be compatible with your game version"), "the outdated-mod notice shows");
+            var versionBar = compatDesk.Find<StackPanel>("GameVersions");
+            Check(RowShows(versionBar, "v2.02") && GameBuilds.Supported.Count() == 3
+                && GameBuilds.Supported.Count(v => RowShows(versionBar, "\u2713 " + v.Value + "  \u00B7  your game")) == 1,
+                "the header lists the supported game versions and marks the player's own");
+            Click(FindButtons(compatNotices).First(b => (string)b.Content == "Not now"));
+            Check(!RowShows(compatNotices, "A mod may not be compatible with your game version"), "Not now hides the outdated-mod notice");
+            var compatAgain = new Desktop(compatSettings, compatGame, false);
+            Check(RowShows(compatAgain.Find<StackPanel>("Warnings"), "A mod may not be compatible with your game version"), "the notice is back the next time Mod Forge opens");
             Check(compatDesk.DisableOutdatedMods() == 1
                 && !compatLib.Read().First(m => m.Name.Equals("Nioh3SkillMod.asi", StringComparison.OrdinalIgnoreCase)).Enabled,
                 "DisableOutdatedMods disables pre-DLC2 Nioh3SkillMod.asi in one click");
@@ -2996,6 +4094,47 @@ namespace Shrine {
                 "LegacyAsiRepair moves an old update\\Nioh3EngineFix.asi into Nioh3-old-asi-backup when a newer one is installed");
             Check(File.Exists(Path.Combine(lag, "update", "Nioh3Training.asi")) && File.Exists(Path.Combine(lag, "update", "Other.asi")),
                 "LegacyAsiRepair keeps a copy with no installed replacement and never touches other mods");
+            // report #303: Nioh3Engine.asi copies in scripts\ + update\ next to the game-folder one are moved; without a game-folder copy, kept
+            string dup = Path.Combine(temp, "dup-loader-game");
+            foreach (string d in new[] { "scripts", "update" }) Directory.CreateDirectory(Path.Combine(dup, d));
+            File.WriteAllText(Path.Combine(dup, "Nioh3.exe"), "x");
+            File.WriteAllText(Path.Combine(dup, "Nioh3Engine.asi"), "root");
+            File.WriteAllText(Path.Combine(dup, "scripts", "Nioh3Engine.asi"), "dupe");
+            File.WriteAllText(Path.Combine(dup, "update", "Nioh3Engine.asi"), "dupe");
+            File.WriteAllText(Path.Combine(dup, "scripts", "Other.asi"), "someone else");
+            int dupMoved = LegacyAsiRepair.Run(dup);
+            Check(dupMoved == 2 && File.ReadAllText(Path.Combine(dup, "Nioh3Engine.asi")) == "root"
+                && !File.Exists(Path.Combine(dup, "scripts", "Nioh3Engine.asi")) && !File.Exists(Path.Combine(dup, "update", "Nioh3Engine.asi"))
+                && Directory.GetFiles(Path.Combine(dup, "Nioh3-old-asi-backup"), "Nioh3Engine.asi", SearchOption.AllDirectories).Length == 2
+                && File.Exists(Path.Combine(dup, "scripts", "Other.asi")),
+                "LegacyAsiRepair moves duplicate Nioh3Engine.asi copies out of scripts\\ and update\\ and keeps the game-folder one (report #303)");
+            string dupOnly = Path.Combine(temp, "dup-loader-only");
+            Directory.CreateDirectory(Path.Combine(dupOnly, "scripts"));
+            File.WriteAllText(Path.Combine(dupOnly, "Nioh3.exe"), "x");
+            File.WriteAllText(Path.Combine(dupOnly, "scripts", "Nioh3Engine.asi"), "only copy");
+            Check(LegacyAsiRepair.Run(dupOnly) == 0 && File.Exists(Path.Combine(dupOnly, "scripts", "Nioh3Engine.asi")),
+                "LegacyAsiRepair keeps a scripts\\Nioh3Engine.asi when the game folder has none (it is the only loader)");
+            // 2.0.28: the retired DarkRealm module (install_mod.py RETIRED) is moved to Nioh3-old-asi-backup and its emptied folder removed
+            string ret = Path.Combine(temp, "retired-module-game");
+            Directory.CreateDirectory(Path.Combine(ret, "Mods", "DarkRealm"));
+            Directory.CreateDirectory(Path.Combine(ret, "Mods", "BossInsert"));
+            File.WriteAllText(Path.Combine(ret, "Nioh3.exe"), "x");
+            File.WriteAllText(Path.Combine(ret, "Mods", "DarkRealm", "Nioh3DarkRealm.dll"), "dr old");
+            File.WriteAllText(Path.Combine(ret, "Mods", "DarkRealm", "manifest.ini"), "old manifest");
+            File.WriteAllText(Path.Combine(ret, "Mods", "BossInsert", "Nioh3BossInsert.dll"), "kept");
+            Check(LegacyAsiRepair.Run(ret) == 2 && !Directory.Exists(Path.Combine(ret, "Mods", "DarkRealm"))
+                && Directory.GetFiles(Path.Combine(ret, "Nioh3-old-asi-backup"), "Nioh3DarkRealm.dll", SearchOption.AllDirectories).Length == 1
+                && File.Exists(Path.Combine(ret, "Mods", "BossInsert", "Nioh3BossInsert.dll")),
+                "LegacyAsiRepair moves the retired Mods\\DarkRealm files to Nioh3-old-asi-backup and removes the emptied folder");
+            {   // the same list as release/install_mod.py RETIRED (Setup / Nioh3Updater)
+                string im = FindRepoFile(Path.Combine("release", "install_mod.py"));
+                if (im != null) {
+                    var rm = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(im), @"(?s)\nRETIRED = \((.*?)\)\r?\n");
+                    string[] py = rm.Success ? System.Text.RegularExpressions.Regex.Matches(rm.Groups[1].Value, "\"([^\"]+)\"")
+                        .Cast<System.Text.RegularExpressions.Match>().Select(x => x.Groups[1].Value.Replace('/', '\\')).ToArray() : new string[0];
+                    Check(py.Length > 0 && py.SequenceEqual(LegacyAsiRepair.Retired), "Mod Forge retires the same files as install_mod.py RETIRED");
+                }
+            }
 
             var slib = new Library(skinGame);
             Check(RdbSkins.IsYumiaInjectorTool("yumia_mod_insert_into_rdb (1).exe"),
@@ -3008,10 +4147,11 @@ namespace Shrine {
             var yRes2 = slib.ImportSkinPack(yumiaZip2);
             var smods = slib.Read();
             Check(yRes.DisplayName == "Denim Hot Pants" && aRes.DisplayName == "Alice SB X Nikke"
-                && smods.Count(m => m.IsSkin) == 3 && smods.All(m => !m.Enabled),
+                && smods.Count(m => m.IsSkin) == 3 && smods.All(m => !m.Enabled)
+                && smods.Where(m => m.IsSkin).All(m => m.PackId == "pack:modded-outfits" && m.PackName == "Modded Outfits"),
                 "Imports Yumia and loose outfit mods cleanly with polished display names, starting Off");
 
-            var sCats = Arrangement.Read(skinGame, smods.Select(m => m.Name));
+            var sCats = Arrangement.Read(skinGame, smods);
             var skinsGroup = sCats.FirstOrDefault(c => c.Name == Arrangement.DefaultSkins);
             Check(skinsGroup != null && skinsGroup.Mods.Count == 3,
                 "Arrangement automatically places imported outfit/skin mods into the prebuilt Skins category");
@@ -3062,6 +4202,7 @@ namespace Shrine {
             SkinFeatureChecks(temp);
             ReportChecks(temp);
             ForgeReportChecks(temp);
+            ReportNameChecks(temp);
             LiveBridge.GameRunningOverride = prevSkinRun;
         }
 
@@ -3158,12 +4299,14 @@ namespace Shrine {
             Directory.CreateDirectory(customDir);
             File.WriteAllBytes(Path.Combine(efDir, "Nioh3EngineFix.dll"), Encoding.ASCII.GetBytes("EF-DLL"));
             File.WriteAllText(Path.Combine(efDir, "Nioh3EngineFix.ini"),
-                "[General]\r\n; keep comment\r\nAutoContinueLoad=0\r\n[Menu]\r\nGameMenuRepeat=1\r\nControllerDisplay=0\r\n",
-                new UTF8Encoding(false));
+                "[General]\r\nAutoContinueLoad=0\r\n", new UTF8Encoding(false));
+            string menuIni = Path.Combine(dir, "Mods", "Tools", "Menu", "Nioh3Menu.ini");  // where the game reads it (mod/shared/menu_ini.h)
+            Directory.CreateDirectory(Path.GetDirectoryName(menuIni));
+            File.WriteAllText(menuIni, "[Menu]\r\n; keep comment\r\nGameMenuRepeat=1\r\nControllerDisplay=0\r\n", new UTF8Encoding(false));
             File.WriteAllText(Path.Combine(efDir, "manifest.ini"),
                 "[Mod]\r\nName=EngineFix\r\nDisplayName=Nioh 3 Engine Fix\r\nDll=Nioh3EngineFix.dll\r\nIni=Nioh3EngineFix.ini\r\nIniIn=mod\r\nPack=Nioh 3 Engine Fix\r\n"
-                + "[Feature]\r\nId=GameMenuRepeat\r\nDisplayName=Game Menu Hold & Stick Scroll\r\nDescription=Hold D-pad and left stick in menus\r\nPack=Engine Fix Side Mods\r\nSubPack=QoL & Visuals\r\nSection=Menu\r\nKey=GameMenuRepeat\r\nDefault=1\r\nLive=1\r\n"
-                + "[Feature]\r\nId=ControllerDisplay\r\nDisplayName=Controller Overlay\r\nDescription=Live controller overlay\r\nPack=Engine Fix Side Mods\r\nSubPack=HUD & Meters\r\nSection=Menu\r\nKey=ControllerDisplay\r\nDefault=0\r\nLive=1\r\n",
+                + "[Feature]\r\nId=GameMenuRepeat\r\nDisplayName=Game Menu Hold & Stick Scroll\r\nDescription=Hold D-pad and left stick in menus\r\nPack=Engine Fix Side Mods\r\nSubPack=QoL & Visuals\r\nIni=Nioh3Menu.ini\r\nIniIn=root\r\nSection=Menu\r\nKey=GameMenuRepeat\r\nDefault=1\r\nLive=1\r\n"
+                + "[Feature]\r\nId=ControllerDisplay\r\nDisplayName=Controller Overlay\r\nDescription=Live controller overlay\r\nPack=Engine Fix Side Mods\r\nSubPack=HUD & Meters\r\nIni=Nioh3Menu.ini\r\nIniIn=root\r\nSection=Menu\r\nKey=ControllerDisplay\r\nDefault=0\r\nLive=1\r\n",
                 new UTF8Encoding(false));
             File.WriteAllBytes(Path.Combine(camDir, "Nioh3CamKiProbe.dll"), Encoding.ASCII.GetBytes("CAM-DLL"));
             File.WriteAllText(Path.Combine(camDir, "manifest.ini"),
@@ -3194,12 +4337,12 @@ namespace Shrine {
             try {
                 LiveBridge.GameRunningOverride = () => true;
                 Check(!lib.Toggle(gmr), "toggling GameMenuRepeat turns it Off");
-                string iniText = File.ReadAllText(Path.Combine(efDir, "Nioh3EngineFix.ini"));
-                Check(iniText.Contains("GameMenuRepeat=0") && iniText.Contains("; keep comment") && File.Exists(Path.Combine(efDir, LiveBridge.ReloadTriggerFile)),
-                    "feature toggle updates EngineFix INI preserving comments and writes .shrine-reload live trigger");
+                string iniText = File.ReadAllText(menuIni);
+                Check(iniText.Contains("GameMenuRepeat=0") && iniText.Contains("; keep comment") && File.Exists(Path.Combine(Path.GetDirectoryName(menuIni), LiveBridge.ReloadTriggerFile))
+                    && !File.Exists(Path.Combine(dir, "Nioh3Menu.ini")) && !File.ReadAllText(Path.Combine(efDir, "Nioh3EngineFix.ini")).Contains("GameMenuRepeat"),
+                    "a menu feature toggle updates Mods/Tools/Menu/Nioh3Menu.ini and no other file, preserving comments and writes .shrine-reload live trigger");
                 Check(lib.Toggle(ctl), "toggling ControllerDisplay turns it On");
-                Check(File.ReadAllText(Path.Combine(efDir, "Nioh3EngineFix.ini")).Contains("ControllerDisplay=1"),
-                    "ControllerDisplay toggle persists to EngineFix INI");
+                Check(File.ReadAllText(menuIni).Contains("ControllerDisplay=1"), "ControllerDisplay toggle persists to Nioh3Menu.ini");
             } finally {
                 LiveBridge.GameRunningOverride = prevRunning;
             }
@@ -3207,6 +4350,13 @@ namespace Shrine {
             bool refusedDelete = false;
             try { lib.Delete(gmr, false); } catch (IOException) { refusedDelete = true; }
             Check(refusedDelete, "built-in manifest [Feature] refuses file deletion safely");
+        }
+
+        // Clicks an entry of a three-dot menu; a second name is an entry of its submenu.
+        static void MenuPick(ContextMenu menu, params string[] path) {
+            ItemsControl at = menu;
+            foreach (string text in path) at = at.Items.OfType<MenuItem>().Single(i => (string)i.Header == text);
+            at.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, at));
         }
 
         static List<TextBlock> WalkTextBlocks(object node) {
@@ -3263,7 +4413,103 @@ namespace Shrine {
         }
 
         // BodyPartMask.ini -> LFM layer 31 over the body mesh mask table (BodyPartMasks.cs)
+        // Body sub-tab: region names -> mask bits and the merge (BodyRegions), plus BodyPartMasks.Apply with overrides
+        static void BodyRegionChecks() {
+            uint union = 0; bool disjoint = true;
+            foreach (var r in BodyRegions.All) { if ((union & r.Bits) != 0) disjoint = false; union |= r.Bits; }
+            uint adv = BodyRegions.All.Where(r => r.Advanced).Aggregate(0u, (x, r) => x | r.Bits);
+            Check(disjoint && union == 0xFFFFFFFFu && adv == 0xF0000380u
+                && BodyRegions.All.Where(r => r.Advanced).All(r => r.Name.StartsWith("Other (bit "))
+                && BodyRegions.Find("hands").Bits == 0x5u && BodyRegions.Find("wrists").Bits == 0xAu && BodyRegions.Find("feet").Bits == 0x24000u
+                && BodyRegions.Find("knees").Bits == 0x04400000u && BodyRegions.Find("chest").Bits == 0x20u,
+                "Body regions cover all 32 mask bits exactly once; unnamed bits 7-9 and 28-31 are 'Other (bit N)' under Advanced");
+            bool autoSame = true, hideExact = true, showExact = true;
+            foreach (uint m in new[] { 0u, 0x7FFFFFFAu, 0x0FF00000u, 0x00003FF0u, 0xFFFFFFFFu, 0x12345678u }) {
+                if (BodyRegions.Merge(m, 0, 0) != m) autoSame = false;
+                foreach (var r in BodyRegions.All) {
+                    uint h = 0, sh = 0;
+                    BodyRegions.SetMode(r, BodyMode.Hide, ref h, ref sh);
+                    if ((BodyRegions.Merge(m, h, sh) ^ m) != (r.Bits & ~m) || (BodyRegions.Merge(m, h, sh) & r.Bits) != r.Bits) hideExact = false;
+                    h = 0; sh = 0;
+                    BodyRegions.SetMode(r, BodyMode.Show, ref h, ref sh);
+                    if ((BodyRegions.Merge(m, h, sh) ^ m) != (r.Bits & m) || (BodyRegions.Merge(m, h, sh) & r.Bits) != 0) showExact = false;
+                }
+            }
+            Check(autoSame && hideExact && showExact, "Body merge: Auto keeps the mod mask, Hide / Show flip exactly the region's bits and nothing else");
+            uint hh = 0, ss = 0;
+            BodyRegions.SetMode(BodyRegions.Find("hands"), BodyMode.Hide, ref hh, ref ss);
+            BodyRegions.SetMode(BodyRegions.Find("feet"), BodyMode.Show, ref hh, ref ss);
+            BodyRegions.SetMode(BodyRegions.Find("hands"), BodyMode.Show, ref hh, ref ss);
+            var modeHands = BodyRegions.ModeOf(BodyRegions.Find("hands"), hh, ss);
+            BodyRegions.SetMode(BodyRegions.Find("hands"), BodyMode.Auto, ref hh, ref ss);
+            Check(modeHands == BodyMode.Show && hh == 0 && ss == 0x24000u && BodyRegions.ModeOf(BodyRegions.Find("feet"), hh, ss) == BodyMode.Show
+                && BodyRegions.ModeOf(BodyRegions.Find("hands"), hh, ss) == BodyMode.Auto && BodyRegions.Describe(hh, ss) == "Show: Feet"
+                && BodyRegions.Describe(0, 0) == "" && BodyRegions.Merge(0x5u, 0x5u, 0x5u) == 0u,
+                "Body modes: switching a region replaces its old mode, Reset (Auto) clears only that region, Show beats Hide on a clash");
+            Check(BodyRegions.ModAction(BodyRegions.Find("hands"), 0x7FFFFFFAu, 0) == "Game default" && BodyRegions.ModAction(BodyRegions.Find("wrists"), 0x7FFFFFFAu, 0) == "Mod hides"
+                && BodyRegions.ModAction(BodyRegions.Find("chest"), 0, 0x30u) == "Mod shows" && BodyRegions.ModAction(BodyRegions.Find("hands"), 0x1u, 0) == "Mod hides part",
+                "Body tab says what the mod's own mask does per region (Alice: hands game default, wrists hidden)");
+
+            // Apply: overrides land on the outfit's mask rows right after its rules; a mask-less outfit uses the armor rows it replaces
+            var t = new byte[8 + 20 * 3];
+            t[1] = 0x22; t[2] = 0x04; t[3] = 0x20;
+            Buffer.BlockCopy(BitConverter.GetBytes(3u), 0, t, 4, 4);
+            uint[] keys = { 0xAAAA0001u, 0xAAAA0002u, 0xAAAA0003u }, masks = { 0x3FF0u, 0u, 0x0FF00000u };
+            for (int i = 0; i < 3; i++) {
+                Buffer.BlockCopy(BitConverter.GetBytes(keys[i]), 0, t, 8 + 20 * i, 4);
+                Buffer.BlockCopy(BitConverter.GetBytes(masks[i]), 0, t, 8 + 20 * i + 8, 4);
+            }
+            Func<BodyPartMasks.SkinMasks> masked = () => {
+                var sm = new BodyPartMasks.SkinMasks { Name = "M", Era = BodyPartMasks.EraCurrent };
+                var rule = new BodyPartMasks.MaskRule { Hide = 0x7FFFFFFAu };
+                rule.Keys.Add(keys[0]);
+                sm.Rules.Add(rule);
+                return sm;
+            };
+            var tAuto = (byte[])t.Clone();
+            BodyPartMasks.Apply(tAuto, new[] { masked() }, null);
+            var tOv = (byte[])t.Clone();
+            var mOv = masked(); mOv.OverrideHide = 0x5u; mOv.OverrideShow = 0x24000u;
+            var noMask = new BodyPartMasks.SkinMasks { Name = "N", OverrideHide = 0x04400000u };
+            noMask.ReplacedKeys.Add(keys[1]);
+            var orphan = new BodyPartMasks.SkinMasks { Name = "O", OverrideHide = 0x1u };
+            var apNotes = new List<string>();
+            int changed = BodyPartMasks.Apply(tOv, new[] { mOv, noMask, orphan }, apNotes);
+            Check(BodyPartMasks.RowMask(tAuto, 0) == 0x7FFFFFFAu
+                && BodyPartMasks.RowMask(tOv, 0) == ((0x7FFFFFFAu | 0x5u) & ~0x24000u) && (BodyPartMasks.RowMask(tOv, 0) ^ BodyPartMasks.RowMask(tAuto, 0)) == 0x24005u
+                && BodyPartMasks.RowMask(tOv, 1) == 0x04400000u && BodyPartMasks.RowMask(tOv, 2) == 0x0FF00000u && changed == 2
+                && apNotes.Any(x => x.StartsWith("O: body part overrides skipped")) && apNotes.Any(x => x == "N: body parts Hide: Knees on 1 row(s)"),
+                "Apply: overrides go on the outfit's own mask row (hands hidden, feet shown), a mask-less outfit's replaced armor row, nothing else");
+
+            // BodyPlan (in-game Body page): replaying base -> op -> overrides per outfit gives exactly the baked table, for any overrides
+            var pm = masked(); pm.Slug = "m"; pm.OverrideHide = 0x5u; pm.OverrideShow = 0x24000u;
+            var pn = new BodyPartMasks.SkinMasks { Name = "N", Slug = "n", OverrideHide = 0x04400000u };
+            pn.ReplacedKeys.Add(keys[1]); pn.ReplacedKeys.Add(keys[0]);
+            var pAuto = new BodyPartMasks.SkinMasks { Name = "Plain", Slug = "plain" };
+            string plan = BodyPlan.Format(t, new[] { pm, pn, pAuto });
+            var tBake = (byte[])t.Clone();
+            BodyPartMasks.Apply(tBake, new[] { pm, pn, pAuto }, null);
+            var lines = plan.Split('\n').Select(x => x.Split('\t')).ToList();
+            Func<string, uint> hx = x => uint.Parse(x, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+            var replay = new Dictionary<int, uint>();
+            foreach (var f in lines.Where(x => x[0] == "row")) replay[int.Parse(f[1], CultureInfo.InvariantCulture)] = hx(f[3]);
+            bool bakedCol = lines.Where(f => f[0] == "row").All(f => hx(f[4]) == BodyPartMasks.RowMask(tBake, int.Parse(f[1], CultureInfo.InvariantCulture)));
+            foreach (var sk in lines.Where(f => f[0] == "skin")) {
+                uint oh = hx(sk[3]), os = hx(sk[4]);
+                foreach (var f in lines.Where(x => x[0] == "op" && x[1] == sk[1])) {
+                    int row = int.Parse(f[2], CultureInfo.InvariantCulture);
+                    replay[row] = BodyRegions.Merge((replay[row] | hx(f[4])) & ~hx(f[5]), oh, os);
+                }
+            }
+            bool replayed = replay.All(kv => kv.Value == BodyPartMasks.RowMask(tBake, kv.Key));
+            Check(bakedCol && replayed && replay.Count == 2 && lines.Count(f => f[0] == "region") == BodyRegions.All.Length
+                && lines.Any(f => f[0] == "skin" && f[1] == "plain") && lines.Count(f => f[0] == "op" && f[1] == "n") == 2
+                && plan.Contains("region\tbit7\tOther (bit 7)\tAdvanced\t00000080\n") && plan.Contains("\nv\t1\n"),
+                "Body plan for the in-game menu: regions from BodyRegions, every outfit that is On, and replaying it gives the baked rows");
+        }
+
         static void BodyMaskChecks(string temp) {
+            BodyRegionChecks();
             const string aliceIni = "[BodyPartMask]\r\n; \u8896\u795e 3DC,3DD,3DB,3DF,3DE\r\n;your mod - equipment index\r\n;Indices = 3C9,3C8\r\nIndices = 219\r\n\r\n"
                 + "; hide all body mesh, remove ;\r\nHideRows = 1,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30\r\n\r\n"
                 + "; show all body mesh\r\n;ShowRows = 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30\r\n"
@@ -3449,6 +4695,128 @@ namespace Shrine {
             Check(BodyPartMasks.RowMask(over, aliceRow) == 0x7FFFFFFAu && BodyPartMasks.RowMask(over, 7) == (BodyPartMasks.RowMask(table, 7) & ~0x30u)
                 && RdbSkins.LastMaskSync.LayerActive && RdbSkins.LastMaskSync.RowsChanged == 2,
                 "Two outfits' masks combine in one layer (old-numbered Alice + live-numbered ShowRows)");
+
+            {   // Body sub-tab overrides on a real bake: Auto = mod mask, Hide/Show flip exactly their bits, Reset restores the layer
+                string arc31b = Path.Combine(adir, "archive_31.bin");
+                byte[] autoLayer = File.ReadAllBytes(arc31b);
+                uint row7 = BodyPartMasks.RowMask(over, 7);
+                Check(!RdbSkins.SetBodyOverrides(g, a.Slug, 0, 0) && File.ReadAllBytes(arc31b).SequenceEqual(autoLayer),
+                    "Body tab all Auto: nothing to save and the layer stays byte-identical to the mod's own masks");
+                RdbSkins.SetBodyOverrides(g, a.Slug, 0x5u, 0);
+                var o1 = Lfm.Read(adir, BodyPartMasks.TablePath, 32);
+                RdbSkins.SetBodyOverrides(g, a.Slug, 0x5u, 0x24000u);
+                var o2 = Lfm.Read(adir, BodyPartMasks.TablePath, 32);
+                var aRec2 = RdbSkins.LoadSkin(g, a.Slug);
+                bool restSame2 = true;
+                for (int i = 0; i < rows; i++)
+                    if (i != aliceRow && BodyPartMasks.RowMask(o2, i) != BodyPartMasks.RowMask(over, i)) { restSame2 = false; break; }
+                Check(BodyPartMasks.RowMask(o1, aliceRow) == 0x7FFFFFFFu && BodyPartMasks.RowMask(o2, aliceRow) == (0x7FFFFFFFu & ~0x24000u)
+                    && (BodyPartMasks.RowMask(o2, aliceRow) ^ 0x7FFFFFFAu) == 0x24005u && BodyPartMasks.RowMask(o2, 7) == row7 && restSame2
+                    && aRec2.BodyHide == 0x5u && aRec2.BodyShow == 0x24000u
+                    && File.ReadAllText(Path.Combine(g, RdbSkins.SkinsFolder, a.Slug, RdbSkins.SkinManifestName)).Contains("\"bodyShow\":147456"),
+                    "Body tab Hide hands + Show feet on Alice: only Alice's row changes, by exactly those bits; saved in the outfit's skin.json");
+                var prevRunB = LiveBridge.GameRunningOverride;
+                var prevEvB = LiveBridge.EventNameOverride;
+                LiveBridge.GameRunningOverride = () => true;
+                LiveBridge.EventNameOverride = "Local\\Nioh3ShrineSelftest-" + Guid.NewGuid().ToString("N");
+                string outfitsDll = Path.Combine(g, "Mods", "Outfits", "Nioh3Outfits.dll"), engineIni = EngineLayout.At(g, "Nioh3Engine.ini");
+                Directory.CreateDirectory(Path.GetDirectoryName(outfitsDll));
+                File.WriteAllText(outfitsDll, "OUTFITS");
+                Func<bool> refused = () => {
+                    string busy = null;
+                    try { RdbSkins.SetBodyOverrides(g, a.Slug, 0, 0); } catch (IOException ex) { busy = ex.Message; }
+                    return busy != null && busy.Contains("Close Nioh 3") && RdbSkins.LoadSkin(g, a.Slug).BodyHide == 0x5u;
+                };
+                byte[] iniBefore = File.Exists(engineIni) ? File.ReadAllBytes(engineIni) : null;
+                using (new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, LiveBridge.EventNameOverride)) {  // Engine Fix is on
+                    Check(refused(), "Engine Fix on, Outfits not loaded: body parts of an outfit that is On are refused while the game runs (nothing saved)");
+                    File.WriteAllText(engineIni, "[Mods]\r\nOutfits=0\r\n");
+                    using (new FileStream(outfitsDll, FileMode.Open, FileAccess.Read, FileShare.Read))
+                        Check(refused(), "Engine Fix on, Outfits loaded but switched off: refused as well");
+                    File.WriteAllText(engineIni, "[Mods]\r\nEngineFix=0\r\nOutfits=1\r\n");
+                }
+                // with the Outfits mod running (it watches the files) the change is saved to skin.json, the layer is not
+                // touched while the game holds it, and the next Mod Forge start with the game closed bakes it (BodyPlan.Stale)
+                string planPath = Path.Combine(g, BodyPlan.FileName);
+                var planBaked = BodyPlan.ReadBaked(g);
+                bool planOk = File.Exists(planPath) && planBaked != null && planBaked.ContainsKey(a.Slug) && planBaked[a.Slug][0] == 0x5u && planBaked[a.Slug][1] == 0x24000u
+                    && !BodyPlan.Stale(g, RdbSkins.ReadAll(g));
+                byte[] layerBefore = File.ReadAllBytes(arc31b);
+                bool liveSaved = false;
+                using (new FileStream(outfitsDll, FileMode.Open, FileAccess.Read, FileShare.Read)) {  // held like a loaded DLL
+                    string why = "plan " + File.Exists(planPath) + " " + BodyPlan.LastError + " " + string.Join("|", RdbSkins.LastMaskSync.Notes) + " active " + RdbSkins.LastMaskSync.LayerActive + ", listening " + LiveBridge.IsLiveEventListening();
+                    try { liveSaved = RdbSkins.SetBodyOverrides(g, a.Slug, 0x5u | 0x04400000u, 0x24000u); }
+                    catch (IOException ex) { throw new IOException(ex.Message + " (" + why + ")"); }
+                }
+                if (iniBefore != null) File.WriteAllBytes(engineIni, iniBefore); else File.Delete(engineIni);
+                Directory.Delete(Path.GetDirectoryName(outfitsDll), true);
+                bool staleWhileLive = BodyPlan.Stale(g, RdbSkins.ReadAll(g)) && File.ReadAllBytes(arc31b).SequenceEqual(layerBefore);
+                LiveBridge.GameRunningOverride = () => false;
+                RdbSkins.RefreshBodyMasksIfStale(g);
+                var o2b = Lfm.Read(adir, BodyPartMasks.TablePath, 32);
+                bool rebaked = !BodyPlan.Stale(g, RdbSkins.ReadAll(g)) && BodyPartMasks.RowMask(o2b, aliceRow) == BodyRegions.Merge(0x7FFFFFFAu, 0x04400005u, 0x24000u);
+                RdbSkins.SetBodyOverrides(g, a.Slug, 0x5u, 0x24000u);
+                LiveBridge.GameRunningOverride = prevRunB;
+                LiveBridge.EventNameOverride = prevEvB;
+                Check(planOk && liveSaved && staleWhileLive && rebaked && RdbSkins.LoadSkin(g, a.Slug).BodyHide == 0x5u,
+                    "Engine Fix off, Outfits running: Body changes save to skin.json, which the Outfits mod applies live; the layer is rebaked at the next start with the game closed");
+
+                // the UI: Outfit card > Body sub-tab > Knees: Hide, then the region's Reset and Reset all
+                var bodyDesk = new Desktop(Path.Combine(temp, "body-ui.txt"), g, false);
+                Func<string, Button> btn = tag => TaggedButtons(bodyDesk.Find<StackPanel>("Rows")).FirstOrDefault(b => (string)b.Tag == tag);
+                // outfits sit in the closed "Modded Outfits" pack: open it like a player does
+                Check(btn("outfit-subtab:body:" + a.Slug) == null && !RowShows(bodyDesk.Find<StackPanel>("Rows"), "MOD PACK") && !RowShows(bodyDesk.Find<StackPanel>("Rows"), "OUTFIT MODS") && RowShows(bodyDesk.Find<StackPanel>("Rows"), "Auto addresses")
+                    && RowShows(bodyDesk.Find<StackPanel>("Rows"), "Modded Outfits"), "two outfits show as one closed Modded Outfits group, tagged only Auto addresses");
+                Check(WalkTextBlocks(bodyDesk.Find<StackPanel>("Rows")).Any(t => t.Text == "Modded Outfits" && (t.ToolTip as string ?? "").Contains("Drop in outfit mods"))
+                    && ((((Button)bodyDesk.Find<StackPanel>("CategoryNav").Children.OfType<Border>().Single(row => (string)row.Tag == "Skins").Child).ToolTip as string) ?? "").Contains("Drop in outfit mods"),
+                    "hovering Skins and Modded Outfits shows the same note");
+                Click(FindButtons(bodyDesk.Find<StackPanel>("Rows")).First(b => (b.Content as string ?? "").StartsWith("Show ")));
+                bodyDesk.ShowModDetails("skins/" + a.Slug, true);
+                var bodyTab = btn("outfit-subtab:body:" + a.Slug);
+                bool tabFound = bodyTab != null && (string)bodyTab.Content == "Body · 2";
+                if (bodyTab != null) Click(bodyTab);
+                var knees = btn("body-mode:" + a.Slug + ":knees:Hide");
+                bool kneesVisible = knees != null && ShownInTree(knees);
+                if (knees != null) Click(knees);
+                var o3 = Lfm.Read(adir, BodyPartMasks.TablePath, 32);
+                var kneeReset = btn("body-reset:" + a.Slug + ":knees");
+                bool stillBody = kneeReset != null && ShownInTree(kneeReset);
+                bool advNamed = TaggedText(bodyDesk.Find<StackPanel>("Rows")).Contains("Other (bit 7)") && TaggedText(bodyDesk.Find<StackPanel>("Rows")).Contains("Ankles & shins");
+                Check(tabFound && kneesVisible && stillBody && advNamed && RdbSkins.LoadSkin(g, a.Slug).BodyHide == 0x04400005u
+                    && BodyPartMasks.RowMask(o3, aliceRow) == BodyRegions.Merge(0x7FFFFFFAu, 0x04400005u, 0x24000u),
+                    "UI: the outfit card's Body sub-tab lists named regions (+ Advanced 'Other (bit N)'); Knees: Hide saves and rebakes; the tab stays open"
+                    + (tabFound && kneesVisible && stillBody && advNamed ? "" : " [tab " + tabFound + (bodyTab != null ? " '" + bodyTab.Content + "'" : "") + " knees " + kneesVisible + " body " + stillBody + " adv " + advNamed + "]"));
+                if (kneeReset != null) Click(kneeReset);
+                bool kneeBack = RdbSkins.LoadSkin(g, a.Slug).BodyHide == 0x5u;
+                var resetAllBtn = btn("body-reset-all:" + a.Slug);
+                if (resetAllBtn != null) Click(resetAllBtn);
+                var aRec3 = RdbSkins.LoadSkin(g, a.Slug);
+                Check(kneeBack && resetAllBtn != null && !aRec3.HasBodyOverrides && File.ReadAllBytes(arc31b).SequenceEqual(autoLayer)
+                    && btn("outfit-subtab:body:" + a.Slug) != null && (string)btn("outfit-subtab:body:" + a.Slug).Content == "Body",
+                    "UI: a region's Reset returns it to Auto; Reset all to mod default restores the layer byte-for-byte");
+                bodyDesk.Window.Close();
+
+                // the same bake on a tidy install: our files in Nioh3Engine, the game's archive folder stays where it is
+                string home = Path.Combine(g, EngineLayout.FolderName);
+                Directory.CreateDirectory(Path.Combine(home, "Common"));
+                File.WriteAllText(Path.Combine(home, "Common", "Core.dll"), "x");
+                Action<string, string> moveOurs = (from, to) => {
+                    foreach (string d in Directory.GetDirectories(from, "shrine-*")) Directory.Move(d, Path.Combine(to, Path.GetFileName(d)));
+                    foreach (string f in Directory.GetFiles(from, "shrine-*")) File.Move(f, Path.Combine(to, Path.GetFileName(f)));
+                };
+                moveOurs(g, home);
+                bool tidySaved = RdbSkins.SetBodyOverrides(g, a.Slug, 0x5u, 0x24000u);
+                var o4 = Lfm.Read(adir, BodyPartMasks.TablePath, 32);
+                var tidyPlan = BodyPlan.ReadBaked(g);
+                bool tidyOk = tidySaved && EngineLayout.Of(g).Tidy && File.Exists(Path.Combine(home, BodyPlan.FileName))
+                    && Directory.GetFileSystemEntries(g, "shrine-*").Length == 0 && tidyPlan != null && tidyPlan[a.Slug][0] == 0x5u
+                    && BodyPartMasks.RowMask(o4, aliceRow) == BodyRegions.Merge(0x7FFFFFFAu, 0x5u, 0x24000u);
+                RdbSkins.SetBodyOverrides(g, a.Slug, 0, 0);
+                moveOurs(home, g);
+                Directory.Delete(home, true);
+                Check(tidyOk && File.ReadAllBytes(arc31b).SequenceEqual(autoLayer) && !BodyPlan.Stale(g, RdbSkins.ReadAll(g)),
+                    "Body tab on a tidy install: outfit, overrides and plan in Nioh3Engine, the layer in the game's archive folder");
+            }
 
             var vEnter = VanillaLaunch.EnterVanillaMode(g);
             Check(vEnter.IsVanilla && !File.Exists(order31) && !File.Exists(Path.Combine(adir, "archive_31.bin")),
@@ -3660,6 +5028,7 @@ namespace Shrine {
                             for (int got = 0; got < len;) { int n = ns.Read(body, got, len - got); if (n <= 0) break; got += n; }
                             Tuple<int, string> rep;
                             lock (this) { Raw.Add(body); Got.Add(Tuple.Create(lines.Length > 0 ? lines[0] : "", hdr, Encoding.UTF8.GetString(body))); rep = Replies.Count > 0 ? Replies.Dequeue() : Tuple.Create(500, "{}"); }
+                            if (rep.Item1 == 0) continue;   // status 0 = hang up without an answer (connection dropped)
                             byte[] rb = Encoding.UTF8.GetBytes(rep.Item2);
                             byte[] rh = Encoding.ASCII.GetBytes("HTTP/1.1 " + rep.Item1 + " X\r\nContent-Type: application/json\r\nContent-Length: " + rb.Length + "\r\nConnection: close\r\n\r\n");
                             ns.Write(rh, 0, rh.Length);
@@ -3673,16 +5042,29 @@ namespace Shrine {
         // Mod Forge Report window backend: same body / endpoint / headers / status lines as the in-game Report box. Local mock only.
         static void ReportChecks(string temp) {
             string g = Path.Combine(temp, "ReportGame");
-            string efDir = Path.Combine(g, "Performance", "EngineFix");
-            Directory.CreateDirectory(efDir);
+            string rpDir = Path.Combine(g, "Mods", "Tools", "Reports");   // no Engine Fix in this folder: reports must not need it
+            Directory.CreateDirectory(rpDir);
             File.WriteAllBytes(Path.Combine(g, "Nioh3.exe"), Encoding.ASCII.GetBytes("EXE"));
             var site = new MockReportSite();
-            string ini = Path.Combine(efDir, "Nioh3EngineFix.ini");
+            string ini = Path.Combine(rpDir, "Nioh3Reports.ini");
+            // up to 2.0.27 these were in Engine Fix's ini; nobody reads them there any more
+            File.WriteAllText(Path.Combine(g, "Nioh3EngineFix.ini"), "[Report]\r\nReportUrl=http://127.0.0.1:1/old\r\nInstallId=ffffffffffffffffffffffffffffffff\r\n");
+            Check(ReportSender.ReadConfig(g).InstallId == null && ReportSender.ReadConfig(g).Url == "https://nioh3-mod-feedback.vercel.app/api/report",
+                "Report settings in Engine Fix's ini are not read");
+            File.Delete(Path.Combine(g, "Nioh3EngineFix.ini"));
             File.WriteAllText(ini, "[Report]\r\nShareData=1\r\nReportUrl=http://127.0.0.1:" + site.Port + "/api/report\r\nReportBypass=testbypass\r\n");
             string user = Environment.UserName, pc = Environment.MachineName;
             File.WriteAllText(Path.Combine(g, "Nioh3EngineFix.log"), "loaded from C:\\Users\\" + user + "\\AppData\\x.dll on " + pc + " steam 76561198012345678\r\nok\r\n");
             var lib = new Library(g);
 
+            // the default address, with the real sender: refused before a request exists
+            string goneReply;
+            bool blocked = !ForgeNet.Allowed(new Uri(ReportSender.DefaultBase + "/api/report"));   // first: a broken block must not send
+            var real = !blocked ? new ReportSender.Result() : ReportSender.Post(ReportSender.DefaultBase + "/api/report", "", new string('0', 32), "{}");
+            Check(blocked && !real.Ok && real.Code == -1 && real.NetDetail.Contains("a test run may only reach this PC")
+                && !DiagnosticsBundle.SubmitEmergencyFreezeReport("{}", out goneReply)
+                && !ForgeNet.Allowed(new Uri("http://127.0.0.1.example.com/")) && !ForgeNet.Allowed(null) && ForgeNet.Allowed(new Uri("http://127.0.0.1:1/")),
+                "A test run cannot reach the real report site, only this PC");
             var none = ReportSender.Send(g, lib, null, "Something else", "it broke", "", null, false);
             var empty = ReportSender.Send(g, lib, null, "Something else", "   ", "", null, true);
             Check(!none.Ok && none.Status.StartsWith("Not sent: tick") && empty.Status == "Type what went wrong first." && site.Got.Count == 0
@@ -3696,18 +5078,18 @@ namespace Shrine {
             var allowed = new HashSet<string> { "kind", "id", "ver", "via", "t", "player_text", "snapshot", "event_count", "events", "input_count", "input", "perf" };
             string id = ReportSender.ReadConfig(g).InstallId;
             string snap = body != null ? Convert.ToString(body["snapshot"]) : "";
-            Check(ok.Ok && ok.Status.StartsWith("Sent. Thank you! Reference mf-ref-1 (logs bundle saved locally: Performance\\EngineFix\\Nioh3Reports\\report-")
+            Check(ok.Ok && ok.Status.StartsWith("Sent. Thank you! Reference mf-ref-1 (logs bundle saved locally: Nioh3Reports\\report-")
                 && ok.Status.Contains("does not take attachments yet") && ok.BundleCopy != null && File.Exists(Path.Combine(g, ok.BundleCopy)) && req.Item1.StartsWith("POST /api/report ")
                 && body != null && body.Keys.All(allowed.Contains) && (string)body["kind"] == "player" && (string)body["via"] == "modforge"
                 && id != null && (string)body["id"] == id && req.Item2["X-Nioh3-Install"] == id && req.Item2["x-vercel-protection-bypass"] == "testbypass"
                 && (string)body["player_text"] == "[Outfit / skin mod] Outfit shows the body through the coat\nContact: kai#1234"
                 && System.Text.RegularExpressions.Regex.IsMatch((string)body["t"], @"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$"),
-                "Report sends the in-game JSON (kind player, via modforge, install id stored in the EngineFix ini + X-Nioh3-Install, bypass header) and shows the reference");
-            Check(snap.Contains("Nioh3EngineFix.log") && (snap.Contains("<user>") || snap.Contains("%USERPROFILE%")) && snap.Contains("<steamid>")
-                && (user.Length < 3 || snap.IndexOf(user, StringComparison.OrdinalIgnoreCase) < 0) && (pc.Length < 3 || snap.IndexOf(pc, StringComparison.OrdinalIgnoreCase) < 0)
+                "Report sends the in-game JSON (kind player, via modforge, install id stored in the Reports tool's ini + X-Nioh3-Install, bypass header) and shows the reference");
+            Check(snap.Contains("Nioh3EngineFix.log") && (snap.Contains("<user>")) && snap.Contains("<steamid>")
+                && !ShowsName(snap, user) && !ShowsName(snap, pc)
                 && !snap.Contains("testbypass") && !snap.Contains(id) && snap.Contains("ShareData=1"),
                 "Report snapshot carries the logs + active settings with user/PC names and Steam ids removed (never the install id or bypass)");
-            Check(ok.LocalCopy != null && File.Exists(Path.Combine(g, ok.LocalCopy)) && ok.LocalCopy.StartsWith("Performance\\EngineFix\\Nioh3Reports\\report-")
+            Check(ok.LocalCopy != null && File.Exists(Path.Combine(g, ok.LocalCopy)) && ok.LocalCopy.StartsWith("Nioh3Reports\\report-")
                 && File.ReadAllText(Path.Combine(g, ok.LocalCopy)) == req.Item3,
                 "Report keeps a local copy next to the game's own (Nioh3Reports\\report-*.json)");
 
@@ -3715,14 +5097,20 @@ namespace Shrine {
             var busy = ReportSender.Send(g, lib, null, "Something else", "again", "", null, true);
             site.Replies.Enqueue(Tuple.Create(400, "{\"ok\":false,\"error\":\"bad json\"}"));
             var bad = ReportSender.Send(g, lib, null, "Something else", "again", "", null, true);
-            Check(!busy.Ok && busy.Status.StartsWith("Not sent: too many reports, try again in a few minutes. Saved a copy: Performance\\EngineFix\\Nioh3Reports\\")
+            Check(!busy.Ok && busy.Status.StartsWith("Not sent: too many reports, try again in a few minutes. Saved a copy: Nioh3Reports\\")
                 && !bad.Ok && bad.Status.StartsWith("Not sent: site answered 400: bad json.") && site.Got.Count == 3
                 && site.Got.All(x => x.Item2["X-Nioh3-Install"] == id),
                 "Report failures say why like the game does (rate limit, site error) and keep the same install id");
 
             site.L.Stop();
             var off = ReportSender.Send(g, lib, null, "Something else", "offline", "", null, true);
-            Check(!off.Ok && off.Status.StartsWith("Not sent: no connection to the report site."), "Report with the site unreachable says 'no connection'");
+            Check(!off.Ok && off.Code == -1 && off.Status.StartsWith("Not sent: couldn't reach the report site: connection refused (a firewall/antivirus or proxy blocked it?). Saved a copy: ")
+                && off.NetDetail.StartsWith("ConnectFailure | SocketException(ConnectionRefused): "),
+                "Report with the site unreachable says why in plain words (connection refused) and keeps the technical detail (" + off.NetDetail + ")");
+            string offLog = File.ReadAllText(Path.Combine(g, ActivityLog.LogFileName));
+            Check(offLog.Contains("[REPORT_SEND] http=-1 ") && offLog.Contains(" net=ConnectFailure | SocketException(ConnectionRefused)") && offLog.Contains(" tls="),
+                "Report network failure reason + TLS setup land in the Mod Forge activity log");
+            ReportNetChecks(temp, g, ini, lib);
 
             File.WriteAllText(ini, "[Report]\r\nUrl=https://example.invalid/\r\n");
             string u1 = ReportSender.ReadConfig(g).Url;
@@ -3733,14 +5121,130 @@ namespace Shrine {
                 "Report endpoint follows [Report] ReportUrl / Url like the game (default nioh3-mod-feedback); text capped at 1000");
         }
 
+        // Network failure wording (no more one-size "no connection"), the one transient retry, and the TLS setup.
+        static void ReportNetChecks(string temp, string g, string ini, Library lib) {
+            Func<WebExceptionStatus, Exception, ForgeNet.Failure> d = (st, inner) => ForgeNet.Describe(new WebException("x", inner, st, null));
+            var sock = new System.Net.Sockets.SocketException(10061);
+            var cases = new[] {
+                Tuple.Create(d(WebExceptionStatus.NameResolutionFailure, null), "DNS lookup failed (no internet, or DNS blocked)", false),
+                Tuple.Create(d(WebExceptionStatus.ProxyNameResolutionFailure, null), "the proxy server's name could not be found (check Windows proxy settings)", false),
+                Tuple.Create(d(WebExceptionStatus.ConnectFailure, sock), "connection refused (a firewall/antivirus or proxy blocked it?)", false),
+                Tuple.Create(d(WebExceptionStatus.ConnectFailure, null), "could not connect (no internet, or a firewall/antivirus blocked it?)", false),
+                Tuple.Create(d(WebExceptionStatus.ConnectFailure, new System.Net.Sockets.SocketException(10051)), "no route to the site (no internet?)", false),
+                Tuple.Create(d(WebExceptionStatus.Timeout, null), "timed out (slow or unstable connection?)", true),
+                Tuple.Create(d(WebExceptionStatus.TrustFailure, new System.Security.Authentication.AuthenticationException("The remote certificate is invalid according to the validation procedure.")),
+                    "the site's certificate was not trusted (antivirus/proxy HTTPS scanning, or a wrong PC clock?)", false),
+                Tuple.Create(d(WebExceptionStatus.SecureChannelFailure, new System.Security.Authentication.AuthenticationException("A call to SSPI failed")),
+                    "secure connection failed (antivirus/proxy HTTPS scanning?)", false),
+                Tuple.Create(d(WebExceptionStatus.ReceiveFailure, new IOException("Unable to read", new System.Net.Sockets.SocketException(10054))),
+                    "connection was reset (network, firewall or antivirus?)", true),
+                Tuple.Create(d(WebExceptionStatus.ConnectionClosed, null), "connection dropped (network, firewall or antivirus?)", true),
+                Tuple.Create(d(WebExceptionStatus.ServerProtocolViolation, null), "the reply was not a valid web reply (a proxy or antivirus in the way?)", false),
+                Tuple.Create(d(WebExceptionStatus.MessageLengthLimitExceeded, null), "network error (MessageLengthLimitExceeded)", false),
+                Tuple.Create(ForgeNet.Describe(new NullReferenceException("Object reference not set")), "unexpected error (NullReferenceException: Object reference not set)", false),
+                Tuple.Create(ForgeNet.Describe(new System.Net.Sockets.SocketException(10060)), "timed out (slow or unstable connection?)", true),
+            };
+            var wrong = cases.Where(c => c.Item1.Reason != c.Item2 || c.Item1.Transient != c.Item3).Select(c => c.Item1.Status + "=" + c.Item1.Reason).ToList();
+            Check(wrong.Count == 0, "Report network failures map to plain reasons (DNS, proxy, refused, no route, timeout, certificate, secure channel, reset, dropped, bad reply, code bug); only timeout/reset/dropped retry" + (wrong.Count > 0 ? " WRONG: " + string.Join("; ", wrong) : ""));
+            var tf = cases[6].Item1;
+            Check(tf.Detail == "TrustFailure | AuthenticationException: The remote certificate is invalid according to the validation procedure."
+                && cases[8].Item1.Detail.StartsWith("ReceiveFailure | IOException: Unable to read | SocketException(ConnectionReset): ")
+                && cases[12].Item1.Detail == "NotWeb | NullReferenceException: Object reference not set",
+                "Report failure detail keeps the WebExceptionStatus + inner exception types/messages for the activity log (" + tf.Detail + ")");
+
+            // one automatic retry of a dropped connection (delay 0 here; 2 s for players)
+            var site = new MockReportSite();
+            File.WriteAllText(ini, "[Report]\r\nShareData=1\r\nReportUrl=http://127.0.0.1:" + site.Port + "/api/report\r\n");
+            int oldDelay = ReportSender.RetryDelayMs;
+            ReportSender.RetryDelayMs = 0;
+            try {
+                site.Replies.Enqueue(Tuple.Create(0, ""));
+                site.Replies.Enqueue(Tuple.Create(202, "{\"ok\":true,\"ref\":\"mf-retry\"}"));
+                var again = ReportSender.Send(g, lib, null, "Something else", "retry me", "", null, true);
+                Check(again.Ok && again.Ref == "mf-retry" && site.Got.Count(x => x.Item1.StartsWith("POST /api/report ")) == 2,
+                    "Report retries once on its own when the connection drops, then sends (" + again.Status + ")");
+                site.Replies.Enqueue(Tuple.Create(0, ""));
+                site.Replies.Enqueue(Tuple.Create(0, ""));
+                var dropped = ReportSender.Send(g, lib, null, "Something else", "retry me twice", "", null, true);
+                Check(!dropped.Ok && dropped.Status.StartsWith("Not sent: couldn't reach the report site: connection dropped (network, firewall or antivirus?). ")
+                    && dropped.NetDetail.Contains("; retried after ") && site.Got.Count(x => x.Item1.StartsWith("POST /api/report ")) == 4,
+                    "Report gives up after one retry and says the connection dropped (" + dropped.Status + " / " + dropped.NetDetail + ")");
+            } finally { ReportSender.RetryDelayMs = oldDelay; site.L.Stop(); }
+
+            // TLS setup: TLS 1.2 always; TLS 1.3 only on Windows 11 / Server 2022+; SystemDefault left to Windows; 1.3 off after a secure-channel failure
+            var saved = ServicePointManager.SecurityProtocol;
+            try {
+                ForgeNet.ResetForTest();
+                ForgeNet.OsBuildOverride = 19045;   // Windows 10 22H2
+                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls;
+                ForgeNet.EnsureTls();
+                int w10 = (int)ServicePointManager.SecurityProtocol;
+                ForgeNet.OsBuildOverride = 22631;   // Windows 11 23H2
+                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls;
+                ForgeNet.EnsureTls();
+                int w11 = (int)ServicePointManager.SecurityProtocol;
+                bool on11 = ForgeNet.Tls13On;
+                ForgeNet.DisableTls13();
+                ForgeNet.EnsureTls();
+                int after = (int)ServicePointManager.SecurityProtocol;
+                ForgeNet.ResetForTest();
+                ServicePointManager.SecurityProtocol = 0;
+                ForgeNet.EnsureTls();
+                int sys = (int)ServicePointManager.SecurityProtocol;
+                ForgeNet.DisableTls13();
+                int sysOff = (int)ServicePointManager.SecurityProtocol;
+                Check(w10 == (192 | 3072) && (w11 == (192 | 3072 | 12288) || w11 == (192 | 3072)) && (w11 != (192 | 3072) || !on11)
+                    && after == (192 | 3072) && sys == 0 && sysOff == 3072,
+                    "Mod Forge TLS: 1.2 always added, 1.3 only on Windows 11+ (not Windows 10), SystemDefault left to Windows, 1.3 dropped after a secure-channel failure ("
+                    + w10 + "/" + w11 + "/" + after + "/" + sys + "/" + sysOff + ")");
+            } finally { ForgeNet.OsBuildOverride = null; ForgeNet.ResetForTest(); ServicePointManager.SecurityProtocol = saved; }
+        }
+
+        // Is this account or PC name still readable in a report? Our own placeholders are taken out first: "<user>" is not the name of an
+        // account called "User". A name of 3+ letters, as a whole word in any case (what ForgeScrub removes).
+        static bool ShowsName(string text, string name) {
+            string s = System.Text.RegularExpressions.Regex.Replace(text ?? "", ForgeScrub.Placeholders, "\0", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return name.Length >= 3 && System.Text.RegularExpressions.Regex.IsMatch(s, @"(?i)(?<![A-Za-z0-9_])" + System.Text.RegularExpressions.Regex.Escape(name) + @"(?![A-Za-z0-9_])");
+        }
+
+        // Reports from accounts called User / user / a made-up name: never the name, the placeholders whole, and the check itself catches a real one.
+        static void ReportNameChecks(string temp) {
+            foreach (string name in new[] { "User", "user", "Kaelenor" }) {
+                string g = Path.Combine(temp, "NameGame-" + name + (name == "user" ? "2" : "")), raw = Home + name + "\\x.dll from " + name + " on PCOF1, " + HomeD + "Bob\\y";
+                Directory.CreateDirectory(Path.Combine(g, "Mods", "Weather"));
+                File.WriteAllBytes(Path.Combine(g, "Nioh3.exe"), Encoding.ASCII.GetBytes("EXE"));
+                File.WriteAllText(Path.Combine(g, "Nioh3EngineFix.log"), "[10:00:00.000] [enginefix][err][crash] failed: " + raw + "\n");
+                File.WriteAllText(Path.Combine(g, "Mods", "Weather", "Weather.yaml"), "path: " + raw + "\nrain: 1\n");
+                ForgeScrub.UserOverride = name; ForgeScrub.PcOverride = "PCOF1"; ForgeScrub.ProfileOverride = Home + name;
+                try {
+                    string once = ForgeScrub.Text(raw);
+                    Check(once == "C:\\Users\\<user>\\x.dll from <user> on <pc>, D:\\Users\\<user>\\y" && ForgeScrub.Text(once) == once && ForgeScrub.Text("<USER>") == "<USER>",
+                        "Report scrub, account '" + name + "': the name is gone and a second scrub changes nothing (" + ForgeScrub.Text(once) + ")");
+                    Check(ShowsName(raw, name) && ShowsName("by " + name.ToUpperInvariant() + ".", name) && ShowsName("<user> is " + name, name) && !ShowsName(once, name),
+                        "Report name check, account '" + name + "': a name left in is caught, our placeholder is not");
+                    var b = ReportBundleBuilder.Build(g, Path.Combine(g, "settings.json"), "it broke for " + name, 1);
+                    bool clean = true, whole = true; int n = 0;
+                    using (var z = new ZipArchive(new MemoryStream(b.Zip), ZipArchiveMode.Read))
+                        foreach (var e in z.Entries)
+                            using (var r = new StreamReader(e.Open(), Encoding.UTF8)) {
+                                string t = r.ReadToEnd();
+                                n++;
+                                clean &= !ShowsName(t, name) && !ShowsName(t, "PCOF1") && (name != "Kaelenor" || t.IndexOf(name, StringComparison.OrdinalIgnoreCase) < 0);
+                                whole &= !t.Contains("<<user>>");
+                            }
+                    Check(n > 5 && clean && whole, "Report bundle, account '" + name + "': built, and no file in it shows the account or PC name (" + n + " files)");
+                } finally { ForgeScrub.UserOverride = ForgeScrub.PcOverride = ForgeScrub.ProfileOverride = null; }
+            }
+        }
+
         // Complete Mod Forge reports: scrub, activity rate limit, import lines, last-launch results, the zip bundle and its upload.
         static void ForgeReportChecks(string temp) {
-            // scrub: whole words only, profile -> %USERPROFILE%
+            // scrub: whole words only (all rules: mod/tools/reports/tests/scrub_cases.json)
             ForgeScrub.UserOverride = "aus"; ForgeScrub.PcOverride = "GAMERPC"; ForgeScrub.ProfileOverride = "C:\\Users\\aus";
-            string sc = ForgeScrub.Text("paused at C:\\Users\\aus\\AppData\\Local\\x.log on GAMERPC by aus, D:\\Users\\Bob\\m.dll /home/deck/.steam id 76561198012345678");
+            string sc = ForgeScrub.Text("paused at " + Home + "aus\\AppData\\Local\\x.log on GAMERPC by aus, " + HomeD + "Bob\\m.dll /home/deck/.steam id 76561198012345678");
             ForgeScrub.UserOverride = ForgeScrub.PcOverride = ForgeScrub.ProfileOverride = null;
-            Check(sc == "paused at %USERPROFILE%\\AppData\\Local\\x.log on <pc> by <user>, D:\\Users\\<user>\\m.dll /home/<user>/.steam id <steamid>",
-                "Report scrub: profile path -> %USERPROFILE%, user/PC names only as whole words ('paused' stays 'paused'), other user folders and Steam ids removed (" + sc + ")");
+            Check(sc == "paused at C:\\Users\\<user>\\AppData\\Local\\x.log on <pc> by <user>, D:\\Users\\<user>\\m.dll /home/<user>/.steam id <steamid>",
+                "Report scrub: user folders -> <user>, user/PC names only as whole words ('paused' stays 'paused'), other user folders and Steam ids removed (" + sc + ")");
             Check(ForgeScrub.DropSecrets("[Report]\r\nInstallId=abc\r\nShareData=1\r\n\"ReportBypass\": \"x\"").Contains("ShareData=1")
                 && !ForgeScrub.DropSecrets("InstallId=abc123").Contains("abc123") && !ForgeScrub.DropSecrets("\"ReportBypass\": \"zz9\"").Contains("zz9"),
                 "Report bundle configs drop InstallId / ReportBypass / CrashBypass values");
@@ -3812,11 +5316,13 @@ namespace Shrine {
                 && lgAct.Contains("[LAUNCH] Steam; enabled 2: Mods/Weather, Performance/EngineFix") && lgAct.Contains("[LAUNCH_RESULT] Last launch: 20/21 loaded")
                 && lgAct.Contains("[LAUNCH_CRASH] Nioh3EngineFix-crash-20261218-120000.txt") && !lgAct.Contains("20200101"),
                 "Last launch reads the loader log (only lines after the launch), mod log headers, *.skipped.txt and new crash files into '" + st.Summary + "'");
+            Check(LaunchTracker.Short(st) == "Last launch: 20/21 loaded · 2 failed · 1 crash", "the footer shows only counts for the last launch ('" + LaunchTracker.Short(st) + "')");
             var none = LaunchTracker.Begin(settings, lg, "Nioh3.exe directly", false, new string[0], DateTime.UtcNow.AddMinutes(-5));
             LaunchTracker.Evaluate(lg, none, DateTime.UtcNow);
             Check(none.Status == "no-loader-log" && none.Summary.Contains("the mod loader did not write its log - mods did not load")
                 && none.Details.Any(d => d.Contains("Nioh3Engine.log got no new lines")),
                 "Last launch with no new loader lines after 4 minutes says the mod loader did not run");
+            Check(LaunchTracker.Short(none) == "Last launch: mods did not load · 1 crash", "the footer says it plainly when the mod loader did not run ('" + LaunchTracker.Short(none) + "')");
             // report #304: the loader's Requires warning shows in Last launch (summary + a NEEDS detail line)
             var stReq = LaunchTracker.Begin(settings, lg, "Steam", false, new[] { "Mods/StyleMeter" }, DateTime.UtcNow.AddSeconds(-40));
             File.AppendAllText(Path.Combine(lg, "Nioh3Engine.log"),
@@ -3838,6 +5344,7 @@ namespace Shrine {
             File.WriteAllBytes(Path.Combine(g, "archive", "archive_00.bin"), new byte[4096]);
             File.WriteAllBytes(Path.Combine(g, "Nioh3CrashDump.dmp"), new byte[2048]);
             File.WriteAllText(Path.Combine(g, "Mods", "Weather", "Weather.yaml"), "path: C:\\Users\\" + Environment.UserName + "\\x\nrain: 1\n");
+            Directory.CreateDirectory(Path.Combine(g, "Performance", "EngineFix"));
             File.WriteAllText(Path.Combine(g, "Performance", "EngineFix", "Nioh3EngineFix.ini"), "[Report]\r\nInstallId=0123456789abcdef0123456789abcdef\r\nShareData=1\r\n");
             File.WriteAllText(Path.Combine(g, "Performance", "EngineFix", "Nioh3EngineFix-prev.log"), "[10:30:00.000] STALL: #1 no game frame for 30 s\n");  // #292
             var bundle = ReportBundleBuilder.Build(g, settings, "report text " + Environment.MachineName, 3);
@@ -3856,15 +5363,100 @@ namespace Shrine {
                 && engIni != null && !entries[engIni].Contains("0123456789abcdef0123456789abcdef") && entries[engIni].Contains("ShareData=1")
                 && entries.ContainsKey("logs/Nioh3EngineFix.log") && entries.Keys.Any(k => k.StartsWith("activity/"))
                 && entries.Keys.Any(k => k.EndsWith("Nioh3EngineFix-prev.log", StringComparison.OrdinalIgnoreCase) && entries[k].Contains("STALL: #1"))  // #292
-                && entries.Values.All(v => (Environment.UserName.Length < 3 || !System.Text.RegularExpressions.Regex.IsMatch(v, @"(?i)(?<![A-Za-z0-9_])" + System.Text.RegularExpressions.Regex.Escape(Environment.UserName) + @"(?![A-Za-z0-9_])"))
-                    && (Environment.MachineName.Length < 3 || v.IndexOf(Environment.MachineName, StringComparison.OrdinalIgnoreCase) < 0))
+                && entries.Values.All(v => !ShowsName(v, Environment.UserName) && !ShowsName(v, Environment.MachineName))
                 && bundle.Preview.StartsWith("Included: system + game build, 3 mods (versions), last launch") && bundle.Preview.Contains("hashed")
                 && bundle.Zip.LongLength <= ReportBundleBuilder.MaxZipBytes,
                 "Report bundle: whole file tree with size/date and sha256 for mod files (none for game packages), configs without secrets, logs, dump names only, scrubbed, preview line");
 
+            // whole logs (every mod's own log + its rotated .old.log under Mods\<mod>\), logs.tsv, REPORT_INDEX.json + SUMMARY.md
+            string jsDir = Path.Combine(g, "Mods", "Jumpscare");
+            Directory.CreateDirectory(jsDir);
+            var jsLog = new StringBuilder();
+            for (int i = 0; i < 3000; i++) jsLog.Append("[10:00:").Append((i % 60).ToString("00")).Append(".000] [jumpscare][info][rush] tick ").Append(i).Append("\n");
+            jsLog.Append("[10:59:00.000] [jumpscare][warn][rush] spawn failed: boss table missing (C:\\Users\\" + Environment.UserName + "\\x)\n");
+            File.WriteAllText(Path.Combine(jsDir, "Nioh3Jumpscare.log"), jsLog.ToString());
+            File.WriteAllText(Path.Combine(jsDir, "Nioh3Jumpscare.old.log"), "[09:00:00.000] older generation\n");
+            var b2 = ReportBundleBuilder.Build(g, settings, "report text", 3, "the boss rush spawn is broken", ReportBundleBuilder.MaxZipBytes);
+            var e2 = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var order2 = new List<string>();
+            using (var zr = new System.IO.Compression.ZipArchive(new MemoryStream(b2.Zip)))
+                foreach (var e in zr.Entries) using (var rd = new StreamReader(e.Open())) { e2[e.FullName] = rd.ReadToEnd(); order2.Add(e.FullName); }
+            string jsZip = "logs/Mods/Jumpscare/Nioh3Jumpscare.log";
+            Dictionary<string, object> idx2 = null;
+            try { idx2 = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = 1 << 26 }.DeserializeObject(e2["REPORT_INDEX.json"]) as Dictionary<string, object>; } catch { }
+            var areaTab2 = idx2 != null && idx2.ContainsKey("area_table") ? idx2["area_table"] as object[] : null;
+            var modTab2 = idx2 != null && idx2.ContainsKey("mod_table") ? idx2["mod_table"] as object[] : null;
+            var third2 = idx2 != null && idx2.ContainsKey("modules") ? ((Dictionary<string, object>)idx2["modules"])["third_party"] as object[] : null;
+            Check(order2.Count > 2 && order2[0] == "SUMMARY.md" && order2[1] == "REPORT_INDEX.json" && idx2 != null && Convert.ToInt32(idx2["schema"]) == 1
+                && !idx2.ContainsKey("areas_ranked")
+                && areaTab2 != null && areaTab2.Cast<Dictionary<string, object>>().Any(r => Convert.ToString(r["area"]) == "rush" && Convert.ToInt32(r["warnings"]) >= 1)
+                && modTab2 != null && modTab2.Cast<Dictionary<string, object>>().Any(r => Convert.ToString(r["mod"]).Equals("jumpscare", StringComparison.OrdinalIgnoreCase) && Convert.ToInt32(r["warnings"]) >= 1)
+                && third2 != null && third2.Cast<object>().Any(x => Convert.ToString(x) == "Mods/Weather/Weather.dll")
+                && e2.ContainsKey(jsZip) && e2[jsZip].Length > 100000 && !e2[jsZip].Contains("bytes cut") && e2[jsZip].Contains("tick 0\n") && e2[jsZip].Contains("spawn failed")
+                && e2.ContainsKey("logs/Mods/Jumpscare/Nioh3Jumpscare.old.log")
+                && e2["logs.tsv"].StartsWith("path\tsize\tmodified_utc\tincluded_bytes\ttrimmed_bytes")
+                && System.Text.RegularExpressions.Regex.IsMatch(e2["logs.tsv"], "(?m)^" + System.Text.RegularExpressions.Regex.Escape(jsZip) + "\t(\\d+)\t[^\t]+\t\\1\t0\r?$")
+                && e2["SUMMARY.md"].Contains("\n| rush | ") && e2["SUMMARY.md"].Contains("## Counts by mod") && e2["REPORT_INDEX.json"].Contains("\"" + jsZip + ":3001\"") && !b2.Cut && b2.TrimmedLogs == 0
+                && !ShowsName(e2["REPORT_INDEX.json"], Environment.UserName) && !ShowsName(e2["SUMMARY.md"], Environment.UserName),
+                "Report bundle: every mod log whole (Mods\\Jumpscare\\Nioh3Jumpscare.log + .old.log), logs.tsv, SUMMARY.md + REPORT_INDEX.json first, counts by area/mod, third-party modules from the file tree, no user name");
+            // over the upload limit: the big log is cut to head + tail and that is said in logs.tsv, the index and the summary
+            var rnd = new Random(7);
+            var big = new StringBuilder();
+            while (big.Length < 4 * 1024 * 1024) { big.Append("[11:00:00.000] FileLinger: "); for (int i = 0; i < 24; i++) big.Append(rnd.Next().ToString("x8")); big.Append('\n'); }
+            File.WriteAllText(Path.Combine(g, "Nioh3Big.log"), big.ToString());
+            long cap = 2300L * 1024;
+            var b3 = ReportBundleBuilder.Build(g, settings, "report text", 3, "", cap);
+            var e3 = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            using (var zr = new System.IO.Compression.ZipArchive(new MemoryStream(b3.Zip)))
+                foreach (var e in zr.Entries) using (var rd = new StreamReader(e.Open())) e3[e.FullName] = rd.ReadToEnd();
+            var bigRow = e3.ContainsKey("logs.tsv") ? e3["logs.tsv"].Split('\n').FirstOrDefault(l => l.StartsWith("logs/Nioh3Big.log\t")) : null;
+            string[] bigCols = bigRow != null ? bigRow.TrimEnd('\r').Split('\t') : new string[0];
+            Check(b3.Cut && b3.Zip.LongLength <= cap && b3.TrimmedLogs >= 1 && e3.ContainsKey("logs/Nioh3Big.log") && e3["logs/Nioh3Big.log"].Contains("bytes cut to fit the 10 MB upload limit")
+                && bigCols.Length == 5 && long.Parse(bigCols[4]) > 0 && long.Parse(bigCols[3]) == 256 * 1024 + 2 * 1024 * 1024
+                && e3.ContainsKey("REPORT_INDEX.json") && e3["REPORT_INDEX.json"].Contains("\"logs/Nioh3Big.log\"") && e3["REPORT_INDEX.json"].Contains("\"any\": true")
+                && e3["SUMMARY.md"].Contains("TRIMMED to fit the upload limit: logs/Nioh3Big.log") && e3[jsZip].Contains("tick 0\n") && !e3[jsZip].Contains("bytes cut")
+                && b3.Preview.Contains("cut to fit the 10 MB upload limit") && e3["manifest.txt"].Contains("cut to the first 256 KB + last 2048 KB"),
+                "Report bundle over the upload limit: only the big log is cut (head 256 KB + tail 2 MB), listed in logs.tsv, REPORT_INDEX.json trimmed and SUMMARY.md; small logs stay whole");
+            if (!b3.Cut || b3.Zip.LongLength > cap || !e3.ContainsKey("SUMMARY.md"))
+                Note("  big-log bundle: cut=" + b3.Cut + " zip=" + b3.Zip.LongLength + " trimmed=" + b3.TrimmedLogs + " row=" + bigRow + " entries=" + string.Join(",", e3.Keys.Take(12).ToArray()));
+            File.Delete(Path.Combine(g, "Nioh3Big.log"));
+
+            // 2.0.28: Nioh3PlayerLog.txt (+ .txt.old) always rides along, only its newest part, its lines tagged [playerlog]
+            {
+                var pl = new StringBuilder();
+                for (int i = 0; pl.Length < 3 * 1024 * 1024; i++)
+                    pl.Append("12:").Append((i / 60 % 60).ToString("00")).Append(':').Append((i % 60).ToString("00")).Append(".000  +").Append((i * 1000).ToString().PadRight(7)).Append(" PAD  down A  | 61 fps 16.4 ms\n");
+                pl.Append("12:59:59.000  +1       LOG  the newest line\n");
+                File.WriteAllText(Path.Combine(g, "Nioh3PlayerLog.txt"), pl.ToString());
+                File.WriteAllText(Path.Combine(g, "Nioh3PlayerLog.txt.old"), "11:00:00.000  +0       HITSTOP  start  act 0x61D7  speed 0.30  | fps 80\n");
+                var b4 = ReportBundleBuilder.Build(g, settings, "report text", 3);
+                var e4 = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                using (var zr = new System.IO.Compression.ZipArchive(new MemoryStream(b4.Zip)))
+                    foreach (var e in zr.Entries) using (var rd = new StreamReader(e.Open())) e4[e.FullName] = rd.ReadToEnd();
+                string plZip = "logs/Nioh3PlayerLog.txt", plOld = "logs/Nioh3PlayerLog.txt.old";
+                Dictionary<string, object> idx4 = null;
+                try { idx4 = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = 1 << 26 }.DeserializeObject(e4["REPORT_INDEX.json"]) as Dictionary<string, object>; } catch { }
+                var files4 = idx4 != null && idx4.ContainsKey("files") ? ((object[])idx4["files"]).Cast<Dictionary<string, object>>().ToList() : new List<Dictionary<string, object>>();
+                var plRow = e4.ContainsKey("logs.tsv") ? e4["logs.tsv"].Split('\n').FirstOrDefault(l => l.StartsWith(plZip + "\t")) : null;
+                string[] plCols = plRow != null ? plRow.TrimEnd('\r').Split('\t') : new string[0];
+                Check(e4.ContainsKey(plZip) && e4[plZip].StartsWith("...(") && e4[plZip].TrimEnd().EndsWith("LOG  the newest line")
+                    && Encoding.UTF8.GetByteCount(e4[plZip]) <= 2048 * 1024 + 400
+                    && e4.ContainsKey(plOld) && e4[plOld].Contains("HITSTOP  start")
+                    && plCols.Length == 5 && long.Parse(plCols[3]) + long.Parse(plCols[4]) == long.Parse(plCols[1]) && long.Parse(plCols[4]) > 0
+                    && files4.Count(f => Convert.ToString(f["path"]).Contains("Nioh3PlayerLog.txt") && Convert.ToString(f["mod"]) == "playerlog") == 2
+                    && files4.Where(f => Convert.ToString(f["path"]).Contains("Nioh3PlayerLog.txt")).All(f => Convert.ToInt32(f["errors"]) + Convert.ToInt32(f["warnings"]) == 0)
+                    && e4["manifest.txt"].Contains("Nioh3PlayerLog.txt (+ .old)") && !b4.Cut && b4.TrimmedLogs == 0 && e4[jsZip].Contains("tick 0\n")
+                    && b4.Zip.LongLength <= ReportBundleBuilder.MaxZipBytes,
+                    "Report bundle: Nioh3PlayerLog.txt + .txt.old (game root) always included, newest 2 MB only from a whole line, logs.tsv, index mod 'playerlog', other logs stay whole");
+                if (!e4.ContainsKey(plZip)) Note("  player-log bundle entries: " + string.Join(",", e4.Keys.Take(20).ToArray()));
+                File.Delete(Path.Combine(g, "Nioh3PlayerLog.txt"));
+                File.Delete(Path.Combine(g, "Nioh3PlayerLog.txt.old"));
+            }
+
             // send with a site that takes attachments: report json, then the zip in parts with token + sha headers
             var site = new MockReportSite();
-            string ini = Path.Combine(g, "Performance", "EngineFix", "Nioh3EngineFix.ini");
+            string ini = Path.Combine(g, "Mods", "Tools", "Reports", "Nioh3Reports.ini");
+            Directory.CreateDirectory(Path.GetDirectoryName(ini));
             File.WriteAllText(ini, "[Report]\r\nShareData=1\r\nReportUrl=http://127.0.0.1:" + site.Port + "/api/report\r\n");
             site.Replies.Enqueue(Tuple.Create(202, "{\"ok\":true,\"stored\":1,\"ref\":\"#900\",\"attach\":{\"url\":\"/api/report-attach\",\"token\":\"#900.1.abc\",\"max_bytes\":10485760,\"part_bytes\":65536}}"));
             for (int i = 0; i < 200; i++) site.Replies.Enqueue(Tuple.Create(200, "{\"ok\":true}"));
@@ -3885,8 +5477,9 @@ namespace Shrine {
                 && snap.Contains("Folder layout: layout 2") && snap.Contains("-- included (what the player saw before sending) --\r\nIncluded: test preview")
                 && snap.Contains("-- last launch --") && snap.Contains("-- clash / loader state --") && snap.Contains("-- last import attempts (UTC) --")
                 && snap.Contains("[IMPORT_REJECT] inside-mod") && snap.Contains("[REPORT_SEND_START] Report a problem window (header Report issue button)")
-                && snap.Contains("-- Mod Forge crash logs"),
-                "Report text says where it was filed from and carries build, layout, last launch, clash/loader state, import attempts and the report's own filing");
+                && snap.Contains("-- Mod Forge crash logs") && snap.StartsWith(ReportSender.SummaryHeader + "\r\n# Report summary")
+                && snap.Contains("\r\n\r\nNioh 3 Mod Forge report\r\n"),
+                "Report text opens with the bundle's SUMMARY.md, says where it was filed from and carries build, layout, last launch, clash/loader state, import attempts and the report's own filing");
         }
 
         // nioh3modmanifest.json features (one option folder per feature) + .g1ts streaming textures + skip notices

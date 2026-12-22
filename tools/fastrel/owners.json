@@ -1,0 +1,16 @@
+{
+ "_comment": "Who owns which path under mod/ (tools plan 4.3 G1; tools/README-tools.md). Longest matching prefix wins. A module (a folder below mod/ or mod/tools/ with a build.bat) owns its own folder without an entry here. modules: the other paths only that module should compile. infra (mod/tools/ itself too, until a tool folder has its build.bat): frozen shared infrastructure, ABI headers and static tools that many modules compile by design (an edit there is a tool / ABI change, not a mod change). Every top-level entry under mod/ must match one prefix. tools/fastrel/tests/test_isolation.py checks that editing a file a module owns rebuilds only that module; there is no list of exceptions.",
+ "modules": {
+  "Nioh3BossRematch": ["mod/boss_rematch/"],
+  "Nioh3Training": ["mod/training/", "mod/practice/", "mod/boss_vitals/", "mod/boss_numbers/"],
+  "Nioh3EngineFix": ["mod/perf/", "mod/loading/", "mod/overlay/", "mod/fps120/", "mod/crash_guards/", "mod/input/"],
+  "Nioh3CamKiProbe": ["mod/camki/"],
+  "bossinsert": ["mod/training/boss_insert/"],
+  "enemyai": ["mod/training/boss_ai/aggro.h", "mod/training/boss_ai/boss_ai_cd.h"],
+  "framemeter": ["mod/frame_meter/", "mod/negki_meter/"],
+  "soulcores": ["mod/soul_cores/"],
+  "stylemeter": ["mod/style_meter/", "mod/meterhost/"]
+ },
+ "infra": ["mod/shared/", "mod/common/", "mod/tests/", "mod/settings/", "mod/tools/", "mod/n3engine/src/core_api.h",
+           "mod/controller_features.h", "mod/menu_navigation.h", "mod/rematch_menu_bridge.h"]
+}

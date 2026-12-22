@@ -1,0 +1,22 @@
+Nioh 3 Mod Forge report
+Mod Forge: 2.0.90   category: Something else
+OS: Microsoft Windows NT 10.0 (64-bit, 8 logical CPUs)
+Local time: 2030-01-04 12:00:00 (UTC 11:00)
+Game folder: C:\Games\ExampleGame
+Game build: Nioh3.exe 3.0.2.0, PE stamp 0x6B223E95 (DLC2 v3.00.02), file date 2030-01-01
+Vanilla mode: off
+
+-- last launch --
+Last launch: 3/6 loaded
+Loader: done: 3 of 6 modules loaded (0 from manifests); 3 switched off in settings
+  OFF     ColorFilters ([Mods] ColorFilters=0)
+  OK      Diagnostics (loaded + init (7))
+  OK      EngineFix (loaded + init (7))
+  OFF     SoulCores ([Mods] SoulCores=0)
+  OK      StyleMeter (loaded + init (7))
+  OFF     Training ([Mods] Training=0)
+
+-- installed mods --
+  [ON ] Mods/StyleMeter
+  [ON ] ExampleFix.asi  v0.1, built 2029-01-01
+

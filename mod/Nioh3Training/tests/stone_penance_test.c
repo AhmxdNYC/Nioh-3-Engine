@@ -2,7 +2,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "../../training/stone_penance.h"
+#include "../../common/stone_penance.h"
 int main(void) {
     // caps per Stone kind (fn 241E130): Shogun 5, Enlightened 7, Nioh 9; unknown kinds never write
     assert(SopKindMax(2) == 5 && SopKindMax(3) == 7 && SopKindMax(4) == 9 && SopKindMax(1) == -1 && SopKindMax(5) == -1);

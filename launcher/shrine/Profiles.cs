@@ -36,15 +36,9 @@ namespace Shrine {
         public const string ProfilesDir = "shrine-profiles";
         const string HiddenBuiltInsFile = "_hidden-builtins.json";
 
-        static readonly string[] GameplayModules = new[] {
-            "BossRematch", "Training", "StyleMeter", "FrameMeter", "DpsMeter",
-            "ExtraWeapons", "BossInsert", "DarkRealm", "EnemyAI", "SoulCores",
-            "ArtsProficiency", "PlayerLog", "TokoyamiWatch"
-        };
-
-        static readonly string[] PerformanceModules = new[] {
-            "EngineFix", "FramePacing", "Streaming", "FpsShaders", "Diagnostics", "ColorFilters"
-        };
+        // ProfileGroup= in the mods' manifests; a mod without it is in no quick profile
+        static IEnumerable<string> GameplayModules { get { return ModCatalog.InProfileGroup("gameplay"); } }
+        static IEnumerable<string> PerformanceModules { get { return ModCatalog.InProfileGroup("performance"); } }
 
         public static List<ModProfile> GetBuiltInProfiles() {
             var list = new List<ModProfile>();
@@ -58,7 +52,6 @@ namespace Shrine {
             };
             foreach (string m in PerformanceModules) desktop.Modules[m] = true;
             foreach (string m in GameplayModules) desktop.Modules[m] = true;
-            desktop.Modules["CamKi"] = true;
             desktop.Settings.Add(Set("Nioh3EngineFix", "ExtraPerf", "Preset", "2"));
             desktop.Settings.Add(Set("Nioh3EngineFix", "Latency", "FrameWarp", "0"));
             desktop.Settings.Add(Set("Nioh3EngineFix", "Overlay", "FpsCounter", "1"));
@@ -73,7 +66,6 @@ namespace Shrine {
             };
             foreach (string m in PerformanceModules) handheld.Modules[m] = true;
             foreach (string m in GameplayModules) handheld.Modules[m] = true;
-            handheld.Modules["CamKi"] = true;
             handheld.Settings.Add(Set("Nioh3EngineFix", "ExtraPerf", "Preset", "8"));
             handheld.Settings.Add(Set("Nioh3EngineFix", "Latency", "FrameWarp", "0"));
             handheld.Settings.Add(Set("Nioh3EngineFix", "Overlay", "FpsCounter", "1"));
@@ -89,10 +81,11 @@ namespace Shrine {
             };
             foreach (string m in PerformanceModules) bossLab.Modules[m] = true;
             foreach (string m in GameplayModules) bossLab.Modules[m] = true;
-            bossLab.Modules["CamKi"] = true;
-            bossLab.Settings.Add(Set("Nioh3EngineFix", "General", "AutoContinueLoad", "1"));
-            bossLab.Settings.Add(Set("Nioh3Training", "StyleMeter", "StyleMeter", "1"));
-            bossLab.Settings.Add(Set("Nioh3Training", "Practice", "FrameMeter", "1"));
+            bossLab.Settings.Add(Set("Nioh3SkipLoadPrompt", "General", "AutoContinueLoad", "1"));
+            // 2.0.28 (tools batch B): each meter has its own ini (Mods\<Meter>\Nioh3<Meter>.ini); the module switch above turns it on,
+            // these keep its own "on" key in step.
+            bossLab.Settings.Add(Set("Nioh3StyleMeter", "StyleMeter", "StyleMeter", "1"));
+            bossLab.Settings.Add(Set("Nioh3FrameMeter", "FrameMeter", "FrameMeter", "1"));
             list.Add(bossLab);
 
             // 4. Pure Performance (No Gameplay Mods)
@@ -104,7 +97,6 @@ namespace Shrine {
             };
             foreach (string m in PerformanceModules) perfOnly.Modules[m] = true;
             foreach (string m in GameplayModules) perfOnly.Modules[m] = false;
-            perfOnly.Modules["CamKi"] = false;
             perfOnly.Settings.Add(Set("Nioh3EngineFix", "ExtraPerf", "Preset", "2"));
             perfOnly.Settings.Add(Set("Nioh3EngineFix", "Latency", "FrameWarp", "0"));
             list.Add(perfOnly);
@@ -122,7 +114,7 @@ namespace Shrine {
             var overridesByBuiltIn = new Dictionary<string, ModProfile>(StringComparer.OrdinalIgnoreCase);
 
             if (!string.IsNullOrEmpty(root)) {
-                string dir = Path.Combine(root, ProfilesDir);
+                string dir = EngineLayout.At(root, ProfilesDir);
                 if (Directory.Exists(dir) && !AtomicIo.IsLink(dir)) {
                     foreach (string file in Directory.EnumerateFiles(dir, "*.json").OrderBy(f => f, StringComparer.OrdinalIgnoreCase)) {
                         try {
@@ -154,7 +146,7 @@ namespace Shrine {
         public static bool HasCustomizedBuiltIns(string root) {
             if (string.IsNullOrEmpty(root)) return false;
             if (LoadHiddenBuiltIns(root).Count > 0) return true;
-            string dir = Path.Combine(root, ProfilesDir);
+            string dir = EngineLayout.At(root, ProfilesDir);
             if (!Directory.Exists(dir) || AtomicIo.IsLink(dir)) return false;
             foreach (string file in Directory.EnumerateFiles(dir, "*.json")) {
                 try {
@@ -169,7 +161,7 @@ namespace Shrine {
 
         public static void RestoreBuiltIns(string root) {
             if (string.IsNullOrEmpty(root)) return;
-            string dir = Path.Combine(root, ProfilesDir);
+            string dir = EngineLayout.At(root, ProfilesDir);
             if (!Directory.Exists(dir) || AtomicIo.IsLink(dir)) return;
             string hiddenPath = Path.Combine(dir, HiddenBuiltInsFile);
             if (File.Exists(hiddenPath) && !AtomicIo.IsLink(hiddenPath)) {
@@ -193,7 +185,7 @@ namespace Shrine {
             var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (string.IsNullOrEmpty(root)) return set;
             try {
-                string path = Path.Combine(root, ProfilesDir, HiddenBuiltInsFile);
+                string path = EngineLayout.At(root, ProfilesDir, HiddenBuiltInsFile);
                 if (!File.Exists(path) || AtomicIo.IsLink(path)) return set;
                 var arr = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(path, Encoding.UTF8)) as object[];
                 if (arr != null) {
@@ -207,7 +199,7 @@ namespace Shrine {
         }
 
         static void SaveHiddenBuiltIns(string root, HashSet<string> set) {
-            string path = Path.Combine(root, ProfilesDir, HiddenBuiltInsFile);
+            string path = EngineLayout.At(root, ProfilesDir, HiddenBuiltInsFile);
             string json = new JavaScriptSerializer().Serialize(set.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray());
             AtomicIo.WriteBytesAtomic(root, path, new UTF8Encoding(false).GetBytes(json), "Hidden profiles file is a link.");
         }
@@ -232,10 +224,9 @@ namespace Shrine {
             }
             if (settings != null) {
                 foreach (var cat in settings.Categories) {
-                    string baseName = Path.GetFileNameWithoutExtension(cat.IniPath);
                     foreach (var it in cat.Items) {
                         if (it.Kind == SettingKind.Manual || !it.IsModified) continue;
-                        p.Settings.Add(Set(baseName, it.Section, it.Key, it.Value));
+                        p.Settings.Add(Set(Path.GetFileNameWithoutExtension(it.IniPath ?? cat.IniPath), it.Section, it.Key, it.Value));
                     }
                 }
             }
@@ -246,7 +237,7 @@ namespace Shrine {
             if (profile == null || string.IsNullOrWhiteSpace(profile.Name))
                 throw new IOException("Enter a profile name.");
             string slug = Slug(profile.Name);
-            string dir = Path.Combine(root, ProfilesDir);
+            string dir = EngineLayout.At(root, ProfilesDir);
             string target = Path.Combine(dir, slug + ".json");
             string json = SerializeJson(profile);
             AtomicIo.WriteBytesAtomic(root, target, new UTF8Encoding(false).GetBytes(json), "Profile file is a link.");
@@ -362,14 +353,14 @@ namespace Shrine {
             foreach (var s in profile.Settings) {
                 if (string.IsNullOrWhiteSpace(s.ModBase) || string.IsNullOrWhiteSpace(s.Section) || string.IsNullOrWhiteSpace(s.Key))
                     continue;
-                string iniPath = settings.ResolveModuleIni(s.ModBase);
+                string iniPath = settings.IniOf(s.ModBase, s.Section, s.Key);
                 List<IniEdit> list;
                 if (!editsByIni.TryGetValue(iniPath, out list)) {
                     list = new List<IniEdit>();
                     editsByIni[iniPath] = list;
                 }
                 list.Add(new IniEdit { Section = s.Section, Key = s.Key, Value = s.Value ?? "" });
-                if (s.ModBase.Equals("Nioh3EngineFix", StringComparison.OrdinalIgnoreCase)) touchesEngineFix = true;
+                if (iniPath.Equals(settings.ResolveModuleIni("Nioh3EngineFix"), StringComparison.OrdinalIgnoreCase)) touchesEngineFix = true;
             }
 
             int settingsWritten = 0;
@@ -395,12 +386,9 @@ namespace Shrine {
         }
 
         static string LegacyAsiToModuleKey(string name) {
-            if (string.IsNullOrEmpty(name)) return null;
-            if (name.Equals("Nioh3EngineFix.asi", StringComparison.OrdinalIgnoreCase)) return "EngineFix";
-            if (name.Equals("Nioh3BossRematch.asi", StringComparison.OrdinalIgnoreCase)) return "BossRematch";
-            if (name.Equals("Nioh3Training.asi", StringComparison.OrdinalIgnoreCase)) return "Training";
-            if (name.Equals("Nioh3CamKiProbe.asi", StringComparison.OrdinalIgnoreCase)) return "CamKi";
-            return null;
+            if (string.IsNullOrEmpty(name) || !name.EndsWith(".asi", StringComparison.OrdinalIgnoreCase)) return null;
+            var m = ModCatalog.ShippedByStem(name.Substring(0, name.Length - 4));
+            return m != null ? m.Name : null;
         }
 
         static string CleanProfileName(string raw) {

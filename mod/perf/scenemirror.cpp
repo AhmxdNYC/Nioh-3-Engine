@@ -608,14 +608,14 @@ void HkUpdate(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5, u
 bool PatchAtomic16(uint8_t* p, const uint8_t* bytes, size_t len) {
     const uintptr_t a = (uintptr_t)p, w16 = a & ~uintptr_t(15);
     if (a + len > w16 + 16) return false;
-    DWORD old = 0;
-    if (!VirtualProtect((void*)w16, 16, PAGE_EXECUTE_READWRITE, &old)) return false;
+    codepatch::PageUnlock page((void*)w16, 16);
+    if (!page) return false;
     volatile LONG64* q = (volatile LONG64*)w16;
     alignas(16) LONG64 cur[2] = {q[0], q[1]};
     LONG64 nw[2] = {cur[0], cur[1]};
     memcpy((uint8_t*)nw + (a - w16), bytes, len);
     const bool ok = _InterlockedCompareExchange128(q, nw[1], nw[0], cur) != 0;
-    VirtualProtect((void*)w16, 16, old, &old);
+    page.Close();
     FlushInstructionCache(GetCurrentProcess(), (void*)w16, 16);
     return ok;
 }
@@ -652,6 +652,7 @@ void Configure(const wchar_t* iniPath, void (*log)(const char*, ...)) {
 }
 
 bool Wanted() { return g_mode != 0 || g_probe != 0; }
+void Stop() { if (g_mode) Fail("game submissions are not seen"); }
 
 // Start: the MeshletFrameBegin call site is the known v2.02 call (E8 to the callee, known bytes around it)
 static __forceinline bool SmSiteOk(const uint8_t* site, const int32_t rel) {

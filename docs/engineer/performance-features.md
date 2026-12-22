@@ -25,7 +25,7 @@ default, why, and where the code is. How the numbers behind these decisions are 
 | what | where |
 |---|---|
 | patch install, ini parsing, startup order | `mod/Nioh3EngineFix/src/dllmain.cpp` |
-| one module per feature | `mod/Nioh3EngineFix/src/<feature>.cpp/.h` (e.g. `cbvupload.cpp` CBN/CBT, `readfix.cpp` EP/SR/RC, `prefetch.cpp` PF, `asyncslots.cpp` AS, `gpuopt.cpp` barriers/tile batching, `extraperf.cpp` ExtraPerf, `loadmem.cpp` LM, `upmirror.cpp`/`scenemirror.cpp` CbvMirror/SceneBufMirror, `timerres.cpp` L1/FG timers, `rebar.cpp` ReBAR check) |
+| one module per feature | `mod/Nioh3EngineFix/src/<feature>.cpp/.h` (e.g. `cbvupload.cpp` CBN/CBT, `asyncslots.cpp` AS, `gpuopt.cpp` barriers/tile batching, `extraperf.cpp` ExtraPerf, `upmirror.cpp`/`scenemirror.cpp` CbvMirror/SceneBufMirror, `timerres.cpp` L1/FG timers, `rebar.cpp` ReBAR check) |
 | live menu rows | `src/menu.cpp`, `src/livectl.cpp` (toggles write the ini and log `MENU: <label> -> ON/OFF`) |
 | overlay (fps, frame time, game speed) | `src/osd.cpp` |
 | per-patch unit harnesses | `mod/Nioh3EngineFix/tests/*_harness.cpp` (offline, no game) |
@@ -365,7 +365,7 @@ _Generated from `mod/Nioh3EngineFix/Nioh3EngineFix.ini` + `release/profiles.json
 | `CbvStats` | `0` |  | counts the per-draw constant uploads of SynUploadCbvTable 118E28: uploads, bytes, |
 | `CbvRecord` | `0` |  | CbvStatsSec = 10 |
 
-### [ShaderSwap]
+### [ShaderSwap] (Nioh3FpsShaders.ini)
 
 | key | shipped | evidence | what it does (ini comment) |
 |---|---|---|---|
@@ -374,7 +374,7 @@ _Generated from `mod/Nioh3EngineFix/Nioh3EngineFix.ini` + `release/profiles.json
 | `DumpMode` | `0` |  | 0 = off, 1 = write the exe-embedded originals to <Folder>\dump, 2 = write every shader blob seen |
 | `LogAll` | `0` |  | 1 = also log non-exe shaders once (module + key + stage); long at boot |
 
-### [ShaderHot]
+### [ShaderHot] (Nioh3FpsShaders.ini)
 
 | key | shipped | evidence | what it does (ini comment) |
 |---|---|---|---|

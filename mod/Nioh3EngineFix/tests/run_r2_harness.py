@@ -2,7 +2,7 @@
 
     py -I tests/run_r2_harness.py
 
-Builds tests/r2_harness.cpp with the real ../perf/gpuopt.cpp, ../perf/gpuopt_thunks.asm and ../perf/gpuprof.cpp (MSVC: cl on
+Builds tests/r2_harness.cpp with the real ../perf/gpuopt.cpp and ../perf/gpuopt_thunks.asm (MSVC: cl on
 PATH or ..\\..\\tools\\msvc\\setup_x64.bat) into build/r2test and runs it. See r2_harness.cpp for the checks.
 """
 import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
@@ -18,8 +18,8 @@ pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 src = EfSrc(ROOT)
 cmd = pre + (
     'ml64 /nologo /c /W3 /Fo"{o}\\gpuopt_thunks.obj" "{s}\\..\\..\\perf\\gpuopt_thunks.asm" >nul && '
-    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /DUNICODE /D_UNICODE "{t}" "{s}\\..\\..\\perf\\gpuopt.cpp" "{s}\\..\\..\\perf\\vrs_ceiling.cpp" "{s}\gimerge.cpp" "{s}\\..\\..\\perf\\fgstamp.cpp" "{s}\\..\\..\\perf\\gpuprof.cpp" "{s}\psoswap.cpp" "{s}\\..\\..\\perf\\vrs_capture.cpp" '
-    '"{s}\\..\\..\\perf\\skipfx.cpp" "{s}\\..\\..\\perf\\skipfx_ini.cpp" "{s}\\..\\..\\perf\\mlprobe.cpp" "{s}\\..\\..\\perf\\mpccheck.cpp" '
+    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /DUNICODE /D_UNICODE "{t}" "{s}\\..\\..\\perf\\gpuopt.cpp" "{s}\\..\\..\\perf\\vrs_ceiling.cpp" "{s}\\..\\..\\perf\\gimerge.cpp" "{s}\\..\\..\\perf\\fgstamp.cpp" "{s}\\..\\..\\perf\\pso_client.cpp" "{s}\\..\\..\\perf\\pso_ptcl.cpp" "{s}\\..\\..\\perf\\vrs_capture.cpp" '
+    '"{s}\\..\\..\\perf\\skipfx.cpp" "{s}\\..\\..\\perf\\skipfx_ini.cpp" '
     '"{o}\\gpuopt_thunks.obj" /Fo"{o}\\\\" /Fe"{o}\\r2_harness.exe" /link d3d12.lib d3dcompiler.lib dxgi.lib kernel32.lib user32.lib'
 ).format(o=OUT, s=src, t=ROOT / "tests" / "r2_harness.cpp")
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)

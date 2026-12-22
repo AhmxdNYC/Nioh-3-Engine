@@ -1,0 +1,198 @@
+# shipped: the shipped ini, fresh install
+# made by py -I mod/Nioh3EngineFix/tests/golden_ef.py regen; do not edit
+
+## resolved settings
+aabb = 1
+arm = 1 1 1
+as0 = 0
+aw = 1
+ax = 1
+b = 1
+bpo = 1
+bpoMask = 7
+bpoTableBits = 14
+cp = 1
+cpuStats = 0
+decryptWaitSec = 60
+dl = 0
+ds = 1
+dsAdaptiveWake = 0
+dsDqMarginUs = 80
+dsMarginUs = 150
+dtSmooth = 0
+e1 = 1
+e1N = 2
+ed = 1
+enabled = 1
+esm1 = 1
+fc = 1
+fcMaxCpus = 4
+fg = 1
+fgOnWine = 0
+fgToggle = 0
+fgTrim = 0
+fgTrimFloorUs = 200
+fgTrimGuardUs = 150
+fga = 0
+fgc = 0
+fgq = 1
+fgu = 1
+fpc = 1
+fwp = 0
+fwpSleepUs = 100
+fwpSpinUs = 200
+gf = 0
+gfTimeoutMs = 100
+gfUser = 0
+gl1 = 1
+govFpsFix = 0
+govTrace = 0
+hitStopFix = 1
+holdWindowFix = 0
+hv = 1
+iats = 1
+ik = 1
+ikCapMs = 0
+j1 = 1
+j2 = 1
+kidstsCapCpus = 16
+l1 = 1
+l1MarginUs = 1000
+l1MinUs = 500
+l1OnWine = 0
+lc = 0
+lk = 1
+loadOnly = 0
+log = 1
+lrl = 1
+lw = 2
+m1 = 0
+m2 = 1
+m2s = 0
+ma = 1
+maxF = 30 60 120
+maxFps = 120
+menuQuantize = 0
+minF = 20 24 48
+mlm = 1
+mpcs = 0
+mq = 0
+mw = 1
+ns = 0
+nsPauses = 8
+nsYieldEvery = 32
+objn = 1
+opf = 1
+p12 = 0
+pd = 1
+pfg = 0
+pp = 1
+ppPeriod = 4
+pt1 = 1
+r1 = 0
+r1Ms = 2
+rd = -1
+rsLog = 1
+rwb = 1
+rwbUser = 1
+s1 = 1
+sfa = 1
+sfb = 1
+skipOds = 1
+spf = 1
+spr = 0
+stockSites = ""
+t120Floor = 0
+t120FloorHoldMs = 2000
+t120FloorProbeS = 30
+tg = 0
+tgFloor = 30
+tgRatioPct = 125
+timeEffectArm = 0
+ts = 0
+tsForPad = 0
+tsm = 1
+tsq = 1
+utm = 1
+vrr = 1
+vrrOnline = -1
+w1 = 1
+w2 = 1
+w3 = 1
+w3Ms = 1
+w3WineSleep = 1
+w6 = 1
+w6SpinUs = 50
+w6TimeoutMs = 1
+w6User = 1
+wakeStats = 0
+wf = 1
+wg = 1
+wgMaxPending = 1
+wgWindowUs = 2000
+wk = 1
+wl = 1
+workerCap = 0
+x1 = 0
+
+## settings read: key, value
+
+## writes to the ini, in order
+Nioh3EngineFix.ini Patches VrrOnlineSaveFixV 1
+Nioh3EngineFix.ini Patches SpinCutDefaultV 1
+Nioh3EngineFix.ini Patches RedFlagCleanV 1
+Nioh3EngineFix.ini Patches WalkFixDefaultV 1
+Nioh3EngineFix.ini Patches MWDefaultV 1
+Nioh3EngineFix.ini Patches AWDefaultV 1
+Nioh3EngineFix.ini Patches WaitsDefaultV 1
+Nioh3EngineFix.ini Perf VrsHandheldDefaultV 1
+Nioh3EngineFix.ini Perf VrsGuardFixV 1
+Nioh3EngineFix.ini Perf VrsLayouts 7
+Nioh3EngineFix.ini Perf VrsRate 0
+Nioh3EngineFix.ini Perf VrsKeepCharacters 0
+Nioh3EngineFix.ini Perf VrsSkipSkinned 0
+Nioh3EngineFix.ini Perf VrsWideExclude 0
+Nioh3EngineFix.ini Perf VrsCeiling 3
+Nioh3EngineFix.ini Perf VrsL2DefaultV 1
+Nioh3EngineFix.ini Patches HoldKeyGapDefaultV 1
+Nioh3EngineFix.ini Patches CpuFixDefaultV 1
+Nioh3EngineFix.ini Patches PLDefaultV 1
+Nioh3EngineFix.ini Patches PerfDefaultV 2
+Nioh3EngineFix.ini Patches TGDefaultV 1
+Nioh3EngineFix.ini Patches FewCoreOptDefaultV 1
+Nioh3EngineFix.ini Patches FewCoreOptDefaultV 2
+Nioh3EngineFix.ini Patches PerfDefaultV 4
+Nioh3EngineFix.ini Patches DSDefaultV 1
+
+## the ini file afterwards
++VrrOnlineSaveFixV=1
++SpinCutDefaultV=1
++RedFlagCleanV=1
++WalkFixDefaultV=1
++MWDefaultV=1
++AWDefaultV=1
++WaitsDefaultV=1
++HoldKeyGapDefaultV=1
++CpuFixDefaultV=1
++PLDefaultV=1
++PerfDefaultV=4
++TGDefaultV=1
++FewCoreOptDefaultV=2
++DSDefaultV=1
+-VrsCeiling = 0
+-VrsLayouts = 7
+-VrsRate = 0
+-VrsSkipSkinned = 1
+-VrsKeepCharacters = 1
++VrsCeiling =3
++VrsLayouts =7
++VrsRate =0
++VrsSkipSkinned =0
++VrsKeepCharacters =0
+-VrsWideExclude = 0
++VrsWideExclude =0
++VrsHandheldDefaultV=1
++VrsGuardFixV=1
++VrsL2DefaultV=1
+
+## log

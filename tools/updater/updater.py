@@ -36,14 +36,6 @@ SHIPPED_181_ALLOWED = {f"Nioh3{x}.{ext}" for x in
                        ("EngineFix", "BossRematch", "Training", "CamKiProbe")
                        for ext in ("asi", "ini")} | {"Nioh3 Mod Website.url", "Nioh3Training_action_records.tsv"}
 ALLOWED = SHIPPED_181_ALLOWED | set(NAME_LISTS) | {"Nioh3CamKiProbe.dll"}
-# A 1.8.2 package is refused unless every menu ASI and the new camera ini are named.
-# CamKi is present when either the loader dll or the root .asi is named (.dll checked first).
-# The three player settings files are not required here: the update zip must not replace them.
-REQUIRED_PUBLISH = (
-    "Nioh3EngineFix.asi", "Nioh3Training.asi", "Nioh3BossRematch.asi",
-    "Nioh3CamKiProbe.ini",
-)
-CAMKI_MODULE = ("Nioh3CamKiProbe.dll", "Nioh3CamKiProbe.asi")
 
 
 def _load_layout():
@@ -65,71 +57,70 @@ def _load_layout():
 
 
 layout = _load_layout()
+engine_layout = layout.engine_layout
+
+
+class Install:
+    """Where this game folder's mod files are (classic: beside Nioh3.exe; tidy: Nioh3Engine/, release/engine_layout.py)."""
+
+    def __init__(self, game):
+        self.game = Path(game)
+        self.lay = engine_layout.detect(self.game)
+        self.engine = self.lay.engine  # backups, lock, result file and scratch go here too
+        if self.lay.missing_mods:
+            raise RuntimeError(self.lay.missing_text())
+
+    def at(self, name):
+        root, below = layout.locate(self.lay, name)
+        return root / below
+
+    def regular(self, name):
+        root, below = layout.locate(self.lay, name)
+        if root != self.game and root.is_symlink():
+            raise ValueError(f"Unsafe folder: {root.name}")
+        regular(root / below, root)
+        return root / below
+
+
+def put(staged, target):
+    """replace_in_use, also when target is on another disk (a Mods folder elsewhere) than the staged file."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    near = target.with_name(f".nioh3-update-{uuid.uuid4().hex}.tmp")
+    try:
+        shutil.copy2(staged, near)
+        if digest(near.read_bytes()) != digest(Path(staged).read_bytes()):
+            raise OSError(f"Copy check failed: {target.name}")
+        replace_in_use(near, target)
+    finally:
+        near.unlink(missing_ok=True)
+
+
 # Schema 2 (rewrite, layout 2): file names are paths under the game folder from install_mod.FILES.
 # Shipped updaters (schema 1 only) refuse a schema 2 manifest before they download or write anything.
 # The running Nioh3Updater.exe cannot replace itself, so it is never in a manifest.
 ALLOWED_2 = set(layout.FILES) - {"Nioh3Updater.exe"}
-RESTORABLE = (ALLOWED | ALLOWED_2 | set(layout.LEGACY)
+RESTORABLE = (ALLOWED | ALLOWED_2 | set(layout.LEGACY) | set(layout.RETIRED) | set(layout.RELOCATED)
               | {layout.module_path(mod, n) for n, (mod, kind) in layout.LEGACY.items() if kind == "player"})
 
 
-# 1.8.2 and 1.8.3 shipped Boss Rematch a32e9ae4, built without soul-core forms.
-BR_ASI = "Nioh3BossRematch.asi"
+# 1.8.2 and 1.8.3 shipped Boss Rematch a32e9ae4, built without soul-core forms. Since 2.0.28 (tools plan S25) the forms live in
+# Nioh3SoulCores.dll, so the release check looks at that DLL, never at Boss Rematch.
 SOULCORE_MARKER = b"SoulCoreForms"
 
 
-def boss_rematch_soul_cores(data):
-    """Raise unless these Boss Rematch bytes include soul-core forms.
-
-    data is the ASI bytes, or a path whose file is the ASI.
-    """
-    if isinstance(data, (bytes, bytearray, memoryview)):
-        blob = bytes(data)
-    else:
-        blob = Path(data).read_bytes()
+def soul_cores_module(data):
+    """Raise unless these Nioh3SoulCores.dll bytes include soul-core forms (layout 2; tools plan S25 moved the forms out of
+    Boss Rematch). data is the DLL bytes, or a path whose file is the DLL."""
+    blob = bytes(data) if isinstance(data, (bytes, bytearray, memoryview)) else Path(data).read_bytes()
     if SOULCORE_MARKER not in blob:
-        raise ValueError(
-            "package refused: Nioh3BossRematch.asi has no SoulCoreForms (stale build, soul cores missing)"
-        )
+        raise ValueError("package refused: Nioh3SoulCores.dll has no SoulCoreForms (stale build, soul cores missing)")
 
 
-def _payload_map(names):
-    if isinstance(names, dict):
-        return {str(name): payload for name, payload in names.items()}
-    present = {}
-    for item in names:
-        if isinstance(item, (bytes, bytearray)):
-            raise ValueError("package refused: release gate was given bytes without a file name")
-        if isinstance(item, Path):
-            present[item.name] = item
-        else:
-            present[str(item)] = None
-    return present
-
-
-def publish_gate(names):
-    """Refuse a package that omits a required file or ships a stale Boss Rematch.
-
-    names is a dict of filename to bytes or path, or an iterable of paths.
-    A bare name, with no bytes, is refused: that is how 1.8.2 shipped without soul cores.
-    """
-    present = _payload_map(names)
-    missing = [name for name in REQUIRED_PUBLISH if name not in present]
-    if not any(name in present for name in CAMKI_MODULE):
-        missing.append(CAMKI_MODULE[0])
-    if missing:
-        raise ValueError("package refused, missing: " + ", ".join(missing))
-    payload = present.get(BR_ASI)
-    if payload is None:
-        raise ValueError(
-            "package refused: Nioh3BossRematch.asi bytes were not given to the release gate"
-        )
-    boss_rematch_soul_cores(payload)
 MANIFEST_URL = "https://nioh3-mod-feedback.vercel.app/updates/stable2.json"  # schema 2 (layout 2); shipped schema-1 updaters keep reading stable.json (pc #197365)
 MAX_FILE = 128 * 1024 * 1024
 # #121461 updates badge: after an update that changed files, one POST of the two version numbers
 # (no install id, machine id, path or account). Only for the official manifest, and only when the
-# player opted in with the in-game 'Share data' row (Nioh3EngineFix.ini [Report] ShareData = 1, off by
+# player opted in with the in-game 'Share data' row (Nioh3Reports.ini [Report] ShareData = 1, off by
 # default); --no-count or [Update] CountUpdate = 0 also turns it off. Never blocks or fails an update.
 COUNT_URL = "https://nioh3-mod-feedback.vercel.app/api/updates"
 
@@ -149,6 +140,8 @@ class SecureRedirect(urllib.request.HTTPRedirectHandler):
 
 def count_update(old, new, url=COUNT_URL, opener=None):
     """Best effort; returns True when the counter answered 2xx."""
+    if opener is None and ("unittest" in sys.modules or "N3_NO_REAL_SEND" in os.environ):
+        return False  # a test run never adds to the real update count (same rule as mod/shared/send_gate.h)
     try:
         body = json.dumps({"schema": 1, "from": old, "to": new}).encode("utf-8")
         req = urllib.request.Request(https(url), data=body, method="POST",
@@ -396,6 +389,7 @@ def backup_root(root):
 
 def restore(root, backup):
     """Verify every backup before touching installed files. Repeatable after interruption."""
+    inst = Install(root)
     journal = json.loads((backup / "journal.json").read_text(encoding="utf-8"))
     entries = journal["entries"]
     seen = set()
@@ -403,28 +397,24 @@ def restore(root, backup):
         if e["name"] not in RESTORABLE or e["name"] in seen:
             raise ValueError("Invalid backup filename")
         seen.add(e["name"])
-        regular(root / e["name"], root)
+        inst.regular(e["name"])
         if e["existed"]:
             regular(backup / e["name"])
             if digest((backup / e["name"]).read_bytes()) != e["sha256"]:
                 raise ValueError("Backup integrity check failed")
     ensure_stopped()
-    with tempfile.TemporaryDirectory(prefix=".nioh3-restore-", dir=root) as td:
-        for e in entries:
-            ensure_stopped()
-            target = root / e["name"]
-            if e["existed"]:
-                # #287: a file that already holds the backed-up bytes is left alone. The update may have stopped
-                # before writing it, and it can be locked (Nioh3ModForge.exe while Mod Forge runs): replacing it
-                # anyway failed the rollback too and left the journal "prepared", so every later run refused.
-                if target.is_file() and digest(target.read_bytes()) == e["sha256"]:
-                    continue
-                staged = Path(td) / uuid.uuid4().hex
-                shutil.copy2(backup / e["name"], staged)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                os.replace(staged, target)
-            else:
-                target.unlink(missing_ok=True)
+    for e in entries:
+        ensure_stopped()
+        target = inst.at(e["name"])
+        if e["existed"]:
+            # #287: a file that already holds the backed-up bytes is left alone. The update may have stopped
+            # before writing it, and it can be locked (Nioh3ModForge.exe while Mod Forge runs): replacing it
+            # anyway failed the rollback too and left the journal "prepared", so every later run refused.
+            if target.is_file() and digest(target.read_bytes()) == e["sha256"]:
+                continue
+            put(backup / e["name"], target)
+        else:
+            target.unlink(missing_ok=True)
     journal["state"] = "rolled-back"
     write_json(backup / "journal.json", journal)
 
@@ -434,8 +424,9 @@ ASIDE_GLOB = ".*.exe.*.old"
 
 
 def write_result(root, result=None, error=None):
-    """Leave the outcome of this run in the game folder for Mod Forge's activity log. Never raises."""
+    """Leave the outcome of this run beside the mod files for Mod Forge's activity log. Never raises."""
     try:
+        root = engine_layout.detect(root).engine
         value = {"ok": error is None, "time": int(time.time())}
         if result:
             value.update({k: result.get(k) for k in ("version", "changed", "from", "backup", "already_newer")})
@@ -473,10 +464,11 @@ def clean_aside(root):
 
 def installed_version(root):
     """Read the build banner from the installed binary, never a stale log/INI."""
+    inst = Install(root)
     binary = root / "Nioh3EngineFix.asi"
     if not binary.exists() and not binary.is_symlink():
-        binary = root / layout.MODULE_DLL["EngineFix"]  # layout 2
-    regular(binary, root)
+        binary = inst.regular(layout.MODULE_DLL["EngineFix"])  # layout 2
+    regular(binary)
     if not binary.exists():
         return None
     data = binary.read_bytes()
@@ -491,35 +483,47 @@ def version_tuple(value):
 
 
 def legacy_moves(root, names):
-    """Layout-1 root files to move into module folders / retire, for a schema 2 update (same rules as install_mod).
+    """Layout-1 root files to move into module folders / retire, plus relocated files and retired modules, for a schema 2 update
+    (same rules as install_mod).
 
     names: the manifest's file names. Returns (moves [(root name, module rel)], retires [root name]).
     """
-    modules = {mod for mod, dll in layout.MODULES if dll in names or (root / dll).is_file()}
+    at = Install(root).at
+    checked = Install(root).regular
+    modules = {mod for mod, dll in layout.MODULES if dll in names or at(dll).is_file()}
     moves, retires = [], []
     for name, (module, kind) in layout.LEGACY.items():
         if module not in modules:
             continue
-        old = root / name
-        regular(old, root)
+        old = checked(name)
         if not old.exists():
             continue
         new_rel = None if name.endswith(".asi") or name == "Nioh3CamKiProbe.dll" else layout.module_path(module, name)
-        if kind == "shipped" and new_rel and new_rel not in names and not (root / new_rel).is_file():
+        if kind == "shipped" and new_rel and new_rel not in names and not at(new_rel).is_file():
             continue  # the module still reads this root copy (DataPath falls back to the game root)
-        if kind == "player" and not (root / new_rel).exists():
+        if kind == "player" and not at(new_rel).exists():
             moves.append((name, new_rel))
         else:
             retires.append(name)
+    for old_rel, new_rel in layout.RELOCATED.items():  # files that moved folder (install_mod.RELOCATED, 2.0.28: Tokoyami Watch and
+        # Player Log became hidden tools in Mods/Tools): the old copy is backed up and removed once the new one is offered or present
+        old = checked(old_rel)
+        if (new_rel in names or at(new_rel).is_file()) and old.is_file() and old_rel not in retires:
+            retires.append(old_rel)
+    for rel in layout.RETIRED:  # retired modules (install_mod.RETIRED, 2.0.28: Nioh3DarkRealm): backed up, then removed
+        old = checked(rel)
+        if old.is_file() and rel not in retires:
+            retires.append(rel)
     return moves, retires
 
 
 def update(root, manifest_url=MANIFEST_URL, progress=print):
     root = Path(root).resolve(strict=True)
-    with locked(root):
+    inst = Install(root)
+    with locked(inst.engine):
         ensure_stopped()
-        backups = backup_root(root)
-        clean_aside(root)
+        backups = backup_root(inst.engine)
+        clean_aside(inst.engine)
         for j in backups.glob("*/journal.json"):
             if json.loads(j.read_text(encoding="utf-8"))["state"] == "prepared":
                 # #287: roll an interrupted update back here instead of refusing every later run.
@@ -538,12 +542,11 @@ def update(root, manifest_url=MANIFEST_URL, progress=print):
         names = {f["name"] for f in m["files"]}
         moves, retires = legacy_moves(root, names) if m["schema"] == 2 else ([], [])
         moved_into = {dst for _, dst in moves}
-        with tempfile.TemporaryDirectory(prefix=".nioh3-update-", dir=root) as td:
+        with tempfile.TemporaryDirectory(prefix=".nioh3-update-", dir=inst.engine) as td:
             stage = Path(td)
             changed = []
             for f in m["files"]:
-                target = root / f["name"]
-                regular(target, root)
+                target = inst.regular(f["name"])
                 # Existing player settings are never replaced by release defaults (nor the ones moved in below).
                 # Shipped module manifest.ini files ARE updated when their bytes change.
                 if layout.is_player_ini(f["name"]) and (target.exists() or f["name"] in moved_into):
@@ -566,11 +569,10 @@ def update(root, manifest_url=MANIFEST_URL, progress=print):
             entries = []
             # Also snapshot existing player INIs, even though we preserve them on update.
             inis = ALLOWED if m["schema"] == 1 else ALLOWED_2 | set(layout.LEGACY)
-            touched = sorted({f["name"] for f in changed} | {n for n in inis if layout.is_player_ini(n) and (root / n).exists()}
+            touched = sorted({f["name"] for f in changed} | {n for n in inis if layout.is_player_ini(n) and inst.at(n).exists()}
                              | {src for src, _ in moves} | moved_into | set(retires))
             for name in touched:
-                target = root / name
-                regular(target, root)
+                target = inst.regular(name)
                 existed = target.exists()
                 if existed:
                     (backup / name).parent.mkdir(parents=True, exist_ok=True)
@@ -583,17 +585,15 @@ def update(root, manifest_url=MANIFEST_URL, progress=print):
                 progress("Installing verified files...")
                 for f in changed:
                     ensure_stopped()
-                    target = root / f["name"]
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    replace_in_use(f["staged"], target)
+                    put(f["staged"], inst.at(f["name"]))
                 # Writes first, removals last: a stop in between never loses a player's settings.
                 for src, dst in moves:
                     ensure_stopped()
-                    (root / dst).parent.mkdir(parents=True, exist_ok=True)
-                    os.replace(root / src, root / dst)  # moved, not copied (regression #197332)
+                    put(inst.at(src), inst.at(dst))
+                    inst.at(src).unlink()  # moved, not copied (regression #197332)
                 for name in retires:
                     ensure_stopped()
-                    (root / name).unlink()  # the copy stays in this backup
+                    inst.at(name).unlink()  # the copy stays in this backup
                 journal["state"] = "installed"
                 write_json(backup / "journal.json", journal)
             except Exception:
@@ -607,9 +607,10 @@ def rollback(root, backup_id):
     root = Path(root).resolve(strict=True)
     if not re.fullmatch(r"[a-f0-9]{32}", backup_id):
         raise ValueError("Invalid backup ID")
-    with locked(root):
+    engine = Install(root).engine
+    with locked(engine):
         ensure_stopped()
-        backup = backup_root(root) / backup_id
+        backup = backup_root(engine) / backup_id
         if backup.is_symlink():
             raise ValueError("Unsafe backup directory")
         restore(root, backup)
@@ -650,12 +651,14 @@ def detect_game(roots=None):
 def choose_game(explicit=None):
     # A packaged updater shipped beside the game must target that installation first.
     adjacent = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
-    game = explicit or (adjacent if (adjacent / "Nioh3.exe").is_file() else detect_game())
+    # 2.0.28: the updater lies in <game>/Nioh3Engine; that folder is also accepted where a game folder is asked for.
+    game = explicit or engine_layout.find_game(adjacent) or detect_game()
+    game = (engine_layout.find_game(game) or game) if game else None
     while game is None:
         answer = input("Paste the Nioh3 folder (Steam > Manage > Browse local files): ").strip().strip('"')
         if not answer:
             raise ValueError("No game folder selected")
-        game = Path(answer)
+        game = engine_layout.find_game(answer) or Path(answer)
         if not (game / "Nioh3.exe").is_file():
             print("That folder does not contain Nioh3.exe. Please try again.")
             game = None
@@ -683,11 +686,11 @@ def pause():
 
 
 def share_data_on(dirs=()):
-    """1.8.41 opt-in: True only when a Nioh3EngineFix.ini in one of dirs says [Report] ShareData = 1
-    (the in-game 'Share data' row; off by default). Missing file, key or a bad value = off. Never raises."""
+    """True only when the Reports tool's own ini (Mods/Tools/Reports/Nioh3Reports.ini) of a game folder in dirs says
+    [Report] ShareData = 1 (the in-game 'Share data' row; off by default). Missing file, key or a bad value = off. Never raises."""
     for d in dirs:
         try:
-            f = Path(d) / "Nioh3EngineFix.ini"
+            f = Path(engine_layout.detect(d).mods) / "Tools" / "Reports" / "Nioh3Reports.ini"
             if not f.is_file():
                 continue
             section = ""
@@ -706,7 +709,7 @@ def share_data_on(dirs=()):
 
 def count_enabled(no_count=False, config=None, dirs=()):
     """Opt-in (1.8.41): counts only when the player turned on 'Share data' in the mod menu
-    ([Report] ShareData = 1 in Nioh3EngineFix.ini next to the updater or in the game folder).
+    ([Report] ShareData = 1 in the Reports tool's ini, share_data_on).
     Then still off with --no-count or [Update] CountUpdate = 0 in the given config, else in a
     Nioh3Updater.ini next to the updater or in the game folder (any file saying 0 wins).
     Never raises: an unreadable file or a bad value means do not count."""

@@ -1,0 +1,179 @@
+# Tools: shared capabilities behind Core v4 (batch A0 interface)
+
+Plan: `C:\nioh3-audit\tools-plan.md` (sections 3 and 4). Rules 12 and 13: a change to one mod never rebuilds or re-ships
+another; tools are hidden, any mod uses them, and turning a mod or pack off never breaks another.
+
+Headers (the whole interface):
+- `mod/n3engine/src/core_api.h`: Core API **v4**, fields appended after `generation`. `NIOH3_CORE_HAS_V4(api)` before use.
+- `mod/shared/abi/n3svc.h`: `N3SvcHeader`, `N3_SVC_HAS`, `N3_SVC_HDR`, `N3_SVC_ASSERT_HDR`, `N3SvcGet`.
+- `mod/shared/abi/<tool>_abi.h`: one per tool, owned by that tool's batch (A1 `combat_abi.h`, A2 `bosses_abi.h` +
+  `summon_abi.h`, C `trips_abi.h`, D `overlay_abi.h` / `menustate_abi.h` / `pages_abi.h`,
+  `gamestate_abi.h`: is a game menu, a pause or a loading screen up).
+
+## 1. Core v4 table
+
+| Field | Meaning |
+|---|---|
+| `svc_publish(name, version, table, size, owner)` | 1 = published (or the same table again by the same owner); 0 = refused (another owner holds the name, bad args, `size < 8`, or `version`/`size` differ from the table's own header). One provider per name per process. The table stays valid for the session (static const). |
+| `svc_get(name, min_version, &size)` | The table, or NULL (absent or older than `min_version`). **NULL is normal**: the user hides the row / says "needs <Tool>". |
+| `svc_acquire(name, user)` / `svc_release(name, user)` | Per-(name, user) reference counts; returns the new total. Works before the provider publishes. A user acquires while it needs the capability and releases in `Nioh3Mod_SetEnabled(0)`. A user acquiring twice counts once. |
+| `svc_refs(name)` | Current total. |
+| `svc_watch(name, cb, ctx, owner)` | The provider's watcher: `cb(ctx, refs)` with the current total after a change, outside Core's locks, and once at registration. One call at a time: a change during a call is reported by one more call on that same thread, so the last call always has the current total (totals in between can be skipped, and the thread that made the change may return first). One watcher per name. |
+| `hook_claim(site, len, owner)` | The ownership ledger. 1 = yours, 0 = another owner holds an overlapping range (WRN names both). **Claim before writing any game byte. On 0, do not patch**; use the owner's service. |
+| `hook_owner(addr)` | Owner name of the claim covering `addr`, or NULL. |
+| `tick_add(order, fn, ctx, gate, owner)` | Per-frame game-thread tick. Lower `order` first (ties: owner, then add order). `gate` (optional) is read each frame; 0 skips (pass your `mod_flag`). SEH-guarded: a faulting subscriber is turned off with one ERR. Returns a handle > 0, 0 = refused. |
+| `tick_remove(handle)` | Stops that subscriber. |
+| `tick_state()` | 1 ticking, 0 not yet hooked (waiting for the game code), -1 not on this game version (show "not on this game version"). |
+| `ctx_set(key, int64)` / `ctx_get(key, def)` | Fight Context: process-wide ints, keys <= 47 chars. Proposed keys: `session.active`, `session.mode`, `match.in`, `match.state`, `fight.token`. Each key has one writer by convention (the mod named in its prefix). |
+
+Version handshake: `Nioh3Core_GetApi(4)` returns the full table; `GetApi(3)` a v3 table (version 3, v3 size) and `GetApi(2)`
+a v2 table, so older modules keep working with a newer Core.dll. A new module with an older Core.dll gets NULL for 4: ask for 3,
+and treat every tool as absent.
+
+Core owns the tick call site (the pump E8 at v2.02 RVA 0x56529C, found by its byte pattern from `common/rvas_gen.h` on any
+build). It hooks it on the first `tick_add` through `hookchain.h` (chain-correct with Training / meterhost / Jumpscare, which
+still chain the same call until batch B), claims it in the ledger as `Core.Tick`, and never unhooks it.
+
+## 2. Writing a tool
+
+- **Folder** `mod/tools/<name>/` with its own `build.bat` (fastrel picks up `mod/tools/*/build.bat` as module `tools/<name>`),
+  pure logic in `<name>_calc.h` with tests in `mod/tools/<name>/tests/`. Output DLL `Nioh3<Name>.dll`.
+- **Install** `Mods\Tools\<Name>\Nioh3<Name>.dll` + `manifest.ini`:
+  ```ini
+  [Mod]
+  Name=Combat
+  Dll=Nioh3Combat.dll
+  Tool=1
+  ```
+  The loader loads every `Mods\Tools\*\manifest.ini` with `Tool=1` **first**, always, before the built-in mods (no `[Mods]`
+  key, no Mods-page row, no Forge card). It calls `Nioh3Mod_Init(core)`. DLLs are never unloaded.
+  `LoadFirst=1` is for a tool that has to be there before anything can go wrong (Reports): right after Core, before the plugins and
+  the other tools. The modules table is not complete at its Init.
+  Shipping: run `py -I tools/gen_mods.py --write`. It reads the manifests and writes the installer's and Mod Forge's lists; a
+  data file beside the DLL goes in `ship.ini` (repo only, see gen_modules.py). Never edit those lists by hand.
+  A developer-only module says `[Ship] Ship=0` in its `ship.ini`: no release list then has it, and a shipped module may not use it.
+- **Init**: publish the table (`svc_publish`), set `svc_watch`. Do not patch yet.
+- **Lazy hooks**: on the first refs > 0 (watcher), resolve each site by byte pattern (`Grva()` / `sig_scan`; no build gates),
+  check the bytes, `hook_claim` it, then patch chain-correctly (`hookchain.h`). On a pattern miss or a refused claim, keep the
+  table published with that capability's bit clear in a `caps` field, and log once; users say "not on this game version".
+- **At refs 0**: detours stay installed and pass straight through (read one volatile, call the original). Never unhook.
+- A tool has no settings tab of its own; its users own their settings (rule 2). A setting of the tool itself (GameState's
+  `PauseHintFlags`: one answer for every user) is in the tool's own ini, and users ask the tool, never its ini.
+
+### Adding a mod
+
+A mod is one folder below `mod/` with a `build.bat` and a `manifest.ini` (keys: `mod/shared/n3manifest.h`). No list in Core, Engine
+Fix, Mod Forge, `release/` or the test tools is edited: run `py -I tools/gen_mods.py --write` and commit what it changes
+(`tools/fastrel/tests/test_new_mod.py` proves it with a made-up mod; tools that need "all our mods" ask `tools/modlist.py`). `Order=` places it
+among the others (none = last), `DefaultOn=0` ships it off, `Pack=` / `SubPack=` pick its category, `ReportArea=` its report area,
+`IniPollMs=` says its ini is read again while the game runs. Set `LiveToggle=1` only when `Nioh3Mod_Init` works with the mod off
+and `Nioh3Mod_SetEnabled` turns everything on and off later: the loader then loads it even when it is off.
+`LoadWhenOff=1` is for a mod that changes files on disk: off, its Init still runs once per start to put them back.
+
+## 3. Using a tool (a mod)
+
+```c
+#include "../n3engine/src/core_api.h"
+#include "../shared/abi/n3svc.h"
+#include "../shared/abi/combat_abi.h"
+static const N3CombatApi* g_cb;          // NULL = fall back
+int Nioh3Mod_Init(const Nioh3CoreApi* c) {
+    g_cb = (const N3CombatApi*)N3SvcGet(c, N3_COMBAT_SVC, 1);
+    ...
+}
+// when the feature turns on:  c->svc_acquire(N3_COMBAT_SVC, "BossRush");
+// in Nioh3Mod_SetEnabled(0):  c->svc_release(N3_COMBAT_SVC, "BossRush");
+// a v2+ field:                if (N3_SVC_HAS(g_cb, N3CombatApi, newer_fn)) g_cb->newer_fn(...);
+```
+- "Is a game menu open, is the game paused or loading": `common/game_menu.h` (`Uses=GameState`), never the mod menu's service.
+- Declare `Uses=Combat,Summon` in `manifest.ini` (shown as "uses" in Forge). Not `Requires=`.
+- A mod never includes another mod's folder. It includes only `mod/shared/abi/*`, `mod/n3engine/src/core_api.h`, and the
+  frozen static tool headers (`common/boss_spawn.h`, ...).
+
+Core publishes one service itself: `modules` (`mod/shared/abi/modules_abi.h`), one row per mod, tool and plugin of this install with its
+version, files, size, date and load state, from the loader's manifest scan. Use it instead of a list of mod names or another mod's files.
+A mod whose log is not `<Dll name>.log` in its own folder says so in its manifest (`Log=`, `LogIn=`; `mod/shared/n3manifest.h`).
+
+A mod may publish a service too, for a combo bonus (rule 4): `soulcores`, `stylemeter`, `bossrush`. Its users bind it with
+`common/combo_bind.h` (the partner may load later, be off, or not be installed) and show no bonus without it.
+
+## 4. ABI header rules (`mod/shared/abi/<tool>_abi.h`)
+
+```c
+#define N3_COMBAT_SVC "combat"
+#define N3_COMBAT_VERSION 1
+typedef struct N3CombatApi {
+    N3SvcHeader hdr;             // N3_SVC_HDR(N3CombatApi, N3_COMBAT_VERSION)
+    uint32_t caps;               // capability bits that resolved on this game version
+    int (*mod_add)(...);
+    ...                          // append only; a new field bumps N3_COMBAT_VERSION
+} N3CombatApi;
+N3_SVC_ASSERT_HDR(N3CombatApi);
+```
+- No code that runs; types only from `<stdint.h>`; function pointers only (no C++ types, no bool, no enums as fields).
+- **Field lock**: `py -I tools/abi_lock.py --update` records every `typedef struct` in `mod/shared/abi/*.h` (fields in order,
+  their types, and the header's `*_VERSION`) into `tools/abi_lock.json`. `py -I tools/abi_lock.py --check` (and
+  `tools/fastrel/tests/test_abi_lock.py`) fails when a locked field is removed, renamed, retyped or moved, or when fields are
+  appended without a version bump. Update the lock in the same commit as the header.
+
+## 4b. The Present tool (`present_abi.h` v3)
+
+- This tool holds the hooks: DXGI Present / Present1 / SetColorSpace1, the Present of a frame-generation proxy, and the D3D12 queue's
+  ExecuteCommandLists and Wait. No other module hooks them. A module that needs those calls is a client: `submit_add` (wraps a
+  submission; the tool guarantees each list reaches D3D12 once and in order), `frame_add` (stages of a frame), `rates`, `frames`, `state`.
+- It hooks nothing until a client asks (`N3PR_CF_HOOK`, a filter, a trace), and once the engine renders. Which thread, device and queue
+  are safe is its decision: a client draws only in DRAW, into `back_buffer`, and submits on `proxy_queue` when that is set, else `queue`.
+- `delivered()` lacks a stage: the tool is older than what you need. Treat it like a missing one.
+- Ask `svc_get` for the version whose fields you use (1, 2 or 3), not for `N3_PRESENT_VERSION`.
+- The overlay with the mod menu is a client (`mod/overlay/osd/client.h`), and so is Engine Fix's queue code (`ef_present.cpp`). Without the
+  tool: no menu, no overlay, no FrameWarp / PadLatency / queue features. The game and every other fix run, the meters use their own
+  windows, and a Windows message box at the start names the file and the repair (`mod/overlay/osd/missing_tool.h`).
+- What it reads from the game (frame counter, the engine's swapchain) it finds by byte pattern: `present_game.h`, checked on the dumps by
+  `tests/present_patterns_test.py`. Not found: it still hooks, after a fixed wait.
+- Tests: `mod/tools/present/build.bat`. `tests/osd_sequence.txt` is a recorded session from when the overlay still held the hooks;
+  `present_sites_test` (model clients) and `tools/present_golden/run.py` (Engine Fix's real clients, suite `present:osd_golden`) play it
+  through the tool and must give the same steps.
+
+## 5. Rebuild isolation guard
+
+- `tools/fastrel/owners.json`: which module owns which folders (`tool:<Name>` and `infra` too).
+- `tools/fastrel/tests/test_isolation.py`: for every owned file of module A, fastrel's real planner
+  (`plan(files=[f])`) must affect exactly {A}. No file of A may include a file of B. There is no list of exceptions:
+  a test lives in the module it tests, and a check that needs two modules at once is a contract test (`mod/tests/contracts/`,
+  suite `contracts:cross_module`, runs every time).
+- fastrel's planner no longer rebuilds all modules for an edit under `mod/shared/` or `mod/common/` or a top-level `mod/*.h`:
+  it rebuilds the modules whose include closure (plus their real `*.inc.json` compiler dependency stamps, when built) contains
+  the file. A full rebuild stays for `tools/fastrel/`, `tools/anybuild_patterns.py`, `tools/check_fixed_rvas.py`,
+  `tools/fixed_rvas_allow.txt`, and unmapped files under `mod/`.
+- `tools/arch/arch.py` (guard `guard:arch`, unit tests `tools/arch/tests/test_arch.py`): every link of every kind, live warnings while you
+  edit, and a window with a map ([docs/engineer/ARCH-TOOL.md](../docs/engineer/ARCH-TOOL.md)). The guards here share its code.
+- `tools/fastrel/tests/test_links.py` (always-on fastrel guard `guard:links`, unit tests `test_links_unit.py`): every lookup of
+  another module's DLL in shipped source (N3Mod*, GetModuleHandle*/LoadLibrary* of a `Nioh3...` name, N3ToolGet/Acquire/Release)
+  must be declared: `Uses=<Tool>` in the caller's manifest.ini for a tool, a `Combo=` joining the two mods (on either manifest)
+  for a mod. The core loader and the mod itself are free, and Engine Fix with its four split-out DLLs (Diagnostics, FramePacing,
+  FpsShaders, Streaming) counts as one mod (`PARTS`; only those five). A module on hold (built, in no release list yet) keeps
+  its manifest as `manifest.hold.ini`; both link guards judge it by that file, with the same rules. Zero tolerance: there is no allow list; declare the link honestly or
+  remove it.
+- `tools/fastrel/tests/test_manifest_keys.py` (always-on fastrel guard `guard:manifest_keys`): the manifest.ini blocks and keys that
+  `mod/shared/n3manifest.h` parses, `launcher/shrine/Library.cs` (`Known*Keys`) and `launcher/shrine/linux/shrine_lib.py`
+  (`MANIFEST_KNOWN_KEYS`) are the same. A new key goes in all three; one a side does not use is still listed there.
+
+## 6. TestKit (developers only)
+
+`mod/tools/testkit` -> `Nioh3TestKit.dll`: the automatic tour through the missions (`Tour*`), the virtual pad on the pipe
+`\\.\pipe\nioh3vpad` (`VirtualPad`, `VirtualPadIdleReleaseSec`) and the pad recorder (`InputRecord`). It is not in the player release
+(`ship.ini`: `Ship=0`; `release/tests/test_gen_modules.py`), and with its default ini it does nothing.
+
+- **Install**: run its `build.bat`, then copy `build\Nioh3TestKit.dll`, `manifest.ini` and `Nioh3TestKit.ini` to `Mods\Tools\TestKit\`.
+  Remove the folder afterwards.
+- **Settings**: `[Debug]` in `Nioh3TestKit.ini`, read at game start. Engine Fix's ini has none of these keys. A script also sets what it
+  needs there: `[Debug] SkipBootNotice = 1` (hands-free boot), `[Debug] KeepRunningUnfocused = 1` (pad while the window is in the
+  background), `[General] ReBarNotice = 0` (no notice over the captures).
+- **Files**, all beside the DLL: `Nioh3TestKit.log`, `Nioh3TestKit_tour\progress.txt`, `Nioh3TestKit-inputrec-*.jsonl`. With Engine Fix
+  installed its log carries the same `Tour:` / `VPad:` / `InputRecord:` lines.
+- **Partners**: it names no mod and takes everything as a service: `gamestate` (menu, pause, loading), `menustate` v4 (menu items,
+  scripted keys), `probe` (profiler windows, log copy). Without one, only what needs it is off and the log says so.
+- **Write access to the mod menu**: `remote_set` and `virtual_input` of `menustate` do nothing unless somebody holds the Core reference
+  `menustate.write` (`N3_MENUSTATE_WRITE`). Only a test tool may take it, and Engine Fix for the length of one LiveCtl write (`[Debug] LiveCtl=1`).
+- **Load order**: tools load before every mod, so the virtual pad's hook sits below the mods' own pad hooks and they see it like a
+  real pad. If another mod already holds the game's pad call, the virtual pad stays off and the log names it.

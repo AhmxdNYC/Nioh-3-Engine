@@ -49,14 +49,14 @@ static void Session(const std::wstring& ini, int pauseHint = 2) {
     using namespace menu;
     g_op = {};
     g_opPolled = 0; g_opPlayer = -1; g_opWasLoading = false; g_opLoadEndAt = 0; g_opPlayerSince = 0; g_opPadInputAt = 0;
-    g_host.playerNow = nullptr; g_gameMenuOpen = 0; g_ctlOff = 0; g_ovKeySrc = 0;
+    g_opPlayerNow = [] { return -1; }; g_gameMenuOpen = 0; g_ctlOff = 0; g_ovKeySrc = 0;
     g_promptOn = 0; g_promptPressed = 0; g_keyLatch = 0; g_keyPrev = 0; g_ovKeyReq = 0; g_ovKeyPrev = false;
     for (auto& s : g_pad) s = {};
     g_open = 0; g_disabled = 0; g_rbOn = 0; g_coverNoticeUntil = 0; g_holdSince = 0; g_lsOn = 0; g_pauseReason = 2;
     g_cfg.promptShown = 0; g_cfg.pauseHint = pauseHint; g_cfg.pauseHintOn = pauseHint ? pauseHint : 2;
     g_cfg.ovVk = VK_F11; g_cfg.ovDik = 0x57; snprintf(g_cfg.ovKeyName, sizeof g_cfg.ovKeyName, "F11"); g_cfg.ovPad = 1;
     g_paused = true; g_stopPaused = true;
-    g_ini = ini;
+    g_menuIni = ini;  // g_ini stays empty: nothing here belongs in Nioh3EngineFix.ini
     DeleteFileW(ini.c_str());
     WritePrivateProfileStringW(L"Menu", L"PauseHint", std::to_wstring(pauseHint).c_str(), ini.c_str());
     WritePrivateProfileStringW(L"Menu", L"OverlayPromptShown", L"0", ini.c_str());
@@ -76,7 +76,7 @@ int main() {
     wchar_t tmp[MAX_PATH];
     GetTempPathW(MAX_PATH, tmp);
     const std::wstring ini = std::wstring(tmp) + L"n3_overlayprompt_test.ini";
-    savefiles::testAllowed = false; g_rematchSession = 0; g_rematchPage = false; g_modality = MOD_PAD;
+    SavesTab(false); g_rematchSession = 0; g_rematchPage = false; g_modality = MOD_PAD;
 
     // ---- shows at a safe moment, draws the reminder, highlight and the popup
     Session(ini);
@@ -267,7 +267,7 @@ int main() {
     // keeps every button and key; it shows at the first pause instead
     {
         Session(ini); g_stopPaused = false; g_paused = false; g_pauseReason = 0;
-        g_host.playerNow = [] { return 1; };
+        g_opPlayerNow = [] { return 1; };
         for (ULONGLONG u = 950000; u < 960000; u += 16) PromptTick(u);  // 10 s idle in the field (a boss waiting)
         CHECK(!g_promptOn && g_op.phase == overlayprompt::Phase::Pending && g_opPlayer == 1);
         CHECK(PadRead(XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_DPAD_DOWN) == (XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_DPAD_DOWN)); PadRead(0);
@@ -282,7 +282,7 @@ int main() {
         PromptTick(s + 400);
         CHECK(!g_promptOn && g_op.phase == overlayprompt::Phase::Pending);
         CHECK(PadRead(XINPUT_GAMEPAD_A) == XINPUT_GAMEPAD_A); PadRead(0);
-        g_host.playerNow = nullptr;
+        g_opPlayerNow = [] { return -1; };
         PromptRelease(); g_op.phase = overlayprompt::Phase::Done;
     }
     // ---- v2.0.16 review: the overlay stalls while it is up (ForceCloseIfDead drops g_promptOn): back to Pending, shows again

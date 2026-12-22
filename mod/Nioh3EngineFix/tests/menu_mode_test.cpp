@@ -1,4 +1,4 @@
-#include "../src/menu_mode.h"
+#include "menu_mode.h"
 #include <cassert>
 #include <cstdio>
 int main() {

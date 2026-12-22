@@ -15,6 +15,7 @@
 
 #include "dxb_pack.h"
 #include "../shared/gamerva.h"
+#include "../shared/freeze_guard.h"
 #include "../Nioh3EngineFix/src/patch_defaults.h"
 
 namespace dxb {
@@ -758,9 +759,8 @@ bool WriteCodeBytes(uintptr_t addr, const uint8_t* bytes, size_t len) {
                      : (fit16 ? reinterpret_cast<void*>(w16) : reinterpret_cast<void*>(addr));
     const size_t wlen = fit8 ? 8 : (fit16 ? 16 : len);
 
-    DWORD oldProt = 0;
-    DWORD tmpProt = 0;
-    if (!VirtualProtect(win, wlen, PAGE_EXECUTE_READWRITE, &oldProt)) return false;
+    codepatch::PageUnlock page(win, wlen);
+    if (!page) return false;
 
     bool ok = false;
     if (fit8) {
@@ -780,7 +780,7 @@ bool WriteCodeBytes(uintptr_t addr, const uint8_t* bytes, size_t len) {
         ok = true;
     }
 
-    VirtualProtect(win, wlen, oldProt, &tmpProt);
+    page.Close();
     FlushInstructionCache(GetCurrentProcess(), win, wlen);
     return ok;
 }

@@ -1,14 +1,16 @@
 // ResEntry, ActorDeadNow, TeamPtr / ActorTeam / CreateBossTeam and PickOwnerWith live in common/boss_spawn.h (shared with Nioh3Jumpscare).
-static uint32_t g_arena_placement; // never use the arena native duplicate as a dynamic-spawn owner
+// g_arena_placement (never use the arena native duplicate as a dynamic-spawn owner) lives in the Trips tool (trips_access.h)
 static uint32_t g_force_owner;  // debug (bridge 4878): ForceOwner / 'forceowner N' makes PickOwner return N (1 = reproduce the no-live-owner case on any save)
 static uint64_t ActorByHandle(uint32_t h);
 static uint32_t g_owner_resv;  // #153920: owner of the inserted boss; skipped while its dynamic actor lives
-// needFree (#153920, boss insert): also skip any owner that already has a live dynamic actor (one CreateDynamic actor per owner, see BiOwnerBusy)
+// needFree (#153920, boss insert): also skip any owner that already has a live dynamic actor (one CreateDynamic actor per owner, see N3OwnerBusy)
+static int TrOwnerTakenByTool(uint32_t id);  // below (the Bosses tool's slots)
 struct TrOwnerSkip { int needFree; };
 static int TrOwnerSkipFn(uint32_t id, void* ctx) {
     const int needFree = ((const struct TrOwnerSkip*)ctx)->needFree;
     if (id == g_arena_placement) return 1;
-    return (needFree || (g_owner_resv && id == g_owner_resv)) && BiOwnerBusy(id, g_owner_resv, needFree, ActorByHandle(BI_DYN_HANDLE(id)) != 0);
+    if (TrOwnerTakenByTool(id)) return 1;  // 2.0.28: a boss another module registered with the Bosses tool holds this owner
+    return (needFree || (g_owner_resv && id == g_owner_resv)) && N3OwnerBusy(id, g_owner_resv, needFree, ActorByHandle(N3_DYN_HANDLE(id)) != 0);
 }
 static uint32_t PickOwnerEx(int needFree) {  // a registered placement with a live actor (not the player): enemy records first, then any live registered actor; 1 = the player (team fix below keeps the boss hostile)
     if (g_force_owner) return g_force_owner;
@@ -18,8 +20,27 @@ static uint32_t PickOwnerEx(int needFree) {  // a registered placement with a li
 static uint32_t PickOwner(void) { return PickOwnerEx(0); }
 // ---- bridge 4878: team of a CreateDynamic boss (common/boss_spawn.h CreateBossTeam). [Summon] TeamFix / EnemyTeam.
 static int g_cfg_teamfix = 1, g_cfg_enemyteam = -1;
+// 2.0.28: every boss Training creates is registered with the Bosses tool (slot_add, owner "Training"): the Combat tool's boss list (the one
+// source for boss-scoped features, e.g. boss-scoped AI settings) and the Summon tool's owner pick then know it. No tool = no list entry.
+static void TrBossRegister(uint32_t handle, uint32_t chr) {
+    const N3BossesApi* b = handle ? (const N3BossesApi*)N3ToolGet(N3_BOSSES_SVC, 1, N3_BOSSES_DLL) : NULL;
+    if (b && b->slot_add) b->slot_add(handle, chr, "Training");
+}
+// the Bosses tool knows another mod's live boss on this owner placement (a summoned or inserted boss): never reuse that owner
+static int TrOwnerTakenByTool(uint32_t id) {
+    const N3BossesApi* b = (const N3BossesApi*)N3ToolGet(N3_BOSSES_SVC, 1, N3_BOSSES_DLL);
+    if (!b || !b->slots || id <= 1) return 0;
+    N3BossInfo l[24]; memset(l, 0, sizeof l);
+    for (int i = 0; i < 24; ++i) l[i].size = sizeof l[i];
+    const int n = b->slots(l, 24);
+    for (int i = 0; i < n; ++i)
+        if (l[i].owner_placement == id && (l[i].state == N3_BS_LOADING || l[i].state == N3_BS_ALIVE) && strcmp(l[i].owner, "Training")) return 1;
+    return 0;
+}
 static uint32_t CreateBoss(uint32_t chr, const float* p, float yaw, uint32_t owner, const char* tag) {
-    return CreateBossTeam(chr, p, yaw, owner, tag, g_cfg_teamfix, g_cfg_enemyteam);
+    const uint32_t h = CreateBossTeam(chr, p, yaw, owner, tag, g_cfg_teamfix, g_cfg_enemyteam);
+    TrBossRegister(h, chr);
+    return h;
 }
 // ---- boss HP bar for a CreateDynamic boss (bridge 4768). The gauge natives look the boss up by PLACEMENT id: AddBossGaugeRow 1CE7C6C -> FindWrapper 135B78 (sorted registry [c0+0x48], row = {id, wrapper*}) -> wrapper[0] = live actor.
 // A dynamic boss has no registry row (its handle 0x1000xxxx is not an id there), so the gauge finds nothing or the owner placement's own actor. We hook FindWrapper: a private id FAKE_GAUGE_ID returns a copy of the owner's wrapper whose live-actor field points at the spawned boss.
@@ -35,31 +56,13 @@ static volatile uint32_t g_fakeid = FAKE_GAUGE_ID, g_fakeid_shown = FAKE_GAUGE_I
 // own call: the actor must still be in the actor table with the same handle and the same +0x3B0 component; else clear wrapper[0] (the row loop
 // skips a null actor, as for a dead native boss) and let GaugeTick hide the bar outside the HUD loop.
 static uint32_t g_fw_h; static uint64_t g_fw_comp; static volatile LONG g_fw_gone;
-static __attribute__((noinline)) int FakeActorLive(uint64_t a, uint32_t want_h, uint64_t want_comp) {  // #154174: identity passed in (fight bar / insert bar)
-    uint64_t mgr = 0, bk = 0, comp = 0; int found = 0;
-    if (!GrRd64(Grva(0x4745348), &mgr) || !mgr || !Rd64(mgr + 0xB98 + 8, &bk) || !bk) return 1;  // no table readable: keep the old behaviour
-    __try {
-        for (int i = 0; i < 16 && !found; ++i) {
-            uint64_t node = *(uint64_t*)(bk + i * 16);
-            for (int guard = 0; node && guard < 4096; ++guard, node = *(uint64_t*)node) if (node - 0xE0 == a) { found = 1; break; }
-        }
-        if (!found) return 0;
-        if (want_h && *(volatile uint32_t*)(a + 4) != want_h) return 0;  // pooled address reused by another actor
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
-    if (want_comp && (!Rd64(a + 0x3B0, &comp) || comp != want_comp)) return 0;
-    return 1;
-}
-static __attribute__((noinline)) uint64_t ActorSameHandle(uint32_t h) {
-    if (!h) return 0;
-    uint64_t cur[1024]; int n = Actors(cur, 1024);
-    for (int i = 0; i < n; ++i) {
-        __try { if (cur[i] && *(uint32_t*)(cur[i] + 4) == h) return cur[i]; }
-        __except (EXCEPTION_EXECUTE_HANDLER) { }
-    }
-    return 0;
-}
+// FakeActorLive / ActorSameHandle moved to common/boss_gauge.h (shared with the Bosses tool's HP bar; batch A2).
+static int FakeActorLive(uint64_t a, uint32_t want_h, uint64_t want_comp) { return N3FakeActorLive(a, want_h, want_comp); }
+static uint64_t ActorSameHandle(uint32_t h) { return N3ActorSameHandle(h); }
 static uint64_t Bar2Fw(uint32_t id);  // #154174 insert bar (TwoBars), 0 = not its id
-static uint64_t h_fw(uint64_t cm, uint32_t id) {
+// TrFwResolve: Training's fake ids -> its wrapper copies, 0 = not ours. With the Bosses tool (tools/bosses) it is a resolver on the
+// tool's FindWrapper hook (bosses_abi.h fw_add; o_fw = the tool's fw_orig); without it Training hooks 135B78 itself (h_fw).
+static uint64_t TrFwResolve(uint32_t id) {
     { uint64_t w2 = Bar2Fw(id); if (w2) return w2; }
     if ((id == g_fakeid || id == g_fakeid_shown) && (id & 0xFFFF0000u) == 0x7FFF0000u && g_fakew) {
         uint64_t a = g_fwbuf[0];
@@ -75,7 +78,11 @@ static uint64_t h_fw(uint64_t cm, uint32_t id) {
         }
         return g_fakew;
     }
-    return o_fw(cm, id);
+    return 0;
+}
+static uint64_t h_fw(uint64_t cm, uint32_t id) {
+    const uint64_t w = TrFwResolve(id);
+    return w ? w : o_fw(cm, id);
 }
 static uint64_t ActorByHandle(uint32_t h);
 static struct { int pending, shown; uint32_t handle, owner, seq; int bindNew; uint64_t actor; DWORD t0, tHide, tVis; int waitLog; } g_gg;
@@ -86,43 +93,29 @@ static int g_cfg_bar_vis = 600; static int BhScreenVisible(int* why);
 // bridge 4801: the native HideBossGauge (queued event) leaves the empty frame on screen. Do what BossGaugeSetup does for unused rows by hand: clear the row vector (hud+0x3C0, 1CEE8C8),
 // hide the 3 row elements (type 0xF5) and the 42 detail elements (type 0xF6) with 5D1D8C(elem,0), then hide the HUD (1CEC2E0).
 static int g_hudHidden; static int g_cfg_freshid = 1, g_cfg_gaugereset = 1; static uint32_t g_gaugeN; static int g_elemsHidden; static DWORD g_elemShowAt;
-static __attribute__((noinline)) void GaugeForceHide(const char* why) {
-    uint64_t root = 0, hud = 0; GrRd64(Grva(0x45C84A8), &root); if (!root || !Rd64(root + TrBossHudOff(), &hud) || !hud) { Log("GAUGE force hide (%s): no HUD", why); return; }
-    __try {
-        // TASK #194914: 1CEE8C8 has no unique pattern (rvas.json "none": v2.02 only). Elsewhere skip only the row-vector clear, the
-        // element / HUD hide below still runs (was: a call to B + 0, caught here, and nothing hidden).
-        if (Grva(0x1CEE8C8)) ((void (*)(uint64_t))GrFn(0x1CEE8C8))(hud + 0x3C0);
-        else { static volatile LONG once; if (!InterlockedExchange(&once, 1)) { Log("GAUGE force hide: row clear 1CEE8C8 is v2.02 only, skipped on this build (elements / HUD still hidden)"); PSkip_NoteAddr("Training", 0x1CEE8C8, NULL); } }
-        typedef uint64_t (*ElemFn)(uint64_t, void*, uint32_t, uint64_t);
-        for (int pass = 0; pass < 2; pass++) {
-            uint32_t type = pass ? 0xF6 : 0xF5, cnt = pass ? 0x2A : 3;
-            for (uint32_t i = 0; i < cnt; i++) {
-                uint8_t tmp[256] = {0};
-                uint64_t e = ((ElemFn)GrFn(0x300F44))(hud + 0x140, tmp, type, i);
-                ((void (*)(void*, uint8_t))GrFn(0x5D1D8C))(e ? (void*)e : (void*)tmp, 0);
-            }
-        }
-        ((void (*)(uint64_t, uint8_t))GrFn(0x1CEC2E0))(hud, 0); g_hudHidden = 1; g_elemsHidden = 1;
-        Log("GAUGE force hide done (%s), hud %p", why, (void*)hud);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { Log("GAUGE force hide exception %08lX (%s)", GetExceptionCode(), why); }
+// the HUD calls moved to common/boss_gauge.h (N3GaugeForceHideHud / N3GaugeElemVisHud); Training keeps its state and log lines.
+static void GaugeForceHide(const char* why) {
+    uint64_t hud = 0; int rowClear = 1; unsigned long code = 0;
+    const int r = N3GaugeForceHideHud(&hud, &rowClear, &code);
+    if (!r) { Log("GAUGE force hide (%s): no HUD", why); return; }
+    // TASK #194914: 1CEE8C8 has no unique pattern (rvas.json "none": v2.02 only). Elsewhere only the row-vector clear is skipped.
+    if (!rowClear) { static volatile LONG once; if (!InterlockedExchange(&once, 1)) { Log("GAUGE force hide: row clear 1CEE8C8 is v2.02 only, skipped on this build (elements / HUD still hidden)"); PSkip_NoteAddr("Training", 0x1CEE8C8, NULL); } }
+    if (r < 0) { Log("GAUGE force hide exception %08lX (%s)", code, why); return; }
+    g_hudHidden = 1; g_elemsHidden = 1;
+    Log("GAUGE force hide done (%s), hud %p", why, (void*)hud);
 }
 // bridge 12666: after a force hide the rows/details stay hidden (a summon after despawn shows no bar): set their visibility back on. rows: type 0xF5 x3, details: type 0xF6 x42
-static __attribute__((noinline)) void GaugeElemVis(int rows, int details, uint8_t on) {
-    uint64_t root = 0, hud = 0; GrRd64(Grva(0x45C84A8), &root); if (!root || !Rd64(root + TrBossHudOff(), &hud) || !hud) { Log("GAUGE elem vis: no HUD"); return; }
-    __try {
-        typedef uint64_t (*ElemFn)(uint64_t, void*, uint32_t, uint64_t);
-        for (int pass = 0; pass < 2; pass++) {
-            if (!(pass ? details : rows)) continue;
-            uint32_t type = pass ? 0xF6 : 0xF5, cnt = pass ? 0x2A : 3;
-            for (uint32_t i = 0; i < cnt; i++) { uint8_t tmp[256] = {0}; uint64_t e = ((ElemFn)GrFn(0x300F44))(hud + 0x140, tmp, type, i); ((void (*)(void*, uint8_t))GrFn(0x5D1D8C))(e ? (void*)e : (void*)tmp, on); }
-        }
-        ((void (*)(uint64_t, uint8_t))GrFn(0x1CEC2E0))(hud, on); if (on) g_hudHidden = 0;
-        Log("GAUGE elem vis rows %d details %d -> %d", rows, details, on);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { Log("GAUGE elem vis exception %08lX", GetExceptionCode()); }
+static void GaugeElemVis(int rows, int details, uint8_t on) {
+    unsigned long code = 0;
+    const int r = N3GaugeElemVisHud(rows, details, on, &code);
+    if (!r) { Log("GAUGE elem vis: no HUD"); return; }
+    if (r < 0) { Log("GAUGE elem vis exception %08lX", code); return; }
+    if (on) g_hudHidden = 0;
+    Log("GAUGE elem vis rows %d details %d -> %d", rows, details, on);
 }
 static DWORD g_forceHideAt;
-// TASK #154174: [BossInsert] TwoBars (default 0). 1 = the inserted boss gets its own bar slot next to the fight bar: own fake id range
-// (BiBar2Id), own wrapper copy and #23 identity, and every show passes both ids to ShowBossGauge (it rebuilds all rows, max 3).
+// TASK #154174: TwoBars (retired 2.0.28, always 0). 1 = the inserted boss gets its own bar slot next to the fight bar: own fake id range
+// (N3Bar2Id), own wrapper copy and #23 identity, and every show passes both ids to ShowBossGauge (it rebuilds all rows, max 3).
 static int g_cfg_bi_two;
 static struct { int pending, shown; uint32_t handle, owner, id, h, n; uint64_t comp; DWORD t0, tVis, tHide; int waitLog; volatile uint64_t w; volatile LONG gone; uint64_t buf[64]; } g_b2;
 static int Bar2Up(void) { return g_cfg_bi_two && g_b2.shown; }
@@ -130,7 +123,7 @@ static void GaugeShowIds(const char* why);
 static void FakeGaugeDrop(void) { g_fwbuf[0] = 0; g_fakew = 0; g_gg.tHide = 0; }
 static void FakeGaugeHide(const char* why) {  // the native hide is a queued message that looks the id up again later: keep the fake wrapper valid for 3 s (GaugeTick drops it)
     g_gg.pending = 0; g_elemShowAt = 0; if (!g_gg.shown) return;
-    if (BiBarHideKind(1, Bar2Up()) == BH_REBUILD) {  // #154174: the insert bar stays; rebuild the rows without the fight bar (no HUD-wide hide)
+    if (N3BarHideKind(1, Bar2Up()) == BH_REBUILD) {  // #154174: the insert bar stays; rebuild the rows without the fight bar (no HUD-wide hide)
         g_gg.shown = 0; g_gg.tHide = GetTickCount() | 1; Log("GAUGE fight bar 0x%X hidden (%s), insert bar 0x%X kept", g_fakeid_shown, why, g_b2.id); GaugeShowIds(why); return;
     }
     ((void (*)(uint32_t, uint32_t, uint32_t))GrFn(0x1C208BC))(g_fakeid_shown, 0, 0);
@@ -153,7 +146,7 @@ static void GaugeHideOnKill(uint64_t a, const char* why) {
 }
 static void Bar2Tick(void);
 static __attribute__((noinline)) void GaugeTick(void) {
-    Bar2Tick();  // #154174 (no-op unless [BossInsert] TwoBars)
+    Bar2Tick();  // #154174 (a no-op: the second bar is never requested since 2.0.28)
     { uint64_t ka = g_killHideAct; if (ka) { g_killHideAct = 0; BossKilledNow(ka, "lethal hit, death-blow revive skipped"); } }
     if (InterlockedExchange(&g_fw_gone, 0)) { Log("GAUGE guard (#23): the bar's boss left the actor table or was replaced, row actor cleared; hiding the bar now"); FakeGaugeHide("boss gone (gauge guard)"); }
     if (g_forceHideAt && (int)(GetTickCount() - g_forceHideAt) >= 0) { g_forceHideAt = 0; GaugeForceHide("delayed"); }
@@ -204,7 +197,7 @@ static __attribute__((noinline)) void GaugeTick(void) {
     }
     Log("GAUGE ShowBossGauge(fake id 0x%X, row 2 0x%X) for actor %p (handle 0x%X, wrapper template owner %u -> %p)", g_fakeid, Bar2Up() ? g_b2.id : 0, (void*)a, g_gg.handle, g_gg.owner, (void*)tmpl);
 }
-// ---- TASK #154174 insert bar (TwoBars). Same recipe as GaugeTick for the fight bar, own state; see boss_insert.h BiGaugeIds / BiBarHideKind.
+// ---- TASK #154174 insert bar (TwoBars). Same recipe as GaugeTick for the fight bar, own state; see common/boss_gauge_calc.h N3GaugeIds / N3BarHideKind.
 static uint64_t Bar2Fw(uint32_t id) {  // in the HUD's FindWrapper call: our id -> our wrapper copy, with the #23 / #94 identity checks
     if (!g_cfg_bi_two || !g_b2.w || id != g_b2.id || (id & 0xFFFF0000u) != 0x7FFF0000u) return 0;
     uint64_t a = g_b2.buf[0];
@@ -216,7 +209,7 @@ static uint64_t Bar2Fw(uint32_t id) {  // in the HUD's FindWrapper call: our id 
     return g_b2.w;
 }
 static __attribute__((noinline)) void GaugeShowIds(const char* why) {  // one ShowBossGauge with every live fake id (it rebuilds all rows)
-    uint32_t ids[3]; BiGaugeIds(g_gg.shown, g_fakeid_shown, Bar2Up(), g_b2.id, ids);
+    uint32_t ids[3]; N3GaugeIds(g_gg.shown, g_fakeid_shown, Bar2Up(), g_b2.id, ids);
     if (!ids[0]) return;
     uint64_t root = 0, hud = 0, r0 = 0, r1 = 0; GrRd64(Grva(0x45C84A8), &root); if (root) Rd64(root + TrBossHudOff(), &hud);
     __try {
@@ -231,27 +224,15 @@ static __attribute__((noinline)) void GaugeShowIds(const char* why) {  // one Sh
 }
 static void Bar2Hide(const char* why) {
     g_b2.pending = 0; if (!g_b2.shown) return;
-    int k = BiBarHideKind(1, g_gg.shown);
+    int k = N3BarHideKind(1, g_gg.shown);
     g_b2.shown = 0; g_b2.tHide = GetTickCount() | 1;
     if (k == BH_REBUILD) { Log("GAUGE2 insert bar 0x%X hidden (%s), fight bar 0x%X kept", g_b2.id, why, g_fakeid_shown); GaugeShowIds(why); return; }
     ((void (*)(uint32_t, uint32_t, uint32_t))GrFn(0x1C208BC))(g_b2.id, 0, 0);
     Log("GAUGE2 HideBossGauge(0x%X) (%s), last bar", g_b2.id, why);
     GaugeForceHide(why); g_forceHideAt = GetTickCount() + 700; if (!g_forceHideAt) g_forceHideAt = 1;
 }
-static void Bar2Request(uint32_t handle, uint32_t owner) {
-    Bar2Hide("new insert request"); g_b2.w = 0; g_b2.buf[0] = 0; g_b2.tHide = 0;
-    g_b2.pending = 1; g_b2.handle = handle; g_b2.owner = owner; g_b2.t0 = GetTickCount(); g_b2.tVis = 0; g_b2.waitLog = 0;
-}
-// BossInsert.dll reads the bars through these. two = [BossInsert] TwoBars (the insert's own slot).
-static int BiHostBarOurs(int two, uint32_t handle) {
-    if (two) return g_b2.handle == handle && (g_b2.shown || g_b2.pending);
-    return g_gg.handle == handle && (g_gg.shown || g_gg.pending);
-}
-static void BiHostBarHide(int two, const char* why) { if (two) Bar2Hide(why); else FakeGaugeHide(why); }
-static void BiHostBarRequest(int two, uint32_t handle, uint32_t owner) {
-    if (two) Bar2Request(handle, owner); else FakeGaugeRequest(handle, owner);
-}
-static int BiHostBarShown(int two) { return two ? g_b2.shown : g_gg.shown; }
+// Bar2Request / the BiHostBar* host functions went with 2.0.28: an inserted boss's bar is the Bosses tool's (g_cfg_bi_two stays 0,
+// so the insert-bar slot below is dormant).
 static __attribute__((noinline)) void Bar2Tick(void) {
     if (!g_cfg_bi_two) return;
     if (InterlockedExchange(&g_b2.gone, 0)) { Log("GAUGE2 guard (#23): the insert bar's boss left the actor table or was replaced; hiding it"); Bar2Hide("insert boss gone (gauge guard)"); }
@@ -271,7 +252,7 @@ static __attribute__((noinline)) void Bar2Tick(void) {
     if (tmpl) { __try { memcpy(g_b2.buf, (void*)tmpl, sizeof g_b2.buf); } __except (EXCEPTION_EXECUTE_HANDLER) { memset(g_b2.buf, 0, sizeof g_b2.buf); } }
     g_b2.buf[0] = a; *(uint32_t*)((uint8_t*)g_b2.buf + 0xD4) = 0;
     g_b2.h = g_b2.handle; g_b2.comp = 0; Rd64(a + 0x3B0, &g_b2.comp); InterlockedExchange(&g_b2.gone, 0);
-    g_b2.id = BiBar2Id(++g_b2.n); g_b2.w = (uint64_t)g_b2.buf;
+    g_b2.id = N3Bar2Id(++g_b2.n); g_b2.w = (uint64_t)g_b2.buf;
     g_b2.pending = 0; g_b2.shown = 1;
     Log("GAUGE2 insert bar for actor %p (handle 0x%X, owner %u -> %p), fake id 0x%X, fight bar %s", (void*)a, g_b2.handle, g_b2.owner, (void*)tmpl, g_b2.id, g_gg.shown ? "kept" : "none");
     GaugeShowIds("insert bar");
@@ -285,13 +266,13 @@ static uint32_t g_practice_arena_mission;  // human #121995, see NativeFirst
 // RushTravelArrive); sessions = rush sessions started (Boss Rematch: the boss started); the run's arena keeps its own native boss deleted
 // (suppress*). trace* = the RUSHTRACE timeline of the current trip / fight (training_rush_flow.h RushTrace).
 #include "rush_flow_calc.h"
-static struct { int sessionNext, session; volatile LONG losses, sessions, travelRefused; uint32_t travel, travelBoss, suppressPl, suppressChr; int suppressWorld; char suppressId[16];
+// C1 slice 2: travel / travelBoss / travelRefused / suppress* moved to the Trips tool (tools/trips/trips_rush.h; TpTravel() reads travel).
+static struct { int sessionNext, session; volatile LONG losses, sessions;
                 int traceOn, tracePhase, traceN; DWORD traceT0, traceHitAt, traceNextPoll; uint64_t traceHp; RushCoverCount traceCovers; RushDefeat defeat; uint64_t defeatBoss; DWORD defeatAiAt; DWORD clearAt; int gateWorld; float gatePos[3]; } g_rf;
 static void RushSessionTake(void);  // training_rush_flow.h
 static void RushTrace(int phase, const char* fmt, ...);
 static void RushTraceBegin(const char* what);
 static void RushLost(void);
-static void RushSuppressSet(const ArenaRow* ra);
 static int g_practice_next;  // user #13223: set by Boss Rematch's Practice pages before the session starts; consumed into g_tr.practice
 static struct { int active, round, nodeath, beaten, hasStart, bodyGone, lost, practice, arena; uint32_t chr, bgm; char tok[32]; DWORD tCmd, tWin, tBeat, tRespawn, tReport, tFade, tFadeAt; uint64_t fadeAct; float pp[4], bp[3], face; } g_tr;  // pp/bp/face: round-1 player and boss spawn pose (bridge 5310)
 // bridge 5467: spawn placement. No native raycast/collision query is known (see TECH_DEBT), so walkability is proven two other ways:

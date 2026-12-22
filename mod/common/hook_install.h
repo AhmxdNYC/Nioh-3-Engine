@@ -7,6 +7,7 @@
 // rva below the first section page (0x1000; Grva(x) + small offset included) is refused: HookTr returns 0 and logs + writes the
 // "game address +<rva>" Report line once, HookPatch writes nothing, HOOK_SET leaves the slot 0 and patches nothing. One rule for every site.
 #pragma once
+#include "../shared/freeze_guard.h"  // N3PageOpen / N3PageClose: every patch in the C mods
 #define HOOK_MIN_RVA 0x1000u
 
 // what = the rva argument as written (e.g. "Grva(0x2B4A45)"): its first hex number is the v2.02 rva = the GrVerify Report line (deduplicated)
@@ -28,19 +29,20 @@ static uint8_t* HookTrAt(uintptr_t rva, int ncopy, const char* what) {
     j[0] = 0xFF; j[1] = 0x25; *(uint32_t*)(j + 2) = 0; *(uint64_t*)(j + 6) = (uint64_t)(site + ncopy);  // jmp [rip+0]
     return tr;
 }
-// 1 = patched; 0 = refused (rva not on this build), nothing written
+// 1 = patched; 0 = refused (rva not on this build, or the page could not be had), nothing written
 static __attribute__((noinline)) int HookPatchAt(uintptr_t rva, int ncopy, void* detour) {
     if (rva < HOOK_MIN_RVA) return 0;  // HookTr already logged it
     uint8_t* site = (uint8_t*)(B + rva);
-    DWORD old; VirtualProtect(site, ncopy, PAGE_EXECUTE_READWRITE, &old);
     uint8_t p[32]; memset(p, 0x90, sizeof p);
     p[0] = 0x48; p[1] = 0xB8; *(uint64_t*)(p + 2) = (uint64_t)detour; p[10] = 0xFF; p[11] = 0xE0;
+    N3Page pg;
+    if (!N3PageOpen(&pg, site, ncopy, PAGE_EXECUTE_READWRITE)) { Log("hook at rva %llX: page not writable (%lu), hook not installed", (unsigned long long)rva, GetLastError()); return 0; }
     memcpy(site, p, ncopy);
-    VirtualProtect(site, ncopy, old, &old);
+    N3PageClose(&pg);
     FlushInstructionCache(GetCurrentProcess(), site, ncopy);
     return 1;
 }
 #define HookTr(rva, ncopy) HookTrAt((rva), (ncopy), #rva)
 #define HookPatch(rva, ncopy, detour) HookPatchAt((rva), (ncopy), (detour))
 // slot = 0 when refused (callers that need the hook test the slot); the site is patched only after the trampoline is published
-#define HOOK_SET(slot, rva, ncopy, detour) do { (slot) = (__typeof__(slot))HookTrAt((rva), (ncopy), #rva); __sync_synchronize(); if (slot) HookPatchAt((rva), (ncopy), (void*)(detour)); } while (0)
+#define HOOK_SET(slot, rva, ncopy, detour) do { (slot) = (__typeof__(slot))HookTrAt((rva), (ncopy), #rva); __sync_synchronize(); if ((slot) && !HookPatchAt((rva), (ncopy), (void*)(detour))) (slot) = 0; } while (0)

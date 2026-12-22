@@ -23,7 +23,7 @@ struct StartInfo {
     const wchar_t* iniPath = nullptr;  // [General] HoldKeyGap (default 3, human #143300)
     uintptr_t base = 0;                // Nioh3.exe image base
     bool knownBuild = false;
-    // GH #154: last held presses go to the report's "last mod state" (crashreport::SetState). Null = log lines only.
+    // GH #154: last held presses go to the report's "last mod state" (reports_client.h). Null = log lines only.
     void (*setState)(const char* key, const char* value) = nullptr;
     // GH #154: newest real key / button release (inputlog::LastRelease) - tells the player's presses from AI ones.
     bool (*lastRelease)(long long* ageMs, long long* heldMs) = nullptr;

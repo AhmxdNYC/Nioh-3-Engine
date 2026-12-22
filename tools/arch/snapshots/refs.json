@@ -1,0 +1,18 @@
+{"_comment": "Which versions the window shows under 'Over time'. py -I tools\\arch\\arch.py snapshot make reads each ref from git and writes <id>.json. why: how the commit was picked. unknown: what this version cannot tell. owners_from: a version without a table of which folder belongs to which module is read with the first one that was written.",
+ "snapshots": [
+  {"id": "old", "ref": "v1.8.23", "owners_from": "3593edbf7", "ours": false,
+   "label": "v1.8.23, four DLLs",
+   "what": "Released 2026-11-19. Four mods, each in one big DLL, no Core loader.",
+   "why": "The first public release with exactly four mod files (EngineFix, Training, BossRematch, CamKiProbe) whose tag also holds the source of that version. The releases v1.8.2 to v1.8.22 have the same four files, but their tags point at the source of v1.8.1 or older.",
+   "unknown": ["Which links were meant to be there: a mod had no manifest, so nothing could be declared."]},
+  {"id": "ours", "ref": "91fdfa2c0", "owners_from": "3593edbf7", "ours": true,
+   "label": "Ours, before the split",
+   "what": "Our own work, never released, from before the code of Engine Fix moved into mods and tools of its own.",
+   "why": "The commit that added the rule that a link has to be declared, so it is the first one where undeclared links can be counted.",
+   "unknown": []},
+  {"id": "published", "ref": "5a2f479fb", "owners_from": "3593edbf7", "ours": false,
+   "label": "v2.0.28, published",
+   "what": "Released 2026-12-21, built on v2.0.27. This is what players have now.",
+   "why": "The commit with the content of the public tag v2.0.28 (the tag itself is a merge of it). It does not contain our unreleased work.",
+   "unknown": ["Which links were meant to be there: a manifest could only say Requires= (four mods require Training), and nothing checked it."]}
+ ]}

@@ -2,8 +2,8 @@ r"""run_pj_harness.py - PJ (PSO journal + prewarm, ../perf/psojournal.cpp) on a 
 
     py -I tests/run_pj_harness.py
 
-Builds tests/pj_harness.cpp with the real ../perf/psojournal.cpp + ../perf/psoswap.cpp + ../perf/skipfx_ini.cpp (the device reaches
-PJ through psoswap's observe-only D3D12CreateDevice IAT hook, as in the mod; same cl flags as build.bat; MSVC on PATH or
+Builds tests/pj_harness.cpp with the real ../perf/psojournal.cpp + ../perf/skipfx_ini.cpp (the device reaches
+PJ through a hook on this exe's D3D12CreateDevice import slot, as the Pso tool does in the mod; same cl flags as build.bat; MSVC on PATH or
 ..\..\tools\msvc\setup_x64.bat) into %TEMP%\nioh3_pjtest (PJ_TEST_OUT overrides) and runs six "launches" against one
 journal folder: rec (journal), warm (prewarm; descs below PJ equal the engine's), again (no growth), then on copies:
 trunc (cut tail), badsh (corrupt shader chunk), build (other exe stamp -> new journal), hand / handoff (PJH = 1 / 2:
@@ -36,7 +36,7 @@ if not setup.exists():  # git worktree: the portable toolchain lives in the main
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
     'cl /nologo /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE '
-    '"{t}" "{s}\\..\\..\\perf\\psojournal.cpp" "{s}\\..\\..\\perf\\psojournal_ser.cpp" "{s}\\..\\..\\perf\\psojournal_file.cpp" "{s}\\..\\..\\perf\\psojournal_pl.cpp" "{s}\\..\\..\\perf\\psojournal_prewarm.cpp" "{s}\\..\\..\\perf\\psojournal_bootlist.cpp" "{s}\\..\\..\\perf\\psoswap.cpp" "{s}\\..\\..\\perf\\skipfx_ini.cpp" "{s}\\..\\..\\perf\\vrs_capture.cpp" /Fo"{o}\\\\" /Fe"{o}\\pj_harness.exe" '
+    '"{t}" "{s}\\..\\..\\perf\\psojournal.cpp" "{s}\\..\\..\\perf\\psojournal_ser.cpp" "{s}\\..\\..\\perf\\psojournal_file.cpp" "{s}\\..\\..\\perf\\psojournal_pl.cpp" "{s}\\..\\..\\perf\\psojournal_prewarm.cpp" "{s}\\..\\..\\perf\\psojournal_bootlist.cpp" "{s}\\..\\..\\perf\\skipfx_ini.cpp" /Fo"{o}\\\\" /Fe"{o}\\pj_harness.exe" '
     '/link d3d12.lib dxgi.lib d3dcompiler.lib kernel32.lib user32.lib'
 ).format(o=OUT, s=EfSrc(ROOT), t=ROOT / "tests" / "pj_harness.cpp")
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)

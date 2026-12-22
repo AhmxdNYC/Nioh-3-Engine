@@ -12,6 +12,7 @@
 #include "uimirror.h"
 #include "../shared/gamerva.h"
 #include "../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
+#include "../shared/freeze_guard.h"
 
 namespace uimirror {
 namespace {
@@ -158,8 +159,8 @@ bool PatchAtomic(uint8_t* p, const uint8_t* bytes, size_t len) {
     if (!fit8 && !fit16) return false;
     void* win = fit8 ? (void*)w8 : (void*)w16;
     const size_t wlen = fit8 ? 8 : 16;
-    DWORD old = 0;
-    if (!VirtualProtect(win, wlen, PAGE_EXECUTE_READWRITE, &old)) return false;
+    codepatch::PageUnlock page(win, wlen);
+    if (!page) return false;
     bool ok;
     if (fit8) {
         volatile LONG64* q = (volatile LONG64*)w8;
@@ -174,7 +175,7 @@ bool PatchAtomic(uint8_t* p, const uint8_t* bytes, size_t len) {
         memcpy((uint8_t*)nw + (a - w16), bytes, len);
         ok = _InterlockedCompareExchange128(q, nw[1], nw[0], cur) != 0;
     }
-    VirtualProtect(win, wlen, old, &old);
+    page.Close();
     FlushInstructionCache(GetCurrentProcess(), win, wlen);
     return ok;
 }

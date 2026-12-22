@@ -2,7 +2,7 @@
 #pragma once
 #include <d3d12.h>
 #include <cstring>
-#include "cmdlist_slots.h"
+#include "../shared/cmdlist_slots.h"
 #include "vrs_limits.h"
 #include "vrs_selective_expanded.h"
 namespace vrsselect {

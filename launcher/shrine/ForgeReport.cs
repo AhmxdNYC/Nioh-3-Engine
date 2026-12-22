@@ -10,27 +10,97 @@ using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
 namespace Shrine {
-    // Privacy scrub for everything a Mod Forge report sends (snapshot text, bundle files, file paths).
-    // Profile path -> %USERPROFILE%; any other \Users\<name>\ or /home/<name>/ -> <user>; the Windows user name and the PC name
-    // only as whole words (a substring scrub turned "paused" into "p<user>ed" when the user name was "aus"); Steam ids -> <steamid>.
+    // Privacy scrub for everything a Mod Forge report sends (snapshot text, bundle files, file paths). The rules are the ones of the
+    // Reports DLL (mod/tools/reports/src/scrub_calc.h says them), and mod/tools/reports/tests/scrub_cases.json runs through both:
+    // change that file first. After the mail addresses all rules are one pattern, so the first that fits at a place wins and
+    // nothing is looked at twice.
     public static class ForgeScrub {
         public static string UserOverride, PcOverride, ProfileOverride;   // selftest only
+        public static string Game = "";   // the game folder of the report that is being made
 
         public static string Text(string s) {
             if (string.IsNullOrEmpty(s)) return s ?? "";
-            string profile = ProfileOverride ?? Environment.GetEnvironmentVariable("USERPROFILE") ?? "";
-            string user = UserOverride ?? Environment.UserName ?? "";
-            string pc = PcOverride ?? Environment.MachineName ?? "";
-            profile = profile.TrimEnd('\\', '/');
-            if (profile.Length >= 6) {
-                foreach (string p in new[] { profile, profile.Replace('\\', '/') })
-                    s = Regex.Replace(s, Regex.Escape(p) + @"(?=$|[\\/""'\s,;:)\]>|])", "%USERPROFILE%", RegexOptions.IgnoreCase);
+            bool real = UserOverride == null && ProfileOverride == null;
+            return Apply(s, Game, new[] { ProfileOverride ?? Environment.GetEnvironmentVariable("USERPROFILE"), real ? Environment.GetEnvironmentVariable("HOME") : null },
+                new[] { UserOverride ?? Environment.UserName }, PcOverride ?? Environment.MachineName);
+        }
+
+        // Our own replacements stay as they are: with an account named "User", text scrubbed twice read "<<user>>".
+        internal const string Placeholders = @"<user>|<pc>|<steamid>|<mail>|<game>|<redacted>|%USERPROFILE%|\$HOME(?![A-Za-z0-9_])";
+        const string NotWord = @"(?<![A-Za-z0-9_])", WordEnd = @"(?![A-Za-z0-9_])";
+        // a word starts here, also behind "\n" or "\u00e9" of JSON text
+        const string WordStart = @"(?:" + NotWord + @"|(?<=(?<!\\)\\[nrtbf])|(?<=(?<!\\)\\\\\\[nrtbf])|(?<=(?<!\\)\\u[0-9A-Fa-f]{4}))";
+        const string Local = @"A-Za-z0-9._%+\-'\u0080-\uFFFF";
+        const string Mail = "(?<![" + Local + @"])(?<k1>(?:(?<=(?<!\\)\\)(?:u[0-9A-Fa-f]{4}|[nrtbf]))?)(?<mail>[" + Local + @"]+@(?![.\-])(?:[A-Za-z0-9\-\u0080-\uFFFF]*\.)+[A-Za-z\u0080-\uFFFF]{2,})";
+        const string Root = @"(?<![A-Za-z0-9_.\-)\\/\u0080-\uFFFF])";   // before a \media\ that is the one of the system
+        const string Folders = @"(?<k2>(?:(?<![\\/])[\\/]+(?:users|home)|(?:(?<![\\/])[\\/]+|" + WordStart + @")run[\\/]+media|" + Root + @"[\\/]+media)[\\/]+)(?<name>(?:\\u[0-9A-Fa-f]{4}|[^\\/""<>|:*\r\n\t])+)";
+        const string SteamIds = @"(?<k3>(?<![\\/])[\\/]+userdata[\\/]+)(?<sid>[0-9]{5,})|(?<![0-9])(?<sid>7656119[0-9]{10})(?![0-9])";
+
+        static readonly Regex MailRule = new Regex(Mail, RegexOptions.CultureInvariant);
+        static readonly object cacheLock = new object();
+        static string cacheKey;
+        static Regex cache;
+
+        public static string Apply(string s, string game, string[] profiles, string[] users, string pc) {
+            if (string.IsNullOrEmpty(s)) return s ?? "";
+            string key = game + "\n" + string.Join("\n", profiles) + "\n\n" + string.Join("\n", users) + "\n" + pc;
+            Regex r;
+            lock (cacheLock) {
+                if (cacheKey != key) { cache = Build(game, profiles, users, pc); cacheKey = key; }
+                r = cache;
             }
-            s = Regex.Replace(s, @"(?i)([\\/](?:users|home)[\\/])(?!<user>)(?!public[\\/])(?!default[\\/])[^\\/""'<>|\r\n\t]+", "$1<user>");
-            if (user.Length >= 3) s = Regex.Replace(s, @"(?<![A-Za-z0-9_])" + Regex.Escape(user) + @"(?![A-Za-z0-9_])", "<user>", RegexOptions.IgnoreCase);
-            if (pc.Length >= 3) s = Regex.Replace(s, @"(?<![A-Za-z0-9_])" + Regex.Escape(pc) + @"(?![A-Za-z0-9_])", "<pc>", RegexOptions.IgnoreCase);
-            s = Regex.Replace(s, @"(?<!\d)7656119\d{10}(?!\d)", "<steamid>");
-            return s;
+            if (s.IndexOf('@') >= 0) s = MailRule.Replace(s, "${k1}<mail>");
+            return r.Replace(s, m => {
+                if (m.Groups["own"].Success) return m.Value;
+                string keep = m.Groups["k2"].Value + m.Groups["k3"].Value;
+                return keep + (m.Groups["game"].Success ? "<game>" : m.Groups["sid"].Success ? "<steamid>"
+                    : m.Groups["pc"].Success ? "<pc>" : "<user>");
+            });
+        }
+
+        static Regex Build(string game, string[] profiles, string[] users, string pc) {
+            var paths = new List<KeyValuePair<string, string>>();
+            var names = new List<KeyValuePair<string, string>>();
+            Action<List<KeyValuePair<string, string>>, string, string> add = (to, value, kind) => {
+                value = (value ?? "").TrimEnd('\\', '/');
+                if (Encoding.UTF8.GetByteCount(value) >= 3 && !to.Any(x => x.Key == value)) to.Add(new KeyValuePair<string, string>(value, kind));
+            };
+            Action<string, string> path = (value, kind) => {
+                value = (value ?? "").TrimEnd('\\', '/');
+                bool owned = false;
+                foreach (Match m in Regex.Matches(value, Folders, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) {
+                    owned = true;   // its owner may have another name than the account
+                    if (!m.Groups["name"].Value.Equals("public", StringComparison.OrdinalIgnoreCase)) add(names, m.Groups["name"].Value, "user");
+                }
+                if ((kind == "home" && owned) || value.Length < 4 || value.IndexOfAny(new[] { '\\', '/' }) < 0) return;
+                add(paths, value, kind);
+                if (Regex.IsMatch(value, @"^[zZ]:[\\/]")) add(paths, value.Substring(2), kind);   // Proton's drive for "/"
+            };
+            path(game, "game");
+            foreach (string p in profiles) path(p, "home");
+            foreach (string u in users) add(names, u, "user");
+            add(names, pc, "pc");
+            var all = new List<string> { "(?<own>" + Placeholders + ")" };
+            foreach (var p in paths.OrderByDescending(x => x.Key.Length))
+                all.Add((p.Key[0] == '\\' || p.Key[0] == '/' ? @"(?<![A-Za-z0-9_\\/])" : "") + "(?<" + p.Value + ">" + Value(p.Key) + ")" + WordEnd);
+            all.Add(Folders);
+            foreach (var n in names.OrderByDescending(x => x.Key.Length))
+                all.Add(WordStart + "(?<" + n.Value + ">" + Value(n.Key) + ")" + WordEnd);
+            all.Add(SteamIds);
+            // most places of a text need no look at all these
+            string first = string.Concat(paths.Concat(names).Select(x => "\\u" + ((int)x.Key[0]).ToString("x4", CultureInfo.InvariantCulture)).Distinct().ToArray());
+            return new Regex(@"(?=[<%$\\/r7?\uFFFD" + first + "])(?:" + string.Join("|", all.ToArray()) + ")", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        }
+
+        // Any slashes, any number of them (JSON text); a letter outside ASCII also fits what a log makes of it.
+        static string Value(string value) {
+            bool lossy = value.Count(c => c < 128 && char.IsLetterOrDigit(c)) >= 3;
+            return Regex.Replace(value, @"[\\/]+|[\u0080-\uFFFF]+|[^\\/\u0080-\uFFFF]+", m => {
+                char c = m.Value[0];
+                if (c == '\\' || c == '/') return @"[\\/]+";
+                if (c < 128) return Regex.Escape(m.Value);
+                return lossy ? "(?:" + m.Value + @"|(?:[?\uFFFD]|\\u[0-9A-Fa-f]{4}){1," + m.Length * 4 + "})" : m.Value;
+            });
         }
 
         // ini/yaml/json lines that must never leave the PC
@@ -59,12 +129,14 @@ namespace Shrine {
         public static string Layout(string root) {
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return "no game folder chosen";
             var parts = new List<string>();
-            bool l2 = Directory.Exists(Path.Combine(root, "Performance", "EngineFix"));
-            parts.Add(l2 ? "layout 2 (Performance\\EngineFix)" : File.Exists(Path.Combine(root, "Nioh3EngineFix.asi")) ? "layout 1 (root .asi)" : "no Engine Fix");
-            var loaders = LoaderNames.Where(n => File.Exists(Path.Combine(root, n))).ToList();
+            bool l2 = Directory.Exists(EngineLayout.At(root, "Performance", "EngineFix"));
+            var where = EngineLayout.Of(root);
+            parts.Add(l2 ? "layout 2 (Performance\\EngineFix)" : File.Exists(EngineLayout.At(root, "Nioh3EngineFix.asi")) ? "layout 1 (root .asi)" : "no Engine Fix");
+            parts.Add(where.Tidy ? "tidy (all in " + EngineLayout.FolderName + "\\" + (where.Mods != Path.Combine(where.Engine, "Mods") ? ", own Mods folder" : "") + (where.MissingMods != null ? ", ModsFolder NOT FOUND" : "") + ")" : "classic (game folder)");
+            var loaders = LoaderNames.Where(n => File.Exists(EngineLayout.At(root, n))).ToList();
             parts.Add("loader files: " + (loaders.Count > 0 ? string.Join(", ", loaders.ToArray()) : "none"));
             foreach (string d in new[] { "plugins", "Mods", "Performance", "Feature", "scripts", "update", "shrine-skins" }) {
-                string p = Path.Combine(root, d);
+                string p = EngineLayout.At(root, d);
                 if (!Directory.Exists(p) || AtomicIo.IsLink(p)) continue;
                 int n = 0;
                 try { n = Directory.GetFileSystemEntries(p).Length; } catch { }
@@ -78,7 +150,7 @@ namespace Shrine {
         public static string ModVersion(string root, Mod m) {
             try {
                 string f = m.SourceFile;
-                if (string.IsNullOrEmpty(f) && !string.IsNullOrEmpty(m.Name)) f = Path.Combine(root, m.Name.Replace('/', '\\'));
+                if (string.IsNullOrEmpty(f) && !string.IsNullOrEmpty(m.Name)) f = EngineLayout.At(root, m.Name.Replace('/', '\\'));
                 if (string.IsNullOrEmpty(f)) return "";
                 if (Directory.Exists(f)) {
                     string man = Path.Combine(f, "manifest.ini");
@@ -233,7 +305,7 @@ namespace Shrine {
             var modLines = new List<string>();
             string doneText = null, pluginsText = null;
             if (!s.Vanilla) {
-                string newText = ReadFrom(Path.Combine(root, "Nioh3Engine.log"), s.EngineLogSize, 1024 * 1024);
+                string newText = ReadFrom(EngineLayout.At(root, "Nioh3Engine.log"), s.EngineLogSize, 1024 * 1024);
                 var lines = (newText ?? "").Replace("\r", "").Split('\n');
                 int startIdx = 0;
                 for (int i = 0; i < lines.Length; i++) if (lines[i].Contains("Loader: Nioh3Engine loader, Core API")) { startIdx = i; loaderSeen = true; }
@@ -267,7 +339,7 @@ namespace Shrine {
                         offCount++; modLines.Add("  OFF     " + m.Groups[1].Value + " (" + m.Groups[2].Value + ")");
                     } else if ((m = Regex.Match(msg, @"^(.+?) (loaded(?: from manifest)?(?: \+ (?:plugin )?init)?(?: \(.*\))?)$")).Success) {
                         modLines.Add("  OK      " + m.Groups[1].Value + " (" + m.Groups[2].Value + ")");
-                    } else if (l.Contains("[ERR]") || l.Contains("[WRN]")) {
+                    } else if (l.Contains("[ERR]") || l.Contains("[WRN]") || l.Contains("][err][") || l.Contains("][warn][")) {
                         modLines.Add("  NOTE    " + msg);
                     }
                 }
@@ -301,13 +373,13 @@ namespace Shrine {
                     }
                     int sk = 0;
                     for (int i = Math.Max(0, head); i < ls.Length; i++) {
-                        var tm = Regex.Match(ls[i], @"^\[[\d:.]+\]\s+([A-Z][A-Z0-9_]{1,15}):.*\bnot installed\b");
+                        var tm = Regex.Match(ls[i], @"^\[[\d:.]+\]\s+(?:\[[^\]\[\s]{1,24}\]){0,3}\s*([A-Z][A-Z0-9_]{1,15}):.*\bnot installed\b");
                         if (tm.Success) {
                             sk++;
                             if (!skipped.Contains(tm.Groups[1].Value)) { skipped.Add(tm.Groups[1].Value); skipDetail.Add("  " + RelTo(root, f) + ": " + ls[i].Trim()); }
                         } else if (ls[i].Contains(SkipPrefix)) sk++;
                     }
-                    string headText = head >= 0 ? Regex.Replace(ls[head], @"^\[[\d:.]+\]\s*", "") : (ls.Length > 0 ? ls[0] : "");
+                    string headText = head >= 0 ? Regex.Replace(ls[head], @"^\[[\d:.]+\]\s*(?:\[[^\]\[\s]{1,24}\]){0,3}\s*", "") : (ls.Length > 0 ? ls[0] : "");
                     if (headText.Length > 160) headText = headText.Substring(0, 160) + "...";
                     modLogs.Add(RelTo(root, f) + ": " + headText + (sk > 0 ? " (" + sk + " not installed/skipped)" : ""));
                 } catch { }
@@ -374,6 +446,22 @@ namespace Shrine {
             return sb.ToString();
         }
 
+        // The footer line: counts only. Names, skipped features and logs are behind "What loaded" (Summary + Details).
+        public static string Short(LaunchState s) {
+            if (s == null || string.IsNullOrEmpty(s.Summary)) return "";
+            string line;
+            if (s.Vanilla) line = "vanilla";
+            else if (s.Status == "no-loader-log") line = "mods did not load";
+            else if (s.Loaded < 0) line = s.Status == "incomplete" ? "mods did not finish loading" : "waiting for mods...";
+            else {
+                line = s.Loaded + "/" + s.Total + " loaded";
+                if (s.Failed.Count > 0) line += " · " + s.Failed.Count + " failed";
+                if (s.Unmet.Count > 0) line += " · " + s.Unmet.Count + (s.Unmet.Count == 1 ? " needs" : " need") + " a mod that is off";
+            }
+            if (s.Crashes.Count > 0) line += " · " + s.Crashes.Count + (s.Crashes.Count == 1 ? " crash" : " crashes");
+            return "Last launch: " + line;
+        }
+
         // Called on a timer: evaluate, save, write LAUNCH_RESULT once and LAUNCH_CRASH per new crash file.
         // Returns false when there is nothing left to watch.
         public static bool Tick(string settingsPath, string root, LaunchState s, DateTime nowUtc) {
@@ -406,9 +494,9 @@ namespace Shrine {
         }
 
         static IEnumerable<string> SubDirs(string root) {
-            yield return root;
+            foreach (string top in EngineLayout.Roots(root)) yield return top;
             foreach (string d in new[] { "Performance", "Mods", "Feature" }) {
-                string p = Path.Combine(root, d);
+                string p = EngineLayout.At(root, d);
                 if (!Directory.Exists(p) || AtomicIo.IsLink(p)) continue;
                 yield return p;
                 string[] subs;
@@ -416,7 +504,7 @@ namespace Shrine {
                 foreach (string s in subs) if (!AtomicIo.IsLink(s)) yield return s;
             }
             foreach (string d in new[] { "scripts", "plugins", "update" }) {
-                string p = Path.Combine(root, d);
+                string p = EngineLayout.At(root, d);
                 if (Directory.Exists(p) && !AtomicIo.IsLink(p)) yield return p;
             }
         }
@@ -427,6 +515,38 @@ namespace Shrine {
                 try { fs = Directory.GetFiles(d, "*.skipped.txt"); } catch { continue; }
                 foreach (string f in fs) if (!AtomicIo.IsLink(f)) yield return f;
             }
+        }
+
+        // Every mod log in the places mods write them: game root, Performance\<mod>\, Mods\<mod>\, Feature\<mod>\, scripts\,
+        // plugins\, update\ (per-mod names since 2.0.28: Nioh3Jumpscare.log, Nioh3DarkRealm.log, ...; not just Nioh3Training.log).
+        // withOld adds rotated generations (*.old.log, *.log.old). Links are skipped; nothing outside the game folder is read.
+        public static List<string> AllLogFiles(string root, bool withOld) {
+            var list = new List<string>();
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return list;
+            foreach (string d in SubDirs(root)) {
+                string[] fs;
+                try { fs = Directory.GetFiles(d); } catch { continue; }
+                foreach (string f in fs) {
+                    string n = Path.GetFileName(f);
+                    if (AtomicIo.IsLink(f) || !ReportBundleBuilder.IsLogName(n)) continue;
+                    if (!withOld && (n.EndsWith(".old.log", StringComparison.OrdinalIgnoreCase) || n.EndsWith(".log.old", StringComparison.OrdinalIgnoreCase))) continue;
+                    list.Add(f);
+                }
+            }
+            return list.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        // Nioh3PlayerLog.txt + .txt.old (mod/playerlog, always on since 2.0.28; written next to its ASI: game root, Mods\<mod>\,
+        // scripts\ ...). Found by name in the mod folders, not by the file walk, so the report always carries it.
+        public static List<string> PlayerLogFiles(string root) {
+            var list = new List<string>();
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return list;
+            foreach (string d in SubDirs(root))
+                foreach (string n in new[] { ReportBundleBuilder.PlayerLogName, ReportBundleBuilder.PlayerLogName + ".old" }) {
+                    string f = Path.Combine(d, n);
+                    try { if (File.Exists(f) && !AtomicIo.IsLink(f)) list.Add(f); } catch { }
+                }
+            return list.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
         static IEnumerable<string> ModLogFiles(string root) {
@@ -442,14 +562,14 @@ namespace Shrine {
 
         public static List<string> CrashFiles(string root) {
             var list = new List<string>();
-            foreach (string d in new[] { root, Path.Combine(root, "Performance", "EngineFix") }) {
+            foreach (string d in EngineLayout.Roots(root)) {
                 try {
                     if (!Directory.Exists(d) || AtomicIo.IsLink(d)) continue;
                     list.AddRange(Directory.GetFiles(d, "Nioh3EngineFix-crash-*.txt").Where(f => !f.EndsWith("-latest.txt", StringComparison.OrdinalIgnoreCase)));
                     list.AddRange(Directory.GetFiles(d, "*.dmp"));
                 } catch { }
             }
-            foreach (string d in new[] { Path.Combine(root, "Nioh3CrashReports"), Path.Combine(root, "Performance", "EngineFix", "Nioh3CrashReports") }) {
+            foreach (string d in new[] { EngineLayout.At(root, "Nioh3CrashReports") }) {
                 try {
                     if (!Directory.Exists(d) || AtomicIo.IsLink(d)) continue;
                     list.AddRange(Directory.GetFiles(d, "*.txt"));
@@ -487,8 +607,7 @@ namespace Shrine {
         }
 
         public static string RelTo(string root, string p) {
-            string r = (root ?? "").TrimEnd('\\') + "\\";
-            return p.StartsWith(r, StringComparison.OrdinalIgnoreCase) ? p.Substring(r.Length) : Path.GetFileName(p);
+            return (string.IsNullOrEmpty(root) ? null : EngineLayout.Rel(root, p)) ?? Path.GetFileName(p);
         }
     }
 
@@ -497,7 +616,11 @@ namespace Shrine {
         public byte[] Zip;
         public string Preview = "";
         public string Manifest = "";
-        public int TreeFiles, Hashed, Configs, Logs, CrashLogs, Dumps, ModCount;
+        public string IndexJson = "";    // REPORT_INDEX.json (tools/triage/schema.md)
+        public string SummaryMd = "";    // SUMMARY.md, also put at the top of the report text the site gets
+        public string LogsTsv = "";
+        public int TreeFiles, Hashed, Configs, Logs, CrashLogs, Dumps, ModCount, TrimmedLogs;
+        internal readonly List<string> TreePaths = new List<string>();  // tree.tsv paths: REPORT_INDEX.json "modules" (third-party, duplicates)
         public bool Cut;
     }
 
@@ -506,10 +629,33 @@ namespace Shrine {
         public const int MaxTreeRows = 30000;
         public const long HashBudget = 1536L * 1024 * 1024;
         public const long HashMaxFile = 64L * 1024 * 1024;
+        // Logs ship whole (attempt 0). Only when the zip would pass the upload limit are logs cut to head + tail, a step at a
+        // time; every cut is listed in logs.tsv and REPORT_INDEX.json "trimmed". Above FullLogsMaxTotal of raw log bytes the
+        // whole-log attempt is skipped (memory: every text is held once for the index).
+        public const long FullLogsMaxTotal = 512L * 1024 * 1024;
+        static readonly long[][] LogLadder = {   // {head, tail} bytes per log; -1 = whole file
+            new long[] { -1, -1 }, new long[] { 256 * 1024, 2 * 1024 * 1024 }, new long[] { 8 * 1024, 64 * 1024 },
+            new long[] { 4 * 1024, 21 * 1024 }, new long[] { 2 * 1024, 7 * 1024 } };
+        // Nioh3PlayerLog.txt (always on, up to 20 MB per part): never whole. Its newest bytes per LogLadder attempt; the .txt.old
+        // (the session / part before) gets half. Same in shrine_report.py PLAYER_LOG_TAIL.
+        public const string PlayerLogName = "Nioh3PlayerLog.txt";
+        static readonly long[] PlayerLogTail = { 2048 * 1024, 1024 * 1024, 256 * 1024, 64 * 1024, 16 * 1024 };
         static readonly string[] GameDataDirs = { "archive", "package", "shader_dx12", "movie", "sound", "Nioh3Mod_shader_dx12" };
         static readonly HashSet<string> ConfigExt = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".ini", ".yaml", ".yml", ".json", ".toml", ".cfg", ".lua" };
         static readonly HashSet<string> ModTextExt = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".asi", ".dll", ".ini", ".yaml", ".yml", ".lua", ".json", ".toml", ".cfg", ".txt" };
         static readonly Dictionary<string, string> HashCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        static Dictionary<string, string> catalogDefaults;
+
+        // Shipped defaults ("Section.Key" -> value) from the embedded catalog.json (= mod/settings/catalog.json).
+        static Dictionary<string, string> CatalogDefaults() {
+            if (catalogDefaults != null) return catalogDefaults;
+            var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try {
+                using (var st = typeof(ReportBundleBuilder).Assembly.GetManifestResourceStream("Shrine.catalog.json"))
+                    if (st != null) using (var r = new StreamReader(st, Encoding.UTF8)) d = ReportIndex.DefaultsFromCatalog(r.ReadToEnd());
+            } catch { }
+            return catalogDefaults = d;
+        }
 
         static bool InGameData(string rel) {
             int s = rel.IndexOf('\\');
@@ -540,6 +686,8 @@ namespace Shrine {
 
         static IEnumerable<string> Walk(string root, List<string> notes) {
             var stack = new Stack<string>();
+            string mods = EngineLayout.Of(root).Mods;
+            if (Directory.Exists(mods) && !Path.GetFullPath(mods).StartsWith(root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) stack.Push(mods);  // the player's own Mods folder
             stack.Push(root);
             while (stack.Count > 0) {
                 string d = stack.Pop();
@@ -555,155 +703,301 @@ namespace Shrine {
             }
         }
 
-        static string HeadTail(string path, int head, int tail) {
-            long len = new FileInfo(path).Length;
-            if (len <= head + tail) return LaunchTracker.ReadFrom(path, 0, head + tail) ?? "";
-            string h = LaunchTracker.ReadFrom(path, 0, head) ?? "";
-            if (h.Length > head) h = h.Substring(0, head);
-            string t = LaunchTracker.ReadFrom(path, len - tail, tail) ?? "";
-            return h + "\r\n...(" + (len - head - tail) + " bytes cut)...\r\n" + t;
+        static string ReadHead(string path, long n) {
+            try {
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+                    var buf = new byte[Math.Min(n, fs.Length)];
+                    int got = 0;
+                    while (got < buf.Length) { int k = fs.Read(buf, got, buf.Length - got); if (k <= 0) break; got += k; }
+                    return Encoding.UTF8.GetString(buf, 0, got);
+                }
+            } catch { return ""; }
         }
 
-        // Build the bundle. snapshot = the report text. stateDir = Mod Forge's own folder (%LOCALAPPDATA%\Nioh3Shrine).
-        public static ReportBundle Build(string root, string settingsPath, string snapshot, int modCount) {
-            var b = new ReportBundle { ModCount = modCount };
-            string stateDir = CrashGuard.StateDir(settingsPath);
-            int logHead = 8 * 1024, logTail = 64 * 1024;
-            for (int attempt = 0; attempt < 5; attempt++) {
-                b = BuildOnce(root, stateDir, settingsPath, snapshot, modCount, logHead, logTail, attempt);
-                if (b.Zip.LongLength <= MaxZipBytes) break;
-                b.Cut = true;
-                logTail = Math.Max(4 * 1024, logTail / 3);
-                logHead = Math.Max(2 * 1024, logHead / 2);
+        // A log for the zip: whole (head < 0 or it fits) or first head + last tail bytes. included / trimmed = bytes of the file.
+        static string ReadLog(string path, long head, long tail, out long size, out long included) {
+            size = new FileInfo(path).Length;
+            if (head < 0 || size <= head + tail) {
+                string all = LaunchTracker.ReadFrom(path, 0, (int)Math.Min(size + (1 << 20), int.MaxValue)) ?? "";
+                included = size;
+                return all;
             }
-            if (b.Zip.LongLength > MaxZipBytes) b.Zip = BuildMinimal(snapshot, b.Manifest + "\r\nbundle cut to the report text only: still over 10 MB\r\n");
+            string h = ReadHead(path, head);
+            string t = LaunchTracker.ReadFrom(path, size - tail, (int)tail) ?? "";
+            included = head + tail;
+            return h + "\r\n...(" + (size - head - tail) + " bytes cut to fit the 10 MB upload limit; whole file on the player's PC)...\r\n" + t;
+        }
+
+        // The newest tail bytes of a player log, from the first whole line on, under a note saying how much older text was left out.
+        static string ReadPlayerLog(string path, long tail, out long size, out long included) {
+            size = new FileInfo(path).Length;
+            if (size <= tail) {
+                included = size;
+                return LaunchTracker.ReadFrom(path, 0, (int)Math.Min(size + (1 << 20), int.MaxValue)) ?? "";
+            }
+            string t = LaunchTracker.ReadFrom(path, size - tail, (int)tail) ?? "";
+            int nl = t.IndexOf('\n');
+            if (nl >= 0) t = t.Substring(nl + 1);
+            included = Math.Min(size, Encoding.UTF8.GetByteCount(t));
+            return "...(" + (size - included) + " older bytes left out: the report carries the newest " + tail / 1024 + " KB of the player log; whole file on the player's PC)...\r\n" + t;
+        }
+
+        static string Iso(DateTime utc) { return utc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture); }
+
+        // The report text as an index source: only its own sections, not the log tails it quotes (those are in logs/ whole;
+        // counting them twice would double every error). A prefix, so report.txt:N refs stay right.
+        static string SnapshotHead(string snap) {
+            var m = Regex.Match(snap ?? "", @"(?m)^-- \S*(\.log|-latest\.txt)\b");
+            return m.Success ? snap.Substring(0, m.Index) : (snap ?? "");
+        }
+
+        sealed class Entry { public string Name, Text; public long Size = -1, Trimmed; public string Mtime = "", Kind = ""; public bool Index; }
+
+        // Build the bundle. snapshot = the report text. playerText = what the player typed (REPORT_INDEX.json player_text).
+        public static ReportBundle Build(string root, string settingsPath, string snapshot, int modCount) {
+            return Build(root, settingsPath, snapshot, modCount, null, MaxZipBytes);
+        }
+
+        public static ReportBundle Build(string root, string settingsPath, string snapshot, int modCount, string playerText, long maxZip) {
+            return Build(root, settingsPath, snapshot, modCount, playerText, maxZip, true);
+        }
+
+        // withIndex false = the Report window's "Included: ..." preview (counts only; the index is made at Send).
+        public static ReportBundle Build(string root, string settingsPath, string snapshot, int modCount, string playerText, long maxZip, bool withIndex) {
+            ForgeScrub.Game = root ?? "";
+            string stateDir = CrashGuard.StateDir(settingsPath);
+            ReportBundle b = null;
+            List<Entry> entries = null;
+            int first = 0;
+            try {  // whole logs only while the raw total stays sane (every text is held in memory once for the index)
+                long total = 0;
+                if (!string.IsNullOrEmpty(root) && Directory.Exists(root))
+                    foreach (string f in LaunchTracker.AllLogFiles(root, true)) { try { total += new FileInfo(f).Length; } catch { } }
+                if (total > FullLogsMaxTotal) first = 1;
+            } catch { }
+            const long indexRoom = 512 * 1024;  // REPORT_INDEX.json + SUMMARY.md go in after the size check
+            for (int attempt = first; attempt < LogLadder.Length; attempt++) {
+                b = BuildOnce(root, stateDir, settingsPath, snapshot, modCount, attempt, out entries);
+                b.Zip = WriteZip(entries, null, null);
+                b.Cut = attempt > 0;
+                if (b.Zip.LongLength + indexRoom <= maxZip) break;
+            }
+            if (!withIndex) {
+                // preview only: sizes as built (the index adds well under indexRoom)
+            } else if (b.Zip.LongLength + indexRoom > maxZip) {
+                b.Zip = BuildMinimal(snapshot, b.Manifest + "\r\nbundle cut to the report text only: still over " + (maxZip / (1024 * 1024)) + " MB\r\n");
+            } else {
+                try {
+                    var srcs = new List<IndexSource>();
+                    foreach (var e in entries.Where(x => x.Index))
+                        srcs.Add(new IndexSource(e.Name, e.Name == "report.txt" ? SnapshotHead(e.Text) : e.Text, e.Size, e.Mtime, e.Trimmed, e.Kind));
+                    var meta = new Dictionary<string, string> {
+                        { "forge_version", UpdateChecker.ForgeAppVersion }, { "via", "modforge" }, { "made_utc", Iso(DateTime.UtcNow) },
+                        { "player_text", ForgeScrub.Text(playerText ?? "") },
+                        { "limit_note", b.Cut ? "whole logs made a zip over " + (maxZip / (1024 * 1024)) + " MB, so logs were cut to head + tail (see logs.tsv)" : "" } };
+                    var idx = ReportIndex.Build(srcs, meta, CatalogDefaults(), b.TreePaths);
+                    b.IndexJson = ReportIndex.ToJson(idx);
+                    b.SummaryMd = ReportIndex.RenderSummary(idx);
+                } catch (Exception ex) {
+                    b.SummaryMd = "# Report summary\n\n- (index failed: " + ex.GetType().Name + ": " + ex.Message + ")\n";
+                    b.IndexJson = "{\"schema\": " + ReportIndex.Schema + ", \"error\": \"index failed\"}\n";
+                }
+                b.Zip = WriteZip(entries, b.SummaryMd, b.IndexJson);
+            }
             double mb = b.Zip.LongLength / (1024.0 * 1024.0);
             b.Preview = "Included: system + game build, " + modCount + " mods (versions), last launch, activity log (UTC), "
                 + b.CrashLogs + " crash logs, " + b.Dumps + " dump names, " + b.TreeFiles.ToString("N0", CultureInfo.InvariantCulture) + "-file list ("
-                + b.Hashed.ToString("N0", CultureInfo.InvariantCulture) + " hashed), " + b.Configs + " config files, " + b.Logs + " logs - about "
+                + b.Hashed.ToString("N0", CultureInfo.InvariantCulture) + " hashed), " + b.Configs + " config files, " + b.Logs + " logs ("
+                + (b.TrimmedLogs > 0 ? b.TrimmedLogs + " cut to fit the 10 MB upload limit" : "whole") + ") + a summary index - about "
                 + (mb >= 0.1 ? mb.ToString("0.0", CultureInfo.InvariantCulture) + " MB" : Math.Max(1, b.Zip.LongLength / 1024) + " KB") + " zip"
-                + (b.Cut ? " (log tails shortened to fit 10 MB)" : "") + ". Your user name, PC name and Steam id are removed.";
+                + ". Your user name, PC name and Steam id are removed.";
             return b;
         }
 
-        static ReportBundle BuildOnce(string root, string stateDir, string settingsPath, string snapshot, int modCount, int logHead, int logTail, int attempt) {
+        // Zip in reading order: SUMMARY.md and REPORT_INDEX.json first. Texts are scrubbed already.
+        static byte[] WriteZip(List<Entry> entries, string summary, string index) {
+            var ms = new MemoryStream();
+            using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true)) {
+                Action<string, string> put = (name, text) => {
+                    var e = zip.CreateEntry(name.Replace('\\', '/'), CompressionLevel.Optimal);
+                    using (var w = new StreamWriter(e.Open(), new UTF8Encoding(false))) w.Write(text ?? "");
+                };
+                if (summary != null) put("SUMMARY.md", summary);
+                if (index != null) put("REPORT_INDEX.json", index);
+                foreach (var e in entries) put(e.Name, e.Text);
+            }
+            return ms.ToArray();
+        }
+
+        static ReportBundle BuildOnce(string root, string stateDir, string settingsPath, string snapshot, int modCount, int attempt, out List<Entry> entries) {
             var b = new ReportBundle { ModCount = modCount };
             var notes = new List<string>();
-            var ms = new MemoryStream();
             bool haveRoot = !string.IsNullOrEmpty(root) && Directory.Exists(root);
-            using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true)) {
-                Action<string, string> addText = (name, text) => {
-                    var e = zip.CreateEntry(name.Replace('\\', '/'), CompressionLevel.Optimal);
-                    using (var w = new StreamWriter(e.Open(), new UTF8Encoding(false))) w.Write(ForgeScrub.Text(text ?? ""));
-                };
-                addText("report.txt", snapshot);
-                var tree = new StringBuilder("path\tsize\tmodified_utc\tsha256\r\n");
-                var dumps = new StringBuilder("path\tsize\tmodified_utc\r\n");
-                long hashedBytes = 0;
-                bool budgetHit = false;
-                var configs = new List<string>();
-                var logs = new List<string>();
-                var crashes = new List<string>();
-                if (haveRoot) {
-                    foreach (string f in Walk(root, notes)) {
-                        if (b.TreeFiles >= MaxTreeRows) { notes.Add("file list stopped at " + MaxTreeRows + " rows"); break; }
-                        if (AtomicIo.IsLink(f)) { notes.Add("link skipped: " + LaunchTracker.RelTo(root, f)); continue; }
-                        string rel = LaunchTracker.RelTo(root, f);
-                        long size; DateTime mt;
-                        try { var fi = new FileInfo(f); size = fi.Length; mt = fi.LastWriteTimeUtc; } catch { continue; }
-                        string hash = "";
-                        if (WantHash(rel, size)) {
-                            if (hashedBytes + size > HashBudget) { hash = "-"; budgetHit = true; }
-                            else { try { hash = Sha256(f, size, mt); hashedBytes += size; b.Hashed++; } catch { hash = "(locked)"; } }
-                        }
-                        tree.Append(rel).Append('\t').Append(size.ToString(CultureInfo.InvariantCulture)).Append('\t')
-                            .Append(mt.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)).Append('\t').Append(hash).Append("\r\n");
-                        b.TreeFiles++;
-                        string ext = Path.GetExtension(f);
-                        string name = Path.GetFileName(f);
-                        bool gameData = InGameData(rel) || Regex.IsMatch(rel, @"(?i)(^|\\)(Nioh3Reports|n3bak|nioh3-update-backups|Nioh3-old-asi-backup|shrine-import-backup-[^\\]*)\\");
-                        if (ext.Equals(".dmp", StringComparison.OrdinalIgnoreCase)) {
-                            dumps.Append(rel).Append('\t').Append(size).Append('\t').Append(mt.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)).Append("\r\n");
-                            b.Dumps++;
-                        } else if (ConfigExt.Contains(ext) && size <= 512 * 1024 && (!gameData || name.StartsWith("shrine", StringComparison.OrdinalIgnoreCase))) {
-                            configs.Add(f);
-                        } else if ((ext.Equals(".log", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".skipped.txt", StringComparison.OrdinalIgnoreCase)
-                                    || name.EndsWith(".log.old", StringComparison.OrdinalIgnoreCase)) && !gameData) {
-                            logs.Add(f);
-                        } else if (!gameData && ext.Equals(".txt", StringComparison.OrdinalIgnoreCase)
-                                   && (Regex.IsMatch(name, @"(?i)^Nioh3EngineFix-crash-.*\.txt$") || rel.IndexOf("Nioh3CrashReports\\", StringComparison.OrdinalIgnoreCase) >= 0)) {
-                            crashes.Add(f);
-                        }
+            var list = new List<Entry>();
+            entries = list;
+            Func<string, string, Entry> addText = (name, text) => {
+                var e = new Entry { Name = name.Replace('\\', '/'), Text = ForgeScrub.Text(text ?? "") };
+                list.Add(e);
+                return e;
+            };
+            long logHead = LogLadder[attempt][0], logTail = LogLadder[attempt][1];
+            var manEntry = addText("manifest.txt", "");
+            var rep = addText("report.txt", snapshot);
+            rep.Index = true; rep.Kind = "snapshot";
+            var tsvEntry = addText("logs.tsv", "");
+            var tree = new StringBuilder("path\tsize\tmodified_utc\tsha256\r\n");
+            var dumps = new StringBuilder("path\tsize\tmodified_utc\r\n");
+            var logsTsv = new StringBuilder("path\tsize\tmodified_utc\tincluded_bytes\ttrimmed_bytes\r\n");
+            long hashedBytes = 0;
+            bool budgetHit = false;
+            var configs = new List<string>();
+            var logs = new List<string>();
+            var crashes = new List<string>();
+            if (haveRoot) {
+                foreach (string f in Walk(root, notes)) {
+                    if (b.TreeFiles >= MaxTreeRows) { notes.Add("file list stopped at " + MaxTreeRows + " rows"); break; }
+                    if (AtomicIo.IsLink(f)) { notes.Add("link skipped: " + LaunchTracker.RelTo(root, f)); continue; }
+                    string rel = LaunchTracker.RelTo(root, f);
+                    long size; DateTime mt;
+                    try { var fi = new FileInfo(f); size = fi.Length; mt = fi.LastWriteTimeUtc; } catch { continue; }
+                    string hash = "";
+                    if (WantHash(rel, size)) {
+                        if (hashedBytes + size > HashBudget) { hash = "-"; budgetHit = true; }
+                        else { try { hash = Sha256(f, size, mt); hashedBytes += size; b.Hashed++; } catch { hash = "(locked)"; } }
                     }
-                    if (budgetHit) notes.Add("hash budget (1.5 GB) used up: later files show '-' instead of a hash");
-                }
-                addText("tree.tsv", tree.ToString());
-                addText("dumps.tsv", dumps.ToString());
-                foreach (string f in configs) {
-                    try { addText("configs/" + LaunchTracker.RelTo(root, f), ForgeScrub.DropSecrets(LaunchTracker.ReadFrom(f, 0, 512 * 1024) ?? "")); b.Configs++; } catch { }
-                }
-                // Mod Forge's own state files
-                foreach (string f in new[] { ForgePrefs.PathFor(settingsPath), LaunchSettings.PathFor(settingsPath), LaunchTracker.StatePath(settingsPath),
-                                             Path.Combine(stateDir, CrashGuard.LastCrashFile), settingsPath }) {
-                    try {
-                        if (string.IsNullOrEmpty(f) || !File.Exists(f) || AtomicIo.IsLink(f) || new FileInfo(f).Length > 512 * 1024) continue;
-                        addText("configs/forge-state/" + Path.GetFileName(f), ForgeScrub.DropSecrets(File.ReadAllText(f)));
-                        b.Configs++;
-                    } catch { }
-                }
-                long logBudget = attempt == 0 ? long.MaxValue : 6L * 1024 * 1024 / (attempt + 1);
-                long logUsed = 0;
-                foreach (string f in logs.OrderByDescending(f => { try { return File.GetLastWriteTimeUtc(f); } catch { return DateTime.MinValue; } })) {
-                    if (Path.GetFileName(f).StartsWith("shrine-activity", StringComparison.OrdinalIgnoreCase)) continue;
-                    try {
-                        string t = HeadTail(f, logHead, logTail);
-                        if (logUsed + t.Length > logBudget) { notes.Add("log left out (size): " + LaunchTracker.RelTo(root, f)); continue; }
-                        logUsed += t.Length;
-                        addText("logs/" + LaunchTracker.RelTo(root, f), t);
-                        b.Logs++;
-                    } catch { }
-                }
-                foreach (string f in crashes.OrderByDescending(f => { try { return File.GetLastWriteTimeUtc(f); } catch { return DateTime.MinValue; } }).Take(attempt == 0 ? 200 : 40)) {
-                    try { addText("crashes/" + LaunchTracker.RelTo(root, f), HeadTail(f, 128 * 1024, 128 * 1024)); b.CrashLogs++; } catch { }
-                }
-                try {
-                    string cd = Path.Combine(stateDir, "crashes");
-                    if (Directory.Exists(cd) && !AtomicIo.IsLink(cd)) {
-                        foreach (string f in Directory.GetFiles(cd, "shrine-crash-*.log").OrderByDescending(x => x, StringComparer.OrdinalIgnoreCase).Take(20)) {
-                            if (AtomicIo.IsLink(f)) continue;
-                            addText("crashes/mod-forge/" + Path.GetFileName(f), HeadTail(f, 64 * 1024, 64 * 1024));
-                            b.CrashLogs++;
-                        }
-                    }
-                } catch { }
-                if (haveRoot) {
-                    foreach (string n in new[] { ActivityLog.LogFileName + ".old", ActivityLog.LogFileName }) {
-                        string f = Path.Combine(root, n);
-                        try { if (File.Exists(f) && !AtomicIo.IsLink(f)) addText("activity/" + n, LaunchTracker.ReadTail(f, 600 * 1024)); } catch { }
+                    tree.Append(rel).Append('\t').Append(size.ToString(CultureInfo.InvariantCulture)).Append('\t').Append(Iso(mt)).Append('\t').Append(hash).Append("\r\n");
+                    b.TreeFiles++;
+                    b.TreePaths.Add(rel);
+                    string ext = Path.GetExtension(f);
+                    string name = Path.GetFileName(f);
+                    bool gameData = InGameData(rel) || Regex.IsMatch(rel, @"(?i)^Backup\\|(^|\\)(Nioh3Reports|n3bak|nioh3-update-backups|Nioh3-old-asi-backup|shrine-import-backup-[^\\]*)\\");
+                    if (ext.Equals(".dmp", StringComparison.OrdinalIgnoreCase)) {
+                        dumps.Append(rel).Append('\t').Append(size).Append('\t').Append(Iso(mt)).Append("\r\n");
+                        b.Dumps++;
+                    } else if (ConfigExt.Contains(ext) && size <= 512 * 1024 && (!gameData || name.StartsWith("shrine", StringComparison.OrdinalIgnoreCase))) {
+                        configs.Add(f);
+                    } else if (IsLogName(name) && !gameData) {
+                        logs.Add(f);
+                    } else if (!gameData && ext.Equals(".txt", StringComparison.OrdinalIgnoreCase)
+                               && (Regex.IsMatch(name, @"(?i)^Nioh3EngineFix-crash-.*\.txt$") || rel.IndexOf("Nioh3CrashReports\\", StringComparison.OrdinalIgnoreCase) >= 0)) {
+                        crashes.Add(f);
                     }
                 }
-                try {
-                    string fb = ActivityLog.LogPath(null);
-                    if (File.Exists(fb) && !AtomicIo.IsLink(fb)) addText("activity/no-game-folder-" + ActivityLog.LogFileName, LaunchTracker.ReadTail(fb, 200 * 1024));
-                } catch { }
-                var man = new StringBuilder();
-                man.AppendLine("Nioh 3 Mod Forge report bundle");
-                man.AppendLine("Mod Forge " + UpdateChecker.ForgeAppVersion + ", made " + DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " UTC");
-                man.AppendLine("report.txt      the report text (same as the JSON snapshot)");
-                man.AppendLine("tree.tsv        " + b.TreeFiles + " files under the game folder: path, size, modified (UTC), sha256 (" + b.Hashed + " hashed; the game's own package files have no hash)");
-                man.AppendLine("dumps.tsv       " + b.Dumps + " crash dump names and sizes (never their contents)");
-                man.AppendLine("configs/        " + b.Configs + " config files (.ini .yaml .json .toml .cfg .lua) + Mod Forge state (InstallId / bypass keys removed)");
-                man.AppendLine("logs/           " + b.Logs + " logs and *.skipped.txt (first " + logHead / 1024 + " KB + last " + logTail / 1024 + " KB each)");
-                man.AppendLine("crashes/        " + b.CrashLogs + " crash reports (game + Mod Forge)");
-                man.AppendLine("activity/       Mod Forge activity log (UTC)");
-                man.AppendLine("Privacy: profile path -> %USERPROFILE%, other user folders -> <user>, user/PC names -> <user>/<pc>, Steam ids -> <steamid>.");
-                foreach (string n in notes.Take(200)) man.AppendLine("note: " + n);
-                if (notes.Count > 200) man.AppendLine("note: ... " + (notes.Count - 200) + " more");
-                b.Manifest = man.ToString();
-                addText("manifest.txt", b.Manifest);
+                if (budgetHit) notes.Add("hash budget (1.5 GB) used up: later files show '-' instead of a hash");
+                foreach (string f in LaunchTracker.PlayerLogFiles(root)) if (!logs.Contains(f, StringComparer.OrdinalIgnoreCase)) logs.Add(f);
             }
-            b.Zip = ms.ToArray();
+            addText("tree.tsv", tree.ToString());
+            addText("dumps.tsv", dumps.ToString());
+            foreach (string f in configs) {
+                try {
+                    var e = addText("configs/" + LaunchTracker.RelTo(root, f), ForgeScrub.DropSecrets(LaunchTracker.ReadFrom(f, 0, 512 * 1024) ?? ""));
+                    if (f.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)) { e.Index = true; e.Kind = "config"; }
+                    b.Configs++;
+                } catch { }
+            }
+            // Mod Forge's own state files
+            foreach (string f in new[] { ForgePrefs.PathFor(settingsPath), LaunchSettings.PathFor(settingsPath), LaunchTracker.StatePath(settingsPath),
+                                         Path.Combine(stateDir, CrashGuard.LastCrashFile), settingsPath }) {
+                try {
+                    if (string.IsNullOrEmpty(f) || !File.Exists(f) || AtomicIo.IsLink(f) || new FileInfo(f).Length > 512 * 1024) continue;
+                    addText("configs/forge-state/" + Path.GetFileName(f), ForgeScrub.DropSecrets(File.ReadAllText(f)));
+                    b.Configs++;
+                } catch { }
+            }
+            long logBudget = attempt < 2 ? long.MaxValue : 6L * 1024 * 1024 / attempt;
+            long logUsed = 0;
+            foreach (string f in logs.OrderByDescending(f => { try { return File.GetLastWriteTimeUtc(f); } catch { return DateTime.MinValue; } })) {
+                if (Path.GetFileName(f).StartsWith("shrine-activity", StringComparison.OrdinalIgnoreCase)) continue;
+                string rel = LaunchTracker.RelTo(root, f);
+                try {
+                    long size, inc;
+                    DateTime mt = File.GetLastWriteTimeUtc(f);
+                    bool player = IsPlayerLogName(Path.GetFileName(f));
+                    string t = player ? ReadPlayerLog(f, PlayerLogTail[attempt] / (f.EndsWith(".old", StringComparison.OrdinalIgnoreCase) ? 2 : 1), out size, out inc)
+                                      : ReadLog(f, logHead, logTail, out size, out inc);
+                    if (logUsed + t.Length > logBudget) {
+                        notes.Add("log left out (size): " + rel);
+                        logsTsv.Append("logs/" + rel.Replace('\\', '/')).Append('\t').Append(size).Append('\t').Append(Iso(mt)).Append("\t0\t").Append(size).Append("\r\n");
+                        continue;
+                    }
+                    logUsed += t.Length;
+                    var e = addText("logs/" + rel, t);
+                    e.Index = true; e.Size = size; e.Mtime = Iso(mt); e.Trimmed = size - inc;
+                    logsTsv.Append(e.Name).Append('\t').Append(size).Append('\t').Append(e.Mtime).Append('\t').Append(inc).Append('\t').Append(size - inc).Append("\r\n");
+                    b.Logs++;
+                    if (size > inc && !player) b.TrimmedLogs++;
+                } catch { }
+            }
+            foreach (string f in crashes.OrderByDescending(f => { try { return File.GetLastWriteTimeUtc(f); } catch { return DateTime.MinValue; } }).Take(attempt == 0 ? 200 : 40)) {
+                try {
+                    long size, inc;
+                    DateTime mt = File.GetLastWriteTimeUtc(f);
+                    var e = addText("crashes/" + LaunchTracker.RelTo(root, f), ReadLog(f, 128 * 1024, 128 * 1024, out size, out inc));
+                    e.Index = true; e.Kind = "crash"; e.Size = size; e.Mtime = Iso(mt); e.Trimmed = size - inc;
+                    logsTsv.Append(e.Name).Append('\t').Append(size).Append('\t').Append(e.Mtime).Append('\t').Append(inc).Append('\t').Append(size - inc).Append("\r\n");
+                    b.CrashLogs++;
+                } catch { }
+            }
+            try {
+                string cd = Path.Combine(stateDir, "crashes");
+                if (Directory.Exists(cd) && !AtomicIo.IsLink(cd)) {
+                    foreach (string f in Directory.GetFiles(cd, "shrine-crash-*.log").OrderByDescending(x => x, StringComparer.OrdinalIgnoreCase).Take(20)) {
+                        if (AtomicIo.IsLink(f)) continue;
+                        long size, inc;
+                        addText("crashes/mod-forge/" + Path.GetFileName(f), ReadLog(f, 64 * 1024, 64 * 1024, out size, out inc));
+                        b.CrashLogs++;
+                    }
+                }
+            } catch { }
+            if (haveRoot) {
+                foreach (string n in new[] { ActivityLog.LogFileName + ".old", ActivityLog.LogFileName }) {
+                    string f = EngineLayout.At(root, n);
+                    try {
+                        if (!File.Exists(f) || AtomicIo.IsLink(f)) continue;
+                        var e = addText("activity/" + n, LaunchTracker.ReadTail(f, 600 * 1024));
+                        e.Index = true; e.Kind = "activity";
+                    } catch { }
+                }
+            }
+            try {
+                string fb = ActivityLog.LogPath(null);
+                if (File.Exists(fb) && !AtomicIo.IsLink(fb)) addText("activity/no-game-folder-" + ActivityLog.LogFileName, LaunchTracker.ReadTail(fb, 200 * 1024));
+            } catch { }
+            b.LogsTsv = logsTsv.ToString();
+            tsvEntry.Text = ForgeScrub.Text(b.LogsTsv);
+            var man = new StringBuilder();
+            man.AppendLine("Nioh 3 Mod Forge report bundle");
+            man.AppendLine("Mod Forge " + UpdateChecker.ForgeAppVersion + ", made " + DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " UTC");
+            man.AppendLine("SUMMARY.md      start here: versions, mods, likely area, top errors with file:line, where to look");
+            man.AppendLine("REPORT_INDEX.json  the same as data (schema: tools/triage/schema.md in the mod repo)");
+            man.AppendLine("report.txt      the report text (same as the JSON snapshot)");
+            man.AppendLine("logs.tsv        every log / crash file: path in this zip, size, modified (UTC), bytes included, bytes cut");
+            man.AppendLine("tree.tsv        " + b.TreeFiles + " files under the game folder: path, size, modified (UTC), sha256 (" + b.Hashed + " hashed; the game's own package files have no hash)");
+            man.AppendLine("dumps.tsv       " + b.Dumps + " crash dump names and sizes (never their contents)");
+            man.AppendLine("configs/        " + b.Configs + " config files (.ini .yaml .json .toml .cfg .lua) + Mod Forge state (InstallId / bypass keys removed)");
+            man.AppendLine("logs/           " + b.Logs + " logs and *.skipped.txt (game root, Mods\\<mod>\\, Performance\\<mod>\\ ...), "
+                + (logHead < 0 ? "whole" : b.TrimmedLogs + " cut to the first " + logHead / 1024 + " KB + last " + logTail / 1024 + " KB to fit the 10 MB upload limit"));
+            man.AppendLine("                " + PlayerLogName + " (+ .old): the Player Log (always on; button presses, actions, fps on one timeline), always its newest "
+                + PlayerLogTail[attempt] / 1024 + " KB (.old " + PlayerLogTail[attempt] / 2048 + " KB); REPORT_INDEX tags its lines [playerlog]");
+            man.AppendLine("crashes/        " + b.CrashLogs + " crash reports (game + Mod Forge)");
+            man.AppendLine("activity/       Mod Forge activity log (UTC)");
+            man.AppendLine("Privacy: profile path -> %USERPROFILE%, other user folders -> <user>, user/PC names -> <user>/<pc>, Steam ids -> <steamid>.");
+            foreach (string n in notes.Take(200)) man.AppendLine("note: " + n);
+            if (notes.Count > 200) man.AppendLine("note: ... " + (notes.Count - 200) + " more");
+            b.Manifest = man.ToString();
+            manEntry.Text = ForgeScrub.Text(b.Manifest);
             return b;
+        }
+
+        // Nioh3PlayerLog.txt, Nioh3PlayerLog.txt.old
+        public static bool IsPlayerLogName(string name) {
+            return string.Equals(name, PlayerLogName, StringComparison.OrdinalIgnoreCase) || string.Equals(name, PlayerLogName + ".old", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // *.log, *.old.log, *.log.old, *.skipped.txt
+        public static bool IsLogName(string name) {
+            return name.EndsWith(".log", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".skipped.txt", StringComparison.OrdinalIgnoreCase)
+                || name.EndsWith(".log.old", StringComparison.OrdinalIgnoreCase);
         }
 
         static byte[] BuildMinimal(string snapshot, string manifest) {

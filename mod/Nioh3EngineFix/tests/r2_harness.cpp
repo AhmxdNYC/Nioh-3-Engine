@@ -17,6 +17,7 @@
 #include <windows.h>
 #include <d3d12.h>
 #include <dxgi1_4.h>
+#include <tlhelp32.h>
 #include <d3dcompiler.h>
 #include <cstdarg>
 #include <cstdio>
@@ -25,18 +26,13 @@
 #include <vector>
 
 #include "../../perf/gpuopt.h"
-#include "../../perf/gpuprof.h"
-#include "../../overlay/memstats.h"
+#include "../../shared/codepatch.h"
 
-namespace osd {  // skipfx.cpp XHALF half-rate reads the game frame count (osd.cpp is not part of this test; #165770)
-int64_t GameFrames() { return 0; }
-}  // namespace osd
-
-namespace memstats {  // VS bind census is outside this rewrite test.
-bool BindsWanted() { return false; }
-void OnBind(int, uintptr_t, uintptr_t, uintptr_t, uint16_t, uint32_t) {}
-}  // namespace memstats
-#include "../../perf/psoswap.h"
+namespace extraperf {  // particle levels (pso_ptcl.cpp; not part of this test)
+int PvisPct() { return 100; }
+bool PvisAvailable() { return false; }
+int PsizePct() { return 100; }
+}  // namespace extraperf
 
 static void Log(const char* fmt, ...) {
     char b[1024];
@@ -52,6 +48,16 @@ static void check(bool c, const char* m) {
     printf("%s %s\n", c ? "OK  " : "FAIL", m);
     g_fails += !c;
 }
+
+// the Pso tool in the middle of patching the same command-list slots
+static HANDLE g_held, g_letGo;
+static DWORD WINAPI HoldGuard(void*) {
+    const codepatch::FreezeGuard guard;
+    SetEvent(g_held);
+    WaitForSingleObject(g_letGo, INFINITE);
+    return 0;
+}
+static DWORD WINAPI Install(void*) { return gpuopt::InstallNow(); }
 
 constexpr UINT kN = 64 * 1024;          // buffer bytes
 constexpr int kFrames = 64;
@@ -167,12 +173,20 @@ int main() {
     WritePrivateProfileStringW(L"GpuOpt", L"InstallDelaySec", L"600", ini);
     WritePrivateProfileStringW(L"GpuOpt", L"TraceRecords", L"3000", ini);
     WritePrivateProfileStringW(L"GpuOpt", L"TraceDelaySec", L"0", ini);
-    WritePrivateProfileStringW(L"ShaderSwap", L"Enabled", L"0", ini);
     gpuopt::StartInfo gi;
     gi.log = &Log;
     gi.iniPath = ini;
     gi.wine = "harness";   // the rewrites only run when a Wine version is given
     gpuopt::Start(gi);
+    g_held = CreateEventW(nullptr, TRUE, FALSE, nullptr), g_letGo = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    HANDLE other = CreateThread(nullptr, 0, HoldGuard, nullptr, 0, nullptr);
+    WaitForSingleObject(g_held, INFINITE);
+    HANDLE inst = CreateThread(nullptr, 0, Install, nullptr, 0, nullptr);
+    check(WaitForSingleObject(inst, 3000) == WAIT_TIMEOUT && gpuopt::GetState() == gpuopt::State::Waiting,
+          "gpuopt waits while another installer patches the command-list slots");
+    SetEvent(g_letGo);
+    WaitForSingleObject(other, INFINITE);
+    WaitForSingleObject(inst, INFINITE);
     check(gpuopt::InstallNow(), "gpuopt hooks installed (Barriers = 1)");
     check(gpuopt::Batching(), "batching on");
 

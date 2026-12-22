@@ -253,7 +253,7 @@ void VrsApply(void* self, int set, bool reset, bool indirect) {
 }
 template<int S> HRESULT STDMETHODCALLTYPE VrsReset(ID3D12GraphicsCommandList* list,
         ID3D12CommandAllocator* allocator, ID3D12PipelineState* pso) {
-    // Use the normal thunk so flushing, profiler and ShaderHot still run; preserve HRESULT.
+    // Use the normal thunk so flushing, the profiler and the Pso tool still run; preserve HRESULT.
     using Fn = HRESULT(STDMETHODCALLTYPE*)(ID3D12GraphicsCommandList*, ID3D12CommandAllocator*, ID3D12PipelineState*);
     HRESULT hr = reinterpret_cast<Fn>((S ? gpuopt_thunks1 : gpuopt_thunks0)[cmdlist::slot::Reset])(list, allocator, pso);
     if (SUCCEEDED(hr)) {

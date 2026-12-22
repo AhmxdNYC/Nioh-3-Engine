@@ -9,6 +9,7 @@
 #include "sonypad.h"
 #include "sonypad_core.h"
 #include "../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
+#include "../shared/freeze_guard.h"
 
 namespace sonypad {
 namespace {
@@ -98,8 +99,8 @@ bool PatchAtomic(uint8_t* p, const uint8_t* bytes, size_t len) {
     if (!fit8 && !fit16) return false;
     void* win = fit8 ? (void*)w8 : (void*)w16;
     const size_t wlen = fit8 ? 8 : 16;
-    DWORD old = 0;
-    if (!VirtualProtect(win, wlen, PAGE_EXECUTE_READWRITE, &old)) return false;
+    codepatch::PageUnlock page(win, wlen);
+    if (!page) return false;
     bool ok = false;
     if (fit8) {
         volatile LONG64* q = (volatile LONG64*)w8;
@@ -114,7 +115,7 @@ bool PatchAtomic(uint8_t* p, const uint8_t* bytes, size_t len) {
         memcpy((uint8_t*)nw + (a - w16), bytes, len);
         ok = _InterlockedCompareExchange128(q, nw[1], nw[0], cur) != 0;
     }
-    VirtualProtect(win, wlen, old, &old);
+    page.Close();
     FlushInstructionCache(GetCurrentProcess(), win, wlen);
     return ok;
 }
@@ -134,12 +135,12 @@ long BlankedReads() { return g_blanked; }
 bool Start(const StartInfo& info) {
     g_log = info.log;
     g_menuOpen = info.menuOpen;
-    if (!g_log || !info.base || !g_menuOpen || g_orig) return false;
+    if (!g_log || !info.base || !g_menuOpen || !info.owner || g_orig) return false;
     uint8_t* site = (uint8_t*)(info.base + Grva(kSite));
     const uintptr_t callee = info.base + Grva(kCallee);
     if ((uintptr_t)site == info.base || callee == info.base) {  // Grva 0: pattern missing on this game build
         g_log("SonyPad: not installed (pad read call not found on this game build)");
-        PSkip_Off("EngineFix", "SonyPad", nullptr);
+        PSkip_Off(info.owner, "SonyPad", nullptr);
         return false;
     }
     const uint32_t siteRva = (uint32_t)((uintptr_t)site - info.base), calleeRva = (uint32_t)(callee - info.base);
@@ -147,7 +148,7 @@ bool Start(const StartInfo& info) {
     if (!Same((uintptr_t)site - sizeof(kBefore), kBefore, sizeof(kBefore)) || !Same((uintptr_t)site + 5, kAfter, sizeof(kAfter)) ||
         !Same(callee, kCalleeHead, sizeof(kCalleeHead)) || site[0] != 0xE8) {
         g_log("SonyPad: not installed (pad read call bytes differ - another patch or build)");
-        PSkip_Off("EngineFix", "SonyPad", nullptr);
+        PSkip_Off(info.owner, "SonyPad", nullptr);
         return false;
     }
     memcpy(&rel, site + 1, 4);

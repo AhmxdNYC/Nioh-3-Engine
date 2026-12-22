@@ -3,6 +3,7 @@
 #include <windows.h>
 #include "../shared/gamerva.h"
 #include <tlhelp32.h>
+#include "../shared/codepatch.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -88,64 +89,8 @@ uint8_t* AllocNear(uintptr_t lo, uintptr_t hi, size_t size) {
 struct Write {
     uint8_t* at;
     uint8_t bytes[5];
+    unsigned len;
 };
-
-// Same scheme as padguard.cpp FrozenWrite: all other threads suspended; a thread stopped strictly inside a 5-byte site retries.
-// Each site is one whole instruction (call rel32 / mov [rsp+10h],rbx), so a thread at its first byte runs the new jump.
-bool FrozenWrite(Write* w, int n) {
-    DWORD oldProt[core::kNumHooks] = {};
-    for (int i = 0; i < n; ++i)
-        if (!VirtualProtect(w[i].at, 5, PAGE_EXECUTE_READWRITE, &oldProt[i])) {
-            for (int j = 0; j < i; ++j) { DWORD t; VirtualProtect(w[j].at, 5, oldProt[j], &t); }
-            return false;
-        }
-    const DWORD self = GetCurrentThreadId(), pid = GetCurrentProcessId();
-    constexpr int kMaxT = 1024;
-    static DWORD tids[kMaxT];
-    static HANDLE hs[kMaxT];
-    static bool sus[kMaxT];
-    bool written = false;
-    for (int attempt = 0; attempt < 200 && !written; ++attempt) {
-        int nt = 0;
-        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-        if (snap != INVALID_HANDLE_VALUE) {
-            THREADENTRY32 te{};
-            te.dwSize = sizeof(te);
-            for (BOOL ok = Thread32First(snap, &te); ok && nt < kMaxT; ok = Thread32Next(snap, &te))
-                if (te.th32OwnerProcessID == pid && te.th32ThreadID != self) tids[nt++] = te.th32ThreadID;
-            CloseHandle(snap);
-        }
-        int nh = 0;
-        for (int i = 0; i < nt; ++i)
-            if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, tids[i])) hs[nh++] = h;
-        // ---- frozen section: no heap / CRT use ----
-        for (int i = 0; i < nh; ++i) sus[i] = SuspendThread(hs[i]) != (DWORD)-1;
-        bool clash = false;
-        for (int i = 0; i < nh && !clash; ++i) {
-            if (!sus[i]) continue;
-            CONTEXT ctx{};
-            ctx.ContextFlags = CONTEXT_CONTROL;
-            if (!GetThreadContext(hs[i], &ctx)) continue;
-            for (int k = 0; k < n; ++k)
-                if (ctx.Rip > (uintptr_t)w[k].at && ctx.Rip < (uintptr_t)w[k].at + 5) { clash = true; break; }
-        }
-        if (!clash) {
-            for (int k = 0; k < n; ++k) memcpy(w[k].at, w[k].bytes, 5);
-            FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
-            written = true;
-        }
-        for (int i = 0; i < nh; ++i)
-            if (sus[i]) ResumeThread(hs[i]);
-        // ---- end frozen section ----
-        for (int i = 0; i < nh; ++i) CloseHandle(hs[i]);
-        if (!written) Sleep(1 + attempt % 4);
-    }
-    for (int i = 0; i < n; ++i) { DWORD t; VirtualProtect(w[i].at, 5, oldProt[i], &t); }
-    if (!written) return false;
-    for (int i = 0; i < n; ++i)
-        if (memcmp(w[i].at, w[i].bytes, 5) != 0) return false;
-    return true;
-}
 
 // One line per rebuild up to the 20th, then at most one line per 10 s.
 DWORD WINAPI Watch(void*) {
@@ -229,6 +174,7 @@ void Start(const StartInfo& info) {
         uint8_t* thunk = p + core::kThunkSize * k;
         core::AbsJmp(thunk, wrap[k]);
         w[k].at = (uint8_t*)site[k];
+        w[k].len = 5;
         if (!core::SiteBytes(w[k].bytes, op[k], site[k], (uintptr_t)thunk)) {
             g_log("PADMAPLOCK: not installed (thunk out of rel32 reach)");
             return;
@@ -237,7 +183,8 @@ void Start(const StartInfo& info) {
     DWORD t;
     VirtualProtect(p, 4096, PAGE_EXECUTE_READ, &t);
     FlushInstructionCache(GetCurrentProcess(), p, 4096);
-    if (!FrozenWrite(w, core::kNumHooks)) {
+    // each site is one whole instruction (call rel32 / mov [rsp+10h],rbx): a thread at its first byte runs the new jump
+    if (!codepatch::FrozenWrite<core::kNumHooks>(w, core::kNumHooks)) {
         g_log("PADMAPLOCK: not installed (site write failed)");
         return;
     }

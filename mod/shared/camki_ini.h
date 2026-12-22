@@ -1,6 +1,6 @@
-// camki_ini.h - the Nioh3CamKiProbe.ini contract between the CamKi add-on (reads it every 2 s, mod/Nioh3CamKiProbe/src/camera.cpp)
-// and the EngineFix Camera page (writes it, mod/Nioh3EngineFix/src/menu.cpp CamReadIni/CamWriteIni; moves onto this header in
-// rewrite module M4). Keys live in [CamKiProbe]. A missing key, or a value outside its range, leaves the game camera alone;
+// camki_ini.h - the Nioh3CamKiProbe.ini contract between the CamKi add-on (reads it every 2 s, mod/camki/camera.cpp)
+// and CamKi's own Camera Customization page (writes it, mod/camki/cam_pages.cpp; 2.0.28, was EngineFix's Camera page). Only
+// CamKi reads or writes this file. Keys live in [CamKiProbe]. A missing key, or a value outside its range, leaves the game camera alone;
 // the offsets are clamped instead.
 #pragma once
 
@@ -14,6 +14,8 @@
 #define CAMKI_KEY_YAW "CamYawDeg"           // #178512: degrees added around the look target. 0 or missing = today's camera.
 #define CAMKI_KEY_PITCH "CamPitchDeg"       // #178512: degrees of tilt around the look target. 0 or missing = today's camera.
 #define CAMKI_KEY_MARGIN "CamFloorMargin"  // TASK #194554: world units the offset camera keeps from floors/walls. Missing = 15 (v1.9.13).
+#define CAMKI_KEY_POSTFX "CamEffectsOff"   // 2.0.28: 0 game, 1 motion blur + depth of field off, 2 + bloom off (was EngineFix's
+                                            // [ExtraPerf] XPOST; copied from there once while this key is missing, cam_post.cpp)
 #define CAMKI_KEY_ON_PROTON "OnProton"      // Linux/Proton only: 0 hooks after a player exists, 1 at startup, 2 never
 
 namespace camki_ini {

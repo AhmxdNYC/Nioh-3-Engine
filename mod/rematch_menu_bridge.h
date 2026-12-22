@@ -7,7 +7,6 @@
 namespace rematch_menu_bridge {
 constexpr uint32_t kVersion = 2;
 constexpr uint32_t kMaxRows = 24;
-constexpr const char* kExport = "Nioh3RematchMenuGetApi";
 enum Result : int { Accepted = 0, Busy = 1, Unavailable = 2, BadVersion = 3, StaleSession = 4, StaleGeneration = 5, InvalidArgument = 6 };
 enum Flags : uint32_t { HostedReady = 1u, Open = 2u, CloseRequested = 4u, CoverActive = 8u, HostMenu = 16u, Editing = 32u }; // Editing: modal text/slider editor owns input; host must not close with Y  // HostMenu (#38077): page closed by its 'Mod menu' row = show the host's first page, do not close the host menu
 enum Capability : uint32_t { SnapshotV1 = 1u, InputV1 = 2u, ExclusiveHost = 4u };
@@ -15,6 +14,8 @@ constexpr uint32_t kRequiredCapabilities = SnapshotV1 | InputV1 | ExclusiveHost;
 // user #13223: OpenRematch / OpenPractice open the add-on directly on its Boss Rematch / Practice page (the host's first page lists them);
 // an older provider answers InvalidArgument and the host falls back to OpenMenu.
 enum Action : uint32_t { OpenMenu = 0, CloseMenu, Up, Down, Left, Right, PageUp, PageDown, Accept, Back, OpenRematch, OpenPractice, ResumeRematch, ResumePractice, OpenPlayer, ResumePlayer, OpenStyle, ResumeStyle, OpenSoulCores, ResumeSoulCores, OpenWeapons, ResumeWeapons, OpenBossRush, ResumeBossRush };  // #79226: Resume* = Open*, but back on the page / row / filter the tab was left on
+// 2.0.28: OpenStyle / ResumeStyle / OpenWeapons / ResumeWeapons stay in the enum for the ABI but are never posted: Style Meter and
+// Extra Weapons keep their settings in their own tabs (manifest rows + their page.StyleMeter / page.ExtraWeapons providers). Boss Rematch answers them with its Practice page.
 struct Row { char text[112]; uint32_t color; uint32_t selected; }; // color is Windows COLORREF (0x00BBGGRR), host adds alpha
 struct Snapshot {
     uint32_t size;
@@ -49,9 +50,7 @@ struct Api {
     int (*CopySnapshot)(uint64_t session, Snapshot* out, uint32_t bytes);
     int (*PresentCover)(uint64_t session, uint64_t token);
 };
-using GetApi = int (*)(uint32_t version, uint32_t bytes, Api* out);
-// All function pointers use platform x64 C calling convention. Query exported with
-// extern "C" __declspec(dllexport). Modules remain loaded for the process lifetime.
+// All function pointers use platform x64 C calling convention. Reached only through a Page Provider (shared/abi/pages_abi.h). Modules remain loaded for the process lifetime.
 // Every callback is try-only/nonblocking; worker owns every Ui* call. No pipe I/O.
 inline bool ValidAction(uint32_t action) { return action <= ResumeBossRush; }
 inline bool ValidApi(const Api& a) {

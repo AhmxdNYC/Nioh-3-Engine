@@ -14,6 +14,7 @@
 #include <cstring>
 
 #include "../shared/gamerva.h"
+#include "../shared/freeze_guard.h"
 #include "gpu_uploadheap.h"
 
 namespace gpu_uploadheap {
@@ -204,13 +205,12 @@ void** FindCreateDeviceIatSlotPe(uint8_t* base, size_t imageSize) {
 
 bool PatchPointerSlot(void** slot, void* newFn, void** outOrig) {
     if (!slot || !newFn || !outOrig) return false;
-    DWORD oldProt = 0;
-    if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &oldProt)) return false;
+    codepatch::PageUnlock page(slot, sizeof(void*), PAGE_READWRITE);
+    if (!page) return false;
     *outOrig = *slot;
     MemoryBarrier();
     InterlockedExchangePointer(slot, newFn);
-    DWORD tmp = 0;
-    VirtualProtect(slot, sizeof(void*), oldProt, &tmp);
+    page.Close();
     return true;
 }
 
@@ -864,8 +864,8 @@ void HookDevice(ID3D12Device* dev) {
     CreateCommittedFn comThunk = CommittedThunkFor(slot);
     CreateHeapFn heapThunk = HeapThunkFor(slot);
 
-    DWORD oldProt = 0;
-    if (!VirtualProtect(&vt[kSlotCreateCommittedResource], 2 * sizeof(void*), PAGE_READWRITE, &oldProt)) {
+    codepatch::PageUnlock page(&vt[kSlotCreateCommittedResource], 2 * sizeof(void*), PAGE_READWRITE);
+    if (!page) {
         const DWORD err = GetLastError();
         ReleaseSRWLockExclusive(&g_lock);
         ULOG("GPUUP: VirtualProtect on ID3D12Device vtable %p failed (%lu)", static_cast<void*>(vt), err);
@@ -881,8 +881,7 @@ void HookDevice(ID3D12Device* dev) {
     InterlockedExchangePointer(&vt[kSlotCreateCommittedResource], reinterpret_cast<void*>(comThunk));
     InterlockedExchangePointer(&vt[kSlotCreateHeap], reinterpret_cast<void*>(heapThunk));
 
-    DWORD tmp = 0;
-    VirtualProtect(&vt[kSlotCreateCommittedResource], 2 * sizeof(void*), oldProt, &tmp);
+    page.Close();
 
     ReleaseSRWLockExclusive(&g_lock);
 

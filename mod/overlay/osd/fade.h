@@ -13,7 +13,7 @@ float FadeAlphaAt(int64_t now) {  // 0..255
     return f.from + (f.to - f.from) * (float)k;
 }
 
-// BuildOverlay pieces (cx-pc2 #161620 split; proof tests/split_proof_buildoverlay.py)
+// BuildOverlay pieces (cx-pc2 #161620 split)
 // FPS counter line
 static void CounterLine(Line& counter) {
     if (!g_st.haveRates) {
@@ -37,45 +37,49 @@ static void CounterLine(Line& counter) {
     }
 }
 
-// startup popup lines (the first g_cfg.popupSeconds after the first draw)
+// startup popup lines (the first g_cfg.popupSeconds after the first draw). What Engine Fix did is said only when it published it.
 static void PopupLines(Line* pop, int& np, float& popAlpha, int64_t now) {
     const double t = Secs(now - g_firstDraw) - g_cfg.popupDelay;
     if (t >= 0 && t < g_cfg.popupSeconds) {
         popAlpha = (float)std::min({1.0, t / 0.3, (g_cfg.popupSeconds - t) / 1.5});
-        const int total = g_info.applied + g_info.skipped;
-        Line& h = pop[np++];
-        if (g_info.skipped) {
-            h.add(kYellow, "Nioh 3 Engine Fix v%s - %d/%d fixes active", g_info.version.c_str(), g_info.applied, total);
-            if (!g_info.skippedNames.empty()) h.add(kYellow, " (skipped: %s)", g_info.skippedNames.c_str());
-        } else {
-            h.add(kGreen, "Nioh 3 Engine Fix v%s - Active", g_info.version.c_str());
+        const N3EfStatus* ef = EfStatus();
+        if (ef && ef->skipped) {
+            Line& h = pop[np++];
+            h.add(kYellow, "Nioh 3 Engine Fix v%s - %d/%d fixes active", ef->mod_version, ef->applied, ef->applied + ef->skipped);
+            if (ef->skipped_names[0]) h.add(kYellow, " (skipped: %s)", ef->skipped_names);
+        } else if (ef) {
+            pop[np++].add(kGreen, "Nioh 3 Engine Fix v%s - Active", ef->mod_version);
         }
         if (!g_info.known) pop[np++].add(kYellow, "This game version: engine readouts off (addresses not found)");
-        const FgStatus fs = FrameGen();
+        const fgstate::Status fs = FrameGen();
         const int renIdx = ReadCfg(kRvaRenFps);
         static const int kTiers[3] = {30, 60, 120};
         const int cap = renIdx >= 0 && renIdx <= 2 ? kTiers[renIdx] : 0;
-        Line& v = pop[np++];
-        v.add(kWhite, "VRR: ");
-        v.add(g_info.vrr ? kGreen : kGray, g_info.vrr ? "On" : "Off");
-        if (cap) v.add(kGray, " (%d fps)", cap);
-        if (fs.active) {
-            v.add(kCyan, "  |  FG: %s (%.0f -> %.0f fps)", FgActiveName(), fs.realFps, fs.presentFps);
-        } else if (fs.setting != 0 && FgName(fs.setting)) {
-            if (fs.measured) v.add(kYellow, "  |  FG: %s (not running)", FgName(fs.setting));
-            else v.add(kGray, "  |  FG: %s (measuring...)", FgName(fs.setting));
+        Line& v = pop[np];
+        if (ef) {
+            v.add(kWhite, "VRR: ");
+            v.add(ef->vrr ? kGreen : kGray, ef->vrr ? "On" : "Off");
+            if (cap) v.add(kGray, " (%d fps)", cap);
         }
+        const char* const sep = v.n ? "  |  " : "";
+        if (fs.active) {
+            v.add(kCyan, "%sFG: %s (%.0f -> %.0f fps)", sep, FgActiveName(), fs.realFps, fs.presentFps);
+        } else if (fs.setting > 0) {
+            if (fs.measured) v.add(kYellow, "%sFG: %s (not running)", sep, fgstate::TypeName(fs.setting));
+            else v.add(kGray, "%sFG: %s (measuring...)", sep, fgstate::TypeName(fs.setting));
+        }
+        if (v.n) ++np;
         if (const char* why = FgReason(fs)) pop[np++].add(kOrange, "%s", why);
         if (ReadCfg(kRvaDynamicFps) == 1)
             pop[np++].add(kOrange, "WARNING: 'FPS dynamic adjustment' is ON - set it OFF");
-        if (menu::Enabled()) pop[np++].add(kGray, "Mod menu: %s", menu::OpenHint());
+        if (g_menu->enabled()) pop[np++].add(kGray, "Mod menu: %s", g_menu->open_hint());
     }
 }
 
 // notice lines (Nioh3EngineFix_Notice): waits for the popup, then shows g_noticeSecs
 static void NoticeLines(Line* note, int& nn, float& noteAlpha, int64_t now) {
 const LONG nst = g_noticeState;
-if (nst == 1 && g_firstDraw && !menu::IsOpen()) {
+if (nst == 1 && g_firstDraw && !g_menu->is_open()) {
     const bool popupBusy = g_cfg.popup && Secs(now - g_firstDraw) < (double)g_cfg.popupDelay + g_cfg.popupSeconds;
     if (!popupBusy) {
         g_noticeStart = now;
@@ -83,7 +87,7 @@ if (nst == 1 && g_firstDraw && !menu::IsOpen()) {
     }
 } else if (nst == 2) {
     const double t = Secs(now - g_noticeStart);
-    if (menu::IsOpen() || t >= g_noticeSecs) {
+    if (g_menu->is_open() || t >= g_noticeSecs) {
         InterlockedExchange(&g_noticeState, 3);
     } else {
         noteAlpha = (float)std::min({1.0, t / 0.3, ((double)g_noticeSecs - t) / 1.5});
@@ -153,14 +157,26 @@ struct IhCache {
     Inst q[kMaxInst];
 };
 IhCache g_ihCache;
-std::atomic<uint64_t> g_ihHits{0}, g_ihMisses{0};
+uint64_t g_ihHits = 0, g_ihMisses = 0;  // this 30 s: frames the panel was replayed / rebuilt
+void InputHistStats() {
+    static ULONGLONG since = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (!since) since = now;
+    if (now - since < 30000) return;
+    since = now;
+    if (g_log)
+        g_log("stats IHC: per 30 s input history panel replayed %llu, rebuilt %llu (%.0f%% replayed)", (unsigned long long)g_ihHits,
+              (unsigned long long)g_ihMisses, 100.0 * (double)g_ihHits / (double)(g_ihHits + g_ihMisses));
+    g_ihHits = g_ihMisses = 0;
+}
 float InputHistEmit(const inputhist_draw::Layout& L, int skin) {
     IhCache& c = g_ihCache;
     if (inputhist::g_cache && c.valid && c.key == L.key) {
         const int room = g_cap - g_n, k = c.n < room ? c.n : (room > 0 ? room : 0);
         std::memcpy(&g_inst[g_n], c.q, (size_t)k * sizeof(Inst));
         g_n += k;
-        g_ihHits.fetch_add(1, std::memory_order_relaxed);
+        ++g_ihHits;
+        InputHistStats();
         return c.ts;
     }
     const int before = g_n;
@@ -170,7 +186,8 @@ float InputHistEmit(const inputhist_draw::Layout& L, int skin) {
     c.ts = ts;
     c.key = L.key;
     c.valid = g_n < g_cap;  // a capped (truncated) build is not cached: the next frame may have more room
-    g_ihMisses.fetch_add(1, std::memory_order_relaxed);
+    ++g_ihMisses;
+    InputHistStats();
     return ts;
 }
 
@@ -198,14 +215,14 @@ void BuildOverlay(UINT W, UINT H, int64_t now) {
 
     // human #156704: the FPS counter, controller and input display hide while a game menu is open ([Menu] HideOverlaysInGameMenus);
     // notices, the startup popup and the mod menu still draw
-    const bool ovHide = menu::OverlaysHiddenForGameMenu();
+    const bool ovHide = g_menu->hide_overlays();
     Line counter;
     if (g_cfg.fpsCounter && !ovHide) CounterLine(counter);
 
     Line pop[10];
     int np = 0;
     float popAlpha = 0;
-    if (g_cfg.popup && g_firstDraw && !menu::IsOpen()) PopupLines(pop, np, popAlpha, now);
+    if (g_cfg.popup && g_firstDraw && !g_menu->is_open()) PopupLines(pop, np, popAlpha, now);
 
     Line note[4];
     int nn = 0;
@@ -242,9 +259,9 @@ void BuildOverlay(UINT W, UINT H, int64_t now) {
     g_nPad = g_n;
     // Boss Rush HUD (osd/rushhud.h): an external layer drawn by its publisher's thread; this frame gives it the back buffer size and
     // hides it while a game menu or the mod menu is open. Its old text-panel quad group stays empty.
-    RushHudFrame(W, H, ovHide || menu::IsOpen());
+    RushHudFrame(W, H, ovHide || g_menu->is_open());
     g_nRush = g_n;
     g_cap = kMaxInst;  // the menu may use the reserve
-    g_menuScale = menu::Draw(W, H);  // mod menu / pause hint / hold indicator (menu.cpp), drawn at its own scale
+    g_menuScale = g_menu->draw(W, H);  // mod menu / pause hint / hold indicator, drawn at its own scale
     if (g_menuScale <= 0) g_n = g_nRush;
 }

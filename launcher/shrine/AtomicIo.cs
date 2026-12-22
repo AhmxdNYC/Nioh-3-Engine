@@ -10,9 +10,7 @@ namespace Shrine {
         }
 
         public static void EnsureInsideRoot(string root, string target, string message) {
-            string fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            string fullTarget = Path.GetFullPath(target);
-            if (!fullTarget.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase))
+            if (!EngineLayout.Inside(root, target))
                 throw new IOException(string.IsNullOrEmpty(message) ? "The path leaves the game folder." : message);
         }
 

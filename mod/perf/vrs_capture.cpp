@@ -1,5 +1,5 @@
-// vrs_capture.cpp - VRS per-PSO metadata (rewrite M5 F6; was psoswap.cpp VrsObserve/VrsPixelSafe). psoswap calls
-// OnPsoCreated from its PSO-creation hooks (same sites, same order: after the create and its PSO tracking).
+// vrs_capture.cpp - VRS per-PSO metadata (rewrite M5 F6). pso_client.cpp calls OnPsoCreated from its
+// observer on the Pso tool (after the create and its PSO tracking).
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -16,7 +16,7 @@
 namespace vrscap {
 namespace {
 
-// psoswap's container-key hash (same mix), for the per-digest pixel-shader verdict cache
+// container-key hash (the mix of psokey::KeyHash), for the per-digest pixel-shader verdict cache
 struct KeyHash {
     size_t operator()(const ShaderKey& k) const { return (size_t)(k.a ^ (k.b * 0x9E3779B97F4A7C15ull) ^ k.fnv); }
 };

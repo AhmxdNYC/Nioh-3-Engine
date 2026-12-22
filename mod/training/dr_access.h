@@ -1,9 +1,11 @@
 // Training side of the DarkRealm split (step 4c). Included once from training.c, before the
 // training headers. Names match the old statics so the call sites keep reading one object.
-// Until Nioh3DarkRealm_State is resolved, the names hit zeroed dummies (same-world path).
+// Until DrPublish attached, the names hit zeroed dummies (same-world path).
+// C2: the cross-world path moved into the Trips tool (Nioh3Trips.dll, tools/trips/trips_xworld.h); DrPublish binds it through
+// the trips service (trips_bind.h; same ABI as Nioh3DarkRealm_*).
 #ifndef N3_DR_ACCESS_H
 #define N3_DR_ACCESS_H
-#include "dr_api.h"
+#include "../shared/abi/darkrealm_abi.h"
 
 static DrXw g_xw_dummy;
 static DrXw* g_xw_p = &g_xw_dummy;
@@ -28,12 +30,11 @@ static int* g_cfg_xaoskip_p = &g_cfg_xaoskip_dummy;
 static int g_cfg_xforce_dummy;
 static int* g_cfg_xforce_p = &g_cfg_xforce_dummy;
 static DarkRealmApi* g_dr_p;
-static void (*g_dr_loadini)(const char*);
+static void (*g_dr_loadini)(void);
 static int (*g_dr_cellcap)(int);
 static int (*g_dr_cellstats)(uint64_t*, uint64_t*, uint64_t*, uint64_t*, uint64_t*);
-static void (*g_dr_area)(const char*);
 static int g_dr_miss_logged;
-static int DrPublish(void);  // training_pump.h. 1 once Nioh3DarkRealm.dll is resolved.
+static int DrPublish(void);  // training_pump.h. 1 once the Trips tool's cross-world path is resolved (C2; was Nioh3DarkRealm.dll).
 
 #define g_xw (*g_xw_p)
 #define g_xr (*g_xr_p)
@@ -70,6 +71,5 @@ static int CellStats(uint64_t* n, uint64_t* ready, uint64_t* loading, uint64_t* 
     if (!g_dr_cellstats) { if (n) *n = 0; if (ready) *ready = 0; if (loading) *loading = 0; if (relq) *relq = 0; if (m) *m = 0; return 0; }
     return g_dr_cellstats(n, ready, loading, relq, m);
 }
-static void AreaObjDetail(const char* why) { if (g_dr_area) g_dr_area(why); }
 
 #endif

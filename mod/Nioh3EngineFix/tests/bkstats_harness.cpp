@@ -13,7 +13,7 @@
 #include <thread>
 #include <vector>
 
-#include "../../overlay/bkstats.h"
+#include "../../perf/bkstats.h"
 #include "../../shared/gamerva.h"
 
 static std::mutex g_mx;
@@ -38,6 +38,7 @@ static void Check(bool c, const char* m) {
 template <class T> static volatile T& F(uintptr_t a) { return *reinterpret_cast<volatile T*>(a); }
 
 int main() {
+    SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);  // the fake engine keeps its pace while other tests run beside it
     // fake image: reserve the v2.02 range, commit the pages the module reads
     const size_t kImg = 0x4600000;
     uint8_t* img = (uint8_t*)VirtualAlloc(nullptr, kImg, MEM_RESERVE, PAGE_NOACCESS);
@@ -88,12 +89,16 @@ int main() {
         LARGE_INTEGER t0, t;
         QueryPerformanceCounter(&t0);
         uint32_t w = 0, r = 0;
+        double next = 0;
         for (int fr = 0; !stop; ++fr) {
-            const double fs = fr * 25.0;
             auto now = [&] {
                 QueryPerformanceCounter(&t);
                 return (double)(t.QuadPart - t0.QuadPart) * 1000.0 / (double)qf.QuadPart;
             };
+            // on time: every 25 ms. After a hang of the PC the next frame starts late, like the game's; it never races through several
+            if (now() > next + 5.0) next = now();
+            const double fs = next;
+            next += 25.0;
             while (now() < fs + 19.0 && !stop) {
                 const double ph = now() - fs;
                 F<uint64_t>(g + 0x61A0 + 0xCF8) = ph < 5.0 ? 1 : 0;

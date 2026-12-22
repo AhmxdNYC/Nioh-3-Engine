@@ -1,14 +1,16 @@
 @echo off
 setlocal EnableExtensions
-rem Double-click in the Nioh 3 folder. Turns the mod off. Does not touch saves or ini files.
+rem Double-click in the Nioh 3 folder or its Nioh3Engine folder. Turns the mod off. Does not touch saves or ini files.
 rem A test may set NIOH3_RESTORE_SKIP_RUNNING_CHECK=1. A double-click never does.
 if not "%~1"=="" (pushd "%~1" || exit /b 3) else (pushd "%~dp0" || exit /b 3)
 set "ROOT=%CD%"
 popd
 set ROOT=%ROOT%\
+rem 2.0.28: this file may lie in the Nioh3Engine folder; the game is then the folder above.
+if not exist "%ROOT%Nioh3.exe" if exist "%ROOT%..\Nioh3.exe" for %%I in ("%ROOT%..") do set "ROOT=%%~fI\"
 
 if not exist "%ROOT%Nioh3.exe" (
-  echo Put this file in the Nioh 3 folder, next to Nioh3.exe.
+  echo Put this file in the Nioh 3 folder, next to Nioh3.exe, or in its Nioh3Engine folder.
   echo Nothing was changed.
   if not "%~2"=="--yes" pause
   exit /b 3
@@ -49,7 +51,9 @@ call :park Nioh3Training.asi
 if errorlevel 1 exit /b 1
 call :park Nioh3CamKiProbe.asi
 if errorlevel 1 exit /b 1
-call :shaders
+call :shaders "%ROOT%Nioh3Mod_shader_dx12\"
+if errorlevel 1 exit /b 1
+call :shaders "%ROOT%Nioh3Engine\Nioh3Mod_shader_dx12\"
 if errorlevel 1 exit /b 1
 if "%MOVED%"=="0" (
   echo The mod is already off. Double-click "Put the mod back.cmd" to turn it on.
@@ -76,10 +80,10 @@ set "MOVED=1"
 exit /b 0
 
 rem Shader files the mod swapped in shader_dx12. The table lists: name, the game's sha256, the mod's sha256.
-rem The game's original is kept in Nioh3Mod_shader_dx12\original. Only a file that is exactly the mod's
+rem The game's original is kept in Nioh3Mod_shader_dx12\original (in the game folder or in Nioh3Engine). Only a file that is exactly the mod's
 rem version is replaced, and only by an original that is exactly the game's version.
 :shaders
-set "SD=%ROOT%Nioh3Mod_shader_dx12\"
+set "SD=%~1"
 set "SHADER_LEFT=0"
 if not exist "%SD%shaders.txt" exit /b 0
 for /f "usebackq eol=# tokens=1-3" %%a in ("%SD%shaders.txt") do (

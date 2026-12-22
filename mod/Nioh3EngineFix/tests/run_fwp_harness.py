@@ -12,6 +12,7 @@ Must end ALL PASSED.
 import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 import json
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -58,7 +59,12 @@ check("X(caveFwp)" in (EfSrc(ROOT) / "patches_gen.h").read_text(encoding="utf-8"
 ini = (ROOT / "Nioh3EngineFix.ini").read_text(encoding="utf-8")
 check("\nFWP" not in ini.replace("\r\n", "\n"), "ini does not ship FWP (#188110)")
 check('"FWP"' not in (EfSrc(ROOT) / "menu_shipped_defaults.h").read_text(encoding="utf-8"), "no shipped default FWP")
-check("case kFwp: return false;" in (EfSrc(ROOT) / "menu" / "items.h").read_text(encoding="utf-8"), "menu FWP row hidden")
+# the row is one of Engine Fix's own (ef_rows_fg.cpp); the field after its key says when it is shown (ef_rows.h struct Row)
+rows = "".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / "src").glob("ef_rows*.cpp")))
+struct = (ROOT / "src" / "ef_rows.h").read_text(encoding="utf-8")
+shown = re.findall(r'"Patches", "FWP",\s*(\w+),', rows)
+check(shown == ["Never"] and re.search(r"const char\* key;\s*bool \(\*shown\)\(const Row& r\);", struct) is not None
+      and "bool Never(const Row&) { return false; }" in rows and "return !r.key_only && (!r.shown || r.shown(r));" in rows, "menu FWP row hidden")
 
 if fails:
     print("FAILED:")

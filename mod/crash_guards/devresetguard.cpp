@@ -2,6 +2,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <tlhelp32.h>
+#include "../shared/codepatch.h"
 #include "../shared/gamerva.h"
 
 #include <cstdint>
@@ -210,76 +211,8 @@ struct Write {
     unsigned len;
 };
 
-// Same scheme as dllmain.cpp ApplyBatch / drawprep.cpp FrozenWrite: all other threads suspended, none stopped strictly
-// inside a site (a thread at a site's first byte is at an instruction boundary in both encodings), then all sites are
-// written at once. The frame sites span several instructions, so a plain write could tear one the main thread is
-// running. No heap / CRT / logging while threads are suspended.
-bool FrozenWrite(const Write* w, int n) {
-    constexpr int kMaxWrites = kSites;
-    if (n < 0 || n > kMaxWrites) return false;
-    DWORD oldProt[kMaxWrites] = {};
-    for (int i = 0; i < n; ++i)
-        if (!VirtualProtect(w[i].at, w[i].len, PAGE_EXECUTE_READWRITE, &oldProt[i])) {
-            for (int j = 0; j < i; ++j) {
-                DWORD t;
-                VirtualProtect(w[j].at, w[j].len, oldProt[j], &t);
-            }
-            return false;
-        }
-    const DWORD self = GetCurrentThreadId(), pid = GetCurrentProcessId();
-    constexpr int kMaxT = 1024;
-    static DWORD tids[kMaxT];
-    static HANDLE hs[kMaxT];
-    static bool sus[kMaxT];
-    bool written = false;
-    for (int attempt = 0; attempt < 200 && !written; ++attempt) {
-        int nt = 0;
-        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-        if (snap != INVALID_HANDLE_VALUE) {
-            THREADENTRY32 te{};
-            te.dwSize = sizeof(te);
-            for (BOOL ok = Thread32First(snap, &te); ok && nt < kMaxT; ok = Thread32Next(snap, &te))
-                if (te.th32OwnerProcessID == pid && te.th32ThreadID != self) tids[nt++] = te.th32ThreadID;
-            CloseHandle(snap);
-        }
-        int nh = 0;
-        for (int i = 0; i < nt; ++i)
-            if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, tids[i]))
-                hs[nh++] = h;
-        // ---- frozen section ----
-        for (int i = 0; i < nh; ++i) sus[i] = SuspendThread(hs[i]) != (DWORD)-1;
-        bool clash = false;
-        for (int i = 0; i < nh && !clash; ++i) {
-            if (!sus[i]) continue;
-            CONTEXT ctx{};
-            ctx.ContextFlags = CONTEXT_CONTROL;
-            if (!GetThreadContext(hs[i], &ctx)) continue;
-            for (int k = 0; k < n; ++k)
-                if (ctx.Rip > (uintptr_t)w[k].at && ctx.Rip < (uintptr_t)w[k].at + w[k].len) {
-                    clash = true;
-                    break;
-                }
-        }
-        if (!clash) {
-            for (int k = 0; k < n; ++k) memcpy(w[k].at, w[k].bytes, w[k].len);
-            FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
-            written = true;
-        }
-        for (int i = 0; i < nh; ++i)
-            if (sus[i]) ResumeThread(hs[i]);
-        // ---- end frozen section ----
-        for (int i = 0; i < nh; ++i) CloseHandle(hs[i]);
-        if (!written) Sleep(1 + attempt % 4);
-    }
-    for (int i = 0; i < n; ++i) {
-        DWORD t;
-        VirtualProtect(w[i].at, w[i].len, oldProt[i], &t);
-    }
-    if (!written) return false;
-    for (int i = 0; i < n; ++i)
-        if (memcmp(w[i].at, w[i].bytes, w[i].len) != 0) return false;
-    return true;
-}
+// The frame sites span several instructions, so a plain write could tear one the main thread is running: the shared frozen write.
+bool WriteSites(const Write* w, int n) { return codepatch::FrozenWrite<kSites>(w, n); }
 
 // Checks every site, then writes the stubs and the calls. Nothing is written unless all three sites match.
 const char* Install(uintptr_t base, FrameFn testFrame, WatcherFn testWatcher) {
@@ -344,7 +277,7 @@ const char* Install(uintptr_t base, FrameFn testFrame, WatcherFn testWatcher) {
     // All in one frozen write: a retry is never armed without the torn-down frame handling.
     Write w[kSites];
     for (int i = 0; i < kSites; ++i) w[i] = {g_sites[i].at, calls[i], g_sites[i].len};
-    if (!FrozenWrite(w, kSites)) return "site not writable (a thread stayed inside it)";
+    if (!WriteSites(w, kSites)) return "site not writable (a thread stayed inside it)";
     return nullptr;
 }
 
@@ -359,7 +292,7 @@ void Restore() {
         if (!g_sites[i].at) return;
         w[i - 1] = {g_sites[i].at, g_sites[i].orig, g_sites[i].len};
     }
-    FrozenWrite(w, kSites - 1);
+    WriteSites(w, kSites - 1);
 }
 
 }  // namespace

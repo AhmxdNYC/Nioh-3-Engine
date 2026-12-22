@@ -15,7 +15,8 @@
 #include <new>
 
 #include "../shared/gamerva.h"
-#include "../Nioh3EngineFix/src/menu.h"
+#include "../common/menu_link.h"
+#include "../shared/freeze_guard.h"
 
 namespace fwarp {
 namespace {
@@ -110,7 +111,7 @@ bool WrPtr(uintptr_t a, void* val) {
     }
 }
 
-// ---- Right-stick observation via menu::LastRightStick (lock-free atomic read from menu.cpp PadFeed) ------------------
+// ---- Menu state + right stick: common/menu_link.h (Core services, looked up by its own thread; lock-free reads here) --
 
 // ---- Camera pose reader (read-only, SEH-guarded, safe from both game thread and presenter thread) --------------------
 bool ReadPoseOnce(Pose& p) {
@@ -148,10 +149,7 @@ bool ReadPose(Pose& p, int64_t now) {
 
 // Gate off warp & stick regression in menus, pause, loading, cutscenes, and player control-off screens.
 bool IsGatedOff() {
-    if (menu::IsOpen()) return true;
-    if (menu::GamePauseReason() != 0) return true;
-    if ((menu::GameMenuRepeatGate() & 3) != 0) return true;
-    return false;
+    return menulink::WarpOff();  // unknown = gated: the frame is passed on unchanged
 }
 
 // ---- Seqlock-protected shared pose state (writer: game thread; reader: presenter thread; NEVER blocks!) --------------
@@ -315,8 +313,8 @@ bool AtomicPatchCode(uintptr_t addr, const uint8_t* bytes, size_t len) {
     const bool fit16 = !fit8 && (addr + len <= w16 + 16);
     void* win = fit8 ? reinterpret_cast<void*>(w8) : (fit16 ? reinterpret_cast<void*>(w16) : reinterpret_cast<void*>(addr));
     const size_t wlen = fit8 ? 8 : (fit16 ? 16 : len);
-    DWORD oldProt = 0, tmpProt = 0;
-    if (!VirtualProtect(win, wlen, PAGE_EXECUTE_READWRITE, &oldProt)) return false;
+    codepatch::PageUnlock page(win, wlen);
+    if (!page) return false;
     bool ok = false;
     if (fit8) {
         volatile LONG64* q = reinterpret_cast<volatile LONG64*>(w8);
@@ -334,7 +332,7 @@ bool AtomicPatchCode(uintptr_t addr, const uint8_t* bytes, size_t len) {
         std::memcpy(reinterpret_cast<void*>(addr), bytes, len);
         ok = true;
     }
-    VirtualProtect(win, wlen, oldProt, &tmpProt);
+    page.Close();
     FlushInstructionCache(GetCurrentProcess(), win, wlen);
     return ok;
 }
@@ -1354,7 +1352,7 @@ void WarpFgPresentBody(FfxCallbackDescFrameGenerationPresent* d) {
         const uint64_t nowMs = GetTickCount64();
         int rx = 0, ry = 0;
         uint64_t sAt = 0;
-        menu::LastRightStick(&rx, &ry, &sAt);
+        menulink::LastRightStick(&rx, &ry, &sAt);
         if (sAt && nowMs - sAt <= 200ull) {
             float leadSec = 0.f;
             if (d->isGeneratedFrame) {
@@ -1646,6 +1644,7 @@ void Init(LogFn log, const Cfg& cfg, uintptr_t exeBase) {
     g_cfg.predict = g_cfg.predict ? 1 : 0;
     g_cfg.capturePrepare = g_cfg.capturePrepare ? 1 : 0;
     g_base = exeBase;
+    menulink::Start(log);  // also when off now: the menu can switch it on later
     g_mode.store(g_cfg.mode, std::memory_order_release);
 
     LARGE_INTEGER f{};
@@ -1777,7 +1776,7 @@ void OnProxyPresent(ID3D12Device* dev, ID3D12CommandQueue* gameQ, int64_t now) {
         const bool gated = IsGatedOff();
         int rx = 0, ry = 0;
         uint64_t sAt = 0;
-        menu::LastRightStick(&rx, &ry, &sAt);
+        menulink::LastRightStick(&rx, &ry, &sAt);
         const uint64_t nowMs = GetTickCount64();
         if (!sAt || nowMs - sAt > 200ull) { rx = 0; ry = 0; }
         SharedWrite([&](SharedPoseState& s) {

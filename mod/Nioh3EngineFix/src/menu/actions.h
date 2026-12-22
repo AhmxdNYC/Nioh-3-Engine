@@ -59,6 +59,7 @@ void Open(const char* how) {
     g_reportAnchorTick = 0;  // GH #238: a new menu session; the Report box sets it when it opens
     InterlockedExchange(&g_open, 1);
     MessageBeep(MB_OK);  // audible confirmation of the hold gesture, even if the overlay can't draw
+    look::Refresh("open");
     if (!RestoreSpot()) EnterFirstTab();
     for (auto& repeat : g_rep) repeat = 0;
     MLOG("opened (%s) - game pad%s input is held neutral while open", how, g_keyHooked ? " and navigation-key" : "");
@@ -96,30 +97,24 @@ void LaunchUpdatePage() {
 }
 
 // user #13529: the open shortcut (Start x3, Esc x3, the menu key) opens the CURRENT mode's page: Practice / Training session (or summoned
-// bosses) -> the Practice page, a Boss Match (Fight now) -> the Boss Matches page, otherwise the first page. Mode from Nioh3Training:
-// Nioh3Training_SessionMode 1 Boss Match / 2 Practice, Nioh3Training_SessionActive bit 2 = summoned bosses alive. B on that page returns to the first page.
+// bosses) -> the Practice page, a Boss Match (Fight now) -> the Boss Matches page, otherwise the first page. Mode from Training's
+// ctx keys (shared/session_ctx.h: session.mode 1 Boss Match / 2 Practice, training.active bit 2 = summoned bosses alive, fresh
+// training.beat; 2.0.28 layers audit: no Training export). B on that page returns to the first page.
 int TrainingMode() {
-    static int (*mode)() = nullptr; static int (*active)() = nullptr; static ULONGLONG tried = 0;
-    if (!mode && (!tried || Now() - tried > 5000)) {
-        tried = Now();
-        if (HMODULE m = CoreModule(L"Nioh3Training")) {
-            mode = reinterpret_cast<int (*)()>(GetProcAddress(m, "Nioh3Training_SessionMode"));
-            active = reinterpret_cast<int (*)()>(GetProcAddress(m, "Nioh3Training_SessionActive"));
-        }
-    }
-    int r = mode ? mode() : 0;
-    if (!r && active && (active() & 2)) r = 2;
-    return r;
+    int mode = -1, active = -1;
+    N3SessRead(CoreCtxGet(N3CTX_TR_BEAT), CoreCtxGet(N3CTX_SESSION_MODE), CoreCtxGet(N3CTX_TR_ACTIVE), GetTickCount64(), &mode, &active);
+    return N3SessMenuMode(mode, active);
 }
 menu_mode::Selection g_modeSelection;
 int g_hostTab = 0;  // #44232: hosted tab row id on screen (valid while g_rematchPage)
 ULONGLONG g_hostSwitchAt = 0;  // tick of latest hosted tab entry/switch so Waiting avoids 1-frame flash
+bool OpenHostedTab(int id, bool resume);
 void OpenModePage(bool ready) {
-    if (!ready || !g_rematchSession.load()) return;
+    if (!ready) return;
     const int m = g_modeSelection.Reopen(TrainingMode());
     if (m != 1 && m != 2) return;
-    if (PostRematchAction(m == 1 ? rmb::OpenRematch : rmb::OpenPractice) || PostRematchAction(rmb::OpenMenu)) {
-        g_rematchPage = true; g_rematchOpened = false; g_hostTab = m == 1 ? kRematchRow : kPracticeRow; g_hostSwitchAt = Now();
+    const int tab = m == 1 ? kRematchRow : kPracticeRow;
+    if (HostedModLoaded(tab) && OpenHostedTab(tab, false)) {
         for (auto& repeat : g_rep) repeat = 0;
         MLOG("opened on the %s page (current mode, #13529)", m == 1 ? "Boss Matches" : "Practice");
     }
@@ -130,43 +125,13 @@ void CloseCover(const char* why) {
     CloseRematchHostPage();
     for(PadSlot& p:g_pad)p.latch=false;
     g_keyLatch=0;g_pressed=0;g_toggleReq=0;for(auto& repeat:g_rep)repeat=0;g_open=0;g_coverEnabled=false;g_coverToken=0;g_coverPresented=0;
-    snprintf(g_coverNotice,sizeof(g_coverNotice),"%s",why);g_coverNoticeUntil=Now()+8000;
+    snprintf(g_coverNotice,sizeof(g_coverNotice),"%s",why);g_coverNoticeUntil=Now()+8000;g_coverNoticeColor=0;
     MLOG("transition cover closed: %s (native ownership unchanged)",why);
 }
 void Back() {
     if (!g_cfg.layout && g_pages.depth <= 1) { Close("B / Esc"); for (auto& repeat : g_rep) repeat = 0; return; }
     if (!g_pages.Back(g_sel)) Close("B / Esc");
     for (auto& repeat : g_rep) repeat = 0;
-}
-
-// AutoContinueLoad: live switch + the one ini key written at once on a background thread (the rest waits for 'Save to ini')
-DWORD WINAPI SaveAutoContinueThread(void* p) {
-    const bool on = p != nullptr;
-    if (!WritePrivateProfileStringW(L"General", L"AutoContinueLoad", on ? L"1" : L"0", g_ini.c_str()))
-        MLOG("save: [General] AutoContinueLoad could not be written (%lu)", GetLastError());
-    else
-        MLOG("save: [General] AutoContinueLoad = %d written to the ini", on ? 1 : 0);
-    return 0;
-}
-void SetAutoContinue(bool on) {
-    *g_host.autoContinue = on ? 1 : 0;
-    if (HANDLE h = CreateThread(nullptr, 0, SaveAutoContinueThread, on ? (void*)1 : nullptr, 0, nullptr)) CloseHandle(h);
-}
-
-void SetLiveBool(int id, bool v) {
-    switch (id) {
-        case kVrr:
-            if (g_host.vrrUserEnable) *g_host.vrrUserEnable = v ? 1u : 0u;
-            if (!g_host.vrrOnlineState || *g_host.vrrOnlineState != 1) *g_host.vrrEnable = v ? 1u : 0u;
-            break;
-        case kHitStop: InterlockedExchange(reinterpret_cast<volatile LONG*>(g_host.hitStopOn), v ? 1 : 0); break;
-        case kW3: InterlockedExchange(g_host.w3Enable, v ? 1 : 0); break;
-        case kW3Mode: InterlockedExchange(g_host.w3UseSleep, v ? 1 : 0); break;
-        case kL1: InterlockedExchange(g_host.l1Enable, v ? 1 : 0); break;
-        case kF1: InterlockedExchange(g_host.fgEnable, v ? 1 : 0); break;
-        case kWk: *g_host.wkEnable = v ? 1u : 0u; break;
-        default: break;
-    }
 }
 
 bool RemoteValue(int id, int& value);
@@ -177,6 +142,7 @@ void SyncConfigFromLive(int id) {
     if (id == kPos) value = osd::PositionName(o.pos);
     else if (id == kScale) value = std::to_string(o.scale);
     else if (id == kOffX || id == kOffY) value = std::to_string(id == kOffX ? o.offX : o.offY);
+    else if (secs::PlaceOf(id)) value = Available(id) ? secs::AtPlace(id)->raw : "";
     else if (Available(id) && RemoteValue(id, number)) value = std::to_string(number);
     for (int i = 0; i < kConfigN; ++i) {
         if (kConfigSettings[i].legacy != id) continue;
@@ -185,12 +151,20 @@ void SyncConfigFromLive(int id) {
         if (!value.empty()) preference.text = value;
     }
 }
+// A section's row was changed: unsaved edits count like the menu's own (saved when the menu closes), and a second row for the
+// same key follows. host = the menu's row it stands for, -1 = none.
+void AfterSection(int host) {
+    if (secs::SaveNow() == N3SEC_SAVE_UNSAVED) g_dirty = true;
+    if (secs::PlaceOf(host)) SyncConfigFromLive(host);
+}
+// A place's row to a value (a second row for the same key, 'menu set').
+bool SetPlace(int id, const char* raw) {
+    const bool ok = secs::Set(secs::MapId(id, false), raw);
+    AfterSection(id);
+    return ok;
+}
 char g_configReply[256] = "";
 int g_configReplyRow = -1;
-// [Debug] AssetLog row: 1 when the live setter refused (no host / assetlog not started) - the row then reads
-// "(takes effect after restart)". The setter normally turns it on live between loads (assetlog::SetMode).
-int g_assetLogRestart = 0;
-inline bool IsAssetLogDef(const setting_ui::Def& d) { return !strcmp(d.section, "Debug") && !strcmp(d.key, "AssetLog"); }
 void LogItem(int id);
 void ApplyConfigValue(int index) {
     if (index < 0 || index >= kConfigN) return;
@@ -208,15 +182,15 @@ void ApplyConfigValue(int index) {
     } else if (d.apply == setting_ui::Apply::MenuLive) {
         if (!strcmp(d.key, "HitStopFix")) {  // GH #159: catalog row (and 'menu set HitStopFix') -> vrr_hsOn live
             if (Available(kHitStop)) {
-                SetLiveBool(kHitStop, atoi(v.c_str()) != 0);
-                LogItem(kHitStop);
-                snprintf(g_configReply, sizeof(g_configReply), LiveBool(kHitStop) ? "Hit slow-mo fix on now. Save to keep it." : "Hit slow-mo fix off now. Save to keep it.");
+                const std::string want = v;
+                SetPlace(kHitStop, want.c_str());
+                snprintf(g_configReply, sizeof(g_configReply), atoi(want.c_str()) ? "Hit slow-mo fix on now. Save to keep it." : "Hit slow-mo fix off now. Save to keep it.");
             } else
                 snprintf(g_configReply, sizeof(g_configReply), "Hit-stop patch (P11) is not installed this session; save for the next launch.");
         } else if (!strcmp(d.key, "FrameWarp")) {
-            fwarp::SetMode(atoi(v.c_str()));
-            LogItem(kFrameWarp);
-            snprintf(g_configReply, sizeof(g_configReply), fwarp::Mode() ? "Frame warp on now (auto-supports FSR Frame Gen). Save to keep it." : "Frame warp off now. Save to keep it.");
+            const std::string want = v;
+            SetPlace(kFrameWarp, want.c_str());
+            snprintf(g_configReply, sizeof(g_configReply), atoi(want.c_str()) ? "Frame warp on now (auto-supports FSR Frame Gen). Save to keep it." : "Frame warp off now. Save to keep it.");
         } else if (!strcmp(d.key, "ButtonStyle")) {
             g_btnStyleIni = pad_family::ParseStyle(v.c_str());  // UO #10: Auto or an override
             RefreshButtonStyle();
@@ -270,10 +244,6 @@ void ApplyConfigValue(int index) {
             g_cfg.scale = (float)atof(v.c_str());
             snprintf(g_configReply, sizeof(g_configReply), "Menu text size applies now; 0 = auto. Save to keep it.");
         }
-    } else if (d.apply == setting_ui::Apply::TuningLive && IsAssetLogDef(d)) {  // assetlog::SetMode via dllmain LiveTuning
-        g_assetLogRestart = !(g_host.tuning && g_host.tuning(d.liveKey, v.c_str(), g_configReply, sizeof(g_configReply)));
-        if (g_assetLogRestart && (!g_host.tuning || !g_configReply[0] || !strncmp(g_configReply, "Next launch", 11)))
-            snprintf(g_configReply, sizeof(g_configReply), "Asset loading log takes effect after restart. Save to keep it.");
     } else if (d.apply == setting_ui::Apply::TuningLive && g_host.tuning) {
         // Install-with-switch-off (2) means OFF now, install OFF on the next launch.
         const char* live = !strcmp(d.section, "Patches") && v == "2" ? "0" : v.c_str();
@@ -289,216 +259,61 @@ void ChangeConfig(int index, int dir) {
     ApplyConfigValue(index);
 }
 
-// Real camera offsets are applied by CamKiProbe 1.0.21; no stick simulation.
+// Camera Customization: CamKi's own page now ("page.CamKi", kCamKiTabRow; 2.0.28 audit #6). EngineFix keeps no camera code.
 #include "../../../shared/n3modules.h"  // N3ModW: .dll first, then the root .asi (TASK #195988)
-bool CamProbeLoaded() {
-    if (g_camProbePresentForTest >= 0) return g_camProbePresentForTest != 0;
-    return N3ModW(L"Nioh3CamKiProbe") != nullptr;  // .dll first, then the root .asi (TASK #195988)
-}
-// Linux/Proton: the add-on installs its hooks only once a player is in the world (1.8.4, pad-list crash at boot); 0 until then.
-// Older add-ons have no export and count as on.
-bool CamProbeProtonOff() {
-    HMODULE m = N3ModW(L"Nioh3CamKiProbe");  // .dll first, then the root .asi (TASK #195988)
-    auto active = m ? reinterpret_cast<int(__cdecl*)()>(GetProcAddress(m, "Nioh3CamKiProbeActive")) : nullptr;
-    return active && active() == 0;
-}
-// Nonzero distance/lens settings use calibrated references, not live per-scene defaults.
-// Zero always removes the key, releasing the camera to the native game calculation.
-constexpr float kCamDistDefault = 585.f, kCamDistStep = 60.f, kCamDistMin = 50.f, kCamDistMax = 4000.f;
-constexpr float kCamFovDefault = 47.5f, kCamFovStep = 5.f, kCamFovMin = 20.f, kCamFovMax = 90.f;
-float g_camDist = 0.f, g_camFov = 0.f;
-float g_camRight = 0.f, g_camUp = 0.f;
-int g_lockOn = 100;  // #178504. 100 = the game's lock-on snap.
-float g_camYaw = 0.f, g_camPitch = 0.f;  // #178512. Degrees. 0 = today's camera.
-constexpr float kCamMarginDefault = 15.f;  // TASK #194554 CamFloorMargin (the game's own 15-unit margin)
-float g_camMargin = kCamMarginDefault;
-char g_camNote[160] = "";
-// #194017 [Look] color filter (psoswap_look.inc): Display Overlays rows, saved to [Look], applied live
-char g_lookNote[160] = "";
-int LookIni(const wchar_t* k) { return (int)GetPrivateProfileIntW(L"Look", k, 0, g_ini.c_str()); }
-colorgrade::Settings LookRead() {
-    colorgrade::Settings st;
-    st.filter = LookIni(L"Filter"); st.saturation = LookIni(L"Saturation"); st.contrast = LookIni(L"Contrast");
-    st.brightness = LookIni(L"Brightness"); st.warmth = LookIni(L"Warmth"); st.sharpen = LookIni(L"Sharpen");
-    return colorgrade::Sanitize(st);
-}
-// regression #194439: DrawImpl reads the cache, not the ini (25 ini reads per frame). Reloaded once per menu open
-// (g_openedTick) and updated on every change.
-colorgrade::Settings g_lookCache;
-ULONGLONG g_lookCacheTick = ~0ull;
-const colorgrade::Settings& LookCached() {
-    if (g_lookCacheTick != g_openedTick) { g_lookCache = LookRead(); g_lookCacheTick = g_openedTick; }
-    return g_lookCache;
-}
-int LookValue(const colorgrade::Settings& st, int k) {
-    return k == kLookFilter ? st.filter : k == kLookSat ? st.saturation : k == kLookCon ? st.contrast : k == kLookBri ? st.brightness : k == kLookWarm ? st.warmth : st.sharpen;
-}
-void ChangeLook(int k, int dir) {
-    colorgrade::Settings st = LookRead();
-    int* v = k == kLookFilter ? &st.filter : k == kLookSat ? &st.saturation : k == kLookCon ? &st.contrast : k == kLookBri ? &st.brightness : k == kLookWarm ? &st.warmth : &st.sharpen;
-    const int step = k == kLookSat ? 5 : k == kLookCon ? 3 : k == kLookSharp ? 10 : 1;
-    if (dir == 0) *v = 0;
-    else if (k == kLookFilter) *v = (*v + (dir > 0 ? 1 : colorgrade::kFilterCount - 1)) % colorgrade::kFilterCount;
-    else *v += dir > 0 ? step : -step;
-    st = colorgrade::Sanitize(st);
-    static const wchar_t* const kLookKeys[kLookRowN] = {L"Filter", L"Saturation", L"Contrast", L"Brightness", L"Warmth", L"Sharpen"};
-    wchar_t buf[16];
-    swprintf(buf, 16, L"%d", LookValue(st, k));
-    WritePrivateProfileStringW(L"Look", kLookKeys[k], buf, g_ini.c_str());
-    g_lookCache = st; g_lookCacheTick = g_openedTick;
-    if (!psoswap::LookArmed()) {
-        snprintf(g_lookNote, sizeof(g_lookNote), "Saved. Applies after one game restart (the color pass is only watched when a filter is on at start, or [Look] Live = 1).");
-    } else {
-        psoswap::LookApply(st.filter, st.saturation, st.contrast, st.brightness, st.warmth, st.sharpen);
-        snprintf(g_lookNote, sizeof(g_lookNote), "%s. Saved. Applies in about a second.",
-                 colorgrade::Active(st) ? "Color filter on" : "Color filter off (the game's own picture)");
-    }
-    MLOG("Look row %d -> %d", k, LookValue(st, k));
-}
-std::wstring CamIniPath() {
-    // CamKi reads the ini beside its own DLL. The menu used to write it beside EngineFix, so a +260 never moved the camera (TASK #197037).
-    wchar_t path[MAX_PATH];
-    const size_t slash = g_ini.find_last_of(L"\\/");
-    const std::wstring fallback = slash == std::wstring::npos ? L"" : g_ini.substr(0, slash + 1);
-    if (N3ModIniW(L"Nioh3CamKiProbe", fallback.c_str(), path, MAX_PATH)) return path;
-    return fallback + L"Nioh3CamKiProbe.ini";
-}
-void CamReadIni() {
-    if (g_ini.empty()) return;
-    const auto p = CamIniPath();
-    auto read = [&](const wchar_t* key, float lo, float hi) {
-        wchar_t v[64]; GetPrivateProfileStringW(L"CamKiProbe", key, L"0", v, 64, p.c_str());
-        float f = (float)_wtof(v);
-        return std::isfinite(f) ? std::min(hi, std::max(lo, f)) : 0.f;
-    };
-    g_camRight = read(L"CamOffsetRight", -400.f, 400.f);
-    g_camUp = read(L"CamOffsetUp", -400.f, 400.f);
-    g_lockOn = (int)GetPrivateProfileIntW(L"CamKiProbe", L"LockOnStrength", 100, p.c_str());
-    if (g_lockOn < 0) g_lockOn = 0;
-    if (g_lockOn > 100) g_lockOn = 100;
-    g_camYaw = read(L"CamYawDeg", -180.f, 180.f);
-    g_camPitch = read(L"CamPitchDeg", -80.f, 80.f);
-    {
-        wchar_t v[64]; GetPrivateProfileStringW(L"CamKiProbe", L"CamFloorMargin", L"15", v, 64, p.c_str());
-        const float f = (float)_wtof(v);
-        g_camMargin = std::isfinite(f) ? std::min(100.f, std::max(0.f, f)) : kCamMarginDefault;
-    }
-    g_camDist = read(L"CamDist", 0.f, 4000.f);
-    g_camFov = read(L"CamFovDeg", 0.f, 90.f);
-}
-bool CamAny() { return g_camDist > 0.f || g_camFov > 0.f || g_camRight != 0.f || g_camUp != 0.f || g_lockOn != 100 || g_camYaw != 0.f || g_camPitch != 0.f || g_camMargin != kCamMarginDefault; }
-void CamWriteIni() {
-    if (g_ini.empty()) return;
-    const auto p = CamIniPath();
-    wchar_t v[32];
-    auto put = [&](const wchar_t* key, bool on, float val, const wchar_t* fmt) {
-        swprintf(v, 32, fmt, val);
-        WritePrivateProfileStringW(L"CamKiProbe", key, on ? v : nullptr, p.c_str());
-    };
-    put(L"CamDist", g_camDist > 0.f, g_camDist, L"%.0f");
-    put(L"CamFovDeg", g_camFov > 0.f, g_camFov, L"%.1f");
-    put(L"CamOffsetRight", g_camRight != 0.f, g_camRight, L"%.0f");
-    put(L"CamOffsetUp", g_camUp != 0.f, g_camUp, L"%.0f");
-    put(L"CamYawDeg", g_camYaw != 0.f, g_camYaw, L"%.0f");
-    put(L"CamPitchDeg", g_camPitch != 0.f, g_camPitch, L"%.0f");
-    put(L"CamFloorMargin", g_camMargin != kCamMarginDefault, g_camMargin, L"%.0f");
-    swprintf(v, 32, L"%d", g_lockOn);
-    WritePrivateProfileStringW(L"CamKiProbe", L"LockOnStrength", v, p.c_str());
-}
-// Always land on the unset center, including when coming from an old absolute
-// INI value or an asymmetric clamped endpoint that is not a multiple of the step.
-float CamStep(float value, int dir, float step, float lo, float hi) {
-    if (!dir) return 0.f;
-    if ((value < 0.f && dir > 0 && value >= -step) ||
-        (value > 0.f && dir < 0 && value <= step)) return 0.f;
-    return std::clamp(value + (dir < 0 ? -step : step), lo, hi);
-}
-float CamValue(int which) {
-    if (which == kCamRight) return g_camRight;
-    if (which == kCamUp) return g_camUp;
-    if (which == kCamDistance) return g_camDist > 0.f ? g_camDist - kCamDistDefault : 0.f;
-    return g_camFov > 0.f ? g_camFov - kCamFovDefault : 0.f;
-}
-void ChangeCamera(int which, int dir) {
-    CamReadIni();
-    if (which == kCamRight || which == kCamUp) {
-        float& value = which == kCamRight ? g_camRight : g_camUp;
-        value = CamStep(value, dir, 20.f, -400.f, 400.f);
-    } else if (which == kCamDistance || which == kCamLens) {
-        const bool distance = which == kCamDistance;
-        const float ref = distance ? kCamDistDefault : kCamFovDefault;
-        const float v = CamStep(CamValue(which), dir, distance ? kCamDistStep : kCamFovStep,
-            (distance ? kCamDistMin : kCamFovMin) - ref, (distance ? kCamDistMax : kCamFovMax) - ref);
-        (distance ? g_camDist : g_camFov) = v == 0.f ? 0.f : ref + v;
-    } else if (which == kCamReset && dir == 0) {
-        g_camDist = g_camFov = g_camRight = g_camUp = g_camYaw = g_camPitch = 0.f;
-        g_camMargin = kCamMarginDefault;
-        g_lockOn = 100;
-    } else return;
-    snprintf(g_camNote, sizeof(g_camNote), "Saved. Applies within 2 s. Zero releases the selected override to the game's own camera.");
-    CamWriteIni();
-}
 
-// #79098: value writes only, safe on this thread. The file write waits for the menu's normal background save.
-void VrsValuesChanged() {
-    g_bootVrs = g_vrsVals.mode != 0;
-    g_vrsEdited = true;
-    g_dirty = true;
-    gpuopt::VrsSetLive(g_vrsVals);
-}
 #include "../menu_defaults_impl.h"
 
 bool IsHostedRow(int id) {
-    return id == kRematchRow || id == kPracticeRow || id == kPlayerRow || id == kStyleRow || id == kSoulCoresRow || id == kWeaponsRow || id == kBossRushRow;
+    // 2.0.28 (user): Style Meter and Extra Weapons are never hosted; their settings live only in their own manifest tab
+    return id == kRematchRow || id == kPracticeRow || id == kPlayerRow || id == kSoulCoresRow || id == kBossRushRow || id == kFrameMeterTabRow ||
+           id == kColorFiltersTabRow || id == kCamKiTabRow || id == kCarnageRow || id == kOutfitsTabRow || id == kOutfitBodyTabRow || id == kSavesTabRow;
 }
-void HostedActions(int id, rmb::Action& openAct, rmb::Action& resumeAct) {
-    if (id == kRematchRow) { openAct = rmb::OpenRematch; resumeAct = rmb::ResumeRematch; }
-    else if (id == kPracticeRow) { openAct = rmb::OpenPractice; resumeAct = rmb::ResumePractice; }
-    else if (id == kPlayerRow) { openAct = rmb::OpenPlayer; resumeAct = rmb::ResumePlayer; }
-    else if (id == kStyleRow) { openAct = rmb::OpenStyle; resumeAct = rmb::ResumeStyle; }
-    else if (id == kSoulCoresRow) { openAct = rmb::OpenSoulCores; resumeAct = rmb::ResumeSoulCores; }
-    else if (id == kBossRushRow) { openAct = rmb::OpenBossRush; resumeAct = rmb::ResumeBossRush; }
-    else { openAct = rmb::OpenWeapons; resumeAct = rmb::ResumeWeapons; }
+// A provider that was just attached may not have published its first snapshot yet: its open is kept for 1.5 s (present.h posts it).
+uint32_t g_hostPendingAct = 0;
+ULONGLONG g_hostPendingUntil = 0;
+void PendHostOpen(uint32_t act) { g_hostPendingAct = act; g_hostPendingUntil = Now() + 1500; }
+// Open / resume the active host's page. A mod that is busy this very moment is asked again next frame: the player's tab press is not
+// lost, and a page that should come back where it was is not opened anew instead. false = the mod refused it.
+bool PostHostOpen(uint32_t act) {
+    g_hostPendingAct = 0;
+    g_rematchPostResult = rmb::Accepted;
+    if (PostRematchAction(act)) return true;
+    if (g_rematchPostResult == rmb::Busy || g_rematchPostResult == rmb::StaleGeneration) { PendHostOpen(act); return true; }
+    return act == N3PG_RESUME && PostHostOpen(N3PG_OPEN);
+}
+// Opens manifest tab tab's own page (its mod's Page Provider) as a hosted page inside that tab.
+bool OpenModTabPage(int tab) {
+    if (!ModTabProvider(tab) || !ActivateHost(pageroute::kSlots + tab)) return false;
+    if (!RefreshRematchHost(Now())) PendHostOpen(N3PG_OPEN);
+    else if (!PostHostOpen(N3PG_OPEN)) return false;
+    g_rematchPage = true; g_rematchOpened = false; g_hostTab = kModTabFirst + tab; g_hostSwitchAt = Now();
+    for (auto& repeat : g_rep) repeat = 0;
+    return true;
+}
+// Opens hosted tab id on the host that owns it now. true = the page is (being) opened.
+bool OpenHostedTab(int id, bool resume) {
+    const int slot = HostedSlot(id);
+    if (slot < 0 || !ActivateHost(slot)) return false;
+    const uint32_t act = resume ? N3PG_RESUME : N3PG_OPEN;
+    if (!RefreshRematchHost(Now())) PendHostOpen(act);
+    else if (!PostHostOpen(act)) return false;
+    g_rematchPage = true; g_rematchOpened = false; g_hostTab = id; g_hostSwitchAt = Now();
+    return true;
 }
 // dir: -1 left, +1 right, 0 = A / Enter
 bool g_resumeHosted = false;  // #79226: set by SwitchTab while it opens a hosted tab
 void Change(int id, int dir) {
-    if (id == kResetPageRow || id == kCamRowFirst + kCamReset) { if (!dir) ResetCurrentPage(); return; }
-    if(id==kSaveFilesRow){
-        if(!dir&&(savefiles::Pending()||savefiles::ActionAllowed("open-menu"))){
-            g_saveConfirm=0;g_saveName.clear();if(!savefiles::Pending())savefiles::RefreshSlots();EnterPage(pSaveFiles);
-        }return;
-    }
-    if(id==kSaveCancelRow){if(!dir){savefiles::CancelPending();g_saveConfirm=0;}return;}
-    if(id>=kSaveNamedFirst&&id<kSaveNamedFirst+savefiles::kMaxSlots){
-        if(!dir&&!savefiles::Pending()&&savefiles::ActionAllowed("select-named-save")){
-            const char* name=savefiles::SlotName(id-kSaveNamedFirst);
-            if(*name&&!savefiles::IsActive(id-kSaveNamedFirst)){
-                const auto now=Now();
-                if(g_saveConfirm==id&&now-g_saveConfirmAt<5000){g_saveName=name;g_saveConfirm=0;if(savefiles::LiveAvailable())savefiles::QueueLive(name);else{g_saveConfirm=0;EnterPage(pSaveActions);}}
-                else{g_saveConfirm=id;g_saveConfirmAt=now;}
-            }
-        }return;
-    }
-    if(id==kSaveLiveRow){if(!dir&&!savefiles::Pending()&&!g_saveName.empty())savefiles::QueueLive(g_saveName.c_str());g_saveConfirm=0;return;}
-    if(id==kSaveOpenRow){if(!dir)savefiles::OpenFolder();return;}
-    if(id==kSaveRefreshRow){if(!dir&&!savefiles::Pending()){savefiles::RefreshSlots();g_saveConfirm=0;}return;}
-    if(id==kSaveBackupRow||id==kSaveSwitchRow){
-        if(dir||savefiles::Pending()||!savefiles::ActionAllowed(id==kSaveBackupRow?"confirm-backup":"confirm-switch")){g_saveConfirm=0;return;}
-        const auto now=Now();
-        if(g_saveConfirm==id&&now-g_saveConfirmAt<5000){
-            if(id==kSaveBackupRow)savefiles::QueueNewBackup();
-            else if(!g_saveName.empty())savefiles::QueueNamed(g_saveName.c_str(),false);
-            g_saveConfirm=0;
-        }else{g_saveConfirm=id;g_saveConfirmAt=now;}
+    if (secs::PlaceOf(id)) id = secs::MapId(id, false);
+    if (secs::Change(id, dir)) {  // a page section's row: its owner applies and saves it in its own ini (by key)
+        AfterSection(secs::HostId(id));
         return;
     }
+    if (id < 0) return;
+    if (look::Change(id, dir)) return;  // Menu look, Mods page groups
+    if (id == kResetPageRow) { if (!dir) ResetCurrentPage(); return; }
     if (IsHostedRow(id)) {
-        rmb::Action openAct = rmb::OpenMenu, resumeAct = rmb::OpenMenu;
-        HostedActions(id, openAct, resumeAct);
-        if (dir == 0 && RefreshRematchHost(Now()) &&
-            ((g_resumeHosted && PostRematchAction(resumeAct)) || PostRematchAction(openAct) || PostRematchAction(rmb::OpenMenu))) {
-            g_rematchPage = true; g_rematchOpened = false; g_hostTab = id; g_hostSwitchAt = Now();
+        if (dir == 0 && OpenHostedTab(id, g_resumeHosted)) {
             if (id == kRematchRow || id == kPracticeRow) g_modeSelection.Choose(id == kRematchRow ? 1 : 2, TrainingMode());
             for (auto& repeat : g_rep) repeat = 0;
         }
@@ -517,6 +332,10 @@ void Change(int id, int dir) {
         return;
     }
     if (id >= kModItemFirst && id < kModItemFirst + kModItemMax) { modtabs::ChangeRow(g_modTab, id - kModItemFirst, dir); return; }
+    if (id == kModPageRow) {  // the manifest tab's own page, drawn by its mod (Page Provider); B at its first page comes back here
+        if (dir == 0 && !OpenModTabPage(g_modTab)) snprintf(modtabs::g_note, sizeof modtabs::g_note, "That page is not ready yet: try again.");
+        return;
+    }
     if (id == kMenuLayoutTabRow) { if (dir >= 0) EnterPage(pMenuLayout); return; }
     if (id == kMenuDockRow) {
         g_cfg.panelDock = dir == 0 ? (g_cfg.panelDock + 1) % 3 : (g_cfg.panelDock + (dir > 0 ? 1 : 2)) % 3;
@@ -532,9 +351,10 @@ void Change(int id, int dir) {
         return;
     }
     if (id == kMenuHeightRow) {
-        g_cfg.panelHeightPct = dir == 0 ? 66 : std::clamp(g_cfg.panelHeightPct + (dir > 0 ? 4 : -4), 50, 90);
+        const look::Place p = look::HeightPlace();
+        *p.v = dir == 0 ? p.def : std::clamp(*p.v + (dir > 0 ? 4 : -4), p.lo, p.hi);
         g_dirty = true;
-        MLOG("Menu layout: height -> %d%%", g_cfg.panelHeightPct);
+        MLOG("Menu layout: height -> %d%%", *p.v);
         return;
     }
     if (id == kMenuPosXRow) {
@@ -544,9 +364,10 @@ void Change(int id, int dir) {
         return;
     }
     if (id == kMenuPosYRow) {
-        g_cfg.panelPosY = dir == 0 ? 0 : std::clamp(g_cfg.panelPosY + (dir > 0 ? 5 : -5), 0, 100);
+        const look::Place p = look::PosYPlace();
+        *p.v = dir == 0 ? p.def : std::clamp(*p.v + (dir > 0 ? 5 : -5), p.lo, p.hi);
         g_dirty = true;
-        MLOG("Menu layout: offset Y -> %d%%", g_cfg.panelPosY);
+        MLOG("Menu layout: offset Y -> %d%%", *p.v);
         return;
     }
     if (id == kMenuResetRow) {
@@ -556,6 +377,8 @@ void Change(int id, int dir) {
             g_cfg.panelPosX = 0;
             g_cfg.panelPosY = 0;
             g_cfg.panelHeightPct = 66;
+            g_cfg.lookHeightPct = 88;
+            g_cfg.lookPosY = 50;
             g_cfg.scale = 0.f;
             for (int i = 0; i < kConfigN; ++i)
                 if (!strcmp(kConfigSettings[i].section, "Menu") && !strcmp(kConfigSettings[i].key, "Scale")) {
@@ -563,7 +386,7 @@ void Change(int id, int dir) {
                     g_configValues.values[(size_t)i].changed = true;
                 }
             g_dirty = true;
-            MLOG("Menu layout: reset to defaults (Right, 84 cols, 66%% height, auto text size)");
+            MLOG("Menu layout: reset to defaults (Right, 84 cols, %d%% height, auto text size)", look::HeightPlace().def);
         }
         return;
     }
@@ -603,23 +426,6 @@ void Change(int id, int dir) {
     if (id == kReportTabRow) { if (dir >= 0) EnterPage(pReportTab); return; }
     if (id == kHotkeysTabRow) { if (dir >= 0) { hotkeys::Refresh(); EnterPage(pHotkeys); } return; }
     if (id >= kHotkeyRowFirst && id < kHotkeyRowFirst + kHotkeyRowMax) { if (dir == 0) hotkeys::Refresh(); return; }
-    if (id == kOutfitsTabRow) { if (dir >= 0) { outfits::Refresh(); if (g_pages.page != pOutfits) EnterPage(pOutfits); } return; }
-    if (id == kOutfitOrigRow) { if (dir == 0) outfits::RequestOriginal(-1); return; }
-    if (id >= kOutfitRowFirst && id < kOutfitRowFirst + kOutfitRowMax) { if (dir == 0 && id - kOutfitRowFirst < outfits::g_count) outfits::RequestSet(id - kOutfitRowFirst); return; }
-    if (id >= kOutfitSecFirst && id < kOutfitSecFirst + kOutfitSecMax) {  // fold / open a section: A toggles, Left folds, Right opens
-        bool& c = outfits::g_collapsed[id - kOutfitSecFirst];
-        c = dir == 0 ? !c : dir < 0;
-        return;
-    }
-    if (id >= kOutfitSlotOrigFirst && id < kOutfitSlotOrigFirst + 5) { if (dir == 0) outfits::RequestOriginal(id - kOutfitSlotOrigFirst); return; }
-    if (id >= kOutfitPieceFirst && id < kOutfitPieceFirst + kOutfitPieceMax) {
-        const int g = (id - kOutfitPieceFirst) / kOutfitRowMax, i = (id - kOutfitPieceFirst) % kOutfitRowMax;
-        if (dir == 0 && i < outfits::g_count) {
-            if (g < 5) outfits::RequestPiece(i, g);
-            else outfits::RequestSet(i);  // Other: no pieces listed; says why nothing can be shown
-        }
-        return;
-    }
     if (id == kQolTabRow) { if (dir >= 0) EnterPage(pQolGeneral); return; }
     if (id == kPtclTabRow) { if (dir >= 0) EnterPage(pQolParticles); return; }
     if (id == kPatchNotesRow) { if (dir >= 0) { LoadPatchOwnRefs(); EnterPage(pPatchNotes); } return; }
@@ -630,91 +436,12 @@ void Change(int id, int dir) {
     if (id >= kPatchLineFirst && id < kPatchLineFirst + kPatchLineMax) return;  // reading rows
     if (id == kReverseModsRow) { if (dir == 0) DoReverseMods(Now()); return; }
     if (id == kReportRow) { if (dir == 0) { MarkReportAnchor(); rbox::OpenBox(g_okFromPad); g_rbOn = 1; } return; }  // #64882: the text box; its last row is the old DoReport
-    if (id >= kPsRowFirst && id < kPsRowFirst + kPsToggleN) { ChangePs(id - kPsRowFirst); return; }
-    if (id == kPsAllRowsRow || id == kPsAllKeysRow) { ChangePsMaster(id == kPsAllKeysRow, dir); return; }
-    if (id == kTimeOfDayRow || id == kWeatherRow) { ChangeSky(id, dir); return; }
-    if (id >= kLookRowFirst && id < kLookRowFirst + kLookRowN) { ChangeLook(id - kLookRowFirst, dir); return; }
-    if (id == kPlayerLogRow) { ChangePlayerLog(dir); return; }
-    if (id == kBossKiDrainRow) { ChangeBossKiDrain(dir); return; }  // #177741
-    if (id == kHoldKiBreakRow) { ChangeHoldKiBreak(dir); return; }  // #177741
     if (id == kShareDataRow) {  // A flips, Right = ON, Left = OFF
-        const bool on = dir > 0 ? true : dir < 0 ? false : !crashupload::ShareData();
-        if (on != crashupload::ShareData()) crashupload::SetShareData(on);
+        const bool on = dir > 0 ? true : dir < 0 ? false : !reports::ShareData();
+        if (on != reports::ShareData()) reports::SetShareData(on);
         MLOG("Share data row -> %d", on ? 1 : 0);
         return;
     }
-    if (id == kVrsPageRow) { if (dir >= 0 && gpuopt::VrsSupport() >= 0) { g_vrsAdvanced = vrsmenu::LevelOf(g_vrsVals) == vrsmenu::kLevelCustom && vrsmenu::StrengthOf(g_vrsVals) < 0; EnterPage(pVrsTune); } return; }
-    if (id >= kVrsRowFirst && id < kVrsRowFirst + vrsmenu::kRowN) {
-        if (id == kVrsRowFirst + vrsmenu::kRowAdvanced) { g_vrsAdvanced = !g_vrsAdvanced; return; }
-        if (vrsmenu::Step(g_vrsVals, id - kVrsRowFirst, dir)) { g_vrsPresetOn = false; VrsValuesChanged(); }
-        return;
-    }
-    if (id >= kCamRowFirst && id < kCamRowFirst + kCamRowN) {
-        if (id != kCamRowFirst + kCamReset && !CamProbeLoaded()) {
-            snprintf(g_camNote, sizeof(g_camNote), "Needs the CamKiProbe add-on. Nioh3CamKiProbe.asi is not loaded, so this row does nothing.");
-            return;
-        }
-        if (id != kCamRowFirst + kCamReset && CamProbeProtonOff()) {
-            snprintf(g_camNote, sizeof(g_camNote), "Linux/Proton: the camera turns on once you are in the world (or OnProton=2 in Nioh3CamKiProbe.ini switched it off).");
-            return;
-        }
-        ChangeCamera(id - kCamRowFirst, dir);
-        return;
-    }
-    if (id == kLockOnCamRow) {  // #178504
-        if (!CamProbeLoaded()) {
-            snprintf(g_camNote, sizeof(g_camNote), "Needs the CamKiProbe add-on. Nioh3CamKiProbe.asi is not loaded, so this row does nothing.");
-            return;
-        }
-        if (CamProbeProtonOff()) {
-            snprintf(g_camNote, sizeof(g_camNote), "Linux/Proton: the camera turns on once you are in the world (or OnProton=2 in Nioh3CamKiProbe.ini switched it off).");
-            return;
-        }
-        CamReadIni();
-        if (dir == 0) g_lockOn = 100;
-        else if (dir > 0) g_lockOn = (std::min)(100, (g_lockOn / 10 + 1) * 10);
-        else g_lockOn = (std::max)(0, ((g_lockOn + 9) / 10 - 1) * 10);
-        if (g_lockOn <= 0) snprintf(g_camNote, sizeof(g_camNote), "Lock-on no longer moves the camera. Saved. Applies within 2 s.");
-        else if (g_lockOn >= 100) snprintf(g_camNote, sizeof(g_camNote), "Lock-on camera is the game's own snap. Saved. Applies within 2 s.");
-        else snprintf(g_camNote, sizeof(g_camNote), "Lock-on moves the camera %d%% of the way. Saved. Applies within 2 s.", g_lockOn);
-        CamWriteIni();
-        return;
-    }
-    if (id == kCamMarginRow) {  // TASK #194554
-        if (!CamProbeLoaded()) {
-            snprintf(g_camNote, sizeof(g_camNote), "Needs the CamKiProbe add-on. Nioh3CamKiProbe.asi is not loaded, so this row does nothing.");
-            return;
-        }
-        CamReadIni();
-        g_camMargin = dir == 0 ? kCamMarginDefault : std::clamp(g_camMargin + (dir < 0 ? -5.f : 5.f), 0.f, 100.f);
-        snprintf(g_camNote, sizeof(g_camNote), "Moved camera keeps %.0f units from floors and walls%s. Saved. Applies within 2 s.", g_camMargin,
-                 g_camMargin == kCamMarginDefault ? " (default)" : "");
-        CamWriteIni();
-        return;
-    }
-    if (id == kCamYawRow || id == kCamPitchRow) {  // #178512
-        if (!CamProbeLoaded()) {
-            snprintf(g_camNote, sizeof(g_camNote), "Needs the CamKiProbe add-on. Nioh3CamKiProbe.asi is not loaded, so this row does nothing.");
-            return;
-        }
-        if (CamProbeProtonOff()) {
-            snprintf(g_camNote, sizeof(g_camNote), "Linux/Proton: the camera turns on once you are in the world (or OnProton=2 in Nioh3CamKiProbe.ini switched it off).");
-            return;
-        }
-        CamReadIni();
-        float& value = id == kCamYawRow ? g_camYaw : g_camPitch;
-        const float lim = id == kCamYawRow ? 180.f : 80.f;
-        value = CamStep(value, dir, 5.f, -lim, lim);
-        if (value == 0.f) snprintf(g_camNote, sizeof(g_camNote), "%s is the game's own camera. Saved. Applies within 2 s.", id == kCamYawRow ? "Rotate" : "Tilt");
-        else snprintf(g_camNote, sizeof(g_camNote), "%s %+.0f degrees. Saved. Applies within 2 s.", id == kCamYawRow ? "Rotate" : "Tilt", value);
-        CamWriteIni();
-        return;
-    }
-    if (id == kFrameMeterRow) { ChangeFrameMeter(); return; }
-    if (id == kFrameMeterStyleRow) { ChangeFrameMeterStyle(dir); return; }
-    if (id == kFrameMeterSizeRow) { ChangeFrameMeterSize(dir); return; }
-    if (FrameMeterPlaceWhat(id) >= 0) { ChangeFrameMeterPlace(id, dir); return; }
-    if (id == kKiWindowRow) { ChangeKiWindow(); return; }
     if (id >= kSettingRow && id < kSettingRow + kConfigN) { ChangeConfig(id - kSettingRow, dir); return; }
     if (id >= kCount) {
         if (dir != 0) return;
@@ -738,82 +465,8 @@ void Change(int id, int dir) {
     }
     if (!Available(id)) return;
     osd::OverlaySettings& o = osd::Overlay();
-    if (IsExp(id)) {
-        const int e = id - kXW6;
-        if (volatile uint32_t* sw = g_host.exp[e].enable) {
-            *sw = *sw ? 0u : 1u;
-            g_expIni[e] = *sw ? 1 : 0;
-        } else {
-            g_expIni[e] = !g_expIni[e];
-        }
-    } else if (IsEp(id)) {  // 1.7.59: Left/Right step the level, A cycles (wraps to the game's value)
-        const int e = id - kEp0, nl = extraperf::Levels(e), l = extraperf::Level(e);
-        extraperf::SetLevel(e, dir == 0 ? (l + 1) % nl : std::clamp(l + dir, 0, nl - 1));
-    } else if (id == kEpPre) {  // next / previous preset, applied at once (Handheld order: Balanced -> Performance -> 60)
-        static const int kPreOrder[extraperf::kNumPresets] = {
-            extraperf::kPresetGame, extraperf::kPresetPerformance, extraperf::kPresetPotato,
-            extraperf::kPresetRisky, extraperf::kPresetExtreme, extraperf::kPresetExtremeHQ,
-            extraperf::kPresetHandheldBalanced, extraperf::kPresetHandheld, extraperf::kPresetHandheld60};
-        const int m = extraperf::MatchPreset();
-        int idx = 0;
-        for (int i = 0; i < extraperf::kNumPresets; ++i) if (kPreOrder[i] == m) { idx = i; break; }
-        g_selectedEpPreset = kPreOrder[(idx + (dir < 0 ? extraperf::kNumPresets - 1 : 1)) % extraperf::kNumPresets];
-        extraperf::ApplyPreset(g_selectedEpPreset);
-        if (extraperf::PresetWantsWorldShading(g_selectedEpPreset) && !g_bootVrs) {  // #150301/#151155: Handheld presets include VRS 70 (glitter guard + chars sharp)
-            g_vrsPresetOn = false; g_vrsVals = vrsmenu::Values{}; g_vrsVals.mode = 1; g_vrsVals.wide = extraperf::kHandheldVrsWide;
-            VrsValuesChanged();
-            g_vrsFromHandheld = true;
-        } else if (!extraperf::PresetWantsWorldShading(g_selectedEpPreset) && g_vrsFromHandheld) {  // #150788 leaving Handheld undoes its VRS
-            g_vrsPresetOn = false; g_vrsVals.mode = 0;
-            VrsValuesChanged();
-            g_vrsFromHandheld = false;
-        }
-    } else if (id == kVrs && dir != 0) {  // #151081 Left/Right = the Off + 1-6 strength slider (human #150939)
-        g_vrsFromHandheld = false;
-        if (vrsmenu::Step(g_vrsVals, vrsmenu::kRowStrength, dir)) { g_vrsPresetOn = false; VrsValuesChanged(); }
-    } else if (id == kVrs) {
-        g_vrsFromHandheld = false;  // manual World shading choice wins
-        g_vrsPresetOn = !g_bootVrs;
-        if (g_vrsPresetOn) { g_vrsVals = vrsmenu::Values{}; g_vrsVals.mode = 1; g_vrsVals.wide = vrsmenu::kWideSharpChars; }  // #151155 2x2 + glitter guard + sharp chars (70)
-        else g_vrsVals.mode = 0;
-        VrsValuesChanged();
-    } else if (id == kRd) {  // left/right steps 0.05; A returns to 1.00. Falls through so the ini is marked dirty.
-        extraperf::StepRd(dir);
-    } else if (id == kPam) {  // #151195 (hidden row): Left/Right steps the Particles level; A returns to full. Falls through so the ini is marked dirty.
-        extraperf::StepPam(dir);
-    } else if (id == kPvis) {  // Left/Right 100 / 60 / 35 / 15 / 5; A returns to 100. Falls through so the ini is marked dirty.
-        extraperf::StepPvis(dir);
-    } else if (id == kPsize) {  // Left/Right 100 / 80 / 60 / 40 / 25; A returns to 100. Falls through so the ini is marked dirty.
-        extraperf::StepPsize(dir);
-    } else if (id == kSharp) {  // #67772: Left/Right step, A cycles (wraps to the game's value)
-        const int l = extraperf::SharpLevel(), nl = extraperf::kSharpLevels;
-        extraperf::SetSharpLevel(dir == 0 ? (l + 1) % nl : std::clamp(l + dir, 0, nl - 1));
-    } else if (id == kGpu) {
-        gpuopt::SetBatching(!gpuopt::Batching());
-    } else if (id == kGR2a || id == kGR2b || id == kGR1) {
-        gpuopt::SetRewrite(id - kGR2a, !gpuopt::Rewrite(id - kGR2a));
-    } else
     switch (id) {
-        case kLat: {
-            int v = o.maxLatency;
-            if (dir == 0) v = v ? 0 : 1;
-            else v = (v + (dir > 0 ? 1 : 3)) % 4;
-            o.maxLatency = v;
-            break;
-        }
-        case kFrameWarp:
-            fwarp::SetMode(fwarp::Mode() ? 0 : 1);
-            break;
-        case kVrr: case kHitStop: case kW3: case kW3Mode: case kL1: case kF1: case kWk: SetLiveBool(id, !LiveBool(id)); break;
-        case kR1: {
-            int v = (int)*g_host.r1Timeout;
-            if (dir == 0) v = v ? 0 : (int)(g_host.r1Default ? g_host.r1Default : 2);
-            else v = std::clamp(v + dir, 0, 16);
-            *g_host.r1Timeout = (uint32_t)v;
-            break;
-        }
         case kFps: o.fpsCounter = !o.fpsCounter; break;
-        case kAutoCont: SetAutoContinue(*g_host.autoContinue == 0); break;
         case kFreeze: g_cfg.freezeGame = !g_cfg.freezeGame; break;
         case kHint: g_cfg.pauseHint = (g_cfg.pauseHint + (dir < 0 ? 2 : 1)) % 3; break;  // Always -> Off -> In game menus
         case kFrameTime: o.frameTime = !o.frameTime; break;
@@ -837,19 +490,6 @@ void Change(int id, int dir) {
             o.scale = std::clamp(std::round(v * 2.0f) / 2.0f, 0.5f, 6.0f);
             break;
         }
-        case kWorkerCap: {
-            int v = g_bootWorkerCap;
-            if (dir == 0) v = v ? 0 : 10;
-            else if (dir > 0) v = v ? std::min(v + 1, 31) : 6;
-            else v = v > 6 ? v - 1 : 0;
-            g_bootWorkerCap = v;
-            break;
-        }
-        case kP12: g_bootP12 = !g_bootP12; break;
-        case kL1Wine: g_bootL1Wine = !g_bootL1Wine; break;
-        case kFgWine: g_bootFgWine = !g_bootFgWine; break;
-        case kFwp: g_bootFwp = g_bootFwp ? 0 : 1; break;
-        case kFgQueue: g_bootFgQueue = g_bootFgQueue ? 0 : 1; break;
         default: return;
     }
     SyncConfigFromLive(id);
@@ -882,8 +522,8 @@ void MovePage(int dir) {
 // - Row 1 (LB / RB): Main Modpack tabs mirroring Mod Forge (Engine Fix, QoL & Visuals, HUD & Meters, Combat & Gameplay,
 //   custom mod packs or standalone installed mods, Mods, Saves, Menu, Report, Notes).
 // - Row 2 (LT / RT or [ / ]): Sub-tabs inside any pack that has 2+ mods/sections (hidden on 1-sub packs).
-bool IsTabRow(int id) { return IsHostedRow(id) || id == kSaveFilesRow || id == kPatchNotesRow || (id >= kPageRow && id < kBackRow) ||
-                               id == kModsTabRow || id == kMenuLayoutTabRow || id == kReportTabRow || id == kHotkeysTabRow || id == kOutfitsTabRow || id == kQolTabRow || id == kPtclTabRow ||
+bool IsTabRow(int id) { return IsHostedRow(id) || id == kPatchNotesRow || (id >= kPageRow && id < kBackRow) ||
+                               id == kModsTabRow || id == kMenuLayoutTabRow || id == kReportTabRow || id == kHotkeysTabRow || id == kQolTabRow || id == kPtclTabRow ||
                                (id >= kModTabFirst && id < kModTabFirst + kModTabMax); }
 int TabRows(int* out) {
     const int page = g_pages.page;
@@ -893,7 +533,7 @@ int TabRows(int* out) {
     g_pages.page = page;
     int k = 0;
     for (int i = 0; i < n; ++i)
-        if (IsTabRow(rows[i]) && (rows[i] != kSaveFilesRow || savefiles::Pending() || savefiles::Allowed())) out[k++] = rows[i];  // #79548: Saves is on the strip only while its page can stay open
+        if (IsTabRow(rows[i])) out[k++] = rows[i];
     return k;
 }
 const char* TabName(int id) {
@@ -902,14 +542,18 @@ const char* TabName(int id) {
     if (id == kReportTabRow) return "Report & Support";
     if (id == kHotkeysTabRow) return "Active Hotkeys";
     if (id == kOutfitsTabRow) return "Outfits";
+    if (id == kOutfitBodyTabRow) return "Outfit Body";
     if (id == kQolTabRow) return "QoL Settings";
     if (id == kPtclTabRow) return "Particles";
-    if (id == kStyleRow) return "Style Meter";
     if (id == kSoulCoresRow) return "Soul Cores";
-    if (id == kWeaponsRow) return "Extra Weapons";
+    if (id == kSavesTabRow) return "Saves";
+    if (id == kCarnageRow) return "Carnage Select";
     if (id == kBossRushRow) return "Boss Rush";
+    if (id == kFrameMeterTabRow) return "Frame Meter";
+    if (id == kColorFiltersTabRow) return "Color Filter";
+    if (id == kCamKiTabRow) return "Camera Customization";  // 2.0.28 audit #6: the title EngineFix's own Camera page had
     if (id >= kModTabFirst && id < kModTabFirst + kModTabMax) return ModTabTitle(id - kModTabFirst);
-    return id == kPatchNotesRow ? "Patch notes" : id == kRematchRow ? "Boss Matches" : id == kPracticeRow ? "Training" : id == kPlayerRow ? "Player" : id == kSaveFilesRow ? "Save files" : PageName(id - kPageRow);
+    return id == kPatchNotesRow ? "Patch notes" : id == kRematchRow ? "Boss Matches" : id == kPracticeRow ? "Training" : id == kPlayerRow ? "Player" : PageName(id - kPageRow);
 }
 // Short label for sub-tabs and standalone 1-sub pack tabs
 const char* TabShort(int id) {
@@ -917,19 +561,22 @@ const char* TabShort(int id) {
     if (id == kRematchRow) return "Boss Matches";
     if (id == kPlayerRow) return "Player";
     if (id == kPracticeRow) return "Training";
-    if (id == kStyleRow) return "Style Meter";
     if (id == kSoulCoresRow) return "Soul Cores";
-    if (id == kWeaponsRow) return "Extra Weapons";
+    if (id == kSavesTabRow) return "Saves";
+    if (id == kCarnageRow) return "Carnage Select";
     if (id == kBossRushRow) return "Boss Rush";
+    if (id == kFrameMeterTabRow) return "Frame Meter";
+    if (id == kColorFiltersTabRow) return "Color Filter";
+    if (id == kCamKiTabRow) return "Camera";
     if (id == kQolTabRow) return "QoL";
     if (id == kPtclTabRow) return "Particles";
-    if (id == kSaveFilesRow) return "Saves";
     if (id == kPatchNotesRow) return "Patch Notes";
     if (id == kModsTabRow) return "Mods";
     if (id == kMenuLayoutTabRow) return "Menu";
     if (id == kReportTabRow) return "Report";
     if (id == kHotkeysTabRow) return "Hotkeys";
     if (id == kOutfitsTabRow) return "Outfits";
+    if (id == kOutfitBodyTabRow) return "Body";
     if (id >= kModTabFirst && id < kModTabFirst + kModTabMax) return ModTabTitle(id - kModTabFirst);
     const int pg = id - kPageRow;
     if (pg == pSettings) return "Presets";
@@ -937,10 +584,8 @@ const char* TabShort(int id) {
     if (pg == pSGpu) return "GPU";
     if (pg == pSGame) return "Game";
     if (pg == pFrameGen) return "Frame Gen";
-    if (pg == pCamera) return "Camera";
     if (pg == pOvLook) return "Color Filter";
     if (pg == pOvHud) return "Game HUD";
-    if (pg == pOvFrameMeter) return "Frame Meter";
     if (pg == pOvController) return "Controller";
     if (pg == pOvInput) return "Input Display";
     if (pg == pOvFps) return "FPS";
@@ -966,6 +611,36 @@ static int RecallPackSub(const PackTab& pack) {
     return pack.subCount > 0 ? pack.subs[0] : 0;
 }
 
+// Pack off = its top tab gone. QoL & Visuals and HUD & Meters also hold Engine Fix's own [Feature]s (Engine Fix manifest.ini), which
+// Mod Forge's pack switch turns off with the mods: such a pack is on while one of its mods or features is on. It also stays while
+// the player is on one of its Engine Fix pages, so switching the last feature off there does not pull the page away.
+static bool CfgOn(const char* key) {
+    for (int i = 0; i < kConfigN; ++i)
+        if (!strcmp(kConfigSettings[i].section, "Menu") && !strcmp(kConfigSettings[i].key, key))
+            return atoi(g_configValues.values[(size_t)i].text.c_str()) != 0;
+    return false;
+}
+static bool RankModOn(int rank) {
+    for (int i = 0; i < modtabs::TabCount() && i < kModTabMax; ++i)
+        if (modtabs::TabGroupRank(i) == rank && ModTabOn(i)) return true;
+    return false;
+}
+static bool SkipLoadPromptOn() {  // the Skip Load Prompt mod's row, as the last page build read it
+    const N3SectionRowV3* r = secs::DataOf(secs::MapId(kAutoCont, false));
+    return r && !strcmp(r->raw, "1");
+}
+static bool QolPackOn() {
+    const int d = CurrentDest();
+    return HostedModLoaded(kCamKiTabRow) || HostedModLoaded(kColorFiltersTabRow) || RankModOn(1) || CfgOn("GameMenuRepeat") ||
+           CfgOn("HideOverlaysInGameMenus") || CfgOn("HideGameHud") || SkipLoadPromptOn() ||
+           (secs::AtPlace(kEp7) && atoi(secs::AtPlace(kEp7)->raw) > 0) || d == kQolTabRow || d == kPtclTabRow || d == kPageRow + pOvHud;
+}
+static bool HudPackOn() {
+    const int d = CurrentDest();
+    return HostedModLoaded(kFrameMeterTabRow) || RankModOn(2) || CfgOn("ControllerDisplay") || CfgOn("InputDisplay") ||
+           d == kPageRow + pOvController || d == kPageRow + pOvInput;
+}
+
 static int BuildDefaultPackTabs(PackTab* out, int cap) {
     int n = 0;
     auto pushPack = [&](const std::string& label) -> PackTab* {
@@ -981,9 +656,10 @@ static int BuildDefaultPackTabs(PackTab* out, int cap) {
     };
     auto addRankModTabs = [&](PackTab* p, int rank) {
         for (int i = 0; i < modtabs::TabCount() && i < kModTabMax; ++i)
-            if (modtabs::TabGroupRank(i) == rank && !ModTabSupersededByHosted(i)) addSub(p, kModTabFirst + i);
+            if (modtabs::TabGroupRank(i) == rank && ModTabOn(i)) addSub(p, kModTabFirst + i);
     };
 
+    const bool qolOn = QolPackOn(), hudOn = HudPackOn();
     // 1. Core utility tabs first: Mods -> Menu -> Optimize -> Report (Report / Patch Notes)
     if (PackTab* p = pushPack("Mods")) addSub(p, kModsTabRow);
     if (PackTab* p = pushPack("Menu")) addSub(p, kMenuLayoutTabRow);
@@ -993,6 +669,7 @@ static int BuildDefaultPackTabs(PackTab* out, int cap) {
         addSub(p, kPageRow + pSGpu);
         addSub(p, kPageRow + pSGame);
         addSub(p, kPageRow + pFrameGen);
+        if (!hudOn) addSub(p, kPageRow + pOvFps);  // the FPS counter is Engine Fix's, not a pack feature: never lost with the pack
         addRankModTabs(p, 0);
     }
     if (PackTab* p = pushPack("Report/Notes")) {
@@ -1002,20 +679,22 @@ static int BuildDefaultPackTabs(PackTab* out, int cap) {
     if (PackTab* p = pushPack("Hotkeys")) addSub(p, kHotkeysTabRow);
 
     // 2. Modpack tabs in Mod Forge order: QoL & Visuals -> HUD & Meters -> Combat & Gameplay
-    if (PackTab* p = pushPack("QoL & Visuals")) {
-        addSub(p, kPageRow + pCamera);
+    if (PackTab* p = qolOn ? pushPack("QoL & Visuals") : nullptr) {
+        if (HostedModLoaded(kCamKiTabRow)) addSub(p, kCamKiTabRow);  // CamKi's own page (page.CamKi), same place (audit #6)
         addRankModTabs(p, 1);  // e.g. Weather & Sky
-        addSub(p, kPageRow + pOvLook);
+        if (HostedModLoaded(kColorFiltersTabRow)) addSub(p, kColorFiltersTabRow);  // Nioh3ColorFilters' own page (page.ColorFilters)
         if (HideHudSettingRow() >= 0) addSub(p, kPageRow + pOvHud);
         addSub(p, kQolTabRow);
         addSub(p, kPtclTabRow);
     }
-    if (PackTab* p = pushPack("Outfits")) addSub(p, kOutfitsTabRow);  // outfit mods Mod Forge turned on, worn live (menu/outfits.h)
+    if (HostedModLoaded(kOutfitsTabRow) || HostedModLoaded(kOutfitBodyTabRow)) {  // Nioh3Outfits' own pages (page.Outfits, page.Outfits.Body)
+        PackTab* p = pushPack("Outfits");
+        for (int id : {kOutfitsTabRow, kOutfitBodyTabRow}) if (p && HostedModLoaded(id)) addSub(p, id);
+    }
 
-    if (PackTab* p = pushPack("HUD & Meters")) {
-        if (HostedModLoaded(kStyleRow)) addSub(p, kStyleRow);
-        addRankModTabs(p, 2);  // e.g. DPS Meter (or StyleMeter fallback)
-        addSub(p, kPageRow + pOvFrameMeter);
+    if (PackTab* p = hudOn ? pushPack("HUD & Meters") : nullptr) {
+        addRankModTabs(p, 2);  // Style Meter, DPS Meter: always their own manifest tabs (2.0.28)
+        if (HostedModLoaded(kFrameMeterTabRow)) addSub(p, kFrameMeterTabRow);  // Nioh3FrameMeter's own page (page.FrameMeter)
         addSub(p, kPageRow + pOvController);
         addSub(p, kPageRow + pOvInput);
         addSub(p, kPageRow + pOvFps);
@@ -1024,24 +703,19 @@ static int BuildDefaultPackTabs(PackTab* out, int cap) {
     {
         PackTab tmp{};
         tmp.label = "Combat & Gameplay";
-        if (g_rematchSession.load()) {
-            addSub(&tmp, kRematchRow);
-            addSub(&tmp, kPracticeRow);
-            addSub(&tmp, kPlayerRow);
-        }
-        if (HostedModLoaded(kSoulCoresRow)) addSub(&tmp, kSoulCoresRow);
-        if (HostedModLoaded(kWeaponsRow)) addSub(&tmp, kWeaponsRow);
+        for (int id : {kRematchRow, kPracticeRow, kPlayerRow, kSoulCoresRow, kCarnageRow})  // page_route_calc.h: each mod's own provider (Boss Matches: or BR's bridge)
+            if (HostedModLoaded(id)) addSub(&tmp, id);
         addRankModTabs(&tmp, 3);
         if (tmp.subCount > 0 && n < cap) out[n++] = tmp;
     }
     // Boss Rush: fight a run of bosses back to back (Nioh3BossRematch hosts the page, like Boss Matches)
-    if (g_rematchSession.load()) {
+    if (HostedModLoaded(kBossRushRow)) {
         if (PackTab* p = pushPack("Boss Rush")) addSub(p, kBossRushRow);
     }
 
     // 3. Custom Mod Packs & Standalone Installed Mods (rank >= 4)
     for (int i = 0; i < modtabs::TabCount() && i < kModTabMax; ++i) {
-        if (modtabs::TabGroupRank(i) < 4 || ModTabSupersededByHosted(i)) continue;
+        if (modtabs::TabGroupRank(i) < 4 || !ModTabOn(i)) continue;
         const char* grp = modtabs::TabGroupName(i);
         const bool isCustomPack = grp && grp[0] && _stricmp(grp, "Installed Mods") != 0;
         if (isCustomPack) {
@@ -1055,10 +729,9 @@ static int BuildDefaultPackTabs(PackTab* out, int cap) {
         }
     }
 
-    // 4. Context-only Saves tab (title screen / pending save swap)
-    if (savefiles::Pending() || savefiles::Allowed()) {
-        if (PackTab* p = pushPack("Saves")) addSub(p, kSaveFilesRow);
-    }
+    // 4. Context-only Saves tab: the Saves mod's page, only while that mod says so (title screen / pending save swap)
+    if (HostedModLoaded(kSavesTabRow))
+        if (PackTab* p = pushPack("Saves")) addSub(p, kSavesTabRow);
     return n;
 }
 
@@ -1069,6 +742,8 @@ static_assert(kTabOrderRowMax == kMaxPacks, "one Mod Menu order row per possible
 static int ArrangePackTabs(PackTab* out, int cap, bool keepHidden) {
     PackTab def[kMaxPacks];
     const int n = BuildDefaultPackTabs(def, std::min(cap, kMaxPacks));
+    if (look::Active())  // the sidebar's own default order
+        std::stable_sort(def, def + n, [](const PackTab& a, const PackTab& b) { return lookview::SideRank(a.label) < lookview::SideRank(b.label); });
     std::string labels[kMaxPacks];
     for (int i = 0; i < n; ++i) labels[i] = def[i].label;
     int idx[kMaxPacks];
@@ -1095,11 +770,8 @@ int CurrentDest() {
     if (pg == pMenuLayout) return kMenuLayoutTabRow;
     if (pg == pReportTab) return kReportTabRow;
     if (pg == pHotkeys) return kHotkeysTabRow;
-    if (pg == pOutfits) return kOutfitsTabRow;
     if (pg == pPatchNotes || pg == pPatchRelease) return kPatchNotesRow;
-    if (pg == pSaveFiles || pg == pSaveActions) return kSaveFilesRow;
-    if (pg == pVrsTune) return kPageRow + pSGpu;
-    if (pg == pDisplay) return kPageRow + pOvLook;
+    if (pg == pDisplay) return HostedModLoaded(kColorFiltersTabRow) ? kColorFiltersTabRow : HostedModLoaded(kCamKiTabRow) ? kCamKiTabRow : kPageRow + pg;
     return kPageRow + pg;
 }
 int CurrentTab() { return CurrentDest(); }
@@ -1264,10 +936,8 @@ void DrawSubTabBar(float x, float y, int cols, float cw, float lineH, float sc, 
 bool OpenTabDest(int next, const char* how) {
     if (next == CurrentDest()) return true;
     const bool hosted = IsHostedRow(next);
-    if (hosted && g_rematchPage) {  // Hosted <-> Hosted: switch page in place
-        rmb::Action openAct = rmb::OpenMenu, resumeAct = rmb::OpenMenu;
-        HostedActions(next, openAct, resumeAct);
-        const bool ok = PostRematchAction(resumeAct) || PostRematchAction(openAct);
+    if (hosted && g_rematchPage && HostedSlot(next) >= 0 && HostedSlot(next) == g_activeHost && HostedModLoaded(next)) {  // that host is already drawing: in place
+        const bool ok = PostRematchAction(N3PG_RESUME) || PostRematchAction(N3PG_OPEN);
         if (!ok) return false;
         for (auto& repeat : g_rep) repeat = 0;
         g_rematchOpened = false; g_hostTab = next; g_hostSwitchAt = Now();
@@ -1279,7 +949,8 @@ bool OpenTabDest(int next, const char* how) {
     g_pages.Reset();
     for (auto& repeat : g_rep) repeat = 0;
     g_sel = next;
-    g_resumeHosted = true;  // returning to a hosted tab restores its page, row and filter
+    // returning to a hosted tab restores its page, row and filter; Saves starts on its first row, only a reopened menu keeps the row
+    g_resumeHosted = next != kSavesTabRow || !strcmp(how, "reopen");
     Change(next, 0);
     g_resumeHosted = false;
     if (CurrentDest() != next) return false;

@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import datetime
 import filecmp
+import hashlib
 import json
 import os
 import re
+import shutil
 import stat
 import struct
 import sys
@@ -26,6 +28,9 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
+import area_rules
+import forge_layout
+import mod_catalog
 import rdb_skins
 
 def _resource_dir() -> Path:
@@ -73,15 +78,97 @@ class ShrineError(IOError):
 
 
 CUSTOM_PACKS_FILE = ".shrine-packs.json"
-INTERNAL_HELPER_MODULES = {"darkrealm", "bossinsert", "enemyai", "tokoyamiwatch", "artsproficiency", "playerlog"}
+# Retired modules (2.0.28: DarkRealm; release/install_mod.py RETIRED): no longer shipped. A leftover old copy is never a card.
+RETIRED_MODULES = {"darkrealm"}
 # Report #304: mods that need another mod loaded declare it with Requires= in manifest.ini (the one source of truth, also read
 # by the loader and the in-game Mods page). Built-in modules without a manifest.ini are listed here (same list as
 # mod/shared/n3requires.h and ModDeps.cs BuiltInRequires; mod/n3engine/tests/test_mod_requires.py keeps them equal).
 BUILTIN_REQUIRES: Dict[str, List[str]] = {
-    "EnemyAI": ["Training"],
-    "DarkRealm": ["Training"],
-    "BossInsert": ["Training"],
+    # Empty since 2.0.28: Enemy AI and Boss Insert work with Training off and ship their own manifest.ini.
 }
+
+
+# Mod combos: optional bonuses two mods give when both are on (not a need: that is Requires=). A mod declares one with
+# Combo=Partner|text in its manifest.ini (mod/shared/n3manifest.h, the same parse as the loader and the in-game menu). Built-in
+# modules without a manifest.ini: this list (same list as mod/shared/n3combo_calc.h Builtin() and ModDeps.cs BuiltInCombos;
+# mod/n3engine/tests/test_mod_combos.py keeps them equal).
+# Boss Rematch + Training: Boss Rematch's Training trip rows and Return-gate jumps to Training's tab, only while both are on.
+BUILTIN_COMBOS: List[Tuple[str, str, str]] = [
+    # 2.0.28: Boss Rematch ships a manifest.ini (Combo=Training there); no built-in combo left
+]
+MAX_COMBOS = 4
+MAX_COMBO_TEXT = 64
+COMBO_HIDDEN, COMBO_DIM, COMBO_LIT = 0, 1, 2
+
+
+def parse_combo(mod: str, value: str) -> Optional[Tuple[str, str, str]]:
+    """'BossRematch|style rank ...' -> (mod, partner, text); None = not a valid combo (the line is dropped)."""
+    partner, sep, text = (value or "").partition("|")
+    partner, text = partner.strip(), text.strip()
+    if not sep or not re.match(r"^[A-Za-z0-9_]{1,32}$", partner) or not text or len(text) > MAX_COMBO_TEXT:
+        return None
+    if any(c < " " or c > "~" or c == "|" for c in text):  # plain ASCII: the in-game font draws nothing else
+        return None
+    if partner.lower() == (mod or "").lower():
+        return None
+    return (mod, partner, text)
+
+
+def combos_for(key: str, has_manifest: bool, manifest_combos) -> List[Tuple[str, str, str]]:
+    """A manifest.ini is the truth when there is one (even when it lists none); otherwise the built-in list."""
+    if has_manifest:
+        return [c for c in (manifest_combos or []) if c][:MAX_COMBOS]
+    return [c for c in BUILTIN_COMBOS if c[0].lower() == (key or "").lower()]
+
+
+def combo_state(other_installed: bool, other_on: bool) -> int:
+    return COMBO_HIDDEN if not other_installed else COMBO_LIT if other_on else COMBO_DIM
+
+
+def combo_text(other: str, text: str, state: int) -> str:
+    if state == COMBO_HIDDEN:
+        return ""
+    return f"With {other}: {text}" + (f" (turn on {other})" if state == COMBO_DIM else "")
+
+
+def combo_lines(mod, mods) -> List[dict]:
+    """The combo lines one mod's row shows: every combo it declares and every combo that names it, each with the other mod.
+    Lit when the other mod is installed and on, dim when installed but off, none when it is not installed (n3combo_calc.h)."""
+    if mod is None or not mod.is_module:
+        return []
+    by_key = {}
+    for m in mods:
+        if m.is_module and not m.is_feature:
+            by_key.setdefault(m.module_key.lower(), m)
+    me = mod.module_key.lower()
+    out = []
+    for owner in by_key.values():
+        for (cm, partner, text) in owner.combos:
+            other = partner if cm.lower() == me else cm if partner.lower() == me else None
+            if other is None:
+                continue
+            om = by_key.get(other.lower())
+            state = combo_state(om is not None and not om.conflict, om is not None and om.enabled)
+            if state == COMBO_HIDDEN:
+                continue
+            shown = om.shown_name if om is not None else other
+            out.append({"other": other, "other_name": shown, "text": text, "state": state,
+                        "lit": state == COMBO_LIT, "line": combo_text(shown, text, state)})
+    return out
+
+
+# The keys mod/shared/n3manifest.h knows (the loader / in-game menu parser), per block.
+# Anything else is from a newer release: skipped and logged (MANIFEST_KEY_IGNORED), never a reason to hide the mod.
+# The guard tools/fastrel/tests/test_manifest_keys.py fails when this, n3manifest.h and Library.cs differ.
+MANIFEST_KNOWN_KEYS = {
+    "mod": {"name", "version", "dll", "displayname", "description", "tab", "ini", "iniin", "internal", "pack", "subpack", "tool", "uses", "requires", "combo",
+            "order", "livetoggle", "loadwhenoff", "loadfirst", "defaulton", "reportarea", "inipollms", "profilegroup",
+            "log", "login", "reportfile", "reportloglines", "reportini"},
+    "feature": {"id", "displayname", "description", "pack", "subpack", "section", "key", "default", "onvalue", "offvalue", "live", "ini", "iniin"},
+    "row": {"type", "label", "section", "key", "default", "min", "max", "step", "items", "help"},
+    "hotkey": {"kind", "label", "section", "key", "default", "pad", "when", "shift", "help"},
+}
+_LOGGED_IGNORED = set()  # (root, file + line) logged once per run
 
 
 def parse_requires(value: str) -> List[str]:
@@ -160,60 +247,10 @@ def unmet_requires(mods) -> List[Tuple["Mod", str, Optional["Mod"]]]:
             if r.lower() not in on:
                 out.append((m, r, by_key.get(r.lower())))
     return out
-FIRST_PARTY_SIDE_MODS = {
-    "weather", "colorfilters", "camki",
-    "stylemeter", "dpsmeter", "framemeter",
-    "bossrematch", "training", "soulcores", "extraweapons", "jumpscare",
-}
-FIRST_PARTY_SUB_PACKS = {
-    "weather": ("subpack:qol", "QoL & Visuals"),
-    "colorfilters": ("subpack:qol", "QoL & Visuals"),
-    "camki": ("subpack:qol", "QoL & Visuals"),
-    "stylemeter": ("subpack:hud", "HUD & Meters"),
-    "dpsmeter": ("subpack:hud", "HUD & Meters"),
-    "framemeter": ("subpack:hud", "HUD & Meters"),
-    "bossrematch": ("subpack:combat", "Combat & Gameplay"),
-    "training": ("subpack:combat", "Combat & Gameplay"),
-    "soulcores": ("subpack:combat", "Combat & Gameplay"),
-    "extraweapons": ("subpack:combat", "Combat & Gameplay"),
-    "jumpscare": ("subpack:combat", "Combat & Gameplay"),
-}
-BUILTIN_MODULE_NAMES = {
-    "enginefix": "Nioh 3 Engine Fix",
-    "framepacing": "Frame Pacing & 120 FPS",
-    "streaming": "Fast Loading & Asset Streaming",
-    "fpsshaders": "Shader Optimizer & VRS",
-    "diagnostics": "Performance & Freeze Diagnostics",
-    "weather": "Weather & Time of Day",
-    "bossrematch": "Boss Rematch",
-    "training": "Training & Practice Suite",
-    "colorfilters": "Color Filters & Look",
-    "soulcores": "Soul Core Forms & Crouch Cancel",
-    "framemeter": "Frame Meter",
-    "stylemeter": "Style Meter",
-    "dpsmeter": "DPS Meter",
-    "extraweapons": "Extra Weapons",
-    "camki": "Camera Customization",
-    "jumpscare": "Jumpscare",
-}
-BUILTIN_MODULE_DESCS = {
-    "enginefix": "Core CPU/GPU fixes, crash guards & shared hook host for built-in QoL/HUD features",
-    "framepacing": "Frame overlap, present pacing, timer resolution & 120 FPS logic",
-    "streaming": "Faster level loads, inflate acceleration & stutter-free streaming",
-    "fpsshaders": "Variable Rate Shading (VRS) & shader performance swaps",
-    "diagnostics": "Telemetry, crash diagnostics & 30s freeze capture",
-    "weather": "Live time-of-day & weather control (Clear, Overcast, Rain, Storm, Snow) anywhere in-game",
-    "bossrematch": "Boss Rush (back-to-back boss runs with difficulty tiers, speed events & best times) + replay any boss, custom arenas & encounter presets",
-    "training": "Practice lab, boss tools, Beyond Infinity timing trainer & Arts Proficiency HUD",
-    "colorfilters": "Custom color grading, tone, warmth & sharpening presets",
-    "soulcores": "Soul Core form transformations & crouch-cancel mechanics",
-    "framemeter": "Fighting-game startup, active & recovery frame bar",
-    "stylemeter": "Live combat style rank & combo grade HUD",
-    "dpsmeter": "Real-time damage per second & fight breakdown overlay",
-    "extraweapons": "Additional weapon equip slots & quick-swap support",
-    "camki": "Camera distance, FOV/lens, angle, floor margin & lock-on speed",
-    "jumpscare": "Off by default. Rare surprise: a pack of random bosses appears around you during normal play",
-}
+def module_display_name(key: str) -> str:
+    """Display name of a module folder (enginefix -> "Nioh 3 Engine Fix"), or ""."""
+    m = mod_catalog.find(key)
+    return m.display_name if m is not None else ""
 
 
 def _humanize_module_path(name: str) -> str:
@@ -265,6 +302,7 @@ class Mod:
     display_name: str = ""   # DisplayName from Layout-2 manifest.ini or built-in name ("" = none)
     description: str = ""    # short 1-line description for built-in modules
     module_key: str = ""     # [Mods] key in Nioh3Engine.ini for Layout-2 modules ("" = Layout-1/plugin)
+    opt_in: bool = False     # DefaultOn=0 in its manifest: off until the player turns it on by itself
     pack_id: str = ""        # collapsible Mod Pack id ("" = standalone card)
     pack_name: str = ""      # collapsible Mod Pack display name
     sub_pack_id: str = ""    # nested sub-pack id inside a parent Mod Pack
@@ -283,6 +321,7 @@ class Mod:
     feature_default: bool = False
     feature_live: bool = False
     requires: List[str] = field(default_factory=list)  # report #304: module keys this module needs loaded
+    combos: List[Tuple[str, str, str]] = field(default_factory=list)  # (mod, partner, text): Combo= or BUILTIN_COMBOS
 
     @property
     def is_module(self) -> bool:
@@ -880,9 +919,7 @@ def scan_loader_clashes(root: str) -> List[tuple]:
 
 def _ensure_inside_root(root: str, path: str, message: str) -> None:
     """Raise ShrineError(message) when path (links resolved) is not inside the game folder."""
-    full_root = os.path.realpath(root)
-    full = os.path.realpath(os.path.abspath(path))
-    if not (full == full_root or full.startswith(full_root.rstrip(os.sep) + os.sep)):
+    if not forge_layout.inside(root, path):
         raise ShrineError(message)
 
 
@@ -966,7 +1003,54 @@ def is_stale_skill_mod_settings(path: str, active: str) -> bool:
     return named and os.path.normcase(os.path.abspath(path)) != os.path.normcase(os.path.abspath(active))
 
 
-def _named(directory: str, name: str) -> Optional[str]:
+# 2.0.28: Training's switch moves no other mod (rule 13). Arts Proficiency, Enemy AI and Boss Insert are their own mods; Tokoyami
+# Watch and Player Log are hidden tools. The Training add-on sync (TRAINING_HELPER_NAMES) is gone, as on Windows and in the game.
+
+# [ExtraPerf] XPRT levels 0..4 and the legacy ParticleAmount percent they match (extraperf.cpp kPamPctLv).
+PARTICLE_PCT_BY_LEVEL = ("100", "75", "50", "25", "10")
+
+
+def is_particle_level_key(section: str, key: str) -> bool:
+    return (section or "").lower() == "extraperf" and (key or "").lower() == "xprt"
+
+
+def particle_amount_for_level(level: str) -> str:
+    try:
+        lv = int((level or "").strip())
+    except ValueError:
+        lv = 0
+    return PARTICLE_PCT_BY_LEVEL[min(max(lv, 0), len(PARTICLE_PCT_BY_LEVEL) - 1)]
+
+
+def particle_amount_pct(ini_path: str) -> int:
+    if not ini_path or not os.path.isfile(ini_path) or _is_link(ini_path):
+        return 100
+    try:
+        with open(ini_path, "rb") as fh:
+            text, _ = _decode_ini_bytes(fh.read())
+    except OSError:
+        return 100
+    sec = ""
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line[0] in (";", "#"):
+            continue
+        if line[0] == "[" and "]" in line:
+            sec = line[1:line.index("]")].strip().lower()
+            continue
+        if sec == "extraperf" and "=" in line:
+            k, v = line.split("=", 1)
+            if k.strip().lower() == "particleamount":
+                try:
+                    pct = int(re.split(r"[;#]", v, maxsplit=1)[0].strip())
+                except ValueError:
+                    return 100
+                return pct if pct > 0 else 100
+    return 100
+
+
+def _entry(directory: str, name: str) -> Optional[str]:
+    """The entry of this very folder with this name in any case (the game folder's own, whatever the install layout)."""
     low = name.lower()
     try:
         names = os.listdir(directory)
@@ -976,6 +1060,31 @@ def _named(directory: str, name: str) -> Optional[str]:
         if entry.lower() == low:
             return os.path.join(directory, entry)
     return None
+
+
+def _named(directory: str, name: str) -> Optional[str]:
+    """_entry, but one of our own names in the game folder is looked up where the install layout keeps it."""
+    return _entry(*forge_layout.place(directory, name))
+
+
+def own_ini(root: str, ini_name: str) -> str:
+    """Where the ini of one of our modules is, by its file name (a manifest says IniIn=root): in that module's folder, or beside the
+    engine in an old layout. The settings, the hotkeys and the switches on the mod cards all ask here."""
+    stem = os.path.splitext(ini_name)[0]
+    root_path = _named(root, ini_name) or forge_layout.at(root, ini_name)
+    sub = mod_catalog.ini_dir_of_stem(stem)
+    if sub:
+        mod_dir = forge_layout.at(root, sub)
+        there = os.path.isdir(mod_dir)
+        mod_path = (_named(mod_dir, ini_name) if there else None) or os.path.join(mod_dir, ini_name)
+        if os.path.isfile(mod_path):
+            return mod_path
+        if os.path.isfile(root_path):
+            return root_path
+        if (there and _named(mod_dir, stem + ".dll")) or _named(root, ENGINE_ASI) or _named(root, ENGINE_ASI + PARKED) \
+                or os.path.isdir(forge_layout.at(root, "Performance", "EngineFix")):
+            return mod_path
+    return root_path
 
 
 def _folder_has_loader(path: str) -> bool:
@@ -1045,6 +1154,7 @@ class Library:
         if not path or not str(path).strip():
             raise ShrineError("Choose the folder containing Nioh3.exe.")
         self.root = os.path.abspath(os.path.expanduser(str(path)))
+        self.root = forge_layout.find_game(self.root) or self.root  # picking Nioh3Engine means the game above it
         if not self._find_exe():
             raise ShrineError("Choose the folder containing Nioh3.exe.")
 
@@ -1093,14 +1203,15 @@ class Library:
 
     def _engine_ini_path(self) -> str:
         existing = _named(self.root, ENGINE_INI)
-        return existing if existing else os.path.join(self.root, ENGINE_INI)
+        return existing if existing else forge_layout.at(self.root, ENGINE_INI)
 
     @staticmethod
     def _read_manifest_info(mod_dir: str) -> dict:
         info = {
             "name": "", "display": "", "desc": "", "dll": "", "ini": "",
             "ini_root": False, "pack": "", "subpack": "", "internal": False,
-            "features": [], "exists": False, "requires": [],
+            "features": [], "exists": False, "requires": [], "combos": [], "ignored": [],
+            "said": {},  # the ModInfo fields this manifest gives (order, default_on, report_area, ini_poll_ms, profile_group)
         }
         path = _named(mod_dir, MANIFEST_FILE)
         if not path or _is_link(path) or not os.path.isfile(path):
@@ -1113,14 +1224,17 @@ class Library:
         except OSError:
             return info
         info["exists"] = True
-        sec_kind = 0  # 1 = Mod, 2 = Feature
+        sec_kind = 0  # 1 = Mod, 2 = Feature, 0 = any other (the in-game menu's [Row] and [Hotkey]: keys checked only)
+        sec = ""
         cur_feat = None
-        for raw in text.splitlines():
+        for line_no, raw in enumerate(text.splitlines(), 1):
             line = raw.strip()
             if not line or line[0] in (";", "#"):
                 continue
             if line[0] == "[" and "]" in line:
                 sec = line[1 : line.index("]")].strip().lower()
+                if sec not in MANIFEST_KNOWN_KEYS and len(info["ignored"]) < 16:
+                    info["ignored"].append(f"line {line_no}: unknown block [{line[1 : line.index(']')].strip()}]")
                 if sec == "mod":
                     sec_kind = 1
                     cur_feat = None
@@ -1141,6 +1255,9 @@ class Library:
                 continue
             k, v = line.split("=", 1)
             kl, v = k.strip().lower(), v.strip()
+            known = MANIFEST_KNOWN_KEYS.get(sec)
+            if known is not None and kl not in known and len(info["ignored"]) < 16:
+                info["ignored"].append(f"line {line_no}: unknown [{sec.capitalize()}] key {k.strip()}")
             if sec_kind == 1:
                 if kl == "name" and is_valid_module_key(v):
                     info["name"] = v
@@ -1160,10 +1277,22 @@ class Library:
                     info["subpack"] = _clean_display_name(v)
                 elif kl == "internal":
                     info["internal"] = v.lower() in ("1", "true", "yes")
+                elif kl == "order" and v.isdigit() and int(v) < 10000:
+                    info["said"]["order"] = int(v)
+                elif kl == "defaulton":
+                    info["said"]["default_on"] = v.lower() not in ("0", "false")
+                elif kl == "reportarea" and v.lower() in area_rules.AREA_IDS:
+                    info["said"]["report_area"] = v.lower()
+                elif kl == "inipollms" and v.isdigit():
+                    info["said"]["ini_poll_ms"] = int(v)
+                elif kl == "profilegroup":
+                    info["said"]["profile_group"] = v.lower()
                 elif kl == "requires":
                     for r in parse_requires(v):
                         if r.lower() not in [x.lower() for x in info["requires"]]:
                             info["requires"].append(r)
+                elif kl == "combo":
+                    info["combos"].append(v)  # parsed once Name is known (combos_for / parse_combo)
             elif sec_kind == 2 and cur_feat is not None:
                 if kl == "id" and is_valid_module_key(v):
                     cur_feat["id"] = v
@@ -1197,6 +1326,16 @@ class Library:
     @staticmethod
     def _read_ini_section_key(ini_path: str, section: str, key: str, default: bool,
                               on_value: str = "1", off_value: str = "0") -> bool:
+        on = Library._read_ini_section_key_raw(ini_path, section, key, default, on_value, off_value)
+        # audit M13: the legacy ParticleAmount sets the same Particles level as XPRT and the stronger wins, so a
+        # feature on XPRT is on while either one reduces particles.
+        if not on and is_particle_level_key(section, key) and particle_amount_pct(ini_path) < 100:
+            return True
+        return on
+
+    @staticmethod
+    def _read_ini_section_key_raw(ini_path: str, section: str, key: str, default: bool,
+                                  on_value: str = "1", off_value: str = "0") -> bool:
         if not ini_path or not os.path.isfile(ini_path) or _is_link(ini_path):
             return default
         try:
@@ -1224,11 +1363,21 @@ class Library:
                 return _parse_ini_enabled(v)
         return default
 
+    def refresh_state(self, mod: Mod) -> None:
+        """Re-read a feature's or module's on/off state from disk (audit M14: the list may be stale)."""
+        if mod is None or mod.conflict:
+            return
+        if mod.is_feature:
+            if mod.feature_ini_path and mod.feature_section and mod.feature_key:
+                mod.enabled = self._read_ini_section_key(
+                    mod.feature_ini_path, mod.feature_section, mod.feature_key, mod.feature_default,
+                    mod.feature_on_value or "1", mod.feature_off_value or "0")
+        elif mod.is_module and is_valid_module_key(mod.module_key or ""):
+            mod.enabled = self._read_engine_ini_mods().get(mod.module_key.lower(), not mod.opt_in)
+
     def _write_feature_ini_key(self, ini_path: str, section: str, key: str, enabled: bool,
                                on_value: str = "1", off_value: str = "0") -> None:
-        full_root = os.path.realpath(self.root)
-        full_ini = os.path.realpath(os.path.abspath(ini_path))
-        if not (full_ini == full_root or full_ini.startswith(full_root + os.sep)):
+        if not forge_layout.inside(self.root, ini_path):
             raise ShrineError("The INI path leaves the game folder.")
         if os.path.isdir(ini_path) or _is_link(ini_path):
             raise ShrineError(os.path.basename(ini_path) + " is a link. It was left alone.")
@@ -1319,7 +1468,7 @@ class Library:
 
     def _write_custom_packs(self, grouped: Dict[str, List[str]]) -> None:
         cleaned = {k: v for k, v in sorted(grouped.items(), key=lambda kv: kv[0].lower()) if v}
-        path = os.path.join(self.root, CUSTOM_PACKS_FILE)
+        path = forge_layout.at(self.root, CUSTOM_PACKS_FILE)
         if _is_link(path):
             raise ShrineError(CUSTOM_PACKS_FILE + " is a link.")
         tmp = path + ".shrine-tmp-" + uuid.uuid4().hex
@@ -1444,7 +1593,7 @@ class Library:
                 nl = "\n"
         updated = _update_mods_ini_text(existing, key, enabled, nl)
         payload = _encode_ini_text(updated, enc)
-        tmp = os.path.join(self.root, TEMP_PREFIX + uuid.uuid4().hex + ".tmp")
+        tmp = forge_layout.at(self.root, TEMP_PREFIX + uuid.uuid4().hex + ".tmp")
         try:
             fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o644)
             with os.fdopen(fd, "wb") as fout:
@@ -1512,6 +1661,7 @@ class Library:
         if layout2:
             ini_mods = self._read_engine_ini_mods()
             seen_keys: Dict[str, Mod] = {}
+            installed: List[mod_catalog.ModInfo] = []
             for group in MODULE_DIRS:
                 gdir = _named(self.root, group)
                 if not gdir or not os.path.isdir(gdir) or _is_link(gdir):
@@ -1527,6 +1677,11 @@ class Library:
                     if not os.path.isdir(sdir) or _is_link(sdir):
                         continue
                     mf = self._read_manifest_info(sdir)
+                    for ig in mf["ignored"]:  # a key from a newer release: skipped, the mod and its settings stay
+                        what = f"{group}/{folder}/manifest.ini: {ig}"
+                        if (self.root, what) not in _LOGGED_IGNORED:
+                            _LOGGED_IGNORED.add((self.root, what))
+                            log_activity(self.root, "MANIFEST_KEY_IGNORED", what + " (not known to this Mod Forge version)")
                     dll_path = self._find_module_dll(sdir, folder, mf["dll"])
                     if not dll_path:
                         continue
@@ -1534,7 +1689,9 @@ class Library:
                     if not mod_key:
                         continue
                     klow = mod_key.lower()
-                    if mf["internal"] or klow in INTERNAL_HELPER_MODULES:
+                    # what we shipped it with, for whatever its manifest does not say (missing, damaged or older)
+                    known = mod_catalog.shipped_find(mod_key) or mod_catalog.ModInfo(mod_key, os.path.basename(dll_path), "")
+                    if mf["internal"] or known.hidden or klow in RETIRED_MODULES:
                         continue
                     if group.lower() == "ui" and klow == "menu" and not mf["display"]:
                         continue
@@ -1545,11 +1702,13 @@ class Library:
                         continue
                     mod_name = f"{group}/{mod_key}"
                     mkey = mod_name.lower()
-                    m_display = mf["display"]
-                    if not m_display and klow in BUILTIN_MODULE_NAMES:
-                        m_display = BUILTIN_MODULE_NAMES[klow]
-                    mod_desc = mf["desc"] or BUILTIN_MODULE_DESCS.get(klow, "")
-                    enabled = ini_mods.get(klow, True)
+                    m_display = mf["display"] or known.display_name
+                    mod_desc = mf["desc"] or known.description
+                    default_on = mf["said"].get("default_on", known.default_on)
+                    enabled = ini_mods.get(klow, default_on)
+                    if mf["exists"]:
+                        installed.append(known._replace(name=mod_key, dll=os.path.basename(dll_path), dir=f"{group}/{folder}", display_name=m_display,
+                                                        description=mod_desc, pack=mf["pack"], sub_pack=mf["subpack"], **mf["said"]))
                     try:
                         size = os.lstat(dll_path).st_size
                     except OSError:
@@ -1565,9 +1724,10 @@ class Library:
                             sub_pack_id = _subpack_slug(mf["subpack"])
                     elif group.lower() == "performance":
                         pack_name, pack_id = "Nioh 3 Engine Fix", "pack:engine-fix"
-                    elif group.lower() == "mods" and klow in FIRST_PARTY_SIDE_MODS:
-                        pack_name, pack_id = "Engine Fix Side Mods", "pack:side-mods"
-                        sub_pack_id, sub_pack_name = FIRST_PARTY_SUB_PACKS.get(klow, ("", ""))
+                    elif group.lower() == "mods" and known.pack:
+                        pack_name, pack_id = known.pack, _pack_slug(known.pack)
+                        if known.sub_pack:
+                            sub_pack_id, sub_pack_name = _subpack_slug(known.sub_pack), known.sub_pack
                     else:
                         pack_name, pack_id = "", ""
                     mod = Mod(
@@ -1580,11 +1740,13 @@ class Library:
                         display_name=m_display,
                         description=mod_desc,
                         module_key=mod_key,
+                        opt_in=not default_on,
                         pack_id=pack_id,
                         pack_name=pack_name,
                         sub_pack_id=sub_pack_id,
                         sub_pack_name=sub_pack_name,
                         requires=requires_for(mod_key, mf["exists"], mf["requires"]),
+                        combos=combos_for(mod_key, mf["exists"], [parse_combo(mod_key, v) for v in mf["combos"]]),
                     )
                     seen_keys[klow] = mod
                     mods[mkey] = mod
@@ -1595,7 +1757,7 @@ class Library:
                             continue
                         ini_file = feat["ini"] or mf["ini"] or f"{mod_key}.ini"
                         ini_root = feat["ini_root"] if feat["ini"] else mf["ini_root"]
-                        fini_path = os.path.join(self.root if ini_root else sdir, ini_file)
+                        fini_path = own_ini(self.root, ini_file) if ini_root else os.path.join(sdir, ini_file)
                         fenabled = self._read_ini_section_key(
                             fini_path, feat["section"], feat["key"], feat["default"],
                             feat["on_value"], feat["off_value"],
@@ -1634,6 +1796,7 @@ class Library:
                             feature_default=feat["default"],
                             feature_live=feat["live"],
                         )
+            mod_catalog.set_installed(installed)
         for sk in rdb_skins.read_all(self.root):
             sname = rdb_skins.SKIN_PREFIX + sk.slug
             skey = sname.lower()
@@ -1724,26 +1887,13 @@ class Library:
     def clashes(self) -> List[Mod]:
         return [m for m in self.read() if m.conflict]
 
-    def _sync_training_helpers(self, enabled: bool) -> None:
-        mods_dir = _named(self.root, "Mods")
-        if not mods_dir or not os.path.isdir(mods_dir) or _is_link(mods_dir):
-            return
-        for name in ("DarkRealm", "BossInsert", "EnemyAI", "TokoyamiWatch"):
-            sub = _named(mods_dir, name)
-            if sub and os.path.isdir(sub) and not _is_link(sub):
-                try:
-                    self._write_engine_ini_mod(name, enabled)
-                except OSError:
-                    pass
-
     # ---- Requires= (report #304) ------------------------------------------
     last_dep_changes: List[str] = []
 
     def _set_module_raw(self, key: str, on: bool) -> bool:
-        cur = self._read_engine_ini_mods().get(key.lower(), True)
-        self._write_engine_ini_mod(key, on)
-        if key.lower() == "training":
-            self._sync_training_helpers(on)
+        info = mod_catalog.find(key)
+        cur = self._read_engine_ini_mods().get(key.lower(), info is None or info.default_on)
+        self._write_engine_ini_mod(key, on)  # 2.0.28: Training's switch no longer moves any other mod (rule 13)
         return cur != on
 
     def _modules(self) -> List[Mod]:
@@ -1754,7 +1904,7 @@ class Library:
         m = by_key.get(key.lower())
         if m is not None:
             return m.display_name or m.shown_name
-        return BUILTIN_MODULE_NAMES.get(key.lower(), key)
+        return module_display_name(key) or key
 
     def apply_requires(self, key: str, on: bool) -> List[str]:
         """After `key` was set: turn on what it needs, or turn off what needs it. One line per extra change."""
@@ -1802,12 +1952,22 @@ class Library:
         self.toggle(mod)
         return True
 
+    def bulk_mods(self) -> List[Mod]:
+        """What "Disable / Enable all mods" switches. Outfits stay as they are while the game runs (it has their files open)."""
+        import shrine_settings  # it imports this module
+        running = shrine_settings.is_game_running()
+        return [m for m in self.read() if not m.conflict and not (running and m.is_skin)]
+
     def toggle_pack(self, members: List[Mod], target: bool) -> int:
         """Pack switch with the same Requires rules as one switch; last_dep_changes lists the extras."""
+        if any(m is not None and m.is_skin and not m.conflict and m.enabled != target for m in members):
+            refuse_while_game_runs("toggling outfit/skin mods")  # before anything else in the pack is switched
         changed = 0
         keys: List[str] = []
         for m in [x for x in members if x is not None and not x.conflict]:
             if m.is_module:
+                if target and m.opt_in:
+                    continue  # B11: opt-in only (a pack switch turned off still turns it off)
                 keys.append(m.module_key)
                 if self._set_module_raw(m.module_key, target):
                     changed += 1
@@ -1821,6 +1981,30 @@ class Library:
                     deps.append(d)
         self.last_dep_changes = deps
         return changed
+
+    def switch_pack(self, pack_id: str, on: bool) -> Tuple[str, str]:
+        """The switch of a pack card in both UIs. Returns (activity log line, message)."""
+        members = [m for m in self.read() if m.pack_id == pack_id and not m.conflict]
+        if not members:
+            raise ShrineError("Mod Pack not found.")
+        name = members[0].pack_name
+        changed = self.toggle_pack(members, on)
+        extras = "; ".join(self.last_dep_changes or [])
+        return (f"{name} -> {'ON' if on else 'OFF'} ({changed})" + (f"; {extras}" if extras else ""),
+                f"{name} turned {'On' if on else 'Off'} ({changed} module{'' if changed == 1 else 's'})." + (f" {extras}." if extras else ""))
+
+    def disarmed_at_start(self, mod: Mod) -> Optional[dict]:
+        """A mod that is on but stays off in game until its key is pressed (enabled_at_start=0 in its ini)."""
+        if not mod.enabled or mod.conflict:
+            return None
+        return read_disarmed_at_start_from_ini(self.companion_config_path(mod))
+
+    def enable_at_start(self, mod: Mod) -> str:
+        info = self.disarmed_at_start(mod)
+        if not info:
+            return f"{mod.shown_name} already starts enabled."
+        enable_mod_at_start(info["ini_path"], info["section"])
+        return f"Set enabled_at_start=1 in {info['ini_name']} — {mod.shown_name} will start active in-game."
 
     def fix_unmet_requires(self) -> List[str]:
         """Turn on whatever an enabled module still needs ("on wins")."""
@@ -1843,6 +2027,12 @@ class Library:
 
     # ---- toggle ------------------------------------------------------------
     def toggle(self, mod: Mod) -> bool:
+        # Audit M14: a click asks for the opposite of what the player saw. Re-read the real state first; if the file already
+        # holds what was asked (changed in game since the list was read) there is nothing to write.
+        seen = mod.enabled
+        self.refresh_state(mod)
+        if mod.enabled != seen:
+            return mod.enabled
         if mod.is_feature:
             if mod.conflict:
                 raise ShrineError("Resolve the conflict in the game folder.")
@@ -1853,6 +2043,9 @@ class Library:
                 mod.feature_ini_path, mod.feature_section, mod.feature_key, nxt,
                 mod.feature_on_value, mod.feature_off_value,
             )
+            if is_particle_level_key(mod.feature_section, mod.feature_key):
+                pct = particle_amount_for_level(mod.feature_on_value if nxt else mod.feature_off_value)
+                self._write_feature_ini_key(mod.feature_ini_path, "ExtraPerf", "ParticleAmount", True, pct, pct)
             if mod.feature_live:
                 try:
                     trig = os.path.join(os.path.dirname(mod.feature_ini_path), ".shrine-reload")
@@ -1868,6 +2061,7 @@ class Library:
             slug = rdb_skins.parse_skin_slug(mod.name)
             if not slug:
                 raise ShrineError("Choose a skin with a valid name.")
+            refuse_while_game_runs("toggling outfit/skin mods")
             try:
                 return rdb_skins.toggle_skin(self.root, slug)
             except IOError as exc:
@@ -1892,12 +2086,27 @@ class Library:
         # os.rename would replace on POSIX; the check above plus link() keeps it non-destructive.
         try:
             os.link(src, dst)
-            os.unlink(src)
         except (OSError, NotImplementedError):
             if os.path.lexists(dst):
                 raise ShrineError("Both filenames are occupied. Resolve the conflict in the game folder.")
             os.rename(src, dst)
+            return not mod.enabled
+        self._unlink_or_undo(src, dst)
         return not mod.enabled
+
+    @staticmethod
+    def _unlink_or_undo(src: str, dst: str):
+        """Second half of a rename by link(): drop the old name. Another program can hold it for a moment (a virus scanner); if it
+        never lets go, the new name is taken back so the mod is never left with both names."""
+        for i in range(10):
+            try:
+                os.unlink(src)
+                return
+            except OSError as exc:
+                last = exc
+                time.sleep(0.05 * (i + 1))
+        os.unlink(dst)
+        raise ShrineError("The file is in use by another program, nothing was changed: " + str(last))
 
     def companion_config_path(self, mod: Mod) -> Optional[str]:
         if not mod or not mod.name or mod.is_module or has_module_prefix(mod.name):
@@ -1923,20 +2132,20 @@ class Library:
             slug = rdb_skins.parse_skin_slug(mod.name)
             if not slug:
                 raise ShrineError("Choose a skin with a valid name.")
+            refuse_while_game_runs("deleting outfit/skin mods")
             try:
                 return rdb_skins.delete_skin(self.root, slug)
             except IOError as exc:
                 raise ShrineError(str(exc)) from exc
         removed: List[str] = []
-        root_abs = os.path.abspath(self.root).rstrip("\\/") + os.sep
 
         if mod.is_module or has_module_prefix(mod.name):
             key = mod.module_key or parse_module_name(mod.name) or ""
             if not is_valid_module_key(key) or not mod.files:
                 raise ShrineError("Choose a module with a valid name.")
-            dll_full = os.path.abspath(os.path.join(self.root, mod.files[0]))
+            dll_full = os.path.abspath(forge_layout.at(self.root, mod.files[0]))
             mod_dir = os.path.dirname(dll_full)
-            if not mod_dir.startswith(root_abs) or os.path.abspath(mod_dir) == os.path.abspath(self.root):
+            if os.sep not in (forge_layout.rel(self.root, mod_dir) or ""):
                 raise ShrineError("Refused unsafe module delete path.")
             if not os.path.isdir(mod_dir) or _is_link(mod_dir):
                 raise ShrineError("Module folder is missing or is a link.")
@@ -1951,6 +2160,7 @@ class Library:
                 self._write_engine_ini_mod(key, False)
             except Exception:
                 pass
+            put_back_shader_files(self.root)
             return removed
 
         active = self._inside(mod.name)
@@ -1966,9 +2176,10 @@ class Library:
             raise ShrineError("That mod file was already removed.")
         if cfg_path and os.path.isfile(cfg_path) and not _is_link(cfg_path):
             full_cfg = os.path.abspath(cfg_path)
-            if full_cfg.startswith(root_abs):
+            cfg_rel = forge_layout.rel(self.root, full_cfg)
+            if cfg_rel:
                 os.unlink(full_cfg)
-                removed.append(os.path.relpath(full_cfg, self.root).replace("\\", "/"))
+                removed.append(cfg_rel.replace("\\", "/"))
         try:
             self.set_title(mod.name, "")
         except Exception:
@@ -1977,7 +2188,7 @@ class Library:
 
     # ---- custom names --------------------------------------------------------
     def _names_path(self) -> str:
-        return os.path.join(self.root, NAMES_FILE)
+        return forge_layout.at(self.root, NAMES_FILE)
 
     def titles(self) -> Dict[str, str]:
         """Custom names keyed by lower-case active filename. Survives on/off renames."""
@@ -2015,7 +2226,7 @@ class Library:
         names = {k: v for k, v in names.items() if str(k).lower() != mod_name.lower()}
         if title:
             names[mod_name] = title
-        tmp = os.path.join(self.root, TEMP_PREFIX + uuid.uuid4().hex + ".tmp")
+        tmp = forge_layout.at(self.root, TEMP_PREFIX + uuid.uuid4().hex + ".tmp")
         try:
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(dict(sorted(names.items(), key=lambda kv: kv[0].lower())), f,
@@ -2150,7 +2361,7 @@ class Library:
             raise ShrineError(name + " already exists. The existing mod was kept.")
         if limit <= 0 or limit > MAX_BYTES or length > limit or length == 0:
             raise ShrineError("Choose a mod between 1 byte and 256 MB.")
-        tmp = os.path.join(self.root, TEMP_PREFIX + uuid.uuid4().hex + ".tmp")
+        tmp = forge_layout.at(self.root, TEMP_PREFIX + uuid.uuid4().hex + ".tmp")
         try:
             fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o644)
             with os.fdopen(fd, "wb") as fout:
@@ -2448,7 +2659,7 @@ class Library:
         parent = os.path.dirname(full[0])
         if not parent or any(os.path.normcase(os.path.dirname(p)) != os.path.normcase(parent) for p in full):
             return paths, None
-        if _at_or_under(parent, self.root) or _at_or_under(self.root, parent):
+        if _at_or_under(parent, self.root) or _at_or_under(self.root, parent) or _at_or_under(parent, str(forge_layout.of(self.root).mods)):
             return paths, None
         if any(_is_link(p) or not os.path.exists(p) for p in full):
             return paths, None
@@ -2490,7 +2701,7 @@ class Library:
         path = os.path.abspath(str(source).rstrip("\\/"))
         if _is_link(path):
             raise ShrineError("Links are not imported.")
-        if _at_or_under(path, self.root) or _at_or_under(self.root, path):
+        if _at_or_under(path, self.root) or _at_or_under(self.root, path) or _at_or_under(path, str(forge_layout.of(self.root).mods)):
             raise ShrineError("Drop the mod from outside the game folder.")
         label = os.path.basename(path)
         owned = None
@@ -2522,6 +2733,9 @@ class Library:
             if owned:
                 _delete_created(owned)
 
+    # A drop whose mods/ folder holds no module (manifest.ini / .dll) is for the Loose File Loader, which reads <game>/mods itself.
+    _loose_mods = False
+
     def _ci_dest(self, dest_rel: str) -> Optional[str]:
         """Pack-relative path -> real path under the game folder (case-insensitive like Proton), or None if unsafe."""
         parts = dest_rel.split("/")
@@ -2531,18 +2745,21 @@ class Library:
                 return None
         cur = self.root
         for i, part in enumerate(parts):
-            found = _named(cur, part) if os.path.isdir(cur) else None
-            nxt = found or os.path.join(cur, part)
+            if i == 0 and not (self._loose_mods and part.lower() == "mods"):
+                where = forge_layout.top(self.root, part, len(parts) == 1)
+                nxt = _entry(*where) or os.path.join(*where)
+            else:
+                nxt = (_entry(cur, part) if os.path.isdir(cur) else None) or os.path.join(cur, part)
             if i < len(parts) - 1 and _is_link(nxt):
                 return None
             cur = nxt
         full = os.path.abspath(cur)
-        if not full.startswith(os.path.abspath(self.root).rstrip("\\/") + os.sep):
-            return None
-        return full
+        return full if forge_layout.rel(self.root, full) not in (None, ".") else None
 
     def _mirror(self, base: str, files: List[str], prefix: str, label: str, soft: List[str], added_switchable: List[str]) -> str:
-        j = _MirrorJournal(os.path.join(self.root, IMPORT_BACKUP_PREFIX + time.strftime("%Y%m%d-%H%M%S")))
+        rels = [(prefix + "/" if prefix else "") + os.path.relpath(f, base).replace("\\", "/").lower() for f in files]
+        self._loose_mods = not any(r.lower().startswith("mods/") and r.endswith(("/" + MANIFEST_FILE.lower(), ".dll")) for r in rels)
+        j = _MirrorJournal(forge_layout.at(self.root, IMPORT_BACKUP_PREFIX + time.strftime("%Y%m%d-%H%M%S")))
         if os.path.exists(j.backup_dir):
             j.backup_dir += "-" + uuid.uuid4().hex[:6]
         counts = {"added": 0, "updated": 0, "same": 0, "kept": 0}
@@ -3022,6 +3239,7 @@ def _delete_created(path: str) -> None:
 
 
 def default_game_dirs() -> List[str]:
+    """Where to look for the game: the folder this Mod Forge lies in, then Steam's own folders."""
     home = os.path.expanduser("~")
     roots = [
         os.path.join(home, ".steam", "steam"),
@@ -3031,7 +3249,7 @@ def default_game_dirs() -> List[str]:
     ]
     if os.name == "nt":
         roots.insert(0, os.path.join(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), "Steam"))
-    return [os.path.join(r, "steamapps", "common", "Nioh3") for r in roots]
+    return forge_layout.own_game_dirs() + [os.path.join(r, "steamapps", "common", "Nioh3") for r in roots]
 
 
 def settings_path() -> str:
@@ -3067,11 +3285,6 @@ def game_build_label(ts):
 _MIN_VALID_PE_TIMESTAMP = 0x58000000
 _MAX_SCRIPT_BYTES = 1024 * 1024
 _LOADER_CANDIDATES = ("dinput8.dll", "winmm.dll", "version.dll")
-_FIRST_PARTY_STEMS = {
-    "nioh3engine", "nioh3enginefix", "nioh3bossrematch", "nioh3training", "nioh3camkiprobe",
-    "nioh3stylemeter", "nioh3framemeter", "nioh3dpsmeter", "nioh3colorfilters", "nioh3soulcores",
-    "nioh3extraweapons", "nioh3artsproficiency", "nioh3playerlog", "nioh3jumpscare",
-}
 _VERIFIED_PATCH_PROOF_STEMS = {"cancel", "cancelmod", "cancel_mod", "nioh3-cancel-mod"}
 _OVERLAY_STEMS = {
     "dxgi", "d3d12", "d3d11", "d3d9", "reshade", "reshade64", "optiscaler", "specialk", "specialk64",
@@ -3157,7 +3370,7 @@ def _resolve_mod_binary(root: str, mod: Mod) -> Optional[str]:
     if not root or not mod or not mod.name:
         return None
     rel = mod.name.replace("/", os.sep)
-    active = os.path.join(root, rel)
+    active = forge_layout.at(root, rel)
     if os.path.isfile(active) and not _is_link(active):
         return active
     parked = active + PARKED
@@ -3183,7 +3396,7 @@ def _inspect_skill_mod(root: str, mod: Mod) -> Optional[CompatIssue]:
     reasons: List[str] = []
     t318 = _read_small_text(os.path.join(root, "Nioh3SkillMod", "scripts", "items", "318.enable.lua"))
     if t318 and _SKILL_318_OLD.search(t318) and not _SKILL_318_NEW.search(t318):
-        reasons.append("scripts/items/318.enable.lua writes pre-DLC2 offset +0xB440 (corrupts live Character memory on DLC2)")
+        reasons.append("scripts/items/318.enable.lua writes pre-DLC2 offset +0xB440")
     t1 = _read_small_text(os.path.join(root, "Nioh3SkillMod", "scripts", "items", "1.enable.lua"))
     if t1 and _SKILL_1_OLD.search(t1):
         reasons.append("scripts/items/1.enable.lua uses pre-DLC2 memory offsets")
@@ -3195,10 +3408,10 @@ def _inspect_skill_mod(root: str, mod: Mod) -> Optional[CompatIssue]:
     return CompatIssue(
         mod_name=mod.name,
         kind="outdated_broken",
-        badge="⚠ OUTDATED FOR DLC2",
-        short_reason="Pre-DLC2 Skill Mod — crashes / corrupts memory on DLC2",
-        detail="Nioh3SkillMod is built for an older Nioh 3 patch (" + "; ".join(reasons)
-        + "). Disable it until a DLC2 update is released.",
+        badge="⚠ MAY NEED AN UPDATE",
+        short_reason="Made for an older game version, so it may not be fully compatible with yours",
+        detail="This version was made for an older Nioh 3 version (" + "; ".join(reasons)
+        + "), so it may not be fully compatible with yours. Check its page for a newer version. If something acts up, try turning it off.",
         mod_timestamp=ts or 0,
     )
 
@@ -3238,7 +3451,7 @@ def inspect_mod_compat(root: str, mods: List[Mod]) -> CompatReport:
                 if mod.enabled and not mod.conflict:
                     report.enabled_outdated.append(issue)
             continue
-        if stem in _FIRST_PARTY_STEMS or stem in _VERIFIED_PATCH_PROOF_STEMS or stem in _OVERLAY_STEMS:
+        if stem == "nioh3engine" or mod_catalog.dir_of_stem(stem) or stem in _VERIFIED_PATCH_PROOF_STEMS or stem in _OVERLAY_STEMS:
             continue
         ts = read_pe_timestamp(_resolve_mod_binary(root, mod))
         if ts is not None and _MIN_VALID_PE_TIMESTAMP <= ts < report.game_timestamp:
@@ -3249,7 +3462,7 @@ def inspect_mod_compat(root: str, mods: List[Mod]) -> CompatReport:
                 badge="⚠ PRE-DLC2 BUILD",
                 short_reason=f"Built {built} (before Nioh 3's current DLC2 patch)",
                 detail=f"{mod.name} was compiled on {built}, before Nioh 3's current DLC2 patch. "
-                "If you hit freezes or crashes, toggle it Off to test.",
+                "It may work fine. If something acts up, try turning it off.",
                 mod_timestamp=ts,
             )
             report.per_mod[mod.name.lower()] = warn
@@ -3280,6 +3493,80 @@ def _activity_allowed(key: str) -> bool:
     return True
 
 
+def refuse_while_game_runs(action: str) -> None:
+    """The game has its mod and package files open; swapping them under it can crash it (RdbSkins.cs ToggleSkin)."""
+    import shrine_settings  # it imports this module
+    if shrine_settings.is_game_running():
+        raise ShrineError(f"Close Nioh 3 before {action}.")
+
+
+def put_back_shader_files(root: str) -> int:
+    """The Shader Optimizer swaps whole shader files of the game and puts them back itself when it is off (LoadWhenOff=1). With its
+    DLL deleted nobody would, so Mod Forge does it, after a delete here and when it opens a game folder. Same rules as
+    restore-vanilla.sh: only a file that is exactly the mod's, only from an original that is exactly the game's (shaders.txt has
+    both hashes). UpdateCheck.cs ShaderFiles is the same. Never while the game runs: the next start does it. Returns the number of
+    files put back."""
+    import shrine_settings  # it imports this module
+    if shrine_settings.is_game_running():
+        return 0
+
+    def sha(path: str) -> str:
+        if not os.path.isfile(path) or _is_link(path):
+            return ""
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                h.update(block)
+        return h.hexdigest()
+
+    put = 0
+    try:
+        mod_dir = forge_layout.at(root, "Performance", "FpsShaders")
+        if os.path.isdir(mod_dir) and _named(mod_dir, "Nioh3FpsShaders.dll"):
+            return 0
+        for keep in dict.fromkeys((os.path.join(root, "Nioh3Mod_shader_dx12"), forge_layout.at(root, "Nioh3Mod_shader_dx12"))):
+            table = os.path.join(keep, "shaders.txt")
+            if not os.path.isfile(table) or _is_link(keep) or _is_link(table):
+                continue
+            with open(table, encoding="utf-8", errors="replace") as f:
+                lines = [ln.split() for ln in f]
+            done = True
+            for w in lines:
+                if not w or w[0].startswith("#"):
+                    continue
+                if len(w) < 3 or not re.fullmatch(r"0x[0-9a-fA-F]+\.file", w[0]):
+                    done = False
+                    continue
+                base, ours = w[1].lower(), w[2].lower()
+                game, orig = os.path.join(root, "shader_dx12", w[0]), os.path.join(keep, "original", w[0])
+                now = sha(game)
+                if now == base:  # the game's own already
+                    if os.path.isfile(orig):
+                        os.unlink(orig)
+                    continue
+                if now != ours or sha(orig) != base:
+                    done = False
+                    continue
+                tmp = game + ".nioh3-restore"
+                shutil.copyfile(orig, tmp)
+                if sha(tmp) != base:
+                    os.unlink(tmp)
+                    done = False
+                    continue
+                os.replace(tmp, game)
+                os.unlink(orig)
+                put += 1
+                log_activity(root, "SHADER_FILE_RESTORED", f"shader_dx12/{w[0]}: the game's own file is back (the Shader Optimizer is not installed)")
+            if done:
+                os.unlink(table)
+                for d in (os.path.join(keep, "original"), keep):
+                    if os.path.isdir(d) and not os.listdir(d):
+                        os.rmdir(d)
+    except OSError:
+        pass
+    return put
+
+
 def log_activity(root: str, action: str, detail: str) -> None:
     """Append one line to <game>/shrine-activity.log (same file and format as the Windows Mod Forge: UTC time, [ACTION],
     scrubbed one-line detail). Size-capped (512 KB, then .old) and rate-limited; dropped lines are counted in one
@@ -3287,7 +3574,7 @@ def log_activity(root: str, action: str, detail: str) -> None:
     try:
         if not root or not os.path.isdir(root):
             return
-        path = os.path.join(root, ACTIVITY_LOG)
+        path = forge_layout.at(root, ACTIVITY_LOG)
         if _is_link(path) or _is_link(root):
             return
         act = (action or "EVENT").strip().upper() or "EVENT"
@@ -3427,31 +3714,19 @@ def _ci_join(root: str, *parts: str) -> str:
     return cur
 
 
-def engine_fix_dir(root: str) -> str:
-    """Folder of Nioh3EngineFix.dll: Performance/EngineFix (layout 2) or the game folder (layout 1)."""
-    ef = _ci_join(root, "Performance", "EngineFix")
-    if os.path.isdir(ef):
-        return ef
-    return root if _named(root, "Nioh3EngineFix.asi") else ef
-
-
 def crash_reports_dir(root: str) -> str:
-    primary = _ci_join(engine_fix_dir(root), "Nioh3CrashReports")
-    legacy = _ci_join(root, "Nioh3CrashReports")
-    if os.path.isdir(primary):
-        return primary
-    if os.path.isdir(legacy):
-        return legacy
-    return primary
+    """The game's Reports tool keeps its crash records and sent reports in the engine folder."""
+    return _ci_join(root, "Nioh3CrashReports")
 
 
 def latest_update_backup(root: str) -> Optional[str]:
     try:
-        names = [n for n in os.listdir(root) if n.lower().startswith("shrine-update-backup-")
-                 and os.path.isdir(os.path.join(root, n)) and not _is_link(os.path.join(root, n))]
+        found = [os.path.join(top, n) for top in forge_layout.roots(root) for n in os.listdir(top)
+                 if n.lower().startswith("shrine-update-backup-")
+                 and os.path.isdir(os.path.join(top, n)) and not _is_link(os.path.join(top, n))]
     except OSError:
         return None
-    return os.path.join(root, max(names, key=str.lower)) if names else None
+    return max(found, key=lambda p: os.path.basename(p).lower()) if found else None
 
 
 def _scan_files(root: str, ext: str) -> List[str]:
@@ -3469,7 +3744,8 @@ def _scan_files(root: str, ext: str) -> List[str]:
         except OSError:
             pass
 
-    add(root)
+    for top in forge_layout.roots(root):
+        add(top)
     for group in MODULE_DIRS:
         gd = _named(root, group)
         if not gd or not os.path.isdir(gd) or _is_link(gd):
@@ -3489,8 +3765,10 @@ def _scan_files(root: str, ext: str) -> List[str]:
 
 def _rel_dir(root: str, path: str) -> str:
     d = os.path.dirname(path)
-    rel = os.path.relpath(d, root)
-    return "" if rel == "." else rel
+    rel = forge_layout.rel(root, d) or os.path.relpath(d, root)
+    if rel == ".":
+        return "" if os.path.normcase(os.path.abspath(d)) == os.path.normcase(os.path.abspath(root)) else forge_layout.FOLDER
+    return rel
 
 
 def _file_description(root: str, path: str, kind: str) -> str:
@@ -3505,7 +3783,7 @@ def _file_description(root: str, path: str, kind: str) -> str:
     if kind == "log" and low == "nioh3engine.log":
         return "Mod loader log: which modules loaded at game start."
     module = os.path.basename(rel).lower() if rel else ""
-    shown = BUILTIN_MODULE_NAMES.get(module)
+    shown = module_display_name(module)
     if shown:
         return f"{shown} {'settings' if kind == 'ini' else 'log'}. In {where}."
     return f"{'Settings' if kind == 'ini' else 'Log'} file in {where}."
@@ -3524,17 +3802,29 @@ def forge_locations(root: Optional[str], settings_file: Optional[str] = None) ->
     def g(*parts: str) -> Optional[str]:
         return (_ci_join(root, *parts) if parts else root) if game else None
 
-    add(GROUP_GAME, "Nioh 3 game folder", "Where Nioh3.exe lives. The mod folders below are all inside it.", g())
-    add(GROUP_GAME, "Mods", "Gameplay mods (Boss Rematch, Training, meters...). One subfolder per mod.", g("Mods"))
+    lay = forge_layout.of(root) if game else None
+    tidy = bool(lay and lay.tidy)
+    add(GROUP_GAME, "Nioh 3 game folder",
+        "Where Nioh3.exe lives. Of this mod only dinput8.dll and Nioh3Engine.asi are here: the ASI loader needs them beside the game."
+        if tidy else "Where Nioh3.exe lives. The mod folders below are all inside it.", g())
+    add(GROUP_GAME, "Mod folder", f"Install layout: tidy. Everything of this mod is in {forge_layout.FOLDER}/." if tidy else
+        f"Install layout: classic. The mod files are in the game folder; the clean install in Nioh3-Setup moves them into {forge_layout.FOLDER}/.",
+        str(lay.engine) if lay else None)
+    add(GROUP_GAME, "Mods", f"The Mods folder named in Nioh3Engine.ini is not there: {lay.missing_mods}. The game uses this one instead."
+        if lay and lay.missing_mods else "Gameplay mods (Boss Rematch, Training, meters...). One subfolder per mod. "
+        "To use another folder: [Paths] ModsFolder in Nioh3Engine.ini.", g("Mods"))
     add(GROUP_GAME, "Performance", "Engine Fix performance modules. One subfolder per module.", g("Performance"))
-    add(GROUP_GAME, "Performance/EngineFix", "Engine Fix: its DLL, Nioh3EngineFix.ini, log and crash files.",
+    add(GROUP_GAME, "Performance/EngineFix", "Engine Fix: its DLL, Nioh3EngineFix.ini and log.",
         g("Performance", "EngineFix"))
-    add(GROUP_GAME, "Performance/FpsShaders", "Shader Optimizer & VRS module and its settings.", g("Performance", "FpsShaders"))
+    for m in mod_catalog.all_mods():
+        if m.dir.startswith("Performance/") and m.name != "EngineFix":
+            add(GROUP_GAME, m.dir, m.display_name + ": its DLL, settings and log.", g(*m.dir.split("/")))
     add(GROUP_GAME, "UI", "UI and HUD modules.", g("UI"))
     add(GROUP_GAME, f"Outfit mods ({rdb_skins.SKINS_FOLDER})", "Outfit and skin mods Mod Forge manages, one folder per outfit.",
         g(rdb_skins.SKINS_FOLDER))
     add(GROUP_GAME, "Loose File Loader folder (mods)",
-        "Kassent's Loose File Loader reads replacement game files from <game>/mods (Wine matches it to Mods).", g("mods"))
+        "Kassent's Loose File Loader reads replacement game files from <game>/mods (Wine matches it to Mods).",
+        (_entry(root, "mods") or os.path.join(root, "mods")) if game else None)
 
     add(GROUP_LOADERS, "plugins", "Plugin Loader mods (*.dll) that Nioh3Engine.asi loads. The ASI loader also looks here for .asi files.",
         g("plugins"))
@@ -3547,13 +3837,15 @@ def forge_locations(root: Optional[str], settings_file: Optional[str] = None) ->
                 add(GROUP_INIS, os.path.basename(p), _file_description(root, p, "ini"), p, True)
         for p in _scan_files(root, ".log"):
             add(GROUP_LOGS, os.path.basename(p), _file_description(root, p, "log"), p, True)
-    add(GROUP_LOGS, "Crash reports (Nioh3CrashReports)", "Game crash reports Engine Fix writes beside its DLL.",
+    add(GROUP_LOGS, "Crash reports (Nioh3CrashReports)", "Crash records the game's Reports tool keeps. The crash texts are the Nioh3EngineFix-crash files beside this folder.",
         crash_reports_dir(root) if game else None)
     add(GROUP_LOGS, "Sent reports (Nioh3Reports)", "Copies of the bug reports sent from the in-game menu, and reports.log.",
-        _ci_join(engine_fix_dir(root), "Nioh3Reports") if game else None)
+        _ci_join(root, "Nioh3Reports") if game else None)
 
     add(GROUP_BACKUPS, "Latest mod update backup", "Old files the mod updater replaced (shrine-update-backup-<date>).",
         latest_update_backup(root) if game else None)
+    add(GROUP_BACKUPS, "Old mod files (clean install)", "Everything the clean install in Nioh3-Setup moved out of the game folder, by date.",
+        os.path.join(root, forge_layout.FOLDER, "Backup") if game else None)
     add(GROUP_BACKUPS, "Old .asi backups", "Stale .asi copies moved out of update, scripts and plugins.", g("Nioh3-old-asi-backup"))
     add(GROUP_BACKUPS, "Loader fix backup", "Loader files saved before Mod Forge fixed an ASI loader clash.", g("shrine-coexist-backup"))
     add(GROUP_BACKUPS, "Original root.rdb", "Untouched copy of the game's root.rdb, kept while outfit mods are baked in.",

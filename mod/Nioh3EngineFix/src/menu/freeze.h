@@ -19,16 +19,12 @@ inline uint32_t OffFreezeCounter() { return gamerva::IsDlc2() ? (0x598u + 4u * 3
 volatile LONG g_freezeBusy = 0;
 uintptr_t g_freezeCounter = 0;  // address of the counter we incremented; 0 = nothing held (guarded by g_freezeBusy)
 
-int (*g_menuPauseAllowed)() = nullptr;
+// Training's menu-pause thread stamps training.menu_pause (shared/session_ctx.h; 2.0.28 layers audit: no Training export).
+// Missing Training, no v4 Core or a stale sample must never freeze an empty scene.
+int (*g_menuPauseAllowed)() = nullptr;  // offline tests only (menu_anybuild_test): overrides the ctx read
 bool BossPauseAllowed() {
-    static ULONGLONG tried = 0;
-    if (!g_menuPauseAllowed && (!tried || Now() - tried > 5000)) {
-        tried = Now();
-        if (HMODULE m = CoreModule(L"Nioh3Training"))
-            g_menuPauseAllowed = reinterpret_cast<int (*)()>(GetProcAddress(m, "Nioh3Training_MenuPauseAllowed"));
-    }
-    // Missing/old Training or a stale sample must never freeze an empty scene.
-    return g_menuPauseAllowed && g_menuPauseAllowed() > 0;
+    if (g_menuPauseAllowed) return g_menuPauseAllowed() > 0;
+    return N3SessStampLive(CoreCtxGet(N3CTX_TR_MENU_PAUSE), GetTickCount64(), N3SESS_MENU_PAUSE_MS) != 0;
 }
 void SyncFreezeLocked() {
     const bool want = g_open && !g_disabled && g_cfg.freezeGame && g_anyb.freeze && g_host.base && BossPauseAllowed();
@@ -67,49 +63,11 @@ void SyncFreeze() {
     InterlockedExchange(&g_freezeBusy, 0);
 }
 
-bool BytesAtOff(uint32_t rva, ptrdiff_t off, const uint8_t* b, size_t n) {
-    const uint32_t r = Grva(rva);
-    if (!r) return false;
-    __try {
-        return memcmp(g_host.base + r + off, b, n) == 0;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
-bool BytesAt(uint32_t rva, const uint8_t* b, size_t n) { return BytesAtOff(rva, 0, b, n); }
-// GH #331: like BytesAt, but the disp32 at dispOff may differ per game build; it must point at the global wantRva (resolved for
-// this build, the same rvas.json global the reads use) or, with wantRva 0, into the image's .data section.
-bool DataSection(uintptr_t& lo, uintptr_t& hi) {
-    lo = hi = 0;
-    __try {
-        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(g_host.base);
-        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(g_host.base + dos->e_lfanew);
-        const IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
-        for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i)
-            if (!memcmp(sec[i].Name, ".data\0\0", 8)) {
-                lo = (uintptr_t)g_host.base + sec[i].VirtualAddress;
-                hi = lo + sec[i].Misc.VirtualSize;
-                return true;
-            }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-    }
-    return false;
-}
-bool RipSigAt(uint32_t rva, const uint8_t* b, size_t n, size_t dispOff, uint32_t wantRva) {
-    const uint32_t r = Grva(rva);
-    if (!r) return false;
-    uintptr_t target = 0, want = 0, lo = 0, hi = 0;
-    if (wantRva) {
-        const uint32_t w = Grva(wantRva);
-        if (!w) return false;
-        want = (uintptr_t)g_host.base + w;
-    } else if (!DataSection(lo, hi)) {
-        return false;
-    }
-    __try {
-        if (!ripsig::Match(g_host.base + r, b, n, dispOff, dispOff + 4, target)) return false;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-    return ripsig::TargetOk(target, want, lo, hi);
+// The menu closes for good (it is off after a crash, or the DLL unloads): nothing calls SyncFreeze after this, so it does not leave the
+// stop request to another thread that is syncing just now.
+void CloseForGood() {
+    InterlockedExchange(&g_open, 0);
+    for (int i = 0; i < 100 && InterlockedCompareExchange(&g_freezeBusy, 1, 0) != 0; ++i) Sleep(1);
+    SyncFreezeLocked();
+    InterlockedExchange(&g_freezeBusy, 0);
 }

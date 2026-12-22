@@ -15,7 +15,7 @@ namespace Shrine {
 
         public static string LogPath(string root) {
             if (!string.IsNullOrEmpty(root) && Directory.Exists(root))
-                return Path.Combine(root, LogFileName);
+                return EngineLayout.At(root, LogFileName);
             string fallbackDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "Nioh3Shrine");
@@ -160,7 +160,7 @@ namespace Shrine {
             } catch { }
             try {
                 if (!string.IsNullOrEmpty(gameRoot) && Directory.Exists(gameRoot) && !AtomicIo.IsLink(gameRoot)) {
-                    string gameCopy = Path.Combine(gameRoot, GameCrashLogFile);
+                    string gameCopy = EngineLayout.At(gameRoot, GameCrashLogFile);
                     if (!File.Exists(gameCopy) || !AtomicIo.IsLink(gameCopy))
                         File.WriteAllText(gameCopy, reportText, new UTF8Encoding(false));
                 }

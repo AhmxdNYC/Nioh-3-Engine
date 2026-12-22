@@ -27,9 +27,9 @@ static uint64_t RosterNativeActor(unsigned i){return actors[i];}
 static uint64_t ActorByHandle(unsigned h){return h;}
 static void ActorDeadNow(uint64_t a,int*d,uint64_t*h,uint64_t*m){*d=deadActors[a];*h=*d?0:100;*m=100;}
 '''
-code += fn(tr, 'N3T_API int Nioh3Training_NativeRosterPending(')
+code += fn(tr, 'static int TrNativeRosterPending(')
 code += r'''
-static auto TrainingExport(const char*) -> int(*)(){return exportPresent?Nioh3Training_NativeRosterPending:nullptr;}
+static bool BrNativeRosterPending(){return exportPresent && TrNativeRosterPending();}  // boss_rematch/training_svc.h: false without the service
 '''
 code += fn(br, 'bool VetoRosterClearWait(')
 code += r'''
@@ -50,8 +50,8 @@ int main(){
  reset();g_fb.native=false;assert(!VetoRosterClearWait(0)); // Practice/fallback-only unaffected
  reset();g_fb.row=nullptr;assert(!VetoRosterClearWait(0));
  reset();row.count=1;assert(!VetoRosterClearWait(0));row.count=2;
- reset();exportPresent=false;assert(!VetoRosterClearWait(0)); // old Training preserves native behavior
- puts("PASS 14 production roster clear-wait cases: pending/dead native and dynamic identities, final-only clear, exit, mismatch, Practice, single row, missing export");
+ reset();exportPresent=false;assert(!VetoRosterClearWait(0)); // no Training: native behavior
+ puts("PASS 14 production roster clear-wait cases: pending/dead native and dynamic identities, final-only clear, exit, mismatch, Practice, single row, no Training");
 }
 '''
 # Optional real-dump ABI check: execute BR's parser over this binding's bytes.

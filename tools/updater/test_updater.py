@@ -151,9 +151,12 @@ class UpdaterTests(unittest.TestCase):
         self.assertEqual(u.main(["--game-dir", str(self.root), "--manifest", self.url, "--no-pause"]), 0)
         self.count.assert_not_called()
         fake = {"version": "1.2.3", "changed": 2, "backup": "b" * 32, "from": "1.2.2"}
-        efini = self.root / "Nioh3EngineFix.ini"
+        old = self.root / "Nioh3EngineFix.ini"  # up to 2.0.27; nobody reads Share data there any more
+        old.write_text("[Report]" + chr(10) + "ShareData = 1" + chr(10))
+        efini = self.root / "Mods" / "Tools" / "Reports" / "Nioh3Reports.ini"
+        efini.parent.mkdir(parents=True)
         with patch.object(u, "update", return_value=fake):
-            # 1.8.41 opt-in: no Nioh3EngineFix.ini, or Share data off, never counts
+            # 1.8.41 opt-in: no Nioh3Reports.ini, or Share data off, never counts
             self.assertEqual(u.main(["--game-dir", str(self.root), "--no-pause"]), 0)
             self.count.assert_not_called()
             efini.write_text("[Report]" + chr(10) + "ShareData = 0" + chr(10))
@@ -183,6 +186,11 @@ class UpdaterTests(unittest.TestCase):
         with patch.object(u, "update", return_value={"version": "1.2.3", "changed": 0, "backup": None}):
             self.assertEqual(u.main(["--game-dir", str(self.root), "--no-pause"]), 0)
         self.count.assert_not_called()
+
+    def test_a_test_run_never_reaches_the_real_counter(self):
+        with patch.object(u.urllib.request, "build_opener", side_effect=AssertionError("a request left the updater")) as opened:
+            self.assertFalse(REAL_COUNT_UPDATE("1.8.23", "1.8.24"))
+        opened.assert_not_called()
 
     def test_count_update_body_and_never_raises(self):
         sent = {}
@@ -449,6 +457,40 @@ class Layout2UpdateTests(unittest.TestCase):
         u.rollback(self.root, result["backup"])
         self.assertEqual(self.tree(), self.layout1)
 
+    def test_retired_darkrealm_module_is_backed_up_and_removed(self):
+        # 2.0.28: Mods/DarkRealm/Nioh3DarkRealm.dll is retired (install_mod.RETIRED): backed up, removed, put back by rollback
+        (self.root / "Mods/DarkRealm").mkdir(parents=True)
+        (self.root / "Mods/DarkRealm/Nioh3DarkRealm.dll").write_bytes(b"dr old")
+        before = self.tree()
+        result = u.update(self.root, self.url, progress=lambda *_: None)
+        self.assertNotIn("Mods/DarkRealm/Nioh3DarkRealm.dll", self.tree())
+        u.rollback(self.root, result["backup"])
+        self.assertEqual(self.tree(), before)
+
+    def test_relocated_tool_folders_retire_the_old_copy(self):
+        # 2.0.28: Tokoyami Watch and Player Log are hidden tools in Mods/Tools (install_mod.RELOCATED). Once the new copy is offered
+        # or present, the old Mods/<Name> copy is backed up and removed (so the same DLL never loads twice); rollback puts it back.
+        # Without a new copy the old one stays (no tool would be left).
+        for rel, data in (("Mods/TokoyamiWatch/Nioh3TokoyamiWatch.dll", b"tk old"), ("Mods/TokoyamiWatch/manifest.ini", b"tk old mf"),
+                          ("Mods/PlayerLog/Nioh3PlayerLog.dll", b"pl old"), ("Mods/PlayerLog/manifest.ini", b"pl old mf"),
+                          ("Mods/Tools/TokoyamiWatch/Nioh3TokoyamiWatch.dll", b"tk tool"), ("Mods/Tools/TokoyamiWatch/manifest.ini", b"tk mf")):
+            (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / rel).write_bytes(data)
+        self.assertEqual(set(u.layout.RELOCATED) >= {"Mods/TokoyamiWatch/Nioh3TokoyamiWatch.dll", "Mods/PlayerLog/Nioh3PlayerLog.dll"}, True)
+        before = self.tree()
+        result = u.update(self.root, self.url, progress=lambda *_: None)
+        t = self.tree()
+        self.assertNotIn("Mods/TokoyamiWatch/Nioh3TokoyamiWatch.dll", t)
+        self.assertNotIn("Mods/TokoyamiWatch/manifest.ini", t)
+        self.assertEqual(t["Mods/Tools/TokoyamiWatch/Nioh3TokoyamiWatch.dll"], b"tk tool")
+        self.assertEqual(t["Mods/PlayerLog/Nioh3PlayerLog.dll"], b"pl old")  # no Mods/Tools/PlayerLog copy here: kept
+        u.rollback(self.root, result["backup"])
+        self.assertEqual(self.tree(), before)
+        # the new Player Log tool arrives: its old module copy goes too
+        moves, retires = u.legacy_moves(self.root, {"Mods/Tools/PlayerLog/Nioh3PlayerLog.dll", "Mods/Tools/PlayerLog/manifest.ini"})
+        self.assertIn("Mods/PlayerLog/Nioh3PlayerLog.dll", retires)
+        self.assertIn("Mods/PlayerLog/manifest.ini", retires)
+
     def test_failed_install_restores_layout1(self):
         original = u.os.replace
         def fail(src, dst):
@@ -519,6 +561,72 @@ class Layout2UpdateTests(unittest.TestCase):
         m = dict(self.manifest, schema=1)
         with self.assertRaisesRegex(ValueError, "Unapproved"):
             u.validate(m)
+
+
+class TidyLayoutTests(Layout2UpdateTests):
+    """The same schema 2 manifests on a Nioh3Engine/ install, the Mods folder inside it and elsewhere."""
+
+    def setUp(self):
+        super().setUp()
+        for p in list(self.root.iterdir()):
+            p.unlink()
+        self.eng = self.root / "Nioh3Engine"
+        self.mods = self.eng / "Mods"
+        self.layout1 = {"Nioh3.exe": b"game", "dinput8.dll": b"ual", "Nioh3Engine.asi": b"loader1", "Nioh3Engine/Common/Core.dll": b"core1",
+                        "Nioh3Engine/Nioh3Engine.ini": b"[Paths]\r\n",
+                        "Nioh3Engine/Performance/EngineFix/Nioh3EngineFix.dll": b"MZ\0Nioh3EngineFix 1.9.15 (built Dec 14 2026)\0",
+                        "Nioh3Engine/Performance/EngineFix/Nioh3EngineFix.ini": b"MY EF", "Nioh3Engine/Mods/BossRematch/Nioh3BossRematch.dll": b"br1"}
+        for n, d in self.layout1.items():
+            (self.root / n).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / n).write_bytes(d)
+
+    def check_update(self, result):
+        self.assertEqual((self.root / "Nioh3Engine.asi").read_bytes(), b"loader2")
+        self.assertEqual((self.eng / "Common/Core.dll").read_bytes(), b"core2")
+        self.assertEqual((self.eng / "Performance/EngineFix/Nioh3EngineFix.ini").read_bytes(), b"MY EF")
+        self.assertEqual((self.mods / "BossRematch/Nioh3BossRematch.dll").read_bytes(), b"br2")
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["Nioh3.exe", "Nioh3Engine", "Nioh3Engine.asi", "dinput8.dll"])
+        self.assertTrue((self.eng / "nioh3-update-backups" / result["backup"]).is_dir())
+        self.assertEqual((result["from"], u.installed_version(self.root)), ("1.9.15", "2.0.0"))
+
+    def test_update_and_rollback(self):
+        result = u.update(self.root, self.url, progress=lambda *_: None)
+        self.check_update(result)
+        u.write_result(self.root, result)
+        self.assertTrue((self.eng / u.RESULT_FILE).is_file())
+        (self.eng / u.RESULT_FILE).unlink()
+        u.rollback(self.root, result["backup"])
+        self.assertEqual(self.tree(), self.layout1)
+
+    def test_mods_folder_elsewhere(self):
+        import tempfile as t
+        d = t.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        old, self.mods = self.mods, Path(d.name).resolve() / "Mods 100%"
+        old.rename(self.mods)
+        (self.eng / "Nioh3Engine.ini").write_text(u.engine_layout.engine_ini_text("", self.mods), encoding="ascii")
+        result = u.update(self.root, self.url, progress=lambda *_: None)
+        self.check_update(result)
+        self.assertFalse(old.exists())
+        u.rollback(self.root, result["backup"])
+        self.assertEqual((self.mods / "BossRematch/Nioh3BossRematch.dll").read_bytes(), b"br1")
+        self.assertFalse((self.mods / "BossRematch/Nioh3BossRematch.ini").exists())
+        self.mods.rename(self.mods.with_name("gone"))
+        with self.assertRaisesRegex(RuntimeError, "is not there"):
+            u.update(self.root, self.url, progress=lambda *_: None)
+
+    def test_the_mod_folder_is_accepted_as_the_game_folder(self):
+        self.assertEqual(u.choose_game(self.eng), self.root.resolve())
+        with patch.object(u.sys, "frozen", True, create=True), patch.object(u.sys, "executable", str(self.eng / "Nioh3Updater.exe")):
+            self.assertEqual(u.choose_game(), self.root.resolve())
+
+    # about the classic folder only
+    test_layout1_to_layout2_moves_settings_and_retires_root_asi = None
+    test_retired_darkrealm_module_is_backed_up_and_removed = None
+    test_relocated_tool_folders_retire_the_old_copy = None
+    test_second_update_keeps_module_ini = None
+    test_running_mod_forge_exe_is_renamed_aside_not_fatal = None
+
 
 if __name__ == "__main__":
     unittest.main()

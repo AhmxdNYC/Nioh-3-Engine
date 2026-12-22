@@ -225,7 +225,7 @@ namespace Shrine {
             return new[] { inner };
         }
 
-        bool IsAtOrUnderRoot(string path) { return IsAtOrUnderPath(path, Root); }
+        bool IsAtOrUnderRoot(string path) { return IsAtOrUnderPath(path, Root) || IsAtOrUnderPath(path, EngineLayout.Of(Root).Mods); }
 
         static bool IsAtOrUnderPath(string path, string baseDir) {
             string p = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
@@ -357,9 +357,15 @@ namespace Shrine {
         }
 
         // Places every file of a pack under the game folder. Returns the summary sentence; soft notes go to `soft`.
+        // A drop whose mods\ folder holds no module (manifest.ini / .dll) is for the Loose File Loader, which reads <game>\mods itself.
+        bool looseMods;
+
         string Mirror(string srcBase, List<string> files, string prefix, string label, List<string> soft, List<string> addedSwitchable) {
             var j = new MirrorJournal();
-            j.BackupDir = Path.Combine(Root, ImportBackupPrefix + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
+            looseMods = !files.Select(f => string.IsNullOrEmpty(prefix) ? RelUnder(srcBase, f) : prefix + "/" + RelUnder(srcBase, f))
+                .Any(r => r != null && r.StartsWith("mods/", StringComparison.OrdinalIgnoreCase)
+                    && (r.EndsWith("/" + ManifestFile, StringComparison.OrdinalIgnoreCase) || r.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)));
+            j.BackupDir = EngineLayout.At(Root, ImportBackupPrefix + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
             if (Directory.Exists(j.BackupDir)) j.BackupDir += "-" + Guid.NewGuid().ToString("N").Substring(0, 6);
             int added = 0, updated = 0, same = 0, kept = 0;
             var skipped = new List<string>();
@@ -446,9 +452,11 @@ namespace Shrine {
                 if (p.EndsWith(".", StringComparison.Ordinal) || p.EndsWith(" ", StringComparison.Ordinal)) return null;
                 if (System.Text.RegularExpressions.Regex.IsMatch(p, @"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return null;
             }
-            string full = Path.GetFullPath(Path.Combine(Root, destRel.Replace('/', Path.DirectorySeparatorChar)));
+            string full = Path.GetFullPath(EngineLayout.At(Root, destRel.Replace('/', Path.DirectorySeparatorChar)));
+            if (looseMods && destRel.StartsWith("mods/", StringComparison.OrdinalIgnoreCase)) full = Path.GetFullPath(Path.Combine(Root, destRel));
+            if (!EngineLayout.Inside(Root, full)) return null;
             string root = Root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return null;
+            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) root = EngineLayout.Of(Root).Mods + Path.DirectorySeparatorChar;
             // no link anywhere between the game folder and the target
             string walk = Path.GetDirectoryName(full);
             while (walk != null && walk.Length >= root.Length) {
@@ -466,7 +474,7 @@ namespace Shrine {
 
             if (ext.Equals(".asi", StringComparison.OrdinalIgnoreCase)) {
                 try { Validate(name); } catch (IOException) { why = "not a valid .asi name"; return Placed.Skipped; }
-                Placed p = PlaceSwitchable(src, Path.Combine(Root, name), destRel, j, out why);
+                Placed p = PlaceSwitchable(src, EngineLayout.At(Root, name), destRel, j, out why);
                 if (p == Placed.Added && addedSwitchable != null) addedSwitchable.Add(name);
                 if ((p == Placed.Added || p == Placed.Updated) && dirRel.Length > 0) movedUp.Add(destRel);
                 return p;
@@ -505,7 +513,7 @@ namespace Shrine {
             string dest;
             try { dest = LoaderDestination(); } catch (IOException e) { why = e.Message; return Placed.Skipped; }
             if (dest == null) return Placed.Same;
-            string full = Path.Combine(Root, dest);
+            string full = EngineLayout.At(Root, dest);
             WriteNew(full, bytes);
             j.Created.Add(full);
             j.LoaderPlaced = dest;

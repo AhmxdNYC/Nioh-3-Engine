@@ -32,4 +32,14 @@ bool AnyDown();
 // Comma-separated JSON objects, oldest of the tail first. No surrounding brackets.
 int WriteTail(char* dst, int cap, int maxN);
 
+// The ring is filled by the menu's input hooks, so it lives in the DLL that has those hooks. Everybody else only reads, through this
+// table: hand it over, or publish it, instead of calling the functions above from another feature. Any thread; valid for the session.
+struct Reader {
+    int (*count)();
+    int (*writeTail)(char* dst, int cap, int maxN);
+    bool (*lastRelease)(long long* ageMs, long long* heldMs);
+    bool (*anyDown)();
+};
+inline constexpr Reader kReader = {&Count, &WriteTail, &LastRelease, &AnyDown};
+
 }  // namespace inputlog

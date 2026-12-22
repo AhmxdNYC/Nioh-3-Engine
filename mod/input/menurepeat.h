@@ -37,34 +37,6 @@ struct State {
     uint32_t repeats = 0;    // releases injected (log / tests)
 };
 
-// #137478: a menu that keeps game time running (shrine, blacksmith) raises neither the menu getters nor the stop flags, but it
-// takes control from the player: the game's control-off manager (menu.cpp ReadControlOff, manager+0x34 = OR of the active
-// reasons' masks) has its player-control bit set (ControlOff below, #183). Debounced like the menu signal: on after 120 ms continuous, off after 150 ms clear (one-frame
-// script blips never arm the repeat; gameplay has no active reason).
-struct Debounce {
-    uint64_t since = 0, lastOn = 0;
-    bool shown = false;
-    bool Update(bool now, uint64_t t) {
-        if (now) {
-            if (!since) since = t ? t : 1;
-            lastOn = t;
-        } else {
-            since = 0;
-        }
-        shown = (since && t - since >= 120) || (shown && t - lastOn < 150);
-        return shown;
-    }
-};
-// #183 (human #145096): the aggregate is the OR of every active reason's mask, and the game itself keeps reasons on while the
-// player plays: boss fights (9C mask 1800, 9F mask 2040), after a won Boss Match (39 mask 1AC0), a soul core form (17 mask 794,
-// PC1 survey logs), and #183 (stick = D-pad after the death screen / in the Eternal Rift). Each one turned the left stick into D-pad presses in
-// gameplay and fired soul cores; a list of "play" reason ids / masks only ever covered the cases already reported.
-// The game's own control-off getter (0x27A8B8: [45BBD58]+0x34 & 1, the 45BBD58 anchor in rvas.json) reads bit 0 only,
-// and every reason that really takes the pad away sets it (9A load 007, FE fade-out 187, 48 Player::SetControlOff 2905), while
-// none of the play reasons above do. So the gate follows that bit, like the game: no reason ids, no mask lists.
-constexpr uint32_t kCtlPlayerOff = 0x1u;
-inline bool ControlOff(bool readOk, uint32_t aggregate) { return readOk && (aggregate & kCtlPlayerOff) != 0; }
-
 // Step: the menu just opened - every button starts fresh
 static __forceinline void StepOpen(State& s) {
     if (!s.wasActive) {  // menu just opened: a button already held counts from now (full first delay, never an instant repeat)
@@ -184,26 +156,6 @@ inline uint32_t StickStep(StickState& s, uint32_t stick, uint32_t dpad, bool act
     }
     return out;
 }
-// #140978 (human): with the game's own menu open (Start once), a held left stick still walked the character: that menu
-// raises the menu signal (5A37D4) but keeps game time running, and the game's player movement keeps reading the stick
-// (live 11-27: signal OPEN, then PAD move E and idle 0x7D0 -> run 0x82A while still open). The game ignores the stick in
-// its lists (#138487), so the menu cursor already moves only from the StickStep D-pad pulses above (a fresh tilt steps at
-// once, a hold repeats). So while the menu signal is on and game time runs, the left stick values are held back from the
-// game (centred); the D-pad pulses still navigate. Not when only the stop flags are on (58B/58C: game time is stopped,
-// the player cannot move, any screen there keeps its analog stick) or only control-off (shrine, blacksmith: the game itself
-// takes control from the player). Universal: decided by the game's signals only, no per-menu list.
-// #196 (player report, live probe #172646): the BACK map pans with the left stick, so holding it back froze the map. The map
-// adds an input-block entry of type 6 (map 42/6; Start menu only 2E/3, character walks there). While any entry in the game's
-// input-block list has type 6, the stick goes to the game unchanged. Universal: decided by the block TYPE the game itself
-// sets (SetInputBlock edx), no screen id or per-menu list (#87625).
-constexpr uint32_t kInputBlockStickType = 6;
-inline bool InputBlocksHaveType(const uint32_t* pairs, long long n, uint32_t type) {
-    for (long long i = 0; pairs && i < n; ++i)
-        if (pairs[i * 2 + 1] == type) return true;
-    return false;
-}
-inline bool StickHeldBack(bool menuSignal, bool timeStopped, bool stickBlock = false) { return menuSignal && !timeStopped && !stickBlock; }
-
 // #192 (player report): closing a game menu with the left stick held fired D-pad presses in gameplay. The gate keeps a menu
 // "shown" for 150 ms after the game's signal drops (Debounce tail, so a one-frame blip does not restart the repeat), but the
 // game's field reads the pad again as soon as its menu closes: a stick pulse in that tail reached gameplay as a real D-pad
@@ -211,29 +163,6 @@ inline bool StickHeldBack(bool menuSignal, bool timeStopped, bool stickBlock = f
 // (live = menu signal, time stop or control-off read now, no debounce). In the tail the StickStep state keeps running (a
 // blip still resumes the repeat), but nothing is sent. Universal: the game's own signals, no per-menu list.
 inline uint32_t StickPulseGate(uint32_t pulse, bool live) { return live ? pulse : 0; }
-
-// #192 (live probe #165444): the game's field reads the pad again the moment its input-block list (SetInputBlock 0x3AA368)
-// empties, ~0.5 s BEFORE the menu signal 5A37D4 drops (the close animation); a held stick's pulse in that gap fired a soul core.
-// So once the open menu has put an entry in that list, the menu signal counts only while the list still holds one.
-// #168467 (human, Main PC): menus that never add an entry (signal D63C0: title / system screens, live log n=0 for the whole
-// open) lost left-stick navigation under the plain "list empty = no pulse" rule; an empty list means "closing" only after
-// the menu had an entry (blockSeen). blocks < 0 = list unreadable: the menu signal alone (old rule).
-// Time stop and control-off stay as they were: there the field does not act on the pad (game time stopped / control taken).
-// #196: while an input block of type 6 (map) is in the list the stick goes to the game (StickHeldBack), so no D-pad pulse
-// either: the map would get both a pan and a D-pad press (layer / menu jump).
-inline bool StickPulseLive(bool menuSignal, long long blocks, bool blockSeen, bool timeStopped, bool controlOff, bool stickBlock = false) {
-    if (stickBlock) return false;
-    return (menuSignal && (blocks != 0 || !blockSeen)) || timeStopped || controlOff;
-}
-// blockSeen for StickPulseLive: set while the menu signal is on and the list holds an entry, cleared when the signal drops.
-struct MenuBlockSeen {
-    bool seen = false;
-    bool Update(bool menuSignal, long long blocks) {
-        if (!menuSignal) seen = false;
-        else if (blocks > 0) seen = true;
-        return seen;
-    }
-};
 
 // dominant-axis reduction of the stick bits (|x| vs |y|)
 inline uint32_t StickDominant(uint32_t raw, int lx, int ly) {

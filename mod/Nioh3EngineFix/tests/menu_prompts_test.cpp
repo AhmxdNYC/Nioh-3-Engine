@@ -38,7 +38,7 @@ int main() {
   CHECK(kt("switch: LB/RB switches tab")=="switch:");
   CHECK(!menu_style::KeyText("no buttons here",b,sizeof b,"F10")&&!strcmp(b,"no buttons here"));
   char sm[8];menu_style::KeyText("A: close the mod menu",sm,sizeof sm,"F10");CHECK(strlen(sm)==7);}
- savefiles::testAllowed=true;g_disabled=0;g_rematchSession=0;g_cfg.layout=0;g_rematchPage=false;
+ SavesTab(true);g_disabled=0;g_rematchSession=0;g_cfg.layout=0;g_rematchPage=false;
  g_modality=MOD_PAD;
  Open("prompts");CHECK(g_pages.page==pModsList);
  for(unsigned W:{1920u,1280u}){
@@ -53,10 +53,10 @@ int main() {
   g_modality=MOD_KEY;Draw(false);CHECK(KeysShown()&&!Has("None")&&Has("PgDn"));
   g_cfg.vk=vk;memcpy(g_cfg.keyName,kn,sizeof kn);}
  // a nested page still follows the modality (Back on B vs Esc)
- EnterPage(pOvFrameMeter);g_modality=MOD_KEY;Draw(false,1280,720);CHECK(KeysShown()&&Has("Back")&&!Has("B")&&!Has("X"));  // #105956: the Back row "B" hint is an Esc cap
+ EnterPage(pOvInput);g_modality=MOD_KEY;Draw(false,1280,720);CHECK(KeysShown()&&Has("Back")&&!Has("B")&&!Has("X"));  // #105956: the Back row "B" hint is an Esc cap
  g_modality=MOD_PAD;Draw(false,1280,720);CHECK(PadShown()&&Has("B"));
  // #105956: a page with a Back row (value "B"): pad shows the B badge on the row, the keyboard an Esc cap, never a B letter
- {Close("prompts");Open("prompts");EnterPage(pSaveFiles);CHECK(g_pages.page==pSaveFiles);
+ {Close("prompts");Open("prompts");Change(kPatchNotesRow,0);Change(kPatchRelFirst,0);g_sel=kBackRow;CHECK(g_pages.page==pPatchRelease);
   g_modality=MOD_KEY;Draw(false,1280,720);int esc=0;for(auto&t:osd::drawnTexts)esc+=t=="Esc";CHECK(!Has("B")&&esc>=2);
   g_modality=MOD_PAD;Draw(false,1280,720);CHECK(Has("B"));}
  Close("prompts");
@@ -64,8 +64,8 @@ int main() {
  namespace hf = host_fixture;
  hf::view={};hf::view.size=sizeof(hf::view);hf::view.version=rmb::kVersion;
  hf::view.session=7;hf::view.generation=1;hf::view.flags=rmb::HostedReady;hf::view.workerTickMs=Now();
- g_rematchApi={sizeof(rmb::Api),rmb::kVersion,rmb::kRequiredCapabilities,0,hf::Attach,hf::Detach,hf::Post,hf::Copy,hf::Covered};g_rematchSession=7;
- Open("hosted prompts");Change(kPracticeRow,0);hf::Complete(true);CHECK(RefreshRematchHost(Now())&&g_rematchPage);
+ hf::There();
+ Open("hosted prompts");Change(kRematchRow,0);hf::Complete(true);CHECK(RefreshRematchHost(Now())&&g_rematchPage);
  g_modality=MOD_PAD;Draw(true);CHECK(Has("A")&&Has("Select")&&Has("Switch tab")&&!Has("Enter")&&!Has("PgUp"));const float hb=MaxY();
  g_modality=MOD_KEY;Draw(true);CHECK(Has("Arrows")&&Has("Enter")&&Has("Esc")&&Has("PgUp")&&!Has("Switch tab")&&!Has("A")&&MaxY()==hb);
  g_modality=MOD_PAD;Draw(true);CHECK(Has("Switch tab")&&!Has("Enter"));

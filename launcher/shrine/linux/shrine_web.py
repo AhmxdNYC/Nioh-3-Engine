@@ -33,6 +33,8 @@ import shrine_settings as settings_mod  # noqa: E402
 import shrine_keybinds as keybinds_mod  # noqa: E402
 import shrine_launch as launch_mod  # noqa: E402
 import shrine_report as report_mod  # noqa: E402
+import shrine_notes  # noqa: E402
+import shrine_prefs  # noqa: E402
 
 
 def steam_launch() -> None:
@@ -54,7 +56,7 @@ class ForgeState:
         self.library: Optional[lib.Library] = None
         self.settings_store: Optional[settings_mod.SettingsStore] = None
         self.keybind_store: Optional[keybinds_mod.KeybindStore] = None
-        self.auto_fix_loader: bool = True
+        self.auto_fix_loader: bool = shrine_prefs.auto_fix_loader(settings_file)
         self.loader_notice: str = ""
         self.lock = threading.Lock()
         if initial_root:
@@ -78,6 +80,7 @@ class ForgeState:
 
     def select_root(self, folder: str, persist: bool = True) -> None:
         self.library = lib.Library(folder)
+        lib.put_back_shader_files(self.library.root)
         self.settings_store = settings_mod.SettingsStore(self.library.root)
         self.settings_store.reload()
         self.keybind_store = keybinds_mod.KeybindStore(self.library.root)
@@ -157,6 +160,7 @@ class ForgeState:
             assert self.settings_store is not None and self.keybind_store is not None
             self.settings_store.reload()
             self.keybind_store.reload(self.library, self.settings_store)
+            overlaps = shrine_notes.skin_overlaps(self.library.root, mods)
             return {
                 "root": self.library.root,
                 "auto_fix_loader": self.auto_fix_loader,
@@ -170,21 +174,24 @@ class ForgeState:
                         "conflict": m.conflict,
                         "clash_text": m.clash_text,
                         "size": m.size,
+                        "is_skin": m.is_skin,
+                        "notes": shrine_notes.mod_notes(m, mods, overlaps),
+                        "config": os.path.basename(self.library.companion_config_path(m) or ""),
                         "is_module": m.is_module,
                         "pack_id": m.pack_id,
                         "pack_name": m.pack_name,
                         "is_custom_pack": bool(m.pack_name and self.library.is_custom_pack(m.pack_name)),
-                        "disarmed": (
-                            lib.read_disarmed_at_start_from_ini(self.library.companion_config_path(m))
-                            if (m.enabled and not m.conflict and hasattr(self.library, "companion_config_path"))
-                            else None
-                        ),
+                        "combos": [{"line": c["line"], "lit": c["lit"]} for c in lib.combo_lines(m, mods)] if not m.conflict else [],
+                        "disarmed": self.library.disarmed_at_start(m),
                     }
                     for m in mods
                 ],
                 "loader_clashes": clashes,
+                "outdated": [w.mod_name for w in lib.inspect_mod_compat(self.library.root, mods).enabled_outdated],
+                "gamepad_choices": list(keybinds_mod.KeyMap.GAMEPAD_CHOICES),
                 "categories": [
                     {
+                        "off_note": shrine_notes.module_off_note(c, mods),
                         "id": c.id,
                         "name": c.name,
                         "group": c.group,
@@ -205,6 +212,7 @@ class ForgeState:
                                 "step": it.step,
                                 "live": it.live,
                                 "experimental": it.experimental,
+                                "modified": it.is_modified,
                             }
                             for it in c.items
                         ],
@@ -220,6 +228,10 @@ class ForgeState:
                         "ini_display": e.ini_display,
                         "is_mod_enabled": e.is_mod_enabled,
                         "conflict_group": e.conflict_group,
+                        "editable": e.editable,
+                        "modified": e.is_modified,
+                        "bound": bool(e.canonical_key),
+                        "gamepad": e.raw_value if e.format == keybinds_mod.KeybindFormat.GAMEPAD else None,
                     }
                     for e in self.keybind_store.entries
                 ],
@@ -285,6 +297,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:var(--header);border-to
     <button id="autoFixBtn" onclick="toggleAutoFix()" style="margin-left:auto">Auto-fix ASI / dinput8: On</button>
   </div>
   <div id="clashesBox"></div>
+  <div style="display:flex;gap:10px;margin-bottom:12px;align-items:center"><input id="q" type="text" placeholder="Search mods, settings and keybinds" style="width:300px" oninput="render()"><span id="runBadge" class="muted"></span></div>
   <div id="tabMods">
     <div id="dropZone" class="drop">
       <div><strong>Drop mods, skins, or archives here</strong><div class="muted">Supports .asi, outfit .zip/.rar/.7z packs, plugin folders, and proxy DLLs — new mods start Off.</div></div>
@@ -303,10 +316,11 @@ footer{position:fixed;bottom:0;left:0;right:0;background:var(--header);border-to
     <div id="modsList"></div>
   </div>
   <div id="tabSettings" class="hidden">
-    <div style="display:flex;gap:10px;margin-bottom:10px;"><select id="catSel" onchange="renderSettings()" style="min-width:260px"></select></div>
+    <div style="display:flex;gap:10px;margin-bottom:10px;"><select id="catSel" onchange="renderSettings()" style="min-width:260px"></select><button id="advBtn" onclick="SHOW_ADV=!SHOW_ADV;render()">Advanced: Off</button><button id="resetSecBtn" onclick="resetSection()">Reset section</button></div>
     <div id="settingsList"></div>
   </div>
   <div id="tabKeybinds" class="hidden">
+    <div style="display:flex;gap:10px;margin-bottom:10px"><button id="disBtn" onclick="SHOW_DISABLED=!SHOW_DISABLED;render()">Disabled mods: Off</button><button onclick="resetKeys('')">Reset all</button></div>
     <div id="kbBanner"></div>
     <div id="kbList"></div>
   </div>
@@ -391,7 +405,33 @@ async function showLastLaunch(){
   document.getElementById('launchDetails').textContent = d.details || 'No launch from Mod Forge recorded yet.';
   document.getElementById('launchPanel').classList.remove('hidden');
 }
-let STATE = null, CUR_TAB = 'mods', SHOWN_NOTICE = '';
+let STATE = null, CUR_TAB = 'mods', SHOWN_NOTICE = '', SHOW_ADV = false, SHOW_DISABLED = false;
+function esc(s){ const d=document.createElement('div'); d.textContent=s==null?'':String(s); return d.innerHTML; }
+function hit(...parts){ const hay=parts.join('|').toLowerCase(); return document.getElementById('q').value.toLowerCase().split(' ').every(w=>hay.includes(w)); }
+function smallBtn(text, fn){ const b=document.createElement('button'); b.textContent=text; b.style.color='var(--muted)'; b.onclick=fn; return b; }
+async function askFirst(path, body){ const d=await api(path, body); if(d.question && confirm(d.question)) api(path, Object.assign({confirmed:true}, body)); }
+function renameMod(m){ const t=prompt('Name shown for '+m.name+' (empty = its own name)', m.shown_name); if(t!==null) api('/api/rename',{name:m.name,title:t}); }
+function deleteMod(m){
+  if(!confirm(`Permanently delete "${m.shown_name}" (${m.name}) from your Nioh 3 folder?`)) return;
+  const cfg=!!m.config && confirm(`Also delete its settings file ${m.config}? Cancel keeps it.`);
+  api('/api/delete',{name:m.name,delete_config:cfg});
+}
+function resetSection(){ const s=document.getElementById('catSel'); if(s.value && confirm('Set every setting on this page back to its default?')) api('/api/settings/reset_section',{id:s.value}); }
+function resetKeys(mod){ if(confirm(mod?`Set the keybinds of ${mod} back to their defaults?`:'Set every keybind back to its default?')) api('/api/keybinds/reset_all',{mod}); }
+let onRebindKey = null;
+function stopRebind(){ if (onRebindKey) window.removeEventListener('keydown', onRebindKey, true); onRebindKey = null; }
+function rebindKey(e, btn){
+  stopRebind();
+  btn.textContent='Press a key (Esc = cancel)';
+  onRebindKey=ev=>{
+    ev.preventDefault(); ev.stopPropagation();
+    if([16,17,18,91,92].includes(ev.keyCode)) return;
+    if(ev.key==='Escape') { render(); return; }
+    stopRebind();
+    api('/api/keybinds/set',{id:e.id,vk:ev.keyCode,ctrl:ev.ctrlKey,shift:ev.shiftKey,alt:ev.altKey});
+  };
+  window.addEventListener('keydown', onRebindKey, true);
+}
 async function api(path, body) {
   const r = await fetch(path, {method: body ? 'POST' : 'GET', headers: {'X-Forge-Token': TOKEN, 'Content-Type': 'application/json'}, body: body ? JSON.stringify(body) : undefined});
   const d = await r.json();
@@ -410,6 +450,7 @@ function showTab(t){
 }
 function render(){
   if (!STATE) return;
+  stopRebind();
   const ll = STATE.last_launch || '';
   document.getElementById('lastLaunchRow').classList.toggle('hidden', !ll);
   document.getElementById('lastLaunch').textContent = ll;
@@ -419,36 +460,46 @@ function render(){
   document.getElementById('tKeybinds').textContent = STATE.conflicts.length ? `Keybinds (${STATE.conflicts.length})` : 'Keybinds';
   const anyOn = STATE.mods.some(m=>m.enabled && !m.conflict);
   document.getElementById('toggleAllBtn').textContent = anyOn ? 'Disable all mods' : 'Enable all mods';
+  document.getElementById('runBadge').textContent = STATE.game_running ? '● Nioh 3 is running' : '';
+  document.getElementById('advBtn').textContent = 'Advanced: ' + (SHOW_ADV ? 'On' : 'Off');
+  document.getElementById('disBtn').textContent = 'Disabled mods: ' + (SHOW_DISABLED ? 'On' : 'Off');
   const cb = document.getElementById('clashesBox'); cb.innerHTML = '';
+  if ((STATE.outdated||[]).length){ const d=document.createElement('div'); d.className='banner'; d.textContent=STATE.outdated.join(', ')+' may not be compatible with your game version. Check for an update, or turn it off if something acts up.'; cb.appendChild(d); }
   if (STATE.loader_notice && STATE.loader_notice !== SHOWN_NOTICE) { SHOWN_NOTICE = STATE.loader_notice; document.getElementById('status').textContent = STATE.loader_notice; }
   STATE.loader_clashes.forEach(c=>{const d=document.createElement('div');d.className='banner';d.textContent=`CLASH (${c.left} / ${c.right}): ${c.why}`;
     if (c.fixable){const b=document.createElement('button');b.textContent='Fix it';b.style.marginLeft='12px';b.title='Keep dinput8.dll, park the extra loader as *.shrine-off (reversible)';b.onclick=()=>api('/api/fix_loaders',{});d.appendChild(b);}
     cb.appendChild(d);});
   const ml = document.getElementById('modsList'); ml.innerHTML = '';
   const packCounts = {};
-  STATE.mods.forEach(m=>{ if (m.pack_id) packCounts[m.pack_id] = (packCounts[m.pack_id]||0)+1; });
+  const shownMods = STATE.mods.filter(m=>hit(m.shown_name, m.name, m.pack_name));
+  const searching = !!document.getElementById('q').value.trim();
+  shownMods.forEach(m=>{ if (m.pack_id) packCounts[m.pack_id] = (packCounts[m.pack_id]||0)+1; });
   const emittedPacks = new Set();
   const makeCard = (m) => {
     const c=document.createElement('div'); c.className='card';
-    const warnHtml = m.disarmed ? `<div style="color:var(--warn-fg);font-size:12px;margin-top:4px">Starts off in-game (${m.disarmed.ini_name}: enabled_at_start=0) — press ${m.disarmed.hotkey_label} in-game or click Enable at start.</div>` : '';
+    const warnHtml = m.disarmed ? `<div style="color:var(--warn-fg);font-size:12px;margin-top:4px">Starts off in-game (${esc(m.disarmed.ini_name)}: enabled_at_start=0) — press ${esc(m.disarmed.hotkey_label)} in-game or click Enable at start.</div>` : '';
     const dotCls = m.conflict ? 'dot warn' : m.enabled ? 'dot on' : 'dot';
-    c.innerHTML=`<div><strong><span class="${dotCls}"></span>${m.shown_name}</strong><div class="muted" style="margin-left:17px">${m.name}</div>${warnHtml}</div>`;
+    c.innerHTML=`<div><strong><span class="${dotCls}"></span>${esc(m.shown_name)}${m.is_skin?'<span class="pill">Outfit</span>':''}</strong><div class="muted" style="margin-left:17px">${esc(m.name)}${m.notes.about?' — '+esc(m.notes.about):''}</div>${warnHtml}</div>`;
+    m.notes.warnings.forEach(w=>{const d=document.createElement('div'); d.style.cssText='margin-left:17px;font-size:12px;color:var(--warn-fg)'; d.textContent=w; c.firstChild.appendChild(d);});
+    (m.combos||[]).forEach(cb=>{const d=document.createElement('div'); d.className='combo'; d.style.cssText=`margin-left:17px;font-size:12px;color:${cb.lit?'var(--combo-lit,#E8C77A)':'var(--muted)'}`;
+      d.textContent='\u2726 '+cb.line; c.firstChild.appendChild(d);});
     const b=document.createElement('button'); b.textContent=m.conflict?'Conflict':(m.enabled?'On':'Off');
     b.className = m.conflict ? '' : (m.enabled ? 'toggle-on' : 'toggle-off');
-    if (!m.conflict) b.onclick=()=>api('/api/toggle', {name:m.name});
+    if (!m.conflict) b.onclick=()=>askFirst('/api/toggle', {name:m.name});
     const del=document.createElement('button'); del.textContent='Delete'; del.style.color='var(--muted)';
-    del.onclick=()=>{if(confirm(`Permanently delete "${m.shown_name}" (${m.name}) from your Nioh 3 folder?`)) api('/api/delete', {name:m.name, delete_config:false});};
+    del.onclick=()=>deleteMod(m);
     const act=document.createElement('div'); act.style.display='flex'; act.style.gap='6px'; act.style.alignItems='center';
     if (m.disarmed) {
       const arm=document.createElement('button'); arm.textContent='Enable at start'; arm.style.color='var(--warn-fg)'; arm.style.borderColor='var(--warn-bd)';
       arm.onclick=()=>api('/api/enable_at_start', {name:m.name});
       act.appendChild(arm);
     }
+    act.appendChild(smallBtn('Rename', ()=>renameMod(m)));
     act.appendChild(del); act.appendChild(b); c.appendChild(act); return c;
   };
   window._openPacks = window._openPacks || {};
-  STATE.mods.forEach(m=>{
-    if (m.pack_id && packCounts[m.pack_id] >= 2) {
+  shownMods.forEach(m=>{
+    if (!searching && m.pack_id && packCounts[m.pack_id] >= 2) {
       if (emittedPacks.has(m.pack_id)) return;
       emittedPacks.add(m.pack_id);
       const members = STATE.mods.filter(x=>x.pack_id===m.pack_id);
@@ -458,11 +509,11 @@ function render(){
       hdr.style.cursor='pointer';
       const titleDiv=document.createElement('div');
       const pDot = active === members.length ? 'dot on' : active ? 'dot warn' : 'dot';
-      titleDiv.innerHTML=`<strong>${open?'▾':'▸'} <span class="${pDot}" style="margin-left:4px"></span>${m.pack_name}<span class="pill">${active}/${members.length} on</span></strong><div class="muted" style="margin-left:20px">${members.map(x=>x.shown_name).join(' · ')}</div>`;
+      titleDiv.innerHTML=`<strong>${open?'▾':'▸'} <span class="${pDot}" style="margin-left:4px"></span>${esc(m.pack_name)}<span class="pill">${active}/${members.length} on</span></strong><div class="muted" style="margin-left:20px">${esc(members.map(x=>x.shown_name).join(' · '))}</div>`;
       titleDiv.onclick=()=>{ window._openPacks[m.pack_id]=!open; render(); };
       const pb=document.createElement('button'); pb.textContent=active?`On (${active}/${members.length})`:'Off';
       pb.className = active ? 'toggle-on' : 'toggle-off';
-      pb.onclick=(ev)=>{ ev.stopPropagation(); api('/api/toggle_pack', {pack_id:m.pack_id, enabled: !active}); };
+      pb.onclick=(ev)=>{ ev.stopPropagation(); askFirst('/api/toggle_pack', {pack_id:m.pack_id, enabled: !active}); };
       const pact=document.createElement('div'); pact.style.display='flex'; pact.style.gap='6px'; pact.style.alignItems='center';
       if (m.is_custom_pack) {
         const eb=document.createElement('button'); eb.textContent='Edit';
@@ -487,15 +538,27 @@ function render(){
   const kbB = document.getElementById('kbBanner'); kbB.innerHTML='';
   if (STATE.conflicts.length){
     const d=document.createElement('div'); d.className='banner';
-    d.innerHTML=`<strong>${STATE.conflicts.length} shortcut conflict(s):</strong> ` + STATE.conflicts.map(c=>`[${c.display_key}] ${c.entries.join(' · ')}`).join(' · ');
+    d.innerHTML=`<strong>${STATE.conflicts.length} shortcut conflict(s):</strong> ` + esc(STATE.conflicts.map(c=>`[${c.display_key}] ${c.entries.join(' · ')}`).join(' · '));
     const btn=document.createElement('button'); btn.style.marginLeft='10px'; btn.textContent='Auto-Resolve Conflicts';
     btn.onclick=()=>api('/api/keybinds/resolve', {}); d.appendChild(btn); kbB.appendChild(d);
   }
   const kl = document.getElementById('kbList'); kl.innerHTML='';
-  STATE.keybinds.filter(e=>e.is_mod_enabled).forEach(e=>{
+  STATE.keybinds.filter(e=>(SHOW_DISABLED||e.is_mod_enabled) && hit(e.mod_display_name,e.label,e.display_key)).forEach(e=>{
     const c=document.createElement('div'); c.className='card';
     if (e.conflict_group) { c.style.background='var(--warn-bg)'; c.style.borderColor='var(--warn-bd)'; }
-    c.innerHTML=`<div><strong>${e.mod_display_name} — ${e.label}</strong><div class="muted">${e.ini_display}</div></div><span class="keycap">${e.display_key}</span>`;
+    c.innerHTML=`<div><strong>${esc(e.mod_display_name)} — ${esc(e.label)}</strong><div class="muted">${esc(e.ini_display)}${e.is_mod_enabled?'':' — mod is off'}</div></div>`;
+    const act=document.createElement('div'); act.style.cssText='display:flex;gap:6px;align-items:center';
+    const cap=document.createElement('span'); cap.className='keycap'; cap.textContent=e.display_key; act.appendChild(cap);
+    if (e.editable && e.gamepad!==null){
+      const s=document.createElement('select'); const cur=e.gamepad||'None';
+      [...new Set(STATE.gamepad_choices.concat([cur]))].forEach(g=>{const o=document.createElement('option'); o.value=o.textContent=g; o.selected=g===cur; s.appendChild(o);});
+      s.onchange=()=>api('/api/keybinds/set',{id:e.id,gamepad:s.value}); act.appendChild(s);
+    } else if (e.editable){
+      const rb=smallBtn('Rebind', ()=>rebindKey(e, rb)); act.appendChild(rb);
+      if (e.bound) act.appendChild(smallBtn('Off', ()=>api('/api/keybinds/set',{id:e.id,vk:0})));
+    }
+    if (e.editable && e.modified) act.appendChild(smallBtn('Reset', ()=>api('/api/keybinds/set',{id:e.id,reset:true})));
+    c.appendChild(act);
     kl.appendChild(c);
   });
 }
@@ -504,6 +567,20 @@ let ACTIVE_CHART = {};
 function renderSettings(){
   const sl=document.getElementById('settingsList'); sl.innerHTML='';
   if (!STATE) return;
+  const typed=document.getElementById('q').value.trim();
+  document.getElementById('resetSecBtn').disabled=!!typed;
+  if (typed){
+    let n=0;
+    STATE.categories.forEach(cat=>{
+      const hits=cat.items.filter(it=>(SHOW_ADV||!it.experimental) && hit(it.label,it.section,it.help,cat.name,cat.group));
+      if (!hits.length) return;
+      n+=hits.length;
+      const h=document.createElement('div'); h.className='muted'; h.style.margin='12px 0 4px'; h.textContent=`${cat.group} — ${cat.name} (${cat.ini_display})`; sl.appendChild(h);
+      hits.forEach(it=>sl.appendChild(settingCard(it)));
+    });
+    if (!n) sl.textContent='No settings match. Turn Advanced on to search those too.';
+    return;
+  }
   const cid=document.getElementById('catSel').value;
   const cat=STATE.categories.find(c=>c.id===cid); if (!cat) return;
   if (cat.charts && cat.charts.length){
@@ -523,7 +600,8 @@ function renderSettings(){
     sl.appendChild(img);
     return;
   }
-  let vis = cat.items.filter(it=>!it.experimental);
+  if (cat.off_note){ const d=document.createElement('div'); d.className='banner'; d.textContent=cat.off_note; sl.appendChild(d); }
+  let vis = cat.items.filter(it=>SHOW_ADV||!it.experimental);
   const secs = [...new Set(vis.map(it=>it.section||'General'))];
   if (secs.length >= 2 && vis.length > 24){
     let curSec = ACTIVE_SEC[cid] || secs[0];
@@ -538,10 +616,13 @@ function renderSettings(){
     sl.appendChild(bar);
     if (curSec !== '__ALL__') vis = vis.filter(it=>(it.section||'General')===curSec);
   }
-  vis.forEach(it=>{
+  vis.forEach(it=>sl.appendChild(settingCard(it)));
+}
+function settingCard(it){
     const c=document.createElement('div'); c.className='card';
     const info=document.createElement('div');
     const st=document.createElement('strong'); st.textContent=it.label||''; info.appendChild(st);
+    if (it.modified && it.kind!=='manual'){ const r=smallBtn('Reset', ()=>api('/api/setting',{id:it.id,reset:true})); r.style.cssText='margin-left:8px;padding:1px 7px;font-size:11px;color:var(--muted)'; info.appendChild(r); }
     if (it.help){ const hp=document.createElement('div'); hp.className='muted'; hp.textContent=it.help; info.appendChild(hp); }
     c.appendChild(info);
     if (it.kind==='toggle'){
@@ -556,11 +637,13 @@ function renderSettings(){
       const inp=document.createElement('input'); inp.type='number'; inp.value=it.value; inp.min=it.lo; inp.max=it.hi; inp.step=it.step||1;
       inp.style.cssText='width:96px;background:var(--panel);color:var(--fg);border:1px solid #302d28;border-radius:6px;padding:5px 8px;';
       inp.onchange=()=>api('/api/setting',{id:it.id,value:inp.value}); c.appendChild(inp);
+    } else if (it.kind==='text'){
+      const inp=document.createElement('input'); inp.type='text'; inp.value=it.value; inp.style.width='200px';
+      inp.onchange=()=>api('/api/setting',{id:it.id,value:inp.value}); c.appendChild(inp);
     } else {
       const sp=document.createElement('span'); sp.className='muted'; sp.textContent=it.value; c.appendChild(sp);
     }
-    sl.appendChild(c);
-  });
+    return c;
 }
 async function loadFolders(){
   const d = await api('/api/folders', {});
@@ -670,6 +753,8 @@ dz.ondragover=e=>{e.preventDefault();dz.classList.add('over');};
 dz.ondragleave=()=>dz.classList.remove('over');
 dz.ondrop=e=>{e.preventDefault();dz.classList.remove('over');uploadFiles(e.dataTransfer.files);};
 api('/api/state');
+// audit M14: the game writes the same inis; re-read them when the Forge tab gets focus back
+window.addEventListener('focus', ()=>{ if (STATE) api('/api/state'); });
 </script></body></html>
 """
 
@@ -757,6 +842,7 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                         state.loader_notice = msg
                 elif path == "/api/autofix":
                     state.auto_fix_loader = not state.auto_fix_loader
+                    shrine_prefs.set_auto_fix_loader(state.settings_file, state.auto_fix_loader)
                     msg = "Auto-fix ASI / dinput8: " + ("On" if state.auto_fix_loader else "Off")
                 elif path == "/api/toggle":
                     assert state.library is not None
@@ -764,6 +850,10 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                     mod = next((m for m in state.library.read() if m.name.lower() == name.lower()), None)
                     if not mod:
                         raise lib.ShrineError("Mod not found.")
+                    question = "" if body.get("confirmed") else shrine_notes.turn_off_question([mod], mod.shown_name, state.library)
+                    if question:
+                        self._send_json(200, {"ok": True, "question": question})
+                        return
                     state.library.last_dep_changes = []
                     now = state.library.toggle(mod)
                     deps = state.library.last_dep_changes or []
@@ -776,13 +866,8 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                     mod = next((m for m in state.library.read() if m.name.lower() == name.lower()), None)
                     if not mod:
                         raise lib.ShrineError("Mod not found.")
-                    cfg = state.library.companion_config_path(mod)
-                    info = lib.read_disarmed_at_start_from_ini(cfg)
-                    if not info:
-                        msg = f"{mod.shown_name} already starts enabled."
-                    else:
-                        lib.enable_mod_at_start(info["ini_path"], info["section"])
-                        msg = f"Set enabled_at_start=1 in {info['ini_name']} — {mod.shown_name} will start active in-game."
+                    msg = state.library.enable_at_start(mod)
+                    state.log("ENABLE_AT_START", mod.name + "; " + msg)
                 elif path == "/api/delete":
                     assert state.library is not None
                     name = str(body.get("name", ""))
@@ -790,12 +875,21 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                     mod = next((m for m in state.library.read() if m.name.lower() == name.lower()), None)
                     if not mod:
                         raise lib.ShrineError("Mod not found.")
+                    lib.refuse_while_game_runs("deleting mod files")
                     removed = state.library.delete(mod, delete_config=del_cfg)
                     state.log("MOD_DELETE", mod.name + " removed=" + ",".join(removed))
                     msg = f"Deleted {mod.shown_name} ({', '.join(removed)})."
+                elif path == "/api/rename":
+                    assert state.library is not None
+                    name, title = str(body.get("name", "")), str(body.get("title", ""))
+                    if not any(m.name.lower() == name.lower() for m in state.library.read()):
+                        raise lib.ShrineError("Mod not found.")
+                    state.library.set_title(name, title)
+                    state.log("MOD_RENAME", name + " -> " + title.strip())
+                    msg = f"Named {title.strip()}." if title.strip() else "Name cleared."
                 elif path == "/api/toggle_all":
                     assert state.library is not None
-                    mods = [m for m in state.library.read() if not m.conflict]
+                    mods = state.library.bulk_mods()
                     any_on = any(m.enabled for m in mods)
                     changed = 0
                     for m in mods:  # explicit states: a stale list must not flip a Requires-cascaded mod back
@@ -807,12 +901,14 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                     assert state.library is not None
                     pid = str(body.get("pack_id", ""))
                     target = bool(body.get("enabled", True))
-                    members = [m for m in state.library.read() if m.pack_id == pid and not m.conflict]
-                    changed = state.library.toggle_pack(members, target)  # report #304: same Requires rules as one switch
-                    deps = state.library.last_dep_changes or []
-                    pname = members[0].pack_name if members else pid
-                    state.log("PACK_TOGGLE", f"{pname} -> {'ON' if target else 'OFF'} ({changed})" + ("; " + "; ".join(deps) if deps else ""))
-                    msg = f"{pname} turned {'On' if target else 'Off'} ({changed} module(s))." + (" " + "; ".join(deps) + "." if deps else "")
+                    members = [m for m in state.library.read() if m.pack_id == pid]
+                    question = "" if target or body.get("confirmed") or not members else shrine_notes.turn_off_question(
+                        members, members[0].pack_name, state.library)
+                    if question:
+                        self._send_json(200, {"ok": True, "question": question})
+                        return
+                    line, msg = state.library.switch_pack(pid, target)
+                    state.log("PACK_TOGGLE", line)
                 elif path == "/api/pack/save":
                     assert state.library is not None
                     old_name = body.get("old_name")
@@ -832,9 +928,41 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                     item = next((it for c in state.settings_store.categories for it in c.items if it.id == sid), None)
                     if not item:
                         raise lib.ShrineError("Setting not found.")
-                    res = state.settings_store.set_value(item, val)
-                    state.log("SETTING_CHANGE", sid + "=" + val + " -> " + str(res.message))
+                    if body.get("reset"):
+                        res = state.settings_store.reset_item(item)
+                    else:
+                        res = state.settings_store.set_value(item, val)
+                    state.log("SETTING_CHANGE", sid + "=" + item.value + " -> " + str(res.message))
                     msg = res.message
+                elif path == "/api/settings/reset_section":
+                    assert state.settings_store is not None
+                    cat = next((c for c in state.settings_store.categories if c.id == body.get("id")), None)
+                    if not cat:
+                        raise lib.ShrineError("Settings page not found.")
+                    msg = state.settings_store.reset_category(cat).message
+                    state.log("SETTING_CHANGE", msg)
+                elif path == "/api/keybinds/set":
+                    # {"id", and one of: "vk" (+ ctrl/shift/alt; 0 = off), "gamepad", "reset"}
+                    assert state.keybind_store is not None
+                    store = state.keybind_store
+                    entry = next((e for e in store.entries if e.id == body.get("id")), None)
+                    if not entry:
+                        raise lib.ShrineError("Keybind not found.")
+                    if body.get("reset"):
+                        msg = store.reset_entry(entry).message
+                    elif body.get("gamepad") is not None:
+                        msg = store.rebind_gamepad(entry, str(body["gamepad"])).message
+                    else:
+                        vk = body.get("vk")
+                        if not isinstance(vk, int) or isinstance(vk, bool) or not 0 <= vk <= 0xFE:
+                            raise lib.ShrineError("That key can't be used.")
+                        msg = (store.rebind_keyboard(entry, vk, *(bool(body.get(k)) for k in ("ctrl", "shift", "alt"))) if vk
+                               else store.disable_entry(entry)).message
+                    state.log("KEYBIND_RESET" if body.get("reset") else "KEYBIND_CHANGE", msg)
+                elif path == "/api/keybinds/reset_all":
+                    assert state.keybind_store is not None
+                    msg = state.keybind_store.reset_all(str(body.get("mod", ""))).message
+                    state.log("KEYBIND_RESET", msg)
                 elif path == "/api/keybinds/resolve":
                     assert state.keybind_store is not None
                     res = state.keybind_store.auto_resolve_conflicts()
@@ -894,6 +1022,9 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                         state.log("LAUNCH_FAILED", str(e))
                         raise
                     if state.library:
+                        clashes = state.library.clashes()
+                        if clashes:
+                            msg = (msg or "Launching.") + " Clashing mods: " + "; ".join(m.clash_text for m in clashes)
                         state.last_launch = report_mod.begin_launch(
                             state.settings_file, state.library.root, {"steam": "Steam", "custom": "Custom command"}.get(cfg.method, cfg.method), False,
                             [m.name for m in state.library.read() if m.enabled])

@@ -246,6 +246,11 @@ void Configure(void (*log)(const char*, ...), int mode, int copyQueue) {
 }
 bool Installed() { return g_mode != 0; }
 bool WantsEclHook() { return g_mode != 0; }
+void Stop() {
+    if (!g_mode) return;
+    g_on = 0;
+    g_failed = true;
+}
 volatile uint32_t* Switch() { return g_mode ? &g_on : nullptr; }
 volatile uint32_t* QueueSwitch() { return g_mode ? &g_copyq : nullptr; }
 

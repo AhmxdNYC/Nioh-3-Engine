@@ -1,7 +1,6 @@
 @echo off
-rem Nioh3FpsShaders.dll (TASK #196308). Offline build. No install.
-rem Shader-file swap, PSO shader swap, and VRS per-PSO capture. Command-list hooks stay in EngineFix.
-rem VirtualProtect goes through the host table. A missing DLL leaves shaders stock.
+rem Nioh3FpsShaders.dll - Shader Optimizer (a mod of its own). Offline build. No install.
+rem Shader-file swap at start; ShaderSwap / ShaderHot on the Pso tool (Mods\Tools\Pso). It hooks nothing itself.
 setlocal
 cd /d "%~dp0"
 set QG_BUILD_NOWAIT=1
@@ -13,17 +12,24 @@ if exist "%~dp0..\..\tools\msvc\setup_x64.bat" (
 if errorlevel 1 exit /b 1
 if not exist build mkdir build
 set "CF=/nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE"
-cl %CF% /Fobuild\ fpsshader.cpp
+set "CT=/nologo /EHsc /std:c++17 /W4 /WX /DUNICODE /D_UNICODE /Fobuild\"
+rem its own ini and its rows as a page section (common/catsec*.h over fs_catalog_gen.h), the swap / twin rules, the shared ctx keys
+cl %CT% /Febuild\fs_ini_test.exe tests\fs_ini_test.cpp || exit /b 1
+build\fs_ini_test.exe || exit /b 1
+cl %CT% /Febuild\fs_swap_calc_test.exe tests\fs_swap_calc_test.cpp || exit /b 1
+build\fs_swap_calc_test.exe || exit /b 1
+cl /nologo /W4 /Febuild\fs_ctx_test.exe /Fobuild\ ..\shared\tests\fs_ctx_test.c || exit /b 1
+build\fs_ctx_test.exe || exit /b 1
+cl %CF% /Fobuild\ fpsshader.cpp shaderfile.cpp fs_plan.cpp fs_swap.cpp fs_hot.cpp
 if errorlevel 1 exit /b 1
-cl %CF% /Fobuild\ ..\perf\shaderfile.cpp ..\perf\vrs_capture.cpp ..\perf\skipfx_ini.cpp
-if errorlevel 1 exit /b 1
-cl %CF% /FI"%~dp0fs_force.h" /Fobuild\ ..\perf\psoswap.cpp
-if errorlevel 1 exit /b 1
-rc /nologo /fo build\shaderfile.res ..\perf\shaderfile.rc
+rc /nologo /fo build\shaderfile.res shaderfile.rc
 if errorlevel 1 exit /b 1
 link /nologo /DLL /OUT:build\Nioh3FpsShaders.dll /PDB:build\Nioh3FpsShaders.pdb /DEBUG:FULL /OPT:REF /OPT:ICF ^
-    build\fpsshader.obj build\shaderfile.obj build\shaderfile.res build\psoswap.obj build\vrs_capture.obj build\skipfx_ini.obj ^
-    kernel32.lib user32.lib advapi32.lib psapi.lib d3dcompiler.lib
+    build\fpsshader.obj build\shaderfile.obj build\shaderfile.res build\fs_plan.obj build\fs_swap.obj build\fs_hot.obj ^
+    kernel32.lib user32.lib advapi32.lib psapi.lib
 if errorlevel 1 exit /b 1
+rem the shader-file swap rules over temp folders (also run by release/tests/test_shaderfile_e2e.py)
+cl %CT% /Febuild\shaderfile_test.exe tests\shaderfile_test.cpp shaderfile.cpp || exit /b 1
+build\shaderfile_test.exe || exit /b 1
 echo built %~dp0build\Nioh3FpsShaders.dll
 exit /b 0

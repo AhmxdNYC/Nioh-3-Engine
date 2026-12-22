@@ -1,129 +1,238 @@
-// Nioh3Streaming.dll (TASK #196279). Load, stream, and IO bodies live here.
-// EngineFix keeps GF, W6, RWb and the VRR online disarm. A missing export is not this
-// file's problem: EngineFix logs once and leaves loads stock.
-#include "../shared/st_abi.h"
-#include "../shared/gamerva.h"
-#include "../shared/gamerva_sites.h"
-#include "st_state.h"
-#include "../loading/bootio.h"
-#include "../loading/ptstart.h"
-#include "../loading/loadmem.h"
-#include "../loading/loadonly.h"
-#include "../loading/loadstats.h"
-#include "../loading/zinflate.h"
-#include "../loading/readhook.h"
-#include "../loading/readprobe.h"
+// Nioh3Streaming.dll - fast loading and asset streaming (2.0.28: standalone). Read fixes (RC / SR / AQ / EP), the fast unpacker
+// (Inflate), trace prefetch (PF), the boot-time IO patches (TSY / SH), the load-memory sweeper (LM) and the load measurements
+// (LoadStats / LoadGates / ReadProbe). Everything starts from here: own settings file (Nioh3Streaming.ini), own log
+// (Nioh3Streaming.log), own byte-pattern table (rvas.json -> rvas_gen.h). This DLL calls no other mod. With EngineFix present it
+// reads three Core values of it (shared/ef_ctx_keys.h, st_boot_calc.h): when its patches are in, its worker cap, its loader cap.
 #define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
 #include <windows.h>
 
-static StHost g_hostStore{};
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
 
-BOOL StHostProtect(LPVOID addr, SIZE_T size, DWORD newProt, PDWORD oldProt) {
-    if (!g_hostStore.protect || !oldProt) return FALSE;
-    return g_hostStore.protect(addr, size, newProt, oldProt) ? TRUE : FALSE;
-}
+#include "../n3engine/src/core_api.h"
+#include "../shared/abi/n3svc.h"
+#include "../shared/abi/probe_abi.h"
+#include "../shared/abi/sections_abi.h"
+#include "../shared/abi/streaming_abi.h"
+#include "../shared/ef_ctx_keys.h"
+#include "../shared/gamerva.h"
+#include "../shared/known_build.h"
+#include "../shared/loader_ctx.h"
+#include "../shared/pattern_skip.h"
+#include "../shared/st_ctx_keys.h"
+#include "../common/catsec.h"
+#include "../common/logprev_calc.h"
+#include "st_catalog_gen.h"  // Streaming's rows (mod/settings/catalog.json "owner": "Streaming"; generate_catalog.py)
+#include "st_boot_calc.h"
+#include "st_gamerva.h"
+#include "ioctx_make.h"
+#include "bootio.h"
+#include "loadmem.h"
+#include "loadstats.h"
+#include "readhook.h"
+#include "readprobe.h"
+#include "zinflate.h"
+#include "../shared/n3abort.h"
 
-int StHostPSkipOff(const char* mod, const char* feature, const char* iniName) {
-    if (!g_hostStore.pskipOff) return 0;
-    return g_hostStore.pskipOff(mod, feature, iniName);
-}
+namespace {
 
-static void BindHost(const StHost* h) {
-    if (!h || h->version != N3_ST_HOST_VERSION || !h->protect || !h->pskipOff) return;
-    // Copy. The caller's StHost can be a local. Hooks run after BindHost returns.
-    g_hostStore = *h;
-    g_stHost = g_hostStore;
-    gamerva::BindHosted(h->grvaKnown != 0, h->grvaResolve, reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)));
-}
+const Nioh3CoreApi* g_core = nullptr;
+volatile long* g_flag = nullptr;    // Core [Mods] Streaming (null = no v3 Core: on)
+wchar_t g_ini[MAX_PATH] = L"";      // Nioh3Streaming.ini beside this DLL
+HANDLE g_logFile = INVALID_HANDLE_VALUE;
+SRWLOCK g_logLock = SRWLOCK_INIT;
+uintptr_t g_base = 0;
 
-static bool BiBootWanted(const void* ctx, void* cfg) {
-    if (!ctx || !cfg) return false;
-    return bootio::BootWanted(*static_cast<const ioctx::Ctx*>(ctx), *static_cast<bootio::BootCfg*>(cfg));
-}
-static bool BiBootTry(const void* ctx, void* cfg, int wcCap, unsigned long logical) {
-    if (!ctx || !cfg) return false;
-    return bootio::BootTry(*static_cast<const ioctx::Ctx*>(ctx), *static_cast<bootio::BootCfg*>(cfg), wcCap, logical);
-}
-static void BiBootGiveUp(const void* ctx, void* cfg) {
-    if (ctx && cfg) bootio::BootGiveUp(*static_cast<const ioctx::Ctx*>(ctx), *static_cast<bootio::BootCfg*>(cfg));
-}
-static void BiWcSettled(const void* ctx, int wcCap) {
-    if (ctx) bootio::WcSettled(*static_cast<const ioctx::Ctx*>(ctx), wcCap);
-}
-static bool PtsBootWanted(const wchar_t* iniPath) { return ptstart::BootWanted(iniPath); }
-static bool PtsBootTry(uintptr_t base, void* log) {
-    return ptstart::BootTry(base, reinterpret_cast<ptstart::LogFn>(log));
-}
-static bool PtsApplied() { return ptstart::Applied(); }
-static long PtsWaitRounds() { return ptstart::WaitRounds(); }
-static bool LmStart(const void* info) {
-    return info && loadmem::Start(*static_cast<const loadmem::StartInfo*>(info));
-}
-static void LmLogLine() { loadmem::LogLine(); }
-static bool ZiStart(const void* ctx, const void* timer) {
-    if (!ctx) return false;
-    using Timer = const void* (*)(int, zinfl::InflFn);
-    return zinfl::Start(*static_cast<const ioctx::Ctx*>(ctx), reinterpret_cast<Timer>(timer));
-}
-static bool LsWants(const void* ctx) {
-    return ctx && loadstats::Wants(*static_cast<const ioctx::Ctx*>(ctx));
-}
-static const void* LsInflateTimer(int w, void* inner) {
-    return loadstats::InflateTimer(w, reinterpret_cast<loadstats::InflFn>(inner));
-}
-static bool LsStart(const void* ctx, int loaderCap, int readsByProbe) {
-    return ctx && loadstats::Start(*static_cast<const ioctx::Ctx*>(ctx), loaderCap, readsByProbe != 0);
-}
-static bool LsLoaderQueues(int act[2], int pend[2]) { return loadstats::LoaderQueues(act, pend); }
-static int LsInflatesNow() { return loadstats::InflatesNow(); }
-static bool RhWantsReads(const void* ctx) {
-    return ctx && readhook::WantsReads(*static_cast<const ioctx::Ctx*>(ctx));
-}
-static bool RhStartLoadStats(const void* ctx) {
-    return ctx && readhook::StartLoadStats(*static_cast<const ioctx::Ctx*>(ctx));
-}
-static bool RhStart(const void* ctx, int loadStatsOn) {
-    return ctx && readhook::Start(*static_cast<const ioctx::Ctx*>(ctx), loadStatsOn != 0);
-}
-static bool RpStart(const void* ctx, int loadStatsOn) {
-    return ctx && readprobe::Start(*static_cast<const ioctx::Ctx*>(ctx), loadStatsOn != 0);
-}
-static bool LoStart(const void* info) {
-    return info && loadonly::Start(*static_cast<const loadonly::StartInfo*>(info));
+// The rows are Streaming's own page section, anchored where they have always been (Optimizations > CPU: RC, Inflate; the
+// layout-1 Patches / Profiler / Memory pages: all of them). Every row applies at the next launch.
+catsec::Section g_sec;
+N3CATSEC_PROVIDER(StSec, g_sec, "Streaming", "EngineFix.Cpu")
+
+void Log(const char* fmt, ...) {
+    char msg[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(msg, sizeof msg, fmt, ap);
+    va_end(ap);
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    char line[1100];
+    const int n = snprintf(line, sizeof line, "[%02u:%02u:%02u.%03u] %s\r\n", st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, msg);
+    AcquireSRWLockExclusive(&g_logLock);
+    if (g_logFile != INVALID_HANDLE_VALUE && n > 0) {
+        DWORD w = 0;
+        WriteFile(g_logFile, line, (DWORD)(n < (int)sizeof line ? n : (int)sizeof line - 1), &w, nullptr);
+    }
+    ReleaseSRWLockExclusive(&g_logLock);
 }
 
-static StreamingApi g_api;
+int64_t Ctx(const char* key, int64_t def) { return NIOH3_CORE_HAS_V4(g_core) && g_core->ctx_get ? g_core->ctx_get(key, def) : def; }
 
-extern "C" __declspec(dllexport) StreamingApi* Nioh3Streaming_GetApi(void) {
-    g_api.version = N3_STREAMING_VERSION;
-    g_api.BindHost = BindHost;
-    g_api.BiBootWanted = BiBootWanted;
-    g_api.BiBootTry = BiBootTry;
-    g_api.BiBootGiveUp = BiBootGiveUp;
-    g_api.BiWcSettled = BiWcSettled;
-    g_api.PtsBootWanted = PtsBootWanted;
-    g_api.PtsBootTry = PtsBootTry;
-    g_api.PtsApplied = PtsApplied;
-    g_api.PtsWaitRounds = PtsWaitRounds;
-    g_api.LmStart = LmStart;
-    g_api.LmLogLine = LmLogLine;
-    g_api.ZiStart = ZiStart;
-    g_api.LsWants = LsWants;
-    g_api.LsInflateTimer = LsInflateTimer;
-    g_api.LsStart = LsStart;
-    g_api.LsLoaderQueues = LsLoaderQueues;
-    g_api.LsInflatesNow = LsInflatesNow;
-    g_api.RhWantsReads = RhWantsReads;
-    g_api.RhStartLoadStats = RhStartLoadStats;
-    g_api.RhStart = RhStart;
-    g_api.RpStart = RpStart;
-    g_api.LoStart = LoStart;
-    return &g_api;
+// ---- boot -------------------------------------------------------------------------------------------------------------------
+// From our load until the game's code is unpacked: TSY and SH must land before the game sizes its thread pools and opens its
+// archives. Returns once the code is ready (or never came). `cap` keeps following EngineFix's worker cap in WaitForEngineFix.
+void WaitForCode(const ioctx::Ctx& io, stboot::WorkerCap& cap) {
+    bootio::BootCfg cfg;
+    bool pending = bootio::BootWanted(io, cfg);
+    const DWORD logical = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+    const DWORD t0 = GetTickCount();
+    DWORD first = 0;
+    bool ready = false;
+    auto boot = [&] {
+        const bool capChanged = cap.Update(Ctx(N3CTX_EF_BOOT, N3EF_BOOT_NONE), Ctx(N3CTX_EF_WORKER_CAP, 0));
+        if (pending) pending = bootio::BootTry(io, cfg, cap.cap, logical, ready);
+        if (capChanged) bootio::WcSettled(io, cap.cap, cap.final);
+    };
+    for (;;) {
+        boot();
+        const DWORD now = GetTickCount();
+        const int spots = stgame::CodeSpots();
+        if (spots && !first) first = now ? now : 1;
+        ready = stboot::CodeReady(spots, stgame::kCheckSpots, first ? now - first : 0);
+        if (ready || now - t0 > 60000) break;
+        Sleep(pending && now - t0 < 2000 ? 0 : 20);
+    }
+    boot();
+    if (pending) bootio::BootGiveUp(io, cfg);
+    if (ready) Sleep(200);  // let the unpacker finish whatever it does after the last byte
+    Log(ready ? "code is decrypted (%lu ms after start)" : "code did not reach the expected state within %lu ms - starting anyway, each site is still verified",
+        GetTickCount() - t0);
 }
 
-extern "C" __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
-    (void)api;
+void WaitForEngineFix(const ioctx::Ctx& io, stboot::WorkerCap& cap) {
+    const DWORD t0 = GetTickCount();
+    for (;;) {
+        const bool loaderDone = Ctx(N3CTX_LOADER_DONE, 0) != 0;  // first: EngineFix sets ef.boot while it is being loaded
+        const int64_t boot = Ctx(N3CTX_EF_BOOT, N3EF_BOOT_NONE);
+        if (cap.Update(boot, Ctx(N3CTX_EF_WORKER_CAP, 0))) bootio::WcSettled(io, cap.cap, cap.final);
+        const DWORD ms = GetTickCount() - t0;
+        switch (stboot::HooksMayStart(boot, loaderDone, ms)) {
+            case stboot::Go::kWait: break;
+            case stboot::Go::kNow: Log("EngineFix's patches are in (waited %lu ms)", ms); return;
+            case stboot::Go::kNoEngineFix: Log("EngineFix is off or not installed - running without it"); return;
+            case stboot::Go::kTimeout: Log("EngineFix did not finish starting in %lu ms - going on", ms); return;
+        }
+        Sleep(20);
+    }
+}
+
+// The live load counters for EngineFix's stall lines (shared/st_ctx_keys.h). Only while LoadStats measures.
+void PublishCounters() {
+    static int64_t last[3] = {N3ST_LOAD_NONE, N3ST_LOAD_NONE, -1};
+    static const char* const kKey[3] = {N3CTX_ST_LOAD_A, N3CTX_ST_LOAD_B, N3CTX_ST_INFLATES};
+    int act[2], pend[2];
+    loadstats::LoaderQueues(act, pend);
+    const int64_t now[3] = {N3StLoadPack(act[0], pend[0]), N3StLoadPack(act[1], pend[1]), loadstats::InflatesNow()};
+    for (int i = 0; i < 3; ++i)
+        if (now[i] != last[i]) g_core->ctx_set(kKey[i], last[i] = now[i]);
+}
+
+bool StartHooks(const ioctx::Ctx& io) {
+    {  // load-memory sweeper ([Memory] LM = 0 by default)
+        loadmem::StartInfo li;
+        li.log = &Log;
+        li.iniPath = g_ini;
+        li.base = g_base;
+        li.knownBuild = io.knownBuild;
+        loadmem::Start(li);
+    }
+    // Inflate patches its own call sites before LoadStats, which then leaves them alone (with LoadStats on they go through its
+    // timing hook).
+    zinfl::Start(io, loadstats::Wants(io) ? &loadstats::InflateTimer : nullptr);
+    const bool readsByProbe = readhook::WantsReads(io);
+    readhook::StartLoadStats(io);  // LoadStats alone: the dispatcher patches its 7 read sites first (loadstats::Start counts them)
+    // not published: EngineFix is off, or it stopped before [Patches] LC could change anything = the game's own cap
+    int64_t cap = Ctx(N3CTX_EF_LOADER_CAP, N3CTX_EF_NONE);
+    if (cap == N3CTX_EF_NONE) {
+        const int64_t boot = Ctx(N3CTX_EF_BOOT, N3EF_BOOT_NONE);
+        if (boot > N3EF_BOOT_NONE && boot < N3EF_BOOT_DONE) Log("EngineFix's loader cap is unknown - LoadStats counts with the game's own");
+        cap = N3EF_LOADER_CAP_STOCK;
+    }
+    const bool lsOn = loadstats::Start(io, (int)cap, readsByProbe);
+    readprobe::Start(io, lsOn);  // ReadProbe (needs LoadStats) + the EP event pool
+    // the read-site dispatcher: starts readfix (RC / AQ / SR) and prefetch (PF), then patches the 14 read sites
+    readhook::Start(io, lsOn);
+    return lsOn && NIOH3_CORE_HAS_V4(g_core) && g_core->ctx_set;
+}
+
+DWORD WINAPI Worker(void*) {
+    const bool known = n3kb_classify(g_base) != N3KB_UNKNOWN;
+    gamerva::Init(g_base, known, &Log);
+    const ioctx::Ctx io = ioctx::Make(&Log, g_ini, g_base, known);
+    stboot::WorkerCap cap;
+    WaitForCode(io, cap);
+    gamerva::Verify();  // before EngineFix patches: every address is found in the game's own code
+    WaitForEngineFix(io, cap);
+    if (g_flag && !*g_flag) {
+        Log("turned off in Mod Forge before the start - no hooks installed");
+        return 0;
+    }
+    const bool counters = StartHooks(io);
+    for (DWORD lastLine = GetTickCount();;) {
+        Sleep(counters ? 250 : 30000);
+        if (counters) PublishCounters();
+        if (GetTickCount() - lastLine < 29000) continue;
+        lastLine = GetTickCount();
+        loadmem::LogLine();  // no-op unless [Memory] LM = 1
+    }
+}
+
+// ---- live load counters for other mods: "streaming" service (shared/abi/streaming_abi.h) and the Probe tool ----
+int32_t LoaderQueues(int32_t act[2], int32_t pend[2]) {
+    int a[2] = {0, 0}, p[2] = {0, 0};
+    if (!act || !pend || !loadstats::LoaderQueues(a, p)) return 0;
+    act[0] = a[0]; act[1] = a[1]; pend[0] = p[0]; pend[1] = p[1];
+    return 1;
+}
+int32_t InflatesNow(void) { return loadstats::InflatesNow(); }
+const N3StreamingSvc g_statsSvc = {N3_SVC_HDR(N3StreamingSvc, N3_STREAMING_SVC_VERSION), LoaderQueues, InflatesNow};
+
+// what reports and freeze lines say about this mod (Probe tool)
+uint32_t SettingsSection(const wchar_t* section, wchar_t* out, uint32_t cap) { return GetPrivateProfileSectionW(section, out, cap, g_ini); }
+const N3ProbePart kReportPart = {N3_SVC_HDR(N3ProbePart, N3_PROBE_PART_VERSION), &SettingsSection, &LoaderQueues, &InflatesNow};
+
+void OpenFiles() {
+    wchar_t path[MAX_PATH] = L"";
+    HMODULE self = nullptr;
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(&OpenFiles), &self))
+        GetModuleFileNameW(self, path, MAX_PATH);
+    if (wchar_t* s = wcsrchr(path, L'\\')) s[1] = 0;
+    _snwprintf_s(g_ini, _TRUNCATE, L"%sNioh3Streaming.ini", path);
+    // the previous session's log stays as Nioh3Streaming-prev.log (a hang leaves its load lines for the next report)
+    const std::wstring log = std::wstring(path) + L"Nioh3Streaming.log";
+    MoveFileExW(log.c_str(), logprev::PrevPath(log).c_str(), MOVEFILE_REPLACE_EXISTING);
+    g_logFile = CreateFileW(log.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+}
+
+}  // namespace
+
+extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
+    N3Abort_Install(api, "Streaming");
+    g_core = api;
+    g_base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    OpenFiles();
+    if (NIOH3_CORE_HAS_V3(api) && api->mod_flag) g_flag = api->mod_flag("Streaming");
+    Log("Nioh3Streaming.dll started (Core v%u)", api ? api->version : 0u);
+    Log("settings file %ls", g_ini);
+    g_sec.Init(ownercat::kRows, ownercat::kRowN, g_ini);
+    if (NIOH3_CORE_HAS_V4(api) && api->svc_publish) {
+        if (!api->svc_publish("section.EngineFix.Cpu.Streaming", N3_SECTIONS_VERSION, &StSec_section, (uint32_t)sizeof StSec_section, "Streaming"))
+            Log("could not publish its settings rows (section.EngineFix.Cpu.Streaming)");
+        if (!api->svc_publish(N3_STREAMING_SVC, N3_STREAMING_SVC_VERSION, &g_statsSvc, (uint32_t)sizeof g_statsSvc, "Streaming"))
+            Log("could not publish the streaming service");
+    }
+    const auto* probe = static_cast<const N3ProbeApi*>(N3SvcGet(api, N3_PROBE_SVC, 2));
+    if (!probe || !probe->part_add(&kReportPart, "Streaming"))
+        Log("Probe tool not loaded (Mods\\Tools\\Probe) - reports do not list these settings, freeze lines show no load queues this session");
+    if (HANDLE h = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr)) CloseHandle(h);
     return 7;
+}
+
+extern "C" __declspec(dllexport) void Nioh3Mod_SetEnabled(int on) {
+    Log("turned %s (installed patches stay until the game restarts)", on ? "on" : "off");
 }
 
 BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) {

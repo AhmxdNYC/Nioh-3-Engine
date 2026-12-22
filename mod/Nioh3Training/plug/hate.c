@@ -24,7 +24,7 @@ __declspec(dllexport) void Cmd(uintptr_t B, const char* line, LogFn Log) {
     Log("PLUG %s boss %llx player %llx aiBoss %llx aiPlayer %llx hateList %d", op, a, (unsigned long long)pl, (unsigned long long)aiB, (unsigned long long)aiP, aiB ? ListN(aiB) : -9);
     if (!strcmp(op, "hate") && aiB && aiP) {
         static const uint8_t pro[9] = {0x48, 0x83, 0xEC, 0x28, 0x48, 0x85, 0xC9, 0x74, 0x1F};  // sub rsp,28h; test rcx,rcx; jz
-        if (memcmp((const void*)(B + rHate), pro, sizeof pro)) { Log("PLUG hate: 1FF23C8 bytes differ, not called"); return; }
+        if (memcmp((const void*)(B + rHate), pro, sizeof pro)) { Log("PLUG hate: 1FF23C8 bytes differ, not called"); PSkip_Off("Training", "plug hate 1FF23C8", NULL); return; }
         __try { ((void (*)(uint64_t, uint64_t, float))(B + rHate))(aiB, aiP, amt); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("PLUG hate: exception"); return; }
         Log("PLUG hate applied amount %.0f, hateList now %d", amt, ListN(aiB));
     }

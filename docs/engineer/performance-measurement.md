@@ -75,7 +75,7 @@ its numbers are kept in `release/profiles.json`. Too few valid blocks = **INVALI
 8. **Dated, per-build results.** Each result names the ASI sha256 and the date; hardware changes (e.g. PC2 ReBAR on
    since 2026-10-10) make older tables stale, and they are marked so instead of silently reused.
 9. **Provisional is not shipped as proven.** `release/profiles.json` status `provisional` = recommended but the live
-   A/B is still open; `release/package.py --final` refuses a release that still has one.
+   A/B is still open; `release/check_release.py --strict` refuses a release that still has one.
 10. **The tools are tested too.** The verdict rules have offline self-tests (fake clock / fake process, no game).
     The feature table in performance-features.md is generated from the ini. The generator is not in this repository;
     edit the ini comment and the profile entry, then refresh the checked-in table in the same change.

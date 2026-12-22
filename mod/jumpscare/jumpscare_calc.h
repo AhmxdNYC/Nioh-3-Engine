@@ -17,7 +17,7 @@
 
 // ---- settings ([Jumpscare] in Nioh3Jumpscare.ini) ----
 typedef struct {
-    int enabled;        // Enabled         0 (default) = the mod does nothing at all
+    int enabled;        // the Mods page entry ([Mods] Jumpscare in Nioh3Engine.ini, live): 0 = the mod does nothing at all
     int chancePct;      // ChancePct       chance of one roll, 0..100 (default 3)
     int minSec, maxSec; // MinIntervalSec / MaxIntervalSec: seconds of safe gameplay between rolls (default 180 / 360)
     int count;          // Count           bosses per wave (default 10)
@@ -30,6 +30,11 @@ typedef struct {
     int stingMs;        // StingMs         how long the sting runs before the spawn (default 700)
     int debugKey;       // DebugKey        virtual-key code that starts a wave now (0 = off, default)
 } JsCfg;
+
+// ---- on/off: the Mods page is the only switch (audit M20 / B11) ----
+// modsKey = [Mods] Jumpscare in Nioh3Engine.ini (-1 = absent). Absent = off, as DefaultOn=0 in the manifest says. Polled every second, so turning
+// the entry off on the Mods page stops the mod at once (a running wave is removed) and turning it back on works in the same session.
+static int JsModsOn(int modsKey) { return modsKey > 0; }
 
 static int JsClampI(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 static void JsCfgDefaults(JsCfg* c) {
@@ -84,7 +89,7 @@ typedef struct {
     int player;        // PlayerChar() != 0
     int playerDead;    // the player's HP state says dead (hp+0x48 == 1) or HP 0
     int eventScene;    // DA7C0 event scene (cutscene) running; 1 also when that check is not available (fail closed)
-    int menu;          // EngineFix game-menu gate (bit 0) or the mod menu (bit 1)
+    int menu;          // a game menu or the mod menu (N3MenuUp)
     int online;        // 1 online / co-op, 0 offline, -1 unknown (fail closed)
     int fadeAlpha;     // the overlay's fade to black (EngineFix FadeAlpha; -1 = not drawing)
 } JsGateIn;

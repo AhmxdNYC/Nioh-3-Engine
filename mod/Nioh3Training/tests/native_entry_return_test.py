@@ -24,7 +24,7 @@ def function(src, signature):
 # #71926: GateTick is the exception: the door right moves nothing, and only runs while Training is still waiting (route 1).
 # #88390: route 2 (native alive) may still open a door the script itself waits on (NativeEntryGateFind); other routes keep it shut.
 gate = function(br, "void GateTick(")
-assert "const int route = routeFn ? routeFn(g_fightMission) : 0;" in gate
+assert "const int route = BrTripsNativeRoute(g_fightMission);" in gate  # the Trips tool's native_route (was Training's routeFn export)
 assert "route != 1 && !(route == 2 && g_fightRow >= 0 && NativeEntryGateFind(g_fightMission," in gate
 for name in ("DoWarp", "SpawnTick"):
     body = function(br, f"void {name}(")
@@ -49,6 +49,7 @@ struct Row { uint32_t mission; const char* id; } row{123, "test"};
 struct { int active, confirmed, route; Row* row; } g_en;
 static void EntryCoverBegin(Row* r) { (void)r; }
 static void EntryCoverEnd(const char* why) { (void)why; }
+static void KeepGearRefused(void) {}
 struct { int active; } g_sp, g_tr;
 struct { int active, respawnAt; } g_vf;
 struct { int up, session, tried; } g_gate;
@@ -85,9 +86,17 @@ static DWORD GetTickCount() { tick+=1000; return tick; }
 static uintptr_t Grva(uintptr_t x) { return x; }
 static void DeleteActor(uint64_t a) { assert(a==target); ++deleted; }
 """
-stub += function(tr, "static int ArenaNativeDuplicate(")
+# c600c1086 (Trips C1a): the arena place engine moved verbatim to the Trips tool; its delete is common/boss_spawn.h ActorDelete
+trips = (ROOT / "mod/tools/trips/trips_place.h").read_text(encoding="utf-8")
+stub += "static void ActorDelete(uint64_t a) { DeleteActor(a); }\n"
+stub += function(trips, "static int ArenaNativeDuplicateOf(")
+stub += function(trips, "static int ArenaNativeDuplicate(")
 stub += function(tr, "N3T_API int Nioh3Training_NativeEntryRoute(")
 stub += function(tr, "N3T_API void Nioh3Training_NativeEntryResult(")
+# 2.0.16-test10: h_reqret first lets a Boss Rush post-clear Return object through RushGateSwallow (pure, rush_flow_calc.h);
+# no rush session here (g_rf zero), so the native-exit / gate paths below run as before
+stub += "\nstruct { int session, gateWorld; float gatePos[3]; } g_rf;\nstatic int PlayerPos(float*) { return 0; }\n"
+stub += function((ROOT / "mod/training/rush_flow_calc.h").read_text(encoding="utf-8"), "static inline int RushGateSwallow(") + "\n"
 stub += function(tr, "static void h_reqret(")
 stub += r"""
 int main() {
@@ -132,7 +141,7 @@ int main() {
     puts("PASS: ownership handshake, all five native-route exits, cleanup, ordinary Training return");
 }
 """
-stub = "#include <initializer_list>\n" + stub
+stub = "#include <initializer_list>\n#include <cmath>\n" + stub
 with tempfile.TemporaryDirectory(prefix="n3-native-exit-") as folder:
     path = Path(folder)
     source = path / "test.cpp"

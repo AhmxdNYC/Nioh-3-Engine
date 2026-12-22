@@ -2,7 +2,7 @@
 #include <cstdio>
 #include <cstring>
 
-#include "../src/overlayprompt_calc.h"
+#include "overlayprompt_calc.h"
 
 static int g_fail = 0;
 #define CHECK(c)                                                    \

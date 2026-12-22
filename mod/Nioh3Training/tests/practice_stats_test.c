@@ -38,10 +38,6 @@ int main(void) {
     assert(PstStep(PS_BOSS_KI_DRAIN, 0, 1) == 5 && PstStep(PS_BOSS_KI_DRAIN, 5, -1) == 0 && PstStep(PS_BOSS_KI_DRAIN, 1000, 1) == 1000 && PstStep(PS_BOSS_KI_DRAIN, 40, -1) == 30);
     assert(PstStep(PS_PLAYER_INF_KI, 0, 0) == 1 && PstStep(PS_PLAYER_INF_KI, 1, 0) == 0 && PstStep(PS_PLAYER_INF_KI, 0, 1) == 1 && PstStep(PS_PLAYER_INF_KI, 1, -1) == 0);
     // damage scaling
-    assert(PstScaleDmg(400, 100) == 400 && PstScaleDmg(400, 200) == 800 && PstScaleDmg(400, 50) == 200 && PstScaleDmg(400, 0) == 0);
-    assert(PstScaleDmg(1, 10) == 1 /* never rounds a real hit to 0 */ && PstScaleDmg(5, 25) == 1 && PstScaleDmg(7, 50) == 4);
-    assert(PstScaleDmg(0, 500) == 0 && PstScaleDmg(-30, 500) == -30 /* heals untouched */);
-    assert(PstScaleDmg(0x7FFFFFFF, 1000) == 0x7FFFFFFF /* no overflow */);
     // boss Ki drain in Ki per second (live boss Ki 1040)
     float k = 0; const float K = 1040.0f;
     assert(!PstKiDrain(0, 50, 0, 0, 0, 0, 1000, K, &k));  // OFF
@@ -63,8 +59,6 @@ int main(void) {
     assert(PstClamp(PS_BOSS_SPEED, 0) == 10 && PstClamp(PS_BOSS_SPEED, 999) == 300 && PstClamp(PS_PLAYER_INF_NIN, 7) == 1);
     assert(PstStep(PS_BOSS_SPEED, 100, 1) == 125 && PstStep(PS_BOSS_SPEED, 100, -1) == 75 && PstStep(PS_BOSS_SPEED, 10, -1) == 10 && PstStep(PS_BOSS_SPEED, 300, 1) == 300);
     assert(PstStep(PS_PLAYER_INF_NIN, 0, 0) == 1 && PstStep(PS_PLAYER_INF_NIN, 1, 0) == 0);
-    assert(PstSpeedScale(100, 1.0f) == 1.0f && PstSpeedScale(50, 1.0f) == 0.5f && PstSpeedScale(200, 0.75f) == 1.5f);
-    assert(PstSpeedScale(50, 0.0f) == 0.0f /* hit-stop stays 0 */ && PstSpeedScale(50, -1.0f) == -1.0f && PstSpeedScale(50, 1e9f) == 1e9f);
     assert(PstNinjutsuFill(1, 10, 100) && !PstNinjutsuFill(0, 10, 100) && !PstNinjutsuFill(1, 100, 100) && !PstNinjutsuFill(1, 0, 0) && !PstNinjutsuFill(1, 0, 1e9f));
     assert(c.v[PS_PLAYER_SPEED] == 100 && PS_N == 43 && PstClamp(PS_PLAYER_SPEED, 0) == 10 && PstClamp(PS_PLAYER_SPEED, 999) == 300);
     // pc #57367 infinite soul cores: an OFF-by-default 0/1 toggle
@@ -88,7 +82,7 @@ int main(void) {
     assert(PstStep(PS_SOUL_DMG_TF, 300, 1) == 400 && PstStep(PS_SOUL_DMG_TF, 400, 1) == 500 && PstStep(PS_SOUL_DMG_TF, 400, -1) == 300);
     assert(PstSoulDmgPct(1, 0, 400) == 400 && PstSoulDmgPct(1, 1, 400) == 100 && PstSoulDmgPct(0, 0, 400) == 100);
     assert(PstDmgPct(1, 0, 1, 200, 50) == 100 /* the player hurting itself */ && PstDmgPct(1, 1, 0, 200, 0) == 200 /* player wins */);
-    assert(PstScaleDmg(400, PstDmgPct(0, 1, 1, 100, 0)) == 0 && PstScaleDmg(400, PstDmgPct(1, 0, 0, 10, 100)) == 40);
+    assert(PstDmgPct(0, 1, 1, 100, 0) == 0 && PstDmgPct(1, 0, 0, 10, 100) == 10);  // the scale itself: tools/combat/tests/combat_calc_test.c
     // frame meter toggle (default OFF)
     assert(c.v[PS_FRAME_METER] == 0 && PstDefault(PS_FRAME_METER) == 0 && PstIsToggle(PS_FRAME_METER) && !PstIsToggle(PS_BOSS_SPEED));
     assert(PstClamp(PS_FRAME_METER, 5) == 1 && PstClamp(PS_FRAME_METER, -1) == 0);

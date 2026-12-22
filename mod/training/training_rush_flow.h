@@ -73,17 +73,12 @@ static void RushDefeatTick(DWORD now) {
         }
     }
 }
-static void RushSuppressSet(const ArenaRow* ra) {
-    if (!ra || (g_rf.suppressPl == ra->placement && g_rf.suppressWorld == ra->world)) return;
-    g_rf.suppressPl = ra->placement; g_rf.suppressChr = ra->chr; g_rf.suppressWorld = ra->world;
-    snprintf(g_rf.suppressId, sizeof g_rf.suppressId, "%s", ra->id);
-    Log("RUSH arena %s (%s): its native boss (placement %u chr %u) stays deleted while the run uses this arena", ra->id, ra->name, ra->placement, ra->chr);
-}
-static void RushFlowClear(const char* why) {
-    if (g_rf.suppressPl || g_rf.travel) Log("RUSH flow over (%s): arena %s released", why, g_rf.suppressId[0] ? g_rf.suppressId : "-");
+// C1 slice 2: RushSuppressSet, the arena-boss suppression, RushTravelImpl and the trip part of RushFlowClear moved to the Trips tool
+// (tools/trips/trips_rush.h). The rush SESSION stays here: sessionNext / session / losses / defeat / the clear's Return object / RUSHTRACE.
+static void RushFlowClear(const char* why) {  // the session part (the trip part: the tool's TpRushFlowEnd, which calls RushFlowEndHost)
     RushTrace(RT_ENDED, "flow over: %s", why);
     g_rf.traceOn = 0;
-    g_rf.travel = 0; g_rf.travelBoss = 0; g_rf.sessionNext = 0; g_rf.suppressPl = g_rf.suppressChr = 0; g_rf.suppressWorld = 0; g_rf.suppressId[0] = 0;
+    g_rf.sessionNext = 0;
 }
 // game thread: the run's arena keeps its native boss deleted (the same exact-placement delete as the arena swap's dedupe)
 // The rush fight's live inputs for the trace: every player HP change (a hit) with the player and boss positions, distance, boss action
@@ -126,56 +121,33 @@ static void RushClearTick(DWORD now) {
 }
 static void RushFlowTick(void) {
     if (g_rf.gateWorld && GameState() && GameState()[2]) { Log("RUSH: post-clear Return object gone (load)"); g_rf.gateWorld = 0; }
-    if (g_rf.suppressPl) ArenaNativeDuplicateOf(g_rf.suppressPl, g_rf.suppressChr, g_rf.suppressWorld, "RUSH arena boss");
+    TpRushSuppressTick();  // the run's arena keeps its native boss deleted: the Trips tool (trips_rush.h)
     RushTraceFightTick(GetTickCount());
     RushDefeatTick(GetTickCount());
     RushClearTick(GetTickCount());
 }
-// Boss Rush: the player to the run's arena with no boss: Fight now's entry (loading screen, fade, same-world warp or cross-world switch),
-// then the arena warp + hold + settle with no boss (FightNowImpl -> RushTravelPlace). 1 = started / pending.
-static int RushTravelImpl(uint32_t arenaMission, uint32_t bossMission) {
-    if (!FightResolved()) return 0;
-    if (TrDlcBlockMission(arenaMission)) { Log("RUSH travel 0x%X: refused (Buy DLC support Team Ninja!)", arenaMission); return 0; }
-    ArenaRow* ra = FindRow(arenaMission);
-    if (!ra) { Log("RUSH travel 0x%X: no arena row", arenaMission); return 0; }
-    if (CurWorld() == ra->world && SwapGate(ra)) { Log("RUSH travel %s: refused (%s)", ra->id, SwapGate(ra)); return 0; }
-    if (g_fd.pend || g_xw.active) { Log("RUSH travel %s: a switch is already running", ra->id); return 0; }
-    g_practice_next = 0; g_arena_only_next = 0; g_practice_arena_mission = 0;
-    RushSuppressSet(ra);
-    {   float p[4] = {0}; PlayerPos(p); char w[200];
-        snprintf(w, sizeof w, "travel to %s (%s) %s, first boss 0x%X, from world 0x%02X at %.0f %.0f %.0f to world 0x%02X", ra->id, ra->name, CurWorld() == ra->world ? "same world" : "cross-world",
-                 bossMission, CurWorld(), p[0], p[1], p[2], ra->world);
-        RushTraceBegin(w); }
-    g_rf.travel = ra->mission;
-    g_rf.travelBoss = bossMission;
-    g_pick = ra;
-    TripOwnSet(N3TRIP_BOSS_RUSH, bossMission, ra->mission, "Boss Rush travel");
-    const int ok = FightNowEntry(ra->mission);
-    if (!ok) { g_rf.travel = 0; g_rf.travelBoss = 0; }
-    Log("RUSH travel %s (%s): %s%s -> %d", ra->id, ra->name, CurWorld() == ra->world ? "same world" : "cross-world switch", bossMission ? ", the first boss placed on arrival under the same cover" : "", ok);
-    RushTrace(ok ? RT_WORLD_SWITCH : RT_ENDED, "Fight now entry -> %d", ok);
-    return ok;
-}
+// Boss Rush's trips are the Trips tool's ("trips" service rush_fight / travel / counter / flow_end, tools/trips/trips_rush.h). These
+// exports stay one release as thin forwarders for an older Boss Rematch.
 // Boss Rush, old entry (arena only, no boss): kept for an older Boss Rematch
-N3T_API int Nioh3Training_RushTravel(uint32_t arenaMission) { return RushTravelImpl(arenaMission, 0); }
+N3T_API int Nioh3Training_RushTravel(uint32_t arenaMission) { return g_tv ? g_tv->RushTravel(arenaMission, 0) : 0; }
 // Boss Rush: the run's arena travel with its first boss placed there on arrival, under the travel's own loading screen + fade (one load,
 // as Boss Matches' cross-world Fight now): RushTravelArrive -> RushSwapImpl. 1 = started / pending.
-N3T_API int Nioh3Training_RushTravelFight(uint32_t arenaMission, uint32_t bossMission) {
-    if (bossMission && TrDlcBlockMission(bossMission)) { Log("RUSH boss 0x%X: refused (Buy DLC support Team Ninja!)", bossMission); return 0; }
-    return RushTravelImpl(arenaMission, bossMission);
-}
+N3T_API int Nioh3Training_RushTravelFight(uint32_t arenaMission, uint32_t bossMission) { return g_tv ? g_tv->RushTravel(arenaMission, bossMission) : 0; }
 // Boss Rush: rush sessions started so far (Boss Rematch: the boss of a travel-with-boss started) and first bosses refused on arrival
 N3T_API int Nioh3Training_RushSessions(void) { return (int)g_rf.sessions; }
-N3T_API int Nioh3Training_RushTravelRefused(void) { return (int)g_rf.travelRefused; }
+N3T_API int Nioh3Training_RushTravelRefused(void) { return g_tv ? g_tv->Counter(N3TRIPS_CN_TRAVEL_REF) : 0; }
 // Boss Rush: player losses in rush fights so far (Boss Rematch watches it change: the run ends with a death)
 N3T_API int Nioh3Training_RushLosses(void) { return (int)g_rf.losses; }
-// Boss Rush: the run ended: no pending travel, the arena's native boss is not held any more
-N3T_API void Nioh3Training_RushFlowEnd(const char* why) {
-    char b[80]; snprintf(b, sizeof b, "%s", why ? why : "run ended");
+// Boss Rush: the run ended. The tool clears the pending travel, the arena-boss suppression and the run's label, then calls this (host FlowEnd)
+static void RushFlowEndHost(const char* b) {
     RushFlowClear(b);
-    TripLabelForget(N3TRIP_BOSS_RUSH);  // the run's loading-screen label (k/N) never reaches a later trip
     if (!strcmp(b, "Cleared")) {  // 2.0.16-test10: the player stays; the Return object is placed after the kill and the card (RushClearTick)
         g_rf.clearAt = GetTickCount() | 1;
         Log("RUSH cleared: Return object in %d ms (stored spot %d), the player stays in the arena", RUSH_CLEAR_SHOW_MS, g_home.valid);
     }
+}
+N3T_API void Nioh3Training_RushFlowEnd(const char* why) {
+    if (g_tv) { g_tv->RushFlowEnd(why); return; }  // the tool calls RushFlowEndHost
+    char b[80]; snprintf(b, sizeof b, "%s", why ? why : "run ended");
+    RushFlowEndHost(b);
 }

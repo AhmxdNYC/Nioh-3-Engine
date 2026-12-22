@@ -1,0 +1,132 @@
+// ef_rows_vrs.cpp - Engine Fix's World shading row (hardware VRS; ef_rows.h). One row, six [Perf] keys: Off + the strengths 1-6 of
+// perf/vrs_menu.h. "menu set VRS" stays a switch, 0 or 1.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include "../../perf/extraperf.h"
+#include "../../perf/gpuopt.h"
+#include "../../perf/vrs_menu.h"
+#include "ef_rows.h"
+
+namespace efrows {
+namespace {
+enum Key { kLayouts, kRate, kKeep, kSkip, kWide, kCeiling };  // the enable key last, as vrsmenu::SaveValues writes them
+vrsmenu::Values g_vals;       // what the row shows and a save writes
+bool g_edited = false;        // the keys are saved only once somebody chose
+bool g_fromHandheld = false;  // #150788: turned on by picking a Handheld preset, not by hand
+bool g_presetOn = false;      // A turned it on: only the mask and the enable key are saved, the other keys stay as they are
+
+bool On() { return g_vals.mode != 0; }
+void Changed() {  // live at once where the game started with VRS
+    g_edited = true;
+    gpuopt::VrsSetLive(g_vals);
+}
+void Turn(bool on) {
+    g_presetOn = on;
+    if (on) {  // #151155: 2x2 + glitter guard + sharp characters (70)
+        g_vals = vrsmenu::Values{};
+        g_vals.mode = 1;
+        g_vals.wide = vrsmenu::kWideSharpChars;
+    } else {
+        g_vals.mode = 0;
+    }
+    Changed();
+}
+
+const char* Missing(const Row&, bool) {
+    const int s = gpuopt::VrsSupport();
+    return s == 1 ? nullptr : s == 0 ? "unavailable: waiting for renderer" : "unavailable: hardware VRS unsupported";
+}
+Now NowOf(const Row&) {
+    const bool live = vrsmenu::RowEffect(vrsmenu::kRowStrength, g_vals, gpuopt::VrsBootMode(), gpuopt::VrsBootTracking()) == vrsmenu::kLive;
+    return {Say(On() ? kGreen : kGray, "%s (%s)", vrsmenu::StrengthName(vrsmenu::StrengthOf(g_vals), gpuopt::Vrs4x4() != 0), live ? "live" : "next launch"), On()};
+}
+void Press(const Row&, int dir) {  // Left / Right = the strength, A = Off / 4
+    g_fromHandheld = false;        // a choice by hand wins
+    if (!dir) return Turn(!On());
+    if (!vrsmenu::Step(g_vals, vrsmenu::kRowStrength, dir)) return;
+    g_presetOn = false;
+    Changed();
+}
+void Set(const Row& r, int v) { if (On() != (v != 0)) Press(r, 0); }
+void Reset(const Row&, int) {  // #190505: strength 2; the packaged ini holds 0 and the first start turns it on
+    g_vals = vrsmenu::StrengthValues(vrsmenu::kDefaultStrength);
+    g_presetOn = false;
+    Changed();
+}
+void NoSave(const Row&, Sink&) {}  // the key rows below do
+
+void KeySave(const Row& r, Sink& out) {
+    if (!g_edited || (g_presetOn && r.arg != kWide && r.arg != kCeiling)) return;
+    const vrsmenu::Values v = vrsmenu::Clamped(g_vals);
+    Put(out, r.section, r.key, r.arg == kLayouts ? v.layouts : r.arg == kRate ? v.rate : r.arg == kKeep ? v.keep : r.arg == kSkip ? v.skip : r.arg == kWide ? v.wide : v.mode);
+}
+void KeyFile(const Row& r, int v) {
+    if (gpuopt::VrsSupport() < 0) return;
+    if (r.arg == kLayouts) g_vals.layouts = v;
+    else if (r.arg == kRate) g_vals.rate = v;
+    else if (r.arg == kKeep) g_vals.keep = v != 0;
+    else if (r.arg == kSkip) g_vals.skip = v != 0;
+    else if (r.arg == kWide) g_vals.wide = v;
+    else g_vals.mode = v;
+    g_vals = vrsmenu::Clamped(g_vals);
+    gpuopt::VrsSetLive(g_vals);
+}
+constexpr Row KeyRow(const char* key, int arg) {
+    Row r{};
+    r.section = "Perf";
+    r.key = key;
+    r.save = KeySave;
+    r.file = KeyFile;
+    r.arg = arg;
+    r.key_only = true;
+    return r;
+}
+
+const Row kRows[] = {
+    {{101, "VRS", "World shading strength", "(VRS)",
+      "Left/Right: Off, then 1 (weakest) to 6 (most fps, softest). 1-2 world surfaces only, 3 whole frame 2x2 with characters sharp, 4 the tested World shading, 5 2x2 on everything, 6 4x4 on everything. A: Off / 4.",
+      "Default 2 (integrated GPUs and handhelds: 4). Saved when the menu closes; applies at the next launch. Requires hardware variable-rate shading.",
+      N3SEC_KIND_NONE, true, true, 0, 0, 0},
+     "Perf", "VrsCeiling", nullptr, Missing, NowOf, nullptr, Set, Reset, NoSave, nullptr, 0, Press, false, true},
+    KeyRow("VrsLayouts", kLayouts), KeyRow("VrsRate", kRate), KeyRow("VrsKeepCharacters", kKeep), KeyRow("VrsSkipSkinned", kSkip),
+    KeyRow("VrsWideExclude", kWide), KeyRow("VrsCeiling", kCeiling),
+};
+}  // namespace
+
+Page VrsRows() { return {kRows, (int)(sizeof kRows / sizeof kRows[0])}; }
+void VrsStart() {
+    auto key = [](const wchar_t* k, int missing) { return (int)GetPrivateProfileIntW(L"Perf", k, missing, IniPath()); };
+    vrsmenu::Values v;
+    v.mode = key(L"VrsCeiling", 0);
+    v.layouts = key(L"VrsLayouts", 7);
+    v.rate = key(L"VrsRate", 0);
+    v.skip = key(L"VrsSkipSkinned", 1) != 0;
+    v.keep = key(L"VrsKeepCharacters", 1) != 0;
+    v.wide = key(L"VrsWideExclude", 0);
+    // #150301/#897: a Handheld preset in the ini turns World shading on at boot (gpuopt.cpp): show and save the same
+    g_edited = v.mode == 0 && extraperf::PresetWantsWorldShading((int)GetPrivateProfileIntW(L"ExtraPerf", L"Preset", 0, IniPath()));
+    if (g_edited) {
+        v = vrsmenu::Values{};
+        v.mode = 1;
+        v.wide = extraperf::kHandheldVrsWide;
+    }
+    g_vals = vrsmenu::Clamped(v);
+}
+void VrsForPreset(int preset) {
+    const bool wants = extraperf::PresetWantsWorldShading(preset);
+    if (wants && !On()) {  // #150301/#151155: Handheld presets include it (glitter guard, characters sharp)
+        g_vals = vrsmenu::Values{};
+        g_vals.mode = 1;
+        g_vals.wide = extraperf::kHandheldVrsWide;
+    } else if (!wants && g_fromHandheld) {  // #150788: leaving Handheld undoes it
+        g_vals.mode = 0;
+    } else {
+        return;
+    }
+    g_fromHandheld = wants;
+    g_presetOn = false;
+    Changed();
+}
+}  // namespace efrows

@@ -61,6 +61,8 @@ namespace Shrine {
         static Entry Find(uint ts) { foreach (var e in Known) if (e.Stamp == ts) return e; return null; }
         static uint Newest { get { uint m = 0; foreach (var e in Known) if (e.Stamp > m) m = e.Stamp; return m; } }
 
+        // The versions Mod Forge names in its header, oldest first: stamp and "v2.02" / "DLC2 v3.00.02".
+        public static IEnumerable<KeyValuePair<uint, string>> Supported { get { return Known.Select(e => new KeyValuePair<uint, string>(e.Stamp, Short(e.Stamp))); } }
         public static bool IsKnown(uint ts) { return Find(ts) != null; }
         // A DLC2-era (or later) executable layout. 3.00.02 and anything newer count.
         public static bool IsDlc2Era(uint ts) { return ts >= Dlc2Timestamp; }
@@ -123,7 +125,7 @@ namespace Shrine {
             }
 
             // 1. Game binary / patch detection
-            string exePath = Path.Combine(root, "Nioh3.exe");
+            string exePath = EngineLayout.At(root, "Nioh3.exe");
             uint ts, imgSize;
             if (TryReadPeHeader(exePath, out ts, out imgSize)) {
                 report.ExeTimestamp = ts;
@@ -154,7 +156,7 @@ namespace Shrine {
                 bool hasRealUal = false;
                 string nonUalDinput = null;
                 foreach (string ln in loaderNames) {
-                    string lp = Path.Combine(root, ln);
+                    string lp = EngineLayout.At(root, ln);
                     if (!File.Exists(lp) || AtomicIo.IsLink(lp)) continue;
                     hasAnyLoaderFile = true;
                     try {
@@ -163,8 +165,8 @@ namespace Shrine {
                         else if (ln.Equals("dinput8.dll", StringComparison.OrdinalIgnoreCase)) nonUalDinput = ln;
                     } catch { }
                 }
-                bool hasEngineAsi = File.Exists(Path.Combine(root, Library.EngineAsi));
-                bool hasCoreDll = File.Exists(Path.Combine(root, "Common", "Core.dll"));
+                bool hasEngineAsi = File.Exists(EngineLayout.At(root, Library.EngineAsi));
+                bool hasCoreDll = File.Exists(EngineLayout.At(root, "Common", "Core.dll"));
                 bool hasAnyAsi = false;
                 try { hasAnyAsi = Directory.EnumerateFiles(root, "*.asi").Any(); } catch { }
 
@@ -174,8 +176,8 @@ namespace Shrine {
                         Detail = "No dinput8.dll / winmm.dll / version.dll found next to Nioh3.exe."
                     });
                 } else if (!hasRealUal && nonUalDinput != null && hasAnyAsi) {
-                    string hint = File.Exists(Path.Combine(root, "cancel.ini")) ? "Cancel Mod"
-                        : File.Exists(Path.Combine(root, "nioh3fps.ini")) ? "nioh3fps"
+                    string hint = File.Exists(EngineLayout.At(root, "cancel.ini")) ? "Cancel Mod"
+                        : File.Exists(EngineLayout.At(root, "nioh3fps.ini")) ? "nioh3fps"
                         : "a standalone proxy mod";
                     report.Items.Add(new HealthCheckItem {
                         Severity = HealthSeverity.Error, Title = "dinput8.dll is not Ultimate ASI Loader",
@@ -217,7 +219,7 @@ namespace Shrine {
             if (kbConflicts > 0) {
                 report.Items.Add(new HealthCheckItem {
                     Severity = HealthSeverity.Warn, Title = kbConflicts + " shortcut conflict" + (kbConflicts == 1 ? "" : "s"),
-                    Detail = "Open the Keybinds tab and click Auto-Resolve Conflicts."
+                    Detail = "Open the Hotkeys page and click Auto-Resolve Conflicts."
                 });
             } else {
                 report.Items.Add(new HealthCheckItem {
@@ -235,7 +237,7 @@ namespace Shrine {
                         report.Items.Add(new HealthCheckItem {
                             Severity = HealthSeverity.Warn,
                             Title = mod.Name + " starts disarmed in-game",
-                            Detail = dis.IniName + " has enabled_at_start=0, so it stays off until you press " + dis.HotkeyLabel + " in-game. Click the warning pill on the Mods tab (or set enabled_at_start=1 in Settings)."
+                            Detail = dis.IniName + " has enabled_at_start=0, so it stays off until you press " + dis.HotkeyLabel + " in-game. Click the warning on the Mods page, then Start it on (or set enabled_at_start=1 in Settings)."
                         });
                     }
                 }
@@ -258,8 +260,8 @@ namespace Shrine {
             var compat = ModCompat.InspectAll(root, mods);
             foreach (var bad in compat.EnabledOutdated) {
                 report.Items.Add(new HealthCheckItem {
-                    Severity = HealthSeverity.Error,
-                    Title = bad.ModName + " is outdated for DLC2",
+                    Severity = HealthSeverity.Warn,
+                    Title = bad.ModName + " may not be compatible with your game version",
                     Detail = bad.Detail
                 });
             }
@@ -268,7 +270,7 @@ namespace Shrine {
                 report.Items.Add(new HealthCheckItem {
                     Severity = HealthSeverity.Warn,
                     Title = compat.EnabledPrePatch.Count + " enabled mod" + (compat.EnabledPrePatch.Count == 1 ? "" : "s") + " built before DLC2",
-                    Detail = string.Join(", ", namesList) + " — compiled before Nioh 3's current patch. If you hit freezes or crashes, toggle off to test."
+                    Detail = string.Join(", ", namesList) + " — made before Nioh 3's current patch. They may work fine; if something acts up, try turning them off."
                 });
             }
             if (compat.DuplicateLoaders.Count > 0) {
@@ -321,23 +323,14 @@ namespace Shrine {
             return report;
         }
 
-        public static string ScrubSensitiveText(string text) {
-            if (string.IsNullOrEmpty(text)) return "";
-            string s = text;
-            string user = Environment.UserName;
-            if (!string.IsNullOrEmpty(user) && user.Length >= 2) {
-                s = Regex.Replace(s, @"(?i)([A-Z]:\\Users\\)" + Regex.Escape(user) + @"(?=[\\/""'\s,;:)]|$)", "$1<USER>");
-                s = Regex.Replace(s, @"(?i)(/home/)" + Regex.Escape(user) + @"(?=[/""'\s,;:)]|$)", "$1<USER>");
-            }
-            s = Regex.Replace(s, @"(?i)([A-Z]:\\Users\\)[^\\/\r\n""'\s]+", "$1<USER>");
-            return s;
-        }
+        public static string ScrubSensitiveText(string text) { return ForgeScrub.Text(text); }
 
         public static BundleResult CreateSupportZip(string root, Library library, KeybindStore keybinds, string outputZipPath) {
+            ForgeScrub.Game = root ?? "";
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
                 throw new IOException("Choose the game folder first.");
             if (string.IsNullOrEmpty(outputZipPath)) {
-                string outDir = Path.Combine(root, "Nioh3Reports");
+                string outDir = EngineLayout.At(root, "Nioh3Reports");
                 Directory.CreateDirectory(outDir);
                 outputZipPath = Path.Combine(outDir, "Nioh3-Support-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".zip");
             }
@@ -370,11 +363,11 @@ namespace Shrine {
             var filesToPack = new List<string>();
             // Root logs & INIs (including activity log & latest Mod Forge crash report)
             foreach (string pat in new[] { "shrine-activity.log", "shrine-activity.log.old", "shrine-crash-*.log", "Nioh3*.log", "Nioh3*.ini", "Nioh3*.skipped.txt", "OptiScaler.ini", "OptiScaler.log", "ReShade.ini", "nioh3fps.ini", "SHA256SUMS.txt" }) {
-                foreach (string f in Directory.EnumerateFiles(root, pat)) AddSafeFile(filesToPack, f);
+                foreach (string f in EngineLayout.TopFiles(root, pat)) AddSafeFile(filesToPack, f);
             }
             // Layout-2 logs & INIs
             foreach (string sub in new[] { "Performance", "Mods", "UI" }) {
-                string subDir = Path.Combine(root, sub);
+                string subDir = EngineLayout.At(root, sub);
                 if (!Directory.Exists(subDir) || AtomicIo.IsLink(subDir)) continue;
                 foreach (string f in EnumerateSafeFiles(subDir, 2)) {
                     string name = Path.GetFileName(f);
@@ -430,6 +423,7 @@ namespace Shrine {
         }
 
         public static string BuildIssueMarkdown(string root, Library library, KeybindStore keybinds, string zipFileName) {
+            ForgeScrub.Game = root ?? "";
             var report = RunHealthCheck(root, library, keybinds);
             var sb = new StringBuilder();
             sb.AppendLine("### Environment");
@@ -473,9 +467,9 @@ namespace Shrine {
         static List<string> FindMatchingFiles(string root, string pattern) {
             var found = new List<string>();
             try {
-                foreach (string f in Directory.EnumerateFiles(root, pattern)) AddSafeFile(found, f);
+                foreach (string f in EngineLayout.TopFiles(root, pattern)) AddSafeFile(found, f);
                 foreach (string sub in new[] { "Performance", "Mods", "UI" }) {
-                    string dir = Path.Combine(root, sub);
+                    string dir = EngineLayout.At(root, sub);
                     if (!Directory.Exists(dir) || AtomicIo.IsLink(dir)) continue;
                     foreach (string f in EnumerateSafeFiles(dir, 2)) {
                         if (Path.GetFileName(f).IndexOf("skipped", StringComparison.OrdinalIgnoreCase) >= 0
@@ -490,11 +484,8 @@ namespace Shrine {
         static List<string> FindCrashFiles(string root) {
             var list = new List<string>();
             try {
-                foreach (string f in Directory.EnumerateFiles(root, "Nioh3EngineFix-crash-*.txt")) AddSafeFile(list, f);
-                string efDir = Path.Combine(root, "Performance", "EngineFix");
-                if (Directory.Exists(efDir) && !AtomicIo.IsLink(efDir))
-                    foreach (string f in Directory.EnumerateFiles(efDir, "Nioh3EngineFix-crash-*.txt")) AddSafeFile(list, f);
-                string crashDir = Path.Combine(root, "Nioh3CrashReports");
+                foreach (string f in EngineLayout.TopFiles(root, "Nioh3EngineFix-crash-*.txt")) AddSafeFile(list, f);
+                string crashDir = EngineLayout.At(root, "Nioh3CrashReports");
                 if (Directory.Exists(crashDir) && !AtomicIo.IsLink(crashDir))
                     foreach (string f in Directory.EnumerateFiles(crashDir, "*.txt")) AddSafeFile(list, f);
                 list.Sort((a, b) => File.GetLastWriteTimeUtc(b).CompareTo(File.GetLastWriteTimeUtc(a)));
@@ -513,9 +504,7 @@ namespace Shrine {
         }
 
         static string RelPath(string root, string full) {
-            string prefix = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            string p = Path.GetFullPath(full);
-            return p.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? p.Substring(prefix.Length) : Path.GetFileName(p);
+            return EngineLayout.Rel(root, full) ?? Path.GetFileName(full);
         }
 
         public sealed class EmergencyCapturePayload {
@@ -581,41 +570,44 @@ namespace Shrine {
             string procSummary,
             List<string> timeline,
             List<string> loadedMods) {
+            ForgeScrub.Game = root ?? "";
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
                 throw new IOException("Choose the game folder first.");
 
-            string efLog = ReadFileBounded(Path.Combine(root, "Nioh3EngineFix.log"), 75000);
+            // EngineFix writes beside its module: Performance\EngineFix\ (layout 2) or the game root (layout 1)
+            string efDir = EngineLayout.At(root, "Performance", "EngineFix");
+            Func<string, string> efFile = n => {
+                string l2 = Path.Combine(efDir, n);
+                return File.Exists(l2) && !AtomicIo.IsLink(l2) ? l2 : EngineLayout.At(root, n);
+            };
+            string efPath = efFile("Nioh3EngineFix.log");
+            string efLog = ReadFileBounded(efPath, 75000);
             string efVer = UpdateChecker.ForgeAppVersion;
             var vm = Regex.Match(efLog, @"Nioh3EngineFix\s+(\d+\.\d+\.\d+)");
             if (vm.Success) efVer = vm.Groups[1].Value;
 
-            string hbLog = ReadFileBounded(Path.Combine(root, "Nioh3EngineFix-heartbeat.txt"), 25000);
-            string brLog = ReadFileBounded(Path.Combine(root, "Nioh3BossRematch.log"), 12000);
-            string trLog = ReadFileBounded(Path.Combine(root, "Nioh3Training.log"), 12000);
-            string crashLatest = ReadFileBounded(Path.Combine(root, "Nioh3EngineFix-crash-latest.txt"), 18000);
-
-            string l2Ini = Path.Combine(root, "Performance", "EngineFix", "Nioh3EngineFix.ini");
-            string iniPath = (File.Exists(l2Ini) && !AtomicIo.IsLink(l2Ini)) ? l2Ini : Path.Combine(root, "Nioh3EngineFix.ini");
-            string installId = null;
-            string iniActive = "(not present)";
-            if (File.Exists(iniPath) && !AtomicIo.IsLink(iniPath)) {
-                try {
-                    string rawIni = File.ReadAllText(iniPath, Encoding.UTF8);
-                    var im = Regex.Match(rawIni, @"(?im)^\s*InstallId\s*=\s*([0-9a-f]{32})\b");
-                    if (im.Success) installId = im.Groups[1].Value.ToLowerInvariant();
-                    var activeLines = rawIni.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None)
-                        .Where(l => {
-                            string t = l.Trim();
-                            return t.Length > 0 && !t.StartsWith(";") && !t.StartsWith("#");
-                        }).ToArray();
-                    iniActive = string.Join("\r\n", activeLines);
-                } catch { }
+            string hbLog = ReadFileBounded(EngineLayout.At(root, "Nioh3EngineFix-heartbeat.txt"), 25000);
+            string crashLatest = ReadFileBounded(EngineLayout.At(root, "Nioh3EngineFix-crash-latest.txt"), 18000);
+            string ownInis = OwnInisActive(root);
+            // every other mod log (2.0.28: each side mod has its own Nioh3<Mod>.log, in the root or Mods\<mod>\), newest first
+            var modLogs = new List<Tuple<string, string>>();
+            int modLogChars = 0;
+            foreach (string f in LaunchTracker.AllLogFiles(root, false)
+                         .Where(f => !f.Equals(efPath, StringComparison.OrdinalIgnoreCase) && !f.EndsWith(".skipped.txt", StringComparison.OrdinalIgnoreCase)
+                                     && !Path.GetFileName(f).StartsWith("shrine-", StringComparison.OrdinalIgnoreCase))
+                         .OrderByDescending(f => { try { return File.GetLastWriteTimeUtc(f); } catch { return DateTime.MinValue; } })) {
+                if (modLogChars > 90000 - ownInis.Length) { modLogs.Add(Tuple.Create(LaunchTracker.RelTo(root, f), "(left out: the report text is full; it is in the logs bundle)")); continue; }
+                string t = ReadFileBounded(f, Path.GetFileName(f).Equals("Nioh3Engine.log", StringComparison.OrdinalIgnoreCase) ? 20000 : 12000);
+                modLogChars += t.Length;
+                modLogs.Add(Tuple.Create(LaunchTracker.RelTo(root, f), t));
             }
+
+            string installId = ReportSender.ReadConfig(root).InstallId;
             if (string.IsNullOrEmpty(installId)) installId = Guid.NewGuid().ToString("N").ToLowerInvariant();
 
             string exeVer = "unknown";
             try {
-                string exe = Path.Combine(root, "Nioh3.exe");
+                string exe = EngineLayout.At(root, "Nioh3.exe");
                 if (File.Exists(exe)) exeVer = FileVersionInfo.GetVersionInfo(exe).FileVersion ?? "unknown";
             } catch { }
 
@@ -643,30 +635,27 @@ namespace Shrine {
                 foreach (string lm in loadedMods) sb.AppendLine("  " + lm);
             }
             sb.AppendLine();
+            sb.Append(ownInis);  // before the logs: a report that is too long loses its end
             sb.AppendLine("-- Nioh3EngineFix-heartbeat.txt --");
             sb.AppendLine(hbLog);
             sb.AppendLine();
-            sb.AppendLine("-- Nioh3EngineFix.log --");
+            sb.AppendLine("-- " + LaunchTracker.RelTo(root, efPath) + " --");
             sb.AppendLine(efLog);
             sb.AppendLine();
-            sb.AppendLine("-- Nioh3BossRematch.log --");
-            sb.AppendLine(brLog);
-            sb.AppendLine();
-            sb.AppendLine("-- Nioh3Training.log --");
-            sb.AppendLine(trLog);
-            sb.AppendLine();
+            foreach (var ml in modLogs) {
+                sb.AppendLine("-- " + ml.Item1 + " --");
+                sb.AppendLine(ml.Item2);
+                sb.AppendLine();
+            }
             sb.AppendLine("-- Nioh3EngineFix-crash-latest.txt --");
             sb.AppendLine(crashLatest);
-            sb.AppendLine();
-            sb.AppendLine("-- Nioh3EngineFix.ini (active keys) --");
-            sb.AppendLine(iniActive);
 
             string snapshot = ScrubSensitiveText(sb.ToString());
             if (snapshot.Length > 214000)
                 snapshot = snapshot.Substring(0, 213900) + "\r\n...(trimmed to fit 220 KB)";
 
             string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-            string localPath = Path.Combine(root, "Nioh3-Emergency-Report-" + stamp + ".txt");
+            string localPath = EngineLayout.At(root, "Nioh3-Emergency-Report-" + stamp + ".txt");
             AtomicIo.WriteBytesAtomic(root, localPath, new UTF8Encoding(false).GetBytes(snapshot), "Emergency report path is a link.");
 
             string note = ScrubSensitiveText(string.IsNullOrWhiteSpace(userNote) ? "Emergency boot/freeze capture (30s)" : userNote.Trim());
@@ -701,11 +690,28 @@ namespace Shrine {
             };
         }
 
+        // The settings in force of every module of ours (never another author's), without comments and secrets.
+        internal static string OwnInisActive(string root) {
+            var files = ModCatalog.Shipped.OrderBy(m => m.Name == "EngineFix" ? 0 : 1).Select(m => m.Dir).Concat(new[] { ModCatalog.MenuDir })
+                .Distinct(StringComparer.OrdinalIgnoreCase).Select(d => EngineLayout.At(root, d))
+                .Where(d => Directory.Exists(d) && !AtomicIo.IsLink(d)).SelectMany(d => Directory.EnumerateFiles(d, "Nioh3*.ini").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+                .Concat(EngineLayout.TopFiles(root, "Nioh3*.ini").Where(f => ModCatalog.IniDirOfStem(Path.GetFileNameWithoutExtension(f)) != null));
+            var sb = new StringBuilder();
+            foreach (string f in files.Where(f => !AtomicIo.IsLink(f))) {
+                try {
+                    var active = File.ReadAllText(f, Encoding.UTF8).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && l[0] != ';' && l[0] != '#');
+                    string text = ForgeScrub.DropSecrets(string.Join("\n", active.ToArray())).Replace("\n", "\r\n");
+                    if (sb.Length + text.Length > 40000) text = "(left out: too long; it is in the logs bundle)";
+                    sb.AppendLine("-- " + LaunchTracker.RelTo(root, f) + " (active keys) --").AppendLine(text).AppendLine();
+                } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+            return sb.ToString();
+        }
+
         public static bool SubmitEmergencyFreezeReport(string jsonBody, out string serverReply) {
             serverReply = "";
             try {
-                ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2
-                var req = (HttpWebRequest)WebRequest.Create("https://nioh3-mod-feedback.vercel.app/api/report");
+                var req = ForgeNet.Request(new Uri(ReportSender.DefaultBase + "/api/report"));
                 req.Method = "POST";
                 req.ContentType = "application/json; charset=utf-8";
                 req.Timeout = 25000;
@@ -725,10 +731,10 @@ namespace Shrine {
                             serverReply = sr.ReadToEnd();
                     }
                 } catch { }
-                if (string.IsNullOrEmpty(serverReply)) serverReply = wex.Message;
+                if (string.IsNullOrEmpty(serverReply)) serverReply = wex.Response != null ? wex.Message : "couldn't reach the report site: " + ForgeNet.Describe(wex).Reason;
                 return false;
             } catch (Exception ex) {
-                serverReply = ex.Message;
+                serverReply = "couldn't reach the report site: " + ForgeNet.Describe(ex).Reason;
                 return false;
             }
         }

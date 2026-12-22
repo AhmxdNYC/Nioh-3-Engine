@@ -12,8 +12,10 @@
 #include <cstdio>
 #include <string>
 
-#include "../overlay/osd.h"
 #include "rebar.h"
+#include "rebar_notice.h"
+#include "../common/menu_link.h"
+#include "diag_site.h"
 
 namespace rebar {
 namespace {
@@ -29,8 +31,7 @@ uintptr_t g_base = 0;
 bool g_known = false;  // #anybuild: the engine GfxDevice global is readable on this build (Start)
 std::string g_wine;
 int g_notice = 1;         // [General] ReBarNotice
-bool g_testSession = false;   // [Debug] Tour / VirtualPad: hands-free runs, no toast
-int g_forceSys = 0;           // [Profiler] VSForceSysUpload (with MemStats = 2): layout forced for an A/B
+int g_forceSys = 0;           // Diagnostics' [Profiler] VSForceSysUpload (with MemStats = 2): layout forced for an A/B
 volatile LONG g_verdict = -1;
 
 constexpr double kSysMB = 600.0;   // engine UPLOAD ring 700 MB + READBACK 100 MB; ReBAR systems show 160-212 MB non-local
@@ -117,6 +118,9 @@ ID3D12Device* DeviceOn(IDXGIAdapter3* a) {
     return d;
 }
 
+int64_t (*g_lastPresent)() = nullptr;
+int64_t LastPresent() { return g_lastPresent ? g_lastPresent() : 0; }
+
 bool NonLocalMB(IDXGIAdapter3* a, double* mb) {
     DXGI_QUERY_VIDEO_MEMORY_INFO i{};
     if (FAILED(a->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &i))) return false;
@@ -129,7 +133,7 @@ bool NonLocalMB(IDXGIAdapter3* a, double* mb) {
 bool WaitForRender() {
     const DWORD t0 = GetTickCount();
     for (;;) {
-        if (osd::LastPresentQpc() != 0) return true;
+        if (LastPresent() != 0) return true;
         void* raw = nullptr;
         const bool dev = g_known && ReadEngineDevice(&raw);
         if (GetTickCount() - t0 > (dev ? 60000u : 120000u)) return false;
@@ -188,15 +192,11 @@ void NoticeSystemMemory() {
     if (!g_notice) return;
     RLOG("RB: Resizable BAR / Smart Access Memory is off: enabling it in the BIOS can give up to ~30%% more fps in this game "
          "(see README)");
-    if (g_testSession) {
-        RLOG("RB: hands-free test session ([Debug] Tour / VirtualPad) - no toast");
-        return;
-    }
     if (GetFileAttributesW(g_marker.c_str()) != INVALID_FILE_ATTRIBUTES) {
         RLOG("RB: notice already shown once (Nioh3EngineFix.rebarnotice exists) - no toast");
         return;
     }
-    if (osd::LastPresentQpc() == 0) {
+    if (LastPresent() == 0) {
         RLOG("RB: overlay not hooked (FPS counter, popup and menu off?) - log line only, toast not shown");
         return;
     }
@@ -204,16 +204,14 @@ void NoticeSystemMemory() {
         "Resizable BAR / Smart Access Memory is OFF",
         "Enabling it in the BIOS can give up to ~30% more fps in this game (see README).",
         "Shown once. Set [General] ReBarNotice = 0 to hide it for good."};
-    // GH #298: another notice (the install check) may hold the toast: wait for it, then show this one
-    bool shown = osd::ShowNotice(kLines, 3, 25.0f);
-    for (int i = 0; i < 1200 && !shown; ++i) {
-        Sleep(1000);
-        if (osd::NoticeDone()) shown = osd::ShowNotice(kLines, 3, 25.0f);
+    switch (ShowNotice(&menulink::NoticeBox, [](DWORD ms) { Sleep(ms); }, kLines, 3, 25.0f)) {
+        case NoticeEnd::Seen: WriteNoticeMarker(); break;
+        case NoticeEnd::NoOverlay:
+            RLOG("RB: no overlay that can show notices (service overlay v2) - log line only, the notice waits for a later start");
+            break;
+        case NoticeEnd::Busy:
+        case NoticeEnd::Unseen: RLOG("RB: notice not seen within 20 min - it may show again next launch"); break;
     }
-    if (!shown) return;
-    for (int i = 0; i < 1200 && !osd::NoticeDone(); ++i) Sleep(1000);   // 20 min max (title screen idle, menus, ...)
-    if (!osd::NoticeDone()) return;
-    WriteNoticeMarker();
 }
 
 DWORD WINAPI Thread(void*) {
@@ -254,6 +252,7 @@ DWORD WINAPI Thread(void*) {
 void Start(const StartInfo& info) {
     g_log = info.log;
     g_base = info.base;
+    g_lastPresent = info.lastPresent;
     // #anybuild: the engine device is read on any DLC2 build where GfxDevice is found by pattern (else the DXGI adapter only)
     g_known = gamerva::SitesOk(info.knownBuild, "rebar.cpp") && Grva(kRvaGfxDevice) != 0;
     if (info.wine) g_wine = info.wine;
@@ -262,11 +261,7 @@ void Start(const StartInfo& info) {
     if (info.markerPath) g_marker = info.markerPath;
     g_notice = (int)GetPrivateProfileIntW(L"General", L"ReBarNotice", 1, info.iniPath) != 0 ? 1 : 0;
     const bool mirrorAuto = GetPrivateProfileIntW(L"GpuOpt", L"SceneBufMirror", 0, info.iniPath) == 1;   // SBM auto needs the verdict
-    g_testSession = GetPrivateProfileIntW(L"Debug", L"Tour", 0, info.iniPath) != 0 ||
-                    GetPrivateProfileIntW(L"Debug", L"VirtualPad", 0, info.iniPath) != 0;
-    g_forceSys = GetPrivateProfileIntW(L"Profiler", L"MemStats", 0, info.iniPath) >= 2
-                     ? (int)GetPrivateProfileIntW(L"Profiler", L"VSForceSysUpload", 0, info.iniPath)
-                     : 0;
+    g_forceSys = diag::ForcedUpload();
     if (!g_notice && !mirrorAuto) {
         RLOG("RB: [General] ReBarNotice = 0 - Resizable BAR check off");
         return;
@@ -276,6 +271,7 @@ void Start(const StartInfo& info) {
         RLOG("RB: Wine / Proton %s - Resizable BAR check skipped (vkd3d-proton places UPLOAD heaps itself)", g_wine.c_str());
         return;
     }
+    if (g_notice) menulink::Start(g_log);
     if (HANDLE h = CreateThread(nullptr, 0, Thread, nullptr, 0, nullptr)) {
         SetThreadPriority(h, THREAD_PRIORITY_BELOW_NORMAL);
         CloseHandle(h);

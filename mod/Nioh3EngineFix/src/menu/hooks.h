@@ -43,7 +43,7 @@ DWORD WINAPI HkXInputGetState(DWORD idx, XINPUT_STATE* st) {
 using GetDeviceState_t = HRESULT(STDMETHODCALLTYPE*)(void*, DWORD, void*);
 GetDeviceState_t g_gdsW = nullptr, g_gdsA = nullptr;
 thread_local int t_diDepth = 0;
-bool (*volatile g_keyFilter)(uint8_t*, bool) = nullptr;  // vpad.cpp (VirtualPad): virtual keys, real keys hidden while unfocused
+bool (*volatile g_keyFilter)(uint8_t*, bool) = nullptr;  // menustate virtual_input: scripted keys, real keys hidden while unfocused
 
 // #118266: gameplay input for reports. keys = the state the game is about to read (after the mod's masking); mouse buttons
 // are polled here once per keyboard read, only while a window of this process has focus. Nothing while the menu is open.
@@ -127,44 +127,72 @@ std::string ModuleOf(const void* p) {
 }
 
 bool SwapPointer(void** slot, void* hook, void** orig) {
-    DWORD old;
-    if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old)) return false;
+    codepatch::PageUnlock page(slot, sizeof(void*), PAGE_READWRITE);
+    if (!page) return false;
     *orig = *slot;  // published before the slot so the hook never sees a null original
     MemoryBarrier();
     InterlockedExchangePointer(slot, hook);
-    DWORD t;
-    VirtualProtect(slot, sizeof(void*), old, &t);
+    page.Close();
     return true;
 }
 
-// the game's IAT slot for XInputGetState (by import name / ordinal 2 of xinput1_x; the rvas.json slot as a fallback where its
-// address was found - #anybuild: g_anyb.xinputIat - and never base + 0)
-void** FindXInputSlotRaw(uint8_t* base, bool known) {
+// The game's own import slot of one function: fn by name, or by number (ord, for DLLs whose name starts with ordDll). dll = how the DLL's
+// name starts. nullptr = the game does not import it.
+void** FindImportSlot(uint8_t* base, const char* dll, const char* fn, const char* ordDll = nullptr, WORD ord = 0) {
     __try {
         auto dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
         auto nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
         const IMAGE_DATA_DIRECTORY& dd = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
-        if (dd.VirtualAddress) {
-            for (auto d = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + dd.VirtualAddress); d->Name; ++d) {
-                const char* dll = reinterpret_cast<const char*>(base + d->Name);
-                if (_strnicmp(dll, "xinput", 6) != 0 || !d->OriginalFirstThunk || !d->FirstThunk) continue;
-                const bool ord2 = _strnicmp(dll, "xinput1_", 8) == 0;  // ordinal 2 = XInputGetState in xinput1_3/1_4
-                auto names = reinterpret_cast<IMAGE_THUNK_DATA64*>(base + d->OriginalFirstThunk);
-                auto iat = reinterpret_cast<void**>(base + d->FirstThunk);
-                for (int i = 0; names[i].u1.AddressOfData; ++i) {
-                    const ULONGLONG e = names[i].u1.AddressOfData;
-                    if (IMAGE_SNAP_BY_ORDINAL64(e)) {
-                        if (ord2 && IMAGE_ORDINAL64(e) == 2) return &iat[i];
-                    } else if (!strcmp(reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(base + e)->Name, "XInputGetState")) {
-                        return &iat[i];
-                    }
+        if (!dd.VirtualAddress) return nullptr;
+        for (auto d = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + dd.VirtualAddress); d->Name; ++d) {
+            const char* name = reinterpret_cast<const char*>(base + d->Name);
+            if (_strnicmp(name, dll, strlen(dll)) != 0 || !d->OriginalFirstThunk || !d->FirstThunk) continue;
+            const bool byOrd = ordDll && _strnicmp(name, ordDll, strlen(ordDll)) == 0;
+            auto names = reinterpret_cast<IMAGE_THUNK_DATA64*>(base + d->OriginalFirstThunk);
+            auto iat = reinterpret_cast<void**>(base + d->FirstThunk);
+            for (int i = 0; names[i].u1.AddressOfData; ++i) {
+                const ULONGLONG e = names[i].u1.AddressOfData;
+                if (IMAGE_SNAP_BY_ORDINAL64(e)) {
+                    if (byOrd && IMAGE_ORDINAL64(e) == ord) return &iat[i];
+                } else if (!strcmp(reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(base + e)->Name, fn)) {
+                    return &iat[i];
                 }
             }
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
+    return nullptr;
+}
+// XInputGetState: by import (ordinal 2 of xinput1_3 / 1_4); the rvas.json slot as a fallback where its address was found
+// (#anybuild: g_anyb.xinputIat) and never base + 0
+void** FindXInputSlotRaw(uint8_t* base, bool known) {
+    if (void** slot = FindImportSlot(base, "xinput", "XInputGetState", "xinput1_", 2)) return slot;
     if (!known || !Grva(kRvaXInputIat)) return nullptr;
     return reinterpret_cast<void**>(base + Grva(kRvaXInputIat));
+}
+
+// The game's window messages: the menu takes its keys out before the game sees them (F10 would put Windows into the system-menu mode)
+// and the Report box reads the typed text here. The slot is the game's own import, so whatever else calls through it (Engine Fix's W3
+// wait, an overlay) stays in the chain and the menu needs none of them.
+using PeekMessageA_t = BOOL(WINAPI*)(LPMSG, HWND, UINT, UINT, UINT);
+PeekMessageA_t g_peekOrig = nullptr;
+BOOL WINAPI HkPeekMessageA(LPMSG msg, HWND wnd, UINT fmin, UINT fmax, UINT remove) {
+    const BOOL r = g_peekOrig(msg, wnd, fmin, fmax, remove);
+    if (r && msg && (remove & PM_REMOVE) && msg->message >= WM_KEYDOWN && msg->message <= WM_SYSKEYUP && SwallowMessage(msg)) msg->message = WM_NULL;
+    return r;
+}
+bool InstallMessageHook() {
+    void** slot = g_host.base ? FindImportSlot(g_host.base, "user32", "PeekMessageA") : nullptr;
+    if (!slot || !*slot) {
+        MLOG("window keys: the game imports no PeekMessageA - the menu key also reaches Windows, and the Report box types by key state");
+        return false;
+    }
+    if (!SwapPointer(slot, (void*)&HkPeekMessageA, (void**)&g_peekOrig)) {
+        MLOG("window keys: the game's PeekMessageA slot is not writable (%lu)", GetLastError());
+        return false;
+    }
+    MLOG("window keys: hooked the game's PeekMessageA, chained to %s", ModuleOf((void*)g_peekOrig).c_str());
+    return true;
 }
 
 bool InstallPadHook() {

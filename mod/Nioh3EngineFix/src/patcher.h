@@ -58,6 +58,7 @@ struct Item {
     const gen::Site* s = nullptr;
     uint8_t* addr = nullptr;
     bool found = false;
+    std::vector<uint8_t> seen;  // the site's bytes when it was found; checked again right before the write
     std::vector<uint8_t> repl;
     // #292: the original callee (E8/E9 sites with "callee") / pointer target (VPtr) on THIS build; 0 = not known here.
     // Known build: base + expectRva. Other build: the group's dep at expectRva or the site's calleePattern (E8/E9), the
