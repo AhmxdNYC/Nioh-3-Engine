@@ -1,5 +1,6 @@
 @echo off
 rem Nioh3TestKit.dll - developer tool: the automatic tour, the virtual pad, the pad recorder. Never shipped (ship.ini Ship=0). Offline build. No install.
+call "%~dp0..\..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 if exist "%~dp0..\..\..\tools\msvc\setup_x64.bat" call "%~dp0..\..\..\tools\msvc\setup_x64.bat"

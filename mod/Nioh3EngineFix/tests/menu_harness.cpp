@@ -1161,6 +1161,22 @@ int main() {
     hf::view.coverToken=44;hf::view.coverDeadline=Now()+180000;hf::view.workerTickMs=Now()-1501;
     OnPresentImpl();CHECK(!g_coverToken && !g_open && !menu::CoverTipAllowed()); // long budget never relaxes stale worker
     hf::Gone();
+    // Shift+1 for a mod is not also the game's 1: the hook in the game's keyboard read asks the Input tool
+    {
+        static int asked, sizeGiven;
+        static const N3InputApi tool = {N3_SVC_HDR(N3InputApi, N3_INPUT_VERSION), nullptr, nullptr, nullptr, nullptr,
+            [](uint8_t* k, uint32_t n) -> int32_t { ++asked; sizeGiven = (int)n; const int had = k[DIK_1] != 0; k[DIK_1] = 0; return had; }};
+        auto was = g_findInput;
+        GetDeviceState_t real = [](void*, DWORD cb, void* d) -> HRESULT { memset(d, 0, cb); auto* k = (uint8_t*)d; k[DIK_LSHIFT] = k[DIK_1] = k[DIK_W] = 0x80; return DI_OK; };
+        uint8_t got[256];
+        g_findInput = []() -> const N3InputApi* { return nullptr; };
+        CHECK(DiHooked(real, nullptr, 256, got) == DI_OK && got[DIK_1] && got[DIK_LSHIFT] && got[DIK_W]);  // no Input tool: as before
+        g_findInput = []() -> const N3InputApi* { return &tool; };
+        Sleep(1050);  // looked for once a second
+        CHECK(DiHooked(real, nullptr, 256, got) == DI_OK && !got[DIK_1] && got[DIK_LSHIFT] && got[DIK_W] && asked == 1 && sizeGiven == 256);
+        CHECK(DiHooked([](void*, DWORD, void*) -> HRESULT { return E_FAIL; }, nullptr, 256, got) == E_FAIL && asked == 1);  // a failed read is left alone
+        g_findInput = was;
+    }
     // #13257 side panel: 58 columns (was 44), docked right, nothing drawn outside the panel, no text past its right edge,
     // long labels / notes wrap instead of clipping, values parsed into the right column, control hints moved to the prompt line.
     {

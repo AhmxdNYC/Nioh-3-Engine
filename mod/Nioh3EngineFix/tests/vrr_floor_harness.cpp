@@ -32,7 +32,8 @@ static void FrameOvr(double fps, uint32_t tier, uint32_t g620) {
     memcpy(G + 0x7D8, &now, 8);
     CallFpsOvr(G, tier, g620);
 }
-static uint32_t G614() { uint32_t v; memcpy(&v, G + 0x614, 4); return v; }
+// The engine's step fps: the field P1 replaces the write of. The runner reads its offset from patches.json (0x614 up to v2.02, 0x61C since 3.00.01).
+static uint32_t StepFps() { uint32_t v; memcpy(&v, G + STEP_FPS_OFF, 4); return v; }
 static void Setup(int floorFps) {
     const int tiers[3] = {30, 60, 120}, mins[3] = {20, 24, 48};
     for (int i = 0; i < 3; ++i) {
@@ -48,10 +49,10 @@ static void Setup(int floorFps) {
     Frame(120);  // primes vrr_prev
 }
 int main() {
-    // 1. off: 68 fps in the 120 tier stays VRR 120 (G[614] = 68, cap 120)
+    // 1. off: 68 fps in the 120 tier stays VRR 120 (step fps = 68, cap 120)
     Setup(0);
     for (int i = 0; i < 68 * 5; ++i) Frame(68);
-    CHECK(vrr_floorOn == 0 && vrr_tier == 120 && vrr_capCur == 120 && G614() == 68, "off: on=%u tier=%u cap=%u g614=%u", vrr_floorOn, vrr_tier, vrr_capCur, G614());
+    CHECK(vrr_floorOn == 0 && vrr_tier == 120 && vrr_capCur == 120 && StepFps() == 68, "off: on=%u tier=%u cap=%u stepfps=%u", vrr_floorOn, vrr_tier, vrr_capCur, StepFps());
     // 2. floor 90: 68 fps -> after ~2 s acts as the 60 tier
     Setup(90);
     for (int i = 0; i < 68; ++i) Frame(68);
@@ -59,8 +60,8 @@ int main() {
     for (int i = 0; i < 80; ++i) Frame(68);
     CHECK(vrr_floorOn == 1 && vrr_floorEnters == 1, "2 s below floor switches (on=%u enters=%u)", vrr_floorOn, vrr_floorEnters);
     for (int i = 0; i < 10; ++i) Frame(60);
-    CHECK(vrr_tier == 60 && vrr_capCur == 60 && G614() == 60 && nearPage[0] == 2 && nearPage[1] == 1,
-          "floor mode = 60 tier: tier=%u cap=%u g614=%u t120=%u t60=%u", vrr_tier, vrr_capCur, G614(), nearPage[0], nearPage[1]);
+    CHECK(vrr_tier == 60 && vrr_capCur == 60 && StepFps() == 60 && nearPage[0] == 2 && nearPage[1] == 1,
+          "floor mode = 60 tier: tier=%u cap=%u stepfps=%u t120=%u t60=%u", vrr_tier, vrr_capCur, StepFps(), nearPage[0], nearPage[1]);
     // 3. probe after 30 s: back to 120 for re-measure
     for (int i = 0; i < 60 * 31; ++i) Frame(60);
     CHECK(vrr_floorEnters >= 1, "probe");
@@ -80,7 +81,7 @@ int main() {
     // 5. 60 tier unaffected by the floor
     Setup(90);
     for (int i = 0; i < 600; ++i) Frame(50, 60);
-    CHECK(vrr_floorEnters == 0 && vrr_tier == 60 && G614() == 50, "60 tier untouched (g614=%u)", G614());
+    CHECK(vrr_floorEnters == 0 && vrr_tier == 60 && StepFps() == 50, "60 tier untouched (stepfps=%u)", StepFps());
     // 6. HoldWindowFix (P10, GitHub #98): a notice aged by caveHold expires after 31 ages (> 0x1E) in real time
     //    ~0.5 s at any fps while armed; stock frames add 1 per walk (30-frame window, the game's own behaviour)
     {
@@ -126,25 +127,25 @@ int main() {
         Setup(0);
         vrr_teArm = 0; vrr_ovrFrames = 0; vrr_teFrames = 0; vrr_ovrVal = 0;
         for (int i = 0; i < 10; ++i) FrameOvr(67, 120, 60);
-        CHECK(G614() == 120 && vrr_fpsOut == 0 && vrr_ovrFrames == 10 && vrr_ovrVal == 60 && vrr_teFrames == 0,
-              "time effect, arm off: stock g614=%u out=%u ovr=%u val=%u te=%u", G614(), vrr_fpsOut, vrr_ovrFrames, vrr_ovrVal, vrr_teFrames);
+        CHECK(StepFps() == 120 && vrr_fpsOut == 0 && vrr_ovrFrames == 10 && vrr_ovrVal == 60 && vrr_teFrames == 0,
+              "time effect, arm off: stock stepfps=%u out=%u ovr=%u val=%u te=%u", StepFps(), vrr_fpsOut, vrr_ovrFrames, vrr_ovrVal, vrr_teFrames);
         vrr_teArm = 1;
         for (int i = 0; i < 10; ++i) FrameOvr(67, 120, 60);
-        CHECK(G614() == 67 && vrr_fpsOut == 67 && vrr_ovrFrames == 20 && vrr_teFrames == 10 && vrr_capCur == 120,
-              "time effect, arm on: real-time g614=%u out=%u ovr=%u te=%u cap=%u", G614(), vrr_fpsOut, vrr_ovrFrames, vrr_teFrames, vrr_capCur);
+        CHECK(StepFps() == 67 && vrr_fpsOut == 67 && vrr_ovrFrames == 20 && vrr_teFrames == 10 && vrr_capCur == 120,
+              "time effect, arm on: real-time stepfps=%u out=%u ovr=%u te=%u cap=%u", StepFps(), vrr_fpsOut, vrr_ovrFrames, vrr_teFrames, vrr_capCur);
         FrameOvr(67, 120, 30);
-        CHECK(G614() == 120 && vrr_fpsOut == 0 && vrr_teFrames == 10 && vrr_ovrVal == 30, "event (30) in the 120 tier stays stock (g614=%u)", G614());
+        CHECK(StepFps() == 120 && vrr_fpsOut == 0 && vrr_teFrames == 10 && vrr_ovrVal == 30, "event (30) in the 120 tier stays stock (stepfps=%u)", StepFps());
         for (int i = 0; i < 5; ++i) FrameOvr(50, 60, 30);
-        CHECK(G614() == 60 && vrr_fpsOut == 0 && vrr_teFrames == 10, "60 tier override stays stock with arm on (g614=%u)", G614());
+        CHECK(StepFps() == 60 && vrr_fpsOut == 0 && vrr_teFrames == 10, "60 tier override stays stock with arm on (stepfps=%u)", StepFps());
         for (int i = 0; i < 5; ++i) Frame(67);
-        CHECK(G614() == 67 && vrr_teFrames == 10 && vrr_ovrFrames == 26, "no override: armed as before (g614=%u ovr=%u)", G614(), vrr_ovrFrames);
+        CHECK(StepFps() == 67 && vrr_teFrames == 10 && vrr_ovrFrames == 26, "no override: armed as before (stepfps=%u ovr=%u)", StepFps(), vrr_ovrFrames);
         vrr_teArm = 0;
         // clamp counter: a 30 fps frame in the 120 tier is clamped to 48 fps (33.3 - 20.8 ms lost)
         vrr_clampFrames = 0; vrr_clampLostNs = 0;
         Frame(67);
         Frame(30);
-        CHECK(vrr_clampFrames == 1 && vrr_clampLostNs > 12400000ull && vrr_clampLostNs < 12600000ull && G614() == 48,
-              "clamp count %u lost %llu ns g614=%u", vrr_clampFrames, (unsigned long long)vrr_clampLostNs, G614());
+        CHECK(vrr_clampFrames == 1 && vrr_clampLostNs > 12400000ull && vrr_clampLostNs < 12600000ull && StepFps() == 48,
+              "clamp count %u lost %llu ns stepfps=%u", vrr_clampFrames, (unsigned long long)vrr_clampLostNs, StepFps());
     }
     // 8. regression #127782: Tier120Floor engaged + TimeEffectArm: effect frames keep the 120 tier (P9 120/60 = 2 half-rate
     //    step), real-time dt, and the floor state is untouched; the next normal frame is back in floor mode (60 tier).
@@ -154,10 +155,10 @@ int main() {
         CHECK(vrr_floorOn == 1 && vrr_tier == 60, "floor engaged before the effect (on=%u tier=%u)", vrr_floorOn, vrr_tier);
         vrr_teArm = 1; vrr_teFrames = 0;
         for (int i = 0; i < 10; ++i) FrameOvr(67, 120, 60);
-        CHECK(vrr_tier == 120 && vrr_fpsOut == 67 && G614() == 67 && vrr_capCur == 120 && vrr_floorOn == 1 && vrr_teFrames == 10,
-              "floor + effect: tier=%u out=%u g614=%u cap=%u on=%u te=%u", vrr_tier, vrr_fpsOut, G614(), vrr_capCur, vrr_floorOn, vrr_teFrames);
+        CHECK(vrr_tier == 120 && vrr_fpsOut == 67 && StepFps() == 67 && vrr_capCur == 120 && vrr_floorOn == 1 && vrr_teFrames == 10,
+              "floor + effect: tier=%u out=%u stepfps=%u cap=%u on=%u te=%u", vrr_tier, vrr_fpsOut, StepFps(), vrr_capCur, vrr_floorOn, vrr_teFrames);
         Frame(60);
-        CHECK(vrr_tier == 60 && vrr_floorOn == 1 && G614() == 60, "after the effect: floor mode again (tier=%u g614=%u)", vrr_tier, G614());
+        CHECK(vrr_tier == 60 && vrr_floorOn == 1 && StepFps() == 60, "after the effect: floor mode again (tier=%u stepfps=%u)", vrr_tier, StepFps());
         vrr_teArm = 0;
     }
     // 9. GH #159 HitStopFix: hit-stop drain scale = tier * interval while armed (80 fps in the 120 tier = 1.5, so 20 stock

@@ -1,6 +1,7 @@
 @echo off
 rem Boss Rush (Nioh3BossRush.dll, tools plan section 5 / batch E): its own mod, own [Mods] BossRush switch, own tab (page.BossRush).
 rem Steps: the pure Boss Rush rules (tests below), then the DLL. Needs MSVC (cl, link) + Windows SDK: PATH, ..\..\tools\msvc, vswhere.
+call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 rem #162114 quiet gate: wait while a live fps measurement holds a measuring lock (uo quiet.py wait-lock; exit 11 after
@@ -25,6 +26,8 @@ if exist "%VSWHERE%" (
 where cl >nul 2>nul || (echo ERROR: no MSVC toolchain found & exit /b 1)
 if not exist build mkdir build
 if not exist bin mkdir bin
+rem what this mod's own manifest.ini has to say (that it parses is the core's test)
+py -I "%~dp0tests\manifest_test.py" || (echo ERROR: manifest_test failed & exit /b 1)
 rem Boss Rush v1: custom list, run state, win / death observers (pure logic, offline). What needs another module too (the presets on the
 rem shipped catalogue, the phases on the Combat tool's timer, the end card's style rank) is mod\tests\contracts: always run by fastrel.
 cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\boss_rush_test.obj /Febuild\boss_rush_test.exe tests\boss_rush_test.cpp >build\boss_rush_test.txt 2>&1 || (type build\boss_rush_test.txt & exit /b 1)

@@ -85,6 +85,8 @@ namespace Shrine {
             Try(Draw);
         }
 
+        internal void RevealMenuKey() { Reveal(Ready && Store.MenuKey != null ? Store.MenuKey.Id : null); }
+
         KeybindEntry Find(string id) { return Ready && id != null ? Store.Entries.FirstOrDefault(e => string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase)) : null; }
 
         // ---- a new key

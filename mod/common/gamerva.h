@@ -7,7 +7,8 @@
 //   GRV_GLOBAL  data slot: rip-relative anchor instruction found by pattern; rva = anchor + insnLen + disp32 + addend
 //   GRV_IAT     import slot dll!func (or dll!#ordinal): found in the import directory by name (no pattern)
 //   GRV_NONE    no unique pattern exists: known build only, 0 elsewhere
-// Included once, by training.c, right after <windows.h>. GrInit(B, Log) in DllMain; GrVerify() once .text is decrypted.
+// Included once, by training.c, right after <windows.h>. GrInit(B, Log) in DllMain; GrVerify() once .text is decrypted
+// (code_wait.h GrWaitCode).
 #pragma once
 #include <windows.h>
 #include <stdint.h>
@@ -299,25 +300,6 @@ static void GrResolveAllBatch(void) {
     free(pats); free(aoff); free(head); free(next); free(batched); free(hits); free(firstHit);
 }
 
-// Raw-byte decrypt check for a few rvas.json entries (GRV_CODE / GRV_GLOBAL): 1 when every entry's pattern matches at its v2.02 place
-// (known build) or exactly once in the executable sections (other build). Never calls Gr_Resolve, so a check made while SteamStub
-// has not decrypted .text yet cannot cache 0 for those entries (call GrVerify after it returns 1, or after the wait gives up).
-static int GrCodeReady(const uint32_t* rvas, int n) {
-    if (!g_gr_base) return 0;
-    for (int k = 0; k < n; ++k) {
-        const int i = GrIndex(rvas[k]);
-        if (i < 0) return 0;
-        const GrDef* d = &k_grdefs[i];
-        GrPat p; const uint8_t* hit = 0;
-        if ((d->kind != GRV_CODE && d->kind != GRV_GLOBAL) || !GrParse(d->pattern, &p)) return 0;
-        if (g_gr_known) {
-            int ok = 0;
-            __try { ok = GrMatchAt((const uint8_t*)(g_gr_base + GrExpected(d)), &p, 0, 0); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
-            if (!ok) return 0;
-        } else if (GrScan(&p, &hit) != 1) return 0;
-    }
-    return 1;
-}
 // Once .text is decrypted: logs "game RVAs (rvas.json, N entries): ..."; returns the number of entries NOT found at their expected
 // place (known build) / not resolved (other build, which also fills the cache so later lookups are a table read).
 static int GrVerify(void) {

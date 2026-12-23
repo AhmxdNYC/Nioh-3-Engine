@@ -394,7 +394,7 @@ int main() {
     CHECK(g_rematchPage&&g_hostTab==kBossRushRow&&CurrentTab()==kBossRushRow&&!HasSubTabs()&&g_activeHost==pageroute::kSlotBossRush&&hf::posted==rmb::OpenMenu);
     CHECK(RefreshRematchHost(Now())&&(g_rematchView.flags&rmb::Open));
     osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1920,1080)>0&&CurrentIs("[Boss Rush]")&&FindSub("Main story")>=0);
-    g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_rematchPage&&CurrentTab()!=kBossRushRow&&g_activeHost==pageroute::kSlotRematch);  // Boss Matches
+    hf::view.workerTickMs=Now();g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_rematchPage&&CurrentTab()!=kBossRushRow&&g_activeHost==pageroute::kSlotRematch);  // Boss Matches (heartbeat first: a busy PC may have spent 1.5 s since the last one)
     hf::Complete(true);CHECK(RefreshRematchHost(Now()));
     {PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);int pi=0,si=0;ActivePackSub(p,n,pi,si);CHECK(p[pi].label=="Combat & Gameplay");}
     hf::view.workerTickMs=Now();g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_rematchPage&&g_hostTab==kBossRushRow&&g_activeHost==pageroute::kSlotBossRush);
@@ -597,6 +597,53 @@ int main() {
     setFlag("CamKi",0);CHECK(camSubs()==0);setFlag("CamKi",1);CHECK(camSubs()==1);
     setFlag("ColorFilters",0);CHECK(camSubs()==1);setFlag("ColorFilters",1);  // another mod off never matters (rule 13)
     unpub("page.CamKi");CHECK(camSubs()==0);
+    // Every page that is shown can be reached: with every mod's pages there, LT and RT go through all sub-tabs of every top tab, one press
+    // one tab, none left out, in both directions, and a click opens each. Training's two tabs run on the real page runtime here, one session
+    // for both: the menu signed in once per tab, so the second one (Player) was refused and LT / RT went past it.
+    {g_open=0;CloseRematchHostPage();ActivateHome();OnPresentImpl();
+     for(const char* s:{"page.Training","page.Training.Player"})unpub(s);
+     HMODULE kit=load(L"fake_training_kit.dll",L"n3walk_training.dll");CHECK(kit&&((InitFn)GetProcAddress(kit,"Nioh3Mod_Init"))(CoreApi())==1);
+     const struct{const wchar_t* dll;const char* svc;}kMods[]={{L"Nioh3Carnage.dll","page.Carnage"},{L"Nioh3Outfits.dll","page.Outfits"},{L"Nioh3SoulCores.dll","page.SoulCores"},
+      {L"Nioh3FrameMeter.dll","page.FrameMeter"},{L"Nioh3ColorFilters.dll","page.ColorFilters"},{L"Nioh3CamKiProbe.dll","page.CamKi"}};
+     for(const auto& m:kMods){const HMODULE h=GetModuleHandleW(m.dll);CHECK(h&&((InitFn)GetProcAddress(h,"Nioh3Mod_Init"))(CoreApi())==1);}
+     memset(g_prov,0,sizeof g_prov);UseHost(-1);hf::There();
+     CHECK(CoreApi()->svc_publish("page.Saves",N3PAGES_VERSION,&svpage::provider,(uint32_t)sizeof svpage::provider,"Saves")==1);SavesTab(true);  // at the title screen; as at a game start: no mod knows this menu yet
+     // frames until the page is there (the kit answers from its own thread)
+     auto there=[](int dest){for(int i=0;i<400;++i){hf::Complete(true);g_pressed=0;OnPresentImpl();
+       if(CurrentDest()!=dest)return false;
+       if(!g_rematchPage||(!g_hostPendingAct&&!g_rematchAwait&&(g_rematchView.flags&rmb::Open)&&HostedSlot(dest)==g_activeHost))return true;
+       Sleep(5);}
+      return false;};
+     Open("walk");
+     // the mod's page thread is busy just when LT / RT is pressed (its first sign-in, leaving it, coming back): the press waits, no tab is skipped
+     {const auto hold=(void(*)(int))GetProcAddress(kit,"fake_kit_busy");CHECK(hold&&OpenTabDest(kPracticeRow,"busy")&&there(kPracticeRow));
+      const struct{uint32_t key;int want;}kSteps[]={{N_SUB_NEXT,kPlayerRow},{N_SUB_PREV,kPracticeRow},{N_SUB_NEXT,kPlayerRow},{N_SUB_NEXT,kSoulCoresRow},{N_SUB_PREV,kPlayerRow},{N_SUB_PREV,kPracticeRow},{N_SUB_PREV,kRematchRow}};
+      for(const auto& s:kSteps){hold(1);g_pressed=s.key;OnPresentImpl();const int now=CurrentDest();for(int i=0;i<3;++i){hf::Complete(true);g_pressed=0;OnPresentImpl();}hold(0);CHECK(now==s.want&&there(s.want));}
+      // busy for good: the tab closes after 1.5 s, the menu goes on
+      CHECK(OpenTabDest(kPracticeRow,"busy")&&there(kPracticeRow));hold(1);g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_rematchPage&&CurrentDest()==kPlayerRow);
+      for(int i=0;i<200&&g_rematchPage;++i){Sleep(10);OnPresentImpl();}
+      hold(0);CHECK(g_open&&!g_rematchPage&&g_hostWanted<0);OnPresentImpl();CHECK(OpenTabDest(kPlayerRow,"busy")&&there(kPlayerRow));}
+     PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);int pages=0,hosted=0,bad=0;bool seen[pageroute::kSlots]={};
+     auto fail=[&](const char* how,int from,int want){++bad;printf("  %s from '%s': '%s' expected, '%s' shown\n",how,TabName(from),TabName(want),CurrentDest()?TabName(CurrentDest()):"no tab");};
+     for(int i=0;i<n;++i){const PackTab& pk=p[i];
+      for(int j=0;j<pk.subCount;++j){++pages;const int s=HostedSlot(pk.subs[j]);if(s>=0){++hosted;seen[s]=true;}}
+      for(int dir:{1,-1}){
+       if(!OpenTabDest(pk.subs[0],"walk")||!there(pk.subs[0])){fail("open",CurrentDest(),pk.subs[0]);continue;}
+       if(pk.subCount<2)continue;
+       for(int k=1;k<=pk.subCount;++k){const int from=CurrentDest(),want=pk.subs[((dir*k)%pk.subCount+pk.subCount)%pk.subCount];
+        g_pressed=dir>0?N_SUB_NEXT:N_SUB_PREV;OnPresentImpl();
+        if(!there(want)){fail(dir>0?"RT":"LT",from,want);if(OpenTabDest(want,"walk"))there(want);}}}
+      for(int j=pk.subCount-1;j>=0&&pk.subCount>1;--j){const int from=CurrentDest();if(from==pk.subs[j])continue;SwitchToSub(j);if(!there(pk.subs[j]))fail("click",from,pk.subs[j]);}}
+     CHECK(bad==0);
+     for(int s=0;s<pageroute::kSlots;++s)if(!seen[s]){++bad;printf("  %s was not on the strip\n",pageroute::kSlotTable[s].svc);}  // the walk has every mod's page in it
+     CHECK(bad==0);
+     CHECK(pages>hosted&&hosted==pageroute::kSlots);
+     // and the page on screen is that tab's own, not its neighbour's
+     for(int dest:{kPracticeRow,kPlayerRow,kPracticeRow}){CHECK(OpenTabDest(dest,"walk")&&there(dest));
+      osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1920,1080)>0&&FindSub("Kit player row")>=0==(dest==kPlayerRow)&&FindSub("Kit training row")>=0==(dest==kPracticeRow));}
+     Close("walk");OnPresentImpl();
+     for(const auto& m:kMods)unpub(m.svc);
+     unpub("page.Outfits.Body");unpub("page.Saves");CoreApi()->ctx_set(N3CTX_SAVES_PAGE,0);}
     hf::Gone();
     // Page sections (audit #1): a performance DLL's rows drawn in place on Optimizations > Game, owned and saved by that DLL
     // ("section.EngineFix.Game.FramePacing", menu/sections.h). Block rows sit where the page places the section; an anchored row

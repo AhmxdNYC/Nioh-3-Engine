@@ -44,8 +44,8 @@ public sealed class Screens : IForgeWindow, INotifyPropertyChanged {
 
     /// <summary>An error nobody expected does not end the app: the core writes it down and says it over the page.</summary>
     public void CatchErrors() => Dispatcher.UIThread.UnhandledException += (_, e) => {
-        Shell.Caught(e.Exception);
         e.Handled = true;
+        try { Shell.Caught(e.Exception); } catch (Exception) { }  // no folder to write into: the window stays all the same
     };
 
     // ---- what the core asks for. Every answer comes on the window's thread.

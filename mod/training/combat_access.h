@@ -55,6 +55,11 @@ static volatile long* TcbGate(void) {
     const Nioh3CoreApi* c = TcbCore();
     return c && c->mod_flag ? c->mod_flag("Training") : NULL;
 }
+static int TrModOn(void) {  // 0 = switched off on the Mods page: what Training's own ticks do to the fight stops too
+    static volatile long* volatile gate;
+    if (!gate) gate = TcbGate();
+    return !gate || *gate != 0;
+}
 // Fight Context: values Training publishes for the tool (training.frozen).
 static void TcbCtx(const char* key, int64_t v) {
     const Nioh3CoreApi* c = TcbCore();

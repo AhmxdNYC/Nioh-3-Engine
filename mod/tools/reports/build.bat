@@ -1,6 +1,7 @@
 @echo off
 rem Nioh3Reports.dll - the Reports tool (service "reports", shared/abi/reports_abi.h). Offline build and tests. No install, no network.
 rem The longer tests are in tools/fastrel/suites.json (reports:*).
+call "%~dp0..\..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 where cl >nul 2>nul && goto :have

@@ -4,16 +4,10 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-text = (ROOT / '../boss_rematch/rematch.cpp').read_text()
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rematch_src import pick, with_readers  # noqa: E402
 
-def function(signature):
-    begin = text.index(signature)
-    end = text.index('{', begin) + 1
-    depth = 1
-    while depth:
-        depth += (text[end] == '{') - (text[end] == '}')
-        end += 1
-    return text[begin:end]
 
 code = r'''
 #include <atomic>
@@ -71,11 +65,11 @@ int main() {
     if(calls || reads) return 1;
     puts("8 actual-source verification identity checks PASS");
 }
-'''.replace('@CORE@', (ROOT/'../boss_rematch/rematch_core.h').as_posix()).replace('@VERIFY@',function('void FnVerify('))
+'''.replace('@CORE@', (ROOT/'../boss_rematch/rematch_core.h').as_posix()).replace('@VERIFY@',pick('FnVerify'))
 setup=Path('tools/msvc/setup_x64.bat')
 with tempfile.TemporaryDirectory(prefix='nioh3-verify-identity-') as tmp:
     directory=Path(tmp); source=directory/'test.cpp'; exe=directory/'test.exe'
-    source.write_text(code)
+    source.write_text(with_readers(code))
     command=f'call "{setup}" >nul && cl /nologo /std:c++17 /EHsc /W4 /WX /Fo"{directory / "test.obj"}" /Fe"{exe}" "{source}"'
     result=subprocess.run('cmd /d /s /c "'+command+'"',capture_output=True,text=True)
     assert result.returncode==0,result.stdout+result.stderr

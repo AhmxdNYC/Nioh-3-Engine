@@ -61,7 +61,7 @@ void SetHeartbeatText(size_t (*fn)(char* out, size_t cap, bool previous));
 bool CxxExceptionText(const void* er, char* out, size_t cap);
 
 // GH #214: popup watcher test. hwnd = HWND. True (out = "title | first static text", UTF-8) only for a message box: a #32770
-// dialog with at least one Button and no child other than Static/Button. Folder/file pickers and other dialogs return false.
+// dialog with at least one Button and no child other than Static/Button; line breaks become spaces. Folder/file pickers and other dialogs return false.
 bool PopupLine(void* hwnd, char* out, size_t cap);
 // The next message box of this process that is not in `seen` yet, and adds it. Every visible one is looked at, so a second box behind a
 // reported one (or behind one of ours, shared/own_box.h) is found. The same text counts once.

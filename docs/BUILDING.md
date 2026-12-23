@@ -82,7 +82,8 @@ $env:QG_BUILD_NOWAIT = '1'            # see the env var table in section 4
 ## 2. The architecture in short
 
 - **22 independent modules**, one `build.bat` each under `mod\<module>\`. Each one builds a single DLL, and nothing
-  builds "everything" for you. The loader `Nioh3Engine.asi` (`mod\n3engine`) loads the module DLLs from the game's
+  builds "everything" for you. Its first line checks the mod's links: one that nobody declared stops the build
+  (`docs/engineer/ARCH-TOOL.md`; needs Python). The loader `Nioh3Engine.asi` (`mod\n3engine`) loads the module DLLs from the game's
   `Performance\` and `Mods\` folders (table below).
 - **MSVC C++ modules**: the loader + `Common\Core.dll`, EngineFix, BossRematch, CamKiProbe, and the four `Performance\`
   DLLs that were split out of EngineFix (Diagnostics, FramePacing, Streaming, FpsShaders). **zig modules**: Training
@@ -119,8 +120,10 @@ $env:QG_BUILD_NOWAIT = '1'            # see the env var table in section 4
 | StyleMeter | `mod\stylemeter\build.bat` | zig | `build\Nioh3StyleMeter.dll` | `Mods\StyleMeter\Nioh3StyleMeter.dll` |
 | FrameMeter | `mod\framemeter\build.bat` | zig | `build\Nioh3FrameMeter.dll` | `Mods\FrameMeter\Nioh3FrameMeter.dll` |
 | DpsMeter | `mod\dpsmeter\build.bat` | zig | `build\Nioh3DpsMeter.dll` | `Mods\DpsMeter\Nioh3DpsMeter.dll` |
+| AttackNames | `mod\attacknames\build.bat` | zig | `build\Nioh3AttackNames.dll` | `Mods\AttackNames\Nioh3AttackNames.dll` |
 | ExtraWeapons | `mod\extraweapons\build.bat` | zig | `build\Nioh3ExtraWeapons.dll` | `Mods\ExtraWeapons\Nioh3ExtraWeapons.dll` |
 | ArtsProficiency | `mod\artsproficiency\build.bat` | zig | `build\Nioh3ArtsProficiency.dll` | `Mods\ArtsProficiency\Nioh3ArtsProficiency.dll` |
+| HeavierMovement | `mod\heaviermove\build.bat` | zig | `build\Nioh3HeavierMovement.dll` | `Mods\HeavierMovement\Nioh3HeavierMovement.dll` |
 | Training | `mod\Nioh3Training\build.bat` | zig | `Nioh3Training.asi` | `Mods\Training\Nioh3Training.dll` |
 | CamKi | `mod\Nioh3CamKiProbe\build.bat` | MSVC | `bin\Mods\CamKi\Nioh3CamKiProbe.dll` | `Mods\CamKi\Nioh3CamKiProbe.dll` |
 | Jumpscare | `mod\jumpscare\build.bat` | zig | `build\Nioh3Jumpscare.dll` | `Mods\Jumpscare\Nioh3Jumpscare.dll` |
@@ -132,6 +135,7 @@ $env:QG_BUILD_NOWAIT = '1'            # see the env var table in section 4
 | Combat | `mod\tools\combat\build.bat` | zig | `build\Nioh3Combat.dll` | `Mods\Tools\Combat\Nioh3Combat.dll` |
 | Frames | `mod\tools\frames\build.bat` | zig | `build\Nioh3Frames.dll` | `Mods\Tools\Frames\Nioh3Frames.dll` |
 | GameState | `mod\tools\gamestate\build.bat` | zig | `build\Nioh3GameState.dll` | `Mods\Tools\GameState\Nioh3GameState.dll` |
+| Input | `mod\tools\input\build.bat` | zig | `build\Nioh3Input.dll` | `Mods\Tools\Input\Nioh3Input.dll` |
 | Ktgl | `mod\tools\ktgl\build.bat` | MSVC | `build\Nioh3Ktgl.dll` | `Mods\Tools\Ktgl\Nioh3Ktgl.dll` |
 | Menu | `mod\tools\menu\build.bat` | MSVC | `build\Nioh3Menu.dll` | `Mods\Tools\Menu\Nioh3Menu.dll` |
 | MenuUi | `mod\tools\menuui\build.bat` | MSVC | `build\Nioh3MenuUi.dll` | `Mods\Tools\MenuUi\Nioh3MenuUi.dll` |

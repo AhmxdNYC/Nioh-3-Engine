@@ -1,20 +1,13 @@
 """Actual-source restoration failure/retry tests; no native game access."""
 from pathlib import Path
-import argparse
 import subprocess
 import tempfile
 import os
 
-p=argparse.ArgumentParser()
-p.add_argument('source',type=Path,nargs='?',default=Path(__file__).resolve().parents[1]/'../boss_rematch/rematch.cpp')
-a=p.parse_args()
-text=a.source.read_text()
-def function(signature):
-    start=text.index(signature); pos=text.index('{',start); depth=1; end=pos+1
-    while depth:
-        depth+=(text[end]=='{')-(text[end]=='}'); end+=1
-    return text[start:end]
-spawn=text[text.index('struct Spawn {'):text.index('} g_sp;')+7]
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rematch_src import pick, with_readers  # noqa: E402
+spawn=pick('Spawn g_sp')
 code=r'''
 #include <cstdint>
 #include <cstring>
@@ -95,11 +88,11 @@ int main() {
     if(!check(g_sp.st==0 && !memcmp(record+0x40,g_sp.orig,16) && !memcmp(record+8,&g_sp.origFlags,4))) return 1;
     printf("%d actual-source restoration checks PASS\n",checks);
 }
-'''.replace('@SPAWN@',spawn).replace('@WRITE@',function('bool SpawnWrite(')).replace('@RESTORE@',function('bool SpawnRestore(const char* why) {')).replace('@APPLY@',function('static __forceinline void SpawnApplyNotStart(')+chr(10)+function('void SpawnApply('))  # split #163701 helper first
+'''.replace('@SPAWN@',spawn).replace('@WRITE@',pick('SpawnWrite')).replace('@RESTORE@',pick('SpawnRestore')).replace('@APPLY@',pick('SpawnApplyNotStart')+chr(10)+pick('SpawnApply'))  # split #163701 helper first
 setup=Path(os.environ.get('N3_MSVC_SETUP', r'tools/msvc/setup_x64.bat'))
 with tempfile.TemporaryDirectory(prefix='nioh3-spawn-repro-') as tmp:
     directory=Path(tmp); source=directory/'repro.cpp'; exe=directory/'repro.exe'
-    source.write_text(code)
+    source.write_text(with_readers(code))
     command=f'call "{setup}" >nul && cl /nologo /std:c++17 /EHsc /W4 /WX /Fo"{directory / "repro.obj"}" /Fe"{exe}" "{source}"'
     result=subprocess.run('cmd /d /s /c "'+command+'"',capture_output=True,text=True)
     assert result.returncode==0,result.stdout+result.stderr
@@ -107,10 +100,10 @@ with tempfile.TemporaryDirectory(prefix='nioh3-spawn-repro-') as tmp:
     print(result.stdout.strip()); assert result.returncode==0,result.stderr
 
 for name in ('ExecOpen','ExecDirect','ExecEmaki'):
-    body=function('void '+name+'(')
+    body=pick(name)
     inner=body[body.index('{')+1:].lstrip()
     if name=='ExecEmaki':  # two statements may come first because they admit nothing: the no-waves flag reset and the Training wave-guard refusal
-        for allowed in ('g_scrollNoWaves.store(false);','if (noWaves && !g_waveVetoOk) return Refuse('):
+        for allowed in ('g_scrollNoWaves.store(false);','if (noWaves && !WaveVetoOk()) return Refuse('):
             assert inner.startswith(allowed),(name,allowed)
             inner=inner[inner.index(chr(10)):].lstrip()
     assert inner.startswith('if (!SpawnRestore('), name

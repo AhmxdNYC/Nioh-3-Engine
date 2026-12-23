@@ -2,6 +2,7 @@
 rem Nioh3Bosses.dll - the Bosses tool (hidden; Mods\Tools\Bosses\, manifest Tool=1): boss registry, boss HP bar, boss summon.
 rem Steps: unit tests for the pure logic (slots, events, catalogue; inline fixtures, so another module's data never rebuilds this
 rem tool, rule 12; pass a table path to the test exes by hand to run them on the real files), the DLL. Offline build. No install.
+call "%~dp0..\..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 if not exist build mkdir build

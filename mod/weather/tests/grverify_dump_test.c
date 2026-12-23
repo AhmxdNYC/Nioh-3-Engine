@@ -1,6 +1,6 @@
 // grverify_dump_test.c - offline proof for #204525 item 1 (Weather dead all session on DLC2). No game.
-//   grverify_dump_test ENC_EXE DUMP_EXE new   Weather's boot order: GrInit, GrCodeReady on the encrypted image (must say
-//                                              not ready and cache nothing), decrypted bytes appear, GrCodeReady, GrVerify,
+//   grverify_dump_test ENC_EXE DUMP_EXE new   Weather's boot order: GrInit, no check spot of shared/code_ready.h on the
+//                                              encrypted image and nothing cached, decrypted bytes appear, all spots, GrVerify,
 //                                              then the 4 Weather RVAs resolve and the hook site bytes check out.
 //   grverify_dump_test ENC_EXE DUMP_EXE old   the old order: Grva() while .text is still encrypted must still be found later (it was 0 for good).
 //   grverify_dump_test - DUMP_EXE new         no encrypted exe: map the dump only (ready check, GrVerify, RVAs).
@@ -14,9 +14,11 @@
 #include <string.h>
 #include <stdarg.h>
 #include "../../common/gamerva.h"
+#include "../../common/code_wait.h"
 
 static void TLog(const char* f, ...) { va_list a; va_start(a, f); vprintf(f, a); va_end(a); putchar('\n'); }
 
+static int Spots(void) { int n = 0; for (int i = 0; i < N3CR_SPOTS; ++i) n += GrCwFind(0, n3cr_spots[i]); return n; }
 static uint8_t* ReadAll(const char* p, size_t* n) {
     FILE* f = fopen(p, "rb"); if (!f) return 0;
     fseek(f, 0, SEEK_END); *n = (size_t)ftell(f); fseek(f, 0, SEEK_SET);
@@ -70,7 +72,6 @@ int main(int argc, char** argv) {
     GrInit(B, TLog);
     g_gr_mod = "Weather";
     printf("image %s, known build %d, %d exec sections\n", enc ? "ENCRYPTED exe" : "dump", g_gr_known, g_gr_nexec);
-    static const uint32_t kSent[] = {0x39B67D, 0x39BEA4};
     int fails = 0;
     if (enc) {
         if (oldOrder) {
@@ -83,16 +84,16 @@ int main(int argc, char** argv) {
                    Grva(0x39B67D) ? "resolved" : "STUCK AT 0 (the #204525 bug)");
             return !early && late && Grva(0x39B67D) == late ? 0 : 1;
         }
-        const int r0 = GrCodeReady(kSent, 2);
+        const int r0 = Spots();
         const int i0 = GrIndex(0x39B67D), i1 = GrIndex(0x39BEA4);
-        printf("encrypted: GrCodeReady %d (want 0), cache 39B67D %ld 39BEA4 %ld (want 0 0 = nothing cached)\n", r0, g_gr_cache[i0], g_gr_cache[i1]);
+        printf("encrypted: %d check spots (want 0), cache 39B67D %ld 39BEA4 %ld (want 0 0 = nothing cached)\n", r0, g_gr_cache[i0], g_gr_cache[i1]);
         if (r0 || g_gr_cache[i0] || g_gr_cache[i1]) ++fails;
         DecryptFrom(img, dump, nd);
     }
     const DWORD t0 = GetTickCount();
-    const int r1 = GrCodeReady(kSent, 2);
-    printf("decrypted: GrCodeReady %d (want 1) [%lu ms]\n", r1, (unsigned long)(GetTickCount() - t0));
-    if (!r1) ++fails;
+    const int r1 = Spots();
+    printf("decrypted: %d of %d check spots [%lu ms]\n", r1, N3CR_SPOTS, (unsigned long)(GetTickCount() - t0));
+    if (r1 != N3CR_SPOTS) ++fails;
     const int bad = GrVerify();
     printf("GrVerify: %d entries missing of %d\n", bad, GR_COUNT);
     const uint32_t rS = Grva(0x39B67D), rT = Grva(0x39BEA4), rE = Grva(0xDA7C0), rG = Grva(0x4751490);

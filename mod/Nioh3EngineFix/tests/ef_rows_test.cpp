@@ -213,7 +213,7 @@ int main(int argc, char** argv) {
         CHECK(set("Tuning.TG_Floor", "32") && !strcmp(note, "Next launch: save to ini, then restart the game.") && (p.Get("Tuning.TG_Floor").v2.flags & N3SEC_ROW_RESTART));
         CHECK(!set("Patches.CBS", "7") && p.t->change(key("Debug.SkipFx"), 1, nullptr, 0) == N3SEC_BAD_ARG);  // no such value; ini only
         const uint32_t hs = g_m.hitStop;
-        CHECK(set("VRR.HitStopFix", hs ? "0" : "1") && g_m.hitStop == !hs && std::string(note) == (hs ? "Hit slow-mo fix off now. Save to keep it." : "Hit slow-mo fix on now. Save to keep it."));
+        CHECK(set("VRR.HitStopFix", hs ? "0" : "1") && g_m.hitStop == !hs && std::string(note) == (hs ? "Move slow-mo fix off now. Save to keep it." : "Move slow-mo fix on now. Save to keep it."));
         CHECK(val("VRR.HitStopFix") == (hs ? "OFF" : "ON") && !strcmp(p.Item("HitStopFix").raw, hs ? "0" : "1"));
         p.Press("HitStopFix", 0);
         CHECK(val("VRR.HitStopFix") == (hs ? "ON" : "OFF"));
@@ -278,7 +278,7 @@ int main(int argc, char** argv) {
     host.vrrEnable = nullptr;
     host.hitStopOn = nullptr;
     CHECK(p.Show("VRR") == "Smoother frame pacing|(VRR)|hook was not found - see the log|7A848A|RD|0");
-    CHECK(p.Show("HitStopFix") == "Fix hit slow-mo|(HitStopFix)|hit-stop patch (P11) not installed: needs VRR - see the log|7A848A|RD|0");
+    CHECK(p.Show("HitStopFix") == "Fix slow-mo in moves|(HitStopFix)|move slow-mo patch (P11) not installed: needs VRR - see the log|7A848A|RD|0");
     CHECK(p.Help("VRR") == "hook was not found - see the log|" && !strcmp(p.Item("VRR").v2.what, "hook was not found - see the log") && !p.Item("VRR").v2.effect[0]);
     CHECK(p.t->change(1, 0, nullptr, 0) == N3SEC_UNAVAILABLE && p.t->set(1, "1", nullptr, 0) == N3SEC_UNAVAILABLE);
     CHECK(p.Press("VRR", N3SEC_DIR_RESET) && p.Save() == N3SEC_SAVE_OK && Ini("Patches", "VRR") == "1");  // the reset still reaches the ini

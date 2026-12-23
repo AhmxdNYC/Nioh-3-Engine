@@ -709,7 +709,7 @@
   },
   "versions": {
    "N3RUSH_VERSION": 1,
-   "N3_COMBAT_VERSION": 3
+   "N3_COMBAT_VERSION": 4
   }
  },
  "mod/shared/abi/darkrealm_abi.h": {
@@ -1138,6 +1138,95 @@
    "N3_GAMESTATE_VERSION": 1
   }
  },
+ "mod/shared/abi/input_abi.h": {
+  "structs": {
+   "N3InputApi": [
+    [
+     "hdr",
+     "N3SvcHeader"
+    ],
+    [
+     "pad",
+     "int32_t(*)(uint32_t,N3InputPads*)"
+    ],
+    [
+     "bind",
+     "int32_t(*)(const char*,const char*,const char*)"
+    ],
+    [
+     "pressed",
+     "uint32_t(*)(int32_t)"
+    ],
+    [
+     "state",
+     "uint32_t(*)(int32_t)"
+    ],
+    [
+     "hide_taken",
+     "int32_t(*)(uint8_t*,uint32_t)"
+    ]
+   ],
+   "N3InputPad": [
+    [
+     "packet",
+     "uint32_t"
+    ],
+    [
+     "buttons",
+     "uint16_t"
+    ],
+    [
+     "lt",
+     "uint8_t"
+    ],
+    [
+     "rt",
+     "uint8_t"
+    ],
+    [
+     "lx",
+     "int16_t"
+    ],
+    [
+     "ly",
+     "int16_t"
+    ],
+    [
+     "rx",
+     "int16_t"
+    ],
+    [
+     "ry",
+     "int16_t"
+    ]
+   ],
+   "N3InputPads": [
+    [
+     "size",
+     "uint32_t"
+    ],
+    [
+     "connected",
+     "uint32_t"
+    ],
+    [
+     "reading",
+     "uint32_t"
+    ],
+    [
+     "reserved",
+     "uint32_t"
+    ],
+    [
+     "pad",
+     "N3InputPad[4]"
+    ]
+   ]
+  },
+  "versions": {
+   "N3_INPUT_VERSION": 3
+  }
+ },
  "mod/shared/abi/ktgl_abi.h": {
   "structs": {
    "N3KtglApi": [
@@ -1278,11 +1367,15 @@
     [
      "input_tail",
      "int(*)(char*,int,int,int*)"
+    ],
+    [
+     "mask_buttons_as",
+     "int(*)(const char*,int,int)"
     ]
    ]
   },
   "versions": {
-   "N3_MENUSTATE_VERSION": 5
+   "N3_MENUSTATE_VERSION": 6
   }
  },
  "mod/shared/abi/menuui_abi.h": {
@@ -1806,7 +1899,7 @@
    ]
   },
   "versions": {
-   "N3_OVERLAY_VERSION": 4
+   "N3_OVERLAY_VERSION": 5
   }
  },
  "mod/shared/abi/pages_abi.h": {

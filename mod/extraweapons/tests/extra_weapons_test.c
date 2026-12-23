@@ -1,6 +1,7 @@
 // Extra weapon slots: pure logic (extraweapons/extra_weapons_calc.h). No game. Run by extraweapons/build.bat.
 #include <stdio.h>
 #include "../extra_weapons_calc.h"
+#include "../ew_flash_calc.h"
 static int g_fail, g_n;
 static void expect(int cond, const char* msg) {
     ++g_n;
@@ -142,6 +143,36 @@ int main(void) {
     // ---- a mod arena trip: wait; the mission's own shrine: work as always
     expect(EwTripWaits(N3TRIP_KEEPGEAR_TRIP) && EwTripWaits(N3TRIP_KEEPGEAR_SANDBOX), "a mod trip: wait");
     expect(!EwTripWaits(N3TRIP_KEEPGEAR_NONE) && !EwTripWaits(N3TRIP_KEEPGEAR_GEAR_ONLY), "no trip, no Trips tool or a shrine start: no wait");
+
+    // ---- Flash Attack with weapon 3
+    {
+        EwFlash f, g, h; char buf[256];
+        EwFlashSeed(&f, 0);
+        expect(f.act == 1105 && !f.seen && EwFlashHas(&f, 25132), "Samurai start list, not seen");
+        expect(EwFlashPick(1, &f, 25132, 0) == 0, "no flash before the game showed one");
+        EwFlashFormat(&f, buf, sizeof buf); expect(buf[0] == 0, "unseen: nothing saved");
+        expect(EwFlashLearn(&f, 1105, 25132, 0) == EWF_NEW && f.seen, "first game flash = proof (start move already known)");
+        expect(EwFlashPick(1, &f, 25132, 0) == 1105 && EwFlashPick(1, &f, 25133, 0) == 0 && EwFlashPick(1, &f, 0, 0) == 0, "only from a known start move");
+        expect(EwFlashPick(0, &f, 25132, 0) == 0, "switched off: always the plain swap");
+        expect(EwFlashPick(1, &f, 25132, EW_FLASH_LATE_MS) == 1105 && EwFlashPick(1, &f, 25132, EW_FLASH_LATE_MS + 1) == 0, "too late after the press: plain swap");
+        expect(EwFlashLearn(&f, 1105, 25999, 0) == EWF_FROM && EwFlashPick(1, &f, 25999, 0) == 1105, "new start move learned");
+        expect(EwFlashLearn(&f, 1105, 25001, 1) == EWF_REFUSED && !EwFlashHas(&f, 25001), "a plain swap move is never a start move");
+        expect(EwFlashLearn(&f, 1105, 25999, 0) == 0 && EwFlashLearn(&f, 1105, 0, 0) == 0 && EwFlashLearn(&f, 0, 1, 0) == 0, "nothing new");
+        EwFlashFormat(&f, buf, sizeof buf);
+        EwFlashSeed(&g, 1);
+        expect(g.n == 0 && !g.act && !EwFlashPick(1, &g, 25132, 0), "Ninja starts empty");
+        expect(EwFlashParse(buf, &g) && g.seen && g.act == 1105 && g.n == f.n && EwFlashHas(&g, 25999), "ini round trip");
+        expect(!EwFlashParse("", &g) && !EwFlashParse("x:1", &g) && !EwFlashParse("0:1", &g) && !EwFlashParse("1105", &g) && g.act == 1105, "wrong text keeps the old value");
+        memset(&h, 0, sizeof h);
+        for (uint32_t i = 1; i <= EW_FLASH_MAX + 3; ++i) EwFlashLearn(&h, 777, 30000 + i, 0);
+        expect(h.n == EW_FLASH_MAX && EwFlashHas(&h, 30000 + EW_FLASH_MAX + 3) && !EwFlashHas(&h, 30001), "list full: the oldest goes");
+        expect(EwFlashSkill(0x000044AC) && EwFlashSkill(0x12347087) && !EwFlashSkill(0x67D2) && !EwFlashSkill(0x800044AC) && !EwFlashSkill(0xFFFFFFFFu), "flash skill words");
+        uint8_t code[EW_SKILL_CODE] = {0x48, 0x8B, 0x86, 0xE8, 0, 0, 0, 0x48, 0x8B, 0x48, 0x20, 0x48, 0x85, 0xC9, 0x74, 0x48, 0x8B, 0x81, 0xDC, 0, 0, 0, 0x0F, 0xB7, 0x99, 0xDC, 0, 0, 0};
+        EwSkillAt at;
+        expect(EwSkillAtOf(code, &at) && at.move == 0xE8 && at.row == 0x20 && at.word == 0xDC, "places read from the game's code");
+        code[25] = 0xE0; expect(!EwSkillAtOf(code, &at), "two different places: refused");
+        code[25] = 0xDC; code[2] = 0x80; expect(!EwSkillAtOf(code, &at), "other code: refused");
+    }
 
     if (!g_fail) printf("extra_weapons_test: %d checks OK\n", g_n);
     return g_fail;

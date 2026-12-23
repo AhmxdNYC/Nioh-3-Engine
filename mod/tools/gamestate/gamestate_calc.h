@@ -107,16 +107,4 @@ static inline void GsUnknown(N3GameState* o) {
     o->reason = N3GS_REASON_UNKNOWN;
     o->stop_flags = o->input_blocks = -1;
 }
-
-// ---- the search ----
-// Before the game code is decrypted nothing matches. Each round looks for one site (another one every time, so one that is gone on a
-// new version cannot hold up the rest); after the first hit every site is looked for, until two rounds in a row agree.
-typedef struct { int round, lastFound; } GsSearch;
-static inline int GsSearchProbe(const GsSearch* s, int n) { return s->round % n; }
-// found = sites matched in a full pass; returns 1 when the result is final
-static inline int GsSearchDone(GsSearch* s, int found, int n) {
-    const int same = found > 0 && found == s->lastFound;
-    s->lastFound = found;
-    return found >= n || same;
-}
 #endif

@@ -64,7 +64,7 @@ directory is never imported), `capstone` and `numpy` for dump-based disassembly 
 
 Four patterns cover nearly all of `mod/*/tests`:
 
-1. **Extract-and-compile.** The `.py` file reads `src/training.c` or `src/rematch.cpp`, slices out named functions by a
+1. **Extract-and-compile.** The `.py` file reads `src/training.c` or the boss rematch engine (`mod/boss_rematch/rematch.cpp`, `rm_*`; by name, `tests/rematch_src.py`), slices out named functions by a
    marker string (`text.index('static int ...')`), strips attributes, prepends stubs for the game and Win32, compiles and
    runs. Examples: `mod/Nioh3Training/tests/native_entry_test.py` runs the real native-entry state machine against
    scripted game observations; `mod/Nioh3BossRematch/tests/test_native_attempt.py` compiles the real admission, cleanup
@@ -97,7 +97,7 @@ Each runner builds its `*_harness.cpp` or `*_test.cpp` and ends with `ALL PASSED
 | Engine Fix without TestKit | `test_no_testkit.py`, `menu_remote_svc_test.cpp`, `run_unfocused_test.py` | none of the helpers is left in Engine Fix; the menu's write functions do nothing without a test tool; the `KeepRunningUnfocused` thunk run natively and disassembled |
 | Menu | `run_menu_harness.py`, `run_menu_defaults_test.py`, `run_menu_prompts_test.py`, `run_menu_tabbar_test.py`, `run_btnstyle_migrate_test.py`, `run_settings_preservation.py`, `menu_*_test.cpp` | page order, the shipped-defaults header, prompts, tab bar, button-style migration, user settings are not overwritten by an update |
 | Loading and streaming | in `mod/streaming/tests`: `run_loadstats_harness.py`, `run_loadmem_harness.py`, `run_readfix_harness.py`, `run_readprobe_harness.py`, `run_prefetch_harness.py`, `run_bootio_wccap_test.py`, `run_zinflate_test.py`, `test_zinflate_patterns.py`, `test_st_sites.py`, `test_st_ini.py`, `st_boot_calc_test.cpp`; FramePacing: `run_flp_load_harness.py`; EngineFix: `run_tilestats_harness.py`, `test_drainwait_native.py`, `test_meshletwait_binding.py` | synthetic call sites and heaps; the inflate replacement against Python `zlib` (valid and corrupt streams); Streaming finds every address on both game dumps, reads only its own ini and starts with or without EngineFix |
-| Reports and crash | `run_crashblame_test.py`, `run_crashupload_test.py`, `run_reportsend_test.py`, `run_reports_core_tests.py`, `mod/diagnostics/tests/test_dxgidiag_report.py`, `mod/diagnostics/tests/run_perfsnap_test.py`, `run_applybatch_failure_audit.py` | crash attribution, report size caps, upload payloads, perf snapshot maths |
+| Reports and crash | `run_crashblame_test.py`, `run_crashupload_test.py`, `run_reportsend_test.py`, `run_reports_core_tests.py`, `mod/diagnostics/tests/test_dxgidiag_report.py`, `mod/diagnostics/tests/run_perfsnap_test.py` | crash attribution, report size caps, upload payloads, perf snapshot maths |
 | Updater, title, misc | `run_updatecheck.py`, `run_titlegate_test.py`, `run_walkfix_default_test.py`, `run_thrsched_harness.py`, `run_timerres_harness.py`, `run_sbm_harness.py`, `run_samelook_harness.py`, `run_vrr_floor_harness.py`, `vrs_*_test.cpp` | each feature's pure logic |
 | Pattern and RVA | `test_patterns.py`, `test_padguard.py`, `mod/diagnostics/tests/site_perf_check.py` | see section 5 |
 | Real D3D12 device | `mod/diagnostics/tests/run_gp_harness.py`, `mod/fpsshader/tests/run_fs_harness.py` | GPU pass profiler, and shader swap / hot-swap (the built Shader Optimizer on the built Pso tool) against a real adapter. Not for hosted CI without a GPU |
@@ -112,7 +112,7 @@ Most of this directory is: the public copy holds roughly 120 of the 190 files.
 
 ### 4.2 Nioh3BossRematch (`mod/Nioh3BossRematch/tests`, about 60 files, plus `mod/tests`)
 
-Run from `mod/Nioh3BossRematch`: `py -I tests/<name>.py`. The wrapper compiles production bodies of `src/rematch.cpp`,
+Run from `mod/Nioh3BossRematch`: `py -I tests/<name>.py`. The wrapper compiles production bodies of `mod/boss_rematch/rematch.cpp` and `rm_*.cpp`,
 `src/bosslog.cpp`, `src/main.cpp`, `src/hooks.cpp` and the headers with stubs.
 
 | Area | Tests | What they prove |
@@ -210,7 +210,7 @@ location). Never commit or share the dump.
   no duplicate keys; every shipped ini key has a catalogue row or is listed as `iniOnly`; each default equals the shipped
   ini; bounds and choices are sane; keys flagged `codeDefault` really differ from the shipped ini; no shipped default
   changed since the last release unless listed in `INTENDED_FLIPS`. It also diffs protected sections of
-  `mod/tools/menu/menu.cpp` and `mod/Nioh3BossRematch/src/rematch.cpp` (item enum, page order, ini key table, pipe
+  `mod/tools/menu/menu.cpp` and `mod/boss_rematch/rematch.cpp`, `rm_*.cpp` without the menu (item enum, page order, ini key table, pipe
   command table) against the last release: they may **grow**, but no existing entry may be removed, renamed or
   reordered. It reads the baseline from git (`git show <RELEASE>:<path>`) through the pinned constant `RELEASE`, so it needs
   repository history. **Bump `RELEASE` to the shipped commit at every release**, or the test blocks the next one. In
@@ -314,7 +314,7 @@ from lines the mods write to their own logs. They never use OS-level input.
 | `\\.\pipe\nioh3bossrematch` | Nioh3BossRematch, `[Remote] Pipe = 1` (default 0; local clients only) | see below |
 
 Source: `mod/tools/testkit/vpad.cpp`, `vpad.h`, `vpad_core.h` (the VirtualPad pipe);
-`mod/Nioh3BossRematch/src/remote.cpp` (the pipe server) and `mod/Nioh3BossRematch/src/rematch.cpp` (the command table, in
+`mod/Nioh3BossRematch/src/remote.cpp` (the pipe server) and `mod/boss_rematch/rm_commands.cpp` (the command table, in
 the function `Command`).
 
 `state` on the VirtualPad pipe reports the frame counter, whether the game thinks it is active, loading, paused, the
@@ -370,6 +370,9 @@ For each Training arena row it:
    early at two hits). **FAIL** = no hit within `--walk-sec`. It also records the closest distance from
    `BOSSMON ... dist N m` lines and the player's start and last position, so a FAIL shows where the player got stuck;
 6. sends `trainstop` to the Training command file, and `exit` on the Boss Rematch pipe between native-route rows.
+
+A PASS does not say *whose* boss was hit: Training's replacement gives a `FIGHT start` and hits too. `tools/boss_confirmed.json`
+takes such a run only with the `ENTER <row>` log lines that show the game's own boss (`tools/boss_evidence.py`).
 
 It needs the style log: `Nioh3Training.ini [StyleMeter] AlwaysOn = 1` (the `HIT` lines come from the style meter).
 `--repeat 2` runs each row twice (a native load, then an in-place swap inside that world). `--dry-run` lists the rows.

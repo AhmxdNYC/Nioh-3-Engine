@@ -33,6 +33,7 @@
 #include "../../../common/shellopen.h"
 #include "../../../shared/pattern_skip.h"  // report #300: the skipped lines behind "supported:"
 #include "../../../shared/loader_ctx.h"
+#include "crash_budget_calc.h"
 #include "filter_chain_calc.h"
 #include "loadfaults.h"
 #include "report_files.h"
@@ -626,7 +627,7 @@ void WriteSections(Out& o, bool snapshot) {
     });
 }
 
-void WriteReport(const Req& q) {
+bool WriteReport(const Req& q) {  // false: no file could be made
     const bool snapshot = q.kind == Kind::Snapshot;
     const loadfaults::Fault* const lf = q.kind == Kind::LoadFault ? &loadfaults::g_fault[q.fault] : nullptr;
     const char* const reason = q.reason;
@@ -647,7 +648,7 @@ void WriteReport(const Req& q) {
                  st.wHour, st.wMinute, st.wSecond, k);
         o.f = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
     }
-    if (o.f == INVALID_HANDLE_VALUE) return;
+    if (o.f == INVALID_HANDLE_VALUE) return false;
     // A report without exception pointers (popup watcher) soon after one with them is the same crash seen again.
     const bool laterSight = q.kind == Kind::Crash && !er && g_excReport[0] && GetTickCount() - g_excTick < 60000;
 
@@ -936,13 +937,47 @@ void WriteReport(const Req& q) {
     if (snapshot) WideCharToMultiByte(CP_UTF8, 0, path, -1, g_lastSnapshot, sizeof g_lastSnapshot, nullptr, nullptr);
     if (g_log) g_log("CRASHREPORT: wrote %ls (%s)", path, reason);
     if (dumpSkipped && g_log) g_log("CRASHREPORT: no minidump: a patch was being written when the game crashed (code guard not free within 1 s)");
+    return true;
+}
+
+bool IsPopup(const Req& q) { return !q.hasEp && strncmp(q.reason, "error popup shown", 17) == 0; }
+
+// Writes a crash unless this start has it already or has written enough (crash_budget_calc.h). False: skipped, so nothing to upload either.
+bool WriteCrash(const Req& q) {
+    static crash_budget::Budget budget;
+    static bool said = false;
+    const crash_budget::Kind kind = q.hasEp ? crash_budget::Kind::Exception : IsPopup(q) ? crash_budget::Kind::Popup : crash_budget::Kind::Other;
+    const auto id = [&]() -> uint64_t {
+        if (kind == crash_budget::Kind::Popup) return crash_budget::PopupId(q.reason);
+        if (kind == crash_budget::Kind::Other) return 0;
+        DWORD64 frames[kGavFrames];
+        const int n = UnwindFrames(q.ctxCopy, frames, kGavFrames);
+        return crash_budget::ExceptionId(q.erCopy.ExceptionCode, (uint64_t)(uintptr_t)q.erCopy.ExceptionAddress, frames, n);
+    };
+    if (budget.First()) {  // its file before anything else, the stack walk for the id included
+        const bool written = WriteReport(q);
+        budget.Done(kind, id(), written);
+        return true;
+    }
+    const uint64_t me = id();
+    const crash_budget::Verdict v = budget.Ask(kind, me);
+    if (v == crash_budget::Verdict::Write) {
+        budget.Done(kind, me, WriteReport(q));
+        return true;
+    }
+    if (!said && g_log)
+        g_log("CRASHREPORT: not written: %s (%s; %d crash files since the game started). More skipped ones are not logged.", q.reason,
+              v == crash_budget::Verdict::Same ? "the same crash is on the disk already" : "enough for one start", budget.Tried());
+    said = true;
+    return false;
 }
 
 DWORD WINAPI Writer(LPVOID) {  // fresh stack: survives a stack overflow in the faulting thread
     for (;;) {
         if (WaitForSingleObject(g_evGo, INFINITE) != WAIT_OBJECT_0) return 0;
-        WriteReport(g_req);
-        if (g_req.kind == Kind::Crash) {  // automatic crash upload (crashupload.cpp, #64881): JSON record to pending\, then one short send
+        const bool crash = g_req.kind == Kind::Crash && WriteCrash(g_req);
+        if (g_req.kind != Kind::Crash) WriteReport(g_req);
+        if (crash) {  // automatic crash upload (crashupload.cpp, #64881): JSON record to pending\, then one short send
             crashupload::RingLine ring[kLogLines];
             const LONG head = g_logHead;
             for (int i = 0; i < kLogLines; ++i) {
@@ -960,7 +995,7 @@ DWORD WINAPI Writer(LPVOID) {  // fresh stack: survives a stack overflow in the 
             CopyTrunc(ureason, sizeof ureason, g_req.reason);
             // Not after a record that already had an exception (the unhandled-AV path: Filter uploads it, then the engine/WER box
             // appears): that popup is its follow-up and crashupload drops it only while it carries no exception (#192567).
-            if (!uer && strncmp(g_req.reason, "error popup shown", 17) == 0 && !crashupload::ExceptionRecordedRecently() &&
+            if (IsPopup(g_req) && !crashupload::ExceptionRecordedRecently() &&
                 PopupUsesGameAv(GetTickCount(), g_gav.tick, g_gavSeq)) {
                 s_up = g_gav;
                 uer = &s_up.er;
@@ -1103,6 +1138,9 @@ bool PopupLine(void* hwnd, char* out, size_t cap) {
     WideCharToMultiByte(CP_UTF8, 0, title, -1, t8, (int)sizeof t8 - 1, nullptr, nullptr);
     WideCharToMultiByte(CP_UTF8, 0, text, -1, x8, (int)sizeof x8 - 1, nullptr, nullptr);
     snprintf(out, cap, "%s | %s", t8, x8);
+    // One line, here and not in the callers: NextPopup kept a one-line copy but compared it with the raw text, so the game's box (it has
+    // line breaks) was a new one every second.
+    for (char* p = out; *p; ++p) if ((unsigned char)*p < 32) *p = ' ';  // control chars only; UTF-8 bytes stay (#214)
     return true;
 }
 
@@ -1143,10 +1181,10 @@ DWORD WINAPI PopupWatcher(LPVOID) {
         if (!NextPopup(seen, cur, sizeof cur)) continue;
         char why[480];
         snprintf(why, sizeof(why), "error popup shown: %s", cur);
-        for (char* p = why; *p; ++p) if ((unsigned char)*p < 32) *p = ' ';  // control chars only; UTF-8 bytes stay (#214)
         CopyTrunc(g_fatalTitle, sizeof(g_fatalTitle), cur);
         SetState("last_popup", g_fatalTitle);
-        Submit(why, nullptr, 8000);
+        // False while the exception behind this box is still being written: the box is seen only once, so its record waits for that.
+        for (int t = 0; t < 5 && !Submit(why, nullptr, 8000); ++t) Sleep(200);
     }
 }
 

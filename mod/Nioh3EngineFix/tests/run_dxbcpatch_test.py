@@ -1,4 +1,4 @@
-"""dxbcpatch_test: C++ patcher vs gpu-shaders/post/dxbcpatch.py (byte-identical) on a game shader dump.
+r"""dxbcpatch_test: C++ patcher vs gpu-shaders/post/dxbcpatch.py (byte-identical) on a game shader dump.
 Needs a local dump (NIOH3_POST_DUMP, default D:\nioh3-re\ally-dump\shaderdump_172\dump); skips cleanly without one."""
 import os, subprocess, sys
 from pathlib import Path
@@ -6,7 +6,7 @@ root = Path(__file__).resolve().parents[1]
 repo = root.parent.parent
 dump = Path(os.environ.get('NIOH3_POST_DUMP', r'D:\nioh3-re\ally-dump\shaderdump_172\dump'))
 if not dump.is_dir():
-    print('SKIP: no shader dump at %s' % dump); sys.exit(0)
+    print('SKIP: dumps not found: no shader dump at %s' % dump); sys.exit(0)
 out = root / 'build/dxbcpatch-test'
 (out / 'patched').mkdir(parents=True, exist_ok=True)
 for f in (out / 'patched').glob('*.dxbc'):

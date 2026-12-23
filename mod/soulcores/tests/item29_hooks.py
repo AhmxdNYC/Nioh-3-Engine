@@ -55,7 +55,8 @@ bool UseFamilyAct(uint32_t a){for(int i=0,n=g_ftN.load();i<n;++i) if(g_ftActs[i]
 double g_throwDoneT=-100;
 float NativeRate(uint64_t,uint8_t,uint8_t){return 1.1f;}
 void* g_ftOrig=(void*)&NativeRate;
-uint64_t NativeSkill(uint64_t,uint32_t,uint32_t){return 0x100;}
+uint64_t skillAnswer=0x100;  // low byte = the game's yes / no
+uint64_t NativeSkill(uint64_t,uint32_t,uint32_t){return skillAnswer;}
 auto g_hasSkillOrig=&NativeSkill;
 '''
 tests = r'''
@@ -77,9 +78,12 @@ int main(){
  // A random same-category action is NOT evidence of a seal.
  reset();query();assert(tick(0x2810)==1.1f && g_runFadeAt==0);
  reset();query();assert(tick(0x28B2,.3)==1.1f); // expired, no configured FastThrow fallback in fixture
- // Forms off preserves native answer and rate; AirBlock still denies before arming.
+ // Forms off preserves native answer and rate; in the air the game's own answer goes through
+ // both ways (a 'yes' = its crouch cancel in an aerial's landing recovery) and nothing arms; on the ground our yes stands.
  reset();g_scForms=false;assert(HkHasSkill(1,0xEDC9,0)==0x100);assert(tick(0x28FD)==1.1f);
  reset();airborne=true;assert(HkHasSkill(1,0xEDC9,0)==0x100);assert(g_rtPendingT==-100);
+ reset();airborne=true;skillAnswer=0x101;assert(HkHasSkill(1,0xEDC9,0)==0x101);assert(g_rtPendingT==-100);skillAnswer=0x100;
+ reset();assert(HkHasSkill(1,0xEDC9,0)==1);
  reset();HkHasSkill(1,123,0);assert(g_rtPendingT==-100);
  puts("item29 actual hook replay PASS: talisman, empty UP, four seal actions, cancellation, timeout, forms OFF, AirBlock");
 }

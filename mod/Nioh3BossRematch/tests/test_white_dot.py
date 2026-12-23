@@ -4,14 +4,10 @@ from pathlib import Path
 import re, subprocess, sys, tempfile
 HERE = Path(__file__).resolve()
 BR = HERE.parents[1]; ROOT = HERE.parents[3]
-s = (BR / '../boss_rematch/rematch.cpp').read_text(encoding='utf-8')
-def fn(sig):
-    a = s.index(sig); e = s.index('{', a) + 1; d = 1
-    while d:
-        d += (s[e] == '{') - (s[e] == '}'); e += 1
-    return s[a:e]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rematch_src import has, pick, with_readers  # noqa: E402
 # 1. registration and sites: both compass natives, resolved by name, group FIGHT.
-assert 'OnEntry("UI::SetCompassDestinationIndex", &HkDotIndex);' in s and 'OnEntry("UI::SetCompassDestination", &HkDot);' in s
+assert has('OnEntry("UI::SetCompassDestinationIndex", &HkDotIndex);') and has('OnEntry("UI::SetCompassDestination", &HkDot);')
 g = (BR / '../boss_rematch/common/sites_gen.h').read_text(encoding='utf-8')
 for nm, rva in (('UI::SetCompassDestinationIndex', '0x23B7FD0'), ('UI::SetCompassDestination', '0xA3E0C8')):
     assert re.search(r'\{"%s", "FIGHT", kNative, %s, 5, "48 89 5C 24 10".*"%s"\}' % (re.escape(nm), rva, re.escape(nm)), g), nm
@@ -56,7 +52,8 @@ int main(){
  assert(logs[1].find("Fight now row")==std::string::npos); // 120 s after the attempt: logged without a row
  puts(logs[0].c_str()); puts(logs[1].c_str());
 }
-'''.replace('@BODY@', fn('static void LogWhiteDot('))
+'''.replace('@BODY@', pick('LogWhiteDot'))
+code = with_readers(code)
 with tempfile.TemporaryDirectory() as d:
     p = Path(d); src = p / 'test.cpp'; exe = p / 'test.exe'; src.write_text(code)
     subprocess.run([sys.executable, '-m', 'ziglang', 'c++', '-std=c++17', '-O2', '-UNDEBUG', str(src), '-o', str(exe)], check=True)

@@ -1,8 +1,11 @@
 @echo off
 rem Nioh3DpsMeter.dll (TASK #197455; tools batch B: a user of the Combat tool and Core's tick, no host). Offline build. No install.
+call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 if not exist build mkdir build
+rem what this mod's own manifest.ini has to say (that it parses is the core's test)
+py -I "%~dp0tests\manifest_test.py" || (echo ERROR: manifest_test failed & exit /b 1)
 rem the meter's pure logic (dpsmeter/dps_meter.h) and the loaded-is-on rule (shared/meter_onoff_calc.h)
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0tests\dps_meter_test.c" -o "%~dp0build\dps_meter_test.exe" || (echo ERROR: dps_meter_test did not build & exit /b 1)
 "%~dp0build\dps_meter_test.exe" || (echo ERROR: dps_meter_test failed & exit /b 1)

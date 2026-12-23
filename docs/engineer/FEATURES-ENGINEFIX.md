@@ -395,9 +395,12 @@ Despite its name this is mainly a **camera add-on**; the original probe features
 - **How.** Pattern-verified hooks (a byte mismatch skips that hook and logs it): camera constructor `3B4288`, view `9FD530`,
   orbit `2B0E4C`, distance/lens blend `9565E4`, FOV `8DAD94`, and the output-eye offset at `243ED0` (acts only for the return into the
   third-person output camera). Constants are in `src/probe.cpp`; `src/gamerva.cpp` + `rvas.json` resolve RVAs by pattern on other builds.
+- **Lock-on.** `LockOnPull` (-100..100, 0 = the game) scales the turn to the locked enemy: `2B1868` works out this frame's yaw and pitch
+  step, the hook at `2B2164` changes them right before they are added (`mod/camki/lock_pull.h`). `LockOnStrength` (0..100, 100 = the game)
+  is something else: how far the look-at point follows in moves with a partner (`2AC086`, only while camera+4D0 is set).
 - **Proton.** `[CamKiProbe] OnProton = 0` installs the hooks only after a player exists (patching at boot crashes the pad list on a
   handheld); `1` installs at startup; `2` never.
-- **Diagnostics.** F7 takes three snapshots (stick left / right / still) and diffs them to find camera-related memory; F8 dumps the
+- **Diagnostics.** Two keys, off by default (`[CamKiProbe] DiagShotKey`, `DiagKiKey`; only while the game is in front, read by the Input tool). The first takes three snapshots (stick left / right / still) and diffs them to find camera-related memory; the second dumps the
   Ki-pulse ring after about ten R1 pulses. Read-only. Log: `Nioh3CamKiProbe.log`. Exports `Nioh3CamKiProbeVersion` and
   `Nioh3CamKiProbeActive`. Shared vertical-camera math: `mod/shared/soul_camera_vertical.h`.
 

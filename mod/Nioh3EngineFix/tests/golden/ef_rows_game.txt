@@ -1,13 +1,13 @@
 == start
 Smoother frame pacing|(VRR)|ON|B0D98A|R|1
-Fix hit slow-mo|(HitStopFix)|ON|B0D98A|R|1
+Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
 Frames queued ahead|(max latency)|game (?)|98A3AA|SR|0
 Frame warp|(FrameWarp)|OFF|98A3AA|R|0
 Job-thread limit (handhelds)|(WorkerCap)|off|98A3AA|SR|0
 Keep 3 more pool threads|(P12)|OFF|98A3AA|R|0
 == help
 Game speed stays real below the fps cap instead of the whole game slowing down.|Changes timing, not the picture. Applies now. Auto-suspended while an online session is detected (VRROnline).
-After a hit, the short freeze (hit-stop) lasts the game's normal time at any fps instead of longer below the cap.|Only matters while Smoother frame pacing is on. Changes timing, not the picture. Applies now.
+Below the fps cap, the slow part of some moves (jumps, many enemy moves) lasts its normal time instead of too long.|Only matters while Smoother frame pacing is on. Changes timing, not the picture. Applies now.
 How many frames the game queues (game: 1). Fewer = lower input delay.|Picture unchanged. Applies now (Proton: after a swapchain rebuild or restart).
 Re-aims FSR Frame Generation frames to your latest camera move to cut FG input latency (HUD stays sharp).|Off by default. Applies now. Active automatically while FSR Frame Gen is ON; idle when FG is off.
 Caps the job thread pools at N (try 10, then 8). Off on desktops.|Picture unchanged. Applies at the next launch. Lowers CPU use on handhelds.
@@ -26,18 +26,18 @@ Keeps 3 more pool threads on CPUs with <= 12 threads. Experimental.|Picture unch
 -1: Smoother frame pacing|(VRR)|OFF|98A3AA|R|0
 0: Smoother frame pacing|(VRR)|ON|B0D98A|R|1
 == press HitStopFix
-0: Fix hit slow-mo|(HitStopFix)|OFF|98A3AA|R|0
-0: Fix hit slow-mo|(HitStopFix)|ON|B0D98A|R|1
-1: Fix hit slow-mo|(HitStopFix)|OFF|98A3AA|R|0
-1: Fix hit slow-mo|(HitStopFix)|ON|B0D98A|R|1
-1: Fix hit slow-mo|(HitStopFix)|OFF|98A3AA|R|0
-1: Fix hit slow-mo|(HitStopFix)|ON|B0D98A|R|1
--1: Fix hit slow-mo|(HitStopFix)|OFF|98A3AA|R|0
--1: Fix hit slow-mo|(HitStopFix)|ON|B0D98A|R|1
--1: Fix hit slow-mo|(HitStopFix)|OFF|98A3AA|R|0
--1: Fix hit slow-mo|(HitStopFix)|ON|B0D98A|R|1
--1: Fix hit slow-mo|(HitStopFix)|OFF|98A3AA|R|0
-0: Fix hit slow-mo|(HitStopFix)|ON|B0D98A|R|1
+0: Fix slow-mo in moves|(HitStopFix)|OFF|98A3AA|R|0
+0: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
+1: Fix slow-mo in moves|(HitStopFix)|OFF|98A3AA|R|0
+1: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
+1: Fix slow-mo in moves|(HitStopFix)|OFF|98A3AA|R|0
+1: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
+-1: Fix slow-mo in moves|(HitStopFix)|OFF|98A3AA|R|0
+-1: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
+-1: Fix slow-mo in moves|(HitStopFix)|OFF|98A3AA|R|0
+-1: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
+-1: Fix slow-mo in moves|(HitStopFix)|OFF|98A3AA|R|0
+0: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
 == press Latency
 0: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|1
 0: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|0
@@ -106,13 +106,13 @@ Keeps 3 more pool threads on CPUs with <= 12 threads. Experimental.|Picture unch
 12: Smoother frame pacing|(VRR)|ON|B0D98A|R|1
 40: Smoother frame pacing|(VRR)|ON|B0D98A|R|1
 -1: Smoother frame pacing|(VRR)|ON|B0D98A|R|1
-0: Fix hit slow-mo|(HitStopFix)|OFF|98A3AA|R|0
-1: Fix hit slow-mo|(HitStopFix)|ON|B0D98A|R|1
-2: Fix hit slow-mo|(HitStopFix)|ON|B0D98A|R|1
-5: Fix hit slow-mo|(HitStopFix)|ON|B0D98A|R|1
-12: Fix hit slow-mo|(HitStopFix)|ON|B0D98A|R|1
-40: Fix hit slow-mo|(HitStopFix)|ON|B0D98A|R|1
--1: Fix hit slow-mo|(HitStopFix)|ON|B0D98A|R|1
+0: Fix slow-mo in moves|(HitStopFix)|OFF|98A3AA|R|0
+1: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
+2: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
+5: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
+12: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
+40: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
+-1: Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
 0: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|0
 1: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|1
 2: Frames queued ahead|(max latency)|game (?)|98A3AA|SR|2
@@ -151,7 +151,7 @@ Keeps 3 more pool threads on CPUs with <= 12 threads. Experimental.|Picture unch
 
 == online
 Smoother frame pacing|(VRR)|ON|B0D98A|R|1
-Fix hit slow-mo|(HitStopFix)|ON|B0D98A|R|1
+Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
 Frames queued ahead|(max latency)|game (?)|98A3AA|SR|0
 Frame warp|(FrameWarp)|OFF|98A3AA|R|0
 Job-thread limit (handhelds)|(WorkerCap)|off|98A3AA|SR|0
@@ -177,7 +177,7 @@ Frame warp|(FrameWarp)|ON (diagnostic)|67B5E5|R|2
 Frame warp|(FrameWarp)|failed - see the log|7A848A|R|2
 == reset
 Smoother frame pacing|(VRR)|ON|B0D98A|R|1
-Fix hit slow-mo|(HitStopFix)|ON|B0D98A|R|1
+Fix slow-mo in moves|(HitStopFix)|ON|B0D98A|R|1
 Frames queued ahead|(max latency)|game (?)|98A3AA|SR|0
 Frame warp|(FrameWarp)|OFF|98A3AA|R|0
 Job-thread limit (handhelds)|(WorkerCap)|off|98A3AA|SR|0

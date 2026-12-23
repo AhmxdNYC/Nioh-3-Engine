@@ -14,7 +14,7 @@ code=r'''#include <cstdio>
 #include "boss_vitals/boss_vitals.h"
 constexpr int uSettingFirst=5,kConfigGroupN=6,uPlayer=909,uFightOpts=908,uBossVitals=930,uBoss=940,uMoves=901,uMoveCat=915,uSoulTune=950,uScOverlay=951,uStyle=960,uPlayerStats=961,uBossKi=962,uSoulCores=963,uWeapons=970,uRematch=902,uGate=900,uPracticeHub=906,uTools=905,uActions=2;
 // Dojo staged start (#89329): Actions page resets Full climb/Final wave only for a row with staged waves.
-int g_uiBoss=4,stagedAsk=-1;bool staged=false;volatile int g_stagedFinal=0;
+int g_uiBoss=4,stagedAsk=-1;bool staged=false;volatile int g_stagedFinal=0;void StagedFinalSet(int v){g_stagedFinal=v;}constexpr int kItPageDefaults=-69;
 bool RowStaged(int row,uint16_t*,uint16_t*,uint32_t*){stagedAsk=row;return staged;}
 struct {int page=0;} g_uiPages;char g_msg[512];int g_bvSlot=2,g_bossSlot=3,g_moveCat=1;
 namespace setting_ui {enum class Kind {Choice,Number,Manual};}

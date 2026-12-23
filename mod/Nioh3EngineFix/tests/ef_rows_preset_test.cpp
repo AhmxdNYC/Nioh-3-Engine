@@ -29,6 +29,8 @@ bool IsFgActive() { return false; }
 bool Failed() { return false; }
 }
 static std::wstring g_ini;
+static volatile LONG g_rounds = 0;  // saves of the rows' own keys that were started
+static void CountLog(const char* fmt, ...) { if (strstr(fmt, "save: writing")) InterlockedIncrement(&g_rounds); }
 static std::string Slurp(const std::wstring& f) { std::ifstream s(f.c_str(), std::ios::binary); std::stringstream o; o << s.rdbuf(); return o.str(); }
 static void Spit(const std::wstring& f, const std::string& t) { std::ofstream(f.c_str(), std::ios::binary) << t; }
 
@@ -91,12 +93,13 @@ static std::string With(std::string text, const std::string& key, int v) {
     return text.replace(a, text.find('\r', a) - a, std::to_string(v));
 }
 // One game: level | shading (A: on / off) | shading+ | shading- | far | near (render distance) | other (a row of another kind) | pick <preset> | forge <preset>
-// | config far / level / preset / both / filter / locked (the ini cannot be written: the save fails once and ends): typed on the "All config" pages (both = and World shading on its own page)
+// | config far / level / preset / both / filter / locked / both locked (locked = the ini cannot be written: the save fails once and ends): typed on the "All config" pages (both = and World shading on its own page)
 static int Game(const std::string& act, int preset) {
     Levers();
     efrows::RowHost h;
     h.iniPath = g_ini.c_str();
     h.knownBuild = true;
+    h.log = CountLog;
     efrows::Start(h);
     if (act == "forge") {  // Mod Forge picks a preset while the game runs, then the player changes a level
         Spit(g_ini, With(With(Slurp(g_ini), "Preset", preset), "FrameWarp", 1));
@@ -109,7 +112,7 @@ static int Game(const std::string& act, int preset) {
     if (act == "pick") Pick(preset);
     else if (act == "other") Press("Barriers", 0);
     else if (act.rfind("shading", 0) == 0) Press("VRS", act.back() == '+' ? 1 : act.back() == '-' ? -1 : 0);
-    else if (act == "config far" || act == "config locked" || act == "config both") Type("ExtraPerf.RenderDistance", "0.90");
+    else if (act == "config far" || act == "config locked" || act.rfind("config both", 0) == 0) Type("ExtraPerf.RenderDistance", "0.90");
     else if (act == "config filter") Type("ExtraPerf.SkipRenewFilter", "0");
     else if (act == "config level") Type("ExtraPerf.XSHD", "1");
     else if (act == "config preset") {  // the preset the player types there stays, also with a level typed along
@@ -117,10 +120,19 @@ static int Game(const std::string& act, int preset) {
         Type("ExtraPerf.Preset", std::to_string(preset).c_str());
     } else if (act == "far" || act == "near") Press("RenderDistance", act == "far" ? 1 : -1);
     else Press("XSHD", extraperf::Level(extraperf::kShadowDist) ? -1 : 1);
-    if (act == "config both") Press("VRS", 0);
-    if (act == "config locked") SetFileAttributesW(g_ini.c_str(), FILE_ATTRIBUTE_READONLY);
+    if (act.rfind("config both", 0) == 0) Press("VRS", 0);
+    const bool locked = act.find("locked") != std::string::npos;
+    if (locked) SetFileAttributesW(g_ini.c_str(), FILE_ATTRIBUTE_READONLY);
     Save();
     SetFileAttributesW(g_ini.c_str(), FILE_ATTRIBUTE_NORMAL);
+    if (!locked) return 0;
+    N3SectionStatus s{};
+    while (efrows::Table()->status(&s, sizeof s) == N3SEC_BUSY) Sleep(0);
+    if (s.save != N3SEC_SAVE_FAILED || !s.save_error || g_rounds > 1) {
+        printf("a locked ini: save state %u, error %u, %ld rounds\n", s.save, s.save_error, g_rounds);
+        return 1;
+    }
+    if (act == "config both locked") Save();  // the menu closes again and the file can be written: nothing was lost
     return 0;
 }
 static std::string OtherShadow(std::string p) {  // the picture after one press on Shadow distance
@@ -178,6 +190,7 @@ int wmain(int argc, wchar_t** argv) {
             const std::string at90 = as.substr(0, d) + "90" + as.substr(as.find(' ', d));
             cases.push_back({name + ", render distance typed on All config", ini, "config far", 0, at90});
             cases.push_back({name + ", render distance typed on All config and World shading pressed", ini, "config both", 0, OtherShading(at90, "shading")});
+            cases.push_back({name + ", the same with the ini read-only at the first close", ini, "config both locked", 0, OtherShading(at90, "shading")});
             cases.push_back({name + ", a level typed on All config", ini, "config level", 0, as.substr(0, sh) + "1" + as.substr(sh + 1)});
             cases.push_back({name + ", render distance typed on All config, the ini is read-only", ini, "config locked", 0, as});
             const std::string skips = With(ini, "SkipRenewFilter", 1);

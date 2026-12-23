@@ -11,7 +11,7 @@
 // Training has no sky code of its own (#204526).
 //
 // Boot order (#204525 item 1): GrInit in DllMain (PE header only); the worker waits until the hook site's raw bytes
-// show .text is decrypted (GrCodeReady never caches a lookup), then GrVerify fills the RVA table, and only then
+// show .text is decrypted (GrWaitCode never caches a lookup), then GrVerify fills the RVA table, and only then
 // does any Grva() run. A Grva() before decryption on an unknown build (DLC2) would cache 0 for good.
 // If the hook cannot be installed on this game version, Get/Set return -2: the menu shows it as off and saves nothing.
 #define WIN32_LEAN_AND_MEAN
@@ -22,6 +22,7 @@
 #include <string.h>
 #include <math.h>
 #include "../common/gamerva.h"
+#include "../common/code_wait.h"
 #include "../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3Weather"  // its own log, not the shared Nioh3Training.log name (2.0.28)
 #include "../common/mod_base.h"
@@ -271,16 +272,7 @@ static void WxBootstrapIni(void) {
 static DWORD WINAPI WxWorker(LPVOID p) {
     (void)p;
     WxBootstrapIni();
-    // Wait for SteamStub to decrypt .text (never touch the stub): raw bytes only, nothing cached (GrCodeReady).
-    // Max 60 s like EngineFix's DecryptWaitSeconds; on a build without these patterns GrVerify then reports them missing.
-    static const uint32_t kSent[] = {0x39B67D, 0x39BEA4};
-    const DWORD t0 = GetTickCount();
-    int ready = 0;
-    while (!(ready = GrCodeReady(kSent, 2)) && GetTickCount() - t0 < 60000) Sleep(250);
-    Log("WEATHER: %s after %lu ms", ready ? "code decrypted" : "decrypt wait gave up (hook site pattern not found)",
-        (unsigned long)(GetTickCount() - t0));
-    // stock weather needs no hook, so it does not warn; same line as WxHookInstall's own miss: written once
-    if (!ready && (g_wx_tod || g_wx_preset)) PSkip_Off("Weather", "hook env 39B67D (RVA not found)", "Weather");
+    GrWaitCode("WEATHER");  // an address looked up while the game's code is still packed stays lost
     GrVerify();  // fills the RVA table on an unknown build (DLC2); logs "game RVAs ..."
     InterlockedExchange(&g_wx_ready, 1);
     for (;;) {

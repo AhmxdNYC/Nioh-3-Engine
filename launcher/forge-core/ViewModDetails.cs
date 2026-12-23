@@ -106,7 +106,7 @@ namespace Shrine {
             BodyPartMasks.ModBits(Session.Root, outfit, out modHide, out modShow, out applies);
             Func<BodyRegions.Region, bool> changed = r => BodyRegions.ModeOf(r, outfit.BodyHide, outfit.BodyShow) != BodyMode.Auto;
             int count = BodyRegions.All.Count(changed);
-            var body = new OutfitBody {
+            var body = new OutfitBody(bodyTabs, row.Item.Name) {
                 TabText = count > 0 ? "Body · " + count : "Body", TabTip = "Hide or show body parts under this outfit (arms, hands, legs, feet, torso...)",
                 Note = "Auto = the outfit mod's own mask. Hide / Show override it for this outfit" + (row.Item.Enabled ? "; applied right away (close Nioh 3 first)." : "; used when you turn the outfit On."),
                 Warning = applies ? null : "This outfit has no body mask and no known armor it replaces, so these settings have nothing to apply to.",

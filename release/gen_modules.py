@@ -141,7 +141,7 @@ def default_packs(mods, repo=ROOT):
     for m in mods:
         # a hidden tool has no card of its own, but its [Feature] switches have
         ids = re.findall(r"^\s*Id\s*=\s*(\w+)", (m.src / "manifest.ini").read_text(encoding="utf-8-sig"), re.M | re.I)
-        known.update({n.lower(): n for n in ([] if m.hidden else [m.name]) + [f"{m.name}/{i}" for i in ids]})
+        known.update({n.lower(): n for n in ([] if m.hidden else [m.name]) + [f"{m.name}/{i}" for i in ids + ["*"] * bool(ids)]})
     out, seen = [], set()
     for raw in (repo / PACKS).read_text(encoding="utf-8-sig").splitlines():
         line = raw.strip()
@@ -216,7 +216,7 @@ def cs_block(mods, packs):
     for m in mods:
         f = [f"{n} = {lit(v)}" for n, v in fields(m)]
         out += ["            new ModInfo { " + ", ".join(f[:5]) + ",", "                " + ", ".join(f[5:7]) + ",", "                " + ", ".join(f[7:]) + " },"]
-    out += ["        };", "        // " + PACKS + ": a pack's name, then what is in it (Name of a mod, or Name/Id of one of its features)",
+    out += ["        };", "        // " + PACKS + ": a pack's name, then what is in it (Name of a mod, Name/Id of one of its features, Name/* of all)",
             "        static readonly string[][] DefaultPacks = {"]
     for name, items in packs:
         out += [f"            new[] {{ {lit(name)},"] + ["                " + ln for ln in wrapped([lit(i) for i in items])] + ["            },"]
@@ -242,7 +242,7 @@ def py_block(mods, packs):
     for m in mods:
         f = [f"{py_name(n)}={v!r}" if not isinstance(v, str) else f'{py_name(n)}="{v}"' for n, v in fields(m)]
         out += ["    ModInfo(" + ", ".join(f[:5]) + ",", "            " + ", ".join(f[5:7]) + ",", "            " + ", ".join(f[7:]) + "),"]
-    out += [")", "# " + PACKS + ": a pack's name -> what is in it (name of a mod, or name/id of one of its features)", "DEFAULT_PACKS = {"]
+    out += [")", "# " + PACKS + ": a pack's name -> what is in it (name of a mod, name/id of one of its features, name/* of all)", "DEFAULT_PACKS = {"]
     for name, items in packs:
         out += [f'    "{name}": ('] + ["        " + ln for ln in wrapped([f'"{i}"' for i in items])] + ["    ),"]
     return out + ["}"]

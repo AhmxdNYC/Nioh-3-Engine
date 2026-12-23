@@ -247,7 +247,7 @@ void OnPresentImpl() {
     }
     if (g_rematchPage && g_hostPendingAct) {  // a provider attached a moment ago: post its open once it has a snapshot
         if (rematchReady && PostRematchAction(g_hostPendingAct)) g_hostPendingAct = 0;
-        else if (t >= g_hostPendingUntil) { MLOG("page provider: no first snapshot in 1.5 s, tab closed"); g_hostPendingAct = 0; CloseRematchHostPage(); }
+        else if (t >= g_hostPendingUntil) { MLOG("page provider %s: %s for 1.5 s, tab closed", HostSvcName(g_hostWanted >= 0 ? g_hostWanted : g_activeHost), g_hostWanted >= 0 ? "busy" : "no first snapshot"); g_hostPendingAct = 0; CloseRematchHostPage(); }
     }
     if((g_rematchView.flags & rmb::CoverActive) &&
        !(g_rematchView.coverToken==g_coverTombstone.load() && g_rematchView.session==g_coverTombstoneSession.load())) {

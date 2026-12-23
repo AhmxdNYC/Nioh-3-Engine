@@ -59,3 +59,67 @@ def build_and_run_caves(name: str, out: str, asm: str, args: list[str]) -> int:
         print(f"FAILED: {name} CRASHED ({rc:08X})")
         return 1
     return rc
+
+
+def dump_202() -> str:
+    """The path of the 2.02 dump, for a test whose stock side is 2.02 machine code; without it the SKIP line and the end of the process."""
+    from _gamedump import dumps
+
+    for img in dumps(sys.argv[1:] if all(pathlib.Path(a).is_file() and a.lower().endswith(".exe") for a in sys.argv[1:]) else []):
+        if img.version == "2.02":
+            sys.stdout.flush()
+            return str(img.path)
+    print("SKIP: dumps not found: this test needs the 2.02 one")
+    sys.exit(0)
+
+
+def run_on_dumps(name: str, sources: list[str], out: str, libs: str = "", defines: str = "", skip: dict[str, str] | None = None, timeout: int = 180,
+                 fails: list[str] | None = None) -> None:
+    """tests/<name>.cpp (it uses dump_image.h) + the mod sources under mod/ (.cpp / .asm), run on every private game dump _gamedump.py
+    finds, or on those named on the command line. skip: version -> why that version is left out. fails: what the runner found
+    itself. Ends the process: 'ALL PASSED', 'FAILED:' or, without a dump, only the SKIP line of dumps()."""
+    from _gamedump import dumps
+
+    fails = list(fails or [])
+    imgs = dumps(sys.argv[1:])
+    od = ROOT / "build" / out
+    od.mkdir(parents=True, exist_ok=True)
+    exe = od / (name + ".exe")
+    cmd = msvc_prefix()
+    objs = []
+    cpps = [ROOT / "tests" / (name + ".cpp"), ROOT / "src" / "gamerva.cpp"]
+    for src in (ROOT.parent / s for s in sources):
+        if src.suffix == ".asm":
+            objs.append(od / (src.stem + "_asm.obj"))
+            cmd += f'ml64 /nologo /c /W3 /Fo"{objs[-1]}" "{src}" && '
+        else:
+            cpps.append(src)
+    files = " ".join(f'"{p}"' for p in cpps + objs)
+    cmd += (f'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE {defines} {files} /Fo"{od}\\\\" /Fe"{exe}" '
+            f'/link kernel32.lib user32.lib {libs}')
+    r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
+    if r.returncode:
+        print(r.stdout[-6000:], r.stderr[-2000:])
+        sys.exit("compile failed")
+    if [ln for ln in r.stdout.splitlines() if "warning" in ln.lower()]:
+        fails.append("compiler warnings:\n" + r.stdout)
+    ran = 0
+    for img in imgs:
+        if img.version in (skip or {}):
+            print("%s: left out (%s)" % (img.version, skip[img.version]))
+            continue
+        ran += 1
+        r = subprocess.run([str(exe), str(img.path)], capture_output=True, text=True, errors="replace", timeout=timeout)
+        print("== %s\n%s%s" % (img.version, r.stdout[-8000:], r.stderr[-2000:]))
+        if r.returncode or not ("ALL OK" in r.stdout or "ALL PASSED" in r.stdout):
+            fails.append("%s: harness failed (exit %s)" % (img.version, r.returncode))
+    if fails:
+        print("FAILED:")
+        for f in fails:
+            print("  - " + f)
+        sys.exit(1)
+    if ran:
+        print("ALL PASSED")
+    elif imgs:
+        print("SKIP: dumps not found: none of a version this test is for")
+    sys.exit(0)

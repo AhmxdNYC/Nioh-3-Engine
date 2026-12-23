@@ -28,7 +28,6 @@ typedef struct {
     int loadTimeoutMs;  // LoadTimeoutMs   wait for the bosses' resources at most this long (default 20000)
     int sting;          // Sting           1 = a short screen flash + one line of text before the bosses appear (default 1)
     int stingMs;        // StingMs         how long the sting runs before the spawn (default 700)
-    int debugKey;       // DebugKey        virtual-key code that starts a wave now (0 = off, default)
 } JsCfg;
 
 // ---- on/off: the Mods page is the only switch (audit M20 / B11) ----
@@ -40,7 +39,7 @@ static int JsClampI(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : 
 static void JsCfgDefaults(JsCfg* c) {
     memset(c, 0, sizeof *c);
     c->enabled = 0; c->chancePct = 3; c->minSec = 180; c->maxSec = 360; c->count = 10; c->despawnSec = 180; c->ringM = 6; c->leaveM = 60;
-    c->settleMs = 3000; c->loadTimeoutMs = 20000; c->sting = 1; c->stingMs = 700; c->debugKey = 0;
+    c->settleMs = 3000; c->loadTimeoutMs = 20000; c->sting = 1; c->stingMs = 700;
 }
 static void JsCfgSanitize(JsCfg* c) {
     c->enabled = c->enabled != 0;
@@ -56,7 +55,6 @@ static void JsCfgSanitize(JsCfg* c) {
     c->loadTimeoutMs = JsClampI(c->loadTimeoutMs, 2000, 120000);
     c->sting = c->sting != 0;
     c->stingMs = JsClampI(c->stingMs, 0, 5000);
-    c->debugKey = JsClampI(c->debugKey, 0, 255);
 }
 
 // ---- random (xorshift32; never 0) ----

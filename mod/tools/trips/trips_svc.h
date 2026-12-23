@@ -280,6 +280,9 @@ static void TpTickInstall(void) {
 static DWORD WINAPI TpWorker(LPVOID p) {
     (void)p;
     for (int i = 0; i < 600 && !B; ++i) Sleep(100);
+    // Before the first lookup below (the cross-world hooks, the 56529C chain, the caps): what is missed while the game's code is still
+    // packed stays off. This is the tool's own worker: the game's thread, Core's tick and the service's callers never wait here.
+    GrWaitCode("TRIPS");
     { char ini[MAX_PATH]; TpIniPath(ini);  // the swap's settings: the tool's Nioh3Trips.ini (Training rewrites the cover keys live when attached)
       g_cfg_bossdist = GetPrivateProfileIntA("ArenaSwap", "BossDistance", 900, ini); g_cfg_anchor = GetPrivateProfileIntA("ArenaSwap", "BossAnchor", 1, ini);
       g_cfg_ownwait = GetPrivateProfileIntA("ArenaSwap", "OwnerWaitMs", 0, ini); g_cfg_ownact = GetPrivateProfileIntA("ArenaSwap", "OwnerActivate", 0, ini);

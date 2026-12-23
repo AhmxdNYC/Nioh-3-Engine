@@ -16,6 +16,7 @@
 #include <string.h>
 #include <math.h>
 #include "../../common/gamerva.h"
+#include "../../common/code_wait.h"
 #include "../../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3Bosses"
 #include "../../common/mod_base.h"
@@ -300,10 +301,7 @@ static int BsAllFound(const uint32_t* v, int n, char* miss, size_t cap) {
 }
 static DWORD WINAPI BsWorker(LPVOID p) {
     (void)p;
-    static const uint32_t kSent[] = {0x1C0C5E0, 0x135B78};
-    const DWORD t0 = GetTickCount(); int ready = 0;
-    while (!(ready = GrCodeReady(kSent, 2)) && GetTickCount() - t0 < 60000) Sleep(250);
-    Log("BOSSES: %s after %lu ms", ready ? "code decrypted" : "decrypt wait gave up", (unsigned long)(GetTickCount() - t0));
+    GrWaitCode("BOSSES");  // an address looked up while the game's code is still packed stays lost
     GrVerify();
     char m1[200] = "", m2[120] = "";
     InterlockedExchange(&g_spawnOk, BsAllFound(kBsSpawn, (int)(sizeof kBsSpawn / sizeof kBsSpawn[0]), m1, sizeof m1));

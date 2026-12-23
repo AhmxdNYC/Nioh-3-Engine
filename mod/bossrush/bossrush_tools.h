@@ -52,7 +52,7 @@ bool g_toolsHeld = false;
 void ToolsHold(bool on) {
     if (on == g_toolsHeld || !NIOH3_CORE_HAS_V4(g_core)) return;
     g_toolsHeld = on;
-    for (const char* n : {N3_TRIPS_SVC, N3_SUMMON_SVC, N3_BOSSES_SVC, N3_COMBAT_SVC}) {
+    for (const char* n : {N3_TRIPS_SVC, N3_SUMMON_SVC, N3_BOSSES_SVC, N3_COMBAT_SVC, N3_FRAMES_SVC}) {
         const int refs = on ? g_core->svc_acquire(n, "BossRush") : g_core->svc_release(n, "BossRush");
         Log("BossRush: %s '%s' (refs %d)", on ? "acquired" : "released", n, refs);
     }

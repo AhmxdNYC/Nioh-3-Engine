@@ -2,6 +2,7 @@
 rem Nioh3Diagnostics.dll (TASK #196197; 2.0.28 standalone). Offline build. No install.
 rem Freeze log, report snapshot, profilers, FileLinger, live control. Compiles only mod/diagnostics + infra (shared/, common/,
 rem tools' ABI headers, n3engine core_api.h).
+call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 set QG_BUILD_NOWAIT=1

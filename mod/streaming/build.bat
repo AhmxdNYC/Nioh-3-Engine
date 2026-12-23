@@ -2,6 +2,7 @@
 rem Nioh3Streaming.dll (TASK #196279; 2.0.28 standalone). Offline build. No install.
 rem File reads, unpacking, boot-time IO patches, the load-memory sweeper and the load measurements. Compiles only mod/streaming
 rem + infra (shared/, common/, n3engine core_api.h). EngineFix's own load code (GF / W6 / RWb during loads, PTS) stays there.
+call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 set QG_BUILD_NOWAIT=1

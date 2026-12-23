@@ -65,6 +65,9 @@ name, so moving code is not new and losing a declaration is.
 - `watch` and the red bar in the window compare with your last commit.
 - The pre-commit hook compares what is staged with `HEAD`, and refuses a commit while any link has a problem, new or not. A fix
   can be committed when it leaves none. During a merge it also compares with every branch being merged, to say which problems are new.
+- Building one mod asks too: the first line of every `build.bat` calls `mod/shared/link_check.bat` (`tools/build_link_check.py`). It refuses the
+  build, in the same words, while that mod or shared code has a problem. The answer is kept in `build/link_check` until a file under `mod/` or the
+  check changes. `tools/gen_mods.py --write` puts the line into a new mod's `build.bat`; `build:link_check` reports one without it.
 - `fastrel` compares with its own `--base` and prints the added links and the number of older problems in its summary, also when everything passes. Its `guard:arch` job
   is a plain `check`: it fails on every problem, whenever it was added.
 
@@ -74,7 +77,7 @@ A message that starts with `STOP: ASK THE USER` is a decision for the user, not 
 
 | What | Where it is refused | What gets it through |
 |---|---|---|
-| a new undeclared link between modules | pre-commit hook, `guard:arch`; `check`, `watch` and the window show it | take the link out (no question), or ask and then declare it |
+| a new undeclared link between modules | building the mod, pre-commit hook, `guard:arch`; `check`, `watch` and the window show it | take the link out (no question), or ask and then declare it |
 | a new `Combo=` between two mods, on either manifest | commit-msg hook, `guard:ask_user` | the user's yes in the commit message |
 | any change to what stops undeclared links | commit-msg hook, `guard:ask_user` | the user's yes in the commit message |
 | a git hook of this clone that is missing, old or changed | both hooks, `guard:ask_user` | `sh tools/hooks/install.sh`, after asking |
@@ -82,8 +85,9 @@ A message that starts with `STOP: ASK THE USER` is a decision for the user, not 
 `Uses=` on a tool (`Tool=1`) needs no question, and an undeclared link to a tool has no STOP text: its `Fix:` says to add `Uses=`.
 
 What counts as "what stops undeclared links" is the `GUARD` pattern in `archlib/ask.py`: `tools/arch`, `tools/hooks`, everything in
-`tools/fastrel/tests`, `fastrel.py`, `quarantine.json`, the mod matrix, `abi_lock.py`, `check_fixed_rvas.py`, `feature_deps.json`, every
-data file with "allow" in its name, and the `guard:` and `matrix:` suites in `suites.json`. Any change counts, a stricter one too: the
+`tools/fastrel/tests`, `fastrel.py`, `quarantine.json`, the mod matrix, `abi_lock.py`, `check_fixed_rvas.py`, `feature_deps.json`,
+the check in every mod build (`build_link_check.py`, its test, `gen_build_calls.py`, `mod/shared/link_check.bat`), every data file with
+"allow" in its name, and the `guard:`, `matrix:` and `build:link_check` suites in `suites.json`. Any change counts, a stricter one too: the
 tool does not guess what is weaker. There is no list of exceptions.
 
 The yes is one line of its own in the message of the commit that makes the change:

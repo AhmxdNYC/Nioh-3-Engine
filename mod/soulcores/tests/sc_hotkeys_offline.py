@@ -17,7 +17,7 @@ theme = cut('const uint32_t kScOvTheme[3][4] = {', 'int g_scEqSlot = 0;')
 key = cut('void ScCallKey(int y, bool back = false) {', 'bool ScEqChange(int item, int dir) {')
 assert 'FormCoreSummonKinds' not in key and 'sc_call_step(cur, back ? -1 : 1)' in key, 'TASK #141276: one cycle for every core, no per-core summon memory'
 # wiring: F3 / F4 read in the same place as F2, the overlay thread reads the look and is woken by the keys
-assert 'KeyEdge(VK_F3), f4 = KeyEdge(VK_F4)' in ui and 'if (mine && f3 && !alt) ScCallKey(0, sh);' in ui and 'if (mine && f4 && !alt) ScCallKey(1, sh);' in ui and 'GetAsyncKeyState(VK_MENU)' in ui, 'F3 / F4 wired next to F2'
+assert 'hit(kCall1, "SoulCoreCall1Key"), f4 = hit(kCall2, "SoulCoreCall2Key")' in ui and 'if (f3 && !alt) ScCallKey(0, sh);' in ui and 'if (f4 && !alt) ScCallKey(1, sh);' in ui and 'N3IN_KEY_ALT' in ui, 'F3 / F4 wired next to F2'
 assert 'ScOverlayKick()' in ui and 'WaitForSingleObject(g_kick, 250)' in ui, 'F2 / F3 / F4 redraw the overlay at once'
 assert 'ScOverlayLook(look)' in ui and 'N3StrokeWindowAlpha(g_wnd, PaintOv' in ui, 'overlay uses the look rows'
 assert 'if (p == uScOverlay) { add(kItScOverlay);' in rm, 'look page lists the on/off row first'

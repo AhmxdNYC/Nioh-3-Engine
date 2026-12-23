@@ -114,6 +114,14 @@ Handhelds and APUs (ROG Ally, Steam Deck) share memory with the processor; this 
   `[Overlay] FpsCounter = 0`; startup popup with `[General] StartupPopup = 0` (both in `Nioh3Menu.ini`).
 - Loads: turn on "Skip load tip screen" in the mod menu (or `[General] AutoContinueLoad = 1` in `Nioh3SkipLoadPrompt.ini`) and the "press button" tip page closes by itself when the load is done. Off by default (it only
   saves the press).
+- Attack names: **Shift + O**, or "Show attack names" on the Attack Names tab, lists your attacks by name as you do them (gold = martial
+  art, purple = Transformed Art, white = basic move). It is part of the game picture, so recordings show it. Size, place, lines and time
+  are on the same tab; the key is `[AttackNames] HotKey` in `Nioh3AttackNames.ini`. By Zack7214, move names by Bonhomme.
+- Less floaty: on the Heavier Movement tab, "Jump rise speed" and "Jump fall speed" make a jump take less time (same height); "Fall weight" and
+  "Top fall speed" make air attacks and long falls drop faster. 0 = the game's own, the default. Off online and while transformed.
+  "Animation speed" (50 - 150 %, 100 = normal) plays everything you do slower or faster: attacks, dodges, running, turning, jumps. "Turn speed" (0 - 200 %) turns you
+  faster while you run, walk or steer in the air, "Turn speed in attacks" (0 - 200 %) at the start of an attack, until the game stops the turn. "Hit stop" (0 - 200 %,
+  100 = normal) is how long fighters stand still on the few moves that have such a freeze, for example Deflect with the sword; most hits have none. Off online.
 
 ## Optional shaders (same picture, less GPU time)
 Two replacement shader files are included. Both give the same picture; they do the same work with less GPU time. Measured on the ROG Ally: the shadow shader (`0x0104840c`, GHDM) ~+0.5 % at normal presets (precise re-test; older multi-launch tests showed +6.4 to +8.7 % at MAX) - fps at MAX; the fog shader (`0xa9910db8`, fogpar) a further +0.15 to +0.30 fps. On the RX 9070 PC the shadow shader gave about +3 %; the fog shader has not been measured on a PC yet. They are independent: use one or both. With the game closed:

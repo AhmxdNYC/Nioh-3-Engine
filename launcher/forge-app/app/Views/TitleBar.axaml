@@ -9,8 +9,8 @@
         <Button Theme="{StaticResource CaptionButton}" Click="Minimize" v:Clicks.Says="Minimize" ToolTip.Tip="Minimize" AutomationProperties.Name="Minimize">
           <Path Data="M0,0 H14" Stroke="{StaticResource text}" StrokeThickness="1.4"/>
         </Button>
-        <Button Theme="{StaticResource CaptionButton}" Click="Maximize" v:Clicks.Says="Maximize" ToolTip.Tip="Maximize" AutomationProperties.Name="Maximize">
-          <Path Data="M0.5,0.5 H13.5 V13.5 H0.5 Z" Stroke="{StaticResource text}" StrokeThickness="1.4"/>
+        <Button Name="SizeButton" Theme="{StaticResource CaptionButton}" Click="Maximize" v:Clicks.Says="Maximize" ToolTip.Tip="Maximize" AutomationProperties.Name="Maximize">
+          <Path Name="SizeIcon" Data="M0.5,0.5 H13.5 V13.5 H0.5 Z" Stroke="{StaticResource text}" StrokeThickness="1.4"/>
         </Button>
         <Button Theme="{StaticResource CaptionButton}" Click="Close" v:Clicks.Says="Close" Background="{StaticResource closeButton}" ToolTip.Tip="Close" AutomationProperties.Name="Close">
           <Path Data="M0,0 L14,14 M14,0 L0,14" Stroke="{StaticResource text}" StrokeThickness="1.5"/>

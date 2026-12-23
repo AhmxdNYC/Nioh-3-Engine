@@ -338,7 +338,11 @@ namespace Shrine {
                 Func<string[], string> files = args => string.Join("|", ForgeStart.Of(args).Files.Select(p => p.StartsWith(here) ? p.Substring(here.Length + 1) : p).ToArray());
                 Check(files(new[] { "a.zip", "--settings", settings, "--unknown", "b.asi", "--root", g.Dir, "--after-update", "7", "--", "-c.zip", "--root" }) == "a.zip|b.asi|-c.zip|--root" && files(new[] { "--launch-game", "--", "Nioh3.exe" }) == "" && files(new[] { "--check-update-prompt", "--", "Nioh3.exe" }) == "",
                     "files among the start options are taken, the game's own command is not");
-                Check(files(new[] { "--tab", "settings", "--search", "boss", "--shot", "a.png", "--port", "80", "--web", "--no-browser", "a.zip" }) == "a.zip", "the options of the older Mod Forges are ignored with their value");
+                Check(files(new[] { "--tab", "settings", "--search", "boss", "--shot", "a.png", "--port", "80", "--web", "--no-browser", "a.zip" }) == "a.zip" && ForgeStart.Of(new[] { "--tab", "settings", "--search", "boss", "--shot", "a.png", "--port", "80", "--web" }).Ignored.SequenceEqual(new[] { "--port", "--web" }), "the options of the older Mod Forges are no files; what is gone is ignored with its value");
+                var seen = ForgeStart.Of(new[] { "--tab", "KeyBinds", "--search", "boss", "--shot", "a.png" });
+                Check(seen.Tab == ForgeLink.Hotkeys && seen.Search == "boss" && seen.Shot == Path.GetFullPath("a.png"), "a page, a search and a picture can be asked for");
+                var odd2 = ForgeStart.Of(new[] { "--tab", "nowhere", "--search", "--shot" });
+                Check(odd2.Tab == null && odd2.Search == null && odd2.Shot == null && odd2.Ignored.SequenceEqual(new[] { "--tab" }), "a page nobody knows is told, an option without its value does nothing");
                 Check(files(new[] { "--search", "Camera.asi", "a.zip", "--tab", "--root", g.Dir }) == "a.zip" && ForgeStart.Of(new[] { "--tab", "--root", g.Dir }).Root == g.Dir, "the value may look like a file; another option is none");
                 Check(files(new[] { "--foo", "bar", "--foo=bar", "-x", "7", "a.zip" }) == "a.zip" && files(new[] { "--foo", "mod.zip" }) == "mod.zip" && files(new[] { "--foo", "Mod.ASI", "b.7z" }) == "Mod.ASI|b.7z",
                     "an option nobody knows is ignored with its value, but a mod after it is installed");
@@ -349,12 +353,12 @@ namespace Shrine {
                 string startLog = ActivityLog.LogPath(g.Dir);
                 Func<int> told = () => File.Exists(startLog) ? File.ReadAllLines(startLog).Count(l => l.Contains("[START_OPTIONS]")) : 0;
                 int toldBefore = told();
-                var odds = ForgeStart.Of(new[] { "--tab", "settings", "--foo=private", "bar.zip", "--root", g.Dir, "--settings", Path.Combine(temp, "odd-state", "folder.txt") });
+                var odds = ForgeStart.Of(new[] { "--port", "80", "--foo=private", "bar.zip", "--root", g.Dir, "--settings", Path.Combine(temp, "odd-state", "folder.txt") });
                 odds.Files = new string[0];
                 var odder = new ForgeShell(odds, host, work => work());
                 odder.Start();
                 odder.Stop();
-                Check(told() == toldBefore + 1 && File.ReadAllText(startLog).Contains("no such option: --tab, --foo") && !File.ReadAllText(startLog).Contains("private"), "one line in the activity log names them, without their values");
+                Check(told() == toldBefore + 1 && File.ReadAllText(startLog).Contains("no such option: --port, --foo") && !File.ReadAllText(startLog).Contains("private"), "one line in the activity log names them, without their values");
                 StartFileTests(temp);
 
                 Func<string, ForgeShell> open = root => new ForgeShell(new ForgeStart { Root = root, SettingsPath = settings }, host, work => work());
@@ -410,7 +414,7 @@ namespace Shrine {
                 shell.LaunchWith.Method = LaunchMethod.Steam;
 
                 shell.Updates.Apply(new DualUpdateStatus { ModUpdate = new UpdateInfo { UpdateAvailable = true, LatestVersion = "9.9.9", InstalledVersion = "2.0.0" } }, true, "both");
-                Check(shell.Updates.Banner != null && shell.Updates.Banner.Title.Contains("9.9.9") && shell.Updates.Banner.SecondTitle == null && shell.Menu.Any(i => i.Text == "Update v9.9.9") && shell.Updates.ModLine.ButtonText != null, "an update is said in the banner, the menu and the Tools page");
+                Check(shell.Updates.Banner != null && shell.Updates.Banner.Title.Contains("9.9.9") && shell.Updates.Banner.SecondTitle == null && shell.Menu.Any(i => i.Text == "Update v9.9.9") && shell.Updates.ModLine.ButtonText == "Update mods (v9.9.9)" && shell.Updates.AppLine.ButtonText == "Check", "an update is said in the banner, the menu and the Tools page");
                 shell.Updates.UpdateMods();
                 Check(shell.Updates.BlockedText != null && shell.Updates.CanEndGame, "it does not install while the game runs");
                 LiveBridge.KillOverride = pid => { gameRuns = false; };

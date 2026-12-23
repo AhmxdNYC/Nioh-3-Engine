@@ -6,7 +6,9 @@ import os
 
 ROOT = Path(__file__).resolve().parent.parent
 main = (ROOT / "../boss_rematch/main.cpp").read_text()
-rematch = (ROOT / "../boss_rematch/rematch.cpp").read_text()
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rematch_src import pick, with_readers  # noqa: E402
 
 def function(text, signature):
     start = text.index(signature)
@@ -18,7 +20,7 @@ def function(text, signature):
         end += 1
     return text[start:end]
 
-prepare = function(rematch, "bool Prepare()")
+prepare = pick("Prepare")
 assert "InstallPump(" not in prepare and "g_live = true" not in prepare
 # B8 (audit M20): no [Rematch] Enable / [General] Enabled / [Menu] Overlay switch: the Mods page entry is the only on/off
 assert 'L"Enable"' not in prepare and 'L"Enable"' not in function(main, "bool StartRematchPump()")
@@ -144,7 +146,7 @@ int main() {
     std::printf("%d lifecycle checks ALL PASSED\n",checks);
 }
 """
-code = code.replace("@EXPORTS@", "\n".join(function(rematch, s) for s in ("bool Live()", "void SetPumpLive(", "void Pump()")))
+code = code.replace("@EXPORTS@", pick("Live SetPumpLive Pump"))
 code = code.replace("@TRAINING@", training.replace('#include "common/addon.h"', ''))
 code = code.replace("@STARTUP@", "\n".join(function(main, s) for s in ("void SharedPump()", "bool StartRematchPump()")))
 setup = Path(os.environ.get("N3_MSVC_SETUP", r"tools/msvc/setup_x64.bat"))
@@ -153,7 +155,7 @@ with tempfile.TemporaryDirectory(prefix="nioh3-pump-") as tmp:
     source=directory / "lifecycle.cpp"
     (directory / "addon.h").write_text((ROOT / "../boss_rematch/common/addon.h").read_text())
     exe=directory / "lifecycle.exe"
-    source.write_text(code)
+    source.write_text(with_readers(code))
     command = f'call "{setup}" >nul && cl /nologo /std:c++17 /EHsc /W4 /WX /Fo"{directory / "lifecycle.obj"}" /Fe"{exe}" "{source}"'
     result=subprocess.run('cmd /d /s /c "' + command + '"',capture_output=True,text=True)
     assert result.returncode==0, result.stdout + result.stderr

@@ -2,19 +2,11 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-rematch = (ROOT / "../boss_rematch/rematch.cpp").read_text(encoding="utf-8")
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rematch_src import has, pick  # noqa: E402
 ini = (ROOT / "Nioh3BossRematch.ini").read_text(encoding="utf-8")
 
-
-def function(text, signature):
-    start = text.index(signature)
-    opening = text.index("{", start)
-    depth = 1
-    end = opening + 1
-    while depth:
-        depth += (text[end] == "{") - (text[end] == "}")
-        end += 1
-    return text[start:end]
 
 
 def phase2(tick):
@@ -28,23 +20,23 @@ def phase2(tick):
     return tick[start:end]
 
 
-tick = function(rematch, "void SelfTestTick(const Snap& s, ULONGLONG t)")
+tick = pick("SelfTestTick")
 hold = phase2(tick)
-assert "int holdMs = 4000;" in rematch
-assert 'L"SelfTestHoldMs", 4000' in rematch
-assert "if (hold < 0) hold = 4000;" in rematch
+assert has("int holdMs = 4000;")
+assert has('L"SelfTestHoldMs", 4000')
+assert has("if (hold < 0) hold = 4000;")
 assert "const ULONGLONG hold = (ULONGLONG)st.holdMs;" in hold
 assert "if (t - st.since < hold) return;" in hold
 assert "st.since = t - hold;" in hold
 assert "< 4000" not in hold and "t - 4000" not in hold
 assert "SelfTestHoldMs = 4000" in ini
 assert "40000 stays 40 seconds" in ini
-prepare = function(rematch, "bool Prepare()")
+prepare = pick("Prepare")
 assert "PrepareSelfTest(stw, ini);" in prepare  # M12c #159939: the SelfTest ini block is PrepareSelfTest
-prepare += function(rematch, "static void PrepareSelfTest(")
+prepare += pick("PrepareSelfTest")
 assert 'L"SelfTestStagedFinal", 0' in prepare
-assert "g_stagedFinal = 1" in prepare
-arm = function(rematch, "void StagedWaveArm(uint32_t mission)")
+assert "StagedFinalSet(1)" in prepare
+arm = pick("StagedWaveArm")
 assert "g_stagedFinal" in arm
 assert "SelfTestStagedFinal = 0" in ini
 

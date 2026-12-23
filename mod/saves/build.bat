@@ -1,6 +1,7 @@
 @echo off
 rem Nioh3Saves.dll - save copies, backups and switching at the title screen, with its own Saves page. Offline build. No install.
 rem No test reads the real save folder: every one points LOCALAPPDATA at a made-up temp folder and uses made-up saves.
+call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 set QG_BUILD_NOWAIT=1

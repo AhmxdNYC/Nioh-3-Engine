@@ -4,15 +4,18 @@ This branch shows where the mod pack is going, so mods can be matched to it. **I
 
 **Bad links left: 0.** A bad link is one mod quietly depending on another. The menu and overlay now live in their own module, `mod/tools/menu`, and Engine Fix no longer contains or calls them.
 
-Not in here yet: everything new in the public v2.0.28 (attack names overlay and the other changes). It will be ported into this structure afterwards. Nothing from it is being dropped.
+The structure is done. From here on only mods and features change, unless a shared part really needs it.
 
-State of this snapshot: everything builds and the link check passes (1,030 links). Full test run: 185 passed, 2 failed, 1 skipped. Both failures were faults in the tests; they are fixed here and pass. Real game (Steam 3.00.02, one PC): starts and closes normally, 120 fps in the field over 2 minutes, no crash. Not tested: real fights with saving on, frame generation, online play.
+State of this snapshot: the link check passes (1,100 links). Full test run: 244 passed, 3 failed, 1 skipped. None of the three was a fault in a mod (a missing line in the test list, a test run started without a shell on the path, a missing sign-off); all three pass now. Real game (Steam 3.00.02, one PC), on the version just before the last small fixes: no crash. Not tested: real fights with saving on, frame generation, online play.
 
 New since the last snapshot:
 
-- The link check is strict. Every undeclared link is refused, old or new, also at commit time.
-- The game waits at start for the mods that must be there first. If your mod changes something before the game's own start, put `BeforeGame=1` in its manifest and set its ready key; see `mod/n3engine/src/startgate.h`. Most mods don't need this.
-- The new Mod Forge app (one program for Windows and Linux) is in `launcher/forge-app` and `launcher/forge-core`. Releases still use the old one.
+- The link check also runs in every mod's `build.bat`: a mod with an undeclared link does not build.
+- Shortcuts and the controller are read by one tool, `mod/tools/input`. Put `[Hotkey]` in your manifest instead of reading keys yourself.
+- New mod `mod/heaviermove` (Heavier Movement): jump, fall, animation speed, turn speed, hit stop. A good small example of a mod with its own hooks and tests.
+- Attack Names and other parts of the public v2.0.28 now live in this structure.
+- Boss Rematch is split: `rematch.cpp` went from 6,440 lines to about 340, the rest is in 16 `rm_*.cpp` files. Picture Scroll fights open the scroll that was picked again.
+- The new Mod Forge app (`launcher/forge-app`, `launcher/forge-core`) copies files that several mods of a pack share. Releases still use the old app.
 
 ## Safe to match now
 
@@ -22,10 +25,6 @@ New since the last snapshot:
 - Read and write only your own settings and files. Keep working when any other mod is off or missing.
 - Shared things come from the tools in `mod/tools`, named in the manifest with `Uses=`.
 - Keep game logic apart from menu and drawing code. A mod adds its own menu page and draws through the shared services; it never needs an edit in Engine Fix.
-
-## Will still change
-
-- `mod/Nioh3EngineFix/src/dllmain.cpp`: it is being split into smaller files (5,069 lines before, 312 here).
 
 ## Useful
 

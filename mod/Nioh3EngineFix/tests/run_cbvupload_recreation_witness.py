@@ -11,7 +11,9 @@ import subprocess
 import sys
 
 OWN = Path(__file__).resolve().parents[1]
-MAIN = Path(r".")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _harness import dump_202, msvc_prefix  # noqa: E402
+
 ap = argparse.ArgumentParser()
 ap.add_argument("--source-root", type=Path, default=OWN)
 ap.add_argument("--require-safe", action="store_true")
@@ -25,14 +27,13 @@ for name in ("cbvupload.h", "cbvstage.h"):
 for name in ("cbvupload.cpp", "cbvstage.cpp"):
     print(name, "SHA256", hashlib.sha256((source/"../perf"/name).read_bytes()).hexdigest(), flush=True)
 print("relocation helper SHA256", hashlib.sha256((OWN/"tests/cbvupload_harness.cpp").read_bytes()).hexdigest(), flush=True)
-setup = MAIN/"tools/msvc/setup_x64.bat"
-dump = MAIN/"re/Nioh3.dump.exe"
-if not setup.is_file() or not dump.is_file(): sys.exit("missing existing MSVC setup/native dump")
+sys.argv[1:] = []
+dump = dump_202()  # the stock side is the 2.02 machine code
 out = OWN/"build/cbu_recreation_witness"
 out.mkdir(parents=True, exist_ok=True)
-cmd = ('call "{setup}" >nul && cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /DCBU_HARNESS '
+cmd = msvc_prefix() + ('cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /DCBU_HARNESS '
        '"{test}" "{cbv}" "{stage}" /Fo"{out}\\\\" /Fe"{out}\\cbu_recreation_witness.exe" /link kernel32.lib').format(
-    setup=setup, test=OWN/"tests/cbvupload_recreation_witness.cpp", cbv=source/"../perf/cbvupload.cpp", stage=source/"../perf/cbvstage.cpp", out=out)
+    test=OWN/"tests/cbvupload_recreation_witness.cpp", cbv=source/"../perf/cbvupload.cpp", stage=source/"../perf/cbvstage.cpp", out=out)
 compiled = subprocess.run('cmd /d /s /c "'+cmd+'"', capture_output=True, text=True, cwd=OWN, timeout=120)
 if compiled.returncode:
     print(compiled.stdout[-5000:], compiled.stderr[-2000:]); sys.exit(compiled.returncode)

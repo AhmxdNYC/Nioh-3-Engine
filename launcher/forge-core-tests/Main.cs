@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 
 namespace Shrine {
     static partial class Verify {
@@ -9,12 +10,13 @@ namespace Shrine {
             ForgeAudio.HeadlessSilent = true;
             ActivityLog.RateLimitOn = false;
             if (args.Length == 4 && args[0] == "--uninstall") return UninstallMadeUpGame(args[1], args[2], args[3]);  // release/tests/test_uninstall.py
+            if (args.Length == 4 && args[0] == "--crash") return Crash(args[1], args[2], args[3]);  // CrashTests starts itself again
             if (args.Length == 2 && args[0] == "--end-game") return EndRealGame(int.Parse(args[1]));
             string temp = Path.Combine(Path.GetTempPath(), "forge-core-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(temp);
             OwnPlaces(temp);
             try {
-                foreach (var group in CoreGroups) {
+                foreach (var group in CoreGroups.Concat(new Action<string>[] { WindowLockTests, CrashTests, DroppedFilesTests, PackFilesTests })) {
                     if (args.Length > 0 && group.Method.Name.IndexOf(args[0], StringComparison.OrdinalIgnoreCase) < 0) continue;
                     LiveBridge.GameRunningOverride = () => false;  // the real game may be running on this PC
                     try { group(temp); }

@@ -2,6 +2,7 @@
 rem Nioh3Pso.dll - the Pso tool (service "pso", shared/abi/pso_abi.h; audit crossmod #1 / #3). Offline build. No install.
 rem Checks: the pure parts (pso_calc.h, common/pso_key_calc.h), then the DLL on a real D3D12 device of this PC (WARP when there
 rem is no GPU): rewriter, observers, library loads, tracking, twins bound through SetPipelineState / Reset (tests/pso_harness.cpp).
+call "%~dp0..\..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 set QG_BUILD_NOWAIT=1

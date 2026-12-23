@@ -87,6 +87,30 @@ void KeyMenuRepeat(uint8_t* keys) {
     if (g_krep.repeats == 1 && !InterlockedExchange(&g_krepLogged, 1))
         MLOG("game menu hold-repeat: first keyboard repeat (bits %06X, speed %s)", rel, menurepeat::SpeedName(g_cfg.gmRepeatSpeed));
 }
+// Shift+1 for a mod is not also the game's 1: the Input tool knows the shortcuts and takes the key out here (input_abi.h hide_taken).
+// Without the tool, or with an older one, the game gets the key as before.
+const N3InputApi* (*g_findInput)() = []() -> const N3InputApi* {
+    const Nioh3CoreApi* c = CoreApi();
+    const auto* p = NIOH3_CORE_HAS_V4(c) ? static_cast<const N3InputApi*>(N3SvcGet(c, N3_INPUT_SVC, 3)) : nullptr;
+    return N3_SVC_HAS(p, N3InputApi, hide_taken) ? p : nullptr;
+};
+void HideShortcutKeys(uint8_t* keys) {  // the game's keyboard thread
+    static const N3InputApi* tool = nullptr;
+    static ULONGLONG tried = 0;
+    static bool off = false, said = false;
+    if (off) return;
+    __try {
+        const ULONGLONG t = Now();
+        if (!tool && (!tried || t - tried >= 1000)) { tried = t; tool = g_findInput(); }
+        if (tool && tool->hide_taken(keys, 256) > 0 && !said) {
+            said = true;
+            MLOG("keyboard: a key pressed with Shift for one of our shortcuts is kept from the game until it is let go");
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        off = true;
+        MLOG("keyboard: exception %08lX while hiding a shortcut's key - the game gets these keys again", GetExceptionCode());
+    }
+}
 HRESULT DiHooked(GetDeviceState_t orig, void* self, DWORD cb, void* data) {
     ++t_diDepth;  // Wine's A method calls the W one: only the outermost call looks at the data
     HRESULT hr = orig(self, cb, data);
@@ -97,6 +121,7 @@ HRESULT DiHooked(GetDeviceState_t orig, void* self, DWORD cb, void* data) {
     if (t_diDepth == 0 && SUCCEEDED(hr) && cb == 256 && data && !g_disabled) {  // 256 bytes = keyboard state
         g_lastKeyFeed = (LONG64)Now();
         KeyFeedSafe(static_cast<uint8_t*>(data), false);
+        HideShortcutKeys(static_cast<uint8_t*>(data));
         KeyMenuRepeat(static_cast<uint8_t*>(data));
         GameInputLogSafe(static_cast<uint8_t*>(data));
     } else if (t_diDepth == 0 && SUCCEEDED(hr) && (cb == sizeof(DIMOUSESTATE) || cb == sizeof(DIMOUSESTATE2)) && data && !g_disabled && g_open) {

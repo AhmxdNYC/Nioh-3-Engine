@@ -72,14 +72,6 @@ int main(void) {
         GsStep(&m, &in, 0x18, t + 600, &o); GsStep(&m, &in, 0x18, t + 720, &o);
         CHECK((o.on & N3GS_CONTROL_OFF) && (o.on & N3GS_STICK_SCREEN) && o.input_blocks == 2 && o.reason == N3GS_REASON_NONE);
     }
-    {   // the search: nothing before a hit, two equal rounds or all sites end it, every site gets its turn as the probe
-        GsSearch s = {0, 0};
-        CHECK(!GsSearchDone(&s, 0, 11) && !GsSearchDone(&s, 0, 11));
-        CHECK(!GsSearchDone(&s, 4, 11) && !GsSearchDone(&s, 10, 11) && GsSearchDone(&s, 10, 11));
-        s.lastFound = 0; CHECK(GsSearchDone(&s, 11, 11));
-        int seen = 0; for (s.round = 0; s.round < 11; ++s.round) seen |= 1 << GsSearchProbe(&s, 11);
-        CHECK(seen == (1 << 11) - 1);
-    }
     {   // same results as the old code: 60 sessions x 20000 samples, signals held for a random while, random frame times
         long bad = 0, paused = 0, menus = 0, loads = 0;
         for (uint32_t ses = 0; ses < 60; ++ses) {

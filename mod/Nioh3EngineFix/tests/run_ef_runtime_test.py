@@ -20,7 +20,7 @@ if -1 in at or at != sorted(at):
     rc = 1
 # ef.boot: written only by the rules boot_copies_test.cpp runs through (ef_boot_calc.h)
 for s in ("if (efboot::SayDone(end, efrt::AnyCopyRuns())) efctx::Set(N3CTX_EF_BOOT, N3EF_BOOT_DONE);",
-          "if (first) efctx::Set(N3CTX_EF_BOOT, N3EF_BOOT_STARTING);", "else if (first) efctx::Set(N3CTX_EF_BOOT, N3EF_BOOT_DONE);",
+          "if (first) efctx::Set(N3CTX_EF_BOOT, N3EF_BOOT_STARTING);", "if (first) efctx::Set(N3CTX_EF_BOOT, N3EF_BOOT_DONE);",
           "if (cfg.enabled) efctx::Set(N3CTX_EF_BOOT, N3EF_BOOT_STARTING);"):
     if dm.count(s) != 1:
         print("FAIL: dllmain.cpp: a second copy may write ef.boot, not found: " + s)

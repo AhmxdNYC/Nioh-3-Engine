@@ -10,7 +10,7 @@
 #include "n3svc.h"
 
 #define N3_MENUSTATE_SVC "menustate"
-#define N3_MENUSTATE_VERSION 5  // v2: take_action (2.0.28 layers audit); v3: last_right_stick; v4: the test-tool part (remote_get .. virtual_input); v5: swallow_message .. input_tail
+#define N3_MENUSTATE_VERSION 6  // v2: take_action (2.0.28 layers audit); v3: last_right_stick; v4: the test-tool part (remote_get .. virtual_input); v5: swallow_message .. input_tail; v6: mask_buttons_as
 // A service without functions, published with menustate. Its Core reference opens the write functions of v4 (svc_acquire): a test tool, never shipped, holds it,
 // and Engine Fix does for the length of one write of LiveCtl ([Debug] LiveCtl = 1, a file a tester writes). While nobody does,
 // remote_set and virtual_input change nothing and answer N3MS_REFUSED, and what was set through them has no effect.
@@ -57,6 +57,10 @@ typedef struct N3MenuStateApi {
     // The newest max_n input edges and menu choices as comma-separated JSON objects, oldest first. Returns the bytes written, *n = how
     // many there were (at most max_n; n may be NULL).
     int (*input_tail)(char* dst, int cap, int max_n, int* n);
+    // v6: mask_buttons with a lease of its own for `who` (a fixed name, e.g. the mod's): callers do not end each other's, and the game
+    // misses all leased buttons together. mask_buttons stays one lease that all its callers share. A button that is down when its lease
+    // ends stays hidden until it is let go. 1 = hidden, 0 = not (menu off, no name, or 8 names in use already). Any thread.
+    int (*mask_buttons_as)(const char* who, int mask, int ms);
     // ---- append below, bump N3_MENUSTATE_VERSION ----
 } N3MenuStateApi;
 N3_SVC_ASSERT_HDR(N3MenuStateApi);

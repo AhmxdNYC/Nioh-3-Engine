@@ -37,7 +37,7 @@
               <TextBlock Classes="name" Text="Nioh 3 Engine Fix &amp; Mod Suite"/>
               <TextBlock Classes="note" Text="{Binding Updates.ModLine.Text}" Foreground="{Binding Updates.ModLine.Tone, Converter={x:Static app:Look.MenuTone}}" Margin="0,2,0,0"/>
             </StackPanel>
-            <Button Grid.Column="1" Content="{Binding Updates.ModLine.ButtonText}" Command="{Binding Updates.UpdateMods}" IsEnabled="{Binding Updates.ModLine.CanRun}" IsVisible="{Binding Updates.ModLine.ButtonText, Converter={x:Static ObjectConverters.IsNotNull}}" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" Content="{Binding Updates.ModLine.ButtonText}" Command="{Binding Updates.ModLine.Run, Converter={x:Static app:Look.Run}}" IsEnabled="{Binding Updates.ModLine.CanRun}" AutomationProperties.Name="{Binding Updates.ModLine.ButtonName}" VerticalAlignment="Center"/>
           </Grid>
         </Border>
         <Border Name="AppUpdate" Classes="row">
@@ -46,7 +46,7 @@
               <TextBlock Classes="name" Text="Nioh 3 Mod Forge"/>
               <TextBlock Classes="note" Text="{Binding Updates.AppLine.Text}" Foreground="{Binding Updates.AppLine.Tone, Converter={x:Static app:Look.MenuTone}}" Margin="0,2,0,0"/>
             </StackPanel>
-            <Button Grid.Column="1" Content="{Binding Updates.AppLine.ButtonText}" Command="{Binding Updates.UpdateApp}" IsEnabled="{Binding Updates.AppLine.CanRun}" IsVisible="{Binding Updates.AppLine.ButtonText, Converter={x:Static ObjectConverters.IsNotNull}}" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" Content="{Binding Updates.AppLine.ButtonText}" Command="{Binding Updates.AppLine.Run, Converter={x:Static app:Look.Run}}" IsEnabled="{Binding Updates.AppLine.CanRun}" AutomationProperties.Name="{Binding Updates.AppLine.ButtonName}" VerticalAlignment="Center"/>
           </Grid>
         </Border>
 
@@ -84,7 +84,7 @@
         </Border>
 
         <!-- PREFERENCES -->
-        <Border Classes="part"><TextBlock Classes="head" Text="Preferences"/></Border>
+        <Border Name="PreferencesHead" Classes="part"><TextBlock Classes="head" Text="Preferences"/></Border>
         <ItemsControl Name="Choices" ItemsSource="{Binding Tools.Switches}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="s:ForgeSwitch">

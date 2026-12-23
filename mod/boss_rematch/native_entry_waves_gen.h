@@ -2,6 +2,7 @@
 // A station is a literal WaveBattle::RequestID later in the same function as Wait_InvadeBox_Online or Wait_InvadeBox_HostOnly.
 // hp_thou is the last Character::SetHpRate before the last station, in thousandths. One station stores 0.
 // box/x/y/z are that station invade box and its PlacementBox centre. 0 means the script did not name a literal box.
+#pragma once
 #include <stdint.h>
 typedef struct { uint32_t mission; uint16_t n, hp_thou; uint32_t hp_place; uint16_t wave[8]; uint32_t box[8]; int32_t x[8], y[8], z[8]; } NativeEntryWaveChain;
 static const NativeEntryWaveChain g_native_entry_waves[] = {

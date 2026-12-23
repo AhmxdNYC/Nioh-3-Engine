@@ -2,15 +2,16 @@
 from pathlib import Path
 import subprocess
 root=Path(__file__).resolve().parents[1]
-s=(root/'../boss_rematch/rematch.cpp').read_text()
-def section(a,b): return s[s.index(a):s.index(b,s.index(a))]
-maprow=section('int FavRowOfItem(', 'const char* FavMark(')
-header=section('int ItemsBase(int* out, int cap)', '    if (g_uiPages.page == uRoot)').replace('int ItemsBase(', 'int Items(')
+import re, sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rematch_src import pick, with_readers  # noqa: E402
+maprow=pick('FavRowOfItem')
+header=re.split(r'    if \(\S+\.page == uRoot\)', pick('ItemsBase'))[0].replace('int ItemsBase(', 'int Items(')
 # M12 #159740: the row collector and the two list pages are functions now; the dispatch lines come from ItemsBase itself
-itemadd=section('struct ItemAdd {','// F-tr: Training\'s pages (Choose a boss')
+itemadd=pick('ItemAdd')+'\n'
 # F-tr: Training's own lists (Choose a boss / Choose an arena) moved to Training's tab (trp::ListItems, Nioh3Training/tests/tr_pages_calc_test.cpp)
 train=arena=dispatch=''
-change=section('void UiChange(int dir)', '    if (UiChangeToggles(item, dir))')+'}\n'
+change=pick('UiChange').split('    if (UiChangeToggles(item, dir))')[0]+'}\n'
 pre=r'''#include "boss_rematch/rematch_core.h"
 #include "common/list_pick_calc.h"
 #include <atomic>
@@ -28,7 +29,7 @@ bool FavHas(char kind,const char* id){return favs.count(rcore::FavKey(kind,id))!
 int& ListStopRef(){return stop;}
 void EnsureListCycle(){rcore::BuildListCycle(g_rows,g_listCycle);}
 bool RowInCurrentList(const Row& r){return rcore::RowInListStop(r,cycle,stop,FavHas(ListFavKind(),r.id));}
-constexpr int kItStagedStart=-70;bool g_stagedFinal=false;char g_msg[4]={};void Log(const char*,...){}
+constexpr int kItStagedStart=-70;bool g_stagedFinal=false;void StagedFinalSet(int v){g_stagedFinal=v!=0;}char g_msg[4]={};void Log(const char*,...){}
 void CycleListFilter(int){}
 uint64_t g_now=0,g_step=1000;uint64_t NavNowMs(){return g_now+=g_step;}
 '''
@@ -74,7 +75,7 @@ int main(){
 '''
 out=root/'build/favorites-test';out.mkdir(parents=True,exist_ok=True)
 unit=out/'test.cpp';rush=''  # Boss Rush is its own DLL (mod/bossrush): ItemsBase has no Boss Rush pages
-unit.write_text(pre+maprow+mid+itemadd+train+arena+rush+header+dispatch+'add.BossList();add(kItBack);return n;}\n'+change+post)
+unit.write_text(with_readers(pre+maprow+mid+itemadd+train+arena+rush+header+dispatch+'add.BossList();add(kItBack);return n;}\n'+change+post))
 import os
 setup=next((Path(c) for c in [os.environ.get('MSVC_SETUP',''),'tools/msvc/setup_x64.bat','C:/Users/User/pmsvc/msvc/setup_x64.bat'] if c and Path(c).exists()),None);assert setup,'MSVC setup_x64.bat not found (set MSVC_SETUP)'
 exe=out/'test.exe'

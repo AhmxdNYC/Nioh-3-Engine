@@ -196,6 +196,11 @@ namespace Shrine {
 
     // The body under an outfit: every part as the mod wants it, or always hidden or shown.
     public sealed class OutfitBody {
+        readonly HashSet<string> open;
+        readonly string outfit;
+        internal OutfitBody(HashSet<string> open, string outfit) { this.open = open; this.outfit = outfit; }
+        // The Body tab is the open one, not the Outfit tab. Remembered for every outfit until Mod Forge closes.
+        public bool Open { get { return open.Contains(outfit); } set { if (value) open.Add(outfit); else open.Remove(outfit); } }
         public string TabText { get; internal set; }       // "Body", or "Body · 2" with two changed parts
         public string TabTip { get; internal set; }
         public string Note { get; internal set; }

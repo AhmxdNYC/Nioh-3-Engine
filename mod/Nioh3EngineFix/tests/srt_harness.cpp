@@ -1,5 +1,5 @@
-// srt_harness.cpp - SRT (cbvupload.cpp SrtCall) against the real v2.02 SynFlushSrvTables 118C10 + ShaderVisibleDescRingAlloc
-// 1192B0, copied from the game image (flat dump, offset == RVA) and relocated into this process. Not a game test.
+// srt_harness.cpp - SRT (cbvupload.cpp SrtCall) against the game's own SynFlushSrvTables (v2.02 118C10) + ShaderVisibleDescRingAlloc
+// (v2.02 1192B0), found by pattern in a game dump of any version, copied and relocated into this process. Not a game test.
 // Built and run by tests\run_srt_harness.py.
 //
 // Two arms get the same stream of draws on their own mock SynCtx (staging heap, shader-visible SRV ring, lists):
@@ -9,6 +9,7 @@
 // the bound handle. They must be byte-identical between the arms at every draw, the dirty mask / c+10F4h must match, and at
 // every list close every table bound in that list must still hold the bytes it had when bound (no ring overwrite).
 // A tiny ring forces cuts inside 118C10 (ring full -> submit / wait / refresh mocks).
+#define _CRT_SECURE_NO_WARNINGS
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
@@ -21,6 +22,8 @@
 #include <vector>
 
 #include "../../perf/cbvupload.h"
+#include "../../shared/codehash_calc.h"
+#include "dump_image.h"
 
 #define CHECK(c, ...)                                   \
     do {                                                \
@@ -32,13 +35,12 @@
         }                                               \
     } while (0)
 
-static std::vector<uint8_t> g_dump;
-static uint32_t Fnv(uint32_t rva, uint32_t n) {
-    uint32_t h = 0x811C9DC5u;
-    for (uint32_t i = 0; i < n; ++i) h = (h ^ g_dump[rva + i]) * 0x01000193u;
-    return h;
-}
-constexpr uint32_t kFn = 0x118C10, kFnLen = 0x198, kDesc = 0x1192B0, kDescLen = 0xB4;
+static uint8_t* g_dump = nullptr;
+static uint32_t g_fn = 0, g_desc = 0;  // the two functions in this image
+// the same regions cbvupload.cpp checks before it installs
+constexpr codehash::Region kFnCode = {0x118C10, 0x198, 0x8BECB27B, {0x93, 0xB5, 0xC2, 0xCA, 0xED}};
+constexpr codehash::Region kDescCode = {0x1192B0, 0xB4, 0x2542B674};
+constexpr uint32_t kFnLen = kFnCode.len, kDescLen = kDescCode.len;
 constexpr uint32_t kDescSz = 32;
 
 struct MockObj {
@@ -129,9 +131,9 @@ struct Code {
 static Code Build() {
     Code k;
     k.mem = (uint8_t*)VirtualAlloc(nullptr, 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
-    memcpy(k.mem, &g_dump[kFn], kFnLen);
+    memcpy(k.mem, g_dump + g_fn, kFnLen);
     uint8_t* desc = k.mem + 0x400;
-    memcpy(desc, &g_dump[kDesc], kDescLen);
+    memcpy(desc, g_dump + g_desc, kDescLen);
     uint8_t* stubs = k.mem + 0x800;
     const void* tg[4] = {desc, (void*)&MockSubmit, (void*)&MockWait, (void*)&MockRefresh};
     for (int i = 0; i < 4; ++i) {
@@ -140,17 +142,16 @@ static Code Build() {
         memset(s + 2, 0, 4);
         memcpy(s + 6, &tg[i], 8);
     }
-    struct Fix {
-        uint32_t at, want;
+    // its calls: descriptor ring, submit, wait, refresh, descriptor ring again
+    const struct Fix {
+        uint32_t off;
         int kind;
-    };
-    const Fix fx[] = {{0x118CA2, 0x1192B0, 0}, {0x118CC4, 0x945664, 1}, {0x118CD1, 0x945610, 2}, {0x118CD9, 0x9C9EF0, 3}, {0x118CFC, 0x1192B0, 0}};
+    } fx[] = {{0x92, 0}, {0xB4, 1}, {0xC1, 2}, {0xC9, 3}, {0xEC, 0}};
     for (const Fix& f : fx) {
-        uint8_t* p = k.mem + (f.at - kFn);
-        CHECK(p[0] == 0xE8, "no call at %X", f.at);
-        int32_t old;
-        memcpy(&old, p + 1, 4);
-        CHECK(f.at + 5 + old == f.want, "call at %X goes to %X", f.at, f.at + 5 + old);
+        uint8_t* p = k.mem + f.off;
+        CHECK(p[0] == 0xE8, "no call at +%X", f.off);
+        const uint32_t to = dumpimg::RelTarget(g_dump, g_fn + f.off, 1, 5);
+        CHECK((to == g_desc) == (f.kind == 0), "call at +%X goes to %X", f.off, to);
         const int32_t r = (int32_t)((stubs + f.kind * 16) - (p + 5));
         memcpy(p + 1, &r, 4);
     }
@@ -256,7 +257,7 @@ static Run RunStream(const Code& code, uint32_t seed, uint32_t svCap, int materi
     std::vector<std::vector<uint8_t>> layMem;
     for (auto& sh : shaders) {
         for (int st = 0; st < 8; ++st) {
-            layMem.emplace_back(0x60, 0);
+            layMem.emplace_back(size_t{0x60}, uint8_t{0});
             uint32_t n = (st < (int)nStages && rng() % 4) ? 1 + rng() % 0x30 : 0;
             if (st == 0 && !n) n = 1 + rng() % 16;
             memcpy(layMem.back().data() + 0x48, &n, 4);
@@ -345,18 +346,12 @@ static Run RunStream(const Code& code, uint32_t seed, uint32_t svCap, int materi
 
 int main(int argc, char** argv) {
     CHECK(argc >= 2, "usage: srt_harness <flat game image>");
-    FILE* f = nullptr;
-    fopen_s(&f, argv[1], "rb");
-    CHECK(f, "cannot open %s", argv[1]);
-    fseek(f, 0, SEEK_END);
-    const long sz = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    CHECK(sz > 0x120000, "image too small");
-    g_dump.resize((size_t)0x120000);
-    CHECK(fread(g_dump.data(), 1, g_dump.size(), f) == g_dump.size(), "read");
-    fclose(f);
-    CHECK(Fnv(kFn, kFnLen) == 0x43630B68u, "118C10 is not v2.02 (FNV %08X)", Fnv(kFn, kFnLen));
-    CHECK(Fnv(kDesc, kDescLen) == 0x2542B674u, "1192B0 is not v2.02");
+    g_dump = dumpimg::Load(argv[1]);
+    CHECK(g_dump, "no image");
+    g_fn = Grva(kFnCode.rva);
+    g_desc = Grva(kDescCode.rva);
+    CHECK(g_fn && codehash::Is(g_dump + g_fn, kFnCode), "SynFlushSrvTables is not the code we know (%X)", g_fn);
+    CHECK(g_desc && codehash::Is(g_dump + g_desc, kDescCode), "ShaderVisibleDescRingAlloc is not the code we know (%X)", g_desc);
     g_devVt[0xC0 / 8] = (void*)&MockCopyDesc;
     g_listVt[0x100 / 8] = (void*)&MockSetTable;
     const Code code = Build();

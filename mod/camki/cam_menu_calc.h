@@ -7,11 +7,12 @@
 #include <cstdio>
 
 #include "../shared/camki_ini.h"
+#include "lock_pull.h"
 
 namespace cammenu {
 
 // Row ids in page order (the order EngineFix showed them in).
-enum Row : int { kRight = 0, kUp, kDistance, kLens, kLockOn, kYaw, kPitch, kMargin, kReset, kRowN };
+enum Row : int { kRight = 0, kUp, kDistance, kLens, kPull, kLockOn, kYaw, kPitch, kMargin, kReset, kRowN };
 
 constexpr float kDistDefault = 585.f, kDistStep = 60.f;
 constexpr float kFovDefault = 47.5f, kFovStep = 5.f;
@@ -23,6 +24,7 @@ struct Set {
     float dist = 0.f, fov = 0.f, right = 0.f, up = 0.f, yaw = 0.f, pitch = 0.f;
     float margin = camki_ini::kMarginDefault;
     int lock = 100;
+    int pull = 0;  // LockOnPull, 0 = the game
 };
 
 inline float Clean(float v, float lo, float hi, float def) { return std::isfinite(v) ? (std::min)(hi, (std::max)(lo, v)) : def; }
@@ -31,6 +33,7 @@ inline Set Sanitize(Set s) {
     s.right = Clean(s.right, -camki_ini::kOffsetMax, camki_ini::kOffsetMax, 0.f);
     s.up = Clean(s.up, -camki_ini::kOffsetMax, camki_ini::kOffsetMax, 0.f);
     s.lock = (std::min)(100, (std::max)(0, s.lock));
+    s.pull = lockpull::Clamp(s.pull);
     s.yaw = Clean(s.yaw, -kYawMax, kYawMax, 0.f);
     s.pitch = Clean(s.pitch, -kPitchMax, kPitchMax, 0.f);
     s.margin = Clean(s.margin, camki_ini::kMarginMin, camki_ini::kMarginMax, camki_ini::kMarginDefault);
@@ -40,7 +43,7 @@ inline Set Sanitize(Set s) {
 }
 
 inline bool Any(const Set& s) {
-    return s.dist > 0.f || s.fov > 0.f || s.right != 0.f || s.up != 0.f || s.lock != 100 || s.yaw != 0.f || s.pitch != 0.f ||
+    return s.dist > 0.f || s.fov > 0.f || s.right != 0.f || s.up != 0.f || s.lock != 100 || s.pull != 0 || s.yaw != 0.f || s.pitch != 0.f ||
            s.margin != camki_ini::kMarginDefault;
 }
 
@@ -66,6 +69,7 @@ inline bool On(const Set& s, int row) {
         case kLens: return s.fov > 0.f;
         case kRight: return s.right != 0.f;
         case kUp: return s.up != 0.f;
+        case kPull: return s.pull != 0;
         case kLockOn: return s.lock != 100;
         case kYaw: return s.yaw != 0.f;
         case kPitch: return s.pitch != 0.f;
@@ -90,13 +94,19 @@ inline bool Change(Set& s, int row, int dir, char* note, size_t cap) {
     } else if (row == kReset) {
         if (dir != 0) return true;
         s = Set{};
+    } else if (row == kPull) {
+        s.pull = (int)Step((float)s.pull, dir, 10.f, (float)lockpull::kMin, (float)lockpull::kMax);
+        if (s.pull == 0) snprintf(note, cap, "Lock-on pull is the game's own. Saved. Applies within 2 s.");
+        else if (s.pull == lockpull::kMin) snprintf(note, cap, "Lock-on no longer turns the camera. Saved. Applies within 2 s.");
+        else snprintf(note, cap, "Lock-on turns the camera at %.0f%% of the game's speed. Saved. Applies within 2 s.", lockpull::Factor(s.pull) * 100.f);
+        return true;
     } else if (row == kLockOn) {
         if (dir == 0) s.lock = 100;
         else if (dir > 0) s.lock = (std::min)(100, (s.lock / 10 + 1) * 10);
         else s.lock = (std::max)(0, ((s.lock + 9) / 10 - 1) * 10);
-        if (s.lock <= 0) snprintf(note, cap, "Lock-on no longer moves the camera. Saved. Applies within 2 s.");
-        else if (s.lock >= 100) snprintf(note, cap, "Lock-on camera is the game's own snap. Saved. Applies within 2 s.");
-        else snprintf(note, cap, "Lock-on moves the camera %d%% of the way. Saved. Applies within 2 s.", s.lock);
+        if (s.lock <= 0) snprintf(note, cap, "Grabs and finishers no longer move the camera. Saved. Applies within 2 s.");
+        else if (s.lock >= 100) snprintf(note, cap, "The camera in grabs and finishers is the game's own snap. Saved. Applies within 2 s.");
+        else snprintf(note, cap, "Grabs and finishers move the camera %d%% of the way. Saved. Applies within 2 s.", s.lock);
         return true;
     } else if (row == kMargin) {
         s.margin = dir == 0 ? camki_ini::kMarginDefault
@@ -118,7 +128,7 @@ inline bool Change(Set& s, int row, int dir, char* note, size_t cap) {
 
 inline const char* Label(int row) {
     static const char* const k[kRowN] = {"Camera left / right", "Camera down / up", "Distance (closer / farther)", "Lens (narrower / wider)",
-                                         "Lock-on camera", "Rotate camera", "Tilt camera", "Camera floor gap", "Return to default camera"};
+                                         "Lock-on strength", "Camera in grabs / finishers", "Rotate camera", "Tilt camera", "Camera floor gap", "Return to default camera"};
     return row >= 0 && row < kRowN ? k[row] : "";
 }
 
@@ -127,6 +137,10 @@ inline void ValueText(const Set& s, int row, bool live, char* out, size_t cap) {
     if (!live && row != kReset && row != kMargin) { snprintf(out, cap, "starts in the world (Linux)"); return; }
     switch (row) {
         case kReset: snprintf(out, cap, "%s", Any(s) ? "A: reset" : "default"); return;
+        case kPull:
+            if (s.pull == 0) snprintf(out, cap, "< 0 (default) >");
+            else snprintf(out, cap, "< %+d >", s.pull);
+            return;
         case kLockOn: snprintf(out, cap, "< %d%% >", s.lock); return;
         case kMargin:
             if (s.margin == camki_ini::kMarginDefault) snprintf(out, cap, "< 15 (default) >");
@@ -148,7 +162,8 @@ inline void ValueText(const Set& s, int row, bool live, char* out, size_t cap) {
 // Footer for the selected row (EngineFix's ExplainCamKiRows "what" texts).
 inline const char* Help(int row) {
     switch (row) {
-        case kLockOn: return "How much lock-on moves the camera. 100% is the game. 0% leaves the camera where it is. A returns to 100%. Steps of 10.";
+        case kLockOn: return "How far the camera follows you and the enemy during grabs and finishers. 100% is the game. 0% leaves the camera where it is. A returns to 100%.";
+        case kPull: return "How hard lock-on turns the camera to the enemy. Minus = weaker, -100 = not at all. Plus = faster, +100 = three times. A returns to 0, the game's own.";
         case kMargin: return "How close the moved camera (Right / Up offset) may get to floors and walls. Lower = closer, 0 = right up to them. 15 is the default.";
         case kYaw:
         case kPitch: return "Turns the camera around what you look at. 0 degrees is today's camera. A returns to 0. Steps of 5 degrees.";

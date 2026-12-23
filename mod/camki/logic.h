@@ -115,7 +115,7 @@ inline int ShrineIdFromCode(const uint8_t* b, uint64_t at, uint64_t* mgrGlobal, 
 inline int CamApply(int iniOn, int screenOpen) { return iniOn && !screenOpen; }
 inline float OffWant(float set, int screenOpen) { return screenOpen ? 0.f : set; }
 
-/* #123844: always-on camera history for player reports. No F7 and no memory search (GitHub #98): one record a
+/* #123844: always-on camera history for player reports. No key and no memory search (GitHub #98): one record a
    second from the camera manager (eye +0x40, target +0x50) and the orbit camera the hooks already hold. */
 struct CamRec {
     uint32_t tick;

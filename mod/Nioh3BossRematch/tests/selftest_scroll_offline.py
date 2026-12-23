@@ -5,20 +5,11 @@ import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-source = (root / '../boss_rematch/rematch.cpp').read_text()
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rematch_src import has, pick, with_readers  # noqa: E402
 
 
-def function(sig):
-    start = source.index(sig)
-    begin = source.index('{', start)
-    end, depth = begin + 1, 1
-    while depth:
-        depth += (source[end] == '{') - (source[end] == '}')
-        end += 1
-    return source[start:end]
 
-
-struct = source[source.index('struct SelfTest {'):source.index('void SelfTestTick(')]
 code = r'''
 #include <atomic>
 #include <vector>
@@ -54,6 +45,7 @@ constexpr uint64_t G_CLEAR=1;
 int reads=0,clearCalls=0,posts=0,lastKind=-1,lastRow=-1;
 bool Rd(uint64_t,uint64_t& out){++reads;out=2;return readable;}
 bool CallCleared(uint64_t,uint16_t id,uint8_t& c){++clearCalls;assert(id);c=cleared;return readable;}
+bool CallClearedJ(uint64_t d,uint16_t i,uint8_t j,uint8_t& c){assert(!j);return CallCleared(d,i,c);}  // the self-test runs on your own Journey
 Snap ReadSnap(){return snap;}
 const char* Gates(const Snap&s,bool){return s.online||s.guest||s.st[2]?"blocked":nullptr;}
 bool AttemptEffectsAllowed(){return effects;}
@@ -67,7 +59,7 @@ void StagedWaveReset(){++waveResets;}
 void StagedWaveWatch(const Snap&,uint32_t){++waveWatches;}
 const uint16_t* NativeEntryWaves(uint32_t,uint16_t* n){*n=0;return nullptr;}
 '''
-code += function('bool ClearedNow(') + struct + function('void SelfTestTick(')
+code += pick('ClearedNow SelfTest g_st SelfTestTick')
 code += r'''
 void reset(std::vector<int> rows={0}){
  g_st={};g_st.rows=rows;snap={};g_state=kIdle;g_fn=kFnIdle;g_et.st=rcore::kEArmed;
@@ -133,12 +125,12 @@ int main(){
 '''
 # Route reaches the existing guarded scroll implementation; latch is reset at
 # admission and set only when native wave-manager state 3 is observed.
-assert 'else if (kind == kReqEmaki) ExecEmaki(row, t);' in source
-assert 'g_wavePlace = {};' in function('void ExecEmaki(')
-assert 'if (ok && st == 3)' in function('void WavePlaceTick(')
+assert has('else if (kind == kReqEmaki) ExecEmaki(row, t);')
+assert 'g_wavePlace = {};' in pick('ExecEmaki')
+assert 'if (ok && st == 3)' in pick('WavePlaceTick')
 with tempfile.TemporaryDirectory() as tmp:
     p = Path(tmp)
-    (p/'test.cpp').write_text(code)
+    (p/'test.cpp').write_text(with_readers(code))
     subprocess.run([sys.executable,'-m','ziglang','c++','-std=c++17','-UNDEBUG',
                     str(p/'test.cpp'),'-o',str(p/'test.exe')],check=True)
     subprocess.run([str(p/'test.exe')],check=True)

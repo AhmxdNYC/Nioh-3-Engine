@@ -312,13 +312,7 @@ namespace Shrine {
                 var rootObj = ser.DeserializeObject(json) as Dictionary<string, object>;
                 if (rootObj != null) {
                     LoadCatalogMod(rootObj, "Nioh3EngineFix", "Engine Fix", efIni, efDisplay, true, readVal);
-                    // Add Color Filter ([Look]) category right after Engine Fix categories. 2.0.28 (audit #7): [Look] lives in Color
-                    // Filters' own Nioh3ColorFilters.ini.
-                    string cfIni = ResolveModuleIni("Nioh3ColorFilters");
-                    AddLookCategory(cfIni, RelPath(cfIni), readVal);
-                    // Add Camera ([CamKiProbe]) category
-                    string camIni = ResolveModuleIni("Nioh3CamKiProbe");
-                    AddCamCategory(camIni, RelPath(camIni), readVal);
+                    foreach (var page in SettingsCatalog.Mods.SelectMany(m => m.Rows("pages"))) AddPage(page, readVal);
                     // Add Boss Rematch categories
                     string brIni = ResolveModuleIni("Nioh3BossRematch");
                     LoadCatalogMod(rootObj, "Nioh3BossRematch", "Boss Rematch", brIni, RelPath(brIni), false, readVal);
@@ -381,66 +375,13 @@ namespace Shrine {
             try { return Convert.ToBoolean(v, CultureInfo.InvariantCulture); } catch { return false; }
         }
 
-        static List<SettingChoice> BuildChoices(string section, string key, string rawChoices) {
+        // "0|1|2", each with the words that "choiceLabels" of the row has for it: {"0": "0 — Off"}
+        static List<SettingChoice> BuildChoices(SettingsCatalog.Block said, string rawChoices) {
             var list = new List<SettingChoice>();
             if (string.IsNullOrEmpty(rawChoices)) return list;
-            foreach (string part in rawChoices.Split('|')) {
-                list.Add(new SettingChoice {
-                    Raw = part,
-                    Label = FriendlyChoiceLabel(section, key, part)
-                });
-            }
+            SettingsCatalog.Block labels = said.Part("choiceLabels");
+            foreach (string part in rawChoices.Split('|')) list.Add(Choice(part, labels.Has(part) ? labels.Text(part) : part));
             return list;
-        }
-
-        static string FriendlyChoiceLabel(string section, string key, string val) {
-            if (section.Equals("ExtraPerf", StringComparison.OrdinalIgnoreCase) && key.Equals("Preset", StringComparison.OrdinalIgnoreCase)) {
-                switch (val) {
-                    case "0": return "0 — Game (Off)";
-                    case "1": return "1 — Effect visuals";
-                    case "2": return "2 — Optimized";
-                    case "3": return "3 — Risky";
-                    case "4": return "4 — Extreme";
-                    case "5": return "5 — Extreme HQ";
-                    case "6": return "6 — Handheld Performance";
-                    case "7": return "7 — Handheld Balanced";
-                    case "8": return "8 — Handheld 60";
-                }
-            }
-            if (section.Equals("ExtraPerf", StringComparison.OrdinalIgnoreCase) && key.Equals("XSHARP", StringComparison.OrdinalIgnoreCase)) {
-                switch (val) {
-                    case "0": return "0 — Game";
-                    case "1": return "1 — 0.00";
-                    case "2": return "2 — 0.25";
-                    case "3": return "3 — 0.50";
-                    case "4": return "4 — 0.75";
-                    case "5": return "5 — 1.00";
-                }
-            }
-            if (section.Equals("Menu", StringComparison.OrdinalIgnoreCase) && key.Equals("PauseHint", StringComparison.OrdinalIgnoreCase)) {
-                switch (val) {
-                    case "0": return "0 — Off";
-                    case "1": return "1 — In game menus";
-                    case "2": return "2 — Always";
-                }
-            }
-            if (section.Equals("Latency", StringComparison.OrdinalIgnoreCase) && key.Equals("MaxFrameLatency", StringComparison.OrdinalIgnoreCase)) {
-                if (val == "-1") return "-1 — Auto";
-                if (val == "0") return "0 — Off (game)";
-            }
-            if (section.Equals("Patches", StringComparison.OrdinalIgnoreCase) &&
-                (key.Equals("PoolConsolidate", StringComparison.OrdinalIgnoreCase) ||
-                 key.Equals("PrioFix", StringComparison.OrdinalIgnoreCase) ||
-                 key.Equals("RD", StringComparison.OrdinalIgnoreCase))) {
-                switch (val) {
-                    case "-1": return "-1 — Auto (<= 4 cores)";
-                    case "0": return "0 — Off (stock)";
-                    case "1": return "1 — Force on";
-                }
-            }
-            if (section.Equals("Patches", StringComparison.OrdinalIgnoreCase) && val == "-1")
-                return "-1 — Auto (by OS)";
-            return val;
         }
 
         void LoadCatalogMod(Dictionary<string, object> rootObj, string modKey, string groupName,
@@ -510,8 +451,9 @@ namespace Shrine {
                     if (isEngineFix && owner.Equals(ReloadOwner, StringComparison.OrdinalIgnoreCase) && grp < groupNames.Count && !MenuGroups.Contains(groupNames[grp]))
                         grp = groupNames.IndexOf("Menu");  // the menu's rows on a page of Engine Fix
                     if (owned) movedKeys[MovedKey(modKey, section, key)] = rowIni;
-                    if (section.Equals("ExtraPerf", StringComparison.OrdinalIgnoreCase) && key.Equals("Preset", StringComparison.OrdinalIgnoreCase))
-                        exp = false;
+                    // The words for the choices come from the catalog inside Mod Forge: the file in the game folder can be older than they are.
+                    SettingsCatalog.Block said = SettingsCatalog.Row(owned ? "Nioh3" + owner : modKey, section, key) ?? new SettingsCatalog.Block(modKey, row);
+                    if (said.Has("forgeExperimental")) exp = said.Flag("forgeExperimental");
 
                     SettingKind kind;
                     if (kindStr.Equals("manual", StringComparison.OrdinalIgnoreCase)) kind = SettingKind.Manual;
@@ -548,7 +490,7 @@ namespace Shrine {
                         Lo = Num(row, "lo"),
                         Hi = Num(row, "hi"),
                         Step = Num(row, "step") > 0 ? Num(row, "step") : 1,
-                        Choices = kind == SettingKind.Choice ? BuildChoices(section, key, choicesStr) : new List<SettingChoice>(),
+                        Choices = kind == SettingKind.Choice ? BuildChoices(said, choicesStr) : new List<SettingChoice>(),
                         Apply = isLive ? ApplyMode.Live : ApplyMode.NextLaunch,
                         ApplyNote = isLive ? (isEngineFix ? "Applies live" : BossRematchLiveNote) : "Applies on next launch",
                         Experimental = exp,
@@ -585,107 +527,39 @@ namespace Shrine {
             }
         }
 
-        void AddLookCategory(string cfIni, string cfDisplay, Func<string, string, string, string, string> readVal) {
-            var cat = new SettingCategory {
-                Id = "Look:ColorFilter",
-                Name = "Color filter (Look)",
-                Group = "Camera & Look",
-                IniPath = cfIni,
-                IniDisplay = cfDisplay,
-                NeedsEngineSignal = false
-            };
-            cat.Items.Add(new SettingItem {
-                Id = "Look:Look.Filter", Source = "Look", IniPath = cfIni, IniDisplay = cfDisplay,
-                Section = "Look", Key = "Filter", Label = "Color filter preset",
-                Help = "LUT color grade applied to the game's composite pass. Live when [Look] Live=1 or a filter was active at launch.",
-                DefaultValue = "0", Value = readVal(cfIni, "Look", "Filter", "0"),
-                Kind = SettingKind.Choice,
-                Choices = new List<SettingChoice> {
-                    Choice("0", "0 — Off"), Choice("1", "1 — Vivid"), Choice("2", "2 — Cinematic"),
-                    Choice("3", "3 — Warm"), Choice("4", "4 — Cold"), Choice("5", "5 — Custom")
-                },
-                Apply = ApplyMode.Live, ApplyNote = "Applies live (~2 s)", NeedsEngineSignal = false
-            });
-            cat.Items.Add(NumItem("Look", cfIni, cfDisplay, "Look", "Saturation", "Filter saturation (%)",
-                "Saturation adjustment on top of the selected preset (-50..50).", "0", -50, 50, 5, true, false, readVal));
-            cat.Items.Add(NumItem("Look", cfIni, cfDisplay, "Look", "Contrast", "Filter contrast (%)",
-                "Contrast adjustment (-30..30).", "0", -30, 30, 3, true, false, readVal));
-            cat.Items.Add(NumItem("Look", cfIni, cfDisplay, "Look", "Brightness", "Filter brightness",
-                "Brightness offset in hundredths (-10..10).", "0", -10, 10, 1, true, false, readVal));
-            cat.Items.Add(NumItem("Look", cfIni, cfDisplay, "Look", "Warmth", "Filter warmth",
-                "Warmth shift in tenths (-10..10).", "0", -10, 10, 1, true, false, readVal));
-            cat.Items.Add(NumItem("Look", cfIni, cfDisplay, "Look", "Sharpen", "Sharpening (%)",
-                "CAS-style sharpening strength (0..100).", "0", 0, 100, 10, true, false, readVal));
-            cat.Items.Add(new SettingItem {
-                Id = "Look:Look.Live", Source = "Look", IniPath = cfIni, IniDisplay = cfDisplay,
-                Section = "Look", Key = "Live", Label = "Arm live color filter at boot",
-                Help = "Watches the color pass from startup so filter changes apply immediately even if Filter starts at 0.",
-                DefaultValue = "0", Value = readVal(cfIni, "Look", "Live", "0"),
-                Kind = SettingKind.Toggle, Apply = ApplyMode.NextLaunch, ApplyNote = "Applies on next launch", NeedsEngineSignal = false
-            });
-            // The filter rows are live only when the color pass is watched: [Look] Live=1, or a filter was on at launch
-            // (cf_look.cpp). Forge cannot see the second case, so without Live=1 it says so instead of "Applies live".
-            // The reload signal is still sent (it applies in the second case and costs nothing otherwise).
-            if (!LookArmed(readVal(cfIni, "Look", "Live", "0"))) {
-                foreach (var it in cat.Items) {
-                    if (it.Key.Equals("Live", StringComparison.OrdinalIgnoreCase)) continue;
-                    it.Apply = ApplyMode.NextLaunch;
-                    it.ApplyNote = LookNotArmedNote;
-                }
+        // A page that a mod describes whole in its catalog entry ("pages" in SettingsCatalog.cs).
+        void AddPage(SettingsCatalog.Block page, Func<string, string, string, string, string> readVal) {
+            string ini = ResolveModuleIni(page.Stem), display = RelPath(ini), source = page.Text("source");
+            var cat = new SettingCategory { Id = source + ":" + page.Text("id"), Name = page.Text("name"), Group = page.Text("group"), IniPath = ini, IniDisplay = display, NeedsEngineSignal = false };
+            // Forge cannot see whether the mod was live from its start for another reason, so it says so instead of "Applies live".
+            string notLive = null;
+            if (page.Has("liveWhile")) {
+                string[] on = SettingsCatalog.Split(page.Text("liveWhile"));
+                if (!IsNumberOn(readVal(ini, on[0], on[1], "0"))) notLive = page.Text("otherwise");
+            }
+            foreach (var row in page.Rows("rows")) {
+                string section = row.Text("section"), key = row.Text("key"), kind = row.Text("kind");
+                bool live = row.Flag("live");
+                cat.Items.Add(new SettingItem {
+                    Id = source + ":" + section + "." + key, Source = source, IniPath = ini, IniDisplay = display,
+                    Section = section, Key = key, Label = row.Text("label"), Help = row.Text("help"),
+                    DefaultValue = row.Text("default"), Value = readVal(ini, section, key, row.Text("default")),
+                    Kind = kind == "toggle" ? SettingKind.Toggle : kind == "choice" ? SettingKind.Choice : SettingKind.Number,
+                    Lo = row.Number("lo"), Hi = row.Number("hi"), Step = row.Number("step"), Choices = BuildChoices(row, row.Text("choices")),
+                    Apply = live && notLive == null ? ApplyMode.Live : ApplyMode.NextLaunch,
+                    ApplyNote = !live ? "Applies on next launch" : notLive ?? "Applies live (" + PollText(page.Number("everyMs")) + ")",
+                    NeedsEngineSignal = false
+                });
             }
             Categories.Add(cat);
         }
 
         // B8: Boss Rematch applies its live flags when it re-reads its ini: at every menu open, and once a second while the menu is open
         public const string BossRematchLiveNote = "Applies live (when the Boss Rematch menu opens)";
-        public const string LookNotArmedNote = "Applies live only if a filter was on at launch; turn on \"Arm live color filter at boot\" to make it always live. Otherwise next launch";
 
-        public static bool LookArmed(string raw) {
+        static bool IsNumberOn(string raw) {
             int v;
             return int.TryParse((raw ?? "").Split(';', '#')[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) && v != 0;
-        }
-
-        void AddCamCategory(string camIni, string camDisplay, Func<string, string, string, string, string> readVal) {
-            var cat = new SettingCategory {
-                Id = "CamKi:Camera",
-                Name = "Camera Customization",
-                Group = "Camera & Look",
-                IniPath = camIni,
-                IniDisplay = camDisplay,
-                NeedsEngineSignal = false
-            };
-            cat.Items.Add(NumItem("CamKi", camIni, camDisplay, "CamKiProbe", "CamDist", "Camera distance",
-                "Camera follow distance (0 = native game default, 50..4000).", "0", 0, 4000, 60, true, false, readVal));
-            cat.Items.Add(NumItem("CamKi", camIni, camDisplay, "CamKiProbe", "CamFovDeg", "Camera FOV (degrees)",
-                "Field of view override (0 = native default, 20..90).", "0", 0, 90, 5, true, false, readVal));
-            cat.Items.Add(NumItem("CamKi", camIni, camDisplay, "CamKiProbe", "CamOffsetRight", "Camera left / right",
-                "Horizontal camera offset (-400..400).", "0", -400, 400, 20, true, false, readVal));
-            cat.Items.Add(NumItem("CamKi", camIni, camDisplay, "CamKiProbe", "CamOffsetUp", "Camera down / up",
-                "Vertical camera offset (-400..400).", "0", -400, 400, 20, true, false, readVal));
-            cat.Items.Add(NumItem("CamKi", camIni, camDisplay, "CamKiProbe", "CamYawDeg", "Rotate camera (degrees)",
-                "Yaw rotation offset (-180..180).", "0", -180, 180, 5, true, false, readVal));
-            cat.Items.Add(NumItem("CamKi", camIni, camDisplay, "CamKiProbe", "CamPitchDeg", "Tilt camera (degrees)",
-                "Pitch tilt offset (-80..80).", "0", -80, 80, 5, true, false, readVal));
-            cat.Items.Add(NumItem("CamKi", camIni, camDisplay, "CamKiProbe", "CamFloorMargin", "Camera floor gap",
-                "Minimum distance kept from floors and walls (0..100, default 15).", "15", 0, 100, 5, true, false, readVal));
-            cat.Items.Add(NumItem("CamKi", camIni, camDisplay, "CamKiProbe", "LockOnStrength", "Lock-on camera (%)",
-                "0 = camera does not follow lock-on, 100 = game default snap.", "100", 0, 100, 10, true, false, readVal));
-            Categories.Add(cat);
-        }
-
-        static SettingItem NumItem(string source, string iniPath, string iniDisplay, string section, string key,
-            string label, string help, string def, double lo, double hi, double step, bool live, bool engineSignal,
-            Func<string, string, string, string, string> readVal) {
-            return new SettingItem {
-                Id = source + ":" + section + "." + key,
-                Source = source, IniPath = iniPath, IniDisplay = iniDisplay,
-                Section = section, Key = key, Label = label, Help = help,
-                DefaultValue = def, Value = readVal(iniPath, section, key, def),
-                Kind = SettingKind.Number, Lo = lo, Hi = hi, Step = step,
-                Apply = live ? ApplyMode.Live : ApplyMode.NextLaunch,
-                ApplyNote = live ? (engineSignal ? "Applies live" : "Applies live (~2 s)") : "Applies on next launch",
-                NeedsEngineSignal = engineSignal
-            };
         }
 
         // IniPollMs= in a manifest: the mod re-reads its rows' ini keys about that often while the game runs. Without it a row says
@@ -705,17 +579,24 @@ namespace Shrine {
                     string mfPath = Path.Combine(subDir, Library.ManifestFile);
                     if (!File.Exists(mfPath) || (File.GetAttributes(mfPath) & FileAttributes.ReparsePoint) != 0) continue;
                     SettingCategory cat = ParseManifestCategory(group, folder, mfPath, readVal);
-                    if (cat != null && cat.Items.Count > 0) Categories.Add(cat);
+                    if (cat == null || cat.Items.Count == 0) continue;
+                    // below the last page of its heading, which keeps its spelling; a new heading stands before the pages that have none
+                    int last = Categories.FindLastIndex(c => string.Equals(c.Group, cat.Group, StringComparison.OrdinalIgnoreCase));
+                    int loose = Categories.FindIndex(c => c.Group == LooseHeading);
+                    if (last >= 0) cat.Group = Categories[last].Group;
+                    Categories.Insert(last >= 0 ? last + 1 : loose >= 0 ? loose : Categories.Count, cat);
                 }
             }
         }
+
+        const string LooseHeading = "Installed Mods";
 
         SettingCategory ParseManifestCategory(string group, string folder, string mfPath, Func<string, string, string, string, string> readVal) {
             try {
                 if (new FileInfo(mfPath).Length > 65536) return null;
                 Encoding enc;
                 string text = IniFile.DecodeBytes(File.ReadAllBytes(mfPath), out enc);
-                string modName = folder, displayName = null, tabName = null, iniName = null;
+                string modName = folder, displayName = null, tabName = null, iniName = null, heading = null;
                 int n, pollMs = -1;
                 bool iniRoot = false;
                 var rows = new List<Dictionary<string, string>>();
@@ -750,6 +631,7 @@ namespace Shrine {
                         else if (k.Equals("DisplayName", StringComparison.OrdinalIgnoreCase)) displayName = v;
                         else if (k.Equals("Tab", StringComparison.OrdinalIgnoreCase)) tabName = v;
                         else if (k.Equals("Ini", StringComparison.OrdinalIgnoreCase)) iniName = v;
+                        else if (k.Equals("SettingsHeading", StringComparison.OrdinalIgnoreCase)) heading = v.Length > 0 && v.Length <= 40 && !v.Equals(LooseHeading, StringComparison.OrdinalIgnoreCase) ? v : null;
                         else if (k.Equals("IniIn", StringComparison.OrdinalIgnoreCase)) iniRoot = v.Equals("root", StringComparison.OrdinalIgnoreCase);
                         else if (k.Equals("IniPollMs", StringComparison.OrdinalIgnoreCase) && int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out n)) pollMs = n;
                     } else if (curRow != null) {
@@ -768,7 +650,7 @@ namespace Shrine {
                 var cat = new SettingCategory {
                     Id = "Manifest:" + modName,
                     Name = title,
-                    Group = "Installed Mods",
+                    Group = heading ?? LooseHeading,
                     IniPath = iniPath,
                     IniDisplay = iniDisplay,
                     NeedsEngineSignal = false
@@ -874,34 +756,15 @@ namespace Shrine {
             return shown;
         }
 
-        // Training reads its ini once at startup, except these [Practice] keys (mod/practice/practice_stats_game.h kPstKey,
-        // re-read by PstIniPoll about every second; TimeOfDayMin / Weather moved to Nioh3Weather.ini). The polled helper keys
-        // (DPS, Style, Extra Weapons, AP, PlayerLog, Tokoyami) are shown by their manifests with their own live labels.
-        // 2.0.28 (tools batch B): the Frame Meter's keys (FrameMeter*, PlayerFrameMeter, NegKiMeter*, KiWindow*) live in its own
-        // Mods\FrameMeter\Nioh3FrameMeter.ini [FrameMeter] (ApplyFrameMeterNote); the Style / DPS meters' in Nioh3StyleMeter.ini /
-        // Nioh3DpsMeter.ini (their manifests' Ini=).
-        public static readonly HashSet<string> TrainingPracticePolled = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "PlayerInfiniteKi", "DamageDealtPct", "DamageTakenPct", "BossKiDrainPerSec", "BossSpeedPct", "PlayerInfiniteNinjutsu",
-            "PlayerSpeedPct", "KiDamageDealtPct", "OneHitKiBreak", "HoldKiBreak", "KiLog",
-            "HoldKiBreakV2", "KiFloorDepth", "PlayerInfiniteSoulCore", "SoulCoreDamagePct",
-            "SoulCoreTransformDamagePct", "DarkRealm", "BossNumbers"
-        };
-        // The Frame Meter re-reads its own ini when it changes (framemeter.c FmLoadOwn, about every second).
-        public const string FrameMeterOwnIni = "Nioh3FrameMeter";
-        public static void ApplyFrameMeterNote(SettingItem it) {
-            if (it == null) return;
-            if (string.Equals(it.Section, "FrameMeter", StringComparison.OrdinalIgnoreCase)) { it.Apply = ApplyMode.Live; it.ApplyNote = "Applies live (~1 s)"; }
-        }
-
-        public static void ApplyTrainingNote(SettingItem it) {
-            if (it == null) return;
-            if (string.Equals(it.Section, "Practice", StringComparison.OrdinalIgnoreCase) && TrainingPracticePolled.Contains(it.Key ?? "")) {
-                it.Apply = ApplyMode.Live;
-                it.ApplyNote = "Applies live (~1 s)";
-            } else {
-                it.Apply = ApplyMode.NextLaunch;
-                it.ApplyNote = "Applies on next launch";
-            }
+        // Our mods whose ini has no rows say in the catalog which settings they re-read while the game runs ("live"); the others are read at start.
+        static void ApplyLiveNote(string stem, SettingItem it) {
+            var live = SettingsCatalog.Mods.Where(m => m.Stem.Equals(stem, StringComparison.OrdinalIgnoreCase)).Select(m => m.Part("live")).FirstOrDefault(l => l.Has("keys"));
+            if (live == null) return;
+            bool now = live.Texts("keys").Select(SettingsCatalog.Split).Any(k => k[0].Equals(it.Section, StringComparison.OrdinalIgnoreCase)
+                && (k[1] == "*" || k[1].Equals(it.Key, StringComparison.OrdinalIgnoreCase)));
+            if (!now) return;
+            it.Apply = ApplyMode.Live;
+            it.ApplyNote = "Applies live (" + PollText(live.Number("everyMs")) + ")";
         }
 
         void LoadThirdPartyCategories(HashSet<string> coveredInis) {
@@ -921,7 +784,8 @@ namespace Shrine {
                         var secOrder = new List<string>();
                         foreach (var it in trainCat.Items) {
                             if (shown.Contains((it.Section ?? "") + "\n" + it.Key)) continue;
-                            ApplyTrainingNote(it);
+                            it.ApplyNote = "Applies on next launch";
+                            ApplyLiveNote("Nioh3Training", it);
                             string sec = string.IsNullOrEmpty(it.Section) ? "General" : it.Section;
                             SettingCategory sc;
                             if (!bySec.TryGetValue(sec, out sc)) {
@@ -990,10 +854,8 @@ namespace Shrine {
                     bool isGfx = stem.Equals("ReShade", StringComparison.OrdinalIgnoreCase)
                         || stem.Equals("OptiScaler", StringComparison.OrdinalIgnoreCase);
                     var cat = ParseGenericIniCategory(full, isGfx ? "Graphics & Overlays" : "Installed Mods", displayName, stem, true);
-                    if (cat != null && stem.Equals(FrameMeterOwnIni, StringComparison.OrdinalIgnoreCase)) {
-                        cat.Name = "Frame Meter";
-                        foreach (var it in cat.Items) ApplyFrameMeterNote(it);
-                    }
+                    if (cat != null && stem.Equals("Nioh3FrameMeter", StringComparison.OrdinalIgnoreCase)) cat.Name = "Frame Meter";
+                    if (cat != null) foreach (var it in cat.Items) ApplyLiveNote(stem, it);
                     if (cat != null) {
                         var shown = KeysShownFor(full);  // each setting once
                         cat.Items.RemoveAll(i => shown.Contains((i.Section ?? "") + "\n" + i.Key));
@@ -1205,9 +1067,8 @@ namespace Shrine {
             var seenSections = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (string raw in text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)) {
-                int indent = 0;
-                while (indent < raw.Length && raw[indent] == ' ') indent++;
-                string trimmed = raw.Substring(indent).TrimEnd();
+                int start, indent = SkillModYaml.Indent(raw, out start);
+                string trimmed = raw.Substring(start).TrimEnd();
                 if (trimmed.Length == 0) continue;
                 if (trimmed[0] == '#') {
                     if (stack.Count > 0) {
@@ -1217,7 +1078,7 @@ namespace Shrine {
                     }
                     continue;
                 }
-                if (trimmed[0] == '-' || trimmed[0] == '\t' || trimmed[0] == '{' || trimmed[0] == '[') continue;
+                if (trimmed[0] == '-' || trimmed[0] == '{' || trimmed[0] == '[') continue;
 
                 int colon = trimmed.IndexOf(':');
                 if (colon <= 0) continue;
@@ -1412,19 +1273,21 @@ namespace Shrine {
                 || key.Equals("Hotkey", StringComparison.OrdinalIgnoreCase);
         }
 
+        // "HitMs" and "hitms", but not "TransForms": there the ending is a part of another word
+        static bool IsWordAt(string key, int at) { return at == 0 || !char.IsLower(key[at]) || !char.IsLower(key[at - 1]) || !key.Any(char.IsUpper); }
+
         static bool LooksLikeNumericKeyName(string key) {
             if (string.IsNullOrEmpty(key)) return false;
             string[] suffixes = {
                 "Id", "Count", "Ms", "Sec", "Frames", "FirstN", "Max", "Min", "Pct", "Rate",
-                "Distance", "DistanceCm", "Scale", "Multiplier", "OffsetX", "OffsetY",
-                "AnchorX", "AnchorY", "Delay", "Window", "Radius", "Cost", "CostInt",
+                "Distance", "DistanceCm", "Scale", "Multiplier", "Delay", "Window", "Radius", "Cost", "CostInt",
                 "DR", "Cap", "Limit", "Size", "Width", "Height", "Fps", "Morphs"
             };
             foreach (string sfx in suffixes) {
-                int at = key.Length - sfx.Length;
-                // "HitMs" and "hitms", but not "SoulCoreForms": there the ending is a part of another word
-                if (key.EndsWith(sfx, StringComparison.OrdinalIgnoreCase) && (at == 0 || !char.IsLower(key[at]) || !char.IsLower(key[at - 1]) || !key.Any(char.IsUpper))) return true;
+                if (key.EndsWith(sfx, StringComparison.OrdinalIgnoreCase) && IsWordAt(key, key.Length - sfx.Length)) return true;
             }
+            var place = System.Text.RegularExpressions.Regex.Match(key, "(offset|anchor)[xy]$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+            if (place.Success && IsWordAt(key, place.Index)) return true;
             return key.IndexOf("OverrideCoreId", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
@@ -1441,7 +1304,7 @@ namespace Shrine {
 
         static void ConfigureInferredControl(SettingItem item, string key, string rawVal) {
             string val = (rawVal ?? "").Trim();
-            if (LooksLikeKeybindName(key)) {
+            if (SettingKinds.IsHotkey(item)) {
                 item.Kind = SettingKind.Text;
                 if (string.IsNullOrWhiteSpace(item.Help))
                     item.Help = "Hotkey value (also on the Hotkeys page).";
@@ -1736,9 +1599,8 @@ namespace Shrine {
 
             var stack = new List<Tuple<int, string>>();
             foreach (string raw in text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)) {
-                int indent = 0;
-                while (indent < raw.Length && raw[indent] == ' ') indent++;
-                string trimmed = raw.Substring(indent).TrimEnd();
+                int start, indent = SkillModYaml.Indent(raw, out start);
+                string trimmed = raw.Substring(start).TrimEnd();
                 if (trimmed.Length == 0 || trimmed[0] == '#') continue;
 
                 int colon = trimmed.IndexOf(':');
@@ -1837,9 +1699,8 @@ namespace Shrine {
         static void ParseSkillModYamlValues(string text, Dictionary<string, string> dest) {
             var stack = new List<Tuple<int, string>>();
             foreach (string raw in text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)) {
-                int indent = 0;
-                while (indent < raw.Length && raw[indent] == ' ') indent++;
-                string trimmed = raw.Substring(indent).TrimEnd();
+                int start, indent = SkillModYaml.Indent(raw, out start);
+                string trimmed = raw.Substring(start).TrimEnd();
                 if (trimmed.Length == 0 || trimmed[0] == '#') continue;
                 int colon = trimmed.IndexOf(':');
                 if (colon <= 0) continue;

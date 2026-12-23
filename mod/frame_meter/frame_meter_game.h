@@ -21,7 +21,7 @@ static int FmHumanBoss(uint64_t actor,uint32_t chr); // definition after automat
 static const char* const g_fm_ki_label="KI DEBT";
 static FmKi g_fm_ki; static volatile LONG g_fm_ki_show;
 #ifndef N3_FRAMEMETER_DLL
-static volatile LONG g_fz_hold, g_fz_over, g_fz_frames, g_fz_steps; static int g_fz_vk_freeze, g_fz_vk_step;  // practice_freeze_game.h (Practice freeze + frame advance). The DLL reads g_fz_over through the host.
+static volatile LONG g_fz_hold, g_fz_over, g_fz_frames, g_fz_steps;  // practice_freeze_game.h (Practice freeze + frame advance). The DLL reads g_fz_over through the host.
 #endif
 static FmMeter g_fm, g_fmp; static volatile LONG g_fmp_show; static SRWLOCK g_fm_lock = SRWLOCK_INIT;
 static volatile LONG g_fm_ver, g_fm_show, g_fm_thread; static int g_fm_slot = -1; static double g_fm_clock;

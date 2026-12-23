@@ -1,5 +1,6 @@
 @echo off
 rem Nioh3BossInsert.dll (TASK #195783). Same zig/clang target as Nioh3Training and Nioh3DarkRealm.
+call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 if not exist build mkdir build

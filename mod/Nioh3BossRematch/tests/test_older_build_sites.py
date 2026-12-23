@@ -87,6 +87,10 @@ def main():
             if fn:
                 body = bytes(img.data[fn:fn + 0xA0])
                 check(re.search(rb"\x48\x63\xC8\x8A\x44\x11\x38\x24\x01", body), f"{img.version}: {CLEARED} at {fn:X} does not return record +0x38 bit 0")
+                # Boss Match difficulty (journey_calc.h) hands it a copy of the header: it may read only the first byte and +8
+                pick = [img.callee(fn + m.start()) for m in re.finditer(rb"\xE8", body[:-5])]
+                check(any(p and bytes(img.data[p:p + 4]) == b"\x8A\x01\x3C\x06" for p in pick), f"{img.version}: {CLEARED} does not take the Journey from the header's first byte")
+                check(re.search(rb"[\x48\x4C]\x8B[\x59\x49]\x08", body[:0x20]), f"{img.version}: {CLEARED} does not take the data from the header's +8")
                 n = len(img.callers(fn))
                 check(n >= 30, f"{img.version}: {CLEARED} at {fn:X} has only {n} callers")
                 if img.version == "2.02":

@@ -406,13 +406,25 @@ namespace Shrine {
 
         // Library.ImportDrop holds the routing: every kind of file is accepted, unknown layouts are mirrored into the game folder, and
         // only safety refusals end up in Errors.
-        public void Import(IList<string> paths) {
+        public void Import(IList<string> paths) { Import(paths, delegate { }); }
+        // `after` runs once the files are not needed any more, also when nothing was brought in.
+        internal void Import(IList<string> paths, Action after) {
+            bool starts = Ready && paths != null && paths.Count > 0 && BusyText == null;
+            try { ImportNow(paths, starts ? after : delegate { }); }
+            finally { if (!starts) after(); }
+        }
+
+        void ImportNow(IList<string> paths, Action after) {
             if (!Ready) { Host.Say("Choose the game folder before importing mods.", null); return; }
             if (paths == null || paths.Count == 0) return;
             Do("Bringing in " + (paths.Count == 1 ? "a mod" : paths.Count + " files") + "...", delegate {
                 var library = Session.Library;
-                int outfitsBefore = RdbSkins.ReadAll(library.Root).Count();
-                var drop = library.ImportDrop(paths.ToArray(), Session.Prefs.AutoFixLoader);
+                int outfitsBefore;
+                DropResult drop;
+                try {
+                    outfitsBefore = RdbSkins.ReadAll(library.Root).Count();
+                    drop = library.ImportDrop(paths.ToArray(), Session.Prefs.AutoFixLoader);
+                } finally { after(); }
                 bool newOutfit = RdbSkins.ReadAll(library.Root).Count() > outfitsBefore;
                 return delegate {
                     if (newOutfit) openGroups.Add(Library.PackSlug(Library.OutfitPack));  // show the new one
@@ -424,7 +436,7 @@ namespace Shrine {
             });
         }
 
-        void TellImport(DropResult drop) {
+        internal void TellImport(DropResult drop) {
             var errors = drop.Errors;
             var lines = new List<string>(drop.Notes);
             if (drop.AddedAsi.Count > 0)
@@ -432,7 +444,8 @@ namespace Shrine {
             lines.AddRange(drop.Soft.Select(s => "Note: " + s));
             lines.AddRange(errors.Select(e => "Skipped: " + e));
             string summary = drop.LastNote != null && drop.AddedAsi.Count == 0 && errors.Count == 0 ? drop.LastNote
-                : drop.Ok + (drop.Ok == 1 ? " mod brought in, off until you turn it on." : " mods brought in, off until you turn them on.");
+                : drop.Mods == 0 ? "Nothing was added."
+                : drop.Mods + (drop.Mods == 1 ? " mod brought in, off until you turn it on." : " mods brought in, off until you turn them on.");
             if (errors.Count == 0) Host.Say(summary, null);
             else Host.Say(summary + " " + errors.Count + " skipped. " + errors[0], string.Join(Environment.NewLine, errors.ToArray()));
             if (lines.Count == 0) return;
@@ -449,8 +462,10 @@ namespace Shrine {
             Play(ForgeSound.Warn);
             if (LiveBridge.IsGameRunning()) { Host.Say("Close Nioh 3 before deleting mod files.", null); return; }
             string name = row.Name, config = Session.Library.CompanionConfigPath(item);
+            int extra = Session.Library.PackFileCount(item);
             Host.Ask(new ForgeQuestion { Title = "Delete mod", Tone = Tone.Danger, Yes = "Delete mod",
                 Text = "Permanently remove \"" + name + "\" from your Nioh 3 folder?\n\nFile: " + item.Name + (item.Enabled ? " (currently On)" : " (currently Off)")
+                    + (extra == 0 ? "" : ", and " + extra + (extra == 1 ? " file" : " files") + " that came with it")
                     + (item.IsModule ? " — removes the module subfolder." : " — cannot be undone without re-importing the mod."),
                 OptionText = string.IsNullOrEmpty(config) ? null : "Also delete companion config file (" + System.IO.Path.GetFileName(config) + ")" },
                 delegate(ForgeAnswer answer) { if (answer != null && answer.Yes) DeleteNow(item, name, answer.Option && !string.IsNullOrEmpty(config)); });

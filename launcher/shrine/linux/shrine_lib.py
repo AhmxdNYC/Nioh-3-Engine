@@ -165,7 +165,7 @@ def combo_lines(mod, mods) -> List[dict]:
 MANIFEST_KNOWN_KEYS = {
     "mod": {"name", "version", "dll", "displayname", "description", "tab", "ini", "iniin", "internal", "category", "pack", "subpack", "tool", "uses", "requires", "combo",
             "order", "livetoggle", "loadwhenoff", "loadfirst", "beforegame", "tell", "tellwhen", "overlay", "defaulton", "reportarea", "inipollms", "profilegroup",
-            "log", "login", "reportfile", "reportloglines", "reportini"},
+            "log", "login", "reportfile", "reportloglines", "reportini", "settingsheading"},
     "feature": {"id", "displayname", "description", "category", "pack", "subpack", "section", "key", "default", "onvalue", "offvalue", "live", "ini", "iniin"},
     "row": {"type", "label", "section", "key", "default", "min", "max", "step", "items", "help"},
     "hotkey": {"kind", "label", "section", "key", "default", "pad", "when", "shift", "help"},

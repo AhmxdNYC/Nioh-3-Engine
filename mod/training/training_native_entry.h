@@ -81,7 +81,7 @@ static int FightNowImpl(uint32_t mission);
 // human #107514 'Train in this arena': set by Boss Rematch right before its Fight now request; consumed by that entry only.
 // The entry then warps to the row's arena spot and ends (route 6): no boss wait, no nudge, no in-mission fallback summon.
 static int g_arena_only_next;
-static struct { int active, confirmed, sawLoad, warped, fellBack, route, lateWarn, nudged, moved, fell, safeOk, dormant, waveOwned, drops, gated, anchored, anchorOk, noBossMode, arenaOnly; DWORD tGate; float safe[4], target[4], anchor[4], stableY, prevY; ArenaRow* row; DWORD t0, tReady, tWarp, tWatch, tStable, tFall; } g_en;
+static struct { int active, confirmed, sawLoad, warped, fellBack, route, lateWarn, nudged, moved, fell, safeOk, dormant, waveOwned, drops, gated, anchored, anchorOk, noBossMode, arenaOnly, posLogged; DWORD tGate; float safe[4], target[4], anchor[4], stableY, prevY; ArenaRow* row; DWORD t0, tReady, tWarp, tWatch, tStable, tFall; } g_en;
 // Boss Rematch calls this for a waves row only. 1 = the first wave group was checked. 2 = BossBattleModeEnd with no BossBattleMode.
 static void TrWavesFight(int phase) {
     if (phase == 1) {
@@ -414,6 +414,10 @@ static void EnterTick(void) {
     if (!g_en.active) return;
     if (g_en.warped) {
         float cur[4];
+        if (!g_en.posLogged && now - g_en.tWarp >= 1000 && PlayerPos(cur)) {  // where the game left the player: a closed gate pushes, a floor drops
+            g_en.posLogged = 1;
+            Log("ENTER %s: 1 s after the warp the player is at %.0f %.0f %.0f (target %.0f %.0f %.0f)", r->id, cur[0], cur[1], cur[2], g_en.target[0], g_en.target[1], g_en.target[2]);
+        }
         if (g_en.active && now - g_en.tFall >= 250 && PlayerPos(cur)) {
             g_en.drops = g_en.tFall && g_en.prevY - cur[1] >= 100.0f ? g_en.drops + 1 : 0; g_en.prevY = cur[1]; g_en.tFall = now;
             if (EnterFalling(g_en.target[1], cur[1], g_en.drops, g_en.anchored) && g_en.safeOk) {
@@ -506,6 +510,8 @@ static void EnterTick(void) {
         return;
     }
     if (box) EnterTickBoxLog(box, r);
-    Log("ENTER %s: native arena warp succeeded (+%lu ms); waiting up to 30 ready seconds for boss", r->id, now - g_en.t0);
+    float at[4] = {0}; const int seen = PlayerPos(at);
+    Log("ENTER %s: native arena warp %s (+%lu ms), answer %d; target %.0f %.0f %.0f (%s), player at %.0f %.0f %.0f%s; waiting up to 30 ready seconds for boss",
+        r->id, w > 0 ? "succeeded" : "NOT DONE (player attached or riding)", now - g_en.t0, w, target[0], target[1], target[2], box ? "script box" : "table spot", at[0], at[1], at[2], seen ? "" : " (unreadable)");
 }
 // C2: the stream window notes (bridge 6047 / 6047b) and LoadGates moved to the Trips tool (tools/trips/trips_xworld.h) with the cross-world path.

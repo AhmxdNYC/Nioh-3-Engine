@@ -98,10 +98,10 @@ namespace Shrine {
             string ask = ForgePath.Windows ? "if defined N3_FORGE_WAITING (exit 5) else exit 99" : "[ -z \"$N3_FORGE_WAITING\" ] || exit 5; exit 99";  // 5: the game sees it too
             string[] game = ForgePath.Windows ? new[] { Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d", "/c", ask } : new[] { "/bin/sh", "-c", ask };
             var prefs = ForgePrefs.Load(f.Settings);
-            bool check = prefs.AutoUpdateOnStartup;
+            bool? check = prefs.AskBeforeGame;
             try {
                 GameLauncher.StartHook = null;
-                prefs.AutoUpdateOnStartup = false;
+                prefs.AskBeforeGame = false;
                 prefs.Save(f.Settings);
                 File.WriteAllText(waiting, "");
                 Environment.SetEnvironmentVariable(LaunchGuard.WaitingVariable, waiting);
@@ -120,7 +120,7 @@ namespace Shrine {
             } finally {
                 Environment.SetEnvironmentVariable(LaunchGuard.WaitingVariable, null);
                 GameLauncher.StartHook = hook;
-                prefs.AutoUpdateOnStartup = check;
+                prefs.AskBeforeGame = check;
                 prefs.Save(f.Settings);
                 File.Delete(waiting);
             }

@@ -1,6 +1,6 @@
 // aichainguard_harness.cpp - AiChainGuard offline test (src/aichainguard.cpp, GitHub #95 / #30). Not a game test.
-// Runs the game's own vector<ptr>::assign bytes (dump 310698..31075A, the two calls redirected to local memmove / reserve)
-// inside a fake image, with the source list ending at a PAGE_NOACCESS page like the #95 crash (190 rows, 114 readable).
+// Runs the game's own vector<ptr>::assign (v2.02 310698..31075A, found by pattern; its calls redirected to local memmove / reserve)
+// in a copy of a whole game dump, with the source list ending at a PAGE_NOACCESS page like the #95 crash (190 rows, 114 readable).
 //   aichainguard_harness.exe <Nioh3.dump.exe>   -> prints ALL OK, exit 0
 #define _CRT_SECURE_NO_WARNINGS
 #define WIN32_LEAN_AND_MEAN
@@ -14,6 +14,7 @@
 #include <string>
 
 #include "../../fps120/aichainguard.h"
+#include "dump_image.h"
 
 namespace {
 
@@ -72,8 +73,8 @@ extern "C" void StubReserve(Vec* v, size_t n) {  // game 82946C: grow capacity t
 }
 
 using AssignFn = void (*)(Vec*, const uint64_t* first, const uint64_t* last);
-constexpr uint32_t kFn = aichainguard::kFnRva, kEnd = 0x31075A, kCallMemmove = 0x3106DA, kCallMemmove2 = 0x310733, kCallReserve = 0x310718;
-uint8_t* g_img = nullptr;  // fake image: g_img + RVA
+constexpr uint32_t kCallMemmove = 0x42, kCallMemmove2 = 0x9B, kCallReserve = 0x80;  // calls inside the function
+uint8_t* g_img = nullptr;  // the game image: g_img + RVA
 
 void Thunk(uint8_t* at, void* target) {  // mov rax, imm64 ; jmp rax
     at[0] = 0x48;
@@ -140,30 +141,21 @@ int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);
     InitializeCriticalSection(&g_cs);
     const char* dump = argc > 1 ? argv[1] : "re\\Nioh3.dump.exe";
-    FILE* f = fopen(dump, "rb");
-    if (!f) {
-        printf("FAIL cannot open dump %s\n", dump);
-        return 2;
-    }
-    uint8_t code[kEnd - kFn];
-    _fseeki64(f, kFn, SEEK_SET);
-    const size_t got = fread(code, 1, sizeof code, f);
-    fclose(f);
-    CHECK(got == sizeof code, "dump read %zu", got);
-
-    g_img = (uint8_t*)VirtualAlloc(nullptr, kEnd + 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
-    memset(g_img + kFn, 0xCC, kEnd - kFn + 0x10);
-    memcpy(g_img + kFn, code, sizeof code);
-    Thunk(g_img + 0x1000, (void*)&StubMemmove);
+    g_img = dumpimg::Load(dump);
+    if (!g_img) return 2;
+    const uint32_t kFn = Grva(aichainguard::kFnRva);
+    CHECK(kFn != 0, "vector<ptr>::assign not found");
+    if (!kFn) return 1;
+    Thunk(g_img + 0x1000, (void*)&StubMemmove);  // over game code this test never runs
     Thunk(g_img + 0x1010, (void*)&StubReserve);
-    Redirect(kCallMemmove, 0x1000);
-    Redirect(kCallReserve, 0x1010);
-    Redirect(kCallMemmove2, 0x1000);
-    FlushInstructionCache(GetCurrentProcess(), g_img, kEnd + 0x1000);
+    Redirect(kFn + kCallMemmove, 0x1000);
+    Redirect(kFn + kCallReserve, 0x1010);
+    Redirect(kFn + kCallMemmove2, 0x1000);
+    FlushInstructionCache(GetCurrentProcess(), g_img, dumpimg::g_size);
     const auto fn = (AssignFn)(g_img + kFn);
     const uintptr_t base = (uintptr_t)g_img;
 
-    // 1. stock (guard not installed): the #95 shape faults at +31074A. Runs in a child process (the fake code has no unwind
+    // 1. stock (guard not installed): the #95 shape faults at v2.02 +31074A. Runs in a child process (the fake code has no unwind
     //    data, so the fault is left unhandled there): the child must die with 0xC0000005.
     if (argc > 2 && !strcmp(argv[2], "--stock")) {
         uint64_t* first = MakeSource(190, 114);
@@ -197,7 +189,7 @@ int main(int argc, char** argv) {
         si.log = &Log;
         si.iniPath = ini.c_str();
         si.base = base;
-        si.knownBuild = true;
+        si.knownBuild = false;
         aichainguard::Start(si);
         CHECK(!aichainguard::Installed(), "AiChainGuard=0 installed");
         CHECK(LogHas("AICHAINGUARD: off"), "no off line");
@@ -211,7 +203,7 @@ int main(int argc, char** argv) {
         si.log = &Log;
         si.iniPath = ini.c_str();
         si.base = base;
-        si.knownBuild = true;
+        si.knownBuild = false;
         aichainguard::Start(si);
         CHECK(!aichainguard::Installed(), "installed over changed bytes");
         CHECK(LogHas("AICHAINGUARD: not installed (boss AI chain copy bytes differ"), "no bytes-differ line");
@@ -219,7 +211,9 @@ int main(int argc, char** argv) {
         // 4. default ini: installed
         aichainguard::Start(si);
         CHECK(aichainguard::Installed(), "default ini not installed");
-        CHECK(LogHas("AICHAINGUARD: installed at +31074A (v2.02)"), "no installed line");
+        char want[64];
+        snprintf(want, sizeof want, "AICHAINGUARD: installed at +%X", kFn + aichainguard::kLoopOff + 0x12);
+        CHECK(LogHas(want), "no line '%s'", want);
     }
     // 5. the #95 shape: copy ends at the last readable row, no exception, rows intact
     {

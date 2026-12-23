@@ -161,6 +161,240 @@
       "Memory",
       "Debug and logging"
     ],
+    "profiles": {
+      "desktop": {
+        "set": [
+          "ExtraPerf.Preset=2",
+          "Latency.FrameWarp=0",
+          "Overlay.FpsCounter=1"
+        ],
+        "note": "FPS counter visible, FrameWarp off"
+      },
+      "handheld60": {
+        "set": [
+          "ExtraPerf.Preset=8",
+          "Latency.FrameWarp=0",
+          "Overlay.FpsCounter=1",
+          "Overlay.FrameTime=1"
+        ],
+        "note": "Handheld 60 preset (ExtraPerf=8), FPS + frame-time counter on, FrameWarp off"
+      },
+      "perfonly": {
+        "set": [
+          "ExtraPerf.Preset=2",
+          "Latency.FrameWarp=0"
+        ]
+      }
+    },
+    "reportAreas": {
+      "stream": {
+        "says": [
+          "FileLinger, StreamAhead, P12, PFG"
+        ],
+        "settings": [
+          "StreamAhead",
+          "P12",
+          "PFG",
+          "AS_Slots",
+          "PoolConsolidate",
+          "LoadOnlyCpuFixes",
+          "RenderDistance",
+          "XLOD"
+        ],
+        "tags": [
+          "P12",
+          "PFG"
+        ],
+        "words": [
+          "AS0",
+          "AS",
+          "ASYNC",
+          "AW",
+          "AX",
+          "LC",
+          "ReadFix",
+          "ReadProbe",
+          "Prefetch",
+          "SR",
+          "SH",
+          "EP",
+          "FLP",
+          "RPF"
+        ]
+      },
+      "load": {
+        "settings": [
+          "PL",
+          "PJ",
+          "LoadOnlyCpuFixes",
+          "SaveFilesGate",
+          "StallSeconds"
+        ],
+        "tags": [
+          "PL",
+          "PJ"
+        ],
+        "words": [
+          "LoadStats",
+          "LoadSeq",
+          "LoadGates",
+          "LoadMem",
+          "LoadOnlyCpuFixes",
+          "LO",
+          "AutoContinue",
+          "FnProbe",
+          "PTS",
+          "TSY",
+          "BootNotice",
+          "HEARTBEAT",
+          "boot",
+          "prewarm",
+          "journal"
+        ]
+      },
+      "crash": {
+        "settings": [
+          "DeviceResetGuard",
+          "AssertGuard",
+          "ResInfoGuard",
+          "PadListGuard",
+          "MotionGuard"
+        ],
+        "words": [
+          "PADGUARD",
+          "DEVRESETGUARD",
+          "BANNERGUARD",
+          "ASSERTGUARD",
+          "MOTIONGUARD",
+          "RESINFOGUARD",
+          "DXGI",
+          "RESET",
+          "RS",
+          "REPORT"
+        ]
+      },
+      "menu": {
+        "settings": [
+          "HoldKeyGap"
+        ],
+        "words": [
+          "LIVE",
+          "live",
+          "Tour",
+          "HidPoll*",
+          "SonyPad",
+          "HKG*",
+          "IK",
+          "X1"
+        ]
+      },
+      "fps": {
+        "settings": [
+          "VRR.*",
+          "Latency.*",
+          "MaxFps",
+          "GpuOpt.*",
+          "VrsCeiling",
+          "VrsRate",
+          "XHALF",
+          "FgAsync",
+          "FGC"
+        ],
+        "words": [
+          "WC",
+          "LW",
+          "W1",
+          "W1B",
+          "W2",
+          "W3",
+          "W6",
+          "WS",
+          "WL",
+          "WF",
+          "RD",
+          "PD",
+          "MPCS",
+          "MPCK",
+          "HV",
+          "GL1",
+          "TS",
+          "PT1",
+          "MW",
+          "MQ",
+          "M2S",
+          "L1",
+          "SPR",
+          "SPF",
+          "SFA",
+          "SFB",
+          "J2",
+          "IATS",
+          "IAT",
+          "ED",
+          "DL",
+          "AABB",
+          "AWK",
+          "BPO",
+          "GOV",
+          "KC",
+          "RCO",
+          "Fg*",
+          "FGS*",
+          "FGVO",
+          "FGC",
+          "FPC",
+          "FWP",
+          "FrameWarp",
+          "PresentMode",
+          "X*",
+          "RPA",
+          "DQ",
+          "JT",
+          "GQ",
+          "GP",
+          "GP2",
+          "SRT",
+          "RTP",
+          "ShaderHot",
+          "SkipFx",
+          "RenderDistance",
+          "RDD",
+          "RDP",
+          "RDC",
+          "RDF",
+          "GIMERGE",
+          "GIProbe",
+          "MLPC",
+          "TSTATE",
+          "OSS",
+          "HitchLog",
+          "PERFSNAP",
+          "BKS",
+          "UQ",
+          "PTCL",
+          "RNT",
+          "PollFix",
+          "VSMA",
+          "PCM",
+          "ResourceBarrier",
+          "Barriers",
+          "COMPUTE",
+          "FewCoresOnly",
+          "WG"
+        ]
+      },
+      "update": {
+        "settings": [
+          "General.Enabled",
+          "AllowUnknownBuild"
+        ]
+      },
+      "core": {
+        "settings": [
+          "General.*"
+        ]
+      }
+    },
     "settings": [
       {
         "section": "General",
@@ -1181,7 +1415,12 @@
         "group": 2,
         "experimental": false,
         "optional": false,
-        "owner": "Menu"
+        "owner": "Menu",
+        "choiceLabels": {
+          "0": "0 — Off",
+          "1": "1 — In game menus",
+          "2": "2 — Always"
+        }
       },
       {
         "section": "Menu",
@@ -1422,7 +1661,10 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "choiceLabels": {
+          "-1": "-1 — Auto (by OS)"
+        }
       },
       {
         "section": "Patches",
@@ -1458,7 +1700,10 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "choiceLabels": {
+          "-1": "-1 — Auto (by OS)"
+        }
       },
       {
         "section": "Patches",
@@ -1584,7 +1829,10 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "choiceLabels": {
+          "-1": "-1 — Auto (by OS)"
+        }
       },
       {
         "section": "Patches",
@@ -1620,7 +1868,10 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "choiceLabels": {
+          "-1": "-1 — Auto (by OS)"
+        }
       },
       {
         "section": "Patches",
@@ -1728,7 +1979,10 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "choiceLabels": {
+          "-1": "-1 — Auto (by OS)"
+        }
       },
       {
         "section": "Patches",
@@ -1999,7 +2253,10 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "choiceLabels": {
+          "-1": "-1 — Auto (by OS)"
+        }
       },
       {
         "section": "Patches",
@@ -2251,7 +2508,10 @@
         "help": "Experimental. Save and restart the game to apply. See the ini comments for prerequisites and caveats.",
         "group": 3,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "choiceLabels": {
+          "-1": "-1 — Auto (by OS)"
+        }
       },
       {
         "section": "Patches",
@@ -2813,7 +3073,10 @@
         "group": 3,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "choiceLabels": {
+          "-1": "-1 — Auto (by OS)"
+        }
       },
       {
         "section": "Patches",
@@ -2832,7 +3095,10 @@
         "group": 3,
         "experimental": true,
         "optional": false,
-        "owner": "Streaming"
+        "owner": "Streaming",
+        "choiceLabels": {
+          "-1": "-1 — Auto (by OS)"
+        }
       },
       {
         "section": "Patches",
@@ -3246,7 +3512,19 @@
         "help": "Changes the picture. 0 uses the game values; startup preference requires Save and restart. Live controls are in Extra performance.",
         "group": 4,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "choiceLabels": {
+          "0": "0 — Game (Off)",
+          "1": "1 — Effect visuals",
+          "2": "2 — Optimized",
+          "3": "3 — Risky",
+          "4": "4 — Extreme",
+          "5": "5 — Extreme HQ",
+          "6": "6 — Handheld Performance",
+          "7": "7 — Handheld Balanced",
+          "8": "8 — Handheld 60"
+        },
+        "forgeExperimental": false
       },
       {
         "section": "ExtraPerf",
@@ -3462,7 +3740,15 @@
         "help": "FSR sharpness: 0 game, 1..5 = 0.0 / 0.25 / 0.5 / 0.75 / 1.0. Not part of any preset. The live row is in Extra performance.",
         "group": 4,
         "experimental": true,
-        "optional": false
+        "optional": false,
+        "choiceLabels": {
+          "0": "0 — Game",
+          "1": "1 — 0.00",
+          "2": "2 — 0.25",
+          "3": "3 — 0.50",
+          "4": "4 — 0.75",
+          "5": "5 — 1.00"
+        }
       },
       {
         "section": "ExtraPerf",
@@ -3500,7 +3786,8 @@
         "group": 4,
         "experimental": true,
         "optional": false,
-        "forgeLive": true
+        "forgeLive": true,
+        "twin": "ExtraPerf.XPRT"
       },
       {
         "section": "ExtraPerf",
@@ -3832,7 +4119,7 @@
       {
         "section": "VRR",
         "key": "HitStopFix",
-        "label": "Fix hit slow-mo",
+        "label": "Fix slow-mo in moves",
         "default": "1",
         "kind": "choice",
         "lo": 0,
@@ -3842,7 +4129,7 @@
         "mode": "MenuLive",
         "live": "",
         "legacy": "kHitStop",
-        "help": "After a hit, the short freeze lasts the game's normal time at any fps. Only matters while Smoother frame pacing is on. Applies now (GH #159).",
+        "help": "Below the fps cap, the slow part of some moves (jumps, many enemy moves) lasts its normal time instead of too long. Only matters while Smoother frame pacing is on. Applies now (GH #159).",
         "group": 5,
         "experimental": false,
         "optional": false
@@ -4387,7 +4674,11 @@
         "help": "Save and restart the game to apply.",
         "group": 7,
         "experimental": false,
-        "optional": false
+        "optional": false,
+        "choiceLabels": {
+          "-1": "-1 — Auto",
+          "0": "0 — Off (game)"
+        }
       },
       {
         "section": "Latency",
@@ -7247,7 +7538,12 @@
         "group": 3,
         "experimental": true,
         "optional": false,
-        "help": "CPU tuning. -1 = auto (on for <= 4 physical cores, off above); 0 = stock; 1 = keeps background worker threads at normal priority instead of ABOVE_NORMAL. Save and restart the game to apply."
+        "help": "CPU tuning. -1 = auto (on for <= 4 physical cores, off above); 0 = stock; 1 = keeps background worker threads at normal priority instead of ABOVE_NORMAL. Save and restart the game to apply.",
+        "choiceLabels": {
+          "-1": "-1 — Auto (<= 4 cores)",
+          "0": "0 — Off (stock)",
+          "1": "1 — Force on"
+        }
       },
       {
         "section": "Patches",
@@ -7265,7 +7561,12 @@
         "group": 3,
         "experimental": true,
         "optional": false,
-        "help": "Opt-in experimental CPU tuning (off by default; disabled due to 4-core TrySync freezes in #269). 0 = stock; 1 = consolidate KIDS worker pools. Save and restart the game to apply."
+        "help": "Opt-in experimental CPU tuning (off by default; disabled due to 4-core TrySync freezes in #269). 0 = stock; 1 = consolidate KIDS worker pools. Save and restart the game to apply.",
+        "choiceLabels": {
+          "-1": "-1 — Auto (<= 4 cores)",
+          "0": "0 — Off (stock)",
+          "1": "1 — Force on"
+        }
       },
       {
         "section": "Tuning",
@@ -7457,6 +7758,42 @@
       "Remote tools",
       "Debug and logging"
     ],
+    "hotkeys": {
+      "name": "Boss Rematch",
+      "priority": 2,
+      "rows": [
+        {
+          "section": "Menu",
+          "key": "Hotkey",
+          "format": "name",
+          "keys": "F1..F24",
+          "neverOff": true,
+          "label": "Boss Rematch menu hotkey",
+          "help": "Opens the standalone Boss Rematch overlay when active."
+        },
+        {
+          "section": "Menu",
+          "key": "PadGesture",
+          "format": "gesture",
+          "pad": "Back+DpadUp",
+          "when": "Menu.PadGesture",
+          "label": "Boss Rematch gamepad gesture",
+          "help": "Hold Back/View + D-pad Up for 1 s to open Boss Rematch."
+        }
+      ]
+    },
+    "reportAreas": {
+      "rush": {
+        "settings": [
+          "Rematch.*"
+        ]
+      },
+      "menu": {
+        "tags": [
+          "InvLog"
+        ]
+      }
+    },
     "settings": [
       {
         "section": "General",
@@ -7867,5 +8204,649 @@
         "optional": false
       }
     ]
+  },
+  "Nioh3Menu": {
+    "hotkeys": {
+      "name": "Mod Menu",
+      "priority": 1,
+      "rows": [
+        {
+          "section": "Menu",
+          "key": "Key",
+          "format": "name",
+          "keys": "F1..F12|Insert|Home|End|PageUp|PageDown|Pause|ScrollLock",
+          "when": "Menu.Enabled",
+          "label": "Open in-game Mod Menu",
+          "help": "Opens and closes the main in-game overlay menu.",
+          "opensMenu": true
+        },
+        {
+          "section": "Menu",
+          "key": "HoldButton",
+          "format": "button",
+          "gesture": "Menu.Gesture",
+          "when": "Menu.Enabled",
+          "label": "Open Mod Menu (controller)",
+          "opensMenu": true
+        },
+        {
+          "section": "Menu",
+          "key": "KeyTripleTap",
+          "format": "name",
+          "keys": "Escape",
+          "tripleTap": true,
+          "when": "Menu.Enabled",
+          "label": "Open Mod Menu (second keyboard key)",
+          "help": "Press 3 times quickly to open or close the mod menu."
+        }
+      ]
+    },
+    "forgeUses": {
+      "startWithGame": [
+        "Update.LaunchModForge"
+      ]
+    },
+    "reportAreas": {
+      "menu": {
+        "settings": [
+          "Menu.*",
+          "Overlay.*",
+          "ControllerFeatures"
+        ]
+      }
+    },
+    "settings": []
+  },
+  "Nioh3Training": {
+    "hotkeys": {
+      "name": "Training",
+      "priority": 3,
+      "rows": [
+        {
+          "section": "Debug",
+          "key": "FreezeKey",
+          "default": "120",
+          "format": "code",
+          "keys": "any key or mouse button",
+          "when": "Debug.Hotkeys",
+          "label": "Practice Freeze toggle",
+          "help": "Freezes the fight and logs boss action state + screenshot."
+        },
+        {
+          "section": "Debug",
+          "key": "BugKey",
+          "default": "119",
+          "format": "code",
+          "keys": "any key or mouse button",
+          "when": "Debug.Hotkeys",
+          "label": "Diagnostic bug mark",
+          "help": "Writes a BUG HERE marker and screenshot for debugging."
+        },
+        {
+          "section": "Practice",
+          "key": "BossKeyStill",
+          "default": "49",
+          "format": "code",
+          "keys": "any key or mouse button",
+          "when": "Practice.BossHotkeys",
+          "shift": "Practice.BossHotkeysShift",
+          "label": "Boss stand still",
+          "help": "Practice hotkey.",
+          "helpWithShift": "Practice hotkey (requires Shift while BossHotkeysShift=1)."
+        },
+        {
+          "section": "Practice",
+          "key": "BossKeyRepeat",
+          "default": "50",
+          "format": "code",
+          "keys": "any key or mouse button",
+          "when": "Practice.BossHotkeys",
+          "shift": "Practice.BossHotkeysShift",
+          "label": "Boss repeat current move",
+          "help": "Practice hotkey.",
+          "helpWithShift": "Practice hotkey (requires Shift while BossHotkeysShift=1)."
+        },
+        {
+          "section": "Practice",
+          "key": "BossKeyThirdHp",
+          "default": "51",
+          "format": "code",
+          "keys": "any key or mouse button",
+          "when": "Practice.BossHotkeys",
+          "shift": "Practice.BossHotkeysShift",
+          "label": "Set boss to 1/3 HP",
+          "help": "Practice hotkey.",
+          "helpWithShift": "Practice hotkey (requires Shift while BossHotkeysShift=1)."
+        },
+        {
+          "section": "Practice",
+          "key": "BossKeyKiBreak",
+          "default": "52",
+          "format": "code",
+          "keys": "any key or mouse button",
+          "when": "Practice.BossHotkeys",
+          "shift": "Practice.BossHotkeysShift",
+          "label": "Break boss Ki",
+          "help": "Practice hotkey.",
+          "helpWithShift": "Practice hotkey (requires Shift while BossHotkeysShift=1)."
+        },
+        {
+          "section": "Practice",
+          "key": "BossKeyInfHp",
+          "default": "53",
+          "format": "code",
+          "keys": "any key or mouse button",
+          "when": "Practice.BossHotkeys",
+          "shift": "Practice.BossHotkeysShift",
+          "label": "Boss infinite HP",
+          "help": "Practice hotkey.",
+          "helpWithShift": "Practice hotkey (requires Shift while BossHotkeysShift=1)."
+        },
+        {
+          "section": "Practice",
+          "key": "BossKeyInfKi",
+          "default": "54",
+          "format": "code",
+          "keys": "any key or mouse button",
+          "when": "Practice.BossHotkeys",
+          "shift": "Practice.BossHotkeysShift",
+          "label": "Boss infinite Ki",
+          "help": "Practice hotkey.",
+          "helpWithShift": "Practice hotkey (requires Shift while BossHotkeysShift=1)."
+        },
+        {
+          "section": "Practice",
+          "key": "BossKeyDarkNow",
+          "default": "55",
+          "format": "code",
+          "keys": "any key or mouse button",
+          "when": "Practice.BossHotkeys",
+          "shift": "Practice.BossHotkeysShift",
+          "label": "Trigger Dark Realm now",
+          "help": "Practice hotkey.",
+          "helpWithShift": "Practice hotkey (requires Shift while BossHotkeysShift=1)."
+        },
+        {
+          "section": "Practice",
+          "key": "BossKeyDarkKeep",
+          "default": "56",
+          "format": "code",
+          "keys": "any key or mouse button",
+          "when": "Practice.BossHotkeys",
+          "shift": "Practice.BossHotkeysShift",
+          "label": "Keep Dark Realm active",
+          "help": "Practice hotkey.",
+          "helpWithShift": "Practice hotkey (requires Shift while BossHotkeysShift=1)."
+        },
+        {
+          "section": "Practice",
+          "key": "PlayerKeyCantDie",
+          "default": "57",
+          "format": "code",
+          "keys": "any key or mouse button",
+          "when": "Practice.BossHotkeys",
+          "shift": "Practice.BossHotkeysShift",
+          "label": "Player cannot die",
+          "help": "Practice hotkey.",
+          "helpWithShift": "Practice hotkey (requires Shift while BossHotkeysShift=1)."
+        },
+        {
+          "section": "Practice",
+          "key": "BossKeyKill",
+          "default": "48",
+          "format": "code",
+          "keys": "any key or mouse button",
+          "when": "Practice.BossHotkeys",
+          "shift": "Practice.BossHotkeysShift",
+          "label": "Kill active boss",
+          "help": "Practice hotkey.",
+          "helpWithShift": "Practice hotkey (requires Shift while BossHotkeysShift=1)."
+        },
+        {
+          "section": "Return",
+          "key": "ReturnGateOpenButtons",
+          "default": "4096",
+          "format": "mask",
+          "label": "Return Gate open button",
+          "help": "Gamepad XInput button bitmask used at the arena Return Gate."
+        }
+      ]
+    },
+    "live": {
+      "everyMs": 1000,
+      "keys": [
+        "Practice.PlayerInfiniteKi",
+        "Practice.DamageDealtPct",
+        "Practice.DamageTakenPct",
+        "Practice.BossKiDrainPerSec",
+        "Practice.BossSpeedPct",
+        "Practice.PlayerInfiniteNinjutsu",
+        "Practice.PlayerSpeedPct",
+        "Practice.KiDamageDealtPct",
+        "Practice.OneHitKiBreak",
+        "Practice.HoldKiBreak",
+        "Practice.KiLog",
+        "Practice.HoldKiBreakV2",
+        "Practice.KiFloorDepth",
+        "Practice.PlayerInfiniteSoulCore",
+        "Practice.SoulCoreDamagePct",
+        "Practice.SoulCoreTransformDamagePct",
+        "Practice.DarkRealm",
+        "Practice.BossNumbers"
+      ]
+    },
+    "reportAreas": {
+      "training": {
+        "settings": [
+          "Training.*",
+          "Summon.*",
+          "Practice.*"
+        ]
+      }
+    },
+    "settings": []
+  },
+  "Nioh3SkipLoadPrompt": {
+    "profiles": {
+      "bosslab": {
+        "set": [
+          "General.AutoContinueLoad=1"
+        ]
+      }
+    },
+    "reportAreas": {
+      "load": {
+        "settings": [
+          "AutoContinueLoad"
+        ],
+        "tags": [
+          "AutoContinueLoad"
+        ]
+      }
+    },
+    "settings": []
+  },
+  "Nioh3StyleMeter": {
+    "reportAreas": {
+      "meters": {
+        "settings": [
+          "StyleMeter.*"
+        ]
+      }
+    },
+    "settings": []
+  },
+  "Nioh3FrameMeter": {
+    "live": {
+      "everyMs": 1000,
+      "keys": [
+        "FrameMeter.*"
+      ]
+    },
+    "reportAreas": {
+      "meters": {
+        "settings": [
+          "FrameMeter.*"
+        ]
+      }
+    },
+    "settings": []
+  },
+  "Nioh3ColorFilters": {
+    "pages": [
+      {
+        "source": "Look",
+        "id": "ColorFilter",
+        "name": "Color filter (Look)",
+        "group": "Camera & Look",
+        "everyMs": 2000,
+        "liveWhile": "Look.Live",
+        "otherwise": "Applies live only if a filter was on at launch; turn on \"Arm live color filter at boot\" to make it always live. Otherwise next launch",
+        "rows": [
+          {
+            "section": "Look",
+            "key": "Filter",
+            "label": "Color filter preset",
+            "help": "LUT color grade applied to the game's composite pass. Live when [Look] Live=1 or a filter was active at launch.",
+            "default": "0",
+            "kind": "choice",
+            "choices": "0|1|2|3|4|5",
+            "choiceLabels": {
+              "0": "0 — Off",
+              "1": "1 — Vivid",
+              "2": "2 — Cinematic",
+              "3": "3 — Warm",
+              "4": "4 — Cold",
+              "5": "5 — Custom"
+            },
+            "live": true
+          },
+          {
+            "section": "Look",
+            "key": "Saturation",
+            "label": "Filter saturation (%)",
+            "help": "Saturation adjustment on top of the selected preset (-50..50).",
+            "default": "0",
+            "kind": "number",
+            "lo": -50,
+            "hi": 50,
+            "step": 5,
+            "live": true
+          },
+          {
+            "section": "Look",
+            "key": "Contrast",
+            "label": "Filter contrast (%)",
+            "help": "Contrast adjustment (-30..30).",
+            "default": "0",
+            "kind": "number",
+            "lo": -30,
+            "hi": 30,
+            "step": 3,
+            "live": true
+          },
+          {
+            "section": "Look",
+            "key": "Brightness",
+            "label": "Filter brightness",
+            "help": "Brightness offset in hundredths (-10..10).",
+            "default": "0",
+            "kind": "number",
+            "lo": -10,
+            "hi": 10,
+            "step": 1,
+            "live": true
+          },
+          {
+            "section": "Look",
+            "key": "Warmth",
+            "label": "Filter warmth",
+            "help": "Warmth shift in tenths (-10..10).",
+            "default": "0",
+            "kind": "number",
+            "lo": -10,
+            "hi": 10,
+            "step": 1,
+            "live": true
+          },
+          {
+            "section": "Look",
+            "key": "Sharpen",
+            "label": "Sharpening (%)",
+            "help": "CAS-style sharpening strength (0..100).",
+            "default": "0",
+            "kind": "number",
+            "lo": 0,
+            "hi": 100,
+            "step": 10,
+            "live": true
+          },
+          {
+            "section": "Look",
+            "key": "Live",
+            "label": "Arm live color filter at boot",
+            "help": "Watches the color pass from startup so filter changes apply immediately even if Filter starts at 0.",
+            "default": "0",
+            "kind": "toggle"
+          }
+        ]
+      }
+    ],
+    "reportAreas": {
+      "outfit": {
+        "settings": [
+          "Look.*"
+        ]
+      }
+    },
+    "settings": []
+  },
+  "Nioh3CamKiProbe": {
+    "pages": [
+      {
+        "source": "CamKi",
+        "id": "Camera",
+        "name": "Camera Customization",
+        "group": "Camera & Look",
+        "everyMs": 2000,
+        "rows": [
+          {
+            "section": "CamKiProbe",
+            "key": "CamDist",
+            "label": "Camera distance",
+            "help": "Camera follow distance (0 = native game default, 50..4000).",
+            "default": "0",
+            "kind": "number",
+            "lo": 0,
+            "hi": 4000,
+            "step": 60,
+            "live": true
+          },
+          {
+            "section": "CamKiProbe",
+            "key": "CamFovDeg",
+            "label": "Camera FOV (degrees)",
+            "help": "Field of view override (0 = native default, 20..90).",
+            "default": "0",
+            "kind": "number",
+            "lo": 0,
+            "hi": 90,
+            "step": 5,
+            "live": true
+          },
+          {
+            "section": "CamKiProbe",
+            "key": "CamOffsetRight",
+            "label": "Camera left / right",
+            "help": "Horizontal camera offset (-400..400).",
+            "default": "0",
+            "kind": "number",
+            "lo": -400,
+            "hi": 400,
+            "step": 20,
+            "live": true
+          },
+          {
+            "section": "CamKiProbe",
+            "key": "CamOffsetUp",
+            "label": "Camera down / up",
+            "help": "Vertical camera offset (-400..400).",
+            "default": "0",
+            "kind": "number",
+            "lo": -400,
+            "hi": 400,
+            "step": 20,
+            "live": true
+          },
+          {
+            "section": "CamKiProbe",
+            "key": "CamYawDeg",
+            "label": "Rotate camera (degrees)",
+            "help": "Yaw rotation offset (-180..180).",
+            "default": "0",
+            "kind": "number",
+            "lo": -180,
+            "hi": 180,
+            "step": 5,
+            "live": true
+          },
+          {
+            "section": "CamKiProbe",
+            "key": "CamPitchDeg",
+            "label": "Tilt camera (degrees)",
+            "help": "Pitch tilt offset (-80..80).",
+            "default": "0",
+            "kind": "number",
+            "lo": -80,
+            "hi": 80,
+            "step": 5,
+            "live": true
+          },
+          {
+            "section": "CamKiProbe",
+            "key": "CamFloorMargin",
+            "label": "Camera floor gap",
+            "help": "Minimum distance kept from floors and walls (0..100, default 15).",
+            "default": "15",
+            "kind": "number",
+            "lo": 0,
+            "hi": 100,
+            "step": 5,
+            "live": true
+          },
+          {
+            "section": "CamKiProbe",
+            "key": "LockOnPull",
+            "label": "Lock-on strength",
+            "help": "How hard lock-on turns the camera to the enemy. 0 = the game's own. Below 0 = weaker, -100 = not at all. Above 0 = faster, 100 = three times.",
+            "default": "0",
+            "kind": "number",
+            "lo": -100,
+            "hi": 100,
+            "step": 10,
+            "live": true
+          },
+          {
+            "section": "CamKiProbe",
+            "key": "LockOnStrength",
+            "label": "Camera in grabs / finishers (%)",
+            "help": "Grabs and finishers only: 0 = the camera does not follow, 100 = the game's own.",
+            "default": "100",
+            "kind": "number",
+            "lo": 0,
+            "hi": 100,
+            "step": 10,
+            "live": true
+          }
+        ]
+      }
+    ],
+    "settings": []
+  },
+  "Nioh3Reports": {
+    "forgeUses": {
+      "reportSite": [
+        "Report.Url"
+      ],
+      "reportUrl": [
+        "Report.ReportUrl"
+      ],
+      "reportBypass": [
+        "Report.ReportBypass",
+        "Report.CrashBypass"
+      ],
+      "installId": [
+        "Report.InstallId"
+      ]
+    },
+    "reportAreas": {
+      "crash": {
+        "settings": [
+          "Debug.CrashReport"
+        ]
+      }
+    },
+    "settings": []
+  },
+  "Nioh3Diagnostics": {
+    "reportAreas": {
+      "stream": {
+        "settings": [
+          "FileLinger",
+          "AssetLog",
+          "Debug.AssetLog"
+        ],
+        "tags": [
+          "FileLinger"
+        ]
+      },
+      "load": {
+        "settings": [
+          "FileLinger"
+        ]
+      }
+    },
+    "settings": []
+  },
+  "Nioh3Streaming": {
+    "reportAreas": {
+      "stream": {
+        "settings": [
+          "Inflate"
+        ],
+        "tags": [
+          "Inflate"
+        ]
+      },
+      "load": {
+        "settings": [
+          "Inflate"
+        ]
+      }
+    },
+    "settings": []
+  },
+  "Nioh3FramePacing": {
+    "reportAreas": {
+      "stream": {
+        "settings": [
+          "FileLoadPrio_Stream",
+          "FileLoadPoll_MaxCpus"
+        ]
+      },
+      "fps": {
+        "settings": [
+          "FullRate120",
+          "AiTimer120",
+          "AiClock120",
+          "AiStepReal",
+          "GroupTimer120"
+        ]
+      }
+    },
+    "settings": []
+  },
+  "Nioh3DpsMeter": {
+    "reportAreas": {
+      "meters": {
+        "settings": [
+          "DpsMeter.*"
+        ]
+      }
+    },
+    "settings": []
+  },
+  "Nioh3BossRush": {
+    "reportAreas": {
+      "rush": {
+        "settings": [
+          "Rush.*"
+        ]
+      }
+    },
+    "settings": []
+  },
+  "Nioh3SoulCores": {
+    "reportAreas": {
+      "rush": {
+        "settings": [
+          "Spirit.SoulCoreForms"
+        ],
+        "tags": [
+          "SoulCore*"
+        ]
+      }
+    },
+    "settings": []
+  },
+  "Nioh3Outfits": {
+    "reportAreas": {
+      "outfit": {
+        "settings": [
+          "Outfits.*"
+        ]
+      }
+    },
+    "settings": []
   }
 }

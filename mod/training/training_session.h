@@ -279,9 +279,11 @@ static void TrainAttachArena(const ArenaRow* r, const float* pp, const float* bp
 static int PhSession(void) { return g_tr.active || g_bm.active || g_ar.active; }
 // user #22918 Infinite health. The saved toggle (g_cfg_cantdie) is the gate. Return ends the session
 // (g_tr / g_bm / g_ar) but must not stop the heal or the hit cut. Game thread, every pump frame.
+static void PhJudgeWant(void);  // training_nofinisher.h
 static void InfHpTick(void) {
     PlayerHazardRecoverTick();
     if(g_ph_native_death_actor && g_ph_native_death_actor==PlayerChar()) return;
+    if (!TrModOn()) return;  // PhMode is 0 then, so the damage hooks and the recovery above stand down with it
     // Return (TrainStop) clears g_tr / g_ar and the saved toggle was left ON, so the heal must not require a live session.
     if (g_cfg_cantdie == PH_CANTDIE) {  // human 2026-12-18: Can't die everywhere, off in online play outside a session
         const int on = CdOnlineRead(); const LONG was = InterlockedExchange(&g_cd_online, on);
@@ -291,6 +293,7 @@ static void InfHpTick(void) {
     if (!mode) { if (PH_NODEATH_PROTECT()) PhDamageEntryInstall(); return; }  // GH #158: NoDeath world-kill cut
     PhDamageEntryInstall();
     HpDmgHookInstall("Infinite health (#22918)");
+    PhJudgeWant();
     uint64_t c = 0, m = 0;
     if (PlayerHp(&c, &m) && PhMatchRefill(mode, 1, c, m)) PlayerRefill(c, m);
 }
@@ -356,7 +359,7 @@ static void TrainTick(void) {
     if (g_tr.tReport && g_nsp > 0 && g_sp_actor[g_nsp - 1]) { Log("TRAIN round %d: boss in the world %lu ms after the command", g_tr.round, now - g_tr.tCmd); g_tr.tReport = 0; }
     TrainNoDeathTick(now);
     uint64_t c = 0, m = 0;
-    const int ph = !g_ph_native_death_actor && PlayerHp(&c, &m) ? PhDecide(g_cfg_cantdie, TrNoDeath(), g_tr.beaten, g_tr.lost, c, m) : PH_NONE;  // player_hp.h
+    const int ph = !g_ph_native_death_actor && PlayerHp(&c, &m) ? PhDecide(PhMode(), TrNoDeath(), g_tr.beaten, g_tr.lost, c, m) : PH_NONE;  // player_hp.h; PhMode: 0 while Training is off on the Mods page
     if (ph == PH_REFILL) PlayerRefill(c, m);  // user #14267 Infinite health ON: never lose HP
     else if (ph == PH_BEATEN) {
         if (!g_tr.beaten) FightFinish(FL_LOSS);

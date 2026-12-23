@@ -22,8 +22,13 @@ namespace Shrine {
         public bool SoundEnabled = true;
         public bool AutoUpdateOnStartup = true;
         public bool LaunchWithGame = true;
+        public bool? AskBeforeGame;  // null: the player never chose
         public bool ShareDiagnosticData = true;
         public string LastAutoUpdateTag = "";
+
+        // A start of the game through Mod Forge (--launch-game) looks for updates first, and asks. On Linux only when the player wants that:
+        // the game must not wait for the internet or for an answer. On Windows it goes with the check at the start of Mod Forge.
+        public bool AsksBeforeGame { get { return AskBeforeGame ?? (ForgePath.Windows && AutoUpdateOnStartup); } }
 
         public static string PathFor(string settingsPath) {
             return Path.Combine(CrashGuard.StateDir(settingsPath), "forge-prefs.json");
@@ -42,6 +47,7 @@ namespace Shrine {
                 if (dict.TryGetValue("soundEnabled", out v) && v is bool) prefs.SoundEnabled = (bool)v;
                 if (dict.TryGetValue("autoUpdateOnStartup", out v) && v is bool) prefs.AutoUpdateOnStartup = (bool)v;
                 if (dict.TryGetValue("launchWithGame", out v) && v is bool) prefs.LaunchWithGame = (bool)v;
+                if (dict.TryGetValue("askBeforeGame", out v) && v is bool) prefs.AskBeforeGame = (bool)v;
                 if (dict.TryGetValue("shareDiagnosticData", out v) && v is bool) prefs.ShareDiagnosticData = (bool)v;
                 if (dict.TryGetValue("lastAutoUpdateTag", out v) && v is string) prefs.LastAutoUpdateTag = (string)v;
             } catch { }
@@ -55,14 +61,16 @@ namespace Shrine {
                 string dir = Path.GetDirectoryName(path);
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
                 var ser = new JavaScriptSerializer();
-                string json = ser.Serialize(new Dictionary<string, object> {
+                var all = new Dictionary<string, object> {
                     { "autoFixLoader", AutoFixLoader },
                     { "soundEnabled", SoundEnabled },
                     { "autoUpdateOnStartup", AutoUpdateOnStartup },
                     { "launchWithGame", LaunchWithGame },
                     { "shareDiagnosticData", ShareDiagnosticData },
                     { "lastAutoUpdateTag", LastAutoUpdateTag ?? "" }
-                });
+                };
+                if (AskBeforeGame != null) all["askBeforeGame"] = AskBeforeGame.Value;
+                string json = ser.Serialize(all);
                 string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 try {
                     AtomicIo.WriteBeside(temp, path, json);
@@ -89,7 +97,10 @@ namespace Shrine {
         static readonly Dictionary<ForgeSound, GCHandle> Pinned = new Dictionary<ForgeSound, GCHandle>();
         static bool initialized;
 
+        public static Action<ForgeSound> Heard;  // a test hears what is played, also where nothing makes a sound
+
         public static void Play(ForgeSound sound) {
+            if (Heard != null) Heard(sound);
             if (HeadlessSilent || !Enabled) return;
             try {
                 IntPtr ptr = GetBufferPtr(sound);

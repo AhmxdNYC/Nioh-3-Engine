@@ -19,10 +19,12 @@
 #include <string.h>
 #include <math.h>
 #include "../common/gamerva.h"
+#include "../common/code_wait.h"
 #include "../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3Jumpscare"  // its own log, not the shared Nioh3Training.log name (2.0.28)
 #include "../common/mod_base.h"
 #include "../common/ef_svc.h"  // the overlay / menustate services (batch D)
+#include "../common/input_link.h"  // the test key
 #include "../common/game_menu.h"  // the GameState tool: is a game menu open
 #include "../common/site_hooks.h"
 #include "../common/game_read.h"
@@ -71,13 +73,12 @@ static void JsLoadIni(int isPoll) {
     c.loadTimeoutMs = GetPrivateProfileIntA(S, "LoadTimeoutMs", c.loadTimeoutMs, g_js_ini);
     c.sting = GetPrivateProfileIntA(S, "Sting", c.sting, g_js_ini);
     c.stingMs = GetPrivateProfileIntA(S, "StingMs", c.stingMs, g_js_ini);
-    c.debugKey = GetPrivateProfileIntA(S, "DebugKey", c.debugKey, g_js_ini);
     JsCfgSanitize(&c);
     char ex[512]; GetPrivateProfileStringA(S, "ExcludeChr", "", ex, sizeof ex, g_js_ini);
     JsCfg old; AcquireSRWLockExclusive(&g_js_lock); old = g_js_cfg; g_js_cfg = c; ReleaseSRWLockExclusive(&g_js_lock);
     if (!isPoll || memcmp(&old, &c, sizeof c))
         Log("JUMPSCARE settings%s: on (Mods page) %d, ChancePct %d, interval %d..%d s, Count %d, DespawnSec %d, RingMeters %d, LeaveMeters %d, SettleMs %d, LoadTimeoutMs %d, Sting %d (%d ms), DebugKey %d",
-            isPoll ? " changed" : "", c.enabled, c.chancePct, c.minSec, c.maxSec, c.count, c.despawnSec, c.ringM, c.leaveM, c.settleMs, c.loadTimeoutMs, c.sting, c.stingMs, c.debugKey);
+            isPoll ? " changed" : "", c.enabled, c.chancePct, c.minSec, c.maxSec, c.count, c.despawnSec, c.ringM, c.leaveM, c.settleMs, c.loadTimeoutMs, c.sting, c.stingMs);
     if (c.enabled) JsLoadRoster(ex);
 }
 
@@ -130,11 +131,7 @@ static DWORD WINAPI JsWorker(LPVOID p) {
         int on; AcquireSRWLockShared(&g_js_lock); on = g_js_cfg.enabled; ReleaseSRWLockShared(&g_js_lock);
         if (on && !installed) {
             installed = 1;  // one try per process: a refusal is logged once and the mod stays off
-            static const uint32_t kSent[] = {0x56529C, 0x1C0C5E0};
-            const DWORD t0 = GetTickCount(); int ready = 0;
-            while (!(ready = GrCodeReady(kSent, 2)) && GetTickCount() - t0 < 60000) Sleep(250);
-            Log("JUMPSCARE: %s after %lu ms", ready ? "code decrypted" : "decrypt wait gave up (pump site pattern not found)", (unsigned long)(GetTickCount() - t0));
-            if (!ready) PSkip_Off("Jumpscare", "pump 56529C", "Enabled");  // same line as JsInstall's own miss: written once
+            GrWaitCode("JUMPSCARE");  // an address looked up while the game's code is still packed stays lost
             GrVerify();
             JsInstall();
         }

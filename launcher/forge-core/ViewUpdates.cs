@@ -70,11 +70,13 @@ namespace Shrine {
             MenuText = Checking ? "Checking..." : modUp && appUp ? "2 Updates" : modUp ? "Update v" + mods.LatestVersion : appUp ? "Update Forge v" + app.LatestVersion : "Check updates";
             ModLine = new UpdateLine {
                 Text = !game ? "Choose the game folder to see the installed version." + (newest != null ? "  Newest: v" + newest.LatestVersion : "") : modUp ? "Update available: v" + mods.LatestVersion + "  (installed: v" + installedMods + ") — preserves your INI settings." : "Installed: v" + installedMods + (mods != null ? "  ·  Up to date" : ""),
-                Tone = modUp ? Tone.Warn : Tone.Dim, ButtonText = !modUp ? null : installing ? "Updating..." : "Update mods (v" + mods.LatestVersion + ")", CanRun = !installing
+                Tone = modUp ? Tone.Warn : Tone.Dim, ButtonText = !modUp ? CheckText : installing ? "Updating..." : "Update mods (v" + mods.LatestVersion + ")", CanRun = modUp ? !installing : !Checking,
+                Run = modUp ? (Action)UpdateMods : CheckMods, ButtonName = modUp ? null : "Check the Mod Suite for updates"
             };
             AppLine = new UpdateLine {
                 Text = appUp ? "Update available: v" + app.LatestVersion + "  (installed: v" + installedApp + ")" + (ready ? " — downloaded & ready to restart" : "") : "Installed: v" + installedApp + (app != null ? "  ·  Up to date" : ""),
-                Tone = appUp ? Tone.Warn : Tone.Dim, ButtonText = !appUp ? null : downloading ? "Downloading..." : ready ? "Restart & update Forge" : "Update Forge (v" + app.LatestVersion + ")", CanRun = !downloading
+                Tone = appUp ? Tone.Warn : Tone.Dim, ButtonText = !appUp ? CheckText : downloading ? "Downloading..." : ready ? "Restart & update Forge" : "Update Forge (v" + app.LatestVersion + ")", CanRun = appUp ? !downloading : !Checking,
+                Run = appUp ? (Action)UpdateApp : CheckApp, ButtonName = appUp ? null : "Check Mod Forge for updates"
             };
             Banner = null;
             if (failure != null) Banner = new UpdateNote { Title = "Mod Forge was not updated", Reason = failure, ActionText = "Open Release", CanRun = true, Changes = new List<string>() };
@@ -97,6 +99,10 @@ namespace Shrine {
         }
 
         // ---- looking for them. Channel: mods, forge or both.
+
+        const string CheckText = "Check";
+        void CheckMods() { Check(true, "mods"); }
+        void CheckApp() { Check(true, "forge"); }
 
         public void Check(bool asked, string channel) {
             if (Checking) return;
@@ -428,7 +434,10 @@ namespace Shrine {
     public sealed class UpdateLine {
         public string Text { get; internal set; }
         public Tone Tone { get; internal set; }
-        public string ButtonText { get; internal set; }  // null: no button
+        public string ButtonText { get; internal set; }  // "Check", or the update that is there
+        public string ButtonName { get { return name ?? ButtonText; } internal set { name = value; } }  // read aloud: which one is checked
         public bool CanRun { get; internal set; }
+        public Action Run { get; internal set; }
+        string name;
     }
 }

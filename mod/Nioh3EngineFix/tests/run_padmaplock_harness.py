@@ -1,25 +1,24 @@
 r"""run_padmaplock_harness.py - PadMapLock offline tests (../input/padmaplock.cpp, GitHub #51 / #87 / #88). Not a game test.
 
-    py -I tests/run_padmaplock_harness.py [path/to/Nioh3.dump.exe]
+    py -I tests/run_padmaplock_harness.py [dump ...]
 
-1. Dump check: padmaplock_core.h's sites on the decrypted v2.02 dump: 436792 / 43679E are `call 435454` / `call 4385B8`,
+1. Dump check: padmaplock_core.h's sites, found by pattern in every game dump (addresses here are v2.02): 436792 / 43679E are `call 435454` / `call 4385B8`,
    the walk heads and both rebuild entries (134B174 / 134B304: `mov [rsp+10h],rbx`) are exact, the four hooked functions
    start at a .pdata entry (so the entry hooks replace a function's first instruction).
 2. Builds tests/padmaplock_harness.cpp + ../input/padmaplock.cpp (MSVC, /W4, no warnings) and runs it: the stock race must
    reproduce the missing key, the locked race must show none (see the harness header).
 Must end ALL PASSED.
 """
-import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
-import os
 import pathlib
 import re
 import struct
 import subprocess
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-REPO = ROOT.parent.parent
-DUMP = sys.argv[1] if len(sys.argv) > 1 else r"re\Nioh3.dump.exe"
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from _gamedump import dumps  # noqa: E402
+from _harness import ROOT, msvc_prefix  # noqa: E402
+
 OUT = ROOT / "build" / "padmaplocktest"
 OUT.mkdir(parents=True, exist_ok=True)
 fails = []
@@ -43,49 +42,38 @@ def arr(name):
     return bytes(int(x, 16) for x in body.replace(" ", "").split(","))
 
 
-d = pathlib.Path(DUMP).read_bytes()
-pe = struct.unpack_from("<I", d, 0x3C)[0]
-nsec = struct.unpack_from("<H", d, pe + 6)[0]
-optsz = struct.unpack_from("<H", d, pe + 20)[0]
-secs = [struct.unpack_from("<8sIIII", d, pe + 24 + optsz + 40 * i) for i in range(nsec)]
+def check_dump(img):
+    pdata_rva, pdata_size = struct.unpack_from("<II", img.data, img.pe + 24 + 112 + 3 * 8)  # data directory 3 = exception
+    starts = {img.u32(pdata_rva + i) for i in range(0, pdata_size - 11, 12)}
+    def at(rva, n):
+        return img[rva: rva + n]
+
+    cw440, w440, cw4e0, w4e0 = img.grva(const("kCallWalk440")), img.grva(const("kWalk440")), img.grva(const("kCallWalk4E0")), img.grva(const("kWalk4E0"))
+    r4e0, r440 = img.grva(const("kRebuild4E0")), img.grva(const("kRebuild440"))
+    for site, target in ((cw440, w440), (cw4e0, w4e0)):
+        b = at(site, 5)
+        ok = len(b) == 5 and b[0] == 0xE8 and site + 5 + struct.unpack("<i", b[1:5])[0] == target
+        check(ok, img.version + ": %X is not call %X (%s)" % (site, target, b.hex(" ")))
+        print(img.version + ": %X: call %X %s" % (site, target, "ok" if ok else "MISMATCH"))
+    for rva, want in ((w440, arr("kWalk440Head")), (w4e0, arr("kWalk4E0Head")), (r4e0, arr("kEntryOrig")), (r440, arr("kEntryOrig"))):
+        got = at(rva, len(want))
+        check(got == want, img.version + ": %X head %s != %s" % (rva, got.hex(" "), want.hex(" ")))
+        check(rva in starts, img.version + ": %X is not a .pdata function start" % rva)
+        print(img.version + ": %X: head %s, function start %s" % (rva, "ok" if got == want else "MISMATCH", rva in starts))
+    # the 4E0h / 440h objects: lea rcx,[rbx+440h] / [rbx+4E0h] right before each call (the walks get the binding objects the
+    # rebuilds clear, see padmaplock_core.h)
+    check(at(cw440 - 7, 7) == bytes.fromhex("488d8b40040000"), "lea rcx,[rbx+440h] before %X" % cw440)
+    check(at(cw4e0 - 7, 7) == bytes.fromhex("488d8be0040000"), "lea rcx,[rbx+4E0h] before %X" % cw4e0)
 
 
-def rd(rva, n):
-    for _nm, vs, va, rs, rp in secs:
-        if va <= rva < va + max(vs, rs):
-            return d[rp + rva - va: rp + rva - va + n]
-    return b""
+imgs = dumps(sys.argv[1:])
+for image in imgs:
+    check_dump(image)
 
-
-pdata_rva, pdata_size = struct.unpack_from("<II", d, pe + 24 + 112 + 3 * 8)  # data directory 3 = exception
-pdata = rd(pdata_rva, pdata_size)
-starts = {struct.unpack_from("<I", pdata, i)[0] for i in range(0, len(pdata) - 11, 12)}
-
-cw440, w440, cw4e0, w4e0 = const("kCallWalk440"), const("kWalk440"), const("kCallWalk4E0"), const("kWalk4E0")
-r4e0, r440 = const("kRebuild4E0"), const("kRebuild440")
-for site, target in ((cw440, w440), (cw4e0, w4e0)):
-    b = rd(site, 5)
-    ok = len(b) == 5 and b[0] == 0xE8 and site + 5 + struct.unpack("<i", b[1:5])[0] == target
-    check(ok, "dump %X is not call %X (%s)" % (site, target, b.hex(" ")))
-    print("dump %X: call %X %s" % (site, target, "ok" if ok else "MISMATCH"))
-for rva, want in ((w440, arr("kWalk440Head")), (w4e0, arr("kWalk4E0Head")), (r4e0, arr("kEntryOrig")), (r440, arr("kEntryOrig"))):
-    got = rd(rva, len(want))
-    check(got == want, "dump %X head %s != %s" % (rva, got.hex(" "), want.hex(" ")))
-    check(rva in starts, "dump %X is not a .pdata function start" % rva)
-    print("dump %X: head %s, function start %s" % (rva, "ok" if got == want else "MISMATCH", rva in starts))
-# the 4E0h / 440h objects: lea rcx,[rbx+440h] / [rbx+4E0h] right before each call (the walks get the binding objects the
-# rebuilds clear, see padmaplock_core.h)
-check(rd(cw440 - 7, 7) == bytes.fromhex("488d8b40040000"), "lea rcx,[rbx+440h] before %X" % cw440)
-check(rd(cw4e0 - 7, 7) == bytes.fromhex("488d8be0040000"), "lea rcx,[rbx+4E0h] before %X" % cw4e0)
-
-setup = pathlib.Path(os.environ.get("N3_MSVC_SETUP", str(REPO / "tools" / "msvc" / "setup_x64.bat")))
-if not setup.exists():
-    setup = pathlib.Path(r"tools/msvc/setup_x64.bat")
-pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
-cmd = pre + (
+cmd = msvc_prefix() + (
     'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\padmaplock_harness.cpp" "{s}\\..\\..\\input\\padmaplock.cpp" '
     '/Fo"{o}\\\\" /Fe"{o}\\padmaplock_harness.exe" /link kernel32.lib user32.lib'
-).format(o=OUT, t=ROOT / "tests", s=EfSrc(ROOT))
+).format(o=OUT, t=ROOT / "tests", s=ROOT / "src")
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 if r.returncode:
     print(r.stdout[-4000:], r.stderr[-2000:])
@@ -100,4 +88,5 @@ if fails:
     for f in fails:
         print("  - " + f)
     sys.exit(1)
-print("ALL PASSED")
+if imgs:
+    print("ALL PASSED")

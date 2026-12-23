@@ -25,6 +25,7 @@ static int PlayerHp(uint64_t*c,uint64_t*m){*c=*m=100;return 1;}
 #define PH_NONE 0
 #define PH_REFILL 1
 #define PH_BEATEN 2
+static int PhMode(void){return g_cfg_cantdie;}
 static int PhDecide(int a,int b,int c,int d,uint64_t hp,uint64_t max){return PH_NONE;}
 static void PlayerRefill(uint64_t c,uint64_t m){}
 static void TrainRetry(const char*s){}

@@ -2,6 +2,7 @@
 rem Nioh3ColorFilters.dll (TASK #196173; audit crossmod #1 / #7). Offline build. No install.
 rem Owns the color filter: [Look] settings (own ini), page.ColorFilters, the "colorfilters" service, the grade math and the
 rem drawer (cf_look.cpp: composite twins through the Pso tool's "pso" service).
+call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 set QG_BUILD_NOWAIT=1

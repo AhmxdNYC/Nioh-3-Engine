@@ -51,29 +51,24 @@ namespace Shrine {
             var desktop = new ModProfile {
                 Id = "builtin:desktop",
                 Name = "Desktop Max",
-                Description = "Balanced desktop setup: Optimized CPU/GPU fixes, all gameplay modules on, FPS counter visible, FrameWarp off.",
+                Description = "Balanced desktop setup: Optimized CPU/GPU fixes, all gameplay modules on, " + ProfileNote("desktop") + ".",
                 BuiltIn = true
             };
             foreach (string m in PerformanceModules) desktop.Modules[m] = true;
             foreach (string m in GameplayModules) desktop.Modules[m] = true;
-            desktop.Settings.Add(Set("Nioh3EngineFix", "ExtraPerf", "Preset", "2"));
-            desktop.Settings.Add(Set("Nioh3EngineFix", "Latency", "FrameWarp", "0"));
-            desktop.Settings.Add(Set("Nioh3EngineFix", "Overlay", "FpsCounter", "1"));
+            desktop.Settings.AddRange(ProfileSettings("desktop"));
             list.Add(desktop);
 
             // 2. Handheld 60
             var handheld = new ModProfile {
                 Id = "builtin:handheld60",
                 Name = "Handheld 60",
-                Description = "Tuned for Steam Deck / ROG Ally: Handheld 60 preset (ExtraPerf=8), FPS + frame-time counter on, FrameWarp off.",
+                Description = "Tuned for Steam Deck / ROG Ally: " + ProfileNote("handheld60") + ".",
                 BuiltIn = true
             };
             foreach (string m in PerformanceModules) handheld.Modules[m] = true;
             foreach (string m in GameplayModules) handheld.Modules[m] = true;
-            handheld.Settings.Add(Set("Nioh3EngineFix", "ExtraPerf", "Preset", "8"));
-            handheld.Settings.Add(Set("Nioh3EngineFix", "Latency", "FrameWarp", "0"));
-            handheld.Settings.Add(Set("Nioh3EngineFix", "Overlay", "FpsCounter", "1"));
-            handheld.Settings.Add(Set("Nioh3EngineFix", "Overlay", "FrameTime", "1"));
+            handheld.Settings.AddRange(ProfileSettings("handheld60"));
             list.Add(handheld);
 
             // 3. Boss Lab / Practice
@@ -85,11 +80,7 @@ namespace Shrine {
             };
             foreach (string m in PerformanceModules) bossLab.Modules[m] = true;
             foreach (string m in GameplayModules) bossLab.Modules[m] = true;
-            bossLab.Settings.Add(Set("Nioh3SkipLoadPrompt", "General", "AutoContinueLoad", "1"));
-            // 2.0.28 (tools batch B): each meter has its own ini (Mods\<Meter>\Nioh3<Meter>.ini); the module switch above turns it on,
-            // these keep its own "on" key in step.
-            bossLab.Settings.Add(Set("Nioh3StyleMeter", "StyleMeter", "StyleMeter", "1"));
-            bossLab.Settings.Add(Set("Nioh3FrameMeter", "FrameMeter", "FrameMeter", "1"));
+            bossLab.Settings.AddRange(ProfileSettings("bosslab"));
             list.Add(bossLab);
 
             // 4. Pure Performance (No Gameplay Mods)
@@ -101,15 +92,23 @@ namespace Shrine {
             };
             foreach (string m in PerformanceModules) perfOnly.Modules[m] = true;
             foreach (string m in GameplayModules) perfOnly.Modules[m] = false;
-            perfOnly.Settings.Add(Set("Nioh3EngineFix", "ExtraPerf", "Preset", "2"));
-            perfOnly.Settings.Add(Set("Nioh3EngineFix", "Latency", "FrameWarp", "0"));
+            perfOnly.Settings.AddRange(ProfileSettings("perfonly"));
             list.Add(perfOnly);
 
             return list;
         }
 
-        static ProfileIniSetting Set(string modBase, string sec, string key, string val) {
-            return new ProfileIniSetting { ModBase = modBase, Section = sec, Key = key, Value = val };
+        // What the mods set for a quick profile, and what they say about it (SettingsCatalog "profiles").
+        static IEnumerable<ProfileIniSetting> ProfileSettings(string profile) {
+            foreach (var mod in SettingsCatalog.Mods)
+                foreach (string line in mod.Part("profiles").Part(profile).Texts("set")) {
+                    int eq = line.IndexOf('=');
+                    string[] name = SettingsCatalog.Split(line.Substring(0, eq));
+                    yield return new ProfileIniSetting { ModBase = mod.Stem, Section = name[0], Key = name[1], Value = line.Substring(eq + 1) };
+                }
+        }
+        static string ProfileNote(string profile) {
+            return string.Join(", ", SettingsCatalog.Mods.Select(m => m.Part("profiles").Part(profile).Text("note")).Where(t => t.Length > 0).ToArray());
         }
 
         public static List<ModProfile> ListAll(string root) {
@@ -231,7 +230,7 @@ namespace Shrine {
                     foreach (var it in cat.Items) {
                         if (it.Kind == SettingKind.Manual || !it.IsModified) continue;
                         string ini = it.IniPath ?? cat.IniPath, stem = Path.GetFileNameWithoutExtension(ini);
-                        var s = Set(stem, it.Section, it.Key, it.Value);
+                        var s = new ProfileIniSetting { ModBase = stem, Section = it.Section, Key = it.Key, Value = it.Value };
                         if (it.IsSkillModYaml || !ForgePath.Same(settings.IniOf(stem, it.Section, it.Key), ini)) s.Id = it.Id;
                         p.Settings.Add(s);
                     }

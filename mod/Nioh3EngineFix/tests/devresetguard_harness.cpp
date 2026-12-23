@@ -1,8 +1,7 @@
 // devresetguard_harness.cpp - DeviceResetGuard offline test (src/devresetguard.cpp + .asm, GitHub #215). Not a game test.
-// Copies the v2.02 watcher (1350000..1351FFF), frame loop (1A74000..1A74FFF) and frame head (3D1000) pages from the
-// decrypted dump into a fake image, checks the install / refuse paths, then RUNS the patched sites through entry stubs:
+// Works on copies of a whole game dump, every site found by pattern (the addresses written here are v2.02, see R): checks the install / refuse paths, then RUNS the patched sites through entry stubs:
 //  - frames with a ready device call the real frame function and the renderer's pre-frame method;
-//  - a failed reset re-arms the watcher's own retry (pending 138h, countdown 13Ch, full-reset byte 139h);
+//  - a failed reset re-arms the watcher's own retry (pending 138h, countdown 140h, full-reset byte 13Ah);
 //  - while the command stream / swapchain are null no frame and no pre-frame call runs, and the loop sees al = 0;
 //  - the retry that succeeds logs the recovery and the next frame is stock again;
 //  - GH #227: the post-frame submit-queue flush (1A74A0B / 1A74A24 call [vtbl+88h]) is not made on a torn device;
@@ -16,8 +15,10 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 #include "../../crash_guards/devresetguard.h"
+#include "dump_image.h"
 
 namespace {
 
@@ -58,9 +59,31 @@ void LogClear() {
 uint32_t g_clock = 1000;
 uint32_t Clock() { return g_clock; }
 
-constexpr uint32_t kSpan = 0x2F20000;
-constexpr uint32_t kPages[] = {0x1350000, 0x1351000, 0x1A74000, 0x3D1000, 0x4A5000, 0x2F00000, 0x2F01000, 0x2F14000};
-constexpr uint32_t kStubs = 0x1A74F00;  // harness entry stubs (tail of the frame loop page copy, past 1A74C48)
+uint8_t* g_stock = nullptr;  // the dump as read; every test works on a copy
+constexpr uint32_t kStubs = 0x2000;  // harness entry stubs, over game code this test never runs
+
+// This version's place of a v2.02 address: the site it belongs to is found by pattern, the rest is the distance inside that code
+// (the guard checks the bytes in between itself). 0 = site not found.
+uint32_t R(uint32_t v202) {
+    static const struct {
+        uint32_t lo, hi, site;
+    } kNear[] = {{0x1350210, 0x1350230, devresetguard::kWatcher},   {0x1350A80, 0x1350AB0, devresetguard::kRsArm},
+                 {0x1350C90, 0x1350CC0, devresetguard::kRsClear},   {0x1A746E0, 0x1A74700, devresetguard::kPreCall},
+                 {0x1A749B0, 0x1A749E0, devresetguard::kFrameCall}, {0x1A749E0, 0x1A74A1C, devresetguard::kPostA},
+                 {0x1A74A1C, 0x1A74A33, devresetguard::kPostB},     {0x1A74A33, 0x1A74A40, devresetguard::kPostA},
+                 {0x4A5320, 0x4A5360, devresetguard::kRfbSwap},     {0x4A5460, 0x4A5470, devresetguard::kRfbDev},
+                 {0x2F00A70, 0x2F00AA0, devresetguard::kFlush}};
+    for (const auto& n : kNear)
+        if (v202 >= n.lo && v202 < n.hi) return Grva(n.site) ? Grva(n.site) + (v202 - n.site) : 0;
+    // places the game code jumps to
+    if (v202 >= 0x3D1F20 && v202 < 0x3D1F40) return dumpimg::RelTarget(g_stock, R(0x1A749CB), 1, 5) + (v202 - 0x3D1F20);
+    if (v202 >= 0x4A56C4 && v202 < 0x4A56D0) return dumpimg::RelTarget(g_stock, R(0x4A5468), 2, 6) + (v202 - 0x4A56C4);
+    if (v202 == 0x2F01108) return dumpimg::RelTarget(g_stock, R(0x2F00A7C), 2, 6);
+    if (v202 == 0x2F14328) return dumpimg::RelTarget(g_stock, R(0x2F00A90), 1, 5);
+    printf("FAIL no place for %X\n", v202);
+    ++g_fail;
+    return 0;
+}
 
 int g_frameCalls = 0, g_preCalls = 0;
 void* g_frameEngine = nullptr;
@@ -97,18 +120,10 @@ uint64_t __fastcall FakePre(void*) {
 }
 
 uint8_t* LoadImage(const char* dump) {
-    uint8_t* img = static_cast<uint8_t*>(VirtualAlloc(nullptr, kSpan, MEM_RESERVE, PAGE_NOACCESS));
-    if (!img) return nullptr;
-    FILE* f = fopen(dump, "rb");
-    if (!f) return nullptr;
-    for (uint32_t page : kPages) {
-        uint8_t* dst = static_cast<uint8_t*>(VirtualAlloc(img + page, 0x1000, MEM_COMMIT, PAGE_EXECUTE_READWRITE));
-        if (!dst || _fseeki64(f, page, SEEK_SET) || fread(dst, 1, 0x1000, f) != 0x1000) {
-            fclose(f);
-            return nullptr;
-        }
-    }
-    fclose(f);
+    if (!g_stock) g_stock = dumpimg::Load(dump);
+    if (!g_stock) return nullptr;
+    auto* img = static_cast<uint8_t*>(VirtualAlloc(nullptr, dumpimg::g_size + 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
+    if (img) memcpy(img, g_stock, dumpimg::g_size);
     return img;
 }
 
@@ -132,10 +147,17 @@ void PutJmp(uint8_t* at, const uint8_t* to) {
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        printf("usage: devresetguard_harness <Nioh3.dump.exe>\n");
+        printf("usage: devresetguard_harness <Nioh3.dump.exe>  (addresses in this file are v2.02, see R)\n");
         return 2;
     }
     devresetguard::SetClockForTest(&Clock);
+
+    if (!LoadImage(argv[1])) return 1;
+    for (uint32_t key : {devresetguard::kRsClear, devresetguard::kRsArm, devresetguard::kFrameCall, devresetguard::kPreCall,
+                         devresetguard::kRfbSwap, devresetguard::kRfbDev, devresetguard::kPostA, devresetguard::kPostB,
+                         devresetguard::kFlush, devresetguard::kWatcher})
+        CHECK(Grva(key) != 0, "%X not found by its pattern", key);
+    if (g_fail) return 1;
 
     // 1. Refuse: one changed byte at any checked place leaves every site untouched.
     {
@@ -158,18 +180,14 @@ int main(int argc, char** argv) {
             uint8_t* img = LoadImage(argv[1]);
             CHECK(img, "dump %s not loaded", argv[1]);
             if (!img) return 1;
-            img[m.rva] ^= 0x01;
+            const uint32_t changed = R(m.rva);
+            img[changed] ^= 0x01;
             LogClear();
             const bool ok =
                 devresetguard::InstallForTest(reinterpret_cast<uintptr_t>(img), &Log, &FakeFrame, &FakeWatcher);
             CHECK(!ok, "installed with a changed %s byte", m.what);
-            CHECK(img[0x1350CB0] == 0xC6 || m.rva == 0x1350CB0, "%s: reset site written", m.what);
-            CHECK(memcmp(img + 0x1A749CB, "\xE8\x50\xD5\x95", 4) == 0 || m.rva == 0x1A749CB, "%s: frame site written", m.what);
-            CHECK(img[0x1A746EE] == 0xFF, "%s: pre-frame site written", m.what);
-            CHECK(img[0x4A5461] == 0x48 || m.rva == 0x4A5461, "%s: frame-begin device site written", m.what);
-            CHECK(img[0x4A532E] == 0x48 || m.rva == 0x4A532E, "%s: frame-begin swapchain site written", m.what);
-            CHECK(img[0x1A74A0B] == 0x41 && img[0x1A74A24] == 0xFF, "%s: post-frame flush site written", m.what);
-            CHECK(img[0x2F00A82] == 0x48 || m.rva == 0x2F00A82, "%s: teardown flush site written", m.what);
+            img[changed] ^= 0x01;
+            CHECK(!memcmp(img, g_stock, dumpimg::g_size), "%s: refused, but game code was written", m.what);
             VirtualFree(img, 0, MEM_RELEASE);
         }
     }
@@ -181,22 +199,22 @@ int main(int argc, char** argv) {
         CHECK(img, "dump %s not loaded", argv[1]);
         if (!img) return 1;
         static const uint8_t kWl[] = {0xE8, 0x11, 0x22, 0x33, 0x04, 0x90};
-        Put(img + 0x4A5338, kWl, sizeof kWl);
+        Put(img + R(0x4A5338), kWl, sizeof kWl);
         LogClear();
         CHECK(devresetguard::InstallForTest(reinterpret_cast<uintptr_t>(img), &Log, &FakeFrame, &FakeWatcher),
               "WL on: install refused (frame-begin swapchain bytes = WL's call)");
-        CHECK(img[0x4A532E] == 0xE8, "WL on: frame-begin swapchain site not written");
-        CHECK(memcmp(img + 0x4A5338, kWl, sizeof kWl) == 0, "WL on: WL's call was changed");
+        CHECK(img[R(0x4A532E)] == 0xE8, "WL on: frame-begin swapchain site not written");
+        CHECK(memcmp(img + R(0x4A5338), kWl, sizeof kWl) == 0, "WL on: WL's call was changed");
         VirtualFree(img, 0, MEM_RELEASE);
         static const uint8_t kBad[][6] = {{0xE8, 0x11, 0x22, 0x33, 0x04, 0xCC}, {0xE9, 0x11, 0x22, 0x33, 0x04, 0x90}};
         for (const auto& b : kBad) {
             img = LoadImage(argv[1]);
             if (!img) return 1;
-            Put(img + 0x4A5338, b, 6);
+            Put(img + R(0x4A5338), b, 6);
             LogClear();
             CHECK(!devresetguard::InstallForTest(reinterpret_cast<uintptr_t>(img), &Log, &FakeFrame, &FakeWatcher),
                   "installed with a foreign patch at 4A5338 (%02X..%02X)", b[0], b[5]);
-            CHECK(img[0x4A532E] == 0x48, "foreign 4A5338: frame-begin swapchain site written");
+            CHECK(img[R(0x4A532E)] == 0x48, "foreign 4A5338: frame-begin swapchain site written");
             VirtualFree(img, 0, MEM_RELEASE);
         }
     }
@@ -206,44 +224,44 @@ int main(int argc, char** argv) {
     CHECK(img, "dump not loaded");
     if (!img) return 1;
     uint8_t frameOrig[5], preOrig[6], fbSwapOrig[7], fbDevOrig[7], postAOrig[7], postBOrig[6], flushOrig[7];
-    memcpy(postAOrig, img + 0x1A74A0B, 7);
-    memcpy(postBOrig, img + 0x1A74A24, 6);
-    memcpy(flushOrig, img + 0x2F00A82, 7);
-    memcpy(frameOrig, img + 0x1A749CB, 5);
-    memcpy(preOrig, img + 0x1A746EE, 6);
-    memcpy(fbSwapOrig, img + 0x4A532E, 7);
-    memcpy(fbDevOrig, img + 0x4A5461, 7);
+    memcpy(postAOrig, img + R(0x1A74A0B), 7);
+    memcpy(postBOrig, img + R(0x1A74A24), 6);
+    memcpy(flushOrig, img + R(0x2F00A82), 7);
+    memcpy(frameOrig, img + R(0x1A749CB), 5);
+    memcpy(preOrig, img + R(0x1A746EE), 6);
+    memcpy(fbSwapOrig, img + R(0x4A532E), 7);
+    memcpy(fbDevOrig, img + R(0x4A5461), 7);
     LogClear();
     CHECK(devresetguard::InstallForTest(reinterpret_cast<uintptr_t>(img), &Log, &FakeFrame, &FakeWatcher),
-          "install refused on v2.02 bytes");
+          "install refused on the stock bytes");
     if (g_fail) {
         printf("%d failure(s)\n", g_fail);
         return 1;
     }
-    CHECK(img[0x1350CB0] == 0xE8 && img[0x1350CB5] == 0x90 && img[0x1350CB6] == 0x90, "reset site not a call + pad");
-    CHECK(img[0x1A749CB] == 0xE8 && memcmp(img + 0x1A749CB, frameOrig, 5) != 0, "frame call not retargeted");
-    CHECK(img[0x1A746EE] == 0xE8 && img[0x1A746F3] == 0x90, "pre-frame site not a call + pad");
-    CHECK(img[0x4A532E] == 0xE8 && img[0x4A5333] == 0x90 && img[0x4A5334] == 0x90, "fb swapchain site not a call + pad");
-    CHECK(img[0x4A5461] == 0xE8 && img[0x4A5466] == 0x90 && img[0x4A5467] == 0x90, "fb device site not a call + pad");
-    CHECK(img[0x1A74A0B] == 0xE8 && img[0x1A74A10] == 0x90 && img[0x1A74A11] == 0x90, "post A site not a call + pad");
-    CHECK(img[0x1A74A24] == 0xE8 && img[0x1A74A29] == 0x90, "post B site not a call + pad");
-    CHECK(img[0x2F00A82] == 0xE8 && img[0x2F00A87] == 0x90 && img[0x2F00A88] == 0x90, "flush site not a call + pad");
+    CHECK(img[R(0x1350CB0)] == 0xE8 && img[R(0x1350CB5)] == 0x90 && img[R(0x1350CB6)] == 0x90, "reset site not a call + pad");
+    CHECK(img[R(0x1A749CB)] == 0xE8 && memcmp(img + R(0x1A749CB), frameOrig, 5) != 0, "frame call not retargeted");
+    CHECK(img[R(0x1A746EE)] == 0xE8 && img[R(0x1A746F3)] == 0x90, "pre-frame site not a call + pad");
+    CHECK(img[R(0x4A532E)] == 0xE8 && img[R(0x4A5333)] == 0x90 && img[R(0x4A5334)] == 0x90, "fb swapchain site not a call + pad");
+    CHECK(img[R(0x4A5461)] == 0xE8 && img[R(0x4A5466)] == 0x90 && img[R(0x4A5467)] == 0x90, "fb device site not a call + pad");
+    CHECK(img[R(0x1A74A0B)] == 0xE8 && img[R(0x1A74A10)] == 0x90 && img[R(0x1A74A11)] == 0x90, "post A site not a call + pad");
+    CHECK(img[R(0x1A74A24)] == 0xE8 && img[R(0x1A74A29)] == 0x90, "post B site not a call + pad");
+    CHECK(img[R(0x2F00A82)] == 0xE8 && img[R(0x2F00A87)] == 0x90 && img[R(0x2F00A88)] == 0x90, "flush site not a call + pad");
 
     // Markers where the game code continues (bytes already checked at install): 1350CB7: ret; 1A749D0 / 1A746F4 jump
     // back into the frame / pre entry stubs below.
     static const uint8_t kRet[] = {0xC3};
-    Put(img + 0x1350CB7, kRet, 1);
+    Put(img + R(0x1350CB7), kRet, 1);
     // RenderFrameBegin markers: 4A5335 (swapchain used) -> eax 1; 4A5359 (the game's no-device path) -> eax 2;
     // 4A5468 (where `je 4A56C4` reads ZF) -> eax = ZF (1 = the game's no-device exit), rdx = rbp.
     static const uint8_t kRet1[] = {0xB8, 0x01, 0x00, 0x00, 0x00, 0xC3};
     static const uint8_t kRet2[] = {0xB8, 0x02, 0x00, 0x00, 0x00, 0xC3};
     static const uint8_t kZf[] = {0x0F, 0x94, 0xC0, 0x0F, 0xB6, 0xC0, 0x48, 0x8B, 0xD5, 0xC3};
-    Put(img + 0x4A5335, kRet1, sizeof kRet1);
-    Put(img + 0x4A5359, kRet2, sizeof kRet2);
-    Put(img + 0x4A5468, kZf, sizeof kZf);
+    Put(img + R(0x4A5335), kRet1, sizeof kRet1);
+    Put(img + R(0x4A5359), kRet2, sizeof kRet2);
+    Put(img + R(0x4A5468), kZf, sizeof kZf);
     // Teardown flush markers (GH #256): 2F01108 (live queue path) -> eax 1; 2F14328 (live ring fallback) -> eax 2.
-    Put(img + 0x2F01108, kRet1, sizeof kRet1);
-    Put(img + 0x2F14328, kRet2, sizeof kRet2);
+    Put(img + R(0x2F01108), kRet1, sizeof kRet1);
+    Put(img + R(0x2F14328), kRet2, sizeof kRet2);
 
     // Entry stubs (the registers the sites expect):
     //  frame(engine):  push r13; sub rsp,20h; mov r13,rcx; xor r9d,r9d; mov r8d,7; xor edx,edx; mov rcx,r13;
@@ -253,34 +271,31 @@ int main(int argc, char** argv) {
     //  Both enter the site with jmp, not call: the site's own call then sees the caller's 32-byte home space exactly as
     //  in the game's frame loop. With a call, the extra return address sat in the callee's home space and an -Od build
     //  of DrgFrame / FakePre spilled its arguments over it (crash at -Od only, #190931).
-    //  reset(w,ok,f):  push rdi; sub rsp,48h; mov rdi,rcx; mov [rsp+31h],r8b; mov al,dl; call 1350CB0;
-    //                  add rsp,48h; pop rdi; ret   (site rsp = rsp-8 -> its [rsp+39h] = our [rsp+31h]; the site
-    //                  sees rsp % 16 == 0 like the watcher body, so the thunk's C++ call is aligned)
     uint8_t* fs = img + kStubs;
     {
         uint8_t b[] = {0x41, 0x55, 0x48, 0x83, 0xEC, 0x20, 0x4C, 0x8B, 0xE9, 0x45, 0x33, 0xC9, 0x41, 0xB8, 0x07, 0x00,
                        0x00, 0x00, 0x33, 0xD2, 0x49, 0x8B, 0xCD, 0, 0, 0, 0, 0, 0x48, 0x83, 0xC4, 0x20, 0x41, 0x5D, 0xC3};
         memcpy(fs, b, sizeof b);
-        PutJmp(fs + 23, img + 0x1A749CB);
-        PutJmp(img + 0x1A749D0, fs + 28);
+        PutJmp(fs + 23, img + R(0x1A749CB));
+        PutJmp(img + R(0x1A749D0), fs + 28);
     }
     uint8_t* ps = fs + 0x30;
     {
         uint8_t b[] = {0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0x01, 0, 0, 0, 0, 0, 0x48, 0x83, 0xC4, 0x28, 0xC3};
         memcpy(ps, b, sizeof b);
-        PutJmp(ps + 7, img + 0x1A746EE);
-        PutJmp(img + 0x1A746F4, ps + 12);
+        PutJmp(ps + 7, img + R(0x1A746EE));
+        PutJmp(img + R(0x1A746F4), ps + 12);
     }
-    //  reset(w,ok,f,r): push rdi; push r15; sub rsp,40h; mov rdi,rcx; mov r15,r9; mov [rsp+31h],r8b; mov al,dl;
-    //                   call 1350CB0; add rsp,40h; pop r15; pop rdi; ret (total frame 0x50 -> site rsp % 16 == 0,
+    //  reset(w,ok,f,r): push rbx; push r15; sub rsp,40h; mov rbx,rcx; mov r15,r9; mov [rsp+31h],r8b; mov al,dl;
+    //                   call 1350CB0; add rsp,40h; pop r15; pop rbx; ret (total frame 0x50 -> site rsp % 16 == 0,
     //                   site [rsp+39h] = our [rsp+31h], and r15 = renderer just like DisplaySettingsWatcher 1350210)
     uint8_t* rs = fs + 0x50;
     {
-        uint8_t b[] = {0x57, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x40, 0x48, 0x8B, 0xF9, 0x4D, 0x8B, 0xF9,
+        uint8_t b[] = {0x53, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x40, 0x48, 0x8B, 0xD9, 0x4D, 0x8B, 0xF9,
                        0x44, 0x88, 0x44, 0x24, 0x31, 0x8A, 0xC2, 0, 0, 0, 0, 0,
-                       0x48, 0x83, 0xC4, 0x40, 0x41, 0x5F, 0x5F, 0xC3};
+                       0x48, 0x83, 0xC4, 0x40, 0x41, 0x5F, 0x5B, 0xC3};
         memcpy(rs, b, sizeof b);
-        PutCall(rs + 20, img + 0x1350CB0);
+        PutCall(rs + 20, img + R(0x1350CB0));
     }
     //  fbSwap(gdev):   call 4A532E; ret                                     (eax 1 = swapchain used, 2 = skipped)
     //  fbDev(renderer): push rbx; push rbp; mov rbx,rcx; call 4A5461; pop rbp; pop rbx; ret   (eax 1 = no-device exit)
@@ -288,13 +303,13 @@ int main(int argc, char** argv) {
     {
         uint8_t b[] = {0, 0, 0, 0, 0, 0xC3};
         memcpy(fbs, b, sizeof b);
-        PutCall(fbs, img + 0x4A532E);
+        PutCall(fbs, img + R(0x4A532E));
     }
     uint8_t* fbd = fs + 0xA0;
     {
         uint8_t b[] = {0x53, 0x55, 0x48, 0x8B, 0xD9, 0, 0, 0, 0, 0, 0x5D, 0x5B, 0xC3};
         memcpy(fbd, b, sizeof b);
-        PutCall(fbd + 5, img + 0x4A5461);
+        PutCall(fbd + 5, img + R(0x4A5461));
     }
     //  postA(engine, obj): push r13; sub rsp,20h; mov r13,rcx; mov rcx,rdx; mov r8,[rcx]; xor edx,edx; jmp 1A74A0B;
     //                     (1A74A12 jumps back here) add rsp,20h; pop r13; ret
@@ -305,14 +320,14 @@ int main(int argc, char** argv) {
         uint8_t a[] = {0x41, 0x55, 0x48, 0x83, 0xEC, 0x20, 0x4C, 0x8B, 0xE9, 0x48, 0x8B, 0xCA, 0x4C, 0x8B, 0x01,
                        0x33, 0xD2, 0, 0, 0, 0, 0, 0x48, 0x83, 0xC4, 0x20, 0x41, 0x5D, 0xC3};
         memcpy(pas, a, sizeof a);
-        PutJmp(pas + 17, img + 0x1A74A0B);
-        PutJmp(img + 0x1A74A12, pas + 22);
+        PutJmp(pas + 17, img + R(0x1A74A0B));
+        PutJmp(img + R(0x1A74A12), pas + 22);
         memcpy(pbs, a, sizeof a);
         pbs[12] = 0x48;  // mov rax,[rcx]
-        PutJmp(pbs + 17, img + 0x1A74A24);
-        PutJmp(img + 0x1A74A2A, pbs + 22);
+        PutJmp(pbs + 17, img + R(0x1A74A24));
+        PutJmp(img + R(0x1A74A2A), pbs + 22);
     }
-    FlushInstructionCache(GetCurrentProcess(), img + 0x1A74000, 0x1000);
+    FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
     using FrameEntry = uint8_t(__fastcall*)(void* engine);
     using PreEntry = uint64_t(__fastcall*)(void* renderer);
     using ResetEntry = void(__fastcall*)(void* watcher, uint64_t ok, uint64_t force, void* renderer);
@@ -392,13 +407,13 @@ int main(int argc, char** argv) {
     // 5. The #215 case: the recreate fails and leaves the device torn down.
     setDev(false, false);
     watcher[0x138] = 1;
-    watcher[0x139] = 0;  // the watcher cleared it before the call; its saved copy is the stack byte
-    *reinterpret_cast<int32_t*>(watcher + 0x13C) = 0;
+    watcher[0x13A] = 0;  // the watcher cleared it before the call; its saved copy is the stack byte
+    *reinterpret_cast<int32_t*>(watcher + 0x140) = 0;
     reset(watcher, 0, 1, renderer);
     CHECK(watcher[0x138] == 1, "failed reset: retry not armed");
-    CHECK(*reinterpret_cast<int32_t*>(watcher + 0x13C) == devresetguard::kRetryFrames, "failed reset: countdown %d",
-          *reinterpret_cast<int32_t*>(watcher + 0x13C));
-    CHECK(watcher[0x139] == 1, "failed reset: full-reset byte not restored");
+    CHECK(*reinterpret_cast<int32_t*>(watcher + 0x140) == devresetguard::kRetryFrames, "failed reset: countdown %d",
+          *reinterpret_cast<int32_t*>(watcher + 0x140));
+    CHECK(watcher[0x13A] == 1, "failed reset: full-reset byte not restored");
     CHECK(LogHas("retry 1"), "failed reset not logged");
     CHECK(devresetguard::ResetFails() == 1, "fail count %llu", (unsigned long long)devresetguard::ResetFails());
 
@@ -420,7 +435,7 @@ int main(int argc, char** argv) {
     // 5c. GH #256: teardown ring flush 2F00A74 called on retry 1 after teardown #1 zeroed [rcx+580h], [rcx+5B0h], [rcx+588h].
     {
         using FlushEntry = uint32_t(__fastcall*)(void* devPlus10);
-        auto flushFn = reinterpret_cast<FlushEntry>(img + 0x2F00A74);
+        auto flushFn = reinterpret_cast<FlushEntry>(img + R(0x2F00A74));
         alignas(16) static uint8_t fdev[0x700];
         memset(fdev, 0, sizeof fdev);
         // Live queue ([+580h] != 0) -> jumps to 2F01108 (returns 1), 0 skips
@@ -467,7 +482,7 @@ int main(int argc, char** argv) {
     // 7. Second try fails too (re-armed again), third succeeds: logged, cleared, next frame stock.
     g_clock += 500;
     reset(watcher, 0, 0, renderer);
-    CHECK(watcher[0x138] == 1 && watcher[0x139] == 0, "second failure: retry not armed (or 139h wrong)");
+    CHECK(watcher[0x138] == 1 && watcher[0x13A] == 0, "second failure: retry not armed (or 13Ah wrong)");
     g_clock += 500;
     setDev(true, true);
     LogClear();
@@ -501,14 +516,14 @@ int main(int argc, char** argv) {
     CHECK(devresetguard::GaveUp(), "no give-up after %u s", devresetguard::kGiveUpSec);
     CHECK(watcher[0x138] == 0, "give-up: still re-armed");
     CHECK(LogHas("guard removed"), "give-up not logged");
-    CHECK(memcmp(img + 0x1A749CB, frameOrig, 5) == 0, "give-up: frame call not restored");
-    CHECK(memcmp(img + 0x1A746EE, preOrig, 6) == 0, "give-up: pre-frame call not restored");
-    CHECK(memcmp(img + 0x4A532E, fbSwapOrig, 7) == 0, "give-up: frame-begin swapchain site not restored");
-    CHECK(memcmp(img + 0x4A5461, fbDevOrig, 7) == 0, "give-up: frame-begin device site not restored");
-    CHECK(memcmp(img + 0x1A74A0B, postAOrig, 7) == 0, "give-up: post-frame flush A not restored");
-    CHECK(memcmp(img + 0x1A74A24, postBOrig, 6) == 0, "give-up: post-frame flush B not restored");
-    CHECK(memcmp(img + 0x2F00A82, flushOrig, 7) == 0, "give-up: teardown flush site not restored");
-    CHECK(img[0x1350CB0] == 0xE8, "give-up: reset site must stay (we return into it)");
+    CHECK(memcmp(img + R(0x1A749CB), frameOrig, 5) == 0, "give-up: frame call not restored");
+    CHECK(memcmp(img + R(0x1A746EE), preOrig, 6) == 0, "give-up: pre-frame call not restored");
+    CHECK(memcmp(img + R(0x4A532E), fbSwapOrig, 7) == 0, "give-up: frame-begin swapchain site not restored");
+    CHECK(memcmp(img + R(0x4A5461), fbDevOrig, 7) == 0, "give-up: frame-begin device site not restored");
+    CHECK(memcmp(img + R(0x1A74A0B), postAOrig, 7) == 0, "give-up: post-frame flush A not restored");
+    CHECK(memcmp(img + R(0x1A74A24), postBOrig, 6) == 0, "give-up: post-frame flush B not restored");
+    CHECK(memcmp(img + R(0x2F00A82), flushOrig, 7) == 0, "give-up: teardown flush site not restored");
+    CHECK(img[R(0x1350CB0)] == 0xE8, "give-up: reset site must stay (we return into it)");
     watcher[0x138] = 1;
     reset(watcher, 0, 0, renderer);
     CHECK(watcher[0x138] == 0, "after give-up: reset site no longer does the original clear");

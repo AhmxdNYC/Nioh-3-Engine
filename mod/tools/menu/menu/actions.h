@@ -284,7 +284,7 @@ bool PostHostOpen(uint32_t act) {
     g_hostPendingAct = 0;
     g_rematchPostResult = rmb::Accepted;
     if (PostRematchAction(act)) return true;
-    if (g_rematchPostResult == rmb::Busy || g_rematchPostResult == rmb::StaleGeneration) { PendHostOpen(act); return true; }
+    if (g_rematchClosePending || g_rematchPostResult == rmb::Busy || g_rematchPostResult == rmb::StaleGeneration) { PendHostOpen(act); return true; }
     return act == N3PG_RESUME && PostHostOpen(N3PG_OPEN);
 }
 // Opens manifest tab tab's own page (its mod's Page Provider) as a hosted page inside that tab.
@@ -941,7 +941,7 @@ void DrawSubTabBar(float x, float y, int cols, float cw, float lineH, float sc, 
 bool OpenTabDest(int next, const char* how) {
     if (next == CurrentDest()) return true;
     const bool hosted = IsHostedRow(next);
-    if (hosted && g_rematchPage && HostedSlot(next) >= 0 && HostedSlot(next) == g_activeHost && HostedModLoaded(next)) {  // that host is already drawing: in place
+    if (hosted && g_rematchPage && HostedSlot(next) >= 0 && HostedSlot(next) == g_activeHost && g_hostWanted < 0 && HostedModLoaded(next)) {  // that host is already drawing: in place
         const bool ok = PostRematchAction(N3PG_RESUME) || PostRematchAction(N3PG_OPEN);
         if (!ok) return false;
         for (auto& repeat : g_rep) repeat = 0;

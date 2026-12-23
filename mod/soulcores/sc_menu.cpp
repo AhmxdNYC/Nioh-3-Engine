@@ -14,6 +14,7 @@
 #include <cwchar>
 
 #include "../common/page_kit.h"
+#include "../common/input_link.h"
 #include "../shared/soul_core_api.h"
 #include "../soul_cores/soul_core_swap.h"
 
@@ -74,27 +75,23 @@ void ScOverlayLookImpl(int* v) { for (int w = 0; w < kScOvN; ++w) v[w] = ScOvGet
 // ---- keys: human #135018 F2 next / Shift+F2 previous soul core pair, F6 flag; TASK #137007 F3 / F4 step Yang 1 / 2 call ----
 // GH #309: opt-in ([Spirit] SoulCoreHotkeys = 1) so they never overwrite a player's equipped cores or collide with other mods (Nioh3SkillMod F2).
 // Every ~33 ms on the page worker (the same thread as the rows, like Boss Rematch's UI worker before), menu open or closed.
-bool KeyEdge(int vk) {
-    static bool prev[256];
-    const bool d = (GetAsyncKeyState(vk) & 0x8000) != 0;
-    const bool e = d && !prev[vk & 0xFF];
-    prev[vk & 0xFF] = d;
-    return e;
-}
+// The keys: [Hotkey] in manifest.ini, read by the Input tool (only while the game is in front). Shift turns the direction.
 void KeysTick() {
     static int s_hotkeys = -1;
     if (s_hotkeys < 0) s_hotkeys = IniInt(L"Spirit", L"SoulCoreHotkeys", 0) != 0 ? 1 : 0;
     if (!s_hotkeys || !ModOn()) return;
-    const HWND fgw = GetForegroundWindow(); DWORD fpid = 0; if (fgw) GetWindowThreadProcessId(fgw, &fpid);
-    const bool mine = fpid == GetCurrentProcessId();
-    const bool f2 = KeyEdge(VK_F2), f6 = KeyEdge(VK_F6), sh = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
-    const bool f3 = KeyEdge(VK_F3), f4 = KeyEdge(VK_F4);
-    ScPairTickImpl(mine && f2 && !sh, mine && f2 && sh, mine && f6);
+    static N3Key kPair, kFlag, kCall1, kCall2;
+    const auto hit = [](N3Key& k, const char* key) { return N3KeyPressed(&k, "SoulCores", "Spirit", key) != 0; };
+    const bool f2 = hit(kPair, "SoulCorePairKey"), f6 = hit(kFlag, "SoulCoreFlagKey"), f3 = hit(kCall1, "SoulCoreCall1Key"), f4 = hit(kCall2, "SoulCoreCall2Key");
+    if (const char* why = N3InputWhy()) Log("SoulCores: %s", why);
+    const uint32_t mods = f2 || f3 || f4 ? N3KeyState(f2 ? &kPair : f3 ? &kCall1 : &kCall2) : 0;
+    const bool sh = (mods & N3IN_KEY_SHIFT) != 0;
+    ScPairTickImpl(f2 && !sh, f2 && sh, f6);
     // TASK #137543 (regression #137316 gap 4): Alt+F4 quits the game; it must not also flip Yang 2 (and save it) on the way out.
-    const bool alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
-    if (mine && f3 && !alt) ScCallKey(0, sh);  // TASK #138484: Shift = back a step
-    if (mine && f4 && !alt) ScCallKey(1, sh);
-    if (mine && (f2 || ((f3 || f4) && !alt))) ScOverlayKick();  // the overlay redraws now, not on its next 250 ms poll
+    const bool alt = (mods & N3IN_KEY_ALT) != 0;
+    if (f3 && !alt) ScCallKey(0, sh);  // TASK #138484: Shift = back a step
+    if (f4 && !alt) ScCallKey(1, sh);
+    if (f2 || ((f3 || f4) && !alt)) ScOverlayKick();  // the overlay redraws now, not on its next 250 ms poll
 }
 
 // ---- the tab ----

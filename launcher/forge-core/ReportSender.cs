@@ -90,20 +90,19 @@ namespace Shrine {
             if (c.IniPath != null) {
                 try {
                     var ini = IniFile.Read(c.IniPath);
-                    Dictionary<string, string> rep = null;
-                    foreach (var kv in ini) if (string.Equals(kv.Key, "Report", StringComparison.OrdinalIgnoreCase)) rep = kv.Value;
-                    if (rep != null) {
-                        Func<string, string> get = k => {
-                            foreach (var kv in rep) if (string.Equals(kv.Key, k, StringComparison.OrdinalIgnoreCase)) return (kv.Value ?? "").Trim();
-                            return "";
-                        };
-                        url = get("ReportUrl");
-                        if (get("Url").Length > 0) baseUrl = get("Url");
-                        c.Bypass = get("ReportBypass");
-                        if (c.Bypass.Length == 0) c.Bypass = get("CrashBypass");
-                        string id = get("InstallId").ToLowerInvariant();
-                        if (Regex.IsMatch(id, "^[0-9a-f]{32}$")) c.InstallId = id;
-                    }
+                    Func<string, string> get = what => {  // the first of its keys that has a value
+                        foreach (string[] k in SettingsCatalog.Uses(what)) {
+                            Dictionary<string, string> section;
+                            string v;
+                            if (ini.TryGetValue(k[0], out section) && section.TryGetValue(k[1], out v) && !string.IsNullOrWhiteSpace(v)) return v.Trim();
+                        }
+                        return "";
+                    };
+                    url = get("reportUrl");
+                    if (get("reportSite").Length > 0) baseUrl = get("reportSite");
+                    c.Bypass = get("reportBypass");
+                    string id = get("installId").ToLowerInvariant();
+                    if (Regex.IsMatch(id, "^[0-9a-f]{32}$")) c.InstallId = id;
                 } catch { }
             }
             if (c.Bypass.Any(ch => ch < 32 || ch == ':')) c.Bypass = "";   // header injection guard (as in-game)
@@ -116,7 +115,8 @@ namespace Shrine {
             if (!string.IsNullOrEmpty(c.InstallId)) return c.InstallId;
             c.InstallId = Guid.NewGuid().ToString("N");
             if (c.IniPath != null) {
-                try { IniFile.WriteAtomic(root, c.IniPath, new[] { new IniEdit { Section = "Report", Key = "InstallId", Value = c.InstallId } }); } catch { }
+                string[] at = SettingsCatalog.Uses("installId")[0];
+                try { IniFile.WriteAtomic(root, c.IniPath, new[] { new IniEdit { Section = at[0], Key = at[1], Value = c.InstallId } }); } catch { }
             }
             return c.InstallId;
         }
@@ -546,7 +546,7 @@ namespace Shrine {
                     + (copy != null || string.IsNullOrEmpty(root) ? "" : " (local copy failed)");
             } else {
                 if (bundle != null) r.BundleCopy = SaveBundleCopy(root, copy, bundle.Zip);
-                string why = r.Code == -1 ? "couldn't reach the report site: " + (r.NetReason.Length > 0 ? r.NetReason : "no connection") : r.Code == -2 ? "bad [Report] ReportUrl" : r.Code == -3 ? "report too large"
+                string why = r.Code == -1 ? "couldn't reach the report site: " + (r.NetReason.Length > 0 ? r.NetReason : "no connection") : r.Code == -2 ? "bad [" + SettingsCatalog.Uses("reportUrl")[0][0] + "] " + SettingsCatalog.Uses("reportUrl")[0][1] : r.Code == -3 ? "report too large"
                     : r.Code == 429 ? "too many reports, try again in a few minutes"
                     : "site answered " + r.Code + (r.Error.Length > 0 ? ": " + r.Error : "");
                 r.Status = "Not sent: " + why + ". " + (copy != null ? "Saved a copy: " + ForgePath.Shown(copy) : "Copy not saved") + (r.BundleCopy != null ? " (+ logs bundle " + ForgePath.Shown(r.BundleCopy) + ")" : "");

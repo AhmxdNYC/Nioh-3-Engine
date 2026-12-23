@@ -120,6 +120,20 @@ namespace Shrine {
                     if (row.VkCode != 0) Fail(row.Id + " can be turned off");
                 }
 
+                // These manifests declare no shortcuts, as before 2.0.28: catalog.json has them. This is what arrives.
+                Func<string, string> shown = id => { var e = store.Entries.First(x => x.Id == id); return string.Join("|", new object[] { e.ModDisplayName, e.Priority, e.Label, e.DefaultValue, e.RequiresShift, e.Editable, e.Help }); };
+                Check(shown("Training:Practice.BossKeyKill") == "Training|3|Kill active boss|48|True|True|Practice hotkey (requires Shift while BossHotkeysShift=1).", "listed: " + shown("Training:Practice.BossKeyKill"));
+                Check(shown("Training:Return.ReturnGateOpenButtons") == "Training|3|Return Gate open button|4096|False|False|Gamepad XInput button bitmask used at the arena Return Gate.", "listed: " + shown("Training:Return.ReturnGateOpenButtons"));
+                Check(shown("BossRematch:Menu.PadGesture") == "Boss Rematch|2|Boss Rematch gamepad gesture|1|False|False|Hold Back/View + D-pad Up for 1 s to open Boss Rematch.", "listed: " + shown("BossRematch:Menu.PadGesture"));
+                Check(store.Entries.Take(3).All(e => e.ModDisplayName == "Mod Menu" && e.Priority == 1) && store.Entries.Count(e => e.OpensMenu) == 2, "listed: the mod menu comes first");
+                g.Put("Mods/BossRematch/Nioh3BossRematch.ini", "[Menu]\r\nPadGesture=0\r\n");
+                g.Put("Mods/Training/Nioh3Training.ini", "[Debug]\r\nHotkeys=0\r\n[Practice]\r\nBossHotkeysShift=0\r\n");
+                store.Reload(new Library(g.Dir), new SettingsStore(g.Dir));
+                Check(!store.Entries.First(e => e.Id == "Training:Debug.FreezeKey").IsFeatureEnabled && store.Entries.First(e => e.Id == "Training:Practice.BossKeyKill").IsFeatureEnabled
+                    && shown("Training:Practice.BossKeyKill").EndsWith("|False|True|Practice hotkey.") && store.Entries.First(e => e.Id == "BossRematch:Menu.PadGesture").RawValue == "None",
+                    "listed: a mod's own switches for its shortcuts count");
+                rows = store.Entries.Where(r => r.Editable && r.Format != KeybindFormat.Gamepad).ToList();
+
                 // Auto-resolve goes by the same lists: whatever it has to move, no row ends up with a key its mod does not read.
                 foreach (var row in rows) {
                     row.RawValue = KeyMap.FormatValueForIni(row, row.Takes(0x76) ? 0x76 : 0x1B, false, false, false);
@@ -127,7 +141,7 @@ namespace Shrine {
                 }
                 store.AutoResolveConflicts();
                 Check(rows.All(r => r.Takes(r.VkCode)), "auto-resolve only gives keys the mod reads: " + string.Join(", ", rows.Where(r => !r.Takes(r.VkCode)).Select(r => r.Id + "=" + r.DisplayKey).ToArray()));
-                Check(KeyMap.Describe(KeyMap.MenuKeys) == "F1–F12, Insert, Home, End, Page Up, Page Down, Pause, or Scroll Lock" && KeyMap.Describe(KeyMap.OnlyEscape) == "Esc" && KeyMap.Describe(KeyMap.FunctionKeys(24)) == "F1–F24", "the key lists read well");
+                Check(KeyMap.Describe(store.Entries.First(e => e.Id == "Menu:Menu.Key").Keys) == "F1–F12, Insert, Home, End, Page Up, Page Down, Pause, or Scroll Lock" && KeyMap.Describe(store.Entries.First(e => e.Id == "Menu:Menu.KeyTripleTap").Keys) == "Esc" && KeyMap.Describe(KeyMap.FunctionKeys(24)) == "F1–F24", "the key lists read well");
             } finally { LiveBridge.GameRunningOverride = over; }
         }
     }

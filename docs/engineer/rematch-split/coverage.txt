@@ -1,0 +1,34 @@
+Covered by the old pin: 232 functions, 403 declarations. Covered by the new pin: all of them, in these files
+(g_hostedUiAction in rm_menu.cpp by its own line; the menu files were not in the old pin either).
+
+rematch.cpp (13): DlcStartKind Post TickLoadEdges TickMissionChange TickExitHoldLog TickExitRequest TrTake TrAbort TrGated TickRequests MatchTick ReportCtxTick Tick
+
+rm_again.cpp (16): PracticeRow PracticeReturnGate ExecPractice SelfTestTick NativeGateMission WavesGateNow RetiredGateRow RetireWonAttempt NativeGateRow NativeAgainOwned FreshMissionTick FadL1Check FightAgainDirect NgrHomeUp NativeGateRetryTick ExecField
+
+rm_arena.cpp (12): HkLesson LogWhiteDot HkDotIndex HkDot HkArenaMission HkArenaIds HkArenaHeader HkArena CanStart CanFight CanShrine CanArena
+
+rm_attempt.cpp (26): ReturnInfo PlayerTabSlot0Off ReadSnap AttemptStartGate AttemptQuarantine ReadLiveMission ResumeSkipNow ResumeSaveWrite ResumeBackupWrite ResumeArm AttemptBegin AttemptMatch SessionGate NativeGate ExitGate RosterStillPending AttemptObserve AttemptEffectsAllowed AttemptReturnGate AttemptReturning XwPending TrCtxNow TrainingOwnsFight Gates TickResume NoteNativeWin
+
+rm_calls.cpp (9): ReplayMenuOff ReplayMenuBusy CallOpenReplay CallCleared CallRequestById CallLoadingScreenEnd StageWorld CallEmakiRequest CallReturn
+
+rm_commands.cpp (13): CmdStatus CmdRow CmdAgain CmdFightShrine CmdTrainScroll CmdStart Command PlayerExists NoteWavesEnd FightLogMode FightLogId FightLogName LogPartners
+
+rm_cover.cpp (16): ExecDirectTeleportArm CoverRead CoverRdAt CoverRel32 CoverAnchorsDlc2 CoverAnchors CoverBegin CtStart CoverTick HkCoverCreate TfWorldLog TfLoadEdge TfReadyLog TfLsEnd TfTick CmdCover
+
+rm_fight.cpp (22): RightsCheckHook EntryGateChoice SetPracticeNext FnName Refuse ToIdle ExecOpen TrainingSwapAvailable TrainingPreload EdGateArm ExecDirectArmFight ExecQueueFreeSlot ExecDirect DoWarp FnVerify GateTick TrackTitleExit TrackMenuOpen TrackReplayLanded TrackReplayLoad TrackFightInMission TrackReplay
+
+rm_level.cpp (19): CallClearedJ JourneyNow JourneyScan LvSyncMiss LvSyncSiteOk LvSyncAddr LvSyncSupported LvSyncRead LvSyncWrite LvSyncWant LvSyncSaveThread LvSyncNeedsLoad LvSyncToggle LvSyncBegin ExecDirectJourney LvSyncApplyLive LvSyncDirtyAddr LvSyncWriteLive LvSyncTick
+
+rm_rows.cpp (15): RowName FindMissionRecord DlcResolveLog OwnsDlcBit MissionEra MissionIdOfRow DlcLockMission DlcLockForRow UnhideApply UnhideRestore DoScan ReadText Beside ArenaPath NameForPlacement
+
+rm_say.cpp (3): Ms ToastF Result
+
+rm_scroll.cpp (30): ScrollReturnReadyHook KindOf IsScroll FindScroll CountScrollItems CountBagItem ReadEmakiTab ReadEmakiStart ScrollLoadStuck WrGuard MapReadGuard MapRestoreNow ExecScrollGive ScrollDrawByte ScrollSeedScan ScrollCoverSet ScrollCoverOn EmakiNoItemKey ExecEmaki EmakiRecPiece LogEmakiRecords WaveMgrSlot LogEmakiWave WaveManagerState WaveRunIsOver LiveRecordWarp WavePlaceTick TrackEmakiOnlineWarn TrackEmaki ScrollCoverTick
+
+rm_start.cpp (4): Prepare Live SetPumpLive Pump
+
+rm_warp.cpp (14): PlayerChar PlayerPos CallWarp Rel32 ResolveWarp ResolveSpawn CallWpFind SpawnLast SpawnWrite SpawnApplyNotStart SpawnApply SpawnRestore EdSpawnArm SpawnTick
+
+rm_waves.cpp (20): ClearByte VetoClear VetoRosterClearWait ScrollTrainingNow VetoWaveRequest WavePush WaveRestore WaveInvoke WaveCall StagedWaveReset StagedWaveArm StagedWaveWatch StagedHpTry OnStagedBoxPoll StagedPlaceTick OnStagedWave InstallClearGuard UnbeatenArm UnbeatenTick ClearedNow
+
+functions of the old pin without a place in the new one: []

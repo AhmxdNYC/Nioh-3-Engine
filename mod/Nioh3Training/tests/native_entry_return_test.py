@@ -8,7 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
 tr = training_source()
-br = (ROOT / "mod/boss_rematch/rematch.cpp").read_text()
+_sys.path.insert(0, str(_P(__file__).resolve().parents[2] / "Nioh3BossRematch" / "tests")); from rematch_src import has, pick
 
 def function(src, signature):
     start = src.index(signature)
@@ -23,16 +23,16 @@ def function(src, signature):
 # Mutation entry points must all stop for the sticky Training owner.
 # #71926: GateTick is the exception: the door right moves nothing, and only runs while Training is still waiting (route 1).
 # #88390: route 2 (native alive) may still open a door the script itself waits on (NativeEntryGateFind); other routes keep it shut.
-gate = function(br, "void GateTick(")
+gate = pick("GateTick")
 assert "const int route = BrTripsNativeRoute(g_fightMission);" in gate  # the Trips tool's native_route (was Training's routeFn export)
 assert "route != 1 && !(route == 2 && g_fightRow >= 0 && NativeEntryGateFind(g_fightMission," in gate
 for name in ("DoWarp", "SpawnTick"):
-    body = function(br, f"void {name}(")
-    assert body.split("{", 1)[1].lstrip().startswith("if (g_trainingDestination) return;"), name
-verify = function(br, "void FnVerify(")
+    body = pick(name)
+    assert body.split("{", 1)[1].lstrip().startswith(("if (g_trainingDestination) return;", "if (TrainingDestination()) return;")), name
+verify = pick("FnVerify")
 assert verify.index("if (g_trainingDestination)") < verify.index("fight::g_fights >")
-assert "!g_trainingDestination && warp" in br
-assert "g_trainingDestination = false; g_trainingRoute = -1;" in function(br, "void ToIdle(")
+assert has("!g_trainingDestination && warp")
+assert "g_trainingDestination = false; g_trainingRoute = -1;" in pick("ToIdle")
 assert "now - g_en.tWarp >= (g_en.moved ? 15000u : 30000u)" in tr
 assert "dx * dx + dy * dy + dz * dz" in function(tr, "static __attribute__((noinline)) void MonTick(")
 assert "if (g_en.confirmed) return;" in function(tr, "static void GateTick(")

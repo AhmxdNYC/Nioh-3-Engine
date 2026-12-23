@@ -35,7 +35,7 @@
         <Rectangle RadiusX="{StaticResource radiusPanelValue}" RadiusY="{StaticResource radiusPanelValue}" Stroke="{StaticResource accent}" StrokeThickness="1.5" StrokeDashArray="6,4"/>
         <StackPanel VerticalAlignment="Center">
           <app:LineIcon Data="{StaticResource IconInstall}" Width="46" Height="43" Line="2.6" Foreground="{StaticResource accent}"/>
-          <TextBlock Text="Release to install" Foreground="{StaticResource accent}" FontSize="{StaticResource fontOverlay}" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+          <TextBlock Name="DropText" Text="Release to install" Foreground="{StaticResource accent}" FontSize="{StaticResource fontOverlay}" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,0"/>
         </StackPanel>
       </Panel>
     </Border>

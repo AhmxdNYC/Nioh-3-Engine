@@ -20,7 +20,7 @@ public partial class MainWindow : Window {
         _ = new FocusKeeper(this, () => Layer.IsOpen);
         KeyTips.Attach(this);
         Sorting = new RowDrag(this, Page.List, DropMark, () => screens?.Mods);
-        FileDrop.Attach(this, DropSign, () => Layer.IsOpen || screens?.IsUninstalling == true ? null : screens);
+        FileDrop.Attach(this, DropSign, DropText, () => Layer.IsOpen || screens?.IsUninstalling == true ? null : screens);
         Closing += (_, e) => e.Cancel = e.CloseReason == WindowCloseReason.WindowClosing && (!Layer.CanClose || screens?.Shell.Uninstaller.Running == true);
         Closing += (_, e) => { if (!e.Cancel) FocusManager?.Focus(null); };  // a text that is still being written is saved when its box loses the keyboard
         Closed += (_, _) => { screens?.Shell.Stop(); Listen(null); };

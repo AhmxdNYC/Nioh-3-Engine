@@ -1,8 +1,11 @@
 @echo off
 rem Nioh3StyleMeter.dll (TASK #196044; tools batch B: a user of the Frames / Combat tools and Core's tick, no host). The rank atlas incbin (style/*.png) is relative to this folder (the build runs here).
+call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 if not exist build mkdir build
+rem what this mod's own manifest.ini has to say (that it parses is the core's test)
+py -I "%~dp0tests\manifest_test.py" || (echo ERROR: manifest_test failed & exit /b 1)
 rem human 2026-12-19: loaded = on, the Mods page is the only on/off (shared/meter_onoff_calc.h; also used by DpsMeter and the frame meter)
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 "%~dp0..\shared\tests\meter_onoff_test.c" -o "%~dp0build\meter_onoff_test.exe" || (echo ERROR: meter_onoff_test did not build & exit /b 1)
 "%~dp0build\meter_onoff_test.exe" || (echo ERROR: meter_onoff_test failed & exit /b 1)

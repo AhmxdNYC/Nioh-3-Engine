@@ -15,6 +15,7 @@
 #include <string.h>
 #include <math.h>
 #include "../../common/gamerva.h"
+#include "../../common/code_wait.h"
 #include "../../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3Trips"
 #include "../../common/mod_base.h"

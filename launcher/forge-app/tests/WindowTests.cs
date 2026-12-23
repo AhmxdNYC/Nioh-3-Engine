@@ -31,7 +31,7 @@ public class WindowTests {
         Assert.Equal(WindowStartupLocation.CenterScreen, window.WindowStartupLocation);
         Hands.Click(window, Named("Maximize"));
         Assert.Equal(WindowState.Maximized, window.WindowState);
-        Hands.Click(window, Named("Maximize"));
+        Hands.Click(window, Named("Restore"));
         Assert.Equal(WindowState.Normal, window.WindowState);
         Hands.Click(window, Named("Minimize"));
         Assert.Equal(WindowState.Minimized, window.WindowState);
@@ -41,6 +41,29 @@ public class WindowTests {
         window.Closed += (_, _) => closed = true;
         Hands.Click(window, Named("Close"));
         Assert.True(closed);
+    }
+
+    /// <summary>However it became so: Windows' own keys, a snap or a double click do not go through the button.</summary>
+    [AvaloniaFact]
+    public void A_maximized_window_offers_to_be_restored() {
+        var (window, _) = Setup.Open();
+        var bar = window.Seen<TitleBar>().Single();
+        var button = bar.Named<Button>("SizeButton");
+        (string?, object?, string, string?) Now() => (AutomationProperties.GetName(button), ToolTip.GetTip(button), Clicks.Words(button), bar.Named<Avalonia.Controls.Shapes.Path>("SizeIcon").Data?.ToString());
+        var small = Now();
+        double drawn = bar.Named<Avalonia.Controls.Shapes.Path>("SizeIcon").Data!.Bounds.Height;
+        Assert.Equal(("Maximize", "Maximize", "Maximize"), (small.Item1, small.Item2, small.Item3));
+        byte[] one = Drawn(window, button);
+        window.WindowState = WindowState.Maximized;
+        Setup.Settle();
+        var full = Now();
+        Assert.Equal(("Restore", "Restore", "Restore"), (full.Item1, full.Item2, full.Item3));
+        Assert.True(Drawn(window, button).Zip(one).Any(p => p.First != p.Second), "it still has the picture with one square");
+        window.WindowState = WindowState.Normal;
+        Setup.Settle();
+        Assert.Equal(small, Now());
+        Assert.Equal(drawn, bar.Named<Avalonia.Controls.Shapes.Path>("SizeIcon").Data!.Bounds.Height);
+        window.Close();
     }
 
     [AvaloniaTheory]

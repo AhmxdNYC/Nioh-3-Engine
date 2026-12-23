@@ -14,7 +14,7 @@
 using efrt::Log;
 using efrt::SelfPathWithExt;
 
-// #135494 (human #135492): hit-stop lines in the Player log. Nioh3Training detects the player's hit-stop (ctrl+0x3CC speed) and asks
+// #135494 (human #135492): HITSTOP lines in the Player log = the slow part of a move (ctrl+0x3CC speed below 1; not normal hits). The Player log asks
 // EngineFix for the fix state once per episode. out[0] = HitStopFix live (vrr_hsOn), out[1] = P11 installed, out[2] = VRR armed this frame
 // (measured fps, 0 = stock frame), out[3] = VRR tier (30/60/120), out[4] = drain scale x1000 this frame. Read only. Returns 5 (fields written).
 extern "C" float vrr_hsK;

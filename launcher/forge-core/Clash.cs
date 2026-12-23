@@ -31,6 +31,9 @@ namespace Shrine {
             "winhttp.dll", "wininet.dll", "dbghelp.dll", "dsound.dll", "xinput1_3.dll", "xinput1_4.dll",
             "xinput9_1_0.dll", "dinput.dll", "msacm32.dll", "msvfw32.dll"
         };
+        // Every name that runs as soon as it lies beside Nioh3.exe: those, and what the ASI loader takes for the real one (dinput8Hooked.dll).
+        internal static readonly HashSet<string> LoaderNames = new HashSet<string>(
+            ProxyNames.Concat(ProxyNames.Select(n => Path.GetFileNameWithoutExtension(n) + "Hooked.dll")), StringComparer.OrdinalIgnoreCase);
         static readonly string[] AsiDirs = new[] { "", "scripts", "plugins", "update" };
         static readonly Regex RenoDxDlssNr = new Regex(@"^renodx[-_]dlss[-_]nr\.addon(?:64)?$", RegexOptions.IgnoreCase);
 

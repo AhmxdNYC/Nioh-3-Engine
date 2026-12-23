@@ -2,6 +2,9 @@
 from pathlib import Path
 import subprocess, tempfile, os
 ROOT=Path(__file__).resolve().parents[3]
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rematch_src import pick, with_readers  # noqa: E402
 def function(path, sig):
  s=(ROOT/path).read_text(); a=s.index(sig); b=s.index('{',a); depth=1; e=b+1
  while depth:
@@ -49,9 +52,9 @@ int main() {
  puts("8 native outcome scenarios PASS (clear, once, veto, late clear, mission, token, timeout, roster pending)");
 }
 '''
-code=code.replace('@CONFIRM@',function('mod/boss_rematch/bosslog.cpp','void ConfirmNativeWin(')).replace('@VETO@',function('mod/boss_rematch/rematch.cpp','bool VetoClear('))
+code=code.replace('@CONFIRM@',function('mod/boss_rematch/bosslog.cpp','void ConfirmNativeWin(')).replace('@VETO@',pick('VetoClear'))
 with tempfile.TemporaryDirectory() as tmp:
- d=Path(tmp); src=d/'test.cpp'; exe=d/'test.exe';src.write_text(code)
+ d=Path(tmp); src=d/'test.cpp'; exe=d/'test.exe';src.write_text(with_readers(code))
  setup=os.environ['N3_MSVC_SETUP']
  cmd=f'call "{setup}" >nul && cl /nologo /std:c++17 /EHsc /W4 /WX /I"{ROOT / "mod"}" /Fo"{d / "test.obj"}" /Fe"{exe}" "{src}"'
  r=subprocess.run('cmd /d /s /c "'+cmd+'"',capture_output=True,text=True);assert r.returncode==0,r.stdout+r.stderr

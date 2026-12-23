@@ -25,7 +25,7 @@
       </Button>
 
       <Panel Name="Searches" Grid.Column="1" Margin="0,0,19,0">
-        <TextBox Name="Search" Classes="search" PlaceholderText="Search mods (Ctrl+F)" Text="{Binding Mods.Search}" IsVisible="{Binding Shell.Page, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:ForgeLink.Mods}}"
+        <TextBox Name="Search" Classes="search" PlaceholderText="Search mods (Ctrl+F)" Text="{Binding Mods.Search}" IsVisible="{Binding Shell.CanSearchMods}"
                  KeyDown="SearchKeyDown" AutomationProperties.Name="Search mods" ToolTip.Tip="Search by mod name or nickname"/>
         <TextBox Name="SettingsSearch" Classes="search" PlaceholderText="Search settings (Ctrl+F)" Text="{Binding Settings.Search}" IsVisible="{Binding Shell.Page, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:ForgeLink.Settings}}"
                  KeyDown="SearchKeyDown" AutomationProperties.Name="Search settings" ToolTip.Tip="Search by setting name, section, or key"/>

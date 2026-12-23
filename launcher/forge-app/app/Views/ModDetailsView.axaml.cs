@@ -25,7 +25,7 @@ public partial class ModDetailsView : UserControl {
 
     protected override void OnDataContextChanged(EventArgs e) {
         base.OnDataContextChanged(e);
-        if (Mod?.Body == null) ShowTab(false);
+        ShowTab(Mod?.Body?.Open == true);
         if (Mod != null && hadKeyboard is { Length: > 0 }) Dispatcher.UIThread.Post(GiveBack, DispatcherPriority.Loaded);
     }
 
@@ -48,8 +48,13 @@ public partial class ModDetailsView : UserControl {
     void PickIcon(object? sender, RoutedEventArgs e) => (Parent?.DataContext as ModRow)?.PickIcon();
     void OpenKeys(object? sender, RoutedEventArgs e) => Page?.Follow(Mod?.KeysLink);
     void OpenSettings(object? sender, RoutedEventArgs e) => Page?.Follow(Mod?.SettingsLink);
-    void ShowOutfit(object? sender, RoutedEventArgs e) => ShowTab(false);
-    void ShowBody(object? sender, RoutedEventArgs e) => ShowTab(true);
+    void ShowOutfit(object? sender, RoutedEventArgs e) => PickTab(false);
+    void ShowBody(object? sender, RoutedEventArgs e) => PickTab(true);
+
+    void PickTab(bool body) {
+        if (Mod?.Body is { } tab) tab.Open = body;
+        ShowTab(body);
+    }
 
     void OptionPicked(object? sender, SelectionChangedEventArgs e) {
         if (sender is not ComboBox { DataContext: ModOption option } box || box.SelectedIndex < 0 || box.SelectedIndex == option.Selected || Page is not { } page) return;

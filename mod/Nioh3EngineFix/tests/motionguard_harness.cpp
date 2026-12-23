@@ -1,6 +1,6 @@
 // motionguard_harness.cpp - MotionGuard offline test (src/motionguard.cpp, GitHub #143 / #144). Not a game test.
-// Runs the game's own root-motion track lookup (48A150) and motion key walk (A0BA8 + its cold chunk 1930AFC) from the
-// decrypted dump inside a fake image (the dump pages copied to the same RVAs, incl. the float constants at 3BD4xxx).
+// Runs the game's own root-motion track lookup (v2.02 48A150) and motion key walk (v2.02 A0BA8 + its cold chunk 1930AFC),
+// found by pattern in a copy of a whole game dump.
 //   motionguard_harness.exe <Nioh3.dump.exe>   -> prints ALL OK, exit 0
 #define _CRT_SECURE_NO_WARNINGS
 #define WIN32_LEAN_AND_MEAN
@@ -14,6 +14,7 @@
 #include <string>
 
 #include "../../crash_guards/motionguard.h"
+#include "dump_image.h"
 
 namespace {
 
@@ -55,11 +56,9 @@ bool LogHas(const char* s) {
     return r;
 }
 
-// game signatures (v2.02)
+// game signatures
 using FnA = uint8_t (*)(void* track, void* out, uint32_t id, float t);                          // 48A150
 using FnB = void* (*)(void* list, float* out, uint64_t* outKey, float* outT, uint32_t* idx, float t);  // A0BA8
-constexpr uint32_t kImage = 0x3BD6000;
-constexpr uint32_t kPages[] = {0xA0000, 0x48A000, 0x1930000, 0x3BD4000};
 uint8_t* g_img = nullptr;
 FnA g_fa = nullptr;
 FnB g_fb = nullptr;
@@ -171,22 +170,15 @@ int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);
     InitializeCriticalSection(&g_cs);
     const char* dump = argc > 1 ? argv[1] : "re\\Nioh3.dump.exe";
-    FILE* f = fopen(dump, "rb");
-    if (!f) {
-        printf("FAIL cannot open dump %s\n", dump);
-        return 2;
-    }
-    g_img = (uint8_t*)VirtualAlloc(nullptr, kImage, MEM_RESERVE, PAGE_NOACCESS);
-    for (uint32_t pg : kPages) {
-        uint8_t* p = (uint8_t*)VirtualAlloc(g_img + pg, 0x1000, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
-        _fseeki64(f, pg, SEEK_SET);
-        const size_t got = fread(p, 1, 0x1000, f);
-        CHECK(got == 0x1000, "dump page %X read %zu", pg, got);
-    }
-    fclose(f);
-    FlushInstructionCache(GetCurrentProcess(), g_img, kImage);
-    g_fa = (FnA)(g_img + motionguard::kFnA);
-    g_fb = (FnB)(g_img + motionguard::kFnB);
+    g_img = dumpimg::Load(dump);
+    if (!g_img) return 2;
+    const uint32_t kFnA = Grva(motionguard::kFnA), kFnB = Grva(motionguard::kFnB);
+    CHECK(kFnA && kFnB, "motion code not found (%X %X)", kFnA, kFnB);
+    if (!kFnA || !kFnB) return 1;
+    FlushInstructionCache(GetCurrentProcess(), g_img, dumpimg::g_size);
+    const uint32_t chunk = dumpimg::RelTarget(g_img, kFnB + motionguard::kJneB, 2, 6);
+    g_fa = (FnA)(g_img + kFnA);
+    g_fb = (FnB)(g_img + kFnB);
     g_reserved = (uint8_t*)VirtualAlloc(nullptr, 0x10000, MEM_RESERVE, PAGE_NOACCESS);
     const uintptr_t base = (uintptr_t)g_img;
 
@@ -230,7 +222,7 @@ int main(int argc, char** argv) {
         si.log = &Log;
         si.iniPath = ini.c_str();
         si.base = base;
-        si.knownBuild = true;
+        si.knownBuild = false;
         motionguard::Start(si);
         CHECK(!motionguard::Installed(), "MotionGuard=0 installed");
         CHECK(LogHas("MOTIONGUARD: off"), "no off line");
@@ -238,8 +230,8 @@ int main(int argc, char** argv) {
     // 4. bytes differ in both functions: not installed; then restored + default ini: installed on both
     {
         const std::wstring ini = WriteIni(L"mg_def.ini", "[General]\r\n");
-        uint8_t* pa = g_img + motionguard::kFnA + 0x30;
-        uint8_t* pb = g_img + motionguard::kFnB + 0x20;
+        uint8_t* pa = g_img + kFnA + 0x30;
+        uint8_t* pb = g_img + kFnB + 0x20;
         const uint8_t ka = *pa, kb = *pb;
         *pa ^= 0xFF;
         *pb ^= 0xFF;
@@ -247,20 +239,23 @@ int main(int argc, char** argv) {
         si.log = &Log;
         si.iniPath = ini.c_str();
         si.base = base;
-        si.knownBuild = true;
+        si.knownBuild = false;
         motionguard::Start(si);
         CHECK(!motionguard::Installed(), "installed over changed bytes");
         CHECK(LogHas("MOTIONGUARD: not installed (motion code bytes differ"), "no bytes-differ line");
         *pa = ka;
         *pb = kb;
         // a changed byte inside a masked disp32 field (another build's constant address) must not block
-        uint8_t* pm = g_img + motionguard::kFnB + 0x91;
+        uint8_t* pm = g_img + kFnB + 0x91;
         const uint8_t km = *pm;
         *pm ^= 0x01;
         motionguard::Start(si);
         *pm = km;
         CHECK(motionguard::Installed(), "default ini not installed");
-        CHECK(LogHas("root-motion track +48A164 on, motion key list +A0C2A on"), "no installed line");
+        char want[96];
+        snprintf(want, sizeof want, "root-motion track +%X on, motion key list +%X on", kFnA + motionguard::kSiteA,
+                 kFnB + motionguard::kSiteB);
+        CHECK(LogHas(want), "no line '%s'", want);
     }
     // 5. #144 shape with guard: returns 0 ('no root-motion track'), no exception
     {
@@ -279,7 +274,7 @@ int main(int argc, char** argv) {
         Sleep(250);
         printf("case 6 guarded #143 shape: ret %p hitsB %ld\n", b.ret, motionguard::HitsB());
     }
-    // 7. multi-key list with null data: faults in the cold chunk (1930B33), guard -> 0
+    // 7. multi-key list with null data: faults in the cold chunk (v2.02 1930B33), guard -> 0
     {
         KeyList l = MakeList(2, true);
         const BResult b = CallB(&l, 0.5f);
@@ -288,9 +283,17 @@ int main(int argc, char** argv) {
         printf("case 7 guarded 2-key chunk fault: ret %p hitsB %ld\n", b.ret, motionguard::HitsB());
     }
     Sleep(400);
-    CHECK(LogHas("MOTIONGUARD: root-motion track at +48A164"), "no root-track hit line");
-    CHECK(LogHas("MOTIONGUARD: motion key list at +A0C2A read 8"), "no key-list hit line");
-    CHECK(LogHas("MOTIONGUARD: motion key list at +1930B33 read 8"), "no chunk hit line");
+    const struct {
+        const char* what;
+        uint32_t at;
+    } lines[] = {{"root-motion track", kFnA + motionguard::kSiteA},
+                 {"motion key list", kFnB + motionguard::kSiteB},
+                 {"motion key list", chunk + motionguard::kChunkSites[0]}};
+    for (const auto& l : lines) {
+        char want[96];
+        snprintf(want, sizeof want, "MOTIONGUARD: %s at +%X read ", l.what, l.at);
+        CHECK(LogHas(want), "no hit line '%s'", want);
+    }
     // 8. intact data with the guard: same results as case 2 and as stock, no hits
     {
         const long h = motionguard::Hits();

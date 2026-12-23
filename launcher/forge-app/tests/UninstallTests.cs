@@ -33,6 +33,25 @@ public class UninstallTests {
         return (window, forge, window.Named<UninstallView>("UninstallPage"));
     }
 
+    /// <summary>Uninstall stands in the sidebar of every page, also without a game folder and in the smallest window: nobody has to look for it in a menu.</summary>
+    [AvaloniaTheory]
+    [InlineData(1280, 800)]
+    [InlineData(1000, 640)]
+    public void Every_page_has_Uninstall_in_its_sidebar(double width, double height) {
+        var (window, forge) = Setup.Open(width, height);
+        var entry = window.Named<Sidebar>("Side").Named<ContentControl>("Uninstall");
+        window.Named<Sidebar>("Side").ShowCategories(true);
+        foreach (string page in forge.Shell.Pages.Select(p => p.Id)) {
+            forge.Shell.Go(page);
+            Setup.Settle();
+            Assert.False(forge.Shell.UninstallEntry.Selected);
+            Hands.Click(window, entry.Seen<Button>().Single());
+            Assert.Equal(ForgeLink.Uninstall, forge.Shell.Page);
+            Assert.True(window.Named<UninstallView>("UninstallPage").IsEffectivelyVisible);
+            Assert.True(forge.Shell.UninstallEntry.Selected);
+        }
+    }
+
     static void Pick(Window window, UninstallView view, bool everything) => Hands.Click(window, view.Seen<Button>().Where(b => b.DataContext is UninstallOption).ElementAt(everything ? 1 : 0));
 
     static QuestionCard Ask(MainWindow window, UninstallView view) {

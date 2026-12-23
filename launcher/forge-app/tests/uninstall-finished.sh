@@ -5,11 +5,12 @@
 if [ -z "$UNINSTALL_INSIDE" ]; then
   [ -f "$1" ] || { sed -n 2,4p "$0"; exit 2; }
   for need in Xvfb xdotool unshare; do command -v $need > /dev/null || { echo "$need is missing"; exit 2; }; done
-  UNINSTALL_INSIDE=1 exec unshare -rnm -p -f --mount-proc "$0" "$(readlink -f "$1")"
+  UNINSTALL_INSIDE=$((100 + $$ % 30000)) exec unshare -rnm -p -f --mount-proc "$0" "$(readlink -f "$1")"
 fi
 box=$(mktemp -d) || exit 2
 trap 'pkill Nioh3ModForge; pkill Xvfb; rm -rf "$box"' EXIT
-exec 3< <(exec Xvfb -displayfd 1 -screen 0 1280x800x24 -nolisten tcp 2> /dev/null); read -r -t 10 n <&3 || exit 2
+# A display number of its own: /tmp is shared, and Xvfb takes the one of another sandbox for a leftover, because it does not see that process.
+exec 3< <(exec Xvfb ":$UNINSTALL_INSIDE" -displayfd 1 -screen 0 1280x800x24 -nolisten tcp 2> /dev/null); read -r -t 10 n <&3 || exit 2
 export DISPLAY=":$n"; bad=0
 check() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; bad=1; fi; }
 click() { xdotool mousemove "$1" "$2" sleep .2 click 1 sleep 1.2; }

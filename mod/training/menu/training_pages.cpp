@@ -22,6 +22,7 @@
 #include "../../common/move_catalog.h"
 #include "move_cats.h"
 #include "tr_pages_calc.h"
+#include "enemy_page_calc.h"
 
 // ---- training.c (menu/tr_pages_bridge.h) ----
 extern "C" {
@@ -30,6 +31,14 @@ int TrPagesMissionEra(uint32_t id);
 int TrPagesOwnsDlc(int bit);
 const char* TrPagesDir(void);
 int TrPagesStuckArena(void);
+int TrPagesDojoGet(int what);             // training/dojo/dojo_game.h
+int TrPagesDojoSet(int what, int value);
+int TrPagesEnemyOpen(void);              // training/enemies/enemy_game.h
+int TrPagesEnemyVersion(void);
+int TrPagesEnemyRegular(void);
+unsigned TrPagesEnemyRow(int i, char* name, int cap, int* flags);
+int TrPagesEnemySummon(int i, int slot);
+int TrPagesEnemyNote(char* out, int cap);
 }
 
 // Training's version as players read it in the title line (the same text Boss Rematch's ADDON_VERSION showed on these tabs).
@@ -158,10 +167,13 @@ void EnterPage(int page) { g_uiPages.Enter(page, g_sel); g_sel = 0; g_msg[0] = 0
 #include "boss_vitals_menu.h"     // user #14320: per-boss HP / Ki page (uBossVitals)
 #include "practice_stats_menu.h"  // user #22389: player infinite Ki, damage multipliers, boss Ki drain
 #include "tr_sub_pages.h"         // TASK #137249: Player stats / Boss damage and Ki pages
+#include "dojo_page_menu.h"       // Dojo practice page (uDojo)
 #include "training_bosses_menu.h"  // user #14309 / #14313 / #14317 / #14336: Active bosses, Boss X, timer, Sequences
+#include "enemy_page_menu.h"      // Add an enemy page (uEnemies)
 static_assert(kItRepFlow != kItListFilter && kItBossLast != kItListFilter && kItStanceTimer != kItListFilter, "#126768: Training boss row ids must not reuse the arena list filter id");
 constexpr int kItTeleport = 0x40000;  // kItTeleport + row = 'Training - Choose an arena' row
 static_assert(kItTeleport + kMaxRows <= kItSummonA && kItTrainHere + kMaxRows <= kItTrainHereEnd, "list ids overlap");
+static_assert(kMaxRows + 16 <= pk::kMaxItems, "the arena list, its filter and Back must fit into one page");
 #include "tr_pages.h"  // pages, rows, footers, actions, page defaults
 }  // namespace
 

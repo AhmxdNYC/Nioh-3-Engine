@@ -81,8 +81,8 @@ static void SummonSave(int n, const char* k0, int v0, const char* k1, int v1, co
 // user #14150: 'Player can't die' menu toggle (see g_cfg_cantdie). Returns the new value; persist = save [Summon] PlayerCantDie.
 N3T_API int Nioh3Training_GetPlayerCantDie(void) { return g_cfg_cantdie; }
 N3T_API int Nioh3Training_SetPlayerCantDie(int on, int persist) {
-    g_cfg_cantdie = on < 0 ? 0 : on > PH_CANTDIE ? PH_CANTDIE : on;  // human 2026-12-05: 2 = Can't die (hits take HP, never the last 1)
-    Log("API Player can't die %s%s", g_cfg_cantdie == PH_CANTDIE ? "CAN'T DIE (normal damage, a lethal hit leaves 1 HP, refilled at the floor)" : g_cfg_cantdie ? "ON (infinite health: HP refilled whenever it drops)" : "OFF (normal damage; HP at the floor = instant respawn in the arena, round reset)", persist ? " (saved to ini)" : "");
+    g_cfg_cantdie = on < 0 ? 0 : on > PH_CANTDIE ? PH_CANTDIE : on;  // human 2026-12-05: 2 = Can't die (hits take HP, but never kill)
+    Log("API Player can't die %s%s", g_cfg_cantdie == PH_CANTDIE ? "CAN'T DIE (normal damage, no hit kills, refilled before the low-HP band)" : g_cfg_cantdie ? "ON (infinite health: HP refilled whenever it drops)" : "OFF (normal damage; HP at the floor = instant respawn in the arena, round reset)", persist ? " (saved to ini)" : "");
     if (persist) SUMMON_SAVE1("PlayerCantDie", g_cfg_cantdie);
     return g_cfg_cantdie;
 }

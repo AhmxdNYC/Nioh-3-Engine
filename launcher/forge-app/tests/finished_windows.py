@@ -5,7 +5,8 @@ Only the finished one shows it: it is one file that is moved while it runs, and 
   py -I launcher/forge-app/tests/finished_windows.py Nioh3ModForge.exe      exit code 0: all right, 1: not, 2: it refuses to run here
 
 Nobody sees it: it runs on a desktop of its own. All folders of the player are made up, and it does not start before Windows itself has said that
-they are. What is removed is kept in the made-up game folder (a choice of the uninstaller), so the player's Recycle Bin gets nothing. The game must
+they are. Desktop and Documents do not follow the variables of Windows (OneDrive keeps them elsewhere): Mod Forge gets made-up ones by N3_TEST_DESKTOP
+and N3_TEST_DOCUMENTS, and nothing is clicked before its log has said that it uses them. What is removed is kept in the made-up game folder (a choice of the uninstaller), so the player's Recycle Bin gets nothing. The game must
 not run. As tests/uninstall-finished.sh, which does the first half on Linux.
 """
 import contextlib
@@ -33,8 +34,7 @@ def known(guid):
     at, id = ctypes.c_wchar_p(), (ctypes.c_byte * 16).from_buffer_copy(uuid.UUID(guid).bytes_le)
     ctypes.windll.shell32.SHGetKnownFolderPath(id, 0, None, ctypes.byref(at))
     return at.value or ""
-for name, guid in dict(local="F1B32785-6FBA-4FCF-9D55-7B8E7F157091", roaming="3EB685DB-65F9-4CF6-A03A-E3EF65729F3D", programs="A77F5D77-2E2B-44C3-A6A2-ABA601054A51",
-                       desktop="B4BFCC3A-DB2C-424C-B029-7FE99A87C641", documents="FDD39AD0-238F-46AF-ADB4-6C85480369C7").items():
+for name, guid in dict(local="F1B32785-6FBA-4FCF-9D55-7B8E7F157091", roaming="3EB685DB-65F9-4CF6-A03A-E3EF65729F3D", programs="A77F5D77-2E2B-44C3-A6A2-ABA601054A51").items():
     print(name + "=" + known(guid))
 temp = ctypes.create_unicode_buffer(500)
 ctypes.windll.kernel32.GetTempPathW(500, temp)
@@ -62,15 +62,17 @@ class Player:
     def __init__(self, box: Path, program: Path):
         self.box, self.home = box, box / "home"
         self.local, self.temp, self.game = self.home / "AppData/Local", box / "temp", box / "steamapps/common/Nioh3"
-        self.menu, self.desktop = self.home / "AppData/Roaming/Microsoft/Windows/Start Menu/Programs", self.home / "Desktop"
+        self.menu = self.home / "AppData/Roaming/Microsoft/Windows/Start Menu/Programs"
+        self.desktop, self.documents = self.home / "Desktop", self.home / "Documents"
         self.engine, self.state, self.net = self.game / "Nioh3Engine", self.local / "Nioh3Shrine", self.temp / ".net"
         self.saves = self.local / "KoeiTecmo/NIOH3/Savedata"
         self.exe = self.engine / NAME
-        for d in (self.temp, self.menu, self.desktop, self.home / "Documents", self.engine / "Common", self.state, self.saves / "1", self.local / "Nioh3SaveManager/library"):
+        for d in (self.temp, self.menu, self.desktop, self.documents, self.engine / "Common", self.state, self.saves / "1", self.local / "Nioh3SaveManager/library"):
             d.mkdir(parents=True)
         windows = os.environ["SystemRoot"]
         self.variables = dict(USERPROFILE=self.home, HOME=self.home, LOCALAPPDATA=self.local, APPDATA=self.home / "AppData/Roaming", TEMP=self.temp, TMP=self.temp,
-                              SystemRoot=windows, windir=windows, SystemDrive=windows[:2], PATH=Path(windows) / "System32", N3_NO_REAL_SEND="1")
+                              SystemRoot=windows, windir=windows, SystemDrive=windows[:2], PATH=Path(windows) / "System32", N3_NO_REAL_SEND="1",
+                              N3_TEST_DESKTOP=self.desktop, N3_TEST_DOCUMENTS=self.documents)
         self.check()
         (self.game / "Nioh3.exe").write_bytes(b"MZ made up")
         (self.engine / "Common/Core.dll").write_text("core")
@@ -85,11 +87,16 @@ class Player:
         """Throws when the program could reach a folder of the real player."""
         answer = subprocess.run([sys.executable, "-I", "-c", WHERE], env={k: str(v) for k, v in self.variables.items()}, capture_output=True, text=True, stdin=subprocess.DEVNULL)
         found = dict(line.split("=", 1) for line in answer.stdout.splitlines() if "=" in line)
-        if len(found) != 6:
+        if len(found) != 4:
             raise Refused("Windows did not say which folders the program would use: " + answer.stderr[-300:])
         for name, path in found.items():
             if not path or not Path(path).resolve().is_relative_to(self.box):
                 raise Refused(f"the program would use a real folder of this PC ({name})")
+
+    def uses_ours(self):
+        """An older Mod Forge does not know the two variables and would look at the real Desktop."""
+        log = self.engine / "shrine-activity.log"
+        return log.is_file() and "[TEST_PLACES]" in log.read_text(encoding="utf-8")
 
 
 def game_runs():
@@ -294,6 +301,8 @@ def uninstalled(desktop, program, way):
             own = player.menu / "Nioh 3 Mod Forge.lnk"  # the program makes it at its start
             if not wait(own.is_file) or not (player.engine / "shrine-activity.log").is_file():
                 raise Refused("the program did not use the made-up folders")
+            if not wait(player.uses_ours):
+                raise Refused("the program did not say that it uses the made-up Desktop and Documents")
             check(len(list(ours.iterdir())) == 2, f"{way}: .NET unpacked its libraries")
             it.click(967, 75)
             it.click(963, 653)  # More > Uninstall...

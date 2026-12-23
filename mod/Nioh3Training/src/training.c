@@ -39,6 +39,7 @@
 #include <windows.h>
 #include <stdatomic.h>
 #include "../../common/gamerva.h"
+#include "../../common/code_wait.h"
 #include "../../controller_features.h"  // human 2026-12-13 [General] ControllerFeatures = 0: no controller reads
 #include "../../shared/hookchain.h"  // TASK #163042: chain-correct patches at shared sites
 #include "../../common/fightlog.h"
@@ -87,6 +88,8 @@
 #include "../../training/training_nofinisher.h"  // no-finisher / HP damage / AI-off / stagger hooks and NfTick
 #include "../../training/training_debug.h"  // debug shots + freeze thread, menu pause thread
 #include "../../training/training_field.h"  // catalog merge, field arrive, slots, AI cooldown boss list
+#include "../../training/dojo/dojo_game.h"  // [Dojo] Dojo practice: health of every enemy in Dojo missions and Practice
+#include "../../training/enemies/enemy_game.h"  // the 'Add an enemy' page: the game's character table, one careful summon
 #include "../../training/report_ctx_game.h"  // report state as Core ctx keys (shared/report_ctx.h): EngineFix's crash report reads them
 #include "../../training/trips_fill.h"  // batch C: Training's host table for the Trips tool, TpPublish
 #include "../../shared/n3abort.h"

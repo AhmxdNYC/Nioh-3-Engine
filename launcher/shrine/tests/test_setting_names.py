@@ -1,24 +1,23 @@
 """Mod Forge's core names no setting and no section of our mods. python3 -I launcher/shrine/tests/test_setting_names.py
 
 A mod describes itself: its manifest or its settings catalog says what its settings are, so a new or changed setting needs no edit in Mod Forge.
-The names are read from the mods' own files under mod/ (manifest.ini and the settings files), there is no list of them here. Looked at: the
+The names are read from the mods' own files under mod/ (manifest.ini, the settings files and catalog.json), there is no list of them here. Looked at: the
 texts in launcher/forge-core/*.cs, and settings files of mods that ForgeCore.csproj builds in.
 
 A name of two or more words (FrameWarp, ExtraPerf, AS_Slots) counts wherever it stands. One plain word (Enable, Look, Menu) is also what buttons
 and messages say: it counts only as a pair of section and key that belong together ("Look", "Live" or "Look.Live"). So a plain word alone is
 not found, and neither is a name that the code puts together.
 
-old_setting_names.txt records what was there when this test was made. It may only get shorter: a name that is gone from its file has to go from
-the record too, and a new one, also an old name in another file, is a failure.
+There is no exception. What Mod Forge has to know about a setting stands in the mod's manifest, in the ".default" of its ini ("; Type: ...") or in
+mod/settings/catalog.json (launcher/forge-core/SettingsCatalog.cs says what can stand there).
 """
+import json
 import re
 import unittest
-from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 CORE = ROOT / "launcher/forge-core"
-RECORD = Path(__file__).with_name("old_setting_names.txt")
 TEXT_OR_COMMENT = re.compile(r'//[^\n]*|/\*.*?\*/|@"((?:[^"]|"")*)"|"((?:\\.|[^"\\\n])*)"|\'(?:\\.|[^\'\\\n])+\'', re.S)
 WORDS = re.compile(r"[A-Z][a-z]+|[A-Z]+(?![a-z])|[a-z]+")
 
@@ -43,6 +42,28 @@ def settings_of(files):
                 else:
                     pairs.add((section, name))
     return pairs, mods
+
+
+def described(catalog):
+    """{(section, key)} that catalog.json names: every "section" with its "key", and every "Section.Key" in a list or as a value"""
+    out = set()
+
+    def walk(at):
+        if isinstance(at, dict):
+            if "section" in at and "key" in at:
+                out.add((at["section"], at["key"]))
+            for name, value in at.items():
+                if name not in ("label", "help", "note", "otherwise", "default"):
+                    walk(value)
+        elif isinstance(at, list):
+            for value in at:
+                walk(value)
+        elif isinstance(at, str):
+            m = re.fullmatch(r"([A-Za-z]\w*)\.([A-Za-z]\w*)(=.*)?", at)
+            if m:
+                out.add((m[1], m[2]))
+    walk(catalog)
+    return out
 
 
 def names_in(code, pairs, mods):
@@ -74,35 +95,35 @@ def built_in(project):
     return {Path(p).name for p in re.findall(r'Include="([^"]*\bmod/[^"]*\.ini)"', project.replace("\\", "/"))}
 
 
-def named_now():
+def retired(installer):
+    """Our mods of older versions, by their folder in RETIRED of release/install_mod.py: a leftover is still found, and may be called what a setting is called."""
+    return set(re.findall(r'"Mods/(\w+)/', re.search(r"^RETIRED = \((.*?)\)", installer, re.S | re.M)[1]))
+
+
+def ours():
     pairs, mods = settings_of(mod_files())
+    mods |= retired((ROOT / "release/install_mod.py").read_text(encoding="utf-8"))
+    return pairs | described(json.loads((ROOT / "mod/settings/catalog.json").read_text(encoding="utf-8"))), mods
+
+
+def named_now():
+    pairs, mods = ours()
     out = {(f.name, n) for f in sorted(CORE.glob("*.cs")) for n in names_in(f.read_text(encoding="utf-8-sig"), pairs, mods)}
     return out | {("ForgeCore.csproj", n) for n in built_in((CORE / "ForgeCore.csproj").read_text(encoding="utf-8-sig"))}
-
-
-def recorded(text):
-    out = set()
-    for line in text.splitlines():
-        if line.strip() and not line.startswith("#"):
-            file, names = line.split(":", 1)
-            out |= {(file.strip(), n) for n in names.split()}
-    return out
 
 
 class SettingNames(unittest.TestCase):
     maxDiff = None
 
-    def test_the_core_names_no_new_setting(self):
-        now, old = named_now(), recorded(RECORD.read_text(encoding="utf-8"))
-        lines = lambda s: "\n".join(f"  {f}: {n}" for f, n in sorted(s))
-        if now - old:
-            self.fail("\nThe core of Mod Forge names a setting of one of our mods. Say it in the mod's manifest or catalog and read it from there:\n" + lines(now - old))
-        if old - now:
-            self.fail("\nGone from the code, so take it out of old_setting_names.txt too:\n" + lines(old - now))
+    def test_the_core_names_no_setting(self):
+        found = named_now()
+        if found:
+            self.fail("\nThe core of Mod Forge names a setting of one of our mods. Say it in the mod's manifest or catalog and read it from there:\n"
+                      + "\n".join(f"  {f}: {n}" for f, n in sorted(found)))
 
     def test_there_is_something_to_look_for(self):
-        pairs, mods = settings_of(mod_files())
-        self.assertGreater(len(pairs), 700)
+        pairs, mods = ours()
+        self.assertGreater(len(pairs), 900)
         self.assertGreater(len(mods), 20)
         for pair in (("Practice", "PlayerCantDie"), ("Summon", "PlayerCantDie"), ("General", "AutoContinueLoad"), ("Spirit", "FastSummonSpeed")):
             self.assertEqual(pair in pairs, pair[0] != "Practice", pair)
@@ -120,7 +141,10 @@ class SettingNames(unittest.TestCase):
             with self.subTest(code):
                 self.assertEqual(names_in(code, pairs, mods), want)
         self.assertEqual(built_in('<E Include="../../mod/a/Nioh3NewThing.ini" /><E Include="../shrine/catalog.json" />'), {"Nioh3NewThing.ini"})
-        self.assertEqual(recorded("# why\nA.cs: One Two\n\nB.cs: One\n"), {("A.cs", "One"), ("A.cs", "Two"), ("B.cs", "One")})
+        self.assertEqual(retired('A = ("Mods/No/x")\nRETIRED = ("Mods/OldThing/a.dll", "Mods/OldThing/a.ini",\n   "b.asi")\nB = ("Mods/No/x")'), {"OldThing"})
+        self.assertEqual(described({"Nioh3A": {"settings": [{"section": "One", "key": "Two", "help": "Not.This", "twin": "Three.Four"}],
+                                               "profiles": {"x": {"set": ["Five.Six=1.5"]}}, "live": {"keys": ["Seven.*", "Eight.Nine"]}, "words": ["Plain"]}}),
+                         {("One", "Two"), ("Three", "Four"), ("Five", "Six"), ("Eight", "Nine")})
 
 
 if __name__ == "__main__":

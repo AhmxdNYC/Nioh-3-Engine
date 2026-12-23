@@ -343,8 +343,8 @@ void CantDieToggle(int dir) {  // user #14150: dir 0 / > 0 next mode, < 0 previo
     int on = set(want, 1);
     if (want == 2 && on != 2) on = set(dir < 0 ? 1 : 0, 1);  // an older Nioh3Training.asi has no Can't die: skip it
     Log("Training menu: Player can't die -> %d", on);
-    snprintf(g_msg, sizeof g_msg, "%s", on == 2 ? "Can't die: hits take HP as normal, but you never die (a lethal hit leaves 1 HP, then refills). Shift + 9 toggles it. Saved."
-                                      : on ? "Infinite health ON: refill your HP during Training and Boss Matches. Saved."
+    snprintf(g_msg, sizeof g_msg, "%s", on == 2 ? "Can't die: hits take HP as normal, but you never die: your HP refills before it gets low. Shift + 9 turns it on and off. Saved."
+                                      : on ? "Infinite health ON: hits take no HP. Shift + 9 turns it on and off. Saved."
                                            : "Infinite health OFF: normal damage. Training and arena Boss Matches retry in place after defeat. Saved.");
 }
 int RepGapGet() {

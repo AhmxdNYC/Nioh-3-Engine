@@ -419,6 +419,20 @@ namespace Shrine {
             ActivityLog.Record(g.Dir, "TEST", "x");
             CheckSame(plain, Snapshot(g.Dir), "Mod Forge writes no log into it any more");
 
+            // The numbers it says are those of the files that are there: with a Recycle Bin, and while the program itself runs from the folder.
+            foreach (bool open in new[] { false, true }) {
+                string id = "said-" + open;
+                var c = PlainGame(temp, id);
+                sys = Use(temp, id);
+                OurMods(c, true, null);
+                if (open) { sys.Exe = c.At("Nioh3Engine/Nioh3ModForge.exe"); if (!File.Exists(sys.Exe)) File.WriteAllText(sys.Exe, "MZ"); sys.Loaded.Add(sys.Exe); }
+                var said = Remove(c, UninstallChoice.Everything);
+                var own = new[] { Uninstall.JournalFile, Uninstall.NoteFile };
+                int there = Directory.GetFiles(sys.Bin, "*", SearchOption.AllDirectories).Count(p => !own.Contains(Path.GetFileName(p)));
+                Check(there > 1 && said.Text.StartsWith("The mods are removed: " + there + " files in the "), "it says how many files are in the Recycle Bin (" + there + "): " + said.Text.Replace("\n", " "));
+                Check(said.Text.Contains("Its own program file is deleted then.") == open && (sys.Later != null) == open, "and that Mod Forge itself is not among them, when it is open");
+            }
+
             // Links are never followed.
             var l = PlainGame(temp, "links");
             Use(temp, "links");

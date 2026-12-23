@@ -1,6 +1,6 @@
 // assertguard_harness.cpp - AssertGuard offline test (src/assertguard.cpp, GitHub #153). Not a game test.
-// Copies the v2.02 assert logger page (18CBDAC) and its message buffer page (47090B0) from the decrypted dump into a fake
-// image, installs the guard, then executes the real int3 at 18CBDF7 (the byte after it is replaced by `ret` once the guard
+// Finds the assert logger (v2.02 18CBDAC) by pattern in a copy of a whole game dump, installs the guard, then executes the
+// logger's real int3 (v2.02 18CBDF7; the byte after it is replaced by `ret` once the guard
 // is installed, so execution returns to the harness instead of the game's unlock call). assertguard_harness.exe
 // <Nioh3.dump.exe> prints ALL OK, exit 0.
 #define _CRT_SECURE_NO_WARNINGS
@@ -14,6 +14,7 @@
 #include <string>
 
 #include "../../crash_guards/assertguard.h"
+#include "dump_image.h"
 
 namespace {
 
@@ -68,17 +69,7 @@ bool WaitLog(const char* s) {
     return false;
 }
 
-constexpr uint32_t kSpan = 0x4710000;
-constexpr uint32_t kPages[] = {0x18CB000, 0x4709000};
-constexpr uint32_t kBufRva = 0x47090B0;
 uint8_t* g_img = nullptr;
-
-bool LoadPage(FILE* f, uint32_t page) {
-    uint8_t* dst = static_cast<uint8_t*>(VirtualAlloc(g_img + page, 0x1000, MEM_COMMIT, PAGE_EXECUTE_READWRITE));
-    if (!dst) return false;
-    if (fseek(f, static_cast<long>(page), SEEK_SET) != 0) return false;
-    return fread(dst, 1, 0x1000, f) == 0x1000;
-}
 
 std::wstring WriteIni(const wchar_t* name, const char* body) {
     wchar_t dir[MAX_PATH];
@@ -108,27 +99,20 @@ int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);
     InitializeCriticalSection(&g_cs);
     const char* dump = argc > 1 ? argv[1] : "re\\Nioh3.dump.exe";
-    FILE* f = fopen(dump, "rb");
-    if (!f) {
-        printf("FAIL cannot open dump %s\n", dump);
-        return 2;
-    }
-    g_img = static_cast<uint8_t*>(VirtualAlloc(nullptr, kSpan, MEM_RESERVE, PAGE_NOACCESS));
-    CHECK(g_img != nullptr, "reserve");
-    for (uint32_t pg : kPages) CHECK(LoadPage(f, pg), "page %X", pg);
-    fclose(f);
-    if (g_fail) return 1;
+    g_img = dumpimg::Load(dump);
+    if (!g_img) return 2;
+    const uint32_t logger = Grva(assertguard::kLogger);
+    CHECK(logger != 0, "assert logger not found");
+    if (!logger) return 1;
 
-    uint8_t* fn = g_img + assertguard::kLogger;
+    uint8_t* fn = g_img + logger;
     uint8_t* site = fn + assertguard::kInt3;
-    CHECK(site[0] == 0xCC, "stock int3 at 18CBDF7 (%02X)", site[0]);
+    CHECK(site[0] == 0xCC, "stock int3 at %X (%02X)", logger + assertguard::kInt3, site[0]);
     CHECK(fn[assertguard::kBufLea] == 0x48 && fn[assertguard::kBufLea + 1] == 0x8D && fn[assertguard::kBufLea + 2] == 0x0D,
           "lea rcx, [rip+disp] at +3F");
-    {
-        int32_t disp = 0;
-        memcpy(&disp, fn + assertguard::kBufLea + 3, 4);
-        CHECK(static_cast<uint32_t>(fn + assertguard::kBufLea + 7 + disp - g_img) == kBufRva, "buffer at 47090B0");
-    }
+    // the message buffer the logger formats into: it has to be writable data of the image, not code
+    const uint32_t buf = dumpimg::RelTarget(g_img, logger + assertguard::kBufLea, 3, 7);
+    CHECK(buf > logger && buf + 0x400 < dumpimg::g_size, "message buffer at %X", buf);
 
     // 1. ini 0: off, nothing installed
     const std::wstring off = WriteIni(L"ag_off.ini", "[General]\r\nAssertGuard = 0\r\n");
@@ -136,7 +120,7 @@ int main(int argc, char** argv) {
     si.log = &Log;
     si.iniPath = off.c_str();
     si.base = reinterpret_cast<uintptr_t>(g_img);
-    si.knownBuild = true;
+    si.knownBuild = false;
     assertguard::Start(si);
     CHECK(!assertguard::Installed(), "ini 0 installed");
     CHECK(LogHas("ASSERTGUARD: off"), "missing off log");
@@ -161,13 +145,15 @@ int main(int argc, char** argv) {
     memcpy(before, fn, sizeof before);
     assertguard::Start(si);
     CHECK(assertguard::Installed(), "default not installed");
-    CHECK(WaitLog("ASSERTGUARD: installed at +18CBDF7"), "missing install log");
+    char want[64];
+    snprintf(want, sizeof want, "ASSERTGUARD: installed at +%X", logger + assertguard::kInt3);
+    CHECK(WaitLog(want), "missing install log '%s'", want);
     CHECK(memcmp(before, fn, sizeof before) == 0, "guard changed game code bytes");
     CHECK(assertguard::Site() == reinterpret_cast<uintptr_t>(site), "site");
 
     // 4. the game's int3 fires: the guard resumes at the next instruction (here a ret) and logs the game's message
     const char kMsg[] = "CResourceDatabase::DeqCreate CreateResource failed. [nResFileID:14957]";
-    memcpy(g_img + kBufRva, kMsg, sizeof kMsg);
+    memcpy(g_img + buf, kMsg, sizeof kMsg);
     const uint8_t saved = site[1];
     site[1] = 0xC3;
     FlushInstructionCache(GetCurrentProcess(), site, 2);
@@ -181,7 +167,7 @@ int main(int argc, char** argv) {
     // 5. a message with a format specifier / newline stays one safe line
     LogClear();
     const char kFmt[] = "bad %s %n value\nline2";
-    memcpy(g_img + kBufRva, kFmt, sizeof kFmt);
+    memcpy(g_img + buf, kFmt, sizeof kFmt);
     CHECK(RunAt(site, &code), "second int3 not continued (exception %08lX)", code);
     CHECK(WaitLog("bad  s  n value line2"), "format/newline not neutralised");
     CHECK(assertguard::Hits() == 2, "hits %ld want 2", assertguard::Hits());

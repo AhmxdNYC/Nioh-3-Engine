@@ -16,6 +16,7 @@
 #include <string.h>
 #include <math.h>
 #include "../../common/gamerva.h"
+#include "../../common/code_wait.h"
 #include "../../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3Combat"
 #include "../../common/mod_base.h"
@@ -34,6 +35,7 @@
 static int InSp(uint64_t a) { (void)a; return 0; }  // boss_hud_read.h: the tool spawns nothing
 #include "../../common/boss_hud_read.h"  // KbCollectHud (the bosses on the native boss HUD), MsRead, NativeSlotActorChr
 #include "combat_calc.h"
+#include "combat_judge_calc.h"
 
 static const Nioh3CoreApi* g_core;
 static N3CbTable g_cb;                 // every user callback (combat_calc.h)
@@ -81,6 +83,7 @@ static uint32_t CbHooksWant(uint32_t caps, const char* why) {
         return CbCapsNow() | N3CB_CAP_PENDING;
     }
     if (caps & (N3CB_CAP_HP | N3CB_CAP_ATTACKER)) CbHpInstall(why);
+    if (caps & N3CB_CAP_JUDGE) CbJudgeInstall(why);
     if (caps & N3CB_CAP_KI) CbKiInstall(why);
     if (caps & N3CB_CAP_SPEED) CbSpdInstall(why);
     if (caps & N3CB_CAP_KIBAR) CbKibarInstall(why);
@@ -131,10 +134,7 @@ static void CbTickFn(void* ctx) { (void)ctx; __try { CbRushTick(); CbBossListTic
 
 static DWORD WINAPI CbReadyThread(LPVOID p) {
     (void)p;
-    static const uint32_t kSent[] = {0x329890, 0x134E68};
-    const DWORD t0 = GetTickCount(); int ready = 0;
-    while (!(ready = GrCodeReady(kSent, 2)) && GetTickCount() - t0 < 120000) Sleep(250);
-    Log("COMBAT: %s after %lu ms", ready ? "game code decrypted" : "decrypt wait gave up (HP damage / motion speed patterns not found)", (unsigned long)(GetTickCount() - t0));
+    GrWaitCode("COMBAT");  // an address looked up while the game's code is still packed stays lost
     GrVerify();
     CbAtkCheck();
     InterlockedExchange(&g_cb_ready, 1);

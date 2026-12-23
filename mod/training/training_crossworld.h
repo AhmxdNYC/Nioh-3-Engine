@@ -1,6 +1,6 @@
 // Training's part of the old cross-world file. C2: the DarkRealm bodies (stream window, placeable skip, cross-world switch Xw*, return put-back
 // Xr*, prewarm) moved to the Trips tool (tools/trips/trips_xworld.h); Training keeps the freeze declarations, the recorder and Fight now.
-static volatile LONG g_fz_hold; static int g_fz_vk_freeze; static int FzHoldSet(int on, const char* why);  // user #22589 Practice freeze (practice_freeze_game.h)
+static volatile LONG g_fz_hold; static int FzHoldSet(int on, const char* why);  // user #22589 Practice freeze (practice_freeze_game.h)
 static volatile LONG g_dbg_frozen; static float DbgTimeScale(void); static void DbgFreeze(int on); static volatile LONG g_menu_frozen; static void MenuFreeze(int on, const char* why);  // F9 debug freeze (defined with the hotkeys below)  // bridge 6550: return trip after a cancelled prewarm
 // C1b: g_home / g_homeKeep / g_rh (Return to where I was) moved to the Trips tool (tools/trips/trips_return.h); trips_access.h points the names there.
 // user #9291/#9296: screen recording tied to Boss Rematch. [Record] Enable = 1: at every Fight now (Boss Rematch menu / Fight again) start the recorder

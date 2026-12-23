@@ -12,6 +12,7 @@
 #include "../shared/abi/combat_abi.h"  // the boss decide frame ([BossAI] AttackRecoveryPct) lives in the Combat tool
 #include "../shared/livegate.h"  // [Mods] EnemyAI, live
 #include "../common/gamerva.h"
+#include "../common/code_wait.h"
 #include "../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3EnemyAI"  // its own log, not the shared Nioh3Training.log name (2.0.28)
 #include "../common/mod_base.h"
@@ -136,10 +137,7 @@ static void EaApplyOwnIni(void) {
 }
 static DWORD WINAPI EaReadyThread(LPVOID p) {
     (void)p;
-    static const uint32_t kSent[] = {0x9BACFC, 0x2757A8};
-    const DWORD t0 = GetTickCount(); int ready = 0;
-    while (!(ready = GrCodeReady(kSent, 2)) && GetTickCount() - t0 < 120000) Sleep(250);
-    Log("Nioh3EnemyAI: %s after %lu ms", ready ? "game code decrypted" : "decrypt wait gave up (cooldown / attack timer patterns not found)", (unsigned long)(GetTickCount() - t0));
+    GrWaitCode("Nioh3EnemyAI");  // an address looked up while the game's code is still packed stays lost
     GrVerify();
     AcquireSRWLockExclusive(&g_ea_lk);
     EaApplyOwnIni();

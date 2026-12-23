@@ -570,9 +570,12 @@ namespace Shrine {
             return "\"" + Path.GetFullPath(exePath) + "\" --launch-game -- %command%";
         }
 
-        // The inis the game reads [Update] LaunchModForge from: its owner's (SettingsStore.IniOf), or Engine Fix's in either layout.
+        // The switch of the game's menu that starts Mod Forge with the game: { "Section", "Key" }
+        static string[] StartSwitch { get { return SettingsCatalog.Uses("startWithGame")[0]; } }
+
+        // The inis the game reads that switch from: its owner's (SettingsStore.IniOf), or Engine Fix's in either layout.
         static List<string> LaunchInis(string gameRoot) {
-            string owner = new SettingsStore(gameRoot).IniOf("Nioh3EngineFix", "Update", "LaunchModForge");
+            string owner = new SettingsStore(gameRoot).IniOf("Nioh3EngineFix", StartSwitch[0], StartSwitch[1]);
             if (!Path.GetFileName(owner).Equals("Nioh3EngineFix.ini", StringComparison.OrdinalIgnoreCase))
                 return new List<string> { owner }.Where(f => Directory.Exists(Path.GetDirectoryName(f))).ToList();
             string rootIni = EngineLayout.At(gameRoot, "Nioh3EngineFix.ini"), l2Ini = EngineLayout.At(gameRoot, "Performance", "EngineFix", "Nioh3EngineFix.ini");
@@ -589,7 +592,7 @@ namespace Shrine {
                 foreach (string ini in LaunchInis(gameRoot)) {
                     if (File.Exists(ini) ? AtomicIo.IsLink(ini) || GameLaunchSetting(ini) == enabled
                         : !new[] { ".dll", ".asi" }.Any(e => File.Exists(Path.ChangeExtension(ini, e)))) continue;
-                    IniFile.WriteAtomic(gameRoot, ini, new[] { new IniEdit { Section = "Update", Key = "LaunchModForge", Value = enabled ? "1" : "0" } });
+                    IniFile.WriteAtomic(gameRoot, ini, new[] { new IniEdit { Section = StartSwitch[0], Key = StartSwitch[1], Value = enabled ? "1" : "0" } });
                 }
             } catch { }
         }
@@ -611,7 +614,7 @@ namespace Shrine {
         static bool? GameLaunchSetting(string ini) {
             Dictionary<string, string> update;
             string value;
-            if (!IniFile.Read(ini).TryGetValue("Update", out update) || !update.TryGetValue("LaunchModForge", out value)) return null;
+            if (!IniFile.Read(ini).TryGetValue(StartSwitch[0], out update) || !update.TryGetValue(StartSwitch[1], out value)) return null;
             return value != "0" && !value.Equals("false", StringComparison.OrdinalIgnoreCase);
         }
 
@@ -760,17 +763,11 @@ namespace Shrine {
             if (postLaunchPrompt) {
                 if (!prefs.LaunchWithGame || !ReadGameLaunchSetting(gameRoot, true)) return 0;
                 // If the user already has the interactive Mod Forge window open, don't pop a duplicate checker.
-                try {
-                    System.Threading.Mutex existing;
-                    if (System.Threading.Mutex.TryOpenExisting("Local\\Nioh3ModForgeInteractive", out existing)) {
-                        existing.Dispose();
-                        return 0;
-                    }
-                } catch { }
+                if (WindowLock.IsTaken(settingsPath)) return 0;
             }
 
             DualUpdateStatus dual = null;
-            bool shouldCheck = postLaunchPrompt ? prefs.LaunchWithGame : prefs.AutoUpdateOnStartup;
+            bool shouldCheck = postLaunchPrompt ? prefs.LaunchWithGame : prefs.AsksBeforeGame;
             if (shouldCheck && !string.IsNullOrEmpty(gameRoot)) {
                 try { dual = UpdateChecker.CheckBoth(gameRoot); } catch { }
             }
@@ -802,8 +799,9 @@ namespace Shrine {
                         if (!string.IsNullOrEmpty(dual.ModUpdate.ModZipAssetUrl))
                             UpdateChecker.DownloadAndInstallModZip(gameRoot, dual.ModUpdate.ModZipAssetUrl, dual.ModUpdate.LatestVersion);
                         else {
-                            string updater = UpdaterRun.UpdaterPath(gameRoot);
-                            if (updater != null) {
+                            string updater = ForgePath.Windows ? UpdaterRun.UpdaterPath(gameRoot) : null;  // a Windows program
+                            if (updater == null) ActivityLog.Record(gameRoot, "MOD_UPDATE_RESULT", "v" + dual.ModUpdate.LatestVersion + " has no file to install here. The mods stay as they are.");
+                            else {
                                 long since = DateTime.UtcNow.Ticks;
                                 int code = int.MinValue;
                                 ActivityLog.Record(gameRoot, "MOD_UPDATE_LAUNCH", "Nioh3Updater.exe (launch prompt)");

@@ -1,5 +1,6 @@
 @echo off
 rem Windows equivalent of build.sh: same Zig/Clang target and SEH flags.
+call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 rem #162114 quiet gate: wait while a live fps measurement holds a measuring lock (uo quiet.py wait-lock; exit 11 after
@@ -13,6 +14,8 @@ if not "%ERRORLEVEL%"=="0" (echo ERROR: an fps measurement still holds the measu
 :qgdone
 rem the Boss Rush / boss Ki bar / fight hook tests moved with their code to the Combat tool (tools/combat/build.bat)
 if not exist build mkdir build
+rem what this mod's own manifest.ini has to say (that it parses is the core's test)
+py -I "%~dp0tests\manifest_test.py" || (echo ERROR: manifest_test failed & exit /b 1)
 rem (trip_label_test moved with trip_label_calc.h to the Trips tool: tools/trips/build.bat runs it)
 rem 2.0.28 log tags: "[mod][level][area] " on every mod_base.h Log line (mod/common/n3logtag.h): format + rules, and the same
 rem level/area as the report parser (launcher/shrine/linux/report_index.py; SKIP where that file is not on the branch)
@@ -40,10 +43,28 @@ py -m ziglang c++ -target x86_64-windows-gnu -mcx16 -std=c++17 -Wall tests/tr_pa
 build\tr_pages_calc_test.exe || (echo ERROR: tr_pages_calc_test failed & exit /b 1)
 py -m ziglang c++ -target x86_64-windows-gnu -mcx16 -std=c++17 -Wall tests/tr_page_defaults_test.cpp -o build/tr_page_defaults_test.exe || (echo ERROR: tr_page_defaults_test did not build & exit /b 1)
 build\tr_page_defaults_test.exe || (echo ERROR: tr_page_defaults_test failed & exit /b 1)
+rem Dojo practice (training/dojo): the pure rules, then the real DojoTick / hit user on fake actors and a fake Combat tool
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG -Wall tests/dojo_calc_test.c -o build/dojo_calc_test.exe || (echo ERROR: dojo_calc_test did not build & exit /b 1)
+build\dojo_calc_test.exe || (echo ERROR: dojo_calc_test failed & exit /b 1)
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG -fms-extensions -Xclang -fasync-exceptions -Wall -Wno-unused-function tests/dojo_game_test.c -o build/dojo_game_test.exe || (echo ERROR: dojo_game_test did not build & exit /b 1)
+build\dojo_game_test.exe || (echo ERROR: dojo_game_test failed & exit /b 1)
+rem Add an enemy (training/enemies): the game's character table (both row sizes, damaged, missing) and the summon steps, then the page
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG -fms-extensions -Xclang -fasync-exceptions -Wall -Wno-unused-function tests/enemy_list_test.c -o build/enemy_list_test.exe || (echo ERROR: enemy_list_test did not build & exit /b 1)
+build\enemy_list_test.exe || (echo ERROR: enemy_list_test failed & exit /b 1)
+py -m ziglang c++ -target x86_64-windows-gnu -mcx16 -std=c++17 -Wall -Wno-unused-function tests/enemy_page_test.cpp -o build/enemy_page_test.exe || (echo ERROR: enemy_page_test did not build & exit /b 1)
+build\enemy_page_test.exe || (echo ERROR: enemy_page_test failed & exit /b 1)
+rem every row of a long page can be reached (common/page_kit.h)
+py -m ziglang c++ -target x86_64-windows-gnu -mcx16 -std=c++17 -Wall -Wno-unused-function ../common/tests/page_kit_long_test.cpp -o build/page_kit_long_test.exe || (echo ERROR: page_kit_long_test did not build & exit /b 1)
+build\page_kit_long_test.exe || (echo ERROR: page_kit_long_test failed & exit /b 1)
 rem audit #12: the fight recorder takes Boss Rematch's ctx fight events (training/match_fight_ctx_game.h): loss, stale token,
 rem Training owns the row, late clear, mission, ring catch-up (was Boss Rematch's test_fight_result / test_roster_ownership)
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG -Wall tests/match_fight_ctx_test.c -o build/match_fight_ctx_test.exe || (echo ERROR: match_fight_ctx_test did not build & exit /b 1)
 build\match_fight_ctx_test.exe || (echo ERROR: match_fight_ctx_test failed & exit /b 1)
+rem Infinite health / Can't die: the rules, and the HP damage hook with them on a copy of the game's entry bytes
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG -Wall -Wno-unused-function tests/player_hp_test.c -o build/player_hp_test.exe || (echo ERROR: player_hp_test did not build & exit /b 1)
+build\player_hp_test.exe || (echo ERROR: player_hp_test failed & exit /b 1)
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG -fms-extensions -Xclang -fasync-exceptions -fno-sanitize=all -Wall -Wno-unused-function tests/player_hp_entry_test.c -o build/player_hp_entry_test.exe || (echo ERROR: player_hp_entry_test did not build & exit /b 1)
+build\player_hp_entry_test.exe || (echo ERROR: player_hp_entry_test failed & exit /b 1)
 rem Training is C (src/training.c, one unity build) plus one C++ file for its own menu tabs (training/menu/training_pages.cpp, the
 rem Page Provider runtime common/page_kit.h): the C object is linked into the C++ link. -fvisibility=hidden keeps the export list
 rem to the dllexport functions (tests/exports_test.py checks it against tests/exports_expected.txt).

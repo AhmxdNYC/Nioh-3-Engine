@@ -45,14 +45,11 @@ TESTKIT_OWN = {('Debug', k) for k in ('Tour TourDwellSec TourPointsPerStage Tour
                                      'TourSettleSec TourMinPointDist VirtualPad VirtualPadIdleReleaseSec InputRecord').split()}  # 2.0.28: the TestKit tool's, in Nioh3TestKit.ini
 INTENDED_REMOVALS = {'Nioh3EngineFix': {('ExtraPerf', 'XPOST')} | REPORTS_OWN | TESTKIT_OWN}  # 2.0.28 audit #6: camera effects off is CamKi's own ([CamKiProbe] CamEffectsOff). Cleared at the 2.0.28 bump; already absent from RELEASE: EF Patches.FWP (#188110), General.AllowUnknownBuild (25ba3d5c9 any-build); BR General.Enabled, Rematch.Enable, Menu.Overlay (audit M20 / B8, new since v2.0.27)
 
-def protected(engine, addon):
+def protected(engine):
     return {'engine_enum': section(engine, 'enum Id {', '#include "settings_catalog.h"'),
         'engine_order': section(engine, 'const OrderEnt kOrder[] = {', 'constexpr int kOrderN'),
         'exp_keys': re.findall(r'L"(\w+)"', re.search(r'kExpIniKey\[\w*\] = \{(.*?)\};', engine, re.S)[1]),
-        'remote': section(engine, 'int FindItem(', 'void ProcessRemote()'),
-        'addon_prefix': addon.split('// ---- UI model', 1)[0],
-        'addon_prepare': section(addon, 'bool Prepare() {', 'std::atomic<int> g_configSaveState'),
-        'addon_commands': addon.split('// ---- pipe commands', 1)[1]}
+        'remote': section(engine, 'int FindItem(', 'void ProcessRemote()')}
 
 # regression #103159: the item enum and the page order may GROW (a new menu row adds an Id and a kOrder entry; Remote looks
 # rows up by tech key, not by number, and no Id number is saved), but every release entry must stay, in the same order,
@@ -76,6 +73,36 @@ def additive_ok(original, actual):
 
 def code_lines(text):
     return [l for l in (re.sub(r'//.*', '', x).strip() for x in text.split('\n')) if l]
+
+def in_order(old, new):
+    """every line of old is in new, in the same order; new may have more"""
+    it = iter(new)
+    return all(any(o == n for n in it) for o in old)
+
+# Boss Rematch's engine without its menu: the mission start, the clear guard, the requests, the pump, the observers, the pipe. Each file is
+# compared with itself in REMATCH_PIN (the commit that had split rematch.cpp into these files; that nothing changed in the split itself is
+# proven once in docs/engineer/rematch-split): lines may be added, no line may change, move or go, unless REMATCH_CHANGED names it.
+DRAW = 'the draw takes (kind, table, seed, tier) since 3.00.01; the old call gave the wrong scroll'
+REMATCH_PIN = '581c5dd0e'
+REMATCH_FILES = ['rematch'] + ['rm_' + n for n in 'say start rows attempt calls level warp waves fight scroll cover again arena commands'.split()]
+REMATCH_CHANGED = [  # (file, line in REMATCH_PIN, its lines now, why)
+    ('rm_scroll.cpp', 'int ScrollDrawByte(uint32_t seed) {', ['int ScrollDrawByte(uint32_t seed, uint8_t kind, uint8_t table) {'], DRAW),
+    ('rm_scroll.cpp', 'const uint8_t tier = ((uint8_t (*)(uint64_t, uint32_t))tierFn)(0, seed);', ['const uint8_t tier = ((uint8_t (*)(uint64_t, uint32_t))tierFn)(table, seed);'], DRAW),
+    ('rm_scroll.cpp', 'void ScrollSeedScan() {', ['void ScrollSeedScan(uint8_t kind, uint8_t table) {'], DRAW),
+    ('rm_scroll.cpp', 'const int b = ScrollDrawByte(seed);', ['const int b = ScrollDrawByte(seed, kind, table);'], DRAW),
+    ('rm_scroll.cpp', 'Log("Rematch: seed scan: %d different bytes, seed 1 -> %d, %d failed, %llu ms", hits, ScrollDrawByte(1), bad, GetTickCount64() - t0);',
+     ['Log("Rematch: seed scan: %d different bytes, seed 1 -> %d, %d failed, %llu ms", hits, ScrollDrawByte(1, kind, table), bad, GetTickCount64() - t0);'], DRAW),
+    ('rm_scroll.cpp', 'ScrollSeedScan();', ['ScrollSeedScan(sc.key[7], sc.key[6]);'], DRAW),
+]
+
+def rematch_ok(name, pin, now):
+    pin = code_lines(pin)
+    for file, old, new, _ in REMATCH_CHANGED:
+        if file == name:
+            assert pin.count(old) == 1, ('REMATCH_CHANGED: not exactly once in REMATCH_PIN', name, old)
+            at = pin.index(old)
+            pin[at:at + 1] = new
+    return in_order(pin, code_lines(now))
 
 def tree(path):
     return (ROOT / path).read_text(encoding='utf-8').replace(chr(13) + chr(10), chr(10))
@@ -248,6 +275,8 @@ def menu_ini_rule():
 def main():
     subprocess.run([sys.executable, '-I', str(HERE / 'generate_catalog.py'), '--check'], cwd=ROOT, check=True)
     for mod, data in CATALOG.items():
+        if not data['settings']:  # only shortcuts or quick profiles (test_catalog_blocks.py)
+            continue
         values = ini_values((ROOT / 'mod' / mod / (mod + '.ini')).read_text())
         for path, moved in MOVED_INI.get(mod, []):
             extra = {key: v for key, v in ini_values((ROOT / path).read_text()).items() if moved(*key)}
@@ -298,8 +327,8 @@ def main():
         count = Counter(r['kind'] for r in rows)
         print(f'{mod}: {len(rows)} catalog keys / {len(values)} shipped keys; ' + ', '.join(f'{k}={v}' for k, v in count.items()))
     # The supplemental UI must not replace the native action, pump, request or observer implementation.
-    original = protected(menu_unit(lambda p: content(RELEASE, p), 'mod/Nioh3EngineFix/src/'), content(RELEASE, 'mod/boss_rematch/rematch.cpp'))
-    actual = protected(menu_unit(), tree('mod/boss_rematch/rematch.cpp'))
+    original = protected(menu_unit(lambda p: content(RELEASE, p), 'mod/Nioh3EngineFix/src/'))
+    actual = protected(menu_unit())
     new_ids = [i for i in entries(actual['engine_enum']) if i not in entries(original['engine_enum'])]
     for key, expected in original.items():
         if key in ADDITIVE:
@@ -309,25 +338,20 @@ def main():
             assert 'constexpr int kExpN = (int)(sizeof kExpIniKey / sizeof kExpIniKey[0]);' in menu_unit()
             expected = expected.replace('e < kNumExp;', 'e < kExpN;')
             assert remote_ok(without_moved(expected, {*moved_rows(), *owned_ids()}, owned_ids()), actual[key], new_ids), ('protected source drift', key)
-        elif key in ('addon_commands', 'addon_prefix'):  # new pipe commands (posreset, scstate, sccat) / new native-call helpers (public 1.8.47 level sync,
-            # TASK #141891) may be added; every release line stays, in order, so the native request / pump / observer code is never replaced
-            it = iter(code_lines(actual[key]))
-            assert all(any(o == a for a in it) for o in code_lines(expected)), ('protected source drift', key)
-        elif key == 'addon_prepare':  # #168787: fail-soft (#163749) may add PSkip_ report lines next to a miss log; every
-            # release line stays verbatim and in order, and every added line must be a PSkip_ report (no native code change)
-            old, new = code_lines(expected), code_lines(actual[key])
-            it = iter(new)
-            assert all(any(o == a for a in it) for o in old), ('protected source drift', key)
-            extra = list(new)
-            for o in old:
-                extra.remove(o)
-            only = re.compile(r'^(char \w+\[\d+\];\s*snprintf\([^;]*\);\s*)?(if\s*\([^;]*\)\s*)?PSkip_\w+\([^;]*\);$')  # #168861: the added line is only the report
-            assert all(only.match(l) for l in extra), ('protected source drift', key, [l for l in extra if not only.match(l)])
         else:
             assert actual[key] == expected, ('protected source drift', key)
+    for name in ['rm_base.h'] + [n + e for n in REMATCH_FILES for e in ('.cpp', '.h')]:
+        path = 'mod/boss_rematch/' + name
+        assert rematch_ok(name, content(REMATCH_PIN, path), tree(path)), ('protected source drift', path)
+    assert 'bool g_hostedUiAction=false;' in tree('mod/boss_rematch/rm_menu.cpp')  # a start from the hosted menu begins switched off
+    # Prepare installs the hooks: only PSkip_ report lines may be added to it (#168787, fail-soft #163749)
+    old, new = (code_lines(section(s, 'bool Prepare() {', '\n}\n')) for s in (content(REMATCH_PIN, 'mod/boss_rematch/rm_start.cpp'), tree('mod/boss_rematch/rm_start.cpp')))
+    only = re.compile(r'^(char \w+\[\d+\];\s*snprintf\([^;]*\);\s*)?(if\s*\([^;]*\)\s*)?PSkip_\w+\([^;]*\);$')  # #168861: the added line is only the report
+    extra = list((Counter(new) - Counter(l for o in old for l in next((n for f, x, n, _ in REMATCH_CHANGED if f == 'rm_start.cpp' and x == o), [o]))).elements())
+    assert all(only.match(l) for l in extra), ('protected source drift', 'Prepare', [l for l in extra if not only.match(l)])
     assert tree('mod/boss_rematch/training.cpp') == content(RELEASE, 'mod/boss_rematch/training.cpp')  # Pump split #161755 (cf2ecc74)
-    for path, macro in (('mod/boss_rematch/common/addon.h', '#define ADDON_VERSION '), ('mod/Nioh3EngineFix/src/dllmain.cpp', '#define MOD_VERSION ')):
-        line = next(l for l in content(RELEASE, path).splitlines() if l.startswith(macro))
+    for ref, path, macro in ((REMATCH_PIN, 'mod/boss_rematch/common/addon.h', '#define ADDON_VERSION '), (RELEASE, 'mod/Nioh3EngineFix/src/dllmain.cpp', '#define MOD_VERSION ')):
+        line = next(l for l in content(ref, path).splitlines() if l.startswith(macro))
         assert line in tree(path), (path, 'version differs from release', line)
     reserved = next(r for r in CATALOG['Nioh3BossRematch']['settings'] if (r['section'], r['key']) == ('Training', 'Enable'))
     assert reserved['kind'] == 'manual' and reserved['default'] == '0'
@@ -376,12 +400,11 @@ def padfast_keyfast_present():
     assert re.search(r'\{L"StyleMeter", L"PadPollFast", L"1"', gen), 'ini_defaults_gen.h lacks PadPollFast default 1'
     assert 'g_cfg_sm_padfast = (int)GetPrivateProfileIntA("StyleMeter", "PadPollFast", 1, ini) ? 1 : 0;' in tree('mod/training/training_pump.h'), 'Training reads PadPollFast (default 1)'
     # meter fast paths (pad snapshot, key scan only after events)
-    assert 'if (g_cfg_sm_padfast) { const SmPadPoll* p = SmPadSnap();' in game, 'style meter PadPollFast path'
+    assert 'if (g_cfg_sm_padfast) N3PadTick(&p, g_sm_feedSeq); else N3PadRead(&p, N3IN_PAD_NOW);' in game, 'style meter PadPollFast path'
     assert 'if (g_cfg_sm_keyfast) { SmKeysNow(' in game, 'style meter KeyScanFast path'
-    # cbc8734f / #170264: Return gate pad reads share the snapshot; the old 4-slot loops stay for PadPollFast = 0
-    assert 'if (g_cfg_sm_padfast) return (GatePadSnapButtons((SmXgsFn)xgs) & 0x1000) != 0;' in tr, 'GatePadA early return'
-    assert 'if (g_cfg_sm_padfast) return GatePadSnapButtons((SmXgsFn)xgs);' in tr, 'GatePadButtons early return'
-    assert 'SmPadPollTick(&p, (uint32_t)g_ticks, GetTickCount(), xgs);' in tr, 'GatePadSnapButtons per-tick snapshot'
+    # cbc8734f / #170264: Return gate pad reads share one snapshot per tick (from the Input tool); all 4 slots at every read for PadPollFast = 0
+    assert 'if (g_cfg_sm_padfast) N3PadTick(&p, (uint32_t)g_ticks); else N3PadRead(&p, N3IN_PAD_NOW);' in tr, 'GatePadButtons per-tick snapshot'
+    assert 'return (GatePadButtons() & 0x1000) != 0;' in tr, 'GatePadA goes through it'
     if os.name != 'nt':
         print('SKIP: padpoll/keyscan unit tests (Windows programs); PadPollFast/KeyScanFast text checks passed')
         return

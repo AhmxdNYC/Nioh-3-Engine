@@ -143,6 +143,88 @@ public class NoteTests {
 
     const string Replaces = "Heir's Shinobi Garment / Shadowstep Vest / Thief's Cuirass";
     static bool SaysWhat(MainWindow window) => window.Seen<TextBlock>().Any(t => t.Text?.StartsWith("Replaces: " + Replaces) == true);
+    /// <summary>An archive program deletes what it unpacked as soon as the drop is over; the import begins later.</summary>
+    [AvaloniaFact]
+    public void Files_out_of_an_archive_program_may_be_gone_right_after_the_drop() {
+        var (window, forge) = Setup.Open();
+        string folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "7zO-forge-app-" + Guid.NewGuid().ToString("N"))).FullName, file = Path.Combine(folder, "FromArchive.asi");
+        File.Copy(forge.Game.Download("FromArchive.asi"), file);
+        var data = new DataTransfer();
+        data.Add(DataTransferItem.CreateFile(window.StorageProvider.TryGetFileFromPathAsync(new Uri(file)).GetAwaiter().GetResult()!));
+        forge.Hold();
+        window.DragDrop(new Point(610, 400), RawDragEventType.DragOver, data, DragDropEffects.Copy);
+        window.DragDrop(new Point(610, 400), RawDragEventType.Drop, data, DragDropEffects.Copy);
+        Directory.Delete(folder, true);
+        forge.LetGo();
+        Setup.Settle();
+        Assert.True(File.Exists(Path.Combine(forge.Game.Folder, "FromArchive.asi.shrine-off")), forge.Screens.Message);
+        Assert.Equal(("Release to install", false), (window.Named<TextBlock>("DropText").Text, window.Named<Control>("DropSign").IsVisible));
+        window.Close();
+    }
+
+    /// <summary>What Avalonia makes of a drop out of Explorer's view into a zip: a name with folders, contents, and no path. Its interface may
+    /// not be written out by hand, so it is made here while the test runs.</summary>
+    public class InZip : System.Reflection.DispatchProxy {
+        string name = "";
+        string? text;
+        public int Opened, Ended;
+        public static InZip Of(string name, string? text) {
+            var made = (InZip)(object)Create<IStorageFile, InZip>();
+            (made.name, made.text) = (name, text);
+            return made;
+        }
+        protected override object? Invoke(System.Reflection.MethodInfo? method, object?[]? args) {
+            switch (method!.Name) {
+                case "get_Name": return name;
+                case "get_Path": return new Uri("virtual-file:///" + Uri.EscapeDataString(name));
+                case "Dispose": Ended++; return null;
+                case "OpenReadAsync":
+                    Opened++;
+                    if (Ended > 0 || text == null) throw new InvalidOperationException("closed");
+                    return Task.FromResult<Stream>(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text)));
+                default: throw new NotSupportedException(method.Name);
+            }
+        }
+    }
+
+    static void DropOutOfZip(MainWindow window, params InZip[] files) {
+        var data = new DataTransfer();
+        foreach (var file in files) data.Add(DataTransferItem.CreateFile((IStorageFile)(object)file));
+        window.DragDrop(new Point(610, 400), RawDragEventType.DragOver, data, DragDropEffects.Copy);
+        window.DragDrop(new Point(610, 400), RawDragEventType.Drop, data, DragDropEffects.Copy);
+    }
+
+    [AvaloniaFact]
+    public void Files_out_of_Explorers_zip_view_are_installed() {
+        var (window, forge) = Setup.Open();
+        InZip[] files = [InZip.Of("Zipped.asi", "MZ one"), InZip.Of("Zipped data\\deep\\look.txt", "deep")];
+        forge.Hold();
+        DropOutOfZip(window, files);
+        Assert.All(files, f => Assert.Equal((1, 1), (f.Opened, f.Ended)));  // read and given back before the drop is over
+        forge.LetGo();
+        Setup.Settle();
+        Assert.Equal("MZ one", File.ReadAllText(Path.Combine(forge.Game.Folder, "Zipped.asi.shrine-off")));
+        Assert.Contains(Directory.GetFiles(forge.Game.Folder, "look.txt", SearchOption.AllDirectories), f => f.EndsWith(Path.Combine("Zipped data", "deep", "look.txt")));
+        Assert.NotEqual(Tone.Warn, forge.Screens.Import!.Tone);
+        Assert.Equal(("Release to install", false), (window.Named<TextBlock>("DropText").Text, window.Named<Control>("DropSign").IsVisible));
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("..\\Bad.asi", "MZ", "safe file name")]
+    [InlineData("Locked.asi", null, "could not be read")]
+    public void A_drop_that_brings_nothing_usable_says_so(string name, string? text, string says) {
+        var (window, forge) = Setup.Open();
+        InZip[] files = [InZip.Of("Fine.asi", "MZ"), InZip.Of(name, text)];
+        DropOutOfZip(window, files);
+        Setup.Settle();
+        Assert.All(files, f => Assert.Equal(1, f.Ended));
+        Assert.Contains(says, forge.Screens.Message);
+        Assert.True(window.Shows("Could not import dropped item"));
+        Assert.Empty(Directory.GetFiles(forge.Game.Folder, "Fine.asi*", SearchOption.AllDirectories));
+        window.Close();
+    }
+
     static OutfitBodyPart Part(ModRow outfit, string name) => outfit.Details.Body.Groups.SelectMany(g => g.Parts).First(p => p.Name == name);
 
     static (MainWindow, ModRow) Outfit(bool tidy = false) {
@@ -176,6 +258,26 @@ public class NoteTests {
         ClickText(window, "Reset all to mod default");
         Assert.False(outfit.Details.Body.CanResetAll);
         ClickText(window, "Outfit");
+        Assert.True(SaysWhat(window));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void The_open_tab_of_an_outfit_is_remembered() {
+        var (window, outfit) = Outfit();
+        ClickText(window, "Body");
+        void Again() {
+            outfit.FlipDetails();
+            Setup.Settle();
+            Assert.DoesNotContain(window.Seen<Button>(), b => b.Name == "BodyTab");
+            outfit.FlipDetails();
+            Setup.Settle();
+        }
+        Again();
+        Assert.False(SaysWhat(window));
+        Assert.True(window.Shows("Neck"));
+        ClickText(window, "Outfit");
+        Again();
         Assert.True(SaysWhat(window));
         window.Close();
     }

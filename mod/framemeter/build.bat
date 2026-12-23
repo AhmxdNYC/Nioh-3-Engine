@@ -1,5 +1,6 @@
 @echo off
 rem Nioh3FrameMeter.dll (TASK #196146; tools batch B: a user of the Frames / Combat tools and Core's tick, no host). Offline build. No install.
+call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 if not exist build mkdir build

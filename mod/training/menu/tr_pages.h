@@ -27,22 +27,22 @@ void FavEnsureLoaded() {
     if (!g_favLoaded) {
         g_favLoaded = true;
         std::string text;
-        if (ReadFileText(FavPath(), text)) trp::FavParse(text, g_favs);
+        if (ReadFileText(FavPath(), text)) { trp::FavParse(text, g_favs); trp::FavParse(text, g_favs, trp::kFavEnemy); }  // both lists: a save writes the whole file
         Log("pages: favorites loaded (%d)", (int)g_favs.size());
     }
     ReleaseSRWLockExclusive(&g_favLock);
 }
-bool FavHas(const char* id) {
+bool FavHas(const char* id, char list = trp::kFavTrain) {
     FavEnsureLoaded();
     AcquireSRWLockShared(&g_favLock);
-    const bool has = g_favs.count(trp::FavKey(trp::kFavTrain, id)) != 0;
+    const bool has = g_favs.count(trp::FavKey(list, id)) != 0;
     ReleaseSRWLockShared(&g_favLock);
     return has;
 }
-bool FavSet(const char* id, bool on) {
+bool FavSet(const char* id, bool on, char list = trp::kFavTrain) {
     FavEnsureLoaded();
     AcquireSRWLockExclusive(&g_favLock);
-    if (on) g_favs.insert(trp::FavKey(trp::kFavTrain, id)); else g_favs.erase(trp::FavKey(trp::kFavTrain, id));
+    if (on) g_favs.insert(trp::FavKey(list, id)); else g_favs.erase(trp::FavKey(list, id));
     const std::string text = trp::FavText(g_favs);
     ReleaseSRWLockExclusive(&g_favLock);
     const bool saved = FavWriteFile(FavPath(), text);
@@ -64,6 +64,7 @@ int FavRowOfItem(int item) {
 }
 const char* FavMark(int row) { return RowFav((size_t)row) ? "* " : ""; }
 bool FavChange(int item, int dir) {  // true = this was a list row. Right marks, Left unmarks.
+    if (IsEnemyRow(item)) return EnemyFav(item, dir);
     const int row = FavRowOfItem(item);
     if (row < 0 || !dir) return false;
     const Row& r = g_rows[(size_t)row];
@@ -128,8 +129,10 @@ int ItemsBase(int* out, int cap) {
         if (!inArena) add(kItArenas);
         if (PracticeToolsAvailable()) add(kItRootTools);  // Active bosses
         PstAddHubRows(add);  // Freeze / Step / Reset fight
+        add(kItDojoOpen);  // Dojo practice
         if (FrAvailable()) add(kItFightRules);  // G-br: Death and loot rules
         if (TrainingExport("Nioh3Training_SummonSlot")) add(kItBossSumm);
+        if (TrainingExport("Nioh3Training_SummonSlotChr")) add(kItEnemyOpen);
         add(kItBack);
         return add.n;
     }
@@ -144,6 +147,8 @@ int ItemsBase(int* out, int cap) {
         return add.n;
     }
     if (SubAddPage(add)) { add(kItBack); return add.n; }  // TASK #137249
+    if (p == uDojo) { DojoAddPage(add); add(kItBack); return add.n; }
+    if (p == uEnemies) { EnemyAddPage(add); add(kItBack); return add.n; }
     if (p == uFightRules) { FrAddPage(add); add(kItBack); return add.n; }  // G-br
     if (p == uBossVitals) { BvAddPage(add); SubAddOpenRow(add, kSubBossKi); add(kItBack); return add.n; }  // user #14320
     if (p == uTrainHere) {  // user #13223: every boss with a mission id; human #95418: one A-Z run, favorites first
@@ -238,18 +243,18 @@ int PgItems(int* out, int cap) {
 
 // ---- the list filter row (A / Left / Right) ----
 void CycleListFilter(int dir) {
-    static int before[pk::kMaxRows + 4];
-    const int n0 = PgItems(before, pk::kMaxRows + 4);
+    int* rows;
+    const int n0 = pk::detail::Items(rows);
     int anchor = kItListFilter;
-    if (g_sel >= 0 && g_sel < n0) anchor = before[g_sel];
+    if (g_sel >= 0 && g_sel < n0) anchor = rows[g_sel];
     EnsureListCycle();
     const int nstop = g_listCycle.Stops();
     if (nstop < 1) return;
     g_trainStop += dir < 0 ? -1 : 1;
     if (g_trainStop >= nstop) g_trainStop = 0;
     if (g_trainStop < 0) g_trainStop = nstop - 1;
-    const int n1 = PgItems(before, pk::kMaxRows + 4);
-    g_sel = n3cat::KeepVisibleSel(before, n1, g_sel, anchor);
+    const int n1 = pk::detail::Items(rows);
+    g_sel = n3cat::KeepVisibleSel(rows, n1, g_sel, anchor);
     g_confirm = -9;
     g_msg[0] = 0;
     Log("Training menu: boss list filter -> %s", ListFilterLabel());
@@ -413,6 +418,8 @@ bool PgAct(int item) {
     if (PstChange(item, 0)) return false;  // user #22389
     if (item == kItFightRules) { g_uiPages.Enter(uFightRules, g_sel); g_sel = 0; g_confirm = -9; g_msg[0] = 0; return false; }  // G-br
     if (FrChange(item, 0)) return false;  // G-br
+    if (DojoChange(item, 0)) return false;
+    if (IsEnemyItem(item)) return EnemyChange(item, 0);
     if (item == kItRootTools || item == kItTrainHereOpen || item == kItArenas || item == kItBossSumm) return UiActRootOpen(item);
     if (item >= kItTrainHere && item < kItTrainHereEnd) return UiActTrainHere(item);  // user #13223
     if (item == kItDespawnAll) return UiActDespawnAll();
@@ -436,8 +443,8 @@ void PgChange(int item, int dir) {
     if (item == kItListFilter) { CycleListFilter(dir); return; }
     if (item == kItPageDefaults) return;  // action: A only
     if (FavChange(item, dir)) {
-        static int items[pk::kMaxRows + 4];
-        const int count = PgItems(items, pk::kMaxRows + 4);
+        int* items;
+        const int count = pk::detail::Items(items);
         g_sel = n3cat::KeepVisibleSel(items, count, g_sel, item);  // follow the same row after promotion / demotion
         if (g_sel < 0 || g_sel >= count || items[g_sel] != item)  // the row left this list: guard the row the cursor landed on
             favHold.Lock(now, count > 0 ? items[g_sel < 0 ? 0 : (g_sel >= count ? count - 1 : g_sel)] : 0);
@@ -462,6 +469,8 @@ void PgChange(int item, int dir) {
     if (SubOpenChange(item, dir)) return;  // TASK #137249
     if (PstChange(item, dir)) return;  // user #22389
     if (FrChange(item, dir)) return;  // G-br
+    if (DojoChange(item, dir)) return;
+    if (IsEnemyItem(item)) { EnemyChange(item, dir); return; }
     if (item == kItSumPassive) { SumPassiveStep(dir); return; }
 }
 
@@ -469,6 +478,8 @@ void PgChange(int item, int dir) {
 const char* PageTitle(const char* movesTitle) {  // user #13279/#13293/#13296: plain page titles
     const int p = g_uiPages.page;
     if (const char* st = SubPageTitle(p)) return st;  // TASK #137249
+    if (p == uDojo) return "Training - Dojo practice";
+    if (p == uEnemies) return "Training - Add an enemy";
     if (p == uFightRules) return "Training - Death and loot";  // G-br
     return p == uTraining ? "Training - Choose an arena" : p == uPracticeHub ? "Training" : p == uTrainHere ? "Training - Choose a boss"
          : p == uSummon ? "Training - Add a boss" : p == uTools ? "Training - Active bosses" : p == uBoss ? movesTitle
@@ -498,6 +509,8 @@ const char* PgGroup(int item) {  // section header above an item (nullptr = none
     if (p == uBossVitals) return IsSubOpenItem(item) ? "Boss settings (see each setting for mode)" : BvGroup(item);  // user #14320 / #22389
     if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItBif || item == kItKp || item == kItSop ? "Player Training Tools" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;
     if (IsSubPage(p)) return SubPageGroup(p, item);
+    if (p == uDojo) return DojoGroup(item);
+    if (p == uEnemies) return EnemyGroup(item);
     if (p == uTools) return IsBossOpenItem(item) ? "Active bosses (Training / Boss Matches)" : item == kItSumAnother ? "Add a boss" : item == kItStanceTimer || item == kItDespawnAll ? "All bosses" : item == kItReturnHome ? "Leave" : nullptr;
     if (p == uBoss) return item == kItBossStance || item == kItBossAggro || item == kItBossLast || item == kItRepFlow || item == kItBossGap || item == kItBossReset ? "This boss" : IsBvOpenItem(item) ? "Health and Ki"
                          : IsMoveCatItem(item) ? "Moves by type and hit count" : item == kItBossRemove ? "Remove" : nullptr;
@@ -511,6 +524,7 @@ void PgRow(UiAdd& add, const int* it, int i, bool sel, const char* mk) {
     const int item = it[i];
     char t[sizeof(N3PageRow::text)]; uint32_t c = cGray;
     if (BvRowText(item, sel, mk, t, sizeof t, &c) || SubOpenRowText(item, sel, mk, t, sizeof t, &c) || PstRowText(item, sel, mk, t, sizeof t, &c)) { add(c, sel, "%s", t); return; }
+    if (DojoRowText(item, sel, mk, t, sizeof t, &c) || EnemyRowText(item, sel, mk, t, sizeof t, &c)) { add(c, sel, "%s", t); return; }
     if (FrRowText(item, sel, mk, t, sizeof t, &c)) { add(c, sel, "%s", t); return; }  // G-br
     if (item == kItPageDefaults) { add(sel ? cWhite : cGray, sel, "%s Reset to defaults   A: reset this page", mk); return; }
     if (UiFillRowBoss(add, it, i, sel, mk)) return;
@@ -587,6 +601,8 @@ void PgFooter(char* footer, size_t nf, const int* it, int n) {
     else if (const char* sbf = SubOpenFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : sbf);  // TASK #137249
     else if (const char* psf = PstFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : psf);  // user #22389
     else if (const char* frf = FrFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : frf);  // G-br
+    else if (const char* djf = DojoFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : djf);
+    else if (const char* enf = EnemyFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : enf);
     else if (IsBossOpenItem(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Training and spawned Boss Matches: behavior, repeat delay, moves, and health for this boss. Shared stat controls are labeled separately.");
     else if (item == kItSumAnother) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Add a boss beside you. During Training it waits; otherwise it fights normally. Change Behavior under Active bosses.");
     else if (item == kItStanceTimer) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Training and spawned Boss Matches: switch all active bosses after 1-10 seconds. If any boss is waiting, all will fight; otherwise all will wait. A starts or cancels.");
@@ -628,6 +644,7 @@ void PgTick() {
     const ULONGLONG t = GetTickCount64();
     if (t < next) return;
     next = t + 1000;
+    EnemyNotes();
     // pc2 #23907: once a boss's runtime list is merged, log what its Boss moves page shows (the same counts as the page rows / title)
     static uint32_t logged[64]; static int nlog;
     if (!pk::MenuOpen()) return;

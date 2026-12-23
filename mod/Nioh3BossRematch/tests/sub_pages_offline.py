@@ -11,7 +11,9 @@ import sys
 root = Path(__file__).resolve().parents[1]
 src = root.parent  # mod/: Boss Rematch sources live in boss_rematch/ + the feature folders (TASK #186944)
 rd = lambda *p: src.joinpath(*p).read_text(encoding="utf-8", errors="replace")
-rm = rd("boss_rematch", "rematch.cpp")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rematch_src import FILES  # noqa: E402
+rm = "\n".join(FILES.values())  # every row and page of the engine, for "is not there"
 sp = rd("boss_rematch", "menu", "sub_pages_menu.h")
 pd = rd("boss_rematch", "menu", "page_defaults_menu.h")
 # Training's tab (F-tr)
@@ -30,7 +32,7 @@ def check(ok, msg):
         fails.append(msg)
 
 
-def block(page, text=None, opener="if (g_uiPages.page == %s) {"):
+def block(page, text=None, opener="if (Pages().page == %s) {"):
     """Source of the ItemsBase block for one page: the page's 'if' up to its matching brace."""
     text = rm if text is None else text
     i = text.find(opener % page, text.find("int ItemsBase("))

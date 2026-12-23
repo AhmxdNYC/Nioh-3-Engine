@@ -40,8 +40,8 @@ void Pressed(uint32_t key, char* note, uint32_t cap) {
     else if (d.apply == setting_ui::Apply::MenuLive) {
         const bool ok = SetTwin(d.section, d.key, atoi(v.c_str()));
         if (!strcmp(d.key, "HitStopFix"))
-            snprintf(reply, sizeof reply, "%s", !ok ? "Hit-stop patch (P11) is not installed this session; save for the next launch."
-                                                : on ? "Hit slow-mo fix on now. Save to keep it." : "Hit slow-mo fix off now. Save to keep it.");
+            snprintf(reply, sizeof reply, "%s", !ok ? "Move slow-mo patch (P11) is not installed this session; save for the next launch."
+                                                : on ? "Move slow-mo fix on now. Save to keep it." : "Move slow-mo fix off now. Save to keep it.");
         else
             snprintf(reply, sizeof reply, "%s", on ? "Frame warp on now (auto-supports FSR Frame Gen). Save to keep it." : "Frame warp off now. Save to keep it.");
     }

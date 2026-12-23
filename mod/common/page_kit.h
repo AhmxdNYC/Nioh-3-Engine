@@ -23,7 +23,8 @@
 
 namespace pk {
 
-constexpr int kMaxRows = (int)N3PAGES_MAX_ROWS;
+constexpr int kMaxRows = (int)N3PAGES_MAX_ROWS;  // lines on screen
+constexpr int kMaxItems = 640;                   // rows a page may have; the longest: Training's arena list, up to 512
 constexpr int kMaxTabs = 2;  // a mod whose settings span two of today's tabs (Training: Training + Player)
 constexpr uint32_t cWhite = 0xFFFFFF, cGray = 0xB4B4B4, cCyan = 0xFFE08C;
 
@@ -199,14 +200,15 @@ inline void OpenTab(int tab, bool resume) {
     s.open = true; s.hostMenuReq = false; s.gotoPending[0] = 0;
     if (s.pages->opened) s.pages->opened(tab, resume);
 }
-inline int Items(int* it, int cap) { return S().pages->items(it, cap); }
+// The current page's rows, in one buffer for all of the worker (the longest page fits, a short one writes only its own rows). Good until the next call.
+inline int Items(int*& it) { static int buf[kMaxItems]; it = buf; return S().pages->items(buf, kMaxItems); }
 inline bool Accept() {
     const int sel = Sel();
     const int kind = pk_accept_kind(sel);
     if (kind == PK_ACCEPT_CLOSE) return true;
     if (kind == PK_ACCEPT_HOSTMENU) { S().hostMenuReq = true; return true; }  // the host's first page is the top level
-    int it[kMaxRows + 4];
-    const int n = Items(it, kMaxRows + 4);
+    int* it;
+    const int n = Items(it);
     if (!n) return false;
     if (Sel() >= n) Sel() = n - 1;
     return S().pages->act(it[Sel()]);
@@ -218,15 +220,15 @@ inline bool BackAct() {
     return !Trail().Back(Sel());
 }
 inline void Change(int dir) {
-    int it[kMaxRows + 4];
-    const int n = Items(it, kMaxRows + 4);
+    int* it;
+    const int n = Items(it);
     if (!n || Sel() < 0) return;  // 'Mod menu' / 'Close' have no Left / Right
     if (Sel() >= n) Sel() = n - 1;
     S().pages->change(it[Sel()], dir);
 }
 inline void Move(int dir) {
-    int it[kMaxRows + 4];
-    const int n = Items(it, kMaxRows + 4);
+    int* it;
+    const int n = Items(it);
     Sel() = pk_move(Sel(), dir, n);
     Confirm() = -9;
     Msg()[0] = 0;
@@ -261,8 +263,8 @@ inline int Fill(N3PageRow* rows, int cap, char* footer, size_t nf) {
     char title[112] = "";
     p.title(title, sizeof title);
     add(cCyan, false, "%s", title);
-    int it[kMaxRows + 4];
-    const int n = p.items(it, kMaxRows + 4);
+    int* it;
+    const int n = detail::Items(it);
     Sel() = pk_clamp_sel(Sel(), n);
     const int sel = Sel();
     add(sel == -2 ? cWhite : cGray, sel == -2, "%s Mod menu   A: open", sel == -2 ? ">" : " ");

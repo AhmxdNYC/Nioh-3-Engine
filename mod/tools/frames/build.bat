@@ -1,5 +1,6 @@
 @echo off
 rem Nioh3Frames.dll - the Frames tool (service "frames", shared/abi/frames_abi.h). Offline build. No install.
+call "%~dp0..\..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 if not exist build mkdir build

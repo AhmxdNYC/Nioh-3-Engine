@@ -5,21 +5,16 @@ import tempfile
 import os, sys
 
 ROOT = Path(__file__).resolve().parents[1]
-text = (ROOT / '../boss_rematch/rematch.cpp').read_text()
-def function(signature):
-    begin = text.index(signature)
-    end = text.index('{', begin) + 1
-    depth = 1
-    while depth:
-        depth += (text[end] == '{') - (text[end] == '}')
-        end += 1
-    return text[begin:end]
-attempt = text[text.index('enum AttemptPhase'):text.index('// Unknown session reads')]
-snapshot = text[text.index('struct Snap {'):text.index('Snap ReadSnap()')]
-assert '            TickExitRequest(kind, row, s, t);' in function('static void TickRequests(')  # M12c #159939: the exit branch is TickExitRequest
-exit_body = function('static void TickExitRequest(')
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rematch_src import pick, with_readers  # noqa: E402
+attempt = pick('''AttemptPhase Admission NativeAttempt g_attempt g_attemptSequence g_attemptPhase AttemptClear AttemptReturned g_attemptWonSeq g_attemptWonDone AttemptWonTake AttemptStartGate
+AttemptQuarantine ResumeHoldState g_resume ResumeDeferMap SaveWriteFn BackupWriteFn AutosaveFn g_saveWrite g_backupWrite g_autoSave ReadLiveMission ResumeSkipNow ResumeSaveWrite
+ResumeBackupWrite ResumeArm AttemptBegin AttemptMatch''')
+snapshot = pick('Snap PlayerTabSlot0Off')
+assert '            TickExitRequest(kind, row, s, t);' in pick('TickRequests')  # M12c #159939: the exit branch is TickExitRequest
+exit_body = pick('TickExitRequest')
 exit_dispatch = exit_body[exit_body.index('{') + 1:exit_body.rindex('}')]  # the production return dispatch: gate choice, 20 s hold, Refuse or the guarded return call
-tick_observation = function('static void TickResume(') + chr(10) + function('static bool TickLoadEdges(') + chr(10) + function('void Tick()').split('    SpawnTick(s, t, loadEnded);')[0].replace('void Tick()', 'bool ObserveTick()') + '\n    return loadEnded;\n}'
+tick_observation = pick('TickResume') + chr(10) + pick('TickLoadEdges') + chr(10) + pick('Tick').split('    SpawnTick(s, t, loadEnded);')[0].replace('void Tick()', 'bool ObserveTick()') + '\n    return loadEnded;\n}'
 code = r"""
 #include <atomic>
 #include <cstdint>
@@ -52,8 +47,9 @@ uint32_t GameStateOff() { return 0x588u; } constexpr size_t kMaxQueueSlotSize=0x
 void ReportCtxTick(ULONGLONG) {}  // Core ctx report publish, not under test
 void MatchTick() {}  // the "match" service state (match_state_test.cpp), not under test
 std::atomic<ULONGLONG> g_qChangedAt{0},g_lastTick{20000};
+@TICK_SEEN@
 ULONGLONG Ms() { return 20000; }
-bool g_live=true,g_exitOk=true;
+std::atomic<bool> g_live{true}; bool g_exitOk=true;
 const char* g_exitWhy="exit unavailable";
 constexpr int kIdle=0;
 std::atomic<int> g_state{kIdle};
@@ -175,28 +171,27 @@ int main() {
     if(!check(!ObserveTick())) return 1;
     printf("%d actual-source admission checks PASS (%zu snapshot reads faulted)\n",checks,addresses.size());
 }
-""".replace('@SNAPSHOT@',snapshot).replace('@FUNCTIONS@','\n'.join(function(sig) for sig in (
-    'Snap ReadSnap()', 'const char* SessionGate(', 'const char* NativeGate(', 'const char* ExitGate(', 'bool RosterStillPending(','void AttemptObserve(', 'bool AttemptEffectsAllowed(', 'const char* AttemptReturnGate(', 'void AttemptReturning(', 'const char* Gates(', 'static __forceinline void TickExitHoldLog('))).replace('@EXIT@',exit_dispatch).replace('@TICK_OBSERVATION@',tick_observation).replace('@ATTEMPT@',attempt).replace('@RETIRED@',text[text.index('std::atomic<int> g_retiredRow'):text.index('int RetiredGateRow(')]+'int RetiredGateRow(const Snap&);\n'+function('void RetireWonAttempt(')).replace('@RETIRED_GATE@',function('int RetiredGateRow(')+'\n'+function('bool NativeAgainOwned('))
+""".replace('@SNAPSHOT@',snapshot).replace('@TICK_SEEN@',pick('TickSeen QueueChanged')).replace('@FUNCTIONS@',pick('ReadSnap SessionGate NativeGate ExitGate RosterStillPending AttemptObserve AttemptEffectsAllowed AttemptReturnGate AttemptReturning Gates TickExitHoldLog')).replace('@EXIT@',exit_dispatch).replace('@TICK_OBSERVATION@',tick_observation).replace('@ATTEMPT@',attempt).replace('@RETIRED@',pick('g_retiredRow g_retiredMission g_retiredSequence RetiredGateEnd NativeAgainWait').replace('void NativeAgainWait(','extern int g_nativeAgainRow; extern ULONGLONG g_nativeAgainAt; extern uint64_t g_nativeAgainSequence,g_nativeAgainEpoch; extern std::atomic<uint64_t> g_requestEpoch;\nvoid NativeAgainWait(')+'int RetiredGateRow(const Snap&);\n'+pick('RetireWonAttempt')).replace('@RETIRED_GATE@',pick('RetiredGateRow')+'\n'+pick('NativeAgainOwned'))
 setup=Path(os.environ.get('N3_MSVC_SETUP', r'tools/msvc/setup_x64.bat'))
 with tempfile.TemporaryDirectory(prefix='nioh3-read-gates-') as tmp:
     directory=Path(tmp); source=directory/'test.cpp'; exe=directory/'test.exe'
-    source.write_text(code)
+    source.write_text(with_readers(code))
     command=f'call "{setup}" >nul && cl /nologo /std:c++17 /EHsc /W4 /WX /I"{ROOT.parent}" /Fo"{directory / "test.obj"}" /Fe"{exe}" "{source}"'
     result=subprocess.run(([sys.executable, '-m', 'ziglang', 'c++', '-target', 'x86_64-windows-gnu', '-std=c++17', '-fms-extensions', '-I'+str(ROOT.parent), str(source), '-o', str(exe)] if os.environ.get('N3_TEST_ZIG') else 'cmd /d /s /c "'+command+'"'),capture_output=True,text=True)
     assert result.returncode==0,result.stdout+result.stderr
     result=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
     print(result.stdout.strip()); assert result.returncode==0,result.stderr
 for name in ('DoWarp','FnVerify','GateTick'):
-    body=function('void '+name+'(')
+    body=pick(name)
     prefix=body[body.index('{')+1:].lstrip()
     if name=='DoWarp':  # GateTick handles the Training destination itself (after the guard, inside its want branch)
         assert prefix.startswith('if (g_trainingDestination) return;'),name
         prefix=prefix.split('\n',1)[1].lstrip()
     assert prefix.startswith('if (NativeGate(s) || !AttemptEffectsAllowed()) return;'),name
-spawn=function('void SpawnTick(')
+spawn=pick('SpawnTick')
 assert spawn.index('if (NativeGate(s)) return;') < spawn.index('SpawnApply(')
 assert spawn.index('SpawnRestore("online")') < spawn.index('if (NativeGate(s)) return;')
-tick=function('void Tick()')+function('static void TickRequests(')  # M12c #159939: the request dispatch is TickRequests
+tick=pick('Tick')+pick('TickRequests')  # M12c #159939: the request dispatch is TickRequests
 assert 'if (s.queueOk && s.qHash != g_qHash)' in tick
 assert tick.index('Gates(s, false)') < tick.index('ExecDirect(')
 print('7 source integration assertions PASS (not native-runtime coverage)')

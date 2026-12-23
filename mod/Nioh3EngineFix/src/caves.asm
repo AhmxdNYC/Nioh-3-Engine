@@ -63,9 +63,11 @@ vrr_ovrVal       dd 0           ; last overriding G[620]
 vrr_teFrames     dd 0
 vrr_clampFrames  dd 0
 vrr_dtShift      dd 0
-; HitStopFix (GH #159): the motion hit-stop timers (ctrl+0x3C8 / +0x3D0, drained by 0x7D13EC from the motion step 0x20DAD4)
+; HitStopFix (GH #159): the motion slow-part timers (ctrl+0x3C8 / +0x3D0, speed ctrl+0x3CC: a slow part
+; written into certain moves, not a freeze on normal hits; "hit-stop" in the names here is the old guess;
+; drained by 0x7D13EC from the motion step 0x20DAD4)
 ; lose a fixed amount per engine frame, sized for the stock frame (1/tier s). While VRR is armed a frame is the real
-; interval, so the drain is scaled by tier * interval: hit-stop then lasts the stock time at any fps instead of N frames.
+; interval, so the drain is scaled by tier * interval: the slow part then lasts the stock time instead of N frames.
 vrr_hsK          REAL4 1.0      ; drain scale this frame (1.0 = stock)
 vrr_hsOn         dd 0           ; [VRR] HitStopFix
 hs_callee        dq 0           ; 0x7D13EC (taken from the P11 original call)

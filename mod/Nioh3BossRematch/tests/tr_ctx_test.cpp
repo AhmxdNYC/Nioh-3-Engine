@@ -9,6 +9,7 @@
 #include <string>
 #include "../../boss_rematch/tr_ctx_calc.h"
 #include "../../shared/match_fight_ctx_calc.h"
+#include "rematch_src.h"
 
 static int g_n, g_bad;
 #define CHECK(c) do { ++g_n; if (!(c)) { ++g_bad; printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
@@ -53,7 +54,7 @@ int main() {
     // ---- source contract: Boss Rematch names no non-trip Training export (G-br; the trip ones are the Trips tool's / C's) ----
     {
         auto slurp = [](const char* p) { std::ifstream f(p, std::ios::binary); std::stringstream ss; ss << f.rdbuf(); return ss.str(); };
-        const std::string rem = slurp("../boss_rematch/rematch.cpp"), log = slurp("../boss_rematch/bosslog.cpp");
+        const std::string rem = RematchSource("../boss_rematch"), log = slurp("../boss_rematch/bosslog.cpp");
         CHECK(!rem.empty() && !log.empty());
         for (const char* w : {"Nioh3Training_SessionMode", "Nioh3Training_SessionActive", "Nioh3Training_SlotCount", "Nioh3Training_SlotChr",
                               "Nioh3Training_SetIdleHold", "Nioh3Training_SetMoveAllowed", "Nioh3Training_SetRepeatGap", "Nioh3Training_SummonSlot",

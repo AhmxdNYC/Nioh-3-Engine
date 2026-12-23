@@ -2,6 +2,7 @@
 rem Nioh3FramePacing.dll (TASK #196252; 2.0.28 standalone, audit crossmod #1/#3). Offline build. No install.
 rem CPU pacing (TR, RTP, FLP / FPW / PollFix, TSTATE), frame overlap, the render-node timer, the 120 fps AI timers and the
 rem present-mode log / VrrPresent with its own PM writer probes. Compiles only mod/framepacing + infra (shared/, common/, n3engine core_api.h).
+call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 set QG_BUILD_NOWAIT=1

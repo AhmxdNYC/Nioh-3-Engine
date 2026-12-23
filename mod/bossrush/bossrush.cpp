@@ -21,8 +21,8 @@
 #include <algorithm>
 #include "../common/engine_paths.h"  // our own files: engine root / Mods folder in either layout
 #include "../common/gamerva.h"
+#include "../common/code_wait.h"
 #include <intrin.h>
-#include "../shared/code_ready.h"
 #include "../shared/hookchain.h"
 #define N3_LOG_NAME "Nioh3BossRush"  // its own log (Mods\BossRush\Nioh3BossRush.log)
 #include "../common/mod_base.h"
@@ -55,7 +55,7 @@ static int InSp(uint64_t) { return 0; }  // boss_hud_read.h's Picture Scroll hin
 #include "../shared/tsv_file.h"
 #include "../shared/rush_ki_rgb.h"
 #include "../shared/hud_place.h"
-#include "../common/card_confirm.h"
+#include "../common/card_fight.h"
 #include "bossrush_calc.h"
 #include "bossrush_fight_calc.h"
 #include "bossrush_page_calc.h"
@@ -82,6 +82,7 @@ void TurnedOff() {
     if (g_rush.Active()) RushEnd(brush::kAborted, "Boss Rush turned off");
     RushModsSend(false, Ms());
     g_rushEndCard.open = false;
+    RushCardPadOff();
     g_rushSummaryUntil = 0;
     if (g_overlay && g_overlay->card) g_overlay->card(nullptr);
     RushHoldSet(0);
@@ -104,21 +105,8 @@ void MoveCancelPublish(ULONGLONG now) {
     Log("BossRush: move cancelling %s (ctx rush.move_cancel = %d; [BossRush] MoveCancel, [Mods] BossRush %s)", v ? "on" : "off", v, On() ? "on" : "off");
 }
 DWORD WINAPI Worker(LPVOID) {
-    // the Steam wrapper unpacks the game's code after we load: wait until all of it is there, an address missed now stays lost
-    const DWORD t0 = GetTickCount();
-    const codeready::Result code = codeready::Wait(
-        [](const char* s) {
-            GrPat p;
-            const uint8_t* hit = nullptr;
-            return GrParse(s, &p) && GrScan(&p, &hit) == 1;
-        },
-        [] { return (uint32_t)GetTickCount(); }, [](uint32_t ms) { Sleep(ms); });
-    const unsigned long ms = GetTickCount() - t0;
-    if (code.All())
-        Log("BossRush: code decrypted after %lu ms", ms);
-    else
-        Log("BossRush: code did not reach the expected state within %lu ms (%d of %d check spots found: %s) - starting anyway",
-            ms, code.found, codeready::kSpotN, code.Why());
+    // the Steam wrapper unpacks the game's code after we load: an address looked up too early stays lost
+    GrWaitCode("BossRush");
     GrVerify();
     RushCatalogueLoad();
     for (;;) {

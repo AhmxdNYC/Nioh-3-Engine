@@ -20,12 +20,12 @@ YES = ('When the user has said yes, add a line of its own to the commit message:
        "Write it only when the user really said it; an agent's word is not enough. The user sees every such line (arch.py ui, Protection).")
 LINE = re.compile(r"^User-approved:[ \t]*(?!<)(\S.*?)\s*$", re.M)
 # Everything that stops a link, whatever the change does: nobody guesses here what makes a guard weaker.
-GUARD = re.compile(r"""^tools/(arch|hooks)/ | ^tools/(abi_lock|check_fixed_rvas)\.py$ | ^tools/fastrel/(fastrel\.py|quarantine\.json)$
-                     | ^tools/fastrel/tests/ | ^mod/tests/mod_matrix/ | ^mod/shared/feature_deps\.json$ | (^|/)[^/]*allow[^/]*\.(txt|json|ini|csv|tsv)$""", re.X | re.I)
+GUARD = re.compile(r"""^tools/(arch|hooks)/ | ^tools/(abi_lock|check_fixed_rvas|build_link_check|test_build_link_check|gen_build_calls)\.py$ | ^tools/fastrel/(fastrel\.py|quarantine\.json)$
+                     | ^tools/fastrel/tests/ | ^mod/tests/mod_matrix/ | ^mod/shared/(feature_deps\.json|link_check\.bat)$ | (^|/)[^/]*allow[^/]*\.(txt|json|ini|csv|tsv)$""", re.X | re.I)
 SUITES = "tools/fastrel/suites.json"  # only its guard suites count
-GUARD_SUITE = re.compile(r"^(guard|matrix):")
+GUARD_SUITE = re.compile(r"^(guard|matrix):|^build:link_check$")
 MANIFEST = re.compile(r"^mod/(.*/)?manifest(\.hold)?\.ini$", re.I)
-PATHS = ("tools", "mod/tests/mod_matrix", "mod/shared/feature_deps.json", ":(glob,icase)**/*allow*", ":(glob,icase)mod/**/manifest.ini", ":(glob,icase)mod/**/manifest.hold.ini")
+PATHS = ("tools", "mod/tests/mod_matrix", "mod/shared/feature_deps.json", "mod/shared/link_check.bat", ":(glob,icase)**/*allow*", ":(glob,icase)mod/**/manifest.ini", ":(glob,icase)mod/**/manifest.hold.ini")
 HOOKS = ("pre-commit", "commit-msg")
 
 

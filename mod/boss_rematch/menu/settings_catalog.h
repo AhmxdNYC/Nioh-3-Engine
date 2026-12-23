@@ -32,4 +32,3 @@ constexpr int kConfigN = (int)(sizeof(kConfigSettings) / sizeof(kConfigSettings[
 // audit #1: the mod that owns each row now ("" = this module); menu/sections.h shows the owner's row in its place
 const char* const kConfigOwner[] = {"", "", "", "", "", "", "", "Trips", "", "", "", "", "", "", "", "", "", "", "", "", "", ""};
 constexpr int kConfigGroupN = (int)(sizeof(kConfigGroups) / sizeof(kConfigGroups[0]));
-setting_ui::Store<kConfigN> g_configValues;

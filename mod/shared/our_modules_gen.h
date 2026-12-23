@@ -6,6 +6,7 @@ namespace our_modules {
 inline constexpr const wchar_t* kDlls[] = {
     L"Core",
     L"Nioh3ArtsProficiency",
+    L"Nioh3AttackNames",
     L"Nioh3Bosses",
     L"Nioh3BossInsert",
     L"Nioh3BossRematch",
@@ -25,6 +26,8 @@ inline constexpr const wchar_t* kDlls[] = {
     L"Nioh3FramePacing",
     L"Nioh3Frames",
     L"Nioh3GameState",
+    L"Nioh3HeavierMovement",
+    L"Nioh3Input",
     L"Nioh3Jumpscare",
     L"Nioh3Ktgl",
     L"Nioh3Menu",

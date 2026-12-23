@@ -25,47 +25,50 @@
           </LinearGradientBrush>
         </Image.OpacityMask>
       </Image>
-      <ScrollViewer>
-        <Panel Margin="13,19,13,16">
-          <StackPanel Name="ModsNav" IsVisible="{Binding Shell.Page, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:ForgeLink.Mods}}">
-            <ItemsControl ItemsSource="{Binding Mods.Filters}"/>
-            <Border Height="1" Background="{StaticResource treeLine}" Margin="1,11,1,5"/>
-            <ContentControl Content="{Binding Shell.HotkeysEntry}" Focusable="False" HorizontalContentAlignment="Stretch"/>
-            <Button Name="Categories" Theme="{StaticResource NavButton}" Click="FlipCategories" AutomationProperties.Name="Categories"
-                    ToolTip.Tip="Show the mods of one category, or drag a mod onto a category to move it there">
-              <Grid ColumnDefinitions="Auto,*,Auto">
-                <app:LineIcon Data="{StaticResource IconFolder}" Width="22" Height="20" Margin="0,0,19,0"/>
-                <TextBlock Grid.Column="1" Text="Categories" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                <Path Name="Arrow" Grid.Column="2" Classes="arrow" Data="M0,0 L6.5,6.5 L0,13" Stroke="{StaticResource text}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <StackPanel Name="CategoryList" IsVisible="False">
-              <ItemsControl v:Same.Items="{Binding Mods.Categories}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="s:NavItem">
-                    <Button Theme="{StaticResource NavButton}" Classes="small drop" Classes.on="{Binding Selected}" Click="CategoryClicked" v:Clicks.Says="Category" ToolTip.Tip="{Binding Help}" AutomationProperties.Name="{Binding Name}">
-                      <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                        <TextBlock Grid.Column="1" Text="{Binding Count}" Foreground="{StaticResource textCount}" VerticalAlignment="Center"/>
-                      </Grid>
-                    </Button>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-              <Button Theme="{StaticResource NavButton}" Classes="small" Foreground="{StaticResource accent}" Content="+ New category" HorizontalContentAlignment="Left"
-                      Name="NewCategory" IsEnabled="{Binding Mods.Ready}" Click="StartCategory" ToolTip.Tip="Create a custom mod category"/>
-              <StackPanel Name="CategoryEditor" IsVisible="False" Margin="8,4,2,4">
-                <TextBox Name="CategoryName" KeyDown="CategoryKeyDown" MaxLength="60" Padding="8,6" AutomationProperties.Name="Category name"/>
-                <StackPanel Orientation="Horizontal" Margin="0,6,0,0" Spacing="6">
-                  <Button Content="Add" Padding="14,4" FontSize="{StaticResource fontControl}" Click="SaveCategory"/>
-                  <Button Content="Cancel" Padding="12,4" FontSize="{StaticResource fontControl}" Click="CancelCategory"/>
+      <Grid RowDefinitions="*,Auto">
+        <ScrollViewer>
+          <Panel Margin="13,19,13,16">
+            <StackPanel Name="ModsNav" IsVisible="{Binding Shell.Page, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:ForgeLink.Mods}}">
+              <ItemsControl ItemsSource="{Binding Mods.Filters}"/>
+              <Border Height="1" Background="{StaticResource treeLine}" Margin="1,11,1,5"/>
+              <ContentControl Content="{Binding Shell.HotkeysEntry}" Focusable="False" HorizontalContentAlignment="Stretch"/>
+              <Button Name="Categories" Theme="{StaticResource NavButton}" Click="FlipCategories" AutomationProperties.Name="Categories"
+                      ToolTip.Tip="Show the mods of one category, or drag a mod onto a category to move it there">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <app:LineIcon Data="{StaticResource IconFolder}" Width="22" Height="20" Margin="0,0,19,0"/>
+                  <TextBlock Grid.Column="1" Text="Categories" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                  <Path Name="Arrow" Grid.Column="2" Classes="arrow" Data="M0,0 L6.5,6.5 L0,13" Stroke="{StaticResource text}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" VerticalAlignment="Center"/>
+                </Grid>
+              </Button>
+              <StackPanel Name="CategoryList" IsVisible="False">
+                <ItemsControl v:Same.Items="{Binding Mods.Categories}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="s:NavItem">
+                      <Button Theme="{StaticResource NavButton}" Classes="small drop" Classes.on="{Binding Selected}" Click="CategoryClicked" v:Clicks.Says="Category" ToolTip.Tip="{Binding Help}" AutomationProperties.Name="{Binding Name}">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                          <TextBlock Grid.Column="1" Text="{Binding Count}" Foreground="{StaticResource textCount}" VerticalAlignment="Center"/>
+                        </Grid>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Theme="{StaticResource NavButton}" Classes="small" Foreground="{StaticResource accent}" Content="+ New category" HorizontalContentAlignment="Left"
+                        Name="NewCategory" IsEnabled="{Binding Mods.Ready}" Click="StartCategory" ToolTip.Tip="Create a custom mod category"/>
+                <StackPanel Name="CategoryEditor" IsVisible="False" Margin="8,4,2,4">
+                  <TextBox Name="CategoryName" KeyDown="CategoryKeyDown" MaxLength="60" Padding="8,6" AutomationProperties.Name="Category name"/>
+                  <StackPanel Orientation="Horizontal" Margin="0,6,0,0" Spacing="6">
+                    <Button Content="Add" Padding="14,4" FontSize="{StaticResource fontControl}" Click="SaveCategory"/>
+                    <Button Content="Cancel" Padding="12,4" FontSize="{StaticResource fontControl}" Click="CancelCategory"/>
+                  </StackPanel>
                 </StackPanel>
               </StackPanel>
             </StackPanel>
-          </StackPanel>
-          <ItemsControl Name="PagesNav" ItemsSource="{Binding Shell.Pages}" IsVisible="{Binding Shell.Page, Converter={x:Static ObjectConverters.NotEqual}, ConverterParameter={x:Static s:ForgeLink.Mods}}"/>
-        </Panel>
-      </ScrollViewer>
+            <ItemsControl Name="PagesNav" ItemsSource="{Binding Shell.Pages}" IsVisible="{Binding Shell.Page, Converter={x:Static ObjectConverters.NotEqual}, ConverterParameter={x:Static s:ForgeLink.Mods}}"/>
+          </Panel>
+        </ScrollViewer>
+        <ContentControl Name="Uninstall" Grid.Row="1" Content="{Binding Shell.UninstallEntry}" Focusable="False" HorizontalContentAlignment="Stretch" Margin="13,4,13,12"/>
+      </Grid>
     </Panel>
   </Border>
   <UserControl.Styles>

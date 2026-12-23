@@ -29,6 +29,8 @@
 //   Category=HUD & Meters      optional: the heading the Mods page and Mod Forge show the mod under. Which mods make up a pack is Mod
 //                              Forge's own list (launcher/forge-core/default_packs.ini) and the player's choice, never the mod's.
 //                              Pack= / SubPack= of older mods by others are accepted and not used here.
+//   SettingsHeading=Camera & Look  optional: the heading Mod Forge lists the mod's settings page under (max 40 characters; default =
+//                              Installed Mods). A new one is fine: Mod Forge makes it. Only a heading: it groups no mods and is no pack.
 //   ReportArea=meters          optional: the report group its log lines and settings go to (core, stream, fps, meters, rush, training,
 //                              outfit, load, update; default = core for ours, 'thirdparty' when nothing says so)
 //   IniPollMs=1000             optional: the mod re-reads its own ini about this often, so Mod Forge says a change needs no restart
@@ -440,6 +442,7 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
             else if (k == "overlay") m.overlay = (v == "1" || Lower(v) == "true");
             else if (k == "defaulton") m.defaultOn = !(v == "0" || Lower(v) == "false");
             else if (k == "reportarea") { if (ValidName(v)) m.reportArea = Lower(v); else ignore(line, "bad ReportArea"); }
+            else if (k == "settingsheading") { if (v.empty() || v.size() > 40) ignore(line, "bad SettingsHeading"); }  // only Mod Forge uses it
             else if (k == "inipollms") { int n = 0; if (ParseInt(v, n) && n >= 0 && n <= 60000) m.iniPollMs = n; else ignore(line, "bad IniPollMs"); }
             else if (k == "log") { if (Lower(v) == "none" || ValidFile(v, ".log")) m.log = v; else ignore(line, "bad Log"); }
             else if (k == "login") { if (Lower(v) == "root" || Lower(v) == "mod") m.logRoot = Lower(v) == "root"; else ignore(line, "bad LogIn"); }

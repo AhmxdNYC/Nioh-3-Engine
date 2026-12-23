@@ -1,24 +1,10 @@
 """#121854 (human v1.8.24): after a native Boss Match win the attempt is retired at the gate (#80065) so a new Fight now is accepted.
 The gate page's Fight again must still resolve the same row afterwards (production NativeGateRow / pump revalidation), and that
-ownership must end on a newer attempt, a mission change or a load. Fails on the pre-fix source (row no longer owned)."""
+ownership must end on a newer attempt, a mission change or a load."""
 from pathlib import Path
 import subprocess, sys, tempfile
-src = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / '../boss_rematch/rematch.cpp'
-s = src.read_text()
-def fn(sig):
-    if sig not in s: return ''
-    a = s.index(sig); e = s.index('{', a) + 1; d = 1
-    while d:
-        d += (s[e] == '{') - (s[e] == '}'); e += 1
-    return s[a:e]
-def block(start, end):
-    if start not in s: return ''
-    a = s.index(start); return s[a:s.index(end, a)]
-retire = fn('void RetireWonAttempt(')
-# pre-fix: the Tick retire site is inline (Log + ToIdle) and the pump checks the open attempt only
-legacy_retire = '' if retire else r'''void RetireWonAttempt(){Log("retired");ToIdle("won native attempt settled at the gate",true);}'''
-owned = fn('bool NativeAgainOwned(') or r'''bool NativeAgainOwned(int row,const Snap& s){return !(row < 0 || (size_t)row >= g_rows.size() ||
- g_attemptPhase.load() != aActive || g_attempt.row != row || g_attempt.mission != s.ms28 || (!WavesGateNow() && g_rows[(size_t)row].missionId != NativeGateMission()));}'''
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rematch_src import has, pick, with_readers  # noqa: E402
 code = r'''
 #include <atomic>
 #include <cstdint>
@@ -61,14 +47,13 @@ int main(){
  puts("PASS retired gate Fight again: a won native attempt retired at the gate still owns the same row's Fight again; newer attempt, mission change, quarantine and a new fight end it (#121854)");
 }
 '''
-code = code.replace('@RETIRED@', block('std::atomic<int> g_retiredRow', 'int RetiredGateRow(') + fn('int RetiredGateRow(')) \
-           .replace('@RETIRE@', retire or legacy_retire).replace('@GATEROW@', fn('int NativeGateRow(')).replace('@OWNED@', owned)
-if retire:
-    # the Tick site uses the helper and a load ends the retired gate; the pump uses the shared check
-    assert 'g_attemptWonDone.exchange(false) && g_attemptPhase.load() == aActive) RetireWonAttempt();' in s
-    assert 'if (s.st[2] && g_retiredRow.load() >= 0) g_retiredRow.store(-1);' in s
-    assert 'kind == kReqNativeAgain && !NativeAgainOwned(row, s)' in s
+code = code.replace('@RETIRED@', pick('g_retiredRow g_retiredMission g_retiredSequence RetiredGateRow')) \
+           .replace('@RETIRE@', pick('RetireWonAttempt')).replace('@GATEROW@', pick('NativeGateRow')).replace('@OWNED@', pick('NativeAgainOwned'))
+# the Tick site uses the helper and a load ends the retired gate; the pump uses the shared check
+assert has('if (AttemptWonTake() && PhaseNow() == aActive) RetireWonAttempt();') and has('bool AttemptWonTake() { return g_attemptWonDone.exchange(false); }')
+assert has('if (s.st[2]) RetiredGateEnd();') and 'if (g_retiredRow.load() >= 0) g_retiredRow.store(-1);' in pick('RetiredGateEnd')
+assert has('kind == kReqNativeAgain && !NativeAgainOwned(row, s)')
 with tempfile.TemporaryDirectory() as d:
-    p = Path(d); c = p / 'test.cpp'; exe = p / 'test.exe'; c.write_text(code)
+    p = Path(d); c = p / 'test.cpp'; exe = p / 'test.exe'; c.write_text(with_readers(code))
     subprocess.run([sys.executable, '-m', 'ziglang', 'c++', '-std=c++17', '-O0', '-UNDEBUG', str(c), '-o', str(exe)], check=True)
     subprocess.run([str(exe)], check=True)

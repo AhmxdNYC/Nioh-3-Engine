@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <string>
 
-#define ADDON_VERSION "1.5.6"
+#define ADDON_VERSION "1.6.0"
 
 namespace codeready {
 struct Result;  // shared/code_ready.h

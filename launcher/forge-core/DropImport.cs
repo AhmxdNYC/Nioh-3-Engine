@@ -6,9 +6,143 @@ using System.IO.Compression;
 using System.Linq;
 
 namespace Shrine {
+    // Files dropped out of an archive program lie in a folder of its own below the temp folder, and it deletes them as soon as the drop has
+    // returned; the import runs later. So they get a second name (a hard link: at once, for any size), or where that does not work a copy.
+    public sealed partial class DroppedFiles : IDisposable {
+        const string Prefix = "nioh3-forge-drop-";
+        const long SlowBytes = 32L << 20;
+        const int MaxBeside = 200;
+        internal static bool NoLinks;  // a test: a disk without hard links
+
+        public IList<string> Paths { get; private set; }
+        readonly List<string> folders = new List<string>();
+        DroppedFiles() { }
+
+        // To be called while the drop is still going on. `slow` gets what to show before something big is copied. What cannot be kept is
+        // passed on as it is: the import says what is wrong with it.
+        public static DroppedFiles Keep(IList<string> paths, string gameRoot, Action<string> slow) { return Keep(paths, gameRoot, slow, TempFolders()); }
+        internal static DroppedFiles Keep(IList<string> paths, string gameRoot, Action<string> slow, IList<string> temps) {
+            var it = new DroppedFiles { Paths = paths.ToList() };
+            try {
+                var inTemp = new Dictionary<int, string>();
+                for (int i = 0; i < it.Paths.Count; i++) {
+                    string temp = TempOf(it.Paths[i], temps, gameRoot);
+                    if (temp != null) inTemp[i] = temp;
+                }
+                if (inTemp.Count == 0) return it;
+                foreach (string temp in inTemp.Values.Distinct().ToList()) RemoveOld(temp);
+                long copied = 0;
+                bool told = false;
+                // One folder for each folder they come from: files that belong together stay side by side.
+                foreach (var from in inTemp.GroupBy(p => Path.GetDirectoryName(Full(it.Paths[p.Key])))) {
+                    string to = Path.Combine(it.NewFolder(from.First().Value), PickName(from.Key));
+                    Directory.CreateDirectory(to);
+                    foreach (var one in from) {
+                        string source = Full(it.Paths[one.Key]), target = Path.Combine(to, Path.GetFileName(source));
+                        try {
+                            Take(source, target, delegate(long size) {
+                                copied += size;
+                                if (told || copied < SlowBytes || slow == null) return;
+                                told = true;
+                                slow("Copying from the archive program...");
+                            });
+                            it.Paths[one.Key] = target;
+                        } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                    }
+                    // What was not dropped but lies beside it, like the other parts of an archive or an .ini: there as before, but never copied.
+                    foreach (string beside in Directory.EnumerateFiles(from.Key).Take(MaxBeside)) {
+                        string target = Path.Combine(to, Path.GetFileName(beside));
+                        if (!File.Exists(target)) Linked(beside, target);
+                    }
+                }
+            } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            return it;
+        }
+
+        string NewFolder(string temp) {
+            string to = Path.Combine(temp, Prefix + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(to);
+            folders.Add(to);
+            return to;
+        }
+
+        // Files picked together are named after their folder, in the messages and sometimes in the game folder. So ours is called as theirs was,
+        // unless that is only a number an archive program made up.
+        static readonly string[] MadeUpNames = { "7zO", "7zE", "Rar$", "nioh3-forge-", "shrine-" };
+        static string PickName(string folder) {
+            string name = Path.GetFileName(folder);
+            return string.IsNullOrEmpty(name) || name[0] == '.' || MadeUpNames.Any(m => name.StartsWith(m, StringComparison.OrdinalIgnoreCase)) ? Library.UnnamedPick : name;
+        }
+
+        static string Full(string path) { return Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar); }
+
+        static IList<string> TempFolders() {
+            var list = new List<string> { Path.GetTempPath() };
+            if (ForgePath.Windows) list.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Temp"));
+            else {
+                string cache = Environment.GetEnvironmentVariable("XDG_CACHE_HOME");
+                list.AddRange(new[] { "/tmp", "/var/tmp", Path.IsPathRooted(cache ?? "") ? cache : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache") });
+            }
+            return list.Where(Path.IsPathRooted).Select(Full).Distinct().ToList();
+        }
+
+        // The temp folder this one is in, in a folder of some program. Right in the temp folder nobody clears it at once.
+        static string TempOf(string path, IList<string> temps, string gameRoot) {
+            try {
+                string full = Full(path), parent = Path.GetDirectoryName(full);
+                if (parent == null || !File.Exists(full) && !Directory.Exists(full) || AtomicIo.IsLink(full) || gameRoot != null && EngineLayout.Inside(gameRoot, full)) return null;
+                return temps.FirstOrDefault(t => ForgePath.Below(t, parent) && !ForgePath.Same(t, parent));
+            } catch (ArgumentException) { } catch (NotSupportedException) { } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            return null;
+        }
+
+        static void Take(string source, string target, Action<long> copies) {
+            if (!Directory.Exists(source)) {
+                if (Linked(source, target)) return;
+                copies(new FileInfo(source).Length);
+                File.Copy(source, target);
+                return;
+            }
+            Directory.CreateDirectory(target);
+            foreach (string inside in Directory.EnumerateFileSystemEntries(source))
+                if (!AtomicIo.IsLink(inside)) Take(inside, Path.Combine(target, Path.GetFileName(inside)), copies);
+        }
+
+        static bool Linked(string source, string target) {
+            if (NoLinks) return false;
+            try {
+                if (ForgePath.Windows) return (File.GetAttributes(source) & (FileAttributes.ReadOnly | FileAttributes.ReparsePoint)) == 0 && CreateHardLinkW(target, source, IntPtr.Zero);  // read-only: its second name could not be deleted
+                return !AtomicIo.IsLink(source) && link(System.Text.Encoding.UTF8.GetBytes(source + "\0"), System.Text.Encoding.UTF8.GetBytes(target + "\0")) == 0;
+            } catch (IOException) { return false; } catch (UnauthorizedAccessException) { return false; }
+        }
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+        static extern bool CreateHardLinkW(string name, string there, IntPtr security);
+        [System.Runtime.InteropServices.DllImport("libc")] static extern int link(byte[] there, byte[] name);
+
+        // Of a Mod Forge that ended before its import did.
+        static void RemoveOld(string temp) {
+            foreach (string old in Directory.GetDirectories(temp, Prefix + "*"))
+                try { if (Directory.GetLastWriteTimeUtc(old) < DateTime.UtcNow.AddDays(-1)) Remove(old); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+
+        static void Remove(string folder) {
+            if (!Directory.Exists(folder) || AtomicIo.IsLink(folder)) return;
+            if (ForgePath.Windows)
+                foreach (string file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories))
+                    if ((File.GetAttributes(file) & FileAttributes.ReadOnly) != 0) File.SetAttributes(file, FileAttributes.Normal);  // a copy
+            Directory.Delete(folder, true);
+        }
+
+        public void Dispose() {
+            foreach (string folder in folders) try { Remove(folder); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            folders.Clear();
+        }
+    }
+
     // What one drop did. Errors are real refusals (safety rules); Soft lines are notes that never block an import.
     public sealed class DropResult {
-        public int Ok;
+        public int Ok;     // items of the drop
+        public int Mods;   // what was in them: one item can hold several
         public bool AnyAutoFix;
         public string LastNote;
         public readonly List<string> Notes = new List<string>();
@@ -27,8 +161,9 @@ namespace Shrine {
     //   - only one Ultimate ASI Loader is kept; nothing from a drop is ever run.
     public sealed partial class Library {
         public const string ImportBackupPrefix = "shrine-import-backup-";
-        const int MaxDropFiles = 20000;
-        const long MaxDropBytes = 4L * 1024 * 1024 * 1024;
+        internal const string UnnamedPick = "Selection";
+        internal const int MaxDropFiles = 20000;
+        internal const long MaxDropBytes = 4L * 1024 * 1024 * 1024;
 
         // Types Mod Forge knows what to do with or that are plainly mod data/docs. Anything else is copied with a soft note.
         static readonly HashSet<string> KnownTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
@@ -65,6 +200,7 @@ namespace Shrine {
                 var handledDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (string path in items) {
                     string dropName = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                    int before = r.Ok, asis = r.AddedAsi.Count, inPack = 1;
                     try {
                         if (File.Exists(path) && path.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)
                             && handledDirs.Contains(Path.GetDirectoryName(Path.GetFullPath(path)) ?? ""))
@@ -122,7 +258,7 @@ namespace Shrine {
                             continue;
                         }
                         if (LooksLikePluginPack(path)) {
-                            string note = ImportPluginPack(path);
+                            string note = ImportPluginPack(path, out inPack);
                             r.LastNote = note;
                             r.AnyAutoFix = true;
                             r.Notes.Add(dropName + " (Plugin pack — auto-routed to plugins\\): " + note);
@@ -131,7 +267,7 @@ namespace Shrine {
                             continue;
                         }
                         if (LooksLikeMultiModPack(path)) {
-                            string note = ImportModPack(path);
+                            string note = ImportModPack(path, out inPack);
                             r.LastNote = note;
                             r.AnyAutoFix = true;
                             r.Notes.Add(dropName + " (Mod Pack — grouped as a collapsible pack): " + note);
@@ -154,6 +290,8 @@ namespace Shrine {
                         r.Ok++;
                     } catch (Exception error) {
                         r.Errors.Add(dropName + " — " + error.Message);
+                    } finally {
+                        if (r.Ok > before) r.Mods += Math.Max(inPack, r.AddedAsi.Count - asis);
                     }
                 }
             } finally {
@@ -208,7 +346,7 @@ namespace Shrine {
             if (!loose) return paths;
             staged = Path.Combine(Path.GetTempPath(), "shrine-sel-" + Guid.NewGuid().ToString("N"));
             string folder = Path.GetFileName(parent);
-            if (string.IsNullOrEmpty(folder) || folder.IndexOfAny(ForgePath.BadNameChars) >= 0) folder = "Selection";
+            if (string.IsNullOrEmpty(folder) || folder.IndexOfAny(ForgePath.BadNameChars) >= 0) folder = UnnamedPick;
             string inner = Path.Combine(staged, folder);
             try {
                 Directory.CreateDirectory(inner);
@@ -344,12 +482,20 @@ namespace Shrine {
             public readonly List<string> Created = new List<string>();
             public readonly List<string> CreatedDirs = new List<string>();
             public readonly List<KeyValuePair<string, string>> Moved = new List<KeyValuePair<string, string>>();  // original -> backup
+            readonly List<KeyValuePair<string, byte[]>> before = new List<KeyValuePair<string, byte[]>>();  // a list of ours -> its text, null = there was none
             public string BackupDir;
             public string LoaderPlaced;
+            public void Remember(string path) { before.Add(new KeyValuePair<string, byte[]>(path, File.Exists(path) ? File.ReadAllBytes(path) : null)); }
             public void Rollback() {
                 for (int i = Created.Count - 1; i >= 0; i--) DeleteCreated(Created[i]);
                 for (int i = Moved.Count - 1; i >= 0; i--) {
                     try { if (!File.Exists(Moved[i].Key)) File.Move(Moved[i].Value, Moved[i].Key); } catch { }
+                }
+                foreach (var f in before) {
+                    try {
+                        if (IsLink(f.Key)) continue;
+                        if (f.Value == null) File.Delete(f.Key); else File.WriteAllBytes(f.Key, f.Value);
+                    } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 }
                 for (int i = CreatedDirs.Count - 1; i >= 0; i--) {
                     try { if (Directory.Exists(CreatedDirs[i]) && !Directory.EnumerateFileSystemEntries(CreatedDirs[i]).Any()) Directory.Delete(CreatedDirs[i]); } catch { }
@@ -401,6 +547,7 @@ namespace Shrine {
             var programs = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             var movedUp = new List<string>();
             long total = 0;
+            List<string> brought = new List<string>(), mods = new List<string>();
             try {
                 foreach (string file in files) {
                     string rel = RelUnder(srcBase, file);
@@ -420,6 +567,10 @@ namespace Shrine {
                         case Placed.Kept: kept++; keptNames.Add(destRel); break;
                         default: skipped.Add(destRel + " (" + why + ")"); break;
                     }
+                    if (res != Placed.Skipped) {
+                        if (destRel.EndsWith(".asi", StringComparison.OrdinalIgnoreCase)) mods.Add(ForgePath.Name(destRel));
+                        else brought.Add(ModsName(destRel, looseMods(destRel)));
+                    }
                     if (res == Placed.Added || res == Placed.Updated) {
                         string ext = Path.GetExtension(file);
                         if (ProgramTypes.Contains(ext)) programs.Add(ext.ToLowerInvariant());
@@ -431,6 +582,7 @@ namespace Shrine {
                 }
                 if (added + updated + same + kept == 0)
                     throw new IOException(skipped.Count > 0 ? "Nothing in it could be placed safely: " + skipped[0] + "." : "It has no files.");
+                AlsoBrought(brought, mods);
             } catch {
                 j.Rollback();
                 throw;

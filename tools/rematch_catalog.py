@@ -50,6 +50,8 @@ import struct
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import boss_evidence  # noqa: E402
 N = ROOT / "notes"
 LFM = pathlib.Path(os.environ.get("NIOH3_LFM") or os.environ.get("NIOH3_TEST_LFM") or (ROOT / "data" / "extract" / "lfm"))
 IDTAB = ("archive_08", "AE", "50B70535D0EDD19523951019C533295915AE7D4F65FE37E351E09D3858A8C5")
@@ -85,6 +87,9 @@ EXTRA = ["Marubashi Chuya"]      # second boss of the Yagyu Principles duel (0xF
 # wake_step (E rows): the WaveNudgeAt offset that woke each Picture Scroll record in the test runs, so the first warp under the loading
 # screen lands on it. 0 = the record warp itself / not measured (the plain walk). Sources: pc2 #78351 E00-E09, Ally #78283 E10-E19, E07 Ally #78389.
 WAKE_STEP = {0: 4, 1: 1, 4: 2, 7: 9, 8: 1, 9: 3, 10: 2, 17: 1, 18: 1}
+# rows whose generated name hides the boss the player looks for: 0x4A21 is the last DLC2 main mission, its final boss is Rodrigo
+# with Cerberus (mission text), but the sorted name began with Beatrice. (found by Zack7214)
+ROW_NAME = {0x4A21: "Rodrigo & Cerberus (DLC2 final boss)"}
 # warning (human #94922): a known live problem shown on the row's menu line and footer, keyed by replay mission id. Data, not code:
 # the menu shows any non-empty warning the same way. Remove the entry once the live fix is proven.
 ROW_WARN = {0xB24D: "Known bug: Death Veil may not appear (bar only, wave never starts). Fix in progress."}
@@ -996,13 +1001,14 @@ CONFIRMED_JSON = ROOT / "tools" / "boss_confirmed.json"
 def apply_confirmed(out, path=CONFIRMED_JSON):
     """confirmed (human #84670, #99050): the date of a recorded working live entry for this row, else '-'. Evidence lives in
     tools/boss_confirmed.json with the row's fight-path fields at test time; any change to those fields (route, mission, warp,
-    arena, gate, wake step...) invalidates it, so new or changed bosses land in Not recently confirmed with no per-row rule."""
+    arena, gate, wake step...) invalidates it, so new or changed bosses land in Not recently confirmed with no per-row rule.
+    A fight with Training's replacement is no evidence (tools/boss_evidence.py)."""
     reg = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"rows": [], "path_fields": []}
     fields = reg.get("path_fields", [])
     ev = {r["id"]: r for r in reg.get("rows", [])}
     for o in out:
         e = ev.get(o["id"])
-        ok = e is not None and o.get("route") != "X" and all((str(o.get(f, "")).replace("\t", " ") or "-") == e["path"].get(f, "-") for f in fields)
+        ok = e is not None and boss_evidence.proves(e) and o.get("route") != "X" and all((str(o.get(f, "")).replace("\t", " ") or "-") == e["path"].get(f, "-") for f in fields)
         o["confirmed"] = e["date"] if ok else "-"
     return out
 
@@ -1300,7 +1306,7 @@ def mrow(rt, mid, b, lst, ma, fi):
     pid = mb if (mb and (mb in pids or not pids)) else (pids[0] if pids else "")
     o = blank()
     mt = mtitle(b, ma.get(mid, {}).get("boss_name", ""))
-    nm = ascii_(" & ".join(names)) if names else mt
+    nm = ROW_NAME.get(mid, ascii_(" & ".join(names)) if names else mt)
     o.update({"id": "%s%04X" % ("D" if rt == "D" else "R", mid), "name": nm if len(nm) <= 60 else nm[:57] + "...",
               "mission_name": mt, "region": region_of(b["era"]), "route": rt, "replay_mission_id": "0x%04X" % mid,
               "hidden": "1" if rt == "H" else "0", "story_mission": "0x%04X" % mid, "defeat_kind": "clear",
@@ -1619,6 +1625,7 @@ def build_dlc2_from_game(game_dir, tsv_path):
         fi = {mid: {"start": starts, "box": boxes, "trig": trigs, "gate": gates, "boss": bosses_by_pid}}
         nm = ascii_(" & ".join(names))
         mt = display_mission_name(title, nm, [])
+        nm = ROW_NAME.get(mid, nm)
         o = blank()
         o.update({"id": "%s%04X" % ("D" if rt == "D" else "R", mid),
                   "name": nm if len(nm) <= 60 else nm[:57] + "...",
@@ -1698,7 +1705,21 @@ def main():
     ap.add_argument("--game", help="Nioh3 game folder: sync DLC2 Era-9 rows straight from LFM archives into the TSV")
     ap.add_argument("--out", default=str(ROOT / "mod" / "Nioh3BossRematch" / "Nioh3BossRematch_bosses.tsv"))
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--confirmed", action="store_true", help="only the 'confirmed' column of the TSV, from tools/boss_confirmed.json (no game data needed)")
     a = ap.parse_args()
+    if a.confirmed:
+        p = pathlib.Path(a.out)
+        old = _eol(p.read_bytes())
+        lines = old.decode("ascii").split("\n")
+        at = next(i for i, l in enumerate(lines) if not l.startswith("#"))
+        cols = lines[at].split("\t")
+        rows = [dict(zip(cols, l.split("\t"))) for l in lines[at + 1:] if l]
+        new = "\n".join(lines[:at + 1] + ["\t".join(r[c] for c in cols) for r in apply_confirmed(rows)] + [""]).encode("ascii")
+        if not a.check:
+            p.write_bytes(new)
+        print("%s: confirmed column %s, %d rows confirmed" % (p.name, "written" if not a.check else "in sync" if new == old else "OUT OF DATE",
+                                                            sum(r["confirmed"] != "-" for r in rows)))
+        return 0 if new == old or not a.check else 1
     if a.index:
         build_index()
         return 0

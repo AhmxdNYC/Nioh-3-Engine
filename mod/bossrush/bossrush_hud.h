@@ -3,6 +3,8 @@
 // Included by bossrush.cpp inside namespace bossrush (after bossrush_records.h, before bossrush_driver.h).
 uint64_t g_rushSummaryUntil = 0;  // the end-of-run card shows until then (brush::EndCardUntil of g_rushEndCard)
 brush::EndCard g_rushEndCard;     // 2.0.16-test11: the Cleared / Defeated card's pop-up / dismiss state (Style Meter's rule, shared/result_card.h)
+N3CardPads g_rushEndPads;         // whether that card or the game has A and the D-pad (common/card_fight.h)
+void RushCardPadOff() { N3CardPadsTick(&g_rushEndPads, "BossRush", 0, 0, 0, 0, 0); }
 // test11: the mid-run HUD's place / size, Nioh3BossRush.ini [BossRush] HudX / HudY / HudScale (read once, written by the menu rows)
 brush::HudPlace g_rushPlace;
 bool g_rushPlaceRead = false;

@@ -28,8 +28,9 @@
 // Read only: XInputGetState (its own reader, nothing masked or injected), the player's action id and step, the engine
 // update counter. Game thread, every pump tick.
 // 0 = off (default) for both keys: nothing is read or written.
-// #135494 (human #135492): HITSTOP lines (Player log on only). The player's hit-stop = motion speed ctrl+0x3CC below 1 (0.3 on a hit,
-// drained by 0x7D13EC; GH #159). One start + one end line per episode, counted on engine frames (G+0x610 moved):
+// #135494 (human #135492): HITSTOP lines (Player log on only). The slow part of a player move = motion speed ctrl+0x3CC below 1
+// (seen: 0.80 early in every jump; timers drained by 0x7D13EC; GH #159). Normal hits, given or taken, do not lower it: the tag HITSTOP is an
+// old name, kept for log readers. One start + one end line per episode, counted on engine frames (G+0x610 moved):
 //   HITSTOP  start  act 0x61D7  speed 0.30  | fps 80  tier 120  VRR armed 1  HitStopFix 1
 //   HITSTOP  end    act 0x61D7  real 111 ms  frames 9  speed 0.30  | fps 80  tier 120  VRR armed 1  HitStopFix 1  k 1.50
 //   real ms = last normal frame before -> last slow frame (QPC), the same measure as the pc2 A/B poller. act = ACT id at the start.
@@ -46,12 +47,10 @@ static PlClk g_pl_clk;
 static PlSpd g_pl_spd;
 static FILE* g_pl_f;
 static uint64_t g_pl_bytes; static int g_pl_part;  // bytes in the current .txt (the cap) / rolls this session
-static SmPadPoll g_pl_pad; static uint32_t g_pl_frame;  // one pad snapshot per tick, empty slots re-asked every 2 s (common/pad_poll.h)
+static SmPadPoll g_pl_pad;  // this tick's pads, from the Input tool (common/input_link.h)
 static DWORD g_pl_t0, g_pl_flush, g_pl_act_t, g_pl_down_t[20];
 static uint32_t g_pl_act = 0xFFFFFFFFu;
 static WORD g_pl_btn; static int g_pl_dir = -1, g_pl_lt, g_pl_rt, g_pl_off;
-typedef DWORD (WINAPI* PlXGet)(DWORD, void*);
-static PlXGet g_pl_xget;
 static char g_pl_ini[MAX_PATH];  // #128100 ini path (menu row) / #128517 SET header
 static int SmWeaponSlot(void);  // style_meter_game.h (#127057), resolved once on a worker thread
 static int g_pl_wslot = -2, g_pl_style = -2; static uint64_t g_pl_wme; static uint32_t g_pl_loadN, g_pl_pauseN; static int g_pl_dtfps = -1;
@@ -121,25 +120,21 @@ static int PlOpen(void) {
     if (g_pl_f) return 1;
     if (g_pl_off) return 0;
     if (!PlFileOpen()) return 0;
-    HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll");
-    g_pl_xget = x ? (PlXGet)(ControllerFeaturesOn() ? (void*)GetProcAddress(x, "XInputGetState") : 0) : 0;
-    SmPadPollInit(&g_pl_pad);
+    const int pads = N3PadRead(&g_pl_pad, N3IN_PAD_SHARED);
+    { const char* w = N3InputWhy(); if (w) Log("PLAYERLOG: %s", w); }
     g_pl_t0 = GetTickCount();
-    PlLine(g_pl_t0, "LOG", "Nioh3 player log (human #122228): PAD = controller edges, ACT = player action id changes, | fps + newest frame ms%s%s", g_pl_xget ? "" : " (no XInput: actions only)",
+    PlLine(g_pl_t0, "LOG", "Nioh3 player log (human #122228): PAD = controller edges, ACT = player action id changes, | fps + newest frame ms%s%s", pads ? "" : " (no XInput: actions only)",
            g_cfg_pclk ? ", CLK = game clock vs wall clock once a second" : "");
-    PlLine(g_pl_t0, "LOG", "HITSTOP = the player's hit-stop start/end: real ms, engine frames, speed ctrl+0x3CC, fps, VRR tier/armed, HitStopFix (#135494)");
+    PlLine(g_pl_t0, "LOG", "HITSTOP = start/end of the slow part of a player move (old name; normal hits do not cause it): real ms, engine frames, speed ctrl+0x3CC, fps, VRR tier/armed, HitStopFix (#135494)");
     PlSetup();
-    Log("PLAYERLOG: writing %s\\Nioh3PlayerLog.txt (pad %s, cap %u MB a part)", g_dir, g_pl_xget ? "XInputGetState" : "missing", PL_CAP_BYTES >> 20);
+    Log("PLAYERLOG: writing %s\\Nioh3PlayerLog.txt (pad %s, cap %u MB a part)", g_dir, pads ? "XInputGetState" : "missing", PL_CAP_BYTES >> 20);
     return 1;
 }
 static const char* const kPlBtn[16] = {"Up", "Down", "Left", "Right", "Start", "Back", "LS", "RS", "LB", "RB", "?400", "?800", "A", "B", "X", "Y"};
 static const char* const kPlDir[8] = {"E", "NE", "N", "NW", "W", "SW", "S", "SE"};
 static void PlPad(DWORD now) {
     struct { DWORD pkt; WORD b; BYTE lt, rt; SHORT lx, ly, rx, ry; } s;
-    if (!g_pl_xget) return;
-    // 2.0.28 (always on): one shared snapshot per tick; an empty slot is re-asked every 2 s, not 4 XInput calls every frame
-    // (xinput re-enumerates devices for an empty slot on each call, #169692).
-    SmPadPollTick(&g_pl_pad, ++g_pl_frame, now, (SmXgsFn)g_pl_xget);
+    N3PadRead(&g_pl_pad, N3IN_PAD_SHARED);  // once per tick; the tool re-asks an empty slot every 2 s only (#169692)
     const int slot = PlPadFirst(g_pl_pad.ok);
     if (slot < 0) return;
     memcpy(&s, g_pl_pad.st[slot], sizeof s);
@@ -180,7 +175,7 @@ static void PlWpn(DWORD now) {
     if (!me) { PlLine(now, "WPN", "no player"); return; }
     PlLine(now, "WPN", "slot %d  style %s  (weapon/skill ids not mapped yet)", ws, sty == 0 ? "Samurai" : sty == 1 ? "Ninja" : "?");
 }
-// #135494 hit-stop episodes (see the header)
+// #135494 HITSTOP episodes: slow parts of moves (see the header)
 typedef struct { int on, logged, skip, nWin; uint32_t cnt, frames, act; double tPrev, t0, tLast; float minSpd; DWORD win; int seeded; } PlHs;
 static PlHs g_pl_hs;
 // Audit #25: EngineFix's hit-stop state from its Fight Context keys (shared/ef_ctx_keys.h, refreshed every 100 ms), not its export.

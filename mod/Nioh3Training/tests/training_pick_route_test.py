@@ -20,9 +20,8 @@ native = cut('static int NativeMissionRow(', 'static __attribute__((noinline)) i
 fightnow = cut('N3T_API int Nioh3Training_FightNow(uint32_t mission) {', 'N3T_API void Nioh3Training_SetArenaOnlyNext(')
 
 # The menu contract the route keys on: the Training page arena row sets Practice, the Boss Matches row clears it.
-br_path = root.parent / 'boss_rematch/rematch.cpp'
-br = br_path.read_text()
-act = br[br.index('bool ActBossRoute(int item) {'):br.index('int ArenaTrainRoute(int row) {')]
+_sys.path.insert(0, str(_P(__file__).resolve().parents[2] / "Nioh3BossRematch" / "tests")); from rematch_src import pick
+act = pick('ActBossRoute')
 assert 'const bool tele = item >= kItTeleport;' in act
 assert 'if (arena) SetPracticeNext(tele ? 1 : 0);' in act
 assert act.index('SetPracticeNext(tele ? 1 : 0)') < act.index('Post(arena ? kReqFight : kReqShrine')

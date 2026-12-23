@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include "../src/consent_calc.h"
+#include "../src/crash_budget_calc.h"
 #include "../src/filter_chain_calc.h"
 #include "../src/mail_scrub_calc.h"
 #include "../src/module_logs_calc.h"
@@ -91,6 +92,38 @@ static void Filters() {
         CHECK(last == &kBefore);
     }
     (void)kOther;
+}
+
+static void CrashBudget() {
+    using namespace crash_budget;
+    const uint64_t here[] = {0x1000, 0x2000}, there[] = {0x1000, 0x3000};
+    const uint64_t a = ExceptionId(0xC0000005, 0x1000, here, 2);
+    CHECK(a == ExceptionId(0xC0000005, 0x1000, here, 2) && a != ExceptionId(0xC0000005, 0x1000, there, 2));  // same address, other caller
+    CHECK(a != ExceptionId(0xC0000005, 0x1001, here, 2) && a != ExceptionId(0xC000001D, 0x1000, here, 2) && a != ExceptionId(0xC0000005, 0x1000, here, 0));
+    CHECK(PopupId("box 1") == PopupId("box 1") && PopupId("box 1") != PopupId("box 2"));
+    {
+        Budget b;
+        CHECK(b.First() && b.Ask(Kind::Exception, a) == Verdict::Write);
+        b.Done(Kind::Exception, a, true);
+        for (int i = 0; i < 500; ++i) CHECK(b.Ask(Kind::Exception, a) == Verdict::Same);
+        CHECK(!b.First() && b.Tried() == 1);
+        CHECK(b.Ask(Kind::Popup, a) == Verdict::Write && b.Ask(Kind::Exception, a + 1) == Verdict::Write);
+        b.Done(Kind::Other, 0, true);
+        CHECK(b.Ask(Kind::Other, 0) == Verdict::Write);  // two aborts: nothing says they are the same
+    }
+    {   // the first file could not be made: the same crash gets another try, but not for ever
+        Budget b;
+        for (int i = 0; i < kMaxRecords; ++i) { CHECK(b.Ask(Kind::Exception, a) == Verdict::Write); b.Done(Kind::Exception, a, false); }
+        CHECK(b.Ask(Kind::Exception, a) == Verdict::Full);
+    }
+    {   // a box that changes its text all the time leaves room for a real exception
+        Budget b;
+        int popups = 0, rest = 0;
+        for (uint64_t i = 0; i < 100; ++i) if (b.Ask(Kind::Popup, i) == Verdict::Write) { b.Done(Kind::Popup, i, true); ++popups; }
+        for (uint64_t i = 0; i < 100; ++i) if (b.Ask(Kind::Exception, i) == Verdict::Write) { b.Done(Kind::Exception, i, true); ++rest; }
+        CHECK(popups == kMaxPopups && rest == kMaxRecords - kMaxPopups);
+        CHECK(b.Ask(Kind::Exception, 0) == Verdict::Same && b.Ask(Kind::Other, 0) == Verdict::Full);
+    }
 }
 
 static std::string Mails(const std::string& s) {
@@ -184,6 +217,7 @@ static void Files() {
 int main() {
     Consent();
     Filters();
+    CrashBudget();
     Mail();
     Scrubs();
     Words();

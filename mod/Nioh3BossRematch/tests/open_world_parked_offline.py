@@ -5,7 +5,8 @@ import pathlib, re, sys
 root = pathlib.Path(__file__).resolve().parents[1]
 core = (root / ".." / "boss_rematch" / "rematch_core.h").read_text(encoding="utf-8", errors="replace")
 core += (root / ".." / "common" / "boss_catalog.h").read_text(encoding="utf-8", errors="replace")  # 048fe3f94: the catalogue row moved here
-rm = (root / ".." / "boss_rematch" / "rematch.cpp").read_text(encoding="utf-8", errors="replace")
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from rematch_src import FILES, pick  # noqa: E402
 sys.path.insert(0, str(root.parent / "Nioh3Training" / "tests")); from training_source import training_source
 tr = training_source()
 fail = []
@@ -14,12 +15,10 @@ if not re.search(r"bool OpenWorld\(\) const \{ return route == kX && summonChr &
 code = "\n".join(l.split("//", 1)[0] for l in core.splitlines())  # strip // comments
 if re.search(r"\bsummonChr\s*=(?!=)", code.replace("uint32_t summonChr = 0;", "")):
     fail.append("rematch_core.h / common/boss_catalog.h assigns summonChr: open-world list is re-enabled (parked by human #92460)")
-rmc = "\n".join(l.split("//", 1)[0] for l in rm.splitlines())
+rmc = "\n".join(l.split("//", 1)[0] for t in FILES.values() for l in t.splitlines())
 if re.search(r"\bsummonChr\s*=(?!=)", rmc):
-    fail.append("rematch.cpp assigns summonChr outside the parser")
-for fn in ("bool ActOpenWorld(int row) {",):
-    i = rm.find(fn)
-    if i < 0 or "OpenWorld()" not in rm[i:i + 300]: fail.append(f"{fn} must refuse non-OpenWorld rows")
+    fail.append("boss_rematch assigns summonChr outside the parser")
+if "OpenWorld()" not in pick("ActOpenWorld")[:300]: fail.append("ActOpenWorld must refuse non-OpenWorld rows")
 m = re.search(r"static int TrFieldArrive\([^)]*\) \{(.{0,200})", tr, re.S)
 if not m or "if (!chr" not in m.group(1): fail.append("Training FieldArrive must refuse chr 0")
 tsv = (root / "Nioh3BossRematch_bosses.tsv").read_text(encoding="utf-8", errors="replace").splitlines()

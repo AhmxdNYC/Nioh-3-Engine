@@ -10,6 +10,7 @@
 #include <string>
 #include "../../boss_rematch/menu/menu_rules_calc.h"
 #include "../../boss_rematch/menu/settings_catalog.h"
+#include "rematch_src.h"
 
 static int g_n, g_bad;
 #define CHECK(c) do { ++g_n; if (!(c)) { ++g_bad; printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
@@ -44,7 +45,7 @@ int main() {
 
     // 3. source contract
     // (Boss Rush's own rows are checked by Boss Rush's tests: mod/bossrush/tests/boss_rush_test.cpp; it is its own DLL since 2.0.28)
-    const std::string rem = Slurp("../boss_rematch/rematch.cpp"), mainc = Slurp("../boss_rematch/main.cpp"), ui = Slurp("../boss_rematch/ui.cpp"),
+    const std::string rem = RematchSource("../boss_rematch"), mainc = Slurp("../boss_rematch/main.cpp"), ui = Slurp("../boss_rematch/ui.cpp"),
                       pdef = Slurp("../boss_rematch/menu/page_defaults_menu.h"),
                       tb = Slurp("../training/menu/training_bosses_menu.h");  // F-tr: Training's own tab now
     CHECK(!rem.empty() && !mainc.empty() && !ui.empty() && !pdef.empty() && !tb.empty());

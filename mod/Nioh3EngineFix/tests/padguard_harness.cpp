@@ -1,4 +1,4 @@
-// padguard_harness.cpp - offline test of padguard.cpp (PadListGuard, GitHub #79 / #55): a fake v2.02 image with the dump's bytes at
+// padguard_harness.cpp - offline test of padguard.cpp (PadListGuard, GitHub #79 / #55): copies of a whole 3.00 game dump with stops at
 // every pad list-walk site (and the first instruction at each exit), Start() for each ini / byte case, then every site is entered
 // with a node of 0 / head / another node, unpatched and patched, and the stop address (ud2 at the walk's continue / exit),
 // all GPRs and the arithmetic flags are compared. Also checks the chained unwind of the caves and the PADGUARD log line.
@@ -14,6 +14,7 @@
 
 #include "../../crash_guards/padguard.h"
 #include "../../crash_guards/padguard_cave.h"
+#include "dump_image.h"
 
 using padguard_cave::kNumSites;
 using padguard_cave::kWalks;
@@ -51,42 +52,35 @@ static bool Logged(const char* s) {
     return f;
 }
 
-constexpr uint32_t kSize = 0x52FB000;
 constexpr uint32_t kFakeUnwind = 0x1000;  // fake host UNWIND_INFO: push rbx ; sub rsp,20h
-struct Host {
-    uint32_t begin, end;
-};
-static const Host kHosts[] = {{0x42FAC8, 0x4305A4}, {0x4309F8, 0x430B56}, {0x430B58, 0x431409}, {0x438604, 0x438706}, {0x433A4C, 0x433F42}};  // dump .pdata
-static RUNTIME_FUNCTION g_hostRf[5];
+static uint8_t* g_stock = nullptr;         // the dump as read; every case works on a copy
+static uint32_t g_rva[kNumSites];          // the sites of this game version, found by pattern
+static RUNTIME_FUNCTION g_hostRf[kNumSites];
+static int g_hosts = 0;
 
-static void Commit(uint8_t* base, uint32_t rva, size_t n) {
-    const uint32_t lo = rva & ~0xFFFu;
-    VirtualAlloc(base + lo, (rva + n + 0xFFF - lo) & ~(size_t)0xFFF, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+static uint32_t ExitRva(int k) { return (uint32_t)padguard_cave::ExitOf(kWalks[k], g_rva[k]); }
+static uint32_t ContRva(int k) { return g_rva[k] + kWalks[k].len; }
+
+// The functions the sites are in, from the image's own .pdata, with the fake prolog above.
+static void FindHosts() {
+    const auto* nt = (const IMAGE_NT_HEADERS64*)(g_stock + ((const IMAGE_DOS_HEADER*)g_stock)->e_lfanew);
+    const IMAGE_DATA_DIRECTORY& d = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
+    const auto* rf = (const RUNTIME_FUNCTION*)(g_stock + d.VirtualAddress);
+    for (DWORD i = 0; i < d.Size / sizeof *rf; ++i) {  // sorted by address
+        bool host = false;
+        for (uint32_t at : g_rva) host = host || (at >= rf[i].BeginAddress && at < rf[i].EndAddress);
+        if (host && g_hosts < kNumSites) g_hostRf[g_hosts++] = {rf[i].BeginAddress, rf[i].EndAddress, kFakeUnwind};
+    }
 }
-static uintptr_t ExitRva(int k) { return padguard_cave::ExitOf(kWalks[k], kWalks[k].rva); }
-static uintptr_t ContRva(int k) { return kWalks[k].rva + kWalks[k].len; }
 
 static uint8_t* MakeImage(bool unwind) {
-    uint8_t* b = (uint8_t*)VirtualAlloc(nullptr, kSize, MEM_RESERVE, PAGE_NOACCESS);
+    uint8_t* b = (uint8_t*)VirtualAlloc(nullptr, dumpimg::g_size + 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
     if (!b) return nullptr;
-    Commit(b, 0, 0x2000);
-    auto* dos = (IMAGE_DOS_HEADER*)b;
-    dos->e_magic = IMAGE_DOS_SIGNATURE;
-    dos->e_lfanew = 0x80;
-    auto* nt = (IMAGE_NT_HEADERS64*)(b + 0x80);
-    nt->Signature = IMAGE_NT_SIGNATURE;
-    nt->OptionalHeader.SizeOfImage = kSize;
-    for (int k = 0; k < kNumSites; ++k) {
-        Commit(b, kWalks[k].rva, 16);
-        memcpy(b + kWalks[k].rva, kWalks[k].orig, kWalks[k].len);
-        Commit(b, (uint32_t)ExitRva(k), 16);
-        memcpy(b + ExitRva(k), kWalks[k].exitBytes, kWalks[k].exitLen);
-    }
+    memcpy(b, g_stock, dumpimg::g_size);
     if (unwind) {  // the hosts' RUNTIME_FUNCTIONs (fake prolog: push rbx ; sub rsp,20h), like the game's .pdata
         const uint8_t ui[] = {1, 6, 2, 0, 6, 0x32, 1, 0x30};  // v1, prolog 6, 2 codes: @6 ALLOC_SMALL 20h, @1 PUSH_NONVOL rbx
         memcpy(b + kFakeUnwind, ui, sizeof ui);
-        for (int i = 0; i < 5; ++i) g_hostRf[i] = {kHosts[i].begin, kHosts[i].end, kFakeUnwind};
-        CHECK(RtlAddFunctionTable(g_hostRf, 5, (DWORD64)b), "host function table");
+        CHECK(RtlAddFunctionTable(g_hostRf, g_hosts, (DWORD64)b), "host function table");
     }
     return b;
 }
@@ -130,7 +124,8 @@ static CONTEXT Run(uint8_t* img, int k, uint64_t v, Regs* in) {
     const uint64_t H = (uint64_t)g_head;
     Regs r{H, H, 0x1111, 0x2222, H, H, 0x3333, 0x8888, 0x9999, 0xAAAA, H, 0xDDDD, H, H};  // r15 = H: 433EDE compares with r15
     if (kWalks[k].node == padguard_cave::kRbx) r.rbx = v;
-    else r.rdi = v;
+    else if (kWalks[k].node == padguard_cave::kRdi) r.rdi = v;
+    else r.rax = v;
     *in = r;
     std::vector<uint8_t> c = {0x53, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x08};
     Imm(c, 0x48, 0xB8, (uint64_t)&g_savedRsp);
@@ -139,7 +134,7 @@ static CONTEXT Run(uint8_t* img, int k, uint64_t v, Regs* in) {
     Imm(c, 0x48, 0xBE, r.rsi), Imm(c, 0x48, 0xBF, r.rdi), Imm(c, 0x48, 0xBD, r.rbp), Imm(c, 0x49, 0xB8, r.r8);
     Imm(c, 0x49, 0xB9, r.r9), Imm(c, 0x49, 0xBA, r.r10), Imm(c, 0x49, 0xBC, r.r12), Imm(c, 0x49, 0xBD, r.r13);
     Imm(c, 0x49, 0xBE, r.r14), Imm(c, 0x49, 0xBF, r.r15);
-    Imm(c, 0x49, 0xBB, (uint64_t)(img + kWalks[k].rva));
+    Imm(c, 0x49, 0xBB, (uint64_t)(img + g_rva[k]));
     c.insert(c.end(), {0x41, 0xFF, 0xE3});  // jmp r11
     const size_t landing = c.size();
     c.insert(c.end(), {0x48, 0x83, 0xC4, 0x08, 0x41, 0x5F, 0x41, 0x5E, 0x41, 0x5D, 0x41, 0x5C, 0x5F, 0x5E, 0x5D, 0x5B, 0xC3});
@@ -160,9 +155,11 @@ static void Stubs(uint8_t* img) {  // ud2 at every continue / exit
     }
     FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
 }
-static void Exits(uint8_t* img) {  // the real first instruction back at every exit (Start verifies it)
-    for (int k = 0; k < kNumSites; ++k) memset(img + ContRva(k), 0, 2);
-    for (int k = 0; k < kNumSites; ++k) memcpy(img + ExitRva(k), kWalks[k].exitBytes, kWalks[k].exitLen);
+static void Exits(uint8_t* img) {  // the game's own bytes back at every continue / exit (Start verifies the code around them)
+    for (int k = 0; k < kNumSites; ++k) {
+        memcpy(img + ContRva(k), g_stock + ContRva(k), 2);
+        memcpy(img + ExitRva(k), g_stock + ExitRva(k), 2);
+    }
 }
 
 constexpr DWORD kFlags = 0x8D5;  // CF PF AF ZF SF OF
@@ -175,14 +172,30 @@ static bool RegsAre(const CONTEXT& a, const Regs& r) {
            a.R8 == r.r8 && a.R9 == r.r9 && a.R10 == r.r10 && a.R12 == r.r12 && a.R13 == r.r13 && a.R14 == r.r14 && a.R15 == r.r15;
 }
 
+// the start of site k's hit line
+static const char* Hit(int k, const char* n) {
+    static char s[80];
+    snprintf(s, sizeof s, "PADGUARD: null list link at +%X (hit%s", g_rva[k], n);
+    return s;
+}
+
 static uint8_t* CaveOf(uint8_t* img, int k) {
-    const uint8_t* s = img + kWalks[k].rva;
+    const uint8_t* s = img + g_rva[k];
     int32_t d;
     memcpy(&d, s + 1, 4);
     return (uint8_t*)s + 5 + d;
 }
 
-int main() {
+int main(int argc, char** argv) {
+    setvbuf(stdout, nullptr, _IONBF, 0);
+    g_stock = dumpimg::Load(argc > 1 ? argv[1] : "re\\Nioh3.dump.exe");
+    if (!g_stock) return 2;
+    for (int k = 0; k < kNumSites; ++k) {
+        g_rva[k] = Grva(kWalks[k].rva);
+        CHECK(g_rva[k] && !memcmp(g_stock + g_rva[k], kWalks[k].orig, kWalks[k].len), "walk %X not found (%X)", kWalks[k].rva, g_rva[k]);
+    }
+    if (g_fail) return 1;
+    FindHosts();
     InitializeCriticalSection(&g_logLock);
     g_code = (uint8_t*)VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
     AddVectoredExceptionHandler(1, Veh);
@@ -196,9 +209,9 @@ int main() {
     for (int k = 0; k < kNumSites; ++k) {
         CHECK(padguard_cave::Shaped(kWalks[k]), "site %X shape", kWalks[k].rva);
         for (int j = 0; j < kNumSites; ++j)
-            for (uintptr_t a : {ContRva(k), ExitRva(k)})
-                CHECK(a + 2 <= kWalks[j].rva || a >= kWalks[j].rva + kWalks[j].len || a == kWalks[j].rva,
-                      "stub %zX overlaps site %X", (size_t)a, kWalks[j].rva);
+            for (uint32_t a : {ContRva(k), ExitRva(k)})
+                CHECK(a + 2 <= g_rva[j] || a >= g_rva[j] + kWalks[j].len || a == g_rva[j],
+                      "stub %X overlaps site %X", a, kWalks[j].rva);
     }
 
     // ---- default ini: install, semantics, unwind, log
@@ -228,12 +241,16 @@ int main() {
         si.log = &Log;
         si.iniPath = ini;
         si.base = (uintptr_t)b;
-        si.knownBuild = true;
+        si.knownBuild = false;
         padguard::Start(si);
         CHECK(Logged("PADGUARD: installed at 16 of 16 pad list walks"), "install line");
         CHECK(Logged("unwind registered"), "unwind registered");
+        CHECK(Logged("PADGUARD: pad map guard installed at") && Logged("(#96: a pad missing") && Logged("(#115: a pad missing"),
+              "both pad map guards installed");
+        CHECK(Logged("(#96 map lookup, #167794") && Logged("(#115 map lookup, #167794"), "both null-node guards installed");
+        CHECK(Logged("PADGUARD: inlined pad map lookup guarded at"), "inlined lookup guarded");
         for (int k = 0; k < kNumSites; ++k) {
-            const uint8_t* s = b + kWalks[k].rva;
+            const uint8_t* s = b + g_rva[k];
             CHECK(s[0] == 0xE9, "site %X not patched", kWalks[k].rva);
             for (int i = 5; i < kWalks[k].len; ++i) CHECK(s[i] == 0x90, "site %X pad byte %d", kWalks[k].rva, i);
         }
@@ -281,8 +298,8 @@ int main() {
             }
         }
         Sleep(400);  // watcher
-        CHECK(Logged("PADGUARD: null list link at +42FB3E (hit 1)"), "hit line for 42FB3E");
-        CHECK(Logged("PADGUARD: null list link at +430A38 (hit 1)"), "hit line for 430A38");
+        CHECK(Logged(Hit(0, " 1)")), "hit line for 42FB3E");
+        CHECK(Logged(Hit(7, " 1)")), "hit line for 430A38");
         // rate limit: 30 more hits at one site within a second -> at most 20 lines for it
         for (int i = 0; i < 30; ++i) {
             Regs in;
@@ -292,7 +309,7 @@ int main() {
         Sleep(300);
         int lines = 0;
         for (auto& l : g_lines)
-            if (l.find("+42FB3E (hit") != std::string::npos) ++lines;
+            if (l.find(Hit(0, "")) != std::string::npos) ++lines;
         CHECK(lines >= 15 && lines <= 20, "rate limit: %d lines for 42FB3E", lines);
         RtlDeleteFunctionTable(g_hostRf);
     }
@@ -306,9 +323,9 @@ int main() {
         si.log = &Log;
         si.iniPath = ini;
         si.base = (uintptr_t)b;
-        si.knownBuild = true;
+        si.knownBuild = false;
         padguard::Start(si);
-        for (int k = 0; k < kNumSites; ++k) CHECK(!memcmp(b + kWalks[k].rva, kWalks[k].orig, kWalks[k].len), "site %X written while off", kWalks[k].rva);
+        for (int k = 0; k < kNumSites; ++k) CHECK(!memcmp(b + g_rva[k], kWalks[k].orig, kWalks[k].len), "site %X written while off", kWalks[k].rva);
         CHECK(Logged("PADGUARD: off"), "off line");
     }
     // ---- one site's bytes differ (another patch): that walk alone is skipped; an exit that differs skips its site too
@@ -316,18 +333,18 @@ int main() {
         printf("case: bytes differ at 430A38, exit differs at 438659\n");
         g_lines.clear();
         uint8_t* b = MakeImage(false);
-        b[0x430A38 + 3] = 0x50;  // cmp rbx,[rsi+50h]
+        b[g_rva[7] + 3] = 0x50;  // cmp rbx,[rsi+50h]
         b[ExitRva(8) + 1] ^= 0x01;
         WriteIni(ini, "[General]\r\nPadListGuard = 1\r\n");
         padguard::StartInfo si;
         si.log = &Log;
         si.iniPath = ini;
         si.base = (uintptr_t)b;
-        si.knownBuild = true;
+        si.knownBuild = false;
         padguard::Start(si);
-        CHECK(b[0x430A38] == 0x48 && b[0x430A38 + 3] == 0x50, "differing site written");
-        CHECK(!memcmp(b + 0x438659, kWalks[8].orig, kWalks[8].len), "site with a differing exit written");
-        CHECK(b[0x42FB3E] == 0xE9, "other sites must still install");
+        CHECK(b[g_rva[7]] == 0x48 && b[g_rva[7] + 3] == 0x50, "differing site written");
+        CHECK(!memcmp(b + g_rva[8], kWalks[8].orig, kWalks[8].len), "site with a differing exit written");
+        CHECK(b[g_rva[0]] == 0xE9, "other sites must still install");
         CHECK(Logged("PADGUARD: installed at 14 of 16") && Logged("walks NOT guarded (bytes differ - another patch or build): 430A38 438659"),
               "partial install lines");
         CHECK(Logged("unwind NOT registered"), "no host table -> unwind not registered (logged)");
@@ -337,13 +354,13 @@ int main() {
         printf("case: no site matches\n");
         g_lines.clear();
         uint8_t* b = MakeImage(false);
-        for (int k = 0; k < kNumSites; ++k) b[kWalks[k].rva] = 0x90;
+        for (uint32_t at : g_rva) b[at] = 0x90;
         WriteIni(ini, "[General]\r\n");
         padguard::StartInfo si;
         si.log = &Log;
         si.iniPath = ini;
         si.base = (uintptr_t)b;
-        si.knownBuild = true;
+        si.knownBuild = false;
         padguard::Start(si);
         CHECK(Logged("PADGUARD: not installed (pad manager code bytes differ at every site"), "refusal line");
     }

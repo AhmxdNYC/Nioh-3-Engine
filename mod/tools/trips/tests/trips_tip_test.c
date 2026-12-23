@@ -58,6 +58,13 @@ static void Refused(const char* what, int i) {  // nothing written, the switch i
     if (ok || memcmp(before, (void*)(B + kTipCheck), sizeof before) || g_tp_api.tip_state() != N3TRIPS_TIP_NONE || g_tp_api.tip_skip(1) || g_tp_api.tip_count()) { ++g_f; printf("FAIL not refused: %s %d\n", what, i); }
     ++g_n; g_tp_api.tip_skip(0);
 }
+// The check spots of shared/code_ready.h: the tool looks nothing up before they are there.
+static void Unpacked(void) {
+    for (int i = 0; i < N3CR_SPOTS; ++i) {
+        uint8_t* at = (uint8_t*)(B + 0x2000 + 0x100 * (uint32_t)i);
+        for (const char* c = n3cr_spots[i]; *c; c += c[2] ? 3 : 2) *at++ = (uint8_t)(Hex(c[0]) << 4 | Hex(c[1]));
+    }
+}
 int main(void) {
     static Nioh3CoreApi core; core.version = 4; core.size = sizeof core; core.svc_get = FakeGet; core.svc_publish = FakePub; core.hook_claim = FakeClaim; core.hook_owner = FakeOwner; core.tick_add = FakeTick;
     InitializeCriticalSection(&g_logcs);
@@ -106,10 +113,11 @@ int main(void) {
     g_cover = 0; CHECK(!Ask());
     CHECK(t->tip_skip(7) == 1 && Ask() && g_asked == 3 && g_tt.page[TT_SWITCH] == 1);  // the switch alone; the overlay is not asked
     t->tip_skip(0); CHECK(!Ask());
-    // the tool's start brings the hook up by itself, on its own thread, once the game's code is readable
+    // the tool's start brings the hook up by itself, on its own thread, once the game's code is unpacked
+    g_gr_exec[0].p = (const uint8_t*)(B + 0x2000); g_gr_exec[0].n = 0x1000; g_gr_nexec = 1;  // where the spots go
     Game(); g_tt.state = N3TRIPS_TIP_PENDING; g_tt.page = 0; *(uint8_t*)(B + kTipTick) = 0;
     CHECK(Nioh3Mod_Init(&core) == 7 && g_published); Sleep(600); CHECK(t->tip_state() == N3TRIPS_TIP_PENDING);
-    *(uint8_t*)(B + kTipTick) = 0x40; for (int i = 0; i < 100 && !t->tip_state(); ++i) Sleep(50);
+    *(uint8_t*)(B + kTipTick) = 0x40; Unpacked(); for (int i = 0; i < 100 && !t->tip_state(); ++i) Sleep(50);
     CHECK(t->tip_state() == N3TRIPS_TIP_READY && !Ask() && t->tip_skip(1) && Ask());
     printf("%s trips_tip_test: %d checks, %d failed\n", g_f ? "FAIL" : "PASS", g_n, g_f);
     fflush(stdout); ExitProcess(g_f ? 1 : 0);

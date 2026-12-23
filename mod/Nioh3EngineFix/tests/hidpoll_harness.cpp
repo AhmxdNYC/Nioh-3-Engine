@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "../../input/hidpoll.h"
+#include "dump_image.h"
 
 static int g_fail = 0;
 static void Check(bool ok, const char* what) {
@@ -62,24 +63,9 @@ int main(int argc, char** argv) {
         }
         return 0;
     }
-    // ---- 1. signatures on the real game image (re/Nioh3.dump.exe: file offset == RVA) ----
-    const char* dumpPath = argc > 1 ? argv[1] : "re\\Nioh3.dump.exe";
-    HANDLE f = CreateFileA(dumpPath, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (f == INVALID_HANDLE_VALUE) {
-        printf("FAIL  cannot open %s\n", dumpPath);
-        return 1;
-    }
-    LARGE_INTEGER sz;
-    GetFileSizeEx(f, &sz);
-    uint8_t* img = (uint8_t*)VirtualAlloc(nullptr, (size_t)sz.QuadPart + 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
-    DWORD rd = 0;
-    for (LONGLONG off = 0; off < sz.QuadPart;) {
-        const LONGLONG left = sz.QuadPart - off;
-        const DWORD chunk = (DWORD)(left < (1 << 26) ? left : (1 << 26));
-        if (!ReadFile(f, img + off, chunk, &rd, nullptr) || !rd) break;
-        off += rd;
-    }
-    CloseHandle(f);
+    // ---- 1. signatures on a real game image, any version ----
+    uint8_t* img = dumpimg::Load(argc > 1 ? argv[1] : "re\\Nioh3.dump.exe");
+    if (!img) return 1;
     const uintptr_t base = (uintptr_t)img;
     hidpoll::Sites s;
     const char* why = hidpoll::Resolve(base, s);
@@ -89,17 +75,23 @@ int main(int argc, char** argv) {
         auto rva = [&](const volatile void* p) { return (unsigned long long)((uintptr_t)p - base); };
         printf("      sleep %llX cf %llX setupdi %llX exit %llX slots %llX..%llX stride %X pend %X\n", rva(s.sleepCall), rva(s.cfCall),
                rva(s.setupDiCall), rva(s.exitFlag), rva(s.slots), rva(s.slotsEnd), s.stride, s.pendingOff);
-        Check(rva(s.sleepCall) == 0xAF4A20, "Sleep call = v2.02 AF4A20 (RE notes/hidpoll-747.md)");
-        Check(rva(s.cfCall) == 0xAF37DC, "unknown-path CreateFileW = AF37DC");
-        Check(rva(s.setupDiCall) == 0xAF2C7B, "SetupDiGetClassDevsW call = AF2C7B");
-        Check(rva(s.exitFlag) == 0x45856C8, "exit flag = 45856C8");
-        Check(rva(s.slots) == 0x45A6FB0 && rva(s.slotsEnd) == 0x45B7070, "8-slot table 45A6FB0..45B7070");
+        if (dumpimg::IsV202(img)) {  // the addresses in RE notes/hidpoll-747.md
+            Check(rva(s.sleepCall) == 0xAF4A20, "Sleep call = v2.02 AF4A20");
+            Check(rva(s.cfCall) == 0xAF37DC, "unknown-path CreateFileW = AF37DC");
+            Check(rva(s.setupDiCall) == 0xAF2C7B, "SetupDiGetClassDevsW call = AF2C7B");
+            Check(rva(s.exitFlag) == 0x45856C8, "exit flag = 45856C8");
+            Check(rva(s.slots) == 0x45A6FB0, "slot table 45A6FB0");
+        }
+        Check(!memcmp(s.sleepCall - 5, "\xB9\xF4\x01\x00\x00\xFF\x15", 7), "the Sleep call is mov ecx,500 ; call [Sleep]");
+        Check(s.cfCall[0] == 0xFF && s.cfCall[1] == 0x15 && s.setupDiCall[0] == 0xFF && s.setupDiCall[1] == 0x15,
+              "the CreateFileW and SetupDi calls go through the import table");
+        Check(rva(s.slotsEnd) - rva(s.slots) == 8 * 0x2018, "the slot table holds 8 slots");
         Check(s.stride == 0x2018 && s.pendingOff == 0x2014, "stride 2018h, pending flag +2014h");
     }
     // A broken image must be refused, never half-patched.
     {
-        uint8_t* bad = (uint8_t*)VirtualAlloc(nullptr, (size_t)sz.QuadPart + 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
-        memcpy(bad, img, (size_t)sz.QuadPart);
+        uint8_t* bad = (uint8_t*)VirtualAlloc(nullptr, dumpimg::g_size + 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        memcpy(bad, img, dumpimg::g_size);
         if (!why) bad[(s.sleepCall - img) - 5] = 0xBA;  // mov ecx,1F4h -> mov edx,...
         hidpoll::Sites s2;
         Check(hidpoll::Resolve((uintptr_t)bad, s2) != nullptr, "changed Sleep signature -> refused");
@@ -245,7 +237,7 @@ int main(int argc, char** argv) {
         si.iniPath = ini;
         si.base = base;
         hidpoll::Start(si);
-        uint8_t* site = img + 0xAF4A20;
+        uint8_t* site = const_cast<uint8_t*>(s.sleepCall);
         bool ok = site[0] == 0xE8 && site[5] == 0x90;
         if (ok) {
             int32_t rel;
@@ -256,7 +248,7 @@ int main(int argc, char** argv) {
             ok = stub[0] == 0xFF && stub[1] == 0x25 && tgt == (void*)&hidpoll::Wait;
         }
         Check(ok, "Start: Sleep site = call near stub -> hidpoll::Wait (E8 + NOP, 6 bytes)");
-        Check(img[0xAF37DC] == 0xFF && img[0xAF37DD] == 0x15, "Start: CreateFileW site untouched until the pad thread's first Wait");
+        Check(s.cfCall[0] == 0xFF && s.cfCall[1] == 0x15, "Start: CreateFileW site untouched until the pad thread's first Wait");
         DeleteFileW(ini);
     }
 

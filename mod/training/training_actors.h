@@ -10,6 +10,16 @@ static uint64_t g_sp_actor[MAXSP]; static uint32_t g_sp_handle[MAXSP]; static in
 // bridge 12666: per-actor identity for multi-boss Training. g_sp_chr[i] = character id of g_sp_actor[i]; slots A/B = the menu's two summon slots
 static void FallbackTracked(uint32_t handle, uint32_t chr);
 static uint32_t g_sp_chr[MAXSP], g_watch_chr; static int g_watch_slot = -1, g_sp_slot_next = -1, g_watch_session; static int SlotAlive(int s);
+// Single removals and pruned dead bosses leave a null entry behind, and only Despawn all lowers g_nsp. After MAXSP summons in one place every new
+// boss was refused, or came up untracked: no slot, no Remove. SpLive counts what is really there (any thread, reads only). SpCompact drops the null
+// entries, order kept so the last spawn stays last; only the game thread may call it (WatchTick, right before it adds the new boss).
+static int SpLive(void) { int n = 0; for (int i = 0; i < g_nsp; ++i) if (g_sp_actor[i]) ++n; return n; }
+static int SpCompact(void) {
+    int w = 0;
+    for (int i = 0; i < g_nsp; ++i) if (g_sp_actor[i]) { g_sp_actor[w] = g_sp_actor[i]; g_sp_handle[w] = g_sp_handle[i]; g_sp_chr[w] = g_sp_chr[i]; ++w; }
+    for (int i = w; i < g_nsp; ++i) { g_sp_actor[i] = 0; g_sp_handle[i] = 0; g_sp_chr[i] = 0; }
+    g_nsp = w; return w;
+}
 // user #14306 / #14309: unlimited Training bosses A, B, C ... (N3T_SLOTS letters; tracking still capped by MAXSP live actors). Each boss has its own
 // stance (g_slot_fight: 0 = idle, the default; 1 = Fight normally / CPU), aggro (g_slot_aggro) and HP / Ki page (boss_vitals_game.h).
 #include "../boss_vitals/boss_vitals.h"
@@ -100,7 +110,7 @@ static __attribute__((noinline)) int PercDiag(uint64_t actor, const char* tag) {
         const int dlc2 = TrIsDlc2();
         Log("PERC %s %p id %08X team %d: ai+1574=%u ai+1AA8=%u perc+2D0=%d +2DC=%d +558=%d +378=%d actor+8A4=%d player+8A4=%d actor+ACCA=%u player-entry %d used %d main-target %s%p | %s",
             tag, (void*)actor, *(uint32_t*)(actor + 4), ActorTeam(actor), *(uint8_t*)(ai + (dlc2 ? 0x15A4u : 0x1574u)), *(uint32_t*)(ai + (dlc2 ? 0x1AE8u : 0x1AA8u)), *(int32_t*)(perc + 0x2D0), *(int32_t*)(perc + 0x2DC),
-            *(int32_t*)(perc + 0x558), *(int32_t*)(perc + 0x378), *(int32_t*)(actor + (dlc2 ? 0x8B8u : 0x8A4u)), me ? *(int32_t*)(me + (dlc2 ? 0x8B8u : 0x8A4u)) : -999, *(uint8_t*)(actor + (dlc2 ? 0xACDAu : 0xACCAu)), hit, used, mt && mt == me ? "PLAYER " : "", (void*)mt, row);
+            *(int32_t*)(perc + (dlc2 ? 0x568u : 0x558u)), *(int32_t*)(perc + 0x378), *(int32_t*)(actor + (dlc2 ? 0x8B8u : 0x8A4u)), me ? *(int32_t*)(me + (dlc2 ? 0x8B8u : 0x8A4u)) : -999, *(uint8_t*)(actor + (dlc2 ? 0xACDAu : 0xACCAu)), hit, used, mt && mt == me ? "PLAYER " : "", (void*)mt, row);
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("PERC %s %p: exception %08lX", tag, (void*)actor, GetExceptionCode()); }
     return hit;
 }
@@ -188,7 +198,7 @@ static float g_slot_sp[N3T_SLOTS][4]; static int g_slot_sp_ok[N3T_SLOTS];  // us
 static __attribute__((noinline)) void WatchTick(void) {  // after CreateDynamic: collect actors that were not in the pre-spawn snapshot
     if (!g_watch) return;
     uint64_t cur[1024]; int n = Actors(cur, 1024);
-    for (int i = 0; i < n; ++i) if (!InSnap(cur[i]) && !InSp(cur[i]) && *(uint32_t*)(cur[i] + 4) == g_watch_id && g_nsp < MAXSP) {
+    for (int i = 0; i < n; ++i) if (!InSnap(cur[i]) && !InSp(cur[i]) && *(uint32_t*)(cur[i] + 4) == g_watch_id && (g_nsp < MAXSP || SpCompact() < MAXSP)) {
         float xyz[4] = {0}; memcpy(xyz, (void*)(cur[i] + 0x110), 16);
         g_sp_chr[g_nsp] = g_watch_chr;
         if (g_watch_session) FallbackTracked(g_watch_id, g_watch_chr);

@@ -29,10 +29,9 @@ namespace Shrine {
         // shrine-outfits.tsv and shrine-outfit-body.tsv are not here: Mod Forge makes them from the outfits, and left alone they would tell the game's menu
         // that outfits are on when nothing serves them.
         // What the player made: outfits, names, icons, profiles, scores, lists. Shipped tables have other names (a test compares them with the installer's list).
-        static readonly Regex PersonalTop = Rx(@"^(?:Nioh3Outfits\.state|shrine-(?:names|icons|layout|defaults)\.json|\.shrine-packs\.json|shrine-profiles|Backup)$");
+        static readonly Regex PersonalTop = Rx(@"^(?:Nioh3Outfits\.state|shrine-(?:names|icons|layout|defaults)\.json|\.shrine-packs\.json|\.shrine-pack-files\.tsv|shrine-profiles|Backup)$");
         static readonly Regex PersonalData = Rx(@"^(?:(?!Nioh3Training_action_records\.).*_(?:scores|records|lists|favorites|learned|flags|verified|bossrush)\.(?:tsv|txt|ini)|Nioh3BossRematch_arenas\.tsv)$");
         static readonly HashSet<string> OwnFolders = new HashSet<string>(ModCatalog.Shipped.Select(m => m.Dir).Concat(new[] { ModCatalog.MenuDir, "Mods/DarkRealm", "Mods/TokoyamiWatch", "Mods/PlayerLog" }), StringComparer.OrdinalIgnoreCase);
-        static readonly HashSet<string> LoaderNames = Names("dinput8.dll", "winmm.dll", "version.dll", "dxgi.dll", "d3d12.dll", "d3d11.dll", "dinput8Hooked.dll");
         static readonly HashSet<string> ModParts = Names("manifest.ini", "overlay", "save_helpers", "Selawik-OFL.txt");
 
         static Regex Rx(string s) { return new Regex(s, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant); }
@@ -174,7 +173,7 @@ namespace Shrine {
                 if (ours && folder) Whole(p, KindOf(name), null);
                 else if (ours) Sort(p, KindOf(name));
                 else if (engine) Stays(p, Others, "not ours");
-                else if (!folder && (Asi.IsMatch(name) || LoaderNames.Contains(name) || Regex.IsMatch(name, @"\.asi\.shrine-off|\.addon", RegexOptions.IgnoreCase)))
+                else if (!folder && (Asi.IsMatch(name) || ClashReport.LoaderNames.Contains(name) || Regex.IsMatch(name, @"\.asi\.shrine-off|\.addon", RegexOptions.IgnoreCase)))
                     Stays(p, Others, name.IndexOf(".shrine-off", StringComparison.OrdinalIgnoreCase) > 0 ? "another mod, switched off in Mod Forge; take .shrine-off away from its name to use it" : "another mod");
             }
         }

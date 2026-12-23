@@ -1,4 +1,4 @@
-// owned_rows.h - settings rows whose value another mod keeps. Included by rematch.cpp inside its namespace, after settings_catalog.h and
+// owned_rows.h - settings rows whose value another mod keeps. Included by rm_menu.cpp inside its namespace, after settings_catalog.h and
 // trips_client.h. Test: Nioh3BossRematch/tests/page_defaults_offline.py.
 #pragma once
 // A row another mod owns (catalog.json "owner"): its value lives in that mod's own ini and goes through its service, never through this

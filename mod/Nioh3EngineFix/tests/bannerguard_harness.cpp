@@ -1,6 +1,6 @@
 // bannerguard_harness.cpp - BannerGuard offline test (src/bannerguard.cpp, GitHub #213). Not a game test.
-// Copies the v2.02 banner call (3A291E), the text builder head (A1D280) and the area lookup (3A1CD0) from the
-// decrypted dump into a fake image, checks the install / refuse paths, then drives the guard with a fake area table:
+// Finds the banner call (v2.02 3A291E) by pattern in a copy of a whole game dump, follows it to the text builder and its
+// area lookup, checks the install / refuse paths, then drives the guard with a fake area table:
 // id 0 (the #213 key), an unknown id, missing game data and a faulting lookup are skipped; a known id runs the build.
 // bannerguard_harness.exe <Nioh3.dump.exe> prints ALL OK, exit 0.
 #define _CRT_SECURE_NO_WARNINGS
@@ -14,6 +14,7 @@
 #include <string>
 
 #include "../../crash_guards/bannerguard.h"
+#include "dump_image.h"
 
 namespace {
 
@@ -51,16 +52,7 @@ void LogClear() {
     g_logBuf[0] = 0;
 }
 
-constexpr uint32_t kSpan = 0xA20000;
-constexpr uint32_t kPages[] = {0x3A1000, 0x3A2000, 0xA1D000};
 uint8_t* g_img = nullptr;
-
-bool LoadPage(FILE* f, uint32_t page) {
-    uint8_t* dst = static_cast<uint8_t*>(VirtualAlloc(g_img + page, 0x1000, MEM_COMMIT, PAGE_EXECUTE_READWRITE));
-    if (!dst) return false;
-    if (fseek(f, static_cast<long>(page), SEEK_SET) != 0) return false;
-    return fread(dst, 1, 0x1000, f) == 0x1000;
-}
 
 std::wstring WriteIni(const wchar_t* name, const char* body) {
     wchar_t dir[MAX_PATH];
@@ -99,28 +91,23 @@ void* __fastcall FakeLookup(void* table, uint32_t id) {
 
 int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);
-    const char* dump = argc > 1 ? argv[1] : "..\\..\\..\\re\\Nioh3.dump.exe";
-    FILE* f = fopen(dump, "rb");
-    if (!f) {
-        printf("FAIL cannot open dump %s\n", dump);
-        return 2;
-    }
-    g_img = static_cast<uint8_t*>(VirtualAlloc(nullptr, kSpan, MEM_RESERVE, PAGE_NOACCESS));
-    CHECK(g_img != nullptr, "reserve");
-    for (uint32_t pg : kPages) CHECK(LoadPage(f, pg), "page %X", pg);
-    fclose(f);
-    if (g_fail) return 1;
+    g_img = dumpimg::Load(argc > 1 ? argv[1] : "re\\Nioh3.dump.exe");
+    if (!g_img) return 2;
+    const uint32_t at = Grva(bannerguard::kCall);
+    CHECK(at != 0, "banner call not found");
+    if (!at) return 1;
 
-    uint8_t* call = g_img + bannerguard::kCall;
+    uint8_t* call = g_img + at;
     const int32_t stock = Rel(call);
     CHECK(call[0] == 0xE8, "stock call opcode");
-    CHECK(static_cast<uint32_t>(call + 5 + stock - g_img) == 0xA1D280, "stock target %X",
-          static_cast<unsigned>(call + 5 + stock - g_img));
+    const uint32_t build = dumpimg::RelTarget(g_img, at, 1, 5);             // the text builder
+    const uint32_t dataDb = dumpimg::RelTarget(g_img, build + 0x2C, 3, 7);  // its mov rbx, [rip+DataDb]
+    const uint32_t lookup = dumpimg::RelTarget(g_img, build + 0x42, 1, 5);  // its call of the area lookup
 
     bannerguard::StartInfo si{};
     si.log = &Log;
     si.base = reinterpret_cast<uintptr_t>(g_img);
-    si.knownBuild = true;
+    si.knownBuild = false;
 
     const std::wstring off = WriteIni(L"bg_off.ini", "[General]\r\nBannerGuard = 0\r\n");
     si.iniPath = off.c_str();
@@ -132,7 +119,7 @@ int main(int argc, char** argv) {
     // Each byte check refuses on its own: the site, the text builder head, the lookup head.
     const std::wstring on = WriteIni(L"bg_on.ini", "[General]\r\nBannerGuard = 1\r\n");
     si.iniPath = on.c_str();
-    uint8_t* probes[] = {call - 3, g_img + 0xA1D2BB, g_img + 0x3A1CD0 + 0x1C};
+    uint8_t* probes[] = {call - 3, g_img + build + 0x3B, g_img + lookup + 0x1C};
     for (uint8_t* p : probes) {
         const uint8_t keep = *p;
         *p ^= 0xFF;
@@ -147,10 +134,12 @@ int main(int argc, char** argv) {
     LogClear();
     bannerguard::Start(si);
     CHECK(bannerguard::Installed(), "default not installed");
-    CHECK(LogHas("BANNERGUARD: installed at +3A291E"), "missing install log");
-    CHECK(bannerguard::TextBuildRva() == 0xA1D280, "text build %X", bannerguard::TextBuildRva());
-    CHECK(bannerguard::LookupRva() == 0x3A1CD0, "lookup %X", bannerguard::LookupRva());
-    CHECK(bannerguard::DataDbPtrRva() == 0x45B9E30, "DataDb %X", bannerguard::DataDbPtrRva());
+    char want[64];
+    snprintf(want, sizeof want, "BANNERGUARD: installed at +%X", at);
+    CHECK(LogHas(want), "missing install log '%s'", want);
+    CHECK(bannerguard::TextBuildRva() == build, "text build %X", bannerguard::TextBuildRva());
+    CHECK(bannerguard::LookupRva() == lookup, "lookup %X", bannerguard::LookupRva());
+    CHECK(bannerguard::DataDbPtrRva() == dataDb, "DataDb %X", bannerguard::DataDbPtrRva());
     CHECK(call[0] == 0xE8, "opcode changed");
     const int32_t neu = Rel(call);
     CHECK(neu != stock, "call not retargeted");

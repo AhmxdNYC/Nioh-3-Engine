@@ -1,4 +1,4 @@
-"""The one command after adding a mod folder or changing a manifest: brings every generated module list up to date.
+"""The one command after adding a mod folder or changing a manifest: brings every generated module list up to date and lets its build.bat check its links.
     py -I tools/gen_mods.py --write
     py -I tools/gen_mods.py            check only: exit 1 when a list is out of date"""
 import subprocess
@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-GENERATORS = ("release/gen_modules.py", "tools/gen_our_modules.py", "mod/settings/generate_catalog.py")
+GENERATORS = ("release/gen_modules.py", "tools/gen_our_modules.py", "mod/settings/generate_catalog.py", "tools/gen_build_calls.py")
 
 
 def main(argv):

@@ -1,6 +1,7 @@
 @echo off
 rem Build Nioh3BossRematch.asi (Release x64, /O2, static CRT). Needs MSVC (cl, link) + Windows SDK. Toolchain search: PATH, the
 rem portable MSVC at ..\..\tools\msvc (or the main checkout's), then Visual Studio via vswhere.
+call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 rem #162114 quiet gate: wait while a live fps measurement holds a measuring lock (uo quiet.py wait-lock; exit 11 after
@@ -36,15 +37,17 @@ set "INC="
 for /f "usebackq delims=" %%p in (`py -I -S -c "import sys; print(sys.executable)" 2^>nul`) do set "INC="%%p" -I -S ..\shared\clinc.py"
 set "NIOH3_DEPCHECK=%~dp0..\shared\feature_deps.json"
 set CF=/nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE
-for %%f in (main sites hooks bosslog rematch training ui remote gamerva keepgear loot_clear vmargs) do (
+for %%f in (main sites hooks bosslog rematch rm_say rm_start rm_rows rm_attempt rm_calls rm_level rm_warp rm_waves rm_fight rm_scroll rm_cover rm_again rm_arena rm_menu rm_menu_rows rm_commands training ui remote gamerva keepgear loot_clear vmargs) do (
     %INC% cl %CF% /Fobuild\%%f.obj ..\boss_rematch\%%f.cpp || exit /b 1
 )
 %INC% link /nologo /DLL /RELEASE /OUT:bin\Nioh3BossRematch.asi /PDB:build\Nioh3BossRematch.pdb /DEBUG:FULL /OPT:REF /OPT:ICF /DYNAMICBASE /NXCOMPAT /MACHINE:X64 ^
-   build\main.obj build\sites.obj build\hooks.obj build\bosslog.obj build\rematch.obj build\training.obj build\ui.obj build\remote.obj build\gamerva.obj build\keepgear.obj build\loot_clear.obj build\vmargs.obj kernel32.lib user32.lib gdi32.lib || exit /b 1
+   build\main.obj build\sites.obj build\hooks.obj build\bosslog.obj build\rematch.obj build\rm_say.obj build\rm_start.obj build\rm_rows.obj build\rm_attempt.obj build\rm_calls.obj build\rm_level.obj build\rm_warp.obj build\rm_waves.obj build\rm_fight.obj build\rm_scroll.obj build\rm_cover.obj build\rm_again.obj build\rm_arena.obj build\rm_menu.obj build\rm_menu_rows.obj build\rm_commands.obj build\training.obj build\ui.obj build\remote.obj build\gamerva.obj build\keepgear.obj build\loot_clear.obj build\vmargs.obj kernel32.lib user32.lib gdi32.lib || exit /b 1
 rem #anybuild: every rvas.json / sites_gen.h pattern unique on 3.00.01 + 3.00.02, wildcards only on displacements / branch targets
 rem (capstone), native heads by name; skips without the dumps.
 %PYX% "%~dp0tools\gen_rvas.py" --check || exit /b 1
 %PYX% "%~dp0..\..\tools\anybuild_patterns.py" --name BossRematch --rvas mod/Nioh3BossRematch/rvas.json --sites mod/boss_rematch/common/sites_gen.h || exit /b 1
+rem what this mod's own manifest.ini has to say (that it parses is the core's test)
+py -I "%~dp0tests\manifest_test.py" || (echo ERROR: manifest_test failed & exit /b 1)
 rem B8 (2.0.26 audit): Boss Rematch menu rules - removed on/off switches, live settings, no other mod's rows, Training-off texts
 cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\menu_rules_test.obj /Febuild\menu_rules_test.exe tests\menu_rules_test.cpp >build\menu_rules_test.txt 2>&1 || (type build\menu_rules_test.txt & exit /b 1)
 build\menu_rules_test.exe || exit /b 1
@@ -69,6 +72,8 @@ build\match_state_test.exe || exit /b 1
 rem Fight again directly: the mission flag offsets read from the game's own reset, both forms (boss_rematch/fresh_mission_calc.h)
 cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\fresh_mission_test.obj /Febuild\fresh_mission_test.exe tests\fresh_mission_test.cpp >build\fresh_mission_test.txt 2>&1 || (type build\fresh_mission_test.txt & exit /b 1)
 build\fresh_mission_test.exe || exit /b 1
+cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\journey_test.obj /Febuild\journey_test.exe tests\journey_test.cpp >build\journey_test.txt 2>&1 || (type build\journey_test.txt & exit /b 1)
+build\journey_test.exe || exit /b 1
 rem 2.0.28: hosted menu bridge provider (menu\menu_bridge_impl.h attach / queue / worker / close / stale / cover / hosted test; pure logic, offline)
 cl /nologo /EHsc /std:c++17 /W4 /WX /DUNICODE /D_UNICODE /Fobuild\menu_bridge_harness.obj /Febuild\menu_bridge_harness.exe tests\menu_bridge_harness.cpp /link kernel32.lib user32.lib gdi32.lib >build\menu_bridge_harness.txt 2>&1 || (type build\menu_bridge_harness.txt & exit /b 1)
 build\menu_bridge_harness.exe || exit /b 1

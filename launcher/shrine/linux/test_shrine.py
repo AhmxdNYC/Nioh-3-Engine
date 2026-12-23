@@ -1475,6 +1475,27 @@ class SettingsTab(unittest.TestCase):
         items = [i for c in smod.SettingsStore(self.game).categories for i in c.items if i.key == "Weather"]
         self.assertEqual([(i.help, i.value) for i in items], [("Which weather.", "0")])  # and once: the .default is no second ini
 
+    def test_a_manifest_names_the_heading_of_its_settings_page(self):
+        for name, heading in (("HeadLoose", "installed MODS"), ("HeadZNew", "weather things"), ("HeadCase", "CAMERA & look"), ("HeadNew", "Weather Things"), ("HeadNone", ""), ("HeadLong", "x" * 41)):
+            os.makedirs(os.path.join(self.game, "Mods", name))
+            write(os.path.join(self.game, "Mods", name, "manifest.ini"),
+                  f"[Mod]\nName={name}\nDll={name}.dll\nSettingsHeading={heading}\n[Row]\nType=toggle\nLabel=On\nSection=S\nKey=K\nDefault=0\n".encode())
+        store = smod.SettingsStore(self.game)
+        ids = [c.id for c in store.categories]
+        at = ids.index("Look:ColorFilter")
+        self.assertEqual(ids[at:at + 3], ["Look:ColorFilter", "CamKi:Camera", "Manifest:HeadCase"])
+        self.assertEqual([c.id for c in store.categories if c.group.lower() == "camera & look"], ids[at:at + 3])
+        self.assertEqual({c.group for c in store.categories[at:at + 3]}, {"Camera & Look"})
+        under = {c.id[9:]: c.group for c in store.categories if c.id.startswith("Manifest:Head")}
+        self.assertEqual((under["HeadNew"], under["HeadNone"], under["HeadLong"]), ("Weather Things", "Installed Mods", "Installed Mods"))
+        heads = [c.group for i, c in enumerate(store.categories) if not i or store.categories[i - 1].group != c.group]
+        self.assertEqual(len(heads), len({h.lower() for h in heads}), heads)
+        page, = [c for c in store.categories if c.ini_path.endswith("Nioh3CamKiProbe.ini")]
+        self.assertEqual((page.group, len(page.items)), ("Camera & Look", 9))
+        self.assertEqual({i.apply_note for i in page.items}, {"Applies live (~2 s)"})
+        pull = next(i for i in page.items if i.key == "LockOnPull")
+        self.assertEqual((pull.default, pull.lo, pull.hi, pull.step), ("0", -100, 100, 10))
+
     def test_catalog_layout2_atomic_ini_and_live_trigger(self):
         store = smod.SettingsStore(self.game)
         self.assertGreaterEqual(len(store.categories), 16)

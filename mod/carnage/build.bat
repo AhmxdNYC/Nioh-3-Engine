@@ -1,6 +1,7 @@
 @echo off
 rem Carnage Select (Nioh3Carnage.dll, 2.0.28): its own mod, own [Mods] Carnage switch, own tab (page.Carnage).
 rem Steps: the pure Carnage rules (tests below), then the DLL. Needs MSVC (cl, link) + Windows SDK: PATH, ..\..\tools\msvc, vswhere.
+call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 rem #162114 quiet gate: wait while a live fps measurement holds a measuring lock (uo quiet.py wait-lock; exit 11 after
@@ -25,9 +26,16 @@ if exist "%VSWHERE%" (
 where cl >nul 2>nul || (echo ERROR: no MSVC toolchain found & exit /b 1)
 if not exist build mkdir build
 if not exist bin mkdir bin
+rem what this mod's own manifest.ini has to say (that it parses is the core's test)
+py -I "%~dp0tests\manifest_test.py" || (echo ERROR: manifest_test failed & exit /b 1)
 rem Carnage rules: DLC refusal (fail-closed), row steps, packed pick, request block, queue slot, seed mix, Depths layout search
 cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\carnage_calc_test.obj /Febuild\carnage_calc_test.exe tests\carnage_calc_test.cpp >build\carnage_calc_test.txt 2>&1 || (type build\carnage_calc_test.txt & exit /b 1)
 build\carnage_calc_test.exe || exit /b 1
+rem Depths all floor bosses: the pool, the pick, the struct, the callers, when it may act (pure); then the hook on fake game code
+cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\depths_calc_test.obj /Febuild\depths_calc_test.exe tests\depths_calc_test.cpp >build\depths_calc_test.txt 2>&1 || (type build\depths_calc_test.txt & exit /b 1)
+build\depths_calc_test.exe || exit /b 1
+py -m ziglang c++ -target x86_64-windows-gnu -O1 -fms-extensions -fno-exceptions -Xclang -fasync-exceptions -std=c++17 -Wall -Wno-unused-function tests\depths_hook_test.cpp -o build\depths_hook_test.exe >build\depths_hook_test.txt 2>&1 || (type build\depths_hook_test.txt & exit /b 1)
+build\depths_hook_test.exe || exit /b 1
 rem The byte patterns against the game dumps (DLC2 builds: one match each; pre-DLC2: no Carnage code). Skipped without dumps.
 set DUMPS=%~1
 if "%DUMPS%"=="" set DUMPS=D:\nioh3-re

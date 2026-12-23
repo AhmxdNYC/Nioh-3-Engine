@@ -2,7 +2,7 @@
 // Layers audit (rule 13: a mod talks to tools, never to another mod): the in-place swap, Return to where I was, Leave arena, the
 // return / swap state, the menu's preload and the native entry's destination owner were Nioh3Training_* exports; they are the tool's
 // service now (the tool asks Training itself when Training is loaded). Bound through Core's service registry. No tool (not installed): every call answers "nothing" and Boss Matches keeps its own native Fight now.
-// Included by rematch.cpp inside its namespace, before the first user.
+// Included by rm_base.h inside the rematch namespace.
 #pragma once
 #include "../shared/abi/trips_abi.h"
 #include "../common/gear_gate.h"

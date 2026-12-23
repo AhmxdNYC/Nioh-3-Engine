@@ -12,6 +12,7 @@
 #include "../../shared/abi/match_abi.h"
 #include "../../practice/practice_stats.h"
 #include "../../boss_vitals/boss_vitals.h"
+#include "../../training/dojo/dojo_calc.h"
 
 namespace fixture {
 constexpr int uPlayer = 909, uBossVitals = 930, uBoss = 940, uMoveCat = 915, uPlayerStats = 961, uBossKi = 962, uPracticeHub = 906,
@@ -79,6 +80,13 @@ int N3MoveCat(const N3Move* m) { return m->cat; }
 bool MoveRepeating(const N3Move& m) { return m.repeat; }
 int MoveAllowed(const N3Move& m) { return m.allowed; }
 bool SeqHead(uint32_t chr, uint32_t id) { for (auto& m : kN3Moves) if (m.chr == chr && m.id == id) return m.sequence; return false; }
+// Dojo practice page (training/menu/dojo_page_menu.h), the real rows on a stub of its two calls
+constexpr uint32_t cWhite = 1, cGray = 2, cDim = 3, cGreen = 4;
+int dojo[DJ_N + 1], dojoRefills, opened;
+int TrPagesDojoGet(int what) { return dojo[what]; }
+int TrPagesDojoSet(int what, int v) { calls.emplace_back(30, what, v, 0); if (what == DJ_N) return dojo[DJ_N] ? ++dojoRefills : 0; return dojo[what] = failStat ? -1 : DjClamp(what, v); }
+void EnterPage(int p) { opened = p; }
+#include "../../training/menu/dojo_page_menu.h"
 #include "../../training/menu/tr_page_defaults.h"
 }  // namespace fixture
 
@@ -94,7 +102,7 @@ static void reset(int page) {
 }
 
 int main() {
-    for (int page : {uFightRules, uPlayer, uBossVitals, uBoss, uMoveCat, uPlayerStats, uBossKi, uPracticeHub, uTools}) { reset(page); CHECK(PageHasDefaults(page)); }
+    for (int page : {uDojo, uFightRules, uPlayer, uBossVitals, uBoss, uMoveCat, uPlayerStats, uBossKi, uPracticeHub, uTools}) { reset(page); CHECK(PageHasDefaults(page)); }
     for (int page : {0, uTrainHere, uTraining, uSummon}) { reset(page); CHECK(!PageHasDefaults(page) && !ResetPageDefaults() && calls.empty()); }
     // Player: health and the Player trainers only; the stats reset on their own page
     reset(uPlayer); CHECK(ResetPageDefaults());
@@ -137,6 +145,31 @@ int main() {
     CHECK(has(20, 0, 1, 1) && has(21, 0, 1, 0) && has(22, 0, 6000, 1) && has(22, 1, 1000, 1));
     reset(uFightRules); tuneFail = true; CHECK(!ResetPageDefaults());
     reset(uFightRules); available = false; CHECK(ResetPageDefaults() && calls.empty());  // an old Training: nothing to reset, no failure
+    // Dojo practice: off / 100 % / 100 % / off, never a refill
+    reset(uDojo); dojo[DJ_ON] = 1; dojo[DJ_HP] = 300; dojo[DJ_START] = 40; dojo[DJ_NODIE] = 1; dojo[DJ_N] = 1;
+    CHECK(ResetPageDefaults() && !dojo[DJ_ON] && dojo[DJ_HP] == 100 && dojo[DJ_START] == 100 && !dojo[DJ_NODIE] && calls.size() == 4 && !dojoRefills);
+    {   // ON, but held back in co-op (or not known): both rows and the refill row say so; OFF says only OFF
+        char b[112]; uint32_t c = 0; const auto text = [&](int item) { DojoRowText(item, false, " ", b, sizeof b, &c); return std::string(b); };
+        dojo[DJ_ON] = 1; dojo[DJ_N] = DJ_DOJO; CHECK(text(kItDojoOpen).find("(ON)") != std::string::npos && c == cGreen);
+        dojo[DJ_N] = DJ_ONLINE; CHECK(text(kItDojoOpen).find("off in online play and co-op") != std::string::npos && c != cGreen && text(kItDojo + DJ_ON).find("ON (off in online play and co-op)") != std::string::npos);
+        dojo[DJ_N] = DJ_UNSURE; CHECK(text(kItDojo + DJ_ON).find("cannot tell") != std::string::npos);
+        dojo[DJ_ON] = 0; CHECK(text(kItDojoOpen).find("(OFF)") != std::string::npos); dojo[DJ_N] = 0;
+    }
+    reset(uDojo); failStat = true; CHECK(!ResetPageDefaults());
+    // its rows: every row has a text and a footer; Left / Right / A change only their own key; the refill row acts on A only
+    reset(uDojo); dojo[DJ_ON] = 0; dojo[DJ_HP] = 100; dojo[DJ_START] = 100; dojo[DJ_NODIE] = 0;
+    {
+        std::vector<int> rows; DojoAddPage([&](int i) { rows.push_back(i); });
+        CHECK(rows.size() == 5);
+        char b[160]; uint32_t c = 0;
+        for (int r : rows) CHECK(DojoRowText(r, false, ">", b, sizeof b, &c) && DojoFooter(r) && DojoGroup(r) && strlen(DojoFooter(r)) < 160);
+        CHECK(DojoRowText(kItDojoOpen, false, ">", b, sizeof b, &c) && strstr(b, "(OFF)") && DojoChange(kItDojoOpen, 1) && !opened && DojoChange(kItDojoOpen, 0) && opened == uDojo);
+        CHECK(DojoChange(kItDojo + DJ_HP, 1) && dojo[DJ_HP] == 125 && DojoChange(kItDojo + DJ_START, -1) && dojo[DJ_START] == 90 && !dojo[DJ_NODIE]);
+        CHECK(DojoChange(kItDojo + DJ_ON, 0) && dojo[DJ_ON] == 1 && DojoRowText(kItDojoOpen, false, ">", b, sizeof b, &c) && strstr(b, "(ON)"));
+        dojo[DJ_N] = 1; CHECK(DojoChange(kItDojo + DJ_N, 1) && !dojoRefills && DojoChange(kItDojo + DJ_N, 0) && dojoRefills == 1);
+        dojo[DJ_N] = 0; CHECK(DojoChange(kItDojo + DJ_N, 0) && strstr(g_msg, "Works in"));
+        CHECK(!DojoChange(kItDojo + DJ_N + 1, 0) && !DojoFooter(-5) && !DojoRowText(-5, false, "", b, sizeof b, &c));
+    }
     printf("tr_page_defaults_test: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

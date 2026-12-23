@@ -242,7 +242,7 @@ static int TrNoDeath(void) { return g_cfg_tr_nodeath || g_cfg_session_nodeath; }
 // human 2026-12-18 Can't die everywhere (player_hp.h PhEffMode / PhCantDieKeyOk). Online state from the game's own check 85930
 // (mov rax,[rip+x]; test rax,rax; jz; cmp dword [rax+34h],1; sete al; ret), same as extra_weapons_game.h EwOnline (1 or 2 = online).
 static int g_cfg_cd_all = 1;  // [Practice] CantDieEverywhere
-static volatile LONG g_cd_online;  // game thread (InfHpTick) -> damage hooks / key thread; 1 online, 0 offline, -1 unknown
+static volatile LONG g_cd_online;  // game thread (InfHpTick) -> damage hooks; 1 online, 0 offline, -1 unknown
 // 1 online / co-op, 0 offline, -1 unknown: common/scene_read.h N3OnlineRead (shared with Nioh3Jumpscare); logs the check once.
 static int CdOnlineRead(void) {
     static int logged;
@@ -254,7 +254,7 @@ static int CdOnlineRead(void) {
     return N3OnlineRead();
 }
 static int PhSession(void);  // defined after g_bm / g_ar
-static int PhMode(void) { return PhEffMode(g_cfg_cantdie, (int)g_cd_online, PhSession()); }  // the mode the damage hooks use
+static int PhMode(void) { return TrModOn() ? PhEffMode(g_cfg_cantdie, (int)g_cd_online, PhSession()) : 0; }  // the mode the damage hooks use
 
 static int PhDamageEntryInstall(void); // #69771: common pre-death entry, defined after image bounds
 static int PlayerHp(uint64_t* cur, uint64_t* max) {  // Character::GetHpRate (323BB4): [[actor+0x3A0]+0x58] / [+0x50]

@@ -21,7 +21,8 @@ namespace Shrine {
     public static class ModCatalog {
         // The pack Mod Forge shows one of our mods, or one of its features (Name/Id), in while the player has made no other; null = none.
         public static string DefaultPackOf(string name) {
-            var pack = DefaultPacks.FirstOrDefault(p => p.Skip(1).Contains(name, StringComparer.OrdinalIgnoreCase));
+            var pack = DefaultPacks.FirstOrDefault(p => p.Skip(1).Contains(name, StringComparer.OrdinalIgnoreCase))
+                ?? DefaultPacks.FirstOrDefault(p => name.IndexOf('/') > 0 && p.Skip(1).Contains(name.Substring(0, name.IndexOf('/')) + "/*", StringComparer.OrdinalIgnoreCase));
             return pack != null ? pack[0] : null;
         }
 
@@ -72,17 +73,23 @@ namespace Shrine {
             new ModInfo { Name = "DpsMeter", Dll = "Nioh3DpsMeter.dll", Dir = "Mods/DpsMeter", Order = 140, Hidden = false,
                 DisplayName = "DPS Meter", Description = "Real-time damage per second & fight breakdown overlay",
                 Category = "HUD & Meters", ReportArea = "meters", IniPollMs = 500, ProfileGroup = "gameplay", DefaultOn = true },
+            new ModInfo { Name = "AttackNames", Dll = "Nioh3AttackNames.dll", Dir = "Mods/AttackNames", Order = 145, Hidden = false,
+                DisplayName = "Attack Names", Description = "Live list of your attacks by name: martial arts, weapon skills and basic moves",
+                Category = "HUD & Meters", ReportArea = "meters", IniPollMs = 500, ProfileGroup = "gameplay", DefaultOn = true },
             new ModInfo { Name = "ExtraWeapons", Dll = "Nioh3ExtraWeapons.dll", Dir = "Mods/ExtraWeapons", Order = 150, Hidden = false,
                 DisplayName = "Extra Weapons", Description = "Additional weapon equip slots & quick-swap support",
                 Category = "Combat & Gameplay", ReportArea = "training", IniPollMs = 1000, ProfileGroup = "gameplay", DefaultOn = true },
             new ModInfo { Name = "ArtsProficiency", Dll = "Nioh3ArtsProficiency.dll", Dir = "Mods/ArtsProficiency", Order = 160, Hidden = false,
                 DisplayName = "Arts Proficiency HUD", Description = "Panel with your Arts Proficiency chain time, longest and total AP time this boss run, and the AP level",
                 Category = "HUD & Meters", ReportArea = "training", IniPollMs = 1000, ProfileGroup = "gameplay", DefaultOn = true },
+            new ModInfo { Name = "HeavierMovement", Dll = "Nioh3HeavierMovement.dll", Dir = "Mods/HeavierMovement", Order = 165, Hidden = false,
+                DisplayName = "Heavier Movement", Description = "Less floaty: jumps and falls take less time, jump height stays the same. Also your animation and turn speed, and hit stop. Enemies are not changed",
+                Category = "Combat & Gameplay", ReportArea = "core", IniPollMs = 1000, ProfileGroup = "gameplay", DefaultOn = true },
             new ModInfo { Name = "Training", Dll = "Nioh3Training.dll", Dir = "Mods/Training", Order = 170, Hidden = false,
                 DisplayName = "Training & Practice Suite", Description = "Practice lab, boss tools, Beyond Infinity timing trainer & Arts Proficiency HUD",
                 Category = "Combat & Gameplay", ReportArea = "training", IniPollMs = 0, ProfileGroup = "gameplay", DefaultOn = true },
             new ModInfo { Name = "CamKi", Dll = "Nioh3CamKiProbe.dll", Dir = "Mods/CamKi", Order = 180, Hidden = false,
-                DisplayName = "Camera Customization", Description = "Camera distance, FOV/lens, angle, floor margin & lock-on speed",
+                DisplayName = "Camera Customization", Description = "Camera distance, FOV/lens, angle, floor margin & lock-on strength",
                 Category = "QoL & Visuals", ReportArea = "core", IniPollMs = 0, ProfileGroup = "gameplay", DefaultOn = true },
             new ModInfo { Name = "Jumpscare", Dll = "Nioh3Jumpscare.dll", Dir = "Mods/Jumpscare", Order = 190, Hidden = false,
                 DisplayName = "Jumpscare", Description = "Off by default. When on, every few minutes of normal play there is a small chance that a pack of random bosses (10 by default) appears in a ring around you. Never during loading, cutscenes, menus, pause, online/co-op or while dead; they vanish when you die, leave or after the time limit.",
@@ -91,7 +98,7 @@ namespace Shrine {
                 DisplayName = "Boss Rush", Description = "Fight a run of bosses back to back in one arena: presets or your own list, difficulty tiers, a HUD with splits and best records. Its own tab in the mod menu.",
                 Category = "Combat & Gameplay", ReportArea = "rush", IniPollMs = 0, ProfileGroup = "", DefaultOn = true },
             new ModInfo { Name = "Carnage", Dll = "Nioh3Carnage.dll", Dir = "Mods/Carnage", Order = 210, Hidden = false,
-                DisplayName = "Carnage Select", Description = "Start Battlefield of Carnage at any floor (Depths 21-100 too): at the start of the floor, straight at Commander 1-5 or at the Floor Boss, with the Depths layout you pick. Needs DLC2. Its own tab in the mod menu. Original author: Zack7214.",
+                DisplayName = "Carnage Select", Description = "Start Battlefield of Carnage at any floor (Depths 21-100 too): at the start of the floor, straight at Commander 1-5 or at the Floor Boss, with the Depths layout you pick. Optional: any of 50 bosses as the Floor Boss of a Depths floor. Needs DLC2. Its own tab in the mod menu. Original author: Zack7214.",
                 Category = "Combat & Gameplay", ReportArea = "rush", IniPollMs = 0, ProfileGroup = "", DefaultOn = true },
             new ModInfo { Name = "Outfits", Dll = "Nioh3Outfits.dll", Dir = "Mods/Outfits", Order = 220, Hidden = false,
                 DisplayName = "Outfits", Description = "Wear the outfit mods you turned on in Mod Forge right in the game, whole or piece by piece, and hide or show body parts under each one. Its own Outfits tab in the mod menu.",
@@ -109,6 +116,9 @@ namespace Shrine {
                 DisplayName = "", Description = "",
                 Category = "", ReportArea = "", IniPollMs = 0, ProfileGroup = "", DefaultOn = true },
             new ModInfo { Name = "GameState", Dll = "Nioh3GameState.dll", Dir = "Mods/Tools/GameState", Order = 10000, Hidden = true,
+                DisplayName = "", Description = "",
+                Category = "", ReportArea = "", IniPollMs = 0, ProfileGroup = "", DefaultOn = true },
+            new ModInfo { Name = "Input", Dll = "Nioh3Input.dll", Dir = "Mods/Tools/Input", Order = 10000, Hidden = true,
                 DisplayName = "", Description = "",
                 Category = "", ReportArea = "", IniPollMs = 0, ProfileGroup = "", DefaultOn = true },
             new ModInfo { Name = "Ktgl", Dll = "Nioh3Ktgl.dll", Dir = "Mods/Tools/Ktgl", Order = 10000, Hidden = true,
@@ -142,17 +152,15 @@ namespace Shrine {
                 DisplayName = "", Description = "",
                 Category = "", ReportArea = "", IniPollMs = 0, ProfileGroup = "", DefaultOn = true },
         };
-        // launcher/forge-core/default_packs.ini: a pack's name, then what is in it (Name of a mod, or Name/Id of one of its features)
+        // launcher/forge-core/default_packs.ini: a pack's name, then what is in it (Name of a mod, Name/Id of one of its features, Name/* of all)
         static readonly string[][] DefaultPacks = {
             new[] { "Nioh 3 Engine Fix",
                 "EngineFix", "FramePacing", "Streaming", "FpsShaders", "Diagnostics",
             },
             new[] { "Engine Fix Side Mods",
-                "SkipLoadPrompt", "SkipLoadPrompt/AutoContinueLoad", "Menu/ControllerDisplay", "Menu/GameMenuRepeat",
-                "Menu/HideGameHud", "Menu/HideOverlaysInGameMenus", "Menu/InputDisplay", "EngineFix/ParticleAmount",
-                "ArtsProficiency", "BossInsert", "BossRematch", "BossRush", "CamKi", "Carnage", "ColorFilters", "DpsMeter",
-                "EnemyAI", "ExtraWeapons", "FrameMeter", "Jumpscare", "Outfits", "Saves", "SoulCores", "StyleMeter", "Training",
-                "Weather",
+                "SkipLoadPrompt", "SkipLoadPrompt/*", "Menu/*", "EngineFix/*", "ArtsProficiency", "AttackNames", "BossInsert",
+                "BossRematch", "BossRush", "CamKi", "Carnage", "ColorFilters", "DpsMeter", "EnemyAI", "ExtraWeapons",
+                "FrameMeter", "Jumpscare", "Outfits", "Saves", "SoulCores", "StyleMeter", "Training", "Weather",
             },
         };
         // generated by release/gen_modules.py: end

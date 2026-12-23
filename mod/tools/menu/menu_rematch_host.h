@@ -12,9 +12,13 @@ constexpr int kModTabHostMax = 48;  // = kModTabMax (static_assert in items.h)
 constexpr int kHostMax = pageroute::kSlots + kModTabHostMax;
 constexpr int kHomeHost = pageroute::kSlotRematch;
 int g_activeHost = -1;
+int g_hostWanted = -1;  // the host of the tab just opened while its mod, or the one being left, was busy that moment (WaitForHost)
 // One attached session per provider (attach once, keep it: modules stay loaded for the process lifetime)
-struct ProvHost { const N3PageProvider* p; rmb::Api api; uint64_t session; ULONGLONG triedAt; uint32_t snapVer; };  // snapVer: v4/v3/v2 that works
+struct ProvHost { const N3PageProvider* p; rmb::Api api; uint64_t session; ULONGLONG triedAt; uint32_t snapVer; int refused; };  // snapVer: v4/v3/v2 that works
 ProvHost g_prov[kHostMax]{};
+// The menu is ONE host, whatever page it shows: a mod with two tabs (Training and Player) has one session for both and answers BUSY to
+// anyone else (pages_abi.h attach, common/page_kit.h). One token per tab made its second tab impossible to open.
+uint64_t HostToken() { return (uint64_t)&g_prov; }
 const char* ModTabSvcName(int tab);  // items.h: "page.<Mod>" of manifest tab tab, or nullptr
 uint32_t g_provGotoFlags = 0;  // provider-only flags (EDITING / GOTO) of the last valid provider snapshot
 int g_rematchPostResult = 0;  // rmb::Accepted
@@ -89,7 +93,8 @@ pageroute::Route SlotRoute(int slot) {
     const pageroute::Slot& s = pageroute::kSlotTable[slot];
     return pageroute::Pick({ProviderTable(slot) != nullptr, CoreFlag(s.mod), !s.when || CoreCtxGet(s.when) == 1});
 }
-bool ProviderAttach(int host) {
+// busy: its mod could not answer just now, nothing is decided. Otherwise false = it has no page here.
+bool ProviderAttach(int host, bool* busy) {
     if (host < 0 || host >= kHostMax) return false;
     ProvHost& h = g_prov[host];
     const N3PageProvider* p = ProviderTable(host);
@@ -99,7 +104,14 @@ bool ProviderAttach(int host) {
     if (h.triedAt && now - h.triedAt < 1000) return false;
     h.triedAt = now;
     uint64_t session = 0;
-    if (p->attach((uint64_t)&h, &session) != N3PG_OK || !session) return false;
+    const int answer = p->attach(HostToken(), &session);
+    if (answer != N3PG_OK || !session) {
+        if (answer == N3PG_BUSY) { h.triedAt = 0; *busy = true; return false; }  // its worker holds the lock this moment: again next frame
+        if (g_log && h.refused != answer + 1) g_log("MENU: page provider %s did not attach (answer %d): its tab cannot open", HostSvcName(host), answer);
+        h.refused = answer + 1;  // each answer once
+        return false;
+    }
+    h.refused = 0;
     rmb::Api a{};
     a.size = sizeof a; a.version = rmb::kVersion; a.capabilities = rmb::kRequiredCapabilities;
     a.Attach = p->attach; a.Detach = p->detach; a.Post = p->post;
@@ -125,23 +137,30 @@ bool LeaveHost() {
     return true;
 }
 void UseHost(int host) {  // an attached host, or -1 = none
+    g_hostWanted = -1;
     ResetHostView();
     if (host >= 0) g_rematchApi = g_prov[host].api;
     g_rematchSession.store(host >= 0 ? g_prov[host].session : 0, std::memory_order_release); g_activeHost = host;
 }
-// Make host (a fixed slot, or a manifest tab's page) the active one. false = it has no page now: not published, or its mod is off.
+// A page's mod draws on its own thread and answers "busy" for that long; a tab must not be skipped for it. The tab is open, empty, and
+// RefreshRematchHost asks again every frame (present.h gives up after 1.5 s, like for a first snapshot).
+void WaitForHost(int host) { ResetHostView(); g_hostWanted = host; }
+// Make host (a fixed slot, or a manifest tab's page) the active one, now or as soon as its mod answers (g_hostWanted).
+// false = it has no page now: not published, its mod is off, or it refused this menu.
 bool ActivateHost(int host) {
-    if (host < 0 || (host < pageroute::kSlots && SlotRoute(host) != pageroute::kProvider) || !ProviderAttach(host)) return false;
-    if (host == g_activeHost && g_rematchSession.load(std::memory_order_acquire)) return true;
-    if (!LeaveHost()) return false;
-    UseHost(host);
+    if (host < 0 || (host < pageroute::kSlots && SlotRoute(host) != pageroute::kProvider)) return false;
+    bool busy = false;
+    if (!ProviderAttach(host, &busy)) { if (busy) WaitForHost(host); return busy; }
+    if (host == g_activeHost && g_rematchSession.load(std::memory_order_acquire)) { g_hostWanted = -1; return true; }
+    if (LeaveHost()) UseHost(host); else WaitForHost(host);
     return true;
 }
 // No hosted page on screen: back to the home host. Its session is held also while Boss Rematch is switched off on the Mods page (only
 // its tab hides, SlotRoute): letting go of it would let Boss Rematch's own window and pad hook start.
 void ActivateHome() {
     if (g_activeHost == kHomeHost && g_rematchSession.load(std::memory_order_acquire)) return;
-    const bool there = ProviderAttach(kHomeHost);
+    bool busy = false;
+    const bool there = ProviderAttach(kHomeHost, &busy);
     if ((there || g_activeHost >= 0) && LeaveHost()) UseHost(there ? kHomeHost : -1);
 }
 // A v3 / v4 copy (pages v2 / v3) from a provider that offers it. Older providers answer BAD_VERSION: step down to v3, then v2, for
@@ -212,6 +231,7 @@ void ForMenuNotes(F line) {
     }
 }
 bool RefreshRematchHost(ULONGLONG) {
+    if (g_hostWanted >= 0 && (!ActivateHost(g_hostWanted) || g_hostWanted >= 0)) return false;
     const uint64_t session = g_rematchSession.load(std::memory_order_acquire);
     if (!session || g_activeHost < 0) return false;
     if (g_rematchClosePending && g_rematchApi.Post(session, 0, rmb::CloseMenu) == rmb::Accepted) g_rematchClosePending = false;
@@ -270,6 +290,7 @@ void RetryRematchNav() {
 void CloseRematchHostPage() {
     g_rematchNoAutoOpenUntil = GetTickCount64() + 1500;
     if (g_rematchPage) g_rematchClosePending = !PostRematchAction(rmb::CloseMenu);
+    g_hostWanted = -1;
     g_rematchPage = g_rematchAwait = g_rematchOpened = g_rematchFromAddon = false;
 }
 

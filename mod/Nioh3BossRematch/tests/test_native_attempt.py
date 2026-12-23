@@ -4,13 +4,8 @@ import subprocess
 import tempfile
 import os, sys
 ROOT=Path(__file__).resolve().parents[1]
-text=(ROOT/'../boss_rematch/rematch.cpp').read_text()
-def fn(sig):
-    begin=text.index(sig); end=text.index('{',begin)+1; depth=1
-    while depth:
-        depth+=(text[end]=='{')-(text[end]=='}'); end+=1
-    return text[begin:end]
-def segment(a,b): return text[text.index(a):text.index(b)]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rematch_src import pick, with_readers  # noqa: E402
 code=r"""
 #include <Windows.h>
 #include <atomic>
@@ -40,7 +35,8 @@ bool g_waveVetoOk=true;
 std::atomic<int> g_scUseItem{0},g_scSeedPick{0},g_scNoRedirect{0},g_scLevel{0},g_scB0f{0},g_scStart0{0};
 int32_t g_scSeedOf[256];
 int g_emakiNoteRow=-1;
-void ScrollSeedScan() {}
+void ScrollSeedScan(uint8_t,uint8_t) {}
+void ScrollTellIfOther() {}  // scroll_pick_offline.py tests it
 void ExecScrollGive() {}
 bool WavesGateNow() { return false; }
 void ScrollCoverOn(const char*,ULONGLONG) {}
@@ -83,7 +79,7 @@ std::atomic<uint32_t> g_gateWant{0},g_gateChecks{0};
 std::atomic<int> g_gateSlot{-1};
 std::atomic<bool> g_gateSeen{false};
 uint8_t g_gateKey[16]{};
-bool g_live=true,g_raOk=true,g_fnowOk=true,g_warpOk=true,g_gateOk=true,g_spawnOk=true,g_exitOk=true,g_emakiOk=true;
+std::atomic<bool> g_live{true}; bool g_raOk=true,g_fnowOk=true,g_warpOk=true,g_gateOk=true,g_spawnOk=true,g_exitOk=true,g_emakiOk=true;
 const char* g_raWhy="ra",*g_fnowWhy="fight",*g_warpWhy="warp",*g_spawnWhy="spawn",*g_exitWhy="exit",*g_emakiWhy="emaki";
 std::atomic<bool> g_wantScan{false};
 constexpr int cOrange=0,cGreen=1,cRed=2,cWhite=3;
@@ -117,6 +113,7 @@ rcore::MapPatch g_map;
 rcore::ETrack g_et;
 struct WavePlace { int step=-1; int seenFight=0; int cleared=0; int exhausted=0; int loggedWait=0; ULONGLONG at=0; float base[4]={}; bool have=false; } g_wavePlace;
 int g_eRow=-1; uint8_t g_eByteSeen=0;
+@OWNERS@
 
 uint16_t g_bypassId=0; int guarded=0, admission=-1;
 void UnbeatenArm(uint16_t id,const char*) { guarded=id; }
@@ -139,7 +136,11 @@ bool BrTripsSwapAvailable() { return false; }
 int BrTripsSwap(uint32_t,bool,bool) { return 0; }
 void ReportCtxTick(ULONGLONG) {}  // Core ctx report publish, not under test
 void MatchTick() {}  // the "match" service state (match_state_test.cpp), not under test
-bool ClearedNow(uint16_t,const char** why,bool=false) { if(!canClear) *why="uncleared"; return canClear; }
+// Boss Match difficulty: `journeyPick` is what the menu chose; the rules have their own test (journey_test.cpp).
+uint8_t g_mjArm=0,journeyPick=0; const char* journeyWhy=nullptr;
+@JOURNEY@
+const char* ExecDirectJourney(const Row&,uint8_t& use) { use=journeyWhy?0:journeyPick; return journeyWhy; }
+bool ClearedNow(uint16_t,const char** why,bool=false,uint8_t=0) { if(!canClear) *why="uncleared"; return canClear; }
 void enqueue(uint32_t mission,uint32_t start) {
     if(outcome==6) return;
     if(outcome==3) ++start;
@@ -147,8 +148,9 @@ void enqueue(uint32_t mission,uint32_t start) {
     uint64_t mode=outcome==5?9:2;
     memcpy(queue+4,&mission,4); memcpy(queue+0xC,&start,4); memcpy(queue+0x14,&mode,8);
 }
-int CallRequestById(uint16_t id,uint8_t,uint32_t start) {
-    ++requests;
+int requestJourney=-1;
+int CallRequestById(uint16_t id,uint8_t j,uint32_t start) {
+    ++requests; requestJourney=j;
     if(g_bypassId && guarded!=id) abort();
     if(g_attemptPhase!=aAwaitLoad || !g_attempt.callAttempted || g_attempt.evidence!=aPossible) abort();
     enqueue(id,start?start:67064); return outcome==1?1:0;
@@ -203,6 +205,7 @@ void fresh() {
     g_loadSeen=false; g_replayMs=0; g_loadDoneAt=0; g_exitSince=0; g_wasLoading=false;
     g_qHash=0; g_qChangedAt=0; g_lastTick=20000;
     g_bypassId=0;guarded=0;admission=-1;
+    g_mjArm=journeyPick=0;journeyWhy=nullptr;requestJourney=-1;
     g_cfg.fightAgainDirect=false;
     requests=returns=opens=scrolls=warps=rights=writes=restores=reads=0;
     outcome=0; canClear=restoreOk=mapWriteOk=mapReadOk=true; g_map=rcore::MapPatch{}; mapLie=mapReplaced=false; memset(liveMap,0,8); liveMap[0]=1; refused=nullptr; memset(queue,0,sizeof(queue));
@@ -233,6 +236,12 @@ int main(int argc,char** argv) {
             fresh(); g_rows[0].world=0xB1; ExecDirect(0,fixtureSnap,now,true,warp!=0); if(!check(requests==1 && !refused))return 1;
         }
         gearWhy=nullptr;
+        // Boss Match difficulty: the request carries the chosen Journey, the guard reads that Journey's clear; a refusal asks for nothing
+        fresh(); start(); if(!check(requests==1 && requestJourney==1 && g_mjArm==0))return 1;
+        fresh(); journeyPick=3; g_bypassId=0x1CBC; start(); if(!check(requests==1 && requestJourney==3 && g_mjArm==3))return 1;
+        fresh(); journeyPick=3; start(false); if(!check(requests==1 && requestJourney==3))return 1;
+        fresh(); journeyWhy="that Journey is not unlocked"; start(); if(!check(!requests && refused==journeyWhy && g_attemptPhase==aNone))return 1;
+        fresh();
         fresh(); trips=0; start(false); if(!check(requests==1 && !trips))return 1;   // a plain mission replay is not an arena trip
         fresh(); trips=0; canClear=false; start(); if(!check(!requests && !trips))return 1;   // refused
         fresh(); trips=0; outcome=6; start(); if(!check(requests==1 && !trips))return 1;      // the request was never queued
@@ -605,16 +614,24 @@ int main(int argc,char** argv) {
     printf("%d actual-source transaction checks PASS\n",checks);
 }
 """
+ATTEMPT='''AttemptPhase Admission NativeAttempt g_attempt g_attemptSequence g_attemptPhase AttemptClear AttemptReturned g_attemptWonSeq g_attemptWonDone AttemptWonTake AttemptStartGate
+AttemptQuarantine ResumeHoldState g_resume ResumeDeferMap SaveWriteFn BackupWriteFn AutosaveFn g_saveWrite g_backupWrite g_autoSave ReadLiveMission ResumeSkipNow ResumeSaveWrite
+ResumeBackupWrite ResumeArm AttemptBegin AttemptMatch'''
+EXEC='''g_pend g_pendAt g_openAt g_menuSeen g_msAtOpen g_fightMission g_freshMission g_freshDone FreshMissionReset g_gateReq g_trGateArmed g_gateDue g_posLive g_posLiveOk g_loadRiseAt
+g_fightByMission g_fightLoading g_fightLoads g_fightWarp g_trainingDestination g_arenaOnlyRow ArenaOnlyPick g_fightArenaOnly g_trainingRoute g_warpPending g_warpDue g_warps g_lastFightRow
+g_lastFightEnd FnState g_fn g_fnFights0 g_fnFirst FnName g_qHashAtOpen g_refusals'''
 # Globals required by gates precede the actual helper bodies.
-head=segment('enum ReqKind','const char* RowName(')
+head=pick('ReqKind g_nativeAgainRow g_nativeAgainAt g_nativeAgainSequence g_requestEpoch g_noSwap g_practiceNext SetPracticeNext TfState g_tf TeleReset g_req State g_state g_activeRow FightScrollStarted '
+          'g_replayIn g_fight g_practiceOwned PracticeOwnedSet g_loadMs g_lastTick TickSeen QueueChanged g_qHash')
 # Post is preceded by small unrelated data? All remain scalar request globals.
-code=code.replace('@GLOBALS@',head).replace('@SNAP@',segment('struct Snap {','Snap ReadSnap()'))
-code=code.replace('@ATTEMPT@',segment('enum AttemptPhase','// Unknown session reads'))
-gates='\n'.join(fn(sig) for sig in ('const char* SessionGate(', 'const char* NativeGate(', 'const char* ExitGate(', 'bool RosterStillPending(','void AttemptObserve(', 'bool AttemptEffectsAllowed(', 'const char* AttemptReturnGate(', 'void AttemptReturning(','void NoteNativeWin('))
-code=code.replace('@GATES@',gates)
-code=code.replace('@EXEC_GLOBALS@',segment('uint32_t g_pend =','void Refuse('))
-bodies=segment('std::atomic<int> g_retiredRow','int RetiredGateRow(')+'int g_waveResets=0; void StagedWaveReset() { ++g_waveResets; } void StagedWaveWatch(const Snap&, uint32_t) {} void StagedPlaceTick(const Snap&) {} void ExecField(int, const Snap&) {} /* Dojo staged waves (#89329) and field fights are not part of this transaction test */ \n'+'void LogEmakiWave() {} void WavePlaceTick(const Snap&, ULONGLONG) {} void ScrollCoverTick(const Snap&, ULONGLONG) {} const char* Gates(const Snap&, bool); void Post(uint32_t kind,int row,const char*) { g_requestEpoch.fetch_add(1); g_req.store(kind | ((uint32_t)(row+1)<<8)); }\n'+'uint32_t BrNativeGateMission() { return NativeMissionFixture(); } void BrNativeGatePending(uint32_t) {} void BrNativeGateOpened(uint32_t) {}\n'+segment('struct TrainingEntryAdmission {','// ---- ExecDirect parts')+'\nbool XwPending() { return false; }\nint ReturnInfo() { return -1; }\nstd::atomic<bool> g_swappedInPlace{false};\nvoid CoverTick(const Snap&, ULONGLONG) {}\n'+fn('enum FadResult')+';\n'+segment('enum AgainRoute','// The game forgets')+fn('void FreshMissionTick(')+'\n'+'\n'.join(fn(sig) for sig in ('static uint32_t EntryGateChoice(', 'uint32_t NativeGateMission(', 'static __forceinline void NgrHomeUp(', 'void NativeGateRetryTick(', 'const char* Gates(', 'void ToIdle(', 'int RetiredGateRow(', 'void RetireWonAttempt(', 'bool NativeAgainOwned(', 'void ExecOpen(', 'static void ExecDirectTeleportArm(', 'static __forceinline void EdGateArm(', 'static __forceinline void EdSpawnArm(', 'static void ExecDirectArmFight(', 'static __forceinline void ExecQueueFreeSlot(', 'void ExecDirect(', 'static bool FadL1Check(', 'FadResult FightAgainDirect(', 'int PracticeRow(', 'const char* PracticeReturnGate(', 'void ExecPractice(', 'static __forceinline void EmakiNoItemKey(', 'void ExecEmaki(', 'void DoWarp(', 'void FnVerify(', 'void GateTick(', 'static bool TrackTitleExit(', 'static void TrackMenuOpen(', 'static void TrackReplayLanded(', 'static void TrackReplayLoad(', 'static bool TrackFightInMission(', 'void TrackReplay(', 'static __forceinline void TrackEmakiOnlineWarn(', 'void TrackEmaki(', 'void SpawnTick(', 'static void TickResume(', 'static bool TickLoadEdges(', 'static void TickMissionChange(', 'static __forceinline void TickExitHoldLog(', 'static void TickExitRequest(', 'static __forceinline void TrTake(', 'static __forceinline void TrAbort(', 'static __forceinline void TrGated(', 'static void TickRequests(', 'void Tick()'))
-code=code.replace('@BODIES@',bodies).replace('@MAP_RESTORE@',fn('bool MapReadGuard(')+'\n'+fn('bool MapRestoreNow('))
+code=code.replace('@GLOBALS@',head).replace('@SNAP@',pick('Snap PlayerTabSlot0Off'))
+code=code.replace('@ATTEMPT@',pick(ATTEMPT))
+gates=pick('SessionGate NativeGate ExitGate RosterStillPending AttemptObserve AttemptEffectsAllowed AttemptReturnGate AttemptReturning NoteNativeWin')
+code=code.replace('@GATES@',gates).replace('@OWNERS@',pick('ScrollNoWavesOff ScrollIdle ScrollGiveTick ScanTake')).replace('@JOURNEY@',pick('UnbeatenJourney'))
+code=code.replace('@EXEC_GLOBALS@',pick(EXEC))
+bodies=pick('g_retiredRow g_retiredMission g_retiredSequence RetiredGateEnd')+'int g_waveResets=0; void StagedWaveReset() { ++g_waveResets; } void StagedWaveWatch(const Snap&, uint32_t) {} void StagedPlaceTick(const Snap&) {} void ExecField(int, const Snap&) {} /* Dojo staged waves (#89329) and field fights are not part of this transaction test */ \n'+'void LogEmakiWave() {} void WavePlaceTick(const Snap&, ULONGLONG) {} void ScrollCoverTick(const Snap&, ULONGLONG) {} const char* Gates(const Snap&, bool); void Post(uint32_t kind,int row,const char*) { g_requestEpoch.fetch_add(1); g_req.store(kind | ((uint32_t)(row+1)<<8)); }\n'+'uint32_t BrNativeGateMission() { return NativeMissionFixture(); } void BrNativeGatePending(uint32_t) {} void BrNativeGateOpened(uint32_t) {}\n'+pick('TrainingEntryAdmission')+'\nbool XwPending() { return false; }\nint ReturnInfo() { return -1; }\nstd::atomic<bool> g_swappedInPlace{false};\n'+pick('SwappedInPlaceSet')+'\nvoid CoverTick(const Snap&, ULONGLONG) {}\n'+pick('FadResult AgainRoute g_againRoute AgainRouteSet')+'\n'+pick('FreshMissionTick')+'\n'+pick('EntryGateChoice NativeGateMission NgrHomeUp NativeGateRetryTick Gates ToIdle RetiredGateRow RetireWonAttempt NativeAgainWait NativeAgainOwned ExecOpen ExecDirectTeleportArm EdGateArm EdSpawnArm ExecDirectArmFight ExecQueueFreeSlot ExecDirect ExecTeleport FadL1Check FightAgainDirect PracticeRow PracticeReturnGate ExecPractice EmakiNoItemKey ExecEmaki DoWarp FnVerify GateTick TrackTitleExit TrackMenuOpen TrackReplayLanded TrackReplayLoad TrackFightInMission TrackReplay TrackEmakiOnlineWarn TrackEmaki SpawnTick TickResume TickLoadEdges TickMissionChange TickExitHoldLog TickExitRequest TrTake TrAbort TrGated TickRequests Tick')
+code=code.replace('@BODIES@',bodies).replace('@MAP_RESTORE@',pick('MapReadGuard MapRestoreNow'))
+code=with_readers(code)
 setup=Path(os.environ.get('N3_MSVC_SETUP',r'tools/msvc/setup_x64.bat'))
 with tempfile.TemporaryDirectory(prefix='nioh3-native-attempt-') as tmp:
     directory=Path(tmp); source=directory/'test.cpp'; exe=directory/'test.exe'; source.write_text(code)

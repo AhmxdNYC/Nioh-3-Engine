@@ -123,6 +123,37 @@ namespace Shrine {
             return dir;
         }
 
+        // What nobody catches: written down like every other crash, so the next start and a report know it. `where` is the open page, or null
+        // before there is a window. A program that ends by it still ends.
+        public static void Listen(string settingsPath, Func<string> gameRoot, Func<string> where) {
+            AppDomain.CurrentDomain.UnhandledException += delegate(object s, UnhandledExceptionEventArgs e) {
+                RecordSafely(settingsPath, gameRoot, where, "startup", e.ExceptionObject as Exception);
+            };
+            System.Threading.Tasks.TaskScheduler.UnobservedTaskException += delegate(object s, System.Threading.Tasks.UnobservedTaskExceptionEventArgs e) {
+                e.SetObserved();
+                RecordSafely(settingsPath, gameRoot, where, "background", e.Exception);
+            };
+        }
+
+        const int RecordMs = 5000;
+        // Never throws, and never holds up the end of the program for long: what broke may have a lock the record needs.
+        public static bool RecordSafely(string settingsPath, Func<string> gameRoot, Func<string> where, string otherwise, Exception error) {
+            if (ActivityLog.Stopped || error == null) return false;
+            try {
+                bool done = false;
+                var writer = new System.Threading.Thread(delegate() {
+                    try {
+                        string root = null, page = null;
+                        try { root = gameRoot(); page = where(); } catch { }
+                        RecordCrash(settingsPath, root, page ?? otherwise, error);
+                        done = true;
+                    } catch { }
+                }) { IsBackground = true, Name = "crash" };
+                writer.Start();
+                return writer.Join(RecordMs) && done;
+            } catch { return false; }
+        }
+
         public static CrashRecord RecordCrash(string settingsPath, string gameRoot, string activeTab, Exception ex) {
             if (ex == null) return null;
             string utc = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);

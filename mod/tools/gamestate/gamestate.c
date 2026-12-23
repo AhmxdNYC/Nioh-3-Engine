@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "../../common/gamerva.h"
+#include "../../common/code_wait.h"
 #include "../../shared/pattern_skip.h"
 #include "../../n3engine/src/core_api.h"
 #include "../../shared/start_line.h"
@@ -92,7 +93,7 @@ static uint32_t UseSites(const uintptr_t* s) {  // matched sites -> addresses; r
     }
     return caps;
 }
-static void LogSearch(uint32_t caps, const int* n, unsigned ms) {
+static void LogSearch(uint32_t caps, const int* n, unsigned ms, const char* why) {  // why: the code may still be packed (null = it is not)
     static const struct { uint32_t cap; const char* what; } kSig[] = {
         {N3GS_CAP_FLAGS, "pause and loading flags"}, {N3GS_CAP_MENU, "game menu signal"},
         {N3GS_CAP_CONTROL, "control-off signal"}, {N3GS_CAP_BLOCKS, "input-block list"}};
@@ -107,7 +108,7 @@ static void LogSearch(uint32_t caps, const int* n, unsigned ms) {
     Log(miss[0] ? N3_LOG_WARN : N3_LOG_INFO, "GAMESTATE: game code searched in %u ms, sites not found:%s", ms, miss[0] ? miss : " none");
     for (int i = 0; i < 4; ++i) {
         if (caps & kSig[i].cap) continue;
-        Log(N3_LOG_WARN, "GAMESTATE: %s: not on this game version, reported as unknown", kSig[i].what);
+        Log(N3_LOG_WARN, "GAMESTATE: %s: %s, reported as unknown", kSig[i].what, why ? why : "not on this game version");
         PSkip_Off("GameState", kSig[i].what, NULL);
     }
     if (caps & N3GS_CAP_FLAGS)
@@ -116,30 +117,23 @@ static void LogSearch(uint32_t caps, const int* n, unsigned ms) {
     if (caps & N3GS_CAP_CONTROL) Log(N3_LOG_INFO, "GAMESTATE: control-off signal found (+%X)", Rva(g_at.ctlPtr));
     if (caps & N3GS_CAP_BLOCKS) Log(N3_LOG_INFO, "GAMESTATE: input-block list found (+%X)", Rva(g_at.inputPtr));
 }
-static void GrLog(const char* fmt, ...) { (void)fmt; }
+static void GrLog(const char* fmt, ...) {
+    char m[400];
+    va_list a;
+    va_start(a, fmt); vsnprintf(m, sizeof m, fmt, a); va_end(a);
+    Log(N3_LOG_INFO, "%s", m);
+}
+// waits for the game's code, then looks for every site once
 static DWORD WINAPI SearchThread(LPVOID arg) {
     uintptr_t at[GSS_N] = {0};
     int n[GSS_N] = {0};
-    GsSearch s = {0, 0};
-    DWORD t0 = GetTickCount();
-    int hit = 0;
     (void)arg;
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-    for (; s.round < 480; ++s.round) {  // every 250 ms for 120 s, like Core's own tick search
-        if (s.round) Sleep(250);
-        if (!hit) {
-            uintptr_t a;
-            hit = FindSite(GsSearchProbe(&s, GSS_N), &a) > 0;
-            if (!hit) continue;
-            t0 = GetTickCount();
-        }
-        int found = 0;
-        for (int i = 0; i < GSS_N; ++i) { n[i] = FindSite(i, &at[i]); found += n[i] == 1; }
-        if (GsSearchDone(&s, found, GSS_N)) break;
-    }
-    const uint32_t caps = hit ? UseSites(at) : 0;
-    if (!hit) Log(N3_LOG_WARN, "GAMESTATE: no known game code in 120 s");
-    LogSearch(caps, n, (unsigned)(GetTickCount() - t0));
+    const char* why = GrWaitCode("GAMESTATE");
+    const DWORD t0 = GetTickCount();
+    for (int i = 0; i < GSS_N; ++i) n[i] = FindSite(i, &at[i]);
+    const uint32_t caps = UseSites(at);
+    LogSearch(caps, n, (unsigned)(GetTickCount() - t0), why);
     InterlockedExchange(&g_caps, (LONG)(caps | N3GS_CAP_SEARCHED));
     return 0;
 }

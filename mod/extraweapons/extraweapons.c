@@ -23,19 +23,12 @@
 #include "../shared/pattern_skip.h"
 #include "../shared/n3modules.h"
 #include "../common/own_ini.h"
-#include "../controller_features.h"   // ControllerFeaturesOn: [General] ControllerFeatures, read by this DLL itself
-#include "../common/pad_poll.h"       // SmXgsFn + the pad snapshot (shared helper, not the Style Meter ABI: rule 12)
+#include "../common/input_link.h"     // the controllers, from the Input tool
 #include "../common/mod_tick.h"
 #include "../shared/abi/trips_abi.h"  // N3CTX_TRIP_KEEPGEAR
 #include "extra_weapons_calc.h"  // EwTripWaits
 
-static volatile LONG g_ew_ticks;  // ++ per Core tick: one pad snapshot per frame
 static int GateMenuOpen(void) { return MtMenuOpen(); }
-static int GatePadSnapButtons(SmXgsFn xgs) {  // every answering pad's buttons OR'd, from this frame's snapshot (empty slots re-asked every 2 s)
-    static SmPadPoll p; static int init; if (!init) { init = 1; SmPadPollInit(&p); }
-    SmPadPollTick(&p, (uint32_t)g_ew_ticks, GetTickCount(), xgs);
-    uint16_t b; uint8_t lt, rt; SmPadOr(&p, &b, &lt, &rt); return b;
-}
 // [ExtraWeapons] WaitInModTrips (default 1, its own manifest row): wait while a mod arena trip runs (the trip keeps the player's gear and
 // a sandbox arena's scripts may re-equip). The trip state is the Core Fight Context key N3CTX_TRIP_KEEPGEAR (shared/abi/trips_abi.h: a trip or
 // a gear-stripping world; the gear-only value is no wait), written by the Trips tool for every trip whoever asked for it. No Trips tool = 0, no wait.
@@ -62,7 +55,6 @@ static void DrForceNative(uint64_t ctrl, uint32_t id) { ((void (*)(uint64_t, uin
 static void EwCoreTick(void* ctx) {
     (void)ctx;
     static DWORD t; static LONG iniOn; static int modWas = 1;
-    InterlockedIncrement(&g_ew_ticks);
     const DWORD now = GetTickCount();
     if (g_ew_ini[0] && now - t >= 1000) {
         t = now;
@@ -70,6 +62,8 @@ static void EwCoreTick(void* ctx) {
         const LONG ctrl = GetPrivateProfileIntA("ExtraWeapons", "Control", 0, g_ew_ini) == 1 ? 1 : 0;
         const LONG kgw = GetPrivateProfileIntA("ExtraWeapons", "WaitInModTrips", 1, g_ew_ini) ? 1 : 0;
         if (kgw != g_ew_kgwait) { InterlockedExchange(&g_ew_kgwait, kgw); Log("EXTRA WEAPONS: WaitInModTrips %d (Mods tab)", (int)kgw); }
+        const LONG fla = GetPrivateProfileIntA("ExtraWeapons", "DirectFlash", 1, g_ew_ini) ? 1 : 0;
+        if (fla != g_ew_flOn) { InterlockedExchange(&g_ew_flOn, fla); Log("EXTRA WEAPONS: DirectFlash %d (Mods tab)", (int)fla); }
         if (on != iniOn) { iniOn = on; if (MtModOn()) { InterlockedExchange(&g_ew_on, on); Log("EXTRA WEAPONS: Enabled %d (Mods tab)", (int)on); } }
         if (ctrl != g_ew_ctrl) { InterlockedExchange(&g_ew_ctrl, ctrl); Log("EXTRA WEAPONS: Control %d (Mods tab)", (int)ctrl); }
     }
@@ -101,6 +95,8 @@ __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
         // WaitInModTrips is new: its first value is what Extra Weapons always did with Training (wait during a mod trip), written once
         if (GetPrivateProfileIntA("ExtraWeapons", "WaitInModTrips", -1, ini) < 0) WritePrivateProfileStringA("ExtraWeapons", "WaitInModTrips", "1", ini);
         g_ew_kgwait = GetPrivateProfileIntA("ExtraWeapons", "WaitInModTrips", 1, ini) ? 1 : 0;
+        if (GetPrivateProfileIntA("ExtraWeapons", "DirectFlash", -1, ini) < 0) WritePrivateProfileStringA("ExtraWeapons", "DirectFlash", "1", ini);  // new key, on
+        g_ew_flOn = GetPrivateProfileIntA("ExtraWeapons", "DirectFlash", 1, ini) ? 1 : 0;
         EwLoadIni(ini);
     }
     MtStart(api, "ExtraWeapons", 420, EwCoreTick, 0);

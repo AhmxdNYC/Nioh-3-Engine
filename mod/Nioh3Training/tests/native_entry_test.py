@@ -56,7 +56,7 @@ static uint32_t NativeEntryWaveLive(const ArenaRow*r){return wavePlacement;}
 static uint32_t NativeEntryPlacement(const ArenaRow* r){return (actor || placed) ? 789 : 0;}
 static int NativeBossReady(const ArenaRow* r,uint32_t p){assert(p==789);return actor;}
 static float lastWarp[3];
-static int Warp(float x,float y,float z,float yaw,int full){++warps;lastWarp[0]=x;lastWarp[1]=y;lastWarp[2]=z;if(warpOk){pos[0]=x;pos[1]=y;pos[2]=z;}return warpOk;}
+static int Warp(float x,float y,float z,float yaw,int full){++warps;lastWarp[0]=x;lastWarp[1]=y;lastWarp[2]=z;if(warpOk>0){pos[0]=x;pos[1]=y;pos[2]=z;}return warpOk;}
 """
 main=r"""
 static int MsRead(uint32_t* m,uint8_t* j,uint32_t* mode){*m=running;return readable;}
@@ -81,6 +81,7 @@ int main(void){
  Reset();Land();readable=0;tick=40000;EnterTick();assert(!fallbacks);
  Reset();Land();running=999;tick=40000;EnterTick();assert(!fallbacks&&!g_en.active);
  Reset();warpOk=0;Land();assert(warps==1&&!g_en.active&&!fallbacks);
+ Reset();warpOk=-1;Land();assert(strstr(lastLog,"NOT DONE")&&strstr(lastLog,"answer -1")&&strstr(lastLog,"(table spot), player at 7 100 7;")); // attached: the game did not move him
  Reset();Nioh3Training_NativeEntryResult(123,1);tick=300101;EnterTick();assert(!g_en.active&&!fallbacks);
  Reset();Land();tick=14000;EnterTick();actor=1;tick=20000;EnterTick();assert(!fallbacks&&!g_en.active&&g_en.route==2); // boss appears after the near move: native, no fallback
  Reset();Land();warpOk=0;tick=14000;EnterTick();assert(!g_en.moved&&!fallbacks);tick=33999;EnterTick();assert(!fallbacks);tick=34000;EnterTick();assert(fallbacks==1); // failed move keeps the 30 s wait
@@ -105,7 +106,7 @@ int main(void){
  Reset();Land();g_en.gated=1;noBossMode=1;actor=1;tick=4300;EnterTick();assert(!g_en.noBossMode&&!g_en.active&&g_en.route==2); // a door keeps the cover until FIGHT start
  Reset();g_np.started=1;Land();placed=1;tick=4300;EnterTick();assert(strstr(lastLog,"native boss placement")&&strstr(lastLog,"request-to-boss")&&!strstr(lastLog,"script-dormant"));
  Reset();g_np.started=0;Land();placed=1;tick=4300;EnterTick();assert(strstr(lastLog,"script-dormant"));
- Reset();boxEntry=1;Land();assert(warps==1&&lastWarp[0]==20&&lastWarp[1]==30&&g_en.nudged);tick=14000;EnterTick();assert(warps==1&&!fallbacks);tick=34000;EnterTick();assert(fallbacks==1); // leave GatherWarp and temp guard to script; no near-boss move
+ Reset();boxEntry=1;Land();assert(warps==1&&lastWarp[0]==20&&lastWarp[1]==30&&g_en.nudged);assert(strstr(lastLog,"warp succeeded")&&strstr(lastLog,"target 20 30 40 (script box), player at 20 30 40;"));pos[0]=25;tick=5000;EnterTick();assert(strstr(lastLog,"1 s after the warp the player is at 25 30 40 (target 20 30 40)"));tick=14000;EnterTick();assert(warps==1&&!fallbacks);tick=34000;EnterTick();assert(fallbacks==1); // leave GatherWarp and temp guard to script; no near-boss move
  Reset();Land();wavePlacement=321;tick=4300;EnterTick();assert(!g_en.active&&g_en.route==2&&g_en.waveOwned&&!fallbacks&&strstr(lastLog,"native wave member"));
  wavePlacement=0;tick=200000;EnterTick();assert(!fallbacks); // scripted gap after wave1 never causes replacement
  Reset();Land();sequencePlacement=456;tick=4300;EnterTick();assert(g_en.active); // can't end entry before grant
@@ -131,17 +132,17 @@ assert entry.index('if (NativeFirst(r))') < entry.index('if (!g_cfg_fade')
 assert 'g_en.active = 0;' in entry
 assert 'NativeListed' not in s and 'g_native_list' not in s
 assert 'NativeMissionRow(xr) || g_cfg_xprewarm < 2' in (root.parent/'tools'/'trips'/'trips_xworld.h').read_text(encoding='utf-8')  # XwPrewarm moved to Trips (C2)
-br=(root.parent/'boss_rematch/rematch.cpp').read_text()
-execbody=br[br.index('void ExecDirect('):br.index('// E (row >=')]
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parents[2] / "Nioh3BossRematch" / "tests")); from rematch_src import CPP, has, pick
+execbody=pick('ExecDirect')
 assert execbody.index('UnbeatenArm(')<execbody.index('CallRequestById(')
 assert 'TrainingEntryAdmission entryAdmission{r.missionId}' in execbody
 # ExecDirect split #159939 (5737ca32): 'accepted = true' lives in ExecDirectArmFight, called once from ExecDirect after AttemptMatch
 # (the #162011 ExecDirectStarted cut between them was undone by the #163153 codegen recut).
-armfight=br[br.index('static void ExecDirectArmFight('):br.index('void ExecDirect(')]
+armfight=pick('ExecDirectArmFight')
 assert 'entryAdmission.accepted = true' in armfight
-assert br.count('ExecDirectArmFight(')==2  # definition + one call
+assert sum(t.count('ExecDirectArmFight(') for t in CPP.values())==2  # definition + one call
 assert execbody.index('ExecDirectArmFight(')>execbody.index('if (!AttemptMatch(')
-assert 's.msOk && s.queueOk && !s.st[2] && g_attemptPhase.load() == aNone' in br
+assert has('s.msOk && s.queueOk && !s.st[2] && PhaseNow() == aNone')
 waits=r'''#include <assert.h>
 #include <stdint.h>
 typedef struct { int world; uint32_t mission; } ArenaRow;

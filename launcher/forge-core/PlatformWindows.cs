@@ -103,15 +103,25 @@ namespace Shrine {
             string dir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             return string.IsNullOrEmpty(dir) ? null : Path.Combine(dir, Path.Combine(below));
         }
+        // tests/finished_windows.py: Windows takes these two from the real account, also when all other folders of the program are made up
+        // (OneDrive keeps them elsewhere). The program says in its log that it uses the test's.
+        internal const string TestDesktop = "N3_TEST_DESKTOP", TestDocuments = "N3_TEST_DOCUMENTS";
+        static string Test(string name) {
+            string dir = Environment.GetEnvironmentVariable(name);
+            return !string.IsNullOrEmpty(dir) && Path.IsPathRooted(dir) ? dir : null;
+        }
+        internal static bool UsesTests(IForgePlaces places) { return places is WindowsPlaces && Test(TestDesktop) != null && Test(TestDocuments) != null; }
+        internal static string Documents { get { return Test(TestDocuments) ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments); } }
+
         public string State { get { return Local("Nioh3Shrine"); } }
         public string Programs { get { return Environment.GetFolderPath(Environment.SpecialFolder.Programs); } }
-        public string Desktop { get { return Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory); } }
+        public string Desktop { get { return Test(TestDesktop) ?? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory); } }
         public string Snapshots { get { return Local("Nioh3Shrine", "snapshots"); } }
         public IEnumerable<string> GameFolders() {
             yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam", "steamapps", "common", "Nioh3");
         }
         public string SaveRoot(string gameFolder) {
-            string local = Local("KoeiTecmo", "NIOH3", "Savedata"), docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            string local = Local("KoeiTecmo", "NIOH3", "Savedata"), docs = Documents;
             if (local != null && Directory.Exists(local)) return local;
             docs = string.IsNullOrEmpty(docs) ? null : Path.Combine(docs, "KoeiTecmo", "NIOH3", "Savedata");
             return docs != null && Directory.Exists(docs) ? docs : local;

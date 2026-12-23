@@ -5,15 +5,28 @@ Run: py -I tests/carnage_patterns_test.py <dump dir>  (skipped when the dumps ar
 """
 import pathlib
 import re
+import struct
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 SRC = (HERE.parent / "carnage_game.h").read_text(encoding="utf-8")
+DEPTHS = (HERE.parent / "carnage_depths.h").read_text(encoding="utf-8")
+# 'Depths: all floor bosses': BossInfo once, called from exactly two places, its table read where kDepthsDbAt says
+DEPTHS_PAT = "".join(re.findall(r'"([^"]+)"', re.search(r"kDepthsInfoPat =(.*?);", DEPTHS, re.S).group(1)))
+DEPTHS_DB = int(re.search(r"kDepthsDbAt = (0x[0-9A-Fa-f]+)", DEPTHS).group(1), 16)
 PATS = {k: re.search(r'%s = "([^"]+)"' % k, SRC).group(1) for k in ("kCwReqPat", "kCwTplPat", "kCwQueuePat")}
 
 
 def rx(p):
     return re.compile(b"".join(b"." if t == "??" else re.escape(bytes([int(t, 16)])) for t in p.split()), re.S)
+
+
+def callers(data, fn):
+    n, i = 0, data.find(b"\xE8", 0x1000)
+    while 0 <= i < len(data) - 5:
+        n += i + 5 + struct.unpack_from("<i", data, i + 1)[0] == fn
+        i = data.find(b"\xE8", i + 1)
+    return n
 
 
 def main():
@@ -28,6 +41,11 @@ def main():
         data = f.read_bytes()
         got = {k: len(rx(v).findall(data)) for k, v in PATS.items()}
         exp = {"kCwReqPat": n, "kCwTplPat": n, "kCwQueuePat": 1}
+        info = [m.start() for m in rx(DEPTHS_PAT).finditer(data)]
+        got["BossInfo"], exp["BossInfo"] = len(info), n
+        if info:
+            got["BossInfo callers"], exp["BossInfo callers"] = callers(data, info[0]), 2
+            got["mov rbp,[rip]"], exp["mov rbp,[rip]"] = data[info[0] + DEPTHS_DB:info[0] + DEPTHS_DB + 3], b"\x48\x8B\x2D"
         ok = got == exp
         bad += not ok
         print("%s %s: %s" % ("ok  " if ok else "FAIL", d, got))

@@ -453,17 +453,7 @@ N3T_API int Nioh3Training_SoulCoreEquipItemYang(int slot, int itemId) {
 // character -> name text id; the text comes from the game's own TextGetById (5A4B04, as training.c's mission-end check). Read-only, any thread:
 // every read is SEH-guarded, the result is cached per item id, nothing is written to the game.
 #include "soul_core_name.h"
-// The reader soul_core_name.h takes (context unused in the game): GameRead below the first 64 KB.
-static int ScnGameRead(void* c, uint64_t a, void* out, unsigned n) { (void)c; return a >= 0x10000ull && GameRead(a, out, n); }
-static __attribute__((noinline)) int ScnGameText(uint32_t nid, uint16_t* w, int cap) {
-    const uintptr_t f = Grva(0x5A4B04); if (!f || cap < 2) return 0;
-    __try {
-        const uint16_t* t = (const uint16_t*)((const wchar_t* (*)(uint32_t))(B + f))(nid);
-        if (!t) return 0;
-        int i = 0; for (; i < cap - 1 && t[i]; ++i) w[i] = t[i];
-        w[i] = 0; return i;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
-}
+#include "../common/chr_names_game.h"  // ScnGameRead / ScnGameText
 #define SCN_CACHE 256
 static SRWLOCK g_scn_lock = SRWLOCK_INIT;
 static struct { uint16_t id; int8_t state; uint32_t spawn; char name[48]; } g_scn[SCN_CACHE];  // state 1 = named, -1 = no name in the game data

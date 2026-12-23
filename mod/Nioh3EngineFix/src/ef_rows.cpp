@@ -41,6 +41,7 @@ uint32_t g_shown = 0;       // our rows at the last count: the catalog's come af
 bool g_dirty = false;
 bool g_saving = false;
 bool g_ended = false;       // the save before the catalog's has ended the preset (or could not): not a second time
+bool g_catalogNext = false; // our save runs or just ended and the menu was told to come back: the catalog's rows are next
 std::atomic<uint32_t> g_save{N3SEC_SAVE_IDLE}, g_saveError{0};
 std::vector<std::wstring> g_seen;  // per row: the ini text we know
 
@@ -314,6 +315,12 @@ int Commit() {
     N3SectionStatus cat{};
     if (catalog::Status(&cat, sizeof cat) || cat.save == N3SEC_SAVE_RUNNING) return N3SEC_BUSY;  // one writer of the file at a time
     if (g_ini.empty()) return N3SEC_OK;
+    if (g_catalogNext && g_save == N3SEC_SAVE_FAILED) {  // ours could not be written: not again before the next close, or this never ends
+        const int r = CommitCatalog();
+        if (r != N3SEC_BUSY) g_catalogNext = g_ended = false;
+        return r;
+    }
+    g_catalogNext = false;
     const bool ends = !g_ended && CatalogEndsPreset();
     if (!g_dirty && !ends) {
         g_ended = false;
@@ -336,7 +343,8 @@ int Commit() {
         g_resetOnly.clear();
         g_left.clear();
         CloseHandle(t);
-        return cat.save == N3SEC_SAVE_UNSAVED || cat.save == N3SEC_SAVE_FAILED ? N3SEC_BUSY : N3SEC_OK;  // the catalog's rows after this
+        g_catalogNext = cat.save == N3SEC_SAVE_UNSAVED || cat.save == N3SEC_SAVE_FAILED;
+        return g_catalogNext ? N3SEC_BUSY : N3SEC_OK;
     }
     g_saveError = GetLastError();
     g_save = N3SEC_SAVE_FAILED;

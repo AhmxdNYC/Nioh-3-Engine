@@ -24,7 +24,10 @@ static class Program {
         }, TimeSpan.FromSeconds(1))));
         if (demo != null) Pretend.Prepare(demo);
         ForgeStart start;
-        try { start = demo == null ? ForgeStart.Of(args) : new ForgeStart { Root = demo.Folder, SettingsPath = demo.Settings }; }
+        try {
+            start = demo == null ? ForgeStart.Of(args) : new ForgeStart { Root = demo.Folder, SettingsPath = demo.Settings };
+            if (demo != null) start.ReadView(args);
+        }
         catch (Exception error) {
             Tell(error.Message);
             return 2;
@@ -36,10 +39,16 @@ static class Program {
         var dialogs = new DialogService();
         CoreHooks.Install(ui, dialogs);
 
+        string? Folder() => screens?.Shell.Session.Root ?? start.Root;
+        string? Page() => screens?.Shell.Page;
+        if (demo == null) CrashGuard.Listen(start.SettingsPath, Folder, Page);
+
         if (start.RunWithoutWindow(args) is { } code) return code;
 
+        using var open = demo == null ? WindowLock.Take(start.SettingsPath) : null;
         try { ui.Start(); }
         catch (Exception error) {
+            if (demo == null) CrashGuard.RecordSafely(start.SettingsPath, Folder, Page, "startup", error);
             Tell("Nioh 3 Mod Forge could not open its window: " + error.Message);
             return 3;
         }
@@ -51,6 +60,11 @@ static class Program {
         window.Opened += (_, _) => {
             screens.Shell.Start();
             ProgramParts.LoadSoon();
+            if (start.Shot is { } file) DispatcherTimer.RunOnce(() => {
+                string? wrong = Shot.Take(window, file);
+                if (wrong != null) Console.Error.WriteLine("The picture was not made: " + wrong);
+                life.Shutdown(wrong == null ? 0 : 1);
+            }, TimeSpan.FromMilliseconds(400));
         };
         // "Maximized" does nothing in the Game Mode of a handheld, full screen does.
         if (args.Contains("--fullscreen") || ForgePlatform.IsGameMode()) window.WindowState = WindowState.FullScreen;

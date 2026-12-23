@@ -9,6 +9,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
+#include <filesystem>
+#include <string>
 #include "bossrush/bossrush_calc.h"
 #include "bossrush/bossrush_fight_calc.h"
 #include "bossrush/bossrush_page_calc.h"
@@ -26,6 +28,15 @@ static std::string Tsv(const std::vector<std::vector<std::string>>& rows) {
     std::string t = "# test\nid\tname\tregion\troute\treplay_mission_id\tmission_class\tstage_mission\tfight_conf\twarning\n";
     for (const auto& r : rows) { for (size_t i = 0; i < r.size(); ++i) { if (i) t += '\t'; t += r[i]; } t += '\n'; }
     return t;
+}
+// the text of Boss Rematch's engine (rematch.cpp and rm_*), for "Boss Matches still has / no longer has this line"
+static std::string RematchSource(const char* folder) {
+    std::stringstream all;
+    for (const auto& f : std::filesystem::directory_iterator(folder)) {
+        const std::string n = f.path().filename().string();
+        if (n == "rematch.cpp" || n == "rematch.h" || n.rfind("rm_", 0) == 0) all << std::ifstream(f.path(), std::ios::binary).rdbuf() << '\n';
+    }
+    return all.str();
 }
 int main(int argc, char** argv) {
     // ---- ids / custom list ----
@@ -174,7 +185,7 @@ int main(int argc, char** argv) {
             auto rd = [](const char* path) { std::ifstream f(path, std::ios::binary); std::stringstream ss; ss << f.rdbuf(); return ss.str(); };
             const std::string sm = rd("../style_meter/style_meter_game.h"), sd = rd("../style_meter/style_result_draw.h"), dr = rd("../bossrush/bossrush_driver.h");
             CHECK(sm.find("N3CardPoll(&cs, now, ok && shown,") != std::string::npos && sm.find("N3CardAlphaNow(&cs, now, g_cfg_sr_show)") != std::string::npos);
-            CHECK(sm.find("return N3CardConfirmDown();") != std::string::npos && sm.find("N3CardShowMsClamp(SmIni(ini, \"ResultShowMs\"") != std::string::npos);
+            CHECK(sm.find("N3CardConfirmDown(pad)") != std::string::npos && sm.find("N3CardShowMsClamp(SmIni(ini, \"ResultShowMs\"") != std::string::npos);
             CHECK(sd.find("#define SR_ARM_MS N3CARD_ARM_MS") != std::string::npos && sd.find("return N3CardAlpha(ageMs, showMs, closeMs);") != std::string::npos);
             // test11 (user 02:28): the HUD's place / size rows step like the Style meter's rows (shared/hud_place.h), saved in the ini
             // test12: the default place is the user's (installed ini 02:44: HudX=990 HudY=200 HudScale=100)
@@ -212,7 +223,7 @@ int main(int argc, char** argv) {
               CHECK(mn.find("add(kItRushMod + brush::ModPageOrder(i));") != std::string::npos && mn.find("N3RkColor(vis, 0)") != std::string::npos);
               CHECK(mn.find("g_rushCfg.difficulty = brush::kDiffCustom;") != std::string::npos);  // a slider edit = Custom, the values kept
               CHECK(tg.find("__declspec(dllexport) int Nioh3Training_RushKiColors(int on)") != std::string::npos && tg.find("WritePrivateProfileStringA(\"BossAI\", \"RushKiBarColors\"") != std::string::npos); }
-            CHECK(dr.find("N3CardConfirmDown()") != std::string::npos && dr.find("brush::EndCardTick(") != std::string::npos && dr.find("kSummaryShowMs") == std::string::npos);
+            CHECK(dr.find("N3CardConfirmDown(pad)") != std::string::npos && dr.find("brush::EndCardTick(") != std::string::npos && dr.find("kSummaryShowMs") == std::string::npos);
         }
     }
     // ---- presets from a synthetic catalogue ----
@@ -503,7 +514,7 @@ int main(int argc, char** argv) {
     {
         auto slurp = [](const char* path) { std::ifstream f(path, std::ios::binary); std::stringstream ss; ss << f.rdbuf(); return ss.str(); };
         auto count = [](const std::string& s, const std::string& w) { int k = 0; for (size_t at = s.find(w); at != std::string::npos; at = s.find(w, at + 1)) ++k; return k; };
-        const std::string menu = slurp("../bossrush/menu/boss_rush_menu.h"), rem = slurp("../boss_rematch/rematch.cpp");
+        const std::string menu = slurp("../bossrush/menu/boss_rush_menu.h"), rem = RematchSource("../boss_rematch");
         CHECK(!menu.empty() && !rem.empty());
         // rule 13 (coordinator 12-20): no Boss Matches rows and no link row to its tab (death and loot rules are Boss Matches' own), and
         // no Player can't die row (Training's, on the Player page)
@@ -746,7 +757,7 @@ int main(int argc, char** argv) {
         // the run's arena: the Trips tool's in-place swap (Fight now's transition) or the Bosses tool's summon, only with the player verified
         // there; the trip is the Trips tool's Fight now with no boss (g_arenaOnlyRow) or its travel; a failure is retried once, then the run
         // ends with "Couldn't summon <boss> in <arena>" - never another arena. Boss Rush is its own DLL: every capability is a tool's.
-        const std::string game = slurp("../bossrush/bossrush_game.h"), rem = slurp("../boss_rematch/rematch.cpp");
+        const std::string game = slurp("../bossrush/bossrush_game.h"), rem = RematchSource("../boss_rematch");
         const std::string menu = slurp("../bossrush/menu/boss_rush_menu.h"), tools = slurp("../bossrush/bossrush_tools.h");
         CHECK(game.find("if (!RushInArenaNow(ar, w)) { Refuse(") != std::string::npos && game.find("if (!RushInArenaNow(ar, w))") < game.find("g_trips->rush_fight(&q)"));
         CHECK(game.find("g_trips->rush_fight(&q)") < game.find("g_summon->spawn(&q)") && game.find("if (g_trips->caps & N3TRIPS_CAP_SWAP)") < game.find("g_trips->rush_fight(&q)"));
@@ -868,7 +879,7 @@ int main(int argc, char** argv) {
         CHECK(drv.find("NoteNativeWin") == std::string::npos && drv.find("brush::Won(r, now);") != std::string::npos);
         CHECK(drv.find("g_rushGate.Step(gate, now, &changed, s.paused != 0)") != std::string::npos);
         CHECK(drv.find("if (changed) Log(\"BossRush: %d/%d %s waits: %s\"") != std::string::npos);
-        CHECK(rem.find("if (g_attemptWonDone.exchange(false) && g_attemptPhase.load() == aActive) RetireWonAttempt();") != std::string::npos);
+        CHECK(rem.find("if (AttemptWonTake() && PhaseNow() == aActive) RetireWonAttempt();") != std::string::npos);
         CHECK(rem.find("void NoteNativeWin() {  // any thread") != std::string::npos);
         CHECK(menu.find("g_rushGate.Reset();") != std::string::npos);
     }

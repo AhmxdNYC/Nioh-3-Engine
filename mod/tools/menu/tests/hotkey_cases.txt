@@ -1,0 +1,555 @@
+What a player sees of the shortcuts that mods declare in their manifests ([Hotkey], mod/shared/n3manifest.h). Two programs read this file, and
+each asks its own code: the mod menu's Hotkeys page (hotkeys_cases_test.cpp beside this file: menu/hotkeys.h) and Mod Forge's
+(launcher/forge-core-tests/ManifestHotkeyTests.cs: launcher/forge-core/Keybinds.cs). A rule changed on one side fails there until the case
+here says the new one, and then on the other side.
+
+  === <name>      a case, in a made-up game folder of its own
+  --- <file>      what is in this file of it
+  --- shows       the lines of the page, in any order: tab | label | key | help. "!" before the key: another line has the same key.
+                Keys are written as the mod menu shows them. Text up to the first === is for you.
+
+=== a name, a code, another title, and no settings file yet
+--- Nioh3Engine.ini
+[Mods]
+Lamp=1
+Bell=1
+--- Mods/Lamp/Lamp.dll
+--- Mods/Lamp/manifest.ini
+[Mod]
+Name=Lamp
+DisplayName=Lamp of the North
+Tab=Lantern
+Dll=Lamp.dll
+[Hotkey]
+Kind=key
+Label=Light
+Section=Keys
+Key=Light
+Default=O
+Help=Lights it.
+[Hotkey]
+Label=No kind is a key too
+Section=Keys
+Key=Dim
+Default=118
+--- Performance/Bell/Bell.dll
+--- Performance/Bell/manifest.ini
+[Mod]
+Name=Bell
+Dll=Bell.dll
+[Hotkey]
+Kind=KEY
+Label=Ring
+Section=Keys
+Key=Ring
+Default=Ctrl+F10
+--- shows
+Lantern | Light | O | Lights it.
+Lantern | No kind is a key too | F7 |
+Bell | Ring | Ctrl+F10 |
+
+=== the settings file has other values than the defaults
+--- Nioh3Engine.ini
+[Mods]
+Lamp=1
+--- Mods/Lamp/Lamp.dll
+--- Mods/Lamp/Lamp.ini
+[Keys]
+A=PageDown
+B=79
+C=0x2D
+D=mouse4
+E=5
+F=Shift + Num5
+G=ctrl+5
+H=None
+I=off
+J=0
+K=
+L=Unbound
+M=Lute
+N=home
+--- Mods/Lamp/manifest.ini
+[Mod]
+Name=Lamp
+Dll=Lamp.dll
+[Hotkey]
+Label=a
+Section=Keys
+Key=A
+Default=F1
+[Hotkey]
+Label=b
+Section=Keys
+Key=B
+Default=F1
+[Hotkey]
+Label=c
+Section=Keys
+Key=C
+Default=F1
+[Hotkey]
+Label=d
+Section=Keys
+Key=D
+Default=F1
+[Hotkey]
+Label=e: a number is a key code
+Section=Keys
+Key=E
+Default=F1
+[Hotkey]
+Label=f
+Section=Keys
+Key=F
+Default=F1
+[Hotkey]
+Label=g
+Section=Keys
+Key=G
+Default=F1
+[Hotkey]
+Label=h
+Section=Keys
+Key=H
+Default=F1
+[Hotkey]
+Label=i
+Section=Keys
+Key=I
+Default=F1
+[Hotkey]
+Label=j
+Section=Keys
+Key=J
+Default=112
+[Hotkey]
+Label=k
+Section=Keys
+Key=K
+Default=F1
+[Hotkey]
+Label=l
+Section=Keys
+Key=L
+Default=F1
+[Hotkey]
+Label=m: no key, shown as it is
+Section=Keys
+Key=M
+Default=F1
+[Hotkey]
+Label=n: names in any case
+Section=keys
+Key=n
+Default=F1
+[Hotkey]
+Label=o: no default and no value
+Section=Keys
+Key=O
+--- shows
+Lamp | a | Page Down |
+Lamp | b | O |
+Lamp | c | Insert |
+Lamp | d | !Mouse 4 |
+Lamp | e: a number is a key code | !Mouse 4 |
+Lamp | f | Shift+Num 5 |
+Lamp | g | Ctrl+Mouse 4 |
+Lamp | m: no key, shown as it is | Lute |
+Lamp | n: names in any case | Home |
+
+=== a controller gesture and a controller button
+--- Nioh3Engine.ini
+[Mods]
+Lamp=1
+--- Mods/Lamp/Lamp.dll
+--- Mods/Lamp/Lamp.ini
+[Keys]
+Other=4096
+Off=0
+--- Mods/Lamp/manifest.ini
+[Mod]
+Name=Lamp
+Dll=Lamp.dll
+[Hotkey]
+Kind=pad
+Label=Wave
+Pad=Back + D-Up
+Help=Hold it.
+[Hotkey]
+Kind=padmask
+Label=Button
+Section=Keys
+Key=Mask
+Default=768
+[Hotkey]
+Kind=padmask
+Label=Other button
+Section=Keys
+Key=Other
+Default=768
+[Hotkey]
+Kind=padmask
+Label=No button
+Section=Keys
+Key=Off
+Default=768
+--- shows
+Lamp | Wave | Back + D-Up | Hold it.
+Lamp | Button | LB+RB |
+Lamp | Other button | A |
+
+=== When: only while none of them is 0
+--- Nioh3Engine.ini
+[Mods]
+Lamp=1
+--- Mods/Lamp/Lamp.dll
+--- Mods/Lamp/Lamp.ini
+[Main]
+On=1
+Off=0
+Two=2
+Empty=
+--- Mods/Lamp/manifest.ini
+[Mod]
+Name=Lamp
+Dll=Lamp.dll
+[Hotkey]
+Label=is 1
+Section=Keys
+Key=A
+Default=F1
+When=Main.On
+[Hotkey]
+Label=is 0
+Section=Keys
+Key=B
+Default=F2
+When=Main.Off
+[Hotkey]
+Label=is not there
+Section=Keys
+Key=C
+Default=F3
+When=Main.Missing
+[Hotkey]
+Label=is 2, and one is empty
+Section=Keys
+Key=D
+Default=F4
+When=Main.Two, Main.Empty
+[Hotkey]
+Label=four, all on
+Section=Keys
+Key=E
+Default=F5
+When=Main.On,Main.Two , Main.Missing,Main.On
+[Hotkey]
+Label=four, one off
+Section=Keys
+Key=F
+Default=F6
+When=Main.On,Main.Two,Main.Off,Main.On
+[Hotkey]
+Kind=pad
+Label=gesture, one off
+Pad=LB
+When=Main.Off,Main.On
+[Hotkey]
+Kind=padmask
+Label=button, off
+Section=Keys
+Key=G
+Default=256
+When=Main.Off
+--- shows
+Lamp | is 1 | F1 |
+Lamp | is not there | F3 |
+Lamp | is 2, and one is empty | F4 |
+Lamp | four, all on | F5 |
+
+=== Shift: with it unless the setting is 0
+--- Nioh3Engine.ini
+[Mods]
+Lamp=1
+--- Mods/Lamp/Lamp.dll
+--- Mods/Lamp/Lamp.ini
+[Main]
+On=1
+Off=0
+--- Mods/Lamp/manifest.ini
+[Mod]
+Name=Lamp
+Dll=Lamp.dll
+[Hotkey]
+Label=is 1
+Section=Keys
+Key=A
+Default=F1
+Shift=Main.On
+Help=Lights it.
+[Hotkey]
+Label=is not there
+Section=Keys
+Key=B
+Default=49
+Shift=Main.Missing
+Help=Without a full stop
+[Hotkey]
+Label=is 0
+Section=Keys
+Key=C
+Default=F1
+Shift=Main.Off
+Help=Lights it.
+[Hotkey]
+Label=and Ctrl
+Section=Keys
+Key=D
+Default=Ctrl+F1
+Shift=Main.On
+Help=Both.
+--- shows
+Lamp | is 1 | Shift+F1 | Lights it (requires Shift).
+Lamp | is not there | Shift+1 | Without a full stop (requires Shift).
+Lamp | is 0 | F1 | Lights it.
+Lamp | and Ctrl | Ctrl+Shift+F1 | Both (requires Shift).
+
+=== mistakes: the block goes, the others stay
+--- Nioh3Engine.ini
+[Mods]
+Lamp=1
+--- Mods/Lamp/Lamp.dll
+--- Mods/Lamp/manifest.ini
+; a comment
+[Mod]
+Name=Lamp
+Dll=Lamp.dll
+Colour=red
+[Hotkey]
+Kind=dance
+Label=unknown kind
+Section=Keys
+Key=A
+Default=F1
+[Hotkey]
+Section=Keys
+Key=B
+Default=F2
+[Hotkey]
+Label=no key
+Section=Keys
+Default=F3
+[Hotkey]
+Label=no section
+Key=D
+Default=F4
+[Hotkey]
+Kind=pad
+Label=no gesture
+[Hotkey]
+Label=Shift without a point
+Section=Keys
+Key=E
+Default=F5
+Shift=Main
+[Hotkey]
+Label=When without a key
+Section=Keys
+Key=F
+Default=F6
+When=Main.
+[Hotkey]
+Label=When with a hole
+Section=Keys
+Key=G
+Default=F7
+When=Main.On,
+[Hotkey]
+Label=five times When
+Section=Keys
+Key=H
+Default=F8
+When=A.B,A.B,A.B,A.B,A.B
+[Hotkey] ; more on this line
+Label=not a block
+Section=Keys
+Key=I
+Default=F9
+[Panel]
+Label=another block
+Section=Keys
+Key=J
+Default=F11
+[HOTKEY]
+label=good
+  SECTION = Keys
+key=K
+this is nothing
+Size=3
+# Default=F1
+Default=F12
+--- shows
+Lamp | good | F12 |
+
+=== too long
+--- Nioh3Engine.ini
+[Mods]
+Lamp=1
+--- Mods/Lamp/Lamp.dll
+--- Mods/Lamp/manifest.ini
+[Mod]
+Name=Lamp
+Dll=Lamp.dll
+[Hotkey]
+Label=48 letters: 012345678901234567890123456789012345
+Section=Keys
+Key=A
+Default=F1
+[Hotkey]
+Label=49 letters: 0123456789012345678901234567890123456
+Section=Keys
+Key=B
+Default=F2
+[Hotkey]
+Label=a default of 33
+Section=Keys
+Key=C
+Default=012345678901234567890123456789012
+[Hotkey]
+Label=a key of 65
+Section=Keys
+Key=01234567890123456789012345678901234567890123456789012345678901234
+Default=F3
+[Hotkey]
+Label=a help of 201
+Section=Keys
+Key=D
+Default=F4
+Help=012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890
+[Hotkey]
+Kind=pad
+Label=a gesture of 49
+Pad=0123456789012345678901234567890123456789012345678
+--- shows
+Lamp | 48 letters: 012345678901234567890123456789012345 | F1 |
+
+=== two mods on one key, and one that is off
+--- Nioh3Engine.ini
+[Mods]
+Lamp=1
+Bell=1
+Drum=0
+--- Mods/Lamp/Lamp.dll
+--- Mods/Lamp/Lamp.ini
+[Keys]
+Light=120
+--- Mods/Lamp/manifest.ini
+[Mod]
+Name=Lamp
+Dll=Lamp.dll
+[Hotkey]
+Label=Light
+Section=Keys
+Key=Light
+Default=O
+[Hotkey]
+Label=Dim
+Section=Keys
+Key=Dim
+Default=F8
+[Hotkey]
+Label=Flash
+Section=Keys
+Key=Flash
+Default=F9
+Shift=Keys.Shift
+Help=Flashes.
+--- Mods/Bell/Bell.dll
+--- Mods/Bell/manifest.ini
+[Mod]
+Name=Bell
+Dll=Bell.dll
+[Hotkey]
+Label=Ring
+Section=Keys
+Key=Ring
+Default=F9
+--- Mods/Drum/Drum.dll
+--- Mods/Drum/manifest.ini
+[Mod]
+Name=Drum
+Dll=Drum.dll
+[Hotkey]
+Label=Beat
+Section=Keys
+Key=Beat
+Default=F8
+--- shows
+Lamp | Light | !F9 |
+Lamp | Dim | F8 |
+Lamp | Flash | Shift+F9 | Flashes (requires Shift).
+Bell | Ring | !F9 |
+
+=== the settings file beside the game, and manifests the loader refuses
+--- Nioh3Engine.ini
+[Mods]
+Lamp=1
+Bell=1
+Drum=1
+Flute=1
+--- lamp_settings.ini
+[Keys]
+Light=F3
+--- Mods/Lamp/lamp_settings.ini
+[Keys]
+Light=F4
+--- Mods/Lamp/Lamp.dll
+--- Mods/Lamp/manifest.ini
+[Mod]
+Name=Lamp
+Dll=Lamp.dll
+Ini=lamp_settings.ini
+IniIn=root
+[Hotkey]
+Label=Light
+Section=Keys
+Key=Light
+Default=O
+--- Mods/Bell/Bell.dll
+--- Mods/Bell/manifest.ini
+[Mod]
+Name=Bell
+Dll=Bell.dll
+IniIn=elsewhere
+[Hotkey]
+Label=Ring
+Section=Keys
+Key=Ring
+Default=F1
+--- Mods/Drum/Drum.dll
+--- Mods/Drum/manifest.ini
+[Mod]
+Name=Drum
+Dll=Drum.dll
+Ini=../Drum.ini
+[Hotkey]
+Label=Beat
+Section=Keys
+Key=Beat
+Default=F2
+--- Mods/Flute/Flute.dll
+--- Mods/Flute/manifest.ini
+[Mod]
+Name=Flute
+Dll=Flute.dll
+[Hotkey]
+Label=Play
+Section=Keys
+Key=Play
+Default=F5
+[Mod]
+Name=Flute
+Dll=Flute.dll
+--- shows
+Lamp | Light | F3 |

@@ -1,6 +1,7 @@
 @echo off
 rem Nioh3GameState.dll - the GameState tool (service "gamestate", shared/abi/gamestate_abi.h). Offline build. No install.
 rem Checks: the pure rules, the byte patterns on the game dumps, then the DLL itself on fake game memory and on the dumps' code.
+call "%~dp0..\..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 if not exist build mkdir build

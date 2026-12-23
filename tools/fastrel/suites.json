@@ -229,6 +229,20 @@
    "est": 40
   },
   {
+   "id": "anybuild:tools/combat:judge_patterns_test",
+   "protects": "Infinite health finds the game's own 'does this hit kill' decision on every game version we have.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "tests/judge_patterns_test.py"
+   ],
+   "cwd": "mod/tools/combat",
+   "always": true,
+   "in_build_of": "tools/combat",
+   "pattern": true,
+   "est": 10
+  },
+  {
    "id": "anybuild:tools/combat:rush_reallevel_patterns_test",
    "protects": "Boss Rush's real boss level finds every game function it calls on 3.00.01 and 3.00.02.",
    "cmd": [
@@ -254,6 +268,32 @@
    "in_build_of": "tools/gamestate",
    "pattern": true,
    "est": 15
+  },
+  {
+   "id": "anybuild:attacknames:an_patterns_test",
+   "protects": "Attack Names finds the current move in the game on 2.02, 3.00.01 and 3.00.02.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/attacknames/tests/an_patterns_test.py"
+   ],
+   "always": true,
+   "in_build_of": "attacknames",
+   "pattern": true,
+   "est": 10
+  },
+  {
+   "id": "anybuild:heaviermove:hm_patterns_test",
+   "protects": "Heavier Movement finds the game's gravity on 2.02, 3.00.01 and 3.00.02.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/heaviermove/tests/hm_patterns_test.py"
+   ],
+   "always": true,
+   "in_build_of": "heaviermove",
+   "pattern": true,
+   "est": 10
   },
   {
    "id": "anybuild:tools/present:patterns_test",
@@ -319,7 +359,7 @@
   },
   {
    "id": "forge:setting_names",
-   "protects": "Mod Forge's core names no new setting of our mods: a mod describes its own.",
+   "protects": "Mod Forge's core names no setting of our mods, without exception: a mod describes its own.",
    "cmd": [
     "{py}",
     "-I",
@@ -335,6 +375,17 @@
     "{py}",
     "-I",
     "mod/settings/test_ini_types.py"
+   ],
+   "always": true,
+   "est": 2
+  },
+  {
+   "id": "settings:test_catalog_blocks",
+   "protects": "The shortcuts and quick profiles our mods list for Mod Forge are ones they have.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/settings/test_catalog_blocks.py"
    ],
    "always": true,
    "est": 2
@@ -612,7 +663,7 @@
    "watch": [
     "mod/style_meter/style_meter_game.h",
     "mod/bossrush/",
-    "mod/boss_rematch/rematch.cpp",
+    "mod/boss_rematch/",
     "mod/training/menu/",
     "mod/training/training_actors.h",
     "mod/tools/combat/combat_rush.h",
@@ -846,6 +897,35 @@
    "est": 45
   },
   {
+   "id": "Menu:run_mask_lease",
+   "menu": true,
+   "protects": "Two mods that hide controller buttons from the game at the same time do not undo each other.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/menu/tests/run_mask_lease.py"
+   ],
+   "module": "tools/menu",
+   "est": 10
+  },
+  {
+   "id": "shared:card_pad",
+   "protects": "A result card on screen never keeps A or the D-pad from the player once a new fight begins.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/shared/tests/run_card_pad.py"
+   ],
+   "watch": [
+    "mod/shared/card_pad_calc.h",
+    "mod/shared/result_card.h",
+    "mod/shared/tests/card_pad_test.cpp",
+    "mod/shared/mask_lease_calc.h"
+   ],
+   "always": true,
+   "est": 10
+  },
+  {
    "id": "Menu:run_menurepeat_test",
    "menu": true,
    "protects": "Holding a direction repeats in the game's menus, and only there.",
@@ -856,6 +936,21 @@
    ],
    "module": "tools/menu",
    "est": 60
+  },
+  {
+   "id": "Menu:run_hotkeys_cases_test",
+   "menu": true,
+   "protects": "The mod menu's Hotkeys page lists the shortcuts that mods declare as the shared cases say, the same as Mod Forge's page.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/menu/tests/run_hotkeys_cases_test.py"
+   ],
+   "watch": [
+    "mod/shared/n3manifest.h"
+   ],
+   "module": "tools/menu",
+   "est": 20
   },
   {
    "id": "EngineFix:run_menu_calls_test",
@@ -1181,6 +1276,551 @@
     "mod/diagnostics/bkstats"
    ],
    "est": 20
+  },
+  {
+   "id": "EngineFix:run_vrr_floor_harness",
+   "protects": "Smoother frame pacing gives the game the real frame time, and the optional 120 fps floor, held attacks and slow parts of moves keep their right length.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_vrr_floor_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/perf/vrr"
+   ],
+   "est": 10
+  },
+  {
+   "id": "EngineFix:run_aichainguard_harness",
+   "protects": "A boss move list that ends in unreadable memory is cut short instead of crashing the game, on every game version.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_aichainguard_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/fps120/aichainguard"
+   ],
+   "pattern": true,
+   "est": 8
+  },
+  {
+   "id": "EngineFix:run_assertguard_harness",
+   "protects": "The game's own debug stop is logged and passed instead of closing the game, and no other stop is touched, on every game version.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_assertguard_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/crash_guards/assertguard"
+   ],
+   "pattern": true,
+   "est": 8
+  },
+  {
+   "id": "EngineFix:run_bannerguard_harness",
+   "protects": "An area banner without its area skips its text instead of crashing the game.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_bannerguard_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/crash_guards/bannerguard"
+   ],
+   "pattern": true,
+   "est": 8
+  },
+  {
+   "id": "EngineFix:run_devresetguard_harness",
+   "protects": "A display reset that fails after a VSync or Frame Generation change is tried again instead of crashing the game.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_devresetguard_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/crash_guards/devresetguard"
+   ],
+   "pattern": true,
+   "est": 15
+  },
+  {
+   "id": "EngineFix:run_hidpoll_harness",
+   "protects": "Looking for controllers only when one is plugged in or out finds its game code on every version and never misses a controller.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_hidpoll_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/input/hidpoll"
+   ],
+   "pattern": true,
+   "est": 60
+  },
+  {
+   "id": "EngineFix:run_motionguard_harness",
+   "protects": "Missing or freed motion data counts as no motion instead of crashing the game, on every game version.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_motionguard_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/crash_guards/motionguard"
+   ],
+   "pattern": true,
+   "est": 10
+  },
+  {
+   "id": "EngineFix:run_padguard_harness",
+   "protects": "A broken link in the controller lists ends that list for one frame instead of crashing the game.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_padguard_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/crash_guards/padguard"
+   ],
+   "pattern": true,
+   "est": 40
+  },
+  {
+   "id": "EngineFix:run_padmaplock_harness",
+   "protects": "The controller button tables are never read while the game rebuilds them, on every game version.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_padmaplock_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/input/padmaplock"
+   ],
+   "pattern": true,
+   "est": 15
+  },
+  {
+   "id": "EngineFix:run_resinfoguard_harness",
+   "protects": "A damaged resource header is refused by the game itself instead of stopping it, on every game version.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_resinfoguard_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/crash_guards/resinfoguard"
+   ],
+   "pattern": true,
+   "est": 8
+  },
+  {
+   "id": "EngineFix:run_ef_rows_preset_test",
+   "protects": "Every preset ends the same way as setting each option by hand, and a settings file that cannot be written ends with one message.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_ef_rows_preset_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 30
+  },
+  {
+   "id": "EngineFix:run_ef_runtime_test",
+   "protects": "Only one copy of Engine Fix works in the game, and the last log is kept.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_ef_runtime_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 5
+  },
+  {
+   "id": "EngineFix:run_srt_harness",
+   "protects": "Reusing texture tables gives the graphics card exactly the tables the game would have made, on every game version.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_srt_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/perf/cbv"
+   ],
+   "pattern": true,
+   "est": 20
+  },
+  {
+   "id": "EngineFix:run_cbvupload_harness",
+   "protects": "Faster constant uploads give the graphics card exactly the bytes the game would have written.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_cbvupload_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/perf/cbv"
+   ],
+   "pattern": true,
+   "est": 15
+  },
+  {
+   "id": "EngineFix:run_cbvupload_recreation_witness",
+   "protects": "The one known limit of the faster constant uploads (buffers made again within one frame) has not grown.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_cbvupload_recreation_witness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/perf/cbv"
+   ],
+   "pattern": true,
+   "est": 5
+  },
+  {
+   "id": "EngineFix:run_split_diff_161012",
+   "protects": "Test controller commands, shader journal records and the PC lines of a crash report still come out exactly as before.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_split_diff_161012.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/tools/testkit/vpad_core.h",
+    "mod/perf/psojournal",
+    "mod/tools/reports/src/crashreport.cpp"
+   ],
+   "est": 80
+  },
+  {
+   "id": "EngineFix:run_asyncslots_gates_test",
+   "protects": "Work moved to the second graphics queue only starts where the game waits for it, checked on both 3.00 versions.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_asyncslots_gates_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/perf/asyncslots"
+   ],
+   "pattern": true,
+   "est": 10
+  },
+  {
+   "id": "EngineFix:run_async_overlap_harness",
+   "protects": "Two graphics queues with the game's own waits give the right result on a real graphics card.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_async_overlap_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 15
+  },
+  {
+   "id": "EngineFix:run_drawtoken_harness",
+   "protects": "Shortening the walk over the draw list keeps every draw in the same order.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_drawtoken_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 10
+  },
+  {
+   "id": "EngineFix:run_fgstamp3_harness",
+   "protects": "The per-frame graphics card times add up on a real graphics card.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_fgstamp3_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/perf/fgstamp"
+   ],
+   "est": 8
+  },
+  {
+   "id": "EngineFix:run_find_pattern_test",
+   "protects": "A byte pattern that was never read in finds nothing instead of a wrong place.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_find_pattern_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 5
+  },
+  {
+   "id": "EngineFix:run_fwp_harness",
+   "protects": "The optional frame wait never returns before the frame is ready.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_fwp_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/perf/framewaitpark.h"
+   ],
+   "est": 15
+  },
+  {
+   "id": "EngineFix:run_gimerge_harness",
+   "protects": "Merged lighting work ends up as the same commands in the same order.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_gimerge_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/perf/gimerge"
+   ],
+   "est": 8
+  },
+  {
+   "id": "EngineFix:run_holdkeygap_harness",
+   "protects": "A moment in a held attack that falls between two uneven frames fires exactly once.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_holdkeygap_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/input/"
+   ],
+   "est": 5
+  },
+  {
+   "id": "EngineFix:run_iatshim_test",
+   "protects": "A Windows function is replaced only in the table entry that is meant.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_iatshim_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 5
+  },
+  {
+   "id": "EngineFix:run_meshflags_harness",
+   "protects": "The faster mesh flag code gives the same flags as the game.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_meshflags_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/perf/meshflags"
+   ],
+   "est": 8
+  },
+  {
+   "id": "EngineFix:run_mpcs_harness",
+   "protects": "The mesh shader's extra passes are skipped only when they had nothing to do, and only with the known shader file.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_mpcs_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/perf/mpc"
+   ],
+   "est": 8
+  },
+  {
+   "id": "EngineFix:run_pad_family_test",
+   "protects": "The menu shows the button pictures of the controller that is in use.",
+   "menu": true,
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_pad_family_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 8
+  },
+  {
+   "id": "EngineFix:run_padcard_test",
+   "protects": "The controller card in the menu shows the right state.",
+   "menu": true,
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_padcard_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 8
+  },
+  {
+   "id": "EngineFix:run_btnstyle_migrate_test",
+   "protects": "An old button picture setting becomes Auto once, and a choice made by hand stays.",
+   "menu": true,
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_btnstyle_migrate_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 8
+  },
+  {
+   "id": "EngineFix:run_psomemo_harness",
+   "protects": "The remembered pipeline is always the one the game would have found.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_psomemo_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/perf/psomemo"
+   ],
+   "menu": true,
+   "est": 15
+  },
+  {
+   "id": "EngineFix:run_r2_harness",
+   "protects": "Fewer graphics commands give the same picture on a real graphics card.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_r2_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/perf/"
+   ],
+   "est": 30
+  },
+  {
+   "id": "EngineFix:run_rwb_return_test",
+   "protects": "A patch never changes code that a thread is about to come back to.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_rwb_return_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 8
+  },
+  {
+   "id": "EngineFix:run_sbm_harness",
+   "protects": "The copy of the scene data in graphics memory always equals the original on a real graphics card.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_sbm_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/perf/scenemirror"
+   ],
+   "est": 15
+  },
+  {
+   "id": "EngineFix:run_skipfx_harness",
+   "protects": "The debug switch that hides effects hides only the effects that are named.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_skipfx_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/perf/skipfx"
+   ],
+   "est": 8
+  },
+  {
+   "id": "EngineFix:run_tilestats_harness",
+   "protects": "Counting loaded texture tiles changes nothing in what the game loads.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_tilestats_harness.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/perf/tilestats"
+   ],
+   "est": 8
+  },
+  {
+   "id": "EngineFix:run_walkfix_default_test",
+   "protects": "The walking stutter fix is on by default, and a player who switched it off keeps it off.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_walkfix_default_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 5
+  },
+  {
+   "id": "EngineFix:run_dxbcpatch_test",
+   "protects": "A changed game shader gets the right checksum, and any shader that is not the known one is refused.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_dxbcpatch_test.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "gpu-shaders/post/"
+   ],
+   "pattern": true,
+   "est": 8
+  },
+  {
+   "id": "EngineFix:run_cbf_bench",
+   "protects": "The tool that measures copies to graphics memory still builds and runs.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_cbf_bench.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "est": 8
+  },
+  {
+   "id": "EngineFix:run_cbs_bench",
+   "protects": "The tool that measures constant uploads still builds and runs.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3EngineFix/tests/run_cbs_bench.py"
+   ],
+   "module": "Nioh3EngineFix",
+   "watch": [
+    "mod/perf/cbv"
+   ],
+   "pattern": true,
+   "est": 8
   },
   {
    "id": "EngineFix:run_kicklimit_harness",
@@ -1516,6 +2156,26 @@
    "est": 45
   },
   {
+   "id": "HeavierMovement:run_code_ready",
+   "protects": "Heavier Movement starts only when the game has unpacked all of its code, so nothing it needs is lost for the session, and a missing check spot does not hold it up.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/heaviermove/tests/run_code_ready.py"
+   ],
+   "watch": [
+    "mod/shared/code_ready.h",
+    "mod/common/code_wait.h",
+    "mod/common/gamerva.h",
+    "mod/common/rvas_gen.h",
+    "mod/shared/code_settle.h",
+    "mod/shared/tests/"
+   ],
+   "module": "heaviermove",
+   "pattern": true,
+   "est": 45
+  },
+  {
    "id": "BossRush:run_code_ready",
    "protects": "Boss Rush starts only when the game has unpacked all of its code, so nothing it needs is lost for the session, and a missing check spot does not hold it up.",
    "cmd": [
@@ -1525,6 +2185,7 @@
    ],
    "watch": [
     "mod/shared/code_ready.h",
+    "mod/common/code_wait.h",
     "mod/common/gamerva.h",
     "mod/common/rvas_gen.h",
     "mod/shared/code_settle.h",
@@ -1544,6 +2205,7 @@
    ],
    "watch": [
     "mod/shared/code_ready.h",
+    "mod/common/code_wait.h",
     "mod/common/gamerva.h",
     "mod/common/rvas_gen.h",
     "mod/shared/code_settle.h",
@@ -1585,6 +2247,222 @@
     "mod/shared/tests/"
    ],
    "module": "Nioh3BossRematch",
+   "pattern": true,
+   "est": 45
+  },
+  {
+   "id": "BossInsert:run_code_ready",
+   "protects": "Boss Insert starts only when the game has unpacked all of its code, so no arena check is off for the session, and a missing check spot does not hold it up.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/bossinsert/tests/run_code_ready.py"
+   ],
+   "watch": [
+    "mod/shared/code_ready.h",
+    "mod/common/gamerva.h",
+    "mod/common/code_wait.h",
+    "mod/common/rvas_gen.h",
+    "mod/shared/code_settle.h",
+    "mod/shared/tests/"
+   ],
+   "module": "bossinsert",
+   "pattern": true,
+   "est": 45
+  },
+  {
+   "id": "Combat:run_code_ready",
+   "protects": "The Combat tool starts only when the game has unpacked all of its code, so no fight setting is off for the session, and a missing check spot does not hold it up.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/combat/tests/run_code_ready.py"
+   ],
+   "watch": [
+    "mod/shared/code_ready.h",
+    "mod/common/gamerva.h",
+    "mod/common/code_wait.h",
+    "mod/common/rvas_gen.h",
+    "mod/shared/code_settle.h",
+    "mod/shared/tests/"
+   ],
+   "module": "tools/combat",
+   "pattern": true,
+   "est": 45
+  },
+  {
+   "id": "Bosses:run_code_ready",
+   "protects": "The Bosses tool starts only when the game has unpacked all of its code, so bosses can be spawned, and a missing check spot does not hold it up.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/bosses/tests/run_code_ready.py"
+   ],
+   "watch": [
+    "mod/shared/code_ready.h",
+    "mod/common/gamerva.h",
+    "mod/common/code_wait.h",
+    "mod/common/rvas_gen.h",
+    "mod/shared/code_settle.h",
+    "mod/shared/tests/"
+   ],
+   "module": "tools/bosses",
+   "pattern": true,
+   "est": 45
+  },
+  {
+   "id": "Jumpscare:run_code_ready",
+   "protects": "Jumpscare starts only when the game has unpacked all of its code, so it is not off for the session, and a missing check spot does not hold it up.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/jumpscare/tests/run_code_ready.py"
+   ],
+   "watch": [
+    "mod/shared/code_ready.h",
+    "mod/common/gamerva.h",
+    "mod/common/code_wait.h",
+    "mod/common/rvas_gen.h",
+    "mod/shared/code_settle.h",
+    "mod/shared/tests/"
+   ],
+   "module": "jumpscare",
+   "pattern": true,
+   "est": 45
+  },
+  {
+   "id": "EnemyAI:run_code_ready",
+   "protects": "Enemy AI starts only when the game has unpacked all of its code, so no enemy setting is off for the session, and a missing check spot does not hold it up.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/enemyai/tests/run_code_ready.py"
+   ],
+   "watch": [
+    "mod/shared/code_ready.h",
+    "mod/common/gamerva.h",
+    "mod/common/code_wait.h",
+    "mod/common/rvas_gen.h",
+    "mod/shared/code_settle.h",
+    "mod/shared/tests/"
+   ],
+   "module": "enemyai",
+   "pattern": true,
+   "est": 45
+  },
+  {
+   "id": "Weather:run_code_ready",
+   "protects": "Weather starts only when the game has unpacked all of its code, so the sky can be changed, and a missing check spot does not hold it up.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/weather/tests/run_code_ready.py"
+   ],
+   "watch": [
+    "mod/shared/code_ready.h",
+    "mod/common/gamerva.h",
+    "mod/common/code_wait.h",
+    "mod/common/rvas_gen.h",
+    "mod/shared/code_settle.h",
+    "mod/shared/tests/"
+   ],
+   "module": "weather",
+   "pattern": true,
+   "est": 45
+  },
+  {
+   "id": "Saves:run_code_ready",
+   "protects": "Saves starts only when the game has unpacked all of its code, so its save actions are not locked for the session, and a missing check spot does not hold it up.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/saves/tests/run_code_ready.py"
+   ],
+   "watch": [
+    "mod/shared/code_ready.h",
+    "mod/shared/gamerva.h",
+    "mod/shared/gamerva_impl.h",
+    "mod/shared/code_settle.h",
+    "mod/shared/tests/"
+   ],
+   "module": "saves",
+   "pattern": true,
+   "est": 45
+  },
+  {
+   "id": "Input:run_input_calc",
+   "protects": "Mods that read a controller through the Input tool see the same buttons as before, and a shortcut counts once per press and only while the game is in front.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/input/tests/run_input_calc.py"
+   ],
+   "watch": [
+    "mod/common/pad_poll.h",
+    "mod/shared/key_names.h",
+    "mod/shared/abi/input_abi.h"
+   ],
+   "module": "tools/input",
+   "est": 15
+  },
+  {
+   "id": "GameState:run_code_ready",
+   "protects": "The GameState tool looks for its places only when the game has unpacked all of its code, so pause, menu and loading are known, and a missing check spot does not hold it up.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/gamestate/tests/run_code_ready.py"
+   ],
+   "watch": [
+    "mod/shared/code_ready.h",
+    "mod/common/gamerva.h",
+    "mod/common/code_wait.h",
+    "mod/common/rvas_gen.h",
+    "mod/shared/code_settle.h",
+    "mod/shared/tests/"
+   ],
+   "module": "tools/gamestate",
+   "pattern": true,
+   "est": 45
+  },
+  {
+   "id": "Trips:run_code_ready",
+   "protects": "The Trips tool sets up arena trips only when the game has unpacked all of its code, so none of them is off for the session, and a missing check spot does not hold it up.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/trips/tests/run_code_ready.py"
+   ],
+   "watch": [
+    "mod/shared/code_ready.h",
+    "mod/common/gamerva.h",
+    "mod/common/code_wait.h",
+    "mod/common/rvas_gen.h",
+    "mod/shared/code_settle.h",
+    "mod/shared/tests/"
+   ],
+   "module": "tools/trips",
+   "pattern": true,
+   "est": 45
+  },
+  {
+   "id": "Training:run_code_ready",
+   "protects": "Training looks up its game code only when the game has unpacked all of it, also after a very slow start, and a missing check spot does not hold it up.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/Nioh3Training/tests/run_code_ready.py"
+   ],
+   "watch": [
+    "mod/training/",
+    "mod/shared/code_ready.h",
+    "mod/common/gamerva.h",
+    "mod/common/code_wait.h",
+    "mod/common/rvas_gen.h",
+    "mod/shared/code_settle.h",
+    "mod/shared/tests/"
+   ],
+   "module": "Nioh3Training",
    "pattern": true,
    "est": 45
   },
@@ -2135,6 +3013,19 @@
     "-B",
     "tools/arch/arch.py",
     "check"
+   ],
+   "always": true,
+   "est": 15
+  },
+  {
+   "id": "build:link_check",
+   "protects": "A mod with a link nobody declared does not build, and every mod's build.bat asks for that check first.",
+   "group": "links",
+   "cmd": [
+    "{py}",
+    "-I",
+    "-B",
+    "tools/test_build_link_check.py"
    ],
    "always": true,
    "est": 15

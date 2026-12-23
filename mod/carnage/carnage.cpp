@@ -15,9 +15,9 @@
 #include <string.h>
 #include <atomic>
 #include "../common/gamerva.h"
+#include "../common/code_wait.h"
 #include <intrin.h>
-#include "../shared/code_ready.h"
-#include "../shared/hookchain.h"  // mod_base.h's hook helpers need it (this mod hooks nothing)
+#include "../shared/hookchain.h"  // carnage_depths.h's two call sites (only with 'Depths: all floor bosses' ON)
 #define N3_LOG_NAME "Nioh3Carnage"  // its own log (Mods\Carnage\Nioh3Carnage.log)
 #include "../common/mod_base.h"
 #include "../common/game_read.h"
@@ -31,38 +31,28 @@
 #include "../shared/session_ctx.h"
 #include "../shared/start_line.h"
 #include "../shared/n3abort.h"
+#include "../shared/pattern_skip.h"
 #include "carnage_calc.h"
+#include "depths_calc.h"
 
-#define CARNAGE_VERSION "1.0.0"
+#define CARNAGE_VERSION "1.1.0"
 
 namespace carnage {
 constexpr uint32_t cWhite = 0xFFFFFF, cGray = 0xB4B4B4, cDim = 0x7A7A7A, cGreen = 0x6CFF6C, cOrange = 0x3C8CFF;  // 0xBBGGRR
 #include "carnage_read.h"
+#include "carnage_depths.h"
 #include "carnage_game.h"
 #include "carnage_page.h"
 
 DWORD WINAPI Worker(LPVOID) {
-    // the Steam wrapper unpacks the game's code after we load: wait until all of it is there, an address missed now stays lost
-    const DWORD t0 = GetTickCount();
-    const codeready::Result code = codeready::Wait(
-        [](const char* s) {
-            GrPat p;
-            const uint8_t* hit = nullptr;
-            return GrParse(s, &p) && GrScan(&p, &hit) == 1;
-        },
-        [] { return (uint32_t)GetTickCount(); }, [](uint32_t ms) { Sleep(ms); });
-    const unsigned long ms = GetTickCount() - t0;
-    if (code.All())
-        Log("Carnage: code decrypted after %lu ms", ms);
-    else
-        Log("Carnage: code did not reach the expected state within %lu ms (%d of %d check spots found: %s) - starting anyway",
-            ms, code.found, codeready::kSpotN, code.Why());
-    g_codeWhy = code.Why();
+    // the Steam wrapper unpacks the game's code after we load: an address looked up too early stays lost
+    g_codeWhy = GrWaitCode("Carnage");
     GrVerify();
     g_grReady.store(true);
     PicksLoad();
     // Core.dll comes up with Nioh3Engine.asi: wait for its v4 table (up to 5 min), then publish the tab
     for (int i = 0; i < 1500 && !pk::detail::CoreTable(); ++i) Sleep(200);
+    if (g_dpOn.load() == 1) DepthsInstall(pk::detail::CoreTable());  // saved ON: in place before a save can load into the Depths
     const int n = pk::Start(&kPages, nullptr, Log);
     Log("Carnage: tab %s", n ? "published (page.Carnage)" : "not published (no Core v4): the mod has no tab this session");
     return 0;

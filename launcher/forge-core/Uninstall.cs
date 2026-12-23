@@ -176,29 +176,33 @@ namespace Shrine {
             Quiet(() => File.Delete(lockPath));
             Quiet(() => { if (plan.Areas.Any(a => ForgePath.Below(a, Environment.CurrentDirectory))) Environment.CurrentDirectory = Path.GetTempPath(); });
             var res = new UninstallResult { Done = true, CloseNow = plan.Ops.Any(o => o.Do == "move" && Same(o.From, Sys.OwnExe())) };
+            var binned = new List<string>();
             foreach (string r in removed) {
                 if (!Directory.Exists(r)) continue;
                 if (!Directory.EnumerateFileSystemEntries(r).Any()) { Quiet(() => Directory.Delete(r)); continue; }
                 bool gone = false;
                 if (!keepFolder) Quiet(() => gone = Sys.Trash(r));
-                if (!gone && Directory.Exists(r)) res.Folders.Add(r);
+                if (gone) binned.Add(r);
+                else if (Directory.Exists(r)) res.Folders.Add(r);
             }
             var busy = EmptyFolders(plan);
             var later = removed.Select(r => r + LaterSuffix).Where(Directory.Exists).ToList();
             var unpacked = new List<string>();  // in use until Mod Forge has ended; when the program itself stays, so do they
             if (res.CloseNow) Quiet(() => unpacked = Sys.Unpacked());
             foreach (string all in unpacked.Select(Path.GetDirectoryName).Where(d => Path.GetFileName(d) == ".net").Distinct(Comparer)) busy.Add(all);  // goes only when it is empty
+            bool started = false;
             if (later.Count > 0 || busy.Count > 0 || unpacked.Count > 0) {
-                bool started = false;
                 Quiet(() => started = Sys.FinishAfterClose(later.Concat(unpacked).ToList(), busy));
                 if (!started) foreach (string l in later) res.Folders.Add(l);
             }
-            int away = plan.Count(UninstallFate.GoesAway), back = plan.Count(UninstallFate.GivenBack);
-            res.Text = "The mods are removed: " + Files(away) + (res.Folders.Count == 0 ? (away == 0 ? "" : " in the " + Sys.TrashName) : "") + "."
+            // Said is what is true: what this program still uses is in no Recycle Bin, it is deleted after it closed.
+            int back = plan.Count(UninstallFate.GivenBack), closing = started ? plan.Ops.Count(o => o.Later) : 0;
+            int away = binned.Count == 0 ? plan.Count(UninstallFate.GoesAway) - closing : plan.Ops.Count(o => o.Do == "move" && binned.Any(b => ForgePath.Below(b, o.To)));
+            res.Text = "The mods are removed: " + Files(away) + (binned.Count == 0 ? "" : " in the " + Sys.TrashName) + "."
                 + (back > 0 ? " " + Files(back) + " of the original game " + (back == 1 ? "is" : "are") + " back." : "")
-                + (res.Folders.Count > 0 ? "\nThe removed files are in " + string.Join(" and ", res.Folders.ToArray()) + ". You can delete " + (res.Folders.Count == 1 ? "that folder." : "those folders.") : "")
+                + (res.Folders.Count > 0 ? (binned.Count == 0 ? "\nThe removed files are in " : "\nThe other removed files are in ") + string.Join(" and ", res.Folders.ToArray()) + ". You can delete " + (res.Folders.Count == 1 ? "that folder." : "those folders.") : "")
                 + (plan.Choice == UninstallChoice.KeepSettings ? "\nYour settings, records and outfits are still in the game folder. A new install uses them again." : "")
-                + (res.CloseNow ? "\nMod Forge closes now." : "");
+                + (res.CloseNow ? (closing > 0 ? "\nMod Forge closes now. Its own program file is deleted then." : "\nMod Forge closes now.") : "");
             return res;
         }
 

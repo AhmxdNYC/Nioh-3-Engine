@@ -1,5 +1,5 @@
 // vmargs.cpp - Nioh3BossRematch: script-native arg reader (addon::VmArgs, declared in addon.h).
-// Its own unit so offline harnesses that compile rematch.cpp (tests/ui_harness.cpp) link the real reader, not a stub (ops #158972).
+// Its own unit so offline harnesses that compile the engine (tests/ui_harness.cpp) link the real reader, not a stub (ops #158972).
 #include "common/addon.h"
 
 #include <cstdint>

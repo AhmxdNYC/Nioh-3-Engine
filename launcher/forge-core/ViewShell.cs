@@ -55,6 +55,7 @@ namespace Shrine {
                 new NavItem { Id = ForgeLink.Folders, Name = "Folders", Icon = "Folder", Help = "Open the folders and files the mods use" },
                 new NavItem { Id = ForgeLink.Tools, Name = "Tools", Icon = "Tools", Help = "Updates, presets, health check, support files" }
             };
+            UninstallEntry = new NavItem { Id = ForgeLink.Uninstall, Name = "Uninstall", Icon = "Trash", Help = "Remove our mods from the game folder. You see first what goes and what stays" };
             Mods = new ModsPage(session, window) { Worker = worker };
             Settings = new SettingsPage(session, window);
             Hotkeys = new HotkeysPage(session, window);
@@ -66,6 +67,7 @@ namespace Shrine {
             Uninstaller.CloseWanted += window.Close;
             Updates.Changed += Draw;
             Mods.Changed += Draw;
+            Mods.Searched += delegate { if (Page != ForgeLink.Mods) Go(ForgeLink.Mods); };
             Hotkeys.Changed += Draw;
             session.Opened += delegate { ReadVersion(); CheckGame(false); RefreshOther(); Draw(); };
             lastLaunch = LaunchTracker.Load(session.SettingsPath);
@@ -86,14 +88,25 @@ namespace Shrine {
                 start.Repair();
                 if (found != null) OpenGame(found, false);
                 if (undone != null) window.Say(undone, null);
+                if (WindowsPlaces.UsesTests(ForgePlatform.Places)) ActivityLog.Record(Session.Root, "TEST_PLACES", "Desktop and Documents are those of the test");
                 if (start.Ignored.Count > 0) ActivityLog.Record(Session.Root, "START_OPTIONS", "Ignored, Mod Forge has no such option: " + string.Join(", ", start.Ignored.ToArray()));
             });
-            if (!ForgeAudio.HeadlessSilent) LaunchGuard.EnsureStartMenuShortcut(ForgePlatform.ExePath());
+            Try(ShowAsked);
+            if (!ForgeAudio.HeadlessSilent && start.Shot == null) LaunchGuard.EnsureStartMenuShortcut(ForgePlatform.ExePath());
             if (waiting != null && !Session.Ready) window.Say("Choose the game folder first. Then " + (waiting.Count == 1 ? Path.GetFileName(waiting[0]) + " is" : waiting.Count + " files are") + " added.", null);
             if (start.AfterUpdate != null) Updates.AfterRelaunch(start.Root, start.AfterUpdate.Value);
             timer = new Timer(delegate { window.Post(Tick); }, null, 1000, 1000);
-            if (Session.Prefs.AutoUpdateOnStartup && !ForgeAudio.HeadlessSilent) Updates.Check(false, "both");
+            if (Session.Prefs.AutoUpdateOnStartup && !ForgeAudio.HeadlessSilent && start.Shot == null) Updates.Check(false, "both");
             Updates.WindowWorks();
+        }
+
+        // --tab and --search.
+        void ShowAsked() {
+            if (start.Tab != null && start.Tab != Page) Go(start.Tab);
+            if (string.IsNullOrEmpty(start.Search)) return;
+            if (Page == ForgeLink.Settings) Settings.Search = start.Search;
+            else if (Page == ForgeLink.Hotkeys) Hotkeys.Search = start.Search;
+            else if (CanSearchMods) Mods.Search = start.Search;
         }
 
         public void Stop() {
@@ -164,7 +177,10 @@ namespace Shrine {
         public string Page { get; private set; }      // one of the names in ForgeLink
         public string PageTitle { get { return Page == ForgeLink.Uninstall ? Uninstaller.Title : Pages.First(p => p.Id == Page).Name; } }
         public IList<NavItem> Pages { get; private set; }
+        // Settings and Hotkeys have a search of their own. On the other pages the one for mods is there: typing leads to the list.
+        public bool CanSearchMods { get { return Page == ForgeLink.Mods || Page == ForgeLink.Saves || Page == ForgeLink.Folders || Page == ForgeLink.Tools; } }
         public NavItem HotkeysEntry { get { return Pages[2]; } }  // the sidebar of the Mods page has it too
+        public NavItem UninstallEntry { get; private set; }       // at the end of the sidebar of every page
 
         public void Go(string page) {
             if (Leaving) return;  // Uninstall stays on screen until the window closes
@@ -215,11 +231,12 @@ namespace Shrine {
             });
         }
 
-        void GoTo(string page) { ForgeAudio.Play(ForgeSound.Tab); Go(page); }
+        // The player picked this page: with its sound.
+        public void GoTo(string page) { ForgeAudio.Play(ForgeSound.Tab); Go(page); }
 
         void ShowMenuKey() {
             GoTo(ForgeLink.Hotkeys);
-            Hotkeys.Reveal("Menu:Menu.Key");
+            Hotkeys.RevealMenuKey();
         }
 
         // ---- mods in, the game started
@@ -234,10 +251,30 @@ namespace Shrine {
                 Types = ModFiles }, delegate(IList<string> files) { if (files != null && files.Count > 0) InstallFiles(files); });
         }
 
-        // Also for files dropped on the window.
-        public void InstallFiles(IList<string> paths) {
+        public void InstallFiles(IList<string> paths) { InstallFiles(paths, delegate { }); }
+        void InstallFiles(IList<string> paths, Action after) {
             if (Page != ForgeLink.Mods) Go(ForgeLink.Mods);  // the result shows there
-            Mods.Import(paths);
+            Mods.Import(paths, after);
+        }
+
+        // Files dropped on the window. Call it while the drop is still going on: files of an archive program are gone after that. `slow` shows
+        // a text now, before the window stands still for something big.
+        public void InstallDropped(IList<string> paths, Action<string> slow) { InstallDropped(paths.Select(p => new DroppedItem { Path = p }).ToList(), slow); }
+        public void InstallDropped(IList<DroppedItem> items, Action<string> slow) {
+            DroppedFiles kept;
+            try {
+                kept = DroppedFiles.Keep(items, Session.Root, slow);
+                if (kept.Paths.Count == 0) throw new IOException("No file came with that drop. If it is in an archive, unpack it first, then drop its files here.");
+            } catch (IOException e) { NotDropped(e); return; }
+            catch (UnauthorizedAccessException e) { NotDropped(e); return; }
+            InstallFiles(kept.Paths, kept.Dispose);
+        }
+        void NotDropped(Exception why) {
+            ActivityLog.Record(Session.Root, "DROP_FAILED", why.Message);
+            if (Page != ForgeLink.Mods) Go(ForgeLink.Mods);
+            var none = new DropResult();
+            none.Errors.Add(why.Message);
+            Mods.TellImport(none);
         }
 
         public void ChooseGameFolder() {
@@ -563,6 +600,8 @@ namespace Shrine {
                 }
                 page.Settle();
             }
+            UninstallEntry.Selected = Page == ForgeLink.Uninstall;
+            UninstallEntry.Settle();
             var s = lastLaunch;
             bool said = s != null && !string.IsNullOrEmpty(s.Summary);
             LastLaunchText = said ? LaunchTracker.Short(s).Replace("Last launch: ", "") : null;

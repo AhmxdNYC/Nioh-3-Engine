@@ -1,6 +1,6 @@
 // cam_pages.cpp - the Camera Customization page as CamKi's own Page Provider ("page.CamKi", shared/abi/pages_abi.h + page_kit.h).
-// The mod menu only hosts it, in the tab slot its own Camera page had (QoL & Visuals > Camera; page_route_calc.h kSlotCamKi). Same 10
-// rows in the same order as 2.0.27: right, up, distance, lens, lock-on, rotate, tilt, floor gap, reset, camera effects off. The
+// The mod menu only hosts it, in the tab slot its own Camera page had (QoL & Visuals > Camera; page_route_calc.h kSlotCamKi). The 10
+// rows of 2.0.27 in their order, and lock-on strength (LockOnPull) before lock-on: right, up, distance, lens, lock-on, rotate, tilt, floor gap, reset, camera effects off. The
 // settings are CamKi's ini (Nioh3CamKiProbe.ini beside this DLL), read here and written here; the worker applies them within 2 s.
 // Values / steps / texts: cam_menu_calc.h (pure, tested). Camera effects off: cam_post.cpp.
 #include "rt.h"
@@ -41,6 +41,7 @@ static cammenu::Set CampRead(void) {
     s.right = IniF(p, CAMKI_KEY_RIGHT, L"0");
     s.up = IniF(p, CAMKI_KEY_UP, L"0");
     s.lock = (int)GetPrivateProfileIntW(L"" CAMKI_INI_SECTION, L"" CAMKI_KEY_LOCK, 100, p);
+    s.pull = (int)GetPrivateProfileIntW(L"" CAMKI_INI_SECTION, L"" CAMKI_KEY_PULL, 0, p);
     s.yaw = IniF(p, CAMKI_KEY_YAW, L"0");
     s.pitch = IniF(p, CAMKI_KEY_PITCH, L"0");
     s.margin = IniF(p, CAMKI_KEY_MARGIN, L"15");
@@ -48,7 +49,7 @@ static cammenu::Set CampRead(void) {
     s.fov = IniF(p, CAMKI_KEY_FOV, L"0");
     return cammenu::Sanitize(s);
 }
-// A key at its default is removed (the game camera); lock-on is always written (the old page did the same).
+// A key at its default is removed (the game camera); both lock-on values are always written.
 static void CampWrite(const cammenu::Set& s) {
     wchar_t p[MAX_PATH], v[32], k[48];
     if (!CampPath(p)) return;
@@ -66,6 +67,8 @@ static void CampWrite(const cammenu::Set& s) {
     put(CAMKI_KEY_MARGIN, s.margin != camki_ini::kMarginDefault, s.margin, L"%.0f");
     swprintf_s(v, L"%d", s.lock);
     WritePrivateProfileStringW(L"" CAMKI_INI_SECTION, L"" CAMKI_KEY_LOCK, v, p);
+    swprintf_s(v, L"%d", s.pull);
+    WritePrivateProfileStringW(L"" CAMKI_INI_SECTION, L"" CAMKI_KEY_PULL, v, p);
 }
 
 static bool CampLive(void) { return !g_campActive || g_campActive() != 0; }

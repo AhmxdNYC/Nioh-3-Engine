@@ -121,6 +121,8 @@ public class Pictures {
     [InlineData("tools-profiles", 1280, 800)]
     [InlineData("tools-profiles", 1920, 1080)]
     [InlineData("tools-profiles", 1000, 640)]
+    [InlineData("tools-choices", 1280, 800)]
+    [InlineData("tools-choices", 1000, 640)]
     [InlineData("tools-health", 1280, 800)]
     [InlineData("tools-health", 1000, 640)]
     [InlineData("tools-no-folder", 1280, 800)]
@@ -243,6 +245,7 @@ public class Pictures {
                 window.Seen<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Edit Boss practice").Focus();
                 Hands.Press(window, Avalonia.Input.PhysicalKey.Enter);
                 break;
+            case "tools-choices": forge.Shell.Go(ForgeLink.Tools); ToolsPageTests.ShowTop(window, "PreferencesHead"); break;
             case "tools-health": forge.Shell.Go(ForgeLink.Tools); ToolsPageTests.ShowTop(window, "HealthHead"); break;
             case "folders" or "folders-no-folder": forge.Shell.Go(ForgeLink.Folders); break;
             case "drop-files": window.Named<Border>("DropSign").IsVisible = true; break;

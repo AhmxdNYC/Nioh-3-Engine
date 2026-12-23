@@ -19,7 +19,7 @@ static JsGateIn SafeGate(void) {
 static void TestCfg(void) {
     JsCfg c; JsCfgDefaults(&c);
     CHECK(c.enabled == 0);  // OFF by default
-    CHECK(c.count == 10 && c.chancePct == 3 && c.minSec == 180 && c.maxSec == 360 && c.despawnSec == 180 && c.debugKey == 0);
+    CHECK(c.count == 10 && c.chancePct == 3 && c.minSec == 180 && c.maxSec == 360 && c.despawnSec == 180);
     c.minSec = 400; c.maxSec = 100; c.count = 99; c.ringM = 20; c.leaveM = 25; c.chancePct = 300; c.enabled = 7;
     JsCfgSanitize(&c);
     CHECK(c.minSec == 100 && c.maxSec == 400);

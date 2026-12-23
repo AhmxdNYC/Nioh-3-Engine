@@ -27,7 +27,7 @@ namespace Shrine {
         public IList<UninstallRow> Rows { get; set; }
     }
 
-    // More > Uninstall... It works without a session that could be opened, so also when the mods or their files are broken.
+    // Uninstall in the sidebar, or More > Uninstall... It works without a session that could be opened, so also when the mods or their files are broken.
     // The window calls Refresh when it shows the page, and closes the program on CloseWanted without writing anything.
     public sealed class UninstallPage : ForgePage {
         public Action<Action> Worker = work => ThreadPool.QueueUserWorkItem(delegate { work(); });

@@ -3,7 +3,7 @@
 // (common/ap_tracker.h, the same code the style meter host runs for its points multiplier). Run reset: a death or a load (the
 // tracker), and a boss fight start = the game's boss HP bar going from no boss to a boss (ap_track_calc.h ApBossBarEdge,
 // common/boss_hud_read.h). Boss Rematch's Player row calls Nioh3ArtsProficiency_InfoGet/Set. Settings: its own Nioh3ArtsProficiency.ini
-// next to the DLL ([ArtsProficiency] Info / InfoX / InfoY, StepPct / StepSec) (common/own_ini.h).
+// next to the DLL ([ArtsProficiency] Info / InfoX / InfoY, StepPct / StepSec; [KiColor], ap_fx_game.h) (common/own_ini.h).
 #define N3_ARTSPROFICIENCY_DLL
 #define N3T_API static
 #define WIN32_LEAN_AND_MEAN
@@ -28,6 +28,8 @@ static int InSp(uint64_t a) { (void)a; return 0; }  // boss_hud_read.h: no spawn
 #include "../common/ap_tracker.h"
 static int GateMenuOpen(void) { return MtMenuOpen(); }
 #include "ap_panel_game.h"
+#include "ap_fx_preview.h"
+#include "ap_fx_game.h"
 #include "../shared/start_line.h"
 #include "../shared/n3abort.h"
 
@@ -42,6 +44,7 @@ static void ApCoreTick(void* ctx) {
         const LONG on = GetPrivateProfileIntA("ArtsProficiency", "Info", 0, g_ap_ini) ? 1 : 0;
         if (on != g_ap_info) { InterlockedExchange(&g_ap_info, on); Log("ARTS PROFICIENCY: info panel %s (Mods tab)", on ? "on" : "off"); }
     }
+    ApFxTick(now);  // the ki colour and the effect log do not need the panel
     if (!g_ap_info) { bossPrev = 0; return; }
     if (now - tBoss >= 250) {  // the boss bar rows: 4 times a second is enough for a run reset
       tBoss = now; uint64_t a[8]; int n = 0; __try { n = KbCollectHud(a, 8, 0); } __except (EXCEPTION_EXECUTE_HANDLER) { n = 0; }

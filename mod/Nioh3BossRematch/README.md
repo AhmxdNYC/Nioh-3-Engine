@@ -29,6 +29,7 @@ Before your first use, copy your Nioh 3 save folder somewhere safe. The folder l
 5. **Fight now** (`FightNow = 1`): each beaten boss gets a line that starts its mission at the start point near the boss arena.
    - With `FightNowWarp = 1` you also get **Fight now (in the arena)** and **Shrine before the boss**.
    - **New in 1.4.0:** with `FightNowSpawn = 1` (the default value of that key, but it only matters when `FightNow = 1` and `FightNowWarp = 1`), you spawn in the arena from the first frame. There is no shrine stop first. A death reload puts you back in the arena. The change is in memory only.
+6. **Boss Match difficulty** (row above the list): the Journey your Boss Matches run on. Only Journeys your save has unlocked, and only when you start outside a mission. The way home returns you to your own Journey. Not saved. First made by Zack7214.
 
 The catalogue (`Nioh3BossRematch_bosses.tsv`) has 121 rows: 59 replay, 10 direct (duel-master records), 3 hidden duel, 20 Picture Scroll, 29 with no route. Only 16 rows have a stored arena point so far. Rows without one cannot use the in-arena option.
 

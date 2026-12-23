@@ -122,6 +122,7 @@ volatile LONG64 g_lastPresent = 0;    // last OnPresent (GetTickCount64): the ov
 // Nioh3Training renews it every frame while the player stands near its Return gate (the native clear gadget's interact would open
 // the game's own "This will end the mission" prompt, whose Yes exits the game outside a real mission).
 volatile LONG g_gameMask = 0; volatile LONG64 g_gameMaskUntil = 0;
+masklease::Leases g_maskLeases;       // menustate mask_buttons_as: the same with one lease per caller (mask_lease_calc.h)
 volatile LONG g_extCloseReq = 0;      // #13796 menustate menu_close: an add-on asks to close the menu (native box at the Return object)
 volatile LONG64 g_lastPadFeed = 0;    // the game called XInputGetState (any slot)
 volatile LONG64 g_lastKeyFeed = 0;    // the game read the keyboard successfully
@@ -155,7 +156,7 @@ struct PadSlot {
     bool passHold = false;  // the press turned out to be a hold: the game sees it from now on
     volatile bool latch = false;  // keep the pad neutral for the game until every button is released
     bool ovEat = false;           // [Menu] OverlayPad: the chord's D-pad Down stays hidden from the game until released
-    WORD maskHeld = 0;            // #9909: buttons masked by MaskGameButtons that are still held: stay hidden after the lease until released
+    WORD maskHeld = 0;            // #9909: buttons a mask lease hid that are still held: stay hidden after the lease until released
     uint32_t modalSnap = 0;       // UO #14: bits held when the input modality switched to keyboard; inert for the menu until released
 };
 PadSlot g_pad[4];

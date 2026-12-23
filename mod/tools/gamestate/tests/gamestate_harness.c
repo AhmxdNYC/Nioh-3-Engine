@@ -14,6 +14,7 @@
 #include "../../../shared/abi/n3svc.h"
 #include "../../../shared/abi/gamestate_abi.h"
 #include "../../../shared/abi/sections_abi.h"
+#include "../../../shared/code_ready.h"
 #include "../gamestate_sites.h"
 
 static int pass, fail;
@@ -68,9 +69,12 @@ static struct { uint8_t pad[0x190]; void* obj; } g_screen;
 static void Put32(uint32_t rva, uint32_t v) { memcpy(g_img + rva, &v, 4); }
 static void Rel(uint32_t rva, int disp, int len, uint32_t target) { Put32(rva + disp, target - (rva + len)); }
 static void PutPtr(uint32_t rva, const void* p) { memcpy(g_img + rva, &p, 8); }
-static void Site(int i) {
-    uint8_t* at = g_img + kAt[i]; const char* c = kGsSites[i].pat;
+static void PutPat(uint32_t rva, const char* c) {
+    uint8_t* at = g_img + rva;
     while (*c) { if (*c == ' ') { ++c; continue; } *at++ = *c == '?' ? 0x11 : (uint8_t)strtoul((char[]){c[0], c[1], 0}, 0, 16); c += 2; }
+}
+static void Site(int i) {
+    PutPat(kAt[i], kGsSites[i].pat);
     const uint32_t s = kAt[i];
     switch (i) {
         case GSS_MAIN: Rel(s, 3, 7, G_MAIN); break;
@@ -107,7 +111,10 @@ static void Unwind(void) {  // getter A pushes rbx and takes 0x20 of stack: the 
     f->BeginAddress = kAt[GSS_MENU_A]; f->EndAddress = kAt[GSS_MENU_A] + 66; f->UnwindData = 0x4800;
     CHECK(RtlAddFunctionTable(f, 1, (DWORD64)g_img));
 }
-static void AllSites(int except) { for (int i = 0; i < GSS_N; ++i) if (i != except && i != GSS_BLK_GATE2) Site(i); }
+static void AllSites(int except) {  // the code is unpacked: the sites and the check spots of shared/code_ready.h
+    for (int i = 0; i < GSS_N; ++i) if (i != except && i != GSS_BLK_GATE2) Site(i);
+    for (int i = 0; i < N3CR_SPOTS; ++i) PutPat(0x2000 + 0x100 * (uint32_t)i, n3cr_spots[i]);
+}
 static void Objects(void) { PutPtr(G_MAIN, g_main); PutPtr(G_SCREEN, &g_screen); PutPtr(G_MENUB, &g_objB); PutPtr(G_CTL, g_ctl); PutPtr(G_INPUT, g_input); }
 static void Blocks(int n) { *(uint32_t**)(g_input + 0x5D0) = g_blk; *(uint32_t**)(g_input + 0x5D8) = g_blk + 2 * n; }
 

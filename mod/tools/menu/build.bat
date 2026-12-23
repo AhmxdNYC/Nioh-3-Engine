@@ -1,6 +1,7 @@
 @echo off
 rem Nioh3Menu.dll - the Menu tool: the mod menu and everything mods draw over the game (services "menustate" and "overlay",
 rem shared/abi/). Offline build. No install. The menu's screen tests are the python ones in mod\Nioh3EngineFix\tests (tests\menu_src.ini).
+call "%~dp0..\..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 where cl >nul 2>nul && goto :have
@@ -9,6 +10,8 @@ if exist "%~dp0..\..\..\tools\msvc\setup_x64.bat" call "%~dp0..\..\..\tools\msvc
 where cl >nul 2>nul || (echo ERROR: no MSVC toolchain found & exit /b 1)
 where py >nul 2>nul || (echo py not found & exit /b 1)
 if not exist build\t mkdir build\t
+rem what this mod's own manifest.ini has to say (that it parses is the core's test)
+py -I "%~dp0tests\manifest_test.py" || (echo ERROR: manifest_test failed & exit /b 1)
 py -I tools\gen_rvas.py --check || exit /b 1
 py -I ..\..\..\tools\anybuild_patterns.py --name Menu --rvas mod/tools/menu/rvas.json || exit /b 1
 
@@ -26,7 +29,7 @@ echo built %~dp0build\Nioh3Menu.dll
 
 rem ---- offline tests (no game) ----
 set "TF=/nologo /EHsc /std:c++17 /W4 /DUNICODE /D_UNICODE /I. /Fobuild\t\"
-for %%t in (sections menu_action_slot menu_remote_svc game_note help_wrap overlayprompt inputhist_cache rushhud titlegate) do (
+for %%t in (sections mask_lease menu_action_slot menu_remote_svc game_note help_wrap overlayprompt inputhist_cache rushhud titlegate) do (
     cl %TF% /Febuild\%%t_test.exe tests\%%t_test.cpp || exit /b 1
     build\%%t_test.exe || exit /b 1
 )

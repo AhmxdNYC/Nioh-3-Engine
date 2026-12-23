@@ -12,6 +12,7 @@
 #include "game.h"
 #include "../shared/gamerva.h"
 #include "hook.h"
+#include "lock_pull.h"
 #include "logic.h"
 #include "rt.h"
 #include "screen.h"
@@ -52,6 +53,7 @@ static volatile float g_yawSet;
 static volatile float g_pitchSet;
 static volatile float g_marginSet = 15.f;  /* TASK #194554 CamFloorMargin */
 static volatile int g_lockPct = 100;  // #178504. 100 = the game's lock-on snap.
+static volatile int g_lockPull;  // LockOnPull. 0 = the game's lock-on turn.
 
 // "Key=<number>" at the start of the line (no spaces around '='), section ignored.
 static int IniFloat(const char* s, const char* key, float* out) {
@@ -107,7 +109,7 @@ void LoadCamIni(void) {
     char line[160];
     int sawDist = 0, sawFov = 0, distOn = 0, fovOn = 0, sawLock = 0, sawYaw = 0, sawPitch = 0, sawMargin = 0;
     float margin = 15.f;
-    float dist = 0.f, fov = 0.f, offR = 0.f, offU = 0.f, lockF = 100.f, yaw = 0.f, pitch = 0.f;
+    float dist = 0.f, fov = 0.f, offR = 0.f, offU = 0.f, lockF = 100.f, pullF = 0.f, yaw = 0.f, pitch = 0.f;
     if (!BesideAsi(L"" CAMKI_INI_FILE, path)) return;
     // turned off live = as an empty ini: every value goes back to the game's own camera
     if (FILE* f = CamKiOn() ? _wfopen(path, L"rb") : nullptr) {
@@ -115,6 +117,7 @@ void LoadCamIni(void) {
             if (line[0] == ';' || line[0] == '#') continue;
             CamIniParse(line, sawDist, sawFov, dist, fov, offR, offU);
             if (IniFloat(line, CAMKI_KEY_LOCK, &lockF)) sawLock = 1;
+            IniFloat(line, CAMKI_KEY_PULL, &pullF);
             if (IniFloat(line, CAMKI_KEY_YAW, &yaw)) sawYaw = 1;
             if (IniFloat(line, CAMKI_KEY_PITCH, &pitch)) sawPitch = 1;
             if (IniFloat(line, CAMKI_KEY_MARGIN, &margin)) sawMargin = 1;
@@ -148,6 +151,9 @@ void LoadCamIni(void) {
     }
     if (lockPct != g_lockPct) Log("CAM ini lock-on strength %d (0 = camera stays, 100 = game snap)", lockPct);
     g_lockPct = lockPct;
+    const int pull = lockpull::Clamp((int)lroundf(Fin(pullF) ? pullF : 0.f));
+    if (pull != g_lockPull) Log("CAM ini lock-on pull %+d (0 = the game, -100 = lock-on does not turn the camera, 100 = strongest)", pull);
+    g_lockPull = pull;
     CamIniStore(offR, offU, dist, fov, distOn, fovOn);
 }
 
@@ -581,12 +587,37 @@ static int InstallLockHook(uint64_t base) {
     return 1;
 }
 
+// LockOnPull (lock_pull.h): the game's lock-on turn, right before this frame's steps are added to the camera's angles.
+static const uint32_t kLockTurn = 0x2B2164;
+
+static void LockPull(lockpull::Turn* t, const uint8_t* cam) { lockpull::Apply(t, cam, g_lockPull); }
+
+static void InstallLockPullHook(uint64_t base) {
+    static int tried = 0;
+    if (!base || tried) return;
+    tried = 1;
+    if (!Grva(kLockTurn)) {
+        Log("LOCKPULL site 2B2164 not found on this build, hook skipped");
+        PSkip_Off("CamKiProbe", "LOCKPULL", nullptr);
+        return;
+    }
+    uint8_t* site = (uint8_t*)(base + Grva(kLockTurn));
+    if (!HeadMatches("LOCKPULL", " at 2B2164", site, lockpull::kHead, sizeof lockpull::kHead)) return;
+    uint8_t* stub = AllocStub("LOCKPULL", 128);
+    if (!stub) return;
+    EmitTail(stub, lockpull::EmitCall(stub, (uint64_t)(void*)LockPull), lockpull::kHead, sizeof lockpull::kHead,
+             (uint64_t)(site + sizeof lockpull::kHead));
+    if (!PatchJmp("LOCKPULL", site, sizeof lockpull::kHead, stub, 128)) return;
+    Log("LOCKPULL hook installed. rva 2B2164, scales how far lock-on turns the camera each frame. LockOnPull %+d. 0 is the game.", g_lockPull);
+}
+
 void InstallCameraHooks(uint64_t base) {
     InstallCallHook(g_orbitHook, base, kOrbitFn);
     InstallCallHook(g_blendHook, base, kBlendFn);
     InstallCallHook(g_fovHook, base, kFovFn);
     InstallCallHook(g_outHook, base, kOutFn);
     InstallLockHook(base);
+    InstallLockPullHook(base);
 }
 
 // ---- heartbeat (read only) ----

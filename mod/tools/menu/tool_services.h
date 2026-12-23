@@ -68,6 +68,7 @@ inline const N3MenuStateApi kMenuState = {
     menuinput::LastRelease,
     menuinput::AnyDown,
     menuinput::InputTail,
+    MaskButtonsAs,
 };
 
 // Both services to Core v4, or none: Core takes nothing back (a table is valid for the session), so both names are looked up first.

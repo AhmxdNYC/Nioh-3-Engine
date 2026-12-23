@@ -209,6 +209,19 @@ static void TrHpScale(void* ctx, N3CbHpHit* h) {
 static int BvHpDmgFloor(uint64_t hp, int dmg);  // #127382 boss_vitals_game.h: delayed infinite boss health never lets the boss die
 // Combat ADJUST user (was NfHpDamage around the call 329890): entry-cover note, roster note, can't die / infinite health, the delayed
 // infinite boss health floor and the no-finisher HP-0 window, on the damage after the scale.
+// Combat JUDGE user: the game decides "this hit kills" from the raw damage, before TrHpAdjust cuts it, and then plays its death fall (the player
+// lay on the ground for seconds with full HP). With Infinite health or Can't die ON that decision sees a hit the player survives (player_hp.h PhSurviveHit).
+static void TrHpJudge(void* ctx, N3CbHpHit* h) {
+    (void)ctx;
+    if (!(h->flags & N3CB_HIT_VIC_PLAYER) || h->dmg <= 0 || !PhMode() || !PhCanBlock(h->player)) return;
+    uint64_t cur = 0;
+    if (!Rd64(h->hp + 0x20, &cur)) return;
+    const int d0 = h->dmg, d = PhSurviveApply(h->hp, d0);  // -1 = already dead: the game's
+    if (d < 0 || d == d0) return;
+    h->dmg = d;
+    static volatile LONG n; const LONG k = InterlockedIncrement(&n);
+    if (k <= 20 || k % 100 == 0) Log("INFHP lethal decision #%ld: raw hit %d on HP %llu shown to the game as %d (no death fall, no low-health reaction)", k, d0, (unsigned long long)cur, d);
+}
 static void TrHpAdjust(void* ctx, N3CbHpHit* h) {
     (void)ctx;
     const uint64_t hp = h->hp, hit = h->hit; const uint8_t keep = (uint8_t)h->keep;
@@ -224,13 +237,12 @@ static void TrHpAdjust(void* ctx, N3CbHpHit* h) {
             const uint64_t atk = h->attacker; if (atk && atk != me) RosterNotePlayerHit(atk);
         }
     }
-    const int cdMode = PhMode();  // human 2026-12-18: Can't die is off in online play outside a session
+    const int cdMode = PhMode();  // Can't die is off in online play outside a session
     if (cdMode && dmg > 0 && hp) {  // user #22918: cut player HP damage whenever the toggle is ON, including after Return clears the session
         uint64_t me = PlayerChar(), pst = 0;
         if (me && Rd64(me + 0x3A0, &pst) && pst && pst + 0x38 == hp) {
             static volatile LONG ncut; static DWORD lastHitLog; const int d0 = dmg;
-            if (cdMode == PH_CANTDIE) { int64_t cur = 0; __try { cur = *(volatile int64_t*)(hp + 0x20); } __except (EXCEPTION_EXECUTE_HANDLER) { cur = 0; }
-                dmg = PhDamageMode(PH_CANTDIE, cur, dmg); }  // human 2026-12-05 Can't die: normal damage, never the last HP
+            if (cdMode == PH_CANTDIE) { const int d = PhSurviveApply(hp, dmg); dmg = d < 0 ? 0 : d; }  // normal damage, but never lethal
             else dmg = PhDamageCut(cdMode, 1, 1, dmg);
             const LONG hitNo = InterlockedIncrement(&ncut);
             const DWORD hitAt = GetTickCount();
@@ -304,6 +316,13 @@ static int HpDmgHookInstall(const char* who) {
     g_hpdmg_hooked = 1;
     Log("hook HP damage 329890: on for %s through the Combat tool (KiBreakHp0NonLethal %d: hits at the HP floor stay normal hits; damage I deal %d %%, boss deals %d %%)", who, g_nf_nonlethal, g_pst.v[PS_DMG_DEALT], g_pst.v[PS_DMG_TAKEN]);
     return 1;
+}
+// Infinite health's own hook, asked once the HP damage hook is in. Without it (another game version, no Combat tool) the HP still holds; only the
+// fall after a hit that would have killed stays.
+static void PhJudgeWant(void) {
+    static int asked; if (asked || g_hpdmg_hooked != 1) return;
+    asked = 1;
+    if (!(TcbWant(N3CB_CAP_JUDGE, "Infinite health") & N3CB_CAP_JUDGE)) Log("INFHP: the game's lethal decision is not reachable on this game version: no HP is lost, but a hit that would kill still plays the death fall");
 }
 static void NfInstallHooks(void) {
     if (g_nf_hooked) return; g_nf_hooked = 1;
@@ -748,5 +767,5 @@ static __attribute__((noinline)) void NfTick(void) {
 // 89B6EC sets stop flag G+0x58B and FrameDtSetup 5AD6C5 then zeroes the game time scale G+0x624 = what the game's own pause uses; the logic and
 // render keep running, time does not advance). F9 again releases our request. F8 = 'BUG HERE' marker. Both log the boss state (action id, last
 // motion, Ki, HP, state 0x23, break bits, AI) and save a screenshot jpg (GDI+; bmp if GDI+ fails) to [Debug] ShotDir (default [Record] OutRoot\marks).
-// Runs on its own thread (the game-thread pump may not tick while time is stopped). Our real-time timers (HP-0 window, bare-break cancel) keep running.
-static int g_dbg_on = 1, g_dbg_freeze_vk = 0x78, g_dbg_bug_vk = 0x77; static char g_dbg_dir[MAX_PATH]; static volatile LONG g_dbg_frozen, g_dbg_n;
+// The Input tool reads the keys. Runs on its own thread (screenshots; BUG HERE also while the game thread hangs). Our real-time timers (HP-0 window, bare-break cancel) keep running.
+static int g_dbg_on = 1; static char g_dbg_dir[MAX_PATH]; static volatile LONG g_dbg_frozen, g_dbg_n;

@@ -5,7 +5,7 @@
 #pragma once
 constexpr int kItPageDefaults = -69;
 bool PageHasDefaults(int page) {
-    return page == uFightRules ||  // G-br: Death and loot (moved from Boss Rematch)
+    return page == uDojo || page == uFightRules ||  // G-br: Death and loot (moved from Boss Rematch)
            page == uPlayer || page == uBossVitals || page == uBoss || page == uMoveCat || page == uPlayerStats || page == uBossKi ||
            (page == uPracticeHub && TrainingExport("Nioh3Training_PracticeFreeze")) ||
            (page == uTools && SpawnedCount() && TrainingExport("Nioh3Training_StanceTimer"));
@@ -22,7 +22,8 @@ bool ResetPageDefaults() {
     const int page = g_uiPages.page;
     if (!PageHasDefaults(page)) return false;
     bool ok = true;
-    if (page == uFightRules) {  // G-br: Boss Rematch's old page defaults: death animation OFF, final blow ON, loot OFF, No grapple OFF, 6 s / 1 s
+    if (page == uDojo) ok = DojoDefaults();
+    else if (page == uFightRules) {  // G-br: Boss Rematch's old page defaults: death animation OFF, final blow ON, loot OFF, No grapple OFF, 6 s / 1 s
         using Death = void (*)(int, int, int, int);
         using NoFin = void (*)(int, int);
         using Tuning = int (*)(int, int, int);

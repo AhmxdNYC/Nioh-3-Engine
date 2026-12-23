@@ -182,6 +182,9 @@ public class ProgramTests {
         Assert.Contains("--title=Nioh 3 Mod Forge", it.Asked);
         Assert.Contains(it.Asked, a => a.StartsWith("--text=Nioh 3 Mod Forge could not open its window: "));
         Assert.DoesNotContain(it.Asked, a => a.EndsWith("kdialog") || a.EndsWith("notify-send") || a.EndsWith("steam"));  // one message is enough
+        string kept = File.ReadAllText(it.New.Single(f => Path.GetFileName(f) == CrashGuard.LastCrashFile));  // for the next start, and for a report
+        Assert.Contains("\"activeTab\":\"startup\"", kept);
+        Assert.DoesNotContain(it.New, f => Path.GetFileName(f) == "window-open");
     }
 
     [Fact(Skip = AlwaysAScreen, SkipUnless = nameof(OnLinux))]

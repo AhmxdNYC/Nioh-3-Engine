@@ -7,6 +7,19 @@ using System.Text;
 namespace Shrine {
     static partial class Verify {
         static void PathTests(string temp) {
+            // tests/finished_windows.py gives the program its own Desktop and Documents; without that they are the player's
+            string desk = Path.Combine(temp, "made up", "Desktop"), docs = Path.Combine(temp, "made up", "Documents");
+            string usualDesk = new WindowsPlaces().Desktop, usualDocs = WindowsPlaces.Documents;
+            try {
+                Environment.SetEnvironmentVariable(WindowsPlaces.TestDesktop, desk);
+                Check(!WindowsPlaces.UsesTests(new WindowsPlaces()), "Windows: one made-up folder alone is not said to be both");
+                Environment.SetEnvironmentVariable(WindowsPlaces.TestDocuments, docs);
+                Check(new WindowsPlaces().Desktop == desk && WindowsPlaces.Documents == docs && WindowsPlaces.UsesTests(new WindowsPlaces()), "Windows: a test can give the program its own Desktop and Documents");
+                Environment.SetEnvironmentVariable(WindowsPlaces.TestDesktop, "Desktop");
+                Check(new WindowsPlaces().Desktop == usualDesk && !WindowsPlaces.UsesTests(new WindowsPlaces()), "Windows: but only with a whole path");
+            } finally { foreach (string name in new[] { WindowsPlaces.TestDesktop, WindowsPlaces.TestDocuments }) Environment.SetEnvironmentVariable(name, null); }
+            Check(new WindowsPlaces().Desktop == usualDesk && WindowsPlaces.Documents == usualDocs, "Windows: otherwise they are those of the player");
+
             // the Linux file system, made up: upper and lower case differ
             string top = Path.Combine(temp, "case");
             var there = new HashSet<string>(StringComparer.Ordinal) { "", "mods", "mods/Training", "mods/Training/nioh3training.INI", "Mods2", "UI", "ui" };

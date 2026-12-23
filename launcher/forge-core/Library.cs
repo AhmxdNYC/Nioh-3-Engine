@@ -226,6 +226,9 @@ namespace Shrine {
             // keys / blocks this version does not know ("line 7: unknown [Mod] key FutureKey"): skipped, logged, never fatal
             public readonly List<string> Ignored = new List<string>();
             public readonly List<ManifestFeatureDef> Features = new List<ManifestFeatureDef>();
+            public string Tab;       // the title of its tab in the mod menu
+            public bool GameSkips;   // the loader and the menu refuse this manifest: nothing of it counts in the game
+            public readonly List<ManifestHotkey> Hotkeys = new List<ManifestHotkey>();
         }
 
         static string CleanDescription(string raw) {
@@ -257,7 +260,7 @@ namespace Shrine {
         static readonly HashSet<string> KnownModKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "Name", "Version", "Dll", "DisplayName", "Description", "Tab", "Ini", "IniIn", "Internal", "Category", "Pack", "SubPack", "Tool", "Uses", "Requires", "Combo",
             "Order", "LiveToggle", "LoadWhenOff", "LoadFirst", "BeforeGame", "Tell", "TellWhen", "Overlay", "DefaultOn", "ReportArea", "IniPollMs", "ProfileGroup",
-            "Log", "LogIn", "ReportFile", "ReportLogLines", "ReportIni" };
+            "Log", "LogIn", "ReportFile", "ReportLogLines", "ReportIni", "SettingsHeading" };
         static readonly HashSet<string> KnownRowKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "Type", "Label", "Section", "Key", "Default", "Min", "Max", "Step", "Items", "Help" };
         static readonly HashSet<string> KnownFeatureKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
@@ -275,7 +278,10 @@ namespace Shrine {
                 info.Exists = true;
                 Encoding enc;
                 string text = DecodeIniBytes(File.ReadAllBytes(path), out enc);
-                int secKind = 0; // 1 = Mod, 2 = Feature, 3 = Row, 4 = Hotkey (the last two: keys checked only)
+                int secKind = 0; // 1 = Mod, 2 = Feature, 3 = Row (keys checked only), 4 = Hotkey
+                int modBlocks = 0;
+                bool badIni = false;
+                var hotkeys = new List<KeyValuePair<int, Dictionary<string, string>>>();  // line, what the block says
                 ManifestFeatureDef curFeat = null;
                 int lineNo = 0;
                 foreach (string rawLine in text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)) {
@@ -288,6 +294,7 @@ namespace Shrine {
                             string sec = line.Substring(1, close - 1).Trim();
                             if (sec.Equals("Mod", StringComparison.OrdinalIgnoreCase)) {
                                 secKind = 1;
+                                modBlocks++;
                                 curFeat = null;
                             } else if (sec.Equals("Feature", StringComparison.OrdinalIgnoreCase)) {
                                 secKind = 2;
@@ -297,7 +304,8 @@ namespace Shrine {
                                 secKind = 3;  // menu rows: the in-game menu reads them, Mod Forge only checks the keys
                                 curFeat = null;
                             } else if (sec.Equals("Hotkey", StringComparison.OrdinalIgnoreCase)) {
-                                secKind = 4;  // 2.0.28: the in-game Hotkeys page reads them (n3manifest.h), Mod Forge only checks the keys
+                                secKind = 4;  // the shortcuts the mod reads (ManifestHotkeys.cs). The game takes no other spelling, and no more than so many
+                                hotkeys.Add(new KeyValuePair<int, Dictionary<string, string>>(line.Length == sec.Length + 2 && hotkeys.Count < ManifestHotkey.Most ? lineNo : 0, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)));
                                 curFeat = null;
                             } else {
                                 secKind = 0;
@@ -314,6 +322,7 @@ namespace Shrine {
                     var known = secKind == 1 ? KnownModKeys : secKind == 2 ? KnownFeatureKeys : secKind == 3 ? KnownRowKeys : secKind == 4 ? KnownHotkeyKeys : null;
                     if (known != null && !known.Contains(k) && info.Ignored.Count < 16)
                         info.Ignored.Add("line " + lineNo + ": unknown [" + (secKind == 1 ? "Mod" : secKind == 2 ? "Feature" : secKind == 3 ? "Row" : "Hotkey") + "] key " + k);
+                    if (secKind == 4) hotkeys[hotkeys.Count - 1].Value[k] = new string(v.Select(c => c < ' ' ? ' ' : c).ToArray());
                     if (secKind == 1) {
                         if (k.Equals("Name", StringComparison.OrdinalIgnoreCase) && IsValidModuleKey(v))
                             info.Name = v;
@@ -323,11 +332,15 @@ namespace Shrine {
                             info.Description = CleanDescription(v);
                         else if (k.Equals("Dll", StringComparison.OrdinalIgnoreCase) && IsSafeDllName(v))
                             info.DllName = v;
-                        else if (k.Equals("Ini", StringComparison.OrdinalIgnoreCase) && IsSafeIniName(v))
-                            info.IniName = v;
-                        else if (k.Equals("IniIn", StringComparison.OrdinalIgnoreCase))
+                        else if (k.Equals("Ini", StringComparison.OrdinalIgnoreCase)) {
+                            if (IsSafeIniName(v)) info.IniName = v;
+                            else if (v.Length > 0) badIni = true;
+                        } else if (k.Equals("Tab", StringComparison.OrdinalIgnoreCase))
+                            info.Tab = CleanDisplayName(v.Length > 24 ? v.Substring(0, 24) : v);
+                        else if (k.Equals("IniIn", StringComparison.OrdinalIgnoreCase)) {
                             info.IniRoot = v.Equals("root", StringComparison.OrdinalIgnoreCase);
-                        else if (k.Equals("Pack", StringComparison.OrdinalIgnoreCase))
+                            if (!info.IniRoot && v.Length > 0 && !v.Equals("mod", StringComparison.OrdinalIgnoreCase)) badIni = true;
+                        } else if (k.Equals("Pack", StringComparison.OrdinalIgnoreCase))
                             info.PackHint = CleanDisplayName(v);
                         else if (k.Equals("Category", StringComparison.OrdinalIgnoreCase) || k.Equals("SubPack", StringComparison.OrdinalIgnoreCase))
                             info.Category = CleanDisplayName(v);
@@ -392,6 +405,12 @@ namespace Shrine {
                             curFeat.Live = v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase) || v.Equals("yes", StringComparison.OrdinalIgnoreCase);
                     }
                 }
+                info.GameSkips = modBlocks != 1 || badIni || info.Name == null || info.Name.Length > 32 || info.Name.Contains("-") || info.DllName == null || new FileInfo(path).Length > 16384;
+                foreach (var block in hotkeys) {
+                    var hotkey = block.Key == 0 ? null : ManifestHotkey.Of(block.Value);
+                    if (hotkey != null) info.Hotkeys.Add(hotkey);
+                    else if (info.Ignored.Count < 16) info.Ignored.Add(block.Key == 0 ? "a [Hotkey] block too many, or with more on its first line" : "line " + block.Key + ": bad [Hotkey] block");
+                }
             } catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             info.Features.RemoveAll(f => string.IsNullOrEmpty(f.Id) || string.IsNullOrEmpty(f.Section) || string.IsNullOrEmpty(f.Key));
@@ -427,6 +446,21 @@ namespace Shrine {
             return Manifests(root, new[] { ToolsDir }).Where(m => m.Item3.Features.Count > 0 && !m.Item3.IsInternal).Select(m => new ModInfo {
                 Name = m.Item3.Name ?? Path.GetFileName(m.Item2), Dir = m.Item1, Dll = Path.GetFileName(m.Item4), Hidden = true,
                 DisplayName = m.Item3.DisplayName ?? m.Item3.Name ?? Path.GetFileName(m.Item2) }).ToList();
+        }
+
+        // The installed mods and tools that declare shortcuts ([Hotkey]), ours in the folder we ship them in first: of two folders with one
+        // mod the game takes that one.
+        internal static List<ModShortcuts> Shortcuts(string root) {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            return Manifests(root, ModuleDirs.Concat(new[] { ToolsDir })).Where(m => !m.Item3.GameSkips && !RetiredModules.Contains(m.Item3.Name))
+                .OrderBy(m => { var known = ModCatalog.ShippedFind(m.Item3.Name); return known != null && ForgePath.Same(known.Dir, m.Item1) ? 0 : 1; })
+                .Where(m => seen.Add(m.Item3.Name) && m.Item3.Hotkeys.Count > 0).Select(m => {
+                    string ini = m.Item3.IniName ?? m.Item3.Name + ".ini";
+                    return new ModShortcuts {
+                        Name = m.Item3.Name, Title = m.Item3.Tab ?? m.Item3.Name, Keys = m.Item3.Hotkeys, AlwaysOn = m.Item3.Tool || m.Item3.IsInternal || m.Item1.StartsWith(ToolsDir + "/", StringComparison.OrdinalIgnoreCase),
+                        IniPath = m.Item3.IniRoot ? SettingsStore.OwnIni(root, ini) : Path.Combine(m.Item2, ini)
+                    };
+                }).ToList();
         }
 
         // The log files of the installed modules, as their manifests name them, and how many of the newest lines a report takes.
@@ -981,7 +1015,7 @@ namespace Shrine {
                                     parsedIni = IniFile.Read(fIniPath);
                                     iniCache[fIniPath] = parsedIni;
                                 }
-                                bool fEnabled = FeatureEnabledIn(parsedIni, feat.Section, feat.Key, feat.OnValue, feat.OffValue, feat.DefaultEnabled);
+                                bool fEnabled = FeatureEnabledIn(parsedIni, fIniPath, feat.Section, feat.Key, feat.OnValue, feat.OffValue, feat.DefaultEnabled);
 
                                 string fPackName = null;
                                 string fPackId = null;
@@ -1053,7 +1087,7 @@ namespace Shrine {
         }
 
         // A built-in [Feature]'s on/off state from its ini key (absent = the manifest Default).
-        static bool FeatureEnabledIn(Dictionary<string, Dictionary<string, string>> parsedIni, string section, string key,
+        static bool FeatureEnabledIn(Dictionary<string, Dictionary<string, string>> parsedIni, string iniPath, string section, string key,
             string onValue, string offValue, bool defaultEnabled) {
             bool fEnabled = defaultEnabled;
             Dictionary<string, string> secVals;
@@ -1068,35 +1102,30 @@ namespace Shrine {
                     fEnabled = ParseIniEnabled(rawVal);
                 }
             }
-            // audit M13: the legacy ParticleAmount sets the same Particles level as XPRT and the stronger wins, so a feature
-            // on XPRT is on while either one reduces particles.
-            if (!fEnabled && IsParticleLevelKey(section, key) && ParticleAmountPct(parsedIni) < 100) fEnabled = true;
-            return fEnabled;
+            // audit M13: two keys can set the same level and the stronger one wins, so the feature is on while either one says so.
+            return fEnabled || TwinIsOn(parsedIni, iniPath, section, key);
         }
 
-        // [ExtraPerf] XPRT levels 0..4 and the legacy ParticleAmount percent they match (Nioh3EngineFix.ini, extraperf.cpp).
-        static readonly string[] ParticlePctByLevel = { "100", "75", "50", "25", "10" };
-
-        public static bool IsParticleLevelKey(string section, string key) {
-            return string.Equals(section, "ExtraPerf", StringComparison.OrdinalIgnoreCase)
-                && string.Equals(key, "XPRT", StringComparison.OrdinalIgnoreCase);
+        // The same setting in other words (SettingsCatalog "twin"): its value for this one, from the choices of both.
+        static IniEdit TwinEdit(string iniPath, string section, string key, string value) {
+            string stem = Path.GetFileNameWithoutExtension(iniPath ?? "");
+            var twin = SettingsCatalog.TwinOf(stem, section, key);
+            if (twin == null) return null;
+            string[] mine = SettingsCatalog.Row(stem, section, key).Text("choices").Split('|'), its = twin.Text("choices").Split('|');
+            int at = Array.IndexOf(mine, (value ?? "").Trim());
+            return at < 0 ? null : new IniEdit { Section = twin.Text("section"), Key = twin.Text("key"), Value = its[at] };
         }
 
-        public static string ParticleAmountForLevel(string xprt) {
-            int lv;
-            if (!int.TryParse((xprt ?? "").Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out lv)) lv = 0;
-            if (lv < 0) lv = 0;
-            if (lv >= ParticlePctByLevel.Length) lv = ParticlePctByLevel.Length - 1;
-            return ParticlePctByLevel[lv];
-        }
-
-        static int ParticleAmountPct(Dictionary<string, Dictionary<string, string>> parsedIni) {
+        // The twin says that the setting is on: its value lies beyond its first choice, on the side of the others. 0 or less says nothing.
+        static bool TwinIsOn(Dictionary<string, Dictionary<string, string>> parsedIni, string iniPath, string section, string key) {
+            var twin = SettingsCatalog.TwinOf(Path.GetFileNameWithoutExtension(iniPath ?? ""), section, key);
             Dictionary<string, string> sec;
             string raw;
-            int pct;
-            if (parsedIni == null || !parsedIni.TryGetValue("ExtraPerf", out sec) || !sec.TryGetValue("ParticleAmount", out raw)) return 100;
-            if (!int.TryParse((raw ?? "").Split(';', '#')[0].Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out pct) || pct <= 0) return 100;
-            return pct;
+            if (twin == null || parsedIni == null || !parsedIni.TryGetValue(twin.Text("section"), out sec) || !sec.TryGetValue(twin.Text("key"), out raw)) return false;
+            int[] its = twin.Text("choices").Split('|').Select(c => int.Parse(c, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            int now;
+            if (!int.TryParse((raw ?? "").Split(';', '#')[0].Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out now) || now <= 0) return false;
+            return Math.Sign(now - its[0]) == Math.Sign(its[its.Length - 1] - its[0]);
         }
 
         // Audit M14: the list a click acts on may be stale (the in-game menu or Mods page changed the ini since it was read).
@@ -1107,7 +1136,7 @@ namespace Shrine {
                 if (mod.IsFeature) {
                     if (string.IsNullOrWhiteSpace(mod.FeatureIniPath) || string.IsNullOrWhiteSpace(mod.FeatureSection)
                         || string.IsNullOrWhiteSpace(mod.FeatureKey) || IsLink(mod.FeatureIniPath)) return;
-                    mod.Enabled = FeatureEnabledIn(IniFile.Read(mod.FeatureIniPath), mod.FeatureSection, mod.FeatureKey,
+                    mod.Enabled = FeatureEnabledIn(IniFile.Read(mod.FeatureIniPath), mod.FeatureIniPath, mod.FeatureSection, mod.FeatureKey,
                         mod.FeatureOnValue ?? "1", mod.FeatureOffValue ?? "0", mod.FeatureDefault);
                 } else if (mod.IsModule && IsValidModuleKey(mod.ModuleKey)) {
                     bool on;
@@ -1138,8 +1167,8 @@ namespace Shrine {
                 var featEdits = new List<IniEdit> {
                     new IniEdit { Section = mod.FeatureSection, Key = mod.FeatureKey, Value = writeVal }
                 };
-                if (IsParticleLevelKey(mod.FeatureSection, mod.FeatureKey))
-                    featEdits.Add(new IniEdit { Section = "ExtraPerf", Key = "ParticleAmount", Value = ParticleAmountForLevel(writeVal) });
+                var twin = TwinEdit(mod.FeatureIniPath, mod.FeatureSection, mod.FeatureKey, writeVal);
+                if (twin != null) featEdits.Add(twin);
                 IniFile.WriteAtomic(Root, mod.FeatureIniPath, featEdits);
                 if (mod.FeatureLive && LiveBridge.IsGameRunning()) {
                     try { LiveBridge.TrySignalEvent(); } catch { }
@@ -1215,7 +1244,8 @@ namespace Shrine {
             finally { if (owned != null) DeleteCreated(owned); }
         }
 
-        string MultiModPackRoot(string path, out string owned) {
+        // `escaping` gets the names in a zip that lead out of it; they are never unpacked.
+        string MultiModPackRoot(string path, out string owned, List<string> escaping = null) {
             owned = null;
             if (string.IsNullOrWhiteSpace(path)) return null;
             path = Path.GetFullPath(path);
@@ -1223,13 +1253,13 @@ namespace Shrine {
             if (File.Exists(path) && path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && !IsLink(path)) {
                 owned = Path.Combine(Path.GetTempPath(), "shrine-modpack-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(owned);
-                ExtractZip(path, owned);
+                ExtractZip(path, owned, escaping);
                 dir = owned;
             } else if (!Directory.Exists(path) || IsLink(path)) {
                 return null;
             }
             if (FolderHasMultiModPack(dir)) return dir;
-            string[] subs = Directory.GetDirectories(dir);
+            string[] subs = Directory.GetDirectories(dir).Where(s => !SameName(Path.GetFileName(s), "__MACOSX")).ToArray();
             if (subs.Length == 1 && !IsLink(subs[0]) && FolderHasMultiModPack(subs[0])) return subs[0];
             return null;
         }
@@ -1239,7 +1269,7 @@ namespace Shrine {
             if (asis.Length >= 2) return true;
             if (asis.Length >= 1 && (File.Exists(Path.Combine(dir, "pack.ini")) || File.Exists(Path.Combine(dir, "modpack.ini"))))
                 return true;
-            return false;
+            return asis.Length == 0 && HasFolderPerMod(dir);
         }
 
         static string ReadPackDisplayName(string dir, string sourcePath) {
@@ -1263,48 +1293,46 @@ namespace Shrine {
             return CleanDisplayName(rawName) ?? "Mod Pack";
         }
 
-        public string ImportModPack(string path) {
+        public string ImportModPack(string path) { int mods; return ImportModPack(path, out mods); }
+        public string ImportModPack(string path, out int mods) {
+            mods = 0;
             string owned = null;
-            string pack = MultiModPackRoot(path, out owned);
+            var escaping = new List<string>();
+            string pack = MultiModPackRoot(path, out owned, escaping);
             try {
                 if (pack == null) throw new IOException("That folder or zip is not a multi-mod pack.");
                 string packName = ReadPackDisplayName(pack, path);
-                var asis = ForgePath.Files(pack, "*.asi").Where(f => !IsLink(f))
-                    .OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase).ToList();
-                var inis = ForgePath.Files(pack, "*.ini").Where(f => !IsLink(f))
-                    .Where(f => {
-                        string n = Path.GetFileName(f);
-                        return !n.Equals("pack.ini", StringComparison.OrdinalIgnoreCase)
-                            && !n.Equals("modpack.ini", StringComparison.OrdinalIgnoreCase)
-                            && !n.Equals("dinput8.ini", StringComparison.OrdinalIgnoreCase);
-                    }).ToList();
+                var names = PackNames(pack);
+                var linked = names.Where(n => n.EndsWith(".asi", StringComparison.OrdinalIgnoreCase) && IsLink(Path.Combine(pack, ForgePath.Native(n)))).ToList();
+                var split = PackSplit.Of(names.Where(n => !SameName(n, "pack.ini") && !SameName(n, "modpack.ini")).Except(linked));
+                split.Nobody.AddRange(linked);
+                string top = owned ?? Path.GetFullPath(path);
+                int outside = ForgePath.Same(top, pack) ? 0 : PackNames(top).Count - names.Count;  // beside the pack's folder
+                foreach (string asi in split.Mods) Validate(ForgePath.Name(asi));
                 var imported = new List<string>();
-                foreach (string asi in asis) {
-                    string name = Path.GetFileName(asi);
-                    Validate(name);
-                    string active = Inside(name);
-                    string parked = active + Parked;
-                    if (!File.Exists(active) && !File.Exists(parked)) {
-                        byte[] bytes = File.ReadAllBytes(asi);
-                        if (bytes.Length == 0 || bytes.Length > MaxBytes) continue;
-                        WriteNew(parked, bytes);
-                        imported.Add(name);
-                    } else {
-                        imported.Add(name);
+                var j = new MirrorJournal();
+                string files;
+                try {
+                    foreach (string asi in split.Mods) {
+                        string active = Inside(ForgePath.Name(asi)), parked = active + Parked;
+                        if (!File.Exists(active) && !File.Exists(parked)) {
+                            byte[] bytes = File.ReadAllBytes(Path.Combine(pack, ForgePath.Native(asi)));
+                            if (bytes.Length == 0 || bytes.Length > MaxBytes) continue;
+                            WriteNew(parked, bytes);
+                            j.Created.Add(parked);
+                        }
+                        imported.Add(asi);
                     }
+                    if (imported.Count == 0) throw new IOException("No valid .asi mods found in that mod pack.");
+                    j.Remember(EngineLayout.At(Root, PackFilesFile));
+                    files = PlacePackFiles(pack, split, imported, outside, escaping, j);
+                    RegisterCustomPack(packName, imported.Select(ForgePath.Name));
+                } catch {
+                    j.Rollback();
+                    throw;
                 }
-                int copiedInis = 0;
-                foreach (string ini in inis) {
-                    string dst = EngineLayout.At(Root, Path.GetFileName(ini));
-                    if (!File.Exists(dst) && !Directory.Exists(dst)) {
-                        WriteNew(dst, File.ReadAllBytes(ini));
-                        copiedInis++;
-                    }
-                }
-                if (imported.Count == 0) throw new IOException("No valid .asi mods found in that mod pack.");
-                RegisterCustomPack(packName, imported);
-                return "Imported Mod Pack \"" + packName + "\" (" + imported.Count + " mods, starts Off"
-                    + (copiedInis > 0 ? ", copied " + copiedInis + " config file" + (copiedInis == 1 ? "" : "s") : "") + ").";
+                mods = imported.Count;
+                return "Imported Mod Pack \"" + packName + "\" (" + Count(mods, "mod") + ", starts Off" + files;
             } finally {
                 if (owned != null) DeleteCreated(owned);
             }
@@ -1535,6 +1563,7 @@ namespace Shrine {
                     removed.Add(cfgRel.Replace('\\', '/'));
                 }
             }
+            DeletePackFiles(mod.Name, removed);
             return removed;
         }
 
@@ -1674,17 +1703,17 @@ namespace Shrine {
             return found;
         }
 
-        static void ExtractZip(string zipPath, string dest) {
+        static void ExtractZip(string zipPath, string dest, List<string> escaping = null) {
             Directory.CreateDirectory(dest);
             string prefix = Path.GetFullPath(dest).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             using (var input = File.OpenRead(zipPath))
             using (var zip = new ZipArchive(input, ZipArchiveMode.Read)) {
                 foreach (var entry in zip.Entries) {
                     string name = entry.FullName.Replace('\\', '/');
-                    if (name.Length == 0 || name[0] == '/' || name.IndexOf("../", StringComparison.Ordinal) >= 0) continue;
+                    if (name.Length == 0 || name[0] == '/' || name.IndexOf("../", StringComparison.Ordinal) >= 0) { if (escaping != null && name.Length > 0) escaping.Add(name); continue; }
                     if (entry.Length > MaxBytes) throw new IOException("Choose a mod between 1 byte and 256 MB.");
                     string target = Path.GetFullPath(Path.Combine(dest, name.Replace('/', Path.DirectorySeparatorChar)));
-                    if (!target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) { if (escaping != null) escaping.Add(name); continue; }
                     if (name.EndsWith("/") || string.IsNullOrEmpty(entry.Name)) { Directory.CreateDirectory(target); continue; }
                     Directory.CreateDirectory(Path.GetDirectoryName(target));
                     using (var source = entry.Open())
@@ -1713,7 +1742,9 @@ namespace Shrine {
 
         // Auto-import NIOH3-Plugin-Loader packs (e.g. Nioh3_ModSuite_v1.0.0-beta1.zip payload/plugins/ or extracted plugins folder)
         // into plugins\ with DLLs parked .shrine-off and companion .ini/.json/assets copied safely!
-        public string ImportPluginPack(string path) {
+        public string ImportPluginPack(string path) { int mods; return ImportPluginPack(path, out mods); }
+        public string ImportPluginPack(string path, out int mods) {
+            mods = 0;
             // BodyPartMask v1.1 plugin alone: Mod Forge applies outfit masks itself, the plugin is not installed
             if (BodyPartMasks.LooksLikePluginDrop(path)) throw new IOException(BodyPartMasks.PluginNotNeeded);
             string owned = null;
@@ -1762,9 +1793,13 @@ namespace Shrine {
                         }
                     }
                 }
+                AlsoBrought(Directory.GetFiles(plugDirSrc).Select(f => "plugins/" + Path.GetFileName(f)));
+                if (!string.IsNullOrEmpty(parentDir) && Directory.Exists(Path.Combine(parentDir, "assets")))
+                    AlsoBrought(PackNames(Path.Combine(parentDir, "assets")).Select(r => "plugins/" + r));
                 if (installedDlls.Count == 0)
                     throw new IOException("All plugins in this pack are already installed (existing files kept).");
 
+                mods = installedDlls.Count;
                 return "Installed " + installedDlls.Count + " plugin" + (installedDlls.Count == 1 ? "" : "s")
                     + ForgePath.Shown(" into plugins\\ (") + string.Join(", ", installedDlls.ToArray()) + "; off until you turn them on"
                     + (copiedSupport > 0 ? ", copied " + copiedSupport + " config/asset item" + (copiedSupport == 1 ? "" : "s") : "") + ").";
@@ -1921,6 +1956,7 @@ namespace Shrine {
                     }
                 }
 
+                AlsoBrought(singleFile ? new List<string> { Path.GetFileName(path) } : PackNames(pack));
                 if (installedFiles == 0)
                     throw new IOException("Those overlay files are already installed (existing files kept).");
                 return string.Join("; ", notes.ToArray()) + (notes.Count > 0 ? " (" : "Installed ")
@@ -2039,6 +2075,7 @@ namespace Shrine {
                     if (disarmedHint == null && File.Exists(dstIni))
                         disarmedHint = ReadDisarmedAtStartFromIni(dstIni);
                 }
+                AlsoBrought(iniFiles.Select(Path.GetFileName));
                 return "Auto-converted standalone dinput8.dll into " + asiName + " (off until you turn it on; your dinput8.dll loader stayed untouched"
                     + (copiedInis > 0 ? ", copied " + copiedInis + " config file" + (copiedInis == 1 ? "" : "s") : "") + ")."
                     + (disarmedHint != null ? (" Note: " + disarmedHint.IniName + " starts disarmed in-game (enabled_at_start=0) until you press " + disarmedHint.HotkeyLabel + " — flip it on the mod card or in Settings.") : "");

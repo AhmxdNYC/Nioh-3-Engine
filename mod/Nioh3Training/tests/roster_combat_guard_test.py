@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess, sys, tempfile
 root = Path(__file__).resolve().parents[3]
 tr = training_source()
-br = (root / 'mod/boss_rematch/rematch.cpp').read_text()
+_sys.path.insert(0, str(_P(__file__).resolve().parents[2] / "Nioh3BossRematch" / "tests")); from rematch_src import pick
 def fn(s, sig):
     a = s.index(sig); b = s.index('{', a); n = 1; i = b + 1
     while n:
@@ -31,7 +31,7 @@ code += fn(tr, 'static int TrNativeRosterPending(')
 code += r'''
 static bool BrNativeRosterPending(){return exportPresent && TrNativeRosterPending();}  // boss_rematch/training_svc.h: false without the service
 '''
-code += fn(br, 'bool VetoRosterClearWait(')
+code += pick('VetoRosterClearWait')
 code += r'''
 static void reset(){g_np={};g_fb={&row,true,false,false,0,0,0,0};matches=exportPresent=true;
  actors[0]=1;actors[1]=0;deadActors[1]=1;deadActors[2]=0;}

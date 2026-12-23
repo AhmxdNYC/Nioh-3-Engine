@@ -35,7 +35,7 @@ DOCS = {"install.txt", "sha256sums.txt", "user_guide.md", "first_time_install.md
 FORGE = re.compile(r"\.?shrine-.*|\.Nioh3(?:ModForge|Updater)\.exe\..*\.old", re.I)
 # Kept for the new install (moved): outfits, names, icons, saved profiles, and the game's own shader files we replaced.
 CARRY = ("shrine-skins", "Nioh3Outfits.state", "shrine-names.json", "shrine-icons.json",
-         ".shrine-packs.json", "shrine-layout.json", "shrine-profiles", "Nioh3Mod_shader_dx12")
+         ".shrine-packs.json", ".shrine-pack-files.tsv", "shrine-layout.json", "shrine-profiles", "Nioh3Mod_shader_dx12")
 # The player's own data (copied; the original goes to the backup): best scores, records, lists, favorites, learned moves.
 DATA = (
     ("Mods/StyleMeter/Nioh3StyleMeter_scores.tsv", "Mods/StyleMeter/Nioh3StyleMeter_scores.tsv"),

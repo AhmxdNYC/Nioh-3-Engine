@@ -15,7 +15,7 @@ from _harness import ROOT, msvc_prefix  # noqa: E402
 dumps = sys.argv[1:] or [r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe", r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe"]
 have = [d for d in dumps if pathlib.Path(d).exists()]
 if not have:
-    print("SKIP: no dump (%s)" % ", ".join(dumps))
+    print("SKIP: dumps not found (%s)" % ", ".join(dumps))
     sys.exit(0)
 od = ROOT / "build" / "asgates"
 od.mkdir(parents=True, exist_ok=True)

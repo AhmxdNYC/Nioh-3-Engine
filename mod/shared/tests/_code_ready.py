@@ -1,5 +1,5 @@
-r"""_code_ready.py - the checks behind every mod's tests/run_code_ready.py: run() for Frame Pacing, Diagnostics and the menu, run_start() for
-Boss Rush, Carnage Select, Soul Cores and Boss Rematch.
+r"""_code_ready.py - the checks behind every mod's tests/run_code_ready.py: run() for the mods with a WaitDecrypted() of
+their own (Frame Pacing, Diagnostics, Saves, the menu), run_start() for the others.
 
 1. The mod's tests/code_ready_test.cpp runs the real wait of the mod's source on a made-up image that is unpacked piece by piece.
 2. The check spots on the game dumps (skipped without them): each is there exactly once, the first lies below and the last above
@@ -29,10 +29,11 @@ def check(ok, msg):
     return ok
 
 
-def build_and_run(test, inc, folders=()):
+def build_and_run(test, inc, folders=(), helpers=""):
     """test: the mod's code_ready_test.cpp; inc: its start code; folders: where the mod's own sources come from"""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         (pathlib.Path(tmp) / "wait_decrypted.inc").write_text(inc, encoding="utf-8")
+        (pathlib.Path(tmp) / "wait_helpers.inc").write_text(helpers, encoding="utf-8")
         exe = pathlib.Path(tmp) / "code_ready_test.exe"
         cmd = [sys.executable, "-m", "ziglang", "c++", "-mcx16", "-std=c++17", "-O2", "-fms-extensions", "-Xclang", "-fasync-exceptions",
                "-fno-exceptions", "-Wno-unused-function", "-Wno-nullability-completeness", "-I", tmp]  # with both exception kinds clang crashes
@@ -126,19 +127,22 @@ def done(name):
     return 1 if bad else 0
 
 
-def run(mod, source):
+def run(mod, source, least=30):
     run_wait(mod, source)
-    run_dumps(mod.name, mod.glob("*"))
+    run_dumps(mod.name, mod.glob("*"), least)
     return done(mod.name)
 
 
-def run_start(tests, home, source, first, last, own_files):
-    """a mod whose worker starts right after the wait: the lines after `first` up to and with `last` in home/source are run"""
+def run_start(tests, home, source, first, last, own_files, least=30, helpers=None, whole_line=False, test="code_ready_test.cpp"):
+    """a mod whose worker starts right after the wait: the lines after `first` up to and with `last` in home/source are run
+    helpers: a pattern for the functions of the source those lines call; test: the test file they are built into"""
     folder = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else home
     text = (folder / source).read_text(encoding="utf-8")
-    m = re.search(re.escape(first) + r"\n(.*?^ *" + re.escape(last) + r")", text, re.S | re.M)
+    m = re.search(re.escape(first) + r"\n(.*?^ *" + re.escape(last) + (r"[^\n]*" if whole_line else "") + r")", text, re.S | re.M)
     if not m:
         sys.exit("FAIL: no start code in %s" % (folder / source))
-    build_and_run(tests / "code_ready_test.cpp", m[1] + "\n", (folder, home))
-    run_dumps(tests.parent.name, own_files)
+    body = m[1]
+    used = "".join(h[0] for h in re.finditer(helpers, text, re.S | re.M)) if helpers else ""
+    build_and_run(tests / test, body + "\n", (folder, home), used)
+    run_dumps(tests.parent.name, own_files, least)
     return done(tests.parent.name)

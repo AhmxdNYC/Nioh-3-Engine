@@ -2,6 +2,7 @@
 rem Build Nioh3EngineFix.asi (Release x64, /O2, static CRT /MT). Needs MSVC (cl, ml64, link) + Windows SDK.
 rem Finds a toolchain in this order: already on PATH (Developer prompt / CI), the portable MSVC at
 rem ..\..\tools\msvc\setup_x64.bat (this PC), or Visual Studio / Build Tools via vswhere.
+call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 rem #162114 quiet gate: wait while a live fps measurement holds a measuring lock (uo quiet.py wait-lock; exit 11 after
@@ -37,6 +38,8 @@ rem   python.exe itself, not the py launcher: ~140 calls, the launcher alone dou
 for /f "usebackq delims=" %%p in (`py -I -S -c "import sys; print(sys.executable)" 2^>nul`) do set "INC="%%p" -I -S ..\shared\clinc.py"
 set "NIOH3_DEPCHECK=%~dp0..\shared\feature_deps.json"
 
+rem what this mod's own manifest.ini has to say (that it parses is the core's test)
+py -I "%~dp0tests\manifest_test.py" || (echo ERROR: manifest_test failed & exit /b 1)
 rem regenerate the patch table header from patches.json when Python is available (it is checked in anyway)
 where py >nul 2>nul && py -I tools\gen_header.py || (echo ERROR: gen_header.py failed & exit /b 1)
 where py >nul 2>nul && py -I tools\generate_menu_defaults.py --check || (echo ERROR: packaged menu defaults stale & exit /b 1)

@@ -129,25 +129,20 @@ static int GateUse(void) {
 // #9664/#9670 [Return] ReturnGateOpenOnA (default 1): raw pad A (XInputGetState read directly from xinput1_4, not through the game's hooked IAT
 // slot, so the menu's mask does not hide it from us) near the gate opens our page. GateMenuOpen: menustate's menu_open (0 when the service is missing).
 static int g_cfg_gate_opena = 1;
-// #170153 with [StyleMeter] PadPollFast = 1 the gate's pad reads share one snapshot per pump tick (common/pad_poll.h): connected slots
-// read once per tick, empty slots re-asked every 2 s. Old reads: 4 XInputGetState per call, each empty slot a device re-enumeration
-// (DeviceIoControl) on KIDSTaskScheduler0 every tick while the Return gate is up. 0 (default) = the old reads.
-#include "../shared/sm_abi.h"  // pad snapshot (common/pad_poll.h). Training does not include the meter (TASK #196044).
+// #170153 the pads come from the Input tool (common/input_link.h: raw, so the menu's mask does not hide them from us). [StyleMeter]
+// PadPollFast = 1 (default): one reading per pump tick, shared with every mod, empty slots re-asked every 2 s. 0 = all four slots at every
+// call, the old way: each empty slot is a device re-enumeration (DeviceIoControl) on KIDSTaskScheduler0 while the Return gate is up.
+#include "../shared/sm_abi.h"
+#include "../common/input_link.h"
 static int g_cfg_sm_padfast;     // #169692 [StyleMeter] PadPollFast (read in training_pump.h; the Style Meter reads its own copy)
 static volatile LONG g_ticks;    // ++ per pump tick (h_pump)
-static int GatePadSnapButtons(SmXgsFn xgs) {  // every answering pad's buttons OR'd, from this tick's snapshot
+static int GatePadButtons(void) {  // every answering pad's buttons OR'd
     static SmPadPoll p; static int init; if (!init) { init = 1; SmPadPollInit(&p); }
-    SmPadPollTick(&p, (uint32_t)g_ticks, GetTickCount(), xgs);
+    if (g_cfg_sm_padfast) N3PadTick(&p, (uint32_t)g_ticks); else N3PadRead(&p, N3IN_PAD_NOW);
+    { const char* w = N3InputWhy(); if (w) Log("GATE: %s", w); }
     uint16_t b; uint8_t lt, rt; SmPadOr(&p, &b, &lt, &rt); return b;
 }
-static int GatePadA(void) {
-    typedef DWORD (WINAPI *XgsFn)(DWORD, void*); static XgsFn xgs; static int tried;
-    if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (XgsFn)(ControllerFeaturesOn() ? (void*)GetProcAddress(x, "XInputGetState") : 0) : 0; }
-    if (!xgs) return 0;
-    if (g_cfg_sm_padfast) return (GatePadSnapButtons((SmXgsFn)xgs) & 0x1000) != 0;
-    for (DWORD i = 0; i < 4; ++i) { uint8_t st[16] = {0}; if (xgs(i, st) == 0 && (*(uint16_t*)(st + 4) & 0x1000)) return 1; }  // XINPUT_STATE: dwPacketNumber, Gamepad.wButtons; A = 0x1000
-    return 0;
-}
+static int GatePadA(void) { return (GatePadButtons() & 0x1000) != 0; }
 static int GateMenuOpen(void) {
     int (*mo)(void) = N3Ef()->menu_open;  // menustate service
     return mo ? mo() : 0;
@@ -155,14 +150,6 @@ static int GateMenuOpen(void) {
 #include "gate_zone.h"
 // user #13796 [Return] ReturnGateZone (1), ReturnGateOpenButtons (0x1000 = A), ReturnGateTapMs (350): see gate_zone.h
 static int g_cfg_gate_zone = 1, g_cfg_gate_open_btn = 0x1000, g_cfg_gate_tap_ms = 350;
-static int GatePadButtons(void) {  // raw XInput (xinput1_4 directly, not the game's IAT slot: the menu's mask does not hide it from us)
-    typedef DWORD (WINAPI *XgsFn)(DWORD, void*); static XgsFn xgs; static int tried;
-    if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (XgsFn)(ControllerFeaturesOn() ? (void*)GetProcAddress(x, "XInputGetState") : 0) : 0; }
-    if (!xgs) return 0;
-    if (g_cfg_sm_padfast) return GatePadSnapButtons((SmXgsFn)xgs);
-    int b = 0; for (DWORD i = 0; i < 4; ++i) { uint8_t st[16] = {0}; if (xgs(i, st) == 0) b |= *(uint16_t*)(st + 4); }
-    return b;
-}
 static void GateMenuClose(void) { int (*mc)(const char*) = N3Ef()->menu_close; if (mc) mc("native box at the Return object"); }  // menustate service
 // safety net: a native modal (the game's own Yes/No box) is open. Our dialog hooks below stamp g_gate_nat_t when they see a box they
 // let through. (2.0.28, tools batch D: the old lookup of an EngineFix "Nioh3EngineFix_NativeModal" export is gone: EngineFix never
@@ -186,7 +173,7 @@ N3T_API int Nioh3Training_SummonSlot(int slot, uint32_t mission) {
     if (slot == -1) slot = SlotFree();
     if (slot < 0 || slot >= N3T_SLOTS || !mission || g_rq_op || g_sp.active) return 0;
     if (g_slot_native[slot] && SlotAlive(slot)) return 0;
-    if (!SlotAlive(slot) && g_nsp >= MAXSP) { Log("MENU summon slot %c refused: %d spawned actors tracked (remove all summoned bosses first)", 'A' + slot, g_nsp); return 0; }
+    if (!SlotAlive(slot) && SpLive() >= MAXSP) { Log("MENU summon slot %c refused: %d spawned actors tracked (remove all summoned bosses first)", 'A' + slot, SpLive()); return 0; }
     g_rq_slot = slot; g_rq_mission = mission; g_rq_chr = 0; InterlockedExchange(&g_rq_op, 1); return 1;
 }
 // user #22984: summon a roster boss (character id from Nioh3Training_RosterEntry) as the given letter, -1 = the first free one
@@ -195,7 +182,7 @@ N3T_API int Nioh3Training_SummonSlotChr(int slot, uint32_t chr) {
     if (slot == -1) slot = SlotFree();
     if (slot < 0 || slot >= N3T_SLOTS || !chr || g_rq_op || g_sp.active) return 0;
     if (g_slot_native[slot] && SlotAlive(slot)) return 0;
-    if (!SlotAlive(slot) && g_nsp >= MAXSP) { Log("MENU summon slot %c refused: %d spawned actors tracked (remove all summoned bosses first)", 'A' + slot, g_nsp); return 0; }
+    if (!SlotAlive(slot) && SpLive() >= MAXSP) { Log("MENU summon slot %c refused: %d spawned actors tracked (remove all summoned bosses first)", 'A' + slot, SpLive()); return 0; }
     g_rq_slot = slot; g_rq_mission = 0; g_rq_chr = chr; InterlockedExchange(&g_rq_op, 1); return 1;
 }
 N3T_API int Nioh3Training_TrainHere(uint32_t mission) {
@@ -223,6 +210,14 @@ static int SessionBossAlive(void) {
     for (int i = 0; i < n; ++i) if (cur[i] == g_sp_actor[g_nsp - 1]) return 1;
     return 0;
 }
+// Every summon starts the game's boss mode (SummonFinish -> BossModeBegin: fog, no map travel). Outside a Training session nothing ended it when the
+// player removed the boss, except the slow 'boss gone' watch in BossTick, which gives up without ending it when the boss went away before its first
+// look. So end it here once no summoned boss is left. Never during a native Boss Match attempt (g_np.armed): that boss mode is the game's own fight.
+static void SumBossModeEndIfEmpty(const char* why) {
+    if (!g_bm.active || g_sp.active || g_np.armed || AnySlotAlive() || SpLive() > 0) return;
+    BgmStop(why); BossModeEnd(why); g_bm.active = 0; FakeGaugeHide(why);
+    Log("BBM ended (%s): no summoned boss left", why);
+}
 static void TrainStopIfNoBoss(const char* why) {
     if (g_tr.active && !g_sp.active && !AnySlotAlive() && !SessionBossAlive()) TrainStop(why);
 }
@@ -238,8 +233,8 @@ static void RqTick(void) {
         g_sp_slot_next = s; int ok = SummonStart(tok, 400.0f + 150.0f * (float)(s % 5));  // #14309: letters spread 4 / 5.5 / 7 / 8.5 / 10 m
         if (!ok) g_sp_slot_next = -1;  // refused: the letter must not stick to the next summon (the session boss would take it)
         Log("MENU summon slot %c %s -> %d", 'A' + s, tok, ok);
-    } else if (op == 2) { DespawnAll("menu"); for (int k = 0; k < N3T_SLOTS; ++k) { if (g_slot_native[k]) continue; g_slot_native[k] = 0; g_slot_act[k] = 0; g_slot_chr[k] = 0; g_slot_ih[k] = 0; g_sph[k].phase = 0; } SumNoDeathRelease("despawn all"); TrainStopIfNoBoss("despawn all"); }
-    else if (op == 3) { const int had = SlotAlive(s); SlotDespawn(s, 1); Log("MENU despawn slot %c", 'A' + s); if (had) TrainStopIfNoBoss("last boss removed"); }
+    } else if (op == 2) { DespawnAll("menu"); for (int k = 0; k < N3T_SLOTS; ++k) { if (g_slot_native[k]) continue; g_slot_native[k] = 0; g_slot_act[k] = 0; g_slot_chr[k] = 0; g_slot_ih[k] = 0; g_sph[k].phase = 0; } SumNoDeathRelease("despawn all"); TrainStopIfNoBoss("despawn all"); SumBossModeEndIfEmpty("despawn all"); }
+    else if (op == 3) { const int had = SlotAlive(s); SlotDespawn(s, 1); Log("MENU despawn slot %c", 'A' + s); if (had) { TrainStopIfNoBoss("last boss removed"); SumBossModeEndIfEmpty("last boss removed"); } }
     else if (op == 4) {  // user #13223: Practice > Training here (no load, no teleport: boss summoned where the player stands, Idle stance, retry in place)
         if (GameState() && GameState()[2]) { Log("MENU training here: a load is running, refused"); return; }
         g_practice_next = 1; int ok = Nioh3Training_Summon(g_rq_mission); if (!ok) g_practice_next = 0;

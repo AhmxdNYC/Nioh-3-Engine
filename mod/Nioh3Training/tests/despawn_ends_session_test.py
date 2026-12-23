@@ -26,6 +26,8 @@ fn = [
     'static int AnySlotAlive(void);',
     body('static int SlotAlive(int s)'),
     body('static int SessionBossAlive(void)') if 'static int SessionBossAlive(void) {' in s else '',
+    body('static int SpLive(void)'),
+    body('static void SumBossModeEndIfEmpty(const char* why)'),
     body(helper) if helper + ' {' in s else '',
     body('static void SlotDespawn(int s, int deferDead)'),
     body('static void RqTick(void)'),
@@ -47,7 +49,8 @@ pre = r'''
 static char lastLog[256];
 #define Log(...) snprintf(lastLog, sizeof lastLog, __VA_ARGS__)
 static struct { int active, round, nodeath, beaten, hasStart, bodyGone, lost, practice, arena; uint32_t chr, bgm; char tok[32]; DWORD tCmd, tWin, tBeat, tRespawn, tReport, tFade, tFadeAt; uint64_t fadeAct; float pp[4], bp[3], face; } g_tr;
-static struct { int active; } g_sp, g_ar_, g_np, g_fb;
+static struct { int active; } g_sp, g_ar_, g_bm, g_fb; static struct { int armed, active; } g_np;
+static int bmEnds, bgmStops, gaugeHides; static void BossModeEnd(const char* w) { (void)w; ++bmEnds; } static void BgmStop(const char* w) { (void)w; ++bgmStops; } static void FakeGaugeHide(const char* w) { (void)w; ++gaugeHides; }
 static struct { int active, placement; } g_ar; static int g_arena_placement, g_cfg_tr_dist;
 static uint64_t g_sp_actor[MAXSP]; static int g_nsp, g_sp_slot_next = -1, g_practice_next;
 static uint64_t g_slot_act[N3T_SLOTS]; static uint32_t g_slot_chr[N3T_SLOTS]; static int g_slot_native[N3T_SLOTS], g_slot_ih[N3T_SLOTS];
@@ -112,6 +115,17 @@ int main(void) {
     g_slot_native[2] = 0; g_slot_act[2] = 0; nativeAlive = 0;
     /* no session: Despawn all of plain summons stops nothing */
     Practice(1); g_tr.active = 0; Op(2, 0); assert(stops == 0 && Nioh3Training_SessionMode() == 0);
+    /* plain summons, no session: removing the last boss ends the boss mode its summon began, once, with its music and bar */
+    Practice(2); g_tr.active = 0; g_bm.active = 1; bmEnds = bgmStops = gaugeHides = 0;
+    Op(3, 0); assert(bmEnds == 0 && g_bm.active == 1 && "boss B still fights");
+    Op(3, 1); assert(bmEnds == 1 && bgmStops == 1 && gaugeHides == 1 && !g_bm.active);
+    Op(3, 1); assert(bmEnds == 1);
+    Practice(1); g_tr.active = 0; g_bm.active = 1; bmEnds = 0; Op(2, 0); assert(bmEnds == 1 && !g_bm.active);
+    /* a tracked boss without a slot is still a boss */
+    Practice(1); g_tr.active = 0; g_bm.active = 1; bmEnds = 0; g_sp_actor[g_nsp++] = 0xD000; Op(3, 0); assert(bmEnds == 0 && g_bm.active);
+    /* the game's own fight (Boss Match attempt) keeps its boss mode; so does a summon still on its way */
+    Practice(1); g_tr.active = 0; g_bm.active = 1; g_np.armed = 1; bmEnds = 0; Op(2, 0); assert(bmEnds == 0 && g_bm.active); g_np.armed = 0;
+    Practice(1); g_tr.active = 0; g_bm.active = 1; g_sp.active = 1; bmEnds = 0; Op(3, 0); assert(bmEnds == 0 && g_bm.active); g_sp.active = 0; g_bm.active = 0;
     /* a refused session start (load running) does not leave Practice set for the next session */
     memset(&g_tr, 0, sizeof g_tr); g_practice_next = 1; gs[2] = 1;
     assert(TrainStart("X", 300.0f) == 0 && !g_tr.active);

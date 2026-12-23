@@ -1,5 +1,6 @@
 @echo off
 rem Nioh3Ktgl.dll - the Ktgl tool (service "ktgl", shared/abi/ktgl_abi.h). Offline build. No install.
+call "%~dp0..\..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 where cl >nul 2>nul && goto :have

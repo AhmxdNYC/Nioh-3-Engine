@@ -6,6 +6,22 @@
 #pragma warning(push)
 #pragma warning(disable : 4065 4100 4189 4505)  // 4505: move_catalog.h helpers rematch.cpp no longer calls since S25 (Soul Cores left)
 #include "../../boss_rematch/rematch.cpp"
+#include "../../boss_rematch/rm_say.cpp"
+#include "../../boss_rematch/rm_start.cpp"
+#include "../../boss_rematch/rm_rows.cpp"
+#include "../../boss_rematch/rm_attempt.cpp"
+#include "../../boss_rematch/rm_calls.cpp"
+#include "../../boss_rematch/rm_level.cpp"
+#include "../../boss_rematch/rm_warp.cpp"
+#include "../../boss_rematch/rm_waves.cpp"
+#include "../../boss_rematch/rm_fight.cpp"
+#include "../../boss_rematch/rm_scroll.cpp"
+#include "../../boss_rematch/rm_cover.cpp"
+#include "../../boss_rematch/rm_again.cpp"
+#include "../../boss_rematch/rm_arena.cpp"
+#include "../../boss_rematch/rm_menu.cpp"
+#include "../../boss_rematch/rm_menu_rows.cpp"
+#include "../../boss_rematch/rm_commands.cpp"
 #pragma warning(pop)
 #include "../../boss_rematch/vmargs.cpp"  // real addon::VmArgs; main.cpp is not compiled here (#158972)
 #include "../../boss_rematch/menu/ui_input.h"
@@ -86,11 +102,12 @@ int main() {
     CHECK(g_uiPages.page == uRoot); g_sel = 1; CHECK(!UiAct());  // user #13223: root = Settings / Boss Matches / Close (Training's tabs are Training's own, 2682b1444)
     CHECK(g_uiPages.page == uRematch);
     int it[kMaxRows + 4];
+    constexpr int kFilterAt = 1, kBossAt = 2;  // Boss Matches: the difficulty row, the list filter, then the bosses
     {
         const int fn = Items(it, kMaxRows + 4);
-        CHECK(fn == 28 && it[0] == kItListFilter);  // filter + 25 bosses + Practice + Back
-        for (int i = 0; i < 25; ++i) CHECK(it[i + 1] == i);
-        CHECK(it[26] == kItPractice && it[27] == kItBack);
+        CHECK(fn == 29 && it[0] == kItJourney && it[kFilterAt] == kItListFilter);  // difficulty + filter + 25 bosses + Practice + Back
+        for (int i = 0; i < 25; ++i) CHECK(it[kBossAt + i] == i);
+        CHECK(it[27] == kItPractice && it[28] == kItBack);
         CHECK(g_listStop == 0);
     }
     {   // #97578: the list is one case-insensitive A-Z run (human #95418), not catalogue order
@@ -99,21 +116,21 @@ int main() {
         snprintf(g_rows[0].name, sizeof g_rows[0].name, "Zeta");
         snprintf(g_rows[1].name, sizeof g_rows[1].name, "alpha");
         const int fn = Items(it, kMaxRows + 4);
-        CHECK(fn == 28 && it[0] == kItListFilter && it[1] == 1 && it[2] == 2 && it[24] == 24 && it[25] == 0);
+        CHECK(fn == 29 && it[kFilterAt] == kItListFilter && it[kBossAt] == 1 && it[kBossAt + 1] == 2 && it[25] == 24 && it[26] == 0);
         strcpy_s(g_rows[0].name, keep0); strcpy_s(g_rows[1].name, keep1);
-        CHECK(Items(it, kMaxRows + 4) == 28 && it[1] == 0 && it[2] == 1);
+        CHECK(Items(it, kMaxRows + 4) == 29 && it[kBossAt] == 0 && it[kBossAt + 1] == 1);
     }
-    g_sel = 11;  // filter occupies row 0; catalogue row 10 is still item 10
+    g_sel = kBossAt + 10;  // catalogue row 10 is still item 10
     CHECK(!UiAct() && g_uiPages.page == uActions && g_uiBoss == 10);
     // rule 13 combo: 'Train in this arena' / 'Train here' (human #107514) are listed only while Training publishes its tab
     // (rematch.cpp ItemsBase uActions, TrainingTabPresent); this harness has no Core / Training, so: Fight now, Shrine, Back
     CHECK(Items(it, kMaxRows + 4) == 3 && it[0] == kItFight + 10 && it[1] == kItShrine + 10 && it[2] == kItBack);
     g_confirm = 10;
     CHECK(!UiBack() && g_confirm == -9 && g_uiPages.page == uActions);
-    CHECK(!UiBack() && g_uiPages.page == uRematch && g_sel == 11);
+    CHECK(!UiBack() && g_uiPages.page == uRematch && g_sel == kBossAt + 10);
     UiMove(10);
     UiMove(10);
-    CHECK(g_sel == 27);  // filter + 25 bosses + Practice + Back: paging clamps on Back
+    CHECK(g_sel == 28);  // difficulty + filter + 25 bosses + Practice + Back: paging clamps on Back
     snprintf(g_rows[3].region, sizeof g_rows[3].region, "Sengoku");
     snprintf(g_rows[4].region, sizeof g_rows[4].region, "Heian");
     g_rows[5].route = rcore::kE;
@@ -122,15 +139,15 @@ int main() {
     g_rows[10].missionId = 99;
     for (auto& r : g_rows) r.confirmed = true;  // #99050: catalogue 'confirmed' date on every row but 7 and 8
     g_rows[7].confirmed = g_rows[8].confirmed = false;
-    g_sel = 0;
-    CHECK(!UiAct() && g_uiPages.page == uRematch && g_listStop == 1 && g_sel == 0);  // A cycles; these test rows are not multi-boss rosters
+    g_sel = kFilterAt;
+    CHECK(!UiAct() && g_uiPages.page == uRematch && g_listStop == 1 && g_sel == kFilterAt);  // A cycles; these test rows are not multi-boss rosters
     {
         const int fn = Items(it, kMaxRows + 4);
         for (int i = 0; i < fn; ++i) CHECK(it[i] < 0 || it[i] >= kItFight);
         CHECK(strcmp(ListFilterLabel(), "Multi") == 0);
     }
     UiChange(1);  // Heian: era stops are A-Z since human #95175 (#97578), so Heian comes before Sengoku
-    CHECK(g_listStop == 2 && g_sel == 0);
+    CHECK(g_listStop == 2 && g_sel == kFilterAt);
     {
         const int fn = Items(it, kMaxRows + 4);
         int bosses = 0;
@@ -152,20 +169,20 @@ int main() {
         const int fn = Items(it, kMaxRows + 4);
         int bosses = 0;
         for (int i = 0; i < fn; ++i) if (it[i] >= 0 && it[i] < kItFight) { CHECK(it[i] == 7 || it[i] == 8); ++bosses; }
-        CHECK(bosses == 2 && it[1] == 7);
+        CHECK(bosses == 2 && it[kBossAt] == 7);
     }
     UiChange(1);  // Scrolls: the scroll's item id is still 5, so Fight now is kItFight + 5
     {
         const int fn = Items(it, kMaxRows + 4);
         int bosses = 0;
         for (int i = 0; i < fn; ++i) if (it[i] >= 0 && it[i] < kItFight) { CHECK(it[i] == 5); ++bosses; }
-        CHECK(bosses == 1 && it[1] == 5);
-        g_sel = 1;
+        CHECK(bosses == 1 && it[kBossAt] == 5);
+        g_sel = kBossAt;
         CHECK(!UiAct() && g_uiPages.page == uActions && g_uiBoss == 5);
         CHECK(Items(it, kMaxRows + 4) == 3 && it[0] == kItFight + 5);
         CHECK(!UiBack() && g_uiPages.page == uRematch);
     }
-    g_sel = 0;
+    g_sel = kFilterAt;
     UiChange(1);  // Favorites, none marked yet: only the filter row and the rows below the list
     CHECK(strcmp(ListFilterLabel(), "Favorites") == 0);
     {
@@ -176,7 +193,7 @@ int main() {
     CHECK(g_listStop == 0);
     {
         const int fn = Items(it, kMaxRows + 4);
-        CHECK(fn == 28 && it[1] == 0 && it[11] == 10);
+        CHECK(fn == 29 && it[kBossAt] == 0 && it[kBossAt + 10] == 10);
     }
     // The only hosted tab Boss Rematch still draws: Boss Matches (1). Training (2) and Player (3) are Training's own tabs since
     // 2682b1444 (page.Training / page.Training.Player); Soul Cores (5) is Nioh3SoulCores' page.SoulCores since S25 (73fb4bbd0):
@@ -215,7 +232,7 @@ int main() {
     CHECK(g_listStop == 4);  // closing and reopening keeps the filter; a game restart is what puts it back on All
     g_uiPages.Enter(uRematch, 1);  // the checks above reopen at the root; the next press still leaves Boss Matches
     g_listStop = 0;
-    g_sel = 1;
+    g_sel = kBossAt;
     {
         UiRow rows[8]; char footer[240];
         CHECK(UiFill(rows, 8, footer, sizeof footer) > 0);
@@ -230,13 +247,13 @@ int main() {
     g_rows[5].emakiIndex = -1;
     g_rows[10].missionId = 0;
     g_listStop = 0;
-    g_sel = 27;
+    g_sel = 28;
     CHECK(!UiAct() && g_uiPages.page == uRoot);
     CHECK(UiBack());
     UiOpen();
     UiMove(-1);
     CHECK(UiAct());  // explicit Close at root
-    UiOpen(); g_sel = 1; UiAct(); g_sel = 1; UiAct();  // row 0 is the list filter; catalogue boss 0 is row 1
+    UiOpen(); g_sel = 1; UiAct(); g_sel = kBossAt; UiAct();  // catalogue boss 0
     g_cfg.fightNow = true; g_fnowOk = true;
     CHECK(Items(it, kMaxRows + 4) == 3 && it[0] == kItFight && it[1] == kItShrine && it[2] == kItBack);  // no Training: no Training rows
     UiRow rows[24]; char footer[240];
@@ -257,7 +274,7 @@ int main() {
     G_CH=(uint64_t)&ach; G_PM=(uint64_t)&ppm; G_NET=(uint64_t)&pnet;
     addon::uiReads=true; g_lastTick=Ms(); g_qChangedAt=Ms()-10001;
     // Every boss has exactly two stable choices, including unavailable routes.
-    UiOpen(); g_sel = 1; UiAct(); g_sel = 1; UiAct();  // catalogue boss 0 is the row after the list filter
+    UiOpen(); g_sel = 1; UiAct(); g_sel = kBossAt; UiAct();  // catalogue boss 0
     auto shown = [&](const char* text) {
         const int count = UiFill(rows,24,footer,sizeof(footer));
         for (int i=0;i<count;++i) if (strstr(rows[i].text,text)) return true;
@@ -308,7 +325,7 @@ int main() {
         g_emakiOk = true;
         g_cfg.fightNow = true;
         g_req = 0; g_confirm = -9; g_msg[0] = 0;
-        UiOpen(); g_sel = 1; UiAct(); g_sel = 1; UiAct();  // list filter is row 0; this scroll is catalogue boss 0
+        UiOpen(); g_sel = 1; UiAct(); g_sel = kBossAt; UiAct();  // this scroll is catalogue boss 0
         CHECK(Items(it, kMaxRows + 4) == 3 && it[0] == kItFight && it[1] == kItShrine && it[2] == kItBack);
         CHECK(shown("Fight now (this scroll's waves)"));
         CHECK(!shown("Train here"));  // Training off: no Train here row (with Training: 'Train here does not pick this scroll')
@@ -321,7 +338,7 @@ int main() {
         practice = saved;
         g_emakiOk = emakiWas;
         g_req = 0; g_confirm = -9; g_msg[0] = 0;
-        UiOpen(); g_sel = 1; UiAct(); g_sel = 1; UiAct();
+        UiOpen(); g_sel = 1; UiAct(); g_sel = kBossAt; UiAct();
         g_sel = 0;
     }
     // #79069 Training at a Picture Scroll arena, the Training filters, favorites. Real menu calls; rows restored at the end.
@@ -362,18 +379,18 @@ int main() {
         EnsureListCycle();
         g_listStop = g_listCycle.Stops() - 1;
         CHECK(!strcmp(ListFilterLabel(), "Favorites"));
-        CHECK(indexOf(10) == 1 && Items(it, kMaxRows + 4) >= 3 && it[2] < 0 && rowsOn(0) == 1);
+        CHECK(indexOf(10) == kBossAt && Items(it, kMaxRows + 4) > kBossAt + 1 && it[kBossAt + 1] < 0 && rowsOn(0) == 1);
         // The same id is found after the catalogue moves: rows 10 and 11 swap places.
         std::swap(g_rows[10], g_rows[11]);
-        CHECK(rowsOn(0) == 1 && indexOf(11) == 1);
+        CHECK(rowsOn(0) == 1 && indexOf(11) == kBossAt);
         std::swap(g_rows[10], g_rows[11]);
         // Survives a restart: forget everything in memory, read the file again.
         g_favs.clear(); g_favLoaded = false;
-        CHECK(FavHas(kFavBoss, "T10") && indexOf(10) == 1);
-        g_sel = 1;
+        CHECK(FavHas(kFavBoss, "T10") && indexOf(10) == kBossAt);
+        g_sel = kBossAt;
         CHECK(!UiAct() && g_uiPages.page == uActions && g_uiBoss == 10 && !g_req);
         CHECK(!UiBack() && g_uiPages.page == uRematch);
-        g_sel = 1; UiChange(-1);
+        g_sel = kBossAt; UiChange(-1);
         CHECK(!FavHas(kFavBoss, "T10") && indexOf(10) == -1);
         g_favs.clear(); g_favLoaded = false;
         CHECK(!FavHas(kFavBoss, "T10"));
@@ -471,7 +488,7 @@ int main() {
         g_emakiOk = emakiWas; g_waveVetoOk = vetoWas;
         g_listStop = 0; g_trainStop = 0;
         g_req = 0; g_confirm = -9; g_msg[0] = 0;
-        UiOpen(); g_sel = 1; UiAct(); g_sel = 1; UiAct();
+        UiOpen(); g_sel = 1; UiAct(); g_sel = kBossAt; UiAct();
         g_sel = 0;
     }
     // Actual hosted confirmation stages only; no request before exact presentation ACK.
@@ -556,7 +573,7 @@ int main() {
     practice.gateId=0; g_gateOk=false; g_confirm=-9;
     // B8 (audit M27): every UiOpen re-applies the live [Rematch] flags from the ini (rematch.cpp UiSettingsPrepare / ApplyLiveSetting),
     // so the legacy Practice row's ShowUnverified = 1 is set again after each open here (this fixture has no ini)
-    UiOpen(); g_cfg.showUnverified = true; g_sel = 1; UiAct(); g_sel = 26; CHECK(!UiAct() && g_uiPages.page == uPractice);
+    UiOpen(); g_cfg.showUnverified = true; g_sel = 1; UiAct(); g_sel = 27; CHECK(!UiAct() && g_uiPages.page == uPractice);
     CHECK(UiFill(rows,24,footer,sizeof(footer)) > 0 && strstr(footer,"Normal rewards, drops and progression apply"));
     CHECK(strstr(rows[0].text,"Yamagata mission replay"));
     g_status[0]=1; CHECK(!UiAct() && !g_req);
@@ -565,7 +582,7 @@ int main() {
     CHECK(!UiAct() && UiAct() && (g_req.load() & 0xFF) == kReqPractice);
     g_req=0; g_practiceOwned=true; g_activeRow=0; g_attemptPhase=aActive;
     g_state=kInReplay; g_exitOk=true; mission=0x1CBC; memcpy(ms+0x28,&mission,4);
-    UiOpen(); g_cfg.showUnverified = true; g_sel = 1; UiAct(); g_sel = 26; CHECK(!UiAct() && g_uiPages.page == uPractice); UiMove(1);
+    UiOpen(); g_cfg.showUnverified = true; g_sel = 1; UiAct(); g_sel = 27; CHECK(!UiAct() && g_uiPages.page == uPractice); UiMove(1);
     CHECK(!UiAct() && g_confirm == kItPracticeReturn && !g_req);
     CHECK(UiAct() && (g_req.load() & 0xFF) == kReqPracticeExit);
     g_req=0; g_attemptPhase=aQuarantined;

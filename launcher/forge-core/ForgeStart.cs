@@ -4,12 +4,61 @@ using System.IO;
 using System.Linq;
 
 namespace Shrine {
+    // The window of Mod Forge is open: a start beside the game (--check-update-prompt) shows no second one. The system lets go of it with the
+    // program, also after a crash. Windows: the name the older Mod Forge knows too. Linux: a file beside the settings, because Steam starts
+    // programs in a session of their own.
+    public sealed class WindowLock : IDisposable {
+        const string Name = "Local\\Nioh3ModForgeInteractive", FileName = "window-open";
+        readonly IDisposable held;
+        readonly string file;
+        WindowLock(IDisposable held, string file) { this.held = held; this.file = file; }
+
+        static string FileFor(string settingsPath) { return Path.Combine(CrashGuard.StateDir(settingsPath), FileName); }
+
+        // Never in the way of the window: what cannot be held is not.
+        public static WindowLock Take(string settingsPath) {
+            try {
+                if (ForgePath.Windows) return new WindowLock(new System.Threading.Mutex(false, Name), null);
+                string file = FileFor(settingsPath);
+                Directory.CreateDirectory(Path.GetDirectoryName(file));
+                return new WindowLock(new FileStream(file, FileMode.OpenOrCreate, FileAccess.Read, FileShare.Read), file);  // shared: two windows both count
+            } catch { return new WindowLock(null, null); }
+        }
+
+        public static bool IsTaken(string settingsPath) {
+            try {
+                if (ForgePath.Windows) {
+                    System.Threading.Mutex there;
+                    if (!System.Threading.Mutex.TryOpenExisting(Name, out there)) return false;
+                    there.Dispose();
+                    return true;
+                }
+                string file = FileFor(settingsPath);
+                if (!File.Exists(file)) return false;
+                try { new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None).Dispose(); return false; }  // nobody holds it: left by a crash
+                catch (FileNotFoundException) { return false; }
+                catch (IOException) { return true; }
+            } catch { return false; }
+        }
+
+        public void Dispose() {
+            if (held == null) return;
+            held.Dispose();
+            if (file == null) return;
+            try { using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None)) File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }  // the last window
+        }
+    }
+
     // How Mod Forge was started, and what it does before a window shows. The same for every window.
     public sealed class ForgeStart {
         public string Root;          // --root: this game folder, for this run only
         public string SettingsPath;  // the file with the chosen game folder; everything else Mod Forge remembers is beside it
         public IList<string> Files = new string[0];  // mod files dropped on the icon, or given as arguments
         public long? AfterUpdate;    // --after-update: opened again by the updater, which started at this time (ticks)
+
+        public string Tab;           // --tab: the page to open, one of the names in ForgeLink
+        public string Search;        // --search: typed into the search of that page
+        public string Shot;          // --shot: draw the window into this picture and end. Such a start looks for no updates and makes no menu entry
 
         internal IList<string> Ignored = new string[0];  // options Mod Forge does not have (any more); the start writes them into the activity log
 
@@ -26,15 +75,34 @@ namespace Shrine {
             string root = Value(args, "--root");
             IList<string> ignored;
             var files = FilesOf(args, out ignored);
-            return new ForgeStart {
+            var start = new ForgeStart {
                 Files = files, Ignored = ignored,
                 Root = string.IsNullOrEmpty(root) ? null : EngineLayout.FindGame(root) ?? root, SettingsPath = Value(args, "--settings") ?? DefaultSettingsPath(),
                 AfterUpdate = long.TryParse(Value(args, "--after-update"), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out since) ? since : (long?)null
             };
+            start.ReadView(args);
+            return start;
+        }
+
+        // What the window shows first.
+        public void ReadView(string[] args) {
+            string tab = ViewValue(args, "--tab"), shot = ViewValue(args, "--shot");
+            Tab = tab == null ? null : Pages.FirstOrDefault(p => p.Equals(tab, StringComparison.OrdinalIgnoreCase));
+            if (tab != null && Tab == null) Ignored = Ignored.Concat(new[] { "--tab" }).ToList();
+            Search = ViewValue(args, "--search");
+            try { Shot = string.IsNullOrEmpty(shot) ? null : Path.GetFullPath(shot); } catch (ArgumentException) { } catch (NotSupportedException) { } catch (IOException) { }
+        }
+        public static void MakeFolderFor(string file) { Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))); }
+
+        static readonly string[] Pages = { ForgeLink.Mods, ForgeLink.Settings, ForgeLink.Hotkeys, ForgeLink.Saves, ForgeLink.Folders, ForgeLink.Tools, ForgeLink.Uninstall };
+        static string ViewValue(string[] args, string name) {
+            string value = Value(args, name);
+            return value == null || value.StartsWith("-", StringComparison.Ordinal) ? null : value;
         }
 
         static readonly string[] WithValue = { "--root", "--settings", "--after-update" }, Alone = { "--demo", "--tidy", "--fullscreen", "--selftest" };
-        static readonly string[] OldWithValue = { "--tab", "--search", "--shot", "--port" }, OldAlone = { "--web", "--no-browser" };  // the older Mod Forges; still in shortcuts
+        static readonly string[] View = { "--tab", "--search", "--shot" };
+        static readonly string[] OldWithValue = { "--port" }, OldAlone = { "--web", "--no-browser" };  // the older Mod Forges; still in shortcuts
 
         static bool Is(string arg, string[] options) { return options.Contains(arg, StringComparer.OrdinalIgnoreCase); }
 
@@ -51,6 +119,7 @@ namespace Shrine {
                 bool option = (end < 0 || i < end) && args[i][0] == '-';
                 if (!option) try { files.Add(Path.GetFullPath(args[i])); } catch (ArgumentException) { } catch (NotSupportedException) { } catch (IOException) { }
                 else if (Is(args[i], WithValue)) i++;
+                else if (Is(args[i], View)) { if (i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal)) i++; }
                 else if (!Is(args[i], Alone)) {
                     unknown.Add(args[i].Split('=')[0]);
                     string next = i + 1 < args.Length ? args[i + 1] : "";
@@ -90,6 +159,7 @@ namespace Shrine {
             if (updated != null) return updated;
             bool prompt = args.Contains("--check-update-prompt", StringComparer.OrdinalIgnoreCase);
             if (!prompt && !args.Contains("--launch-game", StringComparer.OrdinalIgnoreCase)) return null;
+            Repair();
             return LaunchGuard.RunLaunchWrapper(SettingsPath, Root, args, prompt);
         }
 

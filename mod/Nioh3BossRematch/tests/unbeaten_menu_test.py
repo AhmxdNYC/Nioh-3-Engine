@@ -2,11 +2,8 @@
 from pathlib import Path
 import subprocess,sys,tempfile
 root=Path(__file__).resolve().parents[1]
-s=(root/'../boss_rematch/rematch.cpp').read_text()
-def fn(sig):
- a=s.index(sig);b=s.index('{',a);n=1;i=b+1
- while n:n+=(s[i]=='{')-(s[i]=='}');i+=1
- return s[a:i]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rematch_src import pick, with_readers  # noqa: E402
 pre=r'''
 #if !defined(_MSC_VER) && !defined(__forceinline)
 #define __forceinline inline __attribute__((always_inline))  // split helpers (#162669) on a non-Windows host build
@@ -45,6 +42,7 @@ static uint8_t ClearByte(uint16_t){return cleared?1:0;}
 static bool Rd(uint64_t p,uint64_t&v){if(p!=G_CLEAR||!readable)return false;v=3;return true;}
 static bool Rd(uint64_t,uint32_t&){return false;}
 static bool CallCleared(uint64_t,uint16_t,uint8_t&c){c=cleared?1:0;return readable;}
+static bool CallClearedJ(uint64_t d,uint16_t i,uint8_t,uint8_t&c){return CallCleared(d,i,c);}  // Boss Match difficulty: journey_test.cpp
 namespace fight {void ConfirmNativeWin(uint32_t){}}
 template<class... A> void Log(A...){}
 template<class... A> void ToastF(A...){}
@@ -62,7 +60,7 @@ static void BeginHostedFight(int,void*,char*,size_t){assert(false);}
 static void SetPracticeNext(int p){practice=p;}
 static void Post(int,int,const char*);
 '''
-code='\n'.join(fn(x) for x in ['bool ClearedNow(', 'void UnbeatenArm(', 'bool VetoClear(', 'bool TrainHereOk(', 'const char* CanMatchArena(int row) {', 'static __forceinline void ActRouteConfirmText(', 'bool ActBossRoute('])
+code=pick('ArenaOnlyPick ClearedNow UnbeatenArm VetoClear TrainHereOk CanMatchArena ActRouteConfirmText ActBossRoute')
 main=r'''
 // Request stub executes the actual game-thread admission + arming functions;
 // source guards below ensure ExecDirect invokes them in this order before native request.
@@ -99,16 +97,17 @@ int main(){
  puts("PASS menu statuses 0/1/2: native Fight now, explicit Train here, runtime fallback, solo/busy gate, unreadable DB, missing guard, stale status, active story, shrine, clear veto, changed-action confirmation");
 }
 '''
-ui=fn('bool UiAct(');assert 'if (item >= kItFight) return ActBossRoute(item);' in ui
-items=fn('int ItemsBase(')  # c9527efa3 (rule 13): the Training rows only while Training's tab is present
-assert items.index('add(kItFight + g_uiBoss);')<items.index('if (TrainingTabPresent()) add(kItArenaTrain + g_uiBoss);')<items.index('add(kItBossTrainHere + g_uiBoss);')
-ex=fn('void ExecDirect(')
-assert 'ClearedNow(r.missionId, &why, fight && warp)' in ex
+ui=pick('UiAct');assert 'if (item >= kItFight) return ActBossRoute(item);' in ui
+items=pick('ItemsBase')  # c9527efa3 (rule 13): the Training rows only while Training's tab is present
+assert items.index('add(kItFight + UiBoss());')<items.index('if (TrainingTabPresent()) add(kItArenaTrain + UiBoss());')<items.index('add(kItBossTrainHere + UiBoss());')
+ex=pick('ExecDirect')
+assert 'ClearedNow(r.missionId, &why, fight && warp, onJourney)' in ex
 assert ex.index('ClearedNow(')<ex.index('UnbeatenArm(')<ex.index('CallRequestById(')
 assert 'AttemptStartGate()' in ex and 'TrainingEntryAdmission entryAdmission' in ex
-assert 'if (fight && g_bypassId == r.missionId) UnbeatenArm' in ex
-assert 'if (s.msOk && s.ms28 == id)' in fn('bool ClearedNow(')
+assert ex.index('if (fight && BypassId() == r.missionId) {')<ex.index('UnbeatenJourney(onJourney);')<ex.index('UnbeatenArm(')
+assert ex.index('ExecDirectJourney(r, onJourney)')<ex.index('ClearedNow(') and '!g_noSwap && !onJourney' in ex and 'if (onJourney) slot = onJourney;' in ex
+assert 'if (s.msOk && s.ms28 == id)' in pick('ClearedNow')
 with tempfile.TemporaryDirectory() as d:
- p=Path(d);(p/'test.cpp').write_text(pre+code+main)
+ p=Path(d);(p/'test.cpp').write_text(with_readers(pre+code+main))
  subprocess.run([sys.executable,'-m','ziglang','c++','-std=c++17','-O2','-UNDEBUG',str(p/'test.cpp'),'-o',str(p/'test.exe')],check=True)
  subprocess.run([str(p/'test.exe')],check=True)

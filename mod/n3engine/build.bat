@@ -1,6 +1,7 @@
 @echo off
 rem Common loader Nioh3Engine.asi + Common/Core.dll (rewrite step 1, #162900, rebased #195379).
 rem Source is mod/n3engine, not mod/Common: that path collides with mod/common on Windows.
+call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 where cl >nul 2>nul && goto :have

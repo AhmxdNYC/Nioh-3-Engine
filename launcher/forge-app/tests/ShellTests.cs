@@ -546,4 +546,22 @@ public class ShellTests {
         } finally { (LiveBridge.KillOverride, LiveBridge.GamePidsOverride, GameLauncher.StartHook) = (kill, pids, start); }
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void A_page_picked_in_the_sidebar_has_its_sound() {
+        var (window, forge) = Setup.Open();
+        var heard = new System.Collections.Generic.List<ForgeSound>();
+        ForgeAudio.Heard = heard.Add;
+        try {
+            foreach (string name in new[] { "Hotkeys", "Tools", "Uninstall", "Mods" }) {
+                heard.Clear();
+                Hands.Click(window, window.Named<Sidebar>("Side").Seen<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == name));
+                Assert.Equal(name, forge.Shell.PageTitle.Split(' ')[0]);
+                Assert.Equal([ForgeSound.Tab], heard);
+            }
+            forge.Shell.Go(ForgeLink.Tools);  // nobody picked it
+            Assert.Single(heard);
+        } finally { ForgeAudio.Heard = null; }
+        window.Close();
+    }
 }

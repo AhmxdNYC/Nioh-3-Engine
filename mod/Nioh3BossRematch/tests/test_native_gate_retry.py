@@ -1,12 +1,8 @@
 """Execute production delayed native retry with an owned-return state fixture."""
 from pathlib import Path
 import subprocess,sys,tempfile
-s=(Path(__file__).resolve().parents[1]/'../boss_rematch/rematch.cpp').read_text()
-def fn(sig):
- a=s.index(sig);e=s.index('{',a)+1;d=1
- while d:
-  d+=(s[e]=='{')-(s[e]=='}');e+=1
- return s[a:e]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rematch_src import has, pick, with_readers  # noqa: E402
 code=r'''
 #include <atomic>
 #include <cstdint>
@@ -89,13 +85,13 @@ int main(){Snap s;
  assert(!posts&&Count("home is up")==0&&Count("cooldown")==0);s.queueBusy=false;NativeGateRetryTick(s,10000);NativeGateRetryTick(s,15000);assert(posts==1);
  puts("PASS native gate retry: #106167 queue cooldown keeps the settle clock, complete return only, normal gates, 5 s settle after home is up (#78), once, new action/attempt/session/quarantine/timeout cancellation, busy requests");
 }
-'''.replace('@BODY@','#ifndef _MSC_VER\n#define __forceinline inline\n#endif\n'+fn('static __forceinline void NgrHomeUp(')+'\n'+fn('void NativeGateRetryTick('))  # #163783: settle-window open block -> NgrHomeUp
+'''.replace('@BODY@','#ifndef _MSC_VER\n#define __forceinline inline\n#endif\n'+pick('NgrHomeUp NativeGateRetryTick'))  # #163783: settle-window open block -> NgrHomeUp
 # Actions must use guarded return, and game thread revalidates identity before arming retry.
-assert 'Post(kReqExit, -1, "native Proceed gate")' in s
-assert 'Post(kReqNativeAgain, row, "native Proceed gate")' in s
-assert 'g_attempt.row != row' in s and 'g_rows[(size_t)row].missionId != NativeGateMission()' in s
-assert 'if (!rc && kind == kReqNativeAgain)' in s
+assert has('Post(kReqExit, -1, "native Proceed gate")')
+assert has('Post(kReqNativeAgain, row, "native Proceed gate")')
+assert has('Attempt().row != row') and has('Rows()[(size_t)row].missionId != NativeGateMission()')
+assert has('if (!rc && kind == kReqNativeAgain)')
 with tempfile.TemporaryDirectory() as d:
- p=Path(d);src=p/'test.cpp';exe=p/'test.exe';src.write_text(code)
+ p=Path(d);src=p/'test.cpp';exe=p/'test.exe';src.write_text(with_readers(code))
  subprocess.run([sys.executable,'-m','ziglang','c++','-std=c++17','-O2','-UNDEBUG',str(src),'-o',str(exe)],check=True)
  subprocess.run([str(exe)],check=True)

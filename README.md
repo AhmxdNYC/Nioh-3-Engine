@@ -43,11 +43,18 @@ own bytes are in that game file. A patch whose bytes moved stays off.
 - **Reverse Mods:** one menu row turns the mod off (or back on) for the next start; installers also ship
   "Restore Vanilla Game" and "Put the mod back" shortcuts (Windows and Linux).
 
-**Nioh3BossRematch** ([`mod/Nioh3BossRematch/`](mod/Nioh3BossRematch/), add-on 1.5.6): refight bosses you have
+**Nioh3BossRematch** ([`mod/Nioh3BossRematch/`](mod/Nioh3BossRematch/), add-on 1.6.0): refight bosses you have
 already beaten from an overlay menu, spawning in the boss arena, plus Boss Matches; optional boss-fight logger for modders.
 
 **Nioh3Training** ([`mod/Nioh3Training/`](mod/Nioh3Training/)): boss practice tools: per-boss move lists with move
 toggles, frame meter and Ki / I-frame ring meter, practice stats, boss vitals and drills.
+
+**Nioh3AttackNames** ([`mod/attacknames/`](mod/attacknames/)): a live list of your attacks by name on the game picture
+(Shift + O, off by default). By Zack7214; basic move names from Bonhomme's Nioh 3 Skill Mod, used with his permission.
+
+**Nioh3HeavierMovement** ([`mod/heaviermove/`](mod/heaviermove/)): less floaty movement. Two sliders shorten the way up and
+the way down of your jumps, two more make air attacks and long falls drop faster; jump height and enemies stay the game's own. "Animation speed" plays
+everything you do slower or faster (50 - 150 %), "Turn speed" turns you faster while you run, walk or steer in the air, "Turn speed in attacks" at the start of an attack, "Hit stop" sets the short freeze of the few moves that have one, such as Deflect (0 - 200 %). All start at the game's own value. Never active online; the jump, fall and turn sliders also not while transformed.
 
 Each mod works on its own; together they share one `dinput8.dll` loader and one menu.
 

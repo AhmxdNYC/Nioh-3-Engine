@@ -103,10 +103,13 @@ namespace Shrine {
             });
         }
 
+        static readonly Lazy<Regex> secretLines = new Lazy<Regex>(() => new Regex(@"(?im)^[ \t]*""?("
+            + string.Join("|", SettingsCatalog.Uses("installId").Concat(SettingsCatalog.Uses("reportBypass")).Select(k => Regex.Escape(k[1])).ToArray()) + @")""?[ \t]*[=:].*$"));
+
         // ini/yaml/json lines that must never leave the PC
         public static string DropSecrets(string text) {
             if (string.IsNullOrEmpty(text)) return text ?? "";
-            return Regex.Replace(text, @"(?im)^[ \t]*""?(InstallId|ReportBypass|CrashBypass)""?[ \t]*[=:].*$", "$1 = (removed)");
+            return secretLines.Value.Replace(text, "$1 = (removed)");
         }
     }
 
@@ -1025,7 +1028,7 @@ namespace Shrine {
             man.Line("logs.tsv        every log / crash file: path in this zip, size, modified (UTC), bytes included, bytes cut");
             man.Line("tree.tsv        " + b.TreeFiles + " files under the game folder: path, size, modified (UTC), sha256 (" + b.Hashed + " hashed; the game's own package files have no hash)");
             man.Line("dumps.tsv       " + b.Dumps + " crash dump names and sizes (never their contents)");
-            man.Line("configs/        " + b.Configs + " config files (.ini .yaml .json .toml .cfg .lua) + Mod Forge state (InstallId / bypass keys removed)");
+            man.Line("configs/        " + b.Configs + " config files (.ini .yaml .json .toml .cfg .lua) + Mod Forge state (" + SettingsCatalog.Uses("installId")[0][1] + " / bypass keys removed)");
             man.Line("logs/           " + b.Logs + " logs and *.skipped.txt (game root, Mods\\<mod>\\, Performance\\<mod>\\ ...), "
                 + (logHead < 0 ? "whole" : b.TrimmedLogs + " cut to the first " + logHead / 1024 + " KB + last " + logTail / 1024 + " KB to fit the 10 MB upload limit"));
             man.Line("                " + PlayerLogName + " (+ .old): the Player Log (always on; button presses, actions, fps on one timeline), always its newest "

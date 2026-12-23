@@ -104,6 +104,42 @@ static int CbHpInstall(const char* why) {
     return 1;
 }
 
+// ---- the lethal decision before the HP damage (N3CB_JUDGE, combat_judge_calc.h) ----
+typedef uint64_t (*CbVicFn)(uint64_t);
+static volatile CbVicFn o_cb_judge;
+static volatile LONG g_cb_judge_state;  // 0 not tried, 1 on, 2 failed
+static void CbJudgePublish(void* c, uintptr_t prev) { (void)c; o_cb_judge = (CbVicFn)prev; }
+static __attribute__((noinline)) float CbJudge(uint64_t vic, uint64_t hit, float raw) {
+    if (!CbActive() || !vic || !(raw > 0.0f)) return raw;
+    N3CbHpHit h;
+    memset(&h, 0, sizeof h);
+    { uint64_t st = 0; if (!Rd64(vic + 0x3A0, &st) || !st) return raw; h.hp = st + 0x38; }
+    h.size = sizeof h; h.hit = hit; h.raw = h.scaled = h.dmg = N3CbJudgeInt(raw); h.pct = 100;
+    h.player = PlayerChar();
+    { uint64_t st = 0; if (h.player && Rd64(h.player + 0x3A0, &st) && st && st + 0x38 == h.hp) h.flags |= N3CB_HIT_VIC_PLAYER; }
+    h.attacker = CbAttacker(hit); if (h.player && h.attacker == h.player) h.flags |= N3CB_HIT_ATK_PLAYER;
+    CbRunHp(N3CB_JUDGE, &h);
+    return h.dmg == h.raw ? raw : h.dmg > 0 ? (float)h.dmg : 0.0f;  // untouched: the game's own value, to the bit
+}
+static int CbJudgeInstall(const char* why) {
+    if (g_cb_judge_state) return g_cb_judge_state == 1;
+    if (InterlockedCompareExchange(&g_cb_judge_state, 2, 0) != 0) return g_cb_judge_state == 1;
+    const uint32_t rva = Grva(0x329890);
+    const uint8_t* const code = (const uint8_t*)(B + rva) - N3CB_JUDGE_BACK;
+    int at = -1, found = 0;
+    __try { if (rva > N3CB_JUDGE_BACK) at = N3CbJudgeFind(code, N3CB_JUDGE_BACK, &found); } __except (EXCEPTION_EXECUTE_HANDLER) { at = -1; }
+    if (at < 0) { Log("COMBAT lethal decision: found %d times before the HP damage, not on this game version (%s)", found, why ? why : "?"); PSkip_Off("Combat", "hook lethal decision", NULL); return 0; }
+    uint8_t* const site = (uint8_t*)code + at;
+    if (!CbClaim((uintptr_t)site, 5, "lethal decision")) return 0;
+    uint8_t* const s = CbNear(site);
+    if (s) FlushInstructionCache(GetCurrentProcess(), s, (SIZE_T)N3CbJudgeStub(s, (const void*)&o_cb_judge, (const void*)CbJudge));
+    uintptr_t prev = 0; const int r = s ? HcChainCall(site, (uintptr_t)s, CbJudgePublish, 0, &prev) : HC_RANGE;
+    if (r != HC_OK) { Log("COMBAT lethal decision: not hooked (hookchain %d)", r); return 0; }
+    g_cb_judge_state = 1; InterlockedOr(&g_cb_caps, N3CB_CAP_JUDGE);
+    Log("COMBAT lethal decision: on for %s (+%llX, previous target %p)", why ? why : "?", (unsigned long long)((uintptr_t)site - B), (void*)prev);
+    return 1;
+}
+
 // ---- Ki damage 329E9D ----
 typedef uint8_t (*CbKiFn)(uint64_t, float);
 static volatile CbKiFn o_cb_ki;

@@ -44,7 +44,6 @@ public class ToolsPageTests {
     public void The_update_lines_show_what_is_installed_and_what_is_new() {
         var (window, forge, view) = Open();
         Assert.True(view.Named<Border>("ModUpdate").Shows("Installed: v" + DemoUpdate.Installed));
-        Assert.Empty(view.Named<Border>("ModUpdate").Seen<Button>());
         Hands.Click(window, view.Named<Button>("CheckUpdates"));
         foreach (var (row, line) in new[] { ("ModUpdate", forge.Shell.Updates.ModLine), ("AppUpdate", forge.Shell.Updates.AppLine) }) {
             Assert.StartsWith("Update available: v", line.Text);
@@ -55,6 +54,29 @@ public class ToolsPageTests {
         Hands.Click(window, view.Named<Border>("ModUpdate").Seen<Button>().Single());
         Hands.Click(window, view.Named<Border>("AppUpdate").Seen<Button>().Single());
         Assert.Equal(["https://releases.invalid/v" + DemoUpdate.Latest, "https://releases.invalid/forge-v" + DemoUpdate.LatestForge], Pretend.Opened);
+        window.Close();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("ModUpdate", "Check the Mod Suite for updates")]
+    [InlineData("AppUpdate", "Check Mod Forge for updates")]
+    public void Each_update_line_can_be_checked_by_itself(string row, string name) {
+        var (window, forge, view) = Open();
+        var (updates, mods) = (forge.Shell.Updates, row == "ModUpdate");
+        var button = Button(view, name);
+        Assert.Equal("Check", button.Content);
+        Assert.Same(button, view.Named<Border>(row).Seen<Button>().Single());
+        forge.Hold();
+        Hands.Click(window, button);
+        Assert.False(button.IsEffectivelyEnabled);  // one check at a time
+        Assert.False(view.Named<Button>("CheckUpdates").IsEffectivelyEnabled);
+        forge.LetGo();
+        var (asked, other) = mods ? (updates.ModLine, updates.AppLine) : (updates.AppLine, updates.ModLine);
+        Assert.StartsWith("Update available: v", asked.Text);
+        Assert.Equal(asked.ButtonText, button.Content);
+        Assert.StartsWith("Installed: v", other.Text);
+        Assert.DoesNotContain("Up to date", other.Text);  // nobody looked
+        Assert.Equal("Check", other.ButtonText);
         window.Close();
     }
 
@@ -165,8 +187,8 @@ public class ToolsPageTests {
     [InlineData(true)]
     public void Every_choice_is_switched_shown_and_saved(bool tidy) {
         var (window, forge, view) = Open(tidy);
-        bool Read(string id, ForgePrefs p) => id switch { "AutoFix" => p.AutoFixLoader, "Sound" => p.SoundEnabled, "LaunchWithGame" => p.LaunchWithGame, "AutoUpdate" => p.AutoUpdateOnStartup, _ => p.ShareDiagnosticData };
-        Assert.Equal(5, forge.Shell.Tools.Switches.Count);
+        bool Read(string id, ForgePrefs p) => id switch { "AutoFix" => p.AutoFixLoader, "Sound" => p.SoundEnabled, "LaunchWithGame" => p.LaunchWithGame, "AutoUpdate" => p.AutoUpdateOnStartup, "AskBeforeGame" => p.AsksBeforeGame, _ => p.ShareDiagnosticData };
+        Assert.Equal(6, forge.Shell.Tools.Switches.Count);
         foreach (var it in forge.Shell.Tools.Switches) {
             Assert.True(view.Shows(it.Title) && view.Shows(it.Text));
             var button = Button(view, it.Title);

@@ -15,6 +15,7 @@ static void TrRegisterCombat(const N3CombatApi* t) {
     int ok = 0, want = 0;
 #define TR_CB(x) do { ++want; if ((x) > 0) ++ok; } while (0)
     TR_CB(t->hp_add(N3CB_SCALE, 100, TrHpScale, 0, g, "Training"));
+    TR_CB(t->hp_add(N3CB_JUDGE, 100, TrHpJudge, 0, g, "Training"));
     TR_CB(t->hp_add(N3CB_ADJUST, 100, TrHpAdjust, 0, g, "Training"));
     TR_CB(t->ki_add(N3CB_SCALE, 100, TrKiScale, 0, g, "Training"));
     TR_CB(t->ki_add(N3CB_ADJUST, 100, TrKiAdjust, 0, g, "Training"));
@@ -78,9 +79,12 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { FightPlayerWatch(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("FIGHT watch exception %08lX", GetExceptionCode()); }
     __try { TrainTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("TRAIN tick exception %08lX", GetExceptionCode()); g_tr.active = 0; }
     __try { BvTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("BOSSVITALS tick exception %08lX", GetExceptionCode()); }  // user #14320
+    __try { DojoTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("DOJO tick exception %08lX", GetExceptionCode()); DojoFault(); }
     __try { BtBossTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("BTREE boss tick exception %08lX", GetExceptionCode()); }  // TASK #154225 (Log 1 only)
+    __try { BhkKeys(); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // every tick: PstTick runs every 50 ms
     __try { PstTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("PRACTICE stats tick exception %08lX", GetExceptionCode()); }  // user #22389
     __try { DeadDelTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("DESPAWN deferred tick exception %08lX", GetExceptionCode()); }
+    __try { EnemyTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("ENEMY tick exception %08lX", GetExceptionCode()); EnemyFault(); }
     __try { RqTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("MENU request tick exception %08lX", GetExceptionCode()); }
     __try { SpPruneTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("PRUNE tick exception %08lX", GetExceptionCode()); }  // crash 2026-10-18
     __try { SumNoDeathTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SUMNODEATH tick exception %08lX", GetExceptionCode()); }  // user #13197
@@ -154,6 +158,8 @@ static void WkHookCore(void) {
 static void WkArenaPracticeIni(char* ini) {
     g_cfg_enable = GetPrivateProfileIntA("ArenaSwap", "Enable", 1, ini);
     PstLoadIni(ini);  // user #22389 [Practice]
+    DjLoadIni(ini);  // [Dojo]
+    EnLoadIni(ini);  // [Dojo] SummonRegular
     g_post_trace = GetPrivateProfileIntA("Debug", "PostTrace", 0, ini) ? 1 : 0;  // #106727: research trace, off by default
     g_cfg_ab = GetPrivateProfileIntA("Debug", "AutoBind", 1, ini);
     g_cfg_am = GetPrivateProfileIntA("Debug", "AutoMoves", 1, ini);  // pc2 #23907
@@ -164,8 +170,8 @@ static void WkArenaPracticeIni(char* ini) {
     BifLoadIni(ini);  // human 2026-12-15 Beyond Infinity timing overlay
         KptLoadIni(ini);  // human 2026-12-15 Ki Pulse timing trainer
         SopLoadIni(ini);  // human 2026-12-17 Stone of Penance +value pick
-    FzLoadIni(ini);  // user #22589 Practice freeze keys
-    { HANDLE t = CreateThread(0, 0, FzKeyThread, 0, 0, 0); if (t) CloseHandle(t); }
+    FzLoadIni(ini);  // user #22589 Practice freeze
+    { HANDLE t = CreateThread(0, 0, FzWatchThread, 0, 0, 0); if (t) CloseHandle(t); }
 }
 // Worker phase: [Summon] spawn / death / respawn settings (split verbatim, #160394)
 static void WkSummonIni(char* ini) {
@@ -293,7 +299,7 @@ static void WkGateDbgIni(char* ini) {
     Log("RETURN gate zone (#13796): ReturnGateZone %d (one zone for every mode, radius ReturnGateMaskRadius %d u), open buttons 0x%X on a tap <= %d ms, hold = cancel; native modal safety net: dialog hooks",
         g_cfg_gate_zone, g_cfg_gate_mask_r, g_cfg_gate_open_btn, g_cfg_gate_tap_ms); g_cfg_bar_vis = GetPrivateProfileIntA("Summon", "BossBarAfterVisibleMs", 600, ini);
     Log("ReturnGateOpenOnA %d (#9664/#9670: pad A near the gate opens our gate page), BossBarAfterVisibleMs %d (#9685), FinisherKillTimeoutMs %d / KiBreakHp0WindowMs %d (Boss Rematch sliders, #9585)", g_cfg_gate_opena, g_cfg_bar_vis, g_cfg_fin_timeout, g_cfg_nofin_ms);
-    g_dbg_on = GetPrivateProfileIntA("Debug", "Hotkeys", 1, ini); g_dbg_freeze_vk = GetPrivateProfileIntA("Debug", "FreezeKey", 0x78, ini); g_dbg_bug_vk = GetPrivateProfileIntA("Debug", "BugKey", 0x77, ini);
+    g_dbg_on = GetPrivateProfileIntA("Debug", "Hotkeys", 1, ini);
     {   char dd[MAX_PATH]; snprintf(dd, sizeof dd, "%s\\marks", g_rec_out[0] ? g_rec_out : g_dir); GetPrivateProfileStringA("Debug", "ShotDir", dd, g_dbg_dir, sizeof g_dbg_dir, ini); }
     if (g_dbg_on) { HANDLE t = CreateThread(0, 0, DbgThread, 0, 0, 0); if (t) CloseHandle(t); } else Log("DBG hotkeys off ([Debug] Hotkeys 0)");
     g_cfg_menupause = GetPrivateProfileIntA("Training", "MenuPause", 1, ini);  // user #13274
@@ -345,6 +351,7 @@ static DWORD WINAPI Worker(LPVOID x) {
     }
     if (GetModuleHandleW(L"Core.dll") && N3ToolCore()) TrSvcPublish(N3ToolCore());  // training_svc.h; else the pump does it
     Sleep(45000);  // let the loader + BossRematch finish patching, then chain
+    GrWaitCode("TRAINING");  // a slow start may still be unpacking the game's code
     GrVerify();  // .text is decrypted by now: log how many rvas.json entries are found (game RVAs ...)
     { const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)(uintptr_t)B; const IMAGE_NT_HEADERS64* nt = (const IMAGE_NT_HEADERS64*)((uintptr_t)B + dos->e_lfanew);
       Log("GAME LAYOUT: TimeDateStamp 0x%08lX, known-build check %d -> %s structure offsets", (unsigned long)nt->FileHeader.TimeDateStamp, n3kb_classify((uintptr_t)B), TrIsDlc2() ? "DLC2" : "v2.02"); }

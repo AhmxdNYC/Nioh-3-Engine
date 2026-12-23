@@ -15,7 +15,7 @@ public partial class Sidebar : UserControl {
     void NavClicked(object? sender, RoutedEventArgs e) {
         if (sender is not Button { DataContext: NavItem item } || Screens is not { } screens) return;
         if (screens.Mods.Filters.Contains(item)) screens.Mods.SetFilter(item.Id);
-        else screens.Shell.Go(item.Id);
+        else screens.Shell.GoTo(item.Id);
     }
 
     void CategoryClicked(object? sender, RoutedEventArgs e) { if (sender is Button { DataContext: NavItem item }) Screens?.Mods.SetCategory(item.Id); }

@@ -300,6 +300,9 @@ def look_armed(raw: str) -> bool:
         return False
 
 
+LOOSE_HEADING = "Installed Mods"
+
+
 def _poll_text(ms: int) -> str:
     """IniPollMs= in a manifest: the mod re-reads its rows' ini keys about that often while the game runs. "~0.5 s", or "" (the rows
     then say "Applies on next launch")."""
@@ -307,7 +310,7 @@ def _poll_text(ms: int) -> str:
 
 
 # Training reads its ini once at startup, except these [Practice] keys (mod/practice/practice_stats_game.h kPstKey,
-# re-read by PstIniPoll about every second). Same list as Settings.cs TrainingPracticePolled.
+# re-read by PstIniPoll about every second). Same list as "live" of Nioh3Training in catalog.json (the new Mod Forge reads that one).
 # 2.0.28 (tools batch B): the Frame Meter's keys live in its own Mods/FrameMeter/Nioh3FrameMeter.ini [FrameMeter] (FRAME_METER_OWN_INI,
 # re-read by the meter about every second); the Style / DPS meters' in Nioh3StyleMeter.ini / Nioh3DpsMeter.ini (their manifests' Ini=).
 TRAINING_PRACTICE_POLLED = {k.lower() for k in (
@@ -1148,7 +1151,8 @@ class SettingsStore:
             ("CamYawDeg", "Rotate camera (degrees)", "Yaw offset (-180..180).", "0", -180, 180, 5),
             ("CamPitchDeg", "Tilt camera (degrees)", "Pitch offset (-80..80).", "0", -80, 80, 5),
             ("CamFloorMargin", "Camera floor gap", "Floor/wall clearance (0..100).", "15", 0, 100, 5),
-            ("LockOnStrength", "Lock-on camera (%)", "0 = static, 100 = game default snap.", "100", 0, 100, 10),
+            ("LockOnPull", "Lock-on strength", "Turn to the enemy: 0 = the game's own, -100 = none, 100 = three times as fast.", "0", -100, 100, 10),
+            ("LockOnStrength", "Camera in grabs / finishers (%)", "Grabs and finishers only: 0 = the camera does not follow, 100 = the game's own.", "100", 0, 100, 10),
         ):
             cat.items.append(SettingItem(
                 id=f"CamKi:CamKiProbe.{k}", source="CamKi", ini_path=cam_ini, ini_display=cam_disp,
@@ -1176,8 +1180,14 @@ class SettingsStore:
             if not mf or not os.path.isfile(mf) or lib._is_link(mf):
                 continue
             cat = self._parse_manifest(group, folder, mf, get_val)
-            if cat and cat.items:
-                self.categories.append(cat)
+            if not cat or not cat.items:
+                continue
+            # below the last page of its heading, which keeps its spelling; a new heading stands before the pages that have none
+            same = [i for i, c in enumerate(self.categories) if c.group.lower() == cat.group.lower()]
+            loose = [i for i, c in enumerate(self.categories) if c.group == LOOSE_HEADING]
+            if same:
+                cat.group = self.categories[same[-1]].group
+            self.categories.insert(same[-1] + 1 if same else loose[0] if loose else len(self.categories), cat)
 
     def _parse_manifest(self, group: str, folder: str, mf_path: str, get_val) -> Optional[SettingCategory]:
         try:
@@ -1187,7 +1197,7 @@ class SettingsStore:
                 text, _ = lib._decode_ini_bytes(f.read())
         except OSError:
             return None
-        mod_name, display, tab, ini_name, ini_root = folder, "", "", "", False
+        mod_name, display, tab, ini_name, ini_root, heading = folder, "", "", "", False, ""
         poll_ms = -1
         rows: List[Dict[str, str]] = []
         cur: Optional[Dict[str, str]] = None
@@ -1222,6 +1232,8 @@ class SettingsStore:
                     ini_name = v
                 elif kl == "iniin":
                     ini_root = v.lower() == "root"
+                elif kl == "settingsheading":
+                    heading = v if len(v) <= 40 and v.lower() != LOOSE_HEADING.lower() else ""
                 elif kl == "inipollms" and v.isdigit():
                     poll_ms = int(v)
             elif block == 2 and cur is not None:
@@ -1235,7 +1247,7 @@ class SettingsStore:
         ini_path = self._resolve_manifest_ini(group, folder, ini_name, ini_root)
         ini_disp = self._rel(ini_path)
         title = display or tab or mod_name
-        cat = SettingCategory(f"Manifest:{mod_name}", title, "Installed Mods", ini_path, ini_disp, False)
+        cat = SettingCategory(f"Manifest:{mod_name}", title, heading or LOOSE_HEADING, ini_path, ini_disp, False)
         known = mod_catalog.shipped_find(mod_name)  # an older manifest of ours does not say it yet
         poll = _poll_text(poll_ms if poll_ms >= 0 else known.ini_poll_ms if known else 0)
         for r in rows:

@@ -32,12 +32,14 @@ namespace Shrine {
         public string DefaultValue;
         public KeybindFormat Format;
         public bool RequiresShift;       // Training BossHotkeysShift=1 adds Shift to BossKey*
-        public string MenuGesture;       // the mod menu's controller row: [Menu] Gesture, "TripleTap" or "Hold"
+        public string MenuGesture;       // the mod menu's controller row: "TripleTap" or "Hold"
+        public bool OpensMenu;           // one of the two ways into the mod menu that Mod Forge tells the player about
         public bool IsTripleTap;         // Triple-tap keys (Escape x3) don't collide with single-press keys
         public bool SupportsModifiers;   // ReShade supports Ctrl/Shift/Alt
         public bool Editable = true;
         public int[] Keys;               // the key codes its mod reads. AddEntry fills it in when the row does not say
         public bool NeverOff;            // the mod has no "no key": it takes its default instead
+        public bool DigitsAreCodes;      // a number is a key code even when the mod writes names: 5 is mouse button 4 ([Hotkey] in a manifest)
         public bool NeedsEngineSignal;
         public string AutoDefaultName;   // OptiScaler "auto" effective key name (e.g. "Insert", "Home")
 
@@ -112,7 +114,6 @@ namespace Shrine {
             public string Name;       // INI canonical name (e.g. "PageUp", "F10")
             public string Display;    // Pretty UI badge (e.g. "Page Up", "F10")
             public string[] Aliases;
-            public bool SafeForEngineName; // Allowed by EngineFix/BossRematch KeyName parser
         }
 
         static readonly KeyDef[] AllKeys = BuildDefs();
@@ -148,49 +149,49 @@ namespace Shrine {
             var list = new List<KeyDef>();
             for (int i = 1; i <= 12; i++) {
                 string fn = "F" + i.ToString(CultureInfo.InvariantCulture);
-                list.Add(new KeyDef { Vk = 0x6F + i, Name = fn, Display = fn, Aliases = new[] { fn }, SafeForEngineName = true });
+                list.Add(new KeyDef { Vk = 0x6F + i, Name = fn, Display = fn, Aliases = new[] { fn } });
             }
             for (int i = 13; i <= 24; i++) list.Add(new KeyDef { Vk = 0x6F + i, Name = "F" + i, Display = "F" + i });
             for (int d = 0; d <= 9; d++) {
                 string ds = d.ToString(CultureInfo.InvariantCulture);
-                list.Add(new KeyDef { Vk = 0x30 + d, Name = ds, Display = ds, Aliases = new[] { ds, "D" + ds }, SafeForEngineName = false });
+                list.Add(new KeyDef { Vk = 0x30 + d, Name = ds, Display = ds, Aliases = new[] { ds, "D" + ds } });
             }
             for (char c = 'A'; c <= 'Z'; c++) {
                 string cs = c.ToString();
-                list.Add(new KeyDef { Vk = (int)c, Name = cs, Display = cs, Aliases = new[] { cs }, SafeForEngineName = false });
+                list.Add(new KeyDef { Vk = (int)c, Name = cs, Display = cs, Aliases = new[] { cs } });
             }
             for (int n = 0; n <= 9; n++) {
                 string ns = "Numpad" + n.ToString(CultureInfo.InvariantCulture);
-                list.Add(new KeyDef { Vk = 0x60 + n, Name = ns, Display = "Num " + n, Aliases = new[] { ns, "NumPad" + n, "Num" + n, "NP" + n }, SafeForEngineName = false });
+                list.Add(new KeyDef { Vk = 0x60 + n, Name = ns, Display = "Num " + n, Aliases = new[] { ns, "NumPad" + n, "Num" + n, "NP" + n } });
             }
-            list.Add(new KeyDef { Vk = 0x2D, Name = "Insert", Display = "Insert", Aliases = new[] { "Insert", "Ins" }, SafeForEngineName = true });
-            list.Add(new KeyDef { Vk = 0x2E, Name = "Delete", Display = "Delete", Aliases = new[] { "Delete", "Del" }, SafeForEngineName = false });
-            list.Add(new KeyDef { Vk = 0x24, Name = "Home", Display = "Home", Aliases = new[] { "Home" }, SafeForEngineName = true });
-            list.Add(new KeyDef { Vk = 0x23, Name = "End", Display = "End", Aliases = new[] { "End" }, SafeForEngineName = true });
-            list.Add(new KeyDef { Vk = 0x21, Name = "PageUp", Display = "Page Up", Aliases = new[] { "PageUp", "PgUp", "Prior", "Page Up" }, SafeForEngineName = true });
-            list.Add(new KeyDef { Vk = 0x22, Name = "PageDown", Display = "Page Down", Aliases = new[] { "PageDown", "PgDn", "Next", "Page Down" }, SafeForEngineName = true });
-            list.Add(new KeyDef { Vk = 0x13, Name = "Pause", Display = "Pause", Aliases = new[] { "Pause", "Break" }, SafeForEngineName = true });
-            list.Add(new KeyDef { Vk = 0x91, Name = "ScrollLock", Display = "Scroll Lock", Aliases = new[] { "ScrollLock", "Scroll", "ScrLk" }, SafeForEngineName = true });
-            list.Add(new KeyDef { Vk = 0x1B, Name = "Escape", Display = "Esc", Aliases = new[] { "Escape", "Esc" }, SafeForEngineName = false });
-            list.Add(new KeyDef { Vk = 0x09, Name = "Tab", Display = "Tab", Aliases = new[] { "Tab" }, SafeForEngineName = false });
-            list.Add(new KeyDef { Vk = 0x20, Name = "Space", Display = "Space", Aliases = new[] { "Space", "Spacebar" }, SafeForEngineName = false });
-            list.Add(new KeyDef { Vk = 0x08, Name = "Backspace", Display = "Backspace", Aliases = new[] { "Backspace", "Back" }, SafeForEngineName = false });
-            list.Add(new KeyDef { Vk = 0x0D, Name = "Enter", Display = "Enter", Aliases = new[] { "Enter", "Return" }, SafeForEngineName = false });
-            list.Add(new KeyDef { Vk = 0xC0, Name = "Tilde", Display = "~", Aliases = new[] { "Tilde", "Grave", "Oem3", "OemTilde", "`", "~" }, SafeForEngineName = false });
-            list.Add(new KeyDef { Vk = 0xBD, Name = "Minus", Display = "-", Aliases = new[] { "Minus", "OemMinus", "-" }, SafeForEngineName = false });
-            list.Add(new KeyDef { Vk = 0xBB, Name = "Equals", Display = "=", Aliases = new[] { "Equals", "Plus", "OemPlus", "=" }, SafeForEngineName = false });
-            list.Add(new KeyDef { Vk = 0x6A, Name = "Multiply", Display = "Num *", Aliases = new[] { "Multiply", "Num*" }, SafeForEngineName = false });
-            list.Add(new KeyDef { Vk = 0x6B, Name = "Add", Display = "Num +", Aliases = new[] { "Add", "Num+" }, SafeForEngineName = false });
-            list.Add(new KeyDef { Vk = 0x6D, Name = "Subtract", Display = "Num -", Aliases = new[] { "Subtract", "Num-" }, SafeForEngineName = false });
-            list.Add(new KeyDef { Vk = 0x6F, Name = "Divide", Display = "Num /", Aliases = new[] { "Divide", "Num/" }, SafeForEngineName = false });
-            list.Add(new KeyDef { Vk = 0xA4, Name = "LAlt", Display = "Left Alt", Aliases = new[] { "LAlt", "LeftAlt", "LMENU" }, SafeForEngineName = false });
-            list.Add(new KeyDef { Vk = 0xA5, Name = "RAlt", Display = "Right Alt", Aliases = new[] { "RAlt", "RightAlt", "RMENU" }, SafeForEngineName = false });
-            list.Add(new KeyDef { Vk = 0xA2, Name = "LCtrl", Display = "Left Ctrl", Aliases = new[] { "LCtrl", "LeftCtrl", "LCONTROL" }, SafeForEngineName = false });
-            list.Add(new KeyDef { Vk = 0xA3, Name = "RCtrl", Display = "Right Ctrl", Aliases = new[] { "RCtrl", "RightCtrl", "RCONTROL" }, SafeForEngineName = false });
-            list.Add(new KeyDef { Vk = 0xA0, Name = "LShift", Display = "Left Shift", Aliases = new[] { "LShift", "LeftShift" }, SafeForEngineName = false });
-            list.Add(new KeyDef { Vk = 0xA1, Name = "RShift", Display = "Right Shift", Aliases = new[] { "RShift", "RightShift" }, SafeForEngineName = false });
-            list.Add(new KeyDef { Vk = 0x05, Name = "M4", Display = "Mouse 4", Aliases = new[] { "M4", "Mouse4", "XButton1", "MB4" }, SafeForEngineName = false });
-            list.Add(new KeyDef { Vk = 0x06, Name = "M5", Display = "Mouse 5", Aliases = new[] { "M5", "Mouse5", "XButton2", "MB5" }, SafeForEngineName = false });
+            list.Add(new KeyDef { Vk = 0x2D, Name = "Insert", Display = "Insert", Aliases = new[] { "Insert", "Ins" } });
+            list.Add(new KeyDef { Vk = 0x2E, Name = "Delete", Display = "Delete", Aliases = new[] { "Delete", "Del" } });
+            list.Add(new KeyDef { Vk = 0x24, Name = "Home", Display = "Home", Aliases = new[] { "Home" } });
+            list.Add(new KeyDef { Vk = 0x23, Name = "End", Display = "End", Aliases = new[] { "End" } });
+            list.Add(new KeyDef { Vk = 0x21, Name = "PageUp", Display = "Page Up", Aliases = new[] { "PageUp", "PgUp", "Prior", "Page Up" } });
+            list.Add(new KeyDef { Vk = 0x22, Name = "PageDown", Display = "Page Down", Aliases = new[] { "PageDown", "PgDn", "Next", "Page Down" } });
+            list.Add(new KeyDef { Vk = 0x13, Name = "Pause", Display = "Pause", Aliases = new[] { "Pause", "Break" } });
+            list.Add(new KeyDef { Vk = 0x91, Name = "ScrollLock", Display = "Scroll Lock", Aliases = new[] { "ScrollLock", "Scroll", "ScrLk" } });
+            list.Add(new KeyDef { Vk = 0x1B, Name = "Escape", Display = "Esc", Aliases = new[] { "Escape", "Esc" } });
+            list.Add(new KeyDef { Vk = 0x09, Name = "Tab", Display = "Tab", Aliases = new[] { "Tab" } });
+            list.Add(new KeyDef { Vk = 0x20, Name = "Space", Display = "Space", Aliases = new[] { "Space", "Spacebar" } });
+            list.Add(new KeyDef { Vk = 0x08, Name = "Backspace", Display = "Backspace", Aliases = new[] { "Backspace", "Back" } });
+            list.Add(new KeyDef { Vk = 0x0D, Name = "Enter", Display = "Enter", Aliases = new[] { "Enter", "Return" } });
+            list.Add(new KeyDef { Vk = 0xC0, Name = "Tilde", Display = "~", Aliases = new[] { "Tilde", "Grave", "Oem3", "OemTilde", "`", "~" } });
+            list.Add(new KeyDef { Vk = 0xBD, Name = "Minus", Display = "-", Aliases = new[] { "Minus", "OemMinus", "-" } });
+            list.Add(new KeyDef { Vk = 0xBB, Name = "Equals", Display = "=", Aliases = new[] { "Equals", "Plus", "OemPlus", "=" } });
+            list.Add(new KeyDef { Vk = 0x6A, Name = "Multiply", Display = "Num *", Aliases = new[] { "Multiply", "Num*" } });
+            list.Add(new KeyDef { Vk = 0x6B, Name = "Add", Display = "Num +", Aliases = new[] { "Add", "Num+" } });
+            list.Add(new KeyDef { Vk = 0x6D, Name = "Subtract", Display = "Num -", Aliases = new[] { "Subtract", "Num-" } });
+            list.Add(new KeyDef { Vk = 0x6F, Name = "Divide", Display = "Num /", Aliases = new[] { "Divide", "Num/" } });
+            list.Add(new KeyDef { Vk = 0xA4, Name = "LAlt", Display = "Left Alt", Aliases = new[] { "LAlt", "LeftAlt", "LMENU" } });
+            list.Add(new KeyDef { Vk = 0xA5, Name = "RAlt", Display = "Right Alt", Aliases = new[] { "RAlt", "RightAlt", "RMENU" } });
+            list.Add(new KeyDef { Vk = 0xA2, Name = "LCtrl", Display = "Left Ctrl", Aliases = new[] { "LCtrl", "LeftCtrl", "LCONTROL" } });
+            list.Add(new KeyDef { Vk = 0xA3, Name = "RCtrl", Display = "Right Ctrl", Aliases = new[] { "RCtrl", "RightCtrl", "RCONTROL" } });
+            list.Add(new KeyDef { Vk = 0xA0, Name = "LShift", Display = "Left Shift", Aliases = new[] { "LShift", "LeftShift" } });
+            list.Add(new KeyDef { Vk = 0xA1, Name = "RShift", Display = "Right Shift", Aliases = new[] { "RShift", "RightShift" } });
+            list.Add(new KeyDef { Vk = 0x05, Name = "M4", Display = "Mouse 4", Aliases = new[] { "M4", "Mouse4", "XButton1", "MB4" } });
+            list.Add(new KeyDef { Vk = 0x06, Name = "M5", Display = "Mouse 5", Aliases = new[] { "M5", "Mouse5", "XButton2", "MB5" } });
             return list.ToArray();
         }
 
@@ -215,16 +216,29 @@ namespace Shrine {
 
         // Which keys a mod reads. A mod that does not know a key takes its default or no key at all, without a word: so a key goes into an
         // ini only when its mod reads it. The arrow keys are in none of them: a controller layout that sends arrows would press them.
-        public static readonly int[] MenuKeys = AllKeys.Where(k => k.SafeForEngineName).Select(k => k.Vk).ToArray();        // Nioh3EngineFix menu/config.h kKeys
-        public static readonly int[] OnlyEscape = { 0x1B };                                                                // menu.cpp: KeyTripleTap is Escape or None
-        public static int[] FunctionKeys(int last) { return Enumerable.Range(0x70, last).ToArray(); }                      // Boss Rematch VkFromName: 24; SkillMod: 12
+        public static int[] FunctionKeys(int last) { return Enumerable.Range(0x70, last).ToArray(); }                      // SkillMod: 12
         static bool IsMouse(int vk) { return vk == 5 || vk == 6; }
         static bool IsModifier(int vk) { return vk >= 0x10 && vk <= 0x12 || vk >= 0xA0 && vk <= 0xA5; }
         public static readonly int[] NamedKeysAndMouse = AllKeys.Select(k => k.Vk).Where(vk => vk < 0x7C || vk > 0x87).ToArray();    // Yokai Morph Revival: names, also LAlt and M4
         public static readonly int[] NamedKeys = NamedKeysAndMouse.Where(vk => !IsMouse(vk) && !IsModifier(vk)).ToArray();           // other mods that write a name
+        // Names that mod/shared/key_names.h and the mod menu's Hotkeys page both read, for the shortcuts in a manifest. No 0-9: as a name
+        // they would be codes.
+        public static readonly int[] ManifestNames = NamedKeys.Where(vk => !(vk >= '0' && vk <= '9') && vk != 0xBD && vk != 0xBB && !(vk >= 0x6A && vk <= 0x6F)).ToArray();
         // Mods that write a key code read every one of them.
         public static readonly int[] CodeKeys = Enumerable.Range(8, 0xFE - 8).Where(vk => !IsModifier(vk) && !(vk >= 0x25 && vk <= 0x28) && vk != 0x5B && vk != 0x5C && vk != 0xE7).ToArray();
-        public static readonly int[] CodeKeysAndMouse = new[] { 5, 6 }.Concat(CodeKeys).ToArray();                                  // Training: GetAsyncKeyState
+        public static readonly int[] CodeKeysAndMouse = new[] { 5, 6 }.Concat(CodeKeys).ToArray();
+        // "F1..F12|Insert|Escape" of our catalog
+        public static int[] ReadKeys(string text) {
+            if (text == "any key or mouse button") return CodeKeysAndMouse;
+            var keys = new List<int>();
+            foreach (string part in text.Split('|')) {
+                string[] ends = part.Split(new[] { ".." }, StringSplitOptions.None);
+                KeyDef first, last;
+                if (ByName.TryGetValue(ends[0], out first) && ByName.TryGetValue(ends[ends.Length - 1], out last))
+                    for (int vk = first.Vk; vk <= last.Vk; vk++) keys.Add(vk);
+            }
+            return keys.ToArray();
+        }
 
         public static string Describe(int[] keys) {
             if (keys == null || keys.Length > 100) return "any key except the arrow keys";
@@ -397,6 +411,7 @@ namespace Shrine {
         }
 
         public static string FormatValueForIni(KeybindEntry entry, int vk, bool ctrl, bool shift, bool alt) {
+            if (entry.RequiresShift) shift = false;  // a setting of its own says so
             switch (entry.Format) {
                 case KeybindFormat.KeyName:
                 case KeybindFormat.SkillModYaml:
@@ -430,12 +445,7 @@ namespace Shrine {
         public readonly List<KeybindConflict> Conflicts = new List<KeybindConflict>();
 
         static readonly HashSet<string> NonKeyGenericNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "PadListGuard", "PadMapLock", "HoldKeyGap", "ButtonStyle", "PadDebug", "PadLatency",
-            "PadLatencyReportSec", "SteamKeyboard",
-            "BindFlushProbe", "MergeAcrossBinds", "IK_PadWaitCapMs", "PadPollFast", "KeyScanFast",
-            "ComboMs", "ComboStep", "ComboBonus", "ComboBonusStep", "ComboBonusMax",
-            "OverlayMenu", "FormKey", "FormSizeTriggerX", "FormHugeTriggerX", "Hotkeys",
-            "BossHotkeys", "BossHotkeysShift", "PadGesture", "ReturnGateOpenButtons"
+            "Hotkeys"
         };
 
         public KeybindStore(string root) {
@@ -450,6 +460,7 @@ namespace Shrine {
         public void Reload(Library library, SettingsStore settingsStore) {
             Entries.Clear();
             Conflicts.Clear();
+            told.Clear();
             if (library == null || settingsStore == null) return;
 
             var mods = library.Read();
@@ -491,158 +502,48 @@ namespace Shrine {
 
             var coveredInis = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            // 1. The mod menu: a tool with its own ini. Engine Fix has no key.
+            // What the installed mods declare in their manifests comes first; catalog.json has our own mods of before that.
+            var declared = Library.Shortcuts(Root);
+            var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Action<ModShortcuts, bool, SettingsCatalog.Block> addDeclared = (mod, on, more) => {
+                AddDeclared(mod, on, more, (sec, key, def) => readIni(mod.IniPath, sec, key, def));
+                done.Add("Manifest:" + mod.Name);
+                foreach (var cat in settingsStore.Categories.Where(c => c.Id.Equals("Manifest:" + mod.Name, StringComparison.OrdinalIgnoreCase))) AddKeyRows(cat, mod.Name, mod.Title, on, coveredInis);
+            };
+
+            // 1. Our own mods, by priority
             string efIni = settingsStore.ResolveModuleIni("Nioh3EngineFix");
-            if (File.Exists(efIni)) coveredInis.Add(Path.GetFullPath(efIni));
-            string menuIni = settingsStore.ResolveModuleIni(ModCatalog.MenuStem);
-            var menuTool = Library.ShownTools(Root).FirstOrDefault(t => ForgePath.Same(EngineLayout.At(Root, t.Dir), Path.GetDirectoryName(menuIni)));
-            bool menuDll = menuTool != null || File.Exists(Path.ChangeExtension(menuIni, ".dll"));
-            string menuMod = menuTool != null ? menuTool.Name : "Menu", menuName = SettingsStore.MenuHeading;
-            bool menuOn = menuDll && engineAsiOn;
-            bool menuEnabled = readIni(menuIni, "Menu", "Enabled", "1") != "0";
-            if (menuDll || File.Exists(menuIni)) {
-                coveredInis.Add(Path.GetFullPath(menuIni));
-                AddEntry(new KeybindEntry {
-                    Id = "Menu:Menu.Key", ModKey = menuMod, ModDisplayName = menuName,
-                    IsModEnabled = menuOn, IsFeatureEnabled = menuEnabled, Priority = 1,
-                    Label = "Open in-game Mod Menu", Help = "Opens and closes the main in-game overlay menu.",
-                    IniPath = menuIni, IniDisplay = RelPath(menuIni), Section = "Menu", Key = "Key",
-                    DefaultValue = "F10", RawValue = readIni(menuIni, "Menu", "Key", "F10"),
-                    // audit LS #16: the menu reads [Menu] Key once at startup (menu.cpp), so it is not "applied live"
-                    Format = KeybindFormat.KeyName, Keys = KeyMap.MenuKeys, NeedsEngineSignal = false
-                });
-                AddEntry(new KeybindEntry {
-                    Id = "Menu:Menu.HoldButton", ModKey = menuMod, ModDisplayName = menuName,
-                    IsModEnabled = menuOn, IsFeatureEnabled = menuEnabled, Priority = 1,
-                    Label = "Open Mod Menu (controller)", MenuGesture = readIni(menuIni, "Menu", "Gesture", "TripleTap"),  // ParseEntry writes the help
-                    IniPath = menuIni, IniDisplay = RelPath(menuIni), Section = "Menu", Key = "HoldButton",
-                    DefaultValue = "Start", RawValue = readIni(menuIni, "Menu", "HoldButton", "Start"),
-                    Format = KeybindFormat.Gamepad, NeedsEngineSignal = false
-                });
-                AddEntry(new KeybindEntry {
-                    Id = "Menu:Menu.KeyTripleTap", ModKey = menuMod, ModDisplayName = menuName,
-                    IsModEnabled = menuOn, IsFeatureEnabled = menuEnabled, Priority = 1,
-                    Label = "Open Mod Menu (second keyboard key)", Help = "Press 3 times quickly to open or close the mod menu.",
-                    IniPath = menuIni, IniDisplay = RelPath(menuIni), Section = "Menu", Key = "KeyTripleTap",
-                    DefaultValue = "Escape", RawValue = readIni(menuIni, "Menu", "KeyTripleTap", "Escape"),
-                    Format = KeybindFormat.KeyName, Keys = KeyMap.OnlyEscape, IsTripleTap = true, NeedsEngineSignal = false
-                });
-            }
-            // No row for [Menu] FrameGenToggle: no value of it is a key any more (3 = a crash guard under Proton).
-
-            // 2. Boss Rematch
-            string brIni = settingsStore.ResolveModuleIni("Nioh3BossRematch");
-            bool brExists = File.Exists(brIni) || isModOn("BossRematch", "Nioh3BossRematch.asi");
-            if (brExists) {
-                coveredInis.Add(Path.GetFullPath(brIni));
-                bool brOn = isModOn("BossRematch", "Nioh3BossRematch.asi");
-                bool overlayOn = true;  // B8: [Menu] Overlay is gone (the Mods page entry is the only on/off)
-                AddEntry(new KeybindEntry {
-                    Id = "BossRematch:Menu.Hotkey", ModKey = "BossRematch", ModDisplayName = "Boss Rematch",
-                    IsModEnabled = brOn, IsFeatureEnabled = overlayOn, Priority = 2,
-                    Label = "Boss Rematch menu hotkey", Help = "Opens the standalone Boss Rematch overlay when active.",
-                    IniPath = brIni, IniDisplay = RelPath(brIni), Section = "Menu", Key = "Hotkey",
-                    DefaultValue = "F7", RawValue = readIni(brIni, "Menu", "Hotkey", "F7"),
-                    Format = KeybindFormat.KeyName, Keys = KeyMap.FunctionKeys(24), NeverOff = true  // "None" is F7 to it (VkFromName)
-                });
-                bool padGest = readIni(brIni, "Menu", "PadGesture", "1") != "0";
-                AddEntry(new KeybindEntry {
-                    Id = "BossRematch:Menu.PadGesture", ModKey = "BossRematch", ModDisplayName = "Boss Rematch",
-                    IsModEnabled = brOn, IsFeatureEnabled = overlayOn && padGest, Priority = 2,
-                    Label = "Boss Rematch gamepad gesture", Help = "Hold Back/View + D-pad Up for 1 s to open Boss Rematch.",
-                    IniPath = brIni, IniDisplay = RelPath(brIni), Section = "Menu", Key = "PadGesture",
-                    DefaultValue = "1", RawValue = padGest ? "Back+DpadUp" : "None",
-                    Format = KeybindFormat.Gamepad, Editable = false
-                });
-            }
-
-            // 3. Training
-            string trIni = settingsStore.ResolveModuleIni("Nioh3Training");
-            bool trExists = File.Exists(trIni) || isModOn("Training", "Nioh3Training.asi");
-            if (trExists) {
-                coveredInis.Add(Path.GetFullPath(trIni));
-                bool trOn = isModOn("Training", "Nioh3Training.asi");
-                bool dbgKeysOn = readIni(trIni, "Debug", "Hotkeys", "1") != "0";
-                bool pracKeysOn = readIni(trIni, "Practice", "BossHotkeys", "1") != "0";
-                bool pracShift = readIni(trIni, "Practice", "BossHotkeysShift", "1") != "0";
-
-                AddEntry(new KeybindEntry {
-                    Id = "Training:Debug.FreezeKey", ModKey = "Training", ModDisplayName = "Training",
-                    IsModEnabled = trOn, IsFeatureEnabled = dbgKeysOn, Priority = 3,
-                    Label = "Practice Freeze toggle", Help = "Freezes the fight and logs boss action state + screenshot.",
-                    IniPath = trIni, IniDisplay = RelPath(trIni), Section = "Debug", Key = "FreezeKey",
-                    DefaultValue = "120", RawValue = readIni(trIni, "Debug", "FreezeKey", "120"),
-                    Format = KeybindFormat.VkDecimal, Keys = KeyMap.CodeKeysAndMouse
-                });
-                AddEntry(new KeybindEntry {
-                    Id = "Training:Debug.BugKey", ModKey = "Training", ModDisplayName = "Training",
-                    IsModEnabled = trOn, IsFeatureEnabled = dbgKeysOn, Priority = 3,
-                    Label = "Diagnostic bug mark", Help = "Writes a BUG HERE marker and screenshot for debugging.",
-                    IniPath = trIni, IniDisplay = RelPath(trIni), Section = "Debug", Key = "BugKey",
-                    DefaultValue = "119", RawValue = readIni(trIni, "Debug", "BugKey", "119"),
-                    Format = KeybindFormat.VkDecimal, Keys = KeyMap.CodeKeysAndMouse
-                });
-
-                var practiceKeys = new[] {
-                    new[] { "BossKeyStill", "49", "Boss stand still" },
-                    new[] { "BossKeyRepeat", "50", "Boss repeat current move" },
-                    new[] { "BossKeyThirdHp", "51", "Set boss to 1/3 HP" },
-                    new[] { "BossKeyKiBreak", "52", "Break boss Ki" },
-                    new[] { "BossKeyInfHp", "53", "Boss infinite HP" },
-                    new[] { "BossKeyInfKi", "54", "Boss infinite Ki" },
-                    new[] { "BossKeyDarkNow", "55", "Trigger Dark Realm now" },
-                    new[] { "BossKeyDarkKeep", "56", "Keep Dark Realm active" },
-                    new[] { "PlayerKeyCantDie", "57", "Player cannot die" },
-                    new[] { "BossKeyKill", "48", "Kill active boss" }
-                };
-                foreach (var pk in practiceKeys) {
-                    AddEntry(new KeybindEntry {
-                        Id = "Training:Practice." + pk[0], ModKey = "Training", ModDisplayName = "Training",
-                        IsModEnabled = trOn, IsFeatureEnabled = pracKeysOn, Priority = 3,
-                        Label = pk[2], Help = pracShift ? "Practice hotkey (requires Shift while BossHotkeysShift=1)." : "Practice hotkey.",
-                        IniPath = trIni, IniDisplay = RelPath(trIni), Section = "Practice", Key = pk[0],
-                        DefaultValue = pk[1], RawValue = readIni(trIni, "Practice", pk[0], pk[1]),
-                        Format = KeybindFormat.VkDecimal, Keys = KeyMap.CodeKeysAndMouse, RequiresShift = pracShift
-                    });
+            if (File.Exists(efIni)) coveredInis.Add(Path.GetFullPath(efIni));  // it has no key
+            foreach (var mod in SettingsCatalog.Mods.Where(m => m.Has("hotkeys")).OrderBy(m => m.Part("hotkeys").Number("priority"))) {
+                string ini = settingsStore.ResolveModuleIni(mod.Stem);
+                var known = ModCatalog.ShippedByStem(mod.Stem);
+                string modKey = known != null ? known.Name : mod.Stem;
+                bool there, on;
+                if (known != null && known.Hidden) {  // a tool has no switch
+                    var tool = Library.ShownTools(Root).FirstOrDefault(t => ForgePath.Same(EngineLayout.At(Root, t.Dir), Path.GetDirectoryName(ini)));
+                    if (tool != null) modKey = tool.Name;
+                    there = tool != null || File.Exists(Path.ChangeExtension(ini, ".dll"));
+                    on = there && engineAsiOn;
+                } else there = on = isModOn(modKey, mod.Stem + ".asi");
+                var says = known == null ? null : declared.FirstOrDefault(d => d.Name.Equals(known.Name, StringComparison.OrdinalIgnoreCase));
+                if (says == null && !there && !File.Exists(ini)) continue;
+                coveredInis.Add(Path.GetFullPath(ini));
+                if (says != null) {
+                    declared.Remove(says);
+                    addDeclared(says, on, mod.Part("hotkeys"));
                 }
-
-                string gateRaw = readIni(trIni, "Return", "ReturnGateOpenButtons", "4096");
-                AddEntry(new KeybindEntry {
-                    Id = "Training:Return.ReturnGateOpenButtons", ModKey = "Training", ModDisplayName = "Training",
-                    IsModEnabled = trOn, IsFeatureEnabled = true, Priority = 3,
-                    Label = "Return Gate open button", Help = "Gamepad XInput button bitmask used at the arena Return Gate.",
-                    IniPath = trIni, IniDisplay = RelPath(trIni), Section = "Return", Key = "ReturnGateOpenButtons",
-                    DefaultValue = "4096", RawValue = gateRaw,
-                    Format = KeybindFormat.Gamepad, Editable = false
-                });
+                AddOwn(mod.Part("hotkeys"), modKey, says == null ? null : says.Title, on, ini, (sec, key, def) => readIni(ini, sec, key, def));
             }
+            foreach (var mod in declared) addDeclared(mod, mod.AlwaysOn ? engineAsiOn : isModOn(mod.Name, mod.Name + ".asi"), null);
 
-            // 4. Manifest-defined key rows (Type=key in Mods/<Folder>/manifest.ini)
+            // 2. Manifest-defined key rows (Type=key in Mods/<Folder>/manifest.ini)
             foreach (var cat in settingsStore.Categories) {
-                if (!cat.Id.StartsWith("Manifest:", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!cat.Id.StartsWith("Manifest:", StringComparison.OrdinalIgnoreCase) || done.Contains(cat.Id)) continue;
                 string modName = cat.Id.Substring("Manifest:".Length);
-                bool modOn = isModOn(modName, modName + ".asi");
-                foreach (var it in cat.Items) {
-                    if (it.Kind != SettingKind.Choice || it.Choices == null || it.Choices.Count < 15) continue;
-                    // Manifest key rows expose VK 112 (F1) and 121 (F10)
-                    bool looksLikeKeyRow = it.Choices.Any(c => c.Raw == "112" && c.Label == "F1")
-                        && it.Choices.Any(c => c.Raw == "121" && c.Label == "F10");
-                    if (!looksLikeKeyRow) continue;
-                    coveredInis.Add(Path.GetFullPath(it.IniPath));
-                    AddEntry(new KeybindEntry {
-                        Id = "ManifestKey:" + modName + ":" + it.Section + "." + it.Key,
-                        ModKey = modName, ModDisplayName = cat.Name,
-                        IsModEnabled = modOn, IsFeatureEnabled = true, Priority = 4,
-                        Label = it.Label, Help = it.Help,
-                        IniPath = it.IniPath, IniDisplay = it.IniDisplay,
-                        Section = it.Section, Key = it.Key,
-                        DefaultValue = it.DefaultValue, RawValue = it.Value,
-                        Format = KeybindFormat.VkDecimal, Keys = it.Choices.Select(c => int.Parse(c.Raw, CultureInfo.InvariantCulture)).Where(vk => vk > 0).ToArray()  // n3manifest.h Keys()
-                    });
-                }
+                AddKeyRows(cat, modName, cat.Name, isModOn(modName, modName + ".asi"), coveredInis);
             }
 
-            // 5. OptiScaler (when OptiScaler.ini is present in game root)
+            // 3. OptiScaler (when OptiScaler.ini is present in game root)
             string optiIni = EngineLayout.At(Root, "OptiScaler.ini");
             if (File.Exists(optiIni)) {
                 coveredInis.Add(Path.GetFullPath(optiIni));
@@ -671,7 +572,7 @@ namespace Shrine {
                 }
             }
 
-            // 6. ReShade (when ReShade.ini is present in game root)
+            // 4. ReShade (when ReShade.ini is present in game root)
             string reshadeIni = EngineLayout.At(Root, "ReShade.ini");
             if (File.Exists(reshadeIni)) {
                 coveredInis.Add(Path.GetFullPath(reshadeIni));
@@ -707,7 +608,7 @@ namespace Shrine {
                 });
             }
 
-            // 7. Known third-party mods tested with Shrine (Nioh3SkillMod, YokaiMorphRevival, Nioh3fps)
+            // 5. Known third-party mods tested with Shrine (Nioh3SkillMod, YokaiMorphRevival, Nioh3fps)
             bool skillModInstalled = mods.Any(m => m.Name.Equals("Nioh3SkillMod.asi", StringComparison.OrdinalIgnoreCase));
             string skillDir = EngineLayout.At(Root, "Nioh3SkillMod");
             string skillYaml = SkillModFiles.ActiveSettingsYaml(skillDir);
@@ -734,8 +635,10 @@ namespace Shrine {
             if (yokaiInstalled && File.Exists(yokaiIni)) {
                 coveredInis.Add(Path.GetFullPath(yokaiIni));
                 bool yokaiOn = isModOn("YokaiMorphRevival", "plugins/YokaiMorphRevival.dll");
-                bool yokaiFeatOn = readIni(yokaiIni, "General", "Enabled", "1") != "0";
-                string modKeyRaw = readIni(yokaiIni, "General", "KbmYokaiModKey", "LAlt");
+                const string yokaiSection = "General";
+                Func<string, string, string> yokai = (key, def) => readIni(yokaiIni, yokaiSection, key, def);
+                bool yokaiFeatOn = yokai("Enabled", "1") != "0";
+                string modKeyRaw = yokai("KbmYokaiModKey", "LAlt");
                 var yokaiKeys = new[] {
                     new[] { "KbmYokaiModKey", "LAlt", "Yokai Ability modifier key", "Held with Slot 1/2/3, Burst, and Ult GS keys on KB/M." },
                     new[] { "KbmSlot1Key", "Q", "Yokai Ability Slot 1 (with modifier)", "Used as " + modKeyRaw + " + key on keyboard/mouse." },
@@ -747,13 +650,13 @@ namespace Shrine {
                 };
                 foreach (var yk in yokaiKeys) {
                     AddEntry(new KeybindEntry {
-                        Id = "YokaiMorphRevival:General." + yk[0], ModKey = "plugins/YokaiMorphRevival.dll",
+                        Id = "YokaiMorphRevival:" + yokaiSection + "." + yk[0], ModKey = "plugins/YokaiMorphRevival.dll",
                         ModDisplayName = "Yokai Morph Revival",
                         IsModEnabled = yokaiOn, IsFeatureEnabled = yokaiFeatOn, Priority = 4,
                         Label = yk[2], Help = yk[3],
                         IniPath = yokaiIni, IniDisplay = "plugins/YokaiMorphRevival.ini",
-                        Section = "General", Key = yk[0],
-                        DefaultValue = yk[1], RawValue = readIni(yokaiIni, "General", yk[0], yk[1]),
+                        Section = yokaiSection, Key = yk[0],
+                        DefaultValue = yk[1], RawValue = yokai(yk[0], yk[1]),
                         Format = KeybindFormat.KeyName, Keys = KeyMap.NamedKeysAndMouse
                     });
                 }
@@ -782,11 +685,34 @@ namespace Shrine {
                 }
             }
 
-            // 8. Auto-discovered third-party .asi / plugins/*.dll companion INIs + standalone root mod INIs (e.g. cancel.ini)
+            // 6. Auto-discovered third-party .asi / plugins/*.dll companion INIs + standalone root mod INIs (e.g. cancel.ini)
             ScanThirdPartyModInis(mods, coveredInis);
             ScanRootModInis(mods, coveredInis);
 
             RecomputeConflicts();
+        }
+
+        // The Type=key rows of a manifest, less what is listed already.
+        void AddKeyRows(SettingCategory cat, string modName, string title, bool modOn, HashSet<string> coveredInis) {
+            foreach (var it in cat.Items) {
+                if (it.Kind != SettingKind.Choice || it.Choices == null || it.Choices.Count < 15) continue;
+                // Manifest key rows expose VK 112 (F1) and 121 (F10)
+                bool looksLikeKeyRow = it.Choices.Any(c => c.Raw == "112" && c.Label == "F1")
+                    && it.Choices.Any(c => c.Raw == "121" && c.Label == "F10");
+                if (!looksLikeKeyRow) continue;
+                coveredInis.Add(Path.GetFullPath(it.IniPath));
+                if (told.Contains(PlaceOf(it.IniPath, it.Section, it.Key))) continue;
+                AddEntry(new KeybindEntry {
+                    Id = "ManifestKey:" + modName + ":" + it.Section + "." + it.Key,
+                    ModKey = modName, ModDisplayName = title,
+                    IsModEnabled = modOn, IsFeatureEnabled = true, Priority = 4,
+                    Label = it.Label, Help = it.Help,
+                    IniPath = it.IniPath, IniDisplay = it.IniDisplay,
+                    Section = it.Section, Key = it.Key,
+                    DefaultValue = it.DefaultValue, RawValue = it.Value,
+                    Format = KeybindFormat.VkDecimal, Keys = it.Choices.Select(c => int.Parse(c.Raw, CultureInfo.InvariantCulture)).Where(vk => vk > 0).ToArray()  // n3manifest.h Keys()
+                });
+            }
         }
 
         static readonly HashSet<string> IgnoredRootInis = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
@@ -816,15 +742,16 @@ namespace Shrine {
 
                         var parsed = IniFile.Read(fullIni);
                         var baseDefs = IniDefaultsCache.Load(Root);
+                        ShippedIni shipped = ShippedIni.Of(fullIni);
                         bool addedAny = false;
                         foreach (var secKv in parsed) {
                             foreach (var kv in secKv.Value) {
-                                if (!LooksLikeKeybindName(kv.Key)) continue;
+                                if (!LooksLikeKeybindName(kv.Key) || shipped != null && SettingKinds.SaysNoHotkey(shipped.Type(secKv.Key, kv.Key))) continue;
                                 int vk; bool ctrl, shift, alt;
                                 if (!KeyMap.TryParseGenericKeyExpression(kv.Value, out vk, out ctrl, out shift, out alt)) continue;
                                 KeybindFormat fmt = GuessFormat(kv.Value);
                                 string defVal = IniDefaultsCache.Lookup(baseDefs, fileName, secKv.Key, kv.Key, kv.Value);
-                                AddEntry(new KeybindEntry {
+                                AddFound(new KeybindEntry {
                                     Id = "RootIni:" + fileName + ":" + secKv.Key + "." + kv.Key,
                                     ModKey = modKey, ModDisplayName = modTitle,
                                     IsModEnabled = modEnabled, IsFeatureEnabled = true, Priority = 5,
@@ -874,7 +801,7 @@ namespace Shrine {
                 int vk; bool ctrl, shift, alt;
                 if (!KeyMap.TryParseGenericKeyExpression(v, out vk, out ctrl, out shift, out alt) || vk <= 0) continue;
                 KeybindFormat fmt = GuessFormat(v);
-                AddEntry(new KeybindEntry {
+                AddFound(new KeybindEntry {
                     Id = "RootIni:" + fileName + ":" + curSec + "." + k,
                     ModKey = modKey, ModDisplayName = modTitle,
                     IsModEnabled = modEnabled, IsFeatureEnabled = true, Priority = 5,
@@ -912,15 +839,16 @@ namespace Shrine {
                     var parsed = IniFile.Read(fullIni);
                     string modTitle = Path.GetFileNameWithoutExtension(m.Name);
                     string relIni = RelPath(fullIni);
+                    ShippedIni shipped = ShippedIni.Of(fullIni);
                     bool addedAny = false;
                     foreach (var secKv in parsed) {
                         foreach (var kv in secKv.Value) {
-                            if (!LooksLikeKeybindName(kv.Key)) continue;
+                            if (!LooksLikeKeybindName(kv.Key) || shipped != null && SettingKinds.SaysNoHotkey(shipped.Type(secKv.Key, kv.Key))) continue;
                             int vk; bool ctrl, shift, alt;
                             if (!KeyMap.TryParseGenericKeyExpression(kv.Value, out vk, out ctrl, out shift, out alt)) continue;
                             KeybindFormat fmt = GuessFormat(kv.Value);
                             string defVal = IniDefaultsCache.Lookup(baseDefs, relIni, secKv.Key, kv.Key, kv.Value);
-                            AddEntry(new KeybindEntry {
+                            AddFound(new KeybindEntry {
                                 Id = "ThirdParty:" + m.Name + ":" + secKv.Key + "." + kv.Key,
                                 ModKey = m.Name, ModDisplayName = modTitle,
                                 IsModEnabled = m.Enabled, IsFeatureEnabled = true, Priority = 5,
@@ -969,11 +897,115 @@ namespace Shrine {
             return KeybindFormat.KeyName;
         }
 
+        // The settings that manifests speak of as a shortcut, or as the switch or the Shift of one: no scan takes them for one more.
+        readonly HashSet<string> told = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        static string PlaceOf(string ini, string section, string key) { return Path.GetFullPath(ini) + "\n" + section + "\n" + key; }
+
+        // The shortcuts of an installed mod, as its manifest declares them ([Hotkey]). They mean the same as on the Hotkeys page in the game
+        // (mod/tools/menu/menu/hotkeys.h). more: what catalog.json has about the same mod, for what a manifest cannot say, or null.
+        void AddDeclared(ModShortcuts mod, bool on, SettingsCatalog.Block more, Func<string, string, string, string> read) {
+            Func<string[], bool> notZero = at => { told.Add(PlaceOf(mod.IniPath, at[0], at[1])); return read(at[0], at[1], "1").Trim() != "0"; };
+            var here = new List<KeybindEntry>();
+            foreach (var h in mod.Keys) {
+                bool pad = h.Kind == ManifestHotkey.Kinds.Pad, works = h.When.Count(w => !notZero(w)) == 0, shift = h.Kind == ManifestHotkey.Kinds.Key && h.Shift != null && notZero(h.Shift);
+                string[] at = !pad ? new[] { h.Section, h.Key } : h.When.Count > 0 ? h.When[h.When.Count - 1] : new[] { "", "" };
+                if (!pad) {  // one setting is one shortcut, also when two mods speak of it
+                    string place = PlaceOf(mod.IniPath, at[0], at[1]);
+                    told.Add(place);
+                    var twin = Entries.FirstOrDefault(e => e.Editable && string.Equals(PlaceOf(e.IniPath, e.Section, e.Key), place, StringComparison.OrdinalIgnoreCase));
+                    if (twin != null && (twin.IsModEnabled || !on)) continue;
+                    Entries.Remove(twin);
+                }
+                string id = mod.Name + ":" + at[0] + "." + at[1];
+                while (here.Any(e => e.Id.Equals(id, StringComparison.OrdinalIgnoreCase))) id += "+";  // two gestures with one switch
+                string raw = pad ? (works ? h.Pad : "None") : read(at[0], at[1], h.Default);
+                var entry = new KeybindEntry {
+                    Id = id, ModKey = mod.Name, ModDisplayName = mod.Title, IsModEnabled = on, IsFeatureEnabled = works, Priority = more != null ? more.Number("priority") : 4,
+                    Label = h.Label, Help = shift ? (h.Help.EndsWith(".", StringComparison.Ordinal) ? h.Help.Substring(0, h.Help.Length - 1) : h.Help) + " (requires Shift while " + h.Shift[1] + "=1)." : h.Help,
+                    IniPath = mod.IniPath, IniDisplay = RelPath(mod.IniPath), Section = at[0], Key = at[1],
+                    DefaultValue = pad ? h.Pad : h.Default, RawValue = raw, RequiresShift = shift, Editable = h.Kind == ManifestHotkey.Kinds.Key,
+                    Format = h.Kind == ManifestHotkey.Kinds.Key ? FormatOf(h.Default, raw) : KeybindFormat.Gamepad, DigitsAreCodes = true
+                };
+                if (entry.Editable) {
+                    entry.SupportsModifiers = entry.Format == KeybindFormat.KeyName && h.Default.IndexOf('+') > 0;
+                    entry.Keys = entry.Format == KeybindFormat.KeyName ? KeyMap.ManifestNames : KeyMap.CodeKeys;
+                    var standard = new KeybindEntry { RawValue = h.Default, Format = entry.Format, DigitsAreCodes = true };
+                    ParseEntry(standard);
+                    if (standard.VkCode > 0 && !entry.Keys.Contains(standard.VkCode)) entry.Keys = entry.Keys.Concat(new[] { standard.VkCode }).ToArray();  // it reads its own default
+                    var row = more == null ? null : more.Rows("rows").FirstOrDefault(r => r.Text("section").Equals(at[0], StringComparison.OrdinalIgnoreCase) && r.Text("key").Equals(at[1], StringComparison.OrdinalIgnoreCase));
+                    if (row != null) {
+                        if (row.Has("keys")) entry.Keys = KeyMap.ReadKeys(row.Text("keys"));
+                        entry.NeverOff = row.Flag("neverOff");
+                        entry.IsTripleTap = row.Flag("tripleTap");
+                        entry.OpensMenu = row.Flag("opensMenu");
+                    }
+                }
+                here.Add(entry);
+                AddEntry(entry);
+            }
+        }
+
+        // A key code or a name: the mod's default shows which it writes, and what is set now when there is no default.
+        static KeybindFormat FormatOf(string standard, string now) {
+            string s = standard.Length > 0 ? standard : now.Trim();
+            int n;
+            return s.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? KeybindFormat.VkHexOrAuto : int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out n) ? KeybindFormat.VkDecimal : KeybindFormat.KeyName;
+        }
+
+        // What a scan found by the look of a setting's name.
+        bool AddFound(KeybindEntry entry) {
+            if (told.Contains(PlaceOf(entry.IniPath, entry.Section, entry.Key))) return false;
+            AddEntry(entry);
+            return true;
+        }
+
+        // The shortcuts of one of our mods whose manifest declares none (before 2.0.28), as catalog.json lists them. A row: "section", "key", "label", "help", "default" (else the one of
+        // its settings row) and
+        //   "format"   how the ini has it: "name" (F10), "code" (121), "button" (Start), "mask" (an XInput number, only shown),
+        //              "gesture" (a fixed one, only shown: "pad" says which)
+        //   "keys"     what the mod reads: "F1..F12|Insert", or "any key or mouse button"
+        //   "when"     "Section.Key": the shortcut works only while that is not 0
+        //   "shift"    "Section.Key": it needs Shift while that is not 0; "helpWithShift" is the help for then
+        //   "gesture"  "Section.Key": how often or how long the button is pressed (ShowGesture)
+        //   "tripleTap", "neverOff", "opensMenu"  true or left out (KeybindEntry)
+        // title: its manifest declares the others, under this name; what stays is the controller buttons, for which a manifest has no kind.
+        void AddOwn(SettingsCatalog.Block keys, string modKey, string title, bool on, string ini, Func<string, string, string, string> read) {
+            Func<string, bool> notZero = full => { var p = SettingsCatalog.Split(full); return read(p[0], p[1], "1") != "0"; };
+            Func<string, string, string> shipped = (sec, key) => { var row = SettingsCatalog.Row(keys.Stem, sec, key); return row != null ? row.Text("default") : ""; };
+            string idOf = ModCatalog.ShippedByStem(keys.Stem) != null ? ModCatalog.ShippedByStem(keys.Stem).Name : keys.Stem;
+            foreach (var row in keys.Rows("rows")) {
+                string section = row.Text("section"), key = row.Text("key"), format = row.Text("format");
+                if (title != null && format != "button") continue;
+                string def = row.Has("default") ? row.Text("default") : shipped(section, key);
+                bool works = !row.Has("when") || notZero(row.Text("when")), shift = row.Has("shift") && notZero(row.Text("shift"));
+                var entry = new KeybindEntry {
+                    Id = idOf + ":" + section + "." + key, ModKey = modKey, ModDisplayName = title ?? keys.Text("name"),
+                    IsModEnabled = on, IsFeatureEnabled = works, Priority = keys.Number("priority"),
+                    Label = row.Text("label"), Help = row.Text(shift && row.Has("helpWithShift") ? "helpWithShift" : "help"),
+                    IniPath = ini, IniDisplay = RelPath(ini), Section = section, Key = key,
+                    DefaultValue = def, RawValue = format == "gesture" ? (works ? row.Text("pad") : "None") : read(section, key, def),
+                    Format = format == "name" ? KeybindFormat.KeyName : format == "code" ? KeybindFormat.VkDecimal : KeybindFormat.Gamepad,
+                    Editable = format != "gesture" && format != "mask",
+                    RequiresShift = shift, IsTripleTap = row.Flag("tripleTap"), NeverOff = row.Flag("neverOff"),
+                    OpensMenu = row.Flag("opensMenu")
+                };
+                if (row.Has("keys")) entry.Keys = KeyMap.ReadKeys(row.Text("keys"));
+                if (row.Has("gesture")) {  // ParseEntry writes the help
+                    var p = SettingsCatalog.Split(row.Text("gesture"));
+                    entry.MenuGesture = read(p[0], p[1], shipped(p[0], p[1]));
+                }
+                AddEntry(entry);
+            }
+        }
+
         void AddEntry(KeybindEntry entry) {
             if (entry.Keys == null && entry.Format != KeybindFormat.Gamepad) entry.Keys = entry.Format == KeybindFormat.KeyName ? KeyMap.NamedKeys : KeyMap.CodeKeys;
             ParseEntry(entry);
             Entries.Add(entry);
         }
+
+        static readonly HashSet<string> PrintScreen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "PrintScreen", "PrtSc", "Snapshot" };  // key_names.h
+        static readonly HashSet<string> NoKey = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "", "0", "None", "Off", "False", "Disabled", "Unbound", "0,0,0,0" };  // the mod menu's list
 
         public static void ParseEntry(KeybindEntry entry) {
             entry.VkCode = 0;
@@ -1006,19 +1038,31 @@ namespace Shrine {
                 KeyMap.TryParseVkToken(entry.AutoDefaultName, out vk);
             } else if (entry.Format == KeybindFormat.ReshadeTuple) {
                 KeyMap.TryParseGenericKeyExpression(raw, out vk, out ctrl, out shift, out alt);
-            } else if (entry.Format == KeybindFormat.VkDecimal && int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out vk)) {
+            } else if ((entry.Format == KeybindFormat.VkDecimal || entry.DigitsAreCodes) && int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out vk)) {
                 if (vk > 254) vk = 0;  // a code: 5 is mouse button 4, not the key "5"
             } else {
                 KeyMap.TryParseGenericKeyExpression(raw, out vk, out ctrl, out shift, out alt);
             }
 
-            if (entry.RequiresShift && vk > 0) shift = true;
+            string unknown = null;
+            if (entry.DigitsAreCodes) {
+                string last = raw.Substring(raw.LastIndexOf('+') + 1).Trim();
+                int code;
+                if (int.TryParse(last, NumberStyles.None, CultureInfo.InvariantCulture, out code) && code < 255) vk = code;  // also in Ctrl+5
+                else if (PrintScreen.Contains(last)) vk = 0x2C;
+                else if (vk == 0 && !NoKey.Contains(raw)) unknown = last;
+            }
+            if (entry.RequiresShift && (vk > 0 || unknown != null)) shift = true;
             entry.VkCode = vk;
             entry.Ctrl = ctrl;
             entry.Shift = shift;
             entry.Alt = alt;
             entry.CanonicalKey = KeyMap.BuildCanonicalKeyboard(vk, ctrl, shift, alt, entry.IsTripleTap);
             entry.DisplayKey = KeyMap.BuildDisplayKeyboard(vk, ctrl, shift, alt, entry.IsTripleTap, isAuto);
+            if (unknown != null) {  // it is no key this program knows: shown as it is in the file, as the mod menu does
+                entry.CanonicalKey = "KB:" + (ctrl ? "CTRL+" : "") + (shift ? "SHIFT+" : "") + (alt ? "ALT+" : "") + unknown.ToUpperInvariant();
+                entry.DisplayKey = (ctrl ? "Ctrl + " : "") + (shift ? "Shift + " : "") + (alt ? "Alt + " : "") + unknown;
+            }
         }
 
         // A controller button as KeyText shows it.
@@ -1037,10 +1081,12 @@ namespace Shrine {
             entry.Help = hold ? "Hold " + button + does : "Press " + button + " 3 times quickly" + does;
         }
 
+        public KeybindEntry MenuKey { get { return Entries.FirstOrDefault(e => e.OpensMenu && e.Format != KeybindFormat.Gamepad); } }
+
         // How the mod menu opens in the game: "F10 or Start \u00d73". null when the menu is not installed. The Escape key is never named here.
         public string MenuKeys(out string keyboard, out string pad) {
-            var kb = Entries.FirstOrDefault(e => e.Id == "Menu:Menu.Key");
-            var c = Entries.FirstOrDefault(e => e.Id == "Menu:Menu.HoldButton");
+            var kb = MenuKey;
+            var c = Entries.FirstOrDefault(e => e.OpensMenu && e.Format == KeybindFormat.Gamepad);
             keyboard = kb != null && kb.CanonicalKey.Length > 0 ? kb.DisplayKey : null;
             pad = c != null && c.CanonicalKey.Length > 0 ? c.DisplayKey : null;
             if (kb == null) return null;
@@ -1379,8 +1425,10 @@ namespace Shrine {
                     string prefix = raw.Substring(0, colon + 1);
                     string rest = raw.Substring(colon + 1);
                     int hash = rest.IndexOf('#');
-                    string tail = hash >= 0 ? ("  " + rest.Substring(hash)) : "";
-                    lines[i] = prefix + " " + newValue + tail;
+                    string old = hash >= 0 ? rest.Substring(0, hash) : rest;
+                    string lead = old.Substring(0, old.Length - old.TrimStart().Length), gap = old.Substring(old.TrimEnd().Length);
+                    string tail = hash >= 0 ? ((gap.IndexOf('\t') >= 0 ? gap : "  ") + rest.Substring(hash)) : "";
+                    lines[i] = prefix + (lead.IndexOf('\t') >= 0 ? lead : " ") + newValue + tail;  // tabs stay tabs
                     replaced = true;
                     break;
                 }

@@ -1,6 +1,7 @@
 @echo off
 rem Nioh3FpsShaders.dll - Shader Optimizer (a mod of its own). Offline build. No install.
 rem Shader-file swap at start; ShaderSwap / ShaderHot on the Pso tool (Mods\Tools\Pso). It hooks nothing itself.
+call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 set QG_BUILD_NOWAIT=1

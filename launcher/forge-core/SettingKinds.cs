@@ -63,6 +63,10 @@ namespace Shrine {
             return v == "0" || v == "1" || v == "true" || v == "false" || v == "on" || v == "off" || v == "yes" || v == "no";
         }
 
+        // A name like "MenuKey" means a hotkey, unless the mod says that the setting is a switch or a number.
+        internal static bool IsHotkey(SettingItem item) { return SettingsStore.LooksLikeKeybindName(item.Key) && !SaysNoHotkey(item.ShippedType); }
+        internal static bool SaysNoHotkey(string shippedType) { return shippedType == "switch" || shippedType == "number"; }
+
         // A value that shows what the setting is when the one it has now is 0, 1 or another word for on and off. Null: then it is on/off.
         // `inComment`: the value of the same key in a line that is commented out.
         internal static string Model(SettingItem item, string inComment, Dictionary<string, string> known) {
@@ -80,7 +84,7 @@ namespace Shrine {
         // Before a save: a setting whose remembered first value is 0 or 1 had, or gets, another one. Without this the next reading could not know.
         internal static void Remember(string root, SettingItem item, string newValue) {
             if (item.Kind != SettingKind.Number && item.Kind != SettingKind.Text && item.Kind != SettingKind.Toggle) return;
-            if (item.ShippedValue != null || SettingsStore.LooksLikeKeybindName(item.Key) || !IsSwitchWord(item.DefaultValue)) return;
+            if (item.ShippedValue != null || IsHotkey(item) || !IsSwitchWord(item.DefaultValue)) return;
             string other = new[] { item.Value, newValue }.FirstOrDefault(v => !IsSwitchWord(v));
             if (other != null) IniDefaultsCache.RecordOther(root, item.IniDisplay, SectionIn(item), KeyIn(item), other.Trim());
         }

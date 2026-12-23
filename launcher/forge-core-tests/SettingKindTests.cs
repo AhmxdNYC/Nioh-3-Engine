@@ -13,6 +13,7 @@ namespace Shrine {
                 LiveBridge.GameRunningOverride = () => false;
                 ShippedFiles(temp);
                 OwnKinds(temp);
+                NotEveryKeyIsAHotkey(temp);
                 ShippedFileElsewhere(temp);
                 ForeignIniKinds(temp);
                 ForeignYamlKinds(temp);
@@ -24,6 +25,11 @@ namespace Shrine {
         }
         static SettingItem ReadIn(FakeGame g, string section, string key) {
             return new SettingsStore(g.Dir).Categories.SelectMany(c => c.Items).First(i => i.Key == key && i.Section == section);
+        }
+        static List<KeybindEntry> Hotkeys(FakeGame g) {
+            var keys = new KeybindStore(g.Dir);
+            keys.Reload(new Library(g.Dir), new SettingsStore(g.Dir));
+            return keys.Entries;
         }
         static void Save(FakeGame g, SettingItem item, string value) { new SettingsStore(g.Dir).SetValue(item, value); }
         static readonly string[] OwnInis = { "Mods/Training/Nioh3Training.ini", "Mods/SoulCores/Nioh3SoulCores.ini", "Mods/Saves/Nioh3Saves.ini", "Mods/SkipLoadPrompt/Nioh3SkipLoadPrompt.ini" };
@@ -62,7 +68,7 @@ namespace Shrine {
             var all = items();
             var kinds = all.ToDictionary(i => i.Id, i => i.Kind);
             Check(all.Count(i => i.Kind == SettingKind.Toggle) > 100 && all.Count(i => i.Kind == SettingKind.Number) > 100, "our inis have switches and numbers: " + all.Count);
-            Check(all.Select(i => i.Id + i.Section + i.Label + i.Help).SequenceEqual(without.Select(i => i.Id + i.Section + i.Label + i.Help)), "ours: the file beside the ini adds, hides and moves no setting");
+            Check(all.Select(i => i.Id + i.Section + i.Label + Help(i)).SequenceEqual(without.Select(i => i.Id + i.Section + i.Label + Help(i))), "ours: the file beside the ini adds, hides and moves no setting");
             Check(!all.Any(i => i.Help.IndexOf("Type:", StringComparison.OrdinalIgnoreCase) >= 0), "ours: no help text shows a Type line");
             Check(new SettingsStore(g.Dir).Categories.All(c => c.IniPath == null || !c.IniPath.EndsWith(".default")), "ours: the file beside the ini has no page");
             foreach (string to in new[] { "1", "0" }) {
@@ -80,6 +86,8 @@ namespace Shrine {
             foreach (string key in new[] { "SessionNoDeath", "BossLoot", "HoldKiBreakV2" }) Check(Read(g, training, key).Kind == SettingKind.Toggle, "ours: " + key + " is a switch");
             Check(Read(g, cores, "SoulCoreForms").Kind == SettingKind.Toggle, "ours: SoulCoreForms is a switch, its ending is not Ms");
             Check(Read(g, "Nioh3SkipLoadPrompt.ini", "AutoContinueLoad").Kind == SettingKind.Toggle && Read(g, "Nioh3Saves.ini", "LiveTitle").Kind == SettingKind.Toggle, "ours: the ones of Skip Load Prompt and Saves are switches");
+            Check(Read(g, cores, "FormKey").Kind == SettingKind.Toggle && Read(g, cores, "FormKey").Help.Length == 0, "ours: FormKey is a switch and no hotkey, Soul Cores says so");
+            Check(!Hotkeys(g).Any(k => k.Key == "FormKey"), "ours: and it is not on the Hotkeys page");
             foreach (string key in new[] { "FastSummonSpeed", "FastSummonSpawnCm", "YawWatch", "A9F39", "SealIdleMinMs" }) Check(Read(g, cores, key).Kind == SettingKind.Number, "ours: " + key + " is a number");
             foreach (string key in new[] { "Weather", "PlayerCantDie", "CrossWorldCellLoads", "RespawnOnWinMs" }) Check(Read(g, training, key).Kind == SettingKind.Number, "ours: " + key + " is a number");
 
@@ -110,9 +118,30 @@ namespace Shrine {
             foreach (string ini in OwnInis) { File.Delete(g.At(ini + ".default")); g.Put(ini, Shipped(ini)); }
             if (File.Exists(g.At(memory))) File.Delete(g.At(memory));
             Check(Read(g, training, "Weather").Kind == SettingKind.Toggle, "older: a 0 alone is a switch");
+            Check(Read(g, cores, "FormKey").Kind == SettingKind.Text, "older: a name that ends in Key is taken for a hotkey, as before");
             g.Put(training, IniText(Shipped(training), "Practice", "Weather", "3"));
             Save(g, Read(g, training, "Weather"), "0");
             Check(Read(g, training, "Weather").Kind == SettingKind.Number, "older: once it was 3 it stays a number");
+        }
+
+        // A name that ends in Key gets a hint about hotkeys as long as nobody says that it is something else.
+        static string Help(SettingItem i) { return i.Help == "Hotkey value (also on the Hotkeys page)." ? "" : i.Help; }
+
+        // A mod of anybody can say in its shipped ini that a setting is no hotkey.
+        static void NotEveryKeyIsAHotkey(string temp) {
+            var g = new FakeGame(temp, "no-hotkey");
+            const string ini = "[Main]\r\nFar=300\r\n; Type: switch\r\nBossKey=1\r\n; Type: number\r\nTurnKey=3\r\nOpenKey=5\r\n";
+            g.Put("Nioh3Engine.asi", "ENGINE");
+            foreach (string at in new[] { "plugins/Quick", "Loose" }) {
+                g.Put(at + ".dll", "DLL");
+                g.Put(at + ".ini", ini);
+                string name = at.Split('/').Last() + ".ini";
+                Func<string> keys = () => string.Join(" ", Hotkeys(g).Where(k => k.IniDisplay.EndsWith(name)).Select(k => k.Key).OrderBy(k => k));
+                Check(keys() == "BossKey OpenKey TurnKey", "no hotkey: without a word from the mod the name decides: " + name + " " + keys());
+                g.Put(at + ".ini.default", ini);
+                Check(keys() == "OpenKey", "no hotkey: the mod says what is none: " + name + " " + keys());
+                Check(Read(g, name, "BossKey").Kind == SettingKind.Toggle && Read(g, name, "TurnKey").Kind == SettingKind.Number && Read(g, name, "OpenKey").Kind == SettingKind.Text, "no hotkey: and the settings page shows a switch, a number and a text: " + name);
+            }
         }
 
         // The file beside the ini is no settings file of the player: not in a report's settings, not in the support zip, and it goes with the mod.

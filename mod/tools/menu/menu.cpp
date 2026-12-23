@@ -64,10 +64,12 @@ static_assert(padcard::kDeadL == XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE && padcard::
 #include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 #include "../../common/coremod.h"  // Core API v2 module finder (TASK #197037). Global, so the menu headers can call it.
 #include "../../shared/session_ctx.h"  // Training / Soul Cores state as Core ctx keys (2.0.28 layers audit: no mod exports)
+#include "../../shared/mask_lease_calc.h"
 #include "menu/menu_action_slot.h"  // the accepted action Training logs on Fight now (menustate take_action)
 #include "../../shared/abi/n3svc.h"
 #include "../../shared/abi/modules_abi.h"  // the loader's module table (menu/modtabs.h)
 #include "../../shared/abi/pages_abi.h"  // Page Provider service: one tab per provider (menu_rematch_host.h)
+#include "../../shared/abi/input_abi.h"  // the shortcuts of all mods (menu/hooks.h)
 #include "menu/page_route_calc.h"
 #include "../../common/game_gate_calc.h"  // the GameState tool's sample -> the menu's gates
 #include "menu/pagelines_calc.h"  // all lines of a long hosted page
@@ -552,6 +554,13 @@ int MaskGameButtons(int mask, int ms) {
     InterlockedExchange64(&menu::g_gameMaskUntil, (LONG64)(GetTickCount64() + (ms > 0 ? (ULONGLONG)ms : 0)));
     InterlockedExchange(&menu::g_gameMask, ms > 0 ? mask : 0);
     return menu::Enabled() ? 1 : 0;
+}
+int MaskButtonsAs(const char* who, int mask, int ms) {
+    static SRWLOCK lock = SRWLOCK_INIT;
+    AcquireSRWLockExclusive(&lock);
+    const bool ok = masklease::Set(menu::g_maskLeases, who, mask, ms, GetTickCount64());
+    ReleaseSRWLockExclusive(&lock);
+    return ok && menu::Enabled() ? 1 : 0;
 }
 // #9664/#9670 MenuOpen(): 1 while the mod menu (host of the Boss Rematch pages) is open. Nioh3Training reads it so a pad A press
 // near the Return gate opens the gate page only when no menu is up (the A that picks a menu row must not reopen the page).

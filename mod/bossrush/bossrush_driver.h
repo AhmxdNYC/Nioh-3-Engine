@@ -39,6 +39,7 @@ void RushEnd(brush::Outcome o, const char* why) {
     // the HUD's end-of-run card (bossrush_hud.h): up until A / Enter (Style Meter's result card rule), or Style Meter's ResultShowMs
     const int showMs = RushCardShowMs();
     brush::EndCardOpen(g_rushEndCard, now, showMs);
+    N3CardPadsNew(&g_rushEndPads);
     g_rushSummaryUntil = brush::EndCardUntil(g_rushEndCard);
     Log("BossRush: end card up until %s (Style Meter's result card rule: A / Enter after %d ms%s)", showMs > 0 ? "confirm or timeout" : "confirm",
         N3CARD_ARM_MS, showMs > 0 ? ", [StyleMeter] ResultShowMs" : "; [StyleMeter] ResultShowMs 0 = no timeout");
@@ -195,9 +196,13 @@ void RushTickImpl() {
             // the card is drawn only with the HUD on and the overlay there: otherwise it is not up and must not hold Style Meter's card
             const bool drawn = g_rushCfg.hud && RushCardOk();
             const bool canPress = drawn && RushCardCanPress();
+            // A and the D-pad are the card's until a new fight begins (common/card_fight.h)
+            const uint16_t pad = N3CardPadsTick(&g_rushEndPads, "BossRush", (double)now, g_rushEndCard.st.t0, !g_rushEndCard.st.closed, canPress, 0);
+            if (const char* w = N3CardPadsSay(&g_rushEndPads)) Log("BossRush: A and the D-pad go back to the game (%s); the end card stays, A closes it after the fight", w);
             const bool armed = canPress && !g_rushEndCard.st.closed && (double)now - g_rushEndCard.st.t0 >= N3CARD_ARM_MS;
-            if (brush::EndCardTick(g_rushEndCard, now, canPress, armed && N3CardConfirmDown(), ri > 0 && (ri & 16)))
+            if (brush::EndCardTick(g_rushEndCard, now, canPress, armed && N3CardConfirmDown(pad), ri > 0 && (ri & 16)))
                 Log("BossRush: end card closed by the player (confirm) after %llu ms", (unsigned long long)(now - (uint64_t)g_rushEndCard.st.t0));
+            if (const char* w = N3InputWhy()) Log("BossRush: %s", w);
             if (!drawn && g_rushEndCard.open) { g_rushEndCard.open = false; Log("BossRush: end card not drawn (HUD %s, overlay card %s): closed", g_rushCfg.hud ? "on" : "off", RushCardOk() ? "there" : "missing"); }
             static bool heldLogged = false;
             const bool held = g_rushEndCard.deadline != was;
@@ -205,11 +210,12 @@ void RushTickImpl() {
             heldLogged = held;
             g_rushSummaryUntil = brush::EndCardUntil(g_rushEndCard);
             if (!g_rushEndCard.open) Log("BossRush: end card gone (%s): Style Meter's held result card may show now", g_rushEndCard.st.closed ? "confirmed" : drawn ? "timed out" : "not drawn");
-        }
+        } else RushCardPadOff();
         RushPublish(now); return;
     }
     if (const int cd = CantDieGet(); brush::NoteInfHp(r, cd))  // the end card says when the run had infinite health / can't die on
         Log("BossRush: player %s during the run (ctx assist.cant_die %d): a death cannot end it while on; the end card says so", cd == 1 ? "Infinite health ON" : "Can't die ON", cd);
+    RushCardPadOff();
     ToolsHold(true);
     g_rushArenaRow.store(RushRunArenaRow());  // RushArenaTick samples "in the run's arena" for it
     RushModsSend(true, now);  // the current boss's modifiers (momentum by index), refreshed every second

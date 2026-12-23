@@ -1,4 +1,4 @@
-// game.h - Nioh 3 objects the add-on reads, shared by the camera feature and the F7/F8 diagnostics.
+// game.h - Nioh 3 objects the add-on reads, shared by the camera feature and the diagnostics (diag.cpp).
 // RVAs are v2.02 and always go through Grva(): rvas.json / rvas_gen.h list every one of them.
 #pragma once
 #include <stdint.h>

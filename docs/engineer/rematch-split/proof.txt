@@ -1,0 +1,250 @@
+old: 7b544a962 mod/boss_rematch/rematch.cpp, 6440 lines, 581 declarations; new: the last commit of the split, 35 files
+functions: 347, of them 299 word for word
+
+== only the head changed: another file calls it now, so "static" went and default values stand in the header (17) ==
+AttemptBegin, AttemptMatch, TrainingOwnsFight, ClearedNow, ExecDirectTeleportArm, EdSpawnArm, ExecDirectJourney, CoverBegin, TickResume, WarnFooter, PrepareScrollBag, PrepareResumeHold, PrepareCatalogue, UiFillRow, UiFillFooter, CmdScrollCtl, CmdCover
+
+== changed lines (41 declarations) ==
+Cfg (rm_start.cpp)
+    + Cfg g_cfg;
+    - } g_cfg;
+    + };
+TfState (rm_cover.cpp)
+    + TfState g_tf;
+    - } g_tf;
+    + };
+NativeAttempt (rm_attempt.cpp)
+    + NativeAttempt g_attempt;
+    - } g_attempt;
+    + };
+ResumeHoldState (rm_attempt.cpp)
+    + ResumeHoldState g_resume;
+    - } g_resume;
+    + };
+Gates (rm_attempt.cpp)
+    - if (!g_live) return "not installed";
+    + if (!Live()) return "not installed";
+Spawn (rm_warp.cpp)
+    + Spawn g_sp;
+    - } g_sp;
+    + };
+WavePlace (rm_scroll.cpp)
+    + WavePlace g_wavePlace;
+    - } g_wavePlace;
+    + };
+g_pendAt (rematch.cpp)
+    + ULONGLONG g_pendAt = 0;
+    - ULONGLONG g_pendAt = 0, g_openAt = 0, g_closedSince = 0, g_replayAt = 0, g_exitSince = 0, g_loadDoneAt = 0;
+    + ULONGLONG g_openAt = 0, g_closedSince = 0, g_replayAt = 0, g_exitSince = 0, g_loadDoneAt = 0;
+g_lastFightRow (rm_fight.cpp)
+    - int g_lastFightRow = -1;
+    + int g_lastFightRow = -1;  // #106298: the row an attempt had when it ended, for the post-win white dot
+g_lastFightEnd (rm_fight.cpp)
+    - ULONGLONG g_lastFightEnd = 0;  // #106298: the row an attempt had when it ended, for the post-win white dot
+    + ULONGLONG g_lastFightEnd = 0;
+ToIdle (rm_fight.cpp)
+    - g_scrollNoWaves.store(false);
+    + ScrollNoWavesOff();
+    - const bool deferMap = g_map.active && rcore::ResumeBlocksWrite(g_resume.armed.load() != 0, g_resume.trip.load(), g_resume.source.load(),
+    + const bool deferMap = g_map.active && rcore::ResumeBlocksWrite(ResumeHold().armed.load() != 0, ResumeHold().trip.load(), ResumeHold().source.load(),
+    - liveMission, liveOk, g_resume.session.load() != 0);
+    + liveMission, liveOk, ResumeHold().session.load() != 0);
+    + ResumeDeferMap();
+    - g_resume.deferMap.store(1);
+    - g_resume.deferAt = Ms();
+    + AttemptClear();
+    - g_attempt = NativeAttempt{};
+    - g_attemptPhase.store(aNone);  // legacy operational exit, not training completion
+    + ScrollIdle();
+    - g_et.st = rcore::kEIdle;
+    - g_wavePlace = {};
+    + FreshMissionReset();
+    - g_freshMission = 0;
+    - g_freshDone = false;
+ExecDirectArmFight (rm_fight.cpp)
+    - g_tf = TfState{};
+    + TeleReset();
+ExecDirect (rm_fight.cpp)
+    - g_swappedInPlace.store(true);
+    + SwappedInPlaceSet();
+    - g_mjArm = onJourney;
+    + UnbeatenJourney(onJourney);
+ExecPractice (rm_again.cpp)
+    - if (g_attempt.sequence != previous && g_attemptPhase.load() != aNone) g_practiceOwned.store(true);
+    + if (g_attempt.sequence != previous && g_attemptPhase.load() != aNone) PracticeOwnedSet();
+ExecEmaki (rm_scroll.cpp)
+    + FightScrollStarted(row);
+    - g_state.store(kEmaki);
+    - g_activeRow.store(row);
+TrackEmaki (rm_scroll.cpp)
+    - g_attempt.returnCompleted = rc == 0;
+    + AttemptReturned(rc == 0);
+g_hostedUiAction (rm_cover.cpp)
+    - bool g_hostedUiAction=false, g_coverReadOk=false;
+    + bool g_coverReadOk=false;
+    + bool g_hostedUiAction=false;
+CoverTick (rm_cover.cpp)
+    - g_attemptPhase==aQuarantined,NativeGate(s)==nullptr,
+    + g_attemptPhase.load()==aQuarantined,NativeGate(s)==nullptr,
+HkCoverCreate (rm_cover.cpp)
+    - if (g_wv.hpPlace && (uint32_t)placement == g_wv.hpPlace) InterlockedExchange(&g_wv.bossSeen, 1);
+    + StagedBossSeen(placement);
+TickExitRequest (rematch.cpp)
+    - g_attempt.returnCompleted = rc == 0;
+    + AttemptReturned(rc == 0);
+    + NativeAgainWait(row, t);
+    - g_nativeAgainRow = row; g_nativeAgainAt = t;
+    - g_nativeAgainSequence = g_attemptSequence; g_nativeAgainEpoch = g_requestEpoch.load();
+TickRequests (rematch.cpp)
+    - else if (kind == kReqTeleport) { g_noSwap = true; ExecDirect(row, s, t, true, true); g_noSwap = false; }
+    + else if (kind == kReqTeleport) ExecTeleport(row, s, t);
+Tick (rematch.cpp)
+    - g_lastTick.store(t);
+    + TickSeen(t);
+    - if (g_attemptWonDone.exchange(false) && g_attemptPhase.load() == aActive) RetireWonAttempt();
+    + if (AttemptWonTake() && g_attemptPhase.load() == aActive) RetireWonAttempt();
+    - if (s.st[2] && g_retiredRow.load() >= 0) g_retiredRow.store(-1);  // a load (return, reload, new mission) ends the retired gate
+    + if (s.st[2]) RetiredGateEnd();  // a load (return, reload, new mission) ends the retired gate
+    - g_qChangedAt.store(t);
+    + QueueChanged(t);
+    - if (g_wantScan.exchange(false)) DoScan(s);
+    + if (ScanTake()) DoScan(s);
+    - if (g_scGive.exchange(false)) ExecScrollGive();
+    + ScrollGiveTick();
+HkArena (rm_arena.cpp)
+    - { CoverLock lock; if(lock.held){const Snap s=ReadSnap();if(s.msOk&&s.ms14==g_cover.start)g_cover.Entry(g_attempt.sequence,s.ms28,0,true);} }
+    + CoverFightBegan();
+LeaveArena (rm_menu.cpp)
+    - if (rc > 0) { fight::ForceEnd(src); g_staleBbm.store(false); }
+    + if (rc > 0) { fight::ForceEnd(src); StaleBossModeOver(); }
+JourneyStep (rm_menu.cpp)
+    - if (g_live.load()) g_wantScan.store(true);  // the next scan reads the Journeys again
+    + if (Live()) ScanWant();  // the next scan reads the Journeys again
+    - g_mjPick.store(0);
+    + JourneyPick(0);
+    - g_mjPick.store(v);
+    + JourneyPick(v);
+ItemsPageRematch (rm_menu_rows.cpp)
+    - if (g_live.load()) add(kItJourney);  // here only: inside a fight the Journey cannot change
+    + if (Live()) add(kItJourney);  // here only: inside a fight the Journey cannot change
+    - if (g_live.load()) add.BossList();
+    + if (Live()) add.BossList();
+    - if (g_live.load()) add(kItPractice);
+    + if (Live()) add(kItPractice);
+BeginHostedFight (rm_menu.cpp)
+    - if(!g_live.load())why="Boss Matches unavailable";
+    + if(!Live())why="Boss Matches unavailable";
+PrepareGateRights (rm_fight.cpp)
+    + g_gateOk = GroupOk("GATE", &g_gateWhy);
+PrepareSites (rm_start.cpp)
+    + CoverStart();
+    - g_coverReadOk=CoverAnchors();
+    - Log("Rematch: transition readiness anchors %s",g_coverReadOk?"matched":"unavailable");
+    - if(!g_coverReadOk)PSkip_Off("BossRematch","Rematch transition readiness anchors (loading cover)",nullptr);  // #163749
+    + SpawnReady();
+    - g_spawnOk = GroupOk("SPAWN", &g_spawnWhy) && ResolveSpawn(&g_spawnWhy);
+    - g_gateOk = GroupOk("GATE", &g_gateWhy);
+PrepareSelfTest (rm_again.cpp)
+    - g_stagedFinal = 1;
+    + StagedFinalSet(1);
+UiChange (rm_menu.cpp)
+    - g_stagedFinal = dir == 0 ? !g_stagedFinal : dir > 0;
+    + StagedFinalSet(dir == 0 ? !g_stagedFinal : dir > 0);
+UiOpen (rm_menu.cpp)
+    - if (g_live.load()) g_wantScan.store(true);
+    + if (Live()) ScanWant();
+ActBossRoute (rm_menu.cpp)
+    - g_arenaOnlyRow.store(-1);
+    + ArenaOnlyPick(-1);
+ActArenaTrain (rm_menu.cpp)
+    - g_arenaOnlyRow.store(row);
+    + ArenaOnlyPick(row);
+UiActFightAgainNative (rm_menu.cpp)
+    - g_againRoute.store(item == kItFightAgainNow ? kAgainDirect : kAgainShrine);  // human 2026-12-14: Fight again directly
+    + AgainRouteSet(item == kItFightAgainNow ? kAgainDirect : kAgainShrine);  // human 2026-12-14: Fight again directly
+UiAct (rm_menu.cpp)
+    - if (!g_live.load()) {
+    + if (!Live()) {
+UiFill (rm_menu.cpp)
+    - const char* gate = !g_live.load() ? "Boss Matches off; settings available" : g_state.load() != kIdle ? nullptr : Gates(s, true);
+    + const char* gate = !Live() ? "Boss Matches off; settings available" : g_state.load() != kIdle ? nullptr : Gates(s, true);
+CmdTrainArena (rm_commands.cpp)
+    - g_arenaOnlyRow.store(row);
+    + ArenaOnlyPick(row);
+CmdStatus (rm_commands.cpp)
+    + LastResult(last, sizeof(last));
+    - AcquireSRWLockShared(&g_lock);
+    - memcpy(last, g_last, sizeof(last));
+    - ReleaseSRWLockShared(&g_lock);
+CmdAgain (rm_commands.cpp)
+    - g_againRoute.store(kAgainIni);
+    + AgainRouteSet(kAgainIni);
+Command (rm_commands.cpp)
+    - snprintf(reply, n, "pong Nioh3BossRematch %s live=%d", ADDON_VERSION, g_live.load());
+    + snprintf(reply, n, "pong Nioh3BossRematch %s live=%d", ADDON_VERSION, Live());
+    - if (!g_live) {
+    + if (!Live()) {
+    - g_wantScan.store(true);
+    + ScanWant();
+
+== new declarations: the owners' small functions (33) ==
+  rematch.cpp: void StaleBossModeOver() { g_staleBbm.store(false); }
+  rm_again.cpp: void FreshMissionReset() { g_freshMission = 0; g_freshDone = false; }
+  rm_again.cpp: void RetiredGateEnd() { if (g_retiredRow.load() >= 0) g_retiredRow.store(-1); }
+  rm_again.cpp: void NativeAgainWait(int row, ULONGLONG t) { g_nativeAgainRow = row; g_nativeAgainAt = t; g_nativeAgainSequence = g_attemptSequence; g_nativeAgainEpoch = g_requestEpoch.load(); }
+  rm_again.cpp: void AgainRouteSet(int route) { g_againRoute.store(route); }
+  rm_attempt.cpp: void TickSeen(ULONGLONG t) { g_lastTick.store(t); }
+  rm_attempt.cpp: void QueueChanged(ULONGLONG t) { g_qChangedAt.store(t); }
+  rm_attempt.cpp: void AttemptClear() { g_attempt = NativeAttempt{}; g_attemptPhase.store(aNone); // legacy operational exit, not training completion }
+  rm_attempt.cpp: void AttemptReturned(bool ok) { g_attempt.returnCompleted = ok; }
+  rm_attempt.cpp: bool AttemptWonTake() { return g_attemptWonDone.exchange(false); }
+  rm_attempt.cpp: void ResumeDeferMap() { g_resume.deferMap.store(1); g_resume.deferAt = Ms(); }
+  rm_attempt.cpp: const ResumeHoldState& ResumeHold() { return g_resume; }
+  rm_cover.cpp: void SwappedInPlaceSet() { g_swappedInPlace.store(true); }
+  rm_cover.cpp: void TeleReset() { g_tf = TfState{}; }
+  rm_cover.cpp: void CoverStart() { g_coverReadOk=CoverAnchors(); Log("Rematch: transition readiness anchors %s",g_coverReadOk?"matched":"unavailable"); if(!g_coverReadOk)PSkip_Off("BossRematch","Rematch transition readiness anchors (loading cover)",nullptr); // #163749 }
+  rm_cover.cpp: void CoverFightBegan() { CoverLock lock; if(lock.held){const Snap s=ReadSnap();if(s.msOk&&s.ms14==g_cover.start)g_cover.Entry(g_attempt.sequence,s.ms28,0,true);} }
+  rm_fight.cpp: void FightScrollStarted(int row) { g_state.store(kEmaki); g_activeRow.store(row); }
+  rm_fight.cpp: void PracticeOwnedSet() { g_practiceOwned.store(true); }
+  rm_fight.cpp: void ArenaOnlyPick(int row) { g_arenaOnlyRow.store(row); } // -1 = none
+  rm_fight.cpp: void ExecTeleport(int row, const Snap& s, ULONGLONG t) { g_noSwap = true; ExecDirect(row, s, t, true, true); g_noSwap = false; }
+  rm_level.cpp: void JourneyPick(int v) { g_mjPick.store(v); }
+  rm_menu.cpp: setting_ui::Store<kConfigN> g_configValues;
+  rm_menu.h: constexpr int kItPageDefaults = -69; // menu/page_defaults_menu.h
+  rm_rows.cpp: void ScanWant() { g_wantScan.store(true); }
+  rm_rows.cpp: bool ScanTake() { return g_wantScan.exchange(false); }
+  rm_say.cpp: void LastResult(char* out, size_t n) { // n = at most the size of g_last AcquireSRWLockShared(&g_lock); memcpy(out, g_last, n); ReleaseSRWLockShared(&g_lock); }
+  rm_scroll.cpp: void ScrollIdle() { g_et.st = rcore::kEIdle; g_wavePlace = {}; }
+  rm_scroll.cpp: void ScrollNoWavesOff() { g_scrollNoWaves.store(false); }
+  rm_scroll.cpp: void ScrollGiveTick() { if (g_scGive.exchange(false)) ExecScrollGive(); }
+  rm_warp.cpp: void SpawnReady() { g_spawnOk = GroupOk("SPAWN", &g_spawnWhy) && ResolveSpawn(&g_spawnWhy); }
+  rm_waves.cpp: void UnbeatenJourney(uint8_t j) { g_mjArm = j; }
+  rm_waves.cpp: void StagedBossSeen(uint64_t placement) { if (g_wv.hpPlace && (uint32_t)placement == g_wv.hpPlace) InterlockedExchange(&g_wv.bossSeen, 1); }
+  rm_waves.cpp: void StagedFinalSet(int v) { g_stagedFinal = v; }
+
+== read functions (92) ==
+ActiveRow() = g_activeRow, AgainRouteNow() = g_againRoute, Attempt() = g_attempt, AttemptSeq() = g_attemptSequence, BypassId() = g_bypassId, ClearGuardOk() = g_clearGuardOk, Config() = g_cfg, ConfigBoot() = g_configBoot, ConfigSaveState() = g_configSaveState, ConfigValues() = g_configValues, EmakiMap() = g_map, EmakiOk() = g_emakiOk, EmakiRow() = g_eRow, EmakiTrack() = g_et, EmakiWhy() = g_emakiWhy, ExitOk() = g_exitOk, ExitWhy() = g_exitWhy, FightArenaOnly() = g_fightArenaOnly, FightLoads() = g_fightLoads, FightOn() = g_fight, FightRow() = g_fightRow, FightWarp() = g_fightWarp, FnFirst() = g_fnFirst, FnNow() = g_fn, FnowOk() = g_fnowOk, FnowWhy() = g_fnowWhy, FreshAt() = g_freshAt, FreshDone() = g_freshDone, GateOk() = g_gateOk, GateReq() = g_gateReq, GateWant() = g_gateWant, GateWhy() = g_gateWhy, JourneyCur() = g_mjCur, JourneyMax() = g_mjMax, JourneyPicked() = g_mjPick, LastFightEnd() = g_lastFightEnd, LastFightRow() = g_lastFightRow, LastTick() = g_lastTick, ListCycleNow() = g_listCycle, LoadMs() = g_loadMs, LoadRiseAt() = g_loadRiseAt, MenuMsg() = g_msg, MenuSel() = g_sel, NativeAgainRow() = g_nativeAgainRow, Pages() = g_uiPages, PhaseNow() = g_attemptPhase, PosAtLoad() = g_posAtLoad, PosAtLoadOk() = g_posAtLoadOk, PracticeOwned() = g_practiceOwned, RaOk() = g_raOk, RaWhy() = g_raWhy, ReplayIn() = g_replayIn, RequestEpoch() = g_requestEpoch, RequestPending() = g_pend, RequestWord() = g_req, RowStatus() = g_status, Rows() = g_rows, ScanGen() = g_scanGen, ScrollNoWaves() = g_scrollNoWaves, SpawnNow() = g_sp, SpawnOk() = g_spawnOk, SpawnWhy() = g_spawnWhy, StagedFinal() = g_stagedFinal, StaleBossMode() = g_staleBbm, StateNow() = g_state, SwappedInPlace() = g_swappedInPlace, TeleLoad() = g_tf, TrainingDestination() = g_trainingDestination, UiBoss() = g_uiBoss, WarpOk() = g_warpOk, WarpStep() = g_warpStep, WarpWhy() = g_warpWhy, Warps() = g_warps, WavePlaceNow() = g_wavePlace, WaveVetoOk() = g_waveVetoOk, at::CharMgr() = G_CH, at::ClearDb() = G_CLEAR, at::DataDb() = G_DATA, at::EmakiRequest() = F_EMAKIREQ, at::GameMain() = G_GM, at::Inventory() = G_INV, at::MenuMgr() = G_MENUMGR, at::MissionCleared() = F_CLEARED, at::MissionMgr() = G_MS, at::MissionQueue() = G_QUEUE, at::NetMgr() = G_NET, at::OpenReplay() = F_OPENREPLAY, at::PlayMode() = G_PM, at::PlayerTab() = G_PT, at::RequestById() = F_REQBYID, at::RequestReturn() = F_REQRETURN, at::WaveMgr() = G_WAVEMGR
+
+== old lines outside of declarations (comments, #include) that are gone (0) ==
+
+== problems (0) ==
+
+== which file holds which function ==
+rematch.cpp: DlcStartKind Post TickLoadEdges TickMissionChange TickExitHoldLog TickExitRequest TrTake TrAbort TrGated TickRequests MatchTick ReportCtxTick Tick
+rm_again.cpp: PracticeRow PracticeReturnGate ExecPractice SelfTestTick NativeGateMission WavesGateNow RetiredGateRow RetireWonAttempt NativeGateRow NativeAgainOwned FreshMissionTick FadL1Check FightAgainDirect NgrHomeUp NativeGateRetryTick ExecField PrepareSelfTest
+rm_arena.cpp: HkLesson LogWhiteDot HkDotIndex HkDot HkArenaMission HkArenaIds HkArenaHeader HkArena CanStart CanFight CanShrine CanArena
+rm_attempt.cpp: ReturnInfo PlayerTabSlot0Off ReadSnap AttemptStartGate AttemptQuarantine ReadLiveMission ResumeSkipNow ResumeSaveWrite ResumeBackupWrite ResumeArm AttemptBegin AttemptMatch SessionGate NativeGate ExitGate RosterStillPending AttemptObserve AttemptEffectsAllowed AttemptReturnGate AttemptReturning XwPending TrCtxNow TrainingOwnsFight Gates TickResume PrepareResumeHold NoteNativeWin
+rm_calls.cpp: ReplayMenuOff ReplayMenuBusy CallOpenReplay CallCleared CallRequestById CallLoadingScreenEnd StageWorld CallEmakiRequest CallReturn
+rm_commands.cpp: CmdPosReset CmdPeek CmdTrainArena CmdStatus CmdRow CmdAgain CmdFightShrine CmdTrainScroll CmdStart Command PlayerExists NoteWavesEnd FightLogMode FightLogId FightLogName LogPartners
+rm_cover.cpp: ExecDirectTeleportArm CoverRead CoverRdAt CoverRel32 CoverAnchorsDlc2 CoverAnchors CoverBegin CtStart CoverTick HkCoverCreate TfWorldLog TfLoadEdge TfReadyLog TfLsEnd TfTick CoverSnapshot CoverPresented CoverCancel CmdCover
+rm_fight.cpp: RightsCheckHook EntryGateChoice SetPracticeNext FnName Refuse ToIdle ExecOpen TrainingSwapAvailable TrainingPreload EdGateArm ExecDirectArmFight ExecQueueFreeSlot ExecDirect DoWarp FnVerify GateTick TrackTitleExit TrackMenuOpen TrackReplayLanded TrackReplayLoad TrackFightInMission TrackReplay TitleWatchdog PrepareGateRights
+rm_level.cpp: CallClearedJ JourneyNow JourneyScan LvSyncMiss LvSyncSiteOk LvSyncAddr LvSyncSupported LvSyncRead LvSyncWrite LvSyncWant LvSyncSaveThread LvSyncNeedsLoad LvSyncToggle LvSyncBegin ExecDirectJourney LvSyncApplyLive LvSyncDirtyAddr LvSyncWriteLive LvSyncTick
+rm_menu.cpp: RowStaged LeaveArenaOffered LeaveArena JourneyStep GateMode EnterPage WarnFooter DlcLockForItem IsTrainListPage ListStopRef ListFavKind EnsureListCycle ListFilterLabel RowInCurrentList FavChange BeginHostedFight UiTestFight UiActHosted SaveConfigThread ConfigReload ConfigReload ConfigIniStamp UiSettingsPrepare SaveUiSettings CycleListFilter NavNowMs UiChangeToggles UiChange TabOfPages RememberTab UiOpen WavesGateLive FightRowLesson UiGatePage UiOpenAt UiMove UiTakeHostMenu UiClearHostMenu UiTakeGoto TrainHereOk CanMatchArena StartScrollRecord ActRouteConfirmText ActBossRoute ArenaTrainRoute ArenaTrainWhy ActArenaTrain ScrollRowItem ActScrollFight ActOpenWorld UiActRootOpen UiActLeaveArena UiActReturnNative UiActReturnHome UiActFightAgainNative UiActFightAgain UiActPracticeReturn UiActPracticeStart UiActStartRow UiAct UiBack UiFill
+rm_menu.h: AddBossFightItems
+rm_menu_rows.cpp: FavPath FavEnsureLoaded FavHas FavWriteFile FavSet FavRowOfItem FavMark TrainingTabPresent GateSpawnedCount IsGateJumpItem AddGateTrainingRows ItemsPageRematch ItemsPageGate ItemsBase Items PageTitle IsFightRule ItemGroup UiFillRowRules UiFillRowNavAct UiFillRowNavTools UiFillRowNav UiFillRowList UiFillRow UiFillFooterTraining UiFooterPagesSetting UiFillFooterPages UiFillFooterRules UfArenaTrain UfRowList UiFillFooterList UiFillFooter
+rm_rows.cpp: RowName FindMissionRecord DlcResolveLog OwnsDlcBit MissionEra MissionIdOfRow DlcLockMission DlcLockForRow UnhideApply UnhideRestore DoScan ReadText Beside ArenaPath PrepareCatalogue NameForPlacement
+rm_say.cpp: Ms ToastF Result Toast
+rm_scroll.cpp: ScrollReturnReadyHook KindOf IsScroll FindScroll CountScrollItems CountBagItem ReadEmakiTab ReadEmakiStart ScrollLoadStuck WrGuard MapReadGuard MapRestoreNow ExecScrollGive ScrollDrawByte ScrollSeedScan ScrollCoverSet ScrollCoverOn EmakiNoItemKey ExecEmaki EmakiRecPiece LogEmakiRecords WaveMgrSlot LogEmakiWave WaveManagerState WaveRunIsOver LiveRecordWarp WavePlaceTick TrackEmakiOnlineWarn TrackEmaki ScrollCoverTick RematchScrollMission PrepareScrollBag CmdScrollCtl
+rm_start.cpp: PrepareSiteGlobals PrepareFresh PrepareSites PrepareSummary Prepare Live SetPumpLive Pump ApplyLiveSetting
+rm_warp.cpp: PlayerChar PlayerPos CallWarp Rel32 ResolveWarp ResolveSpawn CallWpFind SpawnLast SpawnWrite SpawnApplyNotStart SpawnApply SpawnRestore EdSpawnArm SpawnTick
+rm_waves.cpp: ClearByte VetoClear VetoRosterClearWait ScrollTrainingNow VetoWaveRequest WavePush WaveRestore WaveInvoke WaveCall StagedWaveReset StagedWaveArm StagedWaveWatch StagedHpTry OnStagedBoxPoll StagedPlaceTick OnStagedWave InstallClearGuard UnbeatenArm UnbeatenTick ClearedNow

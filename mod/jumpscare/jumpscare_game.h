@@ -276,16 +276,13 @@ static void JsStingTick(uint64_t now) {
     if (g_js_noteClearAt && now >= g_js_noteClearAt) { g_js_noteClearAt = 0; if (p_js_note) p_js_note(""); }
 }
 
-// ---- debug key: the configured virtual key, pressed while the game window has the focus ----
-static int JsDebugKey(int vk) {
-    static int was;
-    if (!vk) { was = 0; return 0; }
-    DWORD pid = 0; HWND fg = GetForegroundWindow();
-    if (fg) GetWindowThreadProcessId(fg, &pid);
-    const int down = pid == GetCurrentProcessId() && (GetAsyncKeyState(vk) & 0x8000) != 0;
-    const int edge = down && !was;
-    was = down;
-    return edge;
+// ---- the test key ([Hotkey] DebugKey in manifest.ini, off by default): the Input tool reads it, only while the game is in front ----
+static int JsTestKey(void) {
+    static N3Key k;
+    const int hit = N3KeyPressed(&k, "Jumpscare", "Jumpscare", "DebugKey") != 0;
+    const char* why = N3InputWhy();
+    if (why) Log("JUMPSCARE: %s", why);
+    return hit;
 }
 
 // ---- the tick (game thread, every frame; work every 100 ms) ----
@@ -295,7 +292,7 @@ static void JumpscareTick(void) {
     const uint64_t now = GetTickCount64();
     JsCfg c;
     AcquireSRWLockShared(&g_js_lock); c = g_js_cfg; ReleaseSRWLockShared(&g_js_lock);
-    const int key = c.enabled ? JsDebugKey(c.debugKey) : 0;
+    const int key = c.enabled ? JsTestKey() : 0;
     JsStingTick(now);
     if (!key && now - last < 100) return;
     last = now;
@@ -312,7 +309,7 @@ static void JumpscareTick(void) {
     g_js_lastGate = gate;
     JsIn in; memset(&in, 0, sizeof in);
     in.now = now; in.enabled = c.enabled; in.force = key; in.gate = gate; in.epoch = epoch; in.playerDead = gi.playerDead;
-    if (key) Log("JUMPSCARE debug key %d pressed: wave forced (now %s, gate %s)", c.debugKey, JsStateName(g_js_w.state), JsGateName(gate));
+    if (key) Log("JUMPSCARE test key pressed: wave forced (now %s, gate %s)", JsStateName(g_js_w.state), JsGateName(gate));
     if (g_js_w.state == JS_LOADING) JsReadyCount(&in.allReady, &in.anyReady);
     if (g_js_w.state == JS_ACTIVE && gi.gameMain && gi.gsOk && !gi.gs2) JsActiveRead(&in.tracked, &in.alive, &in.farAway);
     else if (g_js_w.state == JS_ACTIVE) { in.tracked = 1; in.alive = 1; }  // no table reads during a load: the epoch / gate end the wave

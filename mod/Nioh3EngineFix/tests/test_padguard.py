@@ -1,9 +1,9 @@
-"""test_padguard.py - PadListGuard (#79 / #55) sites against the decrypted v2.02 dump (needs capstone + numpy).
+"""test_padguard.py - PadListGuard (#79 / #55) sites in every 3.00 game dump (needs capstone + numpy).
 
-    py -I tests/test_padguard.py [path/to/Nioh3.dump.exe]
+    py -I tests/test_padguard.py [dump ...]
 
 For every entry of ../crash_guards/padguard_cave.h kWalks:
-  * the table == patches.json PGn (rva, len, orig) and rvas.json has the RVA (Grva on other builds)
+  * the table == patches.json PGn (len, orig) and rvas.json has the pattern that finds it (img.grva)
   * the dump bytes at the site == orig; it decodes as `cmp node, head ; je exit` and the table shape agrees (Shaped())
   * the first instruction at the je target == exitBytes, and the site is a loop head (a back edge lands on it, or the
     node load right before it is one)
@@ -27,13 +27,11 @@ except ImportError as e:
     print("SKIP test_padguard: Python module '%s' not installed (py -m pip install capstone numpy, without --user: py -I does not see user packages)" % e.name)
     sys.exit(0)
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from _gamedump import dumps  # noqa: E402
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"re\Nioh3.dump.exe")
 fails = []
-# the per-frame pad manager walkers (PadMgrUpdate 43671C -> 4385xx): 42FAC8 mode 3 (jmp from 438752), 430B58 mode 1 (call 43873A),
-# 438604 (call 4385F0), 4309F8 (call 4385F8)
-# 433A4C: the pad state update (calls the 2nd pad map at() 431E6C), reached from PadMgrUpdate (GitHub #123 stack 433ADF <- 435546 <- 435473 <- 436797)
-HOSTS = (0x42FAC8, 0x4309F8, 0x430B58, 0x438604, 0x433A4C)
 
 
 def check(cond, msg):
@@ -44,10 +42,10 @@ def check(cond, msg):
 
 def table():
     src = (ROOT / ".." / "crash_guards" / "padguard_cave.h").read_text(encoding="utf-8")
-    rows = re.findall(r"\{0x([0-9A-F]+),\s*(\d+), (\d), (kRbx|kRdi), \{([^}]*)\},\s*(\d), \{([^}]*)\}\}", src)
+    rows = re.findall(r"\{0x([0-9A-F]+),\s*(\d+), (\d), (kRax|kRbx|kRdi), \{([^}]*)\},\s*(\d), \{([^}]*)\}\}", src)
     out = []
     for rva, ln, cl, node, orig, el, ex in rows:
-        out.append(dict(rva=int(rva, 16), len=int(ln), cmp=int(cl), node="rbx" if node == "kRbx" else "rdi",
+        out.append(dict(rva=int(rva, 16), len=int(ln), cmp=int(cl), node=node[1:].lower(),
                         orig=bytes(int(x, 16) for x in re.findall(r"0x([0-9A-F]{2})", orig)),
                         exit=bytes(int(x, 16) for x in re.findall(r"0x([0-9A-F]{2})", ex))[:int(el)]))
     return out
@@ -66,15 +64,19 @@ def chain_parent(img, unwind):
     return struct.unpack_from("<III", img, unwind + 4 + ((ncodes + 1) & ~1) * 2)
 
 
-def main():
-    img = DUMP.read_bytes()
+def test(game):
+    img = game.data
     md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
     md.detail = True
     ents = pdata(img)
     sites = table()
+    for s in sites:
+        s["key"], s["rva"] = s["rva"], game.grva(s["rva"])
+    hosts = {next(b for b, e, u in ents if b <= s["rva"] < e) for s in sites}
+    check(len(hosts) == 5, "the walks are in %d functions, want the 5 pad manager walkers" % len(hosts))
     check(len(sites) == 16, "padguard_cave.h: parsed %d sites, want 16" % len(sites))
     doc = json.loads((ROOT / "patches.json").read_text(encoding="utf-8"))
-    pg = {int(s["rva"], 16): s for s in doc["sites"] if s["group"] == "PG"}
+    pg = {game.site(s["id"]): s for s in doc["sites"] if s["group"] == "PG"}
     check(sorted(pg) == sorted(s["rva"] for s in sites), "patches.json PG sites != padguard_cave.h kWalks")
     rv = {int(e["rva"], 16) for e in json.loads((ROOT / "rvas.json").read_text(encoding="utf-8"))["rvas"]}
 
@@ -113,7 +115,7 @@ def main():
         p = pg.get(rva)
         ok &= check(p is not None and p["len"] == ln and bytes(int(x, 16) for x in p["orig"].split()) == s["orig"],
                     "%s: patches.json entry differs" % tag)
-        ok &= check(rva in rv, "%s: not in rvas.json (run tools/gen_rvas.py DUMP)" % tag)
+        ok &= check(s["key"] in rv, "%s: not in rvas.json (run tools/gen_rvas.py DUMP)" % tag)
         ins = list(md.disasm(img[rva:rva + 16], rva))[:2]
         cmp_, je = ins
         ok &= check(cmp_.mnemonic == "cmp" and cmp_.size == s["cmp"] and je.mnemonic == "je" and cmp_.size + je.size == ln,
@@ -126,7 +128,7 @@ def main():
         ok &= check(first.size == len(s["exit"]), "%s: exitBytes is not exactly the first instruction at %X" % (tag, exit_))
         # host function + chunks chained to it
         host = next(((b, e, u) for b, e, u in ents if b <= rva < e), None)
-        ok &= check(host is not None and host[0] in HOSTS, "%s: host function %s is not a pad manager walker %s" % (tag, host and hex(host[0]), [hex(h) for h in HOSTS]))
+        ok &= check(host is not None and host[0] in hosts, "%s: host function %s is not a pad manager walker %s" % (tag, host and hex(host[0]), [hex(h) for h in hosts]))
         s["host"] = host[0] if host else 0
         chunks = [(b, e) for b, e, u in ents if (chain_parent(img, u) or (None,))[0] == s["host"]]
         ranges = [(host[0], host[1])] + chunks
@@ -161,11 +163,11 @@ def main():
             rd, wr = i.regs_access()
             rn = {reg(r) for r in rd}
             wn = {reg(r) for r in wr}
-            fam = {"rbx": {"rbx", "ebx", "bx", "bl", "bh"}, "rdi": {"rdi", "edi", "di", "dil"}}[want]
+            fam = {"rax": {"rax", "eax", "ax", "al", "ah"}, "rbx": {"rbx", "ebx", "bx", "bl", "bh"}, "rdi": {"rdi", "edi", "di", "dil"}}[want]
             r = bool(rn & fam)
             w = bool(wn & fam) and not r
             # a 32-bit write zero-extends: a full write; 8/16-bit writes are partial (count as a read)
-            if wn & fam and not (wn & {want, {"rbx": "ebx", "rdi": "edi"}[want]}):
+            if wn & fam and not (wn & {want, "e" + want[1:]}):
                 r = True
             return r, w
 
@@ -178,6 +180,8 @@ def main():
                 if i is None:
                     dead_ok = False  # left the host without a verdict
                     break
+                if i.mnemonic == "call" and want == "rax":
+                    break  # a call overwrites rax
                 if i.mnemonic == "call":
                     pc = i.address + i.size
                     continue
@@ -200,24 +204,34 @@ def main():
         ok &= check(dead_ok, "%s: node register %s may be read after the exit %X before it is written" % (tag, want, exit_))
         print("%-10s host %X  %-34s exit %X  %s" % (tag, s["host"], cmp_.mnemonic + " " + cmp_.op_str + " / je", exit_, "OK" if ok else "FAIL"))
 
-    # completeness: every `mov r,[r]` + `cmp r, ...` walk head in the four hosts is in the table
-    for h in HOSTS:
+    # completeness: every `mov r,[r]` + `cmp r, ...` walk head in the five hosts is in the table
+    for h in hosts:
         b, e, _ = next(x for x in ents if x[0] == h)
         ins = list(md.disasm(img[b:e], b))
         for k in range(len(ins) - 2):
             m = re.match(r"(r\w+), qword ptr \[(r\w+)\]$", ins[k].op_str)
-            if ins[k].mnemonic != "mov" or not m or m.group(1) not in ("rbx", "rdi"):
+            if ins[k].mnemonic != "mov" or not m or m.group(1) not in ("rax", "rbx", "rdi"):
                 continue
             for j in (k + 1, k + 2):
                 if ins[j].mnemonic == "cmp" and ins[j].op_str.startswith(m.group(1) + ", ") and ins[j + 1].mnemonic == "je":
                     check(any(s["rva"] == ins[j].address for s in sites), "host %X: walk head %X not in the table" % (h, ins[j].address))
+
+
+def main():
+    imgs = dumps(sys.argv[1:])
+    for game in imgs:
+        if game.version == "2.02":
+            continue  # the table holds the 3.00 bytes
+        print("== " + game.version)
+        test(game)
     print()
     if fails:
         print("FAILED (%d):" % len(fails))
         for f in fails:
             print("  - " + f)
         return 1
-    print("ALL %d PADGUARD SITES OK: bytes, shape, exit, loop head, no branch into the range, node dead at exit, table complete" % len(sites))
+    if imgs:
+        print("ALL PADGUARD SITES OK: bytes, shape, exit, loop head, no branch into the range, node dead at exit, table complete")
     return 0
 
 

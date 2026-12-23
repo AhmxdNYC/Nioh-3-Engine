@@ -73,17 +73,23 @@ SHIPPED = (
     ModInfo(name="DpsMeter", dll="Nioh3DpsMeter.dll", dir="Mods/DpsMeter", order=140, hidden=False,
             display_name="DPS Meter", description="Real-time damage per second & fight breakdown overlay",
             category="HUD & Meters", report_area="meters", ini_poll_ms=500, profile_group="gameplay", default_on=True),
+    ModInfo(name="AttackNames", dll="Nioh3AttackNames.dll", dir="Mods/AttackNames", order=145, hidden=False,
+            display_name="Attack Names", description="Live list of your attacks by name: martial arts, weapon skills and basic moves",
+            category="HUD & Meters", report_area="meters", ini_poll_ms=500, profile_group="gameplay", default_on=True),
     ModInfo(name="ExtraWeapons", dll="Nioh3ExtraWeapons.dll", dir="Mods/ExtraWeapons", order=150, hidden=False,
             display_name="Extra Weapons", description="Additional weapon equip slots & quick-swap support",
             category="Combat & Gameplay", report_area="training", ini_poll_ms=1000, profile_group="gameplay", default_on=True),
     ModInfo(name="ArtsProficiency", dll="Nioh3ArtsProficiency.dll", dir="Mods/ArtsProficiency", order=160, hidden=False,
             display_name="Arts Proficiency HUD", description="Panel with your Arts Proficiency chain time, longest and total AP time this boss run, and the AP level",
             category="HUD & Meters", report_area="training", ini_poll_ms=1000, profile_group="gameplay", default_on=True),
+    ModInfo(name="HeavierMovement", dll="Nioh3HeavierMovement.dll", dir="Mods/HeavierMovement", order=165, hidden=False,
+            display_name="Heavier Movement", description="Less floaty: jumps and falls take less time, jump height stays the same. Also your animation and turn speed, and hit stop. Enemies are not changed",
+            category="Combat & Gameplay", report_area="core", ini_poll_ms=1000, profile_group="gameplay", default_on=True),
     ModInfo(name="Training", dll="Nioh3Training.dll", dir="Mods/Training", order=170, hidden=False,
             display_name="Training & Practice Suite", description="Practice lab, boss tools, Beyond Infinity timing trainer & Arts Proficiency HUD",
             category="Combat & Gameplay", report_area="training", ini_poll_ms=0, profile_group="gameplay", default_on=True),
     ModInfo(name="CamKi", dll="Nioh3CamKiProbe.dll", dir="Mods/CamKi", order=180, hidden=False,
-            display_name="Camera Customization", description="Camera distance, FOV/lens, angle, floor margin & lock-on speed",
+            display_name="Camera Customization", description="Camera distance, FOV/lens, angle, floor margin & lock-on strength",
             category="QoL & Visuals", report_area="core", ini_poll_ms=0, profile_group="gameplay", default_on=True),
     ModInfo(name="Jumpscare", dll="Nioh3Jumpscare.dll", dir="Mods/Jumpscare", order=190, hidden=False,
             display_name="Jumpscare", description="Off by default. When on, every few minutes of normal play there is a small chance that a pack of random bosses (10 by default) appears in a ring around you. Never during loading, cutscenes, menus, pause, online/co-op or while dead; they vanish when you die, leave or after the time limit.",
@@ -92,7 +98,7 @@ SHIPPED = (
             display_name="Boss Rush", description="Fight a run of bosses back to back in one arena: presets or your own list, difficulty tiers, a HUD with splits and best records. Its own tab in the mod menu.",
             category="Combat & Gameplay", report_area="rush", ini_poll_ms=0, profile_group="", default_on=True),
     ModInfo(name="Carnage", dll="Nioh3Carnage.dll", dir="Mods/Carnage", order=210, hidden=False,
-            display_name="Carnage Select", description="Start Battlefield of Carnage at any floor (Depths 21-100 too): at the start of the floor, straight at Commander 1-5 or at the Floor Boss, with the Depths layout you pick. Needs DLC2. Its own tab in the mod menu. Original author: Zack7214.",
+            display_name="Carnage Select", description="Start Battlefield of Carnage at any floor (Depths 21-100 too): at the start of the floor, straight at Commander 1-5 or at the Floor Boss, with the Depths layout you pick. Optional: any of 50 bosses as the Floor Boss of a Depths floor. Needs DLC2. Its own tab in the mod menu. Original author: Zack7214.",
             category="Combat & Gameplay", report_area="rush", ini_poll_ms=0, profile_group="", default_on=True),
     ModInfo(name="Outfits", dll="Nioh3Outfits.dll", dir="Mods/Outfits", order=220, hidden=False,
             display_name="Outfits", description="Wear the outfit mods you turned on in Mod Forge right in the game, whole or piece by piece, and hide or show body parts under each one. Its own Outfits tab in the mod menu.",
@@ -110,6 +116,9 @@ SHIPPED = (
             display_name="", description="",
             category="", report_area="", ini_poll_ms=0, profile_group="", default_on=True),
     ModInfo(name="GameState", dll="Nioh3GameState.dll", dir="Mods/Tools/GameState", order=10000, hidden=True,
+            display_name="", description="",
+            category="", report_area="", ini_poll_ms=0, profile_group="", default_on=True),
+    ModInfo(name="Input", dll="Nioh3Input.dll", dir="Mods/Tools/Input", order=10000, hidden=True,
             display_name="", description="",
             category="", report_area="", ini_poll_ms=0, profile_group="", default_on=True),
     ModInfo(name="Ktgl", dll="Nioh3Ktgl.dll", dir="Mods/Tools/Ktgl", order=10000, hidden=True,
@@ -143,17 +152,15 @@ SHIPPED = (
             display_name="", description="",
             category="", report_area="", ini_poll_ms=0, profile_group="", default_on=True),
 )
-# launcher/forge-core/default_packs.ini: a pack's name -> what is in it (name of a mod, or name/id of one of its features)
+# launcher/forge-core/default_packs.ini: a pack's name -> what is in it (name of a mod, name/id of one of its features, name/* of all)
 DEFAULT_PACKS = {
     "Nioh 3 Engine Fix": (
         "EngineFix", "FramePacing", "Streaming", "FpsShaders", "Diagnostics",
     ),
     "Engine Fix Side Mods": (
-        "SkipLoadPrompt", "SkipLoadPrompt/AutoContinueLoad", "Menu/ControllerDisplay", "Menu/GameMenuRepeat",
-        "Menu/HideGameHud", "Menu/HideOverlaysInGameMenus", "Menu/InputDisplay", "EngineFix/ParticleAmount",
-        "ArtsProficiency", "BossInsert", "BossRematch", "BossRush", "CamKi", "Carnage", "ColorFilters", "DpsMeter",
-        "EnemyAI", "ExtraWeapons", "FrameMeter", "Jumpscare", "Outfits", "Saves", "SoulCores", "StyleMeter", "Training",
-        "Weather",
+        "SkipLoadPrompt", "SkipLoadPrompt/*", "Menu/*", "EngineFix/*", "ArtsProficiency", "AttackNames", "BossInsert",
+        "BossRematch", "BossRush", "CamKi", "Carnage", "ColorFilters", "DpsMeter", "EnemyAI", "ExtraWeapons",
+        "FrameMeter", "Jumpscare", "Outfits", "Saves", "SoulCores", "StyleMeter", "Training", "Weather",
     ),
 }
 # generated by release/gen_modules.py: end
@@ -161,7 +168,8 @@ DEFAULT_PACKS = {
 
 def default_pack_of(name: str) -> str:
     """The pack Mod Forge shows one of our mods, or one of its features (name/id), in while the player has made no other; "" = none."""
-    return next((p for p, items in DEFAULT_PACKS.items() if name.lower() in (i.lower() for i in items)), "")
+    names = [name.lower()] + ([name.lower().split("/")[0] + "/*"] if "/" in name else [])
+    return next((p for n in names for p, items in DEFAULT_PACKS.items() if n in (i.lower() for i in items)), "")
 
 
 def areas(mods: Iterable[ModInfo]) -> Dict[str, str]:

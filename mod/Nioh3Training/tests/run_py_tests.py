@@ -21,6 +21,7 @@ TESTS = [
     "fight_resolved_test.py",
     "kill_ends_session_test.py",
     "menu_pause_presence_test.py",
+    "native_entry_box_data_test.py",
     "native_entry_identity_test.py",
     "native_entry_return_test.py",
     "native_entry_sequence_test.py",
@@ -32,11 +33,15 @@ TESTS = [
     "native_slots_runtime_test.py",
     "post_trace_default_test.py",
     "practice_bystander_test.py",
+    "practice_keys_test.py",
     "roster_combat_guard_test.py",
     "summon_save_order_test.py",
+    "training_off_test.py",
     "training_pick_route_test.py",
 ]
 NOT_HERE = {
+    "manifest_test.py": "build.bat",
+    "run_code_ready.py": "own suite Training:run_code_ready",
     "run_owned_registry_tests.py": "own suite Training:run_owned_registry_tests",
     "exports_test.py": "build.bat",
     "test_anybuild_patterns.py": "build.bat + own suite",

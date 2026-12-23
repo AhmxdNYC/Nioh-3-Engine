@@ -4,7 +4,7 @@
 // No Trips tool: nothing is sent and the screen keeps the old text.
 // Arena names: a Boss Rush names the run's arena as its menu does (the arena boss's row name, "Run arena: <name>"); a Boss Match or a
 // Training fight names the mission the arena is in (the title already names the boss); an arena-only trip names the arena's boss row.
-// Included by rematch.cpp inside its UI namespace.
+// Included by rm_menu.cpp inside its unnamed namespace.
 // The Arena Trip tool ("trips", ../shared/abi/trips_abi.h; BrTrips in trips_client.h) draws the entry loading screen. Layers audit:
 // Training's Nioh3Training_TripLabel fallback is gone (a mod never calls another mod); no tool = no label (the screen keeps its text).
 N3TripLabelSetFn TripLabelExport() {
@@ -14,7 +14,7 @@ N3TripLabelSetFn TripLabelExport() {
 void TripLabelSend(int mode, int bossRow, int arenaRow, bool missionArena, const char* run = nullptr, int index = 0, int total = 0) {
     const N3TripLabelSetFn f = TripLabelExport();
     if (!f) return;
-    const auto ok = [](int r) { return r >= 0 && (size_t)r < g_rows.size(); };
+    const auto ok = [](int r) { return r >= 0 && (size_t)r < Rows().size(); };
     N3TripLabel l;
     memset(&l, 0, sizeof l);
     l.size = sizeof l;
@@ -24,11 +24,11 @@ void TripLabelSend(int mode, int bossRow, int arenaRow, bool missionArena, const
     l.total = total;
     if (run) snprintf(l.run, sizeof l.run, "%s", run);
     if (ok(bossRow)) {
-        l.bossMission = g_rows[(size_t)bossRow].missionId;
-        snprintf(l.boss, sizeof l.boss, "%s", g_rows[(size_t)bossRow].name);
+        l.bossMission = Rows()[(size_t)bossRow].missionId;
+        snprintf(l.boss, sizeof l.boss, "%s", Rows()[(size_t)bossRow].name);
     }
     if (ok(arenaRow)) {
-        const Row& a = g_rows[(size_t)arenaRow];
+        const Row& a = Rows()[(size_t)arenaRow];
         l.arenaMission = a.missionId;
         snprintf(l.arena, sizeof l.arena, "%s", missionArena && a.mission[0] && strcmp(a.mission, "-") ? a.mission : a.name);
     }

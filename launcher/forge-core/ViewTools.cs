@@ -22,7 +22,8 @@ namespace Shrine {
                 new ForgeSwitch("Sound", "UI sound effects", "Subtle audio feedback when toggling mods, resolving hotkeys, or launching", () => prefs.SoundEnabled, shell.SetSound),
                 new ForgeSwitch("LaunchWithGame", "Check for updates when launching Nioh 3", "Checks for mod and Mod Forge updates when Nioh 3 starts and offers Update & Relaunch", ChecksWithGame, SetLaunchWithGame),
                 new ForgeSwitch("AutoUpdate", "Check for updates on startup", "Checks GitHub releases automatically when you open Nioh 3 Mod Forge", () => prefs.AutoUpdateOnStartup, SetAutoUpdate),
-                new ForgeSwitch("ShareData", "Share diagnostic data in bug & crash reports", "Includes scrubbed logs, mod list, and INI files when clicking Report issue or Report crash", () => prefs.ShareDiagnosticData, SetShareData)
+                new ForgeSwitch("AskBeforeGame", "Ask about updates before the game starts", "Only when Steam starts Nioh 3 through Mod Forge (the launch option below). Off: the game starts right away", () => prefs.AsksBeforeGame, SetAskBeforeGame),
+                new ForgeSwitch("Diagnostics", "Share diagnostic data in bug & crash reports", "Includes scrubbed logs, mod list, and INI files when clicking Report issue or Report crash", () => prefs.ShareDiagnosticData, SetShareData)
             };
             Profiles = new List<ProfileRow>();
             Health = new List<HealthRow>();
@@ -69,6 +70,11 @@ namespace Shrine {
             Session.Prefs.AutoUpdateOnStartup = on;
             Choose("PREF_AUTOUPDATE", on, "Auto-update on startup is On — Mod Forge will check & apply new releases automatically.",
                 "Auto-update on startup is Off — use Check updates in the header whenever you want to update.");
+        }
+
+        void SetAskBeforeGame(bool on) {
+            Session.Prefs.AskBeforeGame = on;
+            Choose("PREF_ASK_BEFORE_GAME", on, "Before Steam starts the game, Mod Forge looks for updates and asks when there is one.", "The game starts right away, without a look for updates.");
         }
 
         void SetShareData(bool on) {

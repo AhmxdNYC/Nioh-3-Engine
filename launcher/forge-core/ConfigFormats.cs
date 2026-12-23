@@ -265,6 +265,14 @@ namespace Shrine {
     }
 
     public static class SkillModYaml {
+        // How far a line is indented. Players edit these files by hand: a tab counts to the next multiple of 8, so a line with one is below
+        // a parent that is indented with a few spaces. start = where its text begins. Every reader and the writer use this one.
+        internal static int Indent(string raw, out int start) {
+            int column = 0;
+            for (start = 0; start < raw.Length && (raw[start] == ' ' || raw[start] == '\t'); start++) column = raw[start] == '\t' ? (column / 8 + 1) * 8 : column + 1;
+            return column;
+        }
+
         static int FindInlineCommentStart(string text, int startIndex) {
             bool inSingle = false, inDouble = false;
             for (int i = startIndex; i < text.Length; i++) {
@@ -285,9 +293,8 @@ namespace Shrine {
             var stack = new List<Tuple<int, string>>();
             for (int i = 0; i < lines.Count; i++) {
                 string raw = lines[i];
-                int indent = 0;
-                while (indent < raw.Length && raw[indent] == ' ') indent++;
-                string trimmed = raw.Substring(indent).TrimEnd();
+                int start, indent = Indent(raw, out start);
+                string trimmed = raw.Substring(start).TrimEnd();
                 if (trimmed.Length == 0 || trimmed[0] == '#') continue;
 
                 int colon = trimmed.IndexOf(':');
@@ -298,7 +305,7 @@ namespace Shrine {
                 while (stack.Count > 0 && stack[stack.Count - 1].Item1 >= indent)
                     stack.RemoveAt(stack.Count - 1);
 
-                int rawColon = indent + colon;
+                int rawColon = start + colon;
                 int afterColon = rawColon + 1;
                 int commentIdx = FindInlineCommentStart(raw, afterColon);
                 string valSlice = (commentIdx >= 0 ? raw.Substring(afterColon, commentIdx - afterColon) : raw.Substring(afterColon)).Trim();
@@ -322,7 +329,8 @@ namespace Shrine {
                         while (oldValEnd > valStart && (raw[oldValEnd - 1] == ' ' || raw[oldValEnd - 1] == '\t')) oldValEnd--;
                         int oldLen = Math.Max(0, oldValEnd - valStart);
                         int pad = Math.Max(2, (commentIdx - oldValEnd) + (oldLen - newVal.Length));
-                        tail = new string(' ', pad) + raw.Substring(commentIdx);
+                        string gap = raw.Substring(oldValEnd, commentIdx - oldValEnd);
+                        tail = (gap.IndexOf('\t') >= 0 ? gap : new string(' ', pad)) + raw.Substring(commentIdx);  // tabs stay tabs
                     }
                     lines[i] = prefix + newVal + tail;
                 }

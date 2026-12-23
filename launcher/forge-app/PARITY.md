@@ -16,7 +16,7 @@ rest. File names with a line are the Windows code (`launcher/shrine`, lines of c
 - [x] WL Choose game folder, open game folder, the folder shown under the entry
   Test: StartTests (with the button and in the menu, in the dialog of Linux), ShellTests (open, the folder under the entry).
 - [ ] W Own title bar: move, snap, resize, minimize, maximize, close; opens in the middle; smallest size 1000 x 640
-  Screen: WindowTests (minimize, maximize, close, smallest size, asks for the middle of the screen). Needs Windows: move, snap, resize, and where it opens.
+  Screen: WindowTests (minimize, maximize, restore with its own picture and name, close, smallest size, asks for the middle of the screen). Needs Windows: move, snap, resize, and where it opens.
 - [x] L Opening, looking at every page and closing changes no file of the game or a mod; its own: the activity log, and icons for mods that have none. What an older version left is still
   repaired (WindowTests, OutfitTests). `LaunchModForge` is only written by its switch, only that value (note, BOM, line ends and old letters stay), and never makes an ini without our mods
   Test: StartTests, `forge-core-tests/MorePageTests.cs` (both layouts, five kinds of ini). `shrine-forge-path.txt` is tested only where the tests run in a Windows program named `Nioh3ModForge.exe` (`forge:build-verify`). The old window has the same fix, compiled by nobody here.
@@ -26,7 +26,7 @@ rest. File names with a line are the Windows code (`launcher/shrine`, lines of c
   Test: WindowTests (loaded and drawn, at 1280 x 800 and 1000 x 640).
 - [x] W A clicked button keeps no gold ring; the arrows, Tab and a controller show one
   Test: WindowTests (also a click on the button that has the ring; a controller sends the arrows).
-- [x] WL Ctrl+F goes to the search of the page; Escape clears it
+- [x] WL Ctrl+F goes to the search of the page; Escape clears it. On Saves, Folders and Tools it is the one for mods: typing leads to the list
   Test: SearchTests (from anywhere on the page; an open card, menu or a key that is waited for comes first).
 - [x] WL Says at the start what it repaired in the loader files
   Test: WindowTests (two ASI loaders, both layouts; nothing is said when nothing was repaired).
@@ -42,8 +42,12 @@ rest. File names with a line are the Windows code (`launcher/shrine`, lines of c
   Test: ShellTests.
 - [x] W Note after Mod Forge itself crashed, with Report and Dismiss
   Test: ShellTests.
+- [x] W Every crash of Mod Forge itself is written down: in a thread, in a forgotten task, before the window is there; without private data, never in the way of the end
+  Test: `forge-core-tests/CrashTests.cs` (programs that really end by it), ProgramTests (the real program that cannot open its window).
+- [x] W One window beside the game: `--check-update-prompt` asks nothing while a Mod Forge is open; not held any more after a crash
+  Test: CommandLineTests, `forge-core-tests/CrashTests.cs`, tests/start-finished.sh (ended from outside). On Windows it is the name the old app uses; old and new beside each other need Windows.
 - [ ] W Sounds, and the switch for them
-  Screen: ToolsPageTests, ShellTests (the switch). Needs Windows and ears: the sounds.
+  Screen: ToolsPageTests, ShellTests (the switch; a page picked in the sidebar plays its sound). Needs Windows and ears: the sounds.
 - [x] WL Activity log of every action; errors land in it
   Test: WindowTests, CommandLineTests, ClickTests. Every button, switch and menu entry writes one `UI_CLICK` line, by mouse, keyboard or pad (as
   LaunchWatch.cs:32-61), but never a name the player typed. A slider or a number writes one line of its value when it stands still or the window closes.
@@ -57,9 +61,11 @@ rest. File names with a line are the Windows code (`launcher/shrine`, lines of c
   `SELFTEST OK` or `SELFTEST FAIL: <reason>` and ends with 0 or 1, after 30 seconds at the latest
   Test: ProgramTests (every page, a page that throws, an error the core only wrote down, one that hangs, no display, nothing left behind). As
   shrine_tk.py:2146-2165; the checks of Selftest.cs are the tests here and in the core. On Linux it needs an X display (Xvfb is enough). On Windows: ProgramTests.
-- [x] W Pictures from the command line (`--shot`): replaced by the headless tests
-  Test: Pictures (every page and dialog).
-- [x] WL Old shortcuts still work: `--tab`, `--search`, `--shot` and `--port` are ignored with their value, any other unknown option too; one line in the activity log.
+- [x] WL `--tab mods|settings|keybinds|saves|folders|tools|uninstall` opens a page, `--search TEXT` types into its search
+  Test: CommandLineTests.
+- [x] WL `--shot FILE` makes a picture of the window and ends; no look for updates, no menu entry
+  Test: CommandLineTests, tests/start-finished.sh (the finished program). The pictures of every page and dialog are made by Pictures.
+- [x] WL Old shortcuts still work: `--port`, `--web` and `--no-browser` are ignored with their value, any other unknown option too; one line in the activity log.
   A mod file after an unknown option is still installed
   Test: CommandLineTests, `forge-core-tests/ShellTests.cs`.
 - [x] L Says why on the desktop when no window can open (`shrine.sh:14-39`)
@@ -79,8 +85,8 @@ rest. File names with a line are the Windows code (`launcher/shrine`, lines of c
   Test: ModsPageTests.
 - [x] A tool with switches is a group of them (Menu & Overlay); a tool without any is not shown (new)
   Test: RealModsTests (both layouts).
-- [x] W Groups start closed; a search or a view opens them; closing one there is remembered for that view
-  Test: ModListTests, ModsPageTests.
+- [x] W Groups start closed; a search or a view opens them; closing one there is remembered for that view, and a new search opens it again
+  Test: ModListTests, ModsPageTests, SearchTests.
 - [x] W Expand all, Collapse all
   Test: ModsPageTests.
 - [x] L The details of all mods with one click
@@ -131,7 +137,7 @@ rest. File names with a line are the Windows code (`launcher/shrine`, lines of c
   Test: NoteTests.
 - [x] W Outfit: options, one list per option; changing one rebuilds the outfit
   Test: RealModsTests.
-- [x] W Outfit: body parts Auto, Hide, Show; reset all
+- [x] W Outfit: body parts Auto, Hide, Show; reset all; the open tab of every outfit is remembered
   Test: NoteTests. Follows OutfitBodyView.cs:17-168
 - [ ] W The table of outfits for the in-game Outfits tab
   Needs the tables of the real game: without them the core writes none (OutfitWardrobe.cs:207). The app has no part in it.
@@ -153,6 +159,11 @@ rest. File names with a line are the Windows code (`launcher/shrine`, lines of c
 
 - [ ] WL Drop files or folders anywhere on the window; Install mod opens a file picker
   Screen: NoteTests (drop, also names in capitals), InstallTests, FileDialogTests (the dialog of Linux). Needs Windows: its own dialog.
+- [ ] W Drop out of an archive program (WinRAR, 7-Zip): the files are kept while it deletes its own
+  Screen: NoteTests (gone right after the drop), `forge-core-tests/DroppedFilesTests.cs` (names, folders, big files, nothing left, a disk without hard links).
+  Needs Windows: which programs give real files, and the hard links there.
+- [ ] W Drop out of Explorer's view into a zip: names and contents only, no files; unsafe names, too much of it and contents that cannot be read are refused, and it says so
+  Screen: NoteTests (a made-up drop of that kind), `forge-core-tests/DroppedFilesTests.cs` (folders, names, limits, nothing left). Needs Windows: Explorer itself.
 - [ ] WL .asi, .dll, .addon64, .zip, .rar, .7z, folders, outfit mods
   Screen: InstallTests (all but .rar and .7z). For .rar and .7z the core part is tested with the real programs (#212159, `forge-core-tests/ArchiveTests.cs`); the tests here run without one.
 - [x] W The result lists every note and refusal and closes by itself; the countdown waits under the mouse
@@ -172,6 +183,8 @@ rest. File names with a line are the Windows code (`launcher/shrine`, lines of c
   Test: `forge-core-tests/SettingKindTests.cs` (all our mods as they are in the repo, both layouts).
 - [x] L A change keeps the rights of the file (Linux), the end of every line, the BOM and letters that are not UTF-8; links are left alone
   Test: `forge-core-tests/SaveTests.cs` (ini, yaml, Nioh3Engine.ini, arm at start). Not tested: the menu key of SkillMod with old letters.
+- [x] L SkillMod.yaml (and any mod's yaml) indented with tabs, or tabs and spaces: its settings are listed; a change and Reset touch the value alone, tabs stay
+  Test: `forge-core-tests/SaveTests.cs` TabbedYamlTests.
 - [x] WL Kinds: switch, number with slider, text, list, key; description, range, live or next launch
   Test: SettingsPageTests. Follows SettingsView.cs:563-818
 - [x] W Slider for numbers in the ini of a third-party mod
@@ -200,8 +213,8 @@ rest. File names with a line are the Windows code (`launcher/shrine`, lines of c
 
 ## Hotkeys
 
-- [x] WL All keys and pad buttons by mod; search by mod, action, key or "conflict"
-  Test: HotkeysPageTests, KeysOnlyTests, SpeedTests. Follows KeybindsView.cs:178-385
+- [x] WL All keys and pad buttons by mod, also what an installed mod declares in its manifest; search by mod, action, key or "conflict"
+  Test: ManifestHotkeyTests (core), HotkeysPageTests, KeysOnlyTests, SpeedTests. Follows KeybindsView.cs:178-385
 - [x] WL Set a key by pressing it; cancel; turn off; keys that cannot be used are refused. Backspace turns off; for a mod that reads them there
   are "Use Backspace" and Ctrl, Shift or Alt alone
   Test: HotkeysPageTests. Follows KeybindsView.cs:103-175, 452-560 and linux/shrine_tk.py:1069-1150
@@ -251,8 +264,10 @@ rest. File names with a line are the Windows code (`launcher/shrine`, lines of c
 - [x] W Copy the Steam launch option
   Test: ToolsPageTests (clipboard of the tests).
 - [ ] W Updates of the mods and of Mod Forge: check, banner, changes text, install, dismiss, outcome after the restart
-  Screen: ShellTests, ToolsPageTests (check, both lines, changes, dismiss, the game in the way, the window closes for it), CommandLineTests (the outcome after the restart).
+  Screen: ShellTests, ToolsPageTests (check, for both or for one line alone, both lines, changes, dismiss, the game in the way, the window closes for it), CommandLineTests (the outcome after the restart).
   Needs a real release: downloading and installing one here. For Mod Forge itself the core tests it with a server on this PC (`forge-core-tests/SelfUpdateTests.cs`).
+- [x] L A start of the game through Mod Forge waits for nothing: no look for updates and no question, until the player turns that on. Never the Windows updater
+  Test: CommandLineTests.
 - [ ] W Check at start, check when the game starts, and the switches
   Screen: CommandLineTests (at the start of the game, and both switches), DialogTests, HookTests (the question), ToolsPageTests (the switches).
   Needs the internet: the check when the window opens. It is off in the tests, together with the entry in the menu of programs.
@@ -273,6 +288,8 @@ rest. File names with a line are the Windows code (`launcher/shrine`, lines of c
 
 ## Uninstall (new)
 
+- [x] WL Easy to find: at the end of the sidebar of every page, and in the More menu
+  Test: UninstallTests (every page, 1280 x 800 and 1000 x 640).
 - [x] WL Two ways: keep the settings, or everything; what goes, comes back and stays is listed before
   Test: UninstallTests (Linux, both layouts, files kept in a folder or in the trash).
 - [x] WL A question first; a no changes nothing; it says what is in the way
@@ -286,7 +303,7 @@ rest. File names with a line are the Windows code (`launcher/shrine`, lines of c
 - [x] W The same in `%TEMP%\.net`, and the helper that deletes the running program; shortcuts in the Start menu and on the desktop
   Test: tests/finished_windows.py, with the finished program.
 - [x] WL Mod Forge goes on working when Setup or the updater replaces it while it is open
-  Test: tests/finished_windows.py (Windows).
+  Test: tests/finished_windows.py (Windows), tests/replace-finished.sh (Linux: Setup's own code puts the newer one there; the next start is that one, never half a file).
 - [ ] W The real Recycle Bin (the demo and the tests use a made-up one, `ForgePlatform.TrashFolder`, or keep the files in a folder)
   Needs Windows.
 
@@ -301,8 +318,13 @@ rest. File names with a line are the Windows code (`launcher/shrine`, lines of c
 
 ## Still missing next to the two old apps
 
-- Needs Windows: its file dialogs, the game started directly, sounds, the Start menu entry, the real Recycle Bin, move, snap and resize.
+Only one function is not there: the web page of the old Linux app (`--web`, and as a fallback when no window can open). The user decides.
+
+Built, but not proven here:
+
+- Needs Windows: its file dialogs, the game started directly, sounds, the Start menu entry, the real Recycle Bin, move, snap and resize; a drop out of
+  WinRAR, 7-Zip and the Explorer's own zip view; the old and the new app beside each other when the game starts.
 - Needs the real game, a release or the internet: a real start, the freeze capture of a game that hangs, installing an update.
 - Needs a real controller.
-- Gone: `--tab`, `--search` and `--shot` of the old apps do nothing any more; the headless tests do that.
-- The web page as a fallback (`--web`) of the Linux app: the user decides.
+
+Different on purpose: the picture of `--shot` has the whole window in the size it opens with; `--tab` knows all pages.

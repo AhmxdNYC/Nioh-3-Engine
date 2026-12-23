@@ -331,7 +331,7 @@ namespace Shrine {
                 Check(!updates.ModLine.Text.Contains("Up to date") && !f.Host.Said.Contains("Everything") && !f.Host.Said.Contains("Mod Suite is up to date") && f.Host.Said.Contains("Choose the game folder"), "and nothing is called up to date (" + channel + "): " + f.Host.Said);
             }
             updates.Apply(new DualUpdateStatus { ModUpdate = new UpdateInfo { UpdateAvailable = true, LatestVersion = "9.9.9", InstalledVersion = old } }, true, "both");
-            Check(updates.Banner == null && updates.MenuText == "Check updates" && updates.ModLine.ButtonText == null && f.Host.Said.Contains("9.9.9") && !f.Host.Said.Contains(old), "an update of the mods waits for the game folder: " + f.Host.Said);
+            Check(updates.Banner == null && updates.MenuText == "Check updates" && updates.ModLine.ButtonText == "Check" && f.Host.Said.Contains("9.9.9") && !f.Host.Said.Contains(old), "an update of the mods waits for the game folder: " + f.Host.Said);
         }
 
         static void ToolsSwitchTests(ShellFixture f) {
@@ -342,7 +342,7 @@ namespace Shrine {
                 s.PropertyChanged += delegate { raised++; };
                 s.Flip();
                 var saved = ForgePrefs.Load(f.Settings);
-                bool now = s.Id == "AutoFix" ? saved.AutoFixLoader : s.Id == "Sound" ? saved.SoundEnabled : s.Id == "LaunchWithGame" ? saved.LaunchWithGame : s.Id == "AutoUpdate" ? saved.AutoUpdateOnStartup : saved.ShareDiagnosticData;
+                bool now = s.Id == "AutoFix" ? saved.AutoFixLoader : s.Id == "Sound" ? saved.SoundEnabled : s.Id == "LaunchWithGame" ? saved.LaunchWithGame : s.Id == "AutoUpdate" ? saved.AutoUpdateOnStartup : s.Id == "AskBeforeGame" ? saved.AsksBeforeGame : saved.ShareDiagnosticData;
                 Check(s.On != was && now != was && s.ButtonText == (was ? "Off" : "On") && raised == 1, "the choice " + s.Id + " is switched, shown and saved");
                 if (s.Id == "LaunchWithGame") Check(LaunchGuard.ReadGameLaunchSetting(f.Game.Dir, was) != was, "and written where the game reads it");
                 s.Flip();

@@ -395,7 +395,7 @@ namespace Shrine {
             }
             Run(Refresh);
 
-            string summary = ok + (ok == 1 ? " mod brought in, off until you turn it on." : " mods brought in, off until you turn them on.");
+            string summary = drop.Mods + (drop.Mods == 1 ? " mod brought in, off until you turn it on." : " mods brought in, off until you turn them on.");
             if (skillNote != null && addedNames.Count == 0 && errors.Count == 0) summary = skillNote;
             Say(errors.Count == 0 ? summary : summary + " " + errors.Count + " skipped. " + errors[0]);
             if (errors.Count > 0) status.ToolTip = string.Join(Environment.NewLine, errors);

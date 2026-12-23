@@ -5,7 +5,10 @@
 // Users: Training (Practice damage / speed / Ki, can't die, no-finisher, gold Ki bar), the meters (observe), Boss Rush (modifiers).
 // Absorbs the old Boss Rush ABI (N3RushCfg, was shared/rush_abi.h; the pure helpers stay there). Types only, no code that runs.
 //
-// Hit pipeline (game thread). HP damage (one N3CbHpHit per hit, stages in this order, callbacks by order, lower first):
+// Hit pipeline (game thread). N3CB_JUDGE (v4, an HP stage, its own cap) comes first: right before the game decides whether the hit kills. That
+// decision picks the victim's reaction (stagger or death fall) and reads the RAW damage, so a floor set in N3CB_ADJUST saves the HP but not
+// the fall. A JUDGE callback may lower h->dmg (raw == scaled == dmg here, pct 100) and may raise the victim's current HP itself; the game, and
+// every later stage's raw, then go on with that damage. HP damage (one N3CbHpHit per hit, stages in this order, callbacks by order, lower first):
 //   N3CB_PRE     read only, raw damage
 //   N3CB_SCALE   set h->pct (100 = untouched); Combat then applies the Boss Rush rule (a rush hit takes the rush %, no stacking)
 //                and h->scaled = h->dmg = raw x pct / 100 (a real hit never rounds to 0, heals untouched)
@@ -21,7 +24,7 @@
 #include "n3svc.h"
 
 #define N3_COMBAT_SVC "combat"
-#define N3_COMBAT_VERSION 3
+#define N3_COMBAT_VERSION 4
 
 // ---- caps: what resolved on this game version ----
 #define N3CB_CAP_HP 0x01u        // HP damage 329890
@@ -31,6 +34,7 @@
 #define N3CB_CAP_KIBAR 0x10u     // boss Ki bar tint (1D220C1 + 1CD7CD + element getter 1CEA08)
 #define N3CB_CAP_DECIDE 0x20u    // the decide-frame hook (48008D / 4800D4 / 4801CC + 480105 / 4801C2) is in (Combat owns it, v2)
 #define N3CB_CAP_PENDING 0x80000000u  // hooks_want only: the game code is not decrypted yet, the caps go in later. Not a refusal: ask again
+#define N3CB_CAP_JUDGE 0x80u     // the lethal decision before the HP damage (v4)
 #define N3CB_CAP_RELEVEL 0x40u   // the game's re-level functions (Boss Rush real level)
 
 // ---- stages ----
@@ -38,6 +42,7 @@
 #define N3CB_SCALE 1
 #define N3CB_ADJUST 2
 #define N3CB_OBSERVE 3
+#define N3CB_JUDGE 4  // HP only (v4): before the game's own lethal decision
 
 // ---- hit flags ----
 #define N3CB_HIT_ATK_PLAYER 0x01u    // the attacker is the player

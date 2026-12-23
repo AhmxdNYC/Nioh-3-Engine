@@ -1,7 +1,8 @@
 #include "../common/gdi_dib.h"
 #include "../common/overlay_wnd.h"
 #include "../common/xinput_raw.h"
-#include "../common/card_confirm.h"  // 2.0.16-test11: the result card's confirm read, shared with Boss Rush's end card
+#define N3_CARD_FRAMES_ALREADY  // SmNeedUpdate asks the Frames tool for the player
+#include "../common/card_fight.h"  // 2.0.16-test11: the result card's confirm read, shared with Boss Rush's end card
 #include "../shared/result_card.h"   // 2.0.16-test11: the card's pop-up timing and dismiss rule, shared with Boss Rush's end card
 #include "../shared/hud_place.h"     // 2.0.16-test11: the meter's place rule, shared with the Boss Rush HUD
 #include "../shared/meter_onoff_calc.h"  // human 2026-12-19: loaded = on, the Mods page is the only on/off
@@ -932,19 +933,6 @@ static __attribute__((noinline)) int SmSkillWord(uint64_t ctrl, uint32_t act, ui
     } __except (EXCEPTION_EXECUTE_HANDLER) { *w = 0xFFFFFFFFu; return -1; }
     return SmSkillRow(*w);
 }
-// human 2026-12-04: the game's dodge marker on the player's current action row R = [[ctrl+0xE8]+0x20] (only when [P] == act): R+0x02 bit 0x20
-// and R+0xF8 bit 0x10 = a dodge move; *evade = R+0x02 bit 0x02 too (the Ninja Evade, 0x22). Returns 1 dodge, 0 not / unreadable. Read only.
-static __attribute__((noinline)) int SmDodgeRow(uint64_t ctrl, uint32_t act, int* evade) {
-    *evade = 0; uint64_t p = 0, r = 0; uint8_t b2 = 0, f8 = 0;
-    if (!ctrl || act == SM_ACT_NONE || !Rd64(ctrl + 0xE8, &p) || p < 0x10000) return 0;
-    __try {
-        if (*(volatile uint32_t*)p != act) return 0;
-        r = *(volatile uint64_t*)(p + 0x20); if (r < 0x10000) return 0;
-        b2 = *(volatile uint8_t*)(r + 0x02); f8 = *(volatile uint8_t*)(r + 0xF8);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
-    if (!(b2 & 0x20) || !(f8 & 0x10)) return 0;
-    *evade = (b2 & 0x02) != 0; return 1;
-}
 // human: Burst Break. A boss's current action row R = [[ctrl+0xE8]+0x20] (same object as SmSkillWord; only when [P] == act): u16 R+0x04
 // bit 0x2000 = GreatAttack (the red unblockable attack, auto_moves.h), u16 R+0xE0 = its next action id. Returns 1 burst row, 0 not,
 // -1 unreadable; *fl = the flag word, *next = the next id (SM_ACT_NONE unread). Read only.
@@ -958,37 +946,19 @@ static __attribute__((noinline)) int SmBurstRow(uint64_t ctrl, uint32_t act, uin
     } __except (EXCEPTION_EXECUTE_HANDLER) { *fl = 0; *next = SM_ACT_NONE; return -1; }
     return (*fl & 0x2000) != 0;
 }
-// #169692 [StyleMeter] PadPollFast (default 1, #170341): one pad snapshot per SmFeed tick, empty slots re-asked every 2 s (common/pad_poll.h).
-// Old reads: SmPadNow 1-2x + SmInputNow 1x per tick, each XInputGetState on all 4 slots. 0 = old reads.
-#include "../common/pad_poll.h"
-static SmXgsFn SmXgs(void) {
-    static SmXgsFn xgs; static int tried;
-    if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (SmXgsFn)(ControllerFeaturesOn() ? (void*)GetProcAddress(x, "XInputGetState") : 0) : 0; }
-    return xgs;
-}
+// #169692 [StyleMeter] PadPollFast (default 1, #170341): one pad snapshot per SmFeed tick from the Input tool (common/input_link.h: the pad as
+// the hand holds it; one reading shared by all mods, empty slots re-asked every 2 s). 0 = the tool asks all 4 slots at every read (the old way).
+#include "../common/input_link.h"
 static uint32_t g_sm_feedSeq;  // ++ per SmFeed tick (game thread only, like every reader)
-static SmPadPoll g_sm_pad; static int g_sm_padInit;
-static const SmPadPoll* SmPadSnap(void) {  // 0 = no XInput
-    const SmXgsFn xgs = SmXgs(); if (!xgs) return 0;
-    if (!g_sm_padInit) { g_sm_padInit = 1; SmPadPollInit(&g_sm_pad); }
-    static DWORD t0; static unsigned reads, ticks; static int lines; const DWORD now = GetTickCount();
-    ticks += g_sm_pad.seq != g_sm_feedSeq; reads += (unsigned)SmPadPollTick(&g_sm_pad, g_sm_feedSeq, now, xgs);
-    if (!t0) t0 = now; else if (now - t0 >= 30000u) {
-        if (lines < 400) { ++lines; Log("STYLE PADPOLL: %u XInput reads in %lu ms over %u ticks (%.2f/tick, pads %d%d%d%d; old reads ~%u/tick) (#169692)", reads, (unsigned long)(now - t0),
-            ticks, ticks ? (double)reads / ticks : 0.0, g_sm_pad.ok[0], g_sm_pad.ok[1], g_sm_pad.ok[2], g_sm_pad.ok[3], 8u); }
-        t0 = now; reads = ticks = 0; }
-    return &g_sm_pad;
+static const SmPadPoll* SmPadSnap(void) {
+    static SmPadPoll p; static int init; if (!init) { init = 1; SmPadPollInit(&p); }
+    if (g_cfg_sm_padfast) N3PadTick(&p, g_sm_feedSeq); else N3PadRead(&p, N3IN_PAD_NOW);
+    { const char* w = N3InputWhy(); if (w) Log("STYLE METER: %s", w); }
+    return &p;
 }
-// #127003 move logger pad snapshot: raw XInput (xinput1_4 directly, not the game's IAT slot), the first connected pad with input, else pad 0.
-static void SmPadNow(uint16_t* b, uint8_t* lt, uint8_t* rt) {
-    *b = 0; *lt = *rt = 0;
-    if (g_cfg_sm_padfast) { const SmPadPoll* p = SmPadSnap(); if (p) SmPadPick(p, b, lt, rt); return; }
-    const N3XInputGetStateFn xgs = N3XInputRaw();
-    if (!xgs) return;
-    for (DWORD i = 0; i < 4; ++i) { uint8_t st[16] = {0}; if (xgs(i, st) != 0) continue;  // XINPUT_STATE: packet, wButtons +4, LT +6, RT +7
-        const uint16_t bb = *(uint16_t*)(st + 4); if (bb || st[6] > 64 || st[7] > 64 || !*b) { *b = bb; *lt = st[6]; *rt = st[7]; } if (bb || st[6] > 64 || st[7] > 64) return; }
-}
-// human 2026-11-25 APM on the result card: every button held this tick. Pads: raw XInput (xinput1_4 directly), all 4 pads OR'd (buttons
+// #127003 move logger pad snapshot: the first connected pad with input, else pad 0.
+static void SmPadNow(uint16_t* b, uint8_t* lt, uint8_t* rt) { SmPadPick(SmPadSnap(), b, lt, rt); }
+// human 2026-11-25 APM on the result card: every button held this tick. Pads: the Input tool's reading, all 4 pads OR'd (buttons
 // and the larger trigger value). Keys / mouse buttons: GetAsyncKeyState, only while the game window is in front (alt-tab typing is not
 // counted); the generic Shift / Ctrl / Alt codes are skipped (their left / right codes are counted).
 // #169769/#169882 [StyleMeter] KeyScanFast (default 1, #170341): the 251-key GetAsyncKeyState scan only after a key / mouse button event seen by a
@@ -1043,13 +1013,8 @@ static void SmKeysNow(HWND fg, int front, uint32_t keys[8]) {
         t0 = now; scans = ticks = 0; seq0 = seq; miss0 = g_sm_keys.misses; }
 }
 static void SmInputNow(uint16_t* b, uint8_t* lt, uint8_t* rt, uint32_t keys[8]) {
-    *b = 0; *lt = *rt = 0; for (int i = 0; i < 8; ++i) keys[i] = 0;
-    if (g_cfg_sm_padfast) { const SmPadPoll* p = SmPadSnap(); if (p) SmPadOr(p, b, lt, rt); }
-    else {
-        const N3XInputGetStateFn xgs = N3XInputRaw();
-        if (xgs) for (DWORD i = 0; i < 4; ++i) { uint8_t st[16] = {0}; if (xgs(i, st) != 0) continue;
-            *b |= *(uint16_t*)(st + 4); if (st[6] > *lt) *lt = st[6]; if (st[7] > *rt) *rt = st[7]; }
-    }
+    for (int i = 0; i < 8; ++i) keys[i] = 0;
+    SmPadOr(SmPadSnap(), b, lt, rt);
     DWORD pid = 0; const HWND fg = GetForegroundWindow(); if (fg) GetWindowThreadProcessId(fg, &pid);
     if (g_cfg_sm_keyfast) { SmKeysNow(fg, pid == GetCurrentProcessId(), keys); return; }
     if (pid != GetCurrentProcessId()) return;
@@ -1987,28 +1952,29 @@ static void SmRender(HWND wnd, const SmCanvas* c, const SmDrawSt* st, int lay, i
     if (bmp) DeleteObject(bmp);
     DeleteDC(mem); ReleaseDC(0, scr);
 }
-// Confirm for the result card: XInput A on any pad (xinput1_4 directly, like SmPadNow; Steam Input presents PlayStation pads as XInput, so
-// Cross works through it), or Enter on the keyboard. Polled from the draw thread only while the game window is in front.
-static int SrConfirmDown(void) { return N3CardConfirmDown(); }  // common/card_confirm.h
 // human 2026-11-26: card page switch: D-pad left / right on any pad or the arrow keys. Returns 1 on a fresh press (edge), else 0.
-static int SrPageEdge(void) {
-    static int was = 1; const N3XInputGetStateFn xgs = N3XInputRaw();
+static int SrPageEdge(uint16_t pad) {
+    static int was = 1;
     int down = (GetAsyncKeyState(VK_LEFT) & 0x8000) || (GetAsyncKeyState(VK_RIGHT) & 0x8000);
-    if (xgs) for (DWORD i = 0; i < 4 && !down; ++i) { uint8_t st[16] = {0}; if (xgs(i, st) == 0 && (*(uint16_t*)(st + 4) & 0x000C)) down = 1; }  // DPAD_LEFT | DPAD_RIGHT
+    if (!down) down = (pad & 0x000C) != 0;  // DPAD_LEFT | DPAD_RIGHT
     const int edge = down && !was; was = down; return edge;
 }
 // Result card window (draw thread): shows the newest g_sr_card until the player presses confirm (A / Enter; ResultShowMs > 0 also times it
 // out), centred near the top of the game window. While the game is unfocused, loading or in a menu the card hides and comes back after.
 // The panel is composed once per card / size; only the grade letter's motion is redrawn, then just the fade.
 static void SrCardTick(int ok, int lay) {
-    static LONG gen; static SrResult r; static N3CardState cs = {-1e18, -1e18, 1, 1, 0}; static int shown, w, h, settled, wasLay = -1, dirty, page;
+    static LONG gen; static SrResult r; static N3CardState cs = {-1e18, -1e18, 1, 1, 0}; static int shown, w, h, settled, wasLay = -1, dirty, page; static N3CardPads cp;
     static HDC mem; static HBITMAP bmp; static uint32_t* px; static uint32_t* base; static RECT last;
     AcquireSRWLockShared(&g_smfx_lock);
-    if (g_sr_cardGen != gen) { gen = g_sr_cardGen; r = g_sr_card; N3CardOpen(&cs, g_sr_cardT); w = 0; page = 0; }
+    if (g_sr_cardGen != gen) { gen = g_sr_cardGen; r = g_sr_card; N3CardOpen(&cs, g_sr_cardT); N3CardPadsNew(&cp); w = 0; page = 0; }
     ReleaseSRWLockShared(&g_smfx_lock);
     const double now = SmWallMs(), age = now - cs.t0;
+    // A and the D-pad are the card's until a new fight begins (common/card_fight.h). g_sr.on: this card's own fight is over before it comes up,
+    // so a fight that is on is the next one; not for a card from the Best scores page, which the player may open during a fight.
+    const uint16_t pad = N3CardPadsTick(&cp, "StyleMeter", now, cs.t0, gen != 0 && !cs.closed && !(g_cfg_sr_show > 0 && age >= g_cfg_sr_show) && g_cfg_sm && SmCardOn(), ok && shown, g_sr.on && !r.note[0]);
+    { const char* w = N3CardPadsSay(&cp); if (w) Log("STYLE RESULT: A and the D-pad go back to the game (%s); the card stays, A closes it after the fight", w); }
     const int armed = !cs.closed && ok && shown && age >= SR_ARM_MS;  // shared/result_card.h N3CardPoll (Boss Rush's end card uses the same)
-    if (N3CardPoll(&cs, now, ok && shown, armed ? SrConfirmDown() : 0)) Log("STYLE RESULT: card closed by the player (confirm)");
+    if (N3CardPoll(&cs, now, ok && shown, armed ? N3CardConfirmDown(pad) : 0)) Log("STYLE RESULT: card closed by the player (confirm)");
     const int closed = cs.closed;
     const float a = N3CardAlphaNow(&cs, now, g_cfg_sr_show);
     if (lay != wasLay) { if (shown) { if (wasLay == 1) SmLayerHide(SM_LAYER_CARD); else if (g_sr_wnd) ShowWindow(g_sr_wnd, SW_HIDE); } shown = 0; dirty = 1; wasLay = lay; }
@@ -2036,7 +2002,7 @@ static void SrCardTick(int ok, int lay) {
         if (page) { __try { SrComposeBreakdown(mem, px, &g, &r); GdiFlush(); } __except (EXCEPTION_EXECUTE_HANDLER) { memcpy(px, base, (size_t)g.w * g.h * 4); } settled = 1; }
     }
     // human 2026-11-26: D-pad left / right flips between the rank page and the points breakdown (while the card is up and armed)
-    if (SrPageEdge() && !closed && ok && shown && age >= SR_ARM_MS) {
+    if (SrPageEdge(pad) && !closed && ok && shown && age >= SR_ARM_MS) {
         page ^= 1; dirty = 1; settled = 1;
         if (page) { __try { SrComposeBreakdown(mem, px, &g, &r); GdiFlush(); } __except (EXCEPTION_EXECUTE_HANDLER) { memcpy(px, base, (size_t)g.w * g.h * 4); } }
         else { __try { SrComposeFrame(mem, px, base, &g, &r, 1e9); } __except (EXCEPTION_EXECUTE_HANDLER) { memcpy(px, base, (size_t)g.w * g.h * 4); } }

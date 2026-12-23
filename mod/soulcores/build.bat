@@ -3,6 +3,7 @@ rem Nioh3SoulCores.dll (TASK #195806; tools plan S25: the whole Soul Cores featu
 rem Static libstdc++ / libgcc: the game folder does not ship those DLLs.
 rem C side: crouchcancel.c (plain C) + soulcores.cpp (the swap, common/gamerva.h). C++ side (shared/gamerva.h, own sites / rvas):
 rem sc_base, sc_sites, sc_hooks, sc_gamerva, forms (the form hooks), sc_commands, sc_menu (the tab), sc_overlay, sc_dlc.
+call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 if not exist build mkdir build
@@ -32,6 +33,8 @@ for %%f in (sc_hooks sc_gamerva sc_menu sc_overlay sc_remote) do (
 )
 rem zig windows-gnu does not take --exclude-all-symbols or -static-libstdc++. -fvisibility=hidden plus dllexport keeps the exports.
 py -m ziglang c++ -target x86_64-windows-gnu -mcx16 -shared -O2 build\soulcores.o build\sc_base.o build\sc_sites.o build\sc_hooks.o build\sc_gamerva.o build\forms.o build\sc_commands.o build\sc_menu.o build\sc_overlay.o build\sc_dlc.o build\sc_remote.o build\crouchcancel.o -o build\Nioh3SoulCores.dll -lgdi32 -lmsimg32 -luser32 || exit /b 1
+rem what this mod's own manifest.ini has to say (that it parses is the core's test)
+py -I "%~dp0tests\manifest_test.py" || (echo ERROR: manifest_test failed & exit /b 1)
 rem the SEH guard, built with the form TUs' flags
 py -m ziglang c++ %SCX% tests\seh_inline_test.cpp -o build\seh_inline_test.exe || exit /b 1
 build\seh_inline_test.exe || exit /b 1

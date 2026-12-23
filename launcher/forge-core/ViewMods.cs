@@ -31,6 +31,7 @@ namespace Shrine {
         readonly HashSet<string> closedInView = new HashSet<string>(StringComparer.OrdinalIgnoreCase);  // closed again by hand in such a list
         readonly HashSet<string> closedParts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         readonly HashSet<string> openDetails = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        readonly HashSet<string> bodyTabs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);  // outfits whose Body tab was open last
 
         // ---- the objects on screen, kept for as long as the page lives
         readonly Dictionary<string, ModGroup> groupsByKey = new Dictionary<string, ModGroup>(StringComparer.OrdinalIgnoreCase);
@@ -86,9 +87,12 @@ namespace Shrine {
                 value = value ?? "";
                 if (value == search) return;
                 search = value;
+                closedInView.Clear();  // a group closed by hand must not hide what the next search finds
                 Try(Draw);
+                if (value.Length > 0 && Searched != null) Searched();
             }
         }
+        internal event Action Searched;  // something is looked for: the shell brings this page onto the screen
 
         // all, on, off or attention
         public void SetFilter(string id) {

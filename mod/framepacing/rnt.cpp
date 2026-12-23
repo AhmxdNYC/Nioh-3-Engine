@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "rnt.h"
+#include "../common/input_link.h"
 #include "../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace rnt {
@@ -319,16 +320,15 @@ DWORD WINAPI Thread(void*) {
     LARGE_INTEGER freq;
     QueryPerformanceFrequency(&freq);
     const double ticksPerMs = (double)freq.QuadPart / 1000.0;
-    bool down = false;
+    static N3Key key;
     DWORD lastLog = 0;
     for (;;) {
         Sleep(50);
-        const bool now = (GetAsyncKeyState(VK_F11) & 0x8000) != 0;
-        const bool press = now && !down;
-        down = now;
+        const bool press = N3KeyPressed(&key, "FramePacing", "Profiler", "NodeTimerKey") != 0;  // F11 ([Hotkey] in manifest.ini)
+        if (const char* why = N3InputWhy()) RLOG("%s", why);
         if (!g_armed) {
             if (!press) continue;
-            if (ArmLive() < 0) RLOG("%s", "F11 pressed, render graph is not in memory yet");
+            if (ArmLive() < 0) RLOG("%s", "key pressed, render graph is not in memory yet");
             lastLog = GetTickCount();
             continue;
         }
@@ -375,7 +375,7 @@ void StartImpl(const StartInfo& info) {
         return;
     }
     if (!info.knownBuild) RLOG("%s", "other game build - render-graph code found by pattern, bytes match");
-    RLOG("%s", "armed key F11. Set nothing until then. Writes entry+40h only, no code patch.");
+    RLOG("%s", "waiting for the key ([Profiler] NodeTimerKey, F11). Set nothing until then. Writes entry+40h only, no code patch.");
     HANDLE th = CreateThread(nullptr, 0, Thread, nullptr, 0, nullptr);
     if (th) CloseHandle(th);
     else RLOG("%s", "thread failed");

@@ -79,6 +79,50 @@ namespace Shrine {
             Check(own.Length == 0, "every save goes through AtomicIo.PutInPlace" + (own.Length == 0 ? "" : ": not " + string.Join(", ", own)));
         }
 
+        // A yaml file somebody indented with tabs: its settings are listed, a change and Reset touch the value alone.
+        static void TabbedYamlTests(string temp) {
+            const string spaced = "# Gr\u00f6\u00dfe\ngeneral:\n  menu_key: F5\t# key\n  spirit_hold: yes\n  scale:\t1.5\t\t# size\n  name: 'a # b'\n\nitems:\n  # CT 1 Group one\n  one:\n    enabled: on \t # CT 12 First\n    count: 3\n  two:\n    count: 4   # CT 13 Second\n";
+            var layouts = new[] {
+                Tuple.Create("tabs only", spaced.Replace("\n    ", "\n\t\t").Replace("\n  ", "\n\t")),
+                Tuple.Create("one line with a tab", spaced.Replace("\n  menu_key", "\n\tmenu_key")),
+                Tuple.Create("spaces, then tabs below", spaced.Replace("\n    ", "\n\t")),
+                Tuple.Create("both in one line", spaced.Replace("\n    ", "\n  \t")),
+            };
+            var edits = new[] {
+                Tuple.Create("general.spirit_hold", "spirit_hold: yes", "0", "spirit_hold: no"), Tuple.Create("general.scale", "scale:\t1.5", "2.25", "scale:\t2.25"),
+                Tuple.Create("general.name", "'a # b'", "long name", "long name"), Tuple.Create("items.one.enabled", "enabled: on", "0", "enabled: off"),
+                Tuple.Create("items.one.count", "count: 3", "12", "count: 12"), Tuple.Create("items.two.count", "count: 4", "5", "count: 5"),
+            };
+            int n = 0;
+            foreach (var layout in layouts)
+                foreach (string end in new[] { "\n", "\r\n" })
+                    foreach (string file in new[] { "Nioh3SkillMod/SkillMod.yaml", "plugins/Other/Other.yaml" }) {
+                        var g = new FakeGame(temp, "tabs" + n++);
+                        g.Put("Nioh3SkillMod.asi", "S"); g.Put("plugins/Other.dll", "O");
+                        string text = layout.Item2.Replace("\n", end), wrong = "";
+                        byte[] before = new UTF8Encoding(false).GetBytes(text);
+                        g.Put(file, "");
+                        if (file.StartsWith("Nioh3SkillMod")) g.Put("Nioh3SkillMod/SkillMod.default.yaml", spaced);
+                        File.WriteAllBytes(g.At(file), before);
+                        Func<string, SettingItem> read = path => new SettingsStore(g.Dir).Categories.SelectMany(c => c.Items).FirstOrDefault(i => i.IsSkillModYaml && i.YamlPathKey == path);
+                        foreach (var e in edits) {
+                            var item = read(e.Item1);
+                            if (item == null) { wrong += " " + e.Item1 + " is not listed;"; continue; }
+                            new SettingsStore(g.Dir).SetValue(item, e.Item3);
+                            if (!File.ReadAllBytes(g.At(file)).SequenceEqual(new UTF8Encoding(false).GetBytes(text.Replace(e.Item2, e.Item4)))) wrong += " " + e.Item1 + " changed more or less than its value;";
+                            new SettingsStore(g.Dir).ResetItem(read(e.Item1));
+                            if (!File.ReadAllBytes(g.At(file)).SequenceEqual(before)) wrong += " " + e.Item1 + " after Reset;";
+                            File.WriteAllBytes(g.At(file), before);
+                        }
+                        if (file.StartsWith("Nioh3SkillMod")) {
+                            var keys = new KeybindStore(g.Dir); keys.Reload(new Library(g.Dir), new SettingsStore(g.Dir));
+                            keys.RebindKeyboard(keys.Entries.First(k => k.Id == "Nioh3SkillMod:general.menu_key"), 0x78, false, true, false);
+                            if (!File.ReadAllBytes(g.At(file)).SequenceEqual(new UTF8Encoding(false).GetBytes(text.Replace("menu_key: F5", "menu_key: shift+F9")))) wrong += " the menu key changed more or less than its value;";
+                        }
+                        Check(wrong == "", file + " with " + layout.Item1 + (end == "\n" ? "" : ", CRLF") + ": every setting is there, a change and Reset touch the value alone" + (wrong == "" ? "" : ":" + wrong));
+                    }
+        }
+
         // A change of one value in each kind of settings file: every other byte stays, and on Linux the rights of the file.
         static void KeptFileTests(string temp) {
             Encoding old = Encoding.GetEncoding(28591);  // one byte for each letter, as in a file an old editor saved

@@ -24,10 +24,9 @@
 #include "../shared/pattern_skip.h"
 #include "../shared/n3modules.h"
 #include "../common/own_ini.h"         // OwnIniPath: Nioh3PlayerLog.ini beside the DLL
-#include "../common/pad_poll.h"        // one pad snapshot per tick (shared helper)
+#include "../common/input_link.h"      // the controllers, from the Input tool
 #include "player_log_cap_calc.h"        // PL_CAP_BYTES, PlRollDue, PlPadFirst
 #include "../shared/ef_ctx_keys.h"       // EngineFix state as Core ctx keys (audit #25), not its ini / exports
-#include "../controller_features.h"   // ControllerFeaturesOn: [General] ControllerFeatures, read by this DLL itself
 #include "../common/mod_tick.h"
 #define N3_WS_TAG "PLAYERLOG"
 #define N3_WS_PSKIP_MOD "PlayerLog"

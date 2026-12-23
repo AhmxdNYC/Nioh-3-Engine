@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <string>
 #include <stdexcept>
+#include "../src/crash_budget_calc.h"
 #include "../src/crashreport.h"
 #include "../src/crashupload.h"
 #include "../src/loadfaults.h"
@@ -72,7 +73,91 @@ void TestPopups() {
         CHECK(crashreport::NextPopup(seen, line, sizeof line));
         DestroyWindow(near_);
     }
+    {   // the game's real box has line breaks: still once (it was a new one every second, 466 files in one start)
+        crashreport::PopupsSeen seen;
+        HWND lines = Box(L"Nioh 3 v.3.00.02", L"Fatal error!\n\n[Code] 0xC0000005\r\n[Address] 00007FF657352835");
+        CHECK(crashreport::NextPopup(seen, line, sizeof line) && !strcmp(line, "Nioh 3 v.3.00.02 | Fatal error!  [Code] 0xC0000005  [Address] 00007FF657352835"));
+        for (int i = 0; i < 5; ++i) CHECK(!crashreport::NextPopup(seen, line, sizeof line));
+        DestroyWindow(lines);
+    }
     printf("our own boxes: checked\n");
+}
+
+// One game start, crash after crash: the crash files in the folder, without -latest.
+static std::wstring g_own;
+static volatile LONG g_skipLines = 0;
+static void Log(const char* fmt, ...) { if (strstr(fmt, "CRASHREPORT: not written")) InterlockedIncrement(&g_skipLines); }
+static int CrashFiles() {
+    int n = 0;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((g_own + L"Nioh3EngineFix-crash-*.txt").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    do n += wcsstr(fd.cFileName, L"-latest") == nullptr; while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return n;
+}
+static std::string Latest() {
+    std::string s;
+    if (FILE* f = _wfopen((g_own + L"Nioh3EngineFix-crash-latest.txt").c_str(), L"rb")) {
+        char b[4096];
+        size_t n;
+        while ((n = fread(b, 1, sizeof b, f)) > 0) s.append(b, n);
+        fclose(f);
+    }
+    return s;
+}
+static void Fault(LPTOP_LEVEL_EXCEPTION_FILTER filter, uintptr_t at) {
+    EXCEPTION_RECORD er = {};
+    er.ExceptionCode = EXCEPTION_ACCESS_VIOLATION;
+    er.ExceptionAddress = (void*)at;
+    er.NumberParameters = 2;
+    CONTEXT ctx = {};
+    ctx.ContextFlags = CONTEXT_FULL;
+    ctx.Rip = at;
+    ctx.Rsp = 0x18;
+    EXCEPTION_POINTERS ep = {&er, &ctx};
+    filter(&ep);
+}
+// The game's box, open for ms. It answers messages, as a real one does: the watcher asks it for its text from another thread.
+static void ShowBox(const wchar_t* text, DWORD ms) {
+    HWND w = Box(L"Nioh 3 v.3.00.02", text);
+    for (const DWORD t0 = GetTickCount(); GetTickCount() - t0 < ms; Sleep(10))
+        for (MSG m; PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE);) DispatchMessageW(&m);
+    DestroyWindow(w);
+}
+void TestSameCrashAgain(LPTOP_LEVEL_EXCEPTION_FILTER filter) {
+    const int before = CrashFiles();
+    Fault(filter, 0x30000);
+    CHECK(CrashFiles() == before + 1);
+    const std::string first = Latest();
+    CHECK(first.find("#00 0x0000000000030000") != std::string::npos && first.find("(end of report)") != std::string::npos);
+    CHECK(g_skipLines == 0);
+    for (int i = 0; i < 20; ++i) Fault(filter, 0x30000);
+    CHECK(CrashFiles() == before + 1 && Latest() == first);  // the first record stays as it was
+    CHECK(g_skipLines == 1);
+    Fault(filter, 0x40000);  // a different one
+    CHECK(CrashFiles() == before + 2 && Latest().find("#00 0x0000000000040000") != std::string::npos);
+    // The box of that crash stays open: one record, and -latest keeps the one with the stack.
+    ShowBox(L"Fatal error!\n\n[Code] 0xC0000005\n[Address] 0000000000040000", 4500);
+    CHECK(CrashFiles() == before + 3 && Latest().find("#00 0x0000000000040000") != std::string::npos);
+    // A box that opens while the exception is still being written gets its record after it.
+    N3ReportSection slow = {sizeof slow, 5, "PartMod", "slow part", [](void*, char* o, uint32_t cap, uint32_t) -> uint32_t {
+        Sleep(1800);
+        return (uint32_t)snprintf(o, cap, "  SLOW\r\n");
+    }, nullptr};
+    const int32_t handle = sections::Add(&slow);
+    static LPTOP_LEVEL_EXCEPTION_FILTER s_filter;
+    s_filter = filter;
+    HANDLE t = CreateThread(nullptr, 0, [](LPVOID) -> DWORD { Fault(s_filter, 0x50000); return 0; }, nullptr, 0, nullptr);
+    ShowBox(L"Fatal error!\n\nwhile a crash is written", 7000);
+    WaitForSingleObject(t, INFINITE);
+    CloseHandle(t);
+    sections::Remove(handle);
+    CHECK(CrashFiles() == before + 5);
+    for (uintptr_t i = 0; i < 30; ++i) Fault(filter, 0x60000 + i * 0x100);  // no end of different ones
+    CHECK(CrashFiles() == crash_budget::kMaxRecords);
+    CHECK(g_skipLines == 1);
+    printf("same crash again: %d files, %ld skip line\n", CrashFiles(), g_skipLines);
 }
 
 int wmain(int argc, wchar_t** argv) {
@@ -84,6 +169,8 @@ int wmain(int argc, wchar_t** argv) {
     GetModuleFileNameW(nullptr, ownDir, MAX_PATH * 2);
     wcsrchr(ownDir, L'\\')[1] = 0;
     si.dir = ownDir;
+    g_own = ownDir;
+    si.log = &Log;
     sections::Start();
     si.base = (uintptr_t)GetModuleHandleW(nullptr);
     crashreport::Start(si);
@@ -404,6 +491,7 @@ int wmain(int argc, wchar_t** argv) {
         CHECK(c.find("NewKey=7") != std::string::npos && c.find("(end of report)") > c.find("NewKey=7"));
         printf("crash report: %zu bytes\n", c.size());
     }
+    if (filter) TestSameCrashAgain(filter);  // last: it uses up all the crash files of this start
     printf("%s (%zu bytes)\n", fails ? "FAILED" : "ALL PASSED", t.size());
     return fails ? 1 : 0;
 }

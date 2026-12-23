@@ -90,6 +90,10 @@ static void BvTick(void) {
     const DWORD now = GetTickCount();
     if (now - g_bv_t < 50) return;  // 20 Hz: a hit shows on the bar for at most ~50 ms with infinite health / Ki
     g_bv_t = now;
+    if (!TrModOn()) {  // no refill, no set value, no floor hook; what was asked for is dropped, so it does not come later
+        for (int s = 0; s < N3T_SLOTS; ++s) { g_bv_live[s].live = 0; g_bv_kiWait[s] = 0; InterlockedExchange(&g_bv_req[s], 0); }
+        return;
+    }
     if (GameState() && GameState()[2]) return;  // loading
     for (int s = 0; s < N3T_SLOTS; ++s) BvSlotTick(s, now);  // also keeps g_bv_live fresh for the menu rows
     if (g_cfg_bv_delay > 0) {  // #127382: the death / Ki-break floors ride on the HP and Ki damage hooks; install them once a delayed boss is live

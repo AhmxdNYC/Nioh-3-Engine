@@ -44,8 +44,7 @@ def render(data):
     lines += ['};', 'constexpr int kConfigN = (int)(sizeof(kConfigSettings) / sizeof(kConfigSettings[0]));',
         '// audit #1: the mod that owns each row now ("" = this module); menu/sections.h shows the owner\'s row in its place',
         'const char* const kConfigOwner[] = {' + ', '.join(quoted(owner(row)) for row in data['settings']) + '};',
-        'constexpr int kConfigGroupN = (int)(sizeof(kConfigGroups) / sizeof(kConfigGroups[0]));',
-        'setting_ui::Store<kConfigN> g_configValues;', '']
+        'constexpr int kConfigGroupN = (int)(sizeof(kConfigGroups) / sizeof(kConfigGroups[0]));', '']
     return '\n'.join(lines)
 
 # audit #1: rows a performance DLL owns ("owner": "<Mod>" in catalog.json) also go, with their full texts, into that DLL's own

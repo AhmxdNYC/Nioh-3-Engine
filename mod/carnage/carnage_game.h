@@ -139,7 +139,8 @@ void ExecCarnage(int arg) {
     if (CwRd(queue, after, qBytes)) qid = carn::QueuedId(after, qSz, freeSlot);
     Log("Carnage: queued mission 0x%04X in slot %d", qid & 0xFFFF, freeSlot);
     if (!qid) return CwRefuse("the game did not queue the mission (nothing started)");
-    if (target) CwToast(cGreen, 8000, "Carnage floor %d: %s - %s%s", floor, CwTargetName(target), CwWho(tpl, target), floor > 20 && tpl > 0 ? " (Depths)" : "");
+    const char* const wide = floor > 20 && target == 6 ? DepthsPredict(seed) : nullptr;  // Depths: all floor bosses
+    if (target) CwToast(cGreen, 8000, "Carnage floor %d: %s - %s%s", floor, CwTargetName(target), wide ? wide : CwWho(tpl, target), floor > 20 && tpl > 0 ? " (Depths)" : "");
     else CwToast(cGreen, 8000, "Carnage floor %d: start of the floor%s", floor, floor > 20 ? " (Depths)" : "");
 }
 // The menu's pick, taken by the game-thread tick (0 = none).
@@ -147,6 +148,7 @@ std::atomic<int> g_cwPend{0};
 std::atomic<ULONGLONG> g_cwPendAt{0};
 // Core v4 tick (game thread, gated by [Mods] Carnage: Core skips it while the mod is off).
 void CarnageTick(void*) {
+    DepthsTick();
     const int arg = g_cwPend.load();
     if (!arg) return;
     const char* why = !g_grReady.load() ? "the game is still starting" : (pk::MenuOpen() || MtMenuOpen()) ? "close the menu first" : CarnageWhy();

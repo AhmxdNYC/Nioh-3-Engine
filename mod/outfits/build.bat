@@ -1,6 +1,7 @@
 @echo off
 rem Nioh3Outfits.dll - Outfits (a mod of its own since 2.0.28). Offline build and tests, no game. No install.
 rem Compiles only mod/outfits + shared infra (shared/, common/engine_paths, n3engine core_api.h).
+call "%~dp0..\shared\link_check.bat" "%~dp0." || exit /b 1
 setlocal
 cd /d "%~dp0"
 set QG_BUILD_NOWAIT=1
@@ -14,6 +15,8 @@ if not exist build mkdir build
 if not exist build\t mkdir build\t
 where py >nul 2>nul && py -I tools\gen_rvas.py --check || exit /b 1
 set "CF=/nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /WX /permissive- /DNDEBUG /DUNICODE /D_UNICODE"
+rem what this mod's own manifest.ini has to say (that it parses is the core's test)
+py -I "%~dp0tests\manifest_test.py" || (echo ERROR: manifest_test failed & exit /b 1)
 cl %CF% /Fobuild\ outfits.cpp of_gamerva.cpp || exit /b 1
 link /nologo /DLL /OUT:build\Nioh3Outfits.dll /PDB:build\Nioh3Outfits.pdb /DEBUG:FULL /OPT:REF /OPT:ICF ^
     build\outfits.obj build\of_gamerva.obj kernel32.lib user32.lib advapi32.lib || exit /b 1

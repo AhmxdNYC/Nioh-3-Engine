@@ -63,8 +63,9 @@ namespace Shrine {
         public const int Schema = 1;
 
         // ---- tables: keep equal to launcher/shrine/linux/area_rules.py (test_reportindex_parity.py checks) ----
+        // The names of our mods' settings and log words are not here: each mod declares its own ("reportAreas" in SettingsCatalog.cs).
         public static readonly string[][] Areas = {
-            new[] { "stream", "Asset streaming / pop-in (FileLinger, StreamAhead, P12, PFG, loader/request stats)" },
+            new[] { "stream", "Asset streaming / pop-in (" + Declared("stream", "says").First() + ", loader/request stats)" },
             new[] { "fps", "FPS / stutter / frame pacing / 120 fps timers" },
             new[] { "load", "Load times, boot, stalls" },
             new[] { "crash", "Crashes and crash reports" },
@@ -76,6 +77,9 @@ namespace Shrine {
             new[] { "update", "Install / update / mod loader / old files" },
             new[] { "core", "Everything else (Engine Fix core, diagnostics)" },
         };
+        // What the mods say about this area, in the order of the catalog.
+        static IEnumerable<string> Declared(string area, string what) { return SettingsCatalog.Mods.SelectMany(m => m.Part("reportAreas").Part(area).Texts(what)); }
+
         public static readonly string[] AreaIds = Areas.Select(a => a[0]).ToArray();
 
         public static readonly Dictionary<string, string> LevelAliases = new Dictionary<string, string> {
@@ -105,55 +109,34 @@ namespace Shrine {
             { "HITSTOP", "fps" }, { "SPD", "fps" }, { "SPDW", "fps" }, { "CLK", "fps" },
         };
 
-        public static readonly string[][] TagRules = {
+        // Area, regex. The words that stand first in a line begin with "^(": the ones that the mods declare ("tags") are put in there.
+        public static readonly string[][] TagRules = WithTags(new[] {
             new[] { "crash", @"\b(CRASHREPORT|CRASHUPLOAD|ACCESS_VIOLATION|unhandled exception|EXCEPTION_\w+|0xC0000005|crash(?:ed)?\b)" },
-            new[] { "load", @"^(STALL|LOADTIME|LOAD|BOOT|TITLEGATE|SaveFilesGate|AutoContinueLoad|loading|PL|PJ|PSO\w*)\b|\bSTALL\b" },
-            new[] { "stream", @"^(FileLinger|StreamAhead|P12|PFG|ASSETS|ASSETLOG|Inflate|zinflate|POOLOPT|ResRequest|TSQ|TSM|UTM|MLM|FPW|" +
+            new[] { "load", @"^(STALL|LOADTIME|LOAD|BOOT|TITLEGATE|SaveFilesGate|loading|PSO\w*)\b|\bSTALL\b" },
+            new[] { "stream", @"^(StreamAhead|ASSETS|ASSETLOG|zinflate|POOLOPT|ResRequest|TSQ|TSM|UTM|MLM|FPW|" +
                               @"stats/s TSQ|stats/s TSM|stats/s UTM|stats/s MLM|stats FPW|OBJN|LRL|OPF)\b|\bstreaming\b|\bpop-?in\b" },
             new[] { "fps", @"^(FPS|CLOCK|FULLRATE120|AITIMER120|AICLOCK120|AISTEPREAL|GROUPTIMER120|GROUPTHINK120|GPUOPT|GPUUP|DXB|VRS|VRR|" +
                            @"HITCH|FRAMEPROBE|DS|F1|TG|WG|GF|NS|stats/s|stats|VFX|EXTRA|PCM|CBU)\b|\bframe ?gen\b|\bfps\b" },
-            new[] { "rush", @"^(BossRush|RUSH\w*|Rematch|REMATCH|BOSS\w*|SOULCORE|SoulCore\w*|Form\w+|SealCover|ARENA\w*|JUMPSCARE|DARKREALM|" +
+            new[] { "rush", @"^(BossRush|RUSH\w*|Rematch|REMATCH|BOSS\w*|SOULCORE|Form\w+|SealCover|ARENA\w*|JUMPSCARE|DARKREALM|" +
                             @"FIGHT|KeepGear|FastSummon)\b" },
             new[] { "training", @"^(TRAIN\w*|Practice|PRACTICE|KISTART|KIBRK|KIBREAK|KiBreak\w*|TOKOYAMI\w*|AGGR\w*|DEATHBLOW|" +
                                 @"GOLDKI|ACTLOG|MOVE|MOVES|ActionLog|ACTIONRECORD|STONE|ARTS|PLAYERLOG)\b" },
             new[] { "meters", @"^(STYLE|DPS|FRAMEMETER|METER\w*|OSD)\b" },
             new[] { "outfit", @"^(SKIN\w*|OUTFIT\w*|BODYMASK|BodyPartMask|RDB|LOOK|Look)\b" },
-            new[] { "menu", @"^(MENU|Menu|OVERLAY|Overlay|HOTKEY|PAD\w*|INPUT|HOLDKEYGAP|HOLDPRESS|InvLog|TABS?)\b" },
+            new[] { "menu", @"^(MENU|Menu|OVERLAY|Overlay|HOTKEY|PAD\w*|INPUT|HOLDKEYGAP|HOLDPRESS|TABS?)\b" },
             new[] { "update", @"^(INSTALL|UPDATE\w*|Loader|manifest)\b|\bold \S+\.asi\b|Nioh3-old-asi-backup|\bdelete it\b" },
-        };
+        });
+        static string[][] WithTags(string[][] rules) {
+            foreach (string[] r in rules) {
+                string own = string.Join("", Declared(r[0], "tags").Select(w => Regex.Escape(w).Replace(@"\*", @"\w*") + "|").ToArray());
+                if (own.Length > 0) r[1] = r[1].Insert(2, own);
+            }
+            return rules;
+        }
 
-        // EngineFix's own first words (n3lt_enginefix_words in mod/common/n3logtag.h). Tried after TagRules, EngineFix lines only; "X*" = prefix.
-        public static readonly string[][] EngineFixWords = {
-            new[] { @"AS0", @"stream" }, new[] { @"AS", @"stream" }, new[] { @"ASYNC", @"stream" }, new[] { @"AW", @"stream" },
-            new[] { @"AX", @"stream" }, new[] { @"LC", @"stream" }, new[] { @"ReadFix", @"stream" }, new[] { @"ReadProbe", @"stream" },
-            new[] { @"Prefetch", @"stream" }, new[] { @"SR", @"stream" }, new[] { @"SH", @"stream" }, new[] { @"EP", @"stream" },
-            new[] { @"FLP", @"stream" }, new[] { @"RPF", @"stream" }, new[] { @"LoadStats", @"load" }, new[] { @"LoadSeq", @"load" },
-            new[] { @"LoadGates", @"load" }, new[] { @"LoadMem", @"load" }, new[] { @"LoadOnlyCpuFixes", @"load" }, new[] { @"LO", @"load" },
-            new[] { @"AutoContinue", @"load" }, new[] { @"FnProbe", @"load" }, new[] { @"PTS", @"load" }, new[] { @"TSY", @"load" },
-            new[] { @"BootNotice", @"load" }, new[] { @"HEARTBEAT", @"load" }, new[] { @"boot", @"load" }, new[] { @"prewarm", @"load" },
-            new[] { @"journal", @"load" }, new[] { @"PADGUARD", @"crash" }, new[] { @"DEVRESETGUARD", @"crash" }, new[] { @"BANNERGUARD", @"crash" },
-            new[] { @"ASSERTGUARD", @"crash" }, new[] { @"MOTIONGUARD", @"crash" }, new[] { @"RESINFOGUARD", @"crash" }, new[] { @"DXGI", @"crash" },
-            new[] { @"RESET", @"crash" }, new[] { @"RS", @"crash" }, new[] { @"REPORT", @"crash" }, new[] { @"LIVE", @"menu" },
-            new[] { @"live", @"menu" }, new[] { @"Tour", @"menu" }, new[] { @"HidPoll*", @"menu" }, new[] { @"SonyPad", @"menu" },
-            new[] { @"HKG*", @"menu" }, new[] { @"IK", @"menu" }, new[] { @"X1", @"menu" }, new[] { @"WC", @"fps" }, new[] { @"LW", @"fps" },
-            new[] { @"W1", @"fps" }, new[] { @"W1B", @"fps" }, new[] { @"W2", @"fps" }, new[] { @"W3", @"fps" }, new[] { @"W6", @"fps" },
-            new[] { @"WS", @"fps" }, new[] { @"WL", @"fps" }, new[] { @"WF", @"fps" }, new[] { @"RD", @"fps" }, new[] { @"PD", @"fps" },
-            new[] { @"MPCS", @"fps" }, new[] { @"MPCK", @"fps" }, new[] { @"HV", @"fps" }, new[] { @"GL1", @"fps" }, new[] { @"TS", @"fps" },
-            new[] { @"PT1", @"fps" }, new[] { @"MW", @"fps" }, new[] { @"MQ", @"fps" }, new[] { @"M2S", @"fps" }, new[] { @"L1", @"fps" },
-            new[] { @"SPR", @"fps" }, new[] { @"SPF", @"fps" }, new[] { @"SFA", @"fps" }, new[] { @"SFB", @"fps" }, new[] { @"J2", @"fps" },
-            new[] { @"IATS", @"fps" }, new[] { @"IAT", @"fps" }, new[] { @"ED", @"fps" }, new[] { @"DL", @"fps" }, new[] { @"AABB", @"fps" },
-            new[] { @"AWK", @"fps" }, new[] { @"BPO", @"fps" }, new[] { @"GOV", @"fps" }, new[] { @"KC", @"fps" }, new[] { @"RCO", @"fps" },
-            new[] { @"Fg*", @"fps" }, new[] { @"FGS*", @"fps" }, new[] { @"FGVO", @"fps" }, new[] { @"FGC", @"fps" }, new[] { @"FPC", @"fps" },
-            new[] { @"FWP", @"fps" }, new[] { @"FrameWarp", @"fps" }, new[] { @"PresentMode", @"fps" }, new[] { @"X*", @"fps" },
-            new[] { @"RPA", @"fps" }, new[] { @"DQ", @"fps" }, new[] { @"JT", @"fps" }, new[] { @"GQ", @"fps" }, new[] { @"GP", @"fps" },
-            new[] { @"GP2", @"fps" }, new[] { @"SRT", @"fps" }, new[] { @"RTP", @"fps" }, new[] { @"ShaderHot", @"fps" },
-            new[] { @"SkipFx", @"fps" }, new[] { @"RenderDistance", @"fps" }, new[] { @"RDD", @"fps" }, new[] { @"RDP", @"fps" },
-            new[] { @"RDC", @"fps" }, new[] { @"RDF", @"fps" }, new[] { @"GIMERGE", @"fps" }, new[] { @"GIProbe", @"fps" },
-            new[] { @"MLPC", @"fps" }, new[] { @"TSTATE", @"fps" }, new[] { @"OSS", @"fps" }, new[] { @"HitchLog", @"fps" },
-            new[] { @"PERFSNAP", @"fps" }, new[] { @"BKS", @"fps" }, new[] { @"UQ", @"fps" }, new[] { @"PTCL", @"fps" }, new[] { @"RNT", @"fps" },
-            new[] { @"PollFix", @"fps" }, new[] { @"VSMA", @"fps" }, new[] { @"PCM", @"fps" }, new[] { @"ResourceBarrier", @"fps" },
-            new[] { @"Barriers", @"fps" }, new[] { @"COMPUTE", @"fps" }, new[] { @"FewCoresOnly", @"fps" }, new[] { @"WG", @"fps" },
-        };
+        // EngineFix's own first words, {word, area} (its "words"; n3lt_enginefix_words in mod/common/n3logtag.h). Tried after TagRules, EngineFix lines only; "X*" = prefix.
+        public static readonly string[][] EngineFixWords = SettingsCatalog.Mods.Where(m => m.Stem == "Nioh3EngineFix").Select(m => m.Part("reportAreas"))
+            .SelectMany(areas => areas.Names.SelectMany(a => areas.Part(a).Texts("words").Select(w => new[] { w, a }))).ToArray();
 
         // triage --mod lookup (players' names for mods). Kept equal to area_rules.MOD_ALIASES; nothing here ranks by it.
         // A module that is not in it is named by its own name (area_rules.py adds those).
@@ -182,22 +165,10 @@ namespace Shrine {
         public static readonly string[] FirstParty = { @"nioh3engine", @"nioh3darkrealm", @"nioh3meterhost", @"core", @"dinput8" };
         static bool IsOurs(string stem) { return FirstParty.Contains(stem) || ModCatalog.IsOurStem(stem); }
 
-        // The on / off switch of each module ("Mods.StyleMeter") is added to its own area by SettingsFor.
-        public static readonly Dictionary<string, string[]> AreaSettings = new Dictionary<string, string[]> {
-            { "stream", new[] { "FileLinger", "StreamAhead", "P12", "PFG", "AssetLog", "Debug.AssetLog", "Inflate", "FileLoadPrio_Stream",
-                                "FileLoadPoll_MaxCpus", "AS_Slots", "PoolConsolidate", "LoadOnlyCpuFixes", "RenderDistance", "XLOD" } },
-            { "load", new[] { "PL", "PJ", "AutoContinueLoad", "LoadOnlyCpuFixes", "Inflate", "FileLinger", "SaveFilesGate", "StallSeconds" } },
-            { "fps", new[] { "VRR.*", "Latency.*", "MaxFps", "FullRate120", "AiTimer120", "AiClock120", "AiStepReal", "GroupTimer120", "GpuOpt.*",
-                             "VrsCeiling", "VrsRate", "XHALF", "FgAsync", "FGC" } },
-            { "crash", new[] { "Debug.CrashReport", "DeviceResetGuard", "AssertGuard", "ResInfoGuard", "PadListGuard", "MotionGuard" } },
-            { "meters", new[] { "StyleMeter.*", "DpsMeter.*", "FrameMeter.*" } },
-            { "rush", new[] { "Mods.DarkRealm", "Rematch.*", "Rush.*", "Spirit.SoulCoreForms" } },
-            { "training", new[] { "Training.*", "Summon.*", "Practice.*" } },
-            { "outfit", new[] { "Look.*", "Outfits.*" } },
-            { "menu", new[] { "Menu.*", "Overlay.*", "ControllerFeatures", "HoldKeyGap" } },
-            { "update", new[] { "Mods.*", "General.Enabled", "AllowUnknownBuild" } },
-            { "core", new[] { "General.*" } },
-        };
+        // The settings that tell something about an area: the ones the mods declare, and here the switches of the modules, which are Mod Forge's own.
+        // SettingsFor adds the switch of each module ("Mods.StyleMeter") to its own area.
+        static readonly Dictionary<string, string> Switches = new Dictionary<string, string> { { "rush", "Mods.DarkRealm" }, { "update", "Mods.*" } };
+        public static readonly Dictionary<string, string[]> AreaSettings = AreaIds.ToDictionary(a => a, a => Declared(a, "settings").Concat(Switches.Where(s => s.Key == a).Select(s => s.Value)).ToArray());
 
         public static readonly Dictionary<uint, string> GameBuilds = new Dictionary<uint, string> {
             { 0x6AA7C106, "v2.02" }, { 0x6B1FC343, "3.00.01" }, { 0x6B223E95, "3.00.02" },

@@ -19,7 +19,7 @@ void VrrSet(const Row&, int v) {
     if (!Host().vrrOnlineState || *Host().vrrOnlineState != 1) *Host().vrrEnable = v ? 1u : 0u;  // online keeps it off
 }
 
-const char* HitStopMissing(const Row&, bool) { return Host().hitStopOn ? nullptr : "hit-stop patch (P11) not installed: needs VRR - see the log"; }
+const char* HitStopMissing(const Row&, bool) { return Host().hitStopOn ? nullptr : "move slow-mo patch (P11) not installed: needs VRR - see the log"; }
 Now HitStopNow(const Row&) { return {OnOff(*Host().hitStopOn != 0), *Host().hitStopOn != 0}; }
 void HitStopSet(const Row&, int v) { InterlockedExchange(reinterpret_cast<volatile LONG*>(Host().hitStopOn), v ? 1 : 0); }
 
@@ -49,8 +49,8 @@ const Row kRows[] = {
       "Changes timing, not the picture. Applies now. Auto-suspended while an online session is detected (VRROnline).",
       N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
      "Patches", "VRR", nullptr, VrrMissing, VrrNow, Flip, VrrSet, ResetSwitch, SaveNow, VrrSet},
-    {{2, "HitStopFix", "Fix hit slow-mo", "(HitStopFix)",
-      "After a hit, the short freeze (hit-stop) lasts the game's normal time at any fps instead of longer below the cap.",
+    {{2, "HitStopFix", "Fix slow-mo in moves", "(HitStopFix)",
+      "Below the fps cap, the slow part of some moves (jumps, many enemy moves) lasts its normal time instead of too long.",
       "Only matters while Smoother frame pacing is on. Changes timing, not the picture. Applies now.",
       N3SEC_KIND_SWITCH, false, true, 0, 0, 0},
      "VRR", "HitStopFix", nullptr, HitStopMissing, HitStopNow, Flip, HitStopSet, ResetSwitch, SaveNow, HitStopSet},

@@ -8,7 +8,7 @@ Headers (the whole interface):
 - `mod/shared/abi/n3svc.h`: `N3SvcHeader`, `N3_SVC_HAS`, `N3_SVC_HDR`, `N3_SVC_ASSERT_HDR`, `N3SvcGet`.
 - `mod/shared/abi/<tool>_abi.h`: one per tool, owned by that tool's batch (A1 `combat_abi.h`, A2 `bosses_abi.h` +
   `summon_abi.h`, C `trips_abi.h`, D `overlay_abi.h` / `menustate_abi.h` / `pages_abi.h`,
-  `gamestate_abi.h`: is a game menu, a pause or a loading screen up).
+  `gamestate_abi.h`: is a game menu, a pause or a loading screen up; `input_abi.h`: the controllers and the mods' shortcuts).
 
 ## 1. Core v4 table
 
@@ -56,6 +56,14 @@ still chain the same call until batch B), claims it in the ledger as `Core.Tick`
   A mod with an ini may ship it once more as `<ini>.default` (`ship.ini [Data]`, from the same file). Mod Forge reads the shipped values
   there, for Reset and for what a setting is: shipped 0 or 1 is a switch. A number that ships as 0 or 1 says so on the line right above
   its key: `; Type: number` (also `switch`, `text`; right under a `[Section]` line it is for the whole section). `mod/settings/test_ini_types.py` checks ours.
+  A shortcut the mod reads is a `[Hotkey]` block in its manifest: the mod menu's Hotkeys page and Mod Forge's both list it from there, with
+  its default, its Shift and its switches, and no list knows it. A default that is a name (`O`, `F7`) is written as a name (`mod/shared/key_names.h`
+  reads them all), a number as a key code. What both pages have to show is in
+  `mod/tools/menu/tests/hotkey_cases.txt`: a new rule starts with a case there, then the menu's test and Mod Forge's both ask for it. The shortcuts in
+  `catalog.json` are only for our mods of before that and for what a manifest cannot say.
+  What Mod Forge has to know about a setting beyond that (words for choices, quick profiles, live keys, report areas) stands in the mod's entry of
+  `mod/settings/catalog.json`: `launcher/forge-core/SettingsCatalog.cs` lists the keys. Then `py mod/settings/generate_catalog.py`. The code of Mod Forge names no
+  setting (`launcher/shrine/tests/test_setting_names.py`, no exception).
   A developer-only module says `[Ship] Ship=0` in its `ship.ini`: no release list then has it, and a shipped module may not use it.
 - **Init**: publish the table (`svc_publish`), set `svc_watch`. Do not patch yet.
 - **Lazy hooks**: on the first refs > 0 (watcher), resolve each site by byte pattern (`Grva()` / `sig_scan`; no build gates),
@@ -73,7 +81,7 @@ A mod is one folder below `mod/` with a `build.bat` and a `manifest.ini` (keys: 
 Fix, Mod Forge, `release/` or the test tools is edited: run `py -I tools/gen_mods.py --write` and commit what it changes
 (`tools/fastrel/tests/test_new_mod.py` proves it with a made-up mod; tools that need "all our mods" ask `tools/modlist.py`). `Order=` places it
 among the others (none = last), `DefaultOn=0` ships it off, `Category=` is the heading it is shown under, `ReportArea=` its report area,
-`IniPollMs=` says its ini is read again while the game runs.
+`IniPollMs=` says its ini is read again while the game runs, `SettingsHeading=` puts its page in Mod Forge's settings under that heading.
 A manifest never says which pack the mod is in (`Pack=` fails `test_manifest_keys.py`): Mod Forge's default grouping is
 `launcher/forge-core/default_packs.ini`, an optional entry there, and the player makes packs of their own. Set `LiveToggle=1` only when `Nioh3Mod_Init` works with the mod off
 and `Nioh3Mod_SetEnabled` turns everything on and off later: the loader then loads it even when it is off.
@@ -112,6 +120,13 @@ int Nioh3Mod_Init(const Nioh3CoreApi* c) {
 // a v2+ field:                if (N3_SVC_HAS(g_cb, N3CombatApi, newer_fn)) g_cb->newer_fn(...);
 ```
 - "Is a game menu open, is the game paused or loading": `common/game_menu.h` (`Uses=GameState`), never the mod menu's service.
+- "Which button does the player hold": `common/input_link.h` (`Uses=Input`), never XInput in the mod. It is the pad as the hand holds it;
+  what the game gets (after the menu and Soul Cores hid or added buttons) is not in it yet.
+- "Was my shortcut pressed": declare it as `[Hotkey]` in the manifest, then `N3KeyPressed` in every frame or loop (`common/input_link.h`; the Input tool,
+  `shared/abi/input_abi.h`). Held, Shift and the key for a label: `N3KeyState`. No `GetAsyncKeyState` of your own: two readers take each other's taps.
+  While a mod asks for a shortcut that needs Shift, the game does not get that key when it is pressed with Shift (the menu's keyboard hook, `hide_taken`).
+  So ask only while the shortcut does something.
+  The tool reads the player's key itself, so the list in the menu and the real key are the same. Example: `mod/camki/diag.cpp`.
 - Declare `Uses=Combat,Summon` in `manifest.ini` (shown as "uses" in Forge). Not `Requires=`.
 - A mod never includes another mod's folder. It includes only `mod/shared/abi/*`, `mod/n3engine/src/core_api.h`, and the
   frozen static tool headers (`common/boss_spawn.h`, ...).

@@ -33,12 +33,36 @@ namespace Shrine {
                 "[Row]\r\nType=list\r\nLabel=Rank colors\r\nSection=StyleMeter\r\nKey=ClassicRankColors\r\nDefault=0\r\nItems=Nioh gear,Classic\r\n",
                 new UTF8Encoding(false));
 
+            File.WriteAllText(Path.Combine(root, "Mods", "CamKi", "Nioh3CamKiProbe.ini"), "[CamKiProbe]\r\nLockOnPull=-30\r\n", new UTF8Encoding(false));
+
+            Action<string, string> headed = (name, heading) => {
+                Directory.CreateDirectory(Path.Combine(root, "Mods", name));
+                File.WriteAllText(Path.Combine(root, "Mods", name, "manifest.ini"), "[Mod]\r\nName=" + name + "\r\nDll=" + name + ".dll\r\nSettingsHeading=" + heading
+                    + "\r\n[Row]\r\nType=toggle\r\nLabel=On\r\nSection=S\r\nKey=K\r\nDefault=0\r\n", new UTF8Encoding(false));
+            };
+            headed("HeadLoose", "installed MODS"); headed("HeadZNew", "weather things"); headed("HeadCase", "CAMERA & look"); headed("HeadNew", "Weather Things"); headed("HeadNone", ""); headed("HeadLong", new string('x', 41));
+
             LiveBridge.GameRunningOverride = () => false;
             string testEvent = "Local\\Nioh3Engine_ShrineSelfTest_" + Guid.NewGuid().ToString("N");
             LiveBridge.EventNameOverride = testEvent;
             try {
                 var store = new SettingsStore(root);
                 Check(() => store.Categories.Count >= 16, "settings catalog loads EngineFix, Look, CamKi, BossRematch, and manifest categories");
+                var camera = store.Categories.Where(c => c.IniPath != null && c.IniPath.EndsWith("Nioh3CamKiProbe.ini", StringComparison.OrdinalIgnoreCase)).ToList();
+                Check(() => camera.Count == 1 && camera[0].Name == "Camera Customization" && camera[0].Items.Count == 9 && camera[0].Items.All(i => i.Kind == SettingKind.Number && i.ApplyNote == "Applies live (~2 s)"),
+                    "one page has all camera settings");
+                Check(() => { var pull = camera[0].Items.Single(i => i.Key == "LockOnPull"); return pull.Value == "-30" && pull.DefaultValue == "0" && pull.Lo == -100 && pull.Hi == 100 && pull.Step == 10; },
+                    "lock-on strength goes both ways and 0 is the game");
+                Func<string, string> under = name => store.Categories.Single(c => c.Id == "Manifest:" + name).Group;
+                var look = store.Categories.Where(c => string.Equals(c.Group, "Camera & Look", StringComparison.OrdinalIgnoreCase)).ToList();
+                int first = look.Count == 0 ? 0 : store.Categories.IndexOf(look[0]);
+                Check(() => look.Select(c => c.Id).SequenceEqual(new[] { "Look:ColorFilter", "CamKi:Camera", "Manifest:HeadCase" }) && look.All(c => c.Group == "Camera & Look")
+                    && store.Categories.IndexOf(look[2]) == first + 2, "a manifest names the heading of its page: one heading in one piece, whatever the upper and lower case");
+                Check(() => under("HeadNew") == "Weather Things" && under("HeadNone") == "Installed Mods" && under("HeadLong") == "Installed Mods" && under("StyleMeter") == "Installed Mods",
+                    "a new heading is made; without one, or with an overlong one, the page is under Installed Mods");
+                var heads = store.Categories.Select(c => c.Group).ToList();
+                Check(() => under("HeadLoose") == "Installed Mods" && under("HeadZNew") == "Weather Things" && heads.Where((h, i) => i == 0 || heads[i - 1] != h).GroupBy(h => h, StringComparer.OrdinalIgnoreCase).All(h => h.Count() == 1),
+                    "no heading stands there twice");
                 var overlayCat = store.Categories.FirstOrDefault(c => c.Id == "Nioh3EngineFix:Overlay");
                 var genCat = store.Categories.FirstOrDefault(c => c.Id == "Nioh3EngineFix:General");
                 var epCat = store.Categories.FirstOrDefault(c => c.Id == "Nioh3EngineFix:ExtraPerf");
@@ -427,7 +451,7 @@ namespace Shrine {
                 Check(() => tpRow != null && tpRow.Apply == ApplyMode.NextLaunch && tpRow.ApplyNote == "Applies on next launch",
                     "B5 labels: a third-party manifest row is not labelled live");
                 var filt = item("Look:Look.Filter");
-                Check(() => filt != null && filt.Apply == ApplyMode.NextLaunch && filt.ApplyNote == SettingsStore.LookNotArmedNote && !filt.NeedsEngineSignal
+                Check(() => filt != null && filt.Apply == ApplyMode.NextLaunch && filt.ApplyNote == "Applies live only if a filter was on at launch; turn on \"Arm live color filter at boot\" to make it always live. Otherwise next launch" && !filt.NeedsEngineSignal
                     && filt.IniPath.EndsWith("Nioh3ColorFilters.ini", StringComparison.OrdinalIgnoreCase) && filt.Value == "0",
                     "B5 labels: color filter rows say when they are live while [Look] Live=0; they write Color Filters' own ini (audit #7)");
                 var rcRow = item("Nioh3EngineFix:Patches.RC");

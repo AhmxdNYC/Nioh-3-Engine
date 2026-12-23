@@ -285,6 +285,13 @@ namespace Shrine {
             Check(() => ForgeScrub.DropSecrets("[Report]\r\nInstallId=abc\r\nShareData=1\r\n\"ReportBypass\": \"x\"").Contains("ShareData=1")
                 && !ForgeScrub.DropSecrets("InstallId=abc123").Contains("abc123") && !ForgeScrub.DropSecrets("\"ReportBypass\": \"zz9\"").Contains("zz9"),
                 "Report bundle configs drop InstallId / ReportBypass / CrashBypass values");
+            Check(ForgeScrub.DropSecrets("a=1\r\n  crashbypass = q8\nInstallId: 5\n; ReportBypass is empty\nOther=2") == "a=1\r\ncrashbypass = (removed)\nInstallId = (removed)\n; ReportBypass is empty\nOther=2",
+                "each of the three names in any case, and only a line that sets it");
+            string cf = Path.Combine(temp, "ReportConf"), cfIni = Path.Combine(cf, "Mods", "Tools", "Reports", "Nioh3Reports.ini");
+            Directory.CreateDirectory(Path.GetDirectoryName(cfIni));
+            File.WriteAllText(cfIni, "[Other]\r\nReportUrl=x\r\n[Report]\r\nUrl=http://a.invalid/\r\nReportUrl=\r\nReportBypass=\r\nCrashBypass=old\r\nInstallId=0123456789ABCDEF0123456789abcdef\r\n");
+            var conf = ReportSender.ReadConfig(cf);
+            Check(conf.Url == "http://a.invalid/api/report" && conf.Bypass == "old" && conf.InstallId == "0123456789abcdef0123456789abcdef", "the Reports tool's ini: the site, the older name of the bypass, the install id");
 
             // activity log rate limit
             string rl = Path.Combine(temp, "RateGame");

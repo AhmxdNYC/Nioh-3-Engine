@@ -13,7 +13,8 @@ import sys
 
 root = Path(__file__).resolve().parents[1]
 gen = (root / '..' / 'boss_rematch' / 'boss_realm_gen.h').read_text(encoding='utf-8')
-cpp = (root / '..' / 'boss_rematch' / 'rematch.cpp').read_text(encoding='utf-8', errors='replace')
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rematch_src import has  # noqa: E402
 cat = [l.split('\t')[0] for l in (root / 'Nioh3BossRematch_bosses.tsv').read_text(encoding='utf-8').splitlines()
        if l and not l.startswith('#')][1:]
 
@@ -35,8 +36,8 @@ if not 10 <= sum(v == 1 for v in val.values()) <= len(val) - 10:
 
 for w in ('RowRealmItem', 'FightRealmItem', 'PstDarkRealmItem', 'PstChange', 'fight_realm_menu.h', 'Nioh3Training_PracticeStat',
           'Nioh3Training_DarkRealmEnterNow', 'Nioh3Training_BossHasRealm'):
-    if w in cpp:
-        fails.append('rematch.cpp still has the Training Dark Realm row piece %s' % w)
+    if has(w):
+        fails.append('boss_rematch still has the Training Dark Realm row piece %s' % w)
 if (root / '..' / 'boss_rematch' / 'menu' / 'fight_realm_menu.h').exists():
     fails.append('boss_rematch/menu/fight_realm_menu.h is back')
 

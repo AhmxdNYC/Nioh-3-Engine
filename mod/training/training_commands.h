@@ -139,7 +139,7 @@ static __attribute__((noinline)) void Exec(char* line) {
                 Log("  actor %p%s%s handle %08X %08X pos %.0f %.0f %.0f", (void*)cur[i], cur[i] == me ? " PLAYER" : "", InSp(cur[i]) ? " SPAWNED" : "", *(uint32_t*)cur[i], *(uint32_t*)(cur[i] + 4), xyz[0], xyz[1], xyz[2]); }
         } else if (!strcmp(op, "despawn")) {
             char w[16] = "all"; sscanf(line, "%*s %15s", w);
-            if (!strcmp(w, "all")) { DespawnAll("command"); SumNoDeathRelease("despawn all command"); TrainStopIfNoBoss("despawn all command"); }
+            if (!strcmp(w, "all")) { DespawnAll("command"); SumNoDeathRelease("despawn all command"); TrainStopIfNoBoss("despawn all command"); SumBossModeEndIfEmpty("despawn all command"); }
             else if (!strcmp(w, "last")) { for (int i = g_nsp - 1; i >= 0; --i) if (g_sp_actor[i]) { Despawn2(i, 1); break; } }
             else Despawn2(atoi(w), 1);
         } else if (!strcmp(op, "kill")) {

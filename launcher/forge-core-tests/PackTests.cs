@@ -50,8 +50,10 @@ namespace Shrine {
                 session.Prefs.LaunchWithGame = false;
                 var page = new ModsPage(session, new FakeHost()) { Worker = work => work() };
                 session.Open(real.Dir, true);
+                // default_packs.ini may leave out a mod of ours too
+                var inNone = ModCatalog.Shipped.Where(m => !m.Hidden && ModCatalog.DefaultPackOf(m.Name) == null).Select(m => m.Dir).Concat(new[] { "Feature/New/Glow", "Mods/New" }).OrderBy(n => n);
                 Check(GroupOf(page, "Nioh 3 Engine Fix").All.Count == 5 && GroupOf(page, "Engine Fix Side Mods") != null && GroupOf(page, "Their Pack").All.Count == 2
-                    && GroupOf(page, "Other mods").All.Select(m => m.Name).OrderBy(n => n).SequenceEqual(new[] { "Feature/New/Glow", "Mods/New" }), "a mod in no pack is shown under Other mods: "
+                    && GroupOf(page, "Other mods").All.Select(m => m.Name).OrderBy(n => n).SequenceEqual(inNone), "a mod in no pack is shown under Other mods: "
                     + string.Join(", ", page.Groups.Select(x => x.Name + " " + x.All.Count).ToArray()));
 
                 session.Library.SaveCustomPackExact(null, "My Pack", new[] { "Mods/New", "Mods/Weather", "Mods/Old" });
