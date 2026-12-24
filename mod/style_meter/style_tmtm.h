@@ -14,9 +14,10 @@
 #include <stdlib.h>
 
 #define SM_TMTM_IDS 8
+#define SM_TMTM_THROW_DEFAULT "0x28FD,0x28B4"
 #define SM_TMTM_MAX_MS 60     // [StyleMeter] TmtmMaxMs: a throw cut off within this many game ms (3 frames at 60 fps; seen: 17 ms)
 typedef struct {
-    uint32_t thr[SM_TMTM_IDS]; int nThr;     // TmtmThrowIds    (default 0x28FD)
+    uint32_t thr[SM_TMTM_IDS]; int nThr;     // TmtmThrowIds    (default 0x28FD, 0x28B4; the ini list adds to these)
     uint32_t cont[SM_TMTM_IDS]; int nCont;   // TmtmContinueIds (default 0x28FB, 0x28AF)
     uint32_t crouch[SM_TMTM_IDS]; int nCrouch; // CrouchIds     (default 0x830, 0x831, 0x832, 0x833, 0x82A)
     int maxMs, needAttack;                   // TmtmMaxMs (60), TmtmNeedAttack (0)
@@ -38,8 +39,14 @@ static inline int SmTmtmParse(const char* s, uint32_t* out) {
     return n;
 }
 static inline void SmTmtmCfgDefaults(SmTmtmCfg* c) {
-    c->nThr = SmTmtmParse("0x28FD", c->thr); c->nCont = SmTmtmParse("0x28FB,0x28AF", c->cont);
+    // 2026-12-24 (game v3.0.2 / mod v2.0.28 log): the throw is now 0x28B4 (230 of 230 seals, 0x28FD never seen) -> crouch cancels were 0
+    // on the card. Both ids are built in.
+    c->nThr = SmTmtmParse(SM_TMTM_THROW_DEFAULT, c->thr); c->nCont = SmTmtmParse("0x28FB,0x28AF", c->cont);
     c->nCrouch = SmTmtmParse("0x830,0x831,0x832,0x833,0x82A", c->crouch); c->maxMs = SM_TMTM_MAX_MS; c->needAttack = 0;
+}
+// Adds ids not already in the list (max SM_TMTM_IDS). Used for TmtmThrowIds: an ini written before 2026-12-24 says 0x28FD only.
+static inline void SmTmtmAddIds(uint32_t* a, int* n, const uint32_t* ids, int k) {
+    for (int i = 0; i < k && *n < SM_TMTM_IDS; ++i) if (!SmTmtmIn(a, *n, ids[i])) a[(*n)++] = ids[i];
 }
 static inline void SmTmtmReset(SmTmtm* m) { m->act = 0; m->atk = 0; m->inThr = m->thrAtk = 0; m->t0 = m->thrT0 = 0; m->n = 0; }
 // Per tick: act = the player's action id (0 = none / unknown), attack = the current run has had a hit window. Returns 1 on the tick a

@@ -34,6 +34,7 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { BgmTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("BGM tick exception %08lX", GetExceptionCode()); g_bgm_on = 0; }
     __try { GaugeTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("GAUGE tick exception %08lX", GetExceptionCode()); g_gg.pending = 0; }
     __try { NativeSlotsTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
+    __try { FbrTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedExchange(&g_fbr_live, 0); Log("FIELDBOSS RESET tick exception %08lX", GetExceptionCode()); }  // user 2026-12-23
     __try { KiBreakTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
     __try { TokoyamiTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // #154562 Dark Realm enter/exit log (read only)
     __try { MvTick(); ActLogTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // #9508 boss action-id logger (read only)  // #7290 passive Ki-break finisher log (read only), before BossTick
@@ -53,6 +54,7 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { AwareTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_aw.a = 0; }
     __try { InfHpTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // user #22918
     __try { FightPlayerWatch(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("FIGHT watch exception %08lX", GetExceptionCode()); }
+    __try { LiveDelTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("DESPAWN live tick exception %08lX", GetExceptionCode()); }  // user 2026-12-22 R4A21 AI-thread crash fix
     __try { TrainTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("TRAIN tick exception %08lX", GetExceptionCode()); g_tr.active = 0; }
     __try { BvTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("BOSSVITALS tick exception %08lX", GetExceptionCode()); }  // user #14320
     __try { AcdBossTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("AGGRO boss list tick exception %08lX", GetExceptionCode()); AcdPublish(0, 0); }  // TASK #152716
@@ -163,6 +165,12 @@ static void WkSummonIni(char* ini) {
         }
         WritePrivateProfileStringA("Summon", "PlayerCantDieDefaultV", "1", ini);
     }
+    g_cfg_beat_notice = GetPrivateProfileIntA("Summon", "BeatenNotice", 0, ini) != 0;
+    g_cfg_fresh_round = GetPrivateProfileIntA("Summon", "FreshRound", 0, ini) != 0;  // user 2026-12-22
+    FbrLoadIni(ini);  // user 2026-12-23 field boss instant reset
+    RiLoadIni(ini);  // user 2026-12-23 round items + realm probe
+    g_cfg_live_del_ms = GetPrivateProfileIntA("Summon", "LiveDeleteMs", 250, ini); if (g_cfg_live_del_ms < 50) g_cfg_live_del_ms = 50; if (g_cfg_live_del_ms > 2000) g_cfg_live_del_ms = 2000;
+    Log("round reset: BeatenNotice %d, FreshRound %d, LiveDeleteMs %d (live boss: AI off, delete later)", g_cfg_beat_notice, g_cfg_fresh_round, g_cfg_live_del_ms);
     g_cfg_beat_ms = GetPrivateProfileIntA("Summon", "BeatenRespawnMs", 0, ini); if (g_cfg_beat_ms < 0) g_cfg_beat_ms = 0; if (g_cfg_beat_ms > 5000) g_cfg_beat_ms = 5000; g_cfg_tr_win = GetPrivateProfileIntA("Summon", "RespawnOnWinMs", 0, ini); g_cfg_tr_respawn = GetPrivateProfileIntA("Summon", "RetryRespawnMs", 2000, ini); g_cfg_body_fade = GetPrivateProfileIntA("Summon", "BodyFade", 1, ini); g_cfg_body_delay = GetPrivateProfileIntA("Summon", "BodyFadeDelayMs", 25000, ini); g_cfg_kill_fade_frames = GetPrivateProfileIntA("Summon", "KillFadeFrames", 120, ini); g_cfg_kill_fade_delay = GetPrivateProfileIntA("Summon", "KillFadeDelayMs", 5000, ini);
     g_cfg_loot = GetPrivateProfileIntA("Summon", "BossLoot", 0, ini); g_cfg_deathblow = GetPrivateProfileIntA("Summon", "DeathBlowRequired", 1, ini); g_cfg_cutscene = GetPrivateProfileIntA("Summon", "CutsceneOnKill", 0, ini); g_cfg_fin_timeout = GetPrivateProfileIntA("Summon", "FinisherKillTimeoutMs", 6000, ini);
     Log("summon death (#6185): BossLoot %d, DeathBlowRequired %d, CutsceneOnKill %d, FinisherKillTimeoutMs %d, BodyFade %d, BodyFadeDelayMs %d, KillFadeFrames %d", g_cfg_loot, g_cfg_deathblow, g_cfg_cutscene, g_cfg_fin_timeout, g_cfg_body_fade, g_cfg_body_delay, g_cfg_kill_fade_frames);
@@ -274,6 +282,8 @@ static void WkMovesAiIni(char* ini) {
         TmrInstall(GetPrivateProfileIntA("BossAI", "AttackCooldownPct", 100, ini));  // TASK #153194: same knob scales the AI timers algo+0x1098[12] (SetTimer 8DCA20 / SetTimerRandom 35F158), bosses only
         g_cfg_actlog = GetPrivateProfileIntA("Summon", "ActionLog", 1, ini); Log("ActionLog %d (#9508 boss current-action id log + Nioh3Training_actions.tsv)", g_cfg_actlog);
         if (g_cfg_actlog) Log("AIDEC on with ActionLog (#177453 timers + AI decision, #177454 attack the AI picks): plan, req, attack, timers atk/recast/1554/1930/1938/1558/1568/1DB8/192C. Not the ACTLOG move-start line.");
+        MsTrLoadIni(ini);  // user 2026-12-23 Pick a move to repeat - move states ([Summon] MoveStates, MoveStateLowHpPct)
+        MlpLoadIni(ini);  // user 2026-12-23 Shift + M boss move list panel ([Practice] MoveListPanel, default 0)
         g_cfg_kibreak_log = GetPrivateProfileIntA("Summon", "KiBreakLog", 1, ini); Log("KiBreakLog %d (#7290 passive Ki-break / grapple finisher log, read only)", g_cfg_kibreak_log);
         TkLoadIni(ini);  // #154562 Dark Realm enter/exit log, Nioh3TokoyamiWatch.dll (TASK #197465)
         { int ini_ar = GetPrivateProfileIntA("Summon", "AutoRetryOnDeath", GetPrivateProfileIntA("Summon", "InstantRespawn", 1, ini), ini); g_cfg_autoretry = 1; Log("AutoRetryOnDeath 1 (forced, user #13229: player beaten = instant dejavu reset; ini value %d ignored)", ini_ar); }

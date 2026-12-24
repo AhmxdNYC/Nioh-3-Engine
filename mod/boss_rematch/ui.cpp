@@ -253,6 +253,11 @@ void GateReqTick() {  // UI worker only. user #6789: Return gate used in the are
     rematch::TitleWatchdog();
     rematch::RushSetMenuOpen(g_open.load());  // the end card's A is the menu's while it is open
     rematch::RushTick();  // Boss Rush: posts the next boss / follows the running one (menu actions run on this thread too)
+    if (const int ml = rematch::MoveListTakeReq()) {  // user 2026-12-23 v2: Shift + M -> the mod menu on its Move list page
+        if (!g_open.load()) { g_owner.store(-1); Toggle(true); }
+        rematch::UiMoveListPage(ml - 1);
+        Log("Menu: Move list page opened (Shift + M)");
+    }
     if (!g_gateReq.exchange(false)) return;
     if (!g_open.load()) { g_owner.store(-1); Toggle(true); }
     rematch::UiGatePage();
@@ -588,6 +593,8 @@ UINT VkFromName(const wchar_t* s) {
 void HostedFightCommand(const char* row,char* reply,size_t n){BridgeTestFight(row,reply,n);}
 
 bool GateChoiceRequest() { if (!g_bridgeAvailable.load()) return false; g_gateReq.store(true); return true; }
+bool MoveListOpenRequest(int page) { if (!g_bridgeAvailable.load()) return false; rematch::MoveListRequest(page); return true; }  // user 2026-12-23 v2
+bool MoveListOpenNow() { return g_open.load() && rematch::MoveListShown(); }
 
 bool Start() {
     g_hostedFightTest=IniInt(L"Remote",L"HostedFightTest",0)!=0;
@@ -619,6 +626,10 @@ bool Start() {
 // user #6789: Nioh3Training's arena Return gate asks for the 2-option page (1 = the menu worker will open it, 0 = no menu: caller returns directly)
 extern "C" __declspec(dllexport) int Nioh3BossRematch_WavesGate() { return addon::rematch::WavesGateLive() ? 1 : 0; }
 extern "C" __declspec(dllexport) int Nioh3BossRematch_GateChoice() { return addon::ui::GateChoiceRequest() ? 1 : 0; }
+// user 2026-12-23 v2: Nioh3Training's Shift + M opens the mod menu on the boss's Move list page (page = 0 Regular / 1 Dark Realm / 2 Low HP;
+// 1 = the menu worker will open it, 0 = no menu worker). MoveListShown: 1 while the menu is open on that page (Shift + M then closes it).
+extern "C" __declspec(dllexport) int Nioh3BossRematch_OpenMoveList(int page) { return addon::ui::MoveListOpenRequest(page) ? 1 : 0; }
+extern "C" __declspec(dllexport) int Nioh3BossRematch_MoveListShown() { return addon::ui::MoveListOpenNow() ? 1 : 0; }
 
 extern "C" __declspec(dllexport) int Nioh3RematchMenuGetApi(uint32_t version, uint32_t bytes, rematch_menu_bridge::Api* out) {
     namespace mb = rematch_menu_bridge;

@@ -9,6 +9,10 @@ typedef uint64_t (*PhDamageFn)(uint64_t, int, uint8_t, uint8_t);
 #ifndef PH_MODE
 #define PH_MODE() (g_cfg_cantdie)
 #endif
+#ifndef PH_FBR_LIVE
+#define PH_FBR_LIVE() 0
+#define PH_FBR_APPLY(hp, dmg) (dmg)
+#endif
 #ifndef PH_NODEATH_PROTECT
 #define PH_NODEATH_PROTECT() 0
 #endif
@@ -66,6 +70,10 @@ static __attribute__((noinline)) uint64_t PhDamageEntry(uint64_t hp,int dmg,uint
                     (unsigned long long)(caller>=B && caller<B+g_imgSize ? caller-B : 0),keep,p4);
             }
         }
+    }
+    else if (!protected_player && PH_FBR_LIVE() && hp && dmg>0) {  // user 2026-12-23 field boss instant reset (fieldboss_hit.h)
+        uint64_t player=PlayerChar(), stats=0;
+        if (player && PhCanBlock(player) && Rd64(player+0x3A0,&stats) && stats && stats+0x38==hp) dmg=PH_FBR_APPLY(hp,dmg);
     }
     else if (!protected_player && PH_NODEATH_PROTECT() && hp && dmg>0) {
         uint64_t player=PlayerChar(), stats=0;

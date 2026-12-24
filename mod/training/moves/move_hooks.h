@@ -68,8 +68,10 @@ static void MvIniKey(uint32_t chr, uint32_t id, char* section, size_t cap, char*
 }
 static volatile LONG g_mv_view_slot = -1;  // bridge 12666: the move page shows this slot's boss (-1 = current boss)
 N3T_API void Nioh3Training_SetMoveSlot(int slot) { InterlockedExchange(&g_mv_view_slot, slot); }
+static uint32_t MlpMenuChr(void);  // move_list_panel_game.h: the Shift + M Move list page's boss while that page is open (user 2026-12-23)
 N3T_API uint32_t Nioh3Training_GetMoveBoss(void) {
     LONG vs = g_mv_view_slot; if (vs >= 0) { uint32_t c = Nioh3Training_SlotChr((int)vs); if (c) return c; }
+    { const uint32_t mc = MlpMenuChr(); if (mc) return mc; }
     return (uint32_t)InterlockedCompareExchange(&g_mv_current_chr, 0, 0);
 }
 N3T_API int Nioh3Training_GetMoveHookStatus(void) {
@@ -104,6 +106,7 @@ N3T_API int Nioh3Training_SetMoveRepeat(uint32_t chr, uint32_t id, int on) { ret
 // user #14423: repeat the whole sequence that starts with id (Boss moves > Sequences). on = 0 stops that boss's repeat (move or sequence).
 N3T_API int Nioh3Training_SetMoveRepeatSeq(uint32_t chr, uint32_t id, int on) { return MvRepArm(chr, id, on, 1); }
 // 1 = this boss repeats a whole sequence, 0 = a single move / nothing
+N3T_API int Nioh3Training_MoveRepeatOn(uint32_t chr) { int i = MvRepFind(chr); return i >= 0 && MvRepLive(i) && g_rep_id[i]; }  // user 2026-12-23 (Dark Realm hold)
 N3T_API int Nioh3Training_GetMoveRepeatSeq(uint32_t chr) { int i = MvRepFind(chr); return i >= 0 && MvRepLive(i) && g_rep_id[i] && g_rep_seq[i]; }
 static int MvRepArm(uint32_t chr, uint32_t id, int on, int seq) {
     int i = MvRepFind(chr);

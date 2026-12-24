@@ -277,7 +277,8 @@ static volatile LONG g_cd_pre_n;
 static __attribute__((noinline)) float NfCantDiePre(uint64_t vic, uint64_t hit, float dmgf) {
     (void)hit;
     if (!(dmgf > 0.0f) || !vic) return dmgf;
-    if (!PhMode()) return dmgf;  // human 2026-12-20: Infinite health ON (any mode) - a raw-lethal hit must not get the death fall either
+    const int fbr = !PhMode() && g_fbr_live;  // user 2026-12-23 field boss instant reset: only a lethal hit is planned (fieldboss_hit.h)
+    if (!PhMode() && !fbr) return dmgf;  // human 2026-12-20 Infinite health ON (any mode) - a raw-lethal hit must not get the death fall either
     __try {
         uint64_t me = PlayerChar(), pst = 0, vst = 0;
         if (!me || !Rd64(me + 0x3A0, &pst) || !pst || !Rd64(vic + 0x3A0, &vst) || vst != pst) return dmgf;
@@ -285,9 +286,18 @@ static __attribute__((noinline)) float NfCantDiePre(uint64_t vic, uint64_t hit, 
         if (*(volatile int32_t*)(hp + 0x10) == 1) return dmgf;  // already dead: leave the game alone
         const int64_t cur = *(volatile int64_t*)(hp + 0x20), mx = *(volatile int64_t*)(hp + 0x18);
         const int d0 = dmgf >= 2147483520.0f ? 2147483520 : (int)dmgf;
-        uint64_t pre = 0;
-        const int d = PhCantDieHit(cur > 0 ? (uint64_t)cur : 0, mx > 0 ? (uint64_t)mx : 0, d0, &pre);
+        uint64_t pre = 0; int lethal = 0;
+        const int d = fbr ? FbrPlan(cur > 0 ? (uint64_t)cur : 0, mx > 0 ? (uint64_t)mx : 0, d0, &pre, &lethal)
+                          : PhCantDieHit(cur > 0 ? (uint64_t)cur : 0, mx > 0 ? (uint64_t)mx : 0, d0, &pre);
         if (!pre && d == d0) return dmgf;  // ordinary hit: untouched
+        if (fbr) {  // field boss instant reset: no death fall; FbrTick resets the fight
+            if (pre) *(volatile int64_t*)(hp + 0x20) = (int64_t)pre;
+            InterlockedExchange(&g_fbr_beaten, 1);
+            const LONG n = InterlockedIncrement(&g_fbr_saves);
+            if (n <= 40 || n % 50 == 0) Log("FIELDBOSS RESET hit #%ld (game lethal check 930C31): raw hit %d on HP %lld / %lld -> HP %lld first, lowered to %d before the game decides the reaction (no death fall); fight reset queued",
+                n, d0, (long long)cur, (long long)mx, (long long)(pre ? (int64_t)pre : cur), d);
+            return (float)d;
+        }
         if (pre) *(volatile int64_t*)(hp + 0x20) = (int64_t)pre;
         g_cd_hit_t = (uint32_t)GetTickCount(); g_cd_hit_saved = 1; g_cd_last_out = d;
         const LONG n = InterlockedIncrement(&g_cd_pre_n);

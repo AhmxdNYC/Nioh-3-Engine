@@ -114,6 +114,9 @@ static void SlotNew(int s) {
     if (BvDummyInf(g_cfg_dummy_inf, g_tr.active, g_tr.practice)) { g_bv[s].infHp = 1; g_bv[s].infKi = 1; Log("BOSSVITALS Boss %c: Training dummy starts with infinite health and Ki (#122116)", 'A' + s); }
 }
 #include "native_slots_game.h"
+#include "round_items_game.h"  // user 2026-12-23 items + soul cores back to the fight start on a round reset ([Summon] RoundItems), realm probe
+#include "fieldboss_reset_game.h"  // user 2026-12-23 field boss instant reset ([Summon] FieldBossReset, Shift + P)
+#include "move_list_panel_game.h"  // user 2026-12-23 Shift + M boss move list panel ([Practice] MoveListPanel, default 0)
 typedef uint64_t (*PumpFn)(uint64_t, uint64_t, uint64_t, uint64_t);
 static PumpFn o_pump;
 // TASK #152716: the boss list for [BossAI] AttackCooldownScope = boss and the AGGRO log name (boss_ai_cd.h). Game thread, every 250 ms while the hook

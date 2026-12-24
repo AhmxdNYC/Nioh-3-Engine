@@ -64,7 +64,7 @@ SOURCES = {
     "Mods/Training/Nioh3Training.ini": M / "Nioh3Training/Nioh3Training.ini",
     "Mods/CamKi/Nioh3CamKiProbe.ini": M / "Nioh3CamKiProbe/Nioh3CamKiProbe.ini",
 }
-for _n in ("action_records", "actionsets", "arenas", "bgm"):
+for _n in ("action_records", "actionsets", "arenas", "bgm", "boss_moves", "boss_plans"):
     SOURCES[f"Mods/Training/Nioh3Training_{_n}.tsv"] = M / f"Nioh3Training/Nioh3Training_{_n}.tsv"
 R = ROOT / "release"
 OPTIONAL = {  # shipped when present (built elsewhere or added by the release flow)

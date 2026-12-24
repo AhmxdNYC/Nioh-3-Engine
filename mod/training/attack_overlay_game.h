@@ -112,6 +112,7 @@ static void AoFeed(void) {  // FpTick, FpLock held
     if (AoDodgeWindow(kind, g_fp[FP_PL].run.hits, g_fp[FP_PL].run.hits > 0 ? g_fp[FP_PL].run.hit[0] : -1.0)) {  // window at frame 0 = a dodge
         snprintf(name, sizeof name, "Dodge (window at %.0f ms)", g_fp[FP_PL].run.hit[0]); kind = AO_L_SKILL;
     }
+    if (AoHiddenMove(kind, name)) kind = AO_L_SKILL;  // dodge attack / bare id: not listed (attack_overlay.h AoHiddenMove)
     AoNoteListed(&g_ao_ctx, kind, act, rowUse != AO_ACT_NONE ? rowUse : act, w, t0, name);
     if (!AoListed(kind)) {  // universal skill: not shown (the style meter names those)
         static int ns; if (ns++ < 2000) Log("ATTACK OVERLAY: act 0x%X skill 0x%X %s -> %s [universal, not listed]", act, rWord, w >= 0 ? k_ao_weapons[w].name : "?", name);
@@ -127,6 +128,8 @@ static void AoFeed(void) {  // FpTick, FpLock held
                           inTable ? "" : " (shared table)", g_ao_ctx.prev.act, g_ao_ctx.prev.hits);
     if (!g_ao_thread && InterlockedExchange(&g_ao_thread, 1) == 0) { HANDLE th = CreateThread(0, 0, AoThread, 0, 0, 0); if (th) CloseHandle(th); else Log("ATTACK OVERLAY: draw thread failed (%lu)", GetLastError()); }
 }
+// user 2026-12-22 [Summon] FreshRound: a round reset clears the list (game thread, like AoFeed).
+static void AoRoundReset(void) { AcquireSRWLockExclusive(&g_ao_lock); AoReset(&g_ao); AoCtxReset(&g_ao_ctx); ReleaseSRWLockExclusive(&g_ao_lock); InterlockedIncrement(&g_ao_ver); }
 static void FmKptGateFeed(void) { KptFeed(); AoFeed(); }  // the frame-meter host's Ki Pulse slot: both trainers (each checks its own switch)
 N3T_API int Nioh3Training_AoGet(void) { return (int)g_ao_on; }
 N3T_API int Nioh3Training_AoSet(int on) {

@@ -195,6 +195,28 @@ int main(void) {
             assert(!AoUniversalLabel("Roll atk") && !AoUniversalLabel("Back roll atk") && !AoUniversalLabel("Toranosuke rolling heel")
                    && !AoUniversalLabel("Mumyo-ryu forward Quick = roll and slash") && !AoUniversalLabel("Dodge Strong") && !AoUniversalLabel("Dash Strong"));
         }
+        // human 2026-12-24 "make sure dodge attacks do not show up ... only real spear attacks" (log 05:01-05:02): the attacks out of a
+        // Spear dodge (0x62AC "Dodge attack (Mid)", bare 0x6321 after Mid 0x61D7 / Low 0x6255, bare 0x63A4 after High 0x6219) are hidden;
+        // real Spear attacks / martial arts stay
+        {
+            const int sp = Wi("Spear");
+            const uint32_t da[] = {0x62AC, 0x6321, 0x63A4, 0x6322, 0x62AD, 0x63A0, 0x63A5};
+            const uint32_t pv[] = {0x61D7, 0x61D7, 0x6219, 0x61D7, 0x61D7, 0x6219, 0x6219};
+            for (int i = 0; i < 7; ++i) {
+                AoCtxReset(&c); AoRunNote(&c, pv[i], 1000.0, pv[i], sp, 1, 1); AoRunNote(&c, da[i], 1200.0, da[i], sp, 1, 1);
+                const int k = AoNameMoveCtx(&c, da[i], 0xFFFFFFFFu, da[i], sp, 1, 1200.0, n, sizeof n, t, sizeof t);
+                if (!(!AoListed(k) || AoHiddenMove(k, n))) { printf("dodge attack 0x%X listed as '%s'\n", da[i], n); assert(0); }
+            }
+            const uint32_t ok[] = {0x61CC, 0x61CD, 0x61D0, 0x6246, 0x620C, 0x61D5, 0x61D6, 0x6213, 0x6214, 0x6253, 0x6254, 0x63DA, 0x0468};
+            for (int i = 0; i < 13; ++i) {
+                const int k = AoNameMoveCtx(0, ok[i], 0xFFFFFFFFu, ok[i], sp, 1, 0.0, n, sizeof n, t, sizeof t);
+                if (!AoListed(k) || AoHiddenMove(k, n)) { printf("spear attack 0x%X hidden ('%s')\n", ok[i], n); assert(0); }
+            }
+            assert(!AoHiddenMove(AO_K_MA, "Vault Strike") && !AoHiddenMove(AO_L_TA, "Spear Flourish: Negate") && !AoHiddenMove(AO_L_MERGE, "Aerial Strong"));
+            assert(AoHiddenMove(AO_L_UNKNOWN, "Spear move 0x6321") && AoHiddenMove(AO_L_UNKNOWN, "Move 0x7FFE"));
+            assert(AoHiddenMove(AO_L_BASIC, "Roll atk") && AoHiddenMove(AO_L_BASIC, "Dodge Strong") && AoHiddenMove(AO_L_BASIC, "Heaven Flash dodge"));
+            assert(!AoHiddenMove(AO_L_BASIC, "Mumyo-ryu forward Quick = roll and slash") && !AoHiddenMove(AO_L_BASIC, "Mid Dash Quick"));
+        }
         // weapon martial arts named by the game stay (Fending Kick, Kibosh Kicker, Frost Moon)
         assert(AoNameMoveCtx(0, 0x6400, 0x5EC0, 0x6400, Wi("Sword"), 1, 0.0, n, sizeof n, t, sizeof t) == AO_K_MA && !strcmp(n, "Fending Kick"));
         assert(AoNameMoveCtx(0, 0x6365, 0x4000, 0x6365, sg, 1, 0.0, n, sizeof n, t, sizeof t) == AO_K_MA && !strcmp(n, "Kibosh Kicker"));

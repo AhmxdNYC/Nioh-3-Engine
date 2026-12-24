@@ -216,6 +216,37 @@ N3T_API int Nioh3Training_DespawnAll(void) { if (g_rq_op) return 0; InterlockedE
 N3T_API int Nioh3Training_SlotCount(void) { return N3T_SLOTS; }  // user #14309: how many boss letters the menu may offer
 N3T_API int Nioh3Training_DespawnSlot(int slot) { if (slot < 0 || slot >= N3T_SLOTS || g_slot_native[slot] || g_rq_op) return 0; g_rq_slot = slot; InterlockedExchange(&g_rq_op, 3); return 1; }
 N3T_API uint32_t Nioh3Training_SlotChr(int slot) { return SlotAlive(slot) ? g_slot_chr[slot] : 0; }  // 0 = empty
+static uint32_t ActIdOf(uint64_t ctrl);  // training_nofinisher.h
+// human 2026-12-21 (BossRematch 'Depths soak test'): one boss slot's character, position (actor +0x110) and current
+// action id. Read only. 1 = slot alive (outputs filled), 0 = empty / unreadable.
+N3T_API int Nioh3Training_SlotProbe(int slot, uint32_t* chr, float* pos4, uint32_t* act) {
+    if (slot < 0 || slot >= N3T_SLOTS || !SlotAlive(slot) || !g_slot_act[slot]) return 0;
+    const uint64_t a = g_slot_act[slot];
+    if (chr) *chr = g_slot_chr[slot];
+    if (pos4) { __try { memcpy(pos4, (const void*)(a + 0x110), 16); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
+    if (act) *act = ActIdOf(ActorCtrl(a));
+    return 1;
+}
+// Same, by character over every live actor (no HUD slot needed): the actor's own id is [actor+0] >> 4 (NativeSlotActorChr's rule).
+// 1 = found (first match; *count = how many actors of that character), 0 = none. hp = current HP (0 = unreadable / dead).
+N3T_API int Nioh3Training_ChrActorProbe(uint32_t chr, float* pos4, uint32_t* act, uint64_t* hp, int* count) {
+    uint64_t cur[1024]; const int n = Actors(cur, 1024); const uint64_t me = PlayerChar(); uint64_t hit = 0; int k = 0;
+    if (count) *count = 0;
+    if (!chr) return 0;
+    for (int i = 0; i < n; ++i) {
+        uint32_t v = 0; if (!cur[i] || cur[i] == me) continue;
+        __try { v = *(volatile uint32_t*)cur[i]; } __except (EXCEPTION_EXECUTE_HANDLER) { continue; }
+        if ((v >> 4) != chr) continue;
+        if (!hit) hit = cur[i];
+        ++k;
+    }
+    if (count) *count = k;
+    if (!hit) return 0;
+    if (pos4) { __try { memcpy(pos4, (const void*)(hit + 0x110), 16); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
+    if (act) *act = ActIdOf(ActorCtrl(hit));
+    if (hp) { int dead = 0; uint64_t c = 0, mx = 0; ActorDeadNow(hit, &dead, &c, &mx); *hp = dead ? 0 : c; }
+    return 1;
+}
 static void SlotDespawn(int s, int deferDead) { if (s < 0 || s >= N3T_SLOTS || g_slot_native[s]) return; for (int i = 0; i < g_nsp; ++i) if (g_sp_actor[i] && g_sp_actor[i] == g_slot_act[s]) { Despawn2(i, deferDead); break; } g_slot_act[s] = 0; g_slot_chr[s] = 0; g_slot_ih[s] = 0; g_sph[s].phase = 0; }
 // human #121923 (live 23:03: 'Despawn all' removed the Practice boss, the menu kept reopening on the Practice page): removing the session's
 // last boss by the user (Despawn all / the last slot's Remove) ends the Training session. g_tr.active stayed 1, so SessionMode kept

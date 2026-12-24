@@ -56,7 +56,8 @@ MODULE_DATA = {
     "PlayerLog": ("manifest.ini",),
     "TokoyamiWatch": ("manifest.ini",),
     "Training": ("Nioh3Training.ini", "Nioh3Training_action_records.tsv", "Nioh3Training_actionsets.tsv",
-                 "Nioh3Training_arenas.tsv", "Nioh3Training_bgm.tsv"),
+                 "Nioh3Training_arenas.tsv", "Nioh3Training_bgm.tsv",
+                 "Nioh3Training_boss_moves.tsv", "Nioh3Training_boss_plans.tsv"),  # v2.0.29: Pick a move by state / Shift + M move list
     "CamKi": ("Nioh3CamKiProbe.ini", "manifest.ini"),
     "Jumpscare": ("manifest.ini",),
 }

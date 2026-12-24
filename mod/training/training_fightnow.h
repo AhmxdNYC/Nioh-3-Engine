@@ -48,6 +48,7 @@ static int FightNowImpl(uint32_t mission);
 #endif
 #if defined(N3_FN_BODY)
 static int FightNowPlace(ArenaRow* r);
+static int NativeFieldPlace(ArenaRow* r);
 static int RushSwapImpl(uint32_t bossMission, uint32_t arenaMission);
 // Boss Rush arena travel: Fight now's arena warp + hold + settle (StartArenaEx), with no boss: no boss resources, no CreateDynamic, no
 // arena session (no Practice, NoDeath, retry or Return gate). The arena's own native placement is deleted if its trigger makes it.
@@ -131,6 +132,7 @@ static int FightNowImpl(uint32_t mission) {
 // The in-place arena swap's placement: the player at the row's start pose, the boss at its spot (pulled in to BossDistance), then the
 // arena session. Fight now's same-world swap and Boss Rush's fight in the run's arena (RushSwapImpl) both place through here.
 static int FightNowPlace(ArenaRow* r) {
+    { const int nf = NativeFieldPlace(r); if (nf) return nf > 0; }  // human 2026-12-23 native field route (native_field.h)
     float b[3] = {r->b[0], r->b[1], r->b[2]};
     float dx = b[0] - r->p[0], dz = b[2] - r->p[2], d = sqrtf(dx * dx + dz * dz);
     if (g_native_fallback && g_en.fell && g_en.safeOk) {
@@ -181,4 +183,5 @@ static int RushSwapImpl(uint32_t bossMission, uint32_t arenaMission) {
     g_rf.sessionNext = 0;
     return ok;
 }
+#include "native_field.h"
 #endif

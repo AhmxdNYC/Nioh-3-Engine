@@ -1,0 +1,182 @@
+# native-boss-routes.tsv - tools/re/native_routes.py (human 2026-12-23). native: yes = the game's own boss encounter; fallback = native load but the mod spawns; no = mod spawn / greyed
+id	name	route	reach	native	how	note	fight_conf
+R1CBC	Yamagata Masakage	R	-	yes	mission 0x1CBC start point 67064, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+R0034	Enenra & Jakotsu-baba	R	-	yes	mission 0x0034 start point 77032, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+R1C7C	Anayama Nobutada & Baba Nobuharu	R	-	yes	mission 0x1C7C start point 89576, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+R0F7F	Kosaka Masanobu & Naito Masatoyo & Takeda Shingen & Yamag...	R	-	yes	mission 0x0F7F start point 98581, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+R15FF	Takeda Shingen	R	-	yes	mission 0x15FF start point 105270, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+R1352	Ryomen Sukuna (The Apparition of Ryotan Temple)	R	-	yes	mission 0x1352 start point 112646, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+R23E5	Hino-enma	R	-	yes	mission 0x23E5 start point 202814, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+R0B0B	Baba Nobuharu & Kosaka Masanobu & Naito Masatoyo & Takeda...	R	-	yes	mission 0x0B0B start point 1036090, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+RC362	Hattori Hanzo (The Demon's Regimen)	R	-	yes	mission 0xC362 start point 1107817, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+R2068	Otazu no Kata	R	-	yes	mission 0x2068 start point 1078352, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+R25E4	Ippon-Datara	R	-	yes	mission 0x25E4 start point 1042632, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	low
+R04DF	Magatsu Warrior	R	-	yes	mission 0x04DF start point 1055584, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	low
+R8FF1	Cavern Ascetic	R	-	yes	mission 0x8FF1 start point 1062539, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+RFCCB	Kamaitachi	R	-	yes	mission 0xFCCB start point 1080477, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+RC72E	Enenra & Great Tengu & Jakotsu-baba	R	-	yes	mission 0xC72E start point 335814, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+R2EE9	Otoroshi	R	-	yes	mission 0x2EE9 start point 348323, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	low
+R9A25	Kajiwara Kagetoki & Ryomen Sukuna	R	-	yes	mission 0x9A25 start point 354638, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	low
+REA75	Ibaraki Doji	R	-	yes	mission 0xEA75 start point 361275, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+R7B35	Minamoto no Yoritomo	R	-	yes	mission 0x7B35 start point 374664, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+RCB9B	Ryomen Sukuna (The Mystery of Rajomon)	R	-	yes	mission 0xCB9B start point 1098558, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	low
+RCB08	Kajiwara Kagetoki & Minamoto no Yoshitsune & Nasu no Yoic...	R	-	yes	mission 0xCB08 start point 1116564, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+R3513	Kusanagi	R	-	yes	mission 0x3513 start point 586184, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+R0C12	Hiruko & Onryoki	R	-	yes	mission 0x0C12 start point 597954, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+RA4B4	Gozuki & Tokugawa Kunimatsu	R	-	yes	mission 0xA4B4 start point 562123, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+RB24D	Death Veil & Enenra & Gozuki & Hiruko & Jakotsu-baba & Jo...	R	-	yes	mission 0xB24D start point 571346, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	low
+RA0CB	Demon of Envy & Demon of Obsession & Demon of Pride	R	-	yes	mission 0xA0CB start point 1167258, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+R61A2	Bloodedge Demon & Enenra & Onryoki	R	-	yes	mission 0x61A2 start point 1257612, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+R1D60	Hattori Hanzo & Honda Tadakatsu & Kusanagi & Minamoto no ...	R	-	yes	mission 0x1D60 start point 1260483, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+R523B	Demon of Envy & Hino-enma & Ibaraki Doji & Jakotsu-baba &...	R	-	yes	mission 0x523B start point 1279367, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+RAC1F	Demon of Obsession & Gozuki & Joro-gumo & Mezuki & Otoroshi	R	-	yes	mission 0xAC1F start point 1283031, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+R945F	Hiruko & Minamoto no Yoritomo & Takeda Shingen & Tokugawa...	R	-	yes	mission 0x945F start point 1290416, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+R4D8E	Takasugi Shinsaku	R	-	yes	mission 0x4D8E start point 4054860, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+RCC53	Kasha	R	-	yes	mission 0xCC53 start point 4066690, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	low
+RE7BD	Hijikata Toshizo & Kondo Isami & Onmoraki	R	-	yes	mission 0xE7BD start point 4073497, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	low
+R401E	Nuribotoke	R	-	yes	mission 0x401E start point 4083044, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	low
+R1DEA	Okita Soji & Onryoki & Tokugawa Yoshinobu	R	-	yes	mission 0x1DEA start point 4095000, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+R5CC4	Okita Soji	R	-	yes	mission 0x5CC4 start point 4100494, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+RF60A	Hino-enma & Joro-gumo & Kasha	R	-	yes	mission 0xF60A start point 1139290, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+R6351	Gozuki & Mezuki & Onryoki	R	-	yes	mission 0x6351 start point 1108959, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+R3B19	Red Kappa	R	-	yes	mission 0x3B19 start point 1228098, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	low
+R7C85	Hijikata Toshizo & Kondo Isami & Nagakura Shinpachi & Oki...	R	-	yes	mission 0x7C85 start point 1241213, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+R1359	Yagyu Jubei (A Fortress in Ruins)	R	-	yes	mission 0x1359 start point 8040795, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+R19EA	Gozuki & Kanai Hanbei & Marubashi Chuya	R	-	yes	mission 0x19EA start point 8050263, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+RB3FE	Kumagai Naoyoshi	R	-	yes	mission 0xB3FE start point 8064861, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+RDC12	Giant Toad	R	-	yes	mission 0xDC12 start point 8074176, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+RD617	Hattori Hanzo & Saito Fuku & Tokugawa Kunimatsu & Yagyu M...	R	-	yes	mission 0xD617 start point 2149246, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+R3B58	Kanai Hanbei	R	-	yes	mission 0x3B58 start point 2157998, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+RD84E	Kanai Hanbei & Kawara Jurobei & Kumagai Naoyoshi & Maruba...	R	-	yes	mission 0xD84E start point 2167430, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+RF8CE	Amakusa Shiro	R	-	yes	mission 0xF8CE start point 9011778, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+R916A	Joseph & Onryoki	R	-	yes	mission 0x916A start point 9029901, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+R7BAC	Yamahime	R	-	yes	mission 0x7BAC start point 9050490, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	low
+REAED	Arie Kenmotsu & Sagebari Kinsaku & Tsuchigumo	R	-	yes	mission 0xEAED start point 9075974, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+R4A21	Rodrigo & Cerberus (DLC2 final boss)	R	-	fallback	mission 0x4A21 start point 9088708 (Fight now)	gauntlet mission: its script creates Rodrigo & Cerberus only after its own story events (Beatrice, Nue, Onryoki, Ryomen Sukuna first); the Fight now load lands at the last shrine, so the mod's fallback spawn runs (logs 12-21/12-22)	medium
+R4419	Joseph	R	-	yes	mission 0x4419 start point 3066560, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+R9C20	Fabricated Warrior	R	-	yes	mission 0x9C20 start point 3071875, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+R4811	Joro-gumo & Tsuchigumo	R	-	yes	mission 0x4811 start point 3081688, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+RC1D9	Tokugawa Kunimatsu	R	-	yes	mission 0xC1D9 start point 557889, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+RF5E5	Yagyu Munenori (Novice)	R	-	yes	mission 0xF5E5 start point 5001735, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+R6E65	Yagyu Munenori (Adept)	R	-	yes	mission 0x6E65 start point 5014239, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+R1A5E	Yagyu Munenori (Veteran)	R	-	yes	mission 0x1A5E start point 5021112, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+RD759	Hattori Hanzo (Novice)	R	-	yes	mission 0xD759 start point 5035630, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+RE18C	Hattori Hanzo (Adept)	R	-	yes	mission 0xE18C start point 5044637, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+R9BE4	Hattori Hanzo (Veteran)	R	-	yes	mission 0x9BE4 start point 5059114, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+R26F3	Saito Fuku (Novice)	R	-	yes	mission 0x26F3 start point 5062689, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+RA0A1	Saito Fuku (Adept)	R	-	yes	mission 0xA0A1 start point 5070983, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	medium
+R2826	Saito Fuku (Veteran)	R	-	yes	mission 0x2826 start point 5084780, the game's replay (Battle Scroll R-a/R-b)	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+RD22D	Honda Tadakatsu	H	-	yes	mission 0xD22D start point 3003171, the game's replay (Battle Scroll R-a/R-b) + reverted un-hide	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+RB3F8	Minamoto no Yoshitsune	H	-	yes	mission 0xB3F8 start point 3014068, the game's replay (Battle Scroll R-a/R-b) + reverted un-hide	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+RFB96	Yagyu Jubei (Yagyu Principles)	H	-	yes	mission 0xFB96 start point 3036987, the game's replay (Battle Scroll R-a/R-b) + reverted un-hide	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+RA7E8	Tachibana Muneshige	H	-	yes	mission 0xA7E8 start point 3045740, the game's replay (Battle Scroll R-a/R-b) + reverted un-hide	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+R459A	Sasaki Kojiro & Shishido Kagetoshi & Takada Matabei & Yos...	H	-	yes	mission 0x459A start point 3055167, the game's replay (Battle Scroll R-a/R-b) + reverted un-hide	unbeaten: same load, the game's clear call vetoed (no progress written)	high
+D084F	Ito Ittosai	D	-	yes	mission 0x084F start point 2016372, direct start of the unlisted record	unbeaten: clear call vetoed (no progress written)	high
+DB90D	Fuma Kotaro	D	-	yes	mission 0xB90D start point 2008037, direct start of the unlisted record	unbeaten: clear call vetoed (no progress written)	high
+DCE5A	Sugitani Zenjubo	D	-	yes	mission 0xCE5A start point 2029994, direct start of the unlisted record	unbeaten: clear call vetoed (no progress written)	high
+D63A9	Shinran	D	-	yes	mission 0x63A9 start point 2135448, direct start of the unlisted record	unbeaten: clear call vetoed (no progress written)	high
+D6B58	Tomoe Gozen	D	-	yes	mission 0x6B58 start point 2108059, direct start of the unlisted record	unbeaten: clear call vetoed (no progress written)	high
+D95FA	Nasu no Yoichi	D	-	yes	mission 0x95FA start point 2118572, direct start of the unlisted record	unbeaten: clear call vetoed (no progress written)	medium
+D5A7B	Sawamura Yasusuke	D	-	yes	mission 0x5A7B start point 2085711, direct start of the unlisted record	unbeaten: clear call vetoed (no progress written)	high
+DA30C	Takahashi Deishu	D	-	yes	mission 0xA30C start point 2058080, direct start of the unlisted record	unbeaten: clear call vetoed (no progress written)	high
+D7BA1	Nakane Masamori	D	-	yes	mission 0x7BA1 start point 2180460, direct start of the unlisted record	unbeaten: clear call vetoed (no progress written)	high
+DA709	Maeda Mitsutaka	D	-	yes	mission 0xA709 start point 2178691, direct start of the unlisted record	unbeaten: clear call vetoed (no progress written)	high
+D628C	Miyamoto Musashi	D	-	yes	mission 0x628C start point 2211143, direct start of the unlisted record	unbeaten: clear call vetoed (no progress written)	high
+D65D7	Mochizuki Yoemon	D	-	yes	mission 0x65D7 start point 2224576, direct start of the unlisted record	unbeaten: clear call vetoed (no progress written)	high
+D370B	Yamada Emosaku	D	-	yes	mission 0x370B start point 2232396, direct start of the unlisted record	unbeaten: clear call vetoed (no progress written)	high
+E00	Picture Scroll - Hamamatsu: 5 waves, Tsurara-onna	E0	-	yes	Picture Scroll mission 0xCC96 record (the game's own scroll waves)	-	-
+E01	Picture Scroll - Saigagake: 4 waves, Mikoshi Nyudo	E0	-	yes	Picture Scroll mission 0xCC96 record (the game's own scroll waves)	-	-
+E02	Picture Scroll - Yougashidou: 3 waves, Nozuchi	E0	-	yes	Picture Scroll mission 0xCC96 record (the game's own scroll waves)	-	-
+E03	Picture Scroll - Baikamo: 4 waves, Dweller	E0	-	yes	Picture Scroll mission 0xCC96 record (the game's own scroll waves)	-	-
+E04	Picture Scroll - Hitokoto: 3 waves, Mikoshi Nyudo	E0	-	yes	Picture Scroll mission 0xCC96 record (the game's own scroll waves)	-	-
+E05	Picture Scroll - Mikata: 5 waves, Mikoshi Nyudo	E0	-	yes	Picture Scroll mission 0xCC96 record (the game's own scroll waves)	-	-
+E06	Picture Scroll - Futamata: 4 waves, Yamainu	E0	-	yes	Picture Scroll mission 0xCC96 record (the game's own scroll waves)	-	-
+E07	Picture Scroll - Daidairi: 5 waves, Yoki	E0	-	yes	Picture Scroll mission 0xCC96 record (the game's own scroll waves)	-	-
+E08	Picture Scroll - Matsuo: 4 waves, Yagyo Soldier	E0	-	yes	Picture Scroll mission 0xCC96 record (the game's own scroll waves)	-	-
+E09	Picture Scroll - Yasaka: 5 waves, Ichimokuren	E0	-	yes	Picture Scroll mission 0xCC96 record (the game's own scroll waves)	-	-
+E10	Picture Scroll - Hachijo: 5 waves, Kappa	E0	-	yes	Picture Scroll mission 0xCC96 record (the game's own scroll waves)	-	-
+E11	Picture Scroll - Gosho: 3 waves, One-eyed Oni	E0	-	yes	Picture Scroll mission 0xCC96 record (the game's own scroll waves)	-	-
+E12	Picture Scroll - Kiyomizu: 5 waves, Itsumade	E0	-	yes	Picture Scroll mission 0xCC96 record (the game's own scroll waves)	-	-
+E13	Picture Scroll - Nishihonganji: 4 waves, Karasu Tengu	E0	-	yes	Picture Scroll mission 0xCC96 record (the game's own scroll waves)	-	-
+E14	Picture Scroll - Mibu: 5 waves, Ippon-Datara	E0	-	yes	Picture Scroll mission 0xCC96 record (the game's own scroll waves)	-	-
+E15	Picture Scroll - Shirakawa: 4 waves, Jailer Oni	E0	-	yes	Picture Scroll mission 0xCC96 record (the game's own scroll waves)	-	-
+E16	Picture Scroll - Himiko: 3 waves, Nozuchi	E0	-	yes	Picture Scroll mission 0xCC96 record (the game's own scroll waves)	-	-
+E17	Picture Scroll - Dokanyama: 5 waves, Gaki Chief	E0	-	yes	Picture Scroll mission 0xCC96 record (the game's own scroll waves)	-	-
+E18	Picture Scroll - Edo Castle: 4 waves, Mikoshi Nyudo	E0	-	yes	Picture Scroll mission 0xCC96 record (the game's own scroll waves)	-	-
+E19	Picture Scroll - Chokodo: 3 waves, Mikoshi Nyudo	E0	-	yes	Picture Scroll mission 0xCC96 record (the game's own scroll waves)	-	-
+XYasha	Yasha	X	field	yes	open-field region 0x1782 world 0xB1 placement 142525 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XOneeyedOni	One-eyed Oni	X	field	yes	open-field region 0x1BA2 world 0xB1 placement 150810 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XGaki	Gaki	X	field	yes	open-field region 0x1BA2 world 0xB1 placement 152666 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XCrucibleWraith	Crucible Wraith	X	-	no	-	no data: the name matches no char id (boss-names.csv) and no boss-master row (online-only name, mission unconfirmed)	-
+XDemonSlayer	Demon Slayer	X	summon	no	summon beside you	no placement of this boss in any mission or field the game data marks as a boss	-
+XWaira	Waira	X	field	yes	open-field region 0x1BA2 world 0xB1 placement 153074 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XTsuraraOnna	Tsurara-Onna	X	field	yes	open-field region 0x1BA2 world 0xB1 placement 150256 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XAllSeeingMage	All-Seeing Mage	X	field	yes	open-field region 0x1782 world 0xB1 placement 145262 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XUsuiSadamitsu	Usui Sadamitsu	X	field	yes	open-field region 0x09E7 world 0xB1 placement 177825 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XEnki	Enki	X	field	yes	open-field region 0x8289 world 0xE0 placement 4030598 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XHattoriTakeo	Hattori Takeo	X	field	yes	open-field region 0x8289 world 0xE0 placement 4036786 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XOkiku	Okiku	X	-	no	-	no data: the name matches no char id (boss-names.csv) and no boss-master row (online-only name, mission unconfirmed)	-
+XKyokotsu	Kyokotsu	X	field	yes	open-field region 0x1371 world 0x96 placement 35665 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XIshikawaGoemon	Ishikawa Goemon	X	summon	no	summon beside you	no placement of this boss in any mission or field the game data marks as a boss	-
+XKarasuTengu	Karasu Tengu	X	field	yes	open-field region 0xDFE0 world 0xE0 placement 4022609 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XRaiju	Raiju	X	field	yes	open-field region 0x0F6A world 0x96 placement 25812 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XTakashimaShuha	Takashima Shuhan	X	summon	no	summon beside you	no placement of this boss in any mission or field the game data marks as a boss	-
+XYamainu	Yamainu	X	field	yes	open-field region 0xDFE0 world 0xE0 placement 4027404 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+RBAB8	Anazawa Morihide & Mori Gentatsu & Yamada Shinryuken	X	-	no	-	script leaves Mori Gentatsu and Yamada Shinryuken frozen (AI off, invincible); only Anazawa Morihide can be hit, and his death does not end the mission	high
+XFourthBloodspu	Fourth Blood-spurting Ogin	X	field	yes	open-field region 0x60D8 world 0xEA placement 9043555 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XIgnaciotheSche	Ignacio the Schemer	X	field	yes	open-field region 0xAA90 world 0xEA placement 9035371 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XMatsukuraKatsu	Matsukura Katsuie	X	field	yes	open-field region 0xAA90 world 0xEA placement 9030722 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XMoriSoiken	Mori Soiken	X	field	via-mission	mission 0x19EA: the Boss tab row R19EA loads it natively (its own script makes this boss)	a side boss inside a mission, not in the open field: this row's own trip stays the mod's arena spawn	-
+XRemnantofCarna	Remnant of Carnage	X	field	yes	open-field region 0x60D8 world 0xEA placement 9049125 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XRyuzojiTakanob	Ryuzoji Takanobu	X	field	yes	open-field region 0xC5F9 world 0xEA placement 9091535 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XTatarimokke	Tatarimokke	X	field	yes	open-field region 0x4608 world 0xEA placement 9060034 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XYatsunoKami	Yatsu-no-Kami	X	field	via-mission	mission 0x19EA: the Boss tab row R19EA loads it natively (its own script makes this boss)	a side boss inside a mission, not in the open field: this row's own trip stays the mod's arena spawn	-
+XTesso	Tesso	X	field	yes	open-field region 0x4431 world 0x35 placement 8019116 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XNinjaYoki	Ninja Yoki	X	field	yes	open-field region 0x0F6A world 0x96 placement 21540 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XBloodSpurtingO	Blood-Spurting Ogin	X	field	yes	open-field region 0xF722 world 0x96 placement 321324 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XGakiChief	Gaki Chief	X	field	yes	open-field region 0x1371 world 0x96 placement 39676 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XYoki	Yoki	X	field	yes	open-field region 0x14B9 world 0x96 placement 58984 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XNuppeppo	Nuppeppo	X	field	yes	open-field region 0x14B9 world 0x96 placement 59305 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XDaidaraBocchi	Daidara Bocchi	X	summon	no	summon beside you	no placement of this boss in any mission or field the game data marks as a boss	-
+XAggrievedWarri	Aggrieved Warrior	X	field	yes	open-field region 0xF722 world 0x96 placement 324074 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XGreenShadowsBl	Green Shadow's Blade	X	field	yes	open-field region 0x14B9 world 0x96 placement 56508 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+XTaigenSessai	Taigen Sessai	X	summon	no	summon beside you	no placement of this boss in any mission or field the game data marks as a boss	-
+X_AnazawaMorihid	Anazawa Morihide	X	field	no	-	Keian Noble Bouts duellist: the mission's own script freezes two of the three (RBAB8), so only the mod's arena spawn works	-
+X_ArakiMataemon	Araki Mataemon	X	summon	no	summon beside you	no placement of this boss in any mission or field the game data marks as a boss	-
+X_BerenguelatheW	Berenguela the Whimsical	X	field	yes	open-field region 0x4431 world 0x35 placement 8018825 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_DenrinboRaikei	Denrinbo Raikei	X	summon	no	summon beside you	no placement of this boss in any mission or field the game data marks as a boss	-
+X_Himiko	Himiko	X	field	via-mission	mission 0x0C12: the Boss tab row R0C12 loads it natively (its own script makes this boss)	a side boss inside a mission, not in the open field: this row's own trip stays the mod's arena spawn	-
+X_Ichimokuren	Ichimokuren	X	field	yes	open-field region 0x4431 world 0x35 placement 8016958 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_IiNaotora	Ii Naotora	X	field	yes	open-field region 0x14B9 world 0x96 placement 51232 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_IronFistedRogu	Iron-Fisted Rogue	X	field	yes	open-field region 0xC502 world 0x35 placement 8027374 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_Itsumade	Itsumade	X	field	yes	open-field region 0x4431 world 0x35 placement 8015561 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_JinnosuketheSh	Jinnosuke the Shadow Slicer	X	field	yes	open-field region 0x4431 world 0x35 placement 8012979 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_KusumotoIne	Kusumoto Ine	X	field	yes	open-field region 0x8289 world 0xE0 placement 4035152 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_Maria	Maria	X	field	yes	open-field region 0x1AB3 world 0xC0 placement 245845 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_MatsudairaNobu	Matsudaira Nobutsuna	X	field	yes	open-field region 0x3A2B world 0x35 placement 8037043 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_MatsunagaHisah	Matsunaga Hisahide	X	field	yes	open-field region 0x1AB3 world 0xC0 placement 248653 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_MikoshiNyudo	Mikoshi Nyudo	X	field	yes	open-field region 0xDFE0 world 0xE0 placement 4028024 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_MoriGentatsu	Mori Gentatsu	X	field	no	-	Keian Noble Bouts duellist: the mission's own script freezes two of the three (RBAB8), so only the mod's arena spawn works	-
+X_Mujina	Mujina	X	field	yes	open-field region 0x4431 world 0x35 placement 8015858 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_MysteriousNinj	Mysterious Ninja	X	field	yes	open-field region 0x0F6A world 0x96 placement 27783 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_NakaneMasateru	Nakane Masateru	X	field	via-mission	mission 0x0F7F: the Boss tab row R0F7F loads it natively (its own script makes this boss)	a side boss inside a mission, not in the open field: this row's own trip stays the mod's arena spawn	-
+X_Nozuchi	Nozuchi	X	field	yes	open-field region 0x1371 world 0x96 placement 37391 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_OokaGenzaburo	Ooka Genzaburo	X	field	via-mission	mission 0x19EA: the Boss tab row R19EA loads it natively (its own script makes this boss)	a side boss inside a mission, not in the open field: this row's own trip stays the mod's arena spawn	-
+X_RattanCladNinj	Rattan-Clad Ninja Oni	X	field	yes	open-field region 0xC502 world 0x35 placement 8020703 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_RobustSpearSam	Robust Spear Samurai	X	field	yes	open-field region 0x4431 world 0x35 placement 8017514 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_SakaiTadatsugu	Sakai Tadatsugu	X	field	via-mission	mission 0x0F7F: the Boss tab row R0F7F loads it natively (its own script makes this boss)	a side boss inside a mission, not in the open field: this row's own trip stays the mod's arena spawn	-
+X_SakakibaraYasu	Sakakibara Yasumasa	X	field	via-mission	mission 0x0F7F: the Boss tab row R0F7F loads it natively (its own script makes this boss)	a side boss inside a mission, not in the open field: this row's own trip stays the mod's arena spawn	-
+X_ShizukaGozen	Shizuka Gozen	X	field	yes	open-field region 0x1BA2 world 0xB1 placement 152845 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_Tatsumaro	Tatsumaro	X	field	yes	open-field region 0x1AB3 world 0xC0 placement 244382 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_ThomasGlover	Thomas Glover	X	field	yes	open-field region 0x8289 world 0xE0 placement 4033691 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_TodoHeisuke	Todo Heisuke	X	field	yes	open-field region 0xDFE0 world 0xE0 placement 4020869 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_TokugawaIeyasu	Tokugawa Ieyasu	X	field	yes	open-field region 0x0F6A world 0x96 placement 24906 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_TokugawaMitsuk	Tokugawa Mitsukuni	X	field	yes	open-field region 0x4431 world 0x35 placement 8016228 (NativeBossRoutes)	falls back to the mod's arena spawn if the game has no live boss there (beaten on this save / not made by its script)	-
+X_YamadaShinryuk	Yamada Shinryuken	X	field	no	-	Keian Noble Bouts duellist: the mission's own script freezes two of the three (RBAB8), so only the mod's arena spawn works	-
+X_YuiShosetsu	Yui Shosetsu	X	field	via-mission	mission 0xB3FE: the Boss tab row RB3FE loads it natively (its own script makes this boss)	a side boss inside a mission, not in the open field: this row's own trip stays the mod's arena spawn	-
+X_DeathbladeDemo	Deathblade Demon	X	depths	yes	the game's own Carnage Floor Boss request (CarnageRequest mode 3) with that pool boss	-	-
+X_BoarheadDemon	Boarhead Demon	X	depths	yes	the game's own Carnage Floor Boss request (CarnageRequest mode 3) with that pool boss	-	-
+X_FeatheredDemon	Feathered Demon	X	depths	yes	the game's own Carnage Floor Boss request (CarnageRequest mode 3) with that pool boss	-	-
+X_ShutenDoji	Shuten Doji	X	depths	yes	the game's own Carnage Floor Boss request (CarnageRequest mode 3) with that pool boss	-	-
+X_TachibanaTadas	Tachibana Tadashige	X	summon	no	summon beside you	no placement of this boss in any mission or field the game data marks as a boss	-
+X_DualSwordSamur	Dual Sword Samurai	X	summon	no	summon beside you	no placement of this boss in any mission or field the game data marks as a boss	-

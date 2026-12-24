@@ -47,6 +47,7 @@ static void AlDump(void) {
     for (int i = 0; i < g_al_n; ++i) fprintf(f, "%u\t0x%X\t%u\t%u\t%lu\r\n", g_al[i].chr, g_al[i].id, g_al[i].entries, g_al[i].samples, (unsigned long)g_al[i].ms);
     fclose(f);
 }
+#include "move_states_game.h"  // user 2026-12-23 Pick a move to repeat - move states ([Summon] MoveStates, default 0)
 #include "../boss_moves.h"
 #include "../move_catalog.h"  // pc2 #23907: live move catalogue (runtime game data over the optional hand tables)
 static int g_cfg_handmoves = 1;  // [Debug] HandMoves: 1 = seed the catalogue with the hand tables (fallback), 0 = nothing by hand
@@ -157,6 +158,7 @@ static __attribute__((noinline)) void ActLogTick(void) {
         if (!g_alw[s].valid || g_alw[s].id != id) {
             int b = AlSlot(chr, id); if (b >= 0) g_al[b].entries++;
             if (g_alw[s].valid) MoveDoneLog(chr, g_alw[s].id, id, now - g_alw[s].t);
+            MsTrChange(s, a, chr, g_alw[s].valid, g_alw[s].id, id, g_alw[s].valid ? now - g_alw[s].t : 0);  // user 2026-12-23 move states (off: returns)
             if (InterlockedIncrement(&g_al_lines) < 3000) Log("ACTLOG boss %p chr %u: action 0x%X (prev 0x%X, ran %lu ms)", (void*)a, chr, id, g_alw[s].valid ? g_alw[s].id : 0xFFFFFFFF, g_alw[s].valid ? now - g_alw[s].t : 0UL);
             g_alw[s].id = id; g_alw[s].t = now; g_al_dirty = 1;
         }
@@ -164,6 +166,7 @@ static __attribute__((noinline)) void ActLogTick(void) {
         { uint64_t algo = 0; if (!Rd64(ai + 0x50, &algo)) algo = 0; AiDecTick(a, algo, ctrl, chr); }  // #177453 / #177454, not the ACTLOG line above
     }
     if (g_al_dirty && now - g_al_lastDump > 10000) { g_al_lastDump = now; g_al_dirty = 0; AlDump(); }
+    MsTrTick(now);
 }
 // Boss-specific Training menu preferences, selection veto and commit backstop.
 #define MV_CHASE_MAX (N3T_SLOTS + 1)  // user #14309: one chase entry per Training boss

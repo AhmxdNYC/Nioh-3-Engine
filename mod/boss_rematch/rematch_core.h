@@ -117,9 +117,38 @@ struct Row {
     uint32_t waveGroup[4] = {};
     int waveCount = 0;
     bool Waves() const { return strcmp(fightSignal, "waves") == 0; }
-    uint32_t summonChr = 0;  // field-only X row: enemy record +4 key, the Load::Character id (not the param char_id)
-    bool OpenWorld() const { return route == kX && summonChr && placement; }
+    uint32_t summonChr = 0;  // X row: the Load::Character id (enemy record +4 key / Training roster chr, not the param char_id)
+    // human 2026-12-21 catalogue 'reach' column (tools/re/boss_reach.py) = how an X row's boss is reached.
+    // 1 field = Training's own arena route to its field / mission spot (Nioh3Training_FightNowChr: same-world swap or cross-world
+    // switch, boss placed there), 2 summon = spawned beside you (no placement in any mission), 3 depths = a Depths Floor Boss with
+    // exactly that boss (Depths-only bosses; the 'Depths test boss' start). 0 = no route (greyed, reason shown).
+    uint8_t reach = 0;
+    bool OpenWorld() const { return route == kX && reach && summonChr; }
 };
+
+// human 2026-12-21 which DLCs an X row's trip needs, FAIL-CLOSED (it loads / spawns DLC content). era = the game's era byte of
+// the row's story_mission (the trip's mission / region; -1 = none or unreadable). bit 0 = DLC1, bit 1 = DLC2.
+inline int ReachDlcNeed(const Row& r, int era) {
+    int need = 0;
+    if (era == 8) need |= 1;
+    if (era == 9) need |= 2;
+    if (strstr(r.region, "Keian") || strstr(r.region, "DLC1")) need |= 1;
+    if (strstr(r.region, "Shimabara") || strstr(r.region, "DLC2")) need |= 2;
+    if (r.reach == 3) need |= 3;  // Depths: DLC2 content, floors 21+ use both DLCs' bosses (same rule as the Depths rows)
+    return need;
+}
+// nullptr = go. storyMission set but its era unreadable = refused (cannot prove the DLC status).
+inline const char* ReachDlcRefusal(const Row& r, int era, int owns8, int owns9) {
+    if (r.storyMission && era < 0) return "this boss's DLC status could not be read yet (try again in a moment)";
+    const int need = ReachDlcNeed(r, era);
+    if ((need & 1) && owns8 != 1) return "Buy DLC support Team Ninja! (needs DLC1 confirmed owned)";
+    if ((need & 2) && owns9 != 1) return "Buy DLC support Team Ninja! (needs DLC2 confirmed owned)";
+    return nullptr;
+}
+
+// human 2026-12-23 [Rematch] NativeBossRoutes. A field row takes the native field route (the game's own boss at its open-field
+// placement, Training's arena spawn only as fallback) when the ini asks for it and Training has the export; otherwise the arena route.
+inline bool NativeFieldRoute(int iniValue, bool trainingHasExport) { return iniValue != 0 && trainingHasExport; }
 
 // A waves row starts when its first wave group is checked, and an unmatched BossBattleModeEnd is the win.
 // A boss row (BossBattleMode already open, or fight_signal boss) keeps the old path.
@@ -254,7 +283,7 @@ inline int ParseCatalogue(const std::string& text, std::vector<Row>& rows, size_
               cWyaw = ci("warp_yaw"), cAx = ci("arena_x"), cAy = ci("arena_y"), cAz = ci("arena_z"), cAyaw = ci("arena_yaw"),
               cAbox = ci("arena_box"), cAsrc = ci("arena_src"), cAconf = ci("arena_conf"), cAgeo = ci("arena_boxgeo"), cGid = ci("gate_id"), cGk = ci("gate_kind"), cBp = ci("boss_pos"), cRb = ci("region_byte"),
               cLesson = ci("lesson"), cStory = ci("story_mission"), cWake = ci("wake_step"), cWarn = ci("warning"), cMcls = ci("mission_class"), cConf = ci("confirmed"),
-              cSum = ci("summon_chr"),
+              cSum = ci("summon_chr"), cReach = ci("reach"),
               cSig = ci("fight_signal"), cWave = ci("wave_groups");
     if (cId < 0 || cName < 0 || cRoute < 0) return -1;
     for (size_t li = 1; li < ls.size() && rows.size() < cap; ++li) {
@@ -337,9 +366,11 @@ inline int ParseCatalogue(const std::string& text, std::vector<Row>& rows, size_
             for (int k = 0; k < 4; ++k) r.warp[k] = (float)atof(col(wc[k]).c_str());
         }
         if (r.route == kX) {
-            // Open-world list is parked (human #92460): summon_chr is not read, so OpenWorld() stays false and kX rows keep the
-            // normal path. Re-enable this line when the human resumes open-world work.
-            (void)cSum;  // r.summonChr = (uint32_t)strtoul(col(cSum).c_str(), nullptr, 0);
+            // human 2026-12-21 the open-world list is back (was parked, human #92460), now through Training's arena route
+            // (FightNowChr), a summon beside you, or a Depths Floor Boss - see Row::reach. No reach column / value = still greyed.
+            r.summonChr = (uint32_t)strtoul(col(cSum).c_str(), nullptr, 0);
+            const std::string rc = col(cReach);
+            r.reach = rc == "field" ? 1 : rc == "summon" ? 2 : rc == "depths" ? 3 : 0;
             if (r.OpenWorld()) {
                 const int wc[4] = {cWx, cWy, cWz, cWyaw};
                 for (int k = 0; k < 4; ++k) r.warp[k] = (float)atof(col(wc[k]).c_str());

@@ -17,6 +17,7 @@
 #include "../shared/dps_abi.h"
 #include "../shared/livegate.h"       // v3 Core live on/off flag ([Mods] DpsMeter)
 #include "../shared/meter_onoff_abi.h"  // Nioh3DpsMeter_SetOn (Mods page)
+#include "../shared/fresh_round.h"  // user 2026-12-22: Training FreshRound serial
 void N3MhStart(void);  // mod/meterhost/meterhost.c: the standalone host (hosts the meters when Training is not loaded)
 
 static DpsHost g_dps_host;
