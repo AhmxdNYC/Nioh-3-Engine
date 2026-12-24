@@ -33,6 +33,22 @@ py -m ziglang cc -target x86_64-windows-gnu tests/rush_reallevel_test.c -o build
 if errorlevel 1 (echo ERROR: rush_reallevel_test did not build & exit /b 1)
 build\rush_reallevel_test.exe
 if errorlevel 1 (echo ERROR: rush_reallevel_test failed & exit /b 1)
+rem user 2026-12-23 Pick a move to repeat - move states (pure logic, offline)
+py -m ziglang cc -target x86_64-windows-gnu tests/move_states_test.c -o build/move_states_test.exe
+if errorlevel 1 (echo ERROR: move_states_test did not build & exit /b 1)
+build\move_states_test.exe
+if errorlevel 1 (echo ERROR: move_states_test failed & exit /b 1)
+py -m ziglang cc -target x86_64-windows-gnu tests/move_list_panel_test.c -o build/move_list_panel_test.exe
+if errorlevel 1 (echo ERROR: move_list_panel_test did not build & exit /b 1)
+build\move_list_panel_test.exe
+if errorlevel 1 (echo ERROR: move_list_panel_test failed & exit /b 1)
+rem user 2026-12-23 a fresh round leaves the style meter exactly like a fresh fight (whole-struct compare + every SmFeed static)
+py -m ziglang cc -target x86_64-windows-gnu -O0 -UNDEBUG tests/style_fresh_test.c -o build/style_fresh_test.exe
+if errorlevel 1 (echo ERROR: style_fresh_test did not build & exit /b 1)
+build\style_fresh_test.exe
+if errorlevel 1 (echo ERROR: style_fresh_test failed & exit /b 1)
+py -I tests\style_fresh_wiring_test.py
+if errorlevel 1 (echo ERROR: style_fresh_wiring_test failed & exit /b 1)
 py -m ziglang cc -target x86_64-windows-gnu -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall src/training.c -o Nioh3Training.asi -lgdi32 -lmsimg32
 if errorlevel 1 exit /b 1
 rem #anybuild: every rvas.json pattern unique on game 3.00.02 + 3.00.01 with displacement-only wildcards, no call through B + Grva

@@ -14,9 +14,10 @@ static int Feed(SmTmtm* m, const SmTmtmCfg* c, double* t, uint32_t act, int atta
 }
 int main(void) {
     SmTmtmCfg c; SmTmtmCfgDefaults(&c);
-    CHECK(c.nThr == 1 && c.thr[0] == 0x28FD && c.nCont == 2 && c.nCrouch == 5 && c.crouch[4] == 0x82A && c.needAttack == 0);
+    CHECK(c.nThr == 2 && c.thr[0] == 0x28FD && c.thr[1] == 0x28B4 && c.nCont == 2 && c.nCrouch == 5 && c.crouch[4] == 0x82A && c.needAttack == 0);
     uint32_t ids[SM_TMTM_IDS]; CHECK(SmTmtmParse("10493, 0x830 ,junk", ids) == 2 && ids[0] == 0x28FD && ids[1] == 0x830);
     CHECK(SmTmtmParse("", ids) == 0);
+    { SmTmtmCfg a = c; uint32_t x[2] = {0x28FD, 0x1234}; SmTmtmAddIds(a.thr, &a.nThr, x, 2); CHECK(a.nThr == 3 && a.thr[2] == 0x1234); }
     SmTmtm m; SmTmtmReset(&m); double t = 0; int n = 0;
     // log example: martial art -> 0x28FD 1 f -> 0x830 crouch -> 0x6EF
     n += Feed(&m, &c, &t, 25568, 1, 8); n += Feed(&m, &c, &t, 0x28FD, 0, 1); n += Feed(&m, &c, &t, 0x830, 0, 1); n += Feed(&m, &c, &t, 0x6EF, 0, 2);
@@ -38,6 +39,13 @@ int main(void) {
     CHECK(m.n == 2);
     Feed(&m, &o, &t, 25003, 0, 5); Feed(&m, &o, &t, 25003, 1, 1); Feed(&m, &o, &t, 0x28FD, 0, 1); Feed(&m, &o, &t, 0x830, 0, 2);
     CHECK(m.n == 3);  // a hit window late in the run still makes it an attack
+    { // 2026-12-24 Demon of Pride log (game v3.0.2): MA 0x63E2 -> 0x28B4 1 f -> 0x830 -> 0x6EF; real summon 0x28B4 -> 0x28FB
+        SmTmtm d; SmTmtmReset(&d); double u = 0;
+        Feed(&d, &c, &u, 0x63E2, 1, 18); Feed(&d, &c, &u, 0x28B4, 0, 1); Feed(&d, &c, &u, 0x830, 0, 1); Feed(&d, &c, &u, 0x6EF, 0, 3);
+        CHECK(d.n == 1);
+        Feed(&d, &c, &u, 0x6239, 1, 10); Feed(&d, &c, &u, 0x28B4, 0, 1); Feed(&d, &c, &u, 0x28FB, 0, 5);
+        CHECK(d.n == 1);
+    }
     // act 0 after the throw is not a cancel
     Feed(&m, &c, &t, 25004, 1, 5); Feed(&m, &c, &t, 0x28FD, 0, 1); Feed(&m, &c, &t, 0, 0, 2);
     CHECK(m.n == 3);

@@ -1,0 +1,2103 @@
+chr	action_id	regular	dark_realm	low_hp	ms_total	hp_min_pct	phase	script	name
+16102	0x18D1	0	0	0	0	0	0	1	long attack after 0x4EA7
+16102	0x4E42	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+16102	0x4E44	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+16102	0x4E4E	0	0	0	0	0	0	1	wind-up -> 0x4E52
+16102	0x4E4F	0	0	0	0	0	0	1	attack row, no own hit data
+16102	0x4E50	0	0	0	0	0	0	9	RED unblockable
+16102	0x4E51	0	0	0	0	0	0	9	RED unblockable
+16102	0x4E52	0	0	0	0	0	0	1	2-hit attack
+16102	0x4E53	0	0	0	0	0	0	1	combo hit after 0x4E62
+16102	0x4E54	0	0	0	0	0	0	1	combo finisher after 0x4E53
+16102	0x4E55	0	0	0	0	0	0	1	1-hit attack
+16102	0x4E56	0	0	0	0	0	0	1	attack row, no own hit data
+16102	0x4E57	0	0	0	0	0	0	9	RED unblockable
+16102	0x4E58	0	0	0	0	0	0	9	RED unblockable
+16102	0x4E59	0	0	0	0	0	0	1	2-hit attack
+16102	0x4E5A	0	0	0	0	0	0	1	2-hit attack
+16102	0x4E5B	0	0	0	0	0	0	1	attack row, no own hit data
+16102	0x4E5C	0	0	0	0	0	0	1	wind-up -> 0x4E60 -> 0x4E62 combo
+16102	0x4E5D	0	0	0	0	0	0	9	attack row, no own hit data
+16102	0x4E5E	0	0	0	0	0	0	1	attack row, no own hit data
+16102	0x4E5F	0	0	0	0	0	0	1	attack row, no own hit data
+16102	0x4E60	0	0	0	0	0	0	1	combo link
+16102	0x4E61	0	0	0	0	0	0	1	1-hit attack
+16102	0x4E62	0	0	0	0	0	0	1	combo hit after 0x4E60
+16102	0x4E63	0	0	0	0	0	0	1	1-hit attack
+16102	0x4E64	0	0	0	0	0	0	1	close wing sweep
+16102	0x4E65	0	0	0	0	0	0	1	attack row, no own hit data
+16102	0x4E67	0	0	0	0	0	0	1	projectile/spawned hit
+16102	0x4E68	0	0	0	0	0	0	1	3-hit attack
+16102	0x4E69	0	0	0	0	0	0	1	2-hit attack
+16102	0x4E6A	0	0	0	0	0	0	9	RED unblockable
+16102	0x4E6B	0	0	0	0	0	0	9	RED unblockable
+16102	0x4E6C	0	0	0	0	0	0	1	2-hit attack
+16102	0x4E6D	0	0	0	0	0	0	1	2-hit attack
+16102	0x4E6E	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+16102	0x4E6F	0	0	0	0	0	0	1	RED unblockable
+16102	0x4E70	0	0	0	0	0	0	1	projectile/spawned hit
+16102	0x4E72	0	0	0	0	0	0	1	RED unblockable, 3-hit attack, projectile/spawned hit
+16102	0x4E73	0	0	0	0	0	0	1	RED unblockable
+16102	0x4E74	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+16102	0x4E75	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+16102	0x4E76	0	0	0	0	0	0	1	attack row, no own hit data
+16102	0x4E78	0	0	0	0	0	0	1	projectile/spawned hit
+16102	0x4E79	0	0	0	0	0	0	1	projectile/spawned hit
+16102	0x4E7A	0	0	0	0	0	0	1	attack row, no own hit data
+16102	0x4E7B	0	0	0	0	0	0	1	projectile/spawned hit
+16102	0x4E7C	0	0	0	0	0	0	1	attack row, no own hit data
+16102	0x4E7D	0	0	0	0	0	0	1	attack row, no own hit data
+16102	0x4E81	0	0	0	0	0	0	1	attack row, no own hit data
+16102	0x4E82	0	0	0	0	0	0	1	wind-up -> 0x4E83
+16102	0x4E83	0	0	0	0	0	0	1	projectile/spawned hit
+16102	0x4E84	0	0	0	0	0	0	1	projectile/spawned hit
+16102	0x4E85	0	0	0	0	0	0	1	combo link
+16102	0x4E86	0	0	0	0	0	0	1	attack row, no own hit data
+16102	0x4E87	0	0	0	0	0	0	1	projectile/spawned hit
+16102	0x4E88	0	0	0	0	0	0	1	projectile/spawned hit
+16102	0x4E89	0	0	0	0	0	0	1	projectile/spawned hit
+16102	0x4E8A	0	0	0	0	0	0	1	projectile/spawned hit
+16102	0x4E8B	0	0	0	0	0	0	1	projectile/spawned hit
+16102	0x4E8C	0	0	0	0	0	0	1	projectile/spawned hit
+16102	0x4E8D	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+16102	0x4E8E	0	0	0	0	0	0	1	1-hit attack
+16102	0x4E8F	0	0	0	0	0	0	1	attack row, no own hit data
+16102	0x4E90	0	0	0	0	0	0	9	RED unblockable
+16102	0x4E91	0	0	0	0	0	0	9	RED unblockable
+16102	0x4E92	0	0	0	0	0	0	1	2-hit attack
+16102	0x4E93	0	0	0	0	0	0	1	2-hit attack
+16102	0x4E95	0	0	0	0	0	0	1	1-hit attack
+16102	0x4E96	0	0	0	0	0	0	1	attack row, no own hit data
+16102	0x4E97	0	0	0	0	0	0	9	RED unblockable
+16102	0x4E98	0	0	0	0	0	0	9	RED unblockable
+16102	0x4E99	0	0	0	0	0	0	1	2-hit attack
+16102	0x4E9A	0	0	0	0	0	0	1	2-hit attack
+16102	0x4E9C	0	0	0	0	0	0	1	1-hit attack
+16102	0x4E9D	0	0	0	0	0	0	9	attack row, no own hit data
+16102	0x4EA0	0	0	0	0	0	0	1	1-hit attack
+16102	0x4EA1	0	0	0	0	0	0	1	1-hit attack
+16102	0x4EA2	0	0	0	0	0	0	1	1-hit attack
+16102	0x4EA4	0	0	0	0	0	0	1	2-hit attack
+16102	0x4EA5	0	0	0	0	0	0	1	attack row, no own hit data
+16102	0x4EA6	0	0	0	0	0	0	1	attack row, no own hit data
+16102	0x4EA8	0	0	0	0	0	0	1	3-hit attack
+16102	0x4EA9	0	0	0	0	0	0	1	2-hit attack
+16102	0x4EAA	0	0	0	0	0	0	9	RED unblockable
+16102	0x4EAB	0	0	0	0	0	0	9	RED unblockable
+16102	0x4EAC	0	0	0	0	0	0	1	2-hit attack
+16102	0x4EAD	0	0	0	0	0	0	1	2-hit attack
+16102	0x4EAE	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+16102	0x4EAF	0	0	0	0	0	0	1	RED unblockable
+16102	0x4EB1	0	0	0	0	0	0	9	projectile/spawned hit
+16102	0x4EB2	0	0	0	0	0	0	9	projectile/spawned hit
+16102	0x4EB3	0	0	0	0	0	0	9	projectile/spawned hit
+16102	0x4EB4	0	0	0	0	0	0	9	projectile/spawned hit
+16102	0x4EB7	0	0	0	0	0	0	1	RED unblockable, 3-hit attack, projectile/spawned hit
+16102	0x4EB8	0	0	0	0	0	0	1	attack row, no own hit data
+16102	0x4EB9	0	0	0	0	0	0	1	projectile/spawned hit
+42450	0x0	0	0	0	0	0	0	0	non-attack (motion 0)
+42450	0x2	0	0	0	0	0	0	0	idle stance
+42450	0x6B	0	0	0	0	0	0	0	non-attack (motion 62)
+42450	0x3F1	0	0	0	0	0	0	0	non-attack (motion 61)
+42450	0x3FA	0	0	0	0	0	0	1	walks/steps in through doorway
+42450	0x3FB	0	0	0	0	0	0	0	stands off at range (player downed)
+42450	0x3FC	0	0	0	0	0	0	1	1-hit attack
+42450	0x3FD	0	0	0	0	0	0	1	1-hit attack
+42450	0xFA6	0	0	0	0	0	0	0	non-attack (motion 30100)
+42450	0x1875	0	0	0	0	0	0	1	close lunge / grab (blurred close-up)
+42450	0x187B	0	0	0	0	0	0	1	9-hit attack
+42450	0x4E20	0	0	0	0	0	0	0	non-attack (motion 2)
+42450	0x4E21	0	0	0	0	0	0	0	close claw swipe
+42450	0x4E23	0	0	0	0	0	0	0	non-attack (motion 12)
+42450	0x4E24	0	0	0	0	0	0	0	non-attack (motion 30)
+42450	0x4E25	0	0	0	0	0	0	0	non-attack (motion 31)
+42450	0x4E27	0	0	0	0	0	0	0	non-attack (motion 30)
+42450	0x4E28	0	0	0	0	0	0	0	non-attack (motion 31)
+42450	0x4E2A	0	0	0	0	0	0	0	non-attack (motion 34)
+42450	0x4E2D	0	0	0	0	0	0	0	approach from doorway
+42450	0x4E2E	0	0	0	0	0	0	0	approach from doorway
+42450	0x4E2F	0	0	0	0	0	0	0	approach from doorway
+42450	0x4E30	0	0	0	0	0	0	0	non-attack (motion 42)
+42450	0x4E31	0	0	0	0	0	0	0	non-attack (motion 43)
+42450	0x4E32	0	0	0	0	0	0	0	non-attack (motion 44)
+42450	0x4E37	0	0	0	0	0	0	0	non-attack (motion 30004)
+42450	0x4E38	0	0	0	0	0	0	0	non-attack (motion 30005)
+42450	0x4E39	0	0	0	0	0	0	0	non-attack (motion 30006)
+42450	0x4E3A	0	0	0	0	0	0	0	non-attack (motion 30007)
+42450	0x4E3B	0	0	0	0	0	0	0	non-attack (motion 30400)
+42450	0x4E3C	0	0	0	0	0	0	0	non-attack (motion 30401)
+42450	0x4E3D	0	0	0	0	0	0	0	non-attack (motion 1060)
+42450	0x4E3E	0	0	0	0	0	0	0	non-attack (motion 30101)
+42450	0x4E40	0	0	0	0	0	0	0	non-attack (motion 30102)
+42450	0x4E41	0	0	0	0	0	0	1	pounce on downed player
+42450	0x4E42	0	0	0	0	0	0	1	2-hit attack
+42450	0x4E43	0	0	0	0	0	0	1	4-hit attack
+42450	0x4E44	0	0	0	0	0	0	1	lunging charge
+42450	0x4E45	0	0	0	0	0	0	1	back-dash / retreat
+42450	0x4E46	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+42450	0x4E4B	0	0	0	0	0	0	0	non-attack (motion 30005)
+42450	0x4E4D	0	0	0	0	0	0	0	non-attack (motion 30110)
+42450	0x4E4E	0	0	0	0	0	0	1	fire burst / ember ground eruption
+42450	0x4E4F	0	0	0	0	0	0	0	non-attack (motion 1040)
+42450	0x4E55	0	0	0	0	0	0	0	RED unblockable
+42450	0x4E56	0	0	0	0	0	0	1	rush charge
+42450	0x4E57	0	0	0	0	0	0	0	approach from doorway
+42450	0x4E5A	0	0	0	0	0	0	0	non-attack (motion 1060)
+42450	0x4E5C	0	0	0	0	0	0	0	non-attack (motion 1062)
+42450	0x4E5D	0	0	0	0	0	0	0	non-attack (motion 1070)
+42450	0x4E5F	0	0	0	0	0	0	0	non-attack (motion 1072)
+42450	0x4E60	0	0	0	0	0	0	0	RED unblockable
+42450	0x4E62	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+42450	0x4E63	0	0	0	0	0	0	1	non-attack (motion 1090)
+42450	0x4E64	0	0	0	0	0	0	0	close head/mane whip
+42450	0x4E65	0	0	0	0	0	0	0	non-attack (motion 1070)
+42450	0x4E67	0	0	0	0	0	0	0	non-attack (motion 6910)
+42450	0x4E69	0	0	0	0	0	0	0	non-attack (motion 6920)
+42450	0x4E6B	0	0	0	0	0	0	9	RED unblockable, 1-hit attack
+42450	0x4E6C	0	0	0	0	0	0	1	1-hit attack
+42450	0x4E6D	0	0	0	0	0	0	1	1-hit attack
+42450	0x4E6E	0	0	0	0	0	0	1	1-hit attack
+42450	0x4E6F	0	0	0	0	0	0	1	4-hit attack
+42450	0x4E70	0	0	0	0	0	0	1	2-hit attack
+42450	0x4E71	0	0	0	0	0	0	1	4-hit attack
+42450	0x4E72	0	0	0	0	0	0	1	1-hit attack
+42450	0x4E73	0	0	0	0	0	0	1	3-hit attack
+42450	0x4E74	0	0	0	0	0	0	0	non-attack (motion 1040)
+42450	0x4E76	0	0	0	0	0	0	1	1-hit attack
+42450	0x4E77	0	0	0	0	0	0	0	RED unblockable
+42450	0x4E78	0	0	0	0	0	0	0	RED unblockable
+42450	0x4E79	0	0	0	0	0	0	0	RED unblockable
+42450	0x4E7B	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+42450	0x4E7C	0	0	0	0	0	0	0	non-attack (motion 1200)
+42450	0x4E7D	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+42450	0x4E7E	0	0	0	0	0	0	0	close shoulder / body slam
+42450	0x4E7F	0	0	0	0	0	0	0	non-attack (motion 1204)
+42450	0x4E80	0	0	0	0	0	0	0	approach from doorway
+42450	0x4E81	0	0	0	0	0	0	0	non-attack (motion 1040)
+42450	0x4E82	0	0	0	0	0	0	0	non-attack (motion 1040)
+42450	0x4E83	0	0	0	0	0	0	1	1-hit attack
+42450	0x4E85	0	0	0	0	0	0	0	non-attack (motion 1050)
+42450	0x4E86	0	0	0	0	0	0	0	approach from doorway
+42450	0x4E87	0	0	0	0	0	0	0	fire burst at doorway
+42450	0x4E88	0	0	0	0	0	0	0	charge leap with dust
+42450	0x4E8A	0	0	0	0	0	0	1	2-hit attack
+42450	0x4E8B	0	0	0	0	0	0	1	5-hit attack
+42450	0x4E8C	0	0	0	0	0	0	0	non-attack (motion 1040)
+42450	0x4E8D	0	0	0	0	0	0	0	non-attack (motion 1040)
+42450	0x4E8E	0	0	0	0	0	0	0	non-attack (motion 6900)
+42450	0x4E8F	0	0	0	0	0	0	0	non-attack (motion 81)
+42450	0x4EE8	0	0	0	0	0	0	1	4-hit attack
+42450	0x4EE9	0	0	0	0	0	0	1	2-hit attack
+42450	0x4EEA	0	0	0	0	0	0	1	4-hit attack
+66670	0x1889	0	0	0	0	0	0	1	3-hit attack
+66670	0x189D	0	0	0	0	0	0	1	3-hit attack
+66670	0x4E36	0	0	0	0	0	0	1	attack row, no own hit data
+66670	0x4E3F	0	0	0	0	0	0	1	2-hit attack
+66670	0x4E42	0	0	0	0	0	0	1	attack row, no own hit data
+66670	0x4E43	0	0	0	0	0	0	1	attack row, no own hit data
+66670	0x4E44	0	0	0	0	0	0	1	attack row, no own hit data
+66670	0x4E46	0	0	0	0	0	0	1	attack row, no own hit data
+66670	0x4E4E	0	0	0	0	0	0	1	2-hit attack
+66670	0x4E4F	0	0	0	0	0	0	1	1-hit attack
+66670	0x4E50	0	0	0	0	0	0	1	2-hit attack
+66670	0x4E54	0	0	0	0	0	0	1	2-hit attack
+66670	0x4E55	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+66670	0x4E56	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+66670	0x4E57	0	0	0	0	0	0	1	projectile/spawned hit
+66670	0x4E58	0	0	0	0	0	0	1	RED unblockable, 2-hit attack, projectile/spawned hit
+66670	0x4E59	0	0	0	0	0	0	1	2-hit attack
+66670	0x4E5A	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+66670	0x4E5B	0	0	0	0	0	0	1	RED unblockable, 1-hit attack, projectile/spawned hit
+66670	0x4E5C	0	0	0	0	0	0	1	1-hit attack
+66670	0x4E5D	0	0	0	0	0	0	1	projectile/spawned hit
+66670	0x4E5E	0	0	0	0	0	0	1	attack row, no own hit data
+66670	0x4E5F	0	0	0	0	0	0	1	attack row, no own hit data
+66670	0x4E7F	0	0	0	0	0	0	1	2-hit attack
+66670	0x4E80	0	0	0	0	0	0	1	2-hit attack
+66670	0x4E81	0	0	0	0	0	0	1	1-hit attack
+66670	0x4E82	0	0	0	0	0	0	1	2-hit attack
+66670	0x4E83	0	0	0	0	0	0	1	2-hit attack
+66670	0x4E84	0	0	0	0	0	0	1	projectile/spawned hit
+66670	0x4E85	0	0	0	0	0	0	1	RED unblockable, 2-hit attack, projectile/spawned hit
+66670	0x4E86	0	0	0	0	0	0	1	3-hit attack
+66670	0x4E91	0	0	0	0	0	0	1	3-hit attack
+66670	0x4E99	0	0	0	0	0	0	9	projectile/spawned hit
+66670	0x4E9A	0	0	0	0	0	0	1	projectile/spawned hit
+66670	0x4EA8	0	0	0	0	0	0	9	RED unblockable
+66670	0x4EA9	0	0	0	0	0	0	9	RED unblockable
+66670	0x4EAB	0	0	0	0	0	0	1	2-hit attack
+66670	0x4EAC	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+66670	0x4EAD	0	0	0	0	0	0	1	1-hit attack
+66670	0x4EAF	0	0	0	0	0	0	1	2-hit attack
+66670	0x4EB0	0	0	0	0	0	0	1	1-hit attack
+66670	0x4EB2	0	0	0	0	0	0	1	2-hit attack
+83953	0x175C	0	0	0	0	0	0	1	4-hit attack
+83953	0x4E50	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E52	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E53	0	0	0	0	0	0	1	projectile/spawned hit
+83953	0x4E54	0	0	0	0	0	0	1	projectile/spawned hit
+83953	0x4E5F	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E60	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E61	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E62	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E63	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+83953	0x4E64	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+83953	0x4E65	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E66	0	0	0	0	0	0	1	2-hit attack
+83953	0x4E67	0	0	0	0	0	0	1	3-hit attack
+83953	0x4E68	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E69	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E6A	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E6B	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E6C	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E6D	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+83953	0x4E6E	0	0	0	0	0	0	9	projectile/spawned hit
+83953	0x4E6F	0	0	0	0	0	0	1	projectile/spawned hit
+83953	0x4E72	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E78	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E79	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E7B	0	0	0	0	0	0	9	RED unblockable, 1-hit attack
+83953	0x4E7D	0	0	0	0	0	0	1	projectile/spawned hit
+83953	0x4E7E	0	0	0	0	0	0	1	projectile/spawned hit
+83953	0x4E7F	0	0	0	0	0	0	1	projectile/spawned hit
+83953	0x4E83	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E84	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+83953	0x4E85	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+83953	0x4E86	0	0	0	0	0	0	1	projectile/spawned hit
+83953	0x4E87	0	0	0	0	0	0	1	RED unblockable
+83953	0x4E88	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+83953	0x4E89	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E8A	0	0	0	0	0	0	1	projectile/spawned hit
+83953	0x4E8B	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E8C	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E8D	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E8E	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E90	0	0	0	0	0	0	1	1-hit attack
+83953	0x4E91	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+109203	0x1726	0	0	0	0	0	0	1	3-hit attack
+109203	0x4E27	0	0	0	0	0	0	1	1-hit attack
+109203	0x4E2C	0	0	0	0	0	0	1	2-hit attack
+109203	0x4E44	0	0	0	0	0	0	1	1-hit attack
+109203	0x4E45	0	0	0	0	0	0	1	1-hit attack
+109203	0x4E46	0	0	0	0	0	0	1	1-hit attack
+109203	0x4E47	0	0	0	0	0	0	1	1-hit attack
+109203	0x4E48	0	0	0	0	0	0	1	1-hit attack
+109203	0x4E49	0	0	0	0	0	0	1	1-hit attack
+109203	0x4E4A	0	0	0	0	0	0	1	1-hit attack
+109203	0x4E4B	0	0	0	0	0	0	1	1-hit attack
+109203	0x4E4C	0	0	0	0	0	0	1	1-hit attack
+109203	0x4E4F	0	0	0	0	0	0	1	2-hit attack
+109203	0x4E50	0	0	0	0	0	0	1	1-hit attack
+109203	0x4E51	0	0	0	0	0	0	1	1-hit attack
+109203	0x4E52	0	0	0	0	0	0	1	1-hit attack
+109203	0x4E53	0	0	0	0	0	0	1	4-hit attack
+109203	0x4E55	0	0	0	0	0	0	1	2-hit attack
+109203	0x4E56	0	0	0	0	0	0	1	2-hit attack
+109203	0x4E57	0	0	0	0	0	0	1	2-hit attack
+109203	0x4E58	0	0	0	0	0	0	9	RED unblockable, 6-hit attack
+109203	0x4E5F	0	0	0	0	0	0	1	2-hit attack
+109203	0x4E66	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+109203	0x4E67	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+109203	0x4E68	0	0	0	0	0	0	1	RED unblockable, 6-hit attack
+109203	0x4E6D	0	0	0	0	0	0	9	3-hit attack
+109203	0x4E6E	0	0	0	0	0	0	9	3-hit attack
+109203	0x4E6F	0	0	0	0	0	0	1	2-hit attack
+109203	0x4E70	0	0	0	0	0	0	1	2-hit attack
+109203	0x4E71	0	0	0	0	0	0	1	2-hit attack
+109203	0x4E79	0	0	0	0	0	0	1	1-hit attack
+109203	0x4E7A	0	0	0	0	0	0	1	3-hit attack
+109203	0x4E7C	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+109203	0x4E7D	0	0	0	0	0	0	9	6-hit attack
+109203	0x4E7E	0	0	0	0	0	0	1	RED unblockable, 6-hit attack
+109203	0x4E7F	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+109203	0x4E80	0	0	0	0	0	0	1	2-hit attack
+109203	0x4E81	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+109203	0x4E82	0	0	0	0	0	0	1	1-hit attack
+154603	0x1837	0	0	0	0	0	0	1	3-hit attack
+154603	0x4E35	0	0	0	0	0	0	1	3-hit attack
+154603	0x4E36	0	0	0	0	0	0	1	2-hit attack
+154603	0x4E37	0	0	0	0	0	0	1	5-hit attack
+154603	0x4E38	0	0	0	0	0	0	1	1-hit attack
+154603	0x4E39	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+154603	0x4E3A	0	0	0	0	0	0	1	1-hit attack
+154603	0x4E3B	0	0	0	0	0	0	1	1-hit attack
+154603	0x4E3C	0	0	0	0	0	0	1	2-hit attack
+154603	0x4E3D	0	0	0	0	0	0	1	4-hit attack
+154603	0x4E40	0	0	0	0	0	0	1	4-hit attack
+154603	0x4E41	0	0	0	0	0	0	1	4-hit attack
+154603	0x4E42	0	0	0	0	0	0	1	4-hit attack
+154603	0x4E43	0	0	0	0	0	0	1	4-hit attack
+154603	0x4E44	0	0	0	0	0	0	1	4-hit attack
+154603	0x4E46	0	0	0	0	0	0	1	1-hit attack
+154603	0x4E47	0	0	0	0	0	0	1	1-hit attack
+154603	0x4E5B	0	0	0	0	0	0	1	5-hit attack
+154603	0x4E5C	0	0	0	0	0	0	1	4-hit attack
+154603	0x4E61	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+154603	0x4E62	0	0	0	0	0	0	1	RED unblockable, 4-hit attack
+154603	0x4E63	0	0	0	0	0	0	1	2-hit attack
+154603	0x4E69	0	0	0	0	0	0	1	3-hit attack
+154603	0x4E6A	0	0	0	0	0	0	1	1-hit attack
+154603	0x4E90	0	0	0	0	0	0	1	1-hit attack
+154603	0x4E91	0	0	0	0	0	0	1	1-hit attack
+154603	0x4E94	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+154603	0x4E99	0	0	0	0	0	0	1	1-hit attack
+154603	0x4E9A	0	0	0	0	0	0	1	1-hit attack
+154603	0x4E9B	0	0	0	0	0	0	1	1-hit attack
+154603	0x4E9C	0	0	0	0	0	0	1	1-hit attack
+154603	0x4E9D	0	0	0	0	0	0	1	1-hit attack
+154603	0x4E9E	0	0	0	0	0	0	1	1-hit attack
+154603	0x4EA5	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+154603	0x4EA6	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+154603	0x4EA9	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+154603	0x4EAA	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+154603	0x4EAC	0	0	0	0	0	0	1	1-hit attack
+154603	0x4EAD	0	0	0	0	0	0	1	1-hit attack
+154603	0x4EB0	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+154603	0x4EB1	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+154603	0x4EB3	0	0	0	0	0	0	1	4-hit attack
+154603	0x4EB4	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+154603	0x4EB6	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+154603	0x4EB7	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+180686	0x17BC	0	0	0	0	0	0	1	5-hit attack
+180686	0x1881	0	0	0	0	0	0	1	8-hit attack
+180686	0x4E48	0	0	0	0	0	0	1	1-hit attack
+180686	0x4E87	0	0	0	0	0	0	1	1-hit attack
+180686	0x4E90	0	0	0	0	0	0	1	attack row, no own hit data
+180686	0x4EB6	0	0	0	0	0	0	1	attack row, no own hit data
+180686	0x4EC0	0	0	0	0	0	0	1	projectile/spawned hit
+195068	0x1837	0	0	0	0	0	0	1	3-hit attack
+195068	0x4E35	0	0	0	0	0	0	1	3-hit attack
+195068	0x4E36	0	0	0	0	0	0	1	2-hit attack
+195068	0x4E37	0	0	0	0	0	0	1	5-hit attack
+195068	0x4E38	0	0	0	0	0	0	1	1-hit attack
+195068	0x4E39	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+195068	0x4E3A	0	0	0	0	0	0	1	1-hit attack
+195068	0x4E3B	0	0	0	0	0	0	1	1-hit attack
+195068	0x4E3C	0	0	0	0	0	0	1	2-hit attack
+195068	0x4E3D	0	0	0	0	0	0	1	4-hit attack
+195068	0x4E40	0	0	0	0	0	0	1	4-hit attack
+195068	0x4E41	0	0	0	0	0	0	1	4-hit attack
+195068	0x4E42	0	0	0	0	0	0	1	4-hit attack
+195068	0x4E43	0	0	0	0	0	0	1	4-hit attack
+195068	0x4E44	0	0	0	0	0	0	1	4-hit attack
+195068	0x4E46	0	0	0	0	0	0	1	1-hit attack
+195068	0x4E47	0	0	0	0	0	0	1	1-hit attack
+195068	0x4E5B	0	0	0	0	0	0	1	5-hit attack
+195068	0x4E5C	0	0	0	0	0	0	1	4-hit attack
+195068	0x4E61	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+195068	0x4E62	0	0	0	0	0	0	1	RED unblockable, 4-hit attack
+195068	0x4E63	0	0	0	0	0	0	1	2-hit attack
+195068	0x4E69	0	0	0	0	0	0	1	3-hit attack
+195068	0x4E6A	0	0	0	0	0	0	1	1-hit attack
+195068	0x4E90	0	0	0	0	0	0	1	1-hit attack
+195068	0x4E91	0	0	0	0	0	0	1	1-hit attack
+195068	0x4E94	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+195068	0x4E99	0	0	0	0	0	0	1	1-hit attack
+195068	0x4E9A	0	0	0	0	0	0	1	1-hit attack
+195068	0x4E9B	0	0	0	0	0	0	1	1-hit attack
+195068	0x4E9C	0	0	0	0	0	0	1	1-hit attack
+195068	0x4E9D	0	0	0	0	0	0	1	1-hit attack
+195068	0x4E9E	0	0	0	0	0	0	1	1-hit attack
+195068	0x4EA5	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+195068	0x4EA6	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+195068	0x4EA9	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+195068	0x4EAA	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+195068	0x4EAC	0	0	0	0	0	0	1	1-hit attack
+195068	0x4EAD	0	0	0	0	0	0	1	1-hit attack
+195068	0x4EB0	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+195068	0x4EB1	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+195068	0x4EB3	0	0	0	0	0	0	1	4-hit attack
+195068	0x4EB4	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+195068	0x4EB6	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+195068	0x4EB7	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+252231	0x17BC	0	0	0	0	0	0	1	5-hit attack
+252231	0x1881	0	0	0	0	0	0	1	8-hit attack
+252231	0x4E48	0	0	0	0	0	0	1	1-hit attack
+252231	0x4E87	0	0	0	0	0	0	1	1-hit attack
+252231	0x4E90	0	0	0	0	0	0	1	attack row, no own hit data
+252231	0x4EB6	0	0	0	0	0	0	1	attack row, no own hit data
+252231	0x4EC0	0	0	0	0	0	0	1	projectile/spawned hit
+257162	0x3F0	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x18A9	0	0	0	0	0	0	1	7-hit attack
+257162	0x4E21	0	0	0	0	0	0	1	attack row, no own hit data
+257162	0x4E22	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E23	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E24	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E25	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E26	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E27	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E28	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E29	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E2A	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E2B	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E2C	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E2D	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E2E	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E2F	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E30	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E31	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E32	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E33	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E3E	0	0	0	0	0	0	1	4-hit attack
+257162	0x4E3F	0	0	0	0	0	0	1	3-hit attack
+257162	0x4E40	0	0	0	0	0	0	1	2-hit attack
+257162	0x4E41	0	0	0	0	0	0	9	1-hit attack
+257162	0x4E42	0	0	0	0	0	0	9	2-hit attack
+257162	0x4E43	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E49	0	0	0	0	0	0	1	attack row, no own hit data
+257162	0x4E4A	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E4B	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E4C	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E4D	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E4E	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E4F	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E50	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E51	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E52	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E53	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E54	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E55	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E56	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E57	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E58	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E59	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E5C	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E5D	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E5E	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E69	0	0	0	0	0	0	1	4-hit attack
+257162	0x4E6A	0	0	0	0	0	0	1	3-hit attack
+257162	0x4E6B	0	0	0	0	0	0	1	2-hit attack
+257162	0x4E6C	0	0	0	0	0	0	9	1-hit attack
+257162	0x4E6D	0	0	0	0	0	0	9	2-hit attack
+257162	0x4E6E	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E71	0	0	0	0	0	0	1	1-hit attack
+257162	0x4E73	0	0	0	0	0	0	1	attack row, no own hit data
+257162	0x4E74	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E75	0	0	0	0	0	0	9	attack row, no own hit data
+257162	0x4E91	0	0	0	0	0	0	1	3-hit attack
+257162	0x4E92	0	0	0	0	0	0	1	2-hit attack
+257162	0x4E9A	0	0	0	0	0	0	1	attack row, no own hit data
+257162	0x4E9B	0	0	0	0	0	0	1	attack row, no own hit data
+257162	0x4E9E	0	0	0	0	0	0	1	attack row, no own hit data
+257162	0x4E9F	0	0	0	0	0	0	1	attack row, no own hit data
+257162	0x4EA0	0	0	0	0	0	0	1	attack row, no own hit data
+257162	0x4EA1	0	0	0	0	0	0	1	attack row, no own hit data
+257162	0x4EA2	0	0	0	0	0	0	1	1-hit attack
+257162	0x4EA3	0	0	0	0	0	0	1	attack row, no own hit data
+257162	0x4EA4	0	0	0	0	0	0	1	1-hit attack
+257162	0x4EA5	0	0	0	0	0	0	1	attack row, no own hit data
+257162	0x4EAB	0	0	0	0	0	0	1	attack row, no own hit data
+257162	0x4EAC	0	0	0	0	0	0	1	2-hit attack
+257162	0x4EAE	0	0	0	0	0	0	1	attack row, no own hit data
+257162	0x4EAF	0	0	0	0	0	0	1	2-hit attack
+268880	0x1889	0	0	0	0	0	0	1	3-hit attack
+268880	0x189D	0	0	0	0	0	0	1	3-hit attack
+268880	0x4E36	0	0	0	0	0	0	1	attack row, no own hit data
+268880	0x4E3F	0	0	0	0	0	0	1	2-hit attack
+268880	0x4E42	0	0	0	0	0	0	1	attack row, no own hit data
+268880	0x4E43	0	0	0	0	0	0	1	attack row, no own hit data
+268880	0x4E44	0	0	0	0	0	0	1	attack row, no own hit data
+268880	0x4E46	0	0	0	0	0	0	1	attack row, no own hit data
+268880	0x4E4E	0	0	0	0	0	0	1	2-hit attack
+268880	0x4E4F	0	0	0	0	0	0	1	1-hit attack
+268880	0x4E50	0	0	0	0	0	0	1	2-hit attack
+268880	0x4E54	0	0	0	0	0	0	1	2-hit attack
+268880	0x4E55	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+268880	0x4E56	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+268880	0x4E57	0	0	0	0	0	0	1	projectile/spawned hit
+268880	0x4E58	0	0	0	0	0	0	1	RED unblockable, 2-hit attack, projectile/spawned hit
+268880	0x4E59	0	0	0	0	0	0	1	2-hit attack
+268880	0x4E5A	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+268880	0x4E5B	0	0	0	0	0	0	1	RED unblockable, 1-hit attack, projectile/spawned hit
+268880	0x4E5C	0	0	0	0	0	0	1	1-hit attack
+268880	0x4E5D	0	0	0	0	0	0	1	projectile/spawned hit
+268880	0x4E5E	0	0	0	0	0	0	1	attack row, no own hit data
+268880	0x4E5F	0	0	0	0	0	0	1	attack row, no own hit data
+268880	0x4E7F	0	0	0	0	0	0	1	2-hit attack
+268880	0x4E80	0	0	0	0	0	0	1	2-hit attack
+268880	0x4E81	0	0	0	0	0	0	1	1-hit attack
+268880	0x4E82	0	0	0	0	0	0	1	2-hit attack
+268880	0x4E83	0	0	0	0	0	0	1	2-hit attack
+268880	0x4E84	0	0	0	0	0	0	1	projectile/spawned hit
+268880	0x4E85	0	0	0	0	0	0	1	RED unblockable, 2-hit attack, projectile/spawned hit
+268880	0x4E86	0	0	0	0	0	0	1	3-hit attack
+268880	0x4E91	0	0	0	0	0	0	1	3-hit attack
+268880	0x4E99	0	0	0	0	0	0	9	projectile/spawned hit
+268880	0x4E9A	0	0	0	0	0	0	1	projectile/spawned hit
+268880	0x4EA8	0	0	0	0	0	0	9	RED unblockable
+268880	0x4EA9	0	0	0	0	0	0	9	RED unblockable
+268880	0x4EAB	0	0	0	0	0	0	1	2-hit attack
+268880	0x4EAC	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+268880	0x4EAD	0	0	0	0	0	0	1	1-hit attack
+268880	0x4EAF	0	0	0	0	0	0	1	2-hit attack
+268880	0x4EB0	0	0	0	0	0	0	1	1-hit attack
+268880	0x4EB2	0	0	0	0	0	0	1	2-hit attack
+269750	0x18D5	0	0	0	0	0	0	1	3-hit attack
+269750	0x18D7	0	0	0	0	0	0	1	3-hit attack
+269750	0x4E51	0	0	0	0	0	0	1	2-hit attack
+269750	0x4E52	0	0	0	0	0	0	1	2-hit attack
+269750	0x4E53	0	0	0	0	0	0	1	1-hit attack
+269750	0x4E54	0	0	0	0	0	0	9	1-hit attack
+269750	0x4E55	0	0	0	0	0	0	1	2-hit attack
+269750	0x4E56	0	0	0	0	0	0	1	2-hit attack
+269750	0x4E57	0	0	0	0	0	0	1	1-hit attack
+269750	0x4E58	0	0	0	0	0	0	1	1-hit attack
+269750	0x4E59	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+269750	0x4E5A	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+269750	0x4E5B	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+269750	0x4E5C	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+269750	0x4E5D	0	0	0	0	0	0	1	attack row, no own hit data
+269750	0x4E5E	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+269750	0x4E5F	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+269750	0x4E60	0	0	0	0	0	0	1	attack row, no own hit data
+269750	0x4E61	0	0	0	0	0	0	1	1-hit attack
+269750	0x4E62	0	0	0	0	0	0	1	1-hit attack
+269750	0x4E63	0	0	0	0	0	0	1	1-hit attack
+269750	0x4E64	0	0	0	0	0	0	1	RED unblockable
+269750	0x4E65	0	0	0	0	0	0	1	RED unblockable
+269750	0x4E66	0	0	0	0	0	0	1	RED unblockable
+269750	0x4E67	0	0	0	0	0	0	1	1-hit attack
+269750	0x4E68	0	0	0	0	0	0	1	1-hit attack
+269750	0x4E69	0	0	0	0	0	0	1	1-hit attack
+269750	0x4E6A	0	0	0	0	0	0	1	1-hit attack
+269750	0x4E6B	0	0	0	0	0	0	1	1-hit attack
+269750	0x4E6C	0	0	0	0	0	0	1	1-hit attack
+269750	0x4E6D	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+269750	0x4E6E	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+269750	0x4E6F	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+269750	0x4E70	0	0	0	0	0	0	1	2-hit attack
+269750	0x4E71	0	0	0	0	0	0	1	2-hit attack
+269750	0x4E72	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+269750	0x4E73	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+269750	0x4E74	0	0	0	0	0	0	1	projectile/spawned hit
+269750	0x4E75	0	0	0	0	0	0	1	projectile/spawned hit
+269750	0x4E76	0	0	0	0	0	0	1	projectile/spawned hit
+269750	0x4E77	0	0	0	0	0	0	1	projectile/spawned hit
+269750	0x4E78	0	0	0	0	0	0	1	projectile/spawned hit
+269750	0x4E79	0	0	0	0	0	0	1	projectile/spawned hit
+269750	0x4E7A	0	0	0	0	0	0	1	projectile/spawned hit
+269750	0x4E7B	0	0	0	0	0	0	1	projectile/spawned hit
+269750	0x4E7D	0	0	0	0	0	0	1	RED unblockable
+269750	0x4E7E	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+269750	0x4E84	0	0	0	0	0	0	1	1-hit attack
+269750	0x4E85	0	0	0	0	0	0	9	1-hit attack
+269750	0x4E86	0	0	0	0	0	0	1	1-hit attack
+269750	0x4E87	0	0	0	0	0	0	1	1-hit attack
+269750	0x4E88	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+269750	0x4E89	0	0	0	0	0	0	1	1-hit attack
+269750	0x4E8E	0	0	0	0	0	0	1	RED unblockable
+269750	0x4E8F	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+269750	0x4E90	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+307259	0x0	3	0	0	141	0	0	0	non-attack (motion 0)
+307259	0x2	4	0	0	1516	0	0	0	non-attack (motion 0)
+307259	0x1873	0	0	0	0	0	0	1	3-hit attack
+307259	0x4E20	1	0	0	187	0	0	0	non-attack (motion 10)
+307259	0x4E22	6	0	0	3828	0	0	0	non-attack (motion 12)
+307259	0x4E23	1	0	0	843	0	0	0	non-attack (motion 30)
+307259	0x4E24	13	0	0	7062	0	0	0	non-attack (motion 31)
+307259	0x4E48	3	0	0	750	0	0	1	1-hit attack
+307259	0x4E49	1	0	0	0	0	0	1	1-hit attack
+307259	0x4E4A	0	0	0	0	0	0	1	2-hit attack
+307259	0x4E52	0	0	0	0	0	0	1	1-hit attack
+307259	0x4E5C	0	0	0	0	0	0	1	1-hit attack
+307259	0x4E5D	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+307259	0x4E66	0	0	0	0	0	0	1	1-hit attack
+307259	0x4E67	0	0	0	0	0	0	1	1-hit attack
+307259	0x4E68	0	0	0	0	0	0	1	1-hit attack
+307259	0x4E6C	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+307259	0x4E6D	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+307259	0x4E6E	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+307259	0x4E72	0	0	0	0	0	0	1	1-hit attack
+307259	0x4E7A	2	0	0	437	0	0	0	non-attack (motion 1050)
+307259	0x4E7C	1	0	0	0	0	0	1	1-hit attack
+307259	0x4E84	0	0	0	0	0	0	1	1-hit attack
+307259	0x4E85	0	0	0	0	0	0	1	1-hit attack
+307259	0x4E86	0	0	0	0	0	0	1	1-hit attack
+307259	0x4E87	0	0	0	0	0	0	1	1-hit attack
+307259	0x4E88	0	0	0	0	0	0	1	1-hit attack
+307259	0x4E8E	0	0	0	0	0	0	1	1-hit attack
+307259	0x4E98	0	0	0	0	0	0	1	2-hit attack
+307259	0x4E99	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+307259	0x4EA3	2	0	0	4468	0	0	0	non-attack (motion 1200)
+307259	0x8D0F	1	0	0	688	0	0	0	
+307259	0x8D13	4	0	0	4937	0	0	0	non-attack (motion 30006)
+307259	0x8D15	5	0	0	6797	0	0	0	non-attack (motion 30008)
+307259	0x8D60	4	0	0	1314	0	0	0	
+311642	0x0	802	0	0	1925365	0	0	0	non-attack (motion 0)
+311642	0x4	11	0	0	14609	0	0	0	non-attack (motion 2)
+311642	0x3FA	2	0	0	2188	0	0	0	non-attack (motion 80)
+311642	0x3FB	54	0	0	69705	0	0	0	non-attack (motion 81)
+311642	0x3FC	1	0	0	1110	0	0	0	non-attack (motion 82)
+311642	0x3FD	7	0	0	7548	0	0	0	non-attack (motion 83)
+311642	0xFA6	2	0	0	3688	0	0	0	non-attack (motion 30100)
+311642	0x1693	1	0	0	2953	0	0	0	non-attack (motion 32000)
+311642	0x16EE	14	0	0	100420	0	0	1	2-hit attack
+311642	0x4E20	8	0	0	2296	0	0	0	non-attack (motion 21)
+311642	0x4E22	12	0	0	4142	0	0	0	non-attack (motion 34)
+311642	0x4E23	1	0	0	47	0	0	0	non-attack (motion 30)
+311642	0x4E29	2	0	0	139	0	0	0	non-attack (motion 36)
+311642	0x4E2A	1	0	0	47	0	0	0	non-attack (motion 37)
+311642	0x4E31	177	0	0	370178	0	0	1	1-hit attack
+311642	0x4E32	18	0	0	21561	0	0	1	1-hit attack
+311642	0x4E33	257	0	0	2376243	0	0	1	1-hit attack
+311642	0x4E34	147	0	0	257143	0	0	1	1-hit attack
+311642	0x4E35	79	0	0	68111	0	0	1	1-hit attack
+311642	0x4E36	65	0	0	347856	0	0	1	1-hit attack
+311642	0x4E37	114	0	0	207842	0	0	1	1-hit attack
+311642	0x4E38	28	0	0	95016	0	0	1	1-hit attack
+311642	0x4E39	53	0	0	142720	0	0	1	1-hit attack
+311642	0x4E3A	12	0	0	40563	0	0	1	1-hit attack
+311642	0x4E3B	4	0	0	11033	0	0	0	non-attack (motion 1050)
+311642	0x4E3C	0	0	0	0	0	0	1	1-hit attack
+311642	0x4E3D	5	0	0	26670	0	0	0	non-attack (motion 1060)
+311642	0x4E3E	33	0	0	784982	0	0	0	non-attack (motion 1100)
+311642	0x4E4F	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+311642	0x4E50	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+311642	0x4E55	1	0	0	1859	0	0	0	non-attack (motion 30005)
+311642	0x4E56	5	0	0	6938	0	0	0	non-attack (motion 30006)
+311642	0x4E5F	12	0	0	40671	0	0	0	non-attack (motion 1060)
+311642	0x4E60	89	0	0	88987	0	0	0	non-attack (motion 30005)
+311642	0x4E62	0	0	0	0	0	0	1	1-hit attack
+311642	0x4E65	30	0	0	74935	0	0	1	3-hit attack
+311642	0x4E66	2	0	0	93	0	0	0	non-attack (motion 0)
+311642	0x4E67	2	0	0	5562	0	0	0	non-attack (motion 30101)
+311642	0x4E69	2	0	0	2798	0	0	0	non-attack (motion 55)
+311642	0x4E6A	21	0	0	134796	0	0	0	non-attack (motion 30005)
+311642	0x4E70	5	0	0	13688	0	0	0	non-attack (motion 1050)
+311642	0x4E71	3	0	0	8233	0	0	0	non-attack (motion 1050)
+311642	0x4E74	4	0	0	3250	0	0	0	non-attack (motion 30005)
+311642	0x4E7B	2	0	0	4437	0	0	0	non-attack (motion 1300)
+311642	0x4E7D	29	0	0	6595	0	0	1	1-hit attack
+311642	0x4E7E	29	0	0	29873	0	0	1	1-hit attack
+311642	0x4E80	9	0	0	5408	0	0	1	1-hit attack
+311642	0x4E81	9	0	0	10310	0	0	1	1-hit attack
+311642	0x4E86	5	0	0	8000	0	0	1	1-hit attack
+311642	0x4E87	2	0	0	3126	0	0	1	1-hit attack
+311642	0x4E88	0	0	0	0	0	0	1	1-hit attack
+311642	0x4E89	3	0	0	3158	0	0	1	1-hit attack
+311642	0x4E8A	2	0	0	2249	0	0	1	1-hit attack
+311642	0x4E8B	6	0	0	15609	0	0	1	1-hit attack
+311642	0x4E8C	4	0	0	12876	0	0	1	1-hit attack
+311642	0x4E8D	4	0	0	12953	0	0	1	1-hit attack
+311642	0x4E8E	1	0	0	5390	0	0	0	non-attack (motion 1100)
+311642	0x4E8F	6	0	0	44828	0	0	1	3-hit attack
+311642	0x4E90	1	0	0	2578	0	0	1	1-hit attack
+311642	0x4E91	2	0	0	8938	0	0	0	non-attack (motion 1060)
+311642	0x4E92	0	0	0	0	0	0	1	1-hit attack
+311642	0x4E93	0	0	0	0	0	0	1	1-hit attack
+311642	0x4E95	1	0	0	1312	0	0	0	non-attack (motion 1100)
+311642	0x4E96	29	0	0	22094	0	0	0	non-attack (motion 2000)
+311642	0x4E97	6	0	0	4546	0	0	0	non-attack (motion 2000)
+352684	0x170A	0	0	0	0	0	0	1	2-hit attack
+352684	0x4E24	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E25	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E37	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E38	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E39	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E3A	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E3B	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E3C	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E3D	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E3E	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E3F	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E40	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E41	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E42	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E43	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E44	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E45	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E46	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+352684	0x4E47	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+352684	0x4E48	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+352684	0x4E49	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+352684	0x4E4A	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+352684	0x4E4B	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E4C	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E4E	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E4F	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E50	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E51	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E52	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E53	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+352684	0x4E5A	0	0	0	0	0	0	1	1-hit attack
+352684	0x4E5E	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+352684	0x4E5F	0	0	0	0	0	0	1	1-hit attack
+365788	0x3F0	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x18A9	0	0	0	0	0	0	1	7-hit attack
+365788	0x4E21	0	0	0	0	0	0	1	attack row, no own hit data
+365788	0x4E22	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E23	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E24	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E25	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E26	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E27	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E28	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E29	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E2A	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E2B	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E2C	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E2D	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E2E	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E2F	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E30	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E31	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E32	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E33	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E3E	0	0	0	0	0	0	1	4-hit attack
+365788	0x4E3F	0	0	0	0	0	0	1	3-hit attack
+365788	0x4E40	0	0	0	0	0	0	1	2-hit attack
+365788	0x4E41	0	0	0	0	0	0	9	1-hit attack
+365788	0x4E42	0	0	0	0	0	0	9	2-hit attack
+365788	0x4E43	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E49	0	0	0	0	0	0	1	attack row, no own hit data
+365788	0x4E4A	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E4B	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E4C	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E4D	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E4E	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E4F	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E50	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E51	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E52	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E53	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E54	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E55	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E56	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E57	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E58	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E59	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E5C	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E5D	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E5E	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E69	0	0	0	0	0	0	1	4-hit attack
+365788	0x4E6A	0	0	0	0	0	0	1	3-hit attack
+365788	0x4E6B	0	0	0	0	0	0	1	2-hit attack
+365788	0x4E6C	0	0	0	0	0	0	9	1-hit attack
+365788	0x4E6D	0	0	0	0	0	0	9	2-hit attack
+365788	0x4E6E	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E71	0	0	0	0	0	0	1	1-hit attack
+365788	0x4E73	0	0	0	0	0	0	1	attack row, no own hit data
+365788	0x4E74	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E75	0	0	0	0	0	0	9	attack row, no own hit data
+365788	0x4E91	0	0	0	0	0	0	1	3-hit attack
+365788	0x4E92	0	0	0	0	0	0	1	2-hit attack
+365788	0x4E9A	0	0	0	0	0	0	1	attack row, no own hit data
+365788	0x4E9B	0	0	0	0	0	0	1	attack row, no own hit data
+365788	0x4E9E	0	0	0	0	0	0	1	attack row, no own hit data
+365788	0x4E9F	0	0	0	0	0	0	1	attack row, no own hit data
+365788	0x4EA0	0	0	0	0	0	0	1	attack row, no own hit data
+365788	0x4EA1	0	0	0	0	0	0	1	attack row, no own hit data
+365788	0x4EA2	0	0	0	0	0	0	1	1-hit attack
+365788	0x4EA3	0	0	0	0	0	0	1	attack row, no own hit data
+365788	0x4EA4	0	0	0	0	0	0	1	1-hit attack
+365788	0x4EA5	0	0	0	0	0	0	1	attack row, no own hit data
+365788	0x4EAB	0	0	0	0	0	0	1	attack row, no own hit data
+365788	0x4EAC	0	0	0	0	0	0	1	2-hit attack
+365788	0x4EAE	0	0	0	0	0	0	1	attack row, no own hit data
+365788	0x4EAF	0	0	0	0	0	0	1	2-hit attack
+371449	0x6B	0	0	0	0	0	0	1	attack row, no own hit data
+371449	0x18C7	0	0	0	0	0	0	1	close-range lunge
+371449	0x4E33	0	0	0	0	0	0	1	1-hit attack
+371449	0x4E35	0	0	0	0	0	0	1	attack row, no own hit data
+371449	0x4E36	0	0	0	0	0	0	1	ground claw/bite strike (mouth open)
+371449	0x4E37	0	0	0	0	0	0	1	attack row, no own hit data
+371449	0x4E4E	0	0	0	0	0	0	1	attack row, no own hit data
+371449	0x4E4F	0	0	0	0	0	0	1	1-hit attack
+371449	0x4E50	0	0	0	0	0	0	1	2-hit attack
+371449	0x4E51	0	0	0	0	0	0	1	1-hit attack
+371449	0x4E67	0	0	0	0	0	0	1	1-hit attack
+371449	0x4E69	0	0	0	0	0	0	9	attack row, no own hit data
+371449	0x4E6A	0	0	0	0	0	0	1	attack row, no own hit data
+371449	0x4E6C	0	0	0	0	0	0	1	1-hit attack
+371449	0x4E6D	0	0	0	0	0	0	1	1-hit attack
+371449	0x4E6F	0	0	0	0	0	0	9	attack row, no own hit data
+371449	0x4E70	0	0	0	0	0	0	9	attack row, no own hit data
+371449	0x4E72	0	0	0	0	0	0	9	1-hit attack
+371449	0x4EE8	0	0	0	0	0	0	1	1-hit attack
+371449	0x4EE9	0	0	0	0	0	0	1	1-hit attack
+371449	0x4EEA	0	0	0	0	0	0	1	2-hit attack
+371449	0x4EEB	0	0	0	0	0	0	1	attack row, no own hit data
+371449	0x4EED	0	0	0	0	0	0	1	1-hit attack
+371449	0x4EEE	0	0	0	0	0	0	1	2-hit attack
+371449	0x4EEF	0	0	0	0	0	0	1	attack row, no own hit data
+371449	0x4EF2	0	0	0	0	0	0	1	attack row, no own hit data
+371449	0x4F4C	0	0	0	0	0	0	1	2-hit attack
+371449	0x4F4D	0	0	0	0	0	0	1	2-hit attack
+371449	0x4F4E	0	0	0	0	0	0	1	2-hit attack
+371449	0x4F4F	0	0	0	0	0	0	1	attack row, no own hit data
+371449	0x4F50	0	0	0	0	0	0	1	attack row, no own hit data
+371449	0x4F52	0	0	0	0	0	0	1	2-hit attack
+371449	0x4F53	0	0	0	0	0	0	1	attack row, no own hit data
+371449	0x4F54	0	0	0	0	0	0	1	2-hit attack
+371449	0x4F55	0	0	0	0	0	0	1	2-hit attack
+371449	0x4F56	0	0	0	0	0	0	1	RED unblockable, 3-hit attack
+371449	0x4F57	0	0	0	0	0	0	1	1-hit attack
+371449	0x4F58	0	0	0	0	0	0	1	2-hit attack
+371449	0x4F59	0	0	0	0	0	0	1	attack row, no own hit data
+371449	0x4F5A	0	0	0	0	0	0	1	1-hit attack
+371449	0x4F5B	0	0	0	0	0	0	1	1-hit attack
+392871	0x1883	0	0	0	0	0	0	1	3-hit attack
+392871	0x4E46	0	0	0	0	0	0	1	1-hit attack
+392871	0x4E47	0	0	0	0	0	0	1	1-hit attack
+392871	0x4E48	0	0	0	0	0	0	1	1-hit attack
+392871	0x4E49	0	0	0	0	0	0	1	3-hit attack
+392871	0x4E4A	0	0	0	0	0	0	1	1-hit attack
+392871	0x4E4B	0	0	0	0	0	0	1	attack row, no own hit data
+392871	0x4E4C	0	0	0	0	0	0	1	attack row, no own hit data
+392871	0x4E4D	0	0	0	0	0	0	1	attack row, no own hit data
+392871	0x4E4E	0	0	0	0	0	0	1	projectile/spawned hit
+392871	0x4E4F	0	0	0	0	0	0	1	attack row, no own hit data
+392871	0x4E50	0	0	0	0	0	0	1	projectile/spawned hit
+392871	0x4E51	0	0	0	0	0	0	1	attack row, no own hit data
+392871	0x4E52	0	0	0	0	0	0	1	attack row, no own hit data
+392871	0x4E53	0	0	0	0	0	0	1	1-hit attack
+392871	0x4E54	0	0	0	0	0	0	1	1-hit attack
+392871	0x4E55	0	0	0	0	0	0	1	attack row, no own hit data
+392871	0x4E56	0	0	0	0	0	0	1	projectile/spawned hit
+392871	0x4E57	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+392871	0x4E58	0	0	0	0	0	0	1	1-hit attack
+392871	0x4E59	0	0	0	0	0	0	1	1-hit attack
+392871	0x4E68	0	0	0	0	0	0	1	attack row, no own hit data
+392871	0x4E7B	0	0	0	0	0	0	1	attack row, no own hit data
+392871	0x4E7C	0	0	0	0	0	0	1	1-hit attack
+392871	0x4E7D	0	0	0	0	0	0	1	attack row, no own hit data
+405836	0x3F0	0	0	0	0	0	0	1	hop/leap
+405836	0x16F2	0	0	0	0	0	0	1	1-hit attack
+405836	0x4E31	0	0	0	0	0	0	1	2-hit attack
+405836	0x4E32	0	0	0	0	0	0	1	2-hit attack
+405836	0x4E33	0	0	0	0	0	0	1	2-hit attack
+405836	0x4E36	0	0	0	0	0	0	1	1-hit attack
+405836	0x4E4E	0	0	0	0	0	0	1	2-hit attack
+405836	0x4E59	0	0	0	0	0	0	1	1-hit attack
+405836	0x4E5A	0	0	0	0	0	0	1	1-hit attack
+405836	0x4E5B	0	0	0	0	0	0	1	1-hit attack
+451004	0x17BC	0	0	0	0	0	0	1	5-hit attack
+451004	0x1881	0	0	0	0	0	0	1	8-hit attack
+451004	0x4E48	0	0	0	0	0	0	1	1-hit attack
+451004	0x4E87	0	0	0	0	0	0	1	1-hit attack
+451004	0x4E90	0	0	0	0	0	0	1	attack row, no own hit data
+451004	0x4EB6	0	0	0	0	0	0	1	attack row, no own hit data
+451004	0x4EC0	0	0	0	0	0	0	1	projectile/spawned hit
+455015	0x3F0	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x18A9	0	0	0	0	0	0	1	7-hit attack
+455015	0x4E21	0	0	0	0	0	0	1	attack row, no own hit data
+455015	0x4E22	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E23	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E24	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E25	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E26	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E27	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E28	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E29	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E2A	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E2B	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E2C	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E2D	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E2E	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E2F	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E30	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E31	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E32	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E33	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E3E	0	0	0	0	0	0	1	4-hit attack
+455015	0x4E3F	0	0	0	0	0	0	1	3-hit attack
+455015	0x4E40	0	0	0	0	0	0	1	2-hit attack
+455015	0x4E41	0	0	0	0	0	0	9	1-hit attack
+455015	0x4E42	0	0	0	0	0	0	9	2-hit attack
+455015	0x4E43	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E49	0	0	0	0	0	0	1	attack row, no own hit data
+455015	0x4E4A	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E4B	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E4C	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E4D	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E4E	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E4F	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E50	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E51	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E52	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E53	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E54	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E55	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E56	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E57	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E58	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E59	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E5C	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E5D	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E5E	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E69	0	0	0	0	0	0	1	4-hit attack
+455015	0x4E6A	0	0	0	0	0	0	1	3-hit attack
+455015	0x4E6B	0	0	0	0	0	0	1	2-hit attack
+455015	0x4E6C	0	0	0	0	0	0	9	1-hit attack
+455015	0x4E6D	0	0	0	0	0	0	9	2-hit attack
+455015	0x4E6E	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E71	0	0	0	0	0	0	1	1-hit attack
+455015	0x4E73	0	0	0	0	0	0	1	attack row, no own hit data
+455015	0x4E74	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E75	0	0	0	0	0	0	9	attack row, no own hit data
+455015	0x4E91	0	0	0	0	0	0	1	3-hit attack
+455015	0x4E92	0	0	0	0	0	0	1	2-hit attack
+455015	0x4E9A	0	0	0	0	0	0	1	attack row, no own hit data
+455015	0x4E9B	0	0	0	0	0	0	1	attack row, no own hit data
+455015	0x4E9E	0	0	0	0	0	0	1	attack row, no own hit data
+455015	0x4E9F	0	0	0	0	0	0	1	attack row, no own hit data
+455015	0x4EA0	0	0	0	0	0	0	1	attack row, no own hit data
+455015	0x4EA1	0	0	0	0	0	0	1	attack row, no own hit data
+455015	0x4EA2	0	0	0	0	0	0	1	1-hit attack
+455015	0x4EA3	0	0	0	0	0	0	1	attack row, no own hit data
+455015	0x4EA4	0	0	0	0	0	0	1	1-hit attack
+455015	0x4EA5	0	0	0	0	0	0	1	attack row, no own hit data
+455015	0x4EAB	0	0	0	0	0	0	1	attack row, no own hit data
+455015	0x4EAC	0	0	0	0	0	0	1	2-hit attack
+455015	0x4EAE	0	0	0	0	0	0	1	attack row, no own hit data
+455015	0x4EAF	0	0	0	0	0	0	1	2-hit attack
+478320	0x1837	0	0	0	0	0	0	1	3-hit attack
+478320	0x4E35	0	0	0	0	0	0	1	3-hit attack
+478320	0x4E36	0	0	0	0	0	0	1	2-hit attack
+478320	0x4E37	0	0	0	0	0	0	1	5-hit attack
+478320	0x4E38	0	0	0	0	0	0	1	1-hit attack
+478320	0x4E39	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+478320	0x4E3A	0	0	0	0	0	0	1	1-hit attack
+478320	0x4E3B	0	0	0	0	0	0	1	1-hit attack
+478320	0x4E3C	0	0	0	0	0	0	1	2-hit attack
+478320	0x4E3D	0	0	0	0	0	0	1	4-hit attack
+478320	0x4E40	0	0	0	0	0	0	1	4-hit attack
+478320	0x4E41	0	0	0	0	0	0	1	4-hit attack
+478320	0x4E42	0	0	0	0	0	0	1	4-hit attack
+478320	0x4E43	0	0	0	0	0	0	1	4-hit attack
+478320	0x4E44	0	0	0	0	0	0	1	4-hit attack
+478320	0x4E46	0	0	0	0	0	0	1	1-hit attack
+478320	0x4E47	0	0	0	0	0	0	1	1-hit attack
+478320	0x4E5B	0	0	0	0	0	0	1	5-hit attack
+478320	0x4E5C	0	0	0	0	0	0	1	4-hit attack
+478320	0x4E61	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+478320	0x4E62	0	0	0	0	0	0	1	RED unblockable, 4-hit attack
+478320	0x4E63	0	0	0	0	0	0	1	2-hit attack
+478320	0x4E69	0	0	0	0	0	0	1	3-hit attack
+478320	0x4E6A	0	0	0	0	0	0	1	1-hit attack
+478320	0x4E90	0	0	0	0	0	0	1	1-hit attack
+478320	0x4E91	0	0	0	0	0	0	1	1-hit attack
+478320	0x4E94	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+478320	0x4E99	0	0	0	0	0	0	1	1-hit attack
+478320	0x4E9A	0	0	0	0	0	0	1	1-hit attack
+478320	0x4E9B	0	0	0	0	0	0	1	1-hit attack
+478320	0x4E9C	0	0	0	0	0	0	1	1-hit attack
+478320	0x4E9D	0	0	0	0	0	0	1	1-hit attack
+478320	0x4E9E	0	0	0	0	0	0	1	1-hit attack
+478320	0x4EA5	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+478320	0x4EA6	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+478320	0x4EA9	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+478320	0x4EAA	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+478320	0x4EAC	0	0	0	0	0	0	1	1-hit attack
+478320	0x4EAD	0	0	0	0	0	0	1	1-hit attack
+478320	0x4EB0	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+478320	0x4EB1	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+478320	0x4EB3	0	0	0	0	0	0	1	4-hit attack
+478320	0x4EB4	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+478320	0x4EB6	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+478320	0x4EB7	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+478923	0x0	16	0	0	5970	0	0	0	non-attack (motion 0)
+478923	0x2	12	0	0	2001	0	0	0	non-attack (motion 0)
+478923	0x3FB	6	0	0	2781	0	0	0	non-attack (motion 81)
+478923	0x3FC	2	0	0	1969	0	0	0	non-attack (motion 82)
+478923	0x3FD	3	0	0	1844	0	0	0	non-attack (motion 83)
+478923	0x1911	0	0	0	0	0	0	1	7-hit attack
+478923	0x4E23	2	0	0	47	0	0	0	non-attack (motion 30)
+478923	0x4E25	1	0	0	47	0	0	0	non-attack (motion 32)
+478923	0x4E2C	2	0	0	93	0	0	0	non-attack (motion 38)
+478923	0x4E2E	1	0	0	47	0	0	0	non-attack (motion 40)
+478923	0x4E4A	0	0	0	0	0	0	9	2-hit attack
+478923	0x4E4B	0	0	0	0	0	0	9	2-hit attack
+478923	0x4E4C	0	0	0	0	0	0	9	1-hit attack
+478923	0x4E4D	0	0	0	0	0	0	9	1-hit attack
+478923	0x4E4E	0	0	0	0	0	0	9	1-hit attack
+478923	0x4E4F	0	0	0	0	0	0	9	1-hit attack
+478923	0x4E56	0	0	0	0	0	0	1	1-hit attack
+478923	0x4E58	0	0	0	0	0	0	1	2-hit attack
+478923	0x4E59	0	0	0	0	0	0	1	attack row, no own hit data
+478923	0x4E5A	6	0	0	2062	0	0	1	projectile/spawned hit
+478923	0x4E5B	0	0	0	0	0	0	1	4-hit attack
+478923	0x4E5C	0	0	0	0	0	0	1	projectile/spawned hit
+478923	0x4E5D	0	0	0	0	0	0	1	projectile/spawned hit
+478923	0x4E5E	0	0	0	0	0	0	1	projectile/spawned hit
+478923	0x5208	3	0	0	1031	0	0	1	1-hit attack
+478923	0x5209	1	0	0	0	0	0	1	1-hit attack
+478923	0x520A	0	0	0	0	0	0	1	1-hit attack
+478923	0x5212	4	0	0	0	0	0	1	4-hit attack
+478923	0x521C	3	0	0	2828	0	0	1	2-hit attack
+478923	0x5226	1	0	0	0	0	0	1	2-hit attack
+478923	0x5230	0	0	0	0	0	0	1	3-hit attack
+478923	0x52D0	0	0	0	0	0	0	1	1-hit attack
+478923	0x52D1	0	0	0	0	0	0	1	1-hit attack
+478923	0x52D2	0	0	0	0	0	0	1	1-hit attack
+478923	0x52DA	0	0	0	0	0	0	1	4-hit attack
+478923	0x52E4	0	0	0	0	0	0	1	2-hit attack
+478923	0x52EE	0	0	0	0	0	0	1	2-hit attack
+478923	0x52F8	0	0	0	0	0	0	1	3-hit attack
+478923	0x5302	0	0	0	0	0	0	1	2-hit attack
+478923	0x5334	0	0	0	0	0	0	1	1-hit attack
+478923	0x5335	0	0	0	0	0	0	1	1-hit attack
+478923	0x5336	0	0	0	0	0	0	1	1-hit attack
+478923	0x533E	1	0	0	0	0	0	1	4-hit attack
+478923	0x5348	0	0	0	0	0	0	1	2-hit attack
+478923	0x5352	0	0	0	0	0	0	1	2-hit attack
+478923	0x535C	0	0	0	0	0	0	1	3-hit attack
+478923	0x55F0	0	0	0	0	0	0	1	2-hit attack
+478923	0x55F1	0	0	0	0	0	0	1	2-hit attack
+478923	0x55F2	0	0	0	0	0	0	1	2-hit attack
+478923	0x55FA	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+478923	0x5604	0	0	0	0	0	0	1	attack row, no own hit data
+478923	0x5605	0	0	0	0	0	0	1	2-hit attack
+478923	0x5606	0	0	0	0	0	0	1	3-hit attack, projectile/spawned hit
+478923	0x5607	0	0	0	0	0	0	1	attack row, no own hit data
+478923	0x5608	0	0	0	0	0	0	1	2-hit attack
+478923	0x5609	0	0	0	0	0	0	1	3-hit attack
+478923	0x560E	0	0	0	0	0	0	1	2-hit attack
+478923	0x5618	0	0	0	0	0	0	1	1-hit attack
+478923	0x56B8	0	0	0	0	0	0	1	2-hit attack
+478923	0x56B9	0	0	0	0	0	0	1	2-hit attack
+478923	0x56BA	0	0	0	0	0	0	1	2-hit attack
+478923	0x56C2	0	0	0	0	0	0	1	2-hit attack
+478923	0x56CC	0	0	0	0	0	0	1	attack row, no own hit data
+478923	0x56CD	0	0	0	0	0	0	1	2-hit attack
+478923	0x56CE	0	0	0	0	0	0	1	2-hit attack
+478923	0x56E0	0	0	0	0	0	0	1	1-hit attack
+478923	0x571C	0	0	0	0	0	0	1	2-hit attack
+478923	0x571D	0	0	0	0	0	0	1	2-hit attack
+478923	0x571E	0	0	0	0	0	0	1	2-hit attack
+478923	0x5726	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+478923	0x5732	0	0	0	0	0	0	9	2-hit attack
+478923	0x59D8	0	0	0	0	0	0	1	attack row, no own hit data
+478923	0x59DA	0	0	0	0	0	0	1	2-hit attack, projectile/spawned hit
+478923	0x59DB	0	0	0	0	0	0	1	2-hit attack, projectile/spawned hit
+478923	0x59DC	8	0	0	16001	0	0	1	attack row, no own hit data
+478923	0x5DC0	2	0	0	9266	0	0	1	4-hit attack
+478923	0x5DC3	0	0	0	0	0	0	1	2-hit attack
+478923	0x5DCA	0	0	0	0	0	0	1	2-hit attack
+478923	0x5DCD	0	0	0	0	0	0	1	1-hit attack
+478923	0x61A8	0	0	0	0	0	0	1	2-hit attack
+482895	0x3FB	0	0	0	0	0	0	1	attack row, no own hit data
+482895	0x3FC	0	0	0	0	0	0	1	attack row, no own hit data
+482895	0x3FD	0	0	0	0	0	0	1	attack row, no own hit data
+482895	0x1869	0	0	0	0	0	0	1	3-hit attack
+482895	0x4E31	0	0	0	0	0	0	1	attack row, no own hit data
+482895	0x4E32	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4E3C	0	0	0	0	0	0	1	attack row, no own hit data
+482895	0x4E3F	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4E40	0	0	0	0	0	0	1	attack row, no own hit data
+482895	0x4E42	0	0	0	0	0	0	1	attack row, no own hit data
+482895	0x4E43	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4E44	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4E45	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4E4B	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E51	0	0	0	0	0	0	1	attack row, no own hit data
+482895	0x4E5C	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E5D	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E5E	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E5F	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4E60	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E61	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E63	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E64	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E65	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4E67	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E68	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E69	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E6A	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E6B	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E6C	0	0	0	0	0	0	1	2-hit attack
+482895	0x4E6D	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E6E	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4E6F	0	0	0	0	0	0	1	2-hit attack
+482895	0x4E70	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E71	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E72	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E73	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E74	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4E75	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+482895	0x4E76	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+482895	0x4E77	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+482895	0x4E78	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4E79	0	0	0	0	0	0	1	RED unblockable
+482895	0x4E7A	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+482895	0x4E7B	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E7C	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E7D	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4E7E	0	0	0	0	0	0	9	4-hit attack
+482895	0x4E7F	0	0	0	0	0	0	1	attack row, no own hit data
+482895	0x4E80	0	0	0	0	0	0	1	attack row, no own hit data
+482895	0x4E81	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4E83	0	0	0	0	0	0	9	1-hit attack
+482895	0x4E84	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4E85	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4E86	0	0	0	0	0	0	1	attack row, no own hit data
+482895	0x4E88	0	0	0	0	0	0	1	attack row, no own hit data
+482895	0x4E89	0	0	0	0	0	0	1	attack row, no own hit data
+482895	0x4E8A	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4E8B	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4E8C	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+482895	0x4E8D	0	0	0	0	0	0	1	attack row, no own hit data
+482895	0x4E8E	0	0	0	0	0	0	1	attack row, no own hit data
+482895	0x4E8F	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+482895	0x4E90	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E91	0	0	0	0	0	0	9	RED unblockable, 1-hit attack
+482895	0x4E92	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4E93	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E95	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E96	0	0	0	0	0	0	9	1-hit attack
+482895	0x4E97	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4E9A	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4E9B	0	0	0	0	0	0	1	1-hit attack
+482895	0x4E9C	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4E9E	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4EA0	0	0	0	0	0	0	1	1-hit attack
+482895	0x4EA1	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4EA2	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+482895	0x4EA3	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4EA7	0	0	0	0	0	0	1	RED unblockable, 4-hit attack
+482895	0x4EA8	0	0	0	0	0	0	1	attack row, no own hit data
+482895	0x4EA9	0	0	0	0	0	0	1	attack row, no own hit data
+482895	0x4EAD	0	0	0	0	0	0	1	attack row, no own hit data
+482895	0x4EAE	0	0	0	0	0	0	1	attack row, no own hit data
+482895	0x4EB0	0	0	0	0	0	0	9	attack row, no own hit data
+482895	0x4EB1	0	0	0	0	0	0	9	1-hit attack
+482895	0x4EB2	0	0	0	0	0	0	1	1-hit attack
+482895	0x4EB3	0	0	0	0	0	0	1	1-hit attack
+500795	0x3FB	0	0	0	0	0	0	1	attack row, no own hit data
+500795	0x3FC	0	0	0	0	0	0	1	attack row, no own hit data
+500795	0x3FD	0	0	0	0	0	0	1	attack row, no own hit data
+500795	0x1869	0	0	0	0	0	0	1	3-hit attack
+500795	0x4E31	0	0	0	0	0	0	1	attack row, no own hit data
+500795	0x4E32	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4E3C	0	0	0	0	0	0	1	attack row, no own hit data
+500795	0x4E3F	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4E40	0	0	0	0	0	0	1	attack row, no own hit data
+500795	0x4E42	0	0	0	0	0	0	1	attack row, no own hit data
+500795	0x4E43	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4E44	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4E45	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4E4B	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E51	0	0	0	0	0	0	1	attack row, no own hit data
+500795	0x4E5C	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E5D	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E5E	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E5F	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4E60	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E61	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E63	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E64	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E65	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4E67	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E68	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E69	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E6A	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E6B	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E6C	0	0	0	0	0	0	1	2-hit attack
+500795	0x4E6D	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E6E	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4E6F	0	0	0	0	0	0	1	2-hit attack
+500795	0x4E70	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E71	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E72	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E73	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E74	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4E75	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+500795	0x4E76	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+500795	0x4E77	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+500795	0x4E78	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4E79	0	0	0	0	0	0	1	RED unblockable
+500795	0x4E7A	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+500795	0x4E7B	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E7C	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E7D	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4E7E	0	0	0	0	0	0	9	4-hit attack
+500795	0x4E7F	0	0	0	0	0	0	1	attack row, no own hit data
+500795	0x4E80	0	0	0	0	0	0	1	attack row, no own hit data
+500795	0x4E81	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4E83	0	0	0	0	0	0	9	1-hit attack
+500795	0x4E84	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4E85	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4E86	0	0	0	0	0	0	1	attack row, no own hit data
+500795	0x4E88	0	0	0	0	0	0	1	attack row, no own hit data
+500795	0x4E89	0	0	0	0	0	0	1	attack row, no own hit data
+500795	0x4E8A	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4E8B	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4E8C	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+500795	0x4E8D	0	0	0	0	0	0	1	attack row, no own hit data
+500795	0x4E8E	0	0	0	0	0	0	1	attack row, no own hit data
+500795	0x4E8F	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+500795	0x4E90	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E91	0	0	0	0	0	0	9	RED unblockable, 1-hit attack
+500795	0x4E92	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4E93	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E95	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E96	0	0	0	0	0	0	9	1-hit attack
+500795	0x4E97	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4E9A	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4E9B	0	0	0	0	0	0	1	1-hit attack
+500795	0x4E9C	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4E9E	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4EA0	0	0	0	0	0	0	1	1-hit attack
+500795	0x4EA1	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4EA2	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+500795	0x4EA3	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4EA7	0	0	0	0	0	0	1	RED unblockable, 4-hit attack
+500795	0x4EA8	0	0	0	0	0	0	1	attack row, no own hit data
+500795	0x4EA9	0	0	0	0	0	0	1	attack row, no own hit data
+500795	0x4EAD	0	0	0	0	0	0	1	attack row, no own hit data
+500795	0x4EAE	0	0	0	0	0	0	1	attack row, no own hit data
+500795	0x4EB0	0	0	0	0	0	0	9	attack row, no own hit data
+500795	0x4EB1	0	0	0	0	0	0	9	1-hit attack
+500795	0x4EB2	0	0	0	0	0	0	1	1-hit attack
+500795	0x4EB3	0	0	0	0	0	0	1	1-hit attack
+595316	0x3F0	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x18A9	0	0	0	0	0	0	1	7-hit attack
+595316	0x4E21	0	0	0	0	0	0	1	attack row, no own hit data
+595316	0x4E22	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E23	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E24	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E25	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E26	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E27	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E28	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E29	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E2A	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E2B	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E2C	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E2D	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E2E	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E2F	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E30	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E31	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E32	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E33	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E3E	0	0	0	0	0	0	1	4-hit attack
+595316	0x4E3F	0	0	0	0	0	0	1	3-hit attack
+595316	0x4E40	0	0	0	0	0	0	1	2-hit attack
+595316	0x4E41	0	0	0	0	0	0	9	1-hit attack
+595316	0x4E42	0	0	0	0	0	0	9	2-hit attack
+595316	0x4E43	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E49	0	0	0	0	0	0	1	attack row, no own hit data
+595316	0x4E4A	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E4B	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E4C	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E4D	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E4E	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E4F	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E50	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E51	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E52	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E53	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E54	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E55	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E56	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E57	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E58	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E59	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E5C	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E5D	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E5E	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E69	0	0	0	0	0	0	1	4-hit attack
+595316	0x4E6A	0	0	0	0	0	0	1	3-hit attack
+595316	0x4E6B	0	0	0	0	0	0	1	2-hit attack
+595316	0x4E6C	0	0	0	0	0	0	9	1-hit attack
+595316	0x4E6D	0	0	0	0	0	0	9	2-hit attack
+595316	0x4E6E	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E71	0	0	0	0	0	0	1	1-hit attack
+595316	0x4E73	0	0	0	0	0	0	1	attack row, no own hit data
+595316	0x4E74	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E75	0	0	0	0	0	0	9	attack row, no own hit data
+595316	0x4E91	0	0	0	0	0	0	1	3-hit attack
+595316	0x4E92	0	0	0	0	0	0	1	2-hit attack
+595316	0x4E9A	0	0	0	0	0	0	1	attack row, no own hit data
+595316	0x4E9B	0	0	0	0	0	0	1	attack row, no own hit data
+595316	0x4E9E	0	0	0	0	0	0	1	attack row, no own hit data
+595316	0x4E9F	0	0	0	0	0	0	1	attack row, no own hit data
+595316	0x4EA0	0	0	0	0	0	0	1	attack row, no own hit data
+595316	0x4EA1	0	0	0	0	0	0	1	attack row, no own hit data
+595316	0x4EA2	0	0	0	0	0	0	1	1-hit attack
+595316	0x4EA3	0	0	0	0	0	0	1	attack row, no own hit data
+595316	0x4EA4	0	0	0	0	0	0	1	1-hit attack
+595316	0x4EA5	0	0	0	0	0	0	1	attack row, no own hit data
+595316	0x4EAB	0	0	0	0	0	0	1	attack row, no own hit data
+595316	0x4EAC	0	0	0	0	0	0	1	2-hit attack
+595316	0x4EAE	0	0	0	0	0	0	1	attack row, no own hit data
+595316	0x4EAF	0	0	0	0	0	0	1	2-hit attack
+596583	0x3F0	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x18A9	0	0	0	0	0	0	1	7-hit attack
+596583	0x4E21	0	0	0	0	0	0	1	attack row, no own hit data
+596583	0x4E22	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E23	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E24	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E25	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E26	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E27	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E28	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E29	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E2A	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E2B	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E2C	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E2D	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E2E	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E2F	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E30	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E31	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E32	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E33	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E3E	0	0	0	0	0	0	1	4-hit attack
+596583	0x4E3F	0	0	0	0	0	0	1	3-hit attack
+596583	0x4E40	0	0	0	0	0	0	1	2-hit attack
+596583	0x4E41	0	0	0	0	0	0	9	1-hit attack
+596583	0x4E42	0	0	0	0	0	0	9	2-hit attack
+596583	0x4E43	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E49	0	0	0	0	0	0	1	attack row, no own hit data
+596583	0x4E4A	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E4B	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E4C	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E4D	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E4E	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E4F	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E50	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E51	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E52	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E53	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E54	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E55	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E56	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E57	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E58	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E59	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E5C	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E5D	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E5E	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E69	0	0	0	0	0	0	1	4-hit attack
+596583	0x4E6A	0	0	0	0	0	0	1	3-hit attack
+596583	0x4E6B	0	0	0	0	0	0	1	2-hit attack
+596583	0x4E6C	0	0	0	0	0	0	9	1-hit attack
+596583	0x4E6D	0	0	0	0	0	0	9	2-hit attack
+596583	0x4E6E	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E71	0	0	0	0	0	0	1	1-hit attack
+596583	0x4E73	0	0	0	0	0	0	1	attack row, no own hit data
+596583	0x4E74	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E75	0	0	0	0	0	0	9	attack row, no own hit data
+596583	0x4E91	0	0	0	0	0	0	1	3-hit attack
+596583	0x4E92	0	0	0	0	0	0	1	2-hit attack
+596583	0x4E9A	0	0	0	0	0	0	1	attack row, no own hit data
+596583	0x4E9B	0	0	0	0	0	0	1	attack row, no own hit data
+596583	0x4E9E	0	0	0	0	0	0	1	attack row, no own hit data
+596583	0x4E9F	0	0	0	0	0	0	1	attack row, no own hit data
+596583	0x4EA0	0	0	0	0	0	0	1	attack row, no own hit data
+596583	0x4EA1	0	0	0	0	0	0	1	attack row, no own hit data
+596583	0x4EA2	0	0	0	0	0	0	1	1-hit attack
+596583	0x4EA3	0	0	0	0	0	0	1	attack row, no own hit data
+596583	0x4EA4	0	0	0	0	0	0	1	1-hit attack
+596583	0x4EA5	0	0	0	0	0	0	1	attack row, no own hit data
+596583	0x4EAB	0	0	0	0	0	0	1	attack row, no own hit data
+596583	0x4EAC	0	0	0	0	0	0	1	2-hit attack
+596583	0x4EAE	0	0	0	0	0	0	1	attack row, no own hit data
+596583	0x4EAF	0	0	0	0	0	0	1	2-hit attack
+681377	0x1726	0	0	0	0	0	0	1	3-hit attack
+681377	0x4E27	0	0	0	0	0	0	1	1-hit attack
+681377	0x4E2C	0	0	0	0	0	0	1	2-hit attack
+681377	0x4E44	0	0	0	0	0	0	1	1-hit attack
+681377	0x4E45	0	0	0	0	0	0	1	1-hit attack
+681377	0x4E46	0	0	0	0	0	0	1	1-hit attack
+681377	0x4E47	0	0	0	0	0	0	1	1-hit attack
+681377	0x4E48	0	0	0	0	0	0	1	1-hit attack
+681377	0x4E49	0	0	0	0	0	0	1	1-hit attack
+681377	0x4E4A	0	0	0	0	0	0	1	1-hit attack
+681377	0x4E4B	0	0	0	0	0	0	1	1-hit attack
+681377	0x4E4C	0	0	0	0	0	0	1	1-hit attack
+681377	0x4E4F	0	0	0	0	0	0	1	2-hit attack
+681377	0x4E50	0	0	0	0	0	0	1	1-hit attack
+681377	0x4E51	0	0	0	0	0	0	1	1-hit attack
+681377	0x4E52	0	0	0	0	0	0	1	1-hit attack
+681377	0x4E53	0	0	0	0	0	0	1	4-hit attack
+681377	0x4E55	0	0	0	0	0	0	1	2-hit attack
+681377	0x4E56	0	0	0	0	0	0	1	2-hit attack
+681377	0x4E57	0	0	0	0	0	0	1	2-hit attack
+681377	0x4E58	0	0	0	0	0	0	9	RED unblockable, 6-hit attack
+681377	0x4E5F	0	0	0	0	0	0	1	2-hit attack
+681377	0x4E66	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+681377	0x4E67	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+681377	0x4E68	0	0	0	0	0	0	1	RED unblockable, 6-hit attack
+681377	0x4E6D	0	0	0	0	0	0	9	3-hit attack
+681377	0x4E6E	0	0	0	0	0	0	9	3-hit attack
+681377	0x4E6F	0	0	0	0	0	0	1	2-hit attack
+681377	0x4E70	0	0	0	0	0	0	1	2-hit attack
+681377	0x4E71	0	0	0	0	0	0	1	2-hit attack
+681377	0x4E79	0	0	0	0	0	0	1	1-hit attack
+681377	0x4E7A	0	0	0	0	0	0	1	3-hit attack
+681377	0x4E7C	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+681377	0x4E7D	0	0	0	0	0	0	9	6-hit attack
+681377	0x4E7E	0	0	0	0	0	0	1	RED unblockable, 6-hit attack
+681377	0x4E7F	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+681377	0x4E80	0	0	0	0	0	0	1	2-hit attack
+681377	0x4E81	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+681377	0x4E82	0	0	0	0	0	0	1	1-hit attack
+723587	0x1837	0	0	0	0	0	0	1	3-hit attack
+723587	0x4E35	0	0	0	0	0	0	1	3-hit attack
+723587	0x4E36	0	0	0	0	0	0	1	2-hit attack
+723587	0x4E37	0	0	0	0	0	0	1	5-hit attack
+723587	0x4E38	0	0	0	0	0	0	1	1-hit attack
+723587	0x4E39	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+723587	0x4E3A	0	0	0	0	0	0	1	1-hit attack
+723587	0x4E3B	0	0	0	0	0	0	1	1-hit attack
+723587	0x4E3C	0	0	0	0	0	0	1	2-hit attack
+723587	0x4E3D	0	0	0	0	0	0	1	4-hit attack
+723587	0x4E40	0	0	0	0	0	0	1	4-hit attack
+723587	0x4E41	0	0	0	0	0	0	1	4-hit attack
+723587	0x4E42	0	0	0	0	0	0	1	4-hit attack
+723587	0x4E43	0	0	0	0	0	0	1	4-hit attack
+723587	0x4E44	0	0	0	0	0	0	1	4-hit attack
+723587	0x4E46	0	0	0	0	0	0	1	1-hit attack
+723587	0x4E47	0	0	0	0	0	0	1	1-hit attack
+723587	0x4E5B	0	0	0	0	0	0	1	5-hit attack
+723587	0x4E5C	0	0	0	0	0	0	1	4-hit attack
+723587	0x4E61	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+723587	0x4E62	0	0	0	0	0	0	1	RED unblockable, 4-hit attack
+723587	0x4E63	0	0	0	0	0	0	1	2-hit attack
+723587	0x4E69	0	0	0	0	0	0	1	3-hit attack
+723587	0x4E6A	0	0	0	0	0	0	1	1-hit attack
+723587	0x4E90	0	0	0	0	0	0	1	1-hit attack
+723587	0x4E91	0	0	0	0	0	0	1	1-hit attack
+723587	0x4E94	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+723587	0x4E99	0	0	0	0	0	0	1	1-hit attack
+723587	0x4E9A	0	0	0	0	0	0	1	1-hit attack
+723587	0x4E9B	0	0	0	0	0	0	1	1-hit attack
+723587	0x4E9C	0	0	0	0	0	0	1	1-hit attack
+723587	0x4E9D	0	0	0	0	0	0	1	1-hit attack
+723587	0x4E9E	0	0	0	0	0	0	1	1-hit attack
+723587	0x4EA5	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+723587	0x4EA6	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+723587	0x4EA9	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+723587	0x4EAA	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+723587	0x4EAC	0	0	0	0	0	0	1	1-hit attack
+723587	0x4EAD	0	0	0	0	0	0	1	1-hit attack
+723587	0x4EB0	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+723587	0x4EB1	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+723587	0x4EB3	0	0	0	0	0	0	1	4-hit attack
+723587	0x4EB4	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+723587	0x4EB6	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+723587	0x4EB7	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+765402	0x3F0	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x18A9	0	0	0	0	0	0	1	7-hit attack
+765402	0x4E21	0	0	0	0	0	0	1	attack row, no own hit data
+765402	0x4E22	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E23	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E24	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E25	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E26	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E27	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E28	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E29	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E2A	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E2B	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E2C	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E2D	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E2E	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E2F	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E30	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E31	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E32	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E33	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E3E	0	0	0	0	0	0	1	4-hit attack
+765402	0x4E3F	0	0	0	0	0	0	1	3-hit attack
+765402	0x4E40	0	0	0	0	0	0	1	2-hit attack
+765402	0x4E41	0	0	0	0	0	0	9	1-hit attack
+765402	0x4E42	0	0	0	0	0	0	9	2-hit attack
+765402	0x4E43	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E49	0	0	0	0	0	0	1	attack row, no own hit data
+765402	0x4E4A	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E4B	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E4C	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E4D	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E4E	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E4F	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E50	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E51	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E52	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E53	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E54	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E55	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E56	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E57	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E58	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E59	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E5C	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E5D	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E5E	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E69	0	0	0	0	0	0	1	4-hit attack
+765402	0x4E6A	0	0	0	0	0	0	1	3-hit attack
+765402	0x4E6B	0	0	0	0	0	0	1	2-hit attack
+765402	0x4E6C	0	0	0	0	0	0	9	1-hit attack
+765402	0x4E6D	0	0	0	0	0	0	9	2-hit attack
+765402	0x4E6E	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E71	0	0	0	0	0	0	1	1-hit attack
+765402	0x4E73	0	0	0	0	0	0	1	attack row, no own hit data
+765402	0x4E74	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E75	0	0	0	0	0	0	9	attack row, no own hit data
+765402	0x4E91	0	0	0	0	0	0	1	3-hit attack
+765402	0x4E92	0	0	0	0	0	0	1	2-hit attack
+765402	0x4E9A	0	0	0	0	0	0	1	attack row, no own hit data
+765402	0x4E9B	0	0	0	0	0	0	1	attack row, no own hit data
+765402	0x4E9E	0	0	0	0	0	0	1	attack row, no own hit data
+765402	0x4E9F	0	0	0	0	0	0	1	attack row, no own hit data
+765402	0x4EA0	0	0	0	0	0	0	1	attack row, no own hit data
+765402	0x4EA1	0	0	0	0	0	0	1	attack row, no own hit data
+765402	0x4EA2	0	0	0	0	0	0	1	1-hit attack
+765402	0x4EA3	0	0	0	0	0	0	1	attack row, no own hit data
+765402	0x4EA4	0	0	0	0	0	0	1	1-hit attack
+765402	0x4EA5	0	0	0	0	0	0	1	attack row, no own hit data
+765402	0x4EAB	0	0	0	0	0	0	1	attack row, no own hit data
+765402	0x4EAC	0	0	0	0	0	0	1	2-hit attack
+765402	0x4EAE	0	0	0	0	0	0	1	attack row, no own hit data
+765402	0x4EAF	0	0	0	0	0	0	1	2-hit attack
+778951	0x4	0	0	0	0	0	0	1	attack row, no own hit data
+778951	0x187F	0	0	0	0	0	0	1	6-hit attack
+778951	0x1891	0	0	0	0	0	0	1	6-hit attack
+778951	0x4E22	0	0	0	0	0	0	1	attack row, no own hit data
+778951	0x4E39	0	0	0	0	0	0	1	attack row, no own hit data
+778951	0x4E3D	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E41	0	0	0	0	0	0	1	2-hit attack
+778951	0x4E42	0	0	0	0	0	0	1	attack row, no own hit data
+778951	0x4E43	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E44	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E45	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E46	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E47	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E48	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E49	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E4A	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E4B	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E4D	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E4E	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E50	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E51	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E52	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E53	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E54	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E55	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E56	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+778951	0x4E57	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E58	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E59	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E5A	0	0	0	0	0	0	1	attack row, no own hit data
+778951	0x4E5B	0	0	0	0	0	0	1	attack row, no own hit data
+778951	0x4E5C	0	0	0	0	0	0	1	attack row, no own hit data
+778951	0x4E5D	0	0	0	0	0	0	1	attack row, no own hit data
+778951	0x4E61	0	0	0	0	0	0	1	attack row, no own hit data
+778951	0x4E64	0	0	0	0	0	0	1	attack row, no own hit data
+778951	0x4E67	0	0	0	0	0	0	1	attack row, no own hit data
+778951	0x4E68	0	0	0	0	0	0	1	attack row, no own hit data
+778951	0x4E6D	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+778951	0x4E6E	0	0	0	0	0	0	1	attack row, no own hit data
+778951	0x4E6F	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+778951	0x4E70	0	0	0	0	0	0	1	attack row, no own hit data
+778951	0x4E77	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+778951	0x4E7C	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E7D	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E7E	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E7F	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E80	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+778951	0x4E81	0	0	0	0	0	0	1	2-hit attack
+778951	0x4E82	0	0	0	0	0	0	1	attack row, no own hit data
+778951	0x4E83	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E84	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+778951	0x4E85	0	0	0	0	0	0	1	attack row, no own hit data
+778951	0x4E89	0	0	0	0	0	0	1	RED unblockable
+778951	0x4E8A	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E8C	0	0	0	0	0	0	1	attack row, no own hit data
+778951	0x4E8D	0	0	0	0	0	0	1	1-hit attack
+778951	0x4E8E	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+778951	0x4E8F	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+778951	0x4E90	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+794417	0x4E86	0	0	0	0	0	0	1	attack row, no own hit data
+794417	0x4E87	0	0	0	0	0	0	1	attack row, no own hit data
+794417	0x4E90	0	0	0	0	0	0	1	attack row, no own hit data
+794417	0x4E91	0	0	0	0	0	0	1	attack row, no own hit data
+794417	0x4E9A	0	0	0	0	0	0	1	attack row, no own hit data
+794417	0x4E9B	0	0	0	0	0	0	1	attack row, no own hit data
+794417	0x4EA4	0	0	0	0	0	0	1	attack row, no own hit data
+794417	0x4EA5	0	0	0	0	0	0	1	attack row, no own hit data
+794417	0x4EE8	0	0	0	0	0	0	1	projectile/spawned hit
+794417	0x4F4E	0	0	0	0	0	0	1	attack row, no own hit data
+794417	0x4F58	0	0	0	0	0	0	1	attack row, no own hit data
+794417	0x4F62	0	0	0	0	0	0	1	attack row, no own hit data
+794417	0x4F6C	0	0	0	0	0	0	1	attack row, no own hit data
+794417	0x507C	0	0	0	0	0	0	1	1-hit attack
+794417	0x5209	0	0	0	0	0	0	1	attack row, no own hit data
+803396	0x188D	0	0	0	0	0	0	1	1-hit attack
+803396	0x4E26	0	0	0	0	0	0	1	attack row, no own hit data
+803396	0x4E27	0	0	0	0	0	0	1	attack row, no own hit data
+803396	0x4E2A	0	0	0	0	0	0	1	attack row, no own hit data
+803396	0x4E3C	0	0	0	0	0	0	1	attack row, no own hit data
+803396	0x4E6D	0	0	0	0	0	0	1	attack row, no own hit data
+803396	0x4E6E	0	0	0	0	0	0	1	attack row, no own hit data
+803396	0x4E73	0	0	0	0	0	0	1	1-hit attack
+803396	0x4E74	0	0	0	0	0	0	1	1-hit attack
+803396	0x4E75	0	0	0	0	0	0	1	1-hit attack
+803396	0x4E76	0	0	0	0	0	0	1	1-hit attack
+803396	0x4E77	0	0	0	0	0	0	1	1-hit attack
+803396	0x4E78	0	0	0	0	0	0	1	1-hit attack
+803396	0x4E79	0	0	0	0	0	0	1	1-hit attack
+803396	0x4E7A	0	0	0	0	0	0	1	RED unblockable, 3-hit attack
+803396	0x4E7B	0	0	0	0	0	0	1	3-hit attack
+803396	0x4E7C	0	0	0	0	0	0	1	1-hit attack
+803396	0x4E7D	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+803396	0x4E7E	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+803396	0x4E7F	0	0	0	0	0	0	1	3-hit attack, projectile/spawned hit
+803396	0x4E80	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+803396	0x4E81	0	0	0	0	0	0	1	4-hit attack
+803396	0x4E83	0	0	0	0	0	0	1	1-hit attack
+803396	0x4E84	0	0	0	0	0	0	1	1-hit attack
+803396	0x4E85	0	0	0	0	0	0	1	2-hit attack
+803396	0x4E86	0	0	0	0	0	0	1	1-hit attack
+803396	0x4E87	0	0	0	0	0	0	1	2-hit attack
+803396	0x4E88	0	0	0	0	0	0	1	2-hit attack
+803396	0x4E89	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+803396	0x4E8C	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+803396	0x4E8D	0	0	0	0	0	0	1	2-hit attack, projectile/spawned hit
+803396	0x4E8E	0	0	0	0	0	0	1	1-hit attack
+803396	0x4E8F	0	0	0	0	0	0	1	1-hit attack
+803396	0x4E91	0	0	0	0	0	0	1	2-hit attack, projectile/spawned hit
+803396	0x4E96	0	0	0	0	0	0	1	3-hit attack, projectile/spawned hit
+803396	0x4E97	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+803396	0x4E99	0	0	0	0	0	0	1	3-hit attack
+803396	0x4E9F	0	0	0	0	0	0	1	1-hit attack
+803396	0x4EA3	0	0	0	0	0	0	1	projectile/spawned hit
+803396	0x4EA4	0	0	0	0	0	0	1	2-hit attack, projectile/spawned hit
+803396	0x4EA5	0	0	0	0	0	0	1	2-hit attack, projectile/spawned hit
+803396	0x4EA6	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+803396	0x4EA8	0	0	0	0	0	0	1	projectile/spawned hit
+803396	0x4EA9	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+803396	0x4EAD	0	0	0	0	0	0	1	2-hit attack, projectile/spawned hit
+810814	0x0	32	0	0	1500	0	0	0	Init / reset to neutral
+810814	0x2	582	129	313	811537	1	0	0	Idle / neutral
+810814	0x3FA	3	3	1	6952	2	0	0	Step back / reposition (~1 s)
+810814	0x3FB	351	38	60	401324	15	0	0	Step / turn toward you (~0.9 s, picks the next attack)
+810814	0x3FC	44	3	5	44375	59	0	0	Step / turn (other direction, ~0.86 s)
+810814	0x3FD	25	4	4	27932	50	0	0	Step / turn (other direction, ~0.84 s)
+810814	0xFA6	0	1	0	2500	0	0	9	Ki break / knocked down (then 0x4E3E)
+810814	0x1693	2	0	0	7375	0	0	0	Grapple / big reaction (then 0x4E40)
+810814	0x18B7	0	5	32	116701	34	0	1	7-hit flurry (only after 0x4ED4)
+810814	0x4E20	100	21	12	194057	7	0	0	Short pause / ready stance (~0.7 s)
+810814	0x4E21	2	0	1	298	34	0	0	Walk start
+810814	0x4E22	0	0	0	0	0	0	0	Walk loop
+810814	0x4E23	2	0	1	139	34	0	0	Walk stop
+810814	0x4E24	185	50	32	128089	7	0	0	After you die: pose start
+810814	0x4E25	100	35	24	152746	7	0	0	After you die: pose loop
+810814	0x4E26	160	35	30	409502	7	0	0	After you die: pose end
+810814	0x4E2A	66	5	9	3875	16	0	0	Movement pick (47 ms twitch before 0x3FB)
+810814	0x4E2D	4	1	0	233	0	0	0	Movement pick (47 ms twitch before 0x3FC)
+810814	0x4E30	2	0	0	94	99	0	0	Movement pick (before 0x3FD)
+810814	0x4E37	8	1	0	9016	59	0	9	Hit reaction (direction 1)
+810814	0x4E38	65	2	4	106457	56	0	9	Hit reaction (direction 2), often then Dark Realm roar 0x4E3F
+810814	0x4E39	51	3	4	95764	58	0	9	Hit reaction (direction 3)
+810814	0x4E3A	16	0	1	20296	60	0	9	Hit reaction (direction 4)
+810814	0x4E3B	0	0	2	18703	0	0	9	Death
+810814	0x4E3C	0	0	0	0	0	0	9	Dead loop
+810814	0x4E3E	6	0	0	14986	0	0	9	Lying down / stunned (Ki break)
+810814	0x4E3F	75	0	2	369760	56	0	0	Roar: ENTERS DARK REALM (35 of 41 entries in your logs)
+810814	0x4E40	8	0	0	9187	0	0	0	Getting up from a Ki break
+810814	0x4E42	1	33	3	203084	30	1	0	TRANSFORM roar into the blue-fire phase (~5.6 s)
+810814	0x4E43	1	1	12	49732	17	0	0	Roar (~3.5 s, effect unknown)
+810814	0x4E44	2	0	6	90063	22	1	0	TRANSFORM roar into the blue-fire phase, after getting up from 
+810814	0x4E45	5	0	0	20062	0	0	0	Roar after getting up from a Ki break: ENTERS DARK REALM
+810814	0x4E4B	170	14	18	313703	18	0	9	Stagger after a Burst Counter on red strike 0x4E8E
+810814	0x4E4C	5	0	0	3733	0	0	9	Ki break from the red-strike Burst Counter (then 0x4E3E)
+810814	0x4E4D	1	17	6	144215	10	0	9	Long stagger after a Burst Counter on 0x4EDE (~6 s)
+810814	0x4E4E	8	1	2	29813	34	0	1	Fire volley: 3 fire bursts
+810814	0x4E4F	93	24	12	342365	2	0	1	Part 2 after 0x4EF2: hit + fire burst
+810814	0x4E50	0	0	0	0	0	0	2	Fire volley (copy, never seen)
+810814	0x4E53	252	1	103	1768335	27	0	0	Entrance: rises from the shadow pool (~6.3 s)
+810814	0x4E54	173	19	23	1694181	15	0	1	Long 5-hit combo (~8 s, his biggest move)
+810814	0x4E55	0	0	0	0	0	0	0	Step (alt row of the same motion as 0x3FA)
+810814	0x4E56	31	8	2	15578	53	0	0	Quick step (0.35 s) that leads into 0x4E98
+810814	0x4E84	314	48	24	1151625	21	0	1	Heavy strike, 1 hit (combo starter: 0x4E85, 0x4E86)
+810814	0x4E85	10	3	4	30828	21	0	1	Combo follow-up after 0x4E84, 3 hits
+810814	0x4E86	0	0	1	3593	33	0	1	Combo finisher after 0x4E85, 1 hit, high Ki damage
+810814	0x4E87	0	0	24	73408	6	0	2	Heavy strike, 1 hit, blue-fire version of 0x4E84
+810814	0x4E88	0	0	1	250	90	0	2	Combo follow-up after 0x4E87, 3 hits, blue fire
+810814	0x4E89	0	0	0	0	0	0	2	Combo finisher, blue fire (never seen in logs)
+810814	0x4E8E	219	18	15	393172	32	0	1	RED unblockable strike (Burst Counter it: he staggers into 0x4E
+810814	0x4E8F	24	3	1	68233	51	0	1	Follow-up after the red strike, 1 hit
+810814	0x4E90	0	0	17	24640	18	0	2	RED unblockable strike, blue-fire version
+810814	0x4E91	0	0	3	7344	29	0	2	Follow-up after the red strike, blue fire
+810814	0x4E98	73	14	3	286874	2	0	1	2-hit combo (often right after quick step 0x4E56)
+810814	0x4E99	0	0	5	30313	23	0	2	2-hit combo, blue fire
+810814	0x4EA2	283	30	37	805014	2	0	1	2-hit attack (his most common opener)
+810814	0x4EA3	0	22	1	88751	48	0	1	Long sweeping hit after 0x4EA2 (hitbox live ~60 frames)
+810814	0x4EA4	0	0	0	0	0	0	1	0x4EA2 motion with no hit (feint / cancel row)
+810814	0x4EA5	0	0	11	41000	27	0	2	Long sweeping hit after 0x4EA2, blue fire
+810814	0x4EAC	1	43	4	114528	33	0	1	Single big delayed hit (late hit frame)
+810814	0x4EAD	0	0	14	30107	1	0	2	Single big delayed hit, blue fire
+810814	0x4EB6	43	0	3	63239	35	0	1	Projectile throw #1 (then 0x4EB7)
+810814	0x4EB7	38	0	3	203076	35	0	1	Projectile throw #2 (after 0x4EB6)
+810814	0x4EB8	0	0	7	7578	15	0	2	Projectile throw #1, blue fire (then 0x4EB9)
+810814	0x4EB9	0	0	7	27937	15	0	2	Projectile throw #2, blue fire
+810814	0x4EC0	8	1	2	16484	34	0	1	Fire volley wind-up (then 0x4E4E)
+810814	0x4EC1	0	0	0	0	0	0	2	Fire volley (copy, never seen)
+810814	0x4ECA	158	22	29	702326	12	0	1	Fire projectile attack (~3.5 s)
+810814	0x4ECB	0	0	0	0	0	0	9	Follow-up row of 0x4ECA (no own hit; never seen)
+810814	0x4ED4	4	50	3	297767	35	0	1	Long special (~5.9 s, spawns objects; can lead into 0x18B7)
+810814	0x4ED5	0	0	197	1116237	6	0	2	Long special, blue-fire version (~6.4 s)
+810814	0x4EDE	1	21	8	76405	12	0	1	RED unblockable big strike, highest single hit (Burst Counter: 
+810814	0x4EE8	0	0	22	197091	11	0	2	Long 5-hit combo, blue-fire version (~9.5 s)
+810814	0x4EF2	95	24	13	58389	2	0	1	Quick hit, part 1 (always goes into 0x4E4F)
+810814	0x4EFC	5	1	1	15814	38	0	0	Move after 0x4E85 (no hit)
+810814	0x4EFD	0	0	1	3296	36	0	1	Big single hit after 0x4E85
+810814	0x4F06	1	1	0	3078	0	0	0	Recovery after 0x4EA2 (no hit)
+810814	0x4F08	2	2	0	14578	63	0	0	Recovery after 0x4ECA (no hit)
+810814	0x7530	0	0	0	0	0	2	0	EXTRA blue projectile with throw #1 (not in his own action log)
+810814	0x7531	0	0	0	0	0	2	0	EXTRA blue projectile with throw #2 (not in his own action log)
+810814	0x7532	0	0	0	0	0	2	0	EXTRA blue burst with the 5-hit combo (not in his own action lo
+816820	0x3FA	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x3FB	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x3FC	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x3FD	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x17D4	0	0	0	0	0	0	1	2-hit attack
+816820	0x4E20	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x4E34	0	0	0	0	0	0	1	1-hit attack
+816820	0x4E51	0	0	0	0	0	0	1	lunge from behind (blur)
+816820	0x4E52	0	0	0	0	0	0	1	1-hit attack
+816820	0x4E53	0	0	0	0	0	0	1	1-hit attack
+816820	0x4E54	0	0	0	0	0	0	1	1-hit attack
+816820	0x4E55	0	0	0	0	0	0	1	1-hit attack
+816820	0x4E56	0	0	0	0	0	0	1	1-hit attack
+816820	0x4E57	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x4E58	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x4E59	0	0	0	0	0	0	1	2-hit attack
+816820	0x4E5A	0	0	0	0	0	0	1	2-hit attack
+816820	0x4E5B	0	0	0	0	0	0	1	2-hit attack
+816820	0x4E5C	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x4E5D	0	0	0	0	0	0	1	1-hit attack
+816820	0x4E5E	0	0	0	0	0	0	1	1-hit attack
+816820	0x4E63	0	0	0	0	0	0	9	1-hit attack
+816820	0x4E64	0	0	0	0	0	0	1	1-hit attack
+816820	0x4E65	0	0	0	0	0	0	1	1-hit attack
+816820	0x4E68	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x4E69	0	0	0	0	0	0	9	attack row, no own hit data
+816820	0x4E6A	0	0	0	0	0	0	1	1-hit attack
+816820	0x4E6B	0	0	0	0	0	0	1	1-hit attack
+816820	0x4E6C	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x4E6D	0	0	0	0	0	0	1	1-hit attack
+816820	0x4E6E	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x4E6F	0	0	0	0	0	0	1	1-hit attack
+816820	0x4E70	0	0	0	0	0	0	1	1-hit attack
+816820	0x4E79	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x4E7C	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x4E7D	0	0	0	0	0	0	9	RED unblockable
+816820	0x4E7E	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+816820	0x4E80	0	0	0	0	0	0	1	RED unblockable
+816820	0x4E81	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+816820	0x4E82	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+816820	0x4E8D	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x4E8E	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x4E92	0	0	0	0	0	0	1	1-hit attack
+816820	0x4E93	0	0	0	0	0	0	1	1-hit attack
+816820	0x4E95	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+816820	0x4E96	0	0	0	0	0	0	1	RED unblockable
+816820	0x4E97	0	0	0	0	0	0	9	attack row, no own hit data
+816820	0x4E99	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x4E9E	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x4E9F	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x4EA0	0	0	0	0	0	0	1	1-hit attack
+816820	0x4EA1	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x4EA2	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+816820	0x4EA3	0	0	0	0	0	0	1	RED unblockable
+816820	0x4EA4	0	0	0	0	0	0	1	RED unblockable
+816820	0x4EA5	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x4EA8	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x4EA9	0	0	0	0	0	0	1	attack row, no own hit data
+816820	0x4EAA	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+816820	0x4EAB	0	0	0	0	0	0	1	sickle slash
+816820	0x4EAC	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+816820	0x4EAD	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+835773	0x4E86	0	0	0	0	0	0	1	attack row, no own hit data
+835773	0x4E87	0	0	0	0	0	0	1	attack row, no own hit data
+835773	0x4E90	0	0	0	0	0	0	1	attack row, no own hit data
+835773	0x4E91	0	0	0	0	0	0	1	attack row, no own hit data
+835773	0x4E9A	0	0	0	0	0	0	1	attack row, no own hit data
+835773	0x4E9B	0	0	0	0	0	0	1	attack row, no own hit data
+835773	0x4EA4	0	0	0	0	0	0	1	attack row, no own hit data
+835773	0x4EA5	0	0	0	0	0	0	1	attack row, no own hit data
+835773	0x4EE8	0	0	0	0	0	0	1	projectile/spawned hit
+835773	0x4F4E	0	0	0	0	0	0	1	attack row, no own hit data
+835773	0x4F58	0	0	0	0	0	0	1	attack row, no own hit data
+835773	0x4F62	0	0	0	0	0	0	1	attack row, no own hit data
+835773	0x4F6C	0	0	0	0	0	0	1	attack row, no own hit data
+835773	0x507C	0	0	0	0	0	0	1	1-hit attack
+835773	0x5209	0	0	0	0	0	0	1	attack row, no own hit data
+953107	0x2	112	0	0	6025	0	0	0	non-attack (motion 0)
+953107	0x4	7	0	0	2889	0	0	0	non-attack (motion 2)
+953107	0x6B	1	0	0	422	0	0	0	non-attack (motion 52)
+953107	0x3EE	2	0	0	266	0	0	0	non-attack (motion 30)
+953107	0x3EF	22	0	0	8005	0	0	0	non-attack (motion 30)
+953107	0x3F0	3	0	0	3078	0	0	0	non-attack (motion 50)
+953107	0x3F8	45	0	0	4717	0	0	0	non-attack (motion 64)
+953107	0x3FB	6	0	0	3795	0	0	0	non-attack (motion 81)
+953107	0x3FD	2	0	0	2297	0	0	0	non-attack (motion 83)
+953107	0x73F	1	0	0	735	0	0	0	non-attack (motion 30005)
+953107	0x17B2	2	0	0	5422	0	0	1	2-hit attack
+953107	0x17B4	42	0	0	63435	0	0	1	1-hit attack
+953107	0x4E20	4	0	0	1829	0	0	0	non-attack (motion 20)
+953107	0x4E21	50	0	0	38067	0	0	0	non-attack (motion 31)
+953107	0x4E22	4	0	0	5142	0	0	0	non-attack (motion 32)
+953107	0x4E23	5	0	0	3750	0	0	0	non-attack (motion 33)
+953107	0x4E27	15	0	0	7203	0	0	1	1-hit attack
+953107	0x4E28	10	0	0	6157	0	0	1	1-hit attack
+953107	0x4E29	8	0	0	13656	0	0	1	1-hit attack
+953107	0x4E2A	1	0	0	1297	0	0	1	1-hit attack
+953107	0x4E2B	1	0	0	609	0	0	1	1-hit attack
+953107	0x4E2C	2	0	0	5657	0	0	1	RED unblockable, 1-hit attack
+953107	0x4E2D	6	0	0	16235	0	0	1	1-hit attack
+953107	0x4E2E	3	0	0	3484	0	0	1	1-hit attack
+953107	0x4E30	2	0	0	2296	0	0	1	2-hit attack
+953107	0x4E31	0	0	0	0	0	0	1	2-hit attack
+953107	0x4E32	5	0	0	10312	0	0	1	1-hit attack
+953107	0x4E36	2	0	0	4485	0	0	0	non-attack (motion 1040)
+953107	0x4E38	2	0	0	3859	0	0	1	RED unblockable, 1-hit attack
+953107	0x4E39	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+953107	0x4E3B	5	0	0	10423	0	0	0	non-attack (motion 1200)
+953107	0x4E3C	1	0	0	3266	0	0	0	non-attack (motion 1210)
+953107	0x4E3D	4	0	0	204	0	0	0	non-attack (motion 2000)
+953107	0x4E3E	5	0	0	6718	0	0	1	RED unblockable, 1-hit attack
+953107	0x4E3F	1	0	0	47	0	0	1	RED unblockable, 1-hit attack
+953107	0x4E40	4	0	0	6548	0	0	1	RED unblockable, 1-hit attack
+953107	0x4E41	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+953107	0x4E42	5	0	0	9125	0	0	0	non-attack (motion 2110)
+953107	0x4E43	2	0	0	3687	0	0	0	non-attack (motion 2200)
+953107	0x4E44	2	0	0	1827	0	0	0	non-attack (motion 30102)
+953107	0x4E45	2	0	0	6031	0	0	0	non-attack (motion 6900)
+953107	0x4E46	2	0	0	6046	0	0	0	non-attack (motion 6900)
+953107	0x4E48	4	0	0	3077	0	0	0	non-attack (motion 30005)
+953107	0x4E49	1	0	0	1031	0	0	0	non-attack (motion 30006)
+953107	0x4E4B	0	0	0	0	0	0	1	1-hit attack
+953107	0x4E52	8	0	0	12797	0	0	0	non-attack (motion 65)
+953107	0x4E60	4	0	0	4031	0	0	0	non-attack (motion 30005)
+953107	0x4E64	2	0	0	860	0	0	0	non-attack (motion 60)
+953107	0x4E6E	11	0	0	13638	0	0	1	1-hit attack
+953107	0x4E6F	33	0	0	79065	0	0	1	1-hit attack
+953107	0x4E70	0	0	0	0	0	0	9	1-hit attack
+953107	0x4E71	8	0	0	4827	0	0	0	non-attack (motion 1080)
+953107	0x4E72	8	0	0	783	0	0	0	non-attack (motion 1081)
+953107	0x4E73	8	0	0	13155	0	0	1	1-hit attack
+953107	0x4E76	7	0	0	5423	0	0	1	1-hit attack
+953107	0x4E77	10	0	0	16234	0	0	1	1-hit attack
+953107	0x4E78	0	0	0	0	0	0	9	1-hit attack
+953107	0x4E7E	0	0	0	0	0	0	1	1-hit attack
+953107	0x4E7F	0	0	0	0	0	0	1	1-hit attack
+953107	0x4E80	0	0	0	0	0	0	1	1-hit attack
+953107	0x4E81	0	0	0	0	0	0	1	1-hit attack
+953107	0x4E82	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+953107	0x4E85	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+953107	0x4E86	0	0	0	0	0	0	1	1-hit attack
+953107	0x4E88	3	0	0	5593	0	0	0	non-attack (motion 6900)
+953107	0x4E8A	5	0	0	4970	0	0	0	non-attack (motion 30005)
+991103	0x18D5	0	0	0	0	0	0	1	3-hit attack
+991103	0x18D7	0	0	0	0	0	0	1	3-hit attack
+991103	0x4E51	0	0	0	0	0	0	1	2-hit attack
+991103	0x4E52	0	0	0	0	0	0	1	2-hit attack
+991103	0x4E53	0	0	0	0	0	0	1	1-hit attack
+991103	0x4E54	0	0	0	0	0	0	9	1-hit attack
+991103	0x4E55	0	0	0	0	0	0	1	2-hit attack
+991103	0x4E56	0	0	0	0	0	0	1	2-hit attack
+991103	0x4E57	0	0	0	0	0	0	1	1-hit attack
+991103	0x4E58	0	0	0	0	0	0	1	1-hit attack
+991103	0x4E59	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+991103	0x4E5A	0	0	0	0	0	0	1	1-hit attack, projectile/spawned hit
+991103	0x4E5B	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+991103	0x4E5C	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+991103	0x4E5D	0	0	0	0	0	0	1	attack row, no own hit data
+991103	0x4E5E	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+991103	0x4E5F	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+991103	0x4E60	0	0	0	0	0	0	1	attack row, no own hit data
+991103	0x4E61	0	0	0	0	0	0	1	1-hit attack
+991103	0x4E62	0	0	0	0	0	0	1	1-hit attack
+991103	0x4E63	0	0	0	0	0	0	1	1-hit attack
+991103	0x4E64	0	0	0	0	0	0	1	RED unblockable
+991103	0x4E65	0	0	0	0	0	0	1	RED unblockable
+991103	0x4E66	0	0	0	0	0	0	1	RED unblockable
+991103	0x4E67	0	0	0	0	0	0	1	1-hit attack
+991103	0x4E68	0	0	0	0	0	0	1	1-hit attack
+991103	0x4E69	0	0	0	0	0	0	1	1-hit attack
+991103	0x4E6A	0	0	0	0	0	0	1	1-hit attack
+991103	0x4E6B	0	0	0	0	0	0	1	1-hit attack
+991103	0x4E6C	0	0	0	0	0	0	1	1-hit attack
+991103	0x4E6D	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+991103	0x4E6E	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+991103	0x4E6F	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+991103	0x4E70	0	0	0	0	0	0	1	2-hit attack
+991103	0x4E71	0	0	0	0	0	0	1	2-hit attack
+991103	0x4E72	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+991103	0x4E73	0	0	0	0	0	0	1	RED unblockable, 2-hit attack
+991103	0x4E74	0	0	0	0	0	0	1	projectile/spawned hit
+991103	0x4E75	0	0	0	0	0	0	1	projectile/spawned hit
+991103	0x4E76	0	0	0	0	0	0	1	projectile/spawned hit
+991103	0x4E77	0	0	0	0	0	0	1	projectile/spawned hit
+991103	0x4E78	0	0	0	0	0	0	1	projectile/spawned hit
+991103	0x4E79	0	0	0	0	0	0	1	projectile/spawned hit
+991103	0x4E7A	0	0	0	0	0	0	1	projectile/spawned hit
+991103	0x4E7B	0	0	0	0	0	0	1	projectile/spawned hit
+991103	0x4E7D	0	0	0	0	0	0	1	RED unblockable
+991103	0x4E7E	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+991103	0x4E84	0	0	0	0	0	0	1	1-hit attack
+991103	0x4E85	0	0	0	0	0	0	9	1-hit attack
+991103	0x4E86	0	0	0	0	0	0	1	1-hit attack
+991103	0x4E87	0	0	0	0	0	0	1	1-hit attack
+991103	0x4E88	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+991103	0x4E89	0	0	0	0	0	0	1	1-hit attack
+991103	0x4E8E	0	0	0	0	0	0	1	RED unblockable
+991103	0x4E8F	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+991103	0x4E90	0	0	0	0	0	0	1	RED unblockable, 1-hit attack
+810814	0xFC3	0	0	0	0	0	0	9	
+810814	0x4E3D	0	0	0	0	0	0	9	
+269750	0x4E33	0	0	0	0	0	0	9	
+991103	0x4E33	0	0	0	0	0	0	9	
+835773	0x4E85	0	0	0	0	0	0	1	
+835773	0x4E8F	0	0	0	0	0	0	1	
+835773	0x4E99	0	0	0	0	0	0	1	
+835773	0x4EA3	0	0	0	0	0	0	1	
+835773	0x4F4C	0	0	0	0	0	0	1	
+835773	0x4F4D	0	0	0	0	0	0	1	
+835773	0x4F56	0	0	0	0	0	0	1	
+835773	0x4F57	0	0	0	0	0	0	1	
+835773	0x4F60	0	0	0	0	0	0	1	
+835773	0x4F61	0	0	0	0	0	0	1	
+835773	0x4F6A	0	0	0	0	0	0	1	
+835773	0x4F6B	0	0	0	0	0	0	1	
+835773	0x5014	0	0	0	0	0	0	1	
+835773	0x5015	0	0	0	0	0	0	1	
+835773	0x5016	0	0	0	0	0	0	1	
+835773	0x5017	0	0	0	0	0	0	1	
+835773	0x5018	0	0	0	0	0	0	1	
+835773	0x5078	0	0	0	0	0	0	1	
+835773	0x4E3D	0	0	0	0	0	0	1	
+835773	0x507D	0	0	0	0	0	0	1	
+835773	0x18D9	0	0	0	0	0	0	1	
+835773	0x5212	0	0	0	0	0	0	1	
+835773	0x5214	0	0	0	0	0	0	1	
+835773	0x102D	0	0	0	0	0	0	9	
+835773	0x4E38	0	0	0	0	0	0	9	
+835773	0x4E39	0	0	0	0	0	0	9	
+835773	0x4E3A	0	0	0	0	0	0	9	
+835773	0x4E3B	0	0	0	0	0	0	9	
+794417	0x4E85	0	0	0	0	0	0	1	
+794417	0x4E8F	0	0	0	0	0	0	1	
+794417	0x4E99	0	0	0	0	0	0	1	
+794417	0x4EA3	0	0	0	0	0	0	1	
+794417	0x4F4C	0	0	0	0	0	0	1	
+794417	0x4F4D	0	0	0	0	0	0	1	
+794417	0x4F56	0	0	0	0	0	0	1	
+794417	0x4F57	0	0	0	0	0	0	1	
+794417	0x4F60	0	0	0	0	0	0	1	
+794417	0x4F61	0	0	0	0	0	0	1	
+794417	0x4F6A	0	0	0	0	0	0	1	
+794417	0x4F6B	0	0	0	0	0	0	1	
+794417	0x5014	0	0	0	0	0	0	1	
+794417	0x5015	0	0	0	0	0	0	1	
+794417	0x5016	0	0	0	0	0	0	1	
+794417	0x5017	0	0	0	0	0	0	1	
+794417	0x5018	0	0	0	0	0	0	1	
+794417	0x5078	0	0	0	0	0	0	1	
+794417	0x4E3D	0	0	0	0	0	0	1	
+794417	0x507D	0	0	0	0	0	0	1	
+794417	0x18D9	0	0	0	0	0	0	1	
+794417	0x5212	0	0	0	0	0	0	1	
+794417	0x5214	0	0	0	0	0	0	1	
+794417	0x102D	0	0	0	0	0	0	9	
+794417	0x4E38	0	0	0	0	0	0	9	
+794417	0x4E39	0	0	0	0	0	0	9	
+794417	0x4E3A	0	0	0	0	0	0	9	
+794417	0x4E3B	0	0	0	0	0	0	9	
+478320	0x4E6F	0	0	0	0	0	0	1	
+478320	0x4E72	0	0	0	0	0	0	1	
+478320	0x4E8E	0	0	0	0	0	0	1	
+195068	0x4E6F	0	0	0	0	0	0	1	
+195068	0x4E72	0	0	0	0	0	0	1	
+195068	0x4E8E	0	0	0	0	0	0	1	
+154603	0x4E6F	0	0	0	0	0	0	1	
+154603	0x4E72	0	0	0	0	0	0	1	
+154603	0x4E8E	0	0	0	0	0	0	1	
+723587	0x4E6F	0	0	0	0	0	0	1	
+723587	0x4E72	0	0	0	0	0	0	1	
+723587	0x4E8E	0	0	0	0	0	0	1	
+392871	0x4E2C	0	0	0	0	0	0	1	
+392871	0x4E36	0	0	0	0	0	0	1	
+392871	0x4E77	0	0	0	0	0	0	1	
+392871	0x4E6C	0	0	0	0	0	0	1	
+392871	0x4E6E	0	0	0	0	0	0	1	
+392871	0x4E27	0	0	0	0	0	0	1	
+392871	0x4E29	0	0	0	0	0	0	1	
+392871	0x4E5A	0	0	0	0	0	0	1	
+392871	0x4E6D	0	0	0	0	0	0	1	
+392871	0x4E5B	0	0	0	0	0	0	1	
+392871	0x4E5C	0	0	0	0	0	0	1	
+392871	0x4E5D	0	0	0	0	0	0	1	
+392871	0x4E5E	0	0	0	0	0	0	1	
+392871	0x4E69	0	0	0	0	0	0	1	
+392871	0x4E5F	0	0	0	0	0	0	1	
+392871	0x4E6A	0	0	0	0	0	0	1	
+392871	0x4E6B	0	0	0	0	0	0	1	
+392871	0x4E71	0	0	0	0	0	0	1	
+392871	0x4E72	0	0	0	0	0	0	1	
+392871	0x4E73	0	0	0	0	0	0	1	
+392871	0x4E74	0	0	0	0	0	0	1	
+392871	0x4E75	0	0	0	0	0	0	1	
+392871	0x4E2A	0	0	0	0	0	0	1	
+392871	0x4E20	0	0	0	0	0	0	1	
+392871	0x4E28	0	0	0	0	0	0	1	
+392871	0x4E3F	0	0	0	0	0	0	1	
+392871	0x4E3E	0	0	0	0	0	0	1	
+392871	0x4E37	0	0	0	0	0	0	1	
+392871	0x4E3B	0	0	0	0	0	0	1	
+392871	0x4E38	0	0	0	0	0	0	1	
+392871	0x4E2E	0	0	0	0	0	0	1	
+392871	0x4E3A	0	0	0	0	0	0	1	
+392871	0x4E2F	0	0	0	0	0	0	1	
+392871	0x4E2B	0	0	0	0	0	0	1	
+392871	0x2	0	0	0	0	0	0	9	
+392871	0x6B	0	0	0	0	0	0	9	
+392871	0x3F1	0	0	0	0	0	0	9	
+392871	0xFA6	0	0	0	0	0	0	9	
+392871	0xFC3	0	0	0	0	0	0	9	
+392871	0x1693	0	0	0	0	0	0	9	
+392871	0x4E21	0	0	0	0	0	0	9	
+392871	0x4E22	0	0	0	0	0	0	9	
+392871	0x4E23	0	0	0	0	0	0	9	
+392871	0x4E24	0	0	0	0	0	0	9	
+392871	0x4E25	0	0	0	0	0	0	9	
+392871	0x4E26	0	0	0	0	0	0	9	
+392871	0x4E2D	0	0	0	0	0	0	9	
+392871	0x4E30	0	0	0	0	0	0	9	
+392871	0x4E31	0	0	0	0	0	0	9	
+392871	0x4E32	0	0	0	0	0	0	9	
+392871	0x4E33	0	0	0	0	0	0	9	
+392871	0x4E39	0	0	0	0	0	0	9	
+392871	0x4E3C	0	0	0	0	0	0	9	
+392871	0x4E3D	0	0	0	0	0	0	9	
+392871	0x4E40	0	0	0	0	0	0	9	
+392871	0x4E41	0	0	0	0	0	0	9	
+392871	0x4E42	0	0	0	0	0	0	9	
+392871	0x4E44	0	0	0	0	0	0	9	
+392871	0x4E60	0	0	0	0	0	0	9	
+392871	0x4E61	0	0	0	0	0	0	9	
+392871	0x4E62	0	0	0	0	0	0	9	
+392871	0x4E63	0	0	0	0	0	0	9	
+392871	0x4E64	0	0	0	0	0	0	9	
+392871	0x4E65	0	0	0	0	0	0	9	
+392871	0x4E66	0	0	0	0	0	0	9	
+392871	0x4E67	0	0	0	0	0	0	9	
+392871	0x4E6F	0	0	0	0	0	0	9	
+392871	0x4E70	0	0	0	0	0	0	9	
+392871	0x4E76	0	0	0	0	0	0	9	
+392871	0x4E78	0	0	0	0	0	0	9	
+392871	0x4E7A	0	0	0	0	0	0	9	
+371449	0x4E6E	0	0	0	0	0	0	9	
+405836	0x4E61	0	0	0	0	0	0	1	
+405836	0x4E63	0	0	0	0	0	0	1	
+405836	0x4E62	0	0	0	0	0	0	1	
+478923	0x4E53	0	0	0	0	0	0	1	
+778951	0x4E65	0	0	0	0	0	0	1	
+803396	0x4EA2	0	0	0	0	0	0	1	

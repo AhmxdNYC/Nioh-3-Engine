@@ -1,0 +1,1470 @@
+chr	action_id	hits	dmg_pct	red	weight	recast_frames	dist_min	dist_max	script	boss
+482895	0x4E51	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x3FB	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x3FC	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x3FD	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4EAD	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4EAE	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4EB3	1	56	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4EA8	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4EA9	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E5D	1	40	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E5E	1	40	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E67	1	38	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E69	1	65	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E9B	1	65	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E6B	1	42	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E93	1	42	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E6D	1	42	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E4B	1	42	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E88	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E40	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E42	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E8D	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E8E	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E6F	2	58	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E3C	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E70	1	15	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E71	1	56	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E73	1	56	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E7A	1	80	1	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E7B	1	53	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E89	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E7C	1	53	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4EA7	4	20	1	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E7F	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E80	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x1869	3	87	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E86	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E76	1	100	1	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E8C	1	15	1	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E77	1	100	1	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E75	1	100	1	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E6A	1	55	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E95	1	60	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E8F	1	80	1	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E6C	2	106	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E72	1	48	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E68	1	38	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E60	1	36	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E61	1	36	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E31	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4EB2	1	65	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E63	1	48	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E64	1	48	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4EA0	1	48	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4EA2	1	100	1	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E79	0	0	1	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E90	1	25	0	0	0	-1	-1	1	Baba Nobuharu
+482895	0x4E5C	1	30	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E51	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x3FB	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x3FC	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x3FD	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4EAD	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4EAE	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4EB3	1	56	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4EA8	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4EA9	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E5D	1	40	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E5E	1	40	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E67	1	38	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E69	1	65	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E9B	1	65	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E6B	1	42	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E93	1	42	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E6D	1	42	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E4B	1	42	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E88	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E40	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E42	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E8D	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E8E	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E6F	2	58	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E3C	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E70	1	15	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E71	1	56	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E73	1	56	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E7A	1	80	1	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E7B	1	53	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E89	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E7C	1	53	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4EA7	4	20	1	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E7F	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E80	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x1869	3	87	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E86	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E76	1	100	1	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E8C	1	15	1	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E77	1	100	1	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E75	1	100	1	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E6A	1	55	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E95	1	60	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E8F	1	80	1	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E6C	2	106	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E72	1	48	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E68	1	38	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E60	1	36	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E61	1	36	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E31	0	0	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4EB2	1	65	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E63	1	48	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E64	1	48	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4EA0	1	48	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4EA2	1	100	1	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E79	0	0	1	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E90	1	25	0	0	0	-1	-1	1	Baba Nobuharu
+500795	0x4E5C	1	30	0	0	0	-1	-1	1	Baba Nobuharu
+810814	0x4E84	1	34	0	11	30	-1	-1	1	Demon of Pride
+810814	0x4E87	1	30	0	11	30	-1	-1	2	Demon of Pride
+810814	0x4E85	3	75	0	10	30	-1	-1	1	Demon of Pride
+810814	0x4E88	3	60	0	10	30	-1	-1	2	Demon of Pride
+810814	0x4E86	1	42	0	10	30	-1	-1	1	Demon of Pride
+810814	0x4E89	1	35	0	10	30	-1	-1	2	Demon of Pride
+810814	0x4EF2	1	41	0	20	30	-1	-1	1	Demon of Pride
+810814	0x4E4F	2	41	0	115	0	-1	-1	1	Demon of Pride
+810814	0x4E8E	1	52	1	15	300	-1	-1	1	Demon of Pride
+810814	0x4E90	1	52	1	15	300	-1	-1	2	Demon of Pride
+810814	0x4E8F	1	35	0	10	300	-1	-1	1	Demon of Pride
+810814	0x4E91	1	35	0	10	300	-1	-1	2	Demon of Pride
+810814	0x4E98	2	78	0	15	200	-1	-1	1	Demon of Pride
+810814	0x4E99	2	78	0	15	200	-1	-1	2	Demon of Pride
+810814	0x4EA2	2	82	0	10	10	-1	-1	1	Demon of Pride
+810814	0x4EA4	0	0	0	10	10	-1	-1	1	Demon of Pride
+810814	0x4EA3	1	53	0	10	10	-1	-1	1	Demon of Pride
+810814	0x4EA5	1	44	0	10	10	-1	-1	2	Demon of Pride
+810814	0x4EAC	1	58	0	11	50	-1	-1	1	Demon of Pride
+810814	0x4EAD	1	58	0	11	50	-1	-1	2	Demon of Pride
+810814	0x4EB6	0	0	0	11	10	-1	-1	1	Demon of Pride
+810814	0x4EB8	0	0	0	11	10	-1	-1	2	Demon of Pride
+810814	0x4EB7	0	0	0	10	10	-1	-1	1	Demon of Pride
+810814	0x4EB9	0	0	0	10	10	-1	-1	2	Demon of Pride
+810814	0x4EC0	0	0	0	10	60	-1	-1	1	Demon of Pride
+810814	0x4E4E	0	0	0	200	0	-1	-1	1	Demon of Pride
+810814	0x4ECA	0	0	0	5	200	-1	-1	1	Demon of Pride
+810814	0x4ED4	0	0	0	20	60	-1	-1	1	Demon of Pride
+810814	0x4ED5	0	0	0	20	60	-1	-1	2	Demon of Pride
+810814	0x18B7	7	85	0	300	0	-1	-1	1	Demon of Pride
+810814	0x4EDE	1	120	1	11	60	-1	-1	1	Demon of Pride
+810814	0x4EE8	5	124	0	1000	300	-1	-1	2	Demon of Pride
+810814	0x4EFD	1	80	0	999	800	-1	-1	1	Demon of Pride
+810814	0x4E50	0	0	0	200	0	-1	-1	2	Demon of Pride
+810814	0x4EC1	0	0	0	250	60	-1	-1	2	Demon of Pride
+810814	0x4E54	5	142	0	450	300	-1	-1	1	Demon of Pride
+109203	0x4E27	1	24	0	0	0	-1	-1	1	Enki
+109203	0x4E44	1	30	0	0	0	-1	-1	1	Enki
+109203	0x4E79	1	36	0	0	0	-1	-1	1	Enki
+109203	0x4E80	2	67	0	0	0	-1	-1	1	Enki
+109203	0x4E81	1	38	0	0	0	-1	-1	1	Enki
+109203	0x4E82	1	48	0	0	0	-1	-1	1	Enki
+109203	0x4E47	1	30	0	0	0	-1	-1	1	Enki
+109203	0x4E46	1	39	0	0	0	-1	-1	1	Enki
+109203	0x4E4A	1	35	0	0	0	-1	-1	1	Enki
+109203	0x4E4B	1	24	0	0	0	-1	-1	1	Enki
+109203	0x4E50	1	38	0	0	0	-1	-1	1	Enki
+109203	0x4E51	1	30	0	0	0	-1	-1	1	Enki
+109203	0x4E52	1	30	0	0	0	-1	-1	1	Enki
+109203	0x4E55	2	60	0	0	0	-1	-1	1	Enki
+109203	0x4E57	2	108	0	0	0	-1	-1	1	Enki
+109203	0x4E7C	2	102	1	0	0	-1	-1	1	Enki
+109203	0x4E67	2	102	1	0	0	-1	-1	1	Enki
+109203	0x4E7E	6	196	1	0	0	-1	-1	1	Enki
+109203	0x4E68	6	174	1	0	0	-1	-1	1	Enki
+109203	0x4E71	2	87	0	0	0	-1	-1	1	Enki
+109203	0x4E6F	2	88	0	0	0	-1	-1	1	Enki
+109203	0x4E7F	1	60	1	0	0	-1	-1	1	Enki
+109203	0x4E66	2	146	1	0	0	-1	-1	1	Enki
+109203	0x4E5F	2	98	0	0	0	-1	-1	1	Enki
+109203	0x1726	3	76	0	0	0	-1	-1	1	Enki
+109203	0x4E56	2	60	0	0	0	-1	-1	1	Enki
+109203	0x4E53	4	96	0	0	0	-1	-1	1	Enki
+109203	0x4E2C	2	94	0	0	0	-1	-1	1	Enki
+109203	0x4E4F	2	108	0	0	0	-1	-1	1	Enki
+109203	0x4E4C	1	37	0	0	0	-1	-1	1	Enki
+109203	0x4E48	1	33	0	0	0	-1	-1	1	Enki
+109203	0x4E70	2	87	0	0	0	-1	-1	1	Enki
+109203	0x4E49	1	39	0	0	0	-1	-1	1	Enki
+109203	0x4E45	1	33	0	0	0	-1	-1	1	Enki
+109203	0x4E7A	3	84	0	0	0	-1	-1	1	Enki
+681377	0x4E27	1	24	0	0	0	-1	-1	1	Enki
+681377	0x4E44	1	30	0	0	0	-1	-1	1	Enki
+681377	0x4E79	1	36	0	0	0	-1	-1	1	Enki
+681377	0x4E80	2	67	0	0	0	-1	-1	1	Enki
+681377	0x4E81	1	38	0	0	0	-1	-1	1	Enki
+681377	0x4E82	1	48	0	0	0	-1	-1	1	Enki
+681377	0x4E47	1	30	0	0	0	-1	-1	1	Enki
+681377	0x4E46	1	39	0	0	0	-1	-1	1	Enki
+681377	0x4E4A	1	35	0	0	0	-1	-1	1	Enki
+681377	0x4E4B	1	24	0	0	0	-1	-1	1	Enki
+681377	0x4E50	1	38	0	0	0	-1	-1	1	Enki
+681377	0x4E51	1	30	0	0	0	-1	-1	1	Enki
+681377	0x4E52	1	30	0	0	0	-1	-1	1	Enki
+681377	0x4E55	2	60	0	0	0	-1	-1	1	Enki
+681377	0x4E57	2	108	0	0	0	-1	-1	1	Enki
+681377	0x4E7C	2	102	1	0	0	-1	-1	1	Enki
+681377	0x4E67	2	102	1	0	0	-1	-1	1	Enki
+681377	0x4E7E	6	196	1	0	0	-1	-1	1	Enki
+681377	0x4E68	6	174	1	0	0	-1	-1	1	Enki
+681377	0x4E71	2	87	0	0	0	-1	-1	1	Enki
+681377	0x4E6F	2	88	0	0	0	-1	-1	1	Enki
+681377	0x4E7F	1	60	1	0	0	-1	-1	1	Enki
+681377	0x4E66	2	146	1	0	0	-1	-1	1	Enki
+681377	0x4E5F	2	98	0	0	0	-1	-1	1	Enki
+681377	0x1726	3	76	0	0	0	-1	-1	1	Enki
+681377	0x4E56	2	60	0	0	0	-1	-1	1	Enki
+681377	0x4E53	4	96	0	0	0	-1	-1	1	Enki
+681377	0x4E2C	2	94	0	0	0	-1	-1	1	Enki
+681377	0x4E4F	2	108	0	0	0	-1	-1	1	Enki
+681377	0x4E4C	1	37	0	0	0	-1	-1	1	Enki
+681377	0x4E48	1	33	0	0	0	-1	-1	1	Enki
+681377	0x4E70	2	87	0	0	0	-1	-1	1	Enki
+681377	0x4E49	1	39	0	0	0	-1	-1	1	Enki
+681377	0x4E45	1	33	0	0	0	-1	-1	1	Enki
+681377	0x4E7A	3	84	0	0	0	-1	-1	1	Enki
+953107	0x4E27	1	35	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E29	1	37	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E2A	1	28	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E30	2	82	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E2E	1	41	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E32	1	41	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E2C	1	85	1	0	0	-1	-1	1	Feathered Demon
+953107	0x4E3E	1	37	1	0	0	-1	-1	1	Feathered Demon
+953107	0x4E6F	1	41	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E73	1	56	0	0	0	-1	-1	1	Feathered Demon
+953107	0x17B2	2	70	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E6E	1	39	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E77	1	37	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E82	2	160	1	0	0	-1	-1	1	Feathered Demon
+953107	0x4E38	1	100	1	0	0	-1	-1	1	Feathered Demon
+953107	0x4E86	1	80	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E7E	1	37	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E4B	1	41	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E3F	1	37	1	0	0	-1	-1	1	Feathered Demon
+953107	0x4E40	1	37	1	0	0	-1	-1	1	Feathered Demon
+953107	0x4E85	1	74	1	0	0	-1	-1	1	Feathered Demon
+953107	0x4E31	2	82	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E2B	1	29	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E2D	1	41	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E28	1	37	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E39	1	66	1	0	0	-1	-1	1	Feathered Demon
+953107	0x17B4	1	80	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E7F	1	37	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E80	1	37	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E76	1	42	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E81	1	37	0	0	0	-1	-1	1	Feathered Demon
+953107	0x4E41	1	37	1	0	0	-1	-1	1	Feathered Demon
+269750	0x4E51	2	65	0	300	60	-1	-1	1	Great Tengu
+269750	0x4E55	2	65	0	300	60	-1	-1	1	Great Tengu
+269750	0x4E52	2	65	0	150	0	-1	-1	1	Great Tengu
+269750	0x4E56	2	65	0	150	0	-1	-1	1	Great Tengu
+269750	0x4E53	1	40	0	180	0	-1	-1	1	Great Tengu
+269750	0x4E57	1	40	0	180	0	-1	-1	1	Great Tengu
+269750	0x4E84	1	40	0	150	0	-1	-1	1	Great Tengu
+269750	0x4E86	1	40	0	150	0	-1	-1	1	Great Tengu
+269750	0x4E59	1	40	0	200	0	-1	-1	1	Great Tengu
+269750	0x4E5A	1	40	0	150	300	-1	-1	1	Great Tengu
+269750	0x4E61	1	20	0	300	0	-1	-1	1	Great Tengu
+269750	0x4E63	1	20	0	300	0	-1	1100	1	Great Tengu
+269750	0x4E64	0	0	1	300	240	-1	-1	1	Great Tengu
+269750	0x4E66	0	0	1	100	240	-1	-1	1	Great Tengu
+269750	0x4E65	0	0	1	300	240	-1	-1	1	Great Tengu
+269750	0x4E67	1	40	0	300	90	-1	-1	1	Great Tengu
+269750	0x4E69	1	45	0	300	0	-1	-1	1	Great Tengu
+269750	0x4E68	1	40	0	100	0	-1	-1	1	Great Tengu
+269750	0x4E6A	1	40	0	300	90	-1	-1	1	Great Tengu
+269750	0x4E6C	1	45	0	300	90	-1	-1	1	Great Tengu
+269750	0x4E6D	1	25	1	100	360	-1	-1	1	Great Tengu
+269750	0x4E6F	1	40	1	100	0	-1	-1	1	Great Tengu
+269750	0x4E6E	1	25	1	100	0	-1	-1	1	Great Tengu
+269750	0x4E70	2	160	0	100	0	-1	-1	1	Great Tengu
+269750	0x4E71	2	160	0	150	0	-1	-1	1	Great Tengu
+269750	0x4E72	2	0	1	100	0	-1	-1	1	Great Tengu
+269750	0x4E73	2	0	1	150	0	-1	-1	1	Great Tengu
+269750	0x4E74	0	0	1	150	300	-1	-1	1	Great Tengu
+269750	0x4E75	0	0	0	150	0	-1	-1	1	Great Tengu
+269750	0x4E76	0	0	1	100	300	-1	-1	1	Great Tengu
+269750	0x4E78	0	0	1	100	0	-1	-1	1	Great Tengu
+269750	0x4E77	0	0	0	50	0	-1	-1	1	Great Tengu
+269750	0x4E79	0	0	0	150	360	-1	-1	1	Great Tengu
+269750	0x4E7A	0	0	0	150	360	-1	-1	1	Great Tengu
+269750	0x18D5	3	55	0	60	0	-1	-1	1	Great Tengu
+269750	0x18D7	3	55	0	60	0	-1	-1	1	Great Tengu
+269750	0x4E7B	0	0	0	50	0	-1	-1	1	Great Tengu
+269750	0x4E7D	0	0	1	150	0	-1	-1	1	Great Tengu
+269750	0x4E7E	1	85	1	150	0	-1	-1	1	Great Tengu
+269750	0x4E5B	1	100	1	120	240	-1	-1	1	Great Tengu
+269750	0x4E5D	0	0	1	120	0	-1	-1	1	Great Tengu
+269750	0x4E5C	1	100	1	120	0	-1	-1	1	Great Tengu
+269750	0x4E5E	1	100	1	300	0	-1	1000	1	Great Tengu
+269750	0x4E60	0	0	1	120	0	-1	-1	1	Great Tengu
+269750	0x4E5F	1	100	1	300	0	-1	1000	1	Great Tengu
+269750	0x4E8E	0	0	1	100	0	-1	-1	1	Great Tengu
+269750	0x4E90	1	85	1	100	360	-1	-1	1	Great Tengu
+269750	0x4E58	1	40	0	16	0	-1	-1	1	Great Tengu
+269750	0x4E62	1	20	0	300	0	-1	1100	1	Great Tengu
+269750	0x4E6B	1	40	0	25	1080	-1	-1	1	Great Tengu
+269750	0x4E89	1	40	0	15	0	-1	-1	1	Great Tengu
+269750	0x4E87	1	40	0	5	600	-1	-1	1	Great Tengu
+269750	0x4E88	1	25	1	5	600	-1	-1	1	Great Tengu
+269750	0x4E8F	1	85	1	15	0	-1	-1	1	Great Tengu
+991103	0x4E51	2	65	0	300	60	-1	-1	1	Great Tengu
+991103	0x4E55	2	65	0	300	60	-1	-1	1	Great Tengu
+991103	0x4E52	2	65	0	150	0	-1	-1	1	Great Tengu
+991103	0x4E56	2	65	0	150	0	-1	-1	1	Great Tengu
+991103	0x4E53	1	40	0	180	0	-1	-1	1	Great Tengu
+991103	0x4E57	1	40	0	180	0	-1	-1	1	Great Tengu
+991103	0x4E84	1	40	0	150	0	-1	-1	1	Great Tengu
+991103	0x4E86	1	40	0	150	0	-1	-1	1	Great Tengu
+991103	0x4E59	1	40	0	200	0	-1	-1	1	Great Tengu
+991103	0x4E5A	1	40	0	150	300	-1	-1	1	Great Tengu
+991103	0x4E61	1	20	0	300	0	-1	-1	1	Great Tengu
+991103	0x4E63	1	20	0	300	0	-1	1100	1	Great Tengu
+991103	0x4E64	0	0	1	300	240	-1	-1	1	Great Tengu
+991103	0x4E66	0	0	1	100	240	-1	-1	1	Great Tengu
+991103	0x4E65	0	0	1	300	240	-1	-1	1	Great Tengu
+991103	0x4E67	1	40	0	300	90	-1	-1	1	Great Tengu
+991103	0x4E69	1	45	0	300	0	-1	-1	1	Great Tengu
+991103	0x4E68	1	40	0	100	0	-1	-1	1	Great Tengu
+991103	0x4E6A	1	40	0	300	90	-1	-1	1	Great Tengu
+991103	0x4E6C	1	45	0	300	90	-1	-1	1	Great Tengu
+991103	0x4E6D	1	25	1	100	360	-1	-1	1	Great Tengu
+991103	0x4E6F	1	40	1	100	0	-1	-1	1	Great Tengu
+991103	0x4E6E	1	25	1	100	0	-1	-1	1	Great Tengu
+991103	0x4E70	2	160	0	100	0	-1	-1	1	Great Tengu
+991103	0x4E71	2	160	0	150	0	-1	-1	1	Great Tengu
+991103	0x4E72	2	0	1	100	0	-1	-1	1	Great Tengu
+991103	0x4E73	2	0	1	150	0	-1	-1	1	Great Tengu
+991103	0x4E74	0	0	1	150	300	-1	-1	1	Great Tengu
+991103	0x4E75	0	0	0	150	0	-1	-1	1	Great Tengu
+991103	0x4E76	0	0	1	100	300	-1	-1	1	Great Tengu
+991103	0x4E78	0	0	1	100	0	-1	-1	1	Great Tengu
+991103	0x4E77	0	0	0	50	0	-1	-1	1	Great Tengu
+991103	0x4E79	0	0	0	150	360	-1	-1	1	Great Tengu
+991103	0x4E7A	0	0	0	150	360	-1	-1	1	Great Tengu
+991103	0x18D5	3	55	0	60	0	-1	-1	1	Great Tengu
+991103	0x18D7	3	55	0	60	0	-1	-1	1	Great Tengu
+991103	0x4E7B	0	0	0	50	0	-1	-1	1	Great Tengu
+991103	0x4E7D	0	0	1	150	0	-1	-1	1	Great Tengu
+991103	0x4E7E	1	85	1	150	0	-1	-1	1	Great Tengu
+991103	0x4E5B	1	100	1	120	240	-1	-1	1	Great Tengu
+991103	0x4E5D	0	0	1	120	0	-1	-1	1	Great Tengu
+991103	0x4E5C	1	100	1	120	0	-1	-1	1	Great Tengu
+991103	0x4E5E	1	100	1	300	0	-1	1000	1	Great Tengu
+991103	0x4E60	0	0	1	120	0	-1	-1	1	Great Tengu
+991103	0x4E5F	1	100	1	300	0	-1	1000	1	Great Tengu
+991103	0x4E8E	0	0	1	100	0	-1	-1	1	Great Tengu
+991103	0x4E90	1	85	1	100	360	-1	-1	1	Great Tengu
+991103	0x4E58	1	40	0	16	0	-1	-1	1	Great Tengu
+991103	0x4E62	1	20	0	300	0	-1	1100	1	Great Tengu
+991103	0x4E6B	1	40	0	25	1080	-1	-1	1	Great Tengu
+991103	0x4E89	1	40	0	15	0	-1	-1	1	Great Tengu
+991103	0x4E87	1	40	0	5	600	-1	-1	1	Great Tengu
+991103	0x4E88	1	25	1	5	600	-1	-1	1	Great Tengu
+991103	0x4E8F	1	85	1	15	0	-1	-1	1	Great Tengu
+835773	0x4E85	0	0	0	200	0	-1	-1	1	Himiko
+835773	0x4E86	0	0	0	200	0	-1	-1	1	Himiko
+835773	0x4E87	0	0	0	200	0	-1	-1	1	Himiko
+835773	0x4E8F	0	0	0	200	0	-1	-1	1	Himiko
+835773	0x4E90	0	0	0	200	0	-1	-1	1	Himiko
+835773	0x4E91	0	0	0	200	0	-1	-1	1	Himiko
+835773	0x4E99	0	0	0	200	0	-1	-1	1	Himiko
+835773	0x4E9A	0	0	0	200	0	-1	-1	1	Himiko
+835773	0x4E9B	0	0	0	200	0	-1	-1	1	Himiko
+835773	0x4EA3	0	0	0	200	0	-1	-1	1	Himiko
+835773	0x4EA4	0	0	0	200	0	-1	-1	1	Himiko
+835773	0x4EA5	0	0	0	200	0	-1	-1	1	Himiko
+835773	0x4EE8	0	0	0	200	240	-1	-1	1	Himiko
+835773	0x4F4C	0	0	0	40	180	-1	-1	1	Himiko
+835773	0x4F4E	0	0	0	200	0	-1	-1	1	Himiko
+835773	0x4F4D	0	0	0	200	0	-1	-1	1	Himiko
+835773	0x4F56	0	0	0	40	180	-1	-1	1	Himiko
+835773	0x4F58	0	0	0	200	0	-1	-1	1	Himiko
+835773	0x4F57	0	0	0	200	0	-1	-1	1	Himiko
+835773	0x4F60	0	0	0	40	180	-1	-1	1	Himiko
+835773	0x4F62	0	0	0	200	0	-1	-1	1	Himiko
+835773	0x4F61	0	0	0	200	0	-1	-1	1	Himiko
+835773	0x4F6A	0	0	0	40	180	-1	-1	1	Himiko
+835773	0x4F6C	0	0	0	200	0	-1	-1	1	Himiko
+835773	0x4F6B	0	0	0	200	0	-1	-1	1	Himiko
+835773	0x5014	0	0	0	300	2700	-1	-1	1	Himiko
+835773	0x5015	0	0	0	100	2700	-1	-1	1	Himiko
+835773	0x5016	0	0	0	300	2700	-1	-1	1	Himiko
+835773	0x5017	0	0	0	100	2700	-1	-1	1	Himiko
+835773	0x5018	0	0	0	100	2700	-1	-1	1	Himiko
+835773	0x5078	0	0	0	1000	3600	-1	-1	1	Himiko
+835773	0x507C	1	0	0	1000	3600	-1	-1	1	Himiko
+835773	0x4E3D	0	0	0	100	0	-1	-1	1	Himiko
+835773	0x507D	0	0	0	0	0	-1	-1	1	Himiko
+835773	0x18D9	0	0	0	0	0	-1	-1	1	Himiko
+835773	0x5212	0	0	0	0	0	-1	-1	1	Himiko
+835773	0x5214	0	0	0	0	0	-1	-1	1	Himiko
+835773	0x5209	0	0	0	0	0	-1	-1	1	Himiko
+794417	0x4E85	0	0	0	200	0	-1	-1	1	Himiko
+794417	0x4E86	0	0	0	200	0	-1	-1	1	Himiko
+794417	0x4E87	0	0	0	200	0	-1	-1	1	Himiko
+794417	0x4E8F	0	0	0	200	0	-1	-1	1	Himiko
+794417	0x4E90	0	0	0	200	0	-1	-1	1	Himiko
+794417	0x4E91	0	0	0	200	0	-1	-1	1	Himiko
+794417	0x4E99	0	0	0	200	0	-1	-1	1	Himiko
+794417	0x4E9A	0	0	0	200	0	-1	-1	1	Himiko
+794417	0x4E9B	0	0	0	200	0	-1	-1	1	Himiko
+794417	0x4EA3	0	0	0	200	0	-1	-1	1	Himiko
+794417	0x4EA4	0	0	0	200	0	-1	-1	1	Himiko
+794417	0x4EA5	0	0	0	200	0	-1	-1	1	Himiko
+794417	0x4EE8	0	0	0	200	240	-1	-1	1	Himiko
+794417	0x4F4C	0	0	0	40	180	-1	-1	1	Himiko
+794417	0x4F4E	0	0	0	200	0	-1	-1	1	Himiko
+794417	0x4F4D	0	0	0	200	0	-1	-1	1	Himiko
+794417	0x4F56	0	0	0	40	180	-1	-1	1	Himiko
+794417	0x4F58	0	0	0	200	0	-1	-1	1	Himiko
+794417	0x4F57	0	0	0	200	0	-1	-1	1	Himiko
+794417	0x4F60	0	0	0	40	180	-1	-1	1	Himiko
+794417	0x4F62	0	0	0	200	0	-1	-1	1	Himiko
+794417	0x4F61	0	0	0	200	0	-1	-1	1	Himiko
+794417	0x4F6A	0	0	0	40	180	-1	-1	1	Himiko
+794417	0x4F6C	0	0	0	200	0	-1	-1	1	Himiko
+794417	0x4F6B	0	0	0	200	0	-1	-1	1	Himiko
+794417	0x5014	0	0	0	300	2700	-1	-1	1	Himiko
+794417	0x5015	0	0	0	100	2700	-1	-1	1	Himiko
+794417	0x5016	0	0	0	300	2700	-1	-1	1	Himiko
+794417	0x5017	0	0	0	100	2700	-1	-1	1	Himiko
+794417	0x5018	0	0	0	100	2700	-1	-1	1	Himiko
+794417	0x5078	0	0	0	1000	3600	-1	-1	1	Himiko
+794417	0x507C	1	0	0	1000	3600	-1	-1	1	Himiko
+794417	0x4E3D	0	0	0	100	0	-1	-1	1	Himiko
+794417	0x507D	0	0	0	0	0	-1	-1	1	Himiko
+794417	0x18D9	0	0	0	0	0	-1	-1	1	Himiko
+794417	0x5212	0	0	0	0	0	-1	-1	1	Himiko
+794417	0x5214	0	0	0	0	0	-1	-1	1	Himiko
+794417	0x5209	0	0	0	0	0	-1	-1	1	Himiko
+83953	0x4E5F	1	27	0	20	0	-1	400	1	Hino-enma
+83953	0x4E60	1	28	0	10	0	-1	-1	1	Hino-enma
+83953	0x4E61	1	35	0	10	0	-1	-1	1	Hino-enma
+83953	0x4E62	1	58	0	10	480	-1	-1	1	Hino-enma
+83953	0x4E65	1	30	0	40	0	-1	400	1	Hino-enma
+83953	0x4E66	2	49	0	10	0	-1	400	1	Hino-enma
+83953	0x4E67	3	105	0	10	0	-1	350	1	Hino-enma
+83953	0x4E68	1	35	0	10	0	-1	350	1	Hino-enma
+83953	0x4E6A	1	33	0	10	0	-1	550	1	Hino-enma
+83953	0x4E6B	1	35	0	10	0	-1	-1	1	Hino-enma
+83953	0x4E6C	1	35	0	10	0	-1	-1	1	Hino-enma
+83953	0x4E6D	1	37	1	10	600	-1	-1	1	Hino-enma
+83953	0x4E6F	0	0	0	65	300	-1	-1	1	Hino-enma
+83953	0x4E79	1	50	0	10	0	-1	-1	1	Hino-enma
+83953	0x4E7D	0	0	0	15	0	-1	-1	1	Hino-enma
+83953	0x4E7F	0	0	0	15	0	-1	-1	1	Hino-enma
+83953	0x4E7E	0	0	0	30	900	-1	-1	1	Hino-enma
+83953	0x4E88	1	37	1	20	600	-1	-1	1	Hino-enma
+83953	0x4E83	1	58	0	15	480	-1	-1	1	Hino-enma
+83953	0x4E50	1	32	0	20	0	-1	450	1	Hino-enma
+83953	0x4E52	1	31	0	60	900	-1	-1	1	Hino-enma
+83953	0x4E53	0	0	0	65	600	-1	-1	1	Hino-enma
+83953	0x4E54	0	0	0	35	600	-1	-1	1	Hino-enma
+83953	0x4E8A	0	0	0	35	600	-1	-1	1	Hino-enma
+83953	0x4E8B	1	36	0	10	0	-1	-1	1	Hino-enma
+83953	0x4E8C	1	38	0	10	0	-1	-1	1	Hino-enma
+83953	0x4E90	1	58	0	300	0	-1	-1	1	Hino-enma
+83953	0x4E91	1	58	1	300	0	-1	-1	1	Hino-enma
+83953	0x4E64	1	58	1	300	0	-1	-1	1	Hino-enma
+83953	0x4E87	0	0	1	120	600	-1	-1	1	Hino-enma
+83953	0x4E8D	1	38	0	0	0	-1	-1	1	Hino-enma
+83953	0x4E8E	1	38	0	0	0	-1	-1	1	Hino-enma
+83953	0x4E86	0	0	0	120	0	-1	-1	1	Hino-enma
+83953	0x4E84	1	58	1	0	0	-1	-1	1	Hino-enma
+83953	0x175C	4	78	0	0	0	-1	-1	1	Hino-enma
+83953	0x4E69	1	35	0	0	0	-1	-1	1	Hino-enma
+83953	0x4E63	1	58	1	0	0	-1	-1	1	Hino-enma
+83953	0x4E72	1	50	0	0	0	-1	-1	1	Hino-enma
+83953	0x4E78	1	60	0	0	0	-1	-1	1	Hino-enma
+83953	0x4E85	1	58	1	120	480	-1	-1	1	Hino-enma
+83953	0x4E89	1	58	0	0	0	-1	-1	1	Hino-enma
+352684	0x4E4C	1	30	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E5A	1	30	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E52	1	16	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E5E	1	79	1	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E4A	1	79	1	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E51	1	16	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E50	1	16	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E4F	1	16	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x170A	2	85	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E4B	1	32	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E44	1	55	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E3D	1	50	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E3C	1	50	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E3E	1	59	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E3F	1	59	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E45	1	55	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E42	1	55	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E43	1	55	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E49	1	79	1	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E48	1	79	1	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E3A	1	45	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E38	1	45	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E3B	1	40	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E24	1	10	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E39	1	42	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E25	1	10	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E37	1	42	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E47	1	79	1	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E46	1	79	1	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E5F	1	68	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E4E	1	16	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E53	1	24	1	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E41	1	59	0	0	0	-1	-1	1	Ippon-Datara
+352684	0x4E40	1	59	0	0	0	-1	-1	1	Ippon-Datara
+816820	0x4E68	0	0	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E6C	0	0	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E7E	1	50	1	0	0	-1	-1	1	Kamaitachi
+816820	0x4E99	0	0	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E5C	0	0	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E54	1	42	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E51	1	42	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E55	1	44	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E52	1	44	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E93	1	55	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E92	1	55	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4EA0	1	15	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E5E	1	15	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E79	0	0	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4EA1	0	0	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E7C	0	0	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E96	0	0	1	0	0	-1	-1	1	Kamaitachi
+816820	0x4EA3	0	0	1	0	0	-1	-1	1	Kamaitachi
+816820	0x4EA4	0	0	1	0	0	-1	-1	1	Kamaitachi
+816820	0x4E57	0	0	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E9E	0	0	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E9F	0	0	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E58	0	0	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E59	2	80	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E5A	2	80	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E5B	2	80	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4EAA	1	30	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4EAB	1	30	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4EAC	1	30	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E5D	1	30	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4EA2	2	85	1	0	0	-1	-1	1	Kamaitachi
+816820	0x3FC	0	0	0	0	0	-1	-1	1	Kamaitachi
+816820	0x3FD	0	0	0	0	0	-1	-1	1	Kamaitachi
+816820	0x3FA	0	0	0	0	0	-1	-1	1	Kamaitachi
+816820	0x3FB	0	0	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E34	1	45	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E53	1	55	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E95	2	85	1	0	0	-1	-1	1	Kamaitachi
+816820	0x4EAD	1	50	1	0	0	-1	-1	1	Kamaitachi
+816820	0x4E8E	0	0	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E8D	0	0	0	0	0	-1	-1	1	Kamaitachi
+816820	0x17D4	2	106	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E56	1	55	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E81	1	50	1	0	0	-1	-1	1	Kamaitachi
+816820	0x4E80	0	0	1	0	0	-1	-1	1	Kamaitachi
+816820	0x4E82	1	45	1	0	0	-1	-1	1	Kamaitachi
+816820	0x4E6D	1	45	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E6F	1	45	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E6E	0	0	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E70	1	40	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E64	1	30	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E65	1	30	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E6B	1	45	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E6A	1	30	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4EA8	0	0	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4EA9	0	0	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4E20	0	0	0	0	0	-1	-1	1	Kamaitachi
+816820	0x4EA5	0	0	0	0	0	-1	-1	1	Kamaitachi
+257162	0x4E49	0	0	0	30	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4E21	0	0	0	30	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4E73	0	0	0	30	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4E69	4	340	0	40	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4E6A	3	176	0	30	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4E6B	2	140	0	100	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4E3E	4	260	0	40	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4E3F	3	120	0	40	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4E40	2	110	0	100	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4E91	3	60	0	30	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4E92	2	40	0	30	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4E71	1	10	0	300	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4E9B	0	0	0	300	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4E9A	0	0	0	300	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4EA4	1	80	0	40	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4EA2	1	60	0	40	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4EA0	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4EA1	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4E9E	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4E9F	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4EAE	0	0	0	40	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4EAB	0	0	0	40	10	-1	-1	1	Mikoshi Nyudo
+257162	0x4EAC	2	120	0	0	0	-1	-1	1	Mikoshi Nyudo
+257162	0x4EA3	0	0	0	0	0	-1	-1	1	Mikoshi Nyudo
+257162	0x4EAF	2	160	0	0	0	-1	-1	1	Mikoshi Nyudo
+257162	0x4EA5	0	0	0	0	0	-1	-1	1	Mikoshi Nyudo
+257162	0x18A9	7	0	0	0	0	-1	-1	1	Mikoshi Nyudo
+595316	0x4E49	0	0	0	30	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4E21	0	0	0	30	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4E73	0	0	0	30	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4E69	4	340	0	40	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4E6A	3	176	0	30	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4E6B	2	140	0	100	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4E3E	4	260	0	40	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4E3F	3	120	0	40	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4E40	2	110	0	100	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4E91	3	60	0	30	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4E92	2	40	0	30	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4E71	1	10	0	300	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4E9B	0	0	0	300	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4E9A	0	0	0	300	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4EA4	1	80	0	40	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4EA2	1	60	0	40	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4EA0	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4EA1	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4E9E	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4E9F	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4EAE	0	0	0	40	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4EAB	0	0	0	40	10	-1	-1	1	Mikoshi Nyudo
+595316	0x4EAC	2	120	0	0	0	-1	-1	1	Mikoshi Nyudo
+595316	0x4EA3	0	0	0	0	0	-1	-1	1	Mikoshi Nyudo
+595316	0x4EAF	2	160	0	0	0	-1	-1	1	Mikoshi Nyudo
+595316	0x4EA5	0	0	0	0	0	-1	-1	1	Mikoshi Nyudo
+595316	0x18A9	7	0	0	0	0	-1	-1	1	Mikoshi Nyudo
+455015	0x4E49	0	0	0	30	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4E21	0	0	0	30	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4E73	0	0	0	30	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4E69	4	340	0	40	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4E6A	3	176	0	30	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4E6B	2	140	0	100	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4E3E	4	260	0	40	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4E3F	3	120	0	40	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4E40	2	110	0	100	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4E91	3	60	0	30	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4E92	2	40	0	30	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4E71	1	10	0	300	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4E9B	0	0	0	300	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4E9A	0	0	0	300	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4EA4	1	80	0	40	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4EA2	1	60	0	40	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4EA0	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4EA1	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4E9E	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4E9F	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4EAE	0	0	0	40	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4EAB	0	0	0	40	10	-1	-1	1	Mikoshi Nyudo
+455015	0x4EAC	2	120	0	0	0	-1	-1	1	Mikoshi Nyudo
+455015	0x4EA3	0	0	0	0	0	-1	-1	1	Mikoshi Nyudo
+455015	0x4EAF	2	160	0	0	0	-1	-1	1	Mikoshi Nyudo
+455015	0x4EA5	0	0	0	0	0	-1	-1	1	Mikoshi Nyudo
+455015	0x18A9	7	0	0	0	0	-1	-1	1	Mikoshi Nyudo
+365788	0x4E49	0	0	0	30	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4E21	0	0	0	30	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4E73	0	0	0	30	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4E69	4	340	0	40	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4E6A	3	176	0	30	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4E6B	2	140	0	100	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4E3E	4	260	0	40	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4E3F	3	120	0	40	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4E40	2	110	0	100	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4E91	3	60	0	30	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4E92	2	40	0	30	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4E71	1	10	0	300	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4E9B	0	0	0	300	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4E9A	0	0	0	300	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4EA4	1	80	0	40	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4EA2	1	60	0	40	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4EA0	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4EA1	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4E9E	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4E9F	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4EAE	0	0	0	40	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4EAB	0	0	0	40	10	-1	-1	1	Mikoshi Nyudo
+365788	0x4EAC	2	120	0	0	0	-1	-1	1	Mikoshi Nyudo
+365788	0x4EA3	0	0	0	0	0	-1	-1	1	Mikoshi Nyudo
+365788	0x4EAF	2	160	0	0	0	-1	-1	1	Mikoshi Nyudo
+365788	0x4EA5	0	0	0	0	0	-1	-1	1	Mikoshi Nyudo
+365788	0x18A9	7	0	0	0	0	-1	-1	1	Mikoshi Nyudo
+765402	0x4E49	0	0	0	30	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4E21	0	0	0	30	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4E73	0	0	0	30	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4E69	4	340	0	40	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4E6A	3	176	0	30	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4E6B	2	140	0	100	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4E3E	4	260	0	40	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4E3F	3	120	0	40	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4E40	2	110	0	100	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4E91	3	60	0	30	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4E92	2	40	0	30	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4E71	1	10	0	300	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4E9B	0	0	0	300	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4E9A	0	0	0	300	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4EA4	1	80	0	40	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4EA2	1	60	0	40	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4EA0	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4EA1	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4E9E	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4E9F	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4EAE	0	0	0	40	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4EAB	0	0	0	40	10	-1	-1	1	Mikoshi Nyudo
+765402	0x4EAC	2	120	0	0	0	-1	-1	1	Mikoshi Nyudo
+765402	0x4EA3	0	0	0	0	0	-1	-1	1	Mikoshi Nyudo
+765402	0x4EAF	2	160	0	0	0	-1	-1	1	Mikoshi Nyudo
+765402	0x4EA5	0	0	0	0	0	-1	-1	1	Mikoshi Nyudo
+765402	0x18A9	7	0	0	0	0	-1	-1	1	Mikoshi Nyudo
+596583	0x4E49	0	0	0	30	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4E21	0	0	0	30	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4E73	0	0	0	30	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4E69	4	340	0	40	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4E6A	3	176	0	30	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4E6B	2	140	0	100	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4E3E	4	260	0	40	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4E3F	3	120	0	40	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4E40	2	110	0	100	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4E91	3	60	0	30	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4E92	2	40	0	30	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4E71	1	10	0	300	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4E9B	0	0	0	300	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4E9A	0	0	0	300	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4EA4	1	80	0	40	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4EA2	1	60	0	40	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4EA0	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4EA1	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4E9E	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4E9F	0	0	0	20	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4EAE	0	0	0	40	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4EAB	0	0	0	40	10	-1	-1	1	Mikoshi Nyudo
+596583	0x4EAC	2	120	0	0	0	-1	-1	1	Mikoshi Nyudo
+596583	0x4EA3	0	0	0	0	0	-1	-1	1	Mikoshi Nyudo
+596583	0x4EAF	2	160	0	0	0	-1	-1	1	Mikoshi Nyudo
+596583	0x4EA5	0	0	0	0	0	-1	-1	1	Mikoshi Nyudo
+596583	0x18A9	7	0	0	0	0	-1	-1	1	Mikoshi Nyudo
+16102	0x4E42	1	20	0	9999	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E4E	1	40	0	50	120	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E4F	0	0	0	50	120	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E52	2	72	0	200	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E54	0	0	0	200	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E8E	1	30	0	50	120	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E8F	0	0	0	50	120	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E92	2	48	0	9999	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E5B	0	0	0	9999	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E55	1	50	0	50	120	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E56	0	0	0	50	120	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E59	2	71	0	100	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E5A	2	71	0	100	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E5E	0	0	0	100	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E95	1	45	0	50	120	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E96	0	0	0	50	120	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E99	2	60	0	50	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E9A	2	60	0	50	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E5F	0	0	0	50	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E5C	1	28	0	50	150	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E62	1	41	0	50	150	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E9C	1	21	0	50	150	-1	-1	1	Minamoto no Yoritomo
+16102	0x4EA2	1	31	0	50	150	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E64	2	89	0	50	180	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E65	0	0	0	50	180	-1	-1	1	Minamoto no Yoritomo
+16102	0x4EA4	2	67	0	50	180	-1	-1	1	Minamoto no Yoritomo
+16102	0x4EA5	0	0	0	50	180	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E63	1	38	0	50	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E68	3	95	0	50	300	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E69	2	65	0	50	300	-1	-1	1	Minamoto no Yoritomo
+16102	0x4EA8	3	59	0	50	300	-1	-1	1	Minamoto no Yoritomo
+16102	0x4EA9	2	43	0	50	300	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E6C	2	89	0	9999	300	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E6D	2	89	0	9999	300	-1	-1	1	Minamoto no Yoritomo
+16102	0x4EAC	2	71	0	500	300	-1	-1	1	Minamoto no Yoritomo
+16102	0x4EAD	2	71	0	500	300	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E6E	2	105	1	30	600	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E6F	0	0	1	30	600	-1	-1	1	Minamoto no Yoritomo
+16102	0x4EAE	2	74	1	50	600	-1	-1	1	Minamoto no Yoritomo
+16102	0x4EAF	0	0	1	50	600	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E72	3	93	1	300	600	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E73	0	0	1	300	600	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E74	1	0	0	50	360	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E75	1	0	0	75	360	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E76	0	0	0	50	660	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E8D	1	0	0	50	660	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E81	0	0	0	9999	240	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E82	0	0	0	9999	240	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E83	0	0	0	100	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E85	0	0	0	100	240	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E86	0	0	0	100	240	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E87	0	0	0	100	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E7B	0	0	0	300	300	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E7C	0	0	0	300	300	-1	-1	1	Minamoto no Yoritomo
+16102	0x4EA6	0	0	0	100	300	-1	-1	1	Minamoto no Yoritomo
+16102	0x18D1	3	90	0	100	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E89	0	0	0	100	360	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E8A	0	0	0	100	360	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E8B	0	0	0	100	360	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E53	2	72	0	50	150	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E93	2	52	0	225	150	-1	-1	1	Minamoto no Yoritomo
+16102	0x4EB7	3	93	1	100	300	-1	-1	1	Minamoto no Yoritomo
+16102	0x4EB8	0	0	0	300	300	-1	-1	1	Minamoto no Yoritomo
+16102	0x4EB9	0	0	0	300	300	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E44	1	20	0	0	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E7D	0	0	0	0	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E78	0	0	0	0	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E7A	0	0	0	0	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E84	0	0	0	0	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E60	1	30	0	0	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E61	1	30	0	0	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4EA0	1	24	0	0	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4EA1	1	24	0	0	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E79	0	0	0	0	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E8C	0	0	0	0	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E67	0	0	0	0	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E70	0	0	0	0	0	-1	-1	1	Minamoto no Yoritomo
+16102	0x4E88	0	0	0	0	0	-1	-1	1	Minamoto no Yoritomo
+478320	0x4E6A	1	12	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E35	3	65	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E37	5	93	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E38	1	25	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E3A	1	24	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4EB6	1	36	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E3B	1	20	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E42	4	67	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E40	4	62	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E5B	5	78	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E5C	4	61	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4EB3	4	70	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E62	4	88	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E69	3	36	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E6F	0	0	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E72	0	0	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E39	1	20	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E8E	0	0	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x1837	3	95	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E61	1	38	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4EB4	1	35	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E63	2	50	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E41	4	62	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E43	4	62	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E44	4	62	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E47	1	19	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4EB7	1	60	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E3C	2	44	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E46	1	22	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E3D	4	64	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E36	2	46	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4EA9	1	6	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E90	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E91	1	50	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4EAA	1	75	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E99	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4EAD	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4EB1	1	55	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4EB0	1	5	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E9A	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E9B	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E9C	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E9D	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E9E	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4E94	1	55	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4EAC	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4EA6	1	70	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+478320	0x4EA5	1	5	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E6A	1	12	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E35	3	65	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E37	5	93	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E38	1	25	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E3A	1	24	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4EB6	1	36	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E3B	1	20	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E42	4	67	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E40	4	62	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E5B	5	78	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E5C	4	61	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4EB3	4	70	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E62	4	88	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E69	3	36	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E6F	0	0	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E72	0	0	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E39	1	20	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E8E	0	0	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x1837	3	95	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E61	1	38	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4EB4	1	35	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E63	2	50	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E41	4	62	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E43	4	62	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E44	4	62	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E47	1	19	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4EB7	1	60	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E3C	2	44	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E46	1	22	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E3D	4	64	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E36	2	46	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4EA9	1	6	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E90	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E91	1	50	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4EAA	1	75	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E99	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4EAD	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4EB1	1	55	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4EB0	1	5	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E9A	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E9B	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E9C	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E9D	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E9E	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4E94	1	55	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4EAC	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4EA6	1	70	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+195068	0x4EA5	1	5	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E6A	1	12	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E35	3	65	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E37	5	93	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E38	1	25	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E3A	1	24	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4EB6	1	36	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E3B	1	20	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E42	4	67	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E40	4	62	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E5B	5	78	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E5C	4	61	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4EB3	4	70	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E62	4	88	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E69	3	36	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E6F	0	0	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E72	0	0	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E39	1	20	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E8E	0	0	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x1837	3	95	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E61	1	38	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4EB4	1	35	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E63	2	50	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E41	4	62	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E43	4	62	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E44	4	62	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E47	1	19	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4EB7	1	60	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E3C	2	44	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E46	1	22	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E3D	4	64	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E36	2	46	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4EA9	1	6	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E90	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E91	1	50	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4EAA	1	75	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E99	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4EAD	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4EB1	1	55	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4EB0	1	5	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E9A	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E9B	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E9C	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E9D	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E9E	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4E94	1	55	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4EAC	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4EA6	1	70	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+154603	0x4EA5	1	5	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E6A	1	12	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E35	3	65	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E37	5	93	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E38	1	25	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E3A	1	24	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4EB6	1	36	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E3B	1	20	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E42	4	67	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E40	4	62	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E5B	5	78	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E5C	4	61	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4EB3	4	70	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E62	4	88	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E69	3	36	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E6F	0	0	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E72	0	0	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E39	1	20	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E8E	0	0	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x1837	3	95	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E61	1	38	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4EB4	1	35	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E63	2	50	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E41	4	62	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E43	4	62	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E44	4	62	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E47	1	19	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4EB7	1	60	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E3C	2	44	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E46	1	22	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E3D	4	64	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E36	2	46	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4EA9	1	6	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E90	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E91	1	50	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4EAA	1	75	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E99	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4EAD	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4EB1	1	55	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4EB0	1	5	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E9A	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E9B	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E9C	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E9D	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E9E	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4E94	1	55	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4EAC	1	5	0	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4EA6	1	70	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+723587	0x4EA5	1	5	1	0	0	-1	-1	1	Minamoto no Yoshitsune
+311642	0x4E80	1	77	0	0	0	-1	-1	1	Nue
+311642	0x4E7D	1	77	0	0	0	-1	-1	1	Nue
+311642	0x4E7E	1	51	0	0	0	-1	-1	1	Nue
+311642	0x4E3A	1	0	0	0	0	-1	-1	1	Nue
+311642	0x4E90	1	0	0	0	0	-1	-1	1	Nue
+311642	0x4E37	1	0	0	0	0	-1	-1	1	Nue
+311642	0x4E8C	1	61	0	0	0	-1	-1	1	Nue
+311642	0x4E38	1	61	0	0	0	-1	-1	1	Nue
+311642	0x4E93	1	85	0	0	0	-1	-1	1	Nue
+311642	0x4E8D	1	85	0	0	0	-1	-1	1	Nue
+311642	0x4E92	1	85	0	0	0	-1	-1	1	Nue
+311642	0x4E39	1	85	0	0	0	-1	-1	1	Nue
+311642	0x4E86	1	43	0	0	0	-1	-1	1	Nue
+311642	0x4E31	1	43	0	0	0	-1	-1	1	Nue
+311642	0x4E8F	3	154	0	0	0	-1	-1	1	Nue
+311642	0x4E65	3	154	0	0	0	-1	-1	1	Nue
+311642	0x4E89	1	43	0	0	0	-1	-1	1	Nue
+311642	0x4E34	1	43	0	0	0	-1	-1	1	Nue
+311642	0x4E4F	1	81	1	0	0	-1	-1	1	Nue
+311642	0x4E81	1	51	0	0	0	-1	-1	1	Nue
+311642	0x4E3C	1	61	0	0	0	-1	-1	1	Nue
+311642	0x16EE	2	99	0	0	0	-1	-1	1	Nue
+311642	0x4E50	2	81	1	0	0	-1	-1	1	Nue
+311642	0x4E62	1	68	0	0	0	-1	-1	1	Nue
+311642	0x4E35	1	43	0	0	0	-1	-1	1	Nue
+311642	0x4E36	1	61	0	0	0	-1	-1	1	Nue
+311642	0x4E8A	1	43	0	0	0	-1	-1	1	Nue
+311642	0x4E8B	1	61	0	0	0	-1	-1	1	Nue
+311642	0x4E32	1	43	0	0	0	-1	-1	1	Nue
+311642	0x4E33	1	61	0	0	0	-1	-1	1	Nue
+311642	0x4E87	1	43	0	0	0	-1	-1	1	Nue
+311642	0x4E88	1	61	0	0	0	-1	-1	1	Nue
+392871	0x4E2C	0	0	0	600	0	-1	-1	1	Nuribotoke
+392871	0x4E46	1	60	0	15	0	-1	-1	1	Nuribotoke
+392871	0x4E47	1	50	0	15	0	-1	-1	1	Nuribotoke
+392871	0x4E48	1	63	0	15	0	-1	-1	1	Nuribotoke
+392871	0x4E49	3	115	0	14	0	-1	-1	1	Nuribotoke
+392871	0x4E4A	1	75	0	8	0	-1	-1	1	Nuribotoke
+392871	0x4E4B	0	0	0	20	0	-1	-1	1	Nuribotoke
+392871	0x4E4D	0	0	0	10	0	-1	-1	1	Nuribotoke
+392871	0x4E4E	0	0	0	10	0	-1	-1	1	Nuribotoke
+392871	0x4E50	0	0	0	50	0	-1	-1	1	Nuribotoke
+392871	0x4E52	0	0	0	50	300	-1	600	1	Nuribotoke
+392871	0x4E7B	0	0	0	30	900	-1	-1	1	Nuribotoke
+392871	0x4E53	1	50	0	75	0	-1	500	1	Nuribotoke
+392871	0x4E54	1	50	0	75	0	-1	-1	1	Nuribotoke
+392871	0x4E55	0	0	0	150	0	-1	-1	1	Nuribotoke
+392871	0x4E58	1	50	0	100	300	-1	-1	1	Nuribotoke
+392871	0x4E59	1	50	0	50	420	-1	-1	1	Nuribotoke
+392871	0x4E57	1	100	1	150	300	-1	-1	1	Nuribotoke
+392871	0x4E7C	1	50	0	10	0	-1	-1	1	Nuribotoke
+392871	0x4E7D	0	0	0	20	900	-1	-1	1	Nuribotoke
+392871	0x4E36	0	0	0	100	0	-1	-1	1	Nuribotoke
+392871	0x4E51	0	0	0	60	0	-1	-1	1	Nuribotoke
+392871	0x4E77	0	0	0	150	300	-1	-1	1	Nuribotoke
+392871	0x4E6C	0	0	0	50	420	-1	-1	1	Nuribotoke
+392871	0x4E6E	0	0	0	60	420	-1	-1	1	Nuribotoke
+392871	0x4E27	0	0	0	60	300	-1	-1	1	Nuribotoke
+392871	0x4E29	0	0	0	100	300	-1	-1	1	Nuribotoke
+392871	0x4E5A	0	0	0	20	420	-1	-1	1	Nuribotoke
+392871	0x4E6D	0	0	0	50	420	-1	-1	1	Nuribotoke
+392871	0x4E5B	0	0	0	25	420	-1	-1	1	Nuribotoke
+392871	0x4E5C	0	0	0	50	480	-1	-1	1	Nuribotoke
+392871	0x4E5D	0	0	0	10	0	-1	-1	1	Nuribotoke
+392871	0x4E5E	0	0	0	150	180	-1	-1	1	Nuribotoke
+392871	0x4E69	0	0	0	50	300	-1	-1	1	Nuribotoke
+392871	0x4E5F	0	0	0	250	300	-1	-1	1	Nuribotoke
+392871	0x4E6A	0	0	0	300	420	-1	-1	1	Nuribotoke
+392871	0x4E6B	0	0	0	300	0	-1	-1	1	Nuribotoke
+392871	0x4E71	0	0	0	10	240	-1	-1	1	Nuribotoke
+392871	0x4E72	0	0	0	10	240	-1	-1	1	Nuribotoke
+392871	0x4E73	0	0	0	10	240	-1	-1	1	Nuribotoke
+392871	0x4E74	0	0	0	10	240	-1	-1	1	Nuribotoke
+392871	0x4E75	0	0	0	10	240	-1	-1	1	Nuribotoke
+392871	0x4E2A	0	0	0	20	300	-1	-1	1	Nuribotoke
+392871	0x4E20	0	0	0	45	0	-1	-1	1	Nuribotoke
+392871	0x4E28	0	0	0	45	0	-1	-1	1	Nuribotoke
+392871	0x1883	3	70	0	0	0	-1	-1	1	Nuribotoke
+392871	0x4E3F	0	0	0	0	0	-1	-1	1	Nuribotoke
+392871	0x4E3E	0	0	0	0	0	-1	-1	1	Nuribotoke
+392871	0x4E56	0	0	0	0	0	-1	-1	1	Nuribotoke
+392871	0x4E4F	0	0	0	0	0	-1	-1	1	Nuribotoke
+392871	0x4E68	0	0	0	0	0	-1	-1	1	Nuribotoke
+392871	0x4E4C	0	0	0	0	0	-1	-1	1	Nuribotoke
+392871	0x4E37	0	0	0	0	0	-1	-1	1	Nuribotoke
+392871	0x4E3B	0	0	0	0	0	-1	-1	1	Nuribotoke
+392871	0x4E38	0	0	0	0	0	-1	-1	1	Nuribotoke
+392871	0x4E2E	0	0	0	0	0	-1	-1	1	Nuribotoke
+392871	0x4E3A	0	0	0	0	0	-1	-1	1	Nuribotoke
+392871	0x4E2F	0	0	0	0	0	-1	-1	1	Nuribotoke
+392871	0x4E2B	0	0	0	300	0	-1	-1	1	Nuribotoke
+371449	0x4E35	0	0	0	20	60	-1	-1	1	Otoroshi
+371449	0x4EE8	1	45	0	30	120	-1	-1	1	Otoroshi
+371449	0x4EE9	1	50	0	20	0	-1	-1	1	Otoroshi
+371449	0x4EEA	2	120	0	30	0	-1	-1	1	Otoroshi
+371449	0x4E33	1	45	0	50	120	-1	-1	1	Otoroshi
+371449	0x4E4F	1	50	0	50	0	-1	-1	1	Otoroshi
+371449	0x4E50	2	120	0	50	0	-1	-1	1	Otoroshi
+371449	0x4EEB	0	0	0	50	180	-1	-1	1	Otoroshi
+371449	0x4EED	1	105	0	50	180	-1	-1	1	Otoroshi
+371449	0x4E36	0	0	0	120	300	-1	-1	1	Otoroshi
+371449	0x4E4E	0	0	0	120	300	-1	-1	1	Otoroshi
+371449	0x4EEE	2	130	0	50	180	-1	-1	1	Otoroshi
+371449	0x4E6D	1	85	0	120	0	-1	-1	1	Otoroshi
+371449	0x4EEF	0	0	0	120	180	-1	-1	1	Otoroshi
+371449	0x4EF2	0	0	0	120	300	-1	-1	1	Otoroshi
+371449	0x18C7	5	74	0	120	0	-1	-1	1	Otoroshi
+371449	0x4F4C	2	86	0	120	180	-1	-1	1	Otoroshi
+371449	0x4F4D	2	96	0	120	0	-1	-1	1	Otoroshi
+371449	0x4F4E	2	110	0	120	0	-1	-1	1	Otoroshi
+371449	0x4F4F	0	0	0	120	180	-1	-1	1	Otoroshi
+371449	0x4F50	0	0	0	120	240	-1	-1	1	Otoroshi
+371449	0x4F52	2	100	0	120	240	-1	-1	1	Otoroshi
+371449	0x4F53	0	0	0	120	180	-1	-1	1	Otoroshi
+371449	0x4E67	1	65	0	120	180	-1	-1	1	Otoroshi
+371449	0x4F54	2	55	0	120	300	-1	-1	1	Otoroshi
+371449	0x4F59	0	0	0	120	300	-1	-1	1	Otoroshi
+371449	0x4F57	1	30	0	120	0	-1	-1	1	Otoroshi
+371449	0x4F55	2	60	0	120	0	-1	-1	1	Otoroshi
+371449	0x4F56	3	140	1	120	0	-1	-1	1	Otoroshi
+371449	0x4F58	2	75	0	120	150	-1	-1	1	Otoroshi
+371449	0x4E6A	0	0	0	120	360	-1	-1	1	Otoroshi
+371449	0x4E37	0	0	0	120	0	-1	-1	1	Otoroshi
+371449	0x4F5A	1	30	0	0	0	-1	-1	1	Otoroshi
+371449	0x4E51	1	30	0	0	0	-1	-1	1	Otoroshi
+371449	0x4E6C	1	105	0	0	0	-1	-1	1	Otoroshi
+371449	0x4F5B	1	30	0	0	0	-1	-1	1	Otoroshi
+371449	0x6B	0	0	0	0	0	-1	-1	1	Otoroshi
+405836	0x4E4E	2	47	0	0	0	-1	-1	1	Red Kappa
+405836	0x4E32	2	64	0	0	0	-1	-1	1	Red Kappa
+405836	0x4E33	2	64	0	0	0	-1	-1	1	Red Kappa
+405836	0x4E31	2	64	0	0	0	-1	-1	1	Red Kappa
+405836	0x3F0	2	64	0	0	0	-1	-1	1	Red Kappa
+405836	0x4E36	1	20	0	0	0	-1	-1	1	Red Kappa
+405836	0x4E59	1	31	0	0	0	-1	-1	1	Red Kappa
+405836	0x4E5A	1	30	0	0	0	-1	-1	1	Red Kappa
+405836	0x4E5B	1	30	0	0	0	-1	-1	1	Red Kappa
+405836	0x16F2	1	43	0	0	0	-1	-1	1	Red Kappa
+405836	0x4E61	0	0	0	0	0	-1	-1	1	Red Kappa
+405836	0x4E63	0	0	0	0	0	-1	-1	1	Red Kappa
+405836	0x4E62	0	0	0	0	0	-1	-1	1	Red Kappa
+478923	0x5208	1	32	0	40	60	-1	-1	1	Rodrigo & Cerberus
+478923	0x5209	1	35	0	40	0	-1	-1	1	Rodrigo & Cerberus
+478923	0x520A	1	40	0	30	0	-1	-1	1	Rodrigo & Cerberus
+478923	0x5212	4	190	0	30	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x521C	2	89	0	30	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x5226	2	84	0	30	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x5230	3	124	0	35	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x55F0	2	74	0	30	60	-1	-1	1	Rodrigo & Cerberus
+478923	0x55F1	2	70	0	40	0	-1	-1	1	Rodrigo & Cerberus
+478923	0x55F2	2	76	0	40	0	-1	-1	1	Rodrigo & Cerberus
+478923	0x55FA	1	31	0	20	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x5604	0	0	0	20	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x5606	3	20	0	20	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x560E	2	74	0	30	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x5618	1	33	0	30	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x5607	0	0	0	15	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x5609	3	20	0	15	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x59D8	0	0	0	100	600	-1	-1	1	Rodrigo & Cerberus
+478923	0x59DA	2	0	0	300	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x59DB	2	0	0	300	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x59DC	0	0	0	35	240	-1	-1	1	Rodrigo & Cerberus
+478923	0x61A8	2	14	0	50	600	-1	-1	1	Rodrigo & Cerberus
+478923	0x52D0	1	32	0	300	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x52D1	1	35	0	20	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x52D2	1	40	0	300	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x52DA	4	190	0	25	120	-1	-1	1	Rodrigo & Cerberus
+478923	0x52E4	2	89	0	300	120	-1	-1	1	Rodrigo & Cerberus
+478923	0x52EE	2	84	0	30	120	-1	-1	1	Rodrigo & Cerberus
+478923	0x52F8	3	124	0	300	120	-1	-1	1	Rodrigo & Cerberus
+478923	0x5302	2	90	0	40	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x56B8	2	42	0	300	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x56B9	2	45	0	300	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x56BA	2	52	0	300	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x56C2	2	66	0	300	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x56CC	0	0	0	300	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x56CE	2	20	0	300	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x56E0	1	19	0	20	120	-1	-1	1	Rodrigo & Cerberus
+478923	0x5334	1	32	0	300	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x5335	1	35	0	300	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x5336	1	40	0	300	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x533E	4	190	0	20	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x5348	2	89	0	20	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x5352	2	84	0	300	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x535C	3	124	0	30	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x571C	2	74	0	300	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x571D	2	70	0	30	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x571E	2	76	0	300	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x5726	1	31	0	40	50	-1	-1	1	Rodrigo & Cerberus
+478923	0x5DC0	4	155	0	30	60	-1	-1	1	Rodrigo & Cerberus
+478923	0x5DCA	2	22	1	300	60	-1	-1	1	Rodrigo & Cerberus
+478923	0x4E56	1	52	0	30	0	-1	-1	1	Rodrigo & Cerberus
+478923	0x5DC3	2	108	1	30	60	-1	-1	1	Rodrigo & Cerberus
+478923	0x5DCD	1	66	1	300	60	-1	-1	1	Rodrigo & Cerberus
+478923	0x4E58	2	118	0	30	60	-1	-1	1	Rodrigo & Cerberus
+478923	0x4E59	0	0	0	20	120	-1	-1	1	Rodrigo & Cerberus
+478923	0x4E5A	0	0	0	30	60	-1	-1	1	Rodrigo & Cerberus
+478923	0x4E5B	4	155	0	20	0	-1	-1	1	Rodrigo & Cerberus
+478923	0x4E5C	0	0	0	50	600	-1	-1	1	Rodrigo & Cerberus
+478923	0x4E5E	0	0	0	50	600	-1	-1	1	Rodrigo & Cerberus
+478923	0x4E5D	0	0	0	0	0	-1	-1	1	Rodrigo & Cerberus
+478923	0x4E53	0	0	0	0	0	-1	-1	1	Rodrigo & Cerberus
+478923	0x1911	7	21	0	0	0	-1	-1	1	Rodrigo & Cerberus
+478923	0x56CD	2	20	0	0	0	-1	-1	1	Rodrigo & Cerberus
+478923	0x5608	2	20	0	0	0	-1	-1	1	Rodrigo & Cerberus
+478923	0x5605	2	20	0	0	0	-1	-1	1	Rodrigo & Cerberus
+451004	0x4E87	1	18	0	0	0	-1	-1	1	Ryomen Sukuna
+451004	0x4E48	1	6	0	0	0	-1	-1	1	Ryomen Sukuna
+451004	0x4EB6	0	0	0	0	0	-1	-1	1	Ryomen Sukuna
+451004	0x4EC0	0	0	0	0	0	-1	-1	1	Ryomen Sukuna
+451004	0x1881	8	60	0	0	0	-1	-1	1	Ryomen Sukuna
+451004	0x4E90	0	0	0	0	0	-1	-1	1	Ryomen Sukuna
+451004	0x17BC	5	40	0	0	0	-1	-1	1	Ryomen Sukuna
+252231	0x4E87	1	18	0	0	0	-1	-1	1	Ryomen Sukuna
+252231	0x4E48	1	6	0	0	0	-1	-1	1	Ryomen Sukuna
+252231	0x4EB6	0	0	0	0	0	-1	-1	1	Ryomen Sukuna
+252231	0x4EC0	0	0	0	0	0	-1	-1	1	Ryomen Sukuna
+252231	0x1881	8	60	0	0	0	-1	-1	1	Ryomen Sukuna
+252231	0x4E90	0	0	0	0	0	-1	-1	1	Ryomen Sukuna
+252231	0x17BC	5	40	0	0	0	-1	-1	1	Ryomen Sukuna
+180686	0x4E87	1	18	0	0	0	-1	-1	1	Ryomen Sukuna
+180686	0x4E48	1	6	0	0	0	-1	-1	1	Ryomen Sukuna
+180686	0x4EB6	0	0	0	0	0	-1	-1	1	Ryomen Sukuna
+180686	0x4EC0	0	0	0	0	0	-1	-1	1	Ryomen Sukuna
+180686	0x1881	8	60	0	0	0	-1	-1	1	Ryomen Sukuna
+180686	0x4E90	0	0	0	0	0	-1	-1	1	Ryomen Sukuna
+180686	0x17BC	5	40	0	0	0	-1	-1	1	Ryomen Sukuna
+778951	0x4E39	0	0	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E41	2	24	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E81	2	34	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E47	1	24	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E44	1	32	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E4D	1	16	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E4A	1	23	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E55	1	22	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E50	1	35	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E56	1	75	1	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E51	1	42	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E5B	0	0	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E5A	0	0	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E5D	0	0	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E5C	0	0	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E64	0	0	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E61	0	0	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E6E	0	0	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E67	0	0	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E80	1	100	1	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E85	0	0	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E68	0	0	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E83	1	50	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E70	0	0	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E43	1	43	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E7E	1	19	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E7F	1	32	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E7C	1	30	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E7D	1	37	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E53	1	55	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E54	1	55	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x187F	6	72	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x1891	6	65	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E65	0	0	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E52	1	55	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E8C	0	0	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E3D	1	37	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E8F	1	50	1	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E57	1	45	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E4B	1	40	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E4E	1	26	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E45	1	37	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E48	1	27	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E82	0	0	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E8A	1	23	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E42	0	0	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4	0	0	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E22	0	0	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E8D	1	40	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E84	1	78	1	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E49	1	30	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E46	1	55	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E90	1	66	1	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E8E	1	70	1	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E58	1	45	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E59	1	45	0	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E89	0	0	1	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E77	1	72	1	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E6F	1	72	1	0	0	-1	-1	1	Takasugi Shinsaku
+778951	0x4E6D	1	78	1	0	0	-1	-1	1	Takasugi Shinsaku
+42450	0x3FA	1	22	0	100	180	-1	-1	1	Takeda Shingen
+42450	0x4E6C	1	17	0	100	180	-1	-1	1	Takeda Shingen
+42450	0x3FC	1	40	0	120	300	-1	-1	1	Takeda Shingen
+42450	0x4E6D	1	30	0	120	300	-1	-1	1	Takeda Shingen
+42450	0x3FD	1	40	0	100	300	-1	-1	1	Takeda Shingen
+42450	0x4E6E	1	30	0	100	300	-1	-1	1	Takeda Shingen
+42450	0x4E41	4	104	0	480	420	-1	-1	1	Takeda Shingen
+42450	0x4EE8	4	48	0	480	420	-1	-1	1	Takeda Shingen
+42450	0x4E42	2	62	0	175	120	-1	-1	1	Takeda Shingen
+42450	0x4EE9	2	28	0	175	120	-1	-1	1	Takeda Shingen
+42450	0x4E43	4	136	0	175	120	-1	-1	1	Takeda Shingen
+42450	0x4EEA	4	72	0	175	120	-1	-1	1	Takeda Shingen
+42450	0x4E44	1	75	0	175	0	-1	-1	1	Takeda Shingen
+42450	0x4E72	1	65	0	175	0	-1	-1	1	Takeda Shingen
+42450	0x4E45	2	1	0	150	420	-1	-1	1	Takeda Shingen
+42450	0x4E46	2	0	1	150	420	-1	-1	1	Takeda Shingen
+42450	0x4E4E	3	82	0	150	50	-1	-1	1	Takeda Shingen
+42450	0x4E73	3	66	0	150	50	-1	-1	1	Takeda Shingen
+42450	0x4E56	1	50	0	350	0	-1	-1	1	Takeda Shingen
+42450	0x4E62	2	160	1	150	420	-1	-1	1	Takeda Shingen
+42450	0x4E63	0	0	0	100	600	-1	-1	1	Takeda Shingen
+42450	0x4E7D	1	65	1	100	0	-1	-1	1	Takeda Shingen
+42450	0x4E76	1	65	0	250	0	-1	-1	1	Takeda Shingen
+42450	0x4E7B	2	120	1	100	420	-1	-1	1	Takeda Shingen
+42450	0x4E70	2	62	0	100	420	-1	-1	1	Takeda Shingen
+42450	0x4E71	4	136	0	100	420	-1	-1	1	Takeda Shingen
+42450	0x4E6F	4	104	0	480	120	-1	-1	1	Takeda Shingen
+42450	0x4E8A	2	1	0	150	420	-1	-1	1	Takeda Shingen
+42450	0x4E8B	5	66	0	150	50	-1	-1	1	Takeda Shingen
+42450	0x187B	9	48	0	0	0	-1	-1	1	Takeda Shingen
+42450	0x4E83	1	1	0	0	0	-1	-1	1	Takeda Shingen
+42450	0x1875	9	75	0	0	0	-1	-1	1	Takeda Shingen
+803396	0x4E27	0	0	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E73	1	12	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E83	1	22	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4EA3	0	0	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E77	1	19	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E7A	3	72	1	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E7B	3	78	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E7C	1	38	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E7D	2	32	1	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E7E	1	51	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E99	3	47	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E7F	3	30	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E80	1	10	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E81	4	21	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E86	1	22	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E89	1	48	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4EA2	0	0	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E8C	2	40	1	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E8D	2	40	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E8E	1	50	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E96	3	30	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E97	1	10	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E8F	1	0	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E91	2	51	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4EAD	2	0	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E6D	0	0	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E6E	0	0	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E26	0	0	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x188D	1	20	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4EA4	2	51	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E85	2	44	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E87	2	26	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E84	1	22	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E78	1	20	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E74	1	11	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E3C	0	0	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E2A	0	0	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E75	1	15	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E76	1	19	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E79	1	25	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E9F	1	50	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4E88	2	40	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4EA6	1	48	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4EA5	2	51	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4EA8	0	0	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+803396	0x4EA9	1	5000	0	0	0	-1	-1	1	Tokugawa Kunimatsu
+268880	0x4E36	0	0	0	120	180	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E42	0	0	0	120	200	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E43	0	0	0	120	300	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E3F	2	66	0	20	120	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E4E	2	63	0	30	30	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E4F	1	83	0	30	150	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E50	2	82	0	145	250	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E54	2	40	0	20	250	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E55	1	40	0	10	300	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E57	0	0	0	11	200	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E58	2	105	1	12	150	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E59	2	72	0	250	200	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E5E	0	0	0	200	100	-1	-1	1	Tokugawa Yoshinobu
+268880	0x1889	3	99	0	300	1800	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E85	2	105	1	120	150	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4EAB	2	70	0	25	200	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E7F	2	66	0	100	120	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E80	2	63	0	120	120	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E81	1	83	0	180	150	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E82	2	82	0	145	250	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E83	2	40	0	5	250	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E56	1	40	0	150	300	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E84	0	0	0	240	200	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E5A	2	68	1	240	120	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E5B	1	38	1	65	120	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E5C	1	49	0	10	100	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E5D	0	0	0	35	10	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E5F	0	0	0	25	150	-1	-1	1	Tokugawa Yoshinobu
+268880	0x189D	3	99	0	300	1800	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E86	3	70	0	330	200	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4EB0	1	46	0	12	100	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4EAD	1	49	0	35	100	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4EAC	2	68	1	240	120	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4EB2	2	76	0	145	250	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4EAF	2	82	0	0	0	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E44	0	0	0	0	0	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E46	0	0	0	0	0	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E9A	0	0	0	0	0	-1	-1	1	Tokugawa Yoshinobu
+268880	0x4E91	3	70	0	0	0	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E36	0	0	0	120	180	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E42	0	0	0	120	200	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E43	0	0	0	120	300	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E3F	2	66	0	20	120	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E4E	2	63	0	30	30	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E4F	1	83	0	30	150	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E50	2	82	0	145	250	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E54	2	40	0	20	250	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E55	1	40	0	10	300	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E57	0	0	0	11	200	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E58	2	105	1	12	150	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E59	2	72	0	250	200	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E5E	0	0	0	200	100	-1	-1	1	Tokugawa Yoshinobu
+66670	0x1889	3	99	0	300	1800	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E85	2	105	1	120	150	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4EAB	2	70	0	25	200	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E7F	2	66	0	100	120	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E80	2	63	0	120	120	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E81	1	83	0	180	150	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E82	2	82	0	145	250	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E83	2	40	0	5	250	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E56	1	40	0	150	300	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E84	0	0	0	240	200	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E5A	2	68	1	240	120	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E5B	1	38	1	65	120	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E5C	1	49	0	10	100	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E5D	0	0	0	35	10	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E5F	0	0	0	25	150	-1	-1	1	Tokugawa Yoshinobu
+66670	0x189D	3	99	0	300	1800	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E86	3	70	0	330	200	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4EB0	1	46	0	12	100	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4EAD	1	49	0	35	100	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4EAC	2	68	1	240	120	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4EB2	2	76	0	145	250	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4EAF	2	82	0	0	0	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E44	0	0	0	0	0	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E46	0	0	0	0	0	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E9A	0	0	0	0	0	-1	-1	1	Tokugawa Yoshinobu
+66670	0x4E91	3	70	0	0	0	-1	-1	1	Tokugawa Yoshinobu
+307259	0x4E48	1	35	0	20	0	-1	-1	1	Yamagata Masakage
+307259	0x4E49	1	38	0	50	0	-1	-1	1	Yamagata Masakage
+307259	0x4E4A	2	88	0	50	0	-1	-1	1	Yamagata Masakage
+307259	0x4E52	1	42	0	50	0	-1	-1	1	Yamagata Masakage
+307259	0x4E5C	1	37	0	100	300	-1	-1	1	Yamagata Masakage
+307259	0x4E66	1	49	0	50	0	-1	-1	1	Yamagata Masakage
+307259	0x4E68	1	70	0	50	0	-1	-1	1	Yamagata Masakage
+307259	0x4E72	1	59	0	100	250	-1	-1	1	Yamagata Masakage
+307259	0x4E7C	1	59	0	100	250	-1	-1	1	Yamagata Masakage
+307259	0x4E84	1	34	0	20	0	-1	-1	1	Yamagata Masakage
+307259	0x4E85	1	32	0	50	0	-1	-1	1	Yamagata Masakage
+307259	0x4E86	1	34	0	50	0	-1	-1	1	Yamagata Masakage
+307259	0x4E87	1	53	0	50	0	-1	-1	1	Yamagata Masakage
+307259	0x4E88	1	40	0	50	0	-1	-1	1	Yamagata Masakage
+307259	0x4E8E	1	55	0	300	0	-1	-1	1	Yamagata Masakage
+307259	0x4E98	2	85	0	30	500	-1	-1	1	Yamagata Masakage
+307259	0x4E99	1	90	1	50	0	-1	-1	1	Yamagata Masakage
+307259	0x4E5D	1	95	1	80	900	-1	-1	1	Yamagata Masakage
+307259	0x4E6C	1	70	1	100	0	-1	-1	1	Yamagata Masakage
+307259	0x4E6E	1	110	1	100	0	-1	-1	1	Yamagata Masakage
+307259	0x1873	3	85	0	0	0	-1	-1	1	Yamagata Masakage
+307259	0x4E67	1	49	0	0	0	-1	-1	1	Yamagata Masakage
+307259	0x4E6D	1	30	1	0	0	-1	-1	1	Yamagata Masakage

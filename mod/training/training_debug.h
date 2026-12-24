@@ -107,7 +107,9 @@ static int MenuPauseActorPresent(uint64_t a) {
     int dead = 0; uint64_t hp = 0, max = 0;
     return a && ActorInTable(a) && !ActorDeadNow(a, &dead, &hp, &max) && max && hp;
 }
+static uint64_t MlpMenuActor(void);  // move_list_panel_game.h: the Shift + M Move list page's boss actor while that page is open, else 0
 static int MenuPauseBossPresent(void) {
+    { const uint64_t ma = MlpMenuActor(); if (ma && MenuPauseActorPresent(ma)) return 1; }  // user 2026-12-23 a field boss without a HUD bar yet
     for (int s = 0; s < N3T_SLOTS; ++s)
         if (SlotAlive(s) && MenuPauseActorPresent(g_slot_act[s])) return 1;
     uint64_t actors[8]; const int n = KbCollect(actors, 8, 0);

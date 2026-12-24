@@ -182,6 +182,9 @@ static __attribute__((noinline)) int SetAware(uint64_t actor, const char* why) {
 }
 static void AwareTick(void) {
     if (!g_aw.a || (int)(GetTickCount() - g_aw.t) < 0) return;
+    // user 2026-12-22 (Rodrigo R4A21 crash, CharacterAIThread +5F4B7B): a round reset deleted the boss 0.4 s before its 1.5 s retry, and SetAwareFlg
+    // ran on the freed actor's AI object ('AWARE retry: exception C0000005', then the AI thread read a null pointer). Only a live actor gets the call.
+    if (!ActorInTable(g_aw.a)) { Log("AWARE %s: actor %p gone (deleted), skipped", g_aw.n ? "retry" : "spawn", (void*)g_aw.a); g_aw.a = 0; return; }
     SetAware(g_aw.a, g_aw.n ? "retry" : "spawn");
     if (g_aw.n++ >= 1) g_aw.a = 0; else g_aw.t = GetTickCount() + 1500;
 }
@@ -258,6 +261,8 @@ static int Despawn2(int idx, int deferDead) {
     for (int i = 0; i < n; ++i) if (cur[i] == a) found = 1;
     if (!found) { Log("DESPAWN #%d %p: not in actor table any more (already gone)", idx, (void*)a); SlotForget(g_sp_actor[idx]); g_sp_actor[idx] = 0; g_sp_handle[idx] = 0; return 0; }
     if (deferDead && DespawnDeadDefer(idx)) return 1;
+    if (g_aw.a == a) g_aw.a = 0;  // no SetAwareFlg retry on the deleted boss (user 2026-12-22 crash)
+    if (g_mon.a == a) g_mon.a = 0;
     ActorDelete(a);
     Log("DESPAWN #%d %p: native delete 2BF7E8 called", idx, (void*)a);
     SlotForget(g_sp_actor[idx]); g_sp_actor[idx] = 0; g_sp_handle[idx] = 0;

@@ -22,6 +22,7 @@
 #include "../shared/sm_host.h"
 #include "../shared/livegate.h"       // v3 Core live on/off flag ([Mods] StyleMeter)
 #include "../shared/meter_onoff_abi.h"  // Nioh3StyleMeter_SetOn (Mods page)
+#include "../shared/fresh_round.h"  // user 2026-12-22: Training FreshRound serial
 void N3MhStart(void);  // mod/meterhost/meterhost.c: the standalone host (hosts the meters when Training is not loaded)
 
 #define N3T_SLOTS 26

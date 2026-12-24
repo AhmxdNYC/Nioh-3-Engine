@@ -58,6 +58,10 @@ build\rush_records_test.exe || exit /b 1
 rem human 2026-12-20: Depths: all floor bosses - pool filter / pick / fill (pure logic, offline)
 cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\depths_pool_test.obj /Febuild\depths_pool_test.exe tests\depths_pool_test.cpp >build\depths_pool_test.txt 2>&1 || (type build\depths_pool_test.txt & exit /b 1)
 build\depths_pool_test.exe || exit /b 1
+cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\depths_soak_test.obj /Febuild\depths_soak_test.exe tests\depths_soak_test.cpp >build\depths_soak_test.txt 2>&1 || (type build\depths_soak_test.txt & exit /b 1)
+build\depths_soak_test.exe || exit /b 1
+cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\all_bosses_reach_test.obj /Febuild\all_bosses_reach_test.exe tests\all_bosses_reach_test.cpp >build\all_bosses_reach_test.txt 2>&1 || (type build\all_bosses_reach_test.txt & exit /b 1)
+build\all_bosses_reach_test.exe Nioh3BossRematch_bosses.tsv || exit /b 1
 copy /y Nioh3BossRematch.ini bin\ >nul
 copy /y Nioh3BossRematch_bosses.tsv bin\ >nul
 echo built %~dp0bin\Nioh3BossRematch.asi

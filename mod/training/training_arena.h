@@ -111,9 +111,12 @@ static inline __attribute__((always_inline)) void ArenaSpawn(float* b, const uin
     if (r && g_cfg_bgm && g_ar_bgm) BgmStart(g_ar_bgm);
     if (r) BhStart(r);  // #9133 boss AI held until the screen is visible + BossGraceAfterCoverMs
 }
+static void NativeFieldTick(void);  // native_field.h (human 2026-12-23)
 static void ArenaTick(void) {
     int duplicate = 0, holding = 0;
-    if (g_ar.active || (g_tr.active && g_tr.arena)) duplicate = FallbackDedupe();
+    // noBoss 2 = native field route: the game's own placement is the fight, never deleted here
+    if ((g_ar.active && g_ar.noBoss != 2) || (g_tr.active && g_tr.arena)) duplicate = FallbackDedupe();
+    NativeFieldTick();
     if (!g_ar.active) return;
     DWORD now = GetTickCount(), dt = now - g_ar.t0;
     uint64_t s = StageMgr(); int st = StageState(), cell = s ? *(int32_t*)(s + 0x504) : -2;
@@ -157,7 +160,7 @@ static void ArenaTick(void) {
             owner_wait:
             if (RushArenaRelease(g_ar.noBoss, duplicate, holding, g_ar.spawned, now - g_ar.tSpawn)) {
                 g_ar.released = 1;
-                if (g_ar.noBoss) Log("ARENA +%lu ms CONTROL: player released at %.0f %.0f %.0f, no boss (Boss Rush arena travel)", dt, pos[0], pos[1], pos[2]);
+                if (g_ar.noBoss) Log("ARENA +%lu ms CONTROL: player released at %.0f %.0f %.0f, no boss (%s)", dt, pos[0], pos[1], pos[2], g_ar.noBoss == 2 ? "native field route: the game's own boss" : "Boss Rush arena travel");
                 else Log("ARENA +%lu ms CONTROL: player released at %.0f %.0f %.0f (command -> control %.2f s)", dt, pos[0], pos[1], pos[2], dt / 1000.0);
                 RushTrace(RT_RELEASED, "control released, player %.0f %.0f %.0f%s", pos[0], pos[1], pos[2], g_ar.noBoss ? " (no boss)" : "");
             }
@@ -383,6 +386,7 @@ static int g_cfg_session_nodeath = 1; static uint64_t g_nd_char; static DWORD g_
 // the floor is healed in place (fight goes on); 0 = HP at the floor counts as a death: instant in-arena respawn (the existing round reset: full HP,
 // round-1 spot, boss respawned, stance / repeat / aggro kept). Either way native NoDeath stays on (SessionNoDeath), so the game's own death
 // flow (game over -> shrine load) never runs inside Training / Boss Match.
+static int g_cfg_beat_notice = 0;  // user 2026-12-22 (Rodrigo "appears and disappears"): [Summon] BeatenNotice 1 = say on screen that the round was lost and resets (default 0: new feature)
 static int g_cfg_cantdie = 1; static DWORD g_cd_t; static int g_cfg_beat_ms = 0, g_ph_wfail; static volatile LONG g_ph_logs;  // #14267: [Summon] BeatenRespawnMs (0..5000, was a fixed 2000)
 static int g_cfg_tr_dist = 300, g_cfg_tr_win = 0, g_cfg_tr_nodeath = 1, g_cfg_fn_summon = 1, g_cfg_fn_arena = 1, g_cfg_body_fade = 1, g_cfg_body_delay = 25000;
 // #6774: native kill = the boss death animation plays out in full. The kill-time fade (DeathBlowRequired=0) was f30 (0.5 s) and hid the death animation:
@@ -489,7 +493,13 @@ static void PlayerRecoverFull(void) {  // Player::RecoverFull (VM 23AAB04)
     if (p) ((void (*)(uint64_t, uint64_t, uint64_t))GrFn(0x54AFBC))(CharMgr(), 0, 0);
     p = ((uint64_t (*)(uint32_t))GrFn(0x20A914))(0);
     if (p) ((void (*)(uint64_t))GrFn(0x204E038))(p);
-    uint64_t c = 0, m = 0; PlayerHp(&c, &m); Log("TRAIN player RecoverFull: HP %llu / %llu", c, m);
+    uint64_t c = 0, m = 0; PlayerHp(&c, &m);
+    // user 2026-12-22: after a lost round RecoverFull left the player at half HP (2057 / 4113 every time since 12-21), so the next round started
+    // half dead and the boss reset every few seconds. Top up with the same HP field write Infinite health uses (proven: '(refilled)').
+    if (m && c < m) { uint64_t me = PlayerChar(), h = 0, back = 0;
+        if (me && Rd64(me + 0x3A0, &h) && h) { __try { *(volatile uint64_t*)(h + 0x58) = m; back = *(volatile uint64_t*)(h + 0x58); } __except (EXCEPTION_EXECUTE_HANDLER) { back = 0; } }
+        Log("TRAIN player RecoverFull: HP %llu / %llu -> top-up to full %s", c, m, back == m ? "ok" : "did not stick"); if (back == m) c = m; }
+    Log("TRAIN player RecoverFull: HP %llu / %llu", c, m);
 }
 static int NativeFightRecoverPos(float p[4]);
 static volatile LONG g_field_hold; // #89181: open-world teleport is holding the player on the target

@@ -114,6 +114,55 @@ inline Pick PickFor(const uint8_t* rows, uint32_t n, uint32_t seed) {
     return p;
 }
 
+// ---- human 2026-12-21 'Depths soak test' (rematch.cpp DsTick) - target every boss of the pool once ----
+// One boss of the pool: its name (nullptr = a key the name list does not know) and the char of its first eligible row.
+struct Fam { const char* name; uint32_t chr; };
+inline bool SameFam(const Fam& a, const char* name, uint32_t chr) {
+    if (a.name || name) return a.name && name && !strcmp(a.name, name);
+    return a.chr == chr;
+}
+// The pool's bosses, in table order (same grouping as PickFor). Returns the count (max cap).
+inline int Families(const uint8_t* rows, uint32_t n, Fam* out, int cap) {
+    int nf = 0;
+    if (!rows || !n || n > 4096) return 0;
+    for (uint32_t i = 0; i < n; ++i) {
+        const uint8_t* r = rows + (size_t)i * kRowSize;
+        if (!Eligible(r) || !RowChar(r)) continue;
+        const char* nm = NameOf(RowKey(r));
+        int f = 0;
+        while (f < nf && !SameFam(out[f], nm, RowChar(r))) ++f;
+        if (f == nf && nf < cap) out[nf++] = Fam{nm, RowChar(r)};
+    }
+    return nf;
+}
+// The boss PickFor gives for this seed (false = no pool). chr / key = the picked row's.
+inline bool PickFam(const uint8_t* rows, uint32_t n, uint32_t seed, Fam& f, uint32_t& chr, uint16_t& key) {
+    const Pick p = PickFor(rows, n, seed);
+    if (p.row < 0) return false;
+    const uint8_t* r = rows + (size_t)p.row * kRowSize;
+    chr = RowChar(r);
+    key = RowKey(r);
+    f = Fam{NameOf(key), chr};
+    return true;
+}
+// A 28-bit seed (low 16 bits never 0, like the game's) whose pick is boss `want`; tries seeds from `start` on. 0 = none in maxTries.
+inline uint32_t SeedFor(const uint8_t* rows, uint32_t n, const Fam& want, uint32_t start, int maxTries, uint32_t* chrOut = nullptr, uint16_t* keyOut = nullptr) {
+    for (int i = 0; i < maxTries; ++i) {
+        uint32_t s = Mix(start + (uint32_t)i * 0x9E3779B1u) & 0x0FFFFFFFu;
+        if (!(s & 0xFFFF)) s |= 1;
+        Fam f;
+        uint32_t chr = 0;
+        uint16_t key = 0;
+        if (!PickFam(rows, n, s, f, chr, key)) return 0;
+        if (SameFam(want, f.name, f.chr)) {
+            if (chrOut) *chrOut = chr;
+            if (keyOut) *keyOut = key;
+            return s;
+        }
+    }
+    return 0;
+}
+
 // Overwrite the game's Floor Boss struct with spawn row `row` the way BossInfo fills it: char, row+8, keep the arena stage
 // (+8, the game's), flag +9 = row+0x13 & 1.
 inline void Fill(uint8_t* out, const uint8_t* row) {

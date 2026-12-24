@@ -434,7 +434,7 @@ int main(int argc, char** argv) {
             printf("confirmed: %d rows, not recently confirmed %d (%d listed without Show all), %d leak\n", conf, unc, uncListed, leak);
             // RD759 (Hanzo Novice) moved to the waves mission-start path (#89329) and was re-confirmed there 2026-11-15 (PC2 #106739, 406b3855): 63 confirmed;
             // DLC2 Shimabara adds +13 playable unconfirmed rows (R 8, H 2, D 3) and +7 net X rows (+8 field bosses, -1 Shishido Kagetoshi promoted to H): 63 / 78 (41 non-X).
-            CHECK(conf == 63 && unc == 78 && uncListed == 41 && leak == 0 && favMove == 0, "audit #84941 + DLC2: 63 confirmed / 78 not (41 non-X), favorites do not change membership");
+            CHECK(conf == 63 && unc == 78 + 39 && uncListed == 41 && leak == 0 && favMove == 0, "audit #84941 + DLC2 + all bosses (+39 X rows): 63 confirmed / 117 not (41 non-X), favorites do not change membership");
             CHECK(bossAll.hasUnconfirmed && bossAll.Stops() >= boss.Stops(), "Show all keeps the stop");
         }
         int sengoku = -1, wavesEra = -1;

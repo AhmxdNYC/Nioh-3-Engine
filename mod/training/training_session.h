@@ -1,3 +1,4 @@
+static void RoundItemsSnapshot(const char* why); static void RoundItemsRestore(const char* why);  // round_items_game.h (user 2026-12-23)
 #include "../shared/n3modules.h"  // N3ModA/W: module .dll first, then the layout-1 root .asi (TASK #197037)
 // user #14267 Infinite health ON: HP below max -> set back to max at once. Direct write of the HP field PlayerHp reads ([[actor+0x3A0]+0x58]);
 // if the write does not stick 3 times (the game keeps HP elsewhere), Player::RecoverFull every 250 ms instead (proven: TrainRetry).
@@ -56,13 +57,65 @@ static int SummonStart(const char* tok, float d) {
     g_sp.active = 1; SpawnTick();
     return 1;
 }
-static void TrainClear(const char* why) {  // remove our boss and its HUD/BGM state
+// user 2026-12-22 (Rodrigo R4A21 Boss Match, crashes 04:57:38 and 13:01:19): both crash reports are the CharacterAIThread at Nioh3.exe+5F4B7B
+// (v3.00.02), read of 0 in the boss AI's update, RDI = the AI of the round's boss that the lost-round reset had just deleted (13:01:19: 'AGGRO ...
+// ai 0000013F2E445C90' = crash RDI). The pump deletes on the game thread while the AI thread may be inside that boss's AI update (thread proc 567CA7
+// -> 8E142C -> 20759C -> 5F5DEC -> 5F4B7B: +0x2080 count still set, +0x1520 array already 0). 8E142C only runs the update while ai+0x15A4 == 1
+// (+0x1574 before DLC2), and the game's own AI-off (668D74 = Character AI off, used by idle hold / Ki break hold) writes ai+0x15A4 = 0. So a LIVE
+// boss removed by a round reset gets AI off first, a short fade, and the native delete LiveDeleteMs later (default 250 ms = ~15 frames, the AI thread
+// has left its update by then); the next round's spawn waits until that delete ran. Dead bosses keep the GH #108 path. Bug fix: always on.
+static void IhNativeAi(uint64_t actor, int on);
+static int BhAiOn(uint64_t a);
+static int g_cfg_live_del_ms = 250;
+static struct { uint64_t a; uint32_t h0, h1; DWORD due; int tries; } g_ld[8];
+static int LiveDelPending(void) { for (int k = 0; k < 8; ++k) if (g_ld[k].a) return 1; return 0; }
+static int LiveDeleteQueue(int idx, const char* why) {
+    if (idx < 0 || idx >= g_nsp || !g_sp_actor[idx]) return 0;
+    const uint64_t a = g_sp_actor[idx];
+    if (!ActorInTable(a)) return 0;  // Despawn2 logs 'already gone'
+    uint64_t hc = 0, hm = 0;
+    if (!ActorHp(a, &hc, &hm) || !hm || !hc) return 0;  // dead / unreadable: the existing path (a dead boss's AI is not running)
+    int k; for (k = 0; k < 8 && g_ld[k].a; ++k) {}
+    if (k == 8) return 0;
+    const int before = BhAiOn(a); int ok = 1;
+    __try { IhNativeAi(a, 0); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
+    if (!ok) { Log("DESPAWN #%d %p (%s): AI off faulted, deleting at once as before", idx, (void*)a, why); return 0; }
+    const int after = BhAiOn(a);
+    const int faded = FadeOutActor(idx, 6.0f);
+    g_ld[k].h0 = *(uint32_t*)a; g_ld[k].h1 = *(uint32_t*)(a + 4); g_ld[k].due = GetTickCount() + (DWORD)g_cfg_live_del_ms; g_ld[k].tries = 0; g_ld[k].a = a;
+    if (g_aw.a == a) g_aw.a = 0;
+    if (g_mon.a == a) g_mon.a = 0;
+    Log("DESPAWN #%d %p (%s): live boss (HP %llu/%llu): AI off first (game's own AI-off, AI flag %d -> %d), %s; native delete in %d ms (R4A21 AI-thread crash fix)",
+        idx, (void*)a, why, hc, hm, before, after, faded ? "fading out" : "no fade", g_cfg_live_del_ms);
+    SlotForget(a); g_sp_actor[idx] = 0; g_sp_handle[idx] = 0;
+    return 1;
+}
+static void LiveDelTick(void) {  // pump, before TrainTick (the respawn waits for this)
+    const DWORD now = GetTickCount();
+    for (int k = 0; k < 8; ++k) {
+        if (!g_ld[k].a || (int)(now - g_ld[k].due) < 0) continue;
+        if (GameState() && GameState()[2]) { g_ld[k].due = now + 500; continue; }  // never delete during a load
+        const uint64_t a = g_ld[k].a;
+        if (!ActorInTable(a) || *(uint32_t*)a != g_ld[k].h0 || *(uint32_t*)(a + 4) != g_ld[k].h1) { g_ld[k].a = 0; Log("DESPAWN live %p: already gone, nothing to delete", (void*)a); continue; }
+        if (BhAiOn(a) == 1 && g_ld[k].tries < 4) {  // something switched the AI back on: off again, wait again
+            __try { IhNativeAi(a, 0); } __except (EXCEPTION_EXECUTE_HANDLER) { }
+            g_ld[k].tries++; g_ld[k].due = now + (DWORD)g_cfg_live_del_ms;
+            Log("DESPAWN live %p: AI was on again, off again (try %d), delete in %d ms", (void*)a, g_ld[k].tries, g_cfg_live_del_ms); continue;
+        }
+        g_ld[k].a = 0;
+        ActorDelete(a);
+        Log("DESPAWN live %p: native delete 2BF7E8 called (AI flag %d, R4A21 fix)", (void*)a, BhAiOn(a));
+    }
+}
+// safeLive 1 (round reset / lost round): a live boss goes through LiveDeleteQueue; 0 = deleted at once as before.
+static void TrainClear2(const char* why, int safeLive) {  // remove our boss and its HUD/BGM state
     IhStop(why, 0);
     if (g_bm.active) { BossModeEnd(why); g_bm.active = 0; }
     BgmStop(why); FakeGaugeHide(why);  // the force-hide inside is required: without it the HUD gauge row keeps reading the despawned actor (crash 0xC0000005 at 4893CC, bridge 4942 test)
-    for (int i = 0; i < g_nsp; ++i) if (g_sp_actor[i]) Despawn(i);
+    for (int i = 0; i < g_nsp; ++i) if (g_sp_actor[i]) { if (!safeLive || !LiveDeleteQueue(i, why)) Despawn(i); }
     g_nsp = 0; g_watch = 0; g_mon.a = 0;
 }
+static void TrainClear(const char* why) { TrainClear2(why, 0); }
 // bridge 12614 (cx-pc study 10541): one despawn-all transaction for every entry point. Cancels a pending spawn so a late actor cannot appear after it, deletes every tracked actor,
 // and resets the 32-slot counter only after the removal pass (individual Despawn never lowers g_nsp, so tracking otherwise stops after 32 cumulative spawns).
 static int DespawnAll(const char* why) {
@@ -280,12 +333,39 @@ static int TrainStart(const char* tok, float d) {
     if (TrNoDeath()) PlayerSetNoDeath(1);
     g_tr.tRespawn = GetTickCount() + 300;  // the native delete of the previous boss is applied on a later frame: spawn shortly after
     g_tr.active = 1; IhDefaultSession(); BossMatchDefaults(); Log("TRAIN start %s dist %.0f (round 1)", tok, d); g_cfg_tr_dist = (int)d;
+    RoundItemsSnapshot("training session start");  // user 2026-12-23: items + soul cores restored on each FreshRound reset
     FightBeginSession();
     return 1;
 }
 static int g_cfg_tr_respawn = 2000;
 // user #7118 / round-2: [Summon] AutoRetryOnDeath (g_cfg_autoretry, default 0; legacy key InstantRespawn read as fallback). 0 = player beaten -> TrainLost: the boss is
 // removed (boss mode / BGM / bar ended), player healed and put back on the round-1 spot, NO respawn: the Return gate appears. 1 = instant round reset (TrainRetry).
+static void BhkSay(const char* fmt, ...);  // boss_hotkeys_game.h: the 1.6 s top-centre confirmation line
+// user 2026-12-22 (Rodrigo "keeps appearing and disappearing"): a lost round resets at once (#13229, NoDeath keeps the player at 1 HP, no death
+// animation), so the boss vanishing and coming back 2 s later looked like a spawn bug. Say it on screen when the round is reset (not Boss Rush,
+// which ends; not the Return gate path, which removes the boss). [Summon] BeatenNotice 0 = silent as before.
+static int BeatenNoticeWanted(int on, int rush, int practice, int autoretry, int gate) { return on && !rush && (practice || autoretry || !gate); }
+// user 2026-12-22: [Summon] FreshRound 1 = a round reset (lost round / retry) is a fresh fight: the style meter (score, rank, combo, variety, defense
+// and Displacement x3 streaks, result card, Arts Proficiency run), the DPS meter numbers and the Attack names list start over, the player's Ki is
+// refilled (HP: PlayerRecoverFull as before). The meters live in other DLLs: they poll Nioh3Training_FreshRoundSerial (shared/fresh_round.h) and reset
+// when it changes. The frame meter already starts over on the new boss actor (FmFeedFollow), Ki break / boss bar / boss mode come from the new spawn.
+// Not done (no proven game call yet): clearing the player's buffs / debuffs / status ailments, leftover projectiles. 0 (default) = as before.
+static int g_cfg_fresh_round = 0;
+static volatile LONG g_fresh_serial;
+__declspec(dllexport) LONG Nioh3Training_FreshRoundSerial(void) { return InterlockedCompareExchange(&g_fresh_serial, 0, 0); }
+static void AoRoundReset(void);
+// user 2026-12-23: FreshRoundSignal = the reset itself (the field boss instant reset uses it as well, fieldboss_reset_game.h);
+// FreshRoundApply = only when [Summon] FreshRound is on (Training round resets).
+static void FreshRoundSignal(const char* why) {
+    const LONG n = InterlockedIncrement(&g_fresh_serial);
+    AoRoundReset();
+    int kiOk = 0; uint64_t me = PlayerChar(), st = 0;  // Ki: the same raw write as infinite Ki / Reset fight (st+0xAC = st+0xB0, bounded)
+    if (me && Rd64(me + 0x3A0, &st) && st) {
+        __try { volatile float* cur = (volatile float*)(st + 0xAC); const float km = *(volatile float*)(st + 0xB0); if (km > 0.0f && km <= 100000.0f) { *cur = km; kiOk = 1; } } __except (EXCEPTION_EXECUTE_HANDLER) { kiOk = 0; }
+    }
+    Log("TRAIN fresh round #%ld (%s): style meter / DPS meter / attack names reset signalled, player Ki refill %d (FreshRound 1)", n, why, kiOk);
+}
+static void FreshRoundApply(const char* why) { if (g_cfg_fresh_round) FreshRoundSignal(why); }
 static void TrainRetry(const char* why) {
     if (!g_tr.active) { Log("TRAIN retry (%s): no session", why); return; }
     if (g_np.armed) FightFinish(PlayerDeadNow() ? FL_LOSS : FL_QUIT); // commit held kill before replacing the attempt
@@ -302,7 +382,9 @@ static void TrainRetry(const char* why) {
         g_ar.placement = g_arena_placement = g_fb.row->placement[0];
         g_ar.active = 0;
     }
-    TrainClear(why); PlayerRecoverFull(); if (TrNoDeath() && !g_tr.nodeath) PlayerSetNoDeath(1);
+    TrainClear2(why, 1); PlayerRecoverFull(); if (TrNoDeath() && !g_tr.nodeath) PlayerSetNoDeath(1);
+    FreshRoundApply(why);
+    if (g_cfg_fresh_round) RoundItemsRestore(why);  // user 2026-12-23: items + soul cores back to the session start
     TrSafeStart("retry");
     if (g_tr.hasStart) { int w = PlayerRecoveryWarp(g_tr.pp); Log("TRAIN retry: player back to the round-1 position %.0f %.0f %.0f -> %d", g_tr.pp[0], g_tr.pp[1], g_tr.pp[2], w); }
     g_dead_at = 0; g_dead_id = 0;
@@ -314,7 +396,7 @@ static void TrainRetry(const char* why) {
 static volatile DWORD g_gate_maskUntil; static int g_cfg_gate_mask_hold = 2000;  // #9909 [Return] ReturnGateMaskHoldMs; mask forced on after a lost round's put-back
 static void TrainLost(void) {  // AutoRetryOnDeath 0: player beaten -> boss gone, no respawn, wait for the Return gate choice
     g_gate_maskUntil = GetTickCount() + 2500; if (!g_gate_maskUntil) g_gate_maskUntil = 1;  // #9909: the put-back lands next to the gate: no unmasked frames while the position settles
-    TrainClear("player beaten"); PlayerRecoverFull(); if (TrNoDeath() && !g_tr.nodeath) PlayerSetNoDeath(1);
+    TrainClear2("player beaten", 1); PlayerRecoverFull(); if (TrNoDeath() && !g_tr.nodeath) PlayerSetNoDeath(1);
     g_sp.active = 0; g_vf.active = 0; g_vf.respawnAt = 0;
     TrSafeStart("lost");
     if (g_tr.hasStart) { int w = PlayerRecoveryWarp(g_tr.pp); Log("TRAIN lost: player back to the round-1 position %.0f %.0f %.0f -> %d", g_tr.pp[0], g_tr.pp[1], g_tr.pp[2], w); }
@@ -354,6 +436,7 @@ static void TrainAttachArena(const ArenaRow* r, const float* pp, const float* bp
     g_practice_arena_mission = 0;  // human #121995: the arena Practice session is attached
     if (TrNoDeath()) PlayerSetNoDeath(1);
     g_tr.active = 1; IhDefaultSession(); BossMatchDefaults(); Log("TRAIN arena session %s: round 1 pose player %.0f %.0f %.0f boss %.0f %.0f %.0f (retry stays in the arena)", r->id, pp[0], pp[1], pp[2], bp[0], bp[1], bp[2]);
+    RoundItemsSnapshot("training arena session start");  // user 2026-12-23
     FightBeginSession();
 }
 static int PhSession(void) { return g_tr.active || g_bm.active || g_ar.active; }
@@ -459,6 +542,7 @@ static inline __attribute__((always_inline)) void TrainBodyFadeTick(DWORD now) {
 static void TrainTick(void) {
     if (!g_tr.active) return;
     DWORD now = GetTickCount();
+    if (g_tr.tRespawn && (int)(now - g_tr.tRespawn) >= 0 && LiveDelPending()) { g_tr.tRespawn = now + 50; if (!g_tr.tRespawn) g_tr.tRespawn = 1; }  // R4A21 fix: the old boss is deleted first
     if (g_tr.tRespawn && (int)(now - g_tr.tRespawn) >= 0) { g_tr.tRespawn = 0; g_tr.tReport = 1; FallbackSpawn(); }
     if (g_tr.tReport && g_nsp > 0 && g_sp_actor[g_nsp - 1]) { Log("TRAIN round %d: boss in the world %lu ms after the command", g_tr.round, now - g_tr.tCmd); g_tr.tReport = 0; }
     TrainNoDeathTick(now);
@@ -466,7 +550,7 @@ static void TrainTick(void) {
     const int ph = !g_ph_native_death_actor && PlayerHp(&c, &m) ? PhDecide(g_cfg_cantdie, TrNoDeath(), g_tr.beaten, g_tr.lost, c, m) : PH_NONE;  // player_hp.h
     if (ph == PH_REFILL) PlayerRefill(c, m);  // user #14267 Infinite health ON: never lose HP
     else if (ph == PH_BEATEN) {
-        if (!g_tr.beaten) FightFinish(FL_LOSS);
+        if (!g_tr.beaten) { FightFinish(FL_LOSS); if (BeatenNoticeWanted(g_cfg_beat_notice, g_rf.session, g_tr.practice, g_cfg_autoretry, g_cfg_gate)) BhkSay("You were beaten - round %d starts again", g_tr.round + 1); }
         g_tr.beaten = 1; g_tr.tBeat = now; Log("TRAIN round %d: player beaten (HP %llu / %llu), %s in %d ms", g_tr.round, c, m, g_rf.session ? "ending the Boss Rush fight (no retry)" : g_tr.practice ? "resetting the round in place (Practice session)" : g_cfg_autoretry ? "resetting the round (AutoRetryOnDeath 1)" : "removing the boss for the Return gate (AutoRetryOnDeath 0)", g_cfg_beat_ms);
         RushTrace(RT_LOST, "death input: PhDecide = beaten, player HP %llu / %llu (CantDie %d, NoDeath %d, native-death actor %d), last player HP change %lu ms ago", c, m, g_cfg_cantdie, TrNoDeath(), g_ph_native_death_actor != 0, g_rf.traceHitAt ? now - g_rf.traceHitAt : 0UL);
     }
@@ -521,6 +605,9 @@ static ReqFn o_req;
 static uint32_t g_imgSize;
 #define PH_EXTRA_PROTECTION() EntryCoverProtect()
 #define PH_MODE() PhMode()  // human 2026-12-18 Can't die everywhere (online gate)
+#include "player/fieldboss_hit.h"  // user 2026-12-23 field boss instant reset: lethal hit -> reset, not death
+#define PH_FBR_LIVE() (g_fbr_live != 0)
+#define PH_FBR_APPLY(hp, dmg) FbrApplyHp((hp), (dmg), "HP damage entry 787268")
 #include "player/player_hp_entry.h"
 // [BossAI] AttackCooldownPct lives in Nioh3EnemyAI.dll (TASK #195909). ea_access.h supplies AcdInstall.
 static const char* SwapGate(const ArenaRow* r) {

@@ -174,6 +174,25 @@ static inline int AoNameMoveCtx(const AoCtx* c, uint32_t act, uint32_t word, uin
 static inline int AoDodgeWindow(int kind, int hits, double firstWinMs) {
     return (kind == AO_L_BASIC || kind == AO_L_UNKNOWN) && hits > 0 && firstWinMs >= 0.0 && firstWinMs <= AO_DODGE_WIN_MS;
 }
+// human 2026-12-24 "for Spear, make sure dodge attacks do not show up in the attack overlay ... it happens with just their ids, only real
+// spear attacks should show up": log 05:01-05:02 - Spear dodges (0x61D7 / 0x61E0 Mid, 0x6219 High, 0x6255 Low) were already hidden, but
+// the attack out of each dodge was listed: 0x62AC "Dodge attack (Mid)" (Bonhomme label) and the bare ids 0x6321 (after a Mid or Low
+// dodge, first window 18 f) and 0x63A4 (after a High dodge, 15 f). Two rules on the final name, any weapon:
+//  - a basic line whose label names a dodge / evade / roll / backstep / sidestep is not listed, attack or not ("Dodge attack",
+//    "Dodge Quick", "Roll atk", "Heaven Flash dodge"...); martial arts / skills are never tested (Vault Strike etc. stay).
+//  - a move that only has a bare id ("Spear move 0x6321", "Move 0x...") is not listed: the overlay shows named weapon moves only.
+// Hidden moves still end a basic string (AoNoteListed sees them as AO_L_SKILL) and are logged "[universal, not listed]".
+static inline int AoDodgeLabel(const char* s) {
+    static const char* const nd[] = {"dodge", "evade", "roll", "backstep", "back step", "sidestep", "side step"};
+    if (!s) return 0;
+    char lo[AO_NAME]; size_t i = 0; for (; s[i] && i + 1 < sizeof lo; ++i) lo[i] = (char)((s[i] >= 'A' && s[i] <= 'Z') ? s[i] + 32 : s[i]); lo[i] = 0;
+    if (strstr(lo, "mumyo")) return 0;  // "Mumyo-ryu forward Quick = roll and slash": a weapon attack whose label mentions a roll
+    for (size_t j = 0; j < sizeof nd / sizeof nd[0]; ++j) if (strstr(lo, nd[j])) return 1;
+    return 0;
+}
+static inline int AoHiddenMove(int kind, const char* name) {
+    return kind == AO_L_UNKNOWN || (kind == AO_L_BASIC && AoDodgeLabel(name));
+}
 // Remember a listed basic move (for rule 2 / 3). The follow-up rows of a merged move keep the move's first run as the anchor, but move the
 // time and act on so a long plunge keeps merging.
 static inline void AoNoteListed(AoCtx* c, int kind, uint32_t act, uint32_t row, int w, double t0, const char* name) {

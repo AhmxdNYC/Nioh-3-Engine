@@ -4093,26 +4093,52 @@ void NativeGateRetryTick(const Snap& s, ULONGLONG t) {
     Post(rcore::WavesRow(g_rows[(size_t)row]) ? kReqEmaki : kReqFight, row, "native gate after completed return");
 }
 
+extern char g_msg[256];
+static bool DsStartBoss(const char* name, const Snap& s);  // human 2026-12-21 , Depths test section below
+// human 2026-12-21 every boss without a mission route (X rows with a 'reach'). field = Training's own arena route to
+// the boss's field / mission spot (Nioh3Training_FightNowChr: same-world swap or cross-world switch, the boss placed at its spot in a
+// Training session, Return as for any Training arena), summon = spawned beside you (Nioh3Training_SummonSlotChr, first free letter),
+// depths = a Depths Floor Boss with exactly that boss (the 'Depths test boss' start). Writes no save / flag itself.
 void ExecField(int row, const Snap& s) {
     if (row < 0 || (size_t)row >= g_rows.size() || !g_rows[(size_t)row].OpenWorld()) {
         Refuse("not an open-world boss");
         return;
     }
     const Row& r = g_rows[(size_t)row];
-    using Fn = int (*)(float, float, float, float, uint32_t);
-    const auto arrive = (Fn)TrainingExport("Nioh3Training_FieldArrive");
-    if (!arrive) {
-        Refuse("Training field arrive is missing");
+    if (r.reach == 3) {
+        const bool ok = DsStartBoss(r.name, s);
+        Log("Rematch: all bosses %s: Depths Floor Boss with %s (chr %u) -> %s", r.id, r.name, r.summonChr, ok ? "loading" : g_msg);
+        if (!ok) Refuse(g_msg[0] ? g_msg : "Depths Floor Boss start refused");
+        else Result("all bosses: Depths Floor Boss %s", r.name);
         return;
     }
-    // #89181: Training warps, holds the player until the destination cell has its collision mark, then summons.
-    const int rc = arrive(r.warp[0], r.warp[1], r.warp[2], r.warp[3], r.summonChr);
-    Log("Rematch: open world %s region 0x%X running 0x%X placement %u chr %u arrive %d (no flag writes)",
-        r.id, r.missionId, s.ms28, r.placement, r.summonChr, rc);
-    if (r.missionId && s.msOk && s.ms28 && r.missionId != s.ms28)
-        Log("Rematch: open world region mismatch: spawn mission 0x%X, running 0x%X", r.missionId, s.ms28);
-    if (!rc) Refuse("field arrive busy");
-    else Result("open world travelling");
+    if (r.reach == 1) {
+        using Fn = int (*)(uint32_t);
+        const auto go = (Fn)TrainingExport("Nioh3Training_FightNowChr");
+        if (!go) return Refuse("Training has no FightNowChr (old Nioh3Training.dll)");
+        // human 2026-12-23 [Rematch] NativeBossRoutes = 1: the trip lands next to the boss's own open-field placement with no mod
+        // boss, so the game's own encounter (shadow, proximity trigger, entrance, boss bar) runs; Training spawns its arena boss only
+        // when the game has no live boss there (beaten on this save). No flag or save write either way (native_field.h).
+        using Nf = void (*)(int);
+        const auto nf = (Nf)TrainingExport("Nioh3Training_SetNativeFieldNext");
+        const bool native = rcore::NativeFieldRoute(IniInt(L"Rematch", L"NativeBossRoutes", 0), nf != nullptr);
+        if (nf) nf(native ? 1 : 0);
+        const int rc = go(r.summonChr);
+        if (nf && !rc) nf(0);
+        Log("Rematch: all bosses %s: Training %s to %s (chr %u, trip mission 0x%X, running 0x%X) -> %d (no flag writes)%s", r.id,
+            native ? "native field route (the game's own boss, mod spawn only if none)" : "arena route", r.name, r.summonChr,
+            r.storyMission, s.ms28, rc, IniInt(L"Rematch", L"NativeBossRoutes", 0) && !nf ? "; NativeBossRoutes needs a newer Nioh3Training.dll" : "");
+        if (!rc) return Refuse("Training refused the trip (busy, a load running, or no spot for this boss: see Nioh3Training.log)");
+        Result("all bosses: travelling to %s%s", r.name, native ? " (native encounter)" : "");
+        return;
+    }
+    using Sf = int (*)(int, uint32_t);
+    const auto sum = (Sf)TrainingExport("Nioh3Training_SummonSlotChr");
+    if (!sum) return Refuse("Training has no SummonSlotChr (old Nioh3Training.dll)");
+    const int rc = sum(-1, r.summonChr);
+    Log("Rematch: all bosses %s: summon %s (chr %u) beside the player -> %d", r.id, r.name, r.summonChr, rc);
+    if (!rc) return Refuse("summon busy or every boss letter taken (Despawn all first)");
+    Result("all bosses: summoning %s", r.name);
 }
 
 void AutoMovesTick();  // pc2 #23907, end of file
@@ -4636,14 +4662,19 @@ void DpTick(const Snap& s) {
     }
 }
 // Game thread, after Gates() passed (solo/offline, not loading or paused, save loaded, queue free, no fight, nothing active).
+uint32_t g_dsSeed = 0;      // human 2026-12-21 (Depths soak test): non-0 = ExecCarnage uses this seed once (layout ignored)
+uint32_t g_dsQueued = 0;    // the mission id ExecCarnage queued last (0 = refused / nothing queued)
 static void ExecCarnage(const Snap& s) {
     (void)s;
-    const int arg = g_cwArg.load(), floor = arg >> 8, layout = (arg >> 3) & 31, target = arg & 7;
+    g_dsQueued = 0;
+    const uint32_t forced = g_dsSeed;
+    g_dsSeed = 0;
+    const int arg = g_cwArg.load(), floor = arg >> 8, layout = forced ? 0 : (arg >> 3) & 31, target = arg & 7;
     if (floor < 1 || floor > 100 || target > 6) return Refuse("Carnage start: bad pick");
     // 2026-12-19: fail-closed DLC gate (an unreadable check refuses; it used to let the start through)
     if (const char* no = rcore::CarnageDlcRefusal(floor, OwnsDlcBit(8), OwnsDlcBit(9))) return Refuse(no);
     if (!CwResolve()) return Refuse("Carnage start: the game's Carnage functions were not found in this game version");
-    uint32_t seed = CwSeed();
+    uint32_t seed = forced ? forced : CwSeed();
     int tpl = floor <= 20 ? floor : CwTemplate(seed, floor);
     if (tpl < 0) return Refuse("Carnage start: the game's layout pick faulted; nothing started");
     if (floor > 20 && layout >= 1 && layout <= 20) {
@@ -4682,6 +4713,7 @@ static void ExecCarnage(const Snap& s) {
     Hex(hb, sizeof(hb), (uint64_t)(after + (size_t)freeSlot * qSz), qSz);
     Log("Rematch: Carnage start: queued mission 0x%04X in slot %d: %s", qid & 0xFFFF, freeSlot, hb);
     if (!qid) return Refuse("Carnage start: the game did not queue the mission (nothing started)");
+    g_dsQueued = qid & 0xFFFF;
     if (target) {
         const char* dp = floor > 20 && target == 6 ? DpPredictName(seed) : nullptr;  // human 2026-12-20: Depths: all floor bosses ON
         Result("Carnage floor %d: %s (%s)", floor, CwTargetName(target), dp ? dp : CwWho(tpl, target));
@@ -4751,12 +4783,222 @@ static void TickRequests(const Snap& s, ULONGLONG t) {
         }
     }
 }
+// ---- human 2026-12-21 'Depths test boss' (manual test aid, Player Training Tools) ----
+// User: "give me an environment / way to test" the 'Depths: all floor bosses' pool (not automatic). Left / Right picks one of the
+// pool's bosses (or Random); A starts a Depths Floor Boss fight (floor = the 'Carnage floor' row if 21+, else 21) with a seed whose
+// pool pick is exactly that boss (dpool::SeedFor), through the same CarnageRequest mode 3 path as 'Carnage start' (ExecCarnage).
+// The pool row is forced ON for that start only (restored once the check is done; nothing saved). After the load the boss is
+// watched 8 s: expected character present, HP > 0, not falling, near the player, AI acting -> one log line 'DEPTHS TEST', a toast,
+// a line in depths_test_results.tsv, and the row shows 'tested x/50'. No auto-retire: fight it or leave yourself (a win is a
+// normal Floor Boss win and may raise your reached floor).
+#include "depths_soak.h"
+extern char g_msg[256];
+extern int g_cwFloor;
+enum DsState : int { dsOff, dsLoad, dsWatch };
+struct DsCtl {
+    int st = dsOff, pick = 0, nf = 0, prevDp = -1, picks0 = 0, floor = 0, idx = 0;
+    dpool::Fam fam[96];
+    uint8_t ok[96] = {};
+    bool loaded = false, loadSeen = false;
+    uint32_t seed = 0, expect = 0, seen[16] = {}, wrong = 0;
+    uint16_t key = 0;
+    ULONGLONG t0 = 0, tReady = 0, tSeen = 0, loadMs = 0, tNext = 0;
+    dsoak::Obs o;
+    char who[64] = "";
+} g_ds;
+std::atomic<int> g_dsReq{0};  // menu A: 1 = start the picked boss
+static bool DsPath(wchar_t* path) {
+    const wchar_t* ini = IniPath();
+    if (!ini || !ini[0]) return false;
+    wcsncpy(path, ini, MAX_PATH - 1);
+    path[MAX_PATH - 1] = 0;
+    wchar_t* sl = wcsrchr(path, L'\\');
+    if (!sl) return false;
+    wcscpy(sl + 1, L"depths_test_results.tsv");
+    return true;
+}
+// The pool's bosses (once the spawn table is readable) + which already passed (from the results file).
+static bool DsLoadPool() {
+    if (g_ds.loaded) return true;
+    const uint8_t* rows = nullptr;
+    uint32_t n = 0;
+    if (!DpTable(rows, n)) return false;
+    g_ds.nf = dpool::Families(rows, n, g_ds.fam, 96);
+    if (!g_ds.nf) return false;
+    wchar_t path[MAX_PATH];
+    if (DsPath(path))
+        if (FILE* f = _wfopen(path, L"rb")) {
+            char line[512];
+            while (fgets(line, sizeof line, f)) {
+                char* boss = strchr(line, '\t');
+                if (!boss) continue;
+                ++boss;
+                char* end = strchr(boss, '\t');
+                if (!end || !strstr(end, "\tPASS\t")) continue;
+                *end = 0;
+                for (int k = 0; k < g_ds.nf; ++k)
+                    if (!strcmp(g_ds.fam[k].name ? g_ds.fam[k].name : "unnamed boss", boss)) g_ds.ok[k] = 1;
+            }
+            fclose(f);
+        }
+    g_ds.loaded = true;
+    return true;
+}
+int DsTested() { int k = 0; for (int i = 0; i < g_ds.nf; ++i) k += g_ds.ok[i]; return k; }
+const char* DsPickName() {  // the row's label for the current pick
+    if (!g_ds.loaded || !g_ds.pick) return "Random";
+    const dpool::Fam& f = g_ds.fam[(g_ds.pick - 1) % g_ds.nf];
+    return f.name ? f.name : "unnamed boss";
+}
+void DsStep(int dir) {  // 0 = Random, 1..nf = a boss
+    if (!g_ds.loaded) { snprintf(g_msg, sizeof g_msg, "Depths test boss: the boss list loads once a save is in (needs both DLCs)."); return; }
+    const int m = g_ds.nf + 1;
+    g_ds.pick = ((g_ds.pick + (dir < 0 ? -1 : 1)) % m + m) % m;
+    g_msg[0] = 0;
+}
+static void DsRecord(const char* reason, uint32_t got) {
+    const bool ok = reason == nullptr;
+    if (ok && g_ds.idx >= 0 && g_ds.idx < g_ds.nf) g_ds.ok[g_ds.idx] = 1;
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    char line[512];
+    snprintf(line, sizeof line, "%04d-%02d-%02d %02d:%02d:%02d\t%s\t%u\t%d\t%07X\t%s\t%s\t%llu\t%u\t%llu\t%.0f\t%.0f\t%d", st.wYear, st.wMonth, st.wDay,
+             st.wHour, st.wMinute, st.wSecond, g_ds.who, g_ds.expect, g_ds.floor, g_ds.seed, ok ? "PASS" : "FAIL", ok ? "" : reason, g_ds.loadMs, got,
+             (unsigned long long)g_ds.o.hp, g_ds.o.samples ? g_ds.o.y0 - g_ds.o.yMin : 0.f, g_ds.o.dist, g_ds.o.acts);
+    wchar_t path[MAX_PATH];
+    if (DsPath(path)) {
+        const bool fresh = GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES;
+        if (FILE* f = _wfopen(path, L"ab")) {
+            if (fresh) fputs("time\tboss\tchr\tfloor\tseed\tresult\treason\tload_ms\tgot_chr\thp\tfell_cm\tfar_cm\tactions\r\n", f);
+            fputs(line, f);
+            fputs("\r\n", f);
+            fclose(f);
+        }
+    }
+    Log("DEPTHS TEST floor %d seed %07X: expected %s (chr %u key %04X) got chr %u | hp %llu | fell %.0f cm | far %.0f cm | %d actions in %d samples | swap %s | load %llu ms -> %s%s%s",
+        g_ds.floor, g_ds.seed, g_ds.who, g_ds.expect, g_ds.key, got, (unsigned long long)g_ds.o.hp, g_ds.o.samples ? g_ds.o.y0 - g_ds.o.yMin : 0.f, g_ds.o.dist,
+        g_ds.o.acts, g_ds.o.samples, g_ds.o.swapped ? "yes" : "NO", g_ds.loadMs, ok ? "PASS" : "FAIL", ok ? "" : ": ", ok ? "" : reason);
+    ToastF(ok ? cGreen : cWhite, 8000, "Depths test: %s %s (tested %d/%d)", g_ds.who, ok ? "spawned OK" : reason, DsTested(), g_ds.nf);
+    snprintf(g_msg, sizeof g_msg, "Depths test: %s - %s. Tested %d/%d. Fight it, or leave (Return) to avoid a Floor Boss win.", g_ds.who, ok ? "spawned OK" : reason, DsTested(), g_ds.nf);
+}
+static void DsEnd(const char* reason, uint32_t got) {
+    DsRecord(reason, got);
+    if (g_ds.prevDp >= 0) g_dpOn.store(g_ds.prevDp);  // the row's own value again (nothing was saved)
+    g_ds.prevDp = -1;
+    g_ds.st = dsOff;
+}
+static void DsStart(const Snap& s) {
+    if (g_ds.st != dsOff) return (void)snprintf(g_msg, sizeof g_msg, "Depths test: a test is already loading / being checked.");
+    if (OwnsDlcBit(8) != 1 || OwnsDlcBit(9) != 1) return (void)snprintf(g_msg, sizeof g_msg, "Depths test: needs both DLCs confirmed owned.");
+    if (g_dpState.load() == 0) {  // the hook is installed only once the pool row was ON (DpTick): install it now, it stays a pass-through while the row is OFF
+        g_dpState.store(1);
+        if (HANDLE h = CreateThread(nullptr, 0, DpInstallThread, nullptr, 0, nullptr)) CloseHandle(h);
+        else g_dpState.store(0);
+        return (void)snprintf(g_msg, sizeof g_msg, "Depths test: installing the boss pool hook - press A again in a second.");
+    }
+    if (g_dpState.load() != 2) return (void)snprintf(g_msg, sizeof g_msg, "Depths test: %s", g_dpState.load() == 1 ? "the boss pool hook is still installing - press A again." : g_dpWhy[0] ? g_dpWhy : "the boss pool hook is not available.");
+    if (!DsLoadPool()) return (void)snprintf(g_msg, sizeof g_msg, "Depths test: the game's spawn table is not readable yet.");
+    const uint8_t* rows = nullptr;
+    uint32_t n = 0;
+    if (!DpTable(rows, n)) return (void)snprintf(g_msg, sizeof g_msg, "Depths test: the game's spawn table is not readable.");
+    const int idx = g_ds.pick ? (g_ds.pick - 1) % g_ds.nf : (int)(CwSeed() % (uint32_t)g_ds.nf);
+    g_ds.idx = idx;
+    const dpool::Fam& f = g_ds.fam[idx];
+    snprintf(g_ds.who, sizeof g_ds.who, "%s", f.name ? f.name : "unnamed boss");
+    g_ds.floor = g_cwFloor >= 21 ? g_cwFloor : 21;
+    g_ds.seed = dpool::SeedFor(rows, n, f, CwSeed(), 20000, &g_ds.expect, &g_ds.key);
+    g_ds.o = dsoak::Obs{};
+    memset(g_ds.seen, 0, sizeof g_ds.seen);
+    g_ds.wrong = 0;
+    g_ds.loadMs = 0;
+    if (!g_ds.seed) return (void)snprintf(g_msg, sizeof g_msg, "Depths test: no seed found for %s.", g_ds.who);
+    g_ds.prevDp = DpOn();
+    g_dpOn.store(1);  // for this start only (DsEnd restores it; never saved)
+    g_cwArg.store(g_ds.floor << 8 | 6);
+    g_dsSeed = g_ds.seed;
+    g_ds.picks0 = g_dpPicks.load();
+    Log("DEPTHS TEST: start floor %d Floor Boss, seed %07X -> expected %s (chr %u key %04X)", g_ds.floor, g_ds.seed, g_ds.who, g_ds.expect, g_ds.key);
+    ExecCarnage(s);
+    if (!g_dsQueued) { g_dpOn.store(g_ds.prevDp); g_ds.prevDp = -1; return; }  // ExecCarnage already said why (toast / result)
+    g_ds.st = dsLoad;
+    g_ds.t0 = Ms();
+    g_ds.loadSeen = false;
+    snprintf(g_msg, sizeof g_msg, "Depths test: loading %s on floor %d...", g_ds.who, g_ds.floor);
+}
+// human 2026-12-21 Boss tab rows for Depths-only bosses start the same Floor Boss fight with that pool boss picked by name.
+static bool DsStartBoss(const char* name, const Snap& s) {
+    g_msg[0] = 0;
+    if (g_dpState.load() == 2 && !DsLoadPool()) { snprintf(g_msg, sizeof g_msg, "Depths: the game's spawn table is not readable yet."); return false; }
+    if (g_dpState.load() == 2) {
+        int idx = -1;
+        for (int k = 0; k < g_ds.nf && idx < 0; ++k)
+            if (g_ds.fam[k].name && !strcmp(g_ds.fam[k].name, name)) idx = k;
+        if (idx < 0) { snprintf(g_msg, sizeof g_msg, "Depths: %s is not in this game's Floor Boss pool.", name); return false; }
+        g_ds.pick = idx + 1;
+    }
+    DsStart(s);  // installs the pool hook first when needed ('press A again'), else loads the fight
+    return g_ds.st != dsOff;
+}
+// Game thread (Tick).
+static void DsTick(const Snap& s, ULONGLONG t) {
+    if (!g_ds.loaded && g_dpState.load() == 2 && s.player) DsLoadPool();
+    if (g_dsReq.exchange(0) > 0) {
+        if (const char* why = Gates(s, false)) snprintf(g_msg, sizeof g_msg, "Depths test: not now (%s). Start it at a shrine / outside fights, offline.", why);
+        else DsStart(s);
+    }
+    if (g_ds.st == dsOff || t < g_ds.tNext) return;
+    g_ds.tNext = t + 250;
+    if (g_ds.st == dsLoad) {
+        if (s.st[2]) g_ds.loadSeen = true;
+        if (g_ds.loadSeen && !s.st[2] && s.player) {
+            g_ds.loadMs = t - g_ds.t0;
+            g_ds.st = dsWatch;
+            g_ds.tReady = t;
+            g_ds.tSeen = 0;
+        } else if (t - g_ds.t0 > 120000) {
+            DsEnd("the Floor Boss load did not finish in 120 s", 0);
+        }
+        return;
+    }
+    // dsWatch
+    if (s.st[2] || s.st[3] || s.st[4] || !s.player) return;  // a cutscene / pause / second load: wait
+    g_ds.o.swapped = g_dpLastSeed.load() == g_ds.seed && g_dpPicks.load() > g_ds.picks0;
+    using P = int (*)(uint32_t, float*, uint32_t*, uint64_t*, int*);
+    const auto probe = (P)TrainingExport("Nioh3Training_ChrActorProbe");
+    if (!probe) return DsEnd("Nioh3Training has no ChrActorProbe (old Training dll)", 0);
+    float bp[4] = {}, pp[4] = {};
+    uint32_t act = 0xFFFFFFFFu;
+    uint64_t hp = 0;
+    int cnt = 0;
+    if (probe(g_ds.expect, bp, &act, &hp, &cnt)) {
+        g_ds.o.found = 1;
+        g_ds.o.got = g_ds.expect;
+        if (!g_ds.tSeen) {
+            g_ds.tSeen = t;
+            Log("DEPTHS TEST: %s present %llu ms after the load (%d actor(s)), watching 8 s", g_ds.who, t - g_ds.tReady, cnt);
+        }
+        const bool pl = PlayerPos(pp);
+        const float dx = bp[0] - pp[0], dz = bp[2] - pp[2];
+        dsoak::Add(g_ds.o, hp, bp[1], pl ? sqrtf(dx * dx + dz * dz) : 0.f, act, g_ds.seen, 16, pl ? 1 : 0);
+        if (t - g_ds.tSeen < 8000) return;
+    } else {
+        if (!g_ds.wrong) {
+            using C = uint32_t (*)(int);
+            if (const auto sc = (C)TrainingExport("Nioh3Training_SlotChr"))
+                for (int k = 0; k < 4 && !g_ds.wrong; ++k) g_ds.wrong = sc(k);
+        }
+        if (t - g_ds.tReady < 60000) return;
+        if (g_ds.wrong) g_ds.o.found = 1, g_ds.o.got = g_ds.wrong;
+    }
+    DsEnd(dsoak::Verdict(g_ds.expect, g_ds.o), g_ds.o.got);
+}
 void Tick() {
     const ULONGLONG t = Ms();
     g_lastTick.store(t);
     { static ULONGLONG nx; if (t >= nx) { nx = t + 1000; AutoMovesTick(); } }
     Snap s = ReadSnap();
     { static ULONGLONG nd; if (t >= nd) { nd = t + 1000; DpTick(s); } }  // human 2026-12-20: Depths: all floor bosses
+    DsTick(s, t);  // human 2026-12-21: Depths test boss
     LvSyncTick(s, t);
     UnbeatenTick(s, t);
     CoverTick(s,t);
@@ -5245,6 +5487,7 @@ void CwGo() {
 // human 2026-12-20: Player Training Tools row 'Depths: all floor bosses' (DpApply: the game's Depths Floor Boss is swapped
 // for one of the 50 bosses of its own Commander pool). Left / Right / A; saved as [Rematch] DepthsAllBosses (default 0).
 constexpr int kItDp = 0xF4211;
+constexpr int kItDt = 0xF421A;  // human 2026-12-21: 'Depths test boss' (DsStep / DsTick)
 void DpPress(int dir) {
     const int cur = DpOn();
     const int on = dir == 0 ? !cur : dir > 0;
@@ -5465,6 +5708,8 @@ bool MoveRepeating(const N3Move& move) {
 // user #14423: 1 = this boss repeats the whole sequence (not just the move); older Training builds have no flag (= single move)
 bool RepeatIsSeq(uint32_t chr) { using Fn = int (*)(uint32_t); const auto f = (Fn)TrainingExport("Nioh3Training_GetMoveRepeatSeq"); return f && f(chr) == 1; }
 bool IsMoveItem(int item) { return item >= kItMoveBase && item < kItMoveBase + N3_MOVE_COUNT; }
+#include "menu/move_states_menu.h"  // user 2026-12-23 Pick a move to repeat - state filter, names, state match
+#include "menu/move_list_menu.h"  // user 2026-12-23 v2: Shift + M 'Move list' page (menu keys + menu pause)
 // user #13618: fighting-game repeat controls. On a move row A = ON / OFF, Right = ALWAYS 'repeat this move' (an OFF move is switched ON
 // first), Left = stop the repeat. 'Repeat selected move' (top row) repeats the last move the user pressed a button on, else the first ON
 // move. Every arm / stop / failure shows a 2 s toast with the reason and writes a 'Rematch: REPEAT ...' log line (before #13618 the only
@@ -5503,6 +5748,7 @@ const char* MoveKindName(char k) {  // user #13786: N3Move.kind from tools/remat
 const char* MoveName(const N3Move& m) {
     if (N3MoveProtected(m.id)) return "Idle / initialization";
     if (const char* ki = N3KiNote(m.chr, m.id)) return ki;  // user #14291: live-logged Ki-break ids get a plain name
+    if (const char* ms = MsMoveName(m)) return ms;  // user 2026-12-23 move states: file / game-data name (feature off: nullptr)
     if (*m.label) return m.label;
     return m.kind == 'A' ? "Unlabelled attack" : m.kind == 'S' ? "Unlabelled wind-up" : m.kind == 'L' ? "Combo link (fragment)" : m.kind == 'T' ? "Twitch (state change)" :
            m.kind == 'M' ? "Step / turn" : "Unlabelled action";
@@ -5521,6 +5767,7 @@ int MoveCatCount(uint32_t chr, int c, int* off = nullptr, const N3Move** rpt = n
     for (int i = 0; i < N3_MOVE_COUNT; ++i) {
         const N3Move& m = kN3Moves[i];
         if (m.chr != chr || N3MoveCat(&m) != c || N3MoveProtected(m.id)) continue;  // hidden idle row is not a listed move
+        if (!MsGroupShown(c) || !MsPass(m)) continue;  // user 2026-12-23 Move state filter
         ++n;
         if (off && MoveAllowed(m) == 0) ++*off;
         if (rpt && MoveRepeating(m)) *rpt = &m;
@@ -5562,8 +5809,10 @@ bool RepeatArm(const N3Move* m, const char* src, bool seq = false) {
         RepeatFail(src, m, !rr ? "the Training mod refused this move (see Nioh3Training.log)." : "the Training mod did not keep the repeat.");
         return false;
     }
-    char what[96];
+    char what[176];
     RepeatWhat(*m, what, sizeof what);
+    char msWhy[80]; MsMatchForRepeat(*m, msWhy, sizeof msWhy);  // user 2026-12-23 Dark Realm / low-HP move -> boss into that state first
+    if (msWhy[0]) { const size_t l = strlen(what); snprintf(what + l, sizeof what - l, "%s", msWhy); }
     using StatusFn = int (*)();
     const auto hs = (StatusFn)TrainingExport("Nioh3Training_GetMoveHookStatus");
     const int hook = hs ? hs() : 0, hold = IdleHoldStatus();
@@ -5951,6 +6200,7 @@ static void ItemsPageBoss(ItemAdd& add) {
     if (TrainingExport("Nioh3Training_ResetSlotPos")) add(kItBossReset);
     if (BvAvailable()) add(kItBvOpenBase + g_bossSlot);
     if (TrainingExport("Nioh3Training_SetMoveAllowed")) {
+        if (MsOn()) add(kItMoveState);  // user 2026-12-23 Pick a move to repeat by state
         for (int c : kMcOrder) if (MoveCatCount(chr, c)) add(kItMoveCatBase - c);  // user #22349: non-empty groups, attacks by hits first
         if (SeqCount(chr)) add(kItMoveCatBase - kMcSeq);  // user #14317
     }
@@ -6011,6 +6261,7 @@ static void ItemsPageMoves(ItemAdd& add) {
     // #14336 item 2: stance / gap / aggro / reset / repeat rows live on the Boss X page only. user #14291: one row per move group (non-empty groups only) instead of the flat list + 'Show twitches' filter (#13786)
     if (chr && TrainingExport("Nioh3Training_SetRepeatLast")) add(kItBossLast);  // human #68578: also for a Boss Match / Practice boss (no Boss X page)
     if (chr && TrainingExport("Nioh3Training_SetRepeatFlow")) add(kItRepFlow);  // human #122193
+    if (chr && MsOn()) add(kItMoveState);  // user 2026-12-23 Pick a move to repeat by state
     for (int c : kMcOrder) if (MoveCatCount(chr, c)) add(kItMoveCatBase - c);  // user #22349
     add(kItBack);
 }
@@ -6028,6 +6279,7 @@ static void ItemsPageMoveCat(ItemAdd& add) {
         for (int i = 0; i < N3_MOVE_COUNT; ++i) {
             const N3Move& m = kN3Moves[i];
             if (m.chr != chr || N3MoveCat(&m) != g_moveCat || N3MoveProtected(m.id)) continue;
+            if (!MsPass(m)) continue;  // user 2026-12-23 Move state filter
             if ((N3KiNote(m.chr, m.id) ? 0 : 1) != pass) continue;
             add(kItMoveBase + i);
         }
@@ -6105,6 +6357,7 @@ int ItemsBase(int* out, int cap) {
             if (g_cwFloor > 20) add(kItCwLayout);
             add(kItCwGo);
             add(kItDp);  // human 2026-12-20 Depths: all floor bosses
+            add(kItDt);  // human 2026-12-21 Depths test boss
         }
         add(kItMj);  // human 2026-12-20 Boss Match difficulty (Journey)
         if (PstAvailable() && PstGet(PS_BOSS_NUMBERS) >= 0) add(kItPstBossNumbers);  // human 2026-12-18: Boss HP / Ki numbers, always reachable (same row as Boss damage and Ki)
@@ -6134,6 +6387,14 @@ int ItemsBase(int* out, int cap) {
     if (g_uiPages.page == uSummon) { ItemsPageSummon(add); return n; }
     if (g_uiPages.page == uRematch) { ItemsPageRematch(add); return n; }
     if (g_uiPages.page == uMoves) { ItemsPageMoves(add); return n; }
+    if (g_uiPages.page == uMoveList) {  // user 2026-12-23 v2: Shift + M Move list
+        const MlmSnap& ms = MlSnap();
+        add(kItMlState);
+        if (g_mlPage >= 0 && g_mlPage < MLM_PAGES)
+            for (int r = 0; r < ms.n[g_mlPage] && r < MLM_ROWS; ++r) if (g_mlIdx[g_mlPage][r] >= 0) add(kItMoveBase + g_mlIdx[g_mlPage][r]);
+        add(kItBack);
+        return n;
+    }
     if (g_uiPages.page == uMoveCat) { ItemsPageMoveCat(add); return n; }
     if (g_uiPages.page == uGate) { ItemsPageGate(add); return n; }
     if (g_uiPages.page == uPractice) {
@@ -6406,6 +6667,17 @@ static bool PrepareCatalogue(int& nv) {
         g_rows.clear();
         return false;
     }
+    // human 2026-12-21 [Rematch] AllBossRoutes (default 0 = off, new feature): 1 = X rows with a 'reach' (field spot / summon /
+    // Depths Floor Boss) can be started from the Boss tab. 0 = they stay greyed with their reason, as before.
+    if (IniInt(L"Rematch", L"AllBossRoutes", 0) == 0) {
+        int off = 0;
+        for (Row& r : g_rows) if (r.route == rcore::kX && r.reach) { r.reach = 0; ++off; }
+        if (off) Log("Rematch: %d no-route bosses stay greyed ([Rematch] AllBossRoutes = 0)", off);
+    } else {
+        int f = 0, sm = 0, dp = 0;
+        for (const Row& r : g_rows) if (r.OpenWorld()) (r.reach == 1 ? f : r.reach == 2 ? sm : dp)++;
+        Log("Rematch: AllBossRoutes on: %d bosses at their own spot, %d summon-only, %d Depths-only", f, sm, dp);
+    }
     std::string vt;
     nv = 0;
     const std::wstring vpath = Beside(L"Verified", L"Nioh3BossRematch_verified.tsv");
@@ -6615,6 +6887,7 @@ static __forceinline bool UiChangeToggles(int item, int dir) {
     if (item == kItBossGap) { BossGapStep(dir); return true; }
     if (item == kItBossLast) { RepeatLastStep(MoveBoss(), dir); return true; }  // human #68578
     if (item == kItRepFlow) { RepFlowToggle(); return true; }  // human #122193
+    if (item == kItMoveState) { MsFilterStep(dir); return true; }  // user 2026-12-23
     if (item == kItStanceTimer) {  // user #14313: 1..10 s
         if (dir) { g_stSec = g_stSec + (dir > 0 ? 1 : -1); g_stSec = g_stSec < 1 ? 1 : g_stSec > 10 ? 10 : g_stSec; g_msg[0] = 0; }
         return true;
@@ -6637,6 +6910,7 @@ static __forceinline bool UiChangeToggles(int item, int dir) {
     if (item == kItCwFloor) { CwFloorStep(dir); return true; }  // human 2026-12-18
     if (item == kItCwLayout) { CwLayoutStep(dir); return true; }
     if (item == kItCwGo) { CwTargetStep(dir); return true; }
+    if (item == kItDt) { DsStep(dir); return true; }  // human 2026-12-21
     if (BvChange(item, dir)) return true;  // user #14320
     if (item == kItMj) { MjStep(dir); return true; }  // human 2026-12-20
     if (item == kItDp) { DpPress(dir); return true; }  // human 2026-12-20
@@ -6663,6 +6937,7 @@ void UiChange(int dir) {
     static rcore::FavHoldGuard favHold;  // #89941: a held Left must not walk down the Favorites list removing each row
     const uint64_t now = NavNowMs();
     if (dir && favHold.Swallow(now, item)) return;
+    if (g_uiPages.page == uMoveList && (dir || item == kItMlState)) { if (item != kItBack) MlStep(dir ? dir : 1); return; }  // user 2026-12-23 v2
     if (item == kItListFilter) { CycleListFilter(dir); return; }
     if (item == kItStagedStart) {
         g_stagedFinal = dir == 0 ? !g_stagedFinal : dir > 0;
@@ -6715,6 +6990,11 @@ void UiOpen() {
     if (g_live.load()) g_wantScan.store(true);
 }
 bool WavesGateLive() { return WavesGateNow(); }
+// user 2026-12-23 v2: Shift + M Move list page (menu/move_list_menu.h; addon.h declarations)
+void UiMoveListPage(int page) { MlOpenPage(page); }
+int MoveListTakeReq() { return g_mlReq.exchange(0); }
+void MoveListRequest(int page) { g_mlReq.store((page >= 0 && page < MLM_PAGES ? page : 0) + 1); }
+bool MoveListShown() { const ULONGLONG t = g_mlShownAt.load(); return t && GetTickCount64() - t < 500; }
 void UiGatePage() {  // user #13529: the gate page is a base page (no add-on root behind it): Back returns to the host's first page
     UiOpen();
     g_uiPages.page = uGate;
@@ -6893,23 +7173,28 @@ bool ActScrollFight(int item) {
 bool ActOpenWorld(int row) {
     if (const char* dlc = DlcLockForRow(row)) { snprintf(g_msg, sizeof g_msg, "%s", dlc); g_confirm = -9; return false; }
     if (row < 0 || (size_t)row >= g_rows.size() || !g_rows[(size_t)row].OpenWorld()) {
-        snprintf(g_msg, sizeof g_msg, "This boss has no field spawn.");
+        snprintf(g_msg, sizeof g_msg, "This boss has no route.");
         return false;
+    }
+    const Row& r = g_rows[(size_t)row];
+    // human 2026-12-21 fail-closed DLC check (the trip loads / spawns DLC content)
+    if (const char* why = rcore::ReachDlcRefusal(r, r.storyMission ? MissionEra(r.storyMission) : -1, OwnsDlcBit(8), OwnsDlcBit(9))) {
+        snprintf(g_msg, sizeof g_msg, "%s", why); g_confirm = -9; return false;
     }
     const char* why = Gates(ReadSnap(), true);
     if (why) { snprintf(g_msg, sizeof g_msg, "Not now: %s.", why); return false; }
-    if (!TrainingExport("Nioh3Training_FieldArrive")) {
-        snprintf(g_msg, sizeof g_msg, "Training field arrive is missing.");
-        return false;
-    }
+    if (r.reach == 1 && !TrainingExport("Nioh3Training_FightNowChr")) { snprintf(g_msg, sizeof g_msg, "Training (Nioh3Training.dll) has no FightNowChr."); return false; }
+    if (r.reach == 2 && !TrainingExport("Nioh3Training_SummonSlotChr")) { snprintf(g_msg, sizeof g_msg, "Training (Nioh3Training.dll) has no SummonSlotChr."); return false; }
     if (g_confirm != row) {
         g_confirm = row;
-        snprintf(g_msg, sizeof g_msg, "Teleport to %s and summon it beside you? No save writes. A confirm / B back.", g_rows[(size_t)row].name);
+        if (r.reach == 1) snprintf(g_msg, sizeof g_msg, "Go to %s's spot and fight it there (Training arena, no save writes)? A confirm / B back.", r.name);
+        else if (r.reach == 3) snprintf(g_msg, sizeof g_msg, "Load a Depths Floor Boss fight with %s (floor 21+, a win is a normal Floor Boss win)? A confirm / B back.", r.name);
+        else snprintf(g_msg, sizeof g_msg, "Summon %s beside you (it has no arena in any mission; no save writes)? A confirm / B back.", r.name);
         return false;
     }
     g_confirm = -9;
     Post(kReqField, row, "the menu");
-    ToastF(cWhite, 6000, "Open world: %s...", g_rows[(size_t)row].name);
+    ToastF(cWhite, 6000, r.reach == 1 ? "To %s's spot..." : r.reach == 3 ? "Depths Floor Boss: %s..." : "Summoning %s...", r.name);
     return true;
 }
 // ---- UiAct bodies (M12 #159740: split out of UiAct, same text) ----
@@ -7121,7 +7406,13 @@ bool UiAct() {
     if (item == kItLevelSync) { LvSyncToggle(0); return false; }
     if (item == kItNoFin) { NoFinToggle(0); return false; }
     if (item == kItFinT || item == kItHp0W) { TuneStep(item, 0); return false; }
-    if (IsMoveItem(item)) { MoveToggle(item, 0); return false; }
+    if (item == kItMlState) { MlStep(1); return false; }  // user 2026-12-23 v2
+    if (IsMoveItem(item)) {
+        MoveToggle(item, 0);
+        // user 2026-12-23 v2: on the Shift + M Move list page a repeat that is now armed closes the menu (the fight goes on, he repeats it)
+        if (g_uiPages.page == uMoveList && MoveRepeating(kN3Moves[item - kItMoveBase])) { Log("Rematch: MOVE LIST pick 0x%X -> repeat armed, menu closes", kN3Moves[item - kItMoveBase].id); return true; }
+        return false;
+    }
     if (IsSeqItem(item)) { SeqToggle(item, 0); return false; }  // user #14317
     if (IsBossOpenItem(item)) return UiActBossOpen(item);  // user #14309: Boss X page
     if (item == kItBossStance) { BossStanceSet(0); return false; }
@@ -7129,6 +7420,7 @@ bool UiAct() {
     if (item == kItBossGap) { BossGapStep(0); return false; }
     if (item == kItBossLast) { RepeatLastStep(MoveBoss(), 1); return false; }  // human #68578
     if (item == kItRepFlow) { RepFlowToggle(); return false; }  // human #122193
+    if (item == kItMoveState) { MsFilterStep(1); return false; }  // user 2026-12-23
     if (item == kItBossReset) { BossResetPos(); return false; }
     if (item == kItBossRemove) { if (BossRemove()) { g_msg[0] = 0; g_uiPages.Back(g_sel); } return false; }
     if (item == kItStanceTimer) return StanceTimerAct();  // user #14313: arming closes the menu (get ready)
@@ -7150,6 +7442,7 @@ bool UiAct() {
     if (item == kItCwFloor) { CwFloorStep(0); return false; }  // human 2026-12-18 (A = +10)
     if (item == kItCwLayout) { CwLayoutStep(1); return false; }
     if (item == kItCwGo) { CwGo(); return false; }  // the only row that starts anything
+    if (item == kItDt) { g_dsReq.store(1); snprintf(g_msg, sizeof g_msg, "Depths test: starting %s...", DsPickName()); return false; }  // human 2026-12-21 (A = start)
     if (BvAct(item)) return false;  // user #14320
     if (SubOpenChange(item, 0)) return false;  // TASK #137249: opens the page
     if (EwChange(item, 0)) return false;  // extra-weapons branch: A = on / off, set the picked weapon
@@ -7262,6 +7555,7 @@ bool UiBack() {
 const char* PageTitle(const char* movesTitle) {
     const int p = g_uiPages.page;
     if (p == uGate) return GateMode() == 2 ? "Return - Training" : GateMode() == 1 ? "Return - Boss Match" : "Return gate";
+    if (p == uMoveList) { static char t[96]; snprintf(t, sizeof t, "Move list - %.48s", g_mls.chr ? g_mls.boss : "no boss"); return t; }  // user 2026-12-23 v2
     if (p >= uSettingFirst && p < uSettingFirst + kConfigGroupN) return kConfigGroupLabels[p - uSettingFirst];
     if (const char* st = SubPageTitle(p)) return st;  // TASK #137249
     if (const char* sct = ScoresTitle(p)) return sct;  // human 2026-11-26
@@ -7288,7 +7582,7 @@ const char* ItemGroup(int item) {
     if (p == uRematch) return item == kItLevelSync ? "Boss Match rules" : IsFightRule(item) ? "Death and loot (Training / Boss Matches)" : item == kItReturnHome ? "Leave" : item >= 0 && item < kItFight ? "Bosses you can fight again" : "More";
     if (p == uGate) return item == kItFightAgain || item == kItFightAgainNow ? "This fight" : item == kItPlayerOpen ? "Player" : IsFightRule(item) || item == kItFightOpts ? "Boss Match rules" : item == kItReturnHome || item == kItLeaveArena ? "Leave" : "Active bosses";
     if (p == uBossVitals) return IsSubOpenItem(item) ? "Boss settings (see each setting for mode)" : BvGroup(item);  // user #14320 / #22389, TASK #137249
-    if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItApInfo ? "Info" : item == kItDps || item == kItDpsTimer ? "DPS" : item == kItCc || item == kItBif || item == kItKp || item == kItAo || item == kItAoSize || item == kItSop || item == kItCwFloor || item == kItCwLayout || item == kItCwGo || item == kItDp || item == kItMj ? "Player Training Tools" : item == kItCtlFeat ? "Controller (restart the game after a change)" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;  // TASK #137249
+    if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItApInfo ? "Info" : item == kItDps || item == kItDpsTimer ? "DPS" : item == kItCc || item == kItBif || item == kItKp || item == kItAo || item == kItAoSize || item == kItSop || item == kItCwFloor || item == kItCwLayout || item == kItCwGo || item == kItDp || item == kItDt || item == kItMj ? "Player Training Tools" : item == kItCtlFeat ? "Controller (restart the game after a change)" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;  // TASK #137249
     if (IsSubPage(p)) return item == kItScoresOpen ? "Your results" : SubPageGroup(p, item);  // TASK #137249
     if (p == uScores || p == uScoreBoss) return ScoresGroup(p, item);  // human 2026-11-26
     if (p == uTools) return IsBossOpenItem(item) ? "Active bosses (Training / Boss Matches)" : item == kItSumAnother ? "Add a boss" : item == kItStanceTimer || item == kItDespawnAll ? "All bosses" : item == kItReturnHome ? "Leave" : nullptr;
@@ -7357,12 +7651,17 @@ static bool UiFillRowMove(UiAdd& add, const int* it, int i, bool sel, const char
             for (int j = 0; j <= i; ++j) num += IsMoveItem(it[j]) && !N3MoveProtected(kN3Moves[it[j] - kItMoveBase].id);
             char lid[24], left[64], right[48];
             N3MoveLabelId(&move, lid, sizeof lid);
+            const char* msName = MsMoveName(move);  // user 2026-12-23 the move's name in the row ('Pick a move to repeat')
+            if (msName) snprintf(left, sizeof left, "%d : %.28s  0x%04X", num, msName, move.id);
+            else {
             snprintf(left, sizeof left, "%d : Anim %s", num, msTxt[0] ? msTxt : "?");
             if (lid[0]) { const size_t l = strlen(left); snprintf(left + l, sizeof left - l, "  %s", lid); }
             if (strlen(left) + 8 <= 30) { const size_t l = strlen(left); snprintf(left + l, sizeof left - l, "  0x%04X", move.id); }
+            }
             char type[32];
             MoveTypeTag(move, type, sizeof type);
-            snprintf(right, sizeof right, "%s  %s", type, rpt ? "[REPEAT]" : allowed < 0 ? "[?]" : allowed ? "[ON]" : "[OFF]");
+            const char* stTag = msName ? MsStateTag(MsMoveOnly(move)) : "";
+            snprintf(right, sizeof right, "%s%s%s  %s", type, stTag[0] ? " " : "", stTag, rpt ? "[REPEAT]" : allowed < 0 ? "[?]" : allowed ? "[ON]" : "[OFF]");
             add(sel ? cWhite : rpt ? cYellow : allowed == 0 ? cDim : cGray, sel, "%s %s\t%s", mk, left, right);
         }
     } else if (IsMoveCatItem(it[i])) {  // user #14291: 'Attacks   24 moves, 2 OFF, repeating 0x4E64   A: open'
@@ -7398,6 +7697,8 @@ static bool UiFillRowBoss(UiAdd& add, const int* it, int i, bool sel, const char
         else if (v >= 2) snprintf(lcap, sizeof lcap, "(%s ... %s)", LastMoveText(lchr, ids[v - 1]), LastMoveText(lchr, ids[0]));
         else snprintf(lcap, sizeof lcap, "(last: %s)", LastMoveText(lchr, ids[0]));
         add(sel ? cWhite : v ? cYellow : have ? cGray : cDim, sel, "%s Repeat last move: %-12s %.60s   A / Left / Right", mk, kLm[v < 0 ? 0 : v > 3 ? 3 : v], lcap);
+    } else if (it[i] == kItMoveState) {  // user 2026-12-23 Pick a move to repeat by state
+        add(sel ? cWhite : g_moveState == MS_ANY ? cGray : cYellow, sel, "%s Move state: %-14s   A / Left / Right", mk, MsFilterName());
     } else if (it[i] == kItRepFlow) {  // human #122193
         const int v = RepFlowGet();
         add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Between repeated moves: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "Flow (chain like the boss)" : "Pause (back to idle)");
@@ -7627,6 +7928,10 @@ static bool UiFillRowNavTools(UiAdd& add, const int* it, int i, bool sel, const 
                           : g_dpSolo.load() != 1 ? "   (off in co-op)" : st == 2 ? "" : "   (starting...)";
         add(sel ? cWhite : on && st < 0 ? cDim : cGray, sel, "%s Depths: all floor bosses: %s%s   Left / Right", mk, on ? "On (50 bosses)" : "Off (the game's 14)", extra);
     }
+    else if (it[i] == kItDt) {  // human 2026-12-21
+        if (g_ds.loaded) add(sel ? cWhite : cGray, sel, "%s Depths test boss: %s   tested %d/%d   Left / Right, A = load", mk, DsPickName(), DsTested(), g_ds.nf);
+        else add(sel ? cWhite : cGray, sel, "%s Depths test boss: Random   Left / Right, A = load", mk);
+    }
     else if (it[i] == kItSop) {  // human 2026-12-17
         int o[6] = {0, -1, 0, 0, -1, -1};
         const int ok = SopInfo(o) > 0;
@@ -7739,7 +8044,8 @@ static void UiFillRowList(UiAdd& add, const int* it, int i, bool sel, const char
             return;
         }
         if (r.OpenWorld()) {
-            add(sel ? cWhite : cGreen, sel, "%s %s%-40.40s %-10.10s %-11.11s %-14.14s", mk, FavMark(it[i]), r.name, r.region, "Summon", "Open world");
+            add(sel ? cWhite : cGreen, sel, "%s %s%-40.40s %-10.10s %-11.11s %-14.14s", mk, FavMark(it[i]), r.name, r.region,
+                r.reach == 1 ? "Fight now" : r.reach == 3 ? "Depths" : "Summon", r.reach == 1 ? "Its spot" : r.reach == 3 ? "Floor Boss" : "Beside you");
             return;
         }
         const char* routeWhy = CanMatchArena(it[i]);
@@ -7753,6 +8059,28 @@ static void UiFillRowList(UiAdd& add, const int* it, int i, bool sel, const char
                 r.route == rcore::kX ? "" : r.Verified() ? "" : "unverified");
     }
 }
+// user 2026-12-23 v2: the Shift + M Move list rows; false = not this page / row
+static bool UiFillRowMoveList(UiAdd& add, const int* it, int i, bool sel, const char* mk) {
+    if (g_uiPages.page != uMoveList) return false;
+    const MlmSnap& s = g_mls;
+    if (it[i] == kItMlState) {
+        char pages[96] = ""; size_t o = 0;
+        for (int k = 0; k < MLM_PAGES; ++k)
+            if (k != g_mlPage) o += (size_t)snprintf(pages + o, o < sizeof pages ? sizeof pages - o : 0, "   %s %d", MsStateName(k), s.n[k]);
+        const int hid = g_mlPage >= 0 && g_mlPage < MLM_PAGES ? MlHidden(g_mlPage) : 0;
+        char hidTxt[40] = ""; if (hid) snprintf(hidTxt, sizeof hidTxt, "  (+%d not repeatable)", hid);
+        add(sel ? cWhite : cCyan, sel, "%s State page:  < %s %d >%s%s\tboss now: %s", mk, MsStateName(g_mlPage), g_mlPage >= 0 && g_mlPage < MLM_PAGES ? s.n[g_mlPage] : 0, hidTxt, pages,
+            !s.chr ? "-" : s.inSight ? MsStateName(s.state) : "not in sight");
+        return true;
+    }
+    if (!IsMoveItem(it[i])) return false;
+    const MlmRow* r = MlRowOf(it[i]);
+    if (!r) return false;
+    const auto& move = kN3Moves[it[i] - kItMoveBase];
+    const bool rpt = MoveRepeating(move) && !RepeatIsSeq(move.chr);
+    add(sel ? cWhite : rpt ? cYellow : r->cur ? cGreen : r->red ? cOrange : cGray, sel, "%s %.40s%s\t%.60s%s", mk, r->name, r->cur ? "   << now" : "", r->facts, rpt ? "  [REPEAT]" : "");
+    return true;
+}
 static void UiFillRow(UiAdd& add, const int* it, int i, bool sel, const char* mk) {
     char bvText[sizeof(UiRow::text)]; uint32_t bvColor = cGray;  // user #14320
     if (BvRowText(it[i], sel, mk, bvText, sizeof bvText, &bvColor) || SubOpenRowText(it[i], sel, mk, bvText, sizeof bvText, &bvColor) || EwRowText(it[i], sel, mk, bvText, sizeof bvText, &bvColor) || ScoresRowText(it[i], sel, mk, bvText, sizeof bvText, &bvColor) || PstRowText(it[i], sel, mk, bvText, sizeof bvText, &bvColor)
@@ -7761,6 +8089,7 @@ static void UiFillRow(UiAdd& add, const int* it, int i, bool sel, const char* mk
 #endif  // BR_SOULCORE
         || RushRowText(it[i], sel, mk, bvText, sizeof bvText, &bvColor)
         ) { add(bvColor, sel, "%s", bvText); return; }  // + #22389, human #58117
+    if (UiFillRowMoveList(add, it, i, sel, mk)) return;  // user 2026-12-23 v2
     if (UiFillRowBoss(add, it, i, sel, mk)) return;
     if (UiFillRowRules(add, it, i, sel, mk)) return;
     if (UiFillRowNav(add, it, i, sel, mk)) return;
@@ -7812,6 +8141,8 @@ static bool UiFillFooterTraining(char* footer, size_t nf, int item) {
     } else if (item == kItCwFloor || item == kItCwLayout || item == kItCwGo) {  // human 2026-12-18
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : item == kItCwLayout ? "Depths floors (21-100) use the 5 Commanders and the Floor Boss of one floor 1-20. Random = the game's pick; or pick the floor whose bosses you want."
                  : "Starts Battlefield of Carnage at any floor (Depths 21-100 too), the game's own way: at the start of the floor, straight at Commander 1-5, or at the Floor Boss. Offline, outside fights. A win counts as normal.");
+    } else if (item == kItDt) {  // human 2026-12-21
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Test aid for 'Depths: all floor bosses': pick a boss (or Random), A loads a Depths Floor Boss fight with exactly that boss (floor = Carnage floor if 21+, else 21) and checks it 8 s: right boss, HP, not falling, AI acting. Result: toast + depths_test_results.tsv. Leave with Return to avoid a Floor Boss win.");
     } else if (item == kItDp) {  // human 2026-12-20
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : g_dpState.load() < 0 && g_dpWhy[0] ? g_dpWhy
                  : "Depths floors 21-100. ON: the Floor Boss is any of 50 bosses (all the game uses as Carnage Commanders, Deathblade too), each as likely. OFF: the game's 14. Arena, level, rewards: the game's. Saved. Local.");
@@ -7888,6 +8219,7 @@ static bool UiFillFooterPages(char* footer, size_t nf, int item) {
         snprintf(footer, nf, "Advanced startup settings. Changes are saved immediately and take effect after restarting the game.");
     } else if (item == kItRootSummon) {
         snprintf(footer, nf, "Add a boss beside you without loading. It waits during Training; otherwise it fights normally. Change Behavior under Active bosses.");
+    } else if (IsMoveItem(item) && !g_msg[0] && MsMoveFooter(kN3Moves[item - kItMoveBase], footer, nf)) {  // user 2026-12-23 name + state counts
     } else if (IsMoveItem(item) && !g_msg[0]) {  // human #44361: the row has no name text any more; the selected move's name + id here
         const auto& m = kN3Moves[item - kItMoveBase];
         char tag[32];
@@ -7939,7 +8271,9 @@ static __forceinline void UfArenaTrain(char* footer, size_t nf, int item) {
 }
 static __forceinline void UfRowList(char* footer, size_t nf, int item, int n) {
         const Row& r = g_rows[(size_t)item];
-        if (r.OpenWorld()) snprintf(footer, nf, "Teleport to this boss's field spawn and summon it beside you. No save writes.");
+        if (r.OpenWorld()) snprintf(footer, nf, "%s", r.reach == 1 ? "A: go to this boss's spot (open field / mission area) and fight it there as a Training arena. No save writes."
+                                                        : r.reach == 3 ? "A: a Depths Floor Boss fight with this boss (Depths-only boss, needs both DLCs). A win counts as a normal Floor Boss win."
+                                                                       : "A: summon this boss beside you (no arena for it in any mission). No save writes.");
         else if ((g_uiPages.page == uBosses || g_uiPages.page == uRematch) && r.lesson) snprintf(footer, nf, "%s", kLessonLine);
         else if ((g_uiPages.page == uBosses || g_uiPages.page == uRematch) && r.route == rcore::kE)
             snprintf(footer, nf, "%s: A opens the wave fight. Not a boss. PgUp/PgDn skips ten rows. LB/RB switches tab. Right: favorite / Left: unfavorite.", r.name);
@@ -8002,6 +8336,13 @@ static __forceinline void UiFillFooter(char* footer, size_t nf, const int (&it)[
     const char* dlcFoot = DlcLockForItem(item);
     if (dlcFoot) snprintf(footer, nf, "%s", dlcFoot);
     else if (const char* rf = RushFooter(item)) snprintf(footer, nf, "%s", rf);  // Boss Rush (g_msg first)
+    else if (g_uiPages.page == uMoveList && item != kItClose && item != kItBack) {  // user 2026-12-23 v2
+        const MlmRow* r = IsMoveItem(item) ? MlRowOf(item) : nullptr;
+        if (g_msg[0]) snprintf(footer, nf, "%s", g_msg);
+        else if (r) snprintf(footer, nf, "0x%04X  %.40s%s. A / Enter: repeat it (the boss goes into this state first; the menu closes). Left / Right: state page. B / Esc / Shift+M: close.",
+                             r->id, r->name, r->red ? " (red: unblockable)" : "");
+        else snprintf(footer, nf, "Moves from the boss's AI scripts, most-picked first (wt = AI weight, cd = recast). Up / Down: pick. Left / Right: Regular / Dark Realm / Low HP. The fight is paused while this is open.");
+    }
     else if (item == kItPageDefaults) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Restore this page to shipped defaults. Other pages stay unchanged; startup settings apply after restart.");
     else if (item == kItStagedStart) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Full climb plays every staged wave in order. Final wave requests only the last one and sets that boss's health to the script's pre-final fraction for this session. Nothing is written to the save.");
     else if (const char* bvf = BvFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : bvf);  // user #14320
@@ -8018,6 +8359,7 @@ static __forceinline void UiFillFooter(char* footer, size_t nf, const int (&it)[
     else if (item == kItBossStance) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "This boss only: Stand still waits between repeats. Fight normally uses its own attacks. A toggles; Left fights; Right waits.");
     else if (item == kItBossAggro) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: this boss targets you and approaches within 5 m before repeating a move. Also saves the default for newly added bosses.");
     else if (item == kItBossLast) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Let the boss do the attack you want, pause, then pick Last move (or Last 2 / Last 3): the boss keeps repeating it, with Repeat delay after each round.");
+    else if (item == kItMoveState) MsFooter(footer, nf);  // user 2026-12-23
     else if (item == kItRepFlow) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Last 2 / 3 moves: Flow chains them like the boss's own combos (Stand still too, once the boss has chained that move itself); Pause plays each one out to idle.");
     else if (item == kItBossGap) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Delay after this boss repeats a move or chain. Left / Right changes it by 0.25 s. Saved for this boss type.");
     else if (item == kItBossReset) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "A: puts this boss back where it first appeared, facing you.");
@@ -8031,6 +8373,7 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
     UiAdd add{rows, cap, 0};
     int& k = add.k;
     TrainingPreload();
+    if (g_uiPages.page == uMoveList) g_mlShownAt.store(GetTickCount64());  // user 2026-12-23 v2 (Nioh3BossRematch_MoveListShown)
     if (g_configSavePending && g_configSaveState.load() != 1) SaveUiSettings();  // user #13197: edit made during a running write
     const Snap s = ReadSnap();
     const char* gate = !g_live.load() ? "Boss Matches off; settings available" : g_state.load() != kIdle ? nullptr : Gates(s, true);

@@ -141,7 +141,7 @@ int main(void) {
         CHECK(strstr(dt, "g_rf.session = 0;") != 0 && strstr(dt, "FadeWant(0,") != 0);
         char* ss = Slurp("../training/training_session.h");
         const char* lost = Body(ss, "static void TrainLost(void) {");
-        CHECK(strstr(lost, "TrainClear(\"player beaten\")") != 0 && strstr(lost, "PlayerRecoverFull()") != 0 && strstr(lost, "g_tr.lost = 1") != 0);  // boss removed, healed
+        CHECK(strstr(lost, "TrainClear2(\"player beaten\", 1)") != 0 && strstr(lost, "PlayerRecoverFull()") != 0 && strstr(lost, "g_tr.lost = 1") != 0);  // boss removed, healed
         CHECK(strstr(lost, "TrainRetry") == 0 && strstr(lost, "FallbackSpawn") == 0);                // no respawn
         free(ss);
         const char* end = Body(fl, "N3T_API void Nioh3Training_RushFlowEnd(const char* why) {");

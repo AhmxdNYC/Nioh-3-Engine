@@ -116,8 +116,10 @@ static void DpsTick(void) {
     if (me && !(gs && gs[2])) { uint64_t c = 1, mx = 0; ActorDeadNow(me, &dead, &c, &mx); }
     const int hasPlayer = me && !(gs && gs[2]);
     const char* why = 0;
+    static LONG frSeen; const int fresh = N3FreshRoundEdge(&frSeen);  // user 2026-12-22: Training [Summon] FreshRound
     AcquireSRWLockExclusive(&g_dps_lock);
-    if (dead && !wasDead) { if (DpsEnd(&g_dps)) why = "death"; }
+    if (fresh) { const uint32_t f = g_dps.fights; DpsInit(&g_dps); g_dps.fights = f; why = "round reset (FreshRound): numbers cleared"; }
+    else if (dead && !wasDead) { if (DpsEnd(&g_dps)) why = "death"; }
     else if (hadPlayer && !hasPlayer) { if (DpsEnd(&g_dps)) why = "load / left the area"; }
     else if (DpsTimerTick(&g_dps, g_dps_clock)) why = "timer ran out";  // human 2026-12-10 DPS timer
     else if (DpsIdle(&g_dps, g_dps_clock, g_cfg_dps_idle_ms)) why = "no hit for a while";

@@ -256,6 +256,10 @@ void TitleWatchdog();  // #79955: UI worker poll, idles a stale rematch state at
 void RushTick();  // Boss Rush: UI worker poll (~33 ms), drives a running run (menu/boss_rush_menu.h)
 void RushSetMenuOpen(bool open);  // 2.0.16-test11: the mod menu is open (the end card's A is then the menu's)
 bool WavesGateLive();  // #78735: a Waves row is live, so our gate owns the scroll's end object
+void UiMoveListPage(int page);  // user 2026-12-23 v2: Shift + M 'Move list' page (menu/move_list_menu.h), UI worker only
+int MoveListTakeReq();  // the page + 1 Nioh3BossRematch_OpenMoveList asked for, 0 = none (consumes it)
+void MoveListRequest(int page);
+bool MoveListShown();  // the Move list page was on screen in the last 500 ms
 void UiGatePage();  // user #6789: the arena Return gate's 2-option page (Return to where I was / Fight again)
 void UiChange(int dir);  // Left/Right: edit only a selected startup preference
 void UiSettingsPrepare();  // overlay initialization only; no game hooks
